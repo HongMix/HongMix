@@ -315,6 +315,7 @@ struct ContentView: View {
                         .frame(width: lay.monitorWidth)
                         TransitionColumn()
                             .frame(width: SwitcherLayout.transitionWidth, height: lay.topHeight)
+                            .padding(.horizontal, SwitcherLayout.transitionInset)
                         MonitorPane(title: "Output", color: Theme.program, input: engine.input(withID: engine.programID),
                                     editLayers: { engine.outputEditLayers() }) {
                             engine.programSlot.latest()
@@ -387,6 +388,8 @@ struct ContentView: View {
 struct SwitcherLayout {
     static let gap: CGFloat = 6
     static let transitionWidth: CGFloat = 168
+    /// Extra room on each side of the transition column, so its keys don't crowd the monitors.
+    static let transitionInset: CGFloat = 8
     static let header: CGFloat = 22
     static let transport: CGFloat = 26      // vMix video controls row under each monitor
     static var stripWidth: CGFloat { AppLook.hardware ? 92 : 72 }
@@ -402,7 +405,7 @@ struct SwitcherLayout {
     init(size: CGSize, mixerVisible: Bool, strips: Int, inputStripsCollapsed: Bool = false,
          topFraction: Double = 0.58) {
         let maxTop = max(200, size.height * CGFloat(topFraction))
-        var mw = max(200, (size.width - Self.transitionWidth - Self.gap * 4) / 2)
+        var mw = max(200, (size.width - Self.transitionWidth - Self.transitionInset * 2 - Self.gap * 4) / 2)
         var h = mw * 9 / 16 + Self.header + Self.transport
         if h > maxTop {                       // short window: shrink monitors, keep aspect
             h = maxTop
