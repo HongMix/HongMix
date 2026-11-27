@@ -645,7 +645,7 @@ struct MonitorPane: View {
             .padding(.horizontal, mono ? 10 : 8)
             .frame(height: mono ? 26 : 22)
             .background(mono ? Theme.panelDark : color)
-            .overlay(headerTally ? color.opacity(0.25).allowsHitTesting(false) : nil)
+            .overlay(headerTally ? TallyHeaderTint(color: color, live: title == "Output").allowsHitTesting(false) : nil)
             .overlay(alignment: .bottom) {
                 if headerTally { Rectangle().fill(color).frame(height: 2).allowsHitTesting(false) }
             }
@@ -677,6 +677,32 @@ struct MonitorPane: View {
         .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
             .stroke(headerTally ? Color.white.opacity(0.12) : color, lineWidth: headerTally ? 1 : (mono ? 1.5 : 2)))
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// Tally tint of a monitor title bar (Black & White skin, colour-in-the-title-bar option). Red reads much
+/// darker than green at the same opacity, so Program gets a stronger tint to look as strong as Preview.
+/// Hardware look: the same light-top / dark-bottom sheen as the keys, so the bar reads as a lit panel.
+struct TallyHeaderTint: View {
+    let color: Color
+    let live: Bool
+
+    var body: some View {
+        ZStack {
+            color.opacity(live ? 0.36 : 0.22)
+            if AppLook.hardware {
+                LinearGradient(stops: [
+                    .init(color: .white.opacity(0.14), location: 0),
+                    .init(color: .white.opacity(0.04), location: 0.48),
+                    .init(color: .black.opacity(0.02), location: 0.52),
+                    .init(color: .black.opacity(0.18), location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+                VStack(spacing: 0) {
+                    Rectangle().fill(Color.white.opacity(0.16)).frame(height: 0.75)   // top edge highlight
+                    Spacer(minLength: 0)
+                }
+            }
+        }
     }
 }
 
