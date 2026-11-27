@@ -148,19 +148,22 @@ private struct SourceDetail: View {
                     .fixedSize()
                 Toggle(L("첫 행은 제목"), isOn: $source.config.hasHeader).fixedSize()
                     .help(L("CSV · Excel · 텍스트 · JSON 표: 첫 행을 열 이름으로 씁니다"))
-                Picker(L("형식"), selection: $source.config.format) {
-                    ForEach(DataFormat.allCases) { Text(DataSourceDetailText.format($0)).tag($0) }
-                }
-                .frame(width: 170)
-                .onChange(of: source.config.format) { _ in source.fetch { manager.apply() } }
-                TextField(L("시트 / 경로"), text: $source.config.path, prompt: Text(DataSourceDetailText.pathPrompt(source.config.format)))
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 170)
-                    .help(L("Excel: 시트 이름 또는 번호 · JSON: 배열까지의 키 (예: data.items) · XML: 반복되는 요소 이름 (예: item). 비우면 자동"))
-                    .onSubmit { source.fetch { manager.apply() } }
                 Spacer()
                 Text(source.status).font(.caption).foregroundColor(.secondary)
                     .lineLimit(2).multilineTextAlignment(.trailing)
+            }
+            HStack(spacing: 12) {
+                Picker(L("형식"), selection: $source.config.format) {
+                    ForEach(DataFormat.allCases) { Text(DataSourceDetailText.format($0)).tag($0) }
+                }
+                .frame(width: 220)
+                .onChange(of: source.config.format) { _ in source.fetch { manager.apply() } }
+                TextField(L("시트 / 경로"), text: $source.config.path, prompt: Text(DataSourceDetailText.pathPrompt(source.config.format)))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 280)
+                    .help(L("Excel: 시트 이름 또는 번호 · JSON: 배열까지의 키 (예: data.items) · XML: 반복되는 요소 이름 (예: item). 비우면 자동"))
+                    .onSubmit { source.fetch { manager.apply() } }
+                Spacer(minLength: 0)
             }
             // row control
             HStack(spacing: 8) {
