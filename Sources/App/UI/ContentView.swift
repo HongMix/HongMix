@@ -29,12 +29,13 @@ enum AppLook {
     static func syncTexture(_ v: Bool) { if cachedTexture != v { cachedTexture = v } }
 
     /// Black & White skin option: tally colour only in the Preview / Program title bar (tinted, with a line
-    /// under it); the monitor keeps a quiet neutral outline. Off = the full-colour outline (default).
+    /// under it); the monitor keeps a quiet neutral outline, so nothing around the picture pulls the eye.
+    /// On by default; off = the full-colour outline.
     static let tallyHeaderKey = "appLookTallyHeader"
     private static var cachedTallyHeader: Bool?
     static var tallyHeader: Bool {
         if let c = cachedTallyHeader { return c }
-        let v = UserDefaults.standard.bool(forKey: tallyHeaderKey)
+        let v = UserDefaults.standard.object(forKey: tallyHeaderKey) as? Bool ?? true
         cachedTallyHeader = v
         return v
     }

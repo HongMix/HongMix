@@ -8,7 +8,7 @@ struct GeneralSettings: View {
     @AppStorage(AppSkin.defaultsKey) private var appSkin = AppSkin.current.rawValue
     @AppStorage(AppLook.key) private var hardwareLook = true
     @AppStorage(AppLook.textureKey) private var metalTexture = false
-    @AppStorage(AppLook.tallyHeaderKey) private var tallyHeader = false
+    @AppStorage(AppLook.tallyHeaderKey) private var tallyHeader = true
     @AppStorage(InputConfig.newVideoLoopKey) private var newVideoLoop = false
     @AppStorage(InputTileRate.key) private var tileFPS = 6
     @AppStorage(InputCloseConfirm.key) private var confirmClose = true
