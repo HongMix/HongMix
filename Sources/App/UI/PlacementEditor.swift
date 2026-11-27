@@ -563,18 +563,22 @@ struct PlacementCanvas: View {
                 if startAdjust == nil { PlacementHistory.push(input); focused = true; startAdjust = input.adjust; startRect = me.rect(out: out) }
                 guard let a0 = startAdjust else { return }
                 let r0 = startRect
-                let ax = c % 2 == 0 ? r0.maxX : r0.minX, ay = c < 2 ? r0.maxY : r0.minY
-                let hx = (c % 2 == 0 ? r0.minX : r0.maxX) + v.translation.width / size.width
-                let hy = (c < 2 ? r0.minY : r0.maxY) + v.translation.height / size.height
-                let ratio = max(0.02, max(abs(hx - ax) / max(0.0001, r0.width), abs(hy - ay) / max(0.0001, r0.height)))
-                let z = CGFloat(a0.zoom) * ratio
+                let ax: CGFloat = c % 2 == 0 ? r0.maxX : r0.minX, ay: CGFloat = c < 2 ? r0.maxY : r0.minY
+                let hx: CGFloat = (c % 2 == 0 ? r0.minX : r0.maxX) + v.translation.width / size.width
+                let hy: CGFloat = (c < 2 ? r0.minY : r0.maxY) + v.translation.height / size.height
+                let rx: CGFloat = abs(hx - ax) / max(0.0001, r0.width)
+                let ry: CGFloat = abs(hy - ay) / max(0.0001, r0.height)
+                let ratio: CGFloat = max(0.02, max(rx, ry))
+                let z: CGFloat = CGFloat(a0.zoom) * ratio
                 // anchor corner stays put (EditableLayer.rect solved for pan)
                 var tmp = a0; tmp.zoom = Float(z)
                 let base = EditableLayer(input: input, label: "").baseRect(out: out)
-                let bax = c % 2 == 0 ? base.maxX : base.minX, bay = c < 2 ? base.maxY : base.minY
-                let zx = z * CGFloat(a0.zoomX), zy = z * CGFloat(a0.zoomY)
-                tmp.panX = Float((ax - (bax - 0.5) * zx - 0.5) * 2)
-                tmp.panY = Float(-(ay - (bay - 0.5) * zy - 0.5) * 2)
+                let bax: CGFloat = c % 2 == 0 ? base.maxX : base.minX, bay: CGFloat = c < 2 ? base.maxY : base.minY
+                let zx: CGFloat = z * CGFloat(a0.zoomX), zy: CGFloat = z * CGFloat(a0.zoomY)
+                let px: CGFloat = (ax - (bax - 0.5) * zx - 0.5) * 2
+                let py: CGFloat = -(ay - (bay - 0.5) * zy - 0.5) * 2
+                tmp.panX = Float(px)
+                tmp.panY = Float(py)
                 input.adjust = tmp
             }
             .onEnded { _ in startAdjust = nil }
