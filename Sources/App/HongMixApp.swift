@@ -26,12 +26,14 @@ struct HongMixApp: App {
     @AppStorage(AppSkin.defaultsKey) private var skin = AppSkin.current.rawValue
     @AppStorage(AppLook.key) private var hardware = true
     @AppStorage(AppLook.textureKey) private var metalTexture = false
-    private var look: String { hardware ? (metalTexture ? "hw-metal" : "hw") : "clean" }
+    @AppStorage(AppLook.tallyHeaderKey) private var tallyHeader = false
+    private var look: String { (hardware ? (metalTexture ? "hw-metal" : "hw") : "clean") + (tallyHeader ? "-tb" : "") }
 
     var body: some Scene {
         let _ = AppSkin.sync(skin)
         let _ = AppLook.sync(hardware)
         let _ = AppLook.syncTexture(metalTexture)
+        let _ = AppLook.syncTallyHeader(tallyHeader)
         Window("HongMix", id: "main") {
             ZStack {
                 ContentView().id(language + skin + look)

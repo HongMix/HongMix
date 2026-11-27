@@ -1745,7 +1745,7 @@
  "영역 왼쪽 위": "Area top-left",
  "표시 문구 X · Y (%)": "Label X · Y (%)",
  "음성 인식이 응답하지 않아 다시 연결하는 중 (%@회, 오류 %@)": "Speech recognition isn't responding — reconnecting (%@ tries, error %@)",
- "번역 실패 — 시스템 설정 › 일반 › 언어 및 지역 › 번역 언어에서 언어를 내려받으세요 (자막은 계속 표시)": "Translation failed \u2014 download the language in System Settings \u203a General \u203a Language & Region \u203a Translation Languages (captions keep running)",
+ "번역 실패 — 시스템 설정 › 일반 › 언어 및 지역 › 번역 언어에서 언어를 내려받으세요 (자막은 계속 표시)": "Translation failed — download the language in System Settings › General › Language & Region › Translation Languages (captions keep running)",
  "인식 엔진": "Recognition engine",
  "새 엔진 (장시간 · 끊김 없음, macOS 26+)": "New engine (long-form · no gaps, macOS 26+)",
  "기존 엔진": "Classic engine",
@@ -2277,5 +2277,7 @@
  "4분할": "Quad",
  "타일 버튼: 마우스를 올렸을 때만 (클릭하면 항상 보이기)": "Tile buttons: on hover only (click to always show them)",
  "타일 버튼: 항상 보이기 (클릭하면 마우스를 올렸을 때만 — 화면이 덜 복잡해집니다)": "Tile buttons: always shown (click to show them on hover only, for a calmer screen)",
- "타일 버튼은 마우스를 올렸을 때만": "Tile buttons on hover only"
+ "타일 버튼은 마우스를 올렸을 때만": "Tile buttons on hover only",
+ "Program · Preview 색은 제목 줄에만 (테두리는 차분한 회색)": "Program / Preview colour only in the title bar (quiet grey outline)",
+ "Black & White 스킨: 모니터 전체를 빨강/초록으로 두르는 대신 제목 줄만 물들이고 아래에 색 선을 긋습니다.": "Black & White skin: instead of a red / green outline around the whole monitor, the title bar gets a tint and a coloured line under it."
 }

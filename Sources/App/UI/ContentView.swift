@@ -27,6 +27,18 @@ enum AppLook {
         return v
     }
     static func syncTexture(_ v: Bool) { if cachedTexture != v { cachedTexture = v } }
+
+    /// Black & White skin option: tally colour only in the Preview / Program title bar (tinted, with a line
+    /// under it); the monitor keeps a quiet neutral outline. Off = the full-colour outline (default).
+    static let tallyHeaderKey = "appLookTallyHeader"
+    private static var cachedTallyHeader: Bool?
+    static var tallyHeader: Bool {
+        if let c = cachedTallyHeader { return c }
+        let v = UserDefaults.standard.bool(forKey: tallyHeaderKey)
+        cachedTallyHeader = v
+        return v
+    }
+    static func syncTallyHeader(_ v: Bool) { if cachedTallyHeader != v { cachedTallyHeader = v } }
 }
 
 enum AppSkin: String, CaseIterable, Identifiable {
@@ -575,6 +587,8 @@ struct MonitorPane: View {
 
     var body: some View {
         let mono = AppSkin.isMono
+        let headerTally = mono && AppLook.tallyHeader
+        let radius: CGFloat = mono ? (AppLook.hardware ? 4 : 10) : 0
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 if mono {
@@ -630,6 +644,10 @@ struct MonitorPane: View {
             .padding(.horizontal, mono ? 10 : 8)
             .frame(height: mono ? 26 : 22)
             .background(mono ? Theme.panelDark : color)
+            .overlay(headerTally ? color.opacity(0.25).allowsHitTesting(false) : nil)
+            .overlay(alignment: .bottom) {
+                if headerTally { Rectangle().fill(color).frame(height: 2).allowsHitTesting(false) }
+            }
             ZStack {
                 MonitorView(fps: 60, countDraws: title == "Output", source: source)
                 if title == "Preview" && safeAreas {
@@ -653,8 +671,10 @@ struct MonitorPane: View {
             TransportBar(input: input)
         }
         .background(Color.black)
-        .clipShape(RoundedRectangle(cornerRadius: mono ? (AppLook.hardware ? 4 : 10) : 0, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: mono ? (AppLook.hardware ? 4 : 10) : 0, style: .continuous).stroke(color, lineWidth: mono ? 1.5 : 2))   // tally at full strength: it is the on-air cue
+        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        // tally at full strength: it is the on-air cue — or, with the title-bar option, only in the bar
+        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .stroke(headerTally ? Color.white.opacity(0.12) : color, lineWidth: headerTally ? 1 : (mono ? 1.5 : 2)))
         .frame(maxWidth: .infinity)
     }
 }
