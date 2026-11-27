@@ -32,8 +32,9 @@ struct DataSourcesSheet: View {
     @ViewState private var newName = ""
     @ViewState private var newURL = ""
 
-    init(manager: DataSourceManager) {
+    init(manager: DataSourceManager, select: UUID? = nil) {
         self.manager = manager
+        if let select { _selected = ViewState(wrappedValue: select) }
     }
 
     var body: some View {

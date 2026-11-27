@@ -469,8 +469,9 @@ struct TitleEditorSheet: View {
     @ViewState private var countdownText = "05:00"
     @ViewState private var selectedField: String? = nil
 
-    init(title: TitleInput) {
+    init(title: TitleInput, select: String? = nil) {
         self.title = title
+        if let select { _selectedField = ViewState(wrappedValue: select) }
     }
 
     var body: some View {
