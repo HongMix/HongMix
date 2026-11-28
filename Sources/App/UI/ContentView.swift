@@ -835,6 +835,20 @@ struct BottomBar: View {
 
 /// "Record ⚙" style toggle: main part starts/stops, gear opens settings.
 struct OutputBarButton: View {
+    /// "The recording is running — stop it?" Cancel is the default (Return / Esc).
+    static func confirmStopRecording() -> Bool {
+        let a = NSAlert()
+        a.alertStyle = .warning
+        a.messageText = L("녹화가 진행 중입니다. 정말 멈출까요?")
+        a.informativeText = L("멈추면 지금까지 녹화한 파일이 닫힙니다.")
+        let stop = a.addButton(withTitle: L("녹화 멈추기"))
+        let cancel = a.addButton(withTitle: L("취소"))
+        stop.keyEquivalent = ""
+        cancel.keyEquivalent = "\r"
+        stop.hasDestructiveAction = true
+        return a.runModal() == .alertFirstButtonReturn
+    }
+
     @Environment(SwitcherEngine.self) var engine
     let title: String
     let kind: OutputKind
@@ -899,6 +913,9 @@ struct OutputBarButton: View {
                     outputsSheet = kind
                 } else if !on && kind == .stream && engine.preflight().contains(where: { $0.level != .ok }) {
                     preflight = true          // something needs a look before going live
+                } else if on && kind == .record {
+                    // a click on the running REC must not end the recording by accident
+                    if Self.confirmStopRecording() { for k in kinds { engine.setOutputs(kind: k, running: false) } }
                 } else {
                     for k in kinds { engine.setOutputs(kind: k, running: !on) }
                 }
