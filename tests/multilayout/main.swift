@@ -162,6 +162,11 @@ near(p.frames(at: 10).first { $0.box == 1 }?.rect, full, "the input that was on 
 near(p.frames(at: 10).first { $0.box == 0 }?.rect, MLRect(x: -0.5, y: 0, w: 0.5, h: 1), "the other box flies in from the left")
 near(p.frames(at: 10.5).first { $0.box == 1 }?.rect, pipBR, "and shrinks into its place")
 check(p.frames(at: 10.5).map(\.box).sorted() == [0, 1], "all boxes in place")
+// With AUTO the animation takes the transition's time instead of the scene's (here 2 s instead of 0.5 s)
+p.enter(from: cam2, at: 40, seconds: 2)
+check(p.frames(at: 40.5).first { $0.box == 1 }.map { abs($0.rect.w - pipBR.w) > 0.05 } == true, "AUTO: still moving after the scene's 0.5 s")
+near(p.frames(at: 42).first { $0.box == 1 }?.rect, pipBR, "AUTO: in place after the transition's 2 s")
+p.take(scene: 0, at: 50)
 p.enter(from: slides, at: 20)                       // an input that is in no box: every box comes in
 near(p.frames(at: 20).first { $0.box == 1 }?.rect, MLRect(x: 1, y: 0.6, w: 0.3, h: 0.3), "no box had it: all come in")
 check(!set.animateOnAir && !(try! JSONDecoder().decode(MultiLayoutSettings.self, from: Data("{}".utf8))).animateOnAir, "off by default (CUT stays instant)")
@@ -180,6 +185,10 @@ check(p.exit(to: slides, at: 20) == nil, "an input in no box: no exit animation"
 p.enter(from: cam2, at: 30)
 near(p.frames(at: 30.5).first { $0.box == 1 }?.rect, pipBR, "back on air: the real scene again")
 check(p.settings.scene == 0, "the live scene stays the same")
+p.restoreLive(at: 31)
+check(p.exit(to: cam2, at: 32, seconds: 3) == 3, "exit with AUTO takes the transition's time")
+check(p.frames(at: 33).first { $0.box == 1 }.map { abs($0.rect.w - 1) > 0.05 } == true, "AUTO exit: still growing after 1 s")
+near(p.frames(at: 35).first { $0.box == 1 }?.rect, full, "AUTO exit: full screen after the transition's 3 s")
 
 // A switch that does not happen after all (or the MultiLayout leaving Program): back to the live scene at once
 p = MLPlayer(settings: set)
