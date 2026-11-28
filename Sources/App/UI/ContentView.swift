@@ -849,6 +849,20 @@ struct OutputBarButton: View {
         return a.runModal() == .alertFirstButtonReturn
     }
 
+    /// "The stream is live — stop it?" Cancel is the default (Return / Esc).
+    static func confirmStopStream() -> Bool {
+        let a = NSAlert()
+        a.alertStyle = .warning
+        a.messageText = L("스트림이 방송 중입니다. 정말 멈출까요?")
+        a.informativeText = L("멈추면 시청자에게 방송이 끊깁니다.")
+        let stop = a.addButton(withTitle: L("스트림 멈추기"))
+        let cancel = a.addButton(withTitle: L("취소"))
+        stop.keyEquivalent = ""
+        cancel.keyEquivalent = "\r"
+        stop.hasDestructiveAction = true
+        return a.runModal() == .alertFirstButtonReturn
+    }
+
     @Environment(SwitcherEngine.self) var engine
     let title: String
     let kind: OutputKind
@@ -916,6 +930,9 @@ struct OutputBarButton: View {
                 } else if on && kind == .record {
                     // a click on the running REC must not end the recording by accident
                     if Self.confirmStopRecording() { for k in kinds { engine.setOutputs(kind: k, running: false) } }
+                } else if on && kind == .stream {
+                    // the same for a live stream: the audience would lose the broadcast
+                    if Self.confirmStopStream() { for k in kinds { engine.setOutputs(kind: k, running: false) } }
                 } else {
                     for k in kinds { engine.setOutputs(kind: k, running: !on) }
                 }
