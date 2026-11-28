@@ -1,0 +1,31 @@
+{
+  "_comment": "Pass criteria per profile. A criterion whose measurement is missing FAILS (no measurement is no proof). 1080p50 frame budget = 20 ms.",
+  "quick": {
+    "maxDroppedDelta": 0,
+    "maxRenderAvgMs": 12,
+    "maxRenderMaxMs": 40,
+    "maxUiStallMs": 500,
+    "maxAudioUnderflowDelta": 50,
+    "maxRssGrowthMB": 400,
+    "maxOutputReconnects": 0,
+    "minClipsAdvancingPct": 100,
+    "maxRecordingDecodeErrors": 0
+  },
+  "stress": {
+    "maxDroppedDelta": 0,
+    "maxRenderAvgMs": 12,
+    "maxUiStallMs": 500,
+    "maxRssGrowthMB": 800
+  },
+  "soak": {
+    "maxDroppedDelta": 25,
+    "maxRenderAvgMs": 12,
+    "maxRenderMaxMs": 60,
+    "maxUiStallMs": 1000,
+    "maxAudioUnderflowDelta": 500,
+    "maxRssGrowthMB": 600,
+    "maxOutputReconnects": 0,
+    "minClipsAdvancingPct": 100,
+    "maxRecordingDecodeErrors": 0
+  }
+}
