@@ -591,6 +591,30 @@ enum APIProcessor {
         case "setrecordaudiotracks":   // HongMix multitrack: Value=buses for extra tracks, e.g. "AB" ("" = off)
             let v = AudioBus.all.filter { value.uppercased().contains($0) }.joined()
             for o in e.outputs where o.config.kind == .record { o.config.extraAudioBuses = v }
+        case "setrecordingformat":     // HongMix: Value=[recording name,]format — Project, 1080p, 720p50, 1080p25 …
+                                       // (only smaller than the project; frame rate = project or half). Applies from the next start.
+            let parts = value.split(separator: ",", maxSplits: 1).map { String($0).trimmingCharacters(in: .whitespaces) }
+            let recs = e.outputs.filter { $0.config.kind == .record }
+            let targets = parts.count == 2 ? recs.filter { $0.config.name.caseInsensitiveCompare(parts[0]) == .orderedSame } : recs
+            guard !targets.isEmpty else { return parts.count == 2 ? "Recording not found: \(parts[0])" : "No recording output" }
+            let f = (parts.last ?? "").lowercased().replacingOccurrences(of: " ", with: "")
+            var height = 0, div = 1
+            if f != "project" && !f.isEmpty {
+                let hp = f.split(separator: "p", maxSplits: 1, omittingEmptySubsequences: false)
+                guard let h = Int(hp[0]), h > 0 else { return "Value=[name,]Project|1080p|720p50 …" }
+                guard h <= e.format.height, [2160, 1440, 1080, 720, 540].contains(h) || h == e.format.height else {
+                    return "Height \(h) not possible (project is \(e.format.height)p; 2160/1440/1080/720/540, only smaller)"
+                }
+                height = h == e.format.height ? 0 : h
+                if hp.count > 1, !hp[1].isEmpty {
+                    guard let fps = Double(hp[1]) else { return "Value=[name,]Project|1080p|720p50 …" }
+                    if abs(fps - e.format.fps) < 0.6 { div = 1 }
+                    else if e.format.fps >= 47.9, abs(fps - e.format.fps / 2) < 0.6 { div = 2 }
+                    else if e.format.fps >= 47.9 { return String(format: "Frame rate: %.2f or %.2f", e.format.fps, e.format.fps / 2) }
+                    else { return String(format: "Frame rate: %.2f (half only from 50p projects)", e.format.fps) }
+                }
+            }
+            for o in targets { o.config.outHeight = height; o.config.fpsDivisor = div }
         // LUT
         case "setlut":            // Input=…, Value=/path/file.cube ("" = off)
             guard let i = input else { return needInput() }
