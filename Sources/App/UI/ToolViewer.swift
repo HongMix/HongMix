@@ -67,9 +67,54 @@ enum ToolKind: String, CaseIterable, Identifiable {
     }
 }
 
+/// API (Companion / Stream Deck): the ToolViewer… functions. The open ToolViewer window listens via `remote`.
+enum ToolViewerAPI {
+    static let toolsKey = "toolViewerTools"
+    enum Command { case large(ToolKind?), fullScreen }
+    static var remote: ((Command) -> Void)?
+
+    /// "videoCue", "Video Cue", "videocue" → .videoCue
+    static func tool(_ s: String) -> ToolKind? {
+        let k = s.replacingOccurrences(of: " ", with: "").lowercased()
+        return ToolKind.allCases.first { $0.rawValue.lowercased() == k || $0.title.replacingOccurrences(of: " ", with: "").lowercased() == k }
+    }
+
+    static func api(_ fn: String, _ value: String) -> String? {
+        guard Thread.isMainThread else { return DispatchQueue.main.sync { api(fn, value) } }
+        let v = value.trimmingCharacters(in: .whitespaces)
+        switch fn {
+        case "toolviewertools":         // Value = up to four tools, e.g. videoCue,audioMixer,videoCall,talentCue
+            let names = v.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            var tools: [ToolKind] = []
+            for n in names {
+                guard let t = tool(n) else { return "Unknown tool: \(n) (\(ToolKind.allCases.map(\.rawValue).joined(separator: ", ")))" }
+                if !tools.contains(t) { tools.append(t) }
+            }
+            guard tools.count <= 4 else { return "At most 4 tools" }
+            UserDefaults.standard.set(tools.map(\.rawValue).joined(separator: ","), forKey: toolsKey)
+        case "toolviewerlarge":         // Value = tool name or place 1…4 (empty = back to the grid)
+            guard let r = remote else { return "ToolViewer not open (OpenWindow Value=toolviewer)" }
+            if v.isEmpty { r(.large(nil)); return nil }
+            let shown = (UserDefaults.standard.string(forKey: toolsKey) ?? "").split(separator: ",").compactMap { ToolKind(rawValue: String($0)) }
+            guard let t = Int(v).flatMap({ shown.indices.contains($0 - 1) ? shown[$0 - 1] : nil }) ?? tool(v), shown.contains(t) else {
+                return "Tool not in the ToolViewer: \(v)"
+            }
+            r(.large(t))
+        case "toolviewergrid":
+            guard let r = remote else { return "ToolViewer not open (OpenWindow Value=toolviewer)" }
+            r(.large(nil))
+        case "toolviewerfullscreen":    // toggles full screen
+            guard let r = remote else { return "ToolViewer not open (OpenWindow Value=toolviewer)" }
+            r(.fullScreen)
+        default: return "Unknown function"
+        }
+        return nil
+    }
+}
+
 struct ToolViewer: View {
     @Environment(SwitcherEngine.self) var engine
-    @AppStorage("toolViewerTools") private var stored = "videoCue,talentCue,audioMixer,videoCall"
+    @AppStorage(ToolViewerAPI.toolsKey) private var stored = "videoCue,talentCue,audioMixer,videoCall"
     @ViewState private var focus: ToolKind? = nil
 
     private var tools: [ToolKind] {
@@ -98,6 +143,15 @@ struct ToolViewer: View {
             w.collectionBehavior.insert(.fullScreenPrimary)
             window = w
         })
+        .onAppear {
+            ToolViewerAPI.remote = { [focus = $focus, window = $window] cmd in
+                switch cmd {
+                case .large(let t): focus.wrappedValue = t
+                case .fullScreen: window.wrappedValue?.toggleFullScreen(nil)
+                }
+            }
+        }
+        .onDisappear { ToolViewerAPI.remote = nil }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { window?.toggleFullScreen(nil) } label: {
