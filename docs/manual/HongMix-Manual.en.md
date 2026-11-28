@@ -429,7 +429,7 @@ Each output button in the bottom bar has two parts: the main part starts/stops i
 4. Click **REC** to start. The top bar shows the estimated recording time left.
 5. **Recording resolution** and **Recording frame rate**: record smaller than the project, for example 1080p from a 2160p project, or at half the frame rate (50p → 25p). Scaling happens on the GPU. Only sizes smaller than the project are offered.
 
-Clicking a running **REC** asks first: "The recording is running. Are you sure you want to stop it?" **Cancel** is the default, so Return or Esc never stops a recording by accident. HEVC recordings in MP4 and MOV open in QuickTime, Finder and other Apple apps.
+Clicking a running **REC** asks first: "The recording is running. Are you sure you want to stop it?" **Cancel** is the default, so Return or Esc never stops a recording by accident. A running **STREAM** asks the same ("The stream is live. Are you sure you want to stop it?"). `StopRecording` / `StopStreaming` from the API or Companion stop without asking. HEVC recordings in MP4 and MOV open in QuickTime, Finder and other Apple apps.
 
 ### Streaming (STREAM)
 

@@ -429,7 +429,7 @@ API 예: `SetText Input=3 SelectedName=Headline.Text Value=안녕하세요`
 4. **REC**를 눌러 시작합니다. 위쪽에 예상 녹화 가능 시간이 표시됩니다.
 5. **녹화 해상도**와 **녹화 프레임레이트**: 프로젝트보다 작게 녹화합니다. 예: 2160p 프로젝트를 1080p로, 또는 절반 프레임레이트(50p → 25p)로. 크기 조절은 GPU에서 합니다. 프로젝트보다 작은 크기만 나옵니다.
 
-녹화 중인 **REC**를 누르면 먼저 묻습니다: "녹화가 진행 중입니다. 정말 멈출까요?" 기본 버튼이 **취소**라서 Return이나 Esc로 실수로 녹화가 멈추지 않습니다. MP4와 MOV의 HEVC 녹화 파일은 QuickTime, Finder 등 Apple 앱에서 열립니다.
+녹화 중인 **REC**를 누르면 먼저 묻습니다: "녹화가 진행 중입니다. 정말 멈출까요?" 기본 버튼이 **취소**라서 Return이나 Esc로 실수로 녹화가 멈추지 않습니다. 방송 중인 **STREAM**도 같은 방식으로 묻습니다("스트림이 방송 중입니다. 정말 멈출까요?"). API나 Companion의 `StopRecording` / `StopStreaming`은 묻지 않고 멈춥니다. MP4와 MOV의 HEVC 녹화 파일은 QuickTime, Finder 등 Apple 앱에서 열립니다.
 
 ### 송출 (STREAM)
 
