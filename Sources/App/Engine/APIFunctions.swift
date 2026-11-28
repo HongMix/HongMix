@@ -66,6 +66,18 @@ enum APIProcessor {
         }
     }
 
+    /// What an output shows, for the XML state: "Output", "Output2"…, "Preview", "Clean", "MultiView", "MultiView2"…, "Input3".
+    private static func outputSourceName(_ c: OutputConfig, _ e: SwitcherEngine) -> String {
+        switch c.source {
+        case .preview?: return "Preview"
+        case .clean?: return "Clean"
+        case .multiview?: return "MultiView"
+        case .multiviewID(let id)?: return e.multiViews.firstIndex { $0.id == id }.map { "MultiView\($0 + 1)" } ?? "MultiView"
+        case .input(let id)?: return e.inputs.firstIndex { $0.id == id }.map { "Input\($0 + 1)" } ?? "Input"
+        default: return c.bus <= 1 ? "Output" : "Output\(c.bus)"
+        }
+    }
+
     /// "Output" -> 1, "Output2" -> 2 …
     private static func busNumber(_ v: String) -> Int? {
         let s = v.lowercased().replacingOccurrences(of: " ", with: "")
@@ -509,6 +521,33 @@ enum APIProcessor {
             } else {
                 return "Value=Output|Preview|MultiView|Clean|Input|Output2…4"
             }
+        case "setoutputsource":   // HongMix: Value=output (name or number),source — source: Output/Output2…4 (bus),
+                                  // Preview, Clean, MultiView, MultiView name/number (MultiView2…), or an input (name/number; or Input=)
+            let parts = value.split(separator: ",", maxSplits: 1).map { String($0).trimmingCharacters(in: .whitespaces) }
+            guard parts.count == 2 || (parts.count == 1 && input != nil) else { return "Value=output,source" }
+            let ref = parts[0]
+            guard let o = e.outputs.first(where: { $0.config.name.caseInsensitiveCompare(ref) == .orderedSame })
+                    ?? Int(ref).flatMap({ e.outputs.indices.contains($0 - 1) ? e.outputs[$0 - 1] : nil }) else {
+                return "Output not found: \(ref)"
+            }
+            let src = parts.count > 1 ? parts[1] : ""
+            let low = src.lowercased().replacingOccurrences(of: " ", with: "")
+            if low.hasPrefix("output"), let b = busNumber(src) { o.config.bus = b; o.config.source = nil; return nil }
+            switch low {
+            case "program": o.config.bus = 1; o.config.source = nil; return nil
+            case "preview": o.config.source = .preview; return nil
+            case "clean", "cleanfeed": o.config.source = .clean; return nil
+            case "multiview", "multiview1": o.config.source = .multiview; return nil
+            default: break
+            }
+            if low.hasPrefix("multiview"), let n = Int(low.dropFirst(9)), e.multiViews.indices.contains(n - 1) {
+                o.config.source = n == 1 ? .multiview : .multiviewID(e.multiViews[n - 1].id); return nil
+            }
+            if let k = e.multiViews.firstIndex(where: { $0.name.caseInsensitiveCompare(src) == .orderedSame }) {
+                o.config.source = k == 0 ? .multiview : .multiviewID(e.multiViews[k].id); return nil
+            }
+            guard let i = src.isEmpty ? input : resolveInput(src, e) else { return "Source not found: \(src)" }
+            o.config.source = .input(i.id)
         case "setoutputexternal2":
             guard let b = busNumber(value) else { return "Value=Output|Output2|Output3|Output4" }
             let ext = e.outputs.filter { $0.config.kind == .ndi || $0.config.kind == .decklink }
@@ -1417,6 +1456,13 @@ enum APIProcessor {
                             esc(o.config.name), st.mode, st.peer, st.rttMs, st.rateMbps, st.lossPercent, st.lost, st.retransmitted, st.dropped, st.bufferMs, st.latencyMs)
             }
         }
+        // every output (also stopped ones) and what it shows, for Companion / Stream Deck feedback (SetOutputSource)
+        x += "<hmOutputs>"
+        for (k, o) in e.outputs.enumerated() {
+            x += "<output number=\"\(k + 1)\" name=\"\(esc(o.config.name))\" kind=\"\(o.config.kind.rawValue)\" "
+            x += "running=\"\(tf(o.running))\" source=\"\(esc(outputSourceName(o.config, e)))\" />"
+        }
+        x += "</hmOutputs>"
         for o in e.outputs where o.running {
             x += "<outputStats name=\"\(esc(o.config.name))\" kind=\"\(o.config.kind.rawValue)\" state=\"\(o.state)\" message=\"\(esc(o.message))\" stats=\"\(esc(o.statsText))\" delayMs=\"\(o.delayBufferedMs)\" dumped=\"\(tf(o.delayDumped))\" file=\"\(esc(o.lastFile))\" backupFile=\"\(esc(o.backupFile))\" backupState=\"\(o.backupState)\" mainDiskFailed=\"\(tf(o.mainDiskFailed))\" spills=\"\(o.spillCount)\" remaining=\"\(o.remainingSeconds.map { String(Int($0)) } ?? "")\" backupRemaining=\"\(o.backupRemainingSeconds.map { String(Int($0)) } ?? "")\" diskWarning=\"\(tf(e.recordingSafety.diskWarning))\" uptime=\"\(Int(o.uptime ?? 0))\" reconnects=\"\(o.reconnectCount)\" kbpsHistory=\"\(o.kbpsHistoryText())\" />"
         }
