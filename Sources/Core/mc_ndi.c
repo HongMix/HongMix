@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdatomic.h>
+#include <time.h>
 
 #if __has_include(<Processing.NDI.Lib.h>)
 #define MC_HAVE_NDI 1
@@ -128,6 +129,11 @@ void mc_ndi_set_extra_ips(const char *ips) {
 
 /* ---------------------------- receiver ---------------------------- */
 
+static int64_t mc_now_us_ndi(void) {
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
+}
+
 struct mc_ndi_recv {
     char *name;
     int low_bw;
@@ -140,6 +146,9 @@ struct mc_ndi_recv {
     int abuf_frames;
     NDIlib_recv_instance_t ptz_inst;   // PTZ: live recv instance (guarded by g_ptz_lock), NULL when not connected
     struct mc_ndi_recv *ptz_next;      // PTZ: registry of open receivers (guarded by g_ptz_lock)
+    /* diagnostics (µs, max since the last mc_ndi_recv_diag): video callback time, gap between audio frames */
+    atomic_llong diag_video_cb_us, diag_audio_gap_us;
+    int64_t last_audio_us;
 };
 
 /* PTZ: open receivers, so the PTZ engine can reach an input's recv instance by NDI source name. */
@@ -245,14 +254,20 @@ static void *ndi_recv_thread(void *arg) {
                 ndi_rstatus(r, MC_STATE_RUNNING, "NDI 수신 중");
             }
             last_frame = mc_now_us();
+            int64_t vt0 = mc_now_us_ndi();
             if (r->cb.on_video && v.p_data &&
                 (v.FourCC == NDIlib_FourCC_video_type_BGRA || v.FourCC == NDIlib_FourCC_video_type_BGRX)) {
                 int stride = v.line_stride_in_bytes > 0 ? v.line_stride_in_bytes : v.xres * 4;
                 r->cb.on_video(r->cb.user, v.p_data, v.xres, v.yres, stride, v.timestamp / 10);
             }
             g_ndi->recv_free_video_v2(recv, &v);
+            { int64_t d = mc_now_us_ndi() - vt0; if (d > atomic_load(&r->diag_video_cb_us)) atomic_store(&r->diag_video_cb_us, d); }
             break;
         case NDIlib_frame_type_audio:
+            { int64_t now = mc_now_us_ndi();
+              if (r->last_audio_us > 0 && now - r->last_audio_us > atomic_load(&r->diag_audio_gap_us))
+                  atomic_store(&r->diag_audio_gap_us, now - r->last_audio_us);
+              r->last_audio_us = now; }
             deliver_ndi_audio(r, &a);
             g_ndi->recv_free_audio_v3(recv, &a);
             break;
@@ -360,6 +375,12 @@ void mc_ndi_recv_set_tally(mc_ndi_recv *r, int program, int preview) {
     atomic_store(&r->tally_pgm, program);
     atomic_store(&r->tally_pvw, preview);
     atomic_store(&r->tally_dirty, 1);
+}
+
+void mc_ndi_recv_diag(mc_ndi_recv *r, double *video_cb_ms, double *audio_gap_ms) {
+    if (!r) { *video_cb_ms = 0; *audio_gap_ms = 0; return; }
+    *video_cb_ms = (double)atomic_exchange(&r->diag_video_cb_us, 0) / 1000.0;
+    *audio_gap_ms = (double)atomic_exchange(&r->diag_audio_gap_us, 0) / 1000.0;
 }
 
 int mc_ndi_recv_link(mc_ndi_recv *r) {
@@ -542,6 +563,7 @@ mc_ndi_recv *mc_ndi_recv_open(const char *n, int l, mc_callbacks cb) {
 void mc_ndi_recv_set_tally(mc_ndi_recv *r, int p, int v) { (void)r; (void)p; (void)v; }
 void mc_ndi_recv_close(mc_ndi_recv *r) { (void)r; }
 int mc_ndi_recv_link(mc_ndi_recv *r) { (void)r; return 0; }
+void mc_ndi_recv_diag(mc_ndi_recv *r, double *v, double *a) { (void)r; *v = 0; *a = 0; }
 int mc_ndi_recv_ptz(mc_ndi_recv *r, int c, float a, float b) { (void)r; (void)c; (void)a; (void)b; return -1; }
 int mc_ndi_ptz_source(const char *n, int c, float a, float b) { (void)n; (void)c; (void)a; (void)b; return -1; }
 mc_ndi_send *mc_ndi_send_open(const char *n, int a, int b) {

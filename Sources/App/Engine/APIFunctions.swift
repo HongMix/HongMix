@@ -1383,6 +1383,14 @@ enum APIProcessor {
                         tf(i.signalLost), Double(ad.available) / 48.0, ad.written, ad.read, ad.shortReads,
                         mixAudio.primes, mixAudio.underflows, st.latestPTSUs, st.lastPTSStepMs,
                         st.repeatedProgramTicks, st.maxProgramFrameAgeMs)
+            // where a live source's sound arrives late: the longest gap between writes since the last read
+            if x.hasSuffix(" />") { x.removeLast(3) }
+            x += String(format: " audioWriteMaxGapMs=\"%.1f\"", i.audio.takeMaxWriteGapMs())
+            if let n = i as? NDIInput {
+                let d = n.receiveDiagnostics()
+                x += String(format: " ndiVideoCallbackMaxMs=\"%.1f\" ndiAudioGapMaxMs=\"%.1f\"", d.videoCallbackMs, d.audioGapMs)
+            }
+            x += " />"
             if let u = i.upscaler {
                 x += String(format: "<inputUpscaleStats number=\"%d\" state=\"%@\" factor=\"%.2f\" ms=\"%.2f\" srcW=\"%d\" srcH=\"%d\" />",
                             e.number(of: i), "\(u.state)", u.factor, u.averageMs, u.sourceSize.0, u.sourceSize.1)
