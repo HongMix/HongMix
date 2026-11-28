@@ -149,7 +149,8 @@ final class HTTPAPIServer {
     static func reject(_ h: [String: String], path: String = "/") -> (String, String, String)? {
         // only this page itself (same-origin) or a typed address / Companion (none or no header) may send
         if let site = h["sec-fetch-site"], site != "same-origin", site != "none",
-           !TalentAccess.allowsCrossSiteNavigation(path: path, fetchMode: h["sec-fetch-mode"]) {
+           !TalentAccess.allowsCrossSiteNavigation(path: path, fetchMode: h["sec-fetch-mode"]),
+           !((path == "/mixer" || path == "/mixer/") && h["sec-fetch-mode"] == "navigate") {
             return ("403 Forbidden", "cross-site request blocked", "")
         }
         if let origin = h["origin"], let host = h["host"] {
@@ -158,7 +159,7 @@ final class HTTPAPIServer {
         }
         let pw = APIAccess.password
         // the tally is view-only: no password · Talent Cue paths check their own link key (TalentRemote)
-        if !pw.isEmpty && !WebRemote.publicPaths.contains(path) && !TalentRemote.isTalentPath(path) {
+        if !pw.isEmpty && !WebRemote.publicPaths.contains(path) && !TalentRemote.isTalentPath(path) && !AudioMixerRemote.isPath(path) {
             var ok = false
             if let a = h["authorization"], a.lowercased().hasPrefix("basic "),
                let d = Data(base64Encoded: String(a.dropFirst(6))), let s = String(data: d, encoding: .utf8),
@@ -206,6 +207,7 @@ final class HTTPAPIServer {
         let q = APIProcessor.parseQuery(queryPart)
         if let r = TalentRemote.route(path, q) { return r }     // also served by Backstage, which has no engine
         guard let engine = engine else { return ("500 Internal Server Error", "text/plain", "engine unavailable") }
+        if let r = AudioMixerRemote.route(path, q, engine) { return r }   // Audio Mixer link (its own key)
         if path == "/" || path == "/index.html" {
             return ("200 OK", "text/html; charset=utf-8", WebRemote.remotePage())
         }
