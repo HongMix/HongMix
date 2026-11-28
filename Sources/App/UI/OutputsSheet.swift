@@ -250,13 +250,46 @@ struct OutputEditor: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var output: OutputChannel
 
+    /// Video Source as one choice: an Output bus ("bus:n") or a source picked directly ("src:…").
+    private var sourceChoice: Binding<String> {
+        Binding(get: {
+            switch output.config.source {
+            case .preview?: return "src:preview"
+            case .clean?: return "src:clean"
+            case .multiview?: return "src:mv"
+            case .multiviewID(let id)?: return "src:mv:" + id.uuidString
+            case .input(let id)?: return "src:in:" + id.uuidString
+            default: return "bus:\(output.config.bus)"
+            }
+        }, set: { v in
+            if v.hasPrefix("bus:"), let b = Int(v.dropFirst(4)) { output.config.bus = b; output.config.source = nil }
+            else if v == "src:preview" { output.config.source = .preview }
+            else if v == "src:clean" { output.config.source = .clean }
+            else if v == "src:mv" { output.config.source = .multiview }
+            else if v.hasPrefix("src:mv:"), let id = UUID(uuidString: String(v.dropFirst(7))) { output.config.source = .multiviewID(id) }
+            else if v.hasPrefix("src:in:"), let id = UUID(uuidString: String(v.dropFirst(7))) { output.config.source = .input(id) }
+        })
+    }
+
     var body: some View {
         Form {
             TextField(L("이름"), text: $output.config.name)
             Section(L("라우팅")) {
-                Picker(L("비디오 소스"), selection: $output.config.bus) {
-                    ForEach(1...4, id: \.self) { b in
-                        Text(b == 1 ? L("Output 1 (프로그램)") : "Output \(b) — \(engine.busSources[b - 2].label)").tag(b)
+                Picker(L("비디오 소스"), selection: sourceChoice) {
+                    Section("Output 1–4") {
+                        ForEach(1...4, id: \.self) { b in
+                            Text(b == 1 ? L("Output 1 (프로그램)") : "Output \(b) — \(engine.busSources[b - 2].label)").tag("bus:\(b)")
+                        }
+                    }
+                    Section(L("직접 선택")) {
+                        Text("Preview").tag("src:preview")
+                        Text(L("Clean (오버레이 없음)")).tag("src:clean")
+                        ForEach(Array(engine.multiViews.enumerated()), id: \.element.id) { k, mv in
+                            Text(mv.name.isEmpty ? "MultiView \(k + 1)" : mv.name).tag(k == 0 ? "src:mv" : "src:mv:" + mv.id.uuidString)
+                        }
+                        ForEach(engine.inputs, id: \.id) { i in
+                            Text("\(engine.number(of: i)). \(i.name)").tag("src:in:" + i.id.uuidString)
+                        }
                     }
                 }
                 Picker(L("오디오 버스"), selection: $output.config.audioBus) {
