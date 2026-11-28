@@ -687,6 +687,22 @@ HongMix-specific functions include `SetFitMode`, `SetZoomX` / `SetZoomY`, `Layer
 
 Full list: [docs/FUNCTIONS.md](../FUNCTIONS.md).
 
+### New tools from Companion
+
+The HongMix functions below are not separate buttons in the Companion vMix module. Use the action **Scripting - Run custom command** and type the function name, then the parameters joined with `&`, for example `VideoCueGo` or `SetOutputSource Value=NDI 2,Preview`. Any HTTP tool works too: `http://<Mac IP>:8088/api/?Function=VideoCueGo`.
+
+| Tool | Functions |
+|---|---|
+| Video Call | `GuestCallStart` / `GuestCallStop`, `GuestCallAdmit`, `GuestCallAssign` (Value=guest,input slot; 0 = off the inputs), `GuestCallLive` / `GuestCallOffAir`, `GuestCallReady` / `GuestCallNotReady`, `GuestCallMute` / `GuestCallUnmute`, `GuestCallHangUp`, `GuestCallChat` / `GuestCallPin` (Value=text, or guest,text), `GuestCallName`, `GuestCallReturnVideo` (program, preview or an input), `GuestCallReturnAudio` (minus, off, master, A–G) |
+| Video Cue | `VideoCueGo`, `VideoCueStop`, `VideoCuePanic`, `VideoCueNext`, `VideoCuePrevious`, `VideoCueSelect` (Value=cue), `VideoCueAdd` (Value=file) |
+| MultiLayouts | `MultiLayoutScene` (Value=number or name), `MultiLayoutNext` / `MultiLayoutPrevious`, `MultiLayoutBoxInput` (Value=box,input), `MultiLayoutBoxOn` / `MultiLayoutBoxOff` (Value=box) |
+| ToolViewer | `ToolViewerTools` (Value=up to four of videoCue, talentCue, audioMixer, videoCall, multiLayouts, replay, scopes, ptz, rundown), `ToolViewerLarge` (Value=tool or place 1–4), `ToolViewerGrid`, `ToolViewerFullscreen` (toggles) |
+| Outputs | `SetOutputSource` (Value=output name or number,source). Source: `Program`, `Output2`–`Output4` (a bus), `Preview`, `Clean`, `MultiView`, `MultiView2` … or a MultiView name, or an input by name or number |
+| Recording | `SetRecordingFormat` (Value=`Project`, `1080p`, `720p`, `1080p25` …; optionally the recording's name first: `Record 2,720p`). Only smaller than the project; frame rate is the project's or half of it (from 50p). Applies from the next start |
+| Windows | `OpenWindow` / `CloseWindow` also take `videocall`, `videocue`, `multilayouts`, `toolviewer` and `audiomixer` |
+
+**Feedback.** The XML state (`/api/` without a function) reports what is on air, so a controller that reads it can light up buttons: `<guestCall>` with one `<guest>` per guest (stage, ready, live, muted), `<hmVideoCue>` with the selected and live cue and one `<cue>` per cue, `<hmMultiLayout>` per MultiLayout input with the scene on air and the visible boxes, and `<hmOutputs>` with every output and its source. The Companion vMix module does not read these HongMix elements; a module that polls HTTP and reads XML (or your own script) can.
+
 **MIDI**: **Settings › MIDI** offers learn mode, controller templates and LED tally. Test every assigned control before air.
 
 ---

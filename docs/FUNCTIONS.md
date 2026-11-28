@@ -122,6 +122,28 @@ Input을 생략하면 Program의 MultiLayout, 없으면 Preview, 없으면 첫 �
 | `MultiLayoutBoxInput` | Input, Value=상자(1~8),입력 | 상자의 입력을 바꿉니다 (크로스페이드). 입력이 비었거나 0이면 비웁니다. |
 | `MultiLayoutBoxOn / MultiLayoutBoxOff` | Input, Value=상자(1~8) | 지금 장면에서 상자를 애니메이션으로 보이거나 숨깁니다. |
 
+
+## Video Call · ToolViewer · 출력 소스 · 녹화 형식
+
+| 함수 | 매개변수 | 설명 |
+|---|---|---|
+| `GuestCallStart / GuestCallStop` |  | VDO.Ninja 통화(방)를 시작·종료합니다. |
+| `GuestCallAdmit` | Value=게스트 | 대기실의 게스트를 그린룸으로 들입니다. |
+| `GuestCallAssign` | Value=게스트,슬롯 | 게스트를 Video Call 입력 슬롯에 놓습니다 (0 = 입력에서 뺌). |
+| `GuestCallLive / GuestCallOffAir` | Value=게스트 | LIVE: 화면이 바뀌어도 게스트의 소리가 방송에 남습니다. |
+| `GuestCallReady / GuestCallNotReady` | Value=게스트 | 준비 상태를 바꿉니다. |
+| `GuestCallMute / GuestCallUnmute / GuestCallHangUp` | Value=게스트 | 마이크를 끄고 켜거나 통화를 끊습니다. |
+| `GuestCallChat / GuestCallPin` | Value=텍스트 또는 게스트,텍스트 | 모두 또는 한 게스트에게 채팅·고정 메시지를 보냅니다. |
+| `GuestCallName` | Value=이름 | VDO.Ninja에 보이는 이름. |
+| `GuestCallReturnVideo / GuestCallReturnAudio` | Value=program·preview·입력 / minus·off·master·A–G | 게스트에게 돌려보내는 화면과 소리 (minus = 믹스마이너스). |
+| `ToolViewerTools` | Value=도구 최대 4개 (videoCue, talentCue, audioMixer, videoCall, multiLayouts, replay, scopes, ptz, rundown) | ToolViewer에 보일 도구. |
+| `ToolViewerLarge / ToolViewerGrid` | Value=도구 또는 위치 1–4 | 한 도구를 크게 보이거나 다시 격자로. ToolViewer가 열려 있어야 합니다. |
+| `ToolViewerFullscreen` |  | ToolViewer 전체 화면 전환. |
+| `SetOutputSource` | Value=출력 이름·번호,소스 | 출력의 소스: Program, Output2–4 (버스), Preview, Clean, MultiView, MultiView2… 또는 이름, 입력 이름·번호. XML `<hmOutputs>`에 모든 출력과 소스가 나옵니다. |
+| `SetRecordingFormat` | Value=[녹화 이름,]Project·1080p·720p50… | 녹화별 해상도(프로젝트보다 작게)와 프레임레이트(같게·절반). 다음 녹화부터. |
+
+XML 상태: `<hmVideoCue selected live remaining>`와 `<cue>`, MultiLayout 입력별 `<hmMultiLayout input scene sceneName boxes>`와 `<scene>`, `<guestCall>`과 `<guest>`, `<hmOutputs>`와 `<output number name kind running source>`.
+
 ## 리플레이·자막
 
 | 함수 | 파라미터 | 동작 |

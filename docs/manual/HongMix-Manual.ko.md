@@ -687,6 +687,22 @@ HongMix 전용 함수: `SetFitMode`, `SetZoomX` / `SetZoomY`, `LayerLayout`, `Se
 
 전체 목록: [docs/FUNCTIONS.md](../FUNCTIONS.md)
 
+### Companion에서 새 도구 쓰기
+
+아래 HongMix 함수는 Companion vMix 모듈에 따로 버튼이 없습니다. **Scripting - Run custom command** 액션에 함수 이름과 `&`로 이은 매개변수를 적습니다. 예: `VideoCueGo`, `SetOutputSource Value=NDI 2,Preview`. HTTP 도구라면 `http://<Mac IP>:8088/api/?Function=VideoCueGo`도 됩니다.
+
+| 도구 | 함수 |
+|---|---|
+| Video Call | `GuestCallStart` / `GuestCallStop`, `GuestCallAdmit`, `GuestCallAssign` (Value=게스트,입력 슬롯; 0 = 입력에서 뺌), `GuestCallLive` / `GuestCallOffAir`, `GuestCallReady` / `GuestCallNotReady`, `GuestCallMute` / `GuestCallUnmute`, `GuestCallHangUp`, `GuestCallChat` / `GuestCallPin` (Value=텍스트 또는 게스트,텍스트), `GuestCallName`, `GuestCallReturnVideo` (program, preview, 입력), `GuestCallReturnAudio` (minus, off, master, A–G) |
+| Video Cue | `VideoCueGo`, `VideoCueStop`, `VideoCuePanic`, `VideoCueNext`, `VideoCuePrevious`, `VideoCueSelect` (Value=큐), `VideoCueAdd` (Value=파일) |
+| MultiLayouts | `MultiLayoutScene` (Value=번호 또는 이름), `MultiLayoutNext` / `MultiLayoutPrevious`, `MultiLayoutBoxInput` (Value=상자,입력), `MultiLayoutBoxOn` / `MultiLayoutBoxOff` (Value=상자) |
+| ToolViewer | `ToolViewerTools` (Value=videoCue, talentCue, audioMixer, videoCall, multiLayouts, replay, scopes, ptz, rundown 중 최대 4개), `ToolViewerLarge` (Value=도구 또는 위치 1–4), `ToolViewerGrid`, `ToolViewerFullscreen` (전환) |
+| 출력 | `SetOutputSource` (Value=출력 이름 또는 번호,소스). 소스: `Program`, `Output2`–`Output4` (버스), `Preview`, `Clean`, `MultiView`, `MultiView2` … 또는 MultiView 이름, 입력 이름이나 번호 |
+| 녹화 | `SetRecordingFormat` (Value=`Project`, `1080p`, `720p`, `1080p25` …; 앞에 녹화 이름을 붙일 수 있음: `Record 2,720p`). 프로젝트보다 작게만, 프레임레이트는 프로젝트와 같거나 절반(50p부터). 다음 시작부터 적용 |
+| 창 | `OpenWindow` / `CloseWindow`에 `videocall`, `videocue`, `multilayouts`, `toolviewer`, `audiomixer`도 쓸 수 있음 |
+
+**피드백.** XML 상태(함수 없이 `/api/`)에 지금 상태가 나오므로, 이를 읽는 컨트롤러는 버튼에 불을 켤 수 있습니다: `<guestCall>`과 게스트별 `<guest>`(단계, ready, live, muted), 선택·방송 중 큐와 큐별 `<cue>`가 있는 `<hmVideoCue>`, MultiLayout 입력마다 방송 중 장면과 보이는 상자를 담은 `<hmMultiLayout>`, 모든 출력과 그 소스를 담은 `<hmOutputs>`. Companion vMix 모듈은 이 HongMix 요소를 읽지 않습니다. HTTP를 폴링해 XML을 읽는 모듈이나 직접 만든 스크립트는 읽을 수 있습니다.
+
 **MIDI**: **설정 › MIDI**에서 학습 모드, 컨트롤러 템플릿, LED 탤리를 설정합니다. 방송 전에 모든 할당을 시험하세요.
 
 ---
