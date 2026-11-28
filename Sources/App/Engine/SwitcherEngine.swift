@@ -208,7 +208,13 @@ final class SwitcherEngine {
     private var outputList: [OutputChannel] = [] { didSet { refreshVisibleBuses() } }
     private var inputChildRevision = 0
     private var outputChildRevision = 0
-    private(set) var programID: UUID? { didSet { if programID != oldValue { programBefore = oldValue; programIDSubject.send(programID) } } }
+    private(set) var programID: UUID? { didSet { if programID != oldValue { programBefore = oldValue; programIDSubject.send(programID); videoCueOnAir(oldValue) } } }
+    /// Video Cue: start the next cue when its input goes on air / ready the next one when it leaves (per cue).
+    private func videoCueOnAir(_ old: UUID?) {
+        let was = old.flatMap { input(withID: $0) } is VideoCueInput
+        let now = programID.flatMap { input(withID: $0) } is VideoCueInput
+        if was != now { VideoCueEngine.shared.programChanged(onAir: now) }
+    }
     /// What was on Program before (a MultiLayout going on air animates out of it).
     @ObservationIgnored private var programBefore: UUID?
     private(set) var previewID: UUID? { didSet { if previewID != oldValue { previewIDSubject.send(previewID) } } }
@@ -462,6 +468,7 @@ final class SwitcherEngine {
         tcpAPI.engine = self
         InputSource.eventSink = { [weak self] input, e in self?.fireTriggers(input, e) }
         MultiLayoutInput.cancelExit = { [weak self] in self?.cancelLayoutExit() }
+        VideoCueEngine.outputs = { [weak self] in self?.inputs.filter { $0 is VideoCueInput }.map(\.id) ?? [] }
     }
 
     private func watch(_ id: UUID, _ publisher: ObservableObjectPublisher, output: Bool = false) {
