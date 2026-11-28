@@ -42,8 +42,23 @@ try:
     r.preflight(); r.setup()
     time.sleep(10)
     s0 = hs.state()
-    time.sleep(a.seconds)
-    s1 = hs.state()
+    # sample every second: for each underflow, how late the sound had arrived (write gap) and, for NDI,
+    # how long a video frame had held the receive thread and the gap between audio frames
+    events, worst = [], {}
+    prev = s0
+    for _ in range(a.seconds):
+        time.sleep(1)
+        cur = hs.state()
+        for n, st in cur["inputStats"].items():
+            w = worst.setdefault(n, {"gap": 0.0, "vcb": 0.0, "agap": 0.0})
+            w["gap"] = max(w["gap"], st.get("audioWriteMaxGapMs") or 0)
+            w["vcb"] = max(w["vcb"], st.get("ndiVideoCallbackMaxMs") or 0)
+            w["agap"] = max(w["agap"], st.get("ndiAudioGapMaxMs") or 0)
+            du = (st.get("mixUnderflows") or 0) - (prev["inputStats"].get(n, {}).get("mixUnderflows") or 0)
+            if du > 0:
+                events.append((n, du, st.get("audioWriteMaxGapMs"), st.get("ndiVideoCallbackMaxMs"), st.get("ndiAudioGapMaxMs")))
+        prev = cur
+    s1 = prev
     names = {i["number"]: (i["title"], i.get("type")) for i in s1["inputs"]}
     total = 0
     print(f"{'input':48} {'type':10} {'mixUnderflows Δ':>16} {'shortReads Δ':>13} {'bufMs':>7}")
@@ -59,6 +74,13 @@ try:
         total += du
         print(f"[audio output] {name:34} {'':10} {du:16}   queued {st.get('queuedMs')} ms")
     print(f"TOTAL underflows in {a.seconds}s: {total}  render avg {s1['render']['avgMs']} ms")
+    print("\nworst gaps per input (ms): write gap | NDI video callback | NDI audio-frame gap")
+    for n, w in sorted(worst.items()):
+        if w["gap"] or w["vcb"] or w["agap"]:
+            print(f"  {names.get(n, ('?',))[0][:44]:44} {w['gap']:8.1f} {w['vcb']:8.1f} {w['agap']:8.1f}")
+    print("\nunderflow moments: input, count, write gap ms, NDI video cb ms, NDI audio gap ms")
+    for n, du, g, v, ag in events:
+        print(f"  {names.get(n, ('?',))[0][:44]:44} {du:3} {g}  {v}  {ag}")
     code = 0 if total <= a.max else 1
 finally:
     r.stop_sampling.set()
