@@ -2075,6 +2075,7 @@
  "이 소스에는 투명한 부분이 없어서 쓸 수 없어요. 자막·PNG처럼 배경이 투명한 그래픽에서, 빈 부분을 잘라 상자를 그림으로 채울 때 씁니다.": "Not available: this source has no transparent area. Use it on graphics with a transparent background (titles, PNGs) to cut away the empty part so the graphic fills the box.",
  "잘라냈어요 · 왼쪽 %@ 위 %@ 오른쪽 %@ 아래 %@": "Trimmed · left %@ top %@ right %@ bottom %@",
  "숫자를 넣으면 바로 적용 · ↑↓ = 한 칸, ⇧+↑↓ = 열 칸": "Applies as you type · ↑↓ = one step, ⇧+↑↓ = ten steps",
+ "숫자를 넣으면 바로 적용 · ↑↓ = 한 칸, ⇧+↑↓ = 열 칸 · 눌러서 좌우로 끌기 (위로 = 큰 단계, 아래로 = 작은 단계)": "Type a number to apply it · ↑↓ = one step, ⇧↑↓ = ten · press and drag left/right (up = bigger steps, down = finer)",
  "⇧ 누르고 클릭 = 열 칸": "⇧-click = ten steps",
  "화살표 키로 이동 중": "Arrow keys active",
  "되돌리기": "Undo",
