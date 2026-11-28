@@ -20,8 +20,11 @@ HongMix is a live production switcher for Apple Silicon Macs. Its layout, keyboa
 12. [Web remote and tally](#12-web-remote-and-tally)
 13. [Companion, Stream Deck and API](#13-companion-stream-deck-and-api)
 14. [General settings](#14-general-settings)
-15. [Troubleshooting and FAQ](#15-troubleshooting-and-faq)
-16. [System requirements and credits](#16-system-requirements-and-credits)
+15. [Video Cue](#15-video-cue)
+16. [Video Call (guests through VDO.Ninja)](#16-video-call-guests-through-vdoninja)
+17. [MultiLayouts](#17-multilayouts)
+18. [Troubleshooting and FAQ](#18-troubleshooting-and-faq)
+19. [System requirements and credits](#19-system-requirements-and-credits)
 
 ---
 
@@ -99,6 +102,12 @@ Notes:
 | **1–8** | Put the input on overlay 1–8, or take it off |
 
 Turn on **Tile buttons on hover only** with the cursor icon beside **Expand tile** in the Inputs header, or from a tile's right-click menu. Tiles then show only picture and name until the pointer is over them; mute and loop remain visible as small badges. The option is off by default.
+
+### Menu bar **Tools** menu
+
+The **Tools** menu in the menu bar opens the tool windows: **Rundown**, **Audio Mixer**, **Replay**, **Scopes**, **PTZ**, **MultiView**, **Video Call**, **Talent Cue**, **Video Cue**, **MultiLayouts** and **Statistics & Monitoring**. They are not listed in the Window menu.
+
+**ToolViewer** (**Tools › ToolViewer**, ⇧⌘T) shows up to four tool windows on one screen, for example Video Cue, Talent Cue, Audio Mixer and Video Call on a second display. One tool fills the window, two sit side by side, three show as one large and two small, four as a 2×2 grid. Every tool is fully operable; a tool that doesn't fit its place is scaled down. Use the **…** menu on a tool's title bar to change or remove it, or to add a tool. Double-click a title bar to show that tool large: the other tools appear as keys in a strip below, with a key to return to the grid. The choice is kept on this Mac.
 
 ### Bottom bar **Tools** menu
 
@@ -198,6 +207,10 @@ A virtual input shows the same picture as another input without decoding it agai
 - **MultiLayout**: arrange up to eight source boxes, save scenes and change scenes with fly-in, grow or fade effects and optional rounded corners. Drag an input from the list onto the required box. **Animate when going on air** is off by default, so CUT stays instant.
 
 Both have their own windows and can also be added through the API with `AddInput Value=VideoCue` or `AddInput Value=MultiLayout`. Projects containing either input require HongMix 2.4.3 or newer and do not open in 2.4.1 or older.
+
+- **Video Call**: a guest who calls in through VDO.Ninja, one guest per input. See [16. Video Call](#16-video-call-guests-through-vdoninja).
+
+Full descriptions: [15. Video Cue](#15-video-cue) and [17. MultiLayouts](#17-multilayouts).
 
 ### Other categories
 
@@ -365,6 +378,12 @@ The grid icon opens the **Audio Bus Manager** (every input × every bus on one s
 
 **Auto ducking** (input ⚙ › Audio Settings): on the presenter mic, enable "lower the others when this input speaks"; on music, enable "lower this input". Defaults: amount −15 dB, threshold −38 dB, release 0.9 s.
 
+### Share the mixer with a sound engineer
+
+In the separate Audio Mixer window, click **Share link**. The link opens on a phone, tablet or laptop on the same network and shows only the mixer: a fader, meter, **M** (mute), **S** (solo) and bus keys per input, and the Master and bus faders. The input on Program has a red outline.
+
+The link has its own secret key and controls the audio mixer only. **New link** makes a new key; the old link stops working. Remote control must be on (**Settings › Network › Remote control**).
+
 ---
 
 ## 8. Titles
@@ -408,6 +427,9 @@ Each output button in the bottom bar has two parts: the main part starts/stops i
 2. Choose the folder, container (MP4, MOV or MPEG-TS), codec (H.264, HEVC or ProRes 422) and bitrate. ProRes uses MOV.
 3. Optional: a new file every N minutes, **Backup recording (second disk)**, continue on another disk when the first is full, multitrack audio (buses as extra tracks).
 4. Click **REC** to start. The top bar shows the estimated recording time left.
+5. **Recording resolution** and **Recording frame rate**: record smaller than the project, for example 1080p from a 2160p project, or at half the frame rate (50p → 25p). Scaling happens on the GPU. Only sizes smaller than the project are offered.
+
+Clicking a running **REC** asks first: "The recording is running. Are you sure you want to stop it?" **Cancel** is the default, so Return or Esc never stops a recording by accident. HEVC recordings in MP4 and MOV open in QuickTime, Finder and other Apple apps.
 
 ### Streaming (STREAM)
 
@@ -700,7 +722,211 @@ Extra NDI discovery IPs, NDI runtime, web browser engine and DeckLink status, an
 
 ---
 
-## 15. Troubleshooting and FAQ
+## 15. Video Cue
+
+Video Cue plays a list of clips, stills and sound files, one after the other, the way a theatre or event cue list works. It has its own window (**Tools › Video Cue** in the menu bar, or **Video Cue** in the bottom bar) and appears in the switcher as a **Video Cue** input.
+
+### Build the cue list
+
+1. Add a Video Cue input: **Add Input › Video Cue**. The first one is your first output.
+2. Open the Video Cue window and drag video, image or audio files onto the list, or click **Add Files…**.
+3. Drag cues to reorder them. Right-click a cue to delete it (not while something plays).
+
+Each row shows the cue number, **▶** (start this cue now), the repeat key, a thumbnail, the name and what happens at the end. With more than one output, small keys **1**, **2**, … show on which outputs the cue appears; click one to switch it.
+
+### Run the show
+
+| Key | Action |
+|---|---|
+| **GO** (Space) | Start the cue marked **NEXT**; it crossfades from the one that plays. |
+| **STOP** (Esc) | Fade the playing cue out with its fade-out time. |
+| **◀ / ▶** | Choose which cue is next. |
+| **PANIC – BLACK SCREENS** | Everything black and silent at once, the background too, until the next GO. It sits at the bottom of the column, away from GO. |
+
+**NOW** shows the playing cue and its remaining time; **NEXT** shows what GO starts.
+
+### Cue settings
+
+Click a cue to open its settings on the right:
+
+- **Show this cue on**: the outputs this cue appears on (only with more than one output).
+- **Name**: shown in the list and on the remote.
+- **Playback**: **In** and **Out** (seconds; Out 0 = end of file) for clips, **Show for** for stills (0 = until the next GO), **Fade in**, **Fade out**.
+- **At the end**: **Hold last frame**, **Go to black**, **Loop**, or **Start next cue** (starts the next cue by itself). When you give a still a **Show for** time, the end switches from *Hold last frame* to *Go to black*, because holding would make the time meaningless.
+- **Start this cue when the Video Cue input goes to Program**: switch to Video Cue and this cue starts by itself (a still starts its **Show for** time).
+- **When it leaves Program: stop and ready the next cue**: switch away and the cue stops; the next one in the list is ready for the next time you switch to Video Cue.
+- **Picture**: **Fit**, **Fill (crop)** or **Stretch**, plus **Zoom**, **Pan X** and **Pan Y**.
+- **Crop %**: left, right, top and bottom.
+
+Picture changes on a playing cue apply at once; in, out and fade changes apply from the next GO.
+
+Number fields can also be dragged: click and drag left or right to change the value in steps. Drag higher up for bigger steps, lower down for finer ones.
+
+### Outputs
+
+Every Video Cue input is an output. Add one with **+** under **Outputs**, for example one for Program and one for a stage screen.
+
+- **Screen**: choose a connected display to show this output full screen. **Identify monitors** shows a number on every display.
+- **Test card**: colour bars on this output only, for checking a projector.
+- **Delete** (trash icon): asks first. The last output can't be deleted.
+- **Frame** (the dotted square): see below.
+
+### A frame per output
+
+A frame is a picture with a transparent opening (a PNG), drawn over everything on that output. Example: on the Program output the clips play inside a branded frame, while the studio monitor shows them without it.
+
+1. Click the dotted square next to the output and choose **Choose frame… (transparent PNG)**.
+2. HongMix looks for the transparent opening in the middle of the picture and scales everything that plays on that output (cues and background) into it, so the frame sits *around* the media instead of over it.
+3. In the same menu:
+   - **Fit the media into the frame's opening (auto)**: find the opening again, for example after editing the PNG.
+   - **Media fills the whole picture**: the media stays full screen and the frame lies over it.
+   - **No frame**: remove it.
+
+The icon is filled when an output has a frame. **PANIC** and the test card hide the frame.
+
+### Background
+
+What shows when no cue plays. Click **Background** above the list:
+
+- nothing chosen: the standard background, the HongMix logo on a dark gradient;
+- a colour;
+- a still;
+- a looping video (silent).
+
+### Sound
+
+The cue sound plays through the Video Cue input's channel in the Audio Mixer, so you can route it to buses like any other input. Each output can send its sound to its own bus.
+
+### Remote link
+
+Under **Remote link (browser)** in the Video Cue window you find a link for a phone, tablet or laptop on the same network. It shows the playing cue with its remaining time, what is next, the list with thumbnails, and the keys **GO**, **STOP**, **◀**, **▶** and **PANIC** (with a question first). Tap a cue to make it next.
+
+- The link has its own secret key and only controls Video Cue. **New link** makes a new key; the old link stops working.
+- It needs remote control to be on (**Settings › Network › Remote control**). If it is off, the window offers to turn it on.
+
+### API
+
+`VideoCueGo`, `VideoCueStop`, `VideoCuePanic`, `VideoCueNext`, `VideoCuePrevious`, `VideoCueSelect` (Value = cue number), `VideoCueAdd` (Value = file), `VideoCueBackground` (Value = `none`, `color,#RRGGBB`, `image,path` or `video,path`) and `VideoCueFrame` (Value = `output,path` or `output,none`; output 1 = the first Video Cue input).
+
+---
+
+## 16. Video Call (guests through VDO.Ninja)
+
+Video Call brings remote guests into HongMix through [VDO.Ninja](https://vdo.ninja), free and in the browser: guests need no app or account. Open it with **Tools › Video Call** or **Video Call** in the bottom bar.
+
+### How it works
+
+There is one VDO.Ninja room per project. Every guest goes through three stages:
+
+| Stage | What it means |
+|---|---|
+| **Waiting** | The guest opened the link and waits. Only HongMix and the moderators see and hear them. |
+| **Green room** | Admitted: the guest sees and hears everyone in the room and talks with the moderators, but is not in the picture. |
+| **On an input** | The guest is on a **Video Call** input and can go to Preview and Program. |
+
+HongMix keeps the room's director page open in the background and reads the guest list from it every second.
+
+### Set up
+
+1. Add one or more Video Call inputs: **Add Input › Video Call**. Each has a **guest slot** number (Guest 1, Guest 2, …). With nobody on it, the input is black.
+2. In the Video Call window, click **Start call**. HongMix makes the room, a password and the links. The lamp turns green when the room is connected.
+3. Send the **Guest link** to your guests (**Copy**). They type their name and wait.
+4. Send the **Moderator link** to moderators. They open it in their own browser, with webcam, as co-director of the room.
+5. **Name**: how HongMix appears in VDO.Ninja (default *HongMix*). Press Enter to apply.
+
+The room and its links are saved with the project. **New room** makes a new name and password; the old links stop working. The **Server** field is for your own VDO.Ninja server (default: the public vdo.ninja).
+
+### Run a call
+
+For each guest:
+
+- **Admit**: from Waiting to the green room.
+- **Put on input**: choose **Guest 1**, **Guest 2**, … The guest's clean picture and sound go to that input. Putting another guest on the same slot sends the first back to the green room.
+- **Ready lamp**: red = not ready, green = ready. The guest makes it green by raising their hand in VDO.Ninja; you can always click it yourself.
+- **LIVE**: the guest's sound stays on air even when the picture shows something else, for example the presenter while the guest keeps talking. Without LIVE, the sound follows the picture like any other input. A LIVE guest sees **🔴 LIVE** on their screen; the input tile shows a red **LIVE** label, and MultiView labels end in a red **● LIVE**.
+- **Microphone**: mute or unmute the guest.
+- **Speech bubble**: message this guest only.
+- **Hang up**: remove the guest from the call.
+
+The input tile of a Video Call input shows the guest's name and ready lamp.
+
+### What the guests see and hear
+
+HongMix sends a feed back into the room, so guests and moderators can follow the show:
+
+- **Frame**: **Program** (default), **Preview**, or any input, for example the presenter's camera.
+- **Sound**: **Mix-minus (without guests)** (default), **Master**, a bus, or **No sound**.
+- **1080p**: 720p is the default and keeps the upload of your Mac low; every person in the room gets their own copy.
+
+Why mix-minus: guests and moderators already hear each other directly in the room. The return feed therefore carries everything except the Video Call inputs, so nobody hears themselves or the other guests twice with a delay. A studio microphone on a normal HongMix input stays in the mix.
+
+The lamp next to the name shows the return feed: green = guests are watching.
+
+### Messages
+
+The right side of the window shows the chat. Choose **Everyone** or one guest under **To**, type and press **Send** (⌘↩). **Pin on screen** keeps a message on the guest's screen until the next one, for example "Live in 1 minute". Messages from guests appear in the same list.
+
+### Good to know
+
+- Moderators use their own browser; a webcam inside HongMix's browser is not supported.
+- Everyone in the room hears the green room, also a guest who is on air. The broadcast itself only gets the clean feed of the guests on inputs.
+- Free public servers come with no guarantee. For important shows, a self-hosted VDO.Ninja server can be set in **Server**.
+
+### API
+
+`GuestCallStart`, `GuestCallStop`, `GuestCallAdmit`, `GuestCallAssign` (Value = guest,slot; slot 0 = off the inputs), `GuestCallReady` / `GuestCallNotReady`, `GuestCallLive` / `GuestCallOffAir`, `GuestCallMute` / `GuestCallUnmute`, `GuestCallHangUp`, `GuestCallChat` and `GuestCallPin` (Value = text, or guest,text), `GuestCallName`, `GuestCallReturnVideo` (program, preview or an input) and `GuestCallReturnAudio` (minus, off, master or A–G). A guest is given by name, number in the list or stream ID. The XML state contains `<guestCall>` with every guest's stage, ready, live and mute.
+
+Add a Video Call input with `AddInput Value=VideoCall|1` (the number is the guest slot).
+
+---
+
+## 17. MultiLayouts
+
+A MultiLayout input shows up to eight boxes, each with its own input, in one picture: split screens, picture-in-picture, interview layouts. Scenes store where the boxes are; changing scene moves the boxes with an animation. Open the editor with **Tools › MultiLayouts** or **MultiLayouts** in the bottom bar.
+
+### Make a layout
+
+1. Click **New MultiLayout** (or **Add Input › MultiLayout**). It starts with four scenes: side by side, full, PIP and quad.
+2. Drag an input from the list onto a box. Double-click an input to put it in the selected box.
+3. Drag a box to move it, drag its corners to resize. Boxes snap to each other and to the edges.
+4. Use the layout bar for ready-made layouts (12 presets) or your own saved layouts (**Save as my layout**).
+
+### Box settings
+
+Select a box to set its **border** (width and colour), **rounded corners**, **zoom**, **pan** and **crop**, and whether it is visible in this scene. **Apply this box's look to all boxes** copies border, corners and fit (not the inputs).
+
+### Scenes and animation
+
+- Each scene stores the position of all boxes. Add, duplicate, move and delete scenes from the scene list (right-click).
+- For each scene choose how boxes appear: **Fly in**, **Grow**, **Fade** or **Cut**, and the duration.
+- **Crossfade when a box changes input**: how long the crossfade takes.
+
+### Preview and live
+
+- Click a scene to **prepare** it: the editor shows it, nothing changes on air.
+- **▶** next to a scene, or **TAKE** (Enter), puts the prepared scene on air with its animation.
+- Keys **1–9** choose a scene, **←** / **→** the previous and next scene.
+- While preparing, changing a box's input only applies to that scene; a note shows when the prepared scene differs from the one on air.
+
+### Switching in and out
+
+**Animate when going on air** (off by default, so CUT stays instant): when you switch from a camera to the MultiLayout, the box with that camera starts full screen and moves into the layout. Switching back to a single input animates too: that box grows to full screen while the others leave. With **AUTO**, the boxes move during the transition and take the transition's time (the slider above AUTO); with **CUT** they use the scene's own time.
+
+### On the switcher
+
+A MultiLayout tile shows scene buttons, and scene buttons also appear under the Preview and Program monitors when a MultiLayout is there, so you can change scenes without opening the editor.
+
+### Background and foreground
+
+Under the box settings: a **background** (colour, still or an input) behind the boxes and a **foreground** image (PNG) on top, for example a logo or a frame.
+
+### API
+
+`MultiLayoutScene` (Value = scene number or name), `MultiLayoutNext`, `MultiLayoutPrevious`, `MultiLayoutBoxInput` (Value = box,input), `MultiLayoutBoxOn` / `MultiLayoutBoxOff` (Value = box). Without Input, the MultiLayout on Program or Preview is used.
+
+---
+
+## 18. Troubleshooting and FAQ
 
 **HongMix won't open ("unidentified developer").**
 Right-click HongMix in Applications, choose **Open**, then **Open** ([chapter 1](#first-launch)).
@@ -754,7 +980,7 @@ Yes. Turn on **File frame-rate conform** in Settings › General › Playback.
 
 ---
 
-## 16. System requirements and credits
+## 19. System requirements and credits
 
 ### Requirements
 
