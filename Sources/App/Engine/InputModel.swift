@@ -6,6 +6,7 @@ enum InputKind: String, Codable, CaseIterable {
     case photos, pdfSlides, virtualSet      // SlideInputs.swift
     case videoCue                           // VideoCue.swift
     case multiLayout                        // MultiLayout.swift
+    case videoCall                          // GuestCall.swift (a browser input showing one VDO.Ninja guest)
 
     var label: String {
         switch self {
@@ -26,6 +27,7 @@ enum InputKind: String, Codable, CaseIterable {
         case .pdfSlides: return L("PDF 슬라이드")
         case .virtualSet: return L("가상 세트")
         case .multiLayout: return "MultiLayout"
+        case .videoCall: return "Video Call"
         }
     }
 
@@ -48,6 +50,7 @@ enum InputKind: String, Codable, CaseIterable {
         case .pdfSlides: return "doc.richtext"
         case .virtualSet: return "person.crop.rectangle"
         case .multiLayout: return "rectangle.3.group"
+        case .videoCall: return "phone.connection"
         }
     }
 }
@@ -455,6 +458,8 @@ struct InputConfig: Codable, Identifiable, Equatable {
     var virtualSet = VirtualSetSettings()
     /// MultiLayout boxes, scenes, background (MultiLayoutLogic.swift)
     var multiLayout = MultiLayoutSettings()
+    /// Video Call input: which guest slot it shows (Video Call window assigns guests to slots)
+    var guestSlot = 1
     /// PTZ camera control (PTZ.swift); nil = not configured
     var ptz: PTZCameraConfig? = nil
     /// Virtual input (vMix Virtual Input, VirtualInput.swift): id of the input whose picture it shares; "" = normal input
@@ -536,6 +541,7 @@ struct InputConfig: Codable, Identifiable, Equatable {
         slides = c.value(.slides, d.slides)
         virtualSet = c.value(.virtualSet, d.virtualSet)
         multiLayout = c.value(.multiLayout, d.multiLayout)
+        guestSlot = c.value(.guestSlot, d.guestSlot)
         ptz = c.value(.ptz, d.ptz)
         virtualOf = c.value(.virtualOf, d.virtualOf)
         if let b: String = try? c.decodeIfPresent(String.self, forKey: .buses) {
@@ -998,6 +1004,7 @@ class InputSource: ObservableObject, Identifiable {
         case .pdfSlides: return PDFSlidesInput(config: config)
         case .virtualSet: return VirtualSetInput(config: config)
         case .multiLayout: return MultiLayoutInput(config: config)
+        case .videoCall: return BrowserInput(config: config)
         }
     }
 }

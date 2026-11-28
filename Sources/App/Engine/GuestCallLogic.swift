@@ -1,0 +1,221 @@
+import Foundation
+
+// Guest Call: guests call in through VDO.Ninja (docs/research/vdo-ninja.md). This file is the logic only
+// (Foundation, no browser): links, the guest list and the commands for the director page. Tested by
+// tests/guestcall.
+
+/// One VDO.Ninja room for the project: everything the links need.
+struct GuestRoom: Codable, Equatable {
+    var server = "https://vdo.ninja/"
+    var room: String
+    var password: String
+    /// Co-director key: moderators join with it from their own browser.
+    var moderatorKey: String
+    /// HongMix's name in VDO.Ninja (director and return feed).
+    var name = "HongMix"
+    /// What the guests see: "program", "preview" or "input:<id>".
+    var returnVideo = "program"
+    /// What the guests hear: "minus" (master without the Video Call inputs), "off" or "bus:<n>".
+    var returnAudio = "minus"
+    /// 1080p instead of 720p.
+    var returnHD = false
+
+    /// The return feed's stream ID in the room (alphanumeric, one per room).
+    var returnStreamID: String { "hm" + room.filter { $0.isLetter || $0.isNumber }.dropFirst(2) + "out" }
+
+    init(server: String = "https://vdo.ninja/", room: String, password: String, moderatorKey: String) {
+        self.server = server; self.room = room; self.password = password; self.moderatorKey = moderatorKey
+    }
+
+    /// A new room with random, VDO.Ninja-safe names (letters and digits; passwords max 49 characters).
+    static func make() -> GuestRoom {
+        GuestRoom(room: "hm" + random(10), password: random(12), moderatorKey: random(10))
+    }
+
+    static func random(_ n: Int) -> String {
+        let chars = Array("abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+        return String((0..<n).map { _ in chars.randomElement()! })
+    }
+
+    /// What guests open: they wait in the queue until admitted, can raise a hand ("ready") and type their name.
+    var guestLink: URL { link([("room", room), ("password", password), ("queue", nil), ("hands", nil), ("label", nil)]) }
+
+    /// Moderators: co-directors of the room, from their own browser (webcam works there).
+    var moderatorLink: URL { link([("director", room), ("codirector", moderatorKey), ("password", password)]) }
+
+    /// The director page HongMix keeps open (hidden) to admit, mute, hang up and chat.
+    var directorURL: URL {
+        // no &queue here: with the queue on the guest link only, waiting guests connect to the director and
+        // show an Activate button (others["remove-queue"]); with it on both, they'd only knock (stream ID only)
+        link([("director", room), ("codirector", moderatorKey), ("password", password), ("label", name)])
+    }
+
+    /// One guest, clean, as a switcher input: viewer only, no UI, full-quality audio.
+    func viewURL(streamID: String) -> URL {
+        link([("room", room), ("view", streamID), ("password", password), ("solo", nil), ("cleanoutput", nil),
+              ("proaudio", nil)])
+    }
+
+    private func link(_ items: [(String, String?)]) -> URL {
+        var base = server.trimmingCharacters(in: .whitespaces)
+        if !base.contains("://") { base = "https://" + base }
+        if !base.hasSuffix("/") { base += "/" }
+        var c = URLComponents(string: base) ?? URLComponents(string: "https://vdo.ninja/")!
+        c.queryItems = items.map { URLQueryItem(name: $0.0, value: $0.1) }
+        return c.url!
+    }
+
+    private enum K: String, CodingKey { case server, room, password, moderatorKey, name, returnVideo, returnAudio, returnHD }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: K.self)
+        let fresh = GuestRoom.make()
+        server = try c.decodeIfPresent(String.self, forKey: .server) ?? "https://vdo.ninja/"
+        room = try c.decodeIfPresent(String.self, forKey: .room) ?? fresh.room
+        password = try c.decodeIfPresent(String.self, forKey: .password) ?? fresh.password
+        moderatorKey = try c.decodeIfPresent(String.self, forKey: .moderatorKey) ?? fresh.moderatorKey
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "HongMix"
+        returnVideo = try c.decodeIfPresent(String.self, forKey: .returnVideo) ?? "program"
+        returnAudio = try c.decodeIfPresent(String.self, forKey: .returnAudio) ?? "minus"
+        returnHD = try c.decodeIfPresent(Bool.self, forKey: .returnHD) ?? false
+    }
+}
+
+/// Where a guest is: in the queue, admitted (green room: talks with moderators, not in the picture), or on a
+/// HongMix guest input (slot number).
+enum GuestStage: Equatable {
+    case waiting, greenRoom, onInput(Int)
+}
+
+struct CallGuest: Equatable {
+    var streamID: String
+    var label: String
+    var stage: GuestStage
+    var ready = false
+    var handRaised = false
+    var muted = false
+    /// LIVE: the sound stays open whatever the picture shows (talking while the picture is elsewhere).
+    var live = false
+}
+
+struct CallMessage: Equatable {
+    var time: Date
+    var from: String
+    var text: String
+    var outgoing: Bool
+    /// Stream ID of the one guest it was sent to (nil = everyone / incoming).
+    var to: String?
+}
+
+/// The guests in the room and the chat, as HongMix shows them.
+struct GuestCall {
+    private(set) var guests: [CallGuest] = []
+    private(set) var messages: [CallMessage] = []
+    static let maxMessages = 500
+
+    func guest(_ streamID: String) -> CallGuest? { guests.first { $0.streamID == streamID } }
+    func streamID(onSlot slot: Int) -> String? { guests.first { $0.stage == .onInput(slot) }?.streamID }
+
+    /// Follow the director page (`getDetailedState()`: UUID → stream details). Directors (moderators) are not
+    /// guests. Unreadable data changes nothing.
+    mutating func update(details data: Data, ignoring: Set<String> = []) {
+        guard let list = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
+        var seen: [CallGuest] = []
+        for (_, v) in list.sorted(by: { $0.key < $1.key }) {
+            guard let item = v as? [String: Any], let sid = item["streamID"] as? String, !sid.isEmpty,
+                  item["director"] as? Bool != true, !ignoring.contains(sid) else { continue }
+            let others = item["others"] as? [String: Any] ?? [:]
+            let queued = others["remove-queue"] as? Bool == true
+            let hand = others["hand-raised"] as? Bool == true
+            let label = (item["label"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? sid
+            var g = guest(sid) ?? CallGuest(streamID: sid, label: label, stage: queued ? .waiting : .greenRoom)
+            if g.stage == .waiting && !queued { g.stage = .greenRoom }
+            if hand && !g.handRaised { g.ready = true }
+            g.handRaised = hand
+            g.label = label
+            g.muted = item["muted"] as? Bool == true
+            seen.append(g)
+        }
+        // Keep arrival order: known guests first in their old order, then newcomers
+        let known = guests.compactMap { old in seen.first { $0.streamID == old.streamID } }
+        guests = known + seen.filter { s in !known.contains { $0.streamID == s.streamID } }
+    }
+
+    /// Slots whose guest is LIVE.
+    var liveSlots: [Int] {
+        guests.compactMap { g in if g.live, case .onInput(let s) = g.stage { return s } else { return nil } }.sorted()
+    }
+
+    mutating func setLive(_ streamID: String, _ on: Bool) {
+        if let i = index(streamID) { guests[i].live = on }
+    }
+
+    mutating func setReady(_ streamID: String, _ ready: Bool) {
+        if let i = index(streamID) { guests[i].ready = ready }
+    }
+
+    /// Put a guest on a guest input; whoever was on that slot goes back to the green room.
+    mutating func assign(_ streamID: String, slot: Int) {
+        guard let i = index(streamID) else { return }
+        for j in guests.indices where guests[j].stage == .onInput(slot) { guests[j].stage = .greenRoom }
+        guests[i].stage = .onInput(slot)
+    }
+
+    mutating func unassign(_ streamID: String) {
+        if let i = index(streamID), case .onInput = guests[i].stage { guests[i].stage = .greenRoom }
+    }
+
+    /// A chat event from the director page (`{msg, label, streamID, …}`).
+    mutating func received(chat data: Data) {
+        guard let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let text = o["msg"] as? String, !text.isEmpty else { return }
+        let sid = o["streamID"] as? String
+        let name = (o["label"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? sid.flatMap { guest($0)?.label } ?? "?"
+        let t = (o["time"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) } ?? Date()
+        add(CallMessage(time: t, from: name, text: text, outgoing: false, to: nil))
+    }
+
+    mutating func sent(_ text: String, to streamID: String?) {
+        add(CallMessage(time: Date(), from: "HongMix", text: text, outgoing: true, to: streamID))
+    }
+
+    private mutating func add(_ m: CallMessage) {
+        messages.append(m)
+        if messages.count > Self.maxMessages { messages.removeFirst(messages.count - Self.maxMessages) }
+    }
+
+    private func index(_ sid: String) -> Int? { guests.firstIndex { $0.streamID == sid } }
+}
+
+/// What HongMix asks the director page to do. VDO.Ninja's own `processMessage()` runs it (the same entry point
+/// its remote API uses), so no API server is needed.
+enum GuestCommand {
+    case admit(String)
+    case mute(String, Bool)
+    case hangUp(String)
+    case chat(String, to: String?)
+    /// Stays on the guest's screen until replaced (e.g. "Live in 1 minute").
+    case pinned(String, to: String)
+
+    /// The message for `processMessage()`; empty when the target can't be addressed safely.
+    var message: [String: Any] {
+        let m: [String: Any]
+        switch self {
+        case .admit(let s): m = ["action": "activateQueuedGuest", "target": s]
+        case .mute(let s, let muted): m = ["action": "mic", "target": s, "value": !muted]
+        case .hangUp(let s): m = ["action": "hangup", "target": s]
+        case .chat(let t, let s?): m = ["action": "sendChat", "target": s, "value": t]
+        case .chat(let t, nil): return ["action": "sendChat", "value": t]
+        case .pinned(let t, let s): m = ["action": "sendPinnedDirectorChat", "target": s, "value": t]
+        }
+        // VDO.Ninja reads a numeric target below 100 as a slot number, not a stream ID
+        if let t = m["target"] as? String, let n = Int(t), n < 100 { return [:] }
+        return m
+    }
+
+    var js: String {
+        let m = message
+        guard !m.isEmpty, let d = try? JSONSerialization.data(withJSONObject: m, options: [.sortedKeys]),
+              let s = String(data: d, encoding: .utf8) else { return "" }
+        return "processMessage(\(s));"
+    }
+}

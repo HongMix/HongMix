@@ -132,6 +132,13 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 1400, height: 820)
+        Window("Video Call", id: "videocall") {
+            GuestCallWindow()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 1180, height: 720)
         Window("MultiView", id: "multiview") {
             MultiViewEditor()
                 .id(language + skin + look)

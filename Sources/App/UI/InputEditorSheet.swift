@@ -31,7 +31,6 @@ struct InputEditorSheet: View {
         var id: String { rawValue }
         var available: Bool {
             switch self {
-            case .videoCall: return false
             default: return true
             }
         }
@@ -73,6 +72,7 @@ struct InputEditorSheet: View {
             case .pdfSlides: return .powerpoint
             case .virtualSet: return .virtualSet
             case .multiLayout: return .multiLayout
+            case .videoCall: return .videoCall
             }
         }
     }
@@ -153,6 +153,7 @@ struct InputEditorSheet: View {
         case .pdfSlides: return "Slides"
         case .virtualSet: return "Virtual Set"
         case .multiLayout: return "MultiLayout"
+        case .videoCall: return "Guest"
         }
     }
 
@@ -174,6 +175,7 @@ struct InputEditorSheet: View {
         case .powerpoint: return .pdfSlides
         case .virtualSet: return .virtualSet
         case .multiLayout: return .multiLayout
+        case .videoCall: return .videoCall
         default: return .media
         }
     }
@@ -259,6 +261,14 @@ struct InputEditorSheet: View {
         case .multiLayout:
             Section("MultiLayout") {
                 Text(L("상자 최대 8개에 입력을 하나씩 넣고, 장면을 고르면 상자들이 애니메이션으로 이동합니다. 상자, 장면, 배경은 MultiLayouts 창(아래쪽 버튼)에서 편집합니다."))
+                    .font(.caption).foregroundColor(.secondary)
+            }
+        case .videoCall:
+            Section("Video Call") {
+                Stepper(value: $cfg.guestSlot, in: 1...16) {
+                    Text(Lf("게스트 자리 %@", "\(cfg.guestSlot)"))
+                }
+                Text(L("VDO.Ninja로 들어온 게스트 한 명을 보여 주는 입력입니다. 게스트 링크, 대기실, 준비 상태, 채팅은 Video Call 창(아래쪽 버튼)에서 다루고, 거기서 게스트를 이 자리에 놓습니다."))
                     .font(.caption).foregroundColor(.secondary)
             }
         default:
@@ -942,6 +952,9 @@ struct InputEditorSheet: View {
         case .title: if c.title == nil { c.title = TitleDocument(template: .lowerThird) }
         case .audio: c.audioFollowsVideo = false
         case .multiLayout: if editing == nil && c.multiLayout.scenes.isEmpty { c.multiLayout = .starter }
+        case .videoCall:
+            if editing == nil { c.browserURL = GuestCallEngine.blankPage }
+            if !nameEdited { c.name = "Guest \(c.guestSlot)" }
         default: break
         }
         if let e = editing {

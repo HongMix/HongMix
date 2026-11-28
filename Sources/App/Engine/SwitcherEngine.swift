@@ -462,6 +462,8 @@ final class SwitcherEngine {
         tcpAPI.engine = self
         InputSource.eventSink = { [weak self] input, e in self?.fireTriggers(input, e) }
         MultiLayoutInput.cancelExit = { [weak self] in self?.cancelLayoutExit() }
+        GuestCallEngine.shared.inputs = { [weak self] in self?.inputs ?? [] }
+        GuestCallEngine.shared.engine = self
     }
 
     private func watch(_ id: UUID, _ publisher: ObservableObjectPublisher, output: Bool = false) {
@@ -2313,6 +2315,10 @@ final class SwitcherEngine {
                 t.label = MultiViewConfig.defaultLabel(targets[idx], number: nil, name: pvwName, simple: mv.simpleLabels)
             }
             if let own = mv.customLabel(idx) { t.label = own }
+            // Video Call input: the guest on it, and LIVE while their sound stays open
+            if case .input(let gid) = targets[idx], let extra = GuestCallEngine.tileLabel(gid) {
+                t.label = (t.label.map { $0 + " · " } ?? "") + extra
+            }
             t.labelBelow = below
             t.borderWidth = bw
             if !mv.showLabels { t.label = nil }
@@ -2433,6 +2439,7 @@ final class SwitcherEngine {
         p.ducking = ducking
         p.replay = ReplayEngine.shared.settings
         p.videoCue = VideoCueEngine.shared.list
+        p.guestRoom = GuestCallEngine.shared.room
         p.busSources = busSources
         p.multiViews = multiViews
         p.stingers = stingers
@@ -2467,6 +2474,7 @@ final class SwitcherEngine {
         ducking = project.ducking ?? DuckSettings()
         if let r = project.replay { ReplayEngine.shared.settings = r }
         VideoCueEngine.shared.load(project.videoCue ?? VideoCueList())
+        GuestCallEngine.shared.load(project.guestRoom)
         masterVolume = project.masterVolume ?? masterVolume
         if let s = project.stingers, let first = s.first { stingers = [first] }
         else { stingers = [StingerConfig()] }
@@ -2536,6 +2544,7 @@ struct ProjectFile: Codable {
     var ducking: DuckSettings? = nil
     var replay: ReplaySettings? = nil
     var videoCue: VideoCueList? = nil
+    var guestRoom: GuestRoom? = nil
 
     static var autosaveURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!

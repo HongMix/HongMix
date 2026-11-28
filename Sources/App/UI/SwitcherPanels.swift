@@ -1253,6 +1253,7 @@ struct InputBox: View {
             // calm tiles: picture + name; the buttons come up over the picture while the pointer is on the tile
             VStack(spacing: 3) {
                 inputMonitor.help(L("클릭: Preview · 더블클릭: Input Settings"))
+                    .overlay(alignment: .topLeading) { if input.config.kind == .videoCall { GuestTileBadge(input: input) } }
                     .overlay(alignment: .bottom) {
                         if hovering {
                             tileControls.padding(.top, 3)
@@ -1278,6 +1279,7 @@ struct InputBox: View {
         } else {
             VStack(spacing: 3) {
                 inputMonitor.help(L("클릭: Preview · 더블클릭: Input Settings"))
+                    .overlay(alignment: .topLeading) { if input.config.kind == .videoCall { GuestTileBadge(input: input) } }
                 listNowPlaying
                 if let deck = input as? SlideDeckInput { TileSlideStrip(deck: deck) }
                 if let ml = input as? MultiLayoutInput { TileSceneStrip(ml: ml) }
@@ -2152,6 +2154,30 @@ struct VerticalMeter: View {
 }
 
 /// Input tile of a PDF / PowerPoint / Photos input: ◀ n / N ▶ like a player's controls (2.3.3).
+/// Video Call input tile: the guest on it (ready lamp, name) and a LIVE label when their sound stays open.
+private struct GuestTileBadge: View {
+    let input: InputSource
+    @ObservedObject var gc = GuestCallEngine.shared
+    var body: some View {
+        if let g = gc.guest(onInput: input) {
+            HStack(spacing: 4) {
+                Circle().fill(g.ready ? Color.green : Theme.live).frame(width: 7, height: 7)
+                Text(g.label).lineLimit(1)
+                if g.live {
+                    Text("LIVE").font(.system(size: 9, weight: .heavy))
+                        .padding(.horizontal, 4).padding(.vertical, 1)
+                        .background(Theme.live).clipShape(RoundedRectangle(cornerRadius: 2))
+                }
+            }
+            .font(.system(size: 9, weight: .semibold)).foregroundColor(.white)
+            .padding(.horizontal, 5).padding(.vertical, 2)
+            .background(Color.black.opacity(0.7)).clipShape(RoundedRectangle(cornerRadius: 3))
+            .padding(4)
+            .allowsHitTesting(false)
+        }
+    }
+}
+
 private struct TileSlideStrip: View {
     @ObservedObject var deck: SlideDeckInput
 

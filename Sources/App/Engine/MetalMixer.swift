@@ -679,6 +679,14 @@ final class MetalMixer {
             NSAttributedString.Key(kCTFontAttributeName as String): font,
             NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(gray: 1, alpha: 1),
         ]
+        // a Video Call guest whose sound is LIVE: "● LIVE" in red at the end, so it stands out
+        if text.hasSuffix(" · LIVE") {
+            let m = NSMutableAttributedString(string: String(text.dropLast(7)) + "  ", attributes: attrs)
+            var red = attrs
+            red[NSAttributedString.Key(kCTForegroundColorAttributeName as String)] = CGColor(red: 1, green: 0.23, blue: 0.19, alpha: 1)
+            m.append(NSAttributedString(string: "● LIVE", attributes: red))
+            return CTLineCreateWithAttributedString(m)
+        }
         return CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attrs))
     }
 
