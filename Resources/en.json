@@ -1360,6 +1360,7 @@
  "리플레이 소스(CAM 1–4)를 먼저 고르세요": "Choose replay sources (CAM 1–4) first",
  "이 맥/macOS 는 AI 보간 미지원 — GPU 블렌딩으로 부드럽게": "AI interpolation not supported on this Mac/macOS — smoothing with GPU blending",
  "AI 모델 준비 중… (이 맥에서 처음 한 번 10초 정도)": "Preparing AI model… (about 10 s, first time on this Mac)",
+ "AI %@%% ⏸ Program 바쁨": "AI %@%% ⏸ Program busy",
  "AI 보간을 시작할 수 없음 — GPU 블렌딩 사용": "Couldn't start AI interpolation — using GPU blending",
  "AI 실시간 보간 (%@ · %@ ms/프레임)": "Real-time AI interpolation (%@ · %@ ms/frame)",
  "AI 클립 백그라운드 렌더 + 실시간 GPU 블렌딩 (%@ · %@ ms/프레임)": "AI clips rendered in background + live GPU blending (%@ · %@ ms/frame)",
