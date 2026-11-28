@@ -844,7 +844,7 @@ HongMix keeps the room's director page open in the background and reads the gues
 
 ### Set up
 
-1. Add one or more Video Call inputs: **Add Input › Video Call**. Each has a **guest slot** number (Guest 1, Guest 2, …). With nobody on it, the input is black.
+1. Add one or more Video Call inputs: **＋ Video Call input** in the Video Call window (next to "On an input"; makes Guest 1, 2, 3 … in turn), or **Add Input › Video Call**. Each has a **guest slot** number (Guest 1, Guest 2, …). With nobody on it, the input is black.
 2. In the Video Call window, click **Start call**. HongMix makes the room, a password and the links. The lamp turns green when the room is connected.
 3. Send the **Guest link** to your guests (**Copy**). They type their name and wait.
 4. Send the **Moderator link** to moderators. They open it in their own browser, with webcam, as co-director of the room.
