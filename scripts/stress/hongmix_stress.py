@@ -27,7 +27,7 @@ NDI_COUNT = 6
 NDI_LIB = "/Library/NDI SDK for Apple/lib/macOS/libndi.dylib"
 
 
-def ndi_find(wanted, wait_s=10):
+def ndi_find(wanted, wait_s=10, others=None):
     """The full NDI names (MACHINE (source)) of our NDI outputs, found with the NDI SDK's finder."""
     if not os.path.exists(NDI_LIB):
         return {}
@@ -53,9 +53,13 @@ def ndi_find(wanted, wait_s=10):
         arr = lib.NDIlib_find_get_current_sources(f, ctypes.byref(n))
         for i in range(n.value):
             full = arr[i].name.decode("utf-8", "replace")
+            mine = False
             for w in wanted:
                 if full.endswith(f"({w})"):
                     found[w] = full
+                    mine = True
+            if others is not None and not mine and f"({NDI_NAME}" not in full and full not in others:
+                others.append(full)
     lib.NDIlib_find_destroy(f)
     return found
 CALL_ROOM, CALL_PASSWORD = "hmstresstest" + str(os.getpid()), "stress" + str(os.getpid())
@@ -321,11 +325,16 @@ class Runner:
         self.act("SetOutput4", value="Input", input="02_h264_720p5994.mp4")
         self.ndi_ok = self.act("StartExternal")
         names = [f"{NDI_NAME} {k}" for k in range(1, NDI_COUNT + 1)]
-        found = ndi_find(names) if self.ndi_ok else {}
-        self.log.write("check", msg="NDI sources found", found=list(found.values()))
+        external = []
+        found = ndi_find(names, others=external) if self.ndi_ok else {}
+        self.log.write("check", msg="NDI sources found", found=list(found.values()), external=external)
         for w in names:
             if w in found:
                 self.act("AddInput", value=f"NDI|{found[w]}")
+        # NDI sources from other senders on the network (up to --ndi-external)
+        for full in external[: self.args.ndi_external]:
+            self.act("AddInput", value=f"NDI|{full}")
+        self.results["tests"]["externalNdiInputs"] = min(len(external), self.args.ndi_external)
         self.ndi_ok = bool(found)
         self.add_everything_else()
         time.sleep(8)
@@ -738,6 +747,7 @@ def main():
     ap.add_argument("--interval", type=float, default=2.0, help="seconds between samples")
     ap.add_argument("--max-steps", type=int, default=15, help="stress: load steps before giving up")
     ap.add_argument("--keep", action="store_true", help="keep recordings even when the run passes")
+    ap.add_argument("--ndi-external", type=int, default=4, help="also receive up to N NDI sources from other senders")
     args = ap.parse_args()
     run = Runner(args)
     print(f"run folder: {run.dir}  seed: {run.seed}", flush=True)
