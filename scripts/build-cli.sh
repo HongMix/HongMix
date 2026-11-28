@@ -107,7 +107,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 SWIFT_FILES=()
 while IFS= read -r f; do SWIFT_FILES+=("$f"); done < <(find Sources/App -name "*.swift" | sort)
-swiftc -parse-as-library -swift-version 5 $SWIFT_OPT -g -file-prefix-map "$PWD"=. -sdk "$SDK" -continue-building-after-errors \
+swiftc -j "$(sysctl -n hw.ncpu)" -parse-as-library -swift-version 5 $SWIFT_OPT -g -file-prefix-map "$PWD"=. -sdk "$SDK" -continue-building-after-errors \
   -module-cache-path "$PWD/build/module-cache" \
   -target arm64-apple-macos14.0 \
   -module-name HongMix \
