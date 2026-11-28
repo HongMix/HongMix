@@ -413,6 +413,8 @@ struct InputConfig: Codable, Identifiable, Equatable {
     var muted: Bool = false
     var audioFollowsVideo: Bool = true
     var buses: String = "M"          // any of "MABCDEFG"
+    /// Own level per aux bus ("A"…"G"); missing = level 1, follows the fader (as before)
+    var busSends: [String: BusSend] = [:]
     var gainDB: Float = 0
     var balance: Float = 0
     var channel1: Float = 1
@@ -538,6 +540,7 @@ struct InputConfig: Codable, Identifiable, Equatable {
         multiLayout = c.value(.multiLayout, d.multiLayout)
         ptz = c.value(.ptz, d.ptz)
         virtualOf = c.value(.virtualOf, d.virtualOf)
+        busSends = c.value(.busSends, d.busSends)
         if let b: String = try? c.decodeIfPresent(String.self, forKey: .buses) {
             buses = b
         } else {
@@ -567,6 +570,23 @@ enum AudioBus {
     }
 }
 
+/// What an input sends to one aux bus (A–G). Master always takes the channel fader.
+struct BusSend: Codable, Equatable {
+    /// fader position 0…1 (gain = level², like the channel fader); 1 = the same as Master
+    var level: Float = 1
+    /// true: × the channel fader (turning the channel down turns this bus down too);
+    /// false: own level, independent of the channel fader (mute and Audio Auto still apply)
+    var followsFader = true
+
+    init(level: Float = 1, followsFader: Bool = true) { self.level = level; self.followsFader = followsFader }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        level = (try? c.decode(Float.self, forKey: .level)) ?? 1
+        followsFader = (try? c.decode(Bool.self, forKey: .followsFader)) ?? true
+    }
+    var isDefault: Bool { level == 1 && followsFader }
+}
+
 /// Audio parameters read by the render thread.
 struct AudioParams {
     var gain: Float = 0.64            // fader (volume²)
@@ -576,6 +596,8 @@ struct AudioParams {
     var muted = false
     var followsVideo = true
     var busMask: UInt8 = 1            // bit 0 = Master, 1 = A … 7 = G
+    var sendGain = [Float](repeating: 1, count: 8)   // per bus (index as busMask), aux buses only
+    var sendOwn: UInt8 = 0            // buses whose send ignores the channel fader
     var solo = false
     var fx = AudioFX()
 }
@@ -598,6 +620,7 @@ class InputSource: ObservableObject, Identifiable {
     @Published var muted: Bool { didSet { syncAudioParams() } }
     @Published var audioFollowsVideo: Bool { didSet { syncAudioParams() } }
     @Published var buses: String { didSet { syncAudioParams() } }
+    @Published var busSends: [String: BusSend] { didSet { syncAudioParams() } }
     @Published var gainDB: Float { didSet { syncAudioParams() } }
     @Published var balance: Float { didSet { syncAudioParams() } }
     @Published var channel1: Float { didSet { syncAudioParams() } }
@@ -814,7 +837,7 @@ class InputSource: ObservableObject, Identifiable {
         (self as? FFmpegInput)?.resetAudioQueueDiagnostics()
         mixDiagnosticsLock.lock(); _mixPrimeTransitions = 0; _mixUnderflows = 0; mixDiagnosticsLock.unlock()
     }
-    var mixLastGains = [Float](repeating: 0, count: 8)
+    var mixLastGains = [Float](repeating: 0, count: 8) + [Float](repeating: 1, count: 8)   // 0 fader, 1 own-level sends, 8+b send level per bus
     let dsp = InputDSPState()
 
     /// Overlay sources with straight alpha (NDI) vs premultiplied (images/titles drawn by CoreGraphics).
@@ -831,6 +854,7 @@ class InputSource: ObservableObject, Identifiable {
         self.muted = config.muted
         self.audioFollowsVideo = config.audioFollowsVideo
         self.buses = config.buses
+        self.busSends = config.busSends
         self.gainDB = config.gainDB
         self.balance = config.balance
         self.channel1 = config.channel1
@@ -882,6 +906,9 @@ class InputSource: ObservableObject, Identifiable {
 
     func onBus(_ bus: String) -> Bool { buses.uppercased().contains(bus.uppercased()) }
 
+    func send(_ bus: String) -> BusSend { busSends[bus.uppercased()] ?? BusSend() }
+    func setSend(_ bus: String, _ s: BusSend) { busSends[bus.uppercased()] = s.isDefault ? nil : s }
+
     func setBus(_ bus: String, _ on: Bool) {
         var set = Set(buses.uppercased().map { String($0) })
         if on { set.insert(bus.uppercased()) } else { set.remove(bus.uppercased()) }
@@ -911,8 +938,14 @@ class InputSource: ObservableObject, Identifiable {
                             busMask: AudioBus.mask(buses),
                             solo: solo,
                             fx: audioFX)
+        var p2 = p
+        for (k, s) in busSends {
+            guard let b = AudioBus.index(k), b > 0, b < 8 else { continue }
+            p2.sendGain[b] = s.level * s.level
+            if !s.followsFader { p2.sendOwn |= UInt8(1 << b) }
+        }
         paramsLock.lock()
-        audioParamsStore = p
+        audioParamsStore = p2
         paramsLock.unlock()
     }
 
@@ -930,6 +963,7 @@ class InputSource: ObservableObject, Identifiable {
         c.muted = muted
         c.audioFollowsVideo = audioFollowsVideo
         c.buses = buses
+        c.busSends = busSends
         c.gainDB = gainDB
         c.balance = balance
         c.channel1 = channel1

@@ -432,6 +432,15 @@ enum APIProcessor {
                 default: i.setBus(name, !i.onBus(name))
                 }
             }
+        case "setbussend":          // HongMix: Input, Value=bus,level (0…100; 100 = as Master)
+            guard let i = input else { return needInput() }
+            let p = value.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
+            guard p.count == 2, let b = busIndex(p[0]), b > 0, let v = Float(p[1]) else { return "Value=bus (A…G),level (0…100)" }
+            var snd = i.send(AudioBus.all[b]); snd.level = max(0, min(1, v / 100)); i.setSend(AudioBus.all[b], snd)
+        case "setbussendfollow", "setbussendown":   // HongMix: Input, Value=bus — follow the channel fader / own level
+            guard let i = input else { return needInput() }
+            guard let b = busIndex(value.trimmingCharacters(in: .whitespaces)), b > 0 else { return "Value=bus (A…G)" }
+            var snd = i.send(AudioBus.all[b]); snd.followsFader = fn == "setbussendfollow"; i.setSend(AudioBus.all[b], snd)
         case "solo":
             if let i = input { i.solo.toggle() }
         case "soloon": input?.solo = true
@@ -1290,6 +1299,9 @@ enum APIProcessor {
             if i.markOut > 0 { x += "markOut=\"\(Int(i.markOut * 1000))\" " }
             x += "loop=\"\(tf(i.looping))\" muted=\"\(tf(i.muted))\" volume=\"\(Int((i.volume * 100).rounded()))\" "
             x += "balance=\"\(i.balance)\" solo=\"\(tf(i.solo))\" soloPFL=\"\(tf(i.solo))\" audiobusses=\"\(busList)\" "
+            if !i.busSends.isEmpty {   // HongMix: own bus levels, e.g. "A:50:own,B:80" (level 0…100, own = not following the fader)
+                x += "hmBusSends=\"\(i.busSends.sorted { $0.key < $1.key }.map { "\($0.key):\(Int(($0.value.level * 100).rounded()))\($0.value.followsFader ? "" : ":own")" }.joined(separator: ","))\" "
+            }
             x += "gainDb=\"\(i.gainDB)\" audioauto=\"\(tf(i.audioFollowsVideo))\" "
             if let f = i as? FFmpegInput, f.isList { x += "selectedIndex=\"\(f.playlistIndex + 1)\" " }
             if let s = i as? SlideDeckInput, s.count > 0 { x += "selectedIndex=\"\(s.currentIndex + 1)\" hmSlideCount=\"\(s.count)\" " }

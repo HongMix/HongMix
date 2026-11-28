@@ -363,6 +363,17 @@ Show or hide the mixer with the slider button in the bottom bar. Use its window 
 
 The grid icon opens the **Audio Bus Manager** (every input × every bus on one screen). Set the headphone volume and click **Monitor** to listen on the Mac's default output; with Solo on you hear the Solo signal.
 
+### Own level per bus
+
+With buses in use, **M | A | B …** appears at the top of the mixer. **M** (default): the input faders are the channel faders, as always. Choose a bus, for example **A**: every input fader now sets that input's level **into bus A only**, and the strip title shows **→A**. Master is not touched, so you can turn the music down for an IEM or a stream mix while it stays the same on air. Inputs that are not on that bus are dimmed.
+
+Per input and bus, the button under the fader chooses:
+
+- **Follows fader** (default): bus level × the channel fader, so turning the channel down also turns it down on this bus.
+- **Own level**: independent of the channel fader (Mute and Audio Auto still apply).
+
+The levels are saved with the input. API: `SetBusSend` (Input, Value=bus,0–100), `SetBusSendFollow` / `SetBusSendOwn` (Input, Value=bus).
+
 **Auto ducking** (input ⚙ › Audio Settings): on the presenter mic, enable "lower the others when this input speaks"; on music, enable "lower this input". Defaults: amount −15 dB, threshold −38 dB, release 0.9 s.
 
 ---

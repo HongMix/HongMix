@@ -1349,6 +1349,9 @@ struct AudioMixerPanel: View {
     var onPopOut: (() -> Void)? = nil
     @ViewState private var showAudioOutputs = false
     @AppStorage("audioMetersCollapsed") private var metersCollapsed = false
+    /// What the input faders control: 0 = the channel (Master), 1…7 = that bus's own level per input (sends on faders)
+    @AppStorage("mixerFaderBus") private var faderBusStored = 0
+    private var faderBus: Int { engine.visibleBuses.contains(faderBusStored) ? faderBusStored : 0 }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -1369,6 +1372,17 @@ struct AudioMixerPanel: View {
                         .help(L("헤드폰 볼륨"))
                 }
                 Spacer(minLength: 4)
+                if !inputStripsCollapsed && !engine.visibleBuses.isEmpty {
+                    Picker("", selection: $faderBusStored) {
+                        Text("M").tag(0)
+                        ForEach(engine.visibleBuses, id: \.self) { b in Text(AudioBus.all[b]).tag(b) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .controlSize(.mini)
+                    .fixedSize()
+                    .help(L("입력 페이더가 조절하는 것: M = 채널(Master), A–G = 그 버스로 보내는 입력별 레벨 (Master는 그대로)"))
+                }
                 Button { withAnimation(.easeInOut(duration: 0.15)) { metersCollapsed.toggle() } } label: {
                     Image(systemName: metersCollapsed ? "waveform" : "waveform.path")
                         .font(.system(size: 11, weight: .semibold))
@@ -1435,7 +1449,7 @@ struct AudioMixerPanel: View {
                     Rectangle().fill(Color.black).frame(width: 2)
                     if !inputStripsCollapsed {
                         ForEach(engine.inputs.filter { $0.hasAudio && $0.audioFX.visibleInMixer }) { input in
-                            InputChannelStrip(input: input, number: engine.number(of: input)) {
+                            InputChannelStrip(input: input, number: engine.number(of: input), faderBus: faderBus) {
                                 sheet = SheetRequest(kind: input.kind, editing: input, mode: .properties, tab: 4)
                             }
                         }
@@ -1651,7 +1665,17 @@ struct InputChannelStrip: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var input: InputSource
     let number: Int
+    /// 0: the fader is the channel fader; 1…7: the fader is this input's level into that bus
+    var faderBus = 0
     let openSettings: () -> Void
+
+    private var busName: String { AudioBus.all[faderBus] }
+    /// The fader: the channel volume, or (sends on faders) this input's own level into the chosen bus.
+    private var faderValue: Binding<Float> {
+        guard faderBus > 0 else { return $input.volume }
+        return Binding(get: { input.send(busName).level },
+                       set: { v in var s = input.send(busName); s.level = v; input.setSend(busName, s) })
+    }
 
     var body: some View {
         let mixer = engine.audioMixer
@@ -1659,15 +1683,29 @@ struct InputChannelStrip: View {
         let hl: Color? = engine.programID == id ? Theme.program : (engine.previewID == id ? Theme.preview : nil)
         let onAir = engine.programID == id || !engine.overlayChannels(of: id).isEmpty
         let state: InputAudioState = input.muted ? .mute : (!input.audioFollowsVideo ? .on : (onAir ? .onAir : .auto))
-        ChannelStrip(title: "\(number) \(input.name)", volume: $input.volume, muted: $input.muted,
+        ChannelStrip(title: faderBus > 0 ? "→\(busName)  \(number) \(input.name)" : "\(number) \(input.name)",
+                     volume: faderValue, muted: $input.muted,
                      meter: { mixer.meter(for: id) }, highlight: hl, meterSupported: input.hasAudio,
                      audioState: state, onAudioState: { press(state) },
                      meterDim: { !mixer.reachesMaster(id) }) {
             VStack(spacing: MixerLook.gap) {
-                HStack(spacing: MixerLook.gap) {
-                    busButton("M")
-                    ForEach(engine.visibleBuses.prefix(MixerLook.inlineBuses), id: \.self) { b in busButton(AudioBus.all[b]) }
-                    if !AppLook.hardware && engine.visibleBuses.isEmpty { Color.clear.frame(maxWidth: .infinity, maxHeight: 20) }
+                if faderBus > 0 {
+                    // this bus follows the channel fader, or has its own level (Master is not touched)
+                    let follows = input.send(busName).followsFader
+                    MixerKey(color: follows ? MixerLook.key : MixerLook.blue, height: 24, action: {
+                        var s = input.send(busName); s.followsFader.toggle(); input.setSend(busName, s)
+                    }) {
+                        Text(follows ? L("페이더 따라감") : L("자체 레벨")).lineLimit(1).minimumScaleFactor(0.6)
+                    }
+                    .help(follows ? Lf("버스 %@: 채널 페이더를 따라갑니다 (×). 누르면 자체 레벨", busName)
+                                  : Lf("버스 %@: 채널 페이더와 상관없는 자체 레벨. 누르면 페이더 따라감", busName))
+                    .opacity(input.onBus(busName) ? 1 : 0.4)
+                } else {
+                    HStack(spacing: MixerLook.gap) {
+                        busButton("M")
+                        ForEach(engine.visibleBuses.prefix(MixerLook.inlineBuses), id: \.self) { b in busButton(AudioBus.all[b]) }
+                        if !AppLook.hardware && engine.visibleBuses.isEmpty { Color.clear.frame(maxWidth: .infinity, maxHeight: 20) }
+                    }
                 }
                 HStack(spacing: MixerLook.gap) {
                     MixerKey(color: input.solo ? .yellow : MixerLook.key, height: 22, action: { input.solo.toggle() }) {
@@ -1702,6 +1740,8 @@ struct InputChannelStrip: View {
                 }
             }
         }
+        // sends on faders: inputs that are not on this bus are dimmed (their level is kept for when they are)
+        .opacity(faderBus > 0 && !input.onBus(busName) ? 0.45 : 1)
     }
 
     /// vMix-style audio button: AUTO → manual ON (Follow off), ON / ON AIR → MUTE, MUTE → back.
