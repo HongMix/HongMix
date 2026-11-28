@@ -95,6 +95,14 @@ struct VideoAdjust: Codable, Equatable {
     var liftB: Float = 0
     var saturation: Float = 1
     var hue: Float = 0
+    // light and white balance (Color Adjust, before Lift/Gamma/Gain): exposure in stops (-3…3), the rest -100…100
+    var exposure: Float = 0
+    var contrast: Float = 0
+    var highlights: Float = 0
+    var shadows: Float = 0
+    var blacks: Float = 0
+    var temperature: Float = 0          // + warmer (more red), - cooler (more blue)
+    var tint: Float = 0                 // + magenta, - green
     // colour key / chroma key
     var keyOn = false
     var keyColor: String = "#00B140"
@@ -132,6 +140,13 @@ struct VideoAdjust: Codable, Equatable {
         liftB = c.value(.liftB, d.liftB)
         saturation = c.value(.saturation, d.saturation)
         hue = c.value(.hue, d.hue)
+        exposure = c.value(.exposure, d.exposure)
+        contrast = c.value(.contrast, d.contrast)
+        highlights = c.value(.highlights, d.highlights)
+        shadows = c.value(.shadows, d.shadows)
+        blacks = c.value(.blacks, d.blacks)
+        temperature = c.value(.temperature, d.temperature)
+        tint = c.value(.tint, d.tint)
         keyOn = c.value(.keyOn, d.keyOn)
         keyColor = c.value(.keyColor, d.keyColor)
         keyTolerance = c.value(.keyTolerance, d.keyTolerance)
@@ -141,7 +156,8 @@ struct VideoAdjust: Codable, Equatable {
 
     var hasColorCorrection: Bool {
         gainR != 1 || gainG != 1 || gainB != 1 || gammaR != 1 || gammaG != 1 || gammaB != 1 ||
-            liftR != 0 || liftG != 0 || liftB != 0 || saturation != 1 || hue != 0
+            liftR != 0 || liftG != 0 || liftB != 0 || saturation != 1 || hue != 0 ||
+            exposure != 0 || contrast != 0 || highlights != 0 || shadows != 0 || blacks != 0 || temperature != 0 || tint != 0
     }
 
     mutating func resetColor() {
@@ -150,6 +166,8 @@ struct VideoAdjust: Codable, Equatable {
         gammaR = d.gammaR; gammaG = d.gammaG; gammaB = d.gammaB
         liftR = d.liftR; liftG = d.liftG; liftB = d.liftB
         saturation = d.saturation; hue = d.hue
+        exposure = d.exposure; contrast = d.contrast; highlights = d.highlights; shadows = d.shadows; blacks = d.blacks
+        temperature = d.temperature; tint = d.tint
     }
 
     func layerParams(premultiplied: Bool, mixAlpha: Float = 1) -> LayerParams {
@@ -176,6 +194,8 @@ struct VideoAdjust: Codable, Equatable {
         p.liftR = liftR; p.liftG = liftG; p.liftB = liftB
         p.saturation = saturation
         p.hue = hue
+        p.exposure = exposure; p.contrast = contrast; p.highlights = highlights; p.shadows = shadows; p.blacks = blacks
+        p.temperature = temperature; p.tint = tint
         if keyOn, let k = HexColor.parse(keyColor) {
             p.keyOn = 1
             p.keyR = Float(k.0)
