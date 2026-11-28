@@ -38,6 +38,17 @@ final class MultiLayoutInput: InputSource {
         player.take(scene: multiLayout.scene, at: CACurrentMediaTime())
     }
 
+    /// Render thread: the inputs in the boxes right now and how far each shows (0…1). A MultiLayout has no
+    /// sound of its own: on air its audio is that of the inputs in its boxes (Audio Auto / follow video).
+    var boxAudio: [(input: UUID, amount: Float)] {
+        let t = CACurrentMediaTime()
+        mlLock.lock(); let frames = player.frames(at: t); mlLock.unlock()
+        return frames.compactMap { f in
+            guard let i = f.input, i != id, f.rect.w > 0.001, f.rect.h > 0.001, f.opacity > 0 else { return nil }
+            return (i, Float(min(1, f.opacity)))
+        }
+    }
+
     override var layersSnapshot: [InputLayer] {
         let t = CACurrentMediaTime()
         mlLock.lock(); let frames = player.frames(at: t); let s = player.settings; mlLock.unlock()
