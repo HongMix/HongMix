@@ -248,6 +248,7 @@ class Runner:
                        "audioUnder": sum((x.get("mixUnderflows") or 0) for x in s["inputStats"].values())
                                      + sum((x.get("underflowCallbacks") or 0) for x in s["audioOut"].values()),
                        "audioBufMs": {str(k): v.get("audioBufferMs") for k, v in s["inputStats"].items()},
+                       "underByInput": {str(k): v.get("mixUnderflows") or 0 for k, v in s["inputStats"].items()},
                        "srtBufMs": {str(k): v.get("bufferMs") for k, v in s["srt"].items()},
                        "reconnects": sum((o.get("reconnects") or 0) for o in s["outputs"].values()),
                        "positions": {i["title"]: (i.get("position"), i.get("duration"), i.get("state")) for i in s["inputs"]},
@@ -404,14 +405,15 @@ class Runner:
             self.results["skipped"].append("Video Call: the test guest did not arrive (internet / vdo.ninja / Chrome)")
 
     def start_srt(self):
-        """A 1080p30 test source: ffmpeg → MPEG-TS on stdout → srt-live-transmit → HongMix's SRT listener."""
+        """A 1080p29.97 test source: ffmpeg → MPEG-TS on stdout → srt-live-transmit → HongMix's SRT listener."""
         if not os.path.exists(SLT):
             return
         err = open(os.path.join(self.dir, "srt-source.log"), "a")
-        enc = subprocess.Popen(
-            [FFMPEG, "-v", "error", "-re", "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=30", "-f", "lavfi",
-             "-i", "sine=frequency=700", "-c:v", "h264_videotoolbox", "-b:v", "8M", "-g", "30", "-c:a", "aac",
-             "-f", "mpegts", "-"], stdout=subprocess.PIPE, stderr=err)
+        # a ready clip sent at real time without re-encoding: a live encode on the loaded test Mac made the
+        # source itself stall (28 audio underflows/min with the encode, 0 without — scripts/stress/audio_probe.py)
+        clip = self.media["01_h264_1080p2997_stereo48k.mp4"]
+        enc = subprocess.Popen([FFMPEG, "-v", "error", "-stream_loop", "-1", "-re", "-i", clip, "-c", "copy", "-f", "mpegts", "-"],
+                               stdout=subprocess.PIPE, stderr=err)
         snd = subprocess.Popen([SLT, "-q", "file://con", f"srt://127.0.0.1:{SRT_PORT}?mode=caller&latency=200"],
                                stdin=enc.stdout, stdout=subprocess.DEVNULL, stderr=err)
         enc.stdout.close()
@@ -656,6 +658,10 @@ class Runner:
             measured.update({"droppedDelta": rec.get("droppedDelta"), "renderAvgMsPeak": rec.get("renderAvgMsPeak"),
                              "renderMaxMsPeak": rec.get("renderMaxMsPeak"), "uiStallMsPeak": rec.get("uiStallMsPeak")})
         self.results["measured"] = measured
+        # which inputs the audio underflows came from (input number → count over the run)
+        if self.samples:
+            first, last = self.samples[0].get("underByInput", {}), self.samples[-1].get("underByInput", {})
+            self.results["tests"]["audioUnderflowsByInput"] = {k: v - first.get(k, 0) for k, v in last.items() if v - first.get(k, 0) > 0}
         bufs = [v for x in self.samples for v in x["audioBufMs"].values() if v is not None]
         srt = [v for x in self.samples for v in x["srtBufMs"].values() if v is not None]
         self.results["buffers"] = {"audioBufferMs": [min(bufs), max(bufs)] if bufs else None,
