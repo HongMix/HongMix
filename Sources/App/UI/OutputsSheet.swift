@@ -426,6 +426,19 @@ struct OutputEditor: View {
                 Text(L("MPEG-TS (중단에 강함)")).tag("ts")
             }
             .disabled(output.config.videoCodec == "prores")
+            // own size / frame rate (e.g. a 4K project recorded as 1080p)
+            Picker(L("녹화 해상도"), selection: $output.config.outHeight) {
+                Text(Lf("프로젝트와 같게 (%@p)", "\(engine.format.height)")).tag(0)
+                ForEach([2160, 1440, 1080, 720, 540].filter { $0 < engine.format.height }, id: \.self) { h in
+                    Text("\(h)p").tag(h)
+                }
+            }
+            if engine.format.fps >= 47.9 {
+                Picker(L("녹화 프레임레이트"), selection: $output.config.fpsDivisor) {
+                    Text(Lf("프로젝트와 같게 (%@)", String(format: "%.2f", engine.format.fps))).tag(1)
+                    Text(Lf("절반 (%@)", String(format: "%.2f", engine.format.fps / 2))).tag(2)
+                }
+            }
             NumberField(L("새 파일 분할"), value: $output.config.splitMinutes, in: 0...240,
                         unit: output.config.splitMinutes == 0 ? L("분 · 0 = 끔") : L("분마다"), step: 5)
         }

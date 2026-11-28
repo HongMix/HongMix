@@ -1,5 +1,6 @@
 import Foundation
 import CoreVideo
+import VideoToolbox
 
 enum OutputKind: String, Codable, CaseIterable {
     case stream, record, ndi, decklink
@@ -98,6 +99,10 @@ struct OutputConfig: Codable, Identifiable, Equatable {
     var spillToBackupWhenFull = false
     /// Where to continue when the record disk is full ("" = the backup folder).
     var spillFolder: String = ""
+    /// Own size for this output: picture height (2160/1440/1080/720/540; 0 = the program format). Only smaller.
+    var outHeight: Int = 0
+    /// Own frame rate: 2 = every other program frame (50p → 25p); 1 = the program rate.
+    var fpsDivisor: Int = 1
 
     var extraBusIndices: [Int] {
         extraAudioBuses.uppercased().compactMap { AudioBus.index(String($0)) }.prefix(8).map { $0 }
@@ -185,6 +190,8 @@ extension OutputConfig {
         d.backupFolder = c.value(.backupFolder, d.backupFolder)
         d.spillToBackupWhenFull = c.value(.spillToBackupWhenFull, d.spillToBackupWhenFull)
         d.spillFolder = c.value(.spillFolder, d.spillFolder)
+        d.outHeight = c.value(.outHeight, d.outHeight)
+        d.fpsDivisor = c.value(.fpsDivisor, d.fpsDivisor)
         d.cbr = c.value(.cbr, d.cbr)
         self = d
     }
@@ -459,6 +466,9 @@ final class OutputChannel: ObservableObject, Identifiable {
     private var ndiOut: OpaquePointer?
     private var dlOut: OpaquePointer?
     private var format = VideoFormat.defaultFormat
+    /// Own size / frame rate for the encoder (lock; set at start).
+    private var scaler: OutputScaler?
+    private var frameDivisor = 1
     private var startedAt = Date()
     /// When the current recording file began (splits start a new file but keep the output running).
     private var fileStartedAt = Date()
@@ -525,13 +535,17 @@ final class OutputChannel: ObservableObject, Identifiable {
                 lastFile = url
             }
             var cfg = mc_output_config()
-            cfg.width = Int32(format.width)
-            cfg.height = Int32(format.height)
+            let size = OutputScaler.size(program: (format.width, format.height), height: c.outHeight)
+            let div = OutputScaler.divisor(c.fpsDivisor, programFPS: format.fps)
+            scaler = size.0 == format.width ? nil : OutputScaler(width: size.0, height: size.1)
+            frameDivisor = div
+            cfg.width = Int32(size.0)
+            cfg.height = Int32(size.1)
             cfg.fps_num = Int32(format.fpsNum)
-            cfg.fps_den = Int32(format.fpsDen)
+            cfg.fps_den = Int32(format.fpsDen * div)
             cfg.video_kbps = Int32(c.videoKbps)
             cfg.audio_kbps = Int32(c.audioKbps)
-            cfg.keyint_frames = Int32(max(1.0, (c.keyintSeconds * format.fps).rounded()))
+            cfg.keyint_frames = Int32(max(1.0, (c.keyintSeconds * format.fps / Double(div)).rounded()))
             cfg.reconnect = c.kind == .stream ? 1 : 0
             cfg.hardware = c.hardwareEncoder ? 1 : 0
             cfg.cbr = c.kind == .stream && c.cbr ? 1 : 0
@@ -723,8 +737,9 @@ final class OutputChannel: ObservableObject, Identifiable {
     /// only NDI / DeckLink read the pixels on the CPU.
     func pushVideo(_ frame: CVPixelBuffer, width: Int, height: Int, tick: Int64) {
         lock.lock()
-        if let f = ffOut {
-            mc_output_push_pixelbuffer(f, Unmanaged.passUnretained(frame).toOpaque(), tick)
+        if let f = ffOut, tick % Int64(frameDivisor) == 0 {
+            let pb = scaler?.scale(frame) ?? frame
+            mc_output_push_pixelbuffer(f, Unmanaged.passUnretained(pb).toOpaque(), tick / Int64(frameDivisor))
         }
         if ndiOut != nil || dlOut != nil {
             CVPixelBufferLockBaseAddress(frame, .readOnly)
@@ -1049,5 +1064,39 @@ struct SRTStats {
         if Double(latencyMs) > 0 && rttMs * 4 > Double(latencyMs) { return 1 }   // SRT wants latency ≥ 4×RTT
         if lossPercent > 0.5 { return 1 }
         return 0
+    }
+}
+
+
+/// An output's own picture size: program frames scaled down on the GPU (VideoToolbox) into pooled
+/// IOSurface buffers, so the encoder keeps its zero-copy path. Render thread.
+final class OutputScaler {
+    let width: Int, height: Int
+    private var session: VTPixelTransferSession?
+    private var pool: CVPixelBufferPool?
+
+    init(width: Int, height: Int) {
+        self.width = width; self.height = height
+        VTPixelTransferSessionCreate(allocator: nil, pixelTransferSessionOut: &session)
+        if let s = session { VTSessionSetProperty(s, key: kVTPixelTransferPropertyKey_ScalingMode, value: kVTScalingMode_Letterbox) }
+        pool = PixelBufferFactory.makePool(width: width, height: height, minimumCount: 6)
+    }
+    deinit { if let s = session { VTPixelTransferSessionInvalidate(s) } }
+
+    func scale(_ src: CVPixelBuffer) -> CVPixelBuffer? {
+        guard let s = session, let pool, let dst = PixelBufferFactory.makeBuffer(pool: pool) else { return nil }
+        return VTPixelTransferSessionTransferImage(s, from: src, to: dst) == noErr ? dst : nil
+    }
+
+    /// Encoder size for a chosen height: only smaller than the program, even numbers, program aspect.
+    static func size(program: (Int, Int), height: Int) -> (Int, Int) {
+        guard height > 0, height < program.1 else { return program }
+        let w = Int((Double(program.0) * Double(height) / Double(program.1)).rounded()) & ~1
+        return (w, height & ~1)
+    }
+
+    /// Frame divisor that still leaves a sensible rate (≥ 23.976 fps): 50 → 25, 59.94 → 29.97; 25 stays 25.
+    static func divisor(_ d: Int, programFPS: Double) -> Int {
+        d >= 2 && programFPS / Double(d) >= 23.9 ? d : 1
     }
 }
