@@ -187,7 +187,7 @@ struct InputEditorSheet: View {
                 List(selection: Binding<Category?>(get: { category }, set: { c in
                     if let c = c, c.available, editing == nil { select(c) }
                 })) {
-                    ForEach(Category.allCases.filter { $0 != .videoCall }) { c in   // Video Call: not planned
+                    ForEach(Category.allCases) { c in
                         Label(c.rawValue, systemImage: c.symbol)
                             .foregroundColor(c.available ? .primary : .secondary.opacity(0.5))
                             .tag(c)

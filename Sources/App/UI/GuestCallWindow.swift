@@ -155,14 +155,33 @@ struct GuestCallWindow: View {
                 let onAir = gc.call.guests.filter { if case .onInput = $0.stage { return true } else { return false } }
                 group(L("대기열"), waiting, empty: L("게스트 링크를 연 사람이 여기에 나타납니다."))
                 group(L("그린룸"), green, empty: L("들여보낸 게스트는 진행자와 이야기하며 여기서 기다립니다."))
-                group(L("입력에 배치됨"), onAir, empty: gc.slots.isEmpty ? L("Video Call 입력이 없습니다. 입력 추가 › Video Call로 만드세요.") : L("게스트를 Video Call 입력에 놓으면 여기에 나타납니다."))
+                group(L("입력에 배치됨"), onAir, empty: gc.slots.isEmpty ? L("Video Call 입력이 없습니다. ＋ Video Call 입력으로 만드세요.") : L("게스트를 Video Call 입력에 놓으면 여기에 나타납니다.")) {
+                    Button { addGuestInput() } label: { Label(L("Video Call 입력"), systemImage: "plus") }
+                        .cueKey()
+                        .help(L("다음 게스트 자리(Guest 1, 2, 3 …)의 Video Call 입력을 만듭니다"))
+                }
             }
         }
     }
 
-    private func group(_ title: String, _ guests: [CallGuest], empty: String) -> some View {
+    /// A Video Call input for the next free guest slot (Guest 1, 2, 3 …), in the current input category.
+    private func addGuestInput() {
+        let slot = (gc.slots.max() ?? 0) + 1
+        var c = InputConfig(kind: .videoCall, name: "Guest \(slot)")
+        c.guestSlot = slot
+        c.browserURL = GuestCallEngine.blankPage
+        c.category = InputCategory.current
+        engine.addInput(c)
+    }
+
+    private func group(_ title: String, _ guests: [CallGuest], empty: String,
+                       @ViewBuilder trailing: () -> some View = { EmptyView() }) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("\(title) (\(guests.count))").font(.headline)
+            HStack {
+                Text("\(title) (\(guests.count))").font(.headline)
+                Spacer()
+                trailing()
+            }
             if guests.isEmpty {
                 Text(empty).font(.caption).foregroundColor(.secondary)
             }
