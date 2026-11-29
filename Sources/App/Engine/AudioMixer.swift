@@ -79,6 +79,10 @@ struct BusSettings: Codable, Equatable {
     var sendToMaster = false       // aux buses only
     var solo = false               // aux buses only (headphones)
     var enabled = false            // aux buses: shown in the mixer (vMix: buses appear once enabled/used)
+    var name = ""                  // own label, e.g. "IEM drums" ("" = "Bus A"); the letter stays visible
+    var color = ""                 // #RRGGBB label colour ("" = the bus's default colour)
+    /// Plugins on the bus (gate, EQ, compressor; the input-only settings in AudioFX are not used here)
+    var fx = AudioFX()
 
     init() {}
 
@@ -89,6 +93,22 @@ struct BusSettings: Codable, Equatable {
         sendToMaster = c.value(.sendToMaster, false)
         solo = c.value(.solo, false)
         enabled = c.value(.enabled, false)
+        name = c.value(.name, "")
+        color = c.value(.color, "")
+        fx = c.value(.fx, AudioFX())
+    }
+
+    /// Label colours to choose from (name key, hex). Buses A–G default to these in order.
+    static let palette: [(String, String)] = [("파랑", "#3B82F6"), ("초록", "#22C55E"), ("주황", "#F97316"), ("보라", "#A855F7"),
+                                              ("분홍", "#EC4899"), ("청록", "#14B8A6"), ("노랑", "#EAB308"), ("빨강", "#EF4444")]
+    /// The bus's colour (index 1…7 = A…G).
+    func colorHex(_ index: Int) -> String {
+        !color.isEmpty ? color : Self.palette[max(0, index - 1) % Self.palette.count].1
+    }
+    /// "IEM drums", or "Bus A" when it has no name of its own.
+    func title(_ index: Int) -> String {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        return n.isEmpty ? (index == 0 ? "Master" : "Bus " + AudioBus.all[index]) : n
     }
 }
 
@@ -127,6 +147,9 @@ final class AudioMixer: ObservableObject {
     private var busBufs: [UnsafeMutablePointer<Float>] = []
     private let tmpBuf: UnsafeMutablePointer<Float>
     private let soloBuf: UnsafeMutablePointer<Float>
+    private let ownBuf: UnsafeMutablePointer<Float>   // an input before its channel fader (sends with their own level)
+    /// Plugin state per bus (Master + A–G), render thread only
+    private let busDSP = (0..<AudioMixer.busCount).map { _ in InputDSPState() }
     private var isoBufs: [UUID: UnsafeMutablePointer<Float>] = [:]   // render thread
     private let liveInputCushion = 5760 // 120 ms for capture/HDMI/aggregate clock jitter
     private let fileInputCushion = 2400 // 50 ms; file audio feeder schedules 100 ms ahead
@@ -228,6 +251,7 @@ final class AudioMixer: ObservableObject {
         }
         tmpBuf = UnsafeMutablePointer<Float>.allocate(capacity: maxFrames * 2)
         soloBuf = UnsafeMutablePointer<Float>.allocate(capacity: maxFrames * 2)
+        ownBuf = UnsafeMutablePointer<Float>.allocate(capacity: maxFrames * 2)
         var outs: [OutputSlot] = []
         for i in 0..<8 { outs.append(OutputSlot(name: AudioMixer.slotNames[i], ring: routeRings[i])) }
         outs.append(OutputSlot(name: AudioMixer.slotNames[AudioMixer.monitorSlot], ring: monitorRing))
@@ -249,6 +273,7 @@ final class AudioMixer: ObservableObject {
         isoBufs.values.forEach { $0.deallocate() }
         tmpBuf.deallocate()
         soloBuf.deallocate()
+        ownBuf.deallocate()
     }
 
     // MARK: Settings (any thread)
@@ -395,7 +420,7 @@ final class AudioMixer: ObservableObject {
             // gain ramp reaches zero cleanly; ISO recording and transition pre-roll also
             // retain their existing full processing paths.
             let offAir = params.followsVideo && (weights[input.id] ?? 0) <= 0
-                && input.mixLastGains[0] == 0 && !isoIDs.contains(input.id) && !input.audioMixHeld
+                && input.mixLastGains[0] == 0 && input.mixLastGains[1] == 0 && !isoIDs.contains(input.id) && !input.audioMixHeld
             if offAir && !live {
                 // Off air: no DSP, but still show the input level (dimmed in the UI) so the operator
                 // can see the source has sound before taking it.
@@ -524,6 +549,22 @@ final class AudioMixer: ObservableObject {
             let step = (target - g0) / Float(n)
             var peakL: Float = 0, peakR: Float = 0
             let mask = params.busMask
+            // sends with their own level: the signal without the channel fader (mute, Audio Auto, ducking kept)
+            let own = params.sendOwn & mask
+            if own != 0 {
+                var t2: Float = params.muted ? 0 : 1
+                if params.followsVideo { t2 *= weights[input.id] ?? 0 }
+                if params.fx.ducked && !params.fx.duckTrigger { t2 *= duckGain }
+                let o0 = input.mixLastGains[1], ostep = (t2 - o0) / Float(n)
+                for i in 0..<n {
+                    let g = o0 + ostep * Float(i)
+                    ownBuf[i * 2] = tmpBuf[i * 2] * g
+                    ownBuf[i * 2 + 1] = tmpBuf[i * 2 + 1] * g
+                }
+                input.mixLastGains[1] = t2
+            } else {
+                input.mixLastGains[1] = 0
+            }
             for i in 0..<n {
                 let g = g0 + step * Float(i)
                 let l = tmpBuf[i * 2] * g
@@ -536,7 +577,21 @@ final class AudioMixer: ObservableObject {
             input.mixLastGains[0] = target
             for b in 0..<AudioMixer.busCount where mask & UInt8(1 << b) != 0 {
                 let dst = busBufs[b]
-                for i in 0..<(n * 2) { dst[i] += tmpBuf[i] }
+                let src = own & UInt8(1 << b) != 0 ? ownBuf : tmpBuf
+                // Master: the channel fader only. Aux bus: × its send level (ramped, no clicks when it moves)
+                let s1: Float = b == 0 ? 1 : params.sendGain[b]
+                let s0 = b == 0 ? 1 : input.mixLastGains[8 + b]
+                if s0 == 1 && s1 == 1 {
+                    for i in 0..<(n * 2) { dst[i] += src[i] }
+                } else {
+                    let ss = (s1 - s0) / Float(n)
+                    for i in 0..<n {
+                        let g = s0 + ss * Float(i)
+                        dst[i * 2] += src[i * 2] * g
+                        dst[i * 2 + 1] += src[i * 2 + 1] * g
+                    }
+                }
+                if b > 0 { input.mixLastGains[8 + b] = s1 }
             }
             if params.solo {
                 for i in 0..<(n * 2) { soloBuf[i] += tmpBuf[i] }
@@ -556,6 +611,7 @@ final class AudioMixer: ObservableObject {
         var busPeaks = [(Float, Float)](repeating: (0, 0), count: AudioMixer.busCount)
         for b in 1..<AudioMixer.busCount {
             let s = busSet[b]
+            if s.fx.anyPlugin { busDSP[b].process(s.fx.pluginsOnly, busBufs[b], frames: n) }   // plugins before the bus fader
             let target: Float = s.muted ? 0 : s.volume * s.volume
             applyGain(busBufs[b], n, from: lastBusGain[b], to: target)
             lastBusGain[b] = target
@@ -570,6 +626,7 @@ final class AudioMixer: ObservableObject {
             }
         }
         let ms = busSet[0]
+        if ms.fx.anyPlugin { busDSP[0].process(ms.fx.pluginsOnly, busBufs[0], frames: n) }   // Master plugins, before its fader
         let mTarget: Float = ms.muted ? 0 : ms.volume * ms.volume
         applyGain(busBufs[0], n, from: lastBusGain[0], to: mTarget)
         lastBusGain[0] = mTarget

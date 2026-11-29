@@ -463,6 +463,53 @@ enum APIProcessor {
                 default: i.setBus(name, !i.onBus(name))
                 }
             }
+        case "setbusname", "setbuscolor", "setbuscolour":   // HongMix: Value=bus,name / bus,#RRGGBB ("" = default)
+            let p = value.split(separator: ",", maxSplits: 1).map { String($0).trimmingCharacters(in: .whitespaces) }
+            guard let b = p.first.flatMap(busIndex), b > 0 else { return "Value=bus (A…G),text" }
+            let v = p.count > 1 ? p[1] : ""
+            if fn == "setbusname" { e.busSettings[b].name = v } else {
+                guard v.isEmpty || HexColor.parse(v) != nil else { return "Colour as #RRGGBB" }
+                e.busSettings[b].color = v
+            }
+        case "pluginon", "pluginoff", "pluginonoff", "setplugin":
+            // HongMix plugins (Gate, EQ, Compressor). Input=… for an input, or Value starting with a bus (Master, A…G):
+            //   PluginOn Input=2 Value=eq · PluginOff Value=A,comp · SetPlugin Input=2 Value=eq,low,-3 · SetPlugin Value=Master,comp,ratio,4
+            var parts = value.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces).lowercased() }
+            var bus: Int? = nil
+            if let f = parts.first, f == "master" || f == "m" { bus = 0; parts.removeFirst() }
+            else if let f = parts.first, f.count == 1, let b = busIndex(f), b > 0 { bus = b; parts.removeFirst() }
+            guard bus != nil || input != nil else { return "Input=… or Value=bus,…" }
+            guard let plug = parts.first, ["gate", "eq", "comp", "compressor"].contains(plug) else { return "Plugin: gate, eq or comp" }
+            var fx = bus.map { e.busSettings[$0].fx } ?? input!.audioFX
+            if fn == "setplugin" {
+                guard parts.count == 3, let v = Float(parts[2]) else { return "Value=[bus,]plugin,parameter,value" }
+                switch (plug, parts[1]) {
+                case ("gate", "threshold"): fx.gateThreshold = max(-80, min(0, v))
+                case ("eq", "low"): fx.eqLow = max(-15, min(15, v))
+                case ("eq", "mid"): fx.eqMid = max(-15, min(15, v))
+                case ("eq", "high"): fx.eqHigh = max(-15, min(15, v))
+                case ("comp", "threshold"), ("compressor", "threshold"): fx.compThreshold = max(-60, min(0, v))
+                case ("comp", "ratio"), ("compressor", "ratio"): fx.compRatio = max(1, min(20, v))
+                default: return "Parameters: gate threshold · eq low/mid/high · comp threshold/ratio"
+                }
+            } else {
+                func set(_ on: inout Bool) { on = fn == "pluginon" ? true : fn == "pluginoff" ? false : !on }
+                switch plug {
+                case "gate": set(&fx.gateOn)
+                case "eq": set(&fx.eqOn)
+                default: set(&fx.compOn)
+                }
+            }
+            if let b = bus { e.busSettings[b].fx = fx } else { input!.audioFX = fx }
+        case "setbussend":          // HongMix: Input, Value=bus,level (0…100; 100 = as Master)
+            guard let i = input else { return needInput() }
+            let p = value.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
+            guard p.count == 2, let b = busIndex(p[0]), b > 0, let v = Float(p[1]) else { return "Value=bus (A…G),level (0…100)" }
+            var snd = i.send(AudioBus.all[b]); snd.level = max(0, min(1, v / 100)); i.setSend(AudioBus.all[b], snd)
+        case "setbussendfollow", "setbussendown":   // HongMix: Input, Value=bus — follow the channel fader / own level
+            guard let i = input else { return needInput() }
+            guard let b = busIndex(value.trimmingCharacters(in: .whitespaces)), b > 0 else { return "Value=bus (A…G)" }
+            var snd = i.send(AudioBus.all[b]); snd.followsFader = fn == "setbussendfollow"; i.setSend(AudioBus.all[b], snd)
         case "solo":
             if let i = input { i.solo.toggle() }
         case "soloon": input?.solo = true
@@ -1376,6 +1423,10 @@ enum APIProcessor {
             if i.markOut > 0 { x += "markOut=\"\(Int(i.markOut * 1000))\" " }
             x += "loop=\"\(tf(i.looping))\" muted=\"\(tf(i.muted))\" volume=\"\(Int((i.volume * 100).rounded()))\" "
             x += "balance=\"\(i.balance)\" solo=\"\(tf(i.solo))\" soloPFL=\"\(tf(i.solo))\" audiobusses=\"\(busList)\" "
+            if !i.busSends.isEmpty {   // HongMix: own bus levels, e.g. "A:50:own,B:80" (level 0…100, own = not following the fader)
+                x += "hmBusSends=\"\(i.busSends.sorted { $0.key < $1.key }.map { "\($0.key):\(Int(($0.value.level * 100).rounded()))\($0.value.followsFader ? "" : ":own")" }.joined(separator: ","))\" "
+            }
+            if i.audioFX.anyPlugin { x += "hmPlugins=\"\(i.audioFX.pluginList)\" " }
             x += "gainDb=\"\(i.gainDB)\" audioauto=\"\(tf(i.audioFollowsVideo))\" "
             if let f = i as? FFmpegInput, f.isList { x += "selectedIndex=\"\(f.playlistIndex + 1)\" " }
             if let s = i as? SlideDeckInput, s.count > 0 { x += "selectedIndex=\"\(s.currentIndex + 1)\" hmSlideCount=\"\(s.count)\" " }
@@ -1474,7 +1525,7 @@ enum APIProcessor {
             if b == 0 {
                 x += "headphonesVolume=\"\(Int((e.headphonesVolume * 100).rounded()))\" />"
             } else {
-                x += "sendToMaster=\"\(tf(s.sendToMaster))\" solo=\"\(tf(s.solo))\" />"
+                x += "sendToMaster=\"\(tf(s.sendToMaster))\" solo=\"\(tf(s.solo))\" name=\"\(esc(s.title(b)))\" color=\"\(s.colorHex(b))\" plugins=\"\(s.fx.pluginList)\" />"
             }
         }
         x += "</audio><message>\(esc(e.lastMessage))</message>"
