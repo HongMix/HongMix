@@ -2200,6 +2200,13 @@ final class SwitcherEngine {
             if let id = o.id { weights[id] = max(weights[id] ?? 0, o.alpha) }
         }
         if let sg = st.stinger { weights[sg.id] = 1 }
+        // A MultiLayout on air brings in the sound of the inputs in its boxes, so an input that was on
+        // Program keeps its audio when the switch goes to a MultiLayout showing it (before virtual inputs:
+        // a box may show one).
+        for case let m as MultiLayoutInput in ins {
+            guard let w = weights[m.id], w > 0 else { continue }
+            for b in m.boxAudio { weights[b.input] = max(weights[b.input] ?? 0, w * b.amount) }
+        }
         // A virtual input has no sound of its own: on air, it brings in its original's audio
         // (Audio Auto / follow video), as if the original were on air.
         for case let v as VirtualInput in ins {
