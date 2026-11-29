@@ -383,6 +383,8 @@ struct InputConfig: Codable, Identifiable, Equatable {
     // camera
     var cameraID: String = ""
     var audioDeviceID: String = ""
+    /// Audio input: channels of the interface (nil = 1/2 as always; AudioChannels.swift)
+    var audioChannels: AudioChannelPick? = nil
     /// Capture format (vMix "Format"): "" = automatic (match the program), else "1920x1080@29.97"
     var cameraFormat: String = ""
     // color
@@ -493,6 +495,7 @@ struct InputConfig: Codable, Identifiable, Equatable {
         deckLinkIndex = c.value(.deckLinkIndex, d.deckLinkIndex)
         cameraID = c.value(.cameraID, d.cameraID)
         audioDeviceID = c.value(.audioDeviceID, d.audioDeviceID)
+        audioChannels = try? c.decodeIfPresent(AudioChannelPick.self, forKey: .audioChannels)
         cameraFormat = c.value(.cameraFormat, d.cameraFormat)
         color = c.value(.color, d.color)
         imagePath = c.value(.imagePath, d.imagePath)

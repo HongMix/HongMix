@@ -185,6 +185,8 @@ Click **Add Input** and choose **Colour**: SMPTE color bars, black, white, **Tra
 
 Click **Add Input** and choose **Audio Input**, then select the device (microphone, audio interface).
 
+**Channels:** choose a stereo pair (**1/2**, **3/4** … **13/14**) or one channel as mono (it plays on left and right). For example, take only the master of a USB mixer on 13/14. With an interface of more than two channels, **Every channel as its own input** adds all of them at once: **n × stereo** (1/2, 3/4, 5/6; an odd last channel becomes mono) or **n × mono**. Each pair or channel is its own strip with its own fader, plugins, buses and mute, named "Interface 3/4". The interface is opened only once and shared; an interface at 44.1 or 96 kHz is converted to 48 kHz. API: `SetAudioChannels` (Input=…, Value=13/14, 5 or 1/2).
+
 ### Virtual input
 
 A virtual input shows the same picture as another input without decoding it again. Its position, crop and layers are its own; playback and sound follow the original.

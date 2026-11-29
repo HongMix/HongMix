@@ -432,6 +432,18 @@ enum APIProcessor {
                 default: i.setBus(name, !i.onBus(name))
                 }
             }
+        case "setaudiochannels":     // HongMix: Input=audio input, Value=13/14 (pair) · 5 (one channel, mono) · 1/2 (default)
+            guard let i = input, i.kind == .audio else { return "Audio input required" }
+            let v = value.trimmingCharacters(in: .whitespaces)
+            let parts = v.split(separator: "/").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+            var c = i.currentConfig()
+            if parts.count == 2, parts[0] >= 1, parts[1] == parts[0] + 1 {
+                c.audioChannels = parts[0] == 1 ? nil : AudioChannelPick(first: parts[0] - 1, mono: false)
+            } else if parts.count == 1, parts[0] >= 1 {
+                c.audioChannels = AudioChannelPick(first: parts[0] - 1, mono: true)
+            } else { return "Value=1/2, 13/14 or a single channel (5)" }
+            c.audioFX.channelMode = 0
+            e.replaceInput(i, with: c)
         case "solo":
             if let i = input { i.solo.toggle() }
         case "soloon": input?.solo = true
