@@ -2129,7 +2129,8 @@ final class SwitcherEngine {
         tickMarks.append(("program", CACurrentMediaTime()))
         // 3. Output 2–4 (only when something uses them)
         let liveOuts = outs.filter { $0.hasHandle }
-        let neededBuses = Set(liveOuts.map { $0.routing.bus })
+        // outputs with a directly chosen source don't need their bus rendered
+        let neededBuses = Set(liveOuts.filter { $0.routing.source == nil }.map { $0.routing.bus })
         var busFrames: [Int: CVPixelBuffer] = [:]
         if let p = program { busFrames[1] = p }
         let full = CGRect(x: 0, y: 0, width: fmt.width, height: fmt.height)
@@ -2267,7 +2268,8 @@ final class SwitcherEngine {
         // 5. Outputs
         for o in liveOuts {
             let r = o.routing
-            if let f = busFrames[r.bus] ?? program {
+            // a directly chosen source: rendered once per frame (cached by source) and shared between outputs
+            if let f = r.source.flatMap({ frame(for: $0) }) ?? busFrames[r.bus] ?? program {
                 push(frame: f, to: o, fmt: fmt, tick: tick)
             }
             if r.extra.isEmpty {
