@@ -46,6 +46,13 @@ struct LayerParams {
     var zoomX: Float = 1
     var zoomY: Float = 1
     var fitMode: Int32 = 0  // 0 fit, 1 fill, 2 stretch
+    var exposure: Float = 0
+    var contrast: Float = 0
+    var highlights: Float = 0
+    var shadows: Float = 0
+    var blacks: Float = 0
+    var temperature: Float = 0
+    var tint: Float = 0
 }
 /// Must match `MixParams` in Mixer.metal.
 struct MixParams {

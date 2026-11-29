@@ -106,6 +106,9 @@ HongMix는 HTTP(`http://<IP>:8088/api/?Function=이름&Input=…&Value=…`)와 
 | `MirrorOn/Off, DeinterlaceOn/Off, SharpenOn/Off` | Input | 영상 처리를 켜고 끕니다. |
 | `SetCCGainR/G/B/RGB, SetCCGammaR/G/B/RGB, SetCCLiftR/G/B/RGB` | Input, Value | 색보정입니다. 범위: Gain 0~4, Gamma 0.1~4, Lift -1~1. |
 | `SetCCSaturation / SetCCHue` | Input, Value | 채도(0~3, 1=원본)와 색상(-180~180°)을 바꿉니다. |
+| `SetCCExposure` | Input, Value=-3~3 | HongMix: 노출(스톱). |
+| `SetCCContrast / SetCCHighlights / SetCCShadows / SetCCBlacks` | Input, Value=-100~100 | HongMix: 대비, 하이라이트, 섀도, 블랙. |
+| `SetCCTemperature / SetCCTint` | Input, Value=-100~100 | HongMix: 색온도(+ 따뜻하게), 틴트(+ 마젠타). |
 | `ColourCorrectionReset / ResetInput` | Input | 색보정 또는 모든 영상 설정을 초기화합니다. |
 | `NDISelectSourceByName / NDISelectSourceByIndex` | Input, Value | NDI 입력의 소스를 바꿉니다. |
 | `BackgroundRemovalOn / BackgroundRemovalOff / BackgroundRemovalOnOff` | Input | AI 배경 제거를 켜고 끕니다. |

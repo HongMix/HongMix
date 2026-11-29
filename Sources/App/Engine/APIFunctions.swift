@@ -315,6 +315,21 @@ enum APIProcessor {
         case "setccsaturation":
             guard let i = input, let v = float(value) else { return "Input/Value required" }
             i.adjust.saturation = max(0, min(3, v))
+        case "setccexposure":     // HongMix: Input, Value=stops (-3…3)
+            guard let i = input, let v = float(value) else { return "Input/Value required" }
+            i.adjust.exposure = max(-3, min(3, v))
+        case "setcccontrast", "setcchighlights", "setccshadows", "setccblacks", "setcctemperature", "setcctint":
+            // HongMix: Input, Value=-100…100
+            guard let i = input, let v = float(value) else { return "Input/Value required" }
+            let x = max(-100, min(100, v))
+            switch fn {
+            case "setcccontrast": i.adjust.contrast = x
+            case "setcchighlights": i.adjust.highlights = x
+            case "setccshadows": i.adjust.shadows = x
+            case "setccblacks": i.adjust.blacks = x
+            case "setcctemperature": i.adjust.temperature = x
+            default: i.adjust.tint = x
+            }
         case "ndiselectsourcebyname":
             guard let i = input, i.kind == .ndi, !value.isEmpty else { return "NDI input/Value required" }
             var c = i.currentConfig()

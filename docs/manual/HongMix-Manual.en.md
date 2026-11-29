@@ -320,7 +320,13 @@ Editing layers:
 
 ### Color Adjust
 
-Brightness, contrast, saturation and similar adjustments, plus **LUT** (3D `.cube` file, strength 0–100 %) to convert Log cameras (S-Log3, V-Log, C-Log …) to Rec.709 or apply a look. Processing runs on the GPU.
+Three compact blocks, each row with a slider, a number field (↑↓ one step, ⇧↑↓ ten) and a reset arrow:
+
+- **Light:** Exposure (stops, −3 to +3), Contrast, Highlights, Shadows and Blacks (−100 to +100). Highlights, Shadows and Blacks only move that brightness range and keep the colour.
+- **Color:** Temperature (+ warmer, − cooler), Tint (+ magenta, − green), Saturation and Hue.
+- **Lift / Gamma / Gain:** R, G and B per row for shadows, midtones and highlights. **Reset All** puts every colour setting back.
+
+Also **LUT** (3D `.cube` file, strength 0–100 %) to convert Log cameras (S-Log3, V-Log, C-Log …) to Rec.709 or apply a look. Processing runs on the GPU.
 
 ### Key
 

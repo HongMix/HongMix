@@ -326,30 +326,109 @@ struct InputPropertiesSheet: View {
 
     private var colorTab: some View {
         Form {
-            Section(L("Gain (밝은 영역)")) {
-                slider("R", $input.adjust.gainR, 0...2, reset: 1)
-                slider("G", $input.adjust.gainG, 0...2, reset: 1)
-                slider("B", $input.adjust.gainB, 0...2, reset: 1)
+            Section(L("빛")) {
+                VStack(spacing: 2) {
+                    ccRow(L("노출 (EV)"), $input.adjust.exposure, -3...3, decimals: 2, reset: 0)
+                    ccRow(L("대비"), $input.adjust.contrast, -100...100, reset: 0)
+                    ccRow(L("하이라이트"), $input.adjust.highlights, -100...100, reset: 0)
+                    ccRow(L("섀도"), $input.adjust.shadows, -100...100, reset: 0)
+                    ccRow(L("블랙"), $input.adjust.blacks, -100...100, reset: 0)
+                }
             }
-            Section(L("Gamma (중간 영역)")) {
-                slider("R", $input.adjust.gammaR, 0.2...3, reset: 1)
-                slider("G", $input.adjust.gammaG, 0.2...3, reset: 1)
-                slider("B", $input.adjust.gammaB, 0.2...3, reset: 1)
+            Section(L("색")) {
+                VStack(spacing: 2) {
+                    ccRow(L("색온도"), $input.adjust.temperature, -100...100, reset: 0)
+                    ccRow(L("틴트"), $input.adjust.tint, -100...100, reset: 0)
+                    ccRow(L("채도"), $input.adjust.saturation, 0...2, decimals: 2, reset: 1)
+                    ccRow(L("색상 (Hue°)"), $input.adjust.hue, -180...180, reset: 0)
+                }
             }
-            Section(L("Lift (어두운 영역)")) {
-                slider("R", $input.adjust.liftR, -0.5...0.5, reset: 0)
-                slider("G", $input.adjust.liftG, -0.5...0.5, reset: 0)
-                slider("B", $input.adjust.liftB, -0.5...0.5, reset: 0)
-            }
-            Section(L("전체")) {
-                slider(L("채도"), $input.adjust.saturation, 0...2, reset: 1)
-                slider(L("색상 (Hue°)"), $input.adjust.hue, -180...180, format: "%.0f", reset: 0)
-                Button(L("색보정 초기화 (ColourCorrectionReset)")) { input.adjust.resetColor() }
+            Section("Lift / Gamma / Gain") {
+                VStack(spacing: 2) {
+                    rgbRow("Gain", $input.adjust.gainR, $input.adjust.gainG, $input.adjust.gainB, 0...2, reset: 1)
+                    rgbRow("Gamma", $input.adjust.gammaR, $input.adjust.gammaG, $input.adjust.gammaB, 0.2...3, reset: 1)
+                    rgbRow("Lift", $input.adjust.liftR, $input.adjust.liftG, $input.adjust.liftB, -0.5...0.5, reset: 0)
+                    HStack {
+                        Text(L("Gain = 밝은 영역, Gamma = 중간, Lift = 어두운 영역 (R · G · B)"))
+                            .font(.caption).foregroundColor(.secondary)
+                        Spacer()
+                        Button(L("모두 초기화")) {
+                            PlacementHistory.push(input)
+                            input.adjust.resetColor()
+                        }
+                        .controlSize(.small)
+                        .help(L("색보정 초기화 (ColourCorrectionReset)"))
+                    }
+                    .padding(.top, 4)
+                }
             }
             LUTSection(input: input)
         }
         .formStyle(.grouped)
         .textFieldStyle(.roundedBorder)
+    }
+
+    /// A compact colour row: label, slider, number field (↑↓ / ⇧↑↓ step), reset. About half the height of `slider`.
+    private func ccRow(_ label: String, _ value: Binding<Float>, _ range: ClosedRange<Float>, decimals: Int = 0,
+                       reset: Float) -> some View {
+        let step = decimals == 0 ? 1.0 : 0.01
+        return HStack(spacing: 8) {
+            Text(label).lineLimit(1).fixedSize().frame(minWidth: 96, alignment: .leading)
+            Slider(value: value, in: range) { editing in if editing { PlacementHistory.push(input) } }
+                .controlSize(.small)
+            NudgeField(value: Binding(get: { Double(value.wrappedValue) }, set: { value.wrappedValue = Float($0) }),
+                       step: step, bigStep: step * 10, decimals: decimals,
+                       range: Double(range.lowerBound)...Double(range.upperBound), width: 52,
+                       onEdit: { PlacementHistory.push(input, coalesce: true) })
+                .frame(width: 52)
+            resetButton(value.wrappedValue != reset) {
+                PlacementHistory.push(input)
+                value.wrappedValue = reset
+            }
+        }
+        .frame(height: 24)
+    }
+
+    /// One Lift/Gamma/Gain row: R, G and B number fields side by side (instead of three slider rows).
+    private func rgbRow(_ label: String, _ r: Binding<Float>, _ g: Binding<Float>, _ b: Binding<Float>,
+                        _ range: ClosedRange<Float>, reset: Float) -> some View {
+        func field(_ ch: String, _ color: Color, _ v: Binding<Float>) -> some View {
+            HStack(spacing: 4) {
+                Text(ch).font(.caption.bold()).foregroundColor(color)
+                NudgeField(value: Binding(get: { Double(v.wrappedValue) }, set: { v.wrappedValue = Float($0) }),
+                           step: 0.01, bigStep: 0.1, decimals: 2,
+                           range: Double(range.lowerBound)...Double(range.upperBound), width: 52,
+                           onEdit: { PlacementHistory.push(input, coalesce: true) })
+                    .frame(width: 52)
+            }
+        }
+        let changed = r.wrappedValue != reset || g.wrappedValue != reset || b.wrappedValue != reset
+        return HStack(spacing: 14) {
+            Text(label).lineLimit(1).fixedSize().frame(minWidth: 96, alignment: .leading)
+            field("R", .red, r)
+            field("G", .green, g)
+            field("B", .blue, b)
+            Spacer(minLength: 0)
+            resetButton(changed) {
+                PlacementHistory.push(input)
+                r.wrappedValue = reset; g.wrappedValue = reset; b.wrappedValue = reset
+            }
+        }
+        .frame(height: 24)
+    }
+
+    /// Small reset arrow; dimmed while the value is already the default.
+    private func resetButton(_ active: Bool, _ action: @escaping () -> Void) -> some View {
+        Button {
+            NSApp.keyWindow?.makeFirstResponder(nil)   // a number field being edited shows the reset value too
+            action()
+        } label: {
+            Image(systemName: "arrow.counterclockwise").font(.caption)
+                .frame(width: 20, height: 20).contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .opacity(active ? 1 : 0.3)
+        .help(L("초기값"))
     }
 
     private var audioTab: some View {
