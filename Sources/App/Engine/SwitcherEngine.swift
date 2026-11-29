@@ -2172,7 +2172,7 @@ final class SwitcherEngine {
                 f = (m == 0 || !hides) ? program : mixer?.render(layers: cl, t: t, transition: code, ftb: st.ftb)
             case .overlaysAlpha, .overlaysAlphaStraight:
                 var al = layers
-                al[0] = LayerInput.empty; al[1] = LayerInput.empty; al[6] = LayerInput.empty
+                al[0] = LayerInput.empty; al[1] = LayerInput.empty; al[10] = LayerInput.empty   // A, B and the stinger (10)
                 f = mixer?.render(layers: al, t: 0, transition: 0, ftb: st.ftb, alphaOut: src == .overlaysAlpha ? 1 : 2)
             case .preview:
                 f = mixer?.renderTiles([fullTile(pvw, rect: full)])

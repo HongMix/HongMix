@@ -123,7 +123,7 @@ struct ComposeLayer {
     var radius: Float = 0
 }
 
-/// One source for the program mixer (layer slots: 0 A, 1 B, 2-5 overlays, 6 stinger).
+/// One source for the program mixer (layer slots: 0 A, 1 B, 2-9 overlays, 10 stinger).
 struct LayerInput {
     var buffer: CVPixelBuffer?
     var params: LayerParams
