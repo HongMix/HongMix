@@ -732,6 +732,7 @@ struct InputEditorSheet: View {
         let devName = CameraInput.audioDevices().first(where: { $0.uniqueID == cfg.audioDeviceID })?.localizedName ?? cfg.name
         for (k, p) in AudioChannelPick.all(channels: chans, stereo: stereo).enumerated() {
             var c = cfg
+            c.kind = .audio      // cfg.kind is only set in commit(); without this the strips start as media inputs
             c.name = "\(devName) \(p.label)"
             c.audioFX.channelMode = 0
             c.audioChannels = (p == AudioChannelPick(first: 0, mono: false)) ? nil : p
