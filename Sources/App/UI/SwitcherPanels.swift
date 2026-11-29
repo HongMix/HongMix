@@ -1608,7 +1608,7 @@ enum PluginKind: String, CaseIterable, Identifiable {
 
 /// Settings of the plugins, one tab each (opened from a strip's plugin row).
 struct PluginEditor: View {
-    @State var kind: PluginKind
+    @ViewState var kind: PluginKind   // @State is a macro Command Line Tools builds cannot expand (ViewState.swift)
     @Binding var fx: AudioFX
 
     var body: some View {

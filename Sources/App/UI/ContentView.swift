@@ -30,12 +30,12 @@ enum AppLook {
 
     /// Black & White skin option: tally colour only in the Preview / Program title bar (tinted, with a line
     /// under it); the monitor keeps a quiet neutral outline, so nothing around the picture pulls the eye.
-    /// On by default; off = the full-colour outline.
+    /// Off by default (the full-colour tally outline, as before); on = tinted title bar.
     static let tallyHeaderKey = "appLookTallyHeader"
     private static var cachedTallyHeader: Bool?
     static var tallyHeader: Bool {
         if let c = cachedTallyHeader { return c }
-        let v = UserDefaults.standard.object(forKey: tallyHeaderKey) as? Bool ?? true
+        let v = UserDefaults.standard.object(forKey: tallyHeaderKey) as? Bool ?? false
         cachedTallyHeader = v
         return v
     }

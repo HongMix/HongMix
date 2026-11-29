@@ -42,7 +42,9 @@ final class MultiLayoutInput: InputSource {
     /// sound of its own: on air its audio is that of the inputs in its boxes (Audio Auto / follow video).
     var boxAudio: [(input: UUID, amount: Float)] {
         let t = CACurrentMediaTime()
-        mlLock.lock(); let frames = player.frames(at: t); mlLock.unlock()
+        mlLock.lock()
+        guard player.settings.boxAudio else { mlLock.unlock(); return [] }   // option, off by default
+        let frames = player.frames(at: t); mlLock.unlock()
         return frames.compactMap { f in
             guard let i = f.input, i != id, f.rect.w > 0.001, f.rect.h > 0.001, f.opacity > 0 else { return nil }
             return (i, Float(min(1, f.opacity)))

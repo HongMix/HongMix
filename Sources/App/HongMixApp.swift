@@ -26,7 +26,7 @@ struct HongMixApp: App {
     @AppStorage(AppSkin.defaultsKey) private var skin = AppSkin.current.rawValue
     @AppStorage(AppLook.key) private var hardware = true
     @AppStorage(AppLook.textureKey) private var metalTexture = false
-    @AppStorage(AppLook.tallyHeaderKey) private var tallyHeader = true
+    @AppStorage(AppLook.tallyHeaderKey) private var tallyHeader = false
     private var look: String { (hardware ? (metalTexture ? "hw-metal" : "hw") : "clean") + (tallyHeader ? "-tb" : "") }
 
     var body: some Scene {

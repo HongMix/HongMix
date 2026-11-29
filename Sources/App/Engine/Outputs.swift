@@ -541,8 +541,8 @@ final class OutputChannel: ObservableObject, Identifiable {
             var cfg = mc_output_config()
             let size = OutputScaler.size(program: (format.width, format.height), height: c.outHeight)
             let div = OutputScaler.divisor(c.fpsDivisor, programFPS: format.fps)
-            scaler = size.0 == format.width ? nil : OutputScaler(width: size.0, height: size.1)
-            frameDivisor = div
+            let newScaler = size.0 == format.width ? nil : OutputScaler(width: size.0, height: size.1)
+            lock.lock(); scaler = newScaler; frameDivisor = div; lock.unlock()   // the render thread reads them
             cfg.width = Int32(size.0)
             cfg.height = Int32(size.1)
             cfg.fps_num = Int32(format.fpsNum)
@@ -708,6 +708,8 @@ final class OutputChannel: ObservableObject, Identifiable {
         lock.lock()
         let f = ffOut, n = ndiOut, d = dlOut, box = ffBox
         ffOut = nil
+        scaler = nil          // its buffer pool goes with it
+        frameDivisor = 1
         ffBox = nil
         ndiOut = nil
         dlOut = nil
@@ -742,8 +744,15 @@ final class OutputChannel: ObservableObject, Identifiable {
     func pushVideo(_ frame: CVPixelBuffer, width: Int, height: Int, tick: Int64) {
         lock.lock()
         if let f = ffOut, tick % Int64(frameDivisor) == 0 {
-            let pb = scaler?.scale(frame) ?? frame
-            mc_output_push_pixelbuffer(f, Unmanaged.passUnretained(pb).toOpaque(), tick / Int64(frameDivisor))
+            // a smaller recording whose scale failed skips the frame: the full-size picture in the smaller
+            // encoder would come out cropped (top left)
+            if let sc = scaler {
+                if let pb = sc.scale(frame) {
+                    mc_output_push_pixelbuffer(f, Unmanaged.passUnretained(pb).toOpaque(), tick / Int64(frameDivisor))
+                }
+            } else {
+                mc_output_push_pixelbuffer(f, Unmanaged.passUnretained(frame).toOpaque(), tick / Int64(frameDivisor))
+            }
         }
         if ndiOut != nil || dlOut != nil {
             CVPixelBufferLockBaseAddress(frame, .readOnly)

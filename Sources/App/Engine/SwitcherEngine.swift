@@ -675,6 +675,8 @@ final class SwitcherEngine {
             s.busSources = s.busSources.map { $0 == .input(input.id) ? .program : $0 }
         }
         busSources = busSources.map { $0 == .input(input.id) ? .program : $0 }
+        // an output that showed this input directly goes back to its bus (Program) instead of sending black
+        for o in outputs where o.config.source == .input(input.id) { o.config.source = nil }
         if programID == input.id { programID = nil }
         if previewID == input.id { previewID = nil }
         for i in 0..<overlayIDs.count where overlayIDs[i] == input.id {
@@ -2162,8 +2164,12 @@ final class SwitcherEngine {
             case .programWithout(let m):
                 // Program with some overlay channels left off (stinger and transition kept)
                 var cl = layers
-                for i in 0..<8 where m & UInt8(1 << i) != 0 { cl[2 + i] = LayerInput.empty }
-                f = m == 0 ? program : mixer?.render(layers: cl, t: t, transition: code, ftb: st.ftb)
+                var hides = false     // a left-off overlay that is showing now: only then a composite of its own
+                for i in 0..<8 where m & UInt8(1 << i) != 0 {
+                    if cl[2 + i].buffer != nil { hides = true }
+                    cl[2 + i] = LayerInput.empty
+                }
+                f = (m == 0 || !hides) ? program : mixer?.render(layers: cl, t: t, transition: code, ftb: st.ftb)
             case .overlaysAlpha, .overlaysAlphaStraight:
                 var al = layers
                 al[0] = LayerInput.empty; al[1] = LayerInput.empty; al[6] = LayerInput.empty

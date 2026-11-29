@@ -110,6 +110,7 @@ struct MultiLayoutSettings: Codable, Equatable {
     var background = MLBackground()
     var foregroundPath = ""                  // a PNG with transparency drawn over the boxes (frame, logo, lower third)
     var animateOnAir = false                 // going on air plays the live scene's way in (enter(from:))
+    var boxAudio = false                     // on air: the sound of the inputs in the boxes (off = as before 2.5.0)
 
     init() {}
 
@@ -121,7 +122,7 @@ struct MultiLayoutSettings: Codable, Equatable {
         return s
     }
 
-    private enum K: String, CodingKey { case boxes, scenes, scene, inputFade, background, foregroundPath, animateOnAir }
+    private enum K: String, CodingKey { case boxes, scenes, scene, inputFade, background, foregroundPath, animateOnAir, boxAudio }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: K.self)
         var b = (try? c.decode([MLBox].self, forKey: .boxes)) ?? []
@@ -133,6 +134,7 @@ struct MultiLayoutSettings: Codable, Equatable {
         background = (try? c.decode(MLBackground.self, forKey: .background)) ?? MLBackground()
         foregroundPath = (try? c.decode(String.self, forKey: .foregroundPath)) ?? ""
         animateOnAir = (try? c.decode(Bool.self, forKey: .animateOnAir)) ?? false
+        boxAudio = (try? c.decode(Bool.self, forKey: .boxAudio)) ?? false
     }
 }
 

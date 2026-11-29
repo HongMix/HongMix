@@ -149,7 +149,7 @@ final class AudioMixer: ObservableObject {
     private let soloBuf: UnsafeMutablePointer<Float>
     private let ownBuf: UnsafeMutablePointer<Float>   // an input before its channel fader (sends with their own level)
     /// Plugin state per bus (Master + A–G), render thread only
-    private let busDSP = (0..<AudioMixer.busCount).map { _ in InputDSPState() }
+    private let busDSP = (0..<AudioMixer.busCount).map { _ in let s = InputDSPState(); s.allowsDenoise = false; return s }
     private var isoBufs: [UUID: UnsafeMutablePointer<Float>] = [:]   // render thread
     private let liveInputCushion = 5760 // 120 ms for capture/HDMI/aggregate clock jitter
     private let fileInputCushion = 2400 // 50 ms; file audio feeder schedules 100 ms ahead

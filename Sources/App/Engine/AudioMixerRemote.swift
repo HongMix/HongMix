@@ -47,10 +47,11 @@ enum AudioMixerRemote {
         case "solo": return ("Solo", ["input": id])
         case "bus": return ("AudioBus", ["input": id, "value": v])
         case "busvol":   // v = "M" or A…G, then value
-            guard let b = q["b"] else { return nil }
+            // only M or one of the bus letters: b becomes part of a function name below
+            guard let b = q["b"], b == "M" || AudioBus.all.dropFirst().contains(b) else { return nil }
             return b == "M" ? ("SetMasterVolume", ["value": v]) : ("SetBus\(b)Volume", ["value": v])
         case "busmute":
-            guard let b = q["b"] else { return nil }
+            guard let b = q["b"], b == "M" || AudioBus.all.dropFirst().contains(b) else { return nil }
             return b == "M" ? ("MasterAudio", [:]) : ("Bus\(b)Audio", [:])
         default: return nil
         }
@@ -121,10 +122,11 @@ const T=__T__,$=id=>document.getElementById(id),K=new URLSearchParams(location.s
 const lang=document.documentElement.lang,t=k=>T[k][lang=='en'?1:0];
 let S=null,sig='',dragging=null;
 function cmd(p){return fetch('/mixer/cmd?'+new URLSearchParams(Object.assign({key:K},p)).toString(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(s=>{if(s)draw(s)}).catch(()=>{})}
+let tq=null,tp=null;function cmdT(p){tp=p;if(!tq)tq=setTimeout(()=>{tq=null;cmd(tp)},50)}
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function strip(x,isBus){const s=el('div','st'+(isBus?' bus':'')+(x.live?' live':''));s.dataset.id=x.id;
  s.appendChild(el('div','n',x.name));const fw=el('div','fw');const r=el('input');r.type='range';r.min=0;r.max=100;r.value=x.vol;
- r.oninput=()=>{dragging=x.id;s.querySelector('.v').textContent=r.value;isBus?cmd({a:'busvol',b:x.id,v:r.value}):cmd({a:'vol',id:x.id,v:r.value})};
+ r.oninput=()=>{dragging=x.id;s.querySelector('.v').textContent=r.value;isBus?cmdT({a:'busvol',b:x.id,v:r.value}):cmdT({a:'vol',id:x.id,v:r.value})};
  r.onchange=()=>{dragging=null};fw.appendChild(r);const m=el('div','m');m.appendChild(el('i'));fw.appendChild(m);s.appendChild(fw);
  s.appendChild(el('div','v',x.vol));
  const mu=el('button',x.muted?'on':'','M');mu.onclick=()=>isBus?cmd({a:'busmute',b:x.id}):cmd({a:'mute',id:x.id});s.appendChild(mu);
