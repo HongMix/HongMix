@@ -2396,5 +2396,7 @@
  "지금": "NOW",
  "현재 항목": "Current item",
  "다음 항목": "Next item",
- "그다음 항목": "After that"
+ "그다음 항목": "After that",
+ "Program · Preview 색은 제목 줄에만 (테두리는 차분한 회색)": "Program / Preview colour only in the title bar (quiet grey outline)",
+ "Black & White 스킨: 모니터 전체를 빨강/초록으로 두르는 대신 제목 줄만 물들이고 아래에 색 선을 긋습니다.": "Black & White skin: instead of a red / green outline around the whole monitor, the title bar gets a tint and a coloured line under it."
 }

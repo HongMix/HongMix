@@ -27,6 +27,19 @@ enum AppLook {
         return v
     }
     static func syncTexture(_ v: Bool) { if cachedTexture != v { cachedTexture = v } }
+
+    /// Black & White skin option: tally colour only in the Preview / Program title bar (tinted, with a line
+    /// under it); the monitor keeps a quiet neutral outline, so nothing around the picture pulls the eye.
+    /// On by default; off = the full-colour outline.
+    static let tallyHeaderKey = "appLookTallyHeader"
+    private static var cachedTallyHeader: Bool?
+    static var tallyHeader: Bool {
+        if let c = cachedTallyHeader { return c }
+        let v = UserDefaults.standard.object(forKey: tallyHeaderKey) as? Bool ?? true
+        cachedTallyHeader = v
+        return v
+    }
+    static func syncTallyHeader(_ v: Bool) { if cachedTallyHeader != v { cachedTallyHeader = v } }
 }
 
 enum AppSkin: String, CaseIterable, Identifiable {
@@ -303,6 +316,7 @@ struct ContentView: View {
                         .frame(width: lay.monitorWidth)
                         TransitionColumn()
                             .frame(width: SwitcherLayout.transitionWidth, height: lay.topHeight)
+                            .padding(.horizontal, SwitcherLayout.transitionInset)
                         MonitorPane(title: "Output", color: Theme.program, input: engine.input(withID: engine.programID),
                                     editLayers: { engine.outputEditLayers() }) {
                             engine.programSlot.latest()
@@ -375,6 +389,8 @@ struct ContentView: View {
 struct SwitcherLayout {
     static let gap: CGFloat = 6
     static let transitionWidth: CGFloat = 168
+    /// Extra room on each side of the transition column, so its keys don't crowd the monitors.
+    static let transitionInset: CGFloat = 8
     static let header: CGFloat = 22
     static let transport: CGFloat = 26      // vMix video controls row under each monitor
     static var stripWidth: CGFloat { AppLook.hardware ? 92 : 72 }
@@ -390,7 +406,7 @@ struct SwitcherLayout {
     init(size: CGSize, mixerVisible: Bool, strips: Int, inputStripsCollapsed: Bool = false,
          topFraction: Double = 0.58) {
         let maxTop = max(200, size.height * CGFloat(topFraction))
-        var mw = max(200, (size.width - Self.transitionWidth - Self.gap * 4) / 2)
+        var mw = max(200, (size.width - Self.transitionWidth - Self.transitionInset * 2 - Self.gap * 4) / 2)
         var h = mw * 9 / 16 + Self.header + Self.transport
         if h > maxTop {                       // short window: shrink monitors, keep aspect
             h = maxTop
@@ -576,6 +592,8 @@ struct MonitorPane: View {
 
     var body: some View {
         let mono = AppSkin.isMono
+        let headerTally = mono && AppLook.tallyHeader
+        let radius: CGFloat = mono ? (AppLook.hardware ? 4 : 10) : 0
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 if mono {
@@ -631,6 +649,10 @@ struct MonitorPane: View {
             .padding(.horizontal, mono ? 10 : 8)
             .frame(height: mono ? 26 : 22)
             .background(mono ? Theme.panelDark : color)
+            .overlay(headerTally ? TallyHeaderTint(color: color, live: title == "Output").allowsHitTesting(false) : nil)
+            .overlay(alignment: .bottom) {
+                if headerTally { Rectangle().fill(color).frame(height: 2).allowsHitTesting(false) }
+            }
             ZStack {
                 MonitorView(fps: 60, countDraws: title == "Output", source: source)
                 if title == "Preview" && safeAreas {
@@ -654,9 +676,37 @@ struct MonitorPane: View {
             TransportBar(input: input)
         }
         .background(Color.black)
-        .clipShape(RoundedRectangle(cornerRadius: mono ? (AppLook.hardware ? 4 : 10) : 0, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: mono ? (AppLook.hardware ? 4 : 10) : 0, style: .continuous).stroke(color, lineWidth: mono ? 1.5 : 2))   // tally at full strength: it is the on-air cue
+        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        // tally at full strength: it is the on-air cue — or, with the title-bar option, only in the bar
+        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .stroke(headerTally ? Color.white.opacity(0.12) : color, lineWidth: headerTally ? 1 : (mono ? 1.5 : 2)))
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// Tally tint of a monitor title bar (Black & White skin, colour-in-the-title-bar option). Red reads much
+/// darker than green at the same opacity, so Program gets a stronger tint to look as strong as Preview.
+/// Hardware look: the same light-top / dark-bottom sheen as the keys, so the bar reads as a lit panel.
+struct TallyHeaderTint: View {
+    let color: Color
+    let live: Bool
+
+    var body: some View {
+        ZStack {
+            color.opacity(live ? 0.36 : 0.22)
+            if AppLook.hardware {
+                LinearGradient(stops: [
+                    .init(color: .white.opacity(0.14), location: 0),
+                    .init(color: .white.opacity(0.04), location: 0.48),
+                    .init(color: .black.opacity(0.02), location: 0.52),
+                    .init(color: .black.opacity(0.18), location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+                VStack(spacing: 0) {
+                    Rectangle().fill(Color.white.opacity(0.16)).frame(height: 0.75)   // top edge highlight
+                    Spacer(minLength: 0)
+                }
+            }
+        }
     }
 }
 
