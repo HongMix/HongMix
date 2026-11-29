@@ -365,7 +365,9 @@ The grid icon opens the **Audio Bus Manager** (every input × every bus on one s
 
 ### Own level per bus
 
-With buses in use, **M | A | B …** appears at the top of the mixer. **M** (default): the input faders are the channel faders, as always. Choose a bus, for example **A**: every input fader now sets that input's level **into bus A only**, and the strip title shows **→A**. Master is not touched, so you can turn the music down for an IEM or a stream mix while it stays the same on air. Inputs that are not on that bus are dimmed.
+With buses in use, **M | A | B …** appears at the top of the mixer. **M** (default): the input faders are the channel faders, as always. Choose a bus, for example **A**: every input fader now sets that input's level **into bus A only**, and the strip title shows **→A**. Master is not touched, so you can turn the music down for an IEM or a stream mix while it stays the same on air. Only the inputs on that bus are shown, and the strips take the bus colour, so you always see which mix you are on.
+
+**Name and colour:** double-click or right-click a bus strip to give it a name (for example "IEM drums") and a colour. The letter stays on the strip (**A**) so routing and the API stay clear. API: `SetBusName` (Value=bus,name), `SetBusColor` (Value=bus,#RRGGBB).
 
 Per input and bus, the button under the fader chooses:
 

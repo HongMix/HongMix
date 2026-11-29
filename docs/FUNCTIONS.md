@@ -183,6 +183,7 @@ Input을 생략하면 Program의 MultiLayout, 없으면 Preview, 없으면 첫 �
 | `AudioBus / AudioBusOn / AudioBusOff` | Input, Value=M,A,B… | 입력의 버스 라우팅을 바꿉니다. |
 | `SetBusSend` | Input, Value=버스(A–G),레벨(0–100) | HongMix: 입력이 그 버스로 보내는 레벨 (100 = Master와 같음). Master는 그대로. XML `hmBusSends`. |
 | `SetBusSendFollow / SetBusSendOwn` | Input, Value=버스 | HongMix: 그 버스 레벨이 채널 페이더를 따라감 / 자체 레벨. |
+| `SetBusName / SetBusColor` | Value=버스,이름 / 버스,#RRGGBB | HongMix: 버스 이름과 색 (빈 값 = 기본). XML `<busA name color>`. |
 | `SetVolume / SetVolumeFade` | Input, Value=0~100 / "볼륨,ms" | 입력 볼륨을 바꿉니다. SetVolumeFade는 지정한 시간 동안 페이드합니다. |
 | `SetVolumeChannel1/2, SetGain, SetGainChannel1/2, SetBalance` | Input, Value | 채널 볼륨, 게인(0~24dB), 밸런스(-1~1)를 바꿉니다. |
 | `Solo / SoloOn / SoloOff` | Input | 헤드폰 Solo를 켜고 끕니다. |

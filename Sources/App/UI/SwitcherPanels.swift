@@ -1382,6 +1382,16 @@ struct AudioMixerPanel: View {
                     .controlSize(.mini)
                     .fixedSize()
                     .help(L("입력 페이더가 조절하는 것: M = 채널(Master), A–G = 그 버스로 보내는 입력별 레벨 (Master는 그대로)"))
+                    if faderBus > 0 {
+                        // which mix the faders are on now, in the bus colour
+                        Text("→ " + engine.busSettings[faderBus].title(faderBus))
+                            .font(.system(size: 10, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(BusLook.color(engine, faderBus), in: RoundedRectangle(cornerRadius: 4))
+                            .frame(maxWidth: 140)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .layoutPriority(1)
+                    }
                 }
                 Button { withAnimation(.easeInOut(duration: 0.15)) { metersCollapsed.toggle() } } label: {
                     Image(systemName: metersCollapsed ? "waveform" : "waveform.path")
@@ -1448,7 +1458,9 @@ struct AudioMixerPanel: View {
                     AddBusColumn()
                     Rectangle().fill(Color.black).frame(width: 2)
                     if !inputStripsCollapsed {
-                        ForEach(engine.inputs.filter { $0.hasAudio && $0.audioFX.visibleInMixer }) { input in
+                        // a bus chosen at the top: only the inputs that are on that bus
+                        ForEach(engine.inputs.filter { $0.hasAudio && $0.audioFX.visibleInMixer
+                                    && (faderBus == 0 || $0.onBus(AudioBus.all[faderBus])) }) { input in
                             InputChannelStrip(input: input, number: engine.number(of: input), faderBus: faderBus) {
                                 sheet = SheetRequest(kind: input.kind, editing: input, mode: .properties, tab: 4)
                             }
@@ -1521,15 +1533,30 @@ struct AudioOutputsSheet: View {
     }
 }
 
+/// Bus colours as SwiftUI colours.
+enum BusLook {
+    static func color(_ hex: String) -> Color {
+        guard let c = HexColor.parse(hex) else { return .gray }
+        return Color(red: Double(c.0), green: Double(c.1), blue: Double(c.2))
+    }
+    static func color(_ engine: SwitcherEngine, _ b: Int) -> Color { color(engine.busSettings[b].colorHex(b)) }
+}
+
 struct BusChannelStrip: View {
     @Environment(SwitcherEngine.self) var engine
     let index: Int
+    @AppStorage("mixerFaderBus") private var faderBus = 0
+    @ViewState private var renaming = false
 
     var body: some View {
         let mixer = engine.audioMixer
         let b = index
-        ChannelStrip(title: "Bus " + AudioBus.all[b], volume: Bindable(engine).busSettings[b].volume,
-                     muted: Bindable(engine).busSettings[b].muted, meter: { mixer.busMeter(b) }, highlight: nil) {
+        let s = engine.busSettings[b]
+        let col = BusLook.color(engine, b)
+        ChannelStrip(title: s.title(b), volume: Bindable(engine).busSettings[b].volume,
+                     muted: Bindable(engine).busSettings[b].muted, meter: { mixer.busMeter(b) }, highlight: col,
+                     badge: s.name.trimmingCharacters(in: .whitespaces).isEmpty ? nil : AudioBus.all[b],
+                     tint: faderBus == b ? col : nil) {
             HStack(spacing: MixerLook.gap) {
                 MixerKey(color: engine.busSettings[b].sendToMaster ? MixerLook.blue : MixerLook.key,
                          action: { engine.busSettings[b].sendToMaster.toggle() }) { Text("M") }
@@ -1541,7 +1568,36 @@ struct BusChannelStrip: View {
                 .help(L("Solo (헤드폰)"))
             }
         }
+        .onTapGesture(count: 2) { renaming = true }
+        .help(Lf("Bus %@ · 더블클릭 또는 우클릭: 이름과 색", AudioBus.all[b]))
+        .popover(isPresented: $renaming) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(Lf("Bus %@ 이름", AudioBus.all[b])).font(.headline)
+                TextField("Bus " + AudioBus.all[b], text: Bindable(engine).busSettings[b].name)
+                    .textFieldStyle(.roundedBorder).frame(width: 200)
+                    .onSubmit { renaming = false }
+                HStack(spacing: 6) {
+                    ForEach(BusSettings.palette, id: \.1) { p in
+                        Button { engine.busSettings[b].color = p.1 } label: {
+                            Circle().fill(BusLook.color(p.1)).frame(width: 18, height: 18)
+                                .overlay(Circle().stroke(Color.white, lineWidth: s.colorHex(b) == p.1 ? 2 : 0))
+                        }
+                        .buttonStyle(.plain)
+                        .help(L(p.0))
+                    }
+                }
+            }
+            .padding(12)
+        }
         .contextMenu {
+            Button(L("이름과 색…")) { renaming = true }
+            Menu(L("색")) {
+                ForEach(BusSettings.palette, id: \.1) { p in
+                    Button((s.colorHex(b) == p.1 ? "✓ " : "   ") + L(p.0)) { engine.busSettings[b].color = p.1 }
+                }
+            }
+            if !s.name.isEmpty { Button(L("이름 지우기")) { engine.busSettings[b].name = "" } }
+            Divider()
             Button(Lf("Bus %@ 숨기기", "\(AudioBus.all[b])")) { engine.busSettings[b].enabled = false }
                 .disabled(!engine.busSettings[b].enabled)
             Text(L("입력·출력이 이 버스를 쓰는 동안은 계속 표시됩니다")).font(.caption)
@@ -1687,7 +1743,8 @@ struct InputChannelStrip: View {
                      volume: faderValue, muted: $input.muted,
                      meter: { mixer.meter(for: id) }, highlight: hl, meterSupported: input.hasAudio,
                      audioState: state, onAudioState: { press(state) },
-                     meterDim: { !mixer.reachesMaster(id) }) {
+                     meterDim: { !mixer.reachesMaster(id) },
+                     tint: faderBus > 0 ? BusLook.color(engine, faderBus) : nil) {
             VStack(spacing: MixerLook.gap) {
                 if faderBus > 0 {
                     // this bus follows the channel fader, or has its own level (Master is not touched)
@@ -1699,7 +1756,6 @@ struct InputChannelStrip: View {
                     }
                     .help(follows ? Lf("버스 %@: 채널 페이더를 따라갑니다 (×). 누르면 자체 레벨", busName)
                                   : Lf("버스 %@: 채널 페이더와 상관없는 자체 레벨. 누르면 페이더 따라감", busName))
-                    .opacity(input.onBus(busName) ? 1 : 0.4)
                 } else {
                     HStack(spacing: MixerLook.gap) {
                         busButton("M")
@@ -1740,8 +1796,6 @@ struct InputChannelStrip: View {
                 }
             }
         }
-        // sends on faders: inputs that are not on this bus are dimmed (their level is kept for when they are)
-        .opacity(faderBus > 0 && !input.onBus(busName) ? 0.45 : 1)
     }
 
     /// vMix-style audio button: AUTO → manual ON (Follow off), ON / ON AIR → MUTE, MUTE → back.
@@ -1873,12 +1927,19 @@ struct ChannelStrip<Accessory: View>: View {
     var audioState: InputAudioState? = nil
     var onAudioState: (() -> Void)? = nil
     var meterDim: (() -> Bool)? = nil
+    /// small badge before the title (a renamed bus keeps showing its letter)
+    var badge: String? = nil
+    /// background colour of the whole strip (bus colour while its sends are on the faders)
+    var tint: Color? = nil
     @AppStorage("audioMetersCollapsed") private var metersCollapsed = false
     let accessory: Accessory
 
     init(title: String, volume: Binding<Float>, muted: Binding<Bool>, meter: @escaping () -> (Float, Float),
          highlight: Color?, meterSupported: Bool = true, audioState: InputAudioState? = nil,
-         onAudioState: (() -> Void)? = nil, meterDim: (() -> Bool)? = nil, @ViewBuilder accessory: () -> Accessory) {
+         onAudioState: (() -> Void)? = nil, meterDim: (() -> Bool)? = nil, badge: String? = nil, tint: Color? = nil,
+         @ViewBuilder accessory: () -> Accessory) {
+        self.badge = badge
+        self.tint = tint
         self.title = title
         self._volume = volume
         self._muted = muted
@@ -1898,7 +1959,7 @@ struct ChannelStrip<Accessory: View>: View {
     // the clean look HongMix had before (Settings › General › Hardware look off)
     private var classicBody: some View {
         VStack(spacing: 4) {
-            Text(title)
+            Text(badge.map { "\($0) · \(title)" } ?? title)
                 .font(.system(size: 10, weight: .semibold))
                 .lineLimit(1)
                 .frame(width: 62)
@@ -1953,6 +2014,7 @@ struct ChannelStrip<Accessory: View>: View {
         .padding(4)
         .frame(width: 70)
         .frame(maxHeight: .infinity)
+        .background((tint ?? .clear).opacity(0.35))
         .background(Theme.panelDark.opacity(0.6))
     }
 
@@ -1986,6 +2048,7 @@ struct ChannelStrip<Accessory: View>: View {
         .padding(.bottom, 12)
         .frame(width: SwitcherLayout.stripWidth - 2)
         .frame(maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 6).fill((tint ?? .clear).opacity(0.30)))
         .background(RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [MixerLook.panelTop, MixerLook.panelBottom],
                                                                           startPoint: .top, endPoint: .bottom)))
         .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.black.opacity(0.85), lineWidth: 1))
@@ -1999,7 +2062,12 @@ struct ChannelStrip<Accessory: View>: View {
     private var namePlate: some View {
         let lit = highlight != nil
         return HStack(spacing: 3) {
-            Screw(size: 5)
+            if let badge {
+                Text(badge).font(.system(size: 9, weight: .heavy)).foregroundColor(.black)
+                    .padding(.horizontal, 3).background(Color.white.opacity(0.85), in: RoundedRectangle(cornerRadius: 2))
+            } else {
+                Screw(size: 5)
+            }
             Text(title)
                 .font(.system(size: 11, weight: .bold))
                 .foregroundColor(.white)

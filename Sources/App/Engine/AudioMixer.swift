@@ -79,6 +79,8 @@ struct BusSettings: Codable, Equatable {
     var sendToMaster = false       // aux buses only
     var solo = false               // aux buses only (headphones)
     var enabled = false            // aux buses: shown in the mixer (vMix: buses appear once enabled/used)
+    var name = ""                  // own label, e.g. "IEM drums" ("" = "Bus A"); the letter stays visible
+    var color = ""                 // #RRGGBB label colour ("" = the bus's default colour)
 
     init() {}
 
@@ -89,6 +91,21 @@ struct BusSettings: Codable, Equatable {
         sendToMaster = c.value(.sendToMaster, false)
         solo = c.value(.solo, false)
         enabled = c.value(.enabled, false)
+        name = c.value(.name, "")
+        color = c.value(.color, "")
+    }
+
+    /// Label colours to choose from (name key, hex). Buses A–G default to these in order.
+    static let palette: [(String, String)] = [("파랑", "#3B82F6"), ("초록", "#22C55E"), ("주황", "#F97316"), ("보라", "#A855F7"),
+                                              ("분홍", "#EC4899"), ("청록", "#14B8A6"), ("노랑", "#EAB308"), ("빨강", "#EF4444")]
+    /// The bus's colour (index 1…7 = A…G).
+    func colorHex(_ index: Int) -> String {
+        !color.isEmpty ? color : Self.palette[max(0, index - 1) % Self.palette.count].1
+    }
+    /// "IEM drums", or "Bus A" when it has no name of its own.
+    func title(_ index: Int) -> String {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        return n.isEmpty ? (index == 0 ? "Master" : "Bus " + AudioBus.all[index]) : n
     }
 }
 

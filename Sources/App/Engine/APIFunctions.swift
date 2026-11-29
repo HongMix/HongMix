@@ -432,6 +432,14 @@ enum APIProcessor {
                 default: i.setBus(name, !i.onBus(name))
                 }
             }
+        case "setbusname", "setbuscolor", "setbuscolour":   // HongMix: Value=bus,name / bus,#RRGGBB ("" = default)
+            let p = value.split(separator: ",", maxSplits: 1).map { String($0).trimmingCharacters(in: .whitespaces) }
+            guard let b = p.first.flatMap(busIndex), b > 0 else { return "Value=bus (A…G),text" }
+            let v = p.count > 1 ? p[1] : ""
+            if fn == "setbusname" { e.busSettings[b].name = v } else {
+                guard v.isEmpty || HexColor.parse(v) != nil else { return "Colour as #RRGGBB" }
+                e.busSettings[b].color = v
+            }
         case "setbussend":          // HongMix: Input, Value=bus,level (0…100; 100 = as Master)
             guard let i = input else { return needInput() }
             let p = value.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
@@ -1375,7 +1383,7 @@ enum APIProcessor {
             if b == 0 {
                 x += "headphonesVolume=\"\(Int((e.headphonesVolume * 100).rounded()))\" />"
             } else {
-                x += "sendToMaster=\"\(tf(s.sendToMaster))\" solo=\"\(tf(s.solo))\" />"
+                x += "sendToMaster=\"\(tf(s.sendToMaster))\" solo=\"\(tf(s.solo))\" name=\"\(esc(s.title(b)))\" color=\"\(s.colorHex(b))\" />"
             }
         }
         x += "</audio><message>\(esc(e.lastMessage))</message>"
