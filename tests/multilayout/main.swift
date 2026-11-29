@@ -99,7 +99,9 @@ near(sbs.first, MLRect(x: 0.02, y: 0.265, w: 0.47, h: 0.47), "side by side: left
 near(sbs.last, MLRect(x: 0.51, y: 0.265, w: 0.47, h: 0.47), "side by side: right 16:9 box")
 let q = MLPreset.quad.rects
 check(q.count == 4, "quad: four boxes")
-near(q[3], MLRect(x: 0.51, y: 1 - 0.02 * 16 / 9 - (1 - 3 * 0.02 * 16 / 9) / 2, w: 0.47, h: (1 - 3 * 0.02 * 16 / 9) / 2), "quad: bottom-right box with equal gaps")
+let gapY: Double = 0.02 * 16 / 9                    // 2 % gap measured in frame heights
+let quadH: Double = (1 - 3 * gapY) / 2
+near(q[3], MLRect(x: 0.51, y: 1 - gapY - quadH, w: 0.47, h: quadH), "quad: bottom-right box with equal gaps")
 for pr in MLPreset.allCases {
     let r = pr.rects
     check(!r.isEmpty && r.count <= MLScene.boxCount, "\(pr): 1…8 boxes")
