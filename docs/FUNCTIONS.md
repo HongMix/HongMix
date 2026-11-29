@@ -185,7 +185,7 @@ Input을 생략하면 Program의 MultiLayout, 없으면 Preview, 없으면 첫 �
 | `SetBusSendFollow / SetBusSendOwn` | Input, Value=버스 | HongMix: 그 버스 레벨이 채널 페이더를 따라감 / 자체 레벨. |
 | `SetBusName / SetBusColor` | Value=버스,이름 / 버스,#RRGGBB | HongMix: 버스 이름과 색 (빈 값 = 기본). XML `<busA name color>`. |
 | `PluginOn / PluginOff / PluginOnOff` | Input=… Value=gate·eq·comp, 또는 Value=버스(Master, A–G),플러그인 | HongMix: 입력·버스·Master의 플러그인 켜기/끄기. XML `hmPlugins`, `<busA plugins>`. |
-| `SetPlugin` | Value=[버스,]플러그인,항목,값 | HongMix: gate threshold · eq low/mid/high · comp threshold/ratio. |
+| `SetPlugin` | Value=[버스,]플러그인,항목,값 | HongMix: denoise amount · gate threshold · eq low/mid/high · comp threshold/ratio. 플러그인: denoise, gate, eq, comp. |
 | `SetVolume / SetVolumeFade` | Input, Value=0~100 / "볼륨,ms" | 입력 볼륨을 바꿉니다. SetVolumeFade는 지정한 시간 동안 페이드합니다. |
 | `SetVolumeChannel1/2, SetGain, SetGainChannel1/2, SetBalance` | Input, Value | 채널 볼륨, 게인(0~24dB), 밸런스(-1~1)를 바꿉니다. |
 | `Solo / SoloOn / SoloOff` | Input | 헤드폰 Solo를 켜고 끕니다. |

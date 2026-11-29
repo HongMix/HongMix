@@ -202,6 +202,8 @@ struct AudioFX: Codable, Equatable {
     var compRatio: Float = 4
     var gateOn = false
     var gateThreshold: Float = -50    // dBFS
+    var denoiseOn = false             // light noise reduction (Denoiser.swift), no added delay
+    var denoiseAmount: Float = 12     // dB, most the noise goes down
     var visibleInMixer = true
     /// Auto ducking: this input's voice lowers the 'ducked' inputs (e.g. presenter mic)
     var duckTrigger = false
@@ -224,19 +226,24 @@ struct AudioFX: Codable, Equatable {
         compRatio = c.value(.compRatio, d.compRatio)
         gateOn = c.value(.gateOn, d.gateOn)
         gateThreshold = c.value(.gateThreshold, d.gateThreshold)
+        denoiseOn = c.value(.denoiseOn, d.denoiseOn)
+        denoiseAmount = c.value(.denoiseAmount, d.denoiseAmount)
         visibleInMixer = c.value(.visibleInMixer, d.visibleInMixer)
         duckTrigger = c.value(.duckTrigger, d.duckTrigger)
         ducked = c.value(.ducked, d.ducked)
     }
 
     /// "gate,eq,comp" — the plugins switched on (API XML).
-    var pluginList: String { [gateOn ? "gate" : nil, eqOn ? "eq" : nil, compOn ? "comp" : nil].compactMap { $0 }.joined(separator: ",") }
+    var pluginList: String {
+        [denoiseOn ? "denoise" : nil, gateOn ? "gate" : nil, eqOn ? "eq" : nil, compOn ? "comp" : nil].compactMap { $0 }.joined(separator: ",")
+    }
     /// Any of the plugins (gate, EQ, compressor) switched on.
-    var anyPlugin: Bool { gateOn || eqOn || compOn }
+    var anyPlugin: Bool { denoiseOn || gateOn || eqOn || compOn }
     /// Only the plugins: for a bus (no channel mode or delay of an input).
     var pluginsOnly: AudioFX {
         var f = AudioFX()
         f.gateOn = gateOn; f.gateThreshold = gateThreshold
+        f.denoiseOn = denoiseOn; f.denoiseAmount = denoiseAmount
         f.eqOn = eqOn; f.eqLow = eqLow; f.eqMid = eqMid; f.eqHigh = eqHigh
         f.compOn = compOn; f.compThreshold = compThreshold; f.compRatio = compRatio
         return f

@@ -1565,6 +1565,7 @@ struct PluginRow: View {
     var body: some View {
         HStack(spacing: 2) {
             Menu {
+                Toggle(L("노이즈 감소"), isOn: $fx.denoiseOn)
                 Toggle("Gate", isOn: $fx.gateOn)
                 Toggle("EQ", isOn: $fx.eqOn)
                 Toggle(L("컴프레서"), isOn: $fx.compOn)
@@ -1594,11 +1595,15 @@ struct PluginRow: View {
 }
 
 enum PluginKind: String, CaseIterable, Identifiable {
-    case gate, eq, comp
+    case denoise, gate, eq, comp
     var id: String { rawValue }
-    var title: String { switch self { case .gate: return "Gate"; case .eq: return "EQ"; case .comp: return L("컴프레서") } }
-    var short: String { switch self { case .gate: return "GATE"; case .eq: return "EQ"; case .comp: return "COMP" } }
-    func isOn(_ f: AudioFX) -> Bool { switch self { case .gate: return f.gateOn; case .eq: return f.eqOn; case .comp: return f.compOn } }
+    var title: String {
+        switch self { case .denoise: return L("노이즈 감소"); case .gate: return "Gate"; case .eq: return "EQ"; case .comp: return L("컴프레서") }
+    }
+    var short: String { switch self { case .denoise: return "NR"; case .gate: return "GATE"; case .eq: return "EQ"; case .comp: return "COMP" } }
+    func isOn(_ f: AudioFX) -> Bool {
+        switch self { case .denoise: return f.denoiseOn; case .gate: return f.gateOn; case .eq: return f.eqOn; case .comp: return f.compOn }
+    }
 }
 
 /// Settings of the plugins, one tab each (opened from a strip's plugin row).
@@ -1613,6 +1618,11 @@ struct PluginEditor: View {
             }
             .pickerStyle(.segmented).labelsHidden()
             switch kind {
+            case .denoise:
+                Toggle(L("노이즈 감소 사용"), isOn: $fx.denoiseOn)
+                row(L("최대 감소 (dB)"), $fx.denoiseAmount, 3...24)
+                Text(L("일정한 잡음(히스, 험, 팬 소리)을 스스로 배워서 줄입니다. 지연 없음. 목소리와 음악은 그대로 둡니다. 몇 초 동안 잡음만 있으면 가장 잘 배웁니다."))
+                    .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
             case .gate:
                 Toggle(L("Gate 사용"), isOn: $fx.gateOn)
                 row(L("임계값 (dB)"), $fx.gateThreshold, -80...0)
