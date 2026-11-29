@@ -25,6 +25,12 @@ check(AudioChannelPick.all(channels: 5, stereo: true).map(\.label) == ["1/2", "3
 check(AudioChannelPick.all(channels: 14, stereo: true).count == 7, "all 14 as stereo: 7 strips")
 check(AudioChannelPick.all(channels: 6, stereo: false).count == 6, "all 6 as mono: 6 strips")
 
+// hand-picked channels: neighbours 1/2, 3/4 … pair up, the rest is mono
+check(AudioChannelPick.picks(selected: [1, 4, 5, 12, 13], mono: false).map(\.label) == ["2", "5/6", "13/14"], "picked 2, 5, 6, 13, 14 → 2 · 5/6 · 13/14")
+check(AudioChannelPick.picks(selected: [1, 2], mono: false).map(\.label) == ["2", "3"], "2 and 3 are not a pair → two mono")
+check(AudioChannelPick.picks(selected: [4, 5], mono: true).map(\.label) == ["5", "6"], "5, 6 as mono → two strips")
+check(AudioChannelPick.picks(selected: [], mono: false).isEmpty, "nothing picked → no strips")
+
 // clamping: a pick past the device's channels falls back to the last valid one
 check(AudioChannelPick(first: 12, mono: false).clamped(channels: 6) == AudioChannelPick(first: 4, mono: false), "13/14 on a 6 ch device → 5/6")
 check(AudioChannelPick(first: 1, mono: false).clamped(channels: 2) == AudioChannelPick(first: 0, mono: false), "2/3 on 2 ch → 1/2")

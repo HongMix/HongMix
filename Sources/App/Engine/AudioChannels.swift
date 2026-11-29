@@ -27,6 +27,17 @@ struct AudioChannelPick: Codable, Equatable, Hashable {
         return out
     }
 
+    /// Strips for hand-picked channels (zero-based): 1/2, 3/4 … become a stereo pair when both are picked,
+    /// any other picked channel is mono; `mono` makes every picked channel its own mono strip.
+    static func picks(selected: Set<Int>, mono: Bool) -> [AudioChannelPick] {
+        var out: [AudioChannelPick] = []
+        for c in selected.filter({ $0 >= 0 }).sorted() {
+            if !mono && c % 2 == 1 && selected.contains(c - 1) { continue }     // already in the pair before it
+            out.append(AudioChannelPick(first: c, mono: mono || c % 2 == 1 || !selected.contains(c + 1)))
+        }
+        return out
+    }
+
     /// The same pick on a device with fewer channels: the last pair / channel that exists.
     func clamped(channels: Int) -> AudioChannelPick {
         let n = max(1, channels)
