@@ -354,6 +354,24 @@ enum APIProcessor {
              "setimage", "setimagevisible", "setimagevisibleon", "setimagevisibleoff", "setcolor", "setcolour":
             guard let t = title else { return "Title input required" }
             return titleField(fn, t, q, value)
+        case "settablepage":      // HongMix extension: Input=title [SelectedName=table field] Value=N (1-based)|Next|Previous
+            guard let t = title else { return "Title input required" }
+            let name = q["selectedname"]
+            guard let idx = t.document.fields.indices.first(where: { i in
+                t.document.fields[i].kind == .table && (name == nil || name!.isEmpty
+                    || t.document.fields[i].id.caseInsensitiveCompare(name!) == .orderedSame
+                    || t.document.fields[i].id.split(separator: ".").first.map(String.init)?.caseInsensitiveCompare(name!) == .orderedSame)
+            }) else { return "Table field not found" }
+            var doc = t.document
+            switch value.lowercased() {
+            case "next", "": doc.fields[idx].tablePage += 1
+            case "previous", "prev": doc.fields[idx].tablePage -= 1
+            default:
+                guard let n = Int(value), n >= 1 else { return "Value=N|Next|Previous" }
+                doc.fields[idx].tablePage = n - 1
+            }
+            doc.fields[idx].tableFollow = false     // a chosen page wins over "follow the selected row"
+            t.document = doc
         case "setcountdown":
             guard let t = title, let s = TitleInput.parseTime(value) else { return "Title input/Value required" }
             t.setCountdown(s)
@@ -668,11 +686,24 @@ enum APIProcessor {
             let parts = value.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
             guard parts.count == 2 else { return "Value=Name,URL" }
             e.dataSources.add(DataSourceConfig(name: parts[0], url: parts[1]))
-        case "datasourcebind":    // HongMix extension: Input=title SelectedName=field Value="Name,ColumnIndex"
-            let parts = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-            guard let t = title, let f = q["selectedname"], parts.count == 2, let col = Int(parts[1]),
-                  let src = e.dataSources.source(named: parts[0]) else { return "Input, SelectedName, Value=Name,Column" }
-            e.dataSources.bindings.append(DataBinding(inputID: t.id, fieldID: f, sourceID: src.id, column: col))
+        case "datasourcebind":    // HongMix extension: Input=title SelectedName=field
+                                  // Value="Name,ColumnIndex[,text|image|color|visible|table[,+N|-N|N]]"
+                                  // (row: +N / -N = selected row plus N, N = always row N (1-based); default: selected)
+            let parts = value.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+            guard let t = title, let f = q["selectedname"], (2...4).contains(parts.count), let col = Int(parts[1]),
+                  let src = e.dataSources.source(named: parts[0]) else {
+                return "Input, SelectedName, Value=Name,Column[,text|image|color|visible|table[,+N|N]]"
+            }
+            var b = DataBinding(inputID: t.id, fieldID: f, sourceID: src.id, column: col)
+            if parts.count > 2, !parts[2].isEmpty {
+                guard let target = DataTarget(rawValue: parts[2].lowercased()) else { return "Target: text|image|color|visible|table" }
+                b.target = target
+            }
+            if parts.count > 3 {
+                guard let row = DataBinding.row(parts[3]) else { return "Row: +N, -N or N (1-based)" }
+                (b.rowMode, b.rowOffset, b.fixedRow) = row
+            }
+            e.dataSources.bindings.append(b)
             e.dataSources.apply()
         // HongMix test extensions (window behaviour checks)
         case "mainwindowfullscreen":   // Value=on|off|toggle — macOS full screen of the switcher window
@@ -1083,7 +1114,7 @@ enum APIProcessor {
         "yellow": "#FFD000", "orange": "#FF8000", "gray": "#808080", "grey": "#808080", "transparent": "#00000000",
     ]
 
-    private static func colorValue(_ v: String) -> String {
+    static func colorValue(_ v: String) -> String {
         let s = v.trimmingCharacters(in: .whitespaces)
         if let named = namedColors[s.lowercased()] { return named }
         return s.hasPrefix("#") ? s : "#" + s
@@ -1312,6 +1343,8 @@ enum APIProcessor {
                         ii += 1
                     case .shape:
                         break
+                    case .table:        // HongMix: the table's CSV text
+                        x += "<table name=\"\(esc(f.id))\">\(esc(f.text))</table>"
                     }
                 }
             }

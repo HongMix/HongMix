@@ -710,9 +710,12 @@ final class ReplayEngine: ObservableObject {
         let fmt = engine?.format ?? format
         let free = cachedFreeSpace() ?? status.free
         let kbps = settings.kbpsPerCamera(width: fmt.width, height: fmt.height, fps: fmt.fps)
-        let perHour = Int64((kbps * 1000 / 8 * Double(max(1, cameras)) + 48_000 * 8) * 3600)
-        let usable = settings.maxGB > 0 ? min(Int64(settings.maxGB * 1e9), free - ReplayEngine.reserve) : free - ReplayEngine.reserve
-        return (perHour, perHour > 0 ? Double(max(0, usable)) / Double(perHour) : 0, free)
+        let videoBytesPerSec: Double = kbps * 1000 / 8 * Double(max(1, cameras))
+        let perHour = Int64((videoBytesPerSec + 48_000 * 8) * 3600)
+        let afterReserve: Int64 = free - ReplayEngine.reserve
+        let usable: Int64 = settings.maxGB > 0 ? min(Int64(settings.maxGB * 1e9), afterReserve) : afterReserve
+        let hours: Double = perHour > 0 ? Double(max(0, usable)) / Double(perHour) : 0
+        return (perHour, hours, free)
     }
 
     // MARK: Player

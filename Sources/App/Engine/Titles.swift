@@ -9,6 +9,7 @@ import QuartzCore
 
 enum TitleFieldKind: String, Codable, CaseIterable {
     case text, image, shape
+    case table                          // rows / columns from CSV text (data source: whole table)
 }
 
 /// Special behaviour for text fields.
@@ -38,6 +39,21 @@ struct TitleField: Codable, Equatable, Identifiable {
     var shadow: Bool = false            // text: soft drop shadow
     var strokeColor: String = ""        // text: outline colour ("" = none)
     var strokeWidth: Double = 0         // text: outline width, % of font size
+    // table: `text` holds CSV (first row = header when tableHeader); font / size / colour / bold / shadow /
+    // outline / corner radius as for text
+    var tableHeader = true              // first row is the header (drawn in the header style)
+    var tableColumns = ""               // columns shown: "1,3-4,Score" ("" = all)
+    var tableRows = 0                   // rows per page (0 = as many as fit the font size)
+    var tablePage = 0                   // page shown (SetTablePage)
+    var tablePageSeconds: Double = 0    // > 0: turn the page every n seconds
+    var tableHighlight = -1             // highlighted data row (data source: the selected row)
+    var tableFollow = true              // show the page holding the highlighted row (off after SetTablePage)
+    var tableHeaderFill = "#1E3A66E6"
+    var tableHeaderColor = "#FFFFFF"
+    var tableRowFill = "#0B1F3AD9"
+    var tableAltFill = "#13294BD9"      // every other row ("" = same as the row fill)
+    var tableHighlightFill = "#E3B02AF2"
+    var tableHighlightColor = "#0B1F3A"
 
     init(id: String, kind: TitleFieldKind = .text, mode: TitleTextMode = .plain, text: String = "",
          color: String = "#FFFFFF", x: Double, y: Double, w: Double, h: Double, fontSize: Double = 0.05,
@@ -80,6 +96,19 @@ struct TitleField: Codable, Equatable, Identifiable {
         shadow = c.value(.shadow, d.shadow)
         strokeColor = c.value(.strokeColor, d.strokeColor)
         strokeWidth = c.value(.strokeWidth, d.strokeWidth)
+        tableHeader = c.value(.tableHeader, d.tableHeader)
+        tableColumns = c.value(.tableColumns, d.tableColumns)
+        tableRows = c.value(.tableRows, d.tableRows)
+        tablePage = c.value(.tablePage, d.tablePage)
+        tablePageSeconds = c.value(.tablePageSeconds, d.tablePageSeconds)
+        tableHighlight = c.value(.tableHighlight, d.tableHighlight)
+        tableFollow = c.value(.tableFollow, d.tableFollow)
+        tableHeaderFill = c.value(.tableHeaderFill, d.tableHeaderFill)
+        tableHeaderColor = c.value(.tableHeaderColor, d.tableHeaderColor)
+        tableRowFill = c.value(.tableRowFill, d.tableRowFill)
+        tableAltFill = c.value(.tableAltFill, d.tableAltFill)
+        tableHighlightFill = c.value(.tableHighlightFill, d.tableHighlightFill)
+        tableHighlightColor = c.value(.tableHighlightColor, d.tableHighlightColor)
     }
 
     // small builders used by the template definitions
@@ -193,6 +222,7 @@ final class TitleInput: InputSource {
         self.document = doc
         self.docSnapshot = doc
         super.init(config: config)
+        images.onLoad = { [weak self] in self?.invalidate() }
         cdRemaining = doc.countdownSeconds
         audioFollowsVideo = false
         if doc.template == .liveCaptions { capFrame = CaptionEngine.latestFrame }
@@ -250,6 +280,9 @@ final class TitleInput: InputSource {
             if done { cdCompletedFired = true }
             stateLock.unlock()
             if done { emit(.countdownCompleted) }
+        }
+        for f in doc.fields where f.visible && f.kind == .table && f.tablePageSeconds > 0 {
+            key += "p\(Int((now - tickerOrigin) / f.tablePageSeconds))"
         }
         let changed = key != lastLiveKey
         lastLiveKey = key
@@ -575,26 +608,53 @@ final class TitleInput: InputSource {
     }
 }
 
-/// Loads (and caches) title images from files or URLs.
+/// Loads (and caches) title images from files or URLs. Web images load in the background (a data source can
+/// switch logos every row; the render thread must not wait on the network) — `onLoad` asks for a redraw.
 final class TitleImageCache {
     private var cache: [String: CGImage] = [:]
+    private var loading: Set<String> = []
+    private var failed: [String: Date] = [:]
     private let lock = NSLock()
+    var onLoad: (() -> Void)?
+    /// Thumbnails / one-off renders: wait for web images instead of drawing without them.
+    var waitForWeb = false
 
     func image(_ path: String) -> CGImage? {
         if path.isEmpty { return nil }
         lock.lock()
         if let c = cache[path] { lock.unlock(); return c }
-        lock.unlock()
-        let expanded = (path as NSString).expandingTildeInPath
-        var image: NSImage?
-        if path.hasPrefix("http://") || path.hasPrefix("https://"), let url = URL(string: path) {
-            image = NSImage(contentsOf: url)
-        } else {
-            image = NSImage(contentsOfFile: expanded)
+        let isWeb = path.hasPrefix("http://") || path.hasPrefix("https://")
+        if isWeb, !waitForWeb {
+            let retry = failed[path].map { Date().timeIntervalSince($0) > 30 } ?? true
+            if !loading.contains(path), retry, let url = URL(string: path) {
+                loading.insert(path)
+                lock.unlock()
+                URLSession.shared.dataTask(with: url) { [weak self] d, _, _ in
+                    guard let self else { return }
+                    let img = d.flatMap { NSImage(data: $0) }?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+                    self.lock.lock()
+                    self.loading.remove(path)
+                    if let img { self.store(path, img) } else { self.failed[path] = Date() }
+                    self.lock.unlock()
+                    if img != nil { self.onLoad?() }
+                }.resume()
+                return nil
+            }
+            lock.unlock()
+            return nil
         }
+        lock.unlock()
+        let image: NSImage? = isWeb ? URL(string: path).flatMap { NSImage(contentsOf: $0) }
+                                    : NSImage(contentsOfFile: (path as NSString).expandingTildeInPath)
         guard let cg = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
-        lock.lock(); cache[path] = cg; lock.unlock()
+        lock.lock(); store(path, cg); lock.unlock()
         return cg
+    }
+
+    /// Caller holds the lock. Data-driven logos can be many: keep the cache bounded.
+    private func store(_ path: String, _ img: CGImage) {
+        if cache.count >= 96 { cache.removeAll(keepingCapacity: true) }
+        cache[path] = img
     }
 }
 
@@ -690,9 +750,75 @@ enum TitleRenderer {
                 }
                 drawText(text, field: f, rect: rect, frameH: H, in: cg,
                          ticker: f.mode == .ticker ? doc.tickerSpeed : nil, tickerTime: tickerTime)
+            case .table:
+                drawTable(f, rect: rect, frameH: H, in: cg, time: tickerTime)
             }
         }
         cg.restoreGState()
+    }
+
+    /// Rows per page and row height of a table field (shared with the live input's page-turn check).
+    static func tableGeometry(_ f: TitleField, model m: TitleTableModel, rect: CGRect, frameH H: CGFloat)
+        -> (perPage: Int, rowH: CGFloat) {
+        let headerRows: CGFloat = m.header == nil ? 0 : 1
+        if f.tableRows > 0 { return (f.tableRows, rect.height / (CGFloat(f.tableRows) + headerRows)) }
+        let rowH = max(4, CGFloat(f.fontSize) * H * 1.7)
+        return (max(1, Int(rect.height / rowH) - Int(headerRows)), rowH)
+    }
+
+    /// Table field: header row, alternating row fills, highlighted (selected) row, auto-sized columns,
+    /// pages of rows (turned by hand, by the highlighted row, or every n seconds).
+    static func drawTable(_ f: TitleField, rect: CGRect, frameH H: CGFloat, in cg: CGContext, time: Double) {
+        let m = TitleTableModel(text: f.text, header: f.tableHeader, columns: f.tableColumns)
+        guard !m.columns.isEmpty, rect.width > 4, rect.height > 4 else { return }
+        let (perPage, rowH) = tableGeometry(f, model: m, rect: rect, frameH: H)
+        let page = m.page(perPage: perPage, chosen: f.tablePage, seconds: f.tablePageSeconds, time: time,
+                          highlight: f.tableFollow ? f.tableHighlight : -1)
+        let size = min(CGFloat(f.fontSize) * H, rowH * 0.62)
+        let gap = rowH > 12 ? max(1, rowH * 0.07) : 0
+        let pad = size * 0.45
+        let weights = m.weights()
+        let total = max(1, weights.reduce(0, +))
+        var xs: [CGFloat] = [rect.minX]
+        for w in weights { xs.append(xs.last! + rect.width * CGFloat(w / total)) }
+        let radius = min(rowH / 2, CGFloat(f.cornerRadius) * H)
+
+        func fill(_ y: CGFloat, _ hex: String) {
+            guard !hex.isEmpty, HexColor.parse(hex) != nil else { return }
+            let r = CGRect(x: rect.minX, y: y, width: rect.width, height: rowH - gap)
+            cg.setFillColor(HexColor.cgColor(hex))
+            cg.addPath(radius > 0 ? CGPath(roundedRect: r, cornerWidth: radius, cornerHeight: radius, transform: nil)
+                                  : CGPath(rect: r, transform: nil))
+            cg.fillPath()
+        }
+        func cells(_ row: [String], _ y: CGFloat, color: String, bold: Bool) {
+            for (k, c) in m.columns.enumerated() {
+                let text = m.cell(row, c)
+                guard !text.isEmpty else { continue }
+                var cf = f
+                cf.fontSize = Double(size / H)
+                cf.color = color
+                cf.bold = bold
+                cf.align = m.align(c)
+                let r = CGRect(x: xs[k] + pad, y: y, width: max(1, xs[k + 1] - xs[k] - 2 * pad), height: rowH - gap)
+                drawText(text, field: cf, rect: r, frameH: H, in: cg, ticker: nil, tickerTime: 0)
+            }
+        }
+
+        var y = rect.minY
+        if let header = m.header {
+            fill(y, f.tableHeaderFill)
+            cells(header, y, color: f.tableHeaderColor, bold: true)
+            y += rowH
+        }
+        let first = page * perPage
+        for (k, row) in m.rows(page: page, perPage: perPage).enumerated() {
+            let index = first + k
+            let lit = index == f.tableHighlight
+            fill(y, lit ? f.tableHighlightFill : (k % 2 == 1 && !f.tableAltFill.isEmpty ? f.tableAltFill : f.tableRowFill))
+            cells(row, y, color: lit ? f.tableHighlightColor : f.color, bold: f.bold)
+            y += rowH
+        }
     }
 
     static func font(_ f: TitleField, size: CGFloat) -> CTFont {

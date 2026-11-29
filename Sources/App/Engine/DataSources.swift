@@ -1,26 +1,10 @@
 import Foundation
 import Combine
 
-/// vMix "Data Sources": a Google Sheet / CSV feeds title fields (chip counts, player names, scores…).
-/// Sources are polled; each binding maps one column of the selected row to one title field.
-struct DataSourceConfig: Codable, Identifiable, Equatable {
-    var id = UUID()
-    var name: String
-    var url: String                       // Google Sheets link, http(s) CSV/TSV, or a local .csv/.tsv path
-    var pollSeconds: Double = 5
-    var hasHeader = true
-    var row = 0                           // selected data row (0 = first row after the header)
-    var autoNext = false
-    var autoNextSeconds: Double = 10
-}
-
-struct DataBinding: Codable, Equatable, Hashable, Identifiable {
-    var id = UUID()
-    var inputID: UUID
-    var fieldID: String
-    var sourceID: UUID
-    var column: Int
-}
+/// vMix "Data Sources": a Google Sheet, CSV, Excel file, JSON / XML / RSS feed or text file feeds title fields
+/// (names, scores, logos, whole tables…). Sources are polled; each binding maps a column of a row to a title
+/// field's text, image, colour or visibility, or a whole source to a table field.
+/// Models and file formats: DataSourceFormats.swift.
 
 final class DataSource: ObservableObject, Identifiable {
     let id: UUID
@@ -28,6 +12,7 @@ final class DataSource: ObservableObject, Identifiable {
     @Published private(set) var headers: [String] = []
     @Published private(set) var rows: [[String]] = []
     @Published private(set) var status = L("대기 중")
+    @Published private(set) var loaded = false          // read at least once (bindings may write)
     fileprivate var lastFetch: Date = .distantPast
     fileprivate var lastAutoNext = Date()
     fileprivate var fetching = false
@@ -56,38 +41,6 @@ final class DataSource: ObservableObject, Identifiable {
         return comps.url
     }
 
-    /// RFC 4180 CSV (quotes, embedded commas/newlines); TSV when the text has tabs and no commas.
-    static func parse(_ text: String) -> [[String]] {
-        let sep: Character = (text.contains("\t") && !text.contains(",")) ? "\t" : ","
-        var rows: [[String]] = []
-        var row: [String] = []
-        var field = ""
-        var quoted = false
-        var it = Array(text)
-        if it.first == "\u{FEFF}" { it.removeFirst() }
-        var i = 0
-        while i < it.count {
-            let c = it[i]
-            if quoted {
-                if c == "\"" {
-                    if i + 1 < it.count && it[i + 1] == "\"" { field.append("\""); i += 1 } else { quoted = false }
-                } else { field.append(c) }
-            } else if c == "\"" {
-                quoted = true
-            } else if c == sep {
-                row.append(field); field = ""
-            } else if c == "\n" || c == "\r\n" || c == "\r" {
-                row.append(field); field = ""
-                rows.append(row); row = []
-            } else {
-                field.append(c)
-            }
-            i += 1
-        }
-        if !field.isEmpty || !row.isEmpty { row.append(field); rows.append(row) }
-        return rows.filter { !($0.count == 1 && $0[0].isEmpty) }
-    }
-
     func fetch(completion: @escaping () -> Void) {
         guard !fetching, let url = DataSource.resolvedURL(config.url) else {
             if DataSource.resolvedURL(config.url) == nil { status = L("주소를 해석할 수 없음") }
@@ -95,30 +48,39 @@ final class DataSource: ObservableObject, Identifiable {
         }
         fetching = true
         lastFetch = Date()
-        let apply: (String?, String?) -> Void = { [weak self] text, err in
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                self.fetching = false
-                if let text = text {
-                    var all = DataSource.parse(text)
-                    if self.config.hasHeader, !all.isEmpty { self.headers = all.removeFirst() } else {
-                        self.headers = (0..<(all.map { $0.count }.max() ?? 0)).map { Lf("열 %@", "\($0 + 1)") }
+        let cfg = config
+        let finish: (Data?, String?) -> Void = { [weak self] data, err in
+            // parsing (Excel unzip, big feeds) off the main thread
+            DispatchQueue.global(qos: .utility).async {
+                var table: DataTable?
+                var message = err
+                if let data {
+                    do { table = try DataFormats.parse(data, format: cfg.format, name: cfg.url, path: cfg.path, hasHeader: cfg.hasHeader) }
+                    catch let e as DataFormatError { message = DataSource.describe(e) }
+                    catch { message = error.localizedDescription }
+                }
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    self.fetching = false
+                    guard let table else {
+                        self.status = Lf("불러오기 실패: %@", "\(message ?? "")")
+                        return
                     }
-                    if all != self.rows { self.rows = all }
+                    let width = max(table.headers?.count ?? 0, table.rows.map { $0.count }.max() ?? 0)
+                    let headers = table.headers ?? (0..<width).map { Lf("열 %@", "\($0 + 1)") }
+                    if headers != self.headers { self.headers = headers }
+                    if table.rows != self.rows { self.rows = table.rows }
+                    self.loaded = true
                     let df = DateFormatter()
                     df.dateFormat = "HH:mm:ss"
-                    self.status = Lf("%@행 · %@ 갱신", "\(all.count)", "\(df.string(from: Date()))")
+                    self.status = Lf("%@행 · %@ 갱신", "\(table.rows.count)", "\(df.string(from: Date()))")
                     completion()
-                } else {
-                    self.status = Lf("불러오기 실패: %@", "\(err ?? "")")
                 }
             }
         }
         if url.isFileURL {
             DispatchQueue.global(qos: .utility).async {
-                if let d = try? Data(contentsOf: url) {
-                    apply(String(data: d, encoding: .utf8) ?? String(decoding: d, as: UTF8.self), nil)
-                } else { apply(nil, L("파일 없음")) }
+                if let d = try? Data(contentsOf: url) { finish(d, nil) } else { finish(nil, L("파일 없음")) }
             }
         } else {
             var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
@@ -126,12 +88,33 @@ final class DataSource: ObservableObject, Identifiable {
             URLSession.shared.dataTask(with: req) { d, resp, e in
                 let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
                 if let d = d, code < 400 {
-                    apply(String(data: d, encoding: .utf8) ?? String(decoding: d, as: UTF8.self), nil)
+                    finish(d, nil)
                 } else {
-                    apply(nil, e?.localizedDescription ?? Lf("HTTP %@ — 시트를 '링크가 있는 모든 사용자'로 공유했는지 확인", "\(code)"))
+                    finish(nil, e?.localizedDescription ?? Lf("HTTP %@ — 시트를 '링크가 있는 모든 사용자'로 공유했는지 확인", "\(code)"))
                 }
             }.resume()
         }
+    }
+
+    static func describe(_ e: DataFormatError) -> String {
+        switch e {
+        case .notExcel: return L("Excel 파일(.xlsx)이 아닙니다")
+        case .noSheet(let s): return Lf("시트를 찾을 수 없음: %@", s)
+        case .badJSON: return L("JSON을 읽을 수 없음")
+        case .pathNotFound(let p): return Lf("경로를 찾을 수 없음: %@", p)
+        case .badXML: return L("XML을 읽을 수 없음")
+        case .noRows: return L("반복되는 항목을 찾을 수 없음 — 경로에 행 요소 이름을 넣으세요")
+        }
+    }
+
+    /// Image cell → path or URL: a bare file name is looked up next to a local source file
+    /// (or relative to a web source's address).
+    func resolvePath(_ v: String) -> String {
+        let t = v.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty || t.hasPrefix("/") || t.hasPrefix("~") || t.contains("://") { return t }
+        guard let base = DataSource.resolvedURL(config.url) else { return t }
+        if base.isFileURL { return base.deletingLastPathComponent().appendingPathComponent(t).path }
+        return URL(string: t, relativeTo: base)?.absoluteString ?? t
     }
 
     func value(column: Int) -> String? {
@@ -165,19 +148,35 @@ final class DataSourceManager: ObservableObject {
         }
     }
 
-    /// Pushes the selected rows into the bound title fields (only when the text changed).
+    /// Pushes the bound cells into the title fields (one document write per title, only when something changed).
     func apply() {
         guard let engine = engine else { return }
+        var docs: [UUID: (TitleInput, TitleDocument)] = [:]
         for b in bindings {
-            guard let src = sources.first(where: { $0.id == b.sourceID }), let v = src.value(column: b.column),
-                  let t = engine.input(withID: b.inputID) as? TitleInput,
-                  let idx = t.document.fields.firstIndex(where: { $0.id == b.fieldID }) else { continue }
-            if t.document.fields[idx].text != v {
-                var doc = t.document
-                doc.fields[idx].text = v
-                t.document = doc
+            guard let src = sources.first(where: { $0.id == b.sourceID }), src.loaded,
+                  let t = engine.input(withID: b.inputID) as? TitleInput else { continue }
+            var doc = docs[t.id]?.1 ?? t.document
+            guard let idx = doc.fields.firstIndex(where: { $0.id == b.fieldID }) else { continue }
+            if b.target == .table {
+                // whole source: header row (when the table shows one) + every row; the selected row is highlighted
+                let header = doc.fields[idx].tableHeader ? [src.headers] : []
+                doc.fields[idx].text = DataFormats.csv(header + src.rows)
+                doc.fields[idx].tableHighlight = b.rowMode == .selected ? src.config.row + b.rowOffset : -1
+            } else {
+                guard let v = b.value(rows: src.rows, selected: src.config.row) else { continue }
+                switch b.target {
+                case .text: doc.fields[idx].text = v
+                case .image: doc.fields[idx].imagePath = src.resolvePath(v)
+                case .color:
+                    let c = APIProcessor.colorValue(v)
+                    if HexColor.parse(c) != nil { doc.fields[idx].color = c }
+                case .visible: doc.fields[idx].visible = DataFormats.truthy(v)
+                case .table: break
+                }
             }
+            docs[t.id] = (t, doc)
         }
+        for (t, doc) in docs.values where t.document != doc { t.document = doc }
     }
 
     func add(_ c: DataSourceConfig) {
