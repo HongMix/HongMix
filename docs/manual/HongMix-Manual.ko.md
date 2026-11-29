@@ -1,4 +1,4 @@
-# HongMix 2.4.3 사용 설명서
+# HongMix 2.5.1 사용 설명서
 
 HongMix는 Apple Silicon 맥용 라이브 프로덕션 스위처입니다. 화면 구성·단축키·원격 API가 vMix와 같아서 vMix 사용자, Bitfocus Companion, Stream Deck 환경을 그대로 쓸 수 있습니다.
 
@@ -31,13 +31,13 @@ FFmpeg, SRT, NDI 런타임, Chromium 웹 엔진이 모두 앱 안에 들어 있�
 
 ### 방법 A: PKG 설치 파일 (권장)
 
-1. **HongMix-2.4.3.pkg**를 더블클릭합니다.
+1. **HongMix-2.5.1.pkg**를 더블클릭합니다.
 2. "확인되지 않은 개발자" 경고가 뜨면 파일을 우클릭 → **열기** → **열기**를 누릅니다. (또는 **시스템 설정 › 개인정보 보호 및 보안**에서 **그래도 열기**)
 3. **계속** → **설치**를 누릅니다. **응용 프로그램** 폴더에 HongMix가 설치됩니다.
 
 ### 방법 B: DMG
 
-1. **HongMix-2.4.3.dmg**를 엽니다.
+1. **HongMix-2.5.1.dmg**를 엽니다.
 2. **HongMix**를 **Applications** 폴더로 드래그합니다.
 
 ### 처음 실행
@@ -371,7 +371,7 @@ MP4, MOV(ProRes 4444 알파 포함), MXF, TS, MKV, AVI, MP3, WAV 등을 지원�
 
 ### 플러그인 (노이즈 감소, Gate, EQ, 컴프레서)
 
-모든 스트립(입력, 버스, Master)의 이름 아래에 플러그인 줄이 있습니다. **FX ▾** 드롭다운에서 **노이즈 감소**, **Gate**, **EQ**, **컴프레서**를 켜고 끕니다. 켜진 것이 줄에 표시됩니다(예: 파란색 **EQ·COMP**). 옆의 슬라이더 버튼은 설정을 엽니다(플러그인마다 탭): 노이즈 감소 양(3–24 dB; 일정한 히스·험·팬 소리를 스스로 배워 줄이고 지연이 없으며 목소리와 음악은 그대로 둡니다. 몇 초 동안 잡음만 있을 때 가장 잘 배우고, 아주 오래 끄는 음은 천천히 잡음으로 여겨질 수 있습니다), Gate 임계값, EQ 저역 100 Hz·중역 1 kHz·고역 8 kHz(±15 dB), 컴프레서 임계값과 비율. 버스나 Master에서는 그 믹스에만, 페이더 앞에서 적용됩니다. API: `PluginOn` / `PluginOff` / `PluginOnOff` (Input=… Value=eq, 또는 Value=A,comp / Master,gate), `SetPlugin` (Value=[버스,]denoise,amount,12 · eq,low,-3 · comp,threshold,-20 · comp,ratio,4 · gate,threshold,-50).
+입력 스트립은 **FX ▾**에서 **노이즈 감소**, **Gate**, **EQ**, **컴프레서**를 제공합니다. 노이즈 감소(3–24 dB)는 지연 없이 일정한 히스·험·팬 소리를 학습하며 입력 전용입니다. 버스나 Master에는 적용되지 않습니다. 버스와 Master는 Gate·EQ·컴프레서를 쓰며 해당 믹스의 페이더 앞에 적용됩니다. 옆의 슬라이더 버튼으로 각 플러그인 설정을 엽니다. API: `PluginOn` / `PluginOff` / `PluginOnOff` (Input=… Value=denoise 또는 eq, Value=A,comp / Master,gate), `SetPlugin` (Value=denoise,amount,12 · [버스,]eq,low,-3 · comp,threshold,-20 · comp,ratio,4 · gate,threshold,-50).
 
 ### 버스별 자체 레벨
 
@@ -428,7 +428,7 @@ API 예: `SetText Input=3 SelectedName=Headline.Text Value=안녕하세요`
 ### 녹화 (REC)
 
 1. **REC**의 톱니바퀴를 눌러 **녹화 설정**을 엽니다.
-2. 폴더, 컨테이너(MP4, MOV 또는 MPEG-TS), 코덱(H.264, HEVC 또는 ProRes 422), 비트레이트를 고릅니다. ProRes는 MOV를 사용합니다.
+2. 폴더, 컨테이너(MP4, MOV 또는 MPEG-TS), 코덱(H.264, HEVC 또는 ProRes 422), 비트레이트, 녹화 해상도와 필요하면 절반 프레임레이트를 고릅니다. ProRes는 MOV를 사용합니다.
 3. 선택: N분마다 새 파일, **백업 녹화 (두 번째 디스크)**, 첫 디스크가 차면 다른 디스크로 이어서 녹화, 멀티트랙 오디오(버스를 추가 트랙으로).
 4. **REC**를 눌러 시작합니다. 위쪽에 예상 녹화 가능 시간이 표시됩니다.
 
@@ -453,6 +453,8 @@ API 예: `SetText Input=3 SelectedName=Headline.Text Value=안녕하세요`
 1. **EXTERNAL**의 톱니바퀴를 눌러 **외부 출력 설정 (NDI · DeckLink)**을 엽니다.
 2. **외부 출력 추가**에서 NDI(네트워크로 프로그램 송출) 또는 DeckLink(Blackmagic 카드의 SDI/HDMI)를 고릅니다. 오버레이용 **Fill & Key**도 지원합니다.
 3. **EXTERNAL**을 눌러 시작합니다.
+
+External·녹화·스트림 출력마다 Program 또는 특정 입력을 소스로 고를 수 있고, 출력별로 지정한 오버레이를 뺄 수 있습니다. 선택한 입력을 지우면 안전하게 Program으로 돌아갑니다.
 
 ### DISPLAY (전체 화면·모니터)
 
@@ -495,6 +497,10 @@ API 예: `SetText Input=3 SelectedName=Headline.Text Value=안녕하세요`
 - **도구 › Rundown / 큐시트**: 방송 순서와 항목별 실행 기능. **NEXT**로 다음 항목 실행.
 - **도구 › 스냅샷 저장**: 현재 Program을 PNG로 저장.
 - **Scopes**(아래쪽 바): 웨이브폼·RGB 퍼레이드·벡터스코프·히스토그램. **+**로 스코프 창을 더 열어 카메라마다 따로 볼 수 있습니다.
+
+Video Cue는 큐 운영자용 키 보호 휴대폰 링크를 만들 수 있고, Audio Mixer는 음향 감독용 별도 믹서 링크를 만들 수 있습니다. 두 링크 모두 원격 제어가 켜져 있을 때만 동작하며 키는 비밀번호처럼 다루세요.
+
+**데이터 소스:** Excel·JSON·XML/RSS·텍스트를 추가하고 타이틀 필드를 값 또는 표 필드에 연결합니다. 파일이나 피드가 바뀌면 소스를 새로 고칩니다.
 
 ---
 
@@ -693,6 +699,8 @@ HongMix 전용 함수: `SetFitMode`, `SetZoomX` / `SetZoomY`, `LayerLayout`, `Se
 ---
 
 ## 14. 일반 설정
+
+새 옵션 두 개는 기본으로 꺼져 있습니다: **흑백 스킨 제목줄 탈리**, **MultiLayout 상자 입력 소리**. 필요한 작업 흐름에서만 켜세요.
 
 ![설정 › 일반](images/ko-14-general-settings.png)
 

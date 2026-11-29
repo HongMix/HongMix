@@ -4,36 +4,34 @@
 
 <h1 align="center">HongMix</h1>
 
+<p align="center"><sub>✈️ HongMix 2.5.1은 밴쿠버 국제공항(YVR)에서 업데이트했습니다.</sub></p>
+
 <p align="center">
   <b>맥용 무료 라이브 방송·송출 스위처. M1 이후 모든 맥북 하나로 충분합니다. 윈도우 PC는 이제 필요 없습니다.</b><br>
   vMix 스타일 화면 · vMix 호환 API · SRT · RTMP · NDI® · DeckLink
 </p>
 
 <p align="center">
-  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ HongMix 2.4.3 다운로드</b></a>
+  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ HongMix 2.5.1 다운로드</b></a>
   &nbsp;·&nbsp; <a href="README.md">English</a>
   &nbsp;·&nbsp; <a href="https://github.com/HongMix/HongMix/issues">의견 남기기</a>
 </p>
 
 > **처음 실행할 때 “열지 않음” 또는 “휴지통으로 이동”만 보이면:** **시스템 설정 › 개인정보 보호 및 보안**의 아래쪽에서 **그래도 열기**를 누르세요. 고급 사용자는 `xattr -dr com.apple.quarantine /Applications/HongMix.app`을 실행해도 됩니다. HongMix는 공개용 임시 서명이며 아직 Apple 공증 전입니다.
 
-### 최신 업데이트 · 2.4.3
-- 관계없는 엔진 값이 바뀔 때 모든 화면을 다시 그리지 않습니다. 마스터 음소거·페이드·슬라이더가 밀리초 단위로 반응합니다.
-- Video Cue, 장면이 있는 8상자 MultiLayouts, 입력 설정 실시간 미리보기를 추가했습니다.
-- MultiLayouts 끌어 놓기와, 미리보기가 영역 밖으로 나갔을 때 입력 설정 ↺·슬라이더가 안 먹던 문제를 고쳤습니다.
-- 큰 입력 목록을 차분하게 만드는 **타일 버튼은 마우스를 올렸을 때만** 옵션을 추가했습니다. 기본은 꺼짐입니다.
-- 2.4.2는 건너뛰었습니다. 빌드 207의 번역·MultiView·MultiLayout·Video Cue·DMG·서명 검사를 통과했습니다. [한국어 릴리스 노트](docs/RELEASE-NOTES-2.4.3.ko.md) · [English](docs/RELEASE-NOTES-2.4.3.md)
+### 최신 업데이트 · 2.5.1
+- 입력마다 버스별 레벨, 버스 이름·색, 입력용 노이즈 감소, 버스·Master의 Gate/EQ/컴프레서를 추가했습니다.
+- 출력마다 소스를 고르고 일부 오버레이를 뺄 수 있으며, 녹화 해상도와 절반 프레임레이트를 선택할 수 있습니다.
+- Video Cue·Audio Mixer 링크, Excel/JSON/XML/RSS/텍스트 데이터 소스, 확장된 색 보정, Companion/API 상태를 추가했습니다.
+- HEVC 녹화의 QuickTime 호환, 티커 움직임, Replay AI 대기 표시, REC 종료 확인, MultiLayout AUTO 시간을 고쳤습니다.
+- 2.5.0은 건너뛰었습니다. 빌드 210의 번역·핵심·MultiView·MultiLayout·Video Cue·노이즈 감소·설치 파일·서명 검사를 통과했습니다. [한국어 릴리스 노트](docs/RELEASE-NOTES-2.5.1.ko.md) · [English](docs/RELEASE-NOTES-2.5.1.md)
 
-2.3.7의 MultiView·Talent Cue·하드웨어 룩, 2.3.10의 MultiView 이름표·스코프 창·하드웨어 룩 개선, 2.4.3의 Video Cue·MultiLayouts·입력 설정 미리보기를 기여해 주신 [@otiumvisuals](https://github.com/otiumvisuals) 님께 감사드립니다. 렌더 스레드 개선 아이디어는 Reddit의 Hawk_Super 님께 받았습니다.
+2.5.1 기능 대부분을 기여해 주신 [@otiumvisuals](https://github.com/otiumvisuals) 님께 감사드립니다! 이전 버전의 MultiView·Talent Cue·하드웨어 룩·스코프·Video Cue·MultiLayouts·입력 설정 미리보기도 기여해 주셨습니다. 렌더 스레드 개선 아이디어는 Reddit의 Hawk_Super 님께 받았습니다.
 
 <table>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.4.2/ko-main-videocue.png" alt="HongMix 2.4.3 Video Cue" width="100%"><br><sub>Video Cue 재생과 제어</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.4.2/ko-main-multilayout.png" alt="HongMix 2.4.3 MultiLayouts" width="100%"><br><sub>8상자 MultiLayouts와 장면</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.4.3/ko-tiles-always.png" alt="버튼이 항상 보이는 입력 타일" width="100%"><br><sub>타일 버튼 항상 표시</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.4.3/ko-tiles-hover.png" alt="마우스를 올릴 때만 버튼이 보이는 입력 타일" width="100%"><br><sub>선택형 마우스 오버 버튼</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.5.1/ko-main.png" alt="HongMix 2.5.1 메인 스위처" width="100%"><br><sub>메인 스위처</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.5.1/ko-audio-mixer.png" alt="HongMix 2.5.1 오디오 믹서" width="100%"><br><sub>버스 믹스와 오디오 플러그인</sub></td>
   </tr>
 </table>
 

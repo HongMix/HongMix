@@ -1,4 +1,4 @@
-# HongMix 2.4.3 User Manual
+# HongMix 2.5.1 User Manual
 
 HongMix is a live production switcher for Apple Silicon Macs. Its layout, keyboard shortcuts and remote API follow vMix, so vMix operators, Bitfocus Companion and Stream Deck setups feel at home.
 
@@ -31,13 +31,13 @@ Everything HongMix needs (FFmpeg, SRT, the NDI runtime and the Chromium web engi
 
 ### Option A: PKG installer (recommended)
 
-1. Double-click **HongMix-2.4.3.pkg**.
+1. Double-click **HongMix-2.5.1.pkg**.
 2. If macOS says the file is from an **unidentified developer**, right-click the file and choose **Open**, then **Open** again. (Alternatively: **System Settings › Privacy & Security**, then **Open Anyway**.)
 3. Click **Continue**, then **Install**. HongMix is installed in **Applications**.
 
 ### Option B: DMG
 
-1. Open **HongMix-2.4.3.dmg**.
+1. Open **HongMix-2.5.1.dmg**.
 2. Drag **HongMix** into the **Applications** folder.
 
 ### First launch
@@ -371,7 +371,7 @@ The grid icon opens the **Audio Bus Manager** (every input × every bus on one s
 
 ### Plugins (Noise reduction, Gate, EQ, Compressor)
 
-Every strip (inputs, buses and Master) has a plugin row under its name. **FX ▾** opens a dropdown to switch **Noise reduction**, **Gate**, **EQ** and **Compressor** on or off; the row then shows what is on (for example **EQ·COMP**, in blue). The slider button next to it opens the settings, one tab per plugin: Noise reduction amount (3–24 dB; it learns steady hiss, hum and fan noise by itself and adds no delay, voices and music pass; it learns best from a few seconds of noise only, and a note held for many seconds can slowly be taken for noise); Gate threshold; EQ low 100 Hz, mid 1 kHz, high 8 kHz (±15 dB); Compressor threshold and ratio. On a bus or Master the plugins work on that mix only, before its fader. API: `PluginOn` / `PluginOff` / `PluginOnOff` (Input=… Value=eq, or Value=A,comp / Master,gate), `SetPlugin` (Value=[bus,]denoise,amount,12 · eq,low,-3 · comp,threshold,-20 · comp,ratio,4 · gate,threshold,-50).
+Input strips offer **Noise reduction**, **Gate**, **EQ** and **Compressor** under **FX ▾**. Noise reduction (3–24 dB) learns steady hiss, hum and fan noise without adding delay; it is available on inputs only, never on a bus or Master. Bus and Master strips offer Gate, EQ and Compressor, applied to that mix before its fader. The slider button opens each plugin's settings. API: `PluginOn` / `PluginOff` / `PluginOnOff` (Input=… Value=denoise or eq, or Value=A,comp / Master,gate), `SetPlugin` (Value=denoise,amount,12 · [bus,]eq,low,-3 · comp,threshold,-20 · comp,ratio,4 · gate,threshold,-50).
 
 ### Own level per bus
 
@@ -428,7 +428,7 @@ Each output button in the bottom bar has two parts: the main part starts/stops i
 ### Recording (REC)
 
 1. Click the gear on **REC** to open **Recording Settings**.
-2. Choose the folder, container (MP4, MOV or MPEG-TS), codec (H.264, HEVC or ProRes 422) and bitrate. ProRes uses MOV.
+2. Choose the folder, container (MP4, MOV or MPEG-TS), codec (H.264, HEVC or ProRes 422), bitrate, recording resolution and optionally half frame rate. ProRes uses MOV.
 3. Optional: a new file every N minutes, **Backup recording (second disk)**, continue on another disk when the first is full, multitrack audio (buses as extra tracks).
 4. Click **REC** to start. The top bar shows the estimated recording time left.
 
@@ -453,6 +453,8 @@ A **Return feed** (Add Output › Return feed) sends the program back to the fie
 1. Click the gear on **EXTERNAL** to open **External Output Settings (NDI · DeckLink)**.
 2. Click **Add External Output** and choose NDI (program over the network) or DeckLink (SDI/HDMI on a Blackmagic card). **Fill & Key** is available for overlays.
 3. Click **EXTERNAL** to start.
+
+Each external, recording and stream output can use Program or a selected input as its source. Selected overlays can be left out per output. If a selected input is removed, the output safely returns to Program.
 
 ### DISPLAY (full screen and monitors)
 
@@ -495,6 +497,10 @@ For a moderator, copy the protected phone link shown in Talent Cue. It has its o
 - **Tools › Rundown / Cue Sheet**: the show's running order with actions per item; **NEXT** runs the next item.
 - **Tools › Save Snapshot**: saves the current Program as PNG.
 - **Scopes** (bottom bar): waveform, RGB parade, vectorscope and histogram. Use **+** to open another Scopes window, for example one per camera.
+
+Video Cue can create a key-protected phone link for a cue operator. The Audio Mixer can create a separate mixer link for a sound engineer. Both links work only while remote control is enabled; treat their keys like passwords.
+
+**Data sources:** add Excel, JSON, XML/RSS or text data, then bind title fields to a value or a table field. Refresh the source when the file or feed changes.
 
 ---
 
@@ -693,6 +699,8 @@ Full list: [docs/FUNCTIONS.md](../FUNCTIONS.md).
 ---
 
 ## 14. General settings
+
+Two new options are off by default: **Title-bar tally in the B&W skin** and **MultiLayout box audio**. Turn them on only when that workflow is required.
 
 ![Settings, General](images/en-14-general-settings.png)
 
