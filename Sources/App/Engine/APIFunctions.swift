@@ -71,6 +71,7 @@ enum APIProcessor {
         switch c.source {
         case .preview?: return "Preview"
         case .clean?: return "Clean"
+        case .programWithout(let m)?: return "Output-" + BusSource.overlayList(m).replacingOccurrences(of: " ", with: "")
         case .multiview?: return "MultiView"
         case .multiviewID(let id)?: return e.multiViews.firstIndex { $0.id == id }.map { "MultiView\($0 + 1)" } ?? "MultiView"
         case .input(let id)?: return e.inputs.firstIndex { $0.id == id }.map { "Input\($0 + 1)" } ?? "Input"
@@ -539,6 +540,21 @@ enum APIProcessor {
             } else {
                 return "Value=Output|Preview|MultiView|Clean|Input|Output2…4"
             }
+        case "setoutputoverlays":   // HongMix: Value=output (name or number)[,overlays left off] — e.g. Stream,2,3 · Stream (all on)
+            let parts = value.split(separator: ",", omittingEmptySubsequences: false).map { String($0).trimmingCharacters(in: .whitespaces) }
+            guard let ref = parts.first, !ref.isEmpty,
+                  let o = e.outputs.first(where: { $0.config.name.caseInsensitiveCompare(ref) == .orderedSame })
+                    ?? Int(ref).flatMap({ e.outputs.indices.contains($0 - 1) ? e.outputs[$0 - 1] : nil }) else {
+                return "Output not found"
+            }
+            if let s = o.config.source, !s.isProgram { return "Output does not show Program" }
+            if o.config.source == nil && o.config.bus != 1 { return "Output does not show Program" }
+            var m: UInt8 = 0
+            for p in parts.dropFirst() where !p.isEmpty {
+                guard let n = Int(p), (1...8).contains(n) else { return "Overlays 1…8" }
+                m |= UInt8(1 << (n - 1))
+            }
+            o.config.source = m == 0 ? nil : .programWithout(m)
         case "setoutputsource":   // HongMix: Value=output (name or number),source — source: Output/Output2…4 (bus),
                                   // Preview, Clean, MultiView, MultiView name/number (MultiView2…), or an input (name/number; or Input=)
             let parts = value.split(separator: ",", maxSplits: 1).map { String($0).trimmingCharacters(in: .whitespaces) }

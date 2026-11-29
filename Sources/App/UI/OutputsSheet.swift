@@ -251,6 +251,12 @@ struct OutputEditor: View {
     @ObservedObject var output: OutputChannel
 
     /// Video Source as one choice: an Output bus ("bus:n") or a source picked directly ("src:…").
+    /// The output shows Program (Output 1, possibly with some overlays left off).
+    private var showsProgram: Bool {
+        if let s = output.config.source { return s.isProgram }
+        return output.config.bus == 1
+    }
+
     private var sourceChoice: Binding<String> {
         Binding(get: {
             switch output.config.source {
@@ -290,6 +296,13 @@ struct OutputEditor: View {
                         ForEach(engine.inputs, id: \.id) { i in
                             Text("\(engine.number(of: i)). \(i.name)").tag("src:in:" + i.id.uuidString)
                         }
+                    }
+                }
+                if showsProgram {
+                    // a clean feed per output: leave single overlay channels off (lit = shown)
+                    LabeledContent(L("오버레이")) {
+                        OverlayToggles(hidden: Binding(get: { output.config.source?.hiddenOverlays ?? 0 },
+                                                       set: { output.config.source = $0 == 0 ? nil : .programWithout($0) }))
                     }
                 }
                 Picker(L("오디오 버스"), selection: $output.config.audioBus) {
@@ -673,6 +686,28 @@ struct RemoteControlSection: View {
                 Text(L("다른 웹사이트가 브라우저를 통해 명령을 보내는 것은 항상 차단됩니다. 비밀번호를 정하면 웹 리모트·HTTP API 접속 때 묻습니다(사용자 이름은 아무거나). 카메라 탈리(/tally)는 보기만 할 수 있어 비밀번호 없이 열립니다. TCP 8099(Companion vMix 모듈)는 IP 제한만 적용됩니다. 바꾼 설정은 바로 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
                 LabeledContent(L("상태"), value: engine.apiStatus)
+            }
+        }
+    }
+}
+
+/// Overlay channels 1–8 as small keys: lit = on this output, dark = left off (a clean feed per output).
+struct OverlayToggles: View {
+    @Binding var hidden: UInt8
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(0..<8, id: \.self) { i in
+                let off = hidden & UInt8(1 << i) != 0
+                Button { hidden ^= UInt8(1 << i) } label: {
+                    Text("\(i + 1)").font(.system(size: 11, weight: .bold)).monospacedDigit()
+                        .frame(width: 22, height: 20)
+                        .foregroundColor(off ? .secondary : .white)
+                        .background(off ? Color.black.opacity(0.25) : Color.accentColor, in: RoundedRectangle(cornerRadius: 4))
+                        .overlay(off ? RoundedRectangle(cornerRadius: 4).stroke(Color.secondary.opacity(0.5), lineWidth: 1) : nil)
+                }
+                .buttonStyle(.plain)
+                .help(off ? Lf("오버레이 %@: 이 출력에서 꺼짐 (누르면 켜기)", "\(i + 1)") : Lf("오버레이 %@: 이 출력에 보임 (누르면 끄기)", "\(i + 1)"))
             }
         }
     }
