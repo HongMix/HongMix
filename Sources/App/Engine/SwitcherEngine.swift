@@ -905,7 +905,9 @@ final class SwitcherEngine {
         startTransportIfAuto(i)
         if let t = i as? TitleInput { t.setOffAir(false) }   // full rate before the first on-air frame
         // [MultiLayout] on Program: animate in from what was there (a transition calls this before the swap)
-        if !overlay, let ml = i as? MultiLayoutInput { ml.enterAir(from: programID == i.id ? programBefore : programID) }
+        if !overlay, let ml = i as? MultiLayoutInput {
+            ml.enterAir(from: programID == i.id ? programBefore : programID, seconds: layoutAutoSeconds)
+        }
         i.didGoLive()
         // vMix behaviour: media placed in a layer follows its parent onto Program/overlay.
         for child in layerSources(of: i.id) { layerEnteredAir(child) }
@@ -982,8 +984,22 @@ final class SwitcherEngine {
 
     /// [MultiLayout] Program is a MultiLayout and `incoming` shows in one of its boxes: that box grows to
     /// full screen first (the other boxes go), then `action` switches. A second switch during it goes at once.
-    private func afterLayoutExit(to incoming: UUID?, _ action: @escaping () -> Void) {
+    /// AUTO: the MultiLayout's box grows to full screen *during* the transition (same time), CUT: first, then the cut.
+    @ObservationIgnored private var layoutAutoSeconds: Double?
+
+    private func afterLayoutExit(to incoming: UUID?, seconds auto: Double? = nil, _ action: @escaping () -> Void) {
         if layoutExitToken != nil { cancelLayoutExit(); action(); return }
+        if let auto {
+            guard let ml = input(withID: programID) as? MultiLayoutInput, incoming != programID,
+                  ml.exitAir(to: incoming, seconds: auto) != nil else { action(); return }
+            action()
+            // the transition may not start after all: never leave the MultiLayout showing only the grown box
+            DispatchQueue.main.asyncAfter(deadline: .now() + auto + 0.5) { [weak self, weak ml] in
+                guard let self, let ml, self.programID == ml.id, !self.transitioning else { return }
+                ml.restoreLive()
+            }
+            return
+        }
         guard let ml = input(withID: programID) as? MultiLayoutInput, incoming != programID,
               let d = ml.exitAir(to: incoming), d > 0 else { action(); return }
         let token = UUID()
@@ -1056,7 +1072,7 @@ final class SwitcherEngine {
         var alreadyTransitioning = false
         withState { alreadyTransitioning = $0.transitionActive || $0.stinger != nil }
         guard !alreadyTransitioning else { return }
-        afterLayoutExit(to: incoming) { [weak self] in
+        afterLayoutExit(to: incoming, seconds: d) { [weak self] in
         self?.whenIncomingAudioIsReady(incoming) { [weak self] in
             guard let self, self.previewID == incoming else { return }
             var started = false
@@ -1070,7 +1086,9 @@ final class SwitcherEngine {
                 started = true
             }
             guard started else { return }
+            self.layoutAutoSeconds = d          // a MultiLayout coming in moves with the transition
             self.goLive(incoming)
+            self.layoutAutoSeconds = nil
             self.transitioning = true
         }
         }
