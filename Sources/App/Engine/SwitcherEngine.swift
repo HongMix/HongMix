@@ -59,10 +59,24 @@ enum BusSource: Codable, Equatable, Hashable {
     case talent
     /// Overlay channels only on a transparent background (key & fill for NDI / DeckLink / downstream keyers)
     case overlaysAlpha, overlaysAlphaStraight
+    /// Program without some overlay channels (bit i = overlay i + 1 left off): a clean feed per output,
+    /// e.g. the logo on the stream but no lower third on the hall screen. Rendered once per distinct mask.
+    case programWithout(UInt8)
+
+    /// Overlays left off this source (only Program can leave some off).
+    var hiddenOverlays: UInt8 { if case .programWithout(let m) = self { return m }; return 0 }
+    var isProgram: Bool { self == .program || hiddenOverlays != 0 }
+    /// Program with exactly these overlays left off (0 = all on = plain Program).
+    static func program(hiding m: UInt8) -> BusSource { m == 0 ? .program : .programWithout(m) }
+    /// "2, 3" for the overlays left off
+    static func overlayList(_ m: UInt8) -> String {
+        (0..<8).filter { m & UInt8(1 << $0) != 0 }.map { String($0 + 1) }.joined(separator: ", ")
+    }
 
     var label: String {
         switch self {
         case .program: return L("Output (프로그램)")
+        case .programWithout(let m): return Lf("Output — 오버레이 %@ 없이", BusSource.overlayList(m))
         case .clean: return L("Clean (오버레이 없음)")
         case .overlaysAlpha: return L("Overlay 알파 (Premultiplied)")
         case .overlaysAlphaStraight: return L("Overlay 알파 (Straight)")
@@ -2120,6 +2134,11 @@ final class SwitcherEngine {
                 var clean = layers
                 for i in 2..<MetalMixer.layerCount { clean[i] = LayerInput.empty }
                 f = mixer?.render(layers: clean, t: t, transition: code, ftb: 0)
+            case .programWithout(let m):
+                // Program with some overlay channels left off (stinger and transition kept)
+                var cl = layers
+                for i in 0..<8 where m & UInt8(1 << i) != 0 { cl[2 + i] = LayerInput.empty }
+                f = m == 0 ? program : mixer?.render(layers: cl, t: t, transition: code, ftb: st.ftb)
             case .overlaysAlpha, .overlaysAlphaStraight:
                 var al = layers
                 al[0] = LayerInput.empty; al[1] = LayerInput.empty; al[6] = LayerInput.empty
