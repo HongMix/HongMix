@@ -448,22 +448,24 @@ enum APIProcessor {
             if let f = parts.first, f == "master" || f == "m" { bus = 0; parts.removeFirst() }
             else if let f = parts.first, f.count == 1, let b = busIndex(f), b > 0 { bus = b; parts.removeFirst() }
             guard bus != nil || input != nil else { return "Input=… or Value=bus,…" }
-            guard let plug = parts.first, ["gate", "eq", "comp", "compressor"].contains(plug) else { return "Plugin: gate, eq or comp" }
+            guard let plug = parts.first, ["denoise", "nr", "gate", "eq", "comp", "compressor"].contains(plug) else { return "Plugin: denoise, gate, eq or comp" }
             var fx = bus.map { e.busSettings[$0].fx } ?? input!.audioFX
             if fn == "setplugin" {
                 guard parts.count == 3, let v = Float(parts[2]) else { return "Value=[bus,]plugin,parameter,value" }
                 switch (plug, parts[1]) {
+                case ("denoise", "amount"), ("nr", "amount"): fx.denoiseAmount = max(3, min(24, v))
                 case ("gate", "threshold"): fx.gateThreshold = max(-80, min(0, v))
                 case ("eq", "low"): fx.eqLow = max(-15, min(15, v))
                 case ("eq", "mid"): fx.eqMid = max(-15, min(15, v))
                 case ("eq", "high"): fx.eqHigh = max(-15, min(15, v))
                 case ("comp", "threshold"), ("compressor", "threshold"): fx.compThreshold = max(-60, min(0, v))
                 case ("comp", "ratio"), ("compressor", "ratio"): fx.compRatio = max(1, min(20, v))
-                default: return "Parameters: gate threshold · eq low/mid/high · comp threshold/ratio"
+                default: return "Parameters: denoise amount · gate threshold · eq low/mid/high · comp threshold/ratio"
                 }
             } else {
                 func set(_ on: inout Bool) { on = fn == "pluginon" ? true : fn == "pluginoff" ? false : !on }
                 switch plug {
+                case "denoise", "nr": set(&fx.denoiseOn)
                 case "gate": set(&fx.gateOn)
                 case "eq": set(&fx.eqOn)
                 default: set(&fx.compOn)

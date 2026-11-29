@@ -363,9 +363,9 @@ MP4, MOV(ProRes 4444 알파 포함), MXF, TS, MKV, AVI, MP3, WAV 등을 지원�
 
 격자 아이콘은 **오디오 버스 매니저**(입력 × 버스를 한 화면에서 라우팅)를 엽니다. 헤드폰 볼륨을 정하고 **모니터**를 누르면 맥 기본 출력으로 듣습니다. Solo가 켜져 있으면 Solo 신호를 듣습니다.
 
-### 플러그인 (Gate, EQ, 컴프레서)
+### 플러그인 (노이즈 감소, Gate, EQ, 컴프레서)
 
-모든 스트립(입력, 버스, Master)의 이름 아래에 플러그인 줄이 있습니다. **FX ▾** 드롭다운에서 **Gate**, **EQ**, **컴프레서**를 켜고 끕니다. 켜진 것이 줄에 표시됩니다(예: 파란색 **EQ·COMP**). 옆의 슬라이더 버튼은 설정을 엽니다(플러그인마다 탭): Gate 임계값, EQ 저역 100 Hz·중역 1 kHz·고역 8 kHz(±15 dB), 컴프레서 임계값과 비율. 버스나 Master에서는 그 믹스에만, 페이더 앞에서 적용됩니다. API: `PluginOn` / `PluginOff` / `PluginOnOff` (Input=… Value=eq, 또는 Value=A,comp / Master,gate), `SetPlugin` (Value=[버스,]eq,low,-3 · comp,threshold,-20 · comp,ratio,4 · gate,threshold,-50).
+모든 스트립(입력, 버스, Master)의 이름 아래에 플러그인 줄이 있습니다. **FX ▾** 드롭다운에서 **노이즈 감소**, **Gate**, **EQ**, **컴프레서**를 켜고 끕니다. 켜진 것이 줄에 표시됩니다(예: 파란색 **EQ·COMP**). 옆의 슬라이더 버튼은 설정을 엽니다(플러그인마다 탭): 노이즈 감소 양(3–24 dB; 일정한 히스·험·팬 소리를 스스로 배워 줄이고 지연이 없으며 목소리와 음악은 그대로 둡니다. 몇 초 동안 잡음만 있을 때 가장 잘 배우고, 아주 오래 끄는 음은 천천히 잡음으로 여겨질 수 있습니다), Gate 임계값, EQ 저역 100 Hz·중역 1 kHz·고역 8 kHz(±15 dB), 컴프레서 임계값과 비율. 버스나 Master에서는 그 믹스에만, 페이더 앞에서 적용됩니다. API: `PluginOn` / `PluginOff` / `PluginOnOff` (Input=… Value=eq, 또는 Value=A,comp / Master,gate), `SetPlugin` (Value=[버스,]denoise,amount,12 · eq,low,-3 · comp,threshold,-20 · comp,ratio,4 · gate,threshold,-50).
 
 ### 버스별 자체 레벨
 

@@ -363,9 +363,9 @@ Show or hide the mixer with the slider button in the bottom bar. Use its window 
 
 The grid icon opens the **Audio Bus Manager** (every input × every bus on one screen). Set the headphone volume and click **Monitor** to listen on the Mac's default output; with Solo on you hear the Solo signal.
 
-### Plugins (Gate, EQ, Compressor)
+### Plugins (Noise reduction, Gate, EQ, Compressor)
 
-Every strip (inputs, buses and Master) has a plugin row under its name. **FX ▾** opens a dropdown to switch **Gate**, **EQ** and **Compressor** on or off; the row then shows what is on (for example **EQ·COMP**, in blue). The slider button next to it opens the settings, one tab per plugin: Gate threshold; EQ low 100 Hz, mid 1 kHz, high 8 kHz (±15 dB); Compressor threshold and ratio. On a bus or Master the plugins work on that mix only, before its fader. API: `PluginOn` / `PluginOff` / `PluginOnOff` (Input=… Value=eq, or Value=A,comp / Master,gate), `SetPlugin` (Value=[bus,]eq,low,-3 · comp,threshold,-20 · comp,ratio,4 · gate,threshold,-50).
+Every strip (inputs, buses and Master) has a plugin row under its name. **FX ▾** opens a dropdown to switch **Noise reduction**, **Gate**, **EQ** and **Compressor** on or off; the row then shows what is on (for example **EQ·COMP**, in blue). The slider button next to it opens the settings, one tab per plugin: Noise reduction amount (3–24 dB; it learns steady hiss, hum and fan noise by itself and adds no delay, voices and music pass; it learns best from a few seconds of noise only, and a note held for many seconds can slowly be taken for noise); Gate threshold; EQ low 100 Hz, mid 1 kHz, high 8 kHz (±15 dB); Compressor threshold and ratio. On a bus or Master the plugins work on that mix only, before its fader. API: `PluginOn` / `PluginOff` / `PluginOnOff` (Input=… Value=eq, or Value=A,comp / Master,gate), `SetPlugin` (Value=[bus,]denoise,amount,12 · eq,low,-3 · comp,threshold,-20 · comp,ratio,4 · gate,threshold,-50).
 
 ### Own level per bus
 
