@@ -694,7 +694,7 @@ struct InputEditorSheet: View {
             if chans > 0 {
                 Text(Lf("이 장치의 입력 채널: %@", "\(chans)")).font(.caption).foregroundColor(.secondary)
             }
-            if editing == nil && chans > 2 {
+            if chans > 2 {
                 // a multichannel interface: every pair (or channel) as its own strip, the device opened once
                 HStack {
                     Text(L("모든 채널을 각각의 입력으로:"))
@@ -730,15 +730,19 @@ struct InputEditorSheet: View {
     /// Adds one audio input per pair (or channel) of the chosen device, named "<device> 3/4".
     private func addAllChannels(_ chans: Int, stereo: Bool) {
         let devName = CameraInput.audioDevices().first(where: { $0.uniqueID == cfg.audioDeviceID })?.localizedName ?? cfg.name
-        for p in AudioChannelPick.all(channels: chans, stereo: stereo) {
+        for (k, p) in AudioChannelPick.all(channels: chans, stereo: stereo).enumerated() {
             var c = cfg
-            c.id = UUID()
             c.name = "\(devName) \(p.label)"
             c.audioFX.channelMode = 0
             c.audioChannels = (p == AudioChannelPick(first: 0, mono: false)) ? nil : p
             c.audioFollowsVideo = false
-            c.category = InputCategory.current
-            engine.addInput(c)
+            if k == 0, let e = editing {
+                engine.replaceInput(e, with: c)          // editing: this input becomes the first pair, the rest are added
+            } else {
+                c.id = UUID()
+                c.category = editing?.config.category ?? InputCategory.current
+                engine.addInput(c)
+            }
         }
         dismiss()
     }
