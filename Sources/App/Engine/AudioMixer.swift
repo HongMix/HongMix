@@ -81,6 +81,8 @@ struct BusSettings: Codable, Equatable {
     var enabled = false            // aux buses: shown in the mixer (vMix: buses appear once enabled/used)
     var name = ""                  // own label, e.g. "IEM drums" ("" = "Bus A"); the letter stays visible
     var color = ""                 // #RRGGBB label colour ("" = the bus's default colour)
+    /// Plugins on the bus (gate, EQ, compressor; the input-only settings in AudioFX are not used here)
+    var fx = AudioFX()
 
     init() {}
 
@@ -93,6 +95,7 @@ struct BusSettings: Codable, Equatable {
         enabled = c.value(.enabled, false)
         name = c.value(.name, "")
         color = c.value(.color, "")
+        fx = c.value(.fx, AudioFX())
     }
 
     /// Label colours to choose from (name key, hex). Buses A–G default to these in order.
@@ -145,6 +148,8 @@ final class AudioMixer: ObservableObject {
     private let tmpBuf: UnsafeMutablePointer<Float>
     private let soloBuf: UnsafeMutablePointer<Float>
     private let ownBuf: UnsafeMutablePointer<Float>   // an input before its channel fader (sends with their own level)
+    /// Plugin state per bus (Master + A–G), render thread only
+    private let busDSP = (0..<AudioMixer.busCount).map { _ in InputDSPState() }
     private var isoBufs: [UUID: UnsafeMutablePointer<Float>] = [:]   // render thread
     private let liveInputCushion = 5760 // 120 ms for capture/HDMI/aggregate clock jitter
     private let fileInputCushion = 2400 // 50 ms; file audio feeder schedules 100 ms ahead
@@ -606,6 +611,7 @@ final class AudioMixer: ObservableObject {
         var busPeaks = [(Float, Float)](repeating: (0, 0), count: AudioMixer.busCount)
         for b in 1..<AudioMixer.busCount {
             let s = busSet[b]
+            if s.fx.anyPlugin { busDSP[b].process(s.fx.pluginsOnly, busBufs[b], frames: n) }   // plugins before the bus fader
             let target: Float = s.muted ? 0 : s.volume * s.volume
             applyGain(busBufs[b], n, from: lastBusGain[b], to: target)
             lastBusGain[b] = target
@@ -620,6 +626,7 @@ final class AudioMixer: ObservableObject {
             }
         }
         let ms = busSet[0]
+        if ms.fx.anyPlugin { busDSP[0].process(ms.fx.pluginsOnly, busBufs[0], frames: n) }   // Master plugins, before its fader
         let mTarget: Float = ms.muted ? 0 : ms.volume * ms.volume
         applyGain(busBufs[0], n, from: lastBusGain[0], to: mTarget)
         lastBusGain[0] = mTarget

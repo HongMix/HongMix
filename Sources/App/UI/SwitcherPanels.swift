@@ -1449,7 +1449,8 @@ struct AudioMixerPanel: View {
             ScrollView(.horizontal, showsIndicators: true) {
                 HStack(alignment: .top, spacing: 2) {
                     ChannelStrip(title: "Master", volume: Bindable(engine).masterVolume, muted: Bindable(engine).masterMuted,
-                                 meter: { engine.audioMixer.master }, highlight: Theme.accent) {
+                                 meter: { engine.audioMixer.master }, highlight: Theme.accent,
+                                 fx: Bindable(engine).busSettings[0].fx, onTitleTap: { faderBusStored = 0 }) {
                         Color.clear
                     }
                     ForEach(engine.visibleBuses, id: \.self) { b in
@@ -1469,6 +1470,8 @@ struct AudioMixerPanel: View {
                 }
                 .padding(4)
                 .frame(maxHeight: .infinity, alignment: .top)
+                // a click on an empty part of the mixer: back to the channel faders (Master)
+                .background(Color.black.opacity(0.001).onTapGesture { faderBusStored = 0 })
             }
             .scrollIndicators(.visible)   // always show: the last strips can be off-screen
             .frame(maxHeight: .infinity)
@@ -1533,6 +1536,111 @@ struct AudioOutputsSheet: View {
     }
 }
 
+/// Name-plate clicks: a double-click handler (if any) is checked first, then the single click.
+struct TitleTaps: ViewModifier {
+    var single: (() -> Void)?
+    var double: (() -> Void)?
+    func body(content: Content) -> some View {
+        if let double, let single {
+            content.contentShape(Rectangle()).onTapGesture(count: 2, perform: double).onTapGesture(perform: single)
+        } else if let single {
+            content.contentShape(Rectangle()).onTapGesture(perform: single)
+        } else if let double {
+            content.contentShape(Rectangle()).onTapGesture(count: 2, perform: double)
+        } else {
+            content
+        }
+    }
+}
+
+/// The plugins of a channel strip: one row under the name with a dropdown (switch Gate / EQ / Compressor on
+/// or off, open their settings) and a button that opens the settings.
+struct PluginRow: View {
+    static let height: CGFloat = 20
+    @Binding var fx: AudioFX
+    @ViewState private var editing: PluginKind? = nil
+
+    private var active: [PluginKind] { PluginKind.allCases.filter { $0.isOn(fx) } }
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Menu {
+                Toggle("Gate", isOn: $fx.gateOn)
+                Toggle("EQ", isOn: $fx.eqOn)
+                Toggle(L("컴프레서"), isOn: $fx.compOn)
+                Divider()
+                ForEach(PluginKind.allCases) { k in Button(k.title + " …") { editing = k } }
+            } label: {
+                Text(active.isEmpty ? "FX" : active.map(\.short).joined(separator: "·"))
+                    .font(.system(size: 9, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6)
+                    .foregroundColor(active.isEmpty ? Color(white: 0.6) : .white)
+            }
+            .menuStyle(.borderlessButton)
+            .frame(maxWidth: .infinity, minHeight: Self.height, maxHeight: Self.height)
+            .background(active.isEmpty ? Color.black.opacity(0.35) : MixerLook.blue.opacity(0.85),
+                        in: RoundedRectangle(cornerRadius: 4))
+            .help(L("플러그인: Gate, EQ, 컴프레서 켜기·끄기와 설정"))
+            Button { editing = active.first ?? .eq } label: {
+                Image(systemName: "slider.horizontal.3").font(.system(size: 9, weight: .bold))
+                    .frame(width: 18, height: Self.height).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 4))
+            .help(L("플러그인 설정"))
+        }
+        .frame(height: Self.height)
+        .popover(item: $editing) { k in PluginEditor(kind: k, fx: $fx) }
+    }
+}
+
+enum PluginKind: String, CaseIterable, Identifiable {
+    case gate, eq, comp
+    var id: String { rawValue }
+    var title: String { switch self { case .gate: return "Gate"; case .eq: return "EQ"; case .comp: return L("컴프레서") } }
+    var short: String { switch self { case .gate: return "GATE"; case .eq: return "EQ"; case .comp: return "COMP" } }
+    func isOn(_ f: AudioFX) -> Bool { switch self { case .gate: return f.gateOn; case .eq: return f.eqOn; case .comp: return f.compOn } }
+}
+
+/// Settings of the plugins, one tab each (opened from a strip's plugin row).
+struct PluginEditor: View {
+    @State var kind: PluginKind
+    @Binding var fx: AudioFX
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Picker("", selection: $kind) {
+                ForEach(PluginKind.allCases) { k in Text(k.title).tag(k) }
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            switch kind {
+            case .gate:
+                Toggle(L("Gate 사용"), isOn: $fx.gateOn)
+                row(L("임계값 (dB)"), $fx.gateThreshold, -80...0)
+                Text(L("이 레벨보다 조용하면 소리를 막습니다 (마이크 잡음).")).font(.caption).foregroundColor(.secondary)
+            case .eq:
+                Toggle(L("EQ 사용"), isOn: $fx.eqOn)
+                row("Low 100 Hz", $fx.eqLow, -15...15)
+                row("Mid 1 kHz", $fx.eqMid, -15...15)
+                row("High 8 kHz", $fx.eqHigh, -15...15)
+            case .comp:
+                Toggle(L("컴프레서 사용"), isOn: $fx.compOn)
+                row(L("임계값 (dB)"), $fx.compThreshold, -60...0)
+                row(L("비율"), $fx.compRatio, 1...20, unit: ":1")
+            }
+        }
+        .padding(14)
+        .frame(width: 300)
+    }
+
+    private func row(_ label: String, _ v: Binding<Float>, _ r: ClosedRange<Float>, unit: String = "") -> some View {
+        HStack(spacing: 8) {
+            Text(label).frame(width: 88, alignment: .leading)
+            Slider(value: v, in: r)
+            Text(String(format: "%.1f", v.wrappedValue) + unit).monospacedDigit().frame(width: 52, alignment: .trailing)
+        }
+    }
+}
+
 /// Bus colours as SwiftUI colours.
 enum BusLook {
     static func color(_ hex: String) -> Color {
@@ -1556,7 +1664,8 @@ struct BusChannelStrip: View {
         ChannelStrip(title: s.title(b), volume: Bindable(engine).busSettings[b].volume,
                      muted: Bindable(engine).busSettings[b].muted, meter: { mixer.busMeter(b) }, highlight: col,
                      badge: s.name.trimmingCharacters(in: .whitespaces).isEmpty ? nil : AudioBus.all[b],
-                     tint: faderBus == b ? col : nil) {
+                     tint: faderBus == b ? col : nil, fx: Bindable(engine).busSettings[b].fx,
+                     onTitleTap: { faderBus = faderBus == b ? 0 : b }, onTitleDoubleTap: { renaming = true }) {
             HStack(spacing: MixerLook.gap) {
                 MixerKey(color: engine.busSettings[b].sendToMaster ? MixerLook.blue : MixerLook.key,
                          action: { engine.busSettings[b].sendToMaster.toggle() }) { Text("M") }
@@ -1568,8 +1677,7 @@ struct BusChannelStrip: View {
                 .help(L("Solo (헤드폰)"))
             }
         }
-        .onTapGesture(count: 2) { renaming = true }
-        .help(Lf("Bus %@ · 더블클릭 또는 우클릭: 이름과 색", AudioBus.all[b]))
+        .help(Lf("Bus %@ · 이름 클릭: 이 버스의 페이더 보기 · 더블클릭 또는 우클릭: 이름과 색", AudioBus.all[b]))
         .popover(isPresented: $renaming) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(Lf("Bus %@ 이름", AudioBus.all[b])).font(.headline)
@@ -1744,7 +1852,7 @@ struct InputChannelStrip: View {
                      meter: { mixer.meter(for: id) }, highlight: hl, meterSupported: input.hasAudio,
                      audioState: state, onAudioState: { press(state) },
                      meterDim: { !mixer.reachesMaster(id) },
-                     tint: faderBus > 0 ? BusLook.color(engine, faderBus) : nil) {
+                     tint: faderBus > 0 ? BusLook.color(engine, faderBus) : nil, fx: $input.audioFX) {
             VStack(spacing: MixerLook.gap) {
                 if faderBus > 0 {
                     // this bus follows the channel fader, or has its own level (Master is not touched)
@@ -1931,13 +2039,22 @@ struct ChannelStrip<Accessory: View>: View {
     var badge: String? = nil
     /// background colour of the whole strip (bus colour while its sends are on the faders)
     var tint: Color? = nil
+    /// plugins of this strip (gate, EQ, compressor); nil = none (an empty row keeps the faders lined up)
+    var fx: Binding<AudioFX>? = nil
+    /// click / double-click on the name plate
+    var onTitleTap: (() -> Void)? = nil
+    var onTitleDoubleTap: (() -> Void)? = nil
     @AppStorage("audioMetersCollapsed") private var metersCollapsed = false
     let accessory: Accessory
 
     init(title: String, volume: Binding<Float>, muted: Binding<Bool>, meter: @escaping () -> (Float, Float),
          highlight: Color?, meterSupported: Bool = true, audioState: InputAudioState? = nil,
          onAudioState: (() -> Void)? = nil, meterDim: (() -> Bool)? = nil, badge: String? = nil, tint: Color? = nil,
+         fx: Binding<AudioFX>? = nil, onTitleTap: (() -> Void)? = nil, onTitleDoubleTap: (() -> Void)? = nil,
          @ViewBuilder accessory: () -> Accessory) {
+        self.fx = fx
+        self.onTitleTap = onTitleTap
+        self.onTitleDoubleTap = onTitleDoubleTap
         self.badge = badge
         self.tint = tint
         self.title = title
@@ -1966,6 +2083,8 @@ struct ChannelStrip<Accessory: View>: View {
                 .padding(.vertical, 2)
                 .background(highlight ?? Theme.panelDark)
                 .clipShape(RoundedRectangle(cornerRadius: 2))
+                .modifier(TitleTaps(single: onTitleTap, double: onTitleDoubleTap))
+            pluginRow.frame(width: 62)
             HStack(spacing: 3) {
                 if !metersCollapsed && meterSupported {
                     LayerMeter(meter: meter, dim: meterDim).frame(width: 11)
@@ -2021,6 +2140,8 @@ struct ChannelStrip<Accessory: View>: View {
     private var hardwareBody: some View {
         VStack(spacing: 6) {
             namePlate
+                .modifier(TitleTaps(single: onTitleTap, double: onTitleDoubleTap))
+            pluginRow
             HStack(alignment: .top, spacing: 4) {
                 if !metersCollapsed && meterSupported {
                     LayerMeter(meter: meter, dim: meterDim, segment: MeterSegments.pitch)
@@ -2057,6 +2178,10 @@ struct ChannelStrip<Accessory: View>: View {
         .overlay(alignment: .topTrailing) { Screw().padding(4) }
         .overlay(alignment: .bottomLeading) { Screw().padding(4) }
         .overlay(alignment: .bottomTrailing) { Screw().padding(4) }
+    }
+
+    @ViewBuilder private var pluginRow: some View {
+        if let fx { PluginRow(fx: fx) } else { Color.clear.frame(height: PluginRow.height) }
     }
 
     private var namePlate: some View {

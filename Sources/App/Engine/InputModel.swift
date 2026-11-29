@@ -228,6 +228,19 @@ struct AudioFX: Codable, Equatable {
         duckTrigger = c.value(.duckTrigger, d.duckTrigger)
         ducked = c.value(.ducked, d.ducked)
     }
+
+    /// "gate,eq,comp" — the plugins switched on (API XML).
+    var pluginList: String { [gateOn ? "gate" : nil, eqOn ? "eq" : nil, compOn ? "comp" : nil].compactMap { $0 }.joined(separator: ",") }
+    /// Any of the plugins (gate, EQ, compressor) switched on.
+    var anyPlugin: Bool { gateOn || eqOn || compOn }
+    /// Only the plugins: for a bus (no channel mode or delay of an input).
+    var pluginsOnly: AudioFX {
+        var f = AudioFX()
+        f.gateOn = gateOn; f.gateThreshold = gateThreshold
+        f.eqOn = eqOn; f.eqLow = eqLow; f.eqMid = eqMid; f.eqHigh = eqHigh
+        f.compOn = compOn; f.compThreshold = compThreshold; f.compRatio = compRatio
+        return f
+    }
 }
 
 /// One vMix-style layer of an input: another input placed in a rectangle (normalised 0…1, top-left).
