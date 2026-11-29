@@ -1353,6 +1353,29 @@ enum APIProcessor {
         let rp = ReplayEngine.shared
         x += "<hmReplay events=\"\(rp.events.count)\" recording=\"\(tf(rp.recording))\" exporting=\"\(rp.exports.count)\">\(esc(rp.exportMessage))</hmReplay>"
         x += "<fullscreen>\(tf(FullscreenOutput.shared.isShowing))</fullscreen>"
+        do {    // Video Cue: the list, the selected cue and the one on air (feedback for Companion / Stream Deck)
+            let vc = VideoCueEngine.shared
+            let liveCue = vc.live.flatMap { vc.deckCue[$0] }
+            x += "<hmVideoCue selected=\"\(vc.selected + 1)\" live=\"\(liveCue.map { String($0 + 1) } ?? "")\" "
+            x += "remaining=\"\(vc.remaining.map { String(format: "%.1f", $0) } ?? "")\">"
+            for (k, c) in vc.list.cues.enumerated() {
+                x += "<cue number=\"\(k + 1)\" name=\"\(esc(c.displayName))\" kind=\"\(c.kind.rawValue)\" "
+                x += "selected=\"\(tf(k == vc.selected))\" live=\"\(tf(k == liveCue))\" />"
+            }
+            x += "</hmVideoCue>"
+        }
+        for (idx, i) in e.inputs.enumerated() {     // MultiLayouts: scene on air and visible boxes per MultiLayout input
+            guard let m = i as? MultiLayoutInput else { continue }
+            let s = m.multiLayout
+            let on = s.scenes.indices.contains(s.scene) ? s.scenes[s.scene] : nil
+            let boxes = on.map { sc in sc.boxes.indices.filter { sc.boxes[$0].visible }.map { String($0 + 1) }.joined(separator: ",") } ?? ""
+            x += "<hmMultiLayout input=\"\(idx + 1)\" key=\"\(i.id.uuidString.lowercased())\" scene=\"\(on == nil ? "" : String(s.scene + 1))\" "
+            x += "sceneName=\"\(esc(on?.name ?? ""))\" boxes=\"\(boxes)\">"
+            for (k, sc) in s.scenes.enumerated() {
+                x += "<scene number=\"\(k + 1)\" name=\"\(esc(sc.name))\" active=\"\(tf(k == s.scene))\" />"
+            }
+            x += "</hmMultiLayout>"
+        }
         x += "<audio>"
         for b in 0..<AudioMixer.busCount {
             let s = e.busSettings[b]
