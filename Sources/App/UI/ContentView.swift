@@ -238,6 +238,7 @@ struct AudioMixerWindow: View {
 
     var body: some View {
         AudioMixerPanel(sheet: $sheet, inputStripsCollapsed: $collapsed)
+            .overlay(alignment: .bottomTrailing) { MixerLinkButton().padding(8) }
             .frame(minWidth: 320, minHeight: 360)
             .background(BrushedMetal(base: Theme.window))
             .onAppear { AudioMixerWindow.open += 1; engine.mixerVisible = false }
@@ -1309,5 +1310,52 @@ struct BlinkingOrangeLabel: View {
             .frame(height: 30)
             .background(lit ? Color.orange : Color.orange.opacity(0.18))
         }
+    }
+}
+
+/// Audio Mixer window: share the mixer with a sound engineer (browser link with its own key).
+private struct MixerLinkButton: View {
+    @Environment(SwitcherEngine.self) var engine
+    @ViewState private var open = false
+    @ViewState private var token = AudioMixerRemote.token
+    @ViewState private var remoteOn = APIAccess.enabled
+
+    private var link: String {
+        let host = APIAccess.mode == "local" ? "localhost" : (HTTPAPIServer.localIPAddress() ?? "localhost")
+        return "http://\(host):8088/mixer?key=\(token)"
+    }
+
+    var body: some View {
+        Button { open.toggle() } label: { Label(L("링크 공유"), systemImage: "link") }
+            .cueKey()
+            .help(L("음향 담당자에게 브라우저 링크로 오디오 믹서만 공유"))
+            .popover(isPresented: $open) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(L("오디오 믹서 링크")).font(.headline)
+                    Text(L("같은 네트워크의 휴대폰, 태블릿, 노트북에서 엽니다. 오디오 믹서만 조작할 수 있습니다."))
+                        .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if !remoteOn {
+                        Text(L("원격 제어가 꺼져 있어 링크가 열리지 않습니다.")).font(.caption).foregroundColor(.orange)
+                        Button(L("원격 제어 켜기")) {
+                            UserDefaults.standard.set(true, forKey: APIAccess.enabledKey)
+                            if APIAccess.mode == "off" { UserDefaults.standard.set("lan", forKey: APIAccess.modeKey) }
+                            engine.applyRemoteControl()
+                            remoteOn = APIAccess.enabled
+                        }
+                    } else {
+                        Text(link).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                        HStack {
+                            Button(L("복사")) {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(link, forType: .string)
+                            }
+                            Button(L("열기")) { if let u = URL(string: link) { NSWorkspace.shared.open(u) } }
+                            Button(L("새 링크")) { token = AudioMixerRemote.newToken() }
+                                .help(L("새 링크를 만들면 예전 링크는 더 이상 작동하지 않습니다"))
+                        }
+                    }
+                }
+                .padding(14).frame(width: 380)
+            }
     }
 }
