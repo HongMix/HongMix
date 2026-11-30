@@ -6,7 +6,7 @@ struct ClockSettingsForm: View {
     @Binding var settings: ClockSettings
     @ViewState private var colorValue = Color.red
 
-    private static let fonts = ["", "Helvetica Neue", "Avenir Next", "Menlo", "SF Pro Rounded", "DIN Alternate", "Futura", "Courier New"]
+    private static let fonts = ["", ClockSettings.ledFont, "Helvetica Neue", "Avenir Next", "Menlo", "SF Pro Rounded", "DIN Alternate", "Futura", "Courier New"]
 
     var body: some View {
         Section(L("시계")) {
@@ -50,7 +50,9 @@ struct ClockSettingsForm: View {
                                                         settings.color = String(format: "#%02X%02X%02X", Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
                                                     } }), supportsOpacity: false)
             Picker(L("글꼴"), selection: $settings.font) {
-                ForEach(Self.fonts, id: \.self) { f in Text(f.isEmpty ? L("기본 (고정폭 숫자)") : f).tag(f) }
+                ForEach(Self.fonts, id: \.self) { f in
+                    Text(f.isEmpty ? L("기본 (고정폭 숫자)") : f == ClockSettings.ledFont ? L("LED (7세그먼트)") : f).tag(f)
+                }
             }
             HStack {
                 Text(L("크기"))

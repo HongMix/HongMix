@@ -36,6 +36,9 @@ struct ClockSettings: Codable, Equatable {
         return !f.contains("a")
     }
 
+    /// `font` value for LED digits (7 segments, drawn by ClockPainter).
+    static let ledFont = "LED"
+
     static let dateFormats = ["EEEE d MMMM yyyy", "d MMMM yyyy", "dd-MM-yyyy", "yyyy-MM-dd", "MM/dd/yyyy", "EEE d MMM"]
 
     private enum K: String, CodingKey {
