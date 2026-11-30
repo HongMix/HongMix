@@ -36,6 +36,7 @@
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_ndi._tcp</string>
+		<string>_omt._tcp</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>카메라와 캡처 장치를 스위처 입력으로 사용합니다.</string>
