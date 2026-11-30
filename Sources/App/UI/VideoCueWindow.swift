@@ -10,6 +10,10 @@ struct VideoCueWindow: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var cue = VideoCueEngine.shared
     @ViewState private var editing: UUID? = nil
+    /// Where a drag over the list would land: before / after this cue (blue line).
+    @ViewState private var dropOn: UUID? = nil
+    @ViewState private var dropAfter = false
+    @ViewState private var dropAtEnd = false
 
     private var input: InputSource? { engine.inputs.first { $0 is VideoCueInput } }
 
@@ -32,8 +36,9 @@ struct VideoCueWindow: View {
             Divider()
             Group {
                 if let id = editing, let i = cue.list.cues.firstIndex(where: { $0.id == id }) {
+                    let snapshot = cue.list.cues[i]
                     // by id: a field committing after another project's list loaded can't write a wrong index
-                    CueInspector(c: Binding(get: { cue.list.cues.first { $0.id == id } ?? cue.list.cues[min(i, cue.list.cues.count - 1)] },
+                    CueInspector(c: Binding(get: { cue.list.cues.first { $0.id == id } ?? snapshot },
                                             set: { v in if let k = cue.list.cues.firstIndex(where: { $0.id == id }) { cue.list.cues[k] = v } }),
                                  playing: cue.deckCue.contains(id),
                                  outputs: engine.inputs.filter { $0 is VideoCueInput }.map { ($0.id, $0.name) },
@@ -48,6 +53,7 @@ struct VideoCueWindow: View {
             .frame(width: 400)
         }
         .frame(minWidth: 1300, minHeight: 640)
+        .onChange(of: cue.shown) { _, _ in editing = nil }      // another playlist: its cues, not the old selection
         .background(BrushedMetal(base: AppLook.hardware ? Theme.window : Color(white: 0.08)))
     }
 
@@ -177,12 +183,16 @@ struct VideoCueWindow: View {
                             .foregroundColor(.secondary).padding(30)
                     }
                     // the end of the list: a drop here puts files / cues last (outside any group)
-                    Color.clear.frame(height: 40).contentShape(Rectangle())
-                        .onDrop(of: [.fileURL, .plainText], isTargeted: nil) { drop($0, before: nil, group: nil) }
+                    Color.clear.frame(minHeight: 80).contentShape(Rectangle())
+                        .overlay(alignment: .top) { if dropAtEnd { Rectangle().fill(Theme.accent).frame(height: 2) } }
+                        .onDrop(of: [.fileURL, .plainText], isTargeted: Binding(get: { dropAtEnd }, set: { dropAtEnd = $0 })) {
+                            drop($0, .end)
+                        }
                 }
                 .padding(.horizontal, 8)
             }
-            .onDrop(of: [.fileURL], isTargeted: nil) { drop($0, before: nil, group: nil) }
+            // anywhere else in the column (gaps between rows): last, outside any group
+            .onDrop(of: [.fileURL, .plainText], isTargeted: nil) { drop($0, .end) }
         }
     }
 
@@ -209,25 +219,58 @@ struct VideoCueWindow: View {
         return out
     }
 
-    /// Files from Finder, or cues dragged inside the list (their id as text), dropped before `before` / into `group`.
-    private func drop(_ providers: [NSItemProvider], before: UUID?, group: UUID?) -> Bool {
+    /// Where a drop lands.
+    enum DropPlace { case before(UUID), after(UUID), group(UUID), end }
+
+    /// Files from Finder (in their order), or cues dragged inside the list (their id as text), dropped at `place`.
+    private func drop(_ providers: [NSItemProvider], _ place: DropPlace) -> Bool {
+        VideoCueWindow.dropCues(providers, place, cue)
+    }
+
+    static func dropCues(_ providers: [NSItemProvider], _ place: DropPlace, _ cue: VideoCueEngine) -> Bool {
         var handled = false
-        for p in providers {
-            if p.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
-                handled = true
-                _ = p.loadObject(ofClass: URL.self) { url, _ in
-                    guard let url else { return }
-                    DispatchQueue.main.async { cue.insert(paths: VideoCueWindow.media(in: url), before: before, group: group) }
+        let files = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
+        if !files.isEmpty {
+            handled = true
+            loadPaths(files) { paths in
+                switch place {
+                case .before(let id): cue.insert(paths: paths, before: id, group: nil)
+                case .after(let id): cue.insert(paths: paths, after: id)
+                case .group(let g): cue.insert(paths: paths, before: nil, group: g)
+                case .end: cue.insert(paths: paths, before: nil, group: nil)
                 }
-            } else if p.canLoadObject(ofClass: NSString.self) {
-                handled = true
-                _ = p.loadObject(ofClass: NSString.self) { s, _ in
-                    guard let s = s as? String, let id = UUID(uuidString: s) else { return }
-                    DispatchQueue.main.async { cue.move([id], before: before, group: group) }
+            }
+        }
+        for p in providers where !files.contains(p) && p.canLoadObject(ofClass: NSString.self) {
+            handled = true
+            _ = p.loadObject(ofClass: NSString.self) { s, _ in
+                guard let s = s as? String, let id = UUID(uuidString: s) else { return }
+                DispatchQueue.main.async {
+                    switch place {
+                    case .before(let b): cue.move([id], before: b, group: nil)
+                    case .after(let a): cue.move([id], after: a)
+                    case .group(let g): cue.move([id], before: nil, group: g)
+                    case .end: cue.move([id], before: nil, group: nil)
+                    }
                 }
             }
         }
         return handled
+    }
+
+    /// The dropped files (and the media in dropped folders) in the order they were dropped, delivered once on main.
+    static func loadPaths(_ providers: [NSItemProvider], _ done: @escaping ([String]) -> Void) {
+        var urls = [URL?](repeating: nil, count: providers.count)
+        let wait = DispatchGroup()
+        let lock = NSLock()
+        for (k, p) in providers.enumerated() {
+            wait.enter()
+            _ = p.loadObject(ofClass: URL.self) { url, _ in
+                lock.lock(); urls[k] = url; lock.unlock()
+                wait.leave()
+            }
+        }
+        wait.notify(queue: .main) { done(urls.compactMap { $0 }.flatMap { VideoCueWindow.media(in: $0) }) }
     }
 
     /// A dropped folder adds the video, image and audio files in it (sorted by name).
@@ -248,14 +291,14 @@ struct VideoCueWindow: View {
             Text("\(i + 1)").font(.system(size: 12, weight: .bold).monospacedDigit()).frame(width: 26, alignment: .trailing)
             // Play: start this cue; while it plays: Pause / Play
             Button {
-                if live && c.kind != .still { cue.togglePause() } else { cue.select(i); cue.go() }
+                if live && c.kind != .still && cue.liveRunning { cue.togglePause() } else { cue.select(i); cue.go() }
             } label: {
-                Image(systemName: live && c.kind != .still ? (cue.livePaused ? "play.fill" : "pause.fill") : "play.fill")
+                Image(systemName: live && c.kind != .still && cue.liveRunning ? (cue.livePaused ? "play.fill" : "pause.fill") : "play.fill")
                     .font(.system(size: 11)).foregroundColor(live ? .white : Theme.preview)
                     .frame(width: 26, height: 22).replayKey(live && cue.livePaused ? Theme.accent : ReplayKey.neutral, radius: 4)
             }
             .buttonStyle(.plain)
-            .help(live && c.kind != .still ? (cue.livePaused ? L("계속 재생") : L("일시정지")) : L("이 큐 바로 시작"))
+            .help(live && c.kind != .still && cue.liveRunning ? (cue.livePaused ? L("계속 재생") : L("일시정지")) : L("이 큐 바로 시작"))
             Button { setCue(c.id) { $0.endAction = $0.endAction == .loop ? .hold : .loop } } label: {
                 Image(systemName: "repeat").font(.system(size: 11, weight: .bold))
                     .foregroundColor(c.endAction == .loop ? .white : .secondary)
@@ -298,7 +341,13 @@ struct VideoCueWindow: View {
         .onTapGesture { editing = c.id; cue.select(i) }
         // drag to reorder (or into / out of a group); drop files or cues here = before this cue
         .onDrag { NSItemProvider(object: c.id.uuidString as NSString) }
-        .onDrop(of: [.fileURL, .plainText], isTargeted: nil) { drop($0, before: c.id, group: nil) }
+        .overlay(alignment: dropAfter ? .bottom : .top) {
+            if dropOn == c.id { Rectangle().fill(Theme.accent).frame(height: 3).offset(y: dropAfter ? 2 : -2) }
+        }
+        // upper half = before this cue, lower half = after it (both in its group)
+        .onDrop(of: [.fileURL, .plainText], delegate: CueRowDrop(id: c.id,
+            mark: { id, after in dropOn = id; dropAfter = after },
+            perform: { providers, after in drop(providers, after ? .after(c.id) : .before(c.id)) }))
         .contextMenu {
             let groups = cue.list.groups ?? []
             Button(L("이 큐로 새 그룹")) { cue.addGroup(name: Lf("그룹 %@", "\(groups.count + 1)"), cues: [c.id]) }
@@ -311,7 +360,7 @@ struct VideoCueWindow: View {
             Divider()
             Button(L("삭제")) {
                 if editing == c.id { editing = nil }
-                cue.remove(at: i)
+                cue.remove(id: c.id)
             }
         }
     }
@@ -906,6 +955,7 @@ private struct CueListTabs: View {
             }
             .padding(.horizontal, 10).padding(.top, 8)
         }
+        .onChange(of: cue.lists.count) { _, _ in renaming = nil }
     }
 }
 
@@ -971,6 +1021,7 @@ private struct CueGroupHeader: View {
     let count: Int
     @ViewState private var renaming = false
     @ViewState private var name = ""
+    @ViewState private var targeted = false
 
     private static let colors = ["#5B8DEF", "#E5534B", "#F0A030", "#3FB950", "#A371F7", "#8B949E"]
 
@@ -1007,21 +1058,9 @@ private struct CueGroupHeader: View {
         .background(RoundedRectangle(cornerRadius: 4).fill(Color(talentHex: group.color).opacity(0.18)))
         .overlay(alignment: .leading) { Rectangle().fill(Color(talentHex: group.color)).frame(width: 3) }
         .contentShape(Rectangle())
-        .onDrop(of: [.fileURL, .plainText], isTargeted: nil) { providers in
-            for p in providers {
-                if p.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
-                    _ = p.loadObject(ofClass: URL.self) { url, _ in
-                        guard let url else { return }
-                        DispatchQueue.main.async { cue.insert(paths: VideoCueWindow.media(in: url), before: nil, group: group.id) }
-                    }
-                } else {
-                    _ = p.loadObject(ofClass: NSString.self) { s, _ in
-                        guard let s = s as? String, let id = UUID(uuidString: s) else { return }
-                        DispatchQueue.main.async { cue.move([id], before: nil, group: group.id) }
-                    }
-                }
-            }
-            return true
+        .overlay(RoundedRectangle(cornerRadius: 4).stroke(Theme.accent, lineWidth: targeted ? 2 : 0))
+        .onDrop(of: [.fileURL, .plainText], isTargeted: Binding(get: { targeted }, set: { targeted = $0 })) { providers in
+            VideoCueWindow.dropCues(providers, .group(group.id), cue)
         }
         .contextMenu {
             Button(L("이름 바꾸기…")) { name = group.name; renaming = true }
@@ -1057,5 +1096,23 @@ private struct CueFadeChip: View {
             }
             .padding(12)
         }
+    }
+}
+
+/// Drop on a cue row: the upper half puts it before the cue, the lower half after it; shows where (blue line).
+private struct CueRowDrop: DropDelegate {
+    let id: UUID
+    let mark: (UUID?, Bool) -> Void
+    let perform: ([NSItemProvider], Bool) -> Bool
+    private static let rowHeight: CGFloat = 34
+
+    private func after(_ info: DropInfo) -> Bool { info.location.y > Self.rowHeight / 2 }
+    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.fileURL, .plainText]) }
+    func dropUpdated(info: DropInfo) -> DropProposal? { mark(id, after(info)); return DropProposal(operation: .move) }
+    func dropExited(info: DropInfo) { mark(nil, false) }
+    func performDrop(info: DropInfo) -> Bool {
+        let a = after(info)
+        mark(nil, false)
+        return perform(info.itemProviders(for: [.fileURL, .plainText]), a)
     }
 }

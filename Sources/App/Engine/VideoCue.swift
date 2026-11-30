@@ -37,6 +37,8 @@ final class VideoCueEngine: ObservableObject {
     @Published private(set) var deckCue: [UUID?] = [nil, nil]
     /// The live cue is paused (its Play key shows Pause while it plays).
     @Published private(set) var livePaused = false
+    /// The live cue is running or paused (not ended on its last frame): its key is Pause / Play.
+    @Published private(set) var liveRunning = false
     /// Every playlist (tabs); `shown` is the one in `list` (kept there while shown).
     @Published private(set) var lists: [VideoCueList] = [VideoCueList()]
     @Published private(set) var shown = 0
@@ -70,7 +72,7 @@ final class VideoCueEngine: ObservableObject {
 
     // MARK: Actions (window, API)
 
-    func go() { setPanicked(false); run(machine.go()) }
+    func go() { setPanicked(false); pausedBySwitch = false; run(machine.go()) }
 
     /// The live cue (a copy: it may come from another playlist).
     var liveCue: VideoCue? { machine.live.flatMap { machine.deckCue[$0] } }
@@ -79,7 +81,8 @@ final class VideoCueEngine: ObservableObject {
 
     /// Pause / play the live cue (video and audio; a still has nothing to pause).
     func togglePause() {
-        guard let d = machine.live, let deck = decks[d], let c = machine.deckCue[d], c.kind != .still else { return }
+        guard let d = machine.live, let deck = decks[d], let c = machine.deckCue[d], c.kind != .still,
+              paused[d] || wasPlaying[d] else { return }      // a cue that reached its end (hold) can't be paused
         paused[d].toggle()
         if !paused[d] { pausedBySwitch = false }
         deck.playing = !paused[d]
@@ -111,9 +114,9 @@ final class VideoCueEngine: ObservableObject {
         if let o = offAction { l.offActionDefault = o; for i in l.cues.indices { l.cues[i].offAction = o } }
         list = l
     }
-    func stop() { run(machine.stop()) }
+    func stop() { pausedBySwitch = false; run(machine.stop()) }
     /// Black and silent at once — the background too, until the next GO.
-    func panic() { setPanicked(true); run(machine.panic()) }
+    func panic() { setPanicked(true); pausedBySwitch = false; run(machine.panic()) }
     private func setPanicked(_ on: Bool) { lock.lock(); panicked = on; lock.unlock() }
     func next() { machine.next(); publish() }
     func previous() { machine.previous(); publish() }
@@ -133,6 +136,18 @@ final class VideoCueEngine: ObservableObject {
         list.cues.insertCues(new, before: before, group: group)
     }
 
+    /// Files / cues dropped on the lower half of a cue: right after it, in its group.
+    func insert(paths: [String], after anchor: UUID) {
+        let new = paths.map { p -> VideoCue in
+            var c = VideoCue(path: p)
+            c.goOnAir = list.goOnAirDefault ?? false
+            c.offAction = list.offActionDefault ?? .nothing
+            return c
+        }
+        if !new.isEmpty { list.cues.insertCues(new, after: anchor) }
+    }
+    func move(_ ids: [UUID], after anchor: UUID) { list.cues.moveCues(ids, after: anchor) }
+
     /// Move cues before the cue `before` (joining its group), or to the end of `group` (nil = end of the list).
     func move(_ ids: [UUID], before: UUID?, group: UUID?) { list.cues.moveCues(ids, before: before, group: group) }
 
@@ -140,6 +155,8 @@ final class VideoCueEngine: ObservableObject {
         guard list.cues.indices.contains(index) else { return }
         list.cues.remove(at: index)        // a deck playing it keeps its copy
     }
+
+    func remove(id: UUID) { list.cues.removeAll { $0.id == id } }
 
     // MARK: Groups
 
@@ -149,14 +166,7 @@ final class VideoCueEngine: ObservableObject {
         let g = CueGroup(name: name)
         var l = list
         l.groups = (l.groups ?? []) + [g]
-        if let first = l.cues.firstIndex(where: { ids.contains($0.id) }) {
-            var moving = l.cues.filter { ids.contains($0.id) }
-            for i in moving.indices { moving[i].group = g.id }
-            let before = l.cues[first...].first { !ids.contains($0.id) }?.id
-            l.cues.removeAll { ids.contains($0.id) }
-            let at = before.flatMap { b in l.cues.firstIndex { $0.id == b } } ?? l.cues.count
-            l.cues.insert(contentsOf: moving, at: at)
-        }
+        if !ids.isEmpty { l.cues.groupCues(ids, into: g.id) }
         list = l
         return g.id
     }
@@ -277,6 +287,7 @@ final class VideoCueEngine: ObservableObject {
         first.frames = new.frames
         let cmds = machine.replaceList(first.cues)
         let same = list.background == first.background, sameFrames = list.frames == first.frames
+        pausedBySwitch = false
         lists = all
         listSelection = Array(repeating: 0, count: all.count)
         shown = idx
@@ -538,6 +549,8 @@ final class VideoCueEngine: ObservableObject {
         if deckCue != ids { deckCue = ids }
         let p = machine.live.map { paused[$0] } ?? false
         if livePaused != p { livePaused = p }
+        let r = machine.live.map { paused[$0] || wasPlaying[$0] } ?? false
+        if liveRunning != r { liveRunning = r }
     }
 
     // MARK: Render thread

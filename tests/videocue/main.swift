@@ -179,6 +179,23 @@ let pt2 = pt.deckEnded(deck: 1)
 check(pt2.contains(.load(deck: 0, cue: pt.cues[2])), "play-through goes to the next cue of the group, not the selection (\(pt2))")
 check(pt.selected == 3, "after G3 started, H is next")
 check(pt.deckEnded(deck: 0) == [.stop(deck: 0)], "the group's last cue: its own end action (black)")
+// the operator picked another cue while the group played: play-through doesn't take that pick away
+var pick = CueMachine(cues: [cue("X"), gcue("G1"), gcue("G2"), gcue("G3")])
+pick.playThrough = [g]
+pick.select(1); _ = pick.go()                 // G1 live, G2 next
+pick.select(0)                                // operator: X next
+_ = pick.deckEnded(deck: 0)                   // G2 starts by itself
+check(pick.selected == 0, "play-through keeps the operator's pick (X stays next) (\(pick.selected))")
+// switching playlists while a group plays: the group plays on from its own list
+var swg = CueMachine(cues: [gcue("G1"), gcue("G2"), cue("H")])
+swg.playThrough = [g]
+_ = swg.go()
+swg.switchList([cue("P"), cue("Q")], selected: 1)
+swg.playThrough = []                          // the shown list has no groups
+let swgEnd = swg.deckEnded(deck: 0)
+check(swgEnd.contains(where: { if case .load(_, let c) = $0 { return c.displayName == "G2" }; return false }),
+      "after switching tabs the group still plays its next cue (\(swgEnd))")
+check(swg.selected == 1, "and the new list's next cue stays next")
 var noPT = CueMachine(cues: [gcue("G1"), gcue("G2")])
 _ = noPT.go()
 check(noPT.deckEnded(deck: 0) == [], "a group without play-through: each cue needs its own GO")
@@ -220,6 +237,32 @@ do {
     check(loaded.cues[0].id != l.cues[0].id && loaded.groups?.first?.id != grp.id, "new ids (can be loaded next to the original)")
     check(loaded.cues[0].hiddenOn.isEmpty, "output choices of the other production are dropped")
     check(loaded.missingFiles.count == 2, "missing media files are found")
+}
+
+// Dropping on the lower half of a cue: after it, in its group
+do {
+    var l = pl; l.moveCues([pl[0].id], after: pl[2].id)
+    check(names(l) == "G1* G2* A* B", "drag A after G2 (the group's last): last in the group (\(names(l)))")
+    l = pl; l.moveCues([pl[2].id], after: pl[3].id)
+    check(names(l) == "A G1* B G2", "drag G2 after B: out of the group (\(names(l)))")
+    l = pl; l.moveCues([pl[1].id], after: pl[1].id)
+    check(names(l) == names(pl), "drop a cue after itself: nothing changes")
+    l = pl; l.insertCues([pc("N")], after: pl[0].id)
+    check(names(l) == "A N G1* G2* B", "files after A (no group): before the group, outside it (\(names(l)))")
+    l = pl; l.insertCues([pc("N")], after: pl[1].id)
+    check(names(l) == "A G1* N* G2* B", "files after G1: inside the group (\(names(l)))")
+}
+
+// A new group made from cues inside another group doesn't split that group: it goes after it
+do {
+    let gB = UUID(), gX = UUID()
+    var l = [pc("A"), pc("B2", gB), pc("B3", gB), pc("B4", gB), pc("B5", gB), pc("C")]
+    l.groupCues([l[2].id, l[3].id], into: gX)
+    check(names(l) == "A B2* B5* B3* B4* C" && l[3].group == gX && l[1].group == gB && l[2].group == gB,
+          "group X from cues inside B: B stays together, X right after it (\(names(l)))")
+    var m2 = [pc("A"), pc("B"), pc("C")]
+    m2.groupCues([m2[1].id, m2[2].id], into: gX)
+    check(names(m2) == "A B* C*" && m2[1].group == gX, "group from free cues stays in place (\(names(m2)))")
 }
 
 // Leaving Program: a choice per cue; older projects with "next on leave" read as stop

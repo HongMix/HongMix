@@ -218,19 +218,28 @@ struct CueMachine {
     private(set) var deckCue: [VideoCue?] = [nil, nil]
     /// Groups whose cues play one after another.
     var playThrough: Set<UUID> = []
+    /// The playlist a deck's cue came from (to play its group on after a switch to another playlist).
+    private var listToken = UUID()
+    private var deckSource: [(token: UUID, cues: [VideoCue], through: Set<UUID>)?] = [nil, nil]
 
     init(cues: [VideoCue]) { self.cues = cues }
 
     mutating func go() -> [DeckCommand] {
         guard cues.indices.contains(selected) else { return [] }
+        let out = start(cues[selected], source: (listToken, cues, playThrough))
+        selected += 1
+        return out
+    }
+
+    /// Put `c` on the free deck and crossfade into it (from `source`, the playlist it belongs to).
+    private mutating func start(_ c: VideoCue, source: (token: UUID, cues: [VideoCue], through: Set<UUID>)) -> [DeckCommand] {
         let deck = live.map { 1 - $0 } ?? (deckCue[0] == nil ? 0 : 1)
-        let c = cues[selected]
         var out: [DeckCommand] = deckCue[deck] == nil ? [] : [.stop(deck: deck)]       // still fading out: cut it
         out += [.load(deck: deck, cue: c), .play(deck: deck), .fade(deck: deck, to: 1, seconds: c.fadeIn)]
         if let old = live { out.append(.fade(deck: old, to: 0, seconds: c.fadeIn)) }     // crossfade
         deckCue[deck] = c
+        deckSource[deck] = source
         live = deck
-        selected += 1
         return out
     }
 
@@ -244,6 +253,7 @@ struct CueMachine {
     mutating func panic() -> [DeckCommand] {
         let out = (0..<2).filter { deckCue[$0] != nil }.map { DeckCommand.stop(deck: $0) }
         deckCue = [nil, nil]
+        deckSource = [nil, nil]
         live = nil
         return out
     }
@@ -255,6 +265,7 @@ struct CueMachine {
     /// Another project's list: everything off, its first cue next (the old cue numbers mean nothing in it).
     mutating func replaceList(_ new: [VideoCue]) -> [DeckCommand] {
         let out = panic()
+        listToken = UUID()
         cues = new
         selected = 0
         return out
@@ -280,6 +291,7 @@ struct CueMachine {
 
     /// Another playlist: what plays, plays on (its deck keeps its cue); `selected` of the new list is next.
     mutating func switchList(_ new: [VideoCue], selected index: Int) {
+        listToken = UUID()
         cues = new
         selected = min(max(0, index), new.count)
     }
@@ -289,16 +301,20 @@ struct CueMachine {
         return deckCue[deck]
     }
 
-    /// The cue after `c` in its play-through group (nil = none, or `c` is the group's last).
-    private func nextInGroup(_ c: VideoCue) -> Int? {
-        guard let g = c.group, playThrough.contains(g), let i = cues.firstIndex(where: { $0.id == c.id }),
-              cues.indices.contains(i + 1), cues[i + 1].group == g else { return nil }
-        return i + 1
+    /// The cue after the one on `deck` in its play-through group (nil = none, or it is the group's last), looked up
+    /// in the playlist it came from. `index` is its place in the shown list (nil when it came from another playlist).
+    private func nextInGroup(deck: Int) -> (cue: VideoCue, index: Int?)? {
+        guard let c = deckCue[deck], let g = c.group, let src = deckSource[deck] else { return nil }
+        let current = src.token == listToken
+        let list = current ? cues : src.cues
+        guard (current ? playThrough : src.through).contains(g), let i = list.firstIndex(where: { $0.id == c.id }),
+              list.indices.contains(i + 1), list[i + 1].group == g else { return nil }
+        return (list[i + 1], current ? i + 1 : nil)
     }
 
     /// Seconds before its out point at which the live cue on `deck` must start fading out (end action "black").
     func fadeOutLead(deck: Int) -> Double? {
-        guard let c = liveCue(deck), c.endAction == .black, c.fadeOut > 0, nextInGroup(c) == nil else { return nil }
+        guard let c = liveCue(deck), c.endAction == .black, c.fadeOut > 0, nextInGroup(deck: deck) == nil else { return nil }
         return c.fadeOut
     }
 
@@ -310,12 +326,13 @@ struct CueMachine {
     /// The cue on `deck` reached its out point (or a still its time).
     mutating func deckEnded(deck: Int) -> [DeckCommand] {
         guard let c = liveCue(deck) else { return [] }
-        if c.endAction != .loop, let n = nextInGroup(c) {
-            // play-through group: the group's next cue, whatever is selected; the selection then moves past it
+        if c.endAction != .loop, let n = nextInGroup(deck: deck) {
+            // play-through group: the group's next cue. The selection moves past it only when it pointed at it
+            // (the operator's own pick of what comes next stays).
+            guard let idx = n.index else { return start(n.cue, source: deckSource[deck]!) }
             let keep = selected
-            selected = n
-            let out = go()
-            if keep > n { selected = keep }
+            let out = start(n.cue, source: (listToken, cues, playThrough))
+            selected = keep == idx ? idx + 1 : keep
             return out
         }
         switch c.endAction {
@@ -351,6 +368,39 @@ extension Array where Element == VideoCue {
         let target = before.flatMap { b in first { $0.id == b } }
         for i in add.indices { add[i].group = target != nil ? target!.group : group }
         insert(contentsOf: add, at: insertionIndex(before: target?.id, group: group))
+    }
+
+    /// New cues right after the cue `anchor`, in its group.
+    mutating func insertCues(_ new: [VideoCue], after anchor: UUID) {
+        guard let i = firstIndex(where: { $0.id == anchor }) else { insertCues(new, before: nil, group: nil); return }
+        var add = new
+        for k in add.indices { add[k].group = self[i].group }
+        insert(contentsOf: add, at: i + 1)
+    }
+
+    /// Move cues (kept in list order) right after the cue `anchor`, into its group.
+    mutating func moveCues(_ ids: [UUID], after anchor: UUID) {
+        guard !ids.isEmpty, !ids.contains(anchor), let g = first(where: { $0.id == anchor }).map({ $0.group }) else { return }
+        var moving = filter { ids.contains($0.id) }
+        for k in moving.indices { moving[k].group = g }
+        removeAll { ids.contains($0.id) }
+        guard let i = firstIndex(where: { $0.id == anchor }) else { return }
+        insert(contentsOf: moving, at: i + 1)
+    }
+
+    /// Put cues (kept in list order) in group `g`, at the place of the first one. If that place is inside another
+    /// group, they go right after that group instead (a group's cues stay together).
+    mutating func groupCues(_ ids: [UUID], into g: UUID) {
+        guard let first = firstIndex(where: { ids.contains($0.id) }) else { return }
+        var moving = filter { ids.contains($0.id) }
+        for i in moving.indices { moving[i].group = g }
+        let after = self[first...].first { !ids.contains($0.id) }?.id
+        removeAll { ids.contains($0.id) }
+        var at = after.flatMap { a in firstIndex { $0.id == a } } ?? count
+        if at > 0, at < count, let og = self[at - 1].group, self[at].group == og, let last = lastIndex(where: { $0.group == og }) {
+            at = last + 1
+        }
+        insert(contentsOf: moving, at: at)
     }
 
     /// Move cues (kept in list order) before the cue `before` (joining its group), or to the end of `group`

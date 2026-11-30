@@ -200,6 +200,7 @@ A virtual input shows the same picture as another input without decoding it agai
   - **Drag and drop** files or a folder from Finder onto a cue (they go before it) or onto a group; drag cues to reorder them.
   - The **▶** key of the playing cue becomes **⏸** (pause / play). The **↗ ↘** chip in each row sets the fade in and fade out.
   - **When it goes to Program / When it leaves Program** above the list set every cue at once (start the next cue; do nothing, pause and play on when back, or stop and get the next cue ready). A cue can still differ in its own settings.
+  - An older HongMix opening a project with several cue lists sees only the list that was shown; if it saves, the other lists and the groups are gone. Keep every Mac on the same version.
 - **MultiLayout**: arrange up to eight source boxes, save scenes and change scenes with fly-in, grow or fade effects and optional rounded corners. Drag an input from the list onto the required box. **Animate when going on air** is off by default, so CUT stays instant.
 
 Both have their own windows and can also be added through the API with `AddInput Value=VideoCue` or `AddInput Value=MultiLayout`. Projects containing either input require HongMix 2.4.3 or newer and do not open in 2.4.1 or older.
