@@ -13,7 +13,8 @@ struct InputEditorSheet: View {
         case video = "Video"
         case list = "List"
         case colour = "Colour"
-        case ndiDesktop = "NDI / Desktop Capture"
+        case ndiDesktop = "NDI"
+        case desktop = "Desktop Capture"
         case image = "Image"
         case photos = "Photos"
         case powerpoint = "PDF Slides"   // PowerPoint / Keynote / Google Slides exported as PDF
@@ -29,6 +30,36 @@ struct InputEditorSheet: View {
         case multiLayout = "MultiLayout"
 
         var id: String { rawValue }
+
+        /// The heading the category sits under in the list.
+        enum Group: CaseIterable {
+            case video, audio, media, network, content, production
+            var title: String {
+                switch self {
+                case .video: return L("비디오")
+                case .audio: return L("오디오")
+                case .media: return L("미디어 파일")
+                case .network: return L("네트워크")
+                case .content: return L("콘텐츠")
+                case .production: return L("프로덕션")
+                }
+            }
+        }
+        var group: Group {
+            switch self {
+            case .camera, .desktop: return .video
+            case .audio: return .audio
+            case .video, .list, .image, .photos, .powerpoint: return .media
+            case .ndiDesktop, .stream, .browser, .videoCall: return .network
+            case .title, .colour, .virtualSet, .multiLayout: return .content
+            case .replay, .videoCue: return .production
+            }
+        }
+        /// Order inside a group.
+        static let order: [Category] = [.camera, .desktop, .audio, .video, .list, .image, .photos, .powerpoint,
+                                        .ndiDesktop, .stream, .browser, .videoCall, .title, .colour, .virtualSet,
+                                        .multiLayout, .replay, .videoCue]
+
         var available: Bool {
             switch self {
             case .videoCall: return false
@@ -41,6 +72,7 @@ struct InputEditorSheet: View {
             case .list: return "list.bullet"
             case .colour: return "paintpalette"
             case .ndiDesktop: return "network"
+            case .desktop: return "rectangle.on.rectangle"
             case .image: return "photo"
             case .photos: return "photo.on.rectangle"
             case .powerpoint: return "rectangle.on.rectangle.angled"
@@ -60,7 +92,8 @@ struct InputEditorSheet: View {
             switch k {
             case .media: return .video
             case .color: return .colour
-            case .ndi, .screen: return .ndiDesktop
+            case .ndi: return .ndiDesktop
+            case .screen: return .desktop
             case .image: return .image
             case .title: return .title
             case .camera, .decklink: return .camera
@@ -161,7 +194,8 @@ struct InputEditorSheet: View {
         case .video: return .media
         case .list: return .media
         case .colour: return .color
-        case .ndiDesktop: return ndiMode == 1 ? .screen : .ndi
+        case .ndiDesktop: return .ndi
+        case .desktop: return .screen
         case .image: return .image
         case .title: return .title
         case .camera: return cameraSelection.hasPrefix("dl:") ? .decklink : .camera
@@ -185,10 +219,16 @@ struct InputEditorSheet: View {
                 List(selection: Binding<Category?>(get: { category }, set: { c in
                     if let c = c, c.available, editing == nil { select(c) }
                 })) {
-                    ForEach(Category.allCases.filter { $0 != .videoCall }) { c in   // Video Call: not planned
-                        Label(c.rawValue, systemImage: c.symbol)
-                            .foregroundColor(c.available ? .primary : .secondary.opacity(0.5))
-                            .tag(c)
+                    ForEach(Category.Group.allCases, id: \.self) { g in
+                        let cats = Category.order.filter { $0.group == g && $0.available }
+                            + Category.allCases.filter { $0.group == g && $0.available && !Category.order.contains($0) }
+                        if !cats.isEmpty {
+                            Section(g.title) {
+                                ForEach(cats) { c in
+                                    Label(c.rawValue, systemImage: c.symbol).tag(c)
+                                }
+                            }
+                        }
                     }
                 }
                 .listStyle(.sidebar)
@@ -231,6 +271,7 @@ struct InputEditorSheet: View {
 
     private func select(_ c: Category) {
         category = c
+        ndiMode = c == .desktop ? 1 : 0
         if !nameEdited { cfg.name = InputEditorSheet.defaultName(kind) }
         prepareCategory()
     }
@@ -240,7 +281,7 @@ struct InputEditorSheet: View {
         case .video: videoSection
         case .list: listSection
         case .colour: colourSection
-        case .ndiDesktop: ndiDesktopSection
+        case .ndiDesktop, .desktop: ndiDesktopSection
         case .image: imageSection
         case .title: titleSection
         case .camera: cameraSection
@@ -373,18 +414,6 @@ struct InputEditorSheet: View {
     // MARK: NDI / Desktop Capture
 
     @ViewBuilder private var ndiDesktopSection: some View {
-        Section {
-            Picker("", selection: $ndiMode) {
-                Text("NDI").tag(0)
-                Text(L("화면 캡처")).tag(1)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .onChange(of: ndiMode) { _, _ in
-                if !nameEdited { cfg.name = InputEditorSheet.defaultName(kind) }
-                prepareCategory()
-            }
-        }
         if ndiMode == 0 {
             Section(L("NDI 소스")) {
                 if mc_ndi_available() == 0 {
@@ -726,7 +755,7 @@ struct InputEditorSheet: View {
 
     private func prepareCategory() {
         switch category {
-        case .ndiDesktop:
+        case .ndiDesktop, .desktop:
             if ndiMode == 0 { refreshNDI() } else {
                 CaptureTargets.load { t, err in
                     targets = t
