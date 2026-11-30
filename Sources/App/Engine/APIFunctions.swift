@@ -1161,7 +1161,7 @@ enum APIProcessor {
         case "setneveronair":       // HongMix: Input, Value = On / Off — never to Preview / Program / overlays / layers
             guard let i = input else { return needInput() }
             let on = ["on", "true", "1"].contains(value.lowercased())
-            DispatchQueue.main.async { i.neverOnAir = on }
+            DispatchQueue.main.async { e.setNeverOnAir(i, on) }
         case "upscaleon", "upscaleoff", "upscale":
             // HongMix extension: AI upscaling of a low-resolution input (Input Settings › Position)
             guard let i = input else { return needInput() }

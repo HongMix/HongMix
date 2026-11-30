@@ -139,7 +139,7 @@ struct InputPropertiesSheet: View {
                 }
             }
             Section(L("방송")) {
-                Toggle(L("방송에 내보내지 않음 (MultiView·모니터 전용)"), isOn: $input.neverOnAir)
+                Toggle(L("방송에 내보내지 않음 (MultiView·모니터 전용)"), isOn: Binding(get: { input.neverOnAir }, set: { engine.setNeverOnAir(input, $0) }))
                 Text(L("켜면 Preview·Program·오버레이·레이어에 올릴 수 없고, MultiView와 모니터 출력에는 보입니다. 시계는 기본으로 켜져 있습니다."))
                     .font(.caption).foregroundColor(.secondary)
             }

@@ -991,6 +991,16 @@ final class SwitcherEngine {
         return true
     }
 
+    /// "Never on air" on / off. Turned on, the input leaves Preview; Program is left alone (that would cut away
+    /// live) — the next switch takes it off.
+    func setNeverOnAir(_ input: InputSource, _ on: Bool) {
+        input.neverOnAir = on
+        guard on, previewID == input.id else { return }
+        withState { $0.previewID = nil }
+        previewID = nil
+        switchEvents.send()
+    }
+
     func setPreview(_ id: UUID?) {
         if refusedOffAir(id) { return }
         if let t = input(withID: id) as? TitleInput { t.setOffAir(false) }
