@@ -1,0 +1,39 @@
+name: HongMixVirtualCamera
+options:
+  bundleIdPrefix: com.hongseunghoon
+  deploymentTarget:
+    macOS: "14.0"
+settings:
+  base:
+    DEVELOPMENT_TEAM: A9WACQ6VU5
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_HARDENED_RUNTIME: YES
+    SWIFT_VERSION: "5.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+targets:
+  CameraExtension:
+    type: system-extension
+    platform: macOS
+    sources:
+      - path: ../../Sources/CameraExtension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.hongseunghoon.HongMix.CameraExtension
+        PRODUCT_NAME: com.hongseunghoon.HongMix.CameraExtension
+        INFOPLIST_FILE: CameraExtension-Info.plist
+        CODE_SIGN_ENTITLEMENTS: CameraExtension.entitlements
+        SKIP_INSTALL: YES
+  HongMixHostStub:
+    type: application
+    platform: macOS
+    sources:
+      - path: HostStub
+    dependencies:
+      - target: CameraExtension
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.hongseunghoon.HongMix
+        PRODUCT_NAME: HongMix
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_ENTITLEMENTS: Host.entitlements

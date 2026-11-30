@@ -186,12 +186,29 @@ cat > "$BS/Contents/Info.plist" <<PLIST
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 </dict></plist>
 PLIST
-codesign --force --sign - "$BS" >>"$LOG" 2>&1
-if [ "$HAVE_CEF" = 1 ]; then
-  codesign --force --sign - "$APP/Contents/Frameworks/Chromium Embedded Framework.framework" >>"$LOG" 2>&1
-  for H in "$APP/Contents/Frameworks/"HongMix\ Helper*.app; do codesign --force --sign - "$H" >>"$LOG" 2>&1; done
+# Virtual Camera (optional): when tools/virtualcam was built and signed by Xcode with a developer team
+# (see tools/virtualcam/README.md), embed the camera extension and sign everything with that team's identity
+# and the host profile (System Extension capability). Otherwise the build stays ad-hoc signed, without camera.
+SIGN_ID="-"; APP_ENT=()
+VC_PRODUCT=tools/virtualcam/build/dd/Build/Products/Release/HongMix.app
+VC_EXT="$VC_PRODUCT/Contents/Library/SystemExtensions/com.hongseunghoon.HongMix.CameraExtension.systemextension"
+if [ -d "$VC_EXT" ] && [ -f "$VC_PRODUCT/Contents/embedded.provisionprofile" ]; then
+  VC_HASH=$(codesign -dvvv "$VC_EXT" 2>&1 | sed -n 's/^Authority=\(.*\)$/\1/p' | head -1)
+  if [ -n "$VC_HASH" ] && security find-identity -v -p codesigning | grep -qF "\"$VC_HASH\""; then
+    SIGN_ID="$VC_HASH"
+    APP_ENT=(--entitlements tools/virtualcam/Host.entitlements)
+    mkdir -p "$APP/Contents/Library/SystemExtensions"
+    ditto "$VC_EXT" "$APP/Contents/Library/SystemExtensions/$(basename "$VC_EXT")"
+    cp "$VC_PRODUCT/Contents/embedded.provisionprofile" "$APP/Contents/embedded.provisionprofile"
+    echo "== 가상 카메라 포함, 서명: $SIGN_ID"
+  fi
 fi
-codesign --force --sign - "$APP" >>"$LOG" 2>&1 || echo "  (codesign 경고 — 로그 참고)"
+codesign --force --sign "$SIGN_ID" "$BS" >>"$LOG" 2>&1
+if [ "$HAVE_CEF" = 1 ]; then
+  codesign --force --sign "$SIGN_ID" "$APP/Contents/Frameworks/Chromium Embedded Framework.framework" >>"$LOG" 2>&1
+  for H in "$APP/Contents/Frameworks/"HongMix\ Helper*.app; do codesign --force --sign "$SIGN_ID" "$H" >>"$LOG" 2>&1; done
+fi
+codesign --force --sign "$SIGN_ID" "${APP_ENT[@]}" "$APP" >>"$LOG" 2>&1 || echo "  (codesign 경고 — 로그 참고)"
 
 echo "BUILD SUCCEEDED → $APP"
 echo "실행: open $APP"

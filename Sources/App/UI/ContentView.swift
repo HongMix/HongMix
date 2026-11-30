@@ -750,7 +750,7 @@ struct BottomBar: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     private enum UtilitySheet: String, Identifiable {
-        case overlay, scheduler, captions, preflight, monitoring, multiCorder, allOutputs
+        case overlay, scheduler, captions, preflight, monitoring, multiCorder, allOutputs, virtualCamera
         var id: String { rawValue }
     }
 
@@ -811,6 +811,7 @@ struct BottomBar: View {
                 Button(L("모든 출력 보기…")) { utilitySheet = .allOutputs }
                 Divider()
                 Button(L("Overlay 설정…")) { utilitySheet = .overlay }
+                Button(L("가상 카메라…")) { utilitySheet = .virtualCamera }
                 Button(L("Rundown / 큐시트")) { openWindow(id: "rundown") }
                 Button(L("스케줄러…")) { utilitySheet = .scheduler }
                 Button(L("자막…")) { utilitySheet = .captions }
@@ -879,6 +880,7 @@ struct BottomBar: View {
             case .monitoring: MonitoringSheet(srt: engine.srtMonitor, box: engine.blackbox).environment(engine)
             case .multiCorder: MultiCorderSheet().environment(engine)
             case .allOutputs: OutputsSheet().environment(engine)
+            case .virtualCamera: VirtualCameraSheet().environment(engine)
             }
         }
     }

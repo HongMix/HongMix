@@ -590,6 +590,13 @@ enum APIProcessor {
             e.stopMultiCorder()
         case "startstopmulticorder":
             if e.multiCorderOn { e.stopMultiCorder() } else { e.startMultiCorder() }
+        case "virtualcamerastart":    // HongMix: the "HongMix Virtual Camera" webcam (signed builds)
+            DispatchQueue.main.async { VirtualCamera.shared.start(engine: e) }
+        case "virtualcamerastop":
+            DispatchQueue.main.async { VirtualCamera.shared.stop() }
+        case "virtualcamerasource":   // Value = Output, Preview, Clean, MultiView or an input (or Input=)
+            guard let src = busSource(value, input: input ?? resolveInput(value, e)) else { return "Value=Output|Preview|Clean|MultiView|input" }
+            DispatchQueue.main.async { VirtualCamera.shared.setSource(src) }
         case "fullscreen":
             FullscreenOutput.shared.toggle(engine: e)
         case "fullscreenon":
