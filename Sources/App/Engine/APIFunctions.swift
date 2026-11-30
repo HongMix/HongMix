@@ -655,7 +655,8 @@ enum APIProcessor {
             return e.snapshot(path: value.isEmpty ? nil : value) == nil ? "Snapshot failed" : nil
         // ===== Data Sources (vMix: DataSourceSelectRow Value=Name,Table,Index · Next/PreviousRow Value=Name,Table)
         case "datasourceselectrow", "datasourcenextrow", "datasourcepreviousrow", "datasourceautonexton",
-             "datasourceautonextoff", "datasourceautonextonoff":
+             "datasourceautonextoff", "datasourceautonextonoff", "datasourceloopon", "datasourceloopoff", "datasourcelooponoff",
+             "datasourcetransposeon", "datasourcetransposeoff":
             let parts = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
             guard let n = parts.first, let src = e.dataSources.source(named: n) else { return "Data source not found" }
             switch fn {
@@ -666,6 +667,13 @@ enum APIProcessor {
             case "datasourcepreviousrow": e.dataSources.step(src, by: -1)
             case "datasourceautonexton": src.config.autoNext = true
             case "datasourceautonextoff": src.config.autoNext = false
+            // HongMix: Loop (auto next back to the first row) and rows ↔ columns
+            case "datasourceloopon": src.config.loop = true
+            case "datasourceloopoff": src.config.loop = false
+            case "datasourcelooponoff": src.config.loop.toggle()
+            case "datasourcetransposeon", "datasourcetransposeoff":
+                src.config.transpose = fn == "datasourcetransposeon"
+                src.fetch { e.dataSources.apply() }
             default: src.config.autoNext.toggle()
             }
         case "setlayer", "setmultiviewoverlay":   // vMix: Input=target Value="LayerNumber,InputRef" (empty ref clears)
@@ -830,14 +838,23 @@ enum APIProcessor {
             guard parts.count == 2 else { return "Value=Name,URL" }
             e.dataSources.add(DataSourceConfig(name: parts[0], url: parts[1]))
         case "datasourcebind":    // HongMix extension: Input=title SelectedName=field
-                                  // Value="Name,ColumnIndex[,text|image|color|visible|table[,+N|-N|N]]"
+                                  // Value="Name,ColumnIndex-or-ColumnName[,text|image|color|visible|table[,+N|-N|N]]"
+                                  // Format="Naam: {0}" (text; {0} = the cell, {Column} = another column of the row)
                                   // (row: +N / -N = selected row plus N, N = always row N (1-based); default: selected)
             let parts = value.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
-            guard let t = title, let f = q["selectedname"], (2...4).contains(parts.count), let col = Int(parts[1]),
+            guard let t = title, let f = q["selectedname"], (2...4).contains(parts.count), !parts[1].isEmpty,
                   let src = e.dataSources.source(named: parts[0]) else {
                 return "Input, SelectedName, Value=Name,Column[,text|image|color|visible|table[,+N|N]]"
             }
-            var b = DataBinding(inputID: t.id, fieldID: f, sourceID: src.id, column: col)
+            var b: DataBinding
+            if let col = Int(parts[1]) {
+                b = DataBinding(inputID: t.id, fieldID: f, sourceID: src.id, column: col)
+            } else {          // by column name: followed when the columns move
+                b = DataBinding(inputID: t.id, fieldID: f, sourceID: src.id, column: 0)
+                b.columnName = parts[1]
+                b.column = b.resolvedColumn(headers: src.headers)
+            }
+            if let fm = q["format"] { b.format = fm }
             if parts.count > 2, !parts[2].isEmpty {
                 guard let target = DataTarget(rawValue: parts[2].lowercased()) else { return "Target: text|image|color|visible|table" }
                 b.target = target

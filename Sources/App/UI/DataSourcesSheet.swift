@@ -130,6 +130,7 @@ private struct SourceDetail: View {
     @ViewState private var bindTarget: DataTarget = .text
     @ViewState private var bindRowMode: DataRowMode = .selected
     @ViewState private var bindOffset = 0
+    @ViewState private var bindFormat = ""
     @ViewState private var bindFixed = 1
 
     private var titles: [TitleInput] { engine.inputs.compactMap { $0 as? TitleInput } }
@@ -148,6 +149,10 @@ private struct SourceDetail: View {
                     .fixedSize()
                 Toggle(L("첫 행은 제목"), isOn: $source.config.hasHeader).fixedSize()
                     .help(L("CSV · Excel · 텍스트 · JSON 표: 첫 행을 열 이름으로 씁니다"))
+                    .onChange(of: source.config.hasHeader) { _ in source.fetch { manager.apply() } }
+                Toggle(L("행 ↔ 열"), isOn: $source.config.transpose).fixedSize()
+                    .help(L("'이름 | 값' 줄로 된 시트: 첫 열이 열 이름이 됩니다"))
+                    .onChange(of: source.config.transpose) { _ in source.fetch { manager.apply() } }
                 Spacer()
                 Text(source.status).font(.caption).foregroundColor(.secondary)
                     .lineLimit(2).multilineTextAlignment(.trailing)
@@ -173,6 +178,8 @@ private struct SourceDetail: View {
                     .minimumScaleFactor(0.8)
                 Spacer()
                 Toggle(L("자동 다음 행"), isOn: $source.config.autoNext).fixedSize()
+                Toggle(L("반복"), isOn: $source.config.loop).fixedSize()
+                    .help(L("마지막 행 다음에 첫 행으로 (끄면 마지막 행에서 멈춤)"))
                 NumberField(L("간격"), value: Binding(get: { Int(source.config.autoNextSeconds) },
                                                   set: { source.config.autoNextSeconds = Double($0) }), in: 1...600, unit: L("초"))
                     .fixedSize()
@@ -217,12 +224,14 @@ private struct SourceDetail: View {
                             Text(DataSourceDetailText.target(b.target)).foregroundColor(.secondary)
                             Image(systemName: "arrow.left")
                             if b.target != .table {
-                                Text(source.headers.indices.contains(b.column) ? source.headers[b.column] : Lf("열 %@", "\(b.column + 1)"))
+                                let col = b.resolvedColumn(headers: source.headers)
+                                Text(source.headers.indices.contains(col) ? source.headers[col] : Lf("열 %@", "\(col + 1)"))
                                     .bold()
                             } else {
                                 Text(L("전체 표")).bold()
                             }
                             Text(DataSourceDetailText.row(b)).foregroundColor(.secondary)
+                            if !b.format.isEmpty { Text("“\(b.format)”").foregroundColor(.secondary).lineLimit(1) }
                             Spacer()
                             Button(role: .destructive) { manager.bindings.removeAll { $0.id == b.id } } label: {
                                 Image(systemName: "trash")
@@ -272,12 +281,22 @@ private struct SourceDetail: View {
                                 NumberField(L("행 번호"), value: $bindFixed, in: 1...100_000, width: 60).fixedSize()
                             }
                         }
+                        if bindTarget == .text {
+                            TextField(L("형식"), text: $bindFormat, prompt: Text(L("예: 이름: {0}")))
+                                .textFieldStyle(.roundedBorder).frame(minWidth: 110, maxWidth: 180)
+                                .help(L("{0} = 이 열의 값, {열 이름} = 같은 행의 다른 열. 비우면 값 그대로"))
+                        }
                         Spacer()
                         Button(L("연결")) {
                             guard let i = bindInput, !bindField.isEmpty else { return }
-                            manager.bindings.append(DataBinding(inputID: i, fieldID: bindField, sourceID: source.id,
-                                                                column: bindTarget == .table ? 0 : bindColumn, target: bindTarget,
-                                                                rowMode: bindRowMode, rowOffset: bindOffset, fixedRow: bindFixed - 1))
+                            var b = DataBinding(inputID: i, fieldID: bindField, sourceID: source.id,
+                                                column: bindTarget == .table ? 0 : bindColumn, target: bindTarget,
+                                                rowMode: bindRowMode, rowOffset: bindOffset, fixedRow: bindFixed - 1)
+                            // follows the column by name when the sheet's columns move (only when real names)
+                            if bindTarget != .table, source.config.hasHeader,
+                               source.headers.indices.contains(bindColumn) { b.columnName = source.headers[bindColumn] }
+                            if bindTarget == .text { b.format = bindFormat.trimmingCharacters(in: .whitespaces) }
+                            manager.bindings.append(b)
                             manager.apply()
                         }
                         .disabled(bindInput == nil || bindField.isEmpty)
