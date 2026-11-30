@@ -619,6 +619,20 @@ enum APIProcessor {
                 m |= UInt8(1 << (n - 1))
             }
             o.config.source = m == 0 ? nil : .programWithout(m)
+        case "setcanvas":            // HongMix: Value=WxH[@num/den], e.g. 1080x1920 or 1920x1080@50/1 (outputs must be stopped)
+            let v = value.lowercased().replacingOccurrences(of: " ", with: "")
+            let parts = v.split(separator: "@")
+            let wh = parts.first.map { $0.split(separator: "x").compactMap { Int($0) } } ?? []
+            guard wh.count == 2 else { return "Value=WxH[@num/den]" }
+            var num = e.format.fpsNum, den = e.format.fpsDen
+            if parts.count == 2 {
+                let fr = parts[1].split(separator: "/").compactMap { Int($0) }
+                guard fr.count == 2, fr[0] > 0, fr[1] > 0 else { return "Value=WxH[@num/den]" }
+                num = fr[0]; den = fr[1]
+            }
+            let f = VideoFormat.make(width: wh[0], height: wh[1], fpsNum: num, fpsDen: den)
+            let ok = Thread.isMainThread ? e.setFormat(f) : DispatchQueue.main.sync { e.setFormat(f) }
+            if !ok { return "Stop all outputs first" }
         case "setoutputsource":   // HongMix: Value=output (name or number),source — source: Output/Output2…4 (bus),
                                   // Preview, Clean, MultiView, MultiView name/number (MultiView2…), or an input (name/number; or Input=)
             let parts = value.split(separator: ",", maxSplits: 1).map { String($0).trimmingCharacters(in: .whitespaces) }

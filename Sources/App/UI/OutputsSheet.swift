@@ -612,15 +612,7 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             Form {
-                Picker(L("프로그램 포맷"), selection: Binding(get: { engine.format.id }, set: { id in
-                    if !engine.setFormat(VideoFormat.preset(id: id)) {
-                        formatMessage = L("출력을 모두 중지한 뒤 포맷을 바꿀 수 있습니다.")
-                    } else {
-                        formatMessage = ""
-                    }
-                })) {
-                    ForEach(VideoFormat.presets) { Text($0.name).tag($0.id) }
-                }
+                CanvasPicker(formatMessage: $formatMessage)
                 if !formatMessage.isEmpty {
                     Text(formatMessage).foregroundColor(.orange)
                 }
@@ -722,6 +714,59 @@ struct OverlayToggles: View {
                 .buttonStyle(.plain)
                 .help(off ? Lf("오버레이 %@: 이 출력에서 꺼짐 (누르면 켜기)", "\(i + 1)") : Lf("오버레이 %@: 이 출력에 보임 (누르면 끄기)", "\(i + 1)"))
             }
+        }
+    }
+}
+
+/// Settings › Video: canvas (resolution) and frame rate, as two choices; "Custom…" for any size.
+struct CanvasPicker: View {
+    @Environment(SwitcherEngine.self) var engine
+    @Binding var formatMessage: String
+    @ViewState private var custom = false
+    @ViewState private var cw = 1920
+    @ViewState private var ch = 1080
+
+    private func apply(_ w: Int, _ h: Int, _ num: Int, _ den: Int) {
+        let f = VideoFormat.make(width: w, height: h, fpsNum: num, fpsDen: den)
+        formatMessage = engine.setFormat(f) ? "" : L("출력을 모두 중지한 뒤 포맷을 바꿀 수 있습니다.")
+    }
+
+    var body: some View {
+        let f = engine.format
+        let listed = CanvasFormat.size(width: f.width, height: f.height)
+        Picker(L("캔버스 크기"), selection: Binding<String>(
+            get: { custom || listed == nil ? "custom" : "\(f.width)x\(f.height)" },
+            set: { v in
+                if v == "custom" { custom = true; cw = f.width; ch = f.height; return }
+                custom = false
+                let p = v.split(separator: "x").compactMap { Int($0) }
+                if p.count == 2 { apply(p[0], p[1], f.fpsNum, f.fpsDen) }
+            })) {
+            ForEach(Array(CanvasFormat.sizes.enumerated()), id: \.offset) { k, group in
+                if k > 0 { Divider() }
+                ForEach(group, id: \.self) { s in Text("\(s.name) (\(s.width)×\(s.height))").tag("\(s.width)x\(s.height)") }
+            }
+            Divider()
+            Text(L("사용자 지정…")).tag("custom")
+        }
+        if custom || listed == nil {
+            HStack {
+                TextField(L("너비"), value: $cw, format: .number.grouping(.never)).frame(width: 80)
+                Text("×")
+                TextField(L("높이"), value: $ch, format: .number.grouping(.never)).frame(width: 80)
+                Button(L("적용")) { apply(cw, ch, f.fpsNum, f.fpsDen); cw = engine.format.width; ch = engine.format.height }
+                Spacer()
+            }
+            Text(L("짝수 픽셀, 160~7680. 16:9가 아니면 화면의 모니터에는 위아래나 좌우에 검은 여백이 보입니다."))
+                .font(.caption).foregroundColor(.secondary)
+        }
+        Picker(L("프레임레이트"), selection: Binding<String>(
+            get: { "\(f.fpsNum)/\(f.fpsDen)" },
+            set: { v in
+                let p = v.split(separator: "/").compactMap { Int($0) }
+                if p.count == 2 { apply(f.width, f.height, p[0], p[1]) }
+            })) {
+            ForEach(CanvasFormat.rates, id: \.self) { r in Text(r.name).tag("\(r.num)/\(r.den)") }
         }
     }
 }
