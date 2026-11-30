@@ -303,11 +303,24 @@ private struct CellCanvas: View {
                 Text("\(i + 1)").font(.system(size: 9, weight: .bold)).foregroundColor(.white.opacity(0.5))
                 Text(title).font(.system(size: 11, weight: .semibold)).foregroundColor(.white)
                     .lineLimit(2).multilineTextAlignment(.center).padding(.horizontal, 4)
+                    .strikethrough(!config.labelShown(i), color: .white.opacity(0.6))
+                    .opacity(config.labelShown(i) ? 1 : 0.5)
             }
         }
         .overlay(Rectangle().stroke(editing == i ? Color.white : Color.white.opacity(0.25), lineWidth: editing == i ? 2 : 1))
+        .overlay(alignment: .topTrailing) {
+            if config.showLabels && !config.labelShown(i) {
+                Image(systemName: "tag.slash").font(.system(size: 9)).foregroundColor(.white.opacity(0.7)).padding(4)
+            }
+        }
         .contentShape(Rectangle())
         .onTapGesture { editing = i }
+        .contextMenu {
+            Button(config.labelShown(i) || !config.showLabels ? L("이름표 숨기기") : L("이름표 보이기")) {
+                var v = config; v.toggleLabel(i); config = v
+            }
+            .disabled(!config.showLabels)
+        }
         .popover(isPresented: Binding(get: { editing == i }, set: { if !$0 && editing == i { editing = nil } }),
                  arrowEdge: .bottom) {
             ScrollView {
