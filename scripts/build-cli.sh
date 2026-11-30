@@ -194,13 +194,14 @@ VC_PRODUCT=tools/virtualcam/build/dd/Build/Products/Release/HongMix.app
 VC_EXT="$VC_PRODUCT/Contents/Library/SystemExtensions/com.hongseunghoon.HongMix.CameraExtension.systemextension"
 if [ -d "$VC_EXT" ] && [ -f "$VC_PRODUCT/Contents/embedded.provisionprofile" ]; then
   VC_HASH=$(codesign -dvvv "$VC_EXT" 2>&1 | sed -n 's/^Authority=\(.*\)$/\1/p' | head -1)
-  if [ -n "$VC_HASH" ] && security find-identity -v -p codesigning | grep -qF "\"$VC_HASH\""; then
-    SIGN_ID="$VC_HASH"
+  VC_SHA=$(security find-identity -v -p codesigning | grep -F "\"$VC_HASH\"" | head -1 | awk '{print $2}')
+  if [ -n "$VC_HASH" ] && [ -n "$VC_SHA" ]; then
+    SIGN_ID="$VC_SHA"
     APP_ENT=(--entitlements tools/virtualcam/Host.entitlements)
     mkdir -p "$APP/Contents/Library/SystemExtensions"
     ditto "$VC_EXT" "$APP/Contents/Library/SystemExtensions/$(basename "$VC_EXT")"
     cp "$VC_PRODUCT/Contents/embedded.provisionprofile" "$APP/Contents/embedded.provisionprofile"
-    echo "== 가상 카메라 포함, 서명: $SIGN_ID"
+    echo "== 가상 카메라 포함, 서명: $VC_HASH"
   fi
 fi
 codesign --force --sign "$SIGN_ID" "$BS" >>"$LOG" 2>&1
