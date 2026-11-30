@@ -345,6 +345,12 @@ enum APIProcessor {
             c.ndiSource = list[idx]
             e.replaceInput(i, with: c)
 
+        case "omtselectsourcebyname":         // HongMix: OMT input, Value=HOST (Source) or omt://host:port
+            guard let i = input, i.kind == .omt, !value.isEmpty else { return "OMT input/Value required" }
+            var c = i.currentConfig()
+            c.omtSource = value
+            e.replaceInput(i, with: c)
+
         // ===== Web Browser input
         case "browsernavigate":
             guard let b = input as? BrowserInput, !value.isEmpty else { return "Browser input/Value required" }
@@ -1334,6 +1340,9 @@ enum APIProcessor {
         case "ndi":
             c = InputConfig(kind: .ndi, name: arg)
             c.ndiSource = arg
+        case "omt":                            // Value=OMT|HOST (Source)  or  OMT|omt://host:port
+            c = InputConfig(kind: .omt, name: arg)
+            c.omtSource = arg
         case "stream", "srt", "rtmp":
             c = InputConfig(kind: .stream, name: arg)
             c.url = arg
@@ -1430,6 +1439,7 @@ enum APIProcessor {
         case .media: return "Video"
         case .stream: return "Stream"
         case .ndi: return "NDI"
+        case .omt: return "OMT"
         case .color: return "Colour"
         case .image: return "Image"
         case .title: return "GT"

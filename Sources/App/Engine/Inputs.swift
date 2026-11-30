@@ -378,6 +378,55 @@ final class NDIInput: CallbackInput {
     }
 }
 
+// MARK: - OMT (Open Media Transport)
+
+/// OMT receiver (mc_omt.c): libomt is loaded at runtime, so without it the input reports that and stays dark.
+final class OMTInput: CallbackInput {
+    private var handle: OpaquePointer?
+    private let tallyLock = NSLock()
+
+    override var alphaPremultiplied: Bool { false }
+
+    override func start() {
+        guard handle == nil else { return }
+        guard mc_omt_available() != 0 else {
+            postStatus(Int32(MC_STATE_ERROR), L("OMT 라이브러리를 찾을 수 없음"))
+            return
+        }
+        handle = mc_omt_recv_open(config.omtSource, makeCallbacks())
+        if handle == nil { postStatus(Int32(MC_STATE_ERROR), L("OMT 수신을 시작할 수 없음")) }
+    }
+
+    override func stop() {
+        tallyLock.lock()
+        let h = handle
+        handle = nil
+        tallyLock.unlock()
+        if let h = h { mc_omt_recv_close(h) }
+        video.clear()
+        audio.clear()
+    }
+
+    override func setTally(program: Bool, preview: Bool) {
+        tallyLock.lock()
+        if let h = handle { mc_omt_recv_set_tally(h, program ? 1 : 0, preview ? 1 : 0) }
+        tallyLock.unlock()
+    }
+
+    override var linkAlive: Bool {
+        tallyLock.lock()
+        defer { tallyLock.unlock() }
+        return handle.map { mc_omt_recv_link($0) != 0 } ?? false
+    }
+
+    /// Sources on the network ("HOST (Source)"), from libomt's discovery (Bonjour).
+    static func sources() -> [String] {
+        var buf = [CChar](repeating: 0, count: 16384)
+        _ = mc_omt_list_sources(&buf, Int32(buf.count))
+        return String(cString: buf).split(separator: "\n").map(String.init)
+    }
+}
+
 // MARK: - DeckLink
 
 final class DeckLinkInput: CallbackInput {

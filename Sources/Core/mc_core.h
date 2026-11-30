@@ -296,6 +296,18 @@ int mc_ndi_send_connections(mc_ndi_send *s);
 void mc_ndi_send_close(mc_ndi_send *s);
 
 /* ------------------------------------------------------------------ */
+/* OMT — Open Media Transport (runtime-loaded libomt, MIT)              */
+/* ------------------------------------------------------------------ */
+int mc_omt_available(void);                         // 1 if libomt could be loaded
+// Fills buf with newline-separated source names ("HOST (Source)"); returns the count.
+int mc_omt_list_sources(char *buf, int bufsize);
+typedef struct mc_omt_recv mc_omt_recv;
+mc_omt_recv *mc_omt_recv_open(const char *address, mc_callbacks cb);   // a discovered name or omt://host:port
+void mc_omt_recv_set_tally(mc_omt_recv *r, int program, int preview);
+int mc_omt_recv_link(mc_omt_recv *r);               // 1 = frames arrived in the last 1.5 s
+void mc_omt_recv_close(mc_omt_recv *r);
+
+/* ------------------------------------------------------------------ */
 /* Blackmagic DeckLink                                                  */
 /* ------------------------------------------------------------------ */
 int mc_decklink_available(void);                    // 1 if built with SDK and driver present
