@@ -310,6 +310,13 @@ struct OutputEditor: View {
                         Text(b == "M" ? "Master" : "Bus \(b)").tag(b)
                     }
                 }
+                OrientationControls(orientation: $output.config.orientation)
+                if !output.config.orientation.isIdentity {
+                    Text(output.config.kind == .decklink && output.config.orientation.swapsSize
+                         ? L("SDI는 크기가 고정이라 세로 화면은 좌우 여백과 함께 들어갑니다. 다음 시작부터 적용됩니다.")
+                         : L("90° / 270°는 세로 화면(예: 1080×1920)으로 내보냅니다. 다음 시작부터 적용됩니다."))
+                        .font(.caption).foregroundColor(.secondary)
+                }
             }
             switch output.config.kind {
             case .stream: streamFields
@@ -721,6 +728,37 @@ struct OverlayToggles: View {
                 }
                 .buttonStyle(.plain)
                 .help(off ? Lf("오버레이 %@: 이 출력에서 꺼짐 (누르면 켜기)", "\(i + 1)") : Lf("오버레이 %@: 이 출력에 보임 (누르면 끄기)", "\(i + 1)"))
+            }
+        }
+    }
+}
+
+/// Rotation (0 / 90 / 180 / 270°) and mirroring of an output's picture.
+struct OrientationControls: View {
+    @Binding var orientation: OutputOrientation
+    var compact = false
+
+    var body: some View {
+        if compact {
+            Menu {
+                Picker(L("회전"), selection: $orientation.rotation) {
+                    ForEach(OutputOrientation.rotations, id: \.self) { Text("\($0)°").tag($0) }
+                }
+                Toggle(L("좌우 반전"), isOn: $orientation.flipH)
+                Toggle(L("상하 반전"), isOn: $orientation.flipV)
+            } label: {
+                Image(systemName: orientation.isIdentity ? "rotate.right" : "rotate.right.fill")
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .help(Lf("회전 · 반전: %@", orientation.label))
+        } else {
+            Picker(L("회전"), selection: $orientation.rotation) {
+                ForEach(OutputOrientation.rotations, id: \.self) { Text("\($0)°").tag($0) }
+            }
+            .pickerStyle(.segmented)
+            HStack {
+                Toggle(L("좌우 반전"), isOn: $orientation.flipH)
+                Toggle(L("상하 반전"), isOn: $orientation.flipV)
             }
         }
     }

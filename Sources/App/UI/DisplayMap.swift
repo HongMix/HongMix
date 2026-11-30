@@ -52,6 +52,8 @@ final class DisplayMap: ObservableObject {
         var source: BusSource
         var pin: DesktopPin = .allDesktops
         var on = true
+        /// Rotation / mirror (nil = as is; optional so older saved assignments still read).
+        var orientation: OutputOrientation? = nil
     }
 
     @Published private(set) var assignments: [String: Assignment] = [:]
@@ -123,6 +125,14 @@ final class DisplayMap: ObservableObject {
         assignments[key] = nil
         save()
         reconcile()
+    }
+
+    func set(orientation: OutputOrientation, for screen: NSScreen) {
+        let key = MonitorIdentity.of(screen).key
+        guard assignments[key] != nil else { return }
+        assignments[key]?.orientation = orientation
+        save()
+        if let w = windows[key] { engine?.setDisplayOrientation(w.slot, orientation) }
     }
 
     func set(pin: DesktopPin, for screen: NSScreen) {
@@ -198,6 +208,7 @@ final class DisplayMap: ObservableObject {
             engine.setDisplaySource(slot, nil)
             w.contentView = NSHostingView(rootView: TalentDisplayView(cue: TalentCue.shared).ignoresSafeArea())
         } else {
+            engine.setDisplayOrientation(slot, a.orientation ?? OutputOrientation())
             engine.setDisplaySource(slot, a.source)
             let src = engine.displaySlots[slot]
             w.contentView = NSHostingView(rootView: ZStack {

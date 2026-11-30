@@ -619,6 +619,19 @@ enum APIProcessor {
                 m |= UInt8(1 << (n - 1))
             }
             o.config.source = m == 0 ? nil : .programWithout(m)
+        case "setoutputorientation":  // HongMix: Value=output (name or number),rotation[,h][,v] — e.g. Record,90 or NDI 1,0,h
+            let parts = value.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
+            guard parts.count >= 2, let rot = Int(parts[1]), OutputOrientation.rotations.contains(rot) else {
+                return "Value=output,0|90|180|270[,h][,v]"
+            }
+            guard let o = e.outputs.first(where: { $0.config.name.caseInsensitiveCompare(parts[0]) == .orderedSame })
+                    ?? Int(parts[0]).flatMap({ e.outputs.indices.contains($0 - 1) ? e.outputs[$0 - 1] : nil }) else {
+                return "Output not found: \(parts[0])"
+            }
+            let flags = Set(parts.dropFirst(2).map { $0.lowercased() })
+            DispatchQueue.main.async {
+                o.config.orientation = OutputOrientation(rotation: rot, flipH: flags.contains("h"), flipV: flags.contains("v"))
+            }
         case "setoutputsource":   // HongMix: Value=output (name or number),source — source: Output/Output2…4 (bus),
                                   // Preview, Clean, MultiView, MultiView name/number (MultiView2…), or an input (name/number; or Input=)
             let parts = value.split(separator: ",", maxSplits: 1).map { String($0).trimmingCharacters(in: .whitespaces) }

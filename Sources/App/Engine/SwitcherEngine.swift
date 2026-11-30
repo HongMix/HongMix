@@ -186,6 +186,9 @@ private struct RenderState {
     var fullscreenSource: BusSource? = nil                         // nil = fullscreen off
     /// Per-monitor display outputs (DisplayMap), slot index → source; nil = slot unused.
     var displaySources = [BusSource?](repeating: nil, count: SwitcherEngine.displaySlotCount)
+    /// Rotation / mirror per display slot and for the fullscreen output (monitors, output windows).
+    var displayOrientations = [OutputOrientation](repeating: OutputOrientation(), count: SwitcherEngine.displaySlotCount)
+    var fullscreenOrientation = OutputOrientation()
     var isoMasterAudio = false
     var multiViews: [MultiViewConfig] = [.standard()]
 }
@@ -1319,6 +1322,21 @@ final class SwitcherEngine {
         setDisplaySource(k, nil)
     }
 
+    /// Rotation / mirror of a display slot (monitor or output window); -1 = the fullscreen output.
+    func setDisplayOrientation(_ index: Int, _ o: OutputOrientation) {
+        if index < 0 { withState { $0.fullscreenOrientation = o }; return }
+        guard (0..<SwitcherEngine.displaySlotCount).contains(index) else { return }
+        withState { $0.displayOrientations[index] = o }
+    }
+
+    /// Render thread: the frame turned for a display (the frame itself when not turned; nil = skip this frame).
+    @ObservationIgnored private var displayRotators: [Int: FrameRotator] = [:]
+    private func oriented(_ f: CVPixelBuffer, _ o: OutputOrientation, key: Int) -> CVPixelBuffer? {
+        guard !o.isIdentity else { displayRotators[key] = nil; return f }
+        if displayRotators[key]?.orientation != o { displayRotators[key] = FrameRotator(o) }
+        return displayRotators[key]?.apply(f)
+    }
+
     func setDisplaySource(_ index: Int, _ src: BusSource?) {
         guard (0..<SwitcherEngine.displaySlotCount).contains(index) else { return }
         withState { $0.displaySources[index] = src }
@@ -2226,11 +2244,13 @@ final class SwitcherEngine {
                 busSlots[b - 1].store(f)
             }
         }
-        if let fsrc = st.fullscreenSource, let f = frame(for: fsrc) {
-            fullscreenSlot.store(f)
+        if let fsrc = st.fullscreenSource, let f = frame(for: fsrc), let o = oriented(f, st.fullscreenOrientation, key: -1) {
+            fullscreenSlot.store(o)
         }
         for (k, dsrc) in st.displaySources.enumerated() {
-            if let dsrc = dsrc, let f = frame(for: dsrc) { displaySlots[k].store(f) }
+            if let dsrc = dsrc, let f = frame(for: dsrc), let o = oriented(f, st.displayOrientations[k], key: k) {
+                displaySlots[k].store(o)
+            }
         }
 
         tickMarks.append(("buses", CACurrentMediaTime()))
