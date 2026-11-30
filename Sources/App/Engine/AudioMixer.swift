@@ -150,6 +150,8 @@ final class AudioMixer: ObservableObject {
     private let ownBuf: UnsafeMutablePointer<Float>   // an input before its channel fader (sends with their own level)
     /// Plugin state per bus (Master + A–G), render thread only
     private let busDSP = (0..<AudioMixer.busCount).map { _ in let s = InputDSPState(); s.allowsDenoise = false; return s }
+    /// Audio Unit plugins per bus (0 = Master).
+    let busAU = (0..<AudioMixer.busCount).map { _ in AUChainBox() }
     private var isoBufs: [UUID: UnsafeMutablePointer<Float>] = [:]   // render thread
     private let liveInputCushion = 5760 // 120 ms for capture/HDMI/aggregate clock jitter
     private let fileInputCushion = 2400 // 50 ms; file audio feeder schedules 100 ms ahead
@@ -283,6 +285,8 @@ final class AudioMixer: ObservableObject {
         lock.lock()
         buses[index] = s
         lock.unlock()
+        let box = busAU[index], slots = s.fx.au
+        if Thread.isMainThread { AUHost.shared.sync(box, slots) } else { DispatchQueue.main.async { AUHost.shared.sync(box, slots) } }
     }
 
     func setMaster(volume: Float, muted: Bool) {
@@ -521,6 +525,7 @@ final class AudioMixer: ObservableObject {
             // channel mode, noise gate, EQ, compressor (before gain, as in the Audio Settings order)
             let td = CACurrentMediaTime()
             input.dsp.process(params.fx, tmpBuf, frames: n)
+            if !params.fx.au.isEmpty { input.auChain.process(tmpBuf, frames: n) }     // Audio Unit plugins
             diagDSP += CACurrentMediaTime() - td
             // trim + balance / channel volume (pre-fader)
             let tl = params.trim * params.leftGain, tr = params.trim * params.rightGain
@@ -612,6 +617,7 @@ final class AudioMixer: ObservableObject {
         for b in 1..<AudioMixer.busCount {
             let s = busSet[b]
             if s.fx.anyPlugin { busDSP[b].process(s.fx.pluginsOnly, busBufs[b], frames: n) }   // plugins before the bus fader
+            if !s.fx.au.isEmpty { busAU[b].process(busBufs[b], frames: n) }
             let target: Float = s.muted ? 0 : s.volume * s.volume
             applyGain(busBufs[b], n, from: lastBusGain[b], to: target)
             lastBusGain[b] = target
@@ -627,6 +633,7 @@ final class AudioMixer: ObservableObject {
         }
         let ms = busSet[0]
         if ms.fx.anyPlugin { busDSP[0].process(ms.fx.pluginsOnly, busBufs[0], frames: n) }   // Master plugins, before its fader
+        if !ms.fx.au.isEmpty { busAU[0].process(busBufs[0], frames: n) }
         let mTarget: Float = ms.muted ? 0 : ms.volume * ms.volume
         applyGain(busBufs[0], n, from: lastBusGain[0], to: mTarget)
         lastBusGain[0] = mTarget

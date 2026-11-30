@@ -78,6 +78,7 @@ struct HongMixApp: App {
                     .keyboardShortcut("w")
             }
             CommandGroup(after: .appInfo) {
+                Button(L("Audio Unit 플러그인") + "…") { AUPluginManagerWindow.show() }
                 Button(L("시작 전 점검…")) { StartupCheckWindow.show(engine: engine) }
                 Button(L("로그 보기")) {          // the file only exists after the first line: then show the folder
                     try? FileManager.default.createDirectory(at: AppLog.folder, withIntermediateDirectories: true)

@@ -2612,14 +2612,20 @@ final class SwitcherEngine {
     // MARK: Project files
 
     func makeProject() -> ProjectFile {
+        // Audio Unit plugins: what was set in their own windows lives in the units — copy it into the slots
+        let configs = inputs.map { i -> InputConfig in
+            var c = i.currentConfig()
+            if !c.audioFX.au.isEmpty { c.audioFX.au = AUHost.shared.withStates(c.audioFX.au) }
+            return c
+        }
         var p = ProjectFile(formatID: format.id,
-                            inputs: inputs.map { $0.currentConfig() },
+                            inputs: configs,
                             outputs: outputs.map { $0.config },
                             programIndex: inputs.firstIndex { $0.id == programID },
                             previewIndex: inputs.firstIndex { $0.id == previewID },
                             transitions: transitionSlots,
                             masterVolume: masterVolume)
-        p.busSettings = busSettings
+        p.busSettings = busSettings.map { var b = $0; if !b.fx.au.isEmpty { b.fx.au = AUHost.shared.withStates(b.fx.au) }; return b }
         p.ducking = ducking
         p.replay = ReplayEngine.shared.settings
         p.videoCue = VideoCueEngine.shared.list

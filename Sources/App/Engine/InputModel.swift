@@ -235,6 +235,8 @@ struct AudioFX: Codable, Equatable {
     var duckTrigger = false
     /// Auto ducking: this input is lowered while a trigger input speaks (e.g. music, VT)
     var ducked = false
+    /// Audio Unit plugins after the built-in ones, in order (AUPlugins.swift).
+    var au: [AUPluginSlot] = []
 
     init() {}
 
@@ -257,6 +259,7 @@ struct AudioFX: Codable, Equatable {
         visibleInMixer = c.value(.visibleInMixer, d.visibleInMixer)
         duckTrigger = c.value(.duckTrigger, d.duckTrigger)
         ducked = c.value(.ducked, d.ducked)
+        au = c.value(.au, d.au)
     }
 
     /// "gate,eq,comp" — the plugins switched on (API XML).
@@ -272,6 +275,7 @@ struct AudioFX: Codable, Equatable {
         f.denoiseOn = denoiseOn; f.denoiseAmount = denoiseAmount
         f.eqOn = eqOn; f.eqLow = eqLow; f.eqMid = eqMid; f.eqHigh = eqHigh
         f.compOn = compOn; f.compThreshold = compThreshold; f.compRatio = compRatio
+        f.au = au
         return f
     }
 }
@@ -949,6 +953,8 @@ class InputSource: ObservableObject, Identifiable {
     }
     var mixLastGains = [Float](repeating: 0, count: 8) + [Float](repeating: 1, count: 8)   // 0 fader, 1 own-level sends, 8+b send level per bus
     let dsp = InputDSPState()
+    /// Audio Unit plugins of this input (render thread runs it after `dsp`).
+    let auChain = AUChainBox()
 
     /// Overlay sources with straight alpha (NDI) vs premultiplied (images/titles drawn by CoreGraphics).
     var alphaPremultiplied: Bool { false }
@@ -1066,6 +1072,8 @@ class InputSource: ObservableObject, Identifiable {
         paramsLock.lock()
         audioParamsStore = p2
         paramsLock.unlock()
+        let slots = audioFX.au, box = auChain
+        if Thread.isMainThread { AUHost.shared.sync(box, slots) } else { DispatchQueue.main.async { AUHost.shared.sync(box, slots) } }
     }
 
     private func syncVideoParams() {

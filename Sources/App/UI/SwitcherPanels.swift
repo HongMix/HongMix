@@ -1565,8 +1565,14 @@ struct PluginRow: View {
     static let height: CGFloat = 20
     @Binding var fx: AudioFX
     @ViewState private var editing: PluginKind? = nil
+    @ObservedObject private var library = AUPluginLibrary.shared
+    @ObservedObject private var host = AUHost.shared
 
     private var active: [PluginKind] { PluginKind.allCases.filter { $0.isOn(fx) } }
+    private var label: String {
+        let names = active.map(\.short) + (fx.au.filter { !$0.bypass }.isEmpty ? [] : ["AU\(fx.au.filter { !$0.bypass }.count)"])
+        return names.isEmpty ? "FX" : names.joined(separator: "·")
+    }
 
     var body: some View {
         HStack(spacing: 2) {
@@ -1577,14 +1583,46 @@ struct PluginRow: View {
                 Toggle(L("컴프레서"), isOn: $fx.compOn)
                 Divider()
                 ForEach(PluginKind.allCases) { k in Button(k.title + " …") { editing = k } }
+                Divider()
+                // Audio Units: the strip's plugins (open / bypass / move / remove), then add one
+                ForEach(fx.au) { slot in
+                    Menu {
+                        Button(L("플러그인 창 열기")) { AUEditorWindows.open(slot.id, title: slot.name) }
+                            .disabled(host.unit(slot.id) == nil)
+                        Toggle(L("바이패스"), isOn: Binding(get: { slot.bypass }, set: { v in
+                            if let i = fx.au.firstIndex(where: { $0.id == slot.id }) { fx.au[i].bypass = v }
+                        }))
+                        Button(L("위로")) { moveAU(slot.id, -1) }.disabled(fx.au.first?.id == slot.id)
+                        Button(L("아래로")) { moveAU(slot.id, 1) }.disabled(fx.au.last?.id == slot.id)
+                        Divider()
+                        Button(L("제거"), role: .destructive) { fx.au.removeAll { $0.id == slot.id } }
+                    } label: {
+                        Text(slotTitle(slot))
+                    }
+                }
+                Menu(L("Audio Unit 추가")) {
+                    let groups = Dictionary(grouping: library.shown, by: \.manufacturer)
+                    ForEach(groups.keys.sorted(), id: \.self) { m in
+                        Menu(m.isEmpty ? "—" : m) {
+                            ForEach(groups[m] ?? []) { item in
+                                Button(item.name) {
+                                    if fx.au.count < 8 { fx.au.append(AUPluginSlot(component: item.id, name: item.name, manufacturer: item.manufacturer)) }
+                                }
+                            }
+                        }
+                    }
+                    Divider()
+                    Button(L("플러그인 관리…")) { AUPluginManagerWindow.show() }
+                }
+                .onAppear { if library.items.isEmpty { library.refresh() } }
             } label: {
-                Text(active.isEmpty ? "FX" : active.map(\.short).joined(separator: "·"))
+                Text(label)
                     .font(.system(size: 9, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6)
-                    .foregroundColor(active.isEmpty ? Color(white: 0.6) : .white)
+                    .foregroundColor(label == "FX" ? Color(white: 0.6) : .white)
             }
             .menuStyle(.borderlessButton)
             .frame(maxWidth: .infinity, minHeight: Self.height, maxHeight: Self.height)
-            .background(active.isEmpty ? Color.black.opacity(0.35) : MixerLook.blue.opacity(0.85),
+            .background(label == "FX" ? Color.black.opacity(0.35) : MixerLook.blue.opacity(0.85),
                         in: RoundedRectangle(cornerRadius: 4))
             .help(L("플러그인: Gate, EQ, 컴프레서 켜기·끄기와 설정"))
             Button { editing = active.first ?? .eq } label: {
@@ -1597,6 +1635,18 @@ struct PluginRow: View {
         }
         .frame(height: Self.height)
         .popover(item: $editing) { k in PluginEditor(kind: k, fx: $fx) }
+    }
+
+    private func slotTitle(_ s: AUPluginSlot) -> String {
+        var t = (s.bypass ? "◌ " : "● ") + s.name
+        if let e = host.errors[s.id] { t += " — " + e }
+        else if let l = host.loads[s.id], l >= 0.005 { t += String(format: "  %.0f%%", l * 100) }
+        return t
+    }
+
+    private func moveAU(_ id: UUID, _ d: Int) {
+        guard let i = fx.au.firstIndex(where: { $0.id == id }), fx.au.indices.contains(i + d) else { return }
+        fx.au.swapAt(i, i + d)
     }
 }
 

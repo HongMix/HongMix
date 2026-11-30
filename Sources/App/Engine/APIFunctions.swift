@@ -531,6 +531,44 @@ enum APIProcessor {
                 guard v.isEmpty || HexColor.parse(v) != nil else { return "Colour as #RRGGBB" }
                 e.busSettings[b].color = v
             }
+        case "audiopluginmanager":     // HongMix: opens the Audio Unit plugin manager
+            AUPluginManagerWindow.show()
+        case "audiopluginadd", "audiopluginremove", "audiopluginbypass", "audiopluginparam", "audiopluginshow":
+            // HongMix Audio Units. Input=… for an input, or Value starting with a bus (Master, A…G):
+            //   AudioPluginAdd Input=2 Value=aufx:lmtr:appl (or the plugin's name) · AudioPluginRemove Value=Master,1
+            //   AudioPluginBypass Input=2 Value=1[,on|off] · AudioPluginParam Input=2 Value=1,cutoff,200 · AudioPluginShow Input=2 Value=1
+            var parts = value.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
+            var bus: Int? = nil
+            if let f = parts.first?.lowercased(), f == "master" || f == "m" { bus = 0; parts.removeFirst() }
+            else if let f = parts.first, f.count == 1, let b = busIndex(f.lowercased()), b > 0 { bus = b; parts.removeFirst() }
+            guard bus != nil || input != nil else { return "Input=… or Value=bus,…" }
+            var fx = bus.map { e.busSettings[$0].fx } ?? input!.audioFX
+            if fn == "audiopluginadd" {
+                guard let want = parts.first, !want.isEmpty else { return "Value=[bus,]type:subtype:manufacturer or name" }
+                let lib = AUPluginLibrary.shared
+                if lib.items.isEmpty { lib.refresh() }
+                guard let item = lib.item(want) ?? lib.items.first(where: { $0.name.caseInsensitiveCompare(want) == .orderedSame }) else {
+                    return "Plugin not found: \(want)"
+                }
+                guard fx.au.count < 8 else { return "At most 8 Audio Units per strip" }
+                fx.au.append(AUPluginSlot(component: item.id, name: item.name, manufacturer: item.manufacturer))
+            } else {
+                guard let n = parts.first.flatMap({ Int($0) }), fx.au.indices.contains(n - 1) else { return "Value=[bus,]slot number (1…\(fx.au.count))" }
+                let k = n - 1
+                switch fn {
+                case "audiopluginremove": fx.au.remove(at: k)
+                case "audiopluginshow":            // the plugin's own window
+                    AUEditorWindows.open(fx.au[k].id, title: fx.au[k].name)
+                    return nil
+                case "audiopluginbypass":
+                    let v = parts.count > 1 ? parts[1].lowercased() : ""
+                    fx.au[k].bypass = v == "on" ? true : v == "off" ? false : !fx.au[k].bypass
+                default:
+                    guard parts.count == 3, let v = Float(parts[2]) else { return "Value=[bus,]slot,parameter,value" }
+                    return AUHost.shared.setParameter(fx.au[k].id, parts[1], v)
+                }
+            }
+            if let b = bus { e.busSettings[b].fx = fx } else { input!.audioFX = fx }
         case "pluginon", "pluginoff", "pluginonoff", "setplugin":
             // HongMix plugins (Gate, EQ, Compressor). Input=… for an input, or Value starting with a bus (Master, A…G):
             //   PluginOn Input=2 Value=eq · PluginOff Value=A,comp · SetPlugin Input=2 Value=eq,low,-3 · SetPlugin Value=Master,comp,ratio,4
