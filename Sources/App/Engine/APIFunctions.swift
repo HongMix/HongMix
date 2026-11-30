@@ -673,6 +673,7 @@ enum APIProcessor {
             let parts = value.split(separator: ",", maxSplits: 1).map { String($0).trimmingCharacters(in: .whitespaces) }
             guard let n = Int(parts.first ?? ""), (1...10).contains(n) else { return "Value=LayerNumber,Input" }
             let ref = parts.count > 1 ? resolveInput(parts[1], e)?.id : nil
+            if let r = ref, e.input(withID: r)?.neverOnAir == true { return "Input is never on air (MultiView / monitor only)" }
             while i.layers.count < n { i.layers.append(InputLayer(x: 0.6, y: 0.6, w: 0.3, h: 0.3)) }
             i.layers[n - 1].inputID = ref
         case "multiviewoverlayon", "multiviewoverlayoff", "multiviewoverlay":   // Value=LayerNumber
@@ -1070,6 +1071,7 @@ enum APIProcessor {
             else if let s = resolveInput(p[1], e) { src = s.id }
             else { return "Input not found: \(p[1])" }
             if src == i.id { return "An input can't be its own layer" }
+            if let r = src, e.input(withID: r)?.neverOnAir == true { return "Input is never on air (MultiView / monitor only)" }
             if i.layers.indices.contains(n - 1) {
                 i.layers[n - 1].inputID = src
             } else if n == i.layers.count + 1 {
@@ -1135,6 +1137,31 @@ enum APIProcessor {
             guard let c = AlphaTrim.crop(ifUseful: src) else { return "No transparent edges" }
             i.layers[n - 1].cropL = c.0; i.layers[n - 1].cropT = c.1; i.layers[n - 1].cropR = c.2; i.layers[n - 1].cropB = c.3
 
+        case "clockstart", "clockstop", "clockstartstop", "clockreset":   // HongMix: Input = a Clock input (its timer)
+            guard let c = input as? ClockInput else { return "Clock input required" }
+            DispatchQueue.main.async {
+                switch fn {
+                case "clockstart": c.startTimer()
+                case "clockstop": c.stopTimer()
+                case "clockreset": c.resetTimer()
+                default: c.toggleTimer()
+                }
+            }
+        case "setclockcountdown":   // HongMix: Input = Clock, Value = mm:ss / seconds, or a time of day HH:mm with "to " (to 20:00)
+            guard let c = input as? ClockInput else { return "Clock input required" }
+            let v = value.trimmingCharacters(in: .whitespaces)
+            DispatchQueue.main.async {
+                var s = c.settings
+                s.mode = .countdown
+                if v.lowercased().hasPrefix("to ") { s.countdownTo = String(v.dropFirst(3)) }
+                else if let sec = ClockSettingsForm.seconds(v) { s.countdownSeconds = sec; s.countdownTo = "" }
+                c.settings = s
+                c.resetTimer()
+            }
+        case "setneveronair":       // HongMix: Input, Value = On / Off — never to Preview / Program / overlays / layers
+            guard let i = input else { return needInput() }
+            let on = ["on", "true", "1"].contains(value.lowercased())
+            DispatchQueue.main.async { i.neverOnAir = on }
         case "upscaleon", "upscaleoff", "upscale":
             // HongMix extension: AI upscaling of a low-resolution input (Input Settings › Position)
             guard let i = input else { return needInput() }
@@ -1302,7 +1329,7 @@ enum APIProcessor {
     /// "Stream|srt://…", "Title|LowerThird", "VideoCue", "MultiLayout"
     private static func addInput(_ value: String, _ e: SwitcherEngine) -> String? {
         var parts = value.split(separator: "|", maxSplits: 1).map(String.init)
-        if parts.count == 1, ["videocue", "multilayout"].contains(parts[0].lowercased()) { parts.append("") }    // no path needed
+        if parts.count == 1, ["videocue", "multilayout", "clock"].contains(parts[0].lowercased()) { parts.append("") }    // no path needed
         guard parts.count == 2 else { return "Value=Type|Path" }
         let type = parts[0].lowercased(), arg = parts[1]
         var c: InputConfig
@@ -1317,6 +1344,11 @@ enum APIProcessor {
         case "pdf", "slides", "powerpoint":    // PDF Slides (vMix PowerPoint): a PDF, or a PowerPoint / Keynote deck (2.3.3)
             c = InputConfig(kind: .pdfSlides, name: ((arg as NSString).lastPathComponent as NSString).deletingPathExtension)
             c.slides.path = arg
+        case "clock":                          // Value=Clock|clock | countdown | countup | stopwatch (never on air by default)
+            c = InputConfig(kind: .clock, name: "Clock")
+            var cs = ClockSettings()
+            if let m = ClockSettings.Mode(rawValue: arg.lowercased()) { cs.mode = m }
+            c.clock = cs
         case "multilayout":                    // Value=MultiLayout|name (boxes and scenes: MultiLayouts window / MultiLayout… functions)
             c = InputConfig(kind: .multiLayout, name: arg.isEmpty ? "MultiLayout" : arg)
             c.multiLayout = MultiLayoutSettings.starter
@@ -1442,6 +1474,7 @@ enum APIProcessor {
         case .pdfSlides: return "PowerPoint"
         case .virtualSet: return "VirtualSet"
         case .multiLayout: return "MultiLayout"
+        case .clock: return "Clock"
         }
     }
 
@@ -1460,6 +1493,8 @@ enum APIProcessor {
             x += "<input key=\"\(i.id.uuidString.lowercased())\" number=\"\(idx + 1)\" type=\"\(typeName(i.kind))\" "
             x += "title=\"\(esc(i.name))\" shortTitle=\"\(esc(i.name))\" state=\"\(state)\" "
             x += "position=\"\(Int(i.position * 1000))\" duration=\"\(Int(i.duration * 1000))\" "
+            if i.neverOnAir { x += "hmNeverOnAir=\"True\" " }
+            if let c = i as? ClockInput { x += "hmClock=\"\(c.settings.mode.rawValue)\" hmClockRunning=\"\(tf(c.running))\" " }
             if i.markIn >= 0 { x += "markIn=\"\(Int(i.markIn * 1000))\" " }
             if i.markOut > 0 { x += "markOut=\"\(Int(i.markOut * 1000))\" " }
             x += "loop=\"\(tf(i.looping))\" muted=\"\(tf(i.muted))\" volume=\"\(Int((i.volume * 100).rounded()))\" "

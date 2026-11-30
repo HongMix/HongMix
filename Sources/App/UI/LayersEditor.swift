@@ -102,7 +102,8 @@ struct LayersEditor: View {
         }
     }
 
-    private var candidates: [InputSource] { engine.inputs.filter { $0.id != input.id && $0.kind != .audio } }
+    /// Inputs that can be a layer (not audio, not "never on air" like a clock: it would reach Program through this input)
+    private var candidates: [InputSource] { engine.inputs.filter { $0.id != input.id && $0.kind != .audio && !$0.neverOnAir } }
 
     @ViewBuilder private func row(_ k: Int) -> some View {
         let l = input.layers[k]

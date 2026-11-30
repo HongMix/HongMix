@@ -138,6 +138,15 @@ struct InputPropertiesSheet: View {
                     Toggle(L("전환할 때 자동으로 처음부터"), isOn: $input.autoRestart)
                 }
             }
+            Section(L("방송")) {
+                Toggle(L("방송에 내보내지 않음 (MultiView·모니터 전용)"), isOn: $input.neverOnAir)
+                Text(L("켜면 Preview·Program·오버레이·레이어에 올릴 수 없고, MultiView와 모니터 출력에는 보입니다. 시계는 기본으로 켜져 있습니다."))
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            if let clock = input as? ClockInput {
+                ClockSettingsForm(settings: Binding(get: { clock.settings }, set: { clock.settings = $0 }))
+                Section { ClockTimerKeys(clock: clock) }
+            }
             Section("MultiCorder") {
                 Toggle(L("MultiCorder로 녹화 (입력별 ISO)"), isOn: $input.multiCorder)
             }
