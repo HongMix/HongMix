@@ -1535,13 +1535,15 @@ enum APIProcessor {
         x += "<fullscreen>\(tf(FullscreenOutput.shared.isShowing))</fullscreen>"
         do {    // Video Cue: the list, the selected cue and the one on air (feedback for Companion / Stream Deck)
             let vc = VideoCueEngine.shared
-            let liveCue = vc.live.flatMap { vc.deckCue[$0] }
+            let liveCue = vc.liveIndex
             x += "<hmVideoCue selected=\"\(vc.selected + 1)\" live=\"\(liveCue.map { String($0 + 1) } ?? "")\" "
+            x += "list=\"\(vc.shown + 1)\" listName=\"\(esc(vc.listName(vc.shown)))\" paused=\"\(tf(vc.livePaused))\" "
             x += "remaining=\"\(vc.remaining.map { String(format: "%.1f", $0) } ?? "")\">"
             for (k, c) in vc.list.cues.enumerated() {
                 x += "<cue number=\"\(k + 1)\" name=\"\(esc(c.displayName))\" kind=\"\(c.kind.rawValue)\" "
-                x += "selected=\"\(tf(k == vc.selected))\" live=\"\(tf(k == liveCue))\" />"
+                x += "selected=\"\(tf(k == vc.selected))\" live=\"\(tf(k == liveCue))\" group=\"\(esc(vc.list.groups?.first { $0.id == c.group }?.name ?? ""))\" />"
             }
+            for k in vc.lists.indices { x += "<list number=\"\(k + 1)\" name=\"\(esc(vc.listName(k)))\" shown=\"\(tf(k == vc.shown))\" />" }
             x += "</hmVideoCue>"
         }
         for (idx, i) in e.inputs.enumerated() {     // MultiLayouts: scene on air and visible boxes per MultiLayout input
