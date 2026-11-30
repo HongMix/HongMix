@@ -49,6 +49,12 @@ struct ClockSettingsForm: View {
                                                     set: { if let c = NSColor($0).usingColorSpace(.sRGB) {
                                                         settings.color = String(format: "#%02X%02X%02X", Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
                                                     } }), supportsOpacity: false)
+            if settings.style == .studio {
+                ColorPicker(L("5초 점 색"), selection: Binding(get: { Color(nsColor: ClockPainter.color(settings.markColor, fallback: .green)) },
+                                                            set: { if let c = NSColor($0).usingColorSpace(.sRGB) {
+                                                                settings.markColor = String(format: "#%02X%02X%02X", Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
+                                                            } }), supportsOpacity: false)
+            }
             Picker(L("글꼴"), selection: $settings.font) {
                 ForEach(Self.fonts, id: \.self) { f in
                     Text(f.isEmpty ? L("기본 (고정폭 숫자)") : f == ClockSettings.ledFont ? L("LED (7세그먼트)") : f).tag(f)

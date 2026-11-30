@@ -14,6 +14,8 @@ struct ClockSettings: Codable, Equatable {
     /// Tenths of a second (countdown / count up / stopwatch).
     var showTenths = false
     var color = "#FF2A1F"
+    /// Studio clock: the dots at 0, 5, 10 … seconds (inside the ring).
+    var markColor = "#5BD12E"
     /// Font name ("" = the system's monospaced digits).
     var font = ""
     /// Width of the clock as a part of the picture (0.2…1).
@@ -42,7 +44,7 @@ struct ClockSettings: Codable, Equatable {
     static let dateFormats = ["EEEE d MMMM yyyy", "d MMMM yyyy", "dd-MM-yyyy", "yyyy-MM-dd", "MM/dd/yyyy", "EEE d MMM"]
 
     private enum K: String, CodingKey {
-        case mode, style, hour24, showSeconds, showTenths, color, font, size, background, showDate, dateFormat,
+        case mode, style, hour24, showSeconds, showTenths, color, markColor, font, size, background, showDate, dateFormat,
              countdownSeconds, countdownTo
     }
     init(from decoder: Decoder) throws {
@@ -54,6 +56,7 @@ struct ClockSettings: Codable, Equatable {
         showSeconds = (try? c.decode(Bool.self, forKey: .showSeconds)) ?? d.showSeconds
         showTenths = (try? c.decode(Bool.self, forKey: .showTenths)) ?? d.showTenths
         color = (try? c.decode(String.self, forKey: .color)) ?? d.color
+        markColor = (try? c.decode(String.self, forKey: .markColor)) ?? d.markColor
         font = (try? c.decode(String.self, forKey: .font)) ?? d.font
         size = (try? c.decode(Double.self, forKey: .size)) ?? d.size
         background = (try? c.decode(String.self, forKey: .background)) ?? d.background
@@ -66,7 +69,7 @@ struct ClockSettings: Codable, Equatable {
         var c = encoder.container(keyedBy: K.self)
         try c.encode(mode, forKey: .mode); try c.encode(style, forKey: .style); try c.encode(hour24, forKey: .hour24)
         try c.encode(showSeconds, forKey: .showSeconds); try c.encode(showTenths, forKey: .showTenths)
-        try c.encode(color, forKey: .color); try c.encode(font, forKey: .font); try c.encode(size, forKey: .size)
+        try c.encode(color, forKey: .color); try c.encode(markColor, forKey: .markColor); try c.encode(font, forKey: .font); try c.encode(size, forKey: .size)
         try c.encode(background, forKey: .background); try c.encode(showDate, forKey: .showDate)
         try c.encode(dateFormat, forKey: .dateFormat); try c.encode(countdownSeconds, forKey: .countdownSeconds)
         try c.encode(countdownTo, forKey: .countdownTo)

@@ -23,7 +23,7 @@ enum ClockPainter {
             // a ring of 60 dots (lit up to the current second) and 12 hour marks, filling `size` of the height
             let d = H * size
             let c = CGPoint(x: W / 2, y: H / 2)
-            let rRing = d / 2 * 0.86, rHours = d / 2 * 0.97
+            let rRing = d / 2 * 0.86, rMarks = d / 2 * 0.76
             let dot = d * 0.022
             for i in 0..<60 {
                 let a = CGFloat.pi / 2 - CGFloat(i) * 2 * .pi / 60
@@ -32,14 +32,15 @@ enum ClockPainter {
                 ctx.setFillColor((lit ? ink : ink.withAlphaComponent(0.28)).cgColor)
                 ctx.fillEllipse(in: CGRect(x: p.x - dot / 2, y: p.y - dot / 2, width: dot, height: dot))
             }
+            // a mark at 0, 5, 10 … seconds, inside the ring
+            let mark = color(s.markColor, fallback: NSColor(red: 0.36, green: 0.82, blue: 0.18, alpha: 1))
             for i in 0..<12 {
                 let a = CGFloat.pi / 2 - CGFloat(i) * 2 * .pi / 12
-                let p = CGPoint(x: c.x + cos(a) * rHours, y: c.y + sin(a) * rHours)
-                let m = dot * 1.2
-                ctx.setFillColor(ink.cgColor)
-                ctx.fillEllipse(in: CGRect(x: p.x - m / 2, y: p.y - m / 2, width: m, height: m))
+                let p = CGPoint(x: c.x + cos(a) * rMarks, y: c.y + sin(a) * rMarks)
+                ctx.setFillColor(mark.cgColor)
+                ctx.fillEllipse(in: CGRect(x: p.x - dot / 2, y: p.y - dot / 2, width: dot, height: dot))
             }
-            textBox = CGRect(x: c.x - rRing * 0.8, y: 0, width: rRing * 1.6, height: H)
+            textBox = CGRect(x: c.x - rMarks * 0.88, y: 0, width: rMarks * 1.76, height: H)
         }
         // the lines: the time (studio clock: hours:minutes, with the seconds smaller below), then the date
         var big = r.main, small: String? = nil
