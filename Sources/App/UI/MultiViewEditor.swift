@@ -36,6 +36,7 @@ struct MultiViewEditor: View {
             editor(index).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(minWidth: 860, minHeight: 600)
+        .background(BrushedMetal(base: AppLook.hardware ? Theme.window : .clear))   // hardware look, as the other tool windows
     }
 
     // MARK: Sidebar
@@ -55,6 +56,7 @@ struct MultiViewEditor: View {
                     }
                 }
             }
+            .scrollContentBackground(AppLook.hardware ? .hidden : .automatic)
             Divider()
             HStack(spacing: 4) {
                 Button { add() } label: { Image(systemName: "plus") }
@@ -70,6 +72,7 @@ struct MultiViewEditor: View {
             .buttonStyle(.borderless)
             .padding(8)
         }
+        .background(AppLook.hardware ? Color.black.opacity(0.22) : Color.clear)   // a darker well for the list
     }
 
     private func add() {
@@ -167,6 +170,7 @@ struct MultiViewEditor: View {
                         v.slots = []
                         mv.wrappedValue = v
                     }
+                    .cueKey()
                     .help(L("Preview · Output을 큰 칸에, 나머지 칸은 입력 순서대로"))
                 }
                 CellCanvas(config: mv)
@@ -192,6 +196,7 @@ struct MultiViewEditor: View {
                     } label: {
                         Label("\(n + 1): \(DisplayMap.shared.displayName(s))", systemImage: on ? "checkmark.rectangle.fill" : "rectangle")
                     }
+                    .cueKey(on ? Theme.accent : nil, prominent: on)
                     .help(on ? L("이 모니터에서 끄기") : L("이 MultiView를 이 모니터에 전체화면으로"))
                 }
                 Spacer()
