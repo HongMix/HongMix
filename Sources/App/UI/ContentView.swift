@@ -1387,8 +1387,7 @@ private struct MixerLinkButton: View {
                     if !remoteOn {
                         Text(L("원격 제어가 꺼져 있어 링크가 열리지 않습니다.")).font(.caption).foregroundColor(.orange)
                         Button(L("원격 제어 켜기")) {
-                            UserDefaults.standard.set(true, forKey: APIAccess.enabledKey)
-                            if APIAccess.mode == "off" { UserDefaults.standard.set("lan", forKey: APIAccess.modeKey) }
+                            APIAccess.enableForLinks()
                             engine.applyRemoteControl()
                             remoteOn = APIAccess.enabled
                         }

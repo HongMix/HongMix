@@ -89,6 +89,37 @@ enum APIProcessor {
     }
 
     /// Returns nil on success, or an error message.
+    /// Test hooks and diagnostics: they click, read or write anywhere, so only from this Mac.
+    static let localOnly: Set<String> = ["browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
+                                         "snapshotview", "clickwindow", "dragwindow", "snapshotwindow"]
+    /// Set while a call from another device runs (main thread): no local files, no test hooks.
+    private static var remoteCaller = false
+
+    /// HTTP / TCP entry point. `local` = the request came from this Mac.
+    static func performRemote(_ function: String, _ q: [String: String], _ e: SwitcherEngine, local: Bool) -> String? {
+        if !local && localOnly.contains(function.lowercased()) { return "Only from this Mac" }
+        remoteCaller = !local
+        defer { remoteCaller = false }
+        return perform(function, q, e)
+    }
+
+    /// From another device only web addresses: file:// would read the operator's files.
+    private static func remoteURLOK(_ s: String) -> Bool {
+        guard remoteCaller else { return true }
+        let l = s.lowercased()
+        return l.hasPrefix("http://") || l.hasPrefix("https://")
+    }
+
+    /// From another device a snapshot is a file name in ~/Pictures/HongMix that doesn't exist yet.
+    private static func snapshotPath(_ value: String) -> String?? {
+        guard !value.isEmpty else { return .some(nil) }
+        guard remoteCaller else { return .some(value) }
+        var name = (value as NSString).lastPathComponent
+        if !name.lowercased().hasSuffix(".png") { name += ".png" }
+        let path = (("~/Pictures/HongMix" as NSString).expandingTildeInPath as NSString).appendingPathComponent(name)
+        return FileManager.default.fileExists(atPath: path) ? nil : .some(path)
+    }
+
     static func perform(_ function: String, _ q: [String: String], _ e: SwitcherEngine) -> String? {
         let fn = function.lowercased()
         let input = resolveInput(q["input"], e)
@@ -348,6 +379,7 @@ enum APIProcessor {
         // ===== Web Browser input
         case "browsernavigate":
             guard let b = input as? BrowserInput, !value.isEmpty else { return "Browser input/Value required" }
+            guard remoteURLOK(value) else { return "Value=http(s) address" }
             b.navigate(value)
         case "browserreload":
             guard let b = input as? BrowserInput else { return "Browser input required" }
@@ -652,7 +684,8 @@ enum APIProcessor {
             guard ext.count >= 2 else { return "Second NDI/DeckLink output not configured" }
             ext[1].config.bus = b
         case "snapshot":
-            return e.snapshot(path: value.isEmpty ? nil : value) == nil ? "Snapshot failed" : nil
+            guard let path = snapshotPath(value) else { return "File exists" }
+            return e.snapshot(path: path) == nil ? "Snapshot failed" : nil
         // ===== Data Sources (vMix: DataSourceSelectRow Value=Name,Table,Index · Next/PreviousRow Value=Name,Table)
         case "datasourceselectrow", "datasourcenextrow", "datasourcepreviousrow", "datasourceautonexton",
              "datasourceautonextoff", "datasourceautonextonoff":
@@ -828,6 +861,7 @@ enum APIProcessor {
         case "datasourceadd":     // HongMix extension: Value="Name,URL-or-path"
             let parts = value.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
             guard parts.count == 2 else { return "Value=Name,URL" }
+            guard remoteURLOK(parts[1]) else { return "Value=Name,http(s) address" }
             e.dataSources.add(DataSourceConfig(name: parts[0], url: parts[1]))
         case "datasourcebind":    // HongMix extension: Input=title SelectedName=field
                                   // Value="Name,ColumnIndex[,text|image|color|visible|table[,+N|-N|N]]"
@@ -1027,7 +1061,8 @@ enum APIProcessor {
             return nil
         case "snapshotinput":
             guard let i = input else { return needInput() }
-            return e.snapshot(input: i, path: value.isEmpty ? nil : value) == nil ? "Snapshot failed" : nil
+            guard let path = snapshotPath(value) else { return "File exists" }
+            return e.snapshot(input: i, path: path) == nil ? "Snapshot failed" : nil
 
         // ===== List input (vMix List): Input = the list, Value = 1-based index / file path
         case "nextitem", "previousitem", "selectindex", "listadd", "listremove", "listremoveall", "listshuffle":
