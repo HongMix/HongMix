@@ -1,0 +1,32 @@
+# Every push and PR: translations, the app build and every test that runs without the app or hardware
+# (scripts/test-all.sh). The DMG release build stays in build-dmg.yml.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: macos-26          # the code uses macOS 26 SDK APIs (glassEffect, VTLowLatencySuperResolutionScaler)
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Translations (every L("…") string in Resources/en.json)
+        run: python3 -I scripts/check-i18n.py
+
+      - name: Install dependencies
+        run: brew install ffmpeg srt pkgconf
+
+      - name: Build
+        run: bash scripts/build-cli.sh release
+
+      - name: Tests
+        run: bash scripts/test-all.sh
