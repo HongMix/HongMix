@@ -104,6 +104,8 @@ void mc_audio_ring_reset_diagnostics(mc_audio_ring *ring);
 /* Opens a media file and decodes its first picture (run in a separate process: HongMix --probe). One JSON
    line in out. 0 = usable, -1 = not (reason in the JSON). */
 int mc_probe_file(const char *path, char *out, int outlen);
+/* FFmpeg errors (av_log level <= AV_LOG_ERROR) to `sink`, from any thread; NULL restores the default. */
+void mc_log_set_sink(void (*sink)(const char *line));
 
 /* Clock-drift compensating reader for live inputs (one per input, mixer thread only).
    Reads `frames` frames from a circular stereo buffer (`available` queued at `read_index`) at a

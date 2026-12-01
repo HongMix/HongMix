@@ -392,7 +392,9 @@ final class OutputChannel: ObservableObject, Identifiable {
     }
     @Published private(set) var running = false
     @Published private(set) var state: Int32 = Int32(MC_STATE_IDLE)
-    @Published private(set) var message: String = ""
+    @Published private(set) var message: String = "" {
+        didSet { if message != oldValue, !message.isEmpty { AppLog.info("Output \(config.name): \(message)") } }
+    }
     @Published private(set) var statsText: String = ""
     @Published private(set) var lastFile: String = ""
     /// Latest encoder bitrate (not published — read by the health history every second).

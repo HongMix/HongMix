@@ -1049,7 +1049,9 @@ class InputSource: ObservableObject, Identifiable {
     func postStatus(_ state: Int32, _ message: String) {
         DispatchQueue.main.async {
             self.state = state
-            self.status = AppLanguage.localizedStatus(message)
+            let text = AppLanguage.localizedStatus(message)
+            if text != self.status { AppLog.write(state == Int32(MC_STATE_ERROR) ? "WARN " : "INFO ", "Input \(self.name): \(text)") }
+            self.status = text
         }
     }
 
