@@ -63,5 +63,6 @@ if [ $QUICK = 0 ] && [ $TIMED = 1 ]; then
 elif [ $TIMED = 0 ]; then skip loop_gap; skip split
 fi
 
-if [ ${#FAILED[@]} -gt 0 ]; then echo "FAILED: ${FAILED[*]}"; exit 1; fi
+if [ ${#FAILED[@]} -gt 0 ]; then echo "FAILED: ${FAILED[*]} (logs kept in $OUT)"; exit 1; fi
+rm -rf "$OUT"     # ~0.5 GB of test media; kept only when something failed
 echo "all tests passed"
