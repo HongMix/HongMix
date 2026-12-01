@@ -1014,8 +1014,16 @@ final class SwitcherEngine {
         switchEvents.send()
     }
 
+    /// On take: Preview shows an input whose changes wait and that is on air only as an overlay / layer,
+    /// not as Program. Then CUT / AUTO update that overlay and Program stays (nothing else to take).
+    private func overlayUpdateOnly(_ id: UUID?) -> InputSource? {
+        guard !changesDirectLive, let id, id != programID, let i = input(withID: id), i.heldAdjust != nil, isOnAir(id) else { return nil }
+        return i
+    }
+
     func cut() {
         let incoming = previewID
+        if let i = overlayUpdateOnly(incoming) { i.applyHeld(); return }
         input(withID: incoming)?.applyHeld()
         afterLayoutExit(to: incoming) { [weak self] in
             self?.whenIncomingAudioIsReady(incoming) { [weak self] in self?.performCut(to: incoming) }
@@ -1111,6 +1119,7 @@ final class SwitcherEngine {
     func autoTransition(_ type: TransitionType, durationMs: Int) {
         let d = max(0.05, Double(durationMs) / 1000)
         guard stingerActive == nil, let incoming = previewID else { return }
+        if let i = overlayUpdateOnly(incoming) { i.animateHeld(seconds: d); return }
         input(withID: incoming)?.applyHeld()
         var alreadyTransitioning = false
         withState { alreadyTransitioning = $0.transitionActive || $0.stinger != nil }

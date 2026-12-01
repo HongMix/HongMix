@@ -710,6 +710,22 @@ class InputSource: ObservableObject, Identifiable {
     static var holdOnAir: ((InputSource) -> Bool)?
     /// The waiting changes go on air (a take, the apply button, or "direct live" switched on).
     func applyHeld() { if heldAdjust != nil { heldAdjust = nil } }
+
+    /// AUTO on an input that is on air as an overlay / layer: the on-air look slides to the new one in
+    /// `seconds` (eased), then the change counts as applied. A CUT or new change during it just wins.
+    func animateHeld(seconds: Double) {
+        guard let from = heldAdjust else { return }
+        heldAnimation?.invalidate()
+        let start = Date()
+        heldAnimation = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] t in
+            guard let self, self.heldAdjust != nil else { t.invalidate(); return }
+            let p = min(1, Date().timeIntervalSince(start) / max(0.05, seconds))
+            if p >= 1 { t.invalidate(); self.heldAnimation = nil; self.heldAdjust = nil; return }
+            let e = Float(p * p * (3 - 2 * p))     // smoothstep: starts and lands softly
+            self.paramsLock.lock(); self.airAdjustStore = from.blend(to: self.adjust, e); self.paramsLock.unlock()
+        }
+    }
+    private var heldAnimation: Timer?
     @Published var multiCorder: Bool
     @Published var collapsed: Bool = false
     @Published var folded: Bool = false
@@ -1014,7 +1030,7 @@ class InputSource: ObservableObject, Identifiable {
     private func syncVideoParams() {
         paramsLock.lock()
         adjustStore = adjust
-        airAdjustStore = heldAdjust
+        if heldAnimation == nil { airAdjustStore = heldAdjust }   // a running AUTO slide owns the on-air look
         paramsLock.unlock()
     }
 
