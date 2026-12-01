@@ -10,8 +10,19 @@ import CoreVideo
 final class VideoCueEngine: ObservableObject {
     static let shared = VideoCueEngine()
 
+    /// Media check per file (MediaProbe, a separate process): an unusable file is never opened in HongMix.
+    @Published private(set) var checks: [String: MediaProbe.Verdict] = [:]
+
+    private func checkFiles() {
+        for c in list.cues where checks[c.path] == nil || MediaProbe.cached(c.path) == nil {
+            let path = c.path
+            MediaProbe.check(path) { [weak self] v in if self?.checks[path] != v { self?.checks[path] = v } }
+        }
+    }
+
     @Published var list = VideoCueList() {
         didSet {
+            checkFiles()
             machine.cues = list.cues
             // picture settings of a cue on air apply at once (the render thread reads its copy under the lock)
             lock.lock()
@@ -175,6 +186,11 @@ final class VideoCueEngine: ObservableObject {
 
     private func load(deck d: Int, cue: VideoCue) {
         close(deck: d)
+        // checked in a separate process first: a file that would crash or hang the decoder stays out of HongMix
+        if let v = MediaProbe.cached(cue.path) ?? checks[cue.path], case .unusable(let why) = v {
+            AppLog.warn("Video Cue: \(cue.displayName) skipped: \(why)")
+            return
+        }
         var cfg = InputConfig(kind: cue.kind == .still ? .image : .media, name: "Video Cue \(d + 1)")
         cfg.url = cue.path
         cfg.imagePath = cue.path

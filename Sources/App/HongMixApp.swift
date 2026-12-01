@@ -6,7 +6,9 @@ import UniformTypeIdentifiers
 @main
 enum HongMixMain {
     static func main() {
-        if CommandLine.arguments.contains(Backstage.flag) { Backstage.run() } else { HongMixApp.main() }
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: MediaProbe.flag), i + 1 < args.count { MediaProbe.runChild(args[i + 1]) }
+        if args.contains(Backstage.flag) { Backstage.run() } else { HongMixApp.main() }
     }
 }
 
