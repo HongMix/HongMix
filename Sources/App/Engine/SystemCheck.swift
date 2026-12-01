@@ -170,6 +170,11 @@ final class SystemCheck: ObservableObject {
         if need > 0, let up = ifaces.compactMap({ $0.up }).max(), up * 1000 < Double(need) * 1.5 {
             w.append(Warning(text: Lf("업로드 속도가 송출 비트레이트(%@)에 비해 부족합니다", Self.mbps(Double(need) / 1000))))
         }
+        for i in engine.inputs where i.kind == .camera {
+            if let speed = USBSpeed.speed(cameraID: i.config.cameraID), speed < 3 {
+                w.append(Warning(text: Lf("%@: USB 2.0에 연결됨 (480 Mb/s) — 1080p 영상은 프레임이 고르지 않습니다. USB 3 포트에 직접 연결하세요", i.name)))
+            }
+        }
         if NSScreen.screens.count > 1, !Self.separateSpaces {
             w.append(Warning(text: L("'디스플레이마다 별도의 Spaces'가 꺼져 있습니다")))
         }
