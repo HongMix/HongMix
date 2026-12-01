@@ -13,6 +13,16 @@ enum USBSpeed {
         return UInt32(hex.dropLast(8), radix: 16)
     }
 
+    private static var cache: [String: (speed: Int?, at: Date)] = [:]
+
+    /// Main thread, for views that redraw often (the pre-show check asks ~10×/s): the IOKit answer, at most 5 s old.
+    static func cachedSpeed(cameraID: String) -> Int? {
+        if let c = cache[cameraID], Date().timeIntervalSince(c.at) < 5 { return c.speed }
+        let s = speed(cameraID: cameraID)
+        cache[cameraID] = (s, Date())
+        return s
+    }
+
     /// IOKit "Device Speed" of the device at that location: 1 = USB 1, 2 = USB 2.0 (480 Mb/s), 3+ = USB 3 (5 Gb/s +).
     static func speed(cameraID: String) -> Int? {
         guard let loc = location(cameraID: cameraID) else { return nil }
