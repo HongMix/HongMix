@@ -928,8 +928,9 @@ final class AudioMixer: ObservableObject {
         final class State {
             var primed = false
             let scratch: UnsafeMutablePointer<Float>
-            init(_ p: UnsafeMutablePointer<Float>) { scratch = p }
-            deinit { scratch.deallocate() }
+            let drift: OpaquePointer?          // the device's own clock vs the mixer (mc_audio_drift)
+            init(_ p: UnsafeMutablePointer<Float>) { scratch = p; drift = mc_audio_drift_create() }
+            deinit { scratch.deallocate(); if let d = drift { mc_audio_drift_destroy(d) } }
         }
         let state = State(scratch)
         let node = AVAudioSourceNode(format: fmt) { _, _, frameCount, ablPtr -> OSStatus in
@@ -940,9 +941,15 @@ final class AudioMixer: ObservableObject {
             // ~50 ms queued, scaling up for large device callbacks (see outputCushion).
             let cushion = Self.outputCushion(for: n)
             if !state.primed && avail >= n + cushion { state.primed = true }
-            if avail > n + max(9600, cushion * 3) { ring.skip(frames: avail - n - cushion) }
+            if avail > n + max(9600, cushion * 3) {
+                ring.skip(frames: avail - n - cushion)
+                if let d = state.drift { mc_audio_drift_reset(d, 1) }
+            }
             let wasPrimed = state.primed
-            let got = wasPrimed ? ring.read(into: state.scratch, frames: n) : 0
+            let got: Int
+            if !wasPrimed { got = 0 }
+            else if let d = state.drift { got = ring.readDrift(d, into: state.scratch, frames: n, target: cushion) }
+            else { got = ring.read(into: state.scratch, frames: n) }
             if !wasPrimed { ring.notePrimingSilence(frames: n) }
             // Don't re-enter the long startup-prime state after a short device-side
             // underrun. Emit silence only for the missing part of this callback and
