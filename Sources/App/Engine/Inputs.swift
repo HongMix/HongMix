@@ -487,14 +487,27 @@ final class ColorInput: InputSource {
 
 final class ImageInput: InputSource {
     override var alphaPremultiplied: Bool { true }
+    /// Reading a file can block for long (a NAS that hangs, macOS asking for folder access): never on the
+    /// main thread, or the whole app hangs at launch while a session restores.
+    private static let loadQueue = DispatchQueue(label: "HongMix.imageLoad", qos: .userInitiated)
+    private var loadGen = 0                  // under genLock: only the newest start() may show its picture
+    private let genLock = NSLock()
 
     override func start() {
         let path = (config.imagePath as NSString).expandingTildeInPath
+        genLock.lock(); loadGen += 1; let gen = loadGen; genLock.unlock()
+        postStatus(Int32(MC_STATE_CONNECTING), L("불러오는 중…"))
+        Self.loadQueue.async { [weak self] in self?.load(path, gen: gen) }
+    }
+
+    private func load(_ path: String, gen: Int) {
+        func current() -> Bool { genLock.lock(); defer { genLock.unlock() }; return gen == loadGen }
         guard let image = NSImage(contentsOfFile: path),
               let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-            postStatus(Int32(MC_STATE_ERROR), L("이미지를 열 수 없음"))
+            if current() { postStatus(Int32(MC_STATE_ERROR), L("이미지를 열 수 없음")) }
             return
         }
+        guard current() else { return }
         let w = cg.width, h = cg.height
         guard let pool = PixelBufferFactory.makePool(width: w, height: h, minimumCount: 1),
               let pb = PixelBufferFactory.makeBuffer(pool: pool) else { return }
@@ -509,11 +522,12 @@ final class ImageInput: InputSource {
             }
         }
         CVPixelBufferUnlockBaseAddress(pb, [])
+        guard current() else { return }
         video.store(pb)
         postStatus(Int32(MC_STATE_RUNNING), "\(w)×\(h)")
     }
 
-    override func stop() {}
+    override func stop() { genLock.lock(); loadGen += 1; genLock.unlock() }   // a load still running shows nothing
 }
 
 // MARK: - Camera / UVC / capture devices via AVFoundation
