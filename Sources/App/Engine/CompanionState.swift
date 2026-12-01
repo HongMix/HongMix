@@ -34,7 +34,7 @@ enum CompanionState {
         let nextName: String = names.indices.contains(vc.selected) ? names[vc.selected] : ""
         let remaining: Double = vc.remaining ?? -1
         d["videoCue"] = ["selected": vc.selected + 1, "live": (liveCue ?? -1) + 1, "liveName": liveName,
-                         "nextName": nextName, "remaining": remaining, "cues": names] as [String: Any]
+                         "nextName": nextName, "remaining": remaining, "length": vc.liveLength ?? 0, "cues": names] as [String: Any]
         d["multiLayouts"] = e.inputs.enumerated().compactMap { k, i -> [String: Any]? in
             guard let m = i as? MultiLayoutInput else { return nil }
             let s = m.multiLayout
@@ -45,7 +45,7 @@ enum CompanionState {
         let t = TalentCue.shared
         let rem = t.timer.remaining(at: now)
         d["talent"] = [
-            "running": t.timer.running, "remaining": rem, "phase": t.timer.phase(at: now).rawValue,
+            "running": t.timer.running, "remaining": rem, "duration": t.timer.duration, "countUp": t.timer.countUp, "phase": t.timer.phase(at: now).rawValue,
             "timerText": timerText(t.timer.displaySeconds(at: now)), "message": t.liveMessage?.text ?? "", "blackout": t.blackout,
             "timerOnDisplay": t.timerOnDisplay, "messages": t.messages.map(\.text),
         ] as [String: Any]
