@@ -440,7 +440,9 @@ final class SwitcherEngine {
         }
     }
     /// Inputs whose changes wait for a take (for the "Apply changes" key).
-    var heldChangeCount: Int { inputs.filter { $0.heldAdjust != nil }.count }
+    var heldChangeCount: Int { _ = heldTick; return inputs.filter { $0.heldAdjust != nil }.count }
+    /// Bumped when an input's waiting changes start or stop (inputs are ObservableObjects, the engine is @Observable).
+    private var heldTick = 0
     func applyHeldChanges() { for i in inputs { i.applyHeld() } }
     @ObservationIgnored private var heldSub: AnyCancellable?
 
@@ -539,6 +541,7 @@ final class SwitcherEngine {
 
     func startEngine() {
         guard !running else { return }
+        InputSource.heldChanged = { [weak self] in self?.heldTick &+= 1 }
         InputSource.holdOnAir = { [weak self] i in
             guard let self, !self.changesDirectLive else { return false }
             return self.isOnAir(i.id)

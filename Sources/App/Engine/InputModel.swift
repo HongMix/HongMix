@@ -703,7 +703,9 @@ class InputSource: ObservableObject, Identifiable {
         }
     }
     /// The look on air while changes wait (nil = none waiting). Main thread writes, the render thread reads airAdjust.
-    @Published private(set) var heldAdjust: VideoAdjust? { didSet { syncVideoParams() } }
+    @Published private(set) var heldAdjust: VideoAdjust? { didSet { syncVideoParams(); InputSource.heldChanged?() } }
+    /// Engine hook: a change started or stopped waiting (the Preview bar's "Apply changes" key follows it).
+    static var heldChanged: (() -> Void)?
     /// Engine hook: should a change to this input wait for the next take? (main thread)
     static var holdOnAir: ((InputSource) -> Bool)?
     /// The waiting changes go on air (a take, the apply button, or "direct live" switched on).
