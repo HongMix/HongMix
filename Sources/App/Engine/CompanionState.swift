@@ -29,14 +29,12 @@ enum CompanionState {
         let vc = VideoCueEngine.shared
         let liveCue = vc.live.flatMap { vc.deckCue[$0] }
         let cues = vc.list.cues
-        d["videoCue"] = [
-            "selected": vc.selected + 1,
-            "live": liveCue.map { $0 + 1 } ?? 0,
-            "liveName": liveCue.flatMap { cues.indices.contains($0) ? cues[$0].displayName : nil } ?? "",
-            "nextName": cues.indices.contains(vc.selected) ? cues[vc.selected].displayName : "",
-            "remaining": vc.remaining ?? -1,
-            "cues": cues.map(\.displayName),
-        ] as [String: Any]
+        let names: [String] = cues.map(\.displayName)
+        let liveName: String = liveCue.flatMap { names.indices.contains($0) ? names[$0] : nil } ?? ""
+        let nextName: String = names.indices.contains(vc.selected) ? names[vc.selected] : ""
+        let remaining: Double = vc.remaining ?? -1
+        d["videoCue"] = ["selected": vc.selected + 1, "live": (liveCue ?? -1) + 1, "liveName": liveName,
+                         "nextName": nextName, "remaining": remaining, "cues": names] as [String: Any]
         d["multiLayouts"] = e.inputs.enumerated().compactMap { k, i -> [String: Any]? in
             guard let m = i as? MultiLayoutInput else { return nil }
             let s = m.multiLayout
