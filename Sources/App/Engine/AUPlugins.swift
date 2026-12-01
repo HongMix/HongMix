@@ -227,8 +227,10 @@ final class AUChainBox {
         _ = old      // released here, on the main thread
     }
 
+    /// Main thread. Only the main thread writes `chain`, so it reads it without the lock: taking the lock
+    /// here on every fader step made the render thread's trylock miss and skip the plugins for a block.
     var current: AUChain? {
-        os_unfair_lock_lock(&lock); defer { os_unfair_lock_unlock(&lock) }
+        dispatchPrecondition(condition: .onQueue(.main))
         return chain
     }
 
