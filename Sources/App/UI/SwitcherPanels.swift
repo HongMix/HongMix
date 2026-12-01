@@ -1046,7 +1046,7 @@ struct InputBox: View {
                     .help(input.name)
                 fillKeyBadge
                 if input.heldAdjust != nil {
-                    Text(L("대기")).font(.system(size: 9, weight: .heavy)).foregroundColor(.black)
+                    Text(L("송출 대기")).font(.system(size: 9, weight: .heavy)).foregroundColor(.black)
                         .padding(.horizontal, 4).padding(.vertical, 1)
                         .background(Color.yellow, in: RoundedRectangle(cornerRadius: 3))
                         .help(L("변경 사항은 프리뷰에만 보입니다 — 다음 전환이나 '변경 사항 송출'로 방송에 나갑니다"))

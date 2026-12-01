@@ -2232,6 +2232,7 @@
  "변경 사항 송출 (%@)": "Apply changes (%@)",
  "켜짐: 방송 중인 입력의 위치·크롭·색 변경이 바로 나갑니다. 꺼짐: 프리뷰에만 보이고 다음 전환(CUT/AUTO)이나 '변경 사항 송출'로 나갑니다": "On: changes to position, crop or colour of an input on air go out at once. Off: they show in Preview and go out with the next take (CUT/AUTO) or 'Apply changes'",
  "바로 송출": "Direct live",
+ "송출 대기": "Waiting",
  "전환 시 송출": "On take",
  "변경 사항은 프리뷰에만 보입니다 — 다음 전환이나 '변경 사항 송출'로 방송에 나갑니다": "Changes show in Preview only — they go on air with the next take or 'Apply changes'",
  "변경 취소": "Revert",
