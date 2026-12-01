@@ -330,12 +330,16 @@ enum ProjectIO {
             let kept = ProjectFile.autosaveURL.deletingLastPathComponent()
                 .appendingPathComponent("last-session.unreadable-\(df.string(from: Date())).bmix")
             try? FileManager.default.moveItem(at: ProjectFile.autosaveURL, to: kept)
-            DispatchQueue.main.async {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) {     // after the launch screen, like CrashNotice
                 let alert = NSAlert()
                 alert.messageText = L("마지막 세션을 열 수 없습니다")
                 alert.informativeText = Lf("이 버전은 세션 파일을 읽을 수 없습니다. 파일은 %@ 로 보관되었습니다.", kept.path)
                     + "\n\n" + error.localizedDescription
-                alert.runModal()
+                alert.addButton(withTitle: L("Finder에서 보기"))
+                alert.addButton(withTitle: L("닫기"))
+                if alert.runModal() == .alertFirstButtonReturn {
+                    NSWorkspace.shared.activateFileViewerSelecting([kept])
+                }
             }
         }
     }
