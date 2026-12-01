@@ -109,7 +109,6 @@ struct TransitionColumn: View {
                 engine.toggleFTB()
             }
             .help("Fade To Black (⇧⌘B)")
-            ChangesLiveRow()
         }
         .padding(.bottom, 2)
     }
@@ -2465,23 +2464,3 @@ struct BrushedMetal: View {
     }()
 }
 
-
-/// "Changes direct live" on/off, and while changes wait: the key that puts them on air (Wirecast-style).
-private struct ChangesLiveRow: View {
-    @Environment(SwitcherEngine.self) var engine
-    var body: some View {
-        let held = engine.heldChangeCount
-        HStack(spacing: 4) {
-            Toggle(L("바로 송출"), isOn: Binding(get: { engine.changesDirectLive }, set: { engine.changesDirectLive = $0 }))
-                .toggleStyle(.switch).controlSize(.mini).font(.system(size: 10, weight: .semibold))
-                .help(L("켜짐: 방송 중인 입력의 위치·크롭·색 변경이 바로 나갑니다. 꺼짐: 프리뷰에만 보이고 다음 전환(CUT/AUTO)이나 '변경 사항 송출'로 나갑니다"))
-            if held > 0 {
-                FlatButton(title: Lf("변경 사항 송출 (%@)", "\(held)"), active: true, height: 22, fontSize: 10, weight: .bold) {
-                    engine.applyHeldChanges()
-                }
-                .help(L("기다리는 변경 사항을 지금 방송에 내보냅니다 (화면 전환 없이)"))
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
