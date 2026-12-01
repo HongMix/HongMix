@@ -10,7 +10,7 @@ enum MediaProbe {
         var isUsable: Bool { if case .usable = self { return true } else { return false } }
     }
     static let flag = "--probe"
-    static let timeout = 8.0
+    static var timeout = 8.0        // var: tests shorten it
     static let maxSide = 8192       // larger pictures are refused (memory, GPU texture limits)
 
     /// Exit code of a child that crashed: crashSignalBase + the signal (no crash report, no "quit unexpectedly").
@@ -41,8 +41,12 @@ enum MediaProbe {
 
     private static var cache: [String: Verdict] = [:]           // main thread; key = path + size + date
     private static var waiting: [String: [(Verdict) -> Void]] = [:]
-    private static let slots = DispatchSemaphore(value: 2)      // at most two probes at once
-    private static let queue = DispatchQueue(label: "HongMix.probe", qos: .utility, attributes: .concurrent)
+    private static let queue: OperationQueue = {               // at most two probes at once, no blocked threads
+        let q = OperationQueue()
+        q.maxConcurrentOperationCount = 2
+        q.qualityOfService = .utility
+        return q
+    }()
 
     private static func key(_ path: String) -> String? {
         guard let a = try? FileManager.default.attributesOfItem(atPath: path) else { return nil }
@@ -63,10 +67,8 @@ enum MediaProbe {
         if let v = cache[k] { done(v); return }
         if waiting[k] != nil { waiting[k]?.append(done); return }
         waiting[k] = [done]
-        queue.async {
-            slots.wait()
+        queue.addOperation {
             let v = runProbe(path)
-            slots.signal()
             DispatchQueue.main.async {
                 cache[k] = v
                 if !v.isUsable { AppLog.warn("Media check: \((path as NSString).lastPathComponent) not usable: \(v)") }
@@ -75,7 +77,8 @@ enum MediaProbe {
         }
     }
 
-    private static func runProbe(_ path: String) -> Verdict {
+    /// Runs the child and judges it (any thread; tests/mediaprobe calls it directly).
+    static func runProbe(_ path: String) -> Verdict {
         guard let exe = Bundle.main.executableURL else { return .usable("") }
         let p = Process()
         p.executableURL = exe

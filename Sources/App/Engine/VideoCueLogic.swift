@@ -156,10 +156,13 @@ struct CueMachine {
     private(set) var live: Int?
     /// Which cue each deck holds.
     private(set) var deckCue: [Int?] = [nil, nil]
+    /// Cues GO passes over (their file failed the media check): never black on air for an unusable file.
+    var skip: (VideoCue) -> Bool = { _ in false }
 
     init(cues: [VideoCue]) { self.cues = cues }
 
     mutating func go() -> [DeckCommand] {
+        while cues.indices.contains(selected), skip(cues[selected]) { selected += 1 }
         guard cues.indices.contains(selected) else { return [] }
         let deck = live.map { 1 - $0 } ?? (deckCue[0] == nil ? 0 : 1)
         let c = cues[selected]

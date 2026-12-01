@@ -167,4 +167,16 @@ let onAirBack = try! JSONDecoder().decode(VideoCue.self, from: JSONEncoder().enc
 check(onAirBack.goOnAir && onAirBack.nextOnLeave, "saved with the cue")
 check(!list.cues[0].goOnAir && !list.cues[0].nextOnLeave, "older list: off")
 
+// An unusable file (MediaProbe said so) is skipped by GO, also by "next" at a cue's end: never black on air
+do {
+    var m = CueMachine(cues: [cue("A"), cue("B"), cue("C")])
+    m.skip = { $0.displayName == "B" }
+    _ = m.go()                                     // A on air
+    let cmds = m.go()                              // B is unusable: C comes on, A crossfades out
+    check(m.deckCue[m.live ?? 0] == 2 && cmds.contains(.load(deck: m.live ?? 0, cue: 2)), "GO skips the unusable cue")
+    var e = CueMachine(cues: [cue("A"), cue("B")]); e.skip = { $0.displayName == "B" }
+    _ = e.go()
+    check(e.go().isEmpty && e.live == 0, "only unusable cues left: GO does nothing, A stays on")
+}
+
 if failures == 0 { print("videocue: all checks passed") } else { print("videocue: \(failures) failed"); exit(1) }

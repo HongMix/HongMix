@@ -14,7 +14,7 @@ final class VideoCueEngine: ObservableObject {
     @Published private(set) var checks: [String: MediaProbe.Verdict] = [:]
 
     private func checkFiles() {
-        for c in list.cues where checks[c.path] == nil || MediaProbe.cached(c.path) == nil {
+        for c in list.cues where checks[c.path] == nil {    // a replaced file is checked again when it loads
             let path = c.path
             MediaProbe.check(path) { [weak self] v in if self?.checks[path] != v { self?.checks[path] = v } }
         }
@@ -47,7 +47,11 @@ final class VideoCueEngine: ObservableObject {
     private(set) var positions: [Double] = [0, 0]
     private(set) var durations: [Double] = [0, 0]
 
-    private var machine = CueMachine(cues: [])
+    private var machine: CueMachine = {
+        var m = CueMachine(cues: [])
+        m.skip = { MediaProbe.cached($0.path)?.isUsable == false }   // a failed media check: GO passes over it
+        return m
+    }()
     private let lock = NSLock()
     private var decks: [InputSource?] = [nil, nil]
     private var fades: [Fade?] = [nil, nil]
@@ -187,7 +191,20 @@ final class VideoCueEngine: ObservableObject {
     private func load(deck d: Int, cue: VideoCue) {
         close(deck: d)
         // checked in a separate process first: a file that would crash or hang the decoder stays out of HongMix
-        if let v = MediaProbe.cached(cue.path) ?? checks[cue.path], case .unusable(let why) = v {
+        guard let verdict = MediaProbe.cached(cue.path) else {
+            // not checked yet (just added, list just opened, file replaced): check, then load and do what GO asked
+            MediaProbe.check(cue.path) { [weak self] v in
+                guard let self, let i = self.machine.deckCue[d], self.list.cues.indices.contains(i),
+                      self.list.cues[i].id == cue.id, self.decks[d] == nil else { return }
+                if self.checks[cue.path] != v { self.checks[cue.path] = v }
+                self.load(deck: d, cue: cue)
+                if self.machine.live == d, self.decks[d] != nil {
+                    self.run([.play(deck: d), .fade(deck: d, to: 1, seconds: cue.fadeIn)])
+                }
+            }
+            return
+        }
+        if case .unusable(let why) = verdict {
             AppLog.warn("Video Cue: \(cue.displayName) skipped: \(why)")
             return
         }
