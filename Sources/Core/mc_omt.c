@@ -127,12 +127,15 @@ static void deliver_omt_audio(mc_omt_recv *r, const OMTMediaFrame *a) {
 
 static void *omt_recv_thread(void *arg) {
     mc_omt_recv *r = (mc_omt_recv *)arg;
-    omt_receive_t *recv = g_omt.create(r->address, (OMTFrameType)(OMTFrameType_Video | OMTFrameType_Audio),
-                                       OMTPreferredVideoFormat_BGRA, OMTReceiveFlags_None);
-    if (!recv) {
+    omt_receive_t *recv = NULL;
+    while (!atomic_load(&r->stop)) {   // a failed create retries every 2 s instead of ending the input
+        recv = g_omt.create(r->address, (OMTFrameType)(OMTFrameType_Video | OMTFrameType_Audio),
+                            OMTPreferredVideoFormat_BGRA, OMTReceiveFlags_None);
+        if (recv) break;
         omt_status(r, MC_STATE_ERROR, "OMT 수신기 생성 실패");
-        return NULL;
+        for (int i = 0; i < 10 && !atomic_load(&r->stop); i++) mc_sleep_us(200000);
     }
+    if (!recv) { omt_status(r, MC_STATE_STOPPED, "중지됨"); return NULL; }
     omt_status(r, MC_STATE_CONNECTING, "OMT 연결 중");
     int connected = 0;
     while (!atomic_load(&r->stop)) {
