@@ -41,7 +41,7 @@ final class ShortcutManager: ObservableObject {
         "Snapshot", "AudioOn", "AudioOff", "Audio", "MasterAudio", "SetVolumeFade",
         "Play", "Pause", "PlayPause", "Restart", "NextPicture", "PreviousPicture",
         "SetText", "StartCountdown", "StopCountdown",
-        "DataSourceNextRow", "DataSourcePreviousRow", "DataSourceSelectRow",
+        "DataSourceNextRow", "DataSourcePreviousRow", "DataSourceSelectRow", "SetTablePage",
         "VideoCueGo", "VideoCueStop", "VideoCuePanic", "VideoCueNext", "VideoCuePrevious", "VideoCueSelect",
         "MultiLayoutScene", "MultiLayoutNext", "MultiLayoutPrevious", "MultiLayoutBoxInput", "MultiLayoutBoxOn", "MultiLayoutBoxOff",
     ]

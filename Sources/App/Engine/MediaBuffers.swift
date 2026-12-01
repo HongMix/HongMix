@@ -590,6 +590,9 @@ final class AudioRing {
     func write(_ src: UnsafePointer<Float>, frames: Int) {
         guard frames > 0 else { return }
         lock.lock()
+        let now = CACurrentMediaTime()
+        if lastWriteAt > 0 { maxWriteGapMs = max(maxWriteGapMs, (now - lastWriteAt) * 1000) }
+        lastWriteAt = now
         var n = frames
         var s = src
         if n > capacity {
@@ -687,6 +690,17 @@ final class AudioRing {
 
     func resetDiagnostics() {
         lock.lock(); shortReads = 0; minAvailableAtRead = nil; lock.unlock()
+    }
+
+    /// Diagnostics: the longest time between two writes since the last call (how late a live source's sound
+    /// arrived at worst), then reset. A gap longer than the live cushion (120 ms) drains it: an underflow.
+    private var lastWriteAt: Double = 0
+    private var maxWriteGapMs: Double = 0
+    func takeMaxWriteGapMs() -> Double {
+        lock.lock(); defer { lock.unlock() }
+        let g = maxWriteGapMs
+        maxWriteGapMs = 0
+        return g
     }
 }
 

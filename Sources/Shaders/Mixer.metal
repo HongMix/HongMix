@@ -25,6 +25,9 @@ struct LayerParams {
     int yuv;      // 0 = BGRA texture; 1..4 = NV12 planes (luma tex + CbCr tex): 1 709 video, 2 601 video, 3 709 full, 4 601 full
     float zoomX, zoomY;   // extra horizontal / vertical scale (1 = proportional)
     int fitMode;          // 0 fit (letterbox), 1 fill (crop), 2 stretch
+    float exposure;       // stops (-3…3)
+    float contrast, highlights, shadows, blacks;   // -100…100
+    float temperature, tint;                       // -100…100 (+ warmer / + magenta)
 };
 
 /// One source = luma (or BGRA) texture + optional CbCr texture. Decoder frames stay in NV12:
@@ -87,8 +90,24 @@ static float3 colorCorrect(float3 c, constant LayerParams &L) {
     float3 lift = float3(L.liftR, L.liftG, L.liftB);
     float3 gain = float3(L.gainR, L.gainG, L.gainB);
     float3 gamma = max(float3(L.gammaR, L.gammaG, L.gammaB), float3(0.01));
+    // white balance, then exposure (in stops)
+    if (L.temperature != 0.0 || L.tint != 0.0) {
+        float t = L.temperature * 0.01, m = L.tint * 0.01;
+        c *= float3(1.0 + 0.25 * t + 0.1 * m, 1.0 - 0.2 * m, 1.0 - 0.25 * t + 0.1 * m);
+    }
+    if (L.exposure != 0.0) c *= exp2(L.exposure);
     c = gain * (c + lift * (1.0 - c));
     c = pow(clamp(c, 0.0, 1.0), 1.0 / gamma);
+    // highlights / shadows / blacks: move the brightness of that range, keep the colour (scale rgb together)
+    if (L.highlights != 0.0 || L.shadows != 0.0 || L.blacks != 0.0) {
+        float y = dot(c, float3(0.2126, 0.7152, 0.0722));
+        float d = 0.3 * L.highlights * 0.01 * smoothstep(0.5, 1.0, y)
+                + 0.3 * L.shadows * 0.01 * (1.0 - smoothstep(0.0, 0.5, y))
+                + 0.15 * L.blacks * 0.01 * (1.0 - smoothstep(0.0, 0.2, y));
+        float ny = clamp(y + d, 0.0, 1.0);
+        c = y > 0.0001 ? c * (ny / y) : float3(ny);
+    }
+    if (L.contrast != 0.0) c = clamp((c - 0.5) * (1.0 + L.contrast * 0.01) + 0.5, 0.0, 1.0);
     float luma = dot(c, float3(0.2126, 0.7152, 0.0722));
     c = mix(float3(luma), c, L.saturation);
     if (L.hue != 0.0) {

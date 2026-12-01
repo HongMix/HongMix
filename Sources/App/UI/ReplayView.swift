@@ -473,6 +473,7 @@ struct ReplayView: View {
         guard let a = replay.aiClips[e.id] else { return nil }
         if a.failed { return ("AI ✕", .red) }
         if a.ready { return ("AI ✓", Color(red: 0.7, green: 0.5, blue: 1)) }
+        if a.paused { return (Lf("AI %@%% ⏸ Program 바쁨", String(format: "%.0f", a.progress * 100)), .orange) }
         return (String(format: "AI %.0f%%", a.progress * 100), .secondary)
     }
 

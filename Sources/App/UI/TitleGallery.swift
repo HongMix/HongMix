@@ -83,7 +83,7 @@ struct TitleGallery: View {
 struct TitleThumb: View {
     let doc: TitleDocument
     private static var cache: [String: NSImage] = [:]
-    private static let images = TitleImageCache()
+    private static let images: TitleImageCache = { let c = TitleImageCache(); c.waitForWeb = true; return c }()
 
     var body: some View {
         if let img = Self.image(doc) {

@@ -119,6 +119,8 @@ struct ReplayAIClipState: Equatable {
     var progress: Double = 0
     var ready = false
     var failed = false
+    /// Waiting because Program is busy (the background render gives way to the live picture).
+    var paused = false
 }
 
 /// What the UI shows for one channel (published ~10×/s).
@@ -708,9 +710,12 @@ final class ReplayEngine: ObservableObject {
         let fmt = engine?.format ?? format
         let free = cachedFreeSpace() ?? status.free
         let kbps = settings.kbpsPerCamera(width: fmt.width, height: fmt.height, fps: fmt.fps)
-        let perHour = Int64((kbps * 1000 / 8 * Double(max(1, cameras)) + 48_000 * 8) * 3600)
-        let usable = settings.maxGB > 0 ? min(Int64(settings.maxGB * 1e9), free - ReplayEngine.reserve) : free - ReplayEngine.reserve
-        return (perHour, perHour > 0 ? Double(max(0, usable)) / Double(perHour) : 0, free)
+        let videoBytesPerSec: Double = kbps * 1000 / 8 * Double(max(1, cameras))
+        let perHour = Int64((videoBytesPerSec + 48_000 * 8) * 3600)
+        let afterReserve: Int64 = free - ReplayEngine.reserve
+        let usable: Int64 = settings.maxGB > 0 ? min(Int64(settings.maxGB * 1e9), afterReserve) : afterReserve
+        let hours: Double = perHour > 0 ? Double(max(0, usable)) / Double(perHour) : 0
+        return (perHour, hours, free)
     }
 
     // MARK: Player
@@ -1055,7 +1060,11 @@ final class ReplayEngine: ObservableObject {
         for fr in e.inFrame..<e.outFrame {
             if cancelled() { ok = false; break }
             // Background work: pause while the program is dropping or tight, resume when it has room again.
-            while engine?.programStressed(within: 5) == true && !cancelled() { usleep(200_000) }
+            if engine?.programStressed(within: 5) == true {
+                DispatchQueue.main.async { self.aiClips[e.id]?.paused = true }
+                while engine?.programStressed(within: 5) == true && !cancelled() { usleep(200_000) }
+                DispatchQueue.main.async { self.aiClips[e.id]?.paused = false }
+            }
             if cancelled() { ok = false; break }
             let next = decode(fr + 1)
             if let a = prev, let b = next {

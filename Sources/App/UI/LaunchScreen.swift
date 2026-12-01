@@ -360,3 +360,45 @@ struct LaunchOverlay: View {
         if model.visible { LaunchScreen().transition(.opacity) }
     }
 }
+
+/// Video Cue's standard background (no background chosen): the HongMix mark on the launch screen's dark
+/// gradient, rendered once to a PNG in Application Support. Main thread.
+enum VideoCueBackdrop {
+    @MainActor static func path() -> String? {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("HongMix", isDirectory: true)
+        let url = dir.appendingPathComponent("videocue-backdrop-v1.png")
+        if FileManager.default.fileExists(atPath: url.path) { return url.path }
+        let view = ZStack {
+            LinearGradient(colors: [Color(red: 0.05, green: 0.06, blue: 0.09), Color(red: 0.02, green: 0.02, blue: 0.04)],
+                           startPoint: .top, endPoint: .bottom)
+            RadialGradient(colors: [Theme.accent.opacity(0.28), .clear], center: .center, startRadius: 20, endRadius: 900)
+                .offset(y: -80)
+            HStack(spacing: 0) {
+                Theme.preview.opacity(0.10).frame(maxWidth: .infinity)
+                Color.clear.frame(maxWidth: .infinity)
+                Theme.program.opacity(0.10).frame(maxWidth: .infinity)
+            }
+            .mask(LinearGradient(colors: [.clear, .black, .clear], startPoint: .top, endPoint: .bottom))
+            .blur(radius: 100)
+            VStack(spacing: 26) {
+                ZStack {
+                    Circle().fill(Theme.accent.opacity(0.30)).frame(width: 300, height: 300).blur(radius: 70)
+                    AnimatedHongMixMark(fadersLive: true, tallyLive: true, ready: true)
+                        .frame(width: 240, height: 240)
+                        .shadow(color: .black.opacity(0.65), radius: 30, y: 12)
+                }
+                Text("HongMix")
+                    .font(.system(size: 88, weight: .heavy, design: .rounded))
+                    .foregroundStyle(LinearGradient(colors: [.white, Color(white: 0.78)], startPoint: .top, endPoint: .bottom))
+            }
+        }
+        .frame(width: 1920, height: 1080)
+        let r = ImageRenderer(content: view)
+        r.scale = 1
+        guard let cg = r.cgImage, let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) else { return nil }
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        do { try png.write(to: url) } catch { return nil }
+        return url.path
+    }
+}

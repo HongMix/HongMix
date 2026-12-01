@@ -368,6 +368,14 @@ final class NDIInput: CallbackInput {
         defer { tallyLock.unlock() }
         return handle.map { mc_ndi_recv_link($0) != 0 } ?? false
     }
+
+    /// Diagnostics (API state): longest video callback / longest gap between audio frames (ms), then reset.
+    func receiveDiagnostics() -> (videoCallbackMs: Double, audioGapMs: Double) {
+        tallyLock.lock(); defer { tallyLock.unlock() }
+        var v = 0.0, a = 0.0
+        if let h = handle { mc_ndi_recv_diag(h, &v, &a) }
+        return (v, a)
+    }
 }
 
 // MARK: - DeckLink

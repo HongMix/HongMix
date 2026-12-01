@@ -59,6 +59,9 @@ final class InputDSPState {
     private var compEnv: Float = 0
     private var gateEnv: Float = 0
     private var gateGain: Float = 1
+    private let denoiser = Denoiser()
+    /// Buses and Master never run NR: on a mix, music or a held note would be learned as noise.
+    var allowsDenoise = true
 
     private static let rate: Float = 48000
     private let compAttack = expf(-1 / (0.005 * InputDSPState.rate))
@@ -75,6 +78,8 @@ final class InputDSPState {
         case 3: for i in 0..<n { let l = buf[i * 2]; buf[i * 2] = buf[i * 2 + 1]; buf[i * 2 + 1] = l }
         default: break
         }
+        // noise reduction first: the gate, EQ and compressor then work on the cleaner sound
+        if fx.denoiseOn && allowsDenoise { denoiser.process(buf, frames: n, amountDB: fx.denoiseAmount) }
         if fx.gateOn {
             let thr = powf(10, fx.gateThreshold / 20)
             for i in 0..<n {

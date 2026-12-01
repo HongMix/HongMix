@@ -9,7 +9,11 @@ enum TalentAccess {
 
     static func keyMatches(_ key: String?, token: String) -> Bool {
         guard let key, !key.isEmpty, !token.isEmpty else { return false }
-        return key == token
+        // constant time: the time taken doesn't tell how much of a guessed key was right
+        let a = Array(key.utf8), b = Array(token.utf8)
+        var diff = a.count ^ b.count
+        for i in 0..<max(a.count, b.count) { diff |= Int((i < a.count ? a[i] : 0) ^ (i < b.count ? b[i] : 0)) }
+        return diff == 0
     }
 
     /// The moderator page itself may be opened from a link inside another web page (Gmail, Slack, WhatsApp Web:

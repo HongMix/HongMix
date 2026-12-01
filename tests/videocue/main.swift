@@ -133,4 +133,38 @@ r.select(2)
 r.remove(at: 0); check(r.selected == 1 && r.cues.map(\.displayName) == ["B", "C"], "delete above: C stays next")
 r.remove(at: 1); check(r.selected == 1, "delete the next cue: the one after it (past the end) is next")
 
+// A frame (overlay picture) per Video Cue output: on Program a frame around the clips, the studio monitor without.
+// Everything that plays on that output is scaled into the frame's opening (`area`, 0…1 of the picture).
+var framed2 = VideoCueList(cues: [cue("A")])
+let progOut = UUID(), studioOut = UUID()
+check(framed2.frame(for: progOut) == nil, "no frame by default")
+framed2.setFrame(CueFrame(path: "/x/frame.png", x: 0.1, y: 0.05, w: 0.8, h: 0.8), for: progOut)
+check(framed2.frame(for: progOut)?.path == "/x/frame.png" && framed2.frame(for: studioOut) == nil, "frame on one output only")
+check(framed2.frame(for: progOut)?.area == CGRect(x: 0.1, y: 0.05, width: 0.8, height: 0.8), "the opening the media goes into")
+let framedBack = try! JSONDecoder().decode(VideoCueList.self, from: JSONEncoder().encode(framed2))
+check(framedBack == framed2, "frames are saved with the list")
+check(CueFrame(path: "/f.png", x: -0.2, y: 0.5, w: 2, h: 0.9).area == CGRect(x: 0, y: 0.5, width: 1, height: 0.5), "opening kept inside the picture")
+check(CueFrame(path: "/f.png").area == CGRect(x: 0, y: 0, width: 1, height: 1), "default: media fills the picture")
+framed2.setFrame(nil, for: progOut)
+check(framed2.frame(for: progOut) == nil, "frame removed")
+check(list.frame(for: progOut) == nil, "older list: no frames")
+
+// A still shown for a set time: "hold last frame" makes no sense then, so the end becomes "to black"
+var timed = VideoCue(path: "/x/logo.png")
+check(timed.endAction == .hold, "still: hold by default")
+timed.setStillSeconds(5)
+check(timed.stillSeconds == 5 && timed.endAction == .black, "show for 5 s → to black")
+timed.endAction = .next; timed.setStillSeconds(8)
+check(timed.endAction == .next, "a chosen end (next) is kept")
+timed.setStillSeconds(0)
+check(timed.endAction == .next && timed.stillSeconds == 0, "back to 0 keeps the end")
+
+// Play when switched live / ready the next one when switched away (per cue; off by default and in older lists)
+var onAirCue = VideoCue(path: "/x/clip.mov")
+check(!onAirCue.goOnAir && !onAirCue.nextOnLeave, "both off by default")
+onAirCue.goOnAir = true; onAirCue.nextOnLeave = true
+let onAirBack = try! JSONDecoder().decode(VideoCue.self, from: JSONEncoder().encode(onAirCue))
+check(onAirBack.goOnAir && onAirBack.nextOnLeave, "saved with the cue")
+check(!list.cues[0].goOnAir && !list.cues[0].nextOnLeave, "older list: off")
+
 if failures == 0 { print("videocue: all checks passed") } else { print("videocue: \(failures) failed"); exit(1) }

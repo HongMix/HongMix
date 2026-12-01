@@ -8,6 +8,7 @@ struct GeneralSettings: View {
     @AppStorage(AppSkin.defaultsKey) private var appSkin = AppSkin.current.rawValue
     @AppStorage(AppLook.key) private var hardwareLook = true
     @AppStorage(AppLook.textureKey) private var metalTexture = false
+    @AppStorage(AppLook.tallyHeaderKey) private var tallyHeader = false
     @AppStorage(InputConfig.newVideoLoopKey) private var newVideoLoop = false
     @AppStorage(InputTileRate.key) private var tileFPS = 6
     @AppStorage(InputCloseConfirm.key) private var confirmClose = true
@@ -39,6 +40,10 @@ struct GeneralSettings: View {
                 Toggle(L("배경에 금속 질감 (브러시드 메탈)"), isOn: $metalTexture)
                     .disabled(!hardwareLook)
                     .padding(.leading, 18)
+                Toggle(L("Program · Preview 색은 제목 줄에만 (테두리는 차분한 회색)"), isOn: $tallyHeader)
+                    .disabled(appSkin != AppSkin.mono.rawValue)
+                Text(L("Black & White 스킨: 모니터 전체를 빨강/초록으로 두르는 대신 제목 줄만 물들이고 아래에 색 선을 긋습니다."))
+                    .font(.caption).foregroundColor(.secondary)
             }
             Section(L("충돌 안전망")) {
                 Toggle(L("Backstage: HongMix가 멈춰도 Talent Display·사회자 링크 유지, 자동 재시작"), isOn: Binding(

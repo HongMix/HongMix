@@ -27,7 +27,7 @@ enum TitleTemplate: String, Codable, CaseIterable, Identifiable {
     // corner bugs
     case liveBug, social, logo
     // time / data
-    case countdown, clock, scoreboard
+    case countdown, clock, scoreboard, dataTable, nextUp
     // tickers
     case ticker, breakingTicker
     // live
@@ -46,7 +46,7 @@ enum TitleTemplate: String, Codable, CaseIterable, Identifiable {
         case .playerCard, .potDisplay, .blindsBug, .playerVs: return .poker
         case .fullText, .titleCard, .startingSoon, .brb, .quote: return .full
         case .liveBug, .social, .logo: return .bug
-        case .countdown, .clock, .scoreboard: return .time
+        case .countdown, .clock, .scoreboard, .dataTable, .nextUp: return .time
         case .ticker, .breakingTicker: return .ticker
         case .liveCaptions: return .time
         }
@@ -76,6 +76,8 @@ enum TitleTemplate: String, Codable, CaseIterable, Identifiable {
         case .countdown: return L("카운트다운")
         case .clock: return L("시계")
         case .scoreboard: return L("스코어보드")
+        case .dataTable: return L("데이터 표 (순위 · 일정)")
+        case .nextUp: return L("다음 순서 (현재 + 다음 2개)")
         case .ticker: return L("티커 (흐르는 자막)")
         case .breakingTicker: return L("속보 티커")
         case .liveCaptions: return L("실시간 자막 (음성 인식)")
@@ -290,6 +292,33 @@ enum TitleTemplate: String, Codable, CaseIterable, Identifiable {
                   fontSize: 0.045, align: "center"),
                 F(id: "Period.Text", text: "1", color: "#BBBBBB", x: 0.42, y: 0.05, w: 0.06, h: 0.055,
                   fontSize: 0.035, bold: false, align: "center"),
+            ]
+        case .dataTable:
+            // a whole data source as a table (Data › link the source to Table.Data as "Table")
+            let sample = DataFormats.csv([["#", L("이름"), L("팀"), L("점수")]] + [
+                ["1", "Anna de Vries", "HV De Ruiters", "72.50"], ["2", "Bram Jansen", "LR Oost", "70.25"],
+                ["3", "Chloé Bakker", "HV De Ruiters", "69.80"], ["4", "Daan Visser", "PC Noord", "68.10"],
+                ["5", "Eva Smit", "LR Oost", "66.45"],
+            ])
+            return [
+                F(id: "Background.Fill", kind: .shape, color: "#0B1F3AD9", x: 0.15, y: 0.1, w: 0.7, h: 0.8,
+                  cornerRadius: 0.012),
+                F(id: "Accent.Fill", kind: .shape, color: gold, x: 0.15, y: 0.1, w: 0.7, h: 0.008),
+                F(id: "Headline.Text", text: L("순위"), x: 0.18, y: 0.14, w: 0.64, h: 0.09, fontSize: 0.06),
+                F(id: "Table.Data", kind: .table, text: sample, x: 0.18, y: 0.26, w: 0.64, h: 0.6, fontSize: 0.036,
+                  bold: false, cornerRadius: 0.004),
+            ]
+        case .nextUp:
+            // three fields from one source: the selected row and the two after it (Data › row "+1", "+2")
+            return [
+                F(id: "Background.Fill", kind: .shape, color: navy, x: 0.06, y: 0.62, w: 0.42, h: 0.28, cornerRadius: 0.008),
+                F(id: "Label.Text", text: L("지금"), color: gold, x: 0.08, y: 0.64, w: 0.38, h: 0.045, fontSize: 0.03),
+                F(id: "Now.Text", text: L("현재 항목"), x: 0.08, y: 0.685, w: 0.38, h: 0.07, fontSize: 0.05),
+                F(id: "NextLabel.Text", text: L("다음"), color: gold, x: 0.08, y: 0.765, w: 0.38, h: 0.04, fontSize: 0.026),
+                F(id: "Next1.Text", text: L("다음 항목"), color: "#D0D8E8", x: 0.08, y: 0.805, w: 0.38, h: 0.045,
+                  fontSize: 0.034, bold: false),
+                F(id: "Next2.Text", text: L("그다음 항목"), color: "#A8B4CC", x: 0.08, y: 0.85, w: 0.38, h: 0.045,
+                  fontSize: 0.034, bold: false),
             ]
         case .ticker:
             return [

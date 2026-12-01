@@ -38,6 +38,19 @@ final class MultiLayoutInput: InputSource {
         player.take(scene: multiLayout.scene, at: CACurrentMediaTime())
     }
 
+    /// Render thread: the inputs in the boxes right now and how far each shows (0…1). A MultiLayout has no
+    /// sound of its own: on air its audio is that of the inputs in its boxes (Audio Auto / follow video).
+    var boxAudio: [(input: UUID, amount: Float)] {
+        let t = CACurrentMediaTime()
+        mlLock.lock()
+        guard player.settings.boxAudio else { mlLock.unlock(); return [] }   // option, off by default
+        let frames = player.frames(at: t); mlLock.unlock()
+        return frames.compactMap { f in
+            guard let i = f.input, i != id, f.rect.w > 0.001, f.rect.h > 0.001, f.opacity > 0 else { return nil }
+            return (i, Float(min(1, f.opacity)))
+        }
+    }
+
     override var layersSnapshot: [InputLayer] {
         let t = CACurrentMediaTime()
         mlLock.lock(); let frames = player.frames(at: t); let s = player.settings; mlLock.unlock()
@@ -94,17 +107,18 @@ final class MultiLayoutInput: InputSource {
     }
 
     /// Going on Program after `input`: its box grows out of the full screen, the others come in.
-    func enterAir(from input: UUID?) {
+    /// `seconds`: the AUTO transition's time (the boxes move with it); nil = the scene's own time (CUT).
+    func enterAir(from input: UUID?, seconds: Double? = nil) {
         guard multiLayout.animateOnAir else { return }
-        mlLock.lock(); player.enter(from: input, at: CACurrentMediaTime()); mlLock.unlock()
+        mlLock.lock(); player.enter(from: input, at: CACurrentMediaTime(), seconds: seconds); mlLock.unlock()
     }
 
     /// Program leaves for `input`: its box grows to full screen first. Returns the seconds to wait before
     /// switching (nil = switch at once).
-    func exitAir(to input: UUID?) -> Double? {
+    func exitAir(to input: UUID?, seconds: Double? = nil) -> Double? {
         guard multiLayout.animateOnAir else { return nil }
         mlLock.lock(); defer { mlLock.unlock() }
-        return player.exit(to: input, at: CACurrentMediaTime())
+        return player.exit(to: input, at: CACurrentMediaTime(), seconds: seconds)
     }
 
     /// Back to the live scene at once (after an exit, or when an exit's switch didn't happen).

@@ -270,6 +270,8 @@ void mc_ndi_recv_set_tally(mc_ndi_recv *r, int program, int preview);
 void mc_ndi_recv_close(mc_ndi_recv *r);
 /* 1 = connected to the sender (frames may still be sparse: screen-capture senders send on change only). */
 int mc_ndi_recv_link(mc_ndi_recv *r);
+/* Diagnostics: longest video callback and longest gap between audio frames (ms) since the last call. */
+void mc_ndi_recv_diag(mc_ndi_recv *r, double *video_cb_ms, double *audio_gap_ms);
 /* NDI PTZ (receiver side). cmd = MC_NDI_PTZ_*; a/b as in the NDI SDK (speeds -1…1, positions, preset 0…99).
  * Returns 1 = sent, 0 = the sender has no PTZ control / call failed, -1 = no live receiver connection. */
 #define MC_NDI_PTZ_SUPPORTED       0   /* query only */

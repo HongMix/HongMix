@@ -1,4 +1,4 @@
-# HongMix 2.4.3 User Manual
+# HongMix 2.5.1 User Manual
 
 HongMix is a live production switcher for Apple Silicon Macs. Its layout, keyboard shortcuts and remote API follow vMix, so vMix operators, Bitfocus Companion and Stream Deck setups feel at home.
 
@@ -31,13 +31,13 @@ Everything HongMix needs (FFmpeg, SRT, the NDI runtime and the Chromium web engi
 
 ### Option A: PKG installer (recommended)
 
-1. Double-click **HongMix-2.4.3.pkg**.
+1. Double-click **HongMix-2.5.1.pkg**.
 2. If macOS says the file is from an **unidentified developer**, right-click the file and choose **Open**, then **Open** again. (Alternatively: **System Settings › Privacy & Security**, then **Open Anyway**.)
 3. Click **Continue**, then **Install**. HongMix is installed in **Applications**.
 
 ### Option B: DMG
 
-1. Open **HongMix-2.4.3.dmg**.
+1. Open **HongMix-2.5.1.dmg**.
 2. Drag **HongMix** into the **Applications** folder.
 
 ### First launch
@@ -320,7 +320,13 @@ Editing layers:
 
 ### Color Adjust
 
-Brightness, contrast, saturation and similar adjustments, plus **LUT** (3D `.cube` file, strength 0–100 %) to convert Log cameras (S-Log3, V-Log, C-Log …) to Rec.709 or apply a look. Processing runs on the GPU.
+Three compact blocks, each row with a slider, a number field (↑↓ one step, ⇧↑↓ ten) and a reset arrow:
+
+- **Light:** Exposure (stops, −3 to +3), Contrast, Highlights, Shadows and Blacks (−100 to +100). Highlights, Shadows and Blacks only move that brightness range and keep the colour.
+- **Color:** Temperature (+ warmer, − cooler), Tint (+ magenta, − green), Saturation and Hue.
+- **Lift / Gamma / Gain:** R, G and B per row for shadows, midtones and highlights. **Reset All** puts every colour setting back.
+
+Also **LUT** (3D `.cube` file, strength 0–100 %) to convert Log cameras (S-Log3, V-Log, C-Log …) to Rec.709 or apply a look. Processing runs on the GPU.
 
 ### Key
 
@@ -362,6 +368,23 @@ Show or hide the mixer with the slider button in the bottom bar. Use its window 
 | ⚙ | Audio settings: EQ, compressor, gate, delay, channel mode, auto ducking |
 
 The grid icon opens the **Audio Bus Manager** (every input × every bus on one screen). Set the headphone volume and click **Monitor** to listen on the Mac's default output; with Solo on you hear the Solo signal.
+
+### Plugins (Noise reduction, Gate, EQ, Compressor)
+
+Input strips offer **Noise reduction**, **Gate**, **EQ** and **Compressor** under **FX ▾**. Noise reduction (3–24 dB) learns steady hiss, hum and fan noise without adding delay; it is available on inputs only, never on a bus or Master. Bus and Master strips offer Gate, EQ and Compressor, applied to that mix before its fader. The slider button opens each plugin's settings. API: `PluginOn` / `PluginOff` / `PluginOnOff` (Input=… Value=denoise or eq, or Value=A,comp / Master,gate), `SetPlugin` (Value=denoise,amount,12 · [bus,]eq,low,-3 · comp,threshold,-20 · comp,ratio,4 · gate,threshold,-50).
+
+### Own level per bus
+
+With buses in use, **M | A | B …** appears at the top of the mixer. **M** (default): the input faders are the channel faders, as always. Choose a bus with these buttons or by clicking its name on the bus strip, for example **A**: every input fader now sets that input's level **into bus A only**, and the strip title shows **→A**. Master is not touched, so you can turn the music down for an IEM or a stream mix while it stays the same on air. Only the inputs on that bus are shown, and the strips take the bus colour, so you always see which mix you are on. Click **M**, the **Master** name or an empty part of the mixer to return to all channels.
+
+**Name and colour:** double-click or right-click a bus strip to give it a name (for example "IEM drums") and a colour. The letter stays on the strip (**A**) so routing and the API stay clear. API: `SetBusName` (Value=bus,name), `SetBusColor` (Value=bus,#RRGGBB).
+
+Per input and bus, the button under the fader chooses:
+
+- **Follows fader** (default): bus level × the channel fader, so turning the channel down also turns it down on this bus.
+- **Own level**: independent of the channel fader (Mute and Audio Auto still apply).
+
+The levels are saved with the input. API: `SetBusSend` (Input, Value=bus,0–100), `SetBusSendFollow` / `SetBusSendOwn` (Input, Value=bus).
 
 **Auto ducking** (input ⚙ › Audio Settings): on the presenter mic, enable "lower the others when this input speaks"; on music, enable "lower this input". Defaults: amount −15 dB, threshold −38 dB, release 0.9 s.
 
@@ -405,7 +428,7 @@ Each output button in the bottom bar has two parts: the main part starts/stops i
 ### Recording (REC)
 
 1. Click the gear on **REC** to open **Recording Settings**.
-2. Choose the folder, container (MP4, MOV or MPEG-TS), codec (H.264, HEVC or ProRes 422) and bitrate. ProRes uses MOV.
+2. Choose the folder, container (MP4, MOV or MPEG-TS), codec (H.264, HEVC or ProRes 422), bitrate, recording resolution and optionally half frame rate. ProRes uses MOV.
 3. Optional: a new file every N minutes, **Backup recording (second disk)**, continue on another disk when the first is full, multitrack audio (buses as extra tracks).
 4. Click **REC** to start. The top bar shows the estimated recording time left.
 
@@ -430,6 +453,8 @@ A **Return feed** (Add Output › Return feed) sends the program back to the fie
 1. Click the gear on **EXTERNAL** to open **External Output Settings (NDI · DeckLink)**.
 2. Click **Add External Output** and choose NDI (program over the network) or DeckLink (SDI/HDMI on a Blackmagic card). **Fill & Key** is available for overlays.
 3. Click **EXTERNAL** to start.
+
+Each external, recording and stream output can use Program or a selected input as its source. Selected overlays can be left out per output. If a selected input is removed, the output safely returns to Program.
 
 ### DISPLAY (full screen and monitors)
 
@@ -472,6 +497,10 @@ For a moderator, copy the protected phone link shown in Talent Cue. It has its o
 - **Tools › Rundown / Cue Sheet**: the show's running order with actions per item; **NEXT** runs the next item.
 - **Tools › Save Snapshot**: saves the current Program as PNG.
 - **Scopes** (bottom bar): waveform, RGB parade, vectorscope and histogram. Use **+** to open another Scopes window, for example one per camera.
+
+Video Cue can create a key-protected phone link for a cue operator. The Audio Mixer can create a separate mixer link for a sound engineer. Both links work only while remote control is enabled; treat their keys like passwords.
+
+**Data sources:** add Excel, JSON, XML/RSS or text data, then bind title fields to a value or a table field. Refresh the source when the file or feed changes.
 
 ---
 
@@ -670,6 +699,8 @@ Full list: [docs/FUNCTIONS.md](../FUNCTIONS.md).
 ---
 
 ## 14. General settings
+
+Two new options are off by default: **Title-bar tally in the B&W skin** and **MultiLayout box audio**. Turn them on only when that workflow is required.
 
 ![Settings, General](images/en-14-general-settings.png)
 

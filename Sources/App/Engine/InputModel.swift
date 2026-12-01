@@ -98,6 +98,14 @@ struct VideoAdjust: Codable, Equatable {
     var liftB: Float = 0
     var saturation: Float = 1
     var hue: Float = 0
+    // light and white balance (Color Adjust, before Lift/Gamma/Gain): exposure in stops (-3…3), the rest -100…100
+    var exposure: Float = 0
+    var contrast: Float = 0
+    var highlights: Float = 0
+    var shadows: Float = 0
+    var blacks: Float = 0
+    var temperature: Float = 0          // + warmer (more red), - cooler (more blue)
+    var tint: Float = 0                 // + magenta, - green
     // colour key / chroma key
     var keyOn = false
     var keyColor: String = "#00B140"
@@ -135,6 +143,13 @@ struct VideoAdjust: Codable, Equatable {
         liftB = c.value(.liftB, d.liftB)
         saturation = c.value(.saturation, d.saturation)
         hue = c.value(.hue, d.hue)
+        exposure = c.value(.exposure, d.exposure)
+        contrast = c.value(.contrast, d.contrast)
+        highlights = c.value(.highlights, d.highlights)
+        shadows = c.value(.shadows, d.shadows)
+        blacks = c.value(.blacks, d.blacks)
+        temperature = c.value(.temperature, d.temperature)
+        tint = c.value(.tint, d.tint)
         keyOn = c.value(.keyOn, d.keyOn)
         keyColor = c.value(.keyColor, d.keyColor)
         keyTolerance = c.value(.keyTolerance, d.keyTolerance)
@@ -144,7 +159,8 @@ struct VideoAdjust: Codable, Equatable {
 
     var hasColorCorrection: Bool {
         gainR != 1 || gainG != 1 || gainB != 1 || gammaR != 1 || gammaG != 1 || gammaB != 1 ||
-            liftR != 0 || liftG != 0 || liftB != 0 || saturation != 1 || hue != 0
+            liftR != 0 || liftG != 0 || liftB != 0 || saturation != 1 || hue != 0 ||
+            exposure != 0 || contrast != 0 || highlights != 0 || shadows != 0 || blacks != 0 || temperature != 0 || tint != 0
     }
 
     mutating func resetColor() {
@@ -153,6 +169,8 @@ struct VideoAdjust: Codable, Equatable {
         gammaR = d.gammaR; gammaG = d.gammaG; gammaB = d.gammaB
         liftR = d.liftR; liftG = d.liftG; liftB = d.liftB
         saturation = d.saturation; hue = d.hue
+        exposure = d.exposure; contrast = d.contrast; highlights = d.highlights; shadows = d.shadows; blacks = d.blacks
+        temperature = d.temperature; tint = d.tint
     }
 
     func layerParams(premultiplied: Bool, mixAlpha: Float = 1) -> LayerParams {
@@ -179,6 +197,8 @@ struct VideoAdjust: Codable, Equatable {
         p.liftR = liftR; p.liftG = liftG; p.liftB = liftB
         p.saturation = saturation
         p.hue = hue
+        p.exposure = exposure; p.contrast = contrast; p.highlights = highlights; p.shadows = shadows; p.blacks = blacks
+        p.temperature = temperature; p.tint = tint
         if keyOn, let k = HexColor.parse(keyColor) {
             p.keyOn = 1
             p.keyR = Float(k.0)
@@ -205,6 +225,8 @@ struct AudioFX: Codable, Equatable {
     var compRatio: Float = 4
     var gateOn = false
     var gateThreshold: Float = -50    // dBFS
+    var denoiseOn = false             // light noise reduction (Denoiser.swift), no added delay
+    var denoiseAmount: Float = 12     // dB, most the noise goes down
     var visibleInMixer = true
     /// Auto ducking: this input's voice lowers the 'ducked' inputs (e.g. presenter mic)
     var duckTrigger = false
@@ -227,9 +249,27 @@ struct AudioFX: Codable, Equatable {
         compRatio = c.value(.compRatio, d.compRatio)
         gateOn = c.value(.gateOn, d.gateOn)
         gateThreshold = c.value(.gateThreshold, d.gateThreshold)
+        denoiseOn = c.value(.denoiseOn, d.denoiseOn)
+        denoiseAmount = c.value(.denoiseAmount, d.denoiseAmount)
         visibleInMixer = c.value(.visibleInMixer, d.visibleInMixer)
         duckTrigger = c.value(.duckTrigger, d.duckTrigger)
         ducked = c.value(.ducked, d.ducked)
+    }
+
+    /// "gate,eq,comp" — the plugins switched on (API XML).
+    var pluginList: String {
+        [denoiseOn ? "denoise" : nil, gateOn ? "gate" : nil, eqOn ? "eq" : nil, compOn ? "comp" : nil].compactMap { $0 }.joined(separator: ",")
+    }
+    /// Any of the plugins (gate, EQ, compressor) switched on.
+    var anyPlugin: Bool { denoiseOn || gateOn || eqOn || compOn }
+    /// Only the plugins: for a bus (no channel mode or delay of an input).
+    var pluginsOnly: AudioFX {
+        var f = AudioFX()
+        f.gateOn = gateOn; f.gateThreshold = gateThreshold
+        f.denoiseOn = denoiseOn; f.denoiseAmount = denoiseAmount
+        f.eqOn = eqOn; f.eqLow = eqLow; f.eqMid = eqMid; f.eqHigh = eqHigh
+        f.compOn = compOn; f.compThreshold = compThreshold; f.compRatio = compRatio
+        return f
     }
 }
 
@@ -416,6 +456,8 @@ struct InputConfig: Codable, Identifiable, Equatable {
     var muted: Bool = false
     var audioFollowsVideo: Bool = true
     var buses: String = "M"          // any of "MABCDEFG"
+    /// Own level per aux bus ("A"…"G"); missing = level 1, follows the fader (as before)
+    var busSends: [String: BusSend] = [:]
     var gainDB: Float = 0
     var balance: Float = 0
     var channel1: Float = 1
@@ -544,6 +586,7 @@ struct InputConfig: Codable, Identifiable, Equatable {
         guestSlot = c.value(.guestSlot, d.guestSlot)
         ptz = c.value(.ptz, d.ptz)
         virtualOf = c.value(.virtualOf, d.virtualOf)
+        busSends = c.value(.busSends, d.busSends)
         if let b: String = try? c.decodeIfPresent(String.self, forKey: .buses) {
             buses = b
         } else {
@@ -573,6 +616,23 @@ enum AudioBus {
     }
 }
 
+/// What an input sends to one aux bus (A–G). Master always takes the channel fader.
+struct BusSend: Codable, Equatable {
+    /// fader position 0…1 (gain = level², like the channel fader); 1 = the same as Master
+    var level: Float = 1
+    /// true: × the channel fader (turning the channel down turns this bus down too);
+    /// false: own level, independent of the channel fader (mute and Audio Auto still apply)
+    var followsFader = true
+
+    init(level: Float = 1, followsFader: Bool = true) { self.level = level; self.followsFader = followsFader }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        level = (try? c.decode(Float.self, forKey: .level)) ?? 1
+        followsFader = (try? c.decode(Bool.self, forKey: .followsFader)) ?? true
+    }
+    var isDefault: Bool { level == 1 && followsFader }
+}
+
 /// Audio parameters read by the render thread.
 struct AudioParams {
     var gain: Float = 0.64            // fader (volume²)
@@ -582,6 +642,8 @@ struct AudioParams {
     var muted = false
     var followsVideo = true
     var busMask: UInt8 = 1            // bit 0 = Master, 1 = A … 7 = G
+    var sendGain = [Float](repeating: 1, count: 8)   // per bus (index as busMask), aux buses only
+    var sendOwn: UInt8 = 0            // buses whose send ignores the channel fader
     var solo = false
     var fx = AudioFX()
 }
@@ -604,6 +666,7 @@ class InputSource: ObservableObject, Identifiable {
     @Published var muted: Bool { didSet { syncAudioParams() } }
     @Published var audioFollowsVideo: Bool { didSet { syncAudioParams() } }
     @Published var buses: String { didSet { syncAudioParams() } }
+    @Published var busSends: [String: BusSend] { didSet { syncAudioParams() } }
     @Published var gainDB: Float { didSet { syncAudioParams() } }
     @Published var balance: Float { didSet { syncAudioParams() } }
     @Published var channel1: Float { didSet { syncAudioParams() } }
@@ -820,7 +883,7 @@ class InputSource: ObservableObject, Identifiable {
         (self as? FFmpegInput)?.resetAudioQueueDiagnostics()
         mixDiagnosticsLock.lock(); _mixPrimeTransitions = 0; _mixUnderflows = 0; mixDiagnosticsLock.unlock()
     }
-    var mixLastGains = [Float](repeating: 0, count: 8)
+    var mixLastGains = [Float](repeating: 0, count: 8) + [Float](repeating: 1, count: 8)   // 0 fader, 1 own-level sends, 8+b send level per bus
     let dsp = InputDSPState()
 
     /// Overlay sources with straight alpha (NDI) vs premultiplied (images/titles drawn by CoreGraphics).
@@ -837,6 +900,7 @@ class InputSource: ObservableObject, Identifiable {
         self.muted = config.muted
         self.audioFollowsVideo = config.audioFollowsVideo
         self.buses = config.buses
+        self.busSends = config.busSends
         self.gainDB = config.gainDB
         self.balance = config.balance
         self.channel1 = config.channel1
@@ -888,6 +952,9 @@ class InputSource: ObservableObject, Identifiable {
 
     func onBus(_ bus: String) -> Bool { buses.uppercased().contains(bus.uppercased()) }
 
+    func send(_ bus: String) -> BusSend { busSends[bus.uppercased()] ?? BusSend() }
+    func setSend(_ bus: String, _ s: BusSend) { busSends[bus.uppercased()] = s.isDefault ? nil : s }
+
     func setBus(_ bus: String, _ on: Bool) {
         var set = Set(buses.uppercased().map { String($0) })
         if on { set.insert(bus.uppercased()) } else { set.remove(bus.uppercased()) }
@@ -917,8 +984,14 @@ class InputSource: ObservableObject, Identifiable {
                             busMask: AudioBus.mask(buses),
                             solo: solo,
                             fx: audioFX)
+        var p2 = p
+        for (k, s) in busSends {
+            guard let b = AudioBus.index(k), b > 0, b < 8 else { continue }
+            p2.sendGain[b] = s.level * s.level
+            if !s.followsFader { p2.sendOwn |= UInt8(1 << b) }
+        }
         paramsLock.lock()
-        audioParamsStore = p
+        audioParamsStore = p2
         paramsLock.unlock()
     }
 
@@ -936,6 +1009,7 @@ class InputSource: ObservableObject, Identifiable {
         c.muted = muted
         c.audioFollowsVideo = audioFollowsVideo
         c.buses = buses
+        c.busSends = busSends
         c.gainDB = gainDB
         c.balance = balance
         c.channel1 = channel1

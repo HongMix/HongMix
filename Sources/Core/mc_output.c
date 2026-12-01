@@ -348,6 +348,14 @@ static AVCodecContext *try_open_video(mc_output *o, const char *name, const enum
     return NULL;
 }
 
+/* HEVC in MP4/MOV: FFmpeg writes "hev1" by default, which QuickTime, Finder and other Apple apps refuse;
+   "hvc1" (parameter sets in the sample description) opens everywhere. */
+static void hevc_apple_tag(AVFormatContext *oc, AVStream *st) {
+    if (!oc || !st || st->codecpar->codec_id != AV_CODEC_ID_HEVC || !oc->oformat) return;
+    const char *n = oc->oformat->name;
+    if (n && (strstr(n, "mp4") || strstr(n, "mov"))) st->codecpar->codec_tag = MKTAG('h', 'v', 'c', '1');
+}
+
 static AVCodecContext *open_video_encoder(mc_output *o, int global_header) {
     static const enum AVPixelFormat f420[] = {AV_PIX_FMT_NV12, AV_PIX_FMT_YUV420P, AV_PIX_FMT_NONE};
     static const enum AVPixelFormat f422[] = {AV_PIX_FMT_UYVY422, AV_PIX_FMT_YUV422P10LE, AV_PIX_FMT_P210LE,
@@ -896,6 +904,7 @@ static int osession_open(mc_output *o, osession *s, char *err, int errlen) {
     if (s->vbsf) avcodec_parameters_copy(s->vst->codecpar, s->vbsf->par_out);   // extradata with the timing
     else avcodec_parameters_from_context(s->vst->codecpar, s->venc);
     avcodec_parameters_from_context(s->ast->codecpar, s->aenc);
+    hevc_apple_tag(s->oc, s->vst);
     s->vst->time_base = s->venc->time_base;
     s->vst->avg_frame_rate = s->venc->framerate;
     s->ast->time_base = s->aenc->time_base;
