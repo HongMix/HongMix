@@ -323,13 +323,62 @@ enum ProjectIO {
     }
 
     static func restoreLastSession(into engine: SwitcherEngine) {
-        guard engine.inputs.isEmpty,
-              let data = try? Data(contentsOf: ProjectFile.autosaveURL),
-              let project = try? JSONDecoder().decode(ProjectFile.self, from: data) else { return }
-        engine.load(project: project)
+        guard engine.inputs.isEmpty, let data = try? Data(contentsOf: ProjectFile.autosaveURL) else { return }
+        backupSession()
+        do {
+            engine.load(project: try JSONDecoder().decode(ProjectFile.self, from: data))
+        } catch {
+            // Unreadable (e.g. written by a newer build): keep it aside, or the 5 s autosave would replace it with an empty project.
+            let df = DateFormatter()
+            df.dateFormat = "yyyyMMdd-HHmmss"
+            let kept = ProjectFile.autosaveURL.deletingLastPathComponent()
+                .appendingPathComponent("last-session.unreadable-\(df.string(from: Date())).bmix")
+            try? FileManager.default.moveItem(at: ProjectFile.autosaveURL, to: kept)
+            AppLog.error("Last session unreadable, kept as \(kept.lastPathComponent): \(error)")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) {     // after the launch screen, like CrashNotice
+                let alert = NSAlert()
+                alert.messageText = L("마지막 세션을 열 수 없습니다")
+                alert.informativeText = Lf("이 버전은 세션 파일을 읽을 수 없습니다. 파일은 %@ 로 보관되었습니다.", kept.path)
+                    + "\n\n" + error.localizedDescription
+                alert.addButton(withTitle: L("Finder에서 보기"))
+                alert.addButton(withTitle: L("닫기"))
+                if alert.runModal() == .alertFirstButtonReturn {
+                    NSWorkspace.shared.activateFileViewerSelecting([kept])
+                }
+            }
+        }
+    }
+
+    /// Keeps the previous three sessions (last-session.1–3.bmix) before something replaces the current one.
+    static func backupSession() {
+        let fm = FileManager.default
+        let cur = ProjectFile.autosaveURL
+        guard fm.fileExists(atPath: cur.path) else { return }
+        let dir = cur.deletingLastPathComponent()
+        func n(_ i: Int) -> URL { dir.appendingPathComponent("last-session.\(i).bmix") }
+        try? fm.removeItem(at: n(3))
+        try? fm.moveItem(at: n(2), to: n(3))
+        try? fm.moveItem(at: n(1), to: n(2))
+        try? fm.copyItem(at: cur, to: n(1))
+    }
+
+    /// ⌘N / Open stop every output: ask first while something is on air, then keep a backup of the session.
+    private static func confirmReplace(_ engine: SwitcherEngine) -> Bool {
+        if engine.outputs.contains(where: { $0.running }) {
+            let alert = NSAlert()
+            alert.messageText = L("송출/녹화가 진행 중입니다")
+            alert.informativeText = L("다른 프로젝트를 열면 모든 출력이 중지됩니다.")
+            alert.addButton(withTitle: L("계속"))
+            alert.addButton(withTitle: L("취소"))
+            if alert.runModal() != .alertFirstButtonReturn { return false }
+        }
+        autosave(engine)
+        backupSession()
+        return true
     }
 
     static func newProject(_ engine: SwitcherEngine) {
+        guard confirmReplace(engine) else { return }
         let empty = ProjectFile(formatID: engine.format.id, inputs: [], outputs: [], programIndex: nil,
                                 previewIndex: nil, transitions: nil, masterVolume: 1)
         engine.load(project: empty)
@@ -341,7 +390,7 @@ enum ProjectIO {
         panel.nameFieldStringValue = L("HongMix 프로젝트.bmix")
         guard panel.runModal() == .OK, let url = panel.url, let data = encode(engine) else { return }
         do {
-            try data.write(to: url)
+            try data.write(to: url, options: .atomic)
             AppLog.info("Project saved: \(url.path)")
         } catch {
             AppLog.error("Project not saved (\(url.path)): \(error.localizedDescription)")
@@ -357,6 +406,7 @@ enum ProjectIO {
         do {
             let data = try Data(contentsOf: url)
             let project = try JSONDecoder().decode(ProjectFile.self, from: data)
+            guard confirmReplace(engine) else { return }
             engine.load(project: project)
             AppLog.info("Project opened: \(url.path)")
         } catch {
