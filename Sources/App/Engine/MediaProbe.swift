@@ -13,8 +13,22 @@ enum MediaProbe {
     static let timeout = 8.0
     static let maxSide = 8192       // larger pictures are refused (memory, GPU texture limits)
 
+    /// Exit code of a child that crashed: crashSignalBase + the signal (no crash report, no "quit unexpectedly").
+    static let crashSignalBase: Int32 = 100
+
     /// The child process: probe, print one JSON line, exit (0 = usable). Never returns.
     static func runChild(_ path: String) -> Never {
+        // a crash in the decoder ends this process quietly with a code the parent reads: macOS would otherwise
+        // write a crash report and show "HongMix quit unexpectedly" in the middle of a show
+        let stack = UnsafeMutableRawPointer.allocate(byteCount: 64 * 1024, alignment: 16)
+        var alt = stack_t(ss_sp: stack, ss_size: 64 * 1024, ss_flags: 0)
+        sigaltstack(&alt, nil)                              // also catches a stack overflow
+        for sig in [SIGSEGV, SIGBUS, SIGABRT, SIGILL, SIGFPE, SIGTRAP] {
+            var a = sigaction()
+            a.__sigaction_u.__sa_handler = { s in _exit(MediaProbe.crashSignalBase + s) }
+            a.sa_flags = SA_ONSTACK
+            sigaction(sig, &a, nil)
+        }
         // test hooks (tests and demos): prove that a crash or a hang stays in this process
         if path.hasSuffix(".hongmix-crash-test") { abort() }
         if path.hasSuffix(".hongmix-hang-test") { sleep(3600) }
@@ -77,7 +91,9 @@ enum MediaProbe {
             _ = ended.wait(timeout: .now() + 2)
             return .unusable(Lf("파일을 여는 중 멈춤 (%@초)", "\(Int(timeout))"))
         }
-        if p.terminationReason == .uncaughtSignal { return .unusable(L("이 파일에서 디코더가 멈춤 (크래시)")) }
+        let crashed = p.terminationReason == .uncaughtSignal
+            || (p.terminationStatus > crashSignalBase && p.terminationStatus <= crashSignalBase + 32)
+        if crashed { return .unusable(L("이 파일에서 디코더가 멈춤 (크래시)")) }
         let data = out.fileHandleForReading.readDataToEndOfFile()
         guard let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             return .unusable(L("파일을 확인할 수 없음"))
