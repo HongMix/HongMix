@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 /// Video Cue (cue-list playback, VideoCue.swift): the parts without AppKit/engine, so tests/videocue can run them.
 
@@ -26,6 +27,10 @@ struct VideoCue: Codable, Identifiable, Equatable {
     var cropL = 0.0, cropT = 0.0, cropR = 0.0, cropB = 0.0  // 0…0.9 of the picture
     /// Video Cue outputs this cue is left off (empty = shows everywhere, also on outputs added later).
     var hiddenOn: [UUID] = []
+    /// Start by itself when the Video Cue input is switched to Program while this cue is next.
+    var goOnAir = false
+    /// When the Video Cue input leaves Program while this cue plays: stop it, so the next cue is ready.
+    var nextOnLeave = false
 
     func shows(on output: UUID) -> Bool { !hiddenOn.contains(output) }
 
@@ -35,7 +40,8 @@ struct VideoCue: Codable, Identifiable, Equatable {
     }
 
     private enum K: String, CodingKey { case id, path, name, kind, inPoint, outPoint, fadeIn, fadeOut, endAction, stillSeconds,
-                                        fit, zoom, panX, panY, cropL, cropT, cropR, cropB, hiddenOn }
+                                        fit, zoom, panX, panY, cropL, cropT, cropR, cropB, hiddenOn,
+                                        goOnAir, nextOnLeave }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: K.self)
@@ -58,6 +64,14 @@ struct VideoCue: Codable, Identifiable, Equatable {
         cropR = (try? c.decode(Double.self, forKey: .cropR)) ?? 0
         cropB = (try? c.decode(Double.self, forKey: .cropB)) ?? 0
         hiddenOn = (try? c.decode([UUID].self, forKey: .hiddenOn)) ?? []
+        goOnAir = (try? c.decode(Bool.self, forKey: .goOnAir)) ?? false
+        nextOnLeave = (try? c.decode(Bool.self, forKey: .nextOnLeave)) ?? false
+    }
+
+    /// Show a still for `s` seconds; a set time with "hold last frame" makes no sense, so that end becomes "to black".
+    mutating func setStillSeconds(_ s: Double) {
+        stillSeconds = max(0, s)
+        if stillSeconds > 0 && endAction == .hold { endAction = .black }
     }
 
     var displayName: String {
@@ -78,6 +92,29 @@ struct VideoCueList: Codable, Equatable {
     var cues: [VideoCue] = []
     /// What shows when no cue does (nil = black).
     var background: CueBackground? = nil
+    /// A frame (overlay picture, PNG with transparency) per output: Video Cue input id → frame.
+    var frames: [String: CueFrame]? = nil
+
+    func frame(for output: UUID) -> CueFrame? { frames?[output.uuidString] }
+    mutating func setFrame(_ frame: CueFrame?, for output: UUID) {
+        var f = frames ?? [:]
+        f[output.uuidString] = frame
+        frames = f.isEmpty ? nil : f
+    }
+}
+
+/// An output's frame: the picture drawn over everything, and the opening (0…1 of the picture) that the
+/// cues and the background are scaled into, so the frame sits around the media instead of over it.
+struct CueFrame: Codable, Equatable {
+    var path: String
+    var x = 0.0, y = 0.0, w = 1.0, h = 1.0
+
+    /// The opening, kept inside the picture (and never empty).
+    var area: CGRect {
+        let x0 = min(max(x, 0), 1), y0 = min(max(y, 0), 1)
+        let x1 = min(max(x + w, x0 + 0.01), 1), y1 = min(max(y + h, y0 + 0.01), 1)
+        return CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+    }
 }
 
 /// The list's fallback picture: a colour, a still or a looping video (silent).

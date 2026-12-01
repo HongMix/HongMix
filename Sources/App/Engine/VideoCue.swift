@@ -25,6 +25,7 @@ final class VideoCueEngine: ObservableObject {
                 if deck.looping != loop { deck.looping = loop }
             }
             if list.background != oldValue.background { applyBackground() }
+            if list.frames != oldValue.frames { applyFrames() }
             publish()
         }
     }
@@ -41,6 +42,8 @@ final class VideoCueEngine: ObservableObject {
     private var fades: [Fade?] = [nil, nil]
     private var looks: [VideoCue?] = [nil, nil]  // render thread's copy of each deck's cue (picture, outputs)
     private var background: InputSource?          // the list's fallback picture (under `lock`)
+    private var frameDecks: [UUID: InputSource] = [:]   // output id → its frame picture (under `lock`)
+    private var frameAreas: [UUID: CGRect] = [:]        // output id → the opening the media goes into (under `lock`)
     private var panicked = false                   // PANIC hides the background too, until the next GO (under `lock`)
     /// Outputs showing the test card instead of the show (window › Outputs).
     @Published private(set) var testCard: Set<UUID> = []
@@ -55,6 +58,16 @@ final class VideoCueEngine: ObservableObject {
     // MARK: Actions (window, API)
 
     func go() { setPanicked(false); run(machine.go()) }
+
+    /// The switcher's Program changed: a Video Cue input went on air or left it (SwitcherEngine).
+    func programChanged(onAir: Bool) {
+        if onAir {
+            // the next cue starts by itself when it asks for that (and nothing plays yet)
+            if live == nil, list.cues.indices.contains(selected), list.cues[selected].goOnAir { go() }
+        } else if let d = live, let c = deckCue[d], list.cues.indices.contains(c), list.cues[c].nextOnLeave {
+            stop()      // the following cue is already next (GO moved the selection on)
+        }
+    }
     func stop() { run(machine.stop()) }
     /// Black and silent at once — the background too, until the next GO.
     func panic() { setPanicked(true); run(machine.panic()) }
@@ -74,12 +87,18 @@ final class VideoCueEngine: ObservableObject {
     /// Opening a project: its own list, everything off, its first cue next.
     func load(_ new: VideoCueList) {
         let cmds = machine.replaceList(new.cues)
+        let same = list.background == new.background, sameFrames = list.frames == new.frames
         list = new
+        if same { applyBackground() }     // the standard background also shows when nothing was chosen
+        if sameFrames { applyFrames() }
         run(cmds)
     }
 
     /// API: VideoCueGo, VideoCueStop, VideoCuePanic, VideoCueNext, VideoCuePrevious, VideoCueSelect (Value = cue
     /// number), VideoCueAdd (Value = file path), VideoCueBackground. Returns an error text, nil = done.
+    /// Ids of the Video Cue inputs (outputs), in input order (set by SwitcherEngine).
+    static var outputs: () -> [UUID] = { [] }
+
     func api(_ fn: String, _ value: String) -> String? {
         // the HTTP/TCP API calls in on its own queues; the machine and the decks belong to the main thread
         guard Thread.isMainThread else { return DispatchQueue.main.sync { api(fn, value) } }
@@ -103,6 +122,13 @@ final class VideoCueEngine: ObservableObject {
                 b.path = parts[1]
             }
             list.background = b
+        case "videocueframe":          // Value = output number (1 = first Video Cue input),path | output,none
+            let parts = value.split(separator: ",", maxSplits: 1).map { String($0).trimmingCharacters(in: .whitespaces) }
+            let outs = VideoCueEngine.outputs()
+            guard parts.count == 2, let n = Int(parts[0]), outs.indices.contains(n - 1) else { return "Value=output,path|none" }
+            if parts[1].lowercased() == "none" { list.setFrame(nil, for: outs[n - 1]); return nil }
+            guard FileManager.default.fileExists(atPath: parts[1]) else { return "File not found" }
+            list.setFrame(CueFrame.detect(parts[1]), for: outs[n - 1])
         case "videocueadd":
             guard !value.isEmpty, FileManager.default.fileExists(atPath: value) else { return "Value=file path" }
             add(paths: [value])
@@ -184,10 +210,28 @@ final class VideoCueEngine: ObservableObject {
     }
 
     /// (Re)open the background deck: a colour, a still or a looping silent video.
+    /// One still per output that has a frame (PNG with transparency, drawn over everything).
+    private func applyFrames() {
+        lock.lock(); let old = frameDecks; frameDecks = [:]; frameAreas = [:]; lock.unlock()
+        closeQueue.async { old.values.forEach { $0.stop() } }
+        var fresh: [UUID: InputSource] = [:], areas: [UUID: CGRect] = [:]
+        for (k, f) in list.frames ?? [:] {
+            guard let id = UUID(uuidString: k), FileManager.default.fileExists(atPath: f.path) else { continue }
+            var cfg = InputConfig(kind: .image, name: "Video Cue frame"); cfg.imagePath = f.path
+            let d = ImageInput(config: cfg)
+            d.start()
+            fresh[id] = d
+            areas[id] = f.area
+        }
+        lock.lock(); frameDecks = fresh; frameAreas = areas; lock.unlock()
+    }
+
     private func applyBackground() {
         lock.lock(); let old = background; background = nil; lock.unlock()
         if let old { closeQueue.async { old.stop() } }
-        guard let b = list.background else { return }
+        // no background chosen: the HongMix mark on a dark gradient (like the launch screen)
+        guard let b = list.background ?? MainActor.assumeIsolated({ VideoCueBackdrop.path() }).map({ CueBackground(kind: .image, color: "#000000", path: $0) })
+        else { return }
         let deck: InputSource
         switch b.kind {
         case .color:
@@ -269,6 +313,8 @@ final class VideoCueEngine: ObservableObject {
     func layers(width W: CGFloat, height H: CGFloat, output: UUID) -> [ComposeLayer] {
         let now = CACurrentMediaTime()
         lock.lock(); let ds = decks, fs = fades, ls = looks, bg = panicked ? nil : background
+        let frame = panicked ? nil : frameDecks[output]
+        let area = frame == nil ? nil : frameAreas[output]
         let card = testCardShown.contains(output) ? bars?.video.latest() : nil; lock.unlock()
         let full = CGRect(x: 0, y: 0, width: W, height: H)
         var p = LayerParams(); p.premul = 0
@@ -277,9 +323,11 @@ final class VideoCueEngine: ObservableObject {
             return [ComposeLayer(buffer: card, params: cp, rect: full)]
         }
         var parts = [ComposeLayer(buffer: Slates.black, params: p, rect: full)]
+        // with a frame, everything that plays goes into the frame's opening
+        let inner = area.map { CGRect(x: $0.minX * W, y: $0.minY * H, width: $0.width * W, height: $0.height * H) } ?? full
         if let bg, let buf = bg.video.latest() {
             var bp = LayerParams(); bp.premul = bg.alphaPremultiplied ? 1 : 0; bp.fitMode = 1    // fill
-            parts.append(ComposeLayer(buffer: buf, params: bp, rect: full))
+            parts.append(ComposeLayer(buffer: buf, params: bp, rect: inner))
         }
         for d in 0..<2 {
             guard let deck = ds[d], let look = ls[d], look.shows(on: output), let buf = deck.video.latest() else { continue }
@@ -291,7 +339,11 @@ final class VideoCueEngine: ObservableObject {
             lp.panX = Float(look.panX); lp.panY = Float(look.panY)
             lp.cropL = Float(look.cropL); lp.cropT = Float(look.cropT); lp.cropR = Float(look.cropR); lp.cropB = Float(look.cropB)
             lp.mixAlpha = Float(level)
-            parts.append(ComposeLayer(buffer: buf, params: lp, rect: full))
+            parts.append(ComposeLayer(buffer: buf, params: lp, rect: inner))
+        }
+        if let frame, let buf = frame.video.latest() {
+            var fp = LayerParams(); fp.premul = frame.alphaPremultiplied ? 1 : 0; fp.fitMode = 1
+            parts.append(ComposeLayer(buffer: buf, params: fp, rect: full))
         }
         return parts
     }
@@ -337,5 +389,36 @@ final class VideoCueInput: InputSource {
     override func stop() {
         video.clear()
         audio.clear()
+    }
+}
+
+import CoreGraphics
+import ImageIO
+
+extension CueFrame {
+    /// A frame for `path` whose opening is the transparent hole around the picture's centre (found by walking
+    /// out from the centre until the frame is opaque); the whole picture when the centre isn't transparent.
+    static func detect(_ path: String) -> CueFrame {
+        var f = CueFrame(path: path)
+        guard let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
+              let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return f }
+        let W = 640, H = max(1, Int(Double(img.height) / Double(img.width) * 640))
+        var px = [UInt8](repeating: 0, count: W * H * 4)
+        guard let ctx = CGContext(data: &px, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return f }
+        ctx.draw(img, in: CGRect(x: 0, y: 0, width: W, height: H))
+        // CG rows run bottom-up; alpha at (x, y-from-top)
+        func clear(_ x: Int, _ y: Int) -> Bool { px[((H - 1 - y) * W + x) * 4 + 3] < 128 }
+        let cx = W / 2, cy = H / 2
+        guard clear(cx, cy) else { return f }
+        var l = cx, r = cx, t = cy, b = cy
+        while l > 0 && clear(l - 1, cy) { l -= 1 }
+        while r < W - 1 && clear(r + 1, cy) { r += 1 }
+        while t > 0 && clear(cx, t - 1) { t -= 1 }
+        while b < H - 1 && clear(cx, b + 1) { b += 1 }
+        f.x = Double(l) / Double(W); f.w = Double(r - l + 1) / Double(W)
+        f.y = Double(t) / Double(H); f.h = Double(b - t + 1) / Double(H)
+        return f
     }
 }

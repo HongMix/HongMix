@@ -4,36 +4,34 @@
 
 <h1 align="center">HongMix</h1>
 
+<p align="center"><sub>✈️ HongMix 2.5.1 was updated at Vancouver International Airport (YVR).</sub></p>
+
 <p align="center">
   <b>A free live streaming &amp; broadcast switcher for Mac. Native on every Apple Silicon Mac (M1 and later). No Windows box required.</b><br>
   vMix-style layout · vMix-compatible API · SRT · RTMP · NDI® · DeckLink
 </p>
 
 <p align="center">
-  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ Download HongMix 2.4.3</b></a>
+  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ Download HongMix 2.5.1</b></a>
   &nbsp;·&nbsp; <a href="README.ko.md">한국어</a>
   &nbsp;·&nbsp; <a href="https://github.com/HongMix/HongMix/issues">Feedback</a>
 </p>
 
 > **If macOS shows “Move to Trash” or “Cancel” on first launch:** open **System Settings › Privacy & Security**, scroll down and click **Open Anyway**. Advanced users can instead run `xattr -dr com.apple.quarantine /Applications/HongMix.app`. HongMix is ad-hoc signed and not yet notarized.
 
-### Latest update · 2.4.3
-- The switcher no longer redraws every screen for unrelated engine changes: master mute, fades and slider drags respond in milliseconds.
-- Adds Video Cue, eight-box MultiLayouts with scenes, and live previews in Input Settings.
-- Fixes MultiLayouts drag-and-drop and Input Settings reset/slider clicks when a preview extends outside its canvas.
-- New optional **Tile buttons on hover only** mode keeps large input grids calm; it is off by default.
-- 2.4.2 was skipped. Build 207 passed translation, MultiView, MultiLayout, Video Cue, DMG and signing checks. See [English notes](docs/RELEASE-NOTES-2.4.3.md) or [한국어](docs/RELEASE-NOTES-2.4.3.ko.md).
+### Latest update · 2.5.1
+- Adds per-input bus send levels, bus names and colors, input noise reduction, and Gate/EQ/Compressor plugins on buses and Master.
+- Each output can select its own source and omit selected overlays; recording can use a chosen resolution and half frame rate.
+- Adds Video Cue and Audio Mixer links, Excel/JSON/XML/RSS/text data sources, expanded Color Adjust controls, and new Companion/API status.
+- HEVC recordings open in QuickTime; ticker motion, Replay AI waiting, REC stop confirmation and MultiLayout AUTO timing are improved.
+- 2.5.0 was skipped. Build 210 passed translation, core, MultiView, MultiLayout, Video Cue, noise-reduction, installer and signing checks. See [English notes](docs/RELEASE-NOTES-2.5.1.md) or [한국어](docs/RELEASE-NOTES-2.5.1.ko.md).
 
-Thanks to [@otiumvisuals](https://github.com/otiumvisuals), who contributed MultiView, Talent Cue and the hardware look in 2.3.7; MultiView labels, Scopes windows and hardware-look refinements in 2.3.10; and Video Cue, MultiLayouts and the Input Settings preview in 2.4.3. Render-thread improvement ideas came from Hawk_Super on Reddit.
+Most of HongMix 2.5.1 was contributed by [@otiumvisuals](https://github.com/otiumvisuals) — thank you! Their earlier work includes MultiView, Talent Cue, the hardware look, Scopes, Video Cue, MultiLayouts and the Input Settings preview. Render-thread improvement ideas came from Hawk_Super on Reddit.
 
 <table>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.4.2/en-main-videocue.png" alt="HongMix 2.4.3 Video Cue" width="100%"><br><sub>Video Cue playback and control</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.4.2/en-main-multilayout.png" alt="HongMix 2.4.3 MultiLayouts" width="100%"><br><sub>Eight-box MultiLayouts and scenes</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.4.3/en-tiles-always.png" alt="Input tiles with controls always visible" width="100%"><br><sub>Tile controls always visible</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.4.3/en-tiles-hover.png" alt="Calmer input tiles with controls on hover" width="100%"><br><sub>Optional controls-on-hover mode</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.5.1/en-main.png" alt="HongMix 2.5.1 main switcher" width="100%"><br><sub>Main switcher</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.5.1/en-audio-mixer.png" alt="HongMix 2.5.1 Audio Mixer" width="100%"><br><sub>Bus mixes and audio plugins</sub></td>
   </tr>
 </table>
 

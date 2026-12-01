@@ -1,0 +1,37 @@
+243-1: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 0.0% | 20 fades drops 0 | 10 cuts drops 0
+250-1: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 0.0% | 20 fades drops 0 | 10 cuts drops 0
+243-2: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 14.4% | 20 fades drops 0 | 10 cuts drops 0
+250-2: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 14.4% | 20 fades drops 0 | 10 cuts drops 0
+243 master mute (ms/fps): 11/60 17/60 24/59 15/60 10/60 5/60
+243 cut: 74/60 125/60 51/60 135/59
+243 preview change: 36/60 65/60 57/60 57/60 59/59 62/60
+243 fade (Transition1): 73/60 136/60 70/60
+243 overlay1 in/out: 43/59 90/59 55/60 37/60
+243 open audiomixer: 378/42
+243 open scopes: 74/60
+243 open replay: 113/55
+243 open talentcue: 311/47
+243 open multiview: 65/59
+250 master mute (ms/fps): 10/60 15/59 20/59 19/60 10/60 10/60
+250 cut: 137/60 133/59 72/60 65/60
+250 preview change: 166/10 166/57 64/60 75/60 27/59 61/60
+250 fade (Transition1): 66/60 145/60 101/60
+250 overlay1 in/out: 148/60 48/59 122/17 138/60
+250 open audiomixer: 429/39
+250 open scopes: 52/60
+250 open replay: 151/54
+250 open talentcue: 285/47
+250 open multiview: 66/58
+243 idle GPU:  21.5% 408 WindowServer  12.9% 9763 HongMix
+243 transition1 x5: drops+0 | render max 5ms | UI stall max 1021ms | monitor fps min 2
+243 transition2 x5: drops+0 | render max 5ms | UI stall max 611ms | monitor fps min 28
+243 transition3 x5: drops+0 | render max 4ms | UI stall max 77ms | monitor fps min 60
+243 transition4 x5: drops+0 | render max 5ms | UI stall max 140ms | monitor fps min 52
+250 idle GPU:  16.5% 10717 HongMix  8.9% 408 WindowServer
+250 transition1 x5: drops+0 | render max 4ms | UI stall max 132ms | monitor fps min 59
+250 transition2 x5: drops+0 | render max 6ms | UI stall max 230ms | monitor fps min 19
+250 transition3 x5: drops+0 | render max 7ms | UI stall max 166ms | monitor fps min 39
+250 transition4 x5: drops+0 | render max 6ms | UI stall max 156ms | monitor fps min 3
+250 drag round 1: UI stall max 80ms, monitor fps min 60
+250 drag round 2: UI stall max 97ms, monitor fps min 59
+251: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 14.6% | 20 fades drops 0 | 10 cuts drops 0

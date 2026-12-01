@@ -59,10 +59,24 @@ enum BusSource: Codable, Equatable, Hashable {
     case talent
     /// Overlay channels only on a transparent background (key & fill for NDI / DeckLink / downstream keyers)
     case overlaysAlpha, overlaysAlphaStraight
+    /// Program without some overlay channels (bit i = overlay i + 1 left off): a clean feed per output,
+    /// e.g. the logo on the stream but no lower third on the hall screen. Rendered once per distinct mask.
+    case programWithout(UInt8)
+
+    /// Overlays left off this source (only Program can leave some off).
+    var hiddenOverlays: UInt8 { if case .programWithout(let m) = self { return m }; return 0 }
+    var isProgram: Bool { self == .program || hiddenOverlays != 0 }
+    /// Program with exactly these overlays left off (0 = all on = plain Program).
+    static func program(hiding m: UInt8) -> BusSource { m == 0 ? .program : .programWithout(m) }
+    /// "2, 3" for the overlays left off
+    static func overlayList(_ m: UInt8) -> String {
+        (0..<8).filter { m & UInt8(1 << $0) != 0 }.map { String($0 + 1) }.joined(separator: ", ")
+    }
 
     var label: String {
         switch self {
         case .program: return L("Output (프로그램)")
+        case .programWithout(let m): return Lf("Output — 오버레이 %@ 없이", BusSource.overlayList(m))
         case .clean: return L("Clean (오버레이 없음)")
         case .overlaysAlpha: return L("Overlay 알파 (Premultiplied)")
         case .overlaysAlphaStraight: return L("Overlay 알파 (Straight)")
@@ -208,7 +222,13 @@ final class SwitcherEngine {
     private var outputList: [OutputChannel] = [] { didSet { refreshVisibleBuses() } }
     private var inputChildRevision = 0
     private var outputChildRevision = 0
-    private(set) var programID: UUID? { didSet { if programID != oldValue { programBefore = oldValue; programIDSubject.send(programID) } } }
+    private(set) var programID: UUID? { didSet { if programID != oldValue { programBefore = oldValue; programIDSubject.send(programID); videoCueOnAir(oldValue) } } }
+    /// Video Cue: start the next cue when its input goes on air / ready the next one when it leaves (per cue).
+    private func videoCueOnAir(_ old: UUID?) {
+        let was = old.flatMap { input(withID: $0) } is VideoCueInput
+        let now = programID.flatMap { input(withID: $0) } is VideoCueInput
+        if was != now { VideoCueEngine.shared.programChanged(onAir: now) }
+    }
     /// What was on Program before (a MultiLayout going on air animates out of it).
     @ObservationIgnored private var programBefore: UUID?
     private(set) var previewID: UUID? { didSet { if previewID != oldValue { previewIDSubject.send(previewID) } } }
@@ -462,6 +482,7 @@ final class SwitcherEngine {
         tcpAPI.engine = self
         InputSource.eventSink = { [weak self] input, e in self?.fireTriggers(input, e) }
         MultiLayoutInput.cancelExit = { [weak self] in self?.cancelLayoutExit() }
+        VideoCueEngine.outputs = { [weak self] in self?.inputs.filter { $0 is VideoCueInput }.map(\.id) ?? [] }
     }
 
     private func watch(_ id: UUID, _ publisher: ObservableObjectPublisher, output: Bool = false) {
@@ -654,6 +675,8 @@ final class SwitcherEngine {
             s.busSources = s.busSources.map { $0 == .input(input.id) ? .program : $0 }
         }
         busSources = busSources.map { $0 == .input(input.id) ? .program : $0 }
+        // an output that showed this input directly goes back to its bus (Program) instead of sending black
+        for o in outputs where o.config.source == .input(input.id) { o.config.source = nil }
         if programID == input.id { programID = nil }
         if previewID == input.id { previewID = nil }
         for i in 0..<overlayIDs.count where overlayIDs[i] == input.id {
@@ -898,7 +921,9 @@ final class SwitcherEngine {
         startTransportIfAuto(i)
         if let t = i as? TitleInput { t.setOffAir(false) }   // full rate before the first on-air frame
         // [MultiLayout] on Program: animate in from what was there (a transition calls this before the swap)
-        if !overlay, let ml = i as? MultiLayoutInput { ml.enterAir(from: programID == i.id ? programBefore : programID) }
+        if !overlay, let ml = i as? MultiLayoutInput {
+            ml.enterAir(from: programID == i.id ? programBefore : programID, seconds: layoutAutoSeconds)
+        }
         i.didGoLive()
         // vMix behaviour: media placed in a layer follows its parent onto Program/overlay.
         for child in layerSources(of: i.id) { layerEnteredAir(child) }
@@ -975,8 +1000,22 @@ final class SwitcherEngine {
 
     /// [MultiLayout] Program is a MultiLayout and `incoming` shows in one of its boxes: that box grows to
     /// full screen first (the other boxes go), then `action` switches. A second switch during it goes at once.
-    private func afterLayoutExit(to incoming: UUID?, _ action: @escaping () -> Void) {
+    /// AUTO: the MultiLayout's box grows to full screen *during* the transition (same time), CUT: first, then the cut.
+    @ObservationIgnored private var layoutAutoSeconds: Double?
+
+    private func afterLayoutExit(to incoming: UUID?, seconds auto: Double? = nil, _ action: @escaping () -> Void) {
         if layoutExitToken != nil { cancelLayoutExit(); action(); return }
+        if let auto {
+            guard let ml = input(withID: programID) as? MultiLayoutInput, incoming != programID,
+                  ml.exitAir(to: incoming, seconds: auto) != nil else { action(); return }
+            action()
+            // the transition may not start after all: never leave the MultiLayout showing only the grown box
+            DispatchQueue.main.asyncAfter(deadline: .now() + auto + 0.5) { [weak self, weak ml] in
+                guard let self, let ml, self.programID == ml.id, !self.transitioning else { return }
+                ml.restoreLive()
+            }
+            return
+        }
         guard let ml = input(withID: programID) as? MultiLayoutInput, incoming != programID,
               let d = ml.exitAir(to: incoming), d > 0 else { action(); return }
         let token = UUID()
@@ -1049,7 +1088,7 @@ final class SwitcherEngine {
         var alreadyTransitioning = false
         withState { alreadyTransitioning = $0.transitionActive || $0.stinger != nil }
         guard !alreadyTransitioning else { return }
-        afterLayoutExit(to: incoming) { [weak self] in
+        afterLayoutExit(to: incoming, seconds: d) { [weak self] in
         self?.whenIncomingAudioIsReady(incoming) { [weak self] in
             guard let self, self.previewID == incoming else { return }
             var started = false
@@ -1063,7 +1102,9 @@ final class SwitcherEngine {
                 started = true
             }
             guard started else { return }
+            self.layoutAutoSeconds = d          // a MultiLayout coming in moves with the transition
             self.goLive(incoming)
+            self.layoutAutoSeconds = nil
             self.transitioning = true
         }
         }
@@ -2104,7 +2145,8 @@ final class SwitcherEngine {
         tickMarks.append(("program", CACurrentMediaTime()))
         // 3. Output 2–4 (only when something uses them)
         let liveOuts = outs.filter { $0.hasHandle }
-        let neededBuses = Set(liveOuts.map { $0.routing.bus })
+        // outputs with a directly chosen source don't need their bus rendered
+        let neededBuses = Set(liveOuts.filter { $0.routing.source == nil }.map { $0.routing.bus })
         var busFrames: [Int: CVPixelBuffer] = [:]
         if let p = program { busFrames[1] = p }
         let full = CGRect(x: 0, y: 0, width: fmt.width, height: fmt.height)
@@ -2119,6 +2161,15 @@ final class SwitcherEngine {
                 var clean = layers
                 for i in 2..<MetalMixer.layerCount { clean[i] = LayerInput.empty }
                 f = mixer?.render(layers: clean, t: t, transition: code, ftb: 0)
+            case .programWithout(let m):
+                // Program with some overlay channels left off (stinger and transition kept)
+                var cl = layers
+                var hides = false     // a left-off overlay that is showing now: only then a composite of its own
+                for i in 0..<8 where m & UInt8(1 << i) != 0 {
+                    if cl[2 + i].buffer != nil { hides = true }
+                    cl[2 + i] = LayerInput.empty
+                }
+                f = (m == 0 || !hides) ? program : mixer?.render(layers: cl, t: t, transition: code, ftb: st.ftb)
             case .overlaysAlpha, .overlaysAlphaStraight:
                 var al = layers
                 al[0] = LayerInput.empty; al[1] = LayerInput.empty; al[6] = LayerInput.empty
@@ -2200,6 +2251,13 @@ final class SwitcherEngine {
             if let id = o.id { weights[id] = max(weights[id] ?? 0, o.alpha) }
         }
         if let sg = st.stinger { weights[sg.id] = 1 }
+        // A MultiLayout on air brings in the sound of the inputs in its boxes, so an input that was on
+        // Program keeps its audio when the switch goes to a MultiLayout showing it (before virtual inputs:
+        // a box may show one).
+        for case let m as MultiLayoutInput in ins {
+            guard let w = weights[m.id], w > 0 else { continue }
+            for b in m.boxAudio { weights[b.input] = max(weights[b.input] ?? 0, w * b.amount) }
+        }
         // A virtual input has no sound of its own: on air, it brings in its original's audio
         // (Audio Auto / follow video), as if the original were on air.
         for case let v as VirtualInput in ins {
@@ -2235,7 +2293,8 @@ final class SwitcherEngine {
         // 5. Outputs
         for o in liveOuts {
             let r = o.routing
-            if let f = busFrames[r.bus] ?? program {
+            // a directly chosen source: rendered once per frame (cached by source) and shared between outputs
+            if let f = r.source.flatMap({ frame(for: $0) }) ?? busFrames[r.bus] ?? program {
                 push(frame: f, to: o, fmt: fmt, tick: tick)
             }
             if r.extra.isEmpty {

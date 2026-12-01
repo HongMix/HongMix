@@ -41,7 +41,40 @@ enum PlacementHistory {
 
 // MARK: - Number field with ± and arrow keys (vMix-style value entry)
 
-/// A number field: type a value (applied while typing), ↑ / ↓ = one step, ⇧↑ / ⇧↓ = ten steps.
+/// A text field you can also drag: press and move sideways to change the value (one step per 4 points);
+/// further up = bigger steps (×10 per 60 points), down = finer (÷10). A click without moving starts typing.
+final class ScrubTextField: NSTextField {
+    /// value at the start of a drag → the new value for a drag of (dx, dy) points (dy > 0 = up)
+    var scrub: ((_ dx: CGFloat, _ dy: CGFloat) -> Void)?
+    var scrubBegan: (() -> Void)?
+    var scrubEnded: (() -> Void)?
+
+    override func resetCursorRects() {
+        if currentEditor() == nil { addCursorRect(bounds, cursor: .resizeLeftRight) } else { super.resetCursorRects() }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard currentEditor() == nil, isEnabled, let window else { super.mouseDown(with: event); return }
+        let start = event.locationInWindow
+        var dragging = false
+        while let e = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
+            let dx = e.locationInWindow.x - start.x, dy = e.locationInWindow.y - start.y
+            if e.type == .leftMouseUp { break }
+            if !dragging, hypot(dx, dy) >= 3 { dragging = true; scrubBegan?(); NSCursor.resizeLeftRight.push() }
+            if dragging { scrub?(dx, dy) }
+        }
+        if dragging {
+            NSCursor.pop()
+            scrubEnded?()
+        } else {
+            window.makeFirstResponder(self)     // a plain click: type a value, as before
+            currentEditor()?.selectAll(nil)
+        }
+    }
+}
+
+/// A number field: type a value (applied while typing), ↑ / ↓ = one step, ⇧↑ / ⇧↓ = ten steps,
+/// or press and drag sideways (up while dragging = bigger steps, down = finer).
 struct NudgeField: NSViewRepresentable {
     @Binding var value: Double
     var step: Double = 1
@@ -55,14 +88,26 @@ struct NudgeField: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSTextField {
-        let tf = NSTextField()
+        let tf = ScrubTextField()
         tf.delegate = context.coordinator
+        let c = context.coordinator
+        tf.scrubBegan = { [weak c] in guard let c else { return }; c.dragStart = c.parent.value; c.parent.onEdit() }
+        tf.scrub = { [weak c, weak tf] dx, dy in
+            guard let c, let start = c.dragStart else { return }
+            let p = c.parent
+            let q = p.step * pow(10, max(-2, min(2, Double(dy) / 60)))
+            let raw = start + (Double(dx) / 4).rounded() * q
+            let v = p.clamp((raw / q).rounded() * q)
+            if v != p.value { p.value = v }
+            tf?.stringValue = p.format(v)
+        }
+        tf.scrubEnded = { [weak c] in c?.dragStart = nil }
         tf.alignment = .right
         tf.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         tf.bezelStyle = .roundedBezel
         tf.controlSize = .small
         tf.stringValue = format(value)
-        tf.toolTip = L("숫자를 넣으면 바로 적용 · ↑↓ = 한 칸, ⇧+↑↓ = 열 칸")
+        tf.toolTip = L("숫자를 넣으면 바로 적용 · ↑↓ = 한 칸, ⇧+↑↓ = 열 칸 · 눌러서 좌우로 끌기 (위로 = 큰 단계, 아래로 = 작은 단계)")
         tf.translatesAutoresizingMaskIntoConstraints = false
         tf.widthAnchor.constraint(equalToConstant: width).isActive = true
         return tf
@@ -98,6 +143,7 @@ struct NudgeField: NSViewRepresentable {
 
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: NudgeField
+        var dragStart: Double?
         init(_ p: NudgeField) { parent = p }
 
         func controlTextDidChange(_ n: Notification) {
@@ -563,18 +609,22 @@ struct PlacementCanvas: View {
                 if startAdjust == nil { PlacementHistory.push(input); focused = true; startAdjust = input.adjust; startRect = me.rect(out: out) }
                 guard let a0 = startAdjust else { return }
                 let r0 = startRect
-                let ax = c % 2 == 0 ? r0.maxX : r0.minX, ay = c < 2 ? r0.maxY : r0.minY
-                let hx = (c % 2 == 0 ? r0.minX : r0.maxX) + v.translation.width / size.width
-                let hy = (c < 2 ? r0.minY : r0.maxY) + v.translation.height / size.height
-                let ratio = max(0.02, max(abs(hx - ax) / max(0.0001, r0.width), abs(hy - ay) / max(0.0001, r0.height)))
-                let z = CGFloat(a0.zoom) * ratio
+                let ax: CGFloat = c % 2 == 0 ? r0.maxX : r0.minX, ay: CGFloat = c < 2 ? r0.maxY : r0.minY
+                let hx: CGFloat = (c % 2 == 0 ? r0.minX : r0.maxX) + v.translation.width / size.width
+                let hy: CGFloat = (c < 2 ? r0.minY : r0.maxY) + v.translation.height / size.height
+                let rx: CGFloat = abs(hx - ax) / max(0.0001, r0.width)
+                let ry: CGFloat = abs(hy - ay) / max(0.0001, r0.height)
+                let ratio: CGFloat = max(0.02, max(rx, ry))
+                let z: CGFloat = CGFloat(a0.zoom) * ratio
                 // anchor corner stays put (EditableLayer.rect solved for pan)
                 var tmp = a0; tmp.zoom = Float(z)
                 let base = EditableLayer(input: input, label: "").baseRect(out: out)
-                let bax = c % 2 == 0 ? base.maxX : base.minX, bay = c < 2 ? base.maxY : base.minY
-                let zx = z * CGFloat(a0.zoomX), zy = z * CGFloat(a0.zoomY)
-                tmp.panX = Float((ax - (bax - 0.5) * zx - 0.5) * 2)
-                tmp.panY = Float(-(ay - (bay - 0.5) * zy - 0.5) * 2)
+                let bax: CGFloat = c % 2 == 0 ? base.maxX : base.minX, bay: CGFloat = c < 2 ? base.maxY : base.minY
+                let zx: CGFloat = z * CGFloat(a0.zoomX), zy: CGFloat = z * CGFloat(a0.zoomY)
+                let px: CGFloat = (ax - (bax - 0.5) * zx - 0.5) * 2
+                let py: CGFloat = -(ay - (bay - 0.5) * zy - 0.5) * 2
+                tmp.panX = Float(px)
+                tmp.panY = Float(py)
                 input.adjust = tmp
             }
             .onEnded { _ in startAdjust = nil }

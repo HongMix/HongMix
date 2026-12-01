@@ -326,30 +326,109 @@ struct InputPropertiesSheet: View {
 
     private var colorTab: some View {
         Form {
-            Section(L("Gain (밝은 영역)")) {
-                slider("R", $input.adjust.gainR, 0...2, reset: 1)
-                slider("G", $input.adjust.gainG, 0...2, reset: 1)
-                slider("B", $input.adjust.gainB, 0...2, reset: 1)
+            Section(L("빛")) {
+                VStack(spacing: 2) {
+                    ccRow(L("노출 (EV)"), $input.adjust.exposure, -3...3, decimals: 2, reset: 0)
+                    ccRow(L("대비"), $input.adjust.contrast, -100...100, reset: 0)
+                    ccRow(L("하이라이트"), $input.adjust.highlights, -100...100, reset: 0)
+                    ccRow(L("섀도"), $input.adjust.shadows, -100...100, reset: 0)
+                    ccRow(L("블랙"), $input.adjust.blacks, -100...100, reset: 0)
+                }
             }
-            Section(L("Gamma (중간 영역)")) {
-                slider("R", $input.adjust.gammaR, 0.2...3, reset: 1)
-                slider("G", $input.adjust.gammaG, 0.2...3, reset: 1)
-                slider("B", $input.adjust.gammaB, 0.2...3, reset: 1)
+            Section(L("색")) {
+                VStack(spacing: 2) {
+                    ccRow(L("색온도"), $input.adjust.temperature, -100...100, reset: 0)
+                    ccRow(L("틴트"), $input.adjust.tint, -100...100, reset: 0)
+                    ccRow(L("채도"), $input.adjust.saturation, 0...2, decimals: 2, reset: 1)
+                    ccRow(L("색상 (Hue°)"), $input.adjust.hue, -180...180, reset: 0)
+                }
             }
-            Section(L("Lift (어두운 영역)")) {
-                slider("R", $input.adjust.liftR, -0.5...0.5, reset: 0)
-                slider("G", $input.adjust.liftG, -0.5...0.5, reset: 0)
-                slider("B", $input.adjust.liftB, -0.5...0.5, reset: 0)
-            }
-            Section(L("전체")) {
-                slider(L("채도"), $input.adjust.saturation, 0...2, reset: 1)
-                slider(L("색상 (Hue°)"), $input.adjust.hue, -180...180, format: "%.0f", reset: 0)
-                Button(L("색보정 초기화 (ColourCorrectionReset)")) { input.adjust.resetColor() }
+            Section("Lift / Gamma / Gain") {
+                VStack(spacing: 2) {
+                    rgbRow("Gain", $input.adjust.gainR, $input.adjust.gainG, $input.adjust.gainB, 0...2, reset: 1)
+                    rgbRow("Gamma", $input.adjust.gammaR, $input.adjust.gammaG, $input.adjust.gammaB, 0.2...3, reset: 1)
+                    rgbRow("Lift", $input.adjust.liftR, $input.adjust.liftG, $input.adjust.liftB, -0.5...0.5, reset: 0)
+                    HStack {
+                        Text(L("Gain = 밝은 영역, Gamma = 중간, Lift = 어두운 영역 (R · G · B)"))
+                            .font(.caption).foregroundColor(.secondary)
+                        Spacer()
+                        Button(L("모두 초기화")) {
+                            PlacementHistory.push(input)
+                            input.adjust.resetColor()
+                        }
+                        .controlSize(.small)
+                        .help(L("색보정 초기화 (ColourCorrectionReset)"))
+                    }
+                    .padding(.top, 4)
+                }
             }
             LUTSection(input: input)
         }
         .formStyle(.grouped)
         .textFieldStyle(.roundedBorder)
+    }
+
+    /// A compact colour row: label, slider, number field (↑↓ / ⇧↑↓ step), reset. About half the height of `slider`.
+    private func ccRow(_ label: String, _ value: Binding<Float>, _ range: ClosedRange<Float>, decimals: Int = 0,
+                       reset: Float) -> some View {
+        let step = decimals == 0 ? 1.0 : 0.01
+        return HStack(spacing: 8) {
+            Text(label).lineLimit(1).fixedSize().frame(minWidth: 96, alignment: .leading)
+            Slider(value: value, in: range) { editing in if editing { PlacementHistory.push(input) } }
+                .controlSize(.small)
+            NudgeField(value: Binding(get: { Double(value.wrappedValue) }, set: { value.wrappedValue = Float($0) }),
+                       step: step, bigStep: step * 10, decimals: decimals,
+                       range: Double(range.lowerBound)...Double(range.upperBound), width: 52,
+                       onEdit: { PlacementHistory.push(input, coalesce: true) })
+                .frame(width: 52)
+            resetButton(value.wrappedValue != reset) {
+                PlacementHistory.push(input)
+                value.wrappedValue = reset
+            }
+        }
+        .frame(height: 24)
+    }
+
+    /// One Lift/Gamma/Gain row: R, G and B number fields side by side (instead of three slider rows).
+    private func rgbRow(_ label: String, _ r: Binding<Float>, _ g: Binding<Float>, _ b: Binding<Float>,
+                        _ range: ClosedRange<Float>, reset: Float) -> some View {
+        func field(_ ch: String, _ color: Color, _ v: Binding<Float>) -> some View {
+            HStack(spacing: 4) {
+                Text(ch).font(.caption.bold()).foregroundColor(color)
+                NudgeField(value: Binding(get: { Double(v.wrappedValue) }, set: { v.wrappedValue = Float($0) }),
+                           step: 0.01, bigStep: 0.1, decimals: 2,
+                           range: Double(range.lowerBound)...Double(range.upperBound), width: 52,
+                           onEdit: { PlacementHistory.push(input, coalesce: true) })
+                    .frame(width: 52)
+            }
+        }
+        let changed = r.wrappedValue != reset || g.wrappedValue != reset || b.wrappedValue != reset
+        return HStack(spacing: 14) {
+            Text(label).lineLimit(1).fixedSize().frame(minWidth: 96, alignment: .leading)
+            field("R", .red, r)
+            field("G", .green, g)
+            field("B", .blue, b)
+            Spacer(minLength: 0)
+            resetButton(changed) {
+                PlacementHistory.push(input)
+                r.wrappedValue = reset; g.wrappedValue = reset; b.wrappedValue = reset
+            }
+        }
+        .frame(height: 24)
+    }
+
+    /// Small reset arrow; dimmed while the value is already the default.
+    private func resetButton(_ active: Bool, _ action: @escaping () -> Void) -> some View {
+        Button {
+            NSApp.keyWindow?.makeFirstResponder(nil)   // a number field being edited shows the reset value too
+            action()
+        } label: {
+            Image(systemName: "arrow.counterclockwise").font(.caption)
+                .frame(width: 20, height: 20).contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .opacity(active ? 1 : 0.3)
+        .help(L("초기값"))
     }
 
     private var audioTab: some View {
@@ -469,8 +548,9 @@ struct TitleEditorSheet: View {
     @ViewState private var countdownText = "05:00"
     @ViewState private var selectedField: String? = nil
 
-    init(title: TitleInput) {
+    init(title: TitleInput, select: String? = nil) {
         self.title = title
+        if let select { _selectedField = ViewState(wrappedValue: select) }
     }
 
     var body: some View {
@@ -501,6 +581,7 @@ struct TitleEditorSheet: View {
                             Button(L("텍스트")) { addField(.text) }
                             Button(L("도형 (박스)")) { addField(.shape) }
                             Button(L("이미지")) { addField(.image) }
+                            Button(L("표 (데이터)")) { addField(.table) }
                         }
                         .fixedSize()
                         Button(L("선택 필드 삭제"), role: .destructive) {
@@ -614,13 +695,22 @@ struct TitleEditorSheet: View {
     }
 
     private func addField(_ kind: TitleFieldKind) {
-        let base = kind == .text ? "Text" : (kind == .shape ? "Box" : "Image")
+        let (base, suffix): (String, String) = switch kind {
+        case .text: ("Text", "Text")
+        case .shape: ("Box", "Fill")
+        case .image: ("Image", "Source")
+        case .table: ("Table", "Data")
+        }
         var n = 1
-        while title.document.fields.contains(where: { $0.id == "\(base)\(n).\(kind == .text ? "Text" : kind == .shape ? "Fill" : "Source")" }) { n += 1 }
-        let id = "\(base)\(n).\(kind == .text ? "Text" : kind == .shape ? "Fill" : "Source")"
+        while title.document.fields.contains(where: { $0.id == "\(base)\(n).\(suffix)" }) { n += 1 }
+        let id = "\(base)\(n).\(suffix)"
         var f = TitleField(id: id, kind: kind, text: kind == .text ? L("텍스트") : "",
                            color: kind == .shape ? "#000000B3" : "#FFFFFF", x: 0.35, y: 0.45, w: 0.3, h: 0.1)
         if kind == .image { f.w = 0.15; f.h = 0.15 }
+        if kind == .table {
+            f.text = DataFormats.csv([[L("이름"), L("점수")], ["A", "1"], ["B", "2"], ["C", "3"]])
+            f.x = 0.25; f.y = 0.25; f.w = 0.5; f.h = 0.4; f.fontSize = 0.035; f.bold = false
+        }
         // shapes go under the existing texts
         if kind == .shape { title.document.fields.insert(f, at: 0) } else { title.document.fields.append(f) }
         selectedField = id
@@ -676,6 +766,7 @@ struct TitleEditorSheet: View {
                         .font(.caption.monospacedDigit()).foregroundColor(.secondary)
                 }
                 .controlSize(.small)
+                if f.kind == .table { tableSettings(i) }
             }
             HStack {
                 Toggle("", isOn: $title.document.fields[i].visible)
@@ -705,6 +796,11 @@ struct TitleEditorSheet: View {
                 case .shape:
                     Text(L("도형 (SetColor)")).foregroundColor(.secondary)
                     Spacer()
+                case .table:
+                    let m = TitleTableModel(text: f.text, header: f.tableHeader, columns: f.tableColumns)
+                    Text(Lf("표 · %@행 × %@열 — 선택하면 편집", "\(m.rows.count)", "\(m.columns.count)"))
+                        .foregroundColor(.secondary)
+                    Spacer()
                 }
                 TextField("", text: $title.document.fields[i].color, prompt: Text("#RRGGBB(AA)"))
                     .labelsHidden()
@@ -712,18 +808,20 @@ struct TitleEditorSheet: View {
                     .font(.system(size: 11).monospaced())
                 ColorSwatch(hex: f.color)
             }
-            if f.kind == .text {
+            if f.kind == .text || f.kind == .table {
                 HStack {
                     Text(L("크기")).font(.caption)
                     Slider(value: $title.document.fields[i].fontSize, in: 0.015...0.2)
                         .frame(width: 140)
-                    Picker("", selection: $title.document.fields[i].align) {
-                        Text(L("왼쪽")).tag("left")
-                        Text(L("가운데")).tag("center")
-                        Text(L("오른쪽")).tag("right")
+                    if f.kind == .text {
+                        Picker("", selection: $title.document.fields[i].align) {
+                            Text(L("왼쪽")).tag("left")
+                            Text(L("가운데")).tag("center")
+                            Text(L("오른쪽")).tag("right")
+                        }
+                        .labelsHidden()
+                        .frame(width: 110)
                     }
-                    .labelsHidden()
-                    .frame(width: 110)
                     Toggle(L("굵게"), isOn: $title.document.fields[i].bold)
                         .toggleStyle(.checkbox)
                     Text(L("폰트")).font(.caption)
@@ -734,6 +832,70 @@ struct TitleEditorSheet: View {
                 }
                 .controlSize(.small)
             }
+        }
+    }
+
+    /// Table field (selected): data, header, columns, rows per page, pages, colours.
+    @ViewBuilder private func tableSettings(_ i: Int) -> some View {
+        let f = title.document.fields[i]
+        let m = TitleTableModel(text: f.text, header: f.tableHeader, columns: f.tableColumns)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(L("표 데이터 (CSV — 쉼표/세미콜론/탭, 첫 행은 머리글). Data 창에서 데이터 소스를 '표'로 연결하면 자동으로 채워집니다."))
+                .font(.caption).foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            TextEditor(text: $title.document.fields[i].text)
+                .font(.system(size: 11).monospaced())
+                .frame(height: 90)
+                .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.white.opacity(0.2)))
+            HStack(spacing: 12) {
+                Toggle(L("첫 행은 머리글"), isOn: $title.document.fields[i].tableHeader).toggleStyle(.checkbox)
+                Text(L("열")).font(.caption)
+                TextField("", text: $title.document.fields[i].tableColumns, prompt: Text(L("전체 (예: 1,3-4,점수)")))
+                    .labelsHidden().frame(width: 170)
+                    .help(L("보일 열: 번호(1부터), 범위, 또는 머리글 이름. 비우면 모든 열"))
+                NumberField(L("페이지당 행"), value: $title.document.fields[i].tableRows, in: 0...100, width: 50)
+                    .help(L("0 = 글자 크기에 맞게 들어가는 만큼"))
+                    .fixedSize()
+            }
+            HStack(spacing: 12) {
+                let geo = TitleRenderer.tableGeometry(f, model: m, rect: CGRect(x: 0, y: 0, width: f.w * 1920, height: f.h * 1080),
+                                                      frameH: 1080)
+                let pages = m.pageCount(perPage: geo.perPage)
+                Button { title.document.fields[i].tablePage -= 1; title.document.fields[i].tableFollow = false } label: {
+                    Image(systemName: "chevron.left")
+                }
+                Text(Lf("페이지 %@ / %@", "\(m.page(perPage: geo.perPage, chosen: f.tablePage, seconds: 0, time: 0, highlight: f.tableFollow ? f.tableHighlight : -1) + 1)", "\(pages)"))
+                    .monospacedDigit()
+                Button { title.document.fields[i].tablePage += 1; title.document.fields[i].tableFollow = false } label: {
+                    Image(systemName: "chevron.right")
+                }
+                Toggle(L("선택 행 따라가기"), isOn: $title.document.fields[i].tableFollow).toggleStyle(.checkbox)
+                    .help(L("데이터 소스의 선택 행이 있는 페이지를 보여주고 그 행을 강조합니다"))
+                NumberField(L("자동 넘김"), value: Binding(get: { Int(f.tablePageSeconds) },
+                                                       set: { title.document.fields[i].tablePageSeconds = Double($0) }),
+                            in: 0...600, unit: L("초"), width: 50)
+                    .help(L("0 = 끔. 페이지를 n초마다 넘깁니다 (SetTablePage로 직접 넘길 수도 있음)"))
+                    .fixedSize()
+            }
+            HStack(spacing: 8) {
+                tableColor(L("머리글"), $title.document.fields[i].tableHeaderFill)
+                tableColor(L("머리글 글자"), $title.document.fields[i].tableHeaderColor)
+                tableColor(L("행"), $title.document.fields[i].tableRowFill)
+                tableColor(L("교대 행"), $title.document.fields[i].tableAltFill)
+                tableColor(L("강조 행"), $title.document.fields[i].tableHighlightFill)
+                tableColor(L("강조 글자"), $title.document.fields[i].tableHighlightColor)
+            }
+        }
+        .controlSize(.small)
+        .padding(.top, 2)
+    }
+
+    private func tableColor(_ label: String, _ value: Binding<String>) -> some View {
+        HStack(spacing: 3) {
+            Text(label).font(.caption)
+            TextField("", text: value, prompt: Text("#RRGGBB")).labelsHidden().frame(width: 78)
+                .font(.system(size: 10).monospaced())
+            ColorSwatch(hex: value.wrappedValue)
         }
     }
 }

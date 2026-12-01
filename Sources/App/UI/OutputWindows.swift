@@ -318,11 +318,29 @@ struct DisplaySettingsPanel: View {
     // MARK: Building blocks
 
     private func sourcePicker(_ current: BusSource, _ set: @escaping (BusSource) -> Void) -> some View {
-        Picker("", selection: Binding(get: { current }, set: set)) {
-            ForEach(sources, id: \.self) { Text(sourceTitle($0)).tag($0) }
+        HStack(spacing: 4) {
+            Picker("", selection: Binding(get: { current.isProgram ? .program : current },
+                                          set: { new in set(new == .program && current.isProgram ? current : new) })) {
+                ForEach(sources, id: \.self) { Text(sourceTitle($0)).tag($0) }
+            }
+            .labelsHidden()
+            .frame(width: 170)
+            // Program: leave single overlays off on this screen (a clean feed per screen)
+            Menu {
+                ForEach(0..<8, id: \.self) { i in
+                    Toggle(Lf("오버레이 %@", "\(i + 1)"), isOn: Binding(
+                        get: { current.hiddenOverlays & UInt8(1 << i) == 0 },
+                        set: { _ in set(.program(hiding: current.hiddenOverlays ^ UInt8(1 << i))) }))
+                }
+            } label: {
+                Image(systemName: current.hiddenOverlays != 0 ? "square.3.layers.3d.slash" : "square.3.layers.3d")
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .opacity(current.isProgram ? 1 : 0)
+            .disabled(!current.isProgram)
+            .help(current.hiddenOverlays != 0 ? Lf("오버레이 %@ 꺼짐 — 이 화면에서", BusSource.overlayList(current.hiddenOverlays))
+                                               : L("이 화면에서 끌 오버레이 고르기"))
         }
-        .labelsHidden()
-        .frame(width: 170)
     }
 
     private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {

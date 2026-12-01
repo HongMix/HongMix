@@ -20,7 +20,10 @@ struct VideoCueWindow: View {
                 nowNext
                 keys
                 CueOutputsPanel()
+                CueRemoteLink()
                 Spacer(minLength: 0)
+                // last thing in the column, away from GO
+                key("PANIC – BLACK SCREENS", fill: Theme.live, help: L("모두 즉시 검은 화면 · 무음")) { cue.panic() }
             }
             .padding(14)
             .frame(width: 440)
@@ -46,7 +49,7 @@ struct VideoCueWindow: View {
             .frame(width: 400)
         }
         .frame(minWidth: 1300, minHeight: 640)
-        .background(AppLook.hardware ? Theme.window : Color(white: 0.08))
+        .background(BrushedMetal(base: AppLook.hardware ? Theme.window : Color(white: 0.08)))
     }
 
     // MARK: Left: picture, now / next, keys
@@ -123,7 +126,6 @@ struct VideoCueWindow: View {
                     .keyboardShortcut(.cancelAction)
                 key("▶", help: L("다음 큐 선택")) { cue.next() }
             }
-            key("PANIC", fill: Theme.live, help: L("모두 즉시 검은 화면 · 무음")) { cue.panic() }
         }
     }
 
@@ -150,7 +152,7 @@ struct VideoCueWindow: View {
                 Text(L("큐 목록")).font(.system(size: 11, weight: .bold)).foregroundColor(.secondary)
                 Spacer()
                 BackgroundButton(background: $cue.list.background)
-                Button(L("파일 추가…")) { addFiles() }
+                Button(L("파일 추가…")) { addFiles() }.cueKey()
             }
             .padding(10)
             ScrollView {
@@ -197,6 +199,26 @@ struct VideoCueWindow: View {
             Text(c.displayName).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             if c.fadeIn > 0 || c.fadeOut > 0 {
                 Text(String(format: "↗%.1f ↘%.1f", c.fadeIn, c.fadeOut)).font(.caption.monospacedDigit()).foregroundColor(.secondary)
+            }
+            // which outputs show this cue: one small key per output (only with more than one output)
+            let outs = engine.inputs.filter { $0 is VideoCueInput }
+            if outs.count > 1 {
+                HStack(spacing: 3) {
+                    ForEach(Array(outs.enumerated()), id: \.element.id) { k, o in
+                        let on = c.shows(on: o.id)
+                        Button {
+                            cue.list.cues[i].hiddenOn.removeAll { $0 == o.id }
+                            if on { cue.list.cues[i].hiddenOn.append(o.id) }
+                        } label: {
+                            Text("\(k + 1)").font(.system(size: 10, weight: .bold).monospacedDigit())
+                                .foregroundColor(on ? .white : .secondary)
+                                .frame(width: 20, height: 18)
+                                .replayKey(on ? Theme.accent : ReplayKey.neutral, radius: 3)
+                        }
+                        .buttonStyle(.plain)
+                        .help((on ? L("표시: ") : L("숨김: ")) + o.name)
+                    }
+                }
             }
             Text(c.endAction.label).font(.caption).foregroundColor(.secondary).frame(width: 110, alignment: .trailing)
         }
@@ -269,62 +291,93 @@ private struct CueInspector: View {
             Slider(value: Binding(get: { scrub }, set: { scrub = $0; frames.show(at: $0) }), in: 0...max(frames.duration, 0.001))
                 .controlSize(.small)
             HStack {
-                Button(L("시작 지점을 여기로")) { c.inPoint = scrub; if c.outPoint > 0 && c.outPoint <= scrub { c.outPoint = 0 } }
+                Button(L("시작 지점을 여기로")) { c.inPoint = scrub; if c.outPoint > 0 && c.outPoint <= scrub { c.outPoint = 0 } }.cueKey()
                 Spacer()
                 Text(VideoCueWindow.clock(scrub)).font(.system(size: 12, weight: .semibold).monospacedDigit())
                 Spacer()
-                Button(L("끝 지점을 여기로")) { if scrub > c.inPoint { c.outPoint = scrub } }
+                Button(L("끝 지점을 여기로")) { if scrub > c.inPoint { c.outPoint = scrub } }.cueKey()
             }
             .controlSize(.small)
         }
     }
 
     private var form: some View {
-        Form {
-            TextField(L("이름"), text: $c.name, prompt: Text(c.displayName))
-            if c.kind == .still {
-                DecimalField(L("표시 시간 (0 = 다음 GO까지)"), value: $c.stillSeconds, in: 0...3600, unit: L("초"), step: 1, digits: 1)
-            } else {
-                DecimalField(L("시작 지점"), value: $c.inPoint, in: 0...86400, unit: L("초"), step: 1, digits: 1)
-                DecimalField(L("끝 지점 (0 = 파일 끝)"), value: $c.outPoint, in: 0...86400, unit: L("초"), step: 1, digits: 1)
-            }
-            DecimalField(L("페이드 인"), value: $c.fadeIn, in: 0...30, unit: L("초"), step: 0.5, digits: 1)
-            DecimalField(L("페이드 아웃"), value: $c.fadeOut, in: 0...30, unit: L("초"), step: 0.5, digits: 1)
-            Picker(L("끝나면"), selection: $c.endAction) {
-                ForEach(VideoCue.EndAction.allCases, id: \.self) { Text($0.label).tag($0) }
-            }
-            if playing {
-                Text(L("재생 중인 큐의 시작·끝·페이드 변경은 다음 GO부터, 화면 설정은 바로 적용됩니다.")).font(.caption).foregroundColor(.secondary)
-            }
-            if c.kind != .audio {
-                Section(L("화면")) {
-                    Picker(L("화면 맞춤"), selection: $c.fit) {
-                        Text(L("맞추기")).tag(VideoCue.Fit.fit)
-                        Text(L("꽉 채우기 (잘림)")).tag(VideoCue.Fit.fill)
-                        Text(L("늘리기")).tag(VideoCue.Fit.stretch)
-                    }
-                    .pickerStyle(.segmented)
-                    DecimalField(L("줌"), value: $c.zoom, in: 0.1...5, step: 0.05, digits: 2)
-                    DecimalField(L("가로 이동 (Pan X)"), value: $c.panX, in: -2...2, step: 0.01, digits: 2)
-                    DecimalField(L("세로 이동 (Pan Y)"), value: $c.panY, in: -2...2, step: 0.01, digits: 2)
-                }
-                Section(L("크롭 (가장자리에서 잘라낼 비율)")) {
-                    DecimalField(L("왼쪽"), value: percent(\.cropL), in: 0...90, unit: "%", step: 1)
-                    DecimalField(L("오른쪽"), value: percent(\.cropR), in: 0...90, unit: "%", step: 1)
-                    DecimalField(L("위"), value: percent(\.cropT), in: 0...90, unit: "%", step: 1)
-                    DecimalField(L("아래"), value: percent(\.cropB), in: 0...90, unit: "%", step: 1)
-                }
-            }
-            if outputs.count > 1 {
-                Section(L("이 큐를 보여줄 출력")) {
-                    ForEach(outputs, id: \.id) { o in
-                        Toggle(o.name, isOn: Binding(get: { c.shows(on: o.id) },
-                                                     set: { on in c.hiddenOn.removeAll { $0 == o.id }; if !on { c.hiddenOn.append(o.id) } }))
+        // compact: small fields side by side instead of one tall row per setting
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                if outputs.count > 1 {
+                    group(L("이 큐를 보여줄 출력")) {
+                        HStack(spacing: 6) {
+                            ForEach(outputs, id: \.id) { o in
+                                let on = c.shows(on: o.id)
+                                Button { c.hiddenOn.removeAll { $0 == o.id }; if on { c.hiddenOn.append(o.id) } } label: {
+                                    Text(o.name).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                                        .foregroundColor(on ? .white : .secondary)
+                                        .padding(.horizontal, 10).frame(height: 24)
+                                        .replayKey(on ? Theme.accent : ReplayKey.neutral, radius: 4)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
                     }
                 }
+                group(L("이름")) {
+                    TextField("", text: $c.name, prompt: Text(c.displayName)).textFieldStyle(.roundedBorder)
+                }
+                group(L("재생")) {
+                    HStack(alignment: .bottom, spacing: 8) {
+                        if c.kind == .still {
+                            MiniNum(L("표시 (초, 0 = 다음 GO)"), value: Binding(get: { c.stillSeconds }, set: { c.setStillSeconds($0) }), range: 0...3600, digits: 1, width: 70)
+                        } else {
+                            MiniNum(L("시작 (초)"), value: $c.inPoint, range: 0...86400, digits: 1)
+                            MiniNum(L("끝 (초, 0 = 끝)"), value: $c.outPoint, range: 0...86400, digits: 1)
+                        }
+                        MiniNum(L("페이드 인"), value: $c.fadeIn, range: 0...30, digits: 1)
+                        MiniNum(L("페이드 아웃"), value: $c.fadeOut, range: 0...30, digits: 1)
+                    }
+                    Picker(L("끝나면"), selection: $c.endAction) {
+                        ForEach(VideoCue.EndAction.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
+                    Toggle(L("Video Cue 입력이 Program으로 가면 이 큐 시작"), isOn: $c.goOnAir)
+                    Toggle(L("Program에서 빠지면 멈추고 다음 큐 준비"), isOn: $c.nextOnLeave)
+                    if playing {
+                        Text(L("재생 중인 큐의 시작·끝·페이드 변경은 다음 GO부터, 화면 설정은 바로 적용됩니다.")).font(.caption).foregroundColor(.secondary)
+                    }
+                }
+                if c.kind != .audio {
+                    group(L("화면")) {
+                        Picker("", selection: $c.fit) {
+                            Text(L("맞추기")).tag(VideoCue.Fit.fit)
+                            Text(L("꽉 채우기 (잘림)")).tag(VideoCue.Fit.fill)
+                            Text(L("늘리기")).tag(VideoCue.Fit.stretch)
+                        }
+                        .pickerStyle(.segmented).labelsHidden()
+                        HStack(spacing: 8) {
+                            MiniNum(L("줌"), value: $c.zoom, range: 0.1...5, digits: 2)
+                            MiniNum("Pan X", value: $c.panX, range: -2...2, digits: 2)
+                            MiniNum("Pan Y", value: $c.panY, range: -2...2, digits: 2)
+                        }
+                    }
+                    group(L("크롭 %")) {
+                        HStack(spacing: 8) {
+                            MiniNum(L("왼쪽"), value: percent(\.cropL), range: 0...90)
+                            MiniNum(L("오른쪽"), value: percent(\.cropR), range: 0...90)
+                            MiniNum(L("위"), value: percent(\.cropT), range: 0...90)
+                            MiniNum(L("아래"), value: percent(\.cropB), range: 0...90)
+                        }
+                    }
+                }
             }
+            .padding(12)
         }
-        .formStyle(.grouped)
+    }
+
+    private func group<V: View>(_ title: String, @ViewBuilder _ content: () -> V) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.system(size: 11, weight: .bold)).foregroundColor(.secondary)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func percent(_ k: WritableKeyPath<VideoCue, Double>) -> Binding<Double> {
@@ -581,8 +634,30 @@ private struct CueOutputsPanel: View {
                 Text(screen(of: o).map { title($0.number, $0.screen) } ?? L("화면 없음")).lineLimit(1)
             }
             .frame(maxWidth: .infinity)
+            Menu {
+                Button(L("프레임 선택… (투명 PNG)")) {
+                    let p = NSOpenPanel()
+                    p.allowedContentTypes = [.png, .image]
+                    if p.runModal() == .OK, let u = p.url { cue.list.setFrame(CueFrame.detect(u.path), for: o.id) }
+                }
+                if let f = cue.list.frame(for: o.id) {
+                    Divider()
+                    Button(L("영상을 프레임 구멍에 맞추기 (자동)")) { cue.list.setFrame(CueFrame.detect(f.path), for: o.id) }
+                    Button(L("영상이 화면 전체를 채움")) { cue.list.setFrame(CueFrame(path: f.path), for: o.id) }
+                    Divider()
+                    Button(L("프레임 없음")) { cue.list.setFrame(nil, for: o.id) }
+                }
+            } label: {
+                Image(systemName: cue.list.frame(for: o.id) != nil ? "square.dashed.inset.filled" : "square.dashed")
+            }
+            .menuStyle(.borderlessButton).fixedSize()
+            .help(cue.list.frame(for: o.id).map { L("프레임: ") + ($0.path as NSString).lastPathComponent } ?? L("이 출력에 프레임 (오버레이 그림) 넣기"))
             Toggle(L("테스트 화면"), isOn: Binding(get: { cue.testCard.contains(o.id) }, set: { cue.setTestCard($0, output: o.id) }))
                 .toggleStyle(.button).controlSize(.small)
+            Button { InputCloseConfirm.close(o, engine: engine) } label: { Image(systemName: "trash") }
+                .buttonStyle(.borderless)
+                .disabled(outputs.count < 2)
+                .help(outputs.count < 2 ? L("마지막 출력은 지울 수 없습니다") : L("이 출력 삭제"))
         }
         .contextMenu {
             Button(L("이 출력 삭제"), role: .destructive) { engine.removeInput(o) }.disabled(outputs.count < 2)
@@ -602,5 +677,87 @@ private struct CueOutputsPanel: View {
     private func put(_ o: InputSource, on s: NSScreen?) {
         if let old = screen(of: o) { map.set(source: nil, for: old.screen) }
         if let s { map.set(source: .input(o.id), for: s) }
+    }
+}
+
+/// Remote link for Video Cue (phone / laptop in the venue): GO, STOP, PANIC, next / previous and the list.
+private struct CueRemoteLink: View {
+    @Environment(SwitcherEngine.self) var engine
+    @ViewState private var token = VideoCueRemote.token
+    @ViewState private var remoteOn = APIAccess.enabled
+
+    private var link: String {
+        let host = APIAccess.mode == "local" ? "localhost" : (HTTPAPIServer.localIPAddress() ?? "localhost")
+        return "http://\(host):8088/videocue?key=\(token)"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(L("원격 링크 (브라우저)")).font(.system(size: 11, weight: .bold)).foregroundColor(.secondary)
+            if !remoteOn {
+                Text(L("원격 제어가 꺼져 있어 링크가 열리지 않습니다.")).font(.caption).foregroundColor(.orange)
+                Button(L("원격 제어 켜기")) {
+                    UserDefaults.standard.set(true, forKey: APIAccess.enabledKey)
+                    if APIAccess.mode == "off" { UserDefaults.standard.set("lan", forKey: APIAccess.modeKey) }
+                    engine.applyRemoteControl()
+                    remoteOn = APIAccess.enabled
+                }.cueKey()
+            } else {
+                Text(link).font(.system(.caption, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+                    .textSelection(.enabled)
+                HStack {
+                    Button(L("복사")) {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(link, forType: .string)
+                    }.cueKey()
+                    Button(L("새 링크")) { token = VideoCueRemote.newToken() }.cueKey()
+                        .help(L("새 링크를 만들면 예전 링크는 더 이상 작동하지 않습니다"))
+                }
+            }
+        }
+    }
+}
+
+/// A small number field with its label above it (compact inspectors). Drag on it left / right to change the
+/// value in steps; dragging higher up makes the steps bigger, lower makes them finer. Typing still works.
+struct MiniNum: View {
+    let title: String
+    @Binding var value: Double
+    var range: ClosedRange<Double>
+    var digits = 0
+    var width: CGFloat = 58
+    var step: Double
+    @ViewState private var dragStart: Double? = nil
+
+    init(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, digits: Int = 0, width: CGFloat = 58, step: Double? = nil) {
+        self.title = title; self._value = value; self.range = range; self.digits = digits; self.width = width
+        self.step = step ?? (digits == 0 ? 1 : digits == 1 ? 0.1 : 0.01)
+    }
+
+    private func clamp(_ v: Double) -> Double { min(max(v, range.lowerBound), range.upperBound) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.system(size: 10)).foregroundColor(.secondary).lineLimit(1).fixedSize()
+            TextField("", value: Binding(get: { value }, set: { value = clamp($0) }),
+                      format: .number.precision(.fractionLength(0...digits)))
+                .textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing)
+                .frame(width: width)
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 4)
+                        .onChanged { g in
+                            if dragStart == nil { dragStart = value }
+                            // 1 step per 4 points sideways; each 60 points up = steps ×10, down = ÷10
+                            let scale = pow(10, max(-2, min(2, -Double(g.translation.height) / 60)))
+                            let steps = (Double(g.translation.width) / 4).rounded()
+                            let raw = (dragStart ?? value) + steps * step * scale
+                            let q = step * scale
+                            value = clamp((raw / q).rounded() * q)
+                        }
+                        .onEnded { _ in dragStart = nil }
+                )
+                .onHover { inside in if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
+                .help(L("좌우로 끌어 값 바꾸기 · 위로 끌면 큰 단위, 아래로 끌면 작은 단위"))
+        }
     }
 }

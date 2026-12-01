@@ -110,6 +110,7 @@ struct MultiLayoutSettings: Codable, Equatable {
     var background = MLBackground()
     var foregroundPath = ""                  // a PNG with transparency drawn over the boxes (frame, logo, lower third)
     var animateOnAir = false                 // going on air plays the live scene's way in (enter(from:))
+    var boxAudio = false                     // on air: the sound of the inputs in the boxes (off = as before 2.5.0)
 
     init() {}
 
@@ -121,7 +122,7 @@ struct MultiLayoutSettings: Codable, Equatable {
         return s
     }
 
-    private enum K: String, CodingKey { case boxes, scenes, scene, inputFade, background, foregroundPath, animateOnAir }
+    private enum K: String, CodingKey { case boxes, scenes, scene, inputFade, background, foregroundPath, animateOnAir, boxAudio }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: K.self)
         var b = (try? c.decode([MLBox].self, forKey: .boxes)) ?? []
@@ -133,6 +134,7 @@ struct MultiLayoutSettings: Codable, Equatable {
         background = (try? c.decode(MLBackground.self, forKey: .background)) ?? MLBackground()
         foregroundPath = (try? c.decode(String.self, forKey: .foregroundPath)) ?? ""
         animateOnAir = (try? c.decode(Bool.self, forKey: .animateOnAir)) ?? false
+        boxAudio = (try? c.decode(Bool.self, forKey: .boxAudio)) ?? false
     }
 }
 
@@ -178,6 +180,8 @@ struct MLPlayer {
     private var to: MLScene?
     private var start = 0.0
     private var instant = false
+    /// The current animation's time when a transition sets it (AUTO into / out of air); nil = the scene's.
+    private var override: Double?
     /// A box drawn above the others (the one growing to full screen when leaving air).
     private var top: Int?
     /// Per box: the input it showed before its input changed, and when (for the crossfade).
@@ -186,6 +190,7 @@ struct MLPlayer {
     init(settings: MultiLayoutSettings) { self.settings = settings }
 
     mutating func take(scene index: Int, at t: Double) {
+        override = nil
         guard settings.scenes.indices.contains(index) else { return }
         let now = boxes(at: t)
         from = (0..<MLScene.boxCount).map { k in now[k] }
@@ -207,9 +212,11 @@ struct MLPlayer {
 
     /// The MultiLayout goes on air after `input` (Cut / transition): the box showing that input starts full
     /// screen and moves to its place, the other boxes come in the live scene's way.
-    mutating func enter(from input: UUID?, at t: Double) {
+    /// `seconds`: the transition's time (AUTO), so the boxes move with it; nil = the scene's own time.
+    mutating func enter(from input: UUID?, at t: Double, seconds: Double? = nil) {
         if settings.scenes.indices.contains(settings.scene) { to = settings.scenes[settings.scene] }   // after an exit
         top = nil
+        override = seconds
         guard let to else { return }
         from = (0..<MLScene.boxCount).map { k in
             let b = to.boxes[k]
@@ -223,7 +230,7 @@ struct MLPlayer {
     /// The switcher leaves this MultiLayout for `input`: if a box of the live scene shows it, that box grows
     /// to full screen on top and the others go (the scene's way). Returns how long that takes (then the
     /// switcher cuts), or nil when no box shows the input.
-    mutating func exit(to input: UUID?, at t: Double) -> Double? {
+    mutating func exit(to input: UUID?, at t: Double, seconds: Double? = nil) -> Double? {
         guard let input, settings.scenes.indices.contains(settings.scene) else { return nil }
         let live = settings.scenes[settings.scene]
         guard let k = (0..<MLScene.boxCount).first(where: { live.boxes[$0].visible && (live.boxes[$0].input ?? settings.boxes[$0].inputID) == input })
@@ -236,11 +243,13 @@ struct MLPlayer {
         top = k
         instant = false
         start = t
-        return live.seconds
+        override = seconds
+        return seconds ?? live.seconds
     }
 
     /// Back to the live scene at once (an exit whose switch didn't happen, or the MultiLayout left Program).
     mutating func restoreLive(at t: Double) {
+        override = nil
         guard settings.scenes.indices.contains(settings.scene) else { return }
         to = settings.scenes[settings.scene]
         from = Array(repeating: nil, count: MLScene.boxCount)
@@ -291,7 +300,8 @@ struct MLPlayer {
 
     private func boxes(at t: Double) -> [MLBoxFrame?] {
         guard let to else { return Array(repeating: nil, count: MLScene.boxCount) }
-        let p = to.seconds > 0 && !instant ? mlEase((t - start) / to.seconds) : 1
+        let dur = override ?? to.seconds
+        let p = dur > 0 && !instant ? mlEase((t - start) / dur) : 1
         return (0..<MLScene.boxCount).map { k in
             let b = to.boxes[k], was = from[k]
             if b.visible {
