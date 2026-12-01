@@ -1050,7 +1050,7 @@ class InputSource: ObservableObject, Identifiable {
         DispatchQueue.main.async {
             self.state = state
             let text = AppLanguage.localizedStatus(message)
-            if text != self.status { AppLog.info("Input \(self.name): \(text)") }
+            if text != self.status { AppLog.write(state == Int32(MC_STATE_ERROR) ? "WARN " : "INFO ", "Input \(self.name): \(text)") }
             self.status = text
         }
     }
