@@ -16,7 +16,7 @@ FFP="$HOMEBREW_PREFIX/opt/ffmpeg-full"; [ -d "$FFP/lib/pkgconfig" ] || FFP="$HOM
 export PKG_CONFIG_PATH="$FFP/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
 OUT="$(mktemp -d "${TMPDIR:-/tmp}/hongmix-tests.XXXXXX")"
 QUICK=0; [ "${1:-}" = "--quick" ] && QUICK=1
-# Tests that measure real time (disk queue latency, loop-point gaps, split timing) need a real Mac:
+# Tests that measure real time (disk queue latency, loop-point gaps, split timing, PTZ throttle) need a real Mac:
 # a shared CI VM misses their limits. Run them locally (CI=true skips them).
 TIMED=1; [ "${CI:-}" = "true" ] && TIMED=0
 skip() { echo "skip  $1 (measures real time; run locally)"; }
@@ -52,6 +52,8 @@ run audio_drift cc_run audio_drift tests/audio_drift_test.c Sources/Core/mc_audi
 [ $TIMED = 0 ] && skip replay_store
 for f in tests/*/run.sh; do
   d="$(basename "$(dirname "$f")")"
+  # ptz drives a fake camera over real UDP/TCP with millisecond sleeps (throttle, dead-man)
+  if [ "$d" = ptz ] && [ $TIMED = 0 ]; then skip ptz; continue; fi
   run "$d" bash "$f" "$OUT/$d"
 done
 run core bash scripts/test-core.sh
