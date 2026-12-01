@@ -611,9 +611,12 @@ static void *preload_next(void *opaque) {
         job->in->preloaded = s;
         s = NULL;
     }
+    pthread_mutex_unlock(&job->in->next_lock);
+    // finish with `in` before clearing the flag: mc_input_close frees `in` as soon as it reads 0
+    if (s) { session_end(job->in, s); free(s); }
+    pthread_mutex_lock(&job->in->next_lock);
     job->in->preload_running = 0;
     pthread_mutex_unlock(&job->in->next_lock);
-    if (s) { session_end(job->in, s); free(s); }
     free(job->url);
     free(job);
     return NULL;

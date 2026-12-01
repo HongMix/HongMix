@@ -40,7 +40,12 @@ enum APIProcessor {
         return out
     }
 
-    private static func float(_ s: String) -> Float? { Float(s.trimmingCharacters(in: .whitespaces)) }
+    // finite and bounded only: Int(nan) or Int(1e300) traps, and a non-finite value makes the project unsavable (JSON)
+    private static func dbl<S: StringProtocol>(_ s: S) -> Double? {
+        guard let d = Double(s.trimmingCharacters(in: .whitespaces)), d.isFinite, abs(d) < 1e9 else { return nil }
+        return d
+    }
+    private static func float<S: StringProtocol>(_ s: S) -> Float? { dbl(s).map { Float($0) } }
 
     /// "A", "BusA", "a" -> bus index 1…7; "M"/"Master" -> 0
     private static func busIndex(_ v: String) -> Int? {
@@ -199,7 +204,7 @@ enum APIProcessor {
         case "overlayinputalloff":
             e.overlayAllOff()
         case "setfader":
-            e.setTBar((Double(value) ?? 0) / 255.0)
+            e.setTBar((dbl(value) ?? 0) / 255.0)
 
         // ===== Media transport / input properties
         case "play":
@@ -217,10 +222,10 @@ enum APIProcessor {
         case "loopoff":
             input?.looping = false
         case "setposition":
-            guard let i = input, let ms = Double(value) else { return "Input/Value required" }
+            guard let i = input, let ms = dbl(value) else { return "Input/Value required" }
             i.seek(seconds: ms / 1000)
         case "setrate", "setrateslowmotion":
-            guard let i = input, let r = Double(value) else { return "Input/Value required" }
+            guard let i = input, let r = dbl(value) else { return "Input/Value required" }
             i.rate = max(0.05, min(4, r))
         case "markin":
             guard let i = input else { return needInput() }
@@ -299,7 +304,7 @@ enum APIProcessor {
             }
         case "setcrop":
             guard let i = input else { return needInput() }
-            let v = value.split(separator: ",").compactMap { Float($0.trimmingCharacters(in: .whitespaces)) }
+            let v = value.split(separator: ",").compactMap { float($0) }
             guard v.count == 4 else { return "Value=X1,Y1,X2,Y2" }
             i.adjust.cropL = v[0]; i.adjust.cropT = v[1]; i.adjust.cropR = 1 - v[2]; i.adjust.cropB = 1 - v[3]
         case "colourcorrectionreset":
@@ -368,7 +373,7 @@ enum APIProcessor {
             }
         case "browserclick":   // HongMix extension: Value="x,y" normalised 0…1 — same path as a click in Preview
             guard let b = input as? BrowserInput else { return "Browser input required" }
-            let p = value.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+            let p = value.split(separator: ",").compactMap { dbl($0) }
             guard p.count == 2 else { return "Value=x,y (0-1)" }
             b.forwardMouse(.leftMouseDown, at: CGPoint(x: p[0], y: p[1]))
             b.forwardMouse(.leftMouseUp, at: CGPoint(x: p[0], y: p[1]))
@@ -408,13 +413,13 @@ enum APIProcessor {
         case "pausecountdown": title?.pauseCountdown()
         case "suspendcountdown": title?.suspendCountdown()
         case "adjustcountdown":
-            guard let t = title, let s = Double(value) else { return "Title input/Value required" }
+            guard let t = title, let s = dbl(value) else { return "Title input/Value required" }
             t.adjustCountdown(by: s)
         case "changecountdown":
             guard let t = title, let s = TitleInput.parseTime(value) else { return "Title input/Value required" }
             t.changeCountdown(to: s)
         case "settickerspeed":
-            guard let t = title, let v = Double(value) else { return "Title input/Value required" }
+            guard let t = title, let v = dbl(value) else { return "Title input/Value required" }
             t.document.tickerSpeed = max(0, v / 100)
         case "pauserender": title?.renderPaused = true
         case "resumerender": title?.renderPaused = false
@@ -438,7 +443,7 @@ enum APIProcessor {
             i.volume = max(0, min(1, v / 100))
         case "setvolumefade":
             guard let i = input else { return needInput() }
-            let p = value.split(separator: ",").compactMap { Float($0.trimmingCharacters(in: .whitespaces)) }
+            let p = value.split(separator: ",").compactMap { float($0) }
             guard p.count == 2 else { return "Value=Volume,Milliseconds" }
             e.fadeVolume(i, to: p[0] / 100, ms: Int(p[1]))
         case "setvolumechannel1", "setvolumechannel2":
@@ -497,7 +502,7 @@ enum APIProcessor {
             guard let plug = parts.first, ["denoise", "nr", "gate", "eq", "comp", "compressor"].contains(plug) else { return "Plugin: denoise, gate, eq or comp" }
             var fx = bus.map { e.busSettings[$0].fx } ?? input!.audioFX
             if fn == "setplugin" {
-                guard parts.count == 3, let v = Float(parts[2]) else { return "Value=[bus,]plugin,parameter,value" }
+                guard parts.count == 3, let v = float(parts[2]) else { return "Value=[bus,]plugin,parameter,value" }
                 switch (plug, parts[1]) {
                 case ("denoise", "amount"), ("nr", "amount"): fx.denoiseAmount = max(3, min(24, v))
                 case ("gate", "threshold"): fx.gateThreshold = max(-80, min(0, v))
@@ -521,7 +526,7 @@ enum APIProcessor {
         case "setbussend":          // HongMix: Input, Value=bus,level (0…100; 100 = as Master)
             guard let i = input else { return needInput() }
             let p = value.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
-            guard p.count == 2, let b = busIndex(p[0]), b > 0, let v = Float(p[1]) else { return "Value=bus (A…G),level (0…100)" }
+            guard p.count == 2, let b = busIndex(p[0]), b > 0, let v = float(p[1]) else { return "Value=bus (A…G),level (0…100)" }
             var snd = i.send(AudioBus.all[b]); snd.level = max(0, min(1, v / 100)); i.setSend(AudioBus.all[b], snd)
         case "setbussendfollow", "setbussendown":   // HongMix: Input, Value=bus — follow the channel fader / own level
             guard let i = input else { return needInput() }
@@ -744,7 +749,7 @@ enum APIProcessor {
                 }
                 height = h == e.format.height ? 0 : h
                 if hp.count > 1, !hp[1].isEmpty {
-                    guard let fps = Double(hp[1]) else { return "Value=[name,]Project|1080p|720p50 …" }
+                    guard let fps = dbl(hp[1]) else { return "Value=[name,]Project|1080p|720p50 …" }
                     if abs(fps - e.format.fps) < 0.6 { div = 1 }
                     else if e.format.fps >= 47.9, abs(fps - e.format.fps / 2) < 0.6 { div = 2 }
                     else if e.format.fps >= 47.9 { return String(format: "Frame rate: %.2f or %.2f", e.format.fps, e.format.fps / 2) }
@@ -757,7 +762,7 @@ enum APIProcessor {
             guard let i = input else { return needInput() }
             i.lutPath = (value as NSString).expandingTildeInPath
         case "setlutstrength":    // Value=0…1
-            guard let i = input, let v = Float(value) else { return "Input + Value=0…1" }
+            guard let i = input, let v = float(value) else { return "Input + Value=0…1" }
             i.lutStrength = max(0, min(1, v))
         // Live captions (HongMix)
         case "startcaptions": e.captions.start()
@@ -772,7 +777,7 @@ enum APIProcessor {
         case "captionlabelon", "captionlabeloff", "captionlabelonoff":
             e.captions.settings.style.labelShow = fn == "captionlabelon" ? true : (fn == "captionlabeloff" ? false : !e.captions.settings.style.labelShow)
         case "setcaptionlines", "setcaptionsize", "setcaptionletterspacing", "setcaptionlinespacing", "setcaptionchars":
-            guard let v = Double(value) else { return "Value=number" }
+            guard let v = dbl(value) else { return "Value=number" }
             var st = e.captions.settings.style
             switch fn {
             case "setcaptionlines": st.lines = max(1, min(6, Int(v))); st.preset = "custom"
@@ -991,7 +996,7 @@ enum APIProcessor {
             // HongMix test hook: Value=title|sheet,x,y[,x2,y2] — a click (or a drag to x2,y2) sent to that window
             // from inside the app (points from the content's top-left). Never moves the real pointer.
             let p = value.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
-            guard p.count >= 3, let x = Double(p[1]), let y = Double(p[2]),
+            guard p.count >= 3, let x = dbl(p[1]), let y = dbl(p[2]),
                   let w = NSApp.windows.first(where: { $0.isVisible && (p[0] == "sheet" ? $0.isSheet : $0.title.localizedCaseInsensitiveContains(p[0])) }),
                   let cv = w.contentView else { return "Value=title,x,y[,x2,y2]" }
             func at(_ x: Double, _ y: Double) -> NSPoint { cv.convert(NSPoint(x: x, y: cv.isFlipped ? y : cv.bounds.height - y), to: nil) }
@@ -1004,7 +1009,7 @@ enum APIProcessor {
             let start = at(x, y)
             var events: [NSEvent?] = [ev(.leftMouseDown, start)]
             var end = start
-            if fn == "dragwindow", p.count >= 5, let x2 = Double(p[3]), let y2 = Double(p[4]) {
+            if fn == "dragwindow", p.count >= 5, let x2 = dbl(p[3]), let y2 = dbl(p[4]) {
                 end = at(x2, y2)
                 for k in 1...10 {
                     let f = Double(k) / 10
@@ -1021,7 +1026,7 @@ enum APIProcessor {
         case "snapshotwindow":   // HongMix extension: PNG of the main window (UI layout check)
             return snapshotWindow(value) ? nil : "Snapshot failed"
         case "resizewindow":     // HongMix extension: Value=width,height
-            let p = value.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+            let p = value.split(separator: ",").compactMap { dbl($0) }
             guard p.count == 2, let w = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil && $0.styleMask.contains(.titled) }) else { return "Value=width,height" }
             w.setContentSize(NSSize(width: p[0], height: p[1]))
             return nil
@@ -1200,7 +1205,7 @@ enum APIProcessor {
         case .on: e.busSettings[b].muted = false
         case .off: e.busSettings[b].muted = true
         case .volume:
-            guard let v = Float(value) else { return "Value required" }
+            guard let v = float(value) else { return "Value required" }
             e.setBusVolume(b, v / 100)
         case .sendToggle: e.busSettings[b].sendToMaster.toggle()
         case .sendOn: e.busSettings[b].sendToMaster = true
