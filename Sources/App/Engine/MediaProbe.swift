@@ -15,6 +15,9 @@ enum MediaProbe {
 
     /// The child process: probe, print one JSON line, exit (0 = usable). Never returns.
     static func runChild(_ path: String) -> Never {
+        // test hooks (tests and demos): prove that a crash or a hang stays in this process
+        if path.hasSuffix(".hongmix-crash-test") { abort() }
+        if path.hasSuffix(".hongmix-hang-test") { sleep(3600) }
         var out = [CChar](repeating: 0, count: 1024)
         let r = mc_probe_file(path, &out, Int32(out.count))
         print(String(cString: out))
