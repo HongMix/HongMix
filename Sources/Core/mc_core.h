@@ -101,6 +101,9 @@ uint64_t mc_audio_ring_priming_silence_frames(const mc_audio_ring *ring);
 void mc_audio_ring_note_priming_silence(mc_audio_ring *ring, uint64_t frames);
 void mc_audio_ring_reset_diagnostics(mc_audio_ring *ring);
 
+/* FFmpeg errors (av_log level <= AV_LOG_ERROR) to `sink`, from any thread; NULL restores the default. */
+void mc_log_set_sink(void (*sink)(const char *line));
+
 /* Clock-drift compensating reader for live inputs (one per input, mixer thread only).
    Reads `frames` frames from a circular stereo buffer (`available` queued at `read_index`) at a
    slowly adapted ratio that keeps the queue near `target` frames. Returns frames produced
