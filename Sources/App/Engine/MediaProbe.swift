@@ -79,7 +79,7 @@ enum MediaProbe {
 
     /// Runs the child and judges it (any thread; tests/mediaprobe calls it directly).
     static func runProbe(_ path: String) -> Verdict {
-        guard let exe = Bundle.main.executableURL else { return .usable("") }
+        guard let exe = Bundle.main.executableURL else { AppLog.warn("Media check: no executable path, file not checked"); return .usable("") }
         let p = Process()
         p.executableURL = exe
         p.arguments = [flag, path]
@@ -88,7 +88,10 @@ enum MediaProbe {
         p.standardError = FileHandle.nullDevice
         let ended = DispatchSemaphore(value: 0)
         p.terminationHandler = { _ in ended.signal() }
-        do { try p.run() } catch { return .usable("") }     // can't check: behave as before
+        do { try p.run() } catch {                          // can't check: behave as before, but say so
+            AppLog.warn("Media check: could not start the check (\(error.localizedDescription)), \((path as NSString).lastPathComponent) not checked")
+            return .usable("")
+        }
         if ended.wait(timeout: .now() + timeout) == .timedOut {
             kill(p.processIdentifier, SIGKILL)
             _ = ended.wait(timeout: .now() + 2)
