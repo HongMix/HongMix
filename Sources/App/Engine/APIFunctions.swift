@@ -590,6 +590,10 @@ enum APIProcessor {
             e.stopMultiCorder()
         case "startstopmulticorder":
             if e.multiCorderOn { e.stopMultiCorder() } else { e.startMultiCorder() }
+        case "changesliveon", "changesliveoff", "changesliveonoff":   // HongMix: changes to inputs on air live at once (on) or with the next take (off)
+            e.changesDirectLive = fn == "changesliveon" ? true : fn == "changesliveoff" ? false : !e.changesDirectLive
+        case "applychanges":                                          // HongMix: waiting changes on air now
+            e.applyHeldChanges()
         case "fullscreen":
             FullscreenOutput.shared.toggle(engine: e)
         case "fullscreenon":
