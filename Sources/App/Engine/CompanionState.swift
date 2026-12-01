@@ -46,7 +46,7 @@ enum CompanionState {
         let rem = t.timer.remaining(at: now)
         d["talent"] = [
             "running": t.timer.running, "remaining": rem, "phase": t.timer.phase(at: now).rawValue,
-            "timerText": timerText(rem), "message": t.liveMessage?.text ?? "", "blackout": t.blackout,
+            "timerText": timerText(t.timer.displaySeconds(at: now)), "message": t.liveMessage?.text ?? "", "blackout": t.blackout,
             "timerOnDisplay": t.timerOnDisplay, "messages": t.messages.map(\.text),
         ] as [String: Any]
         d["captions"] = e.captions.running
