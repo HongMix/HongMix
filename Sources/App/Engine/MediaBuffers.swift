@@ -35,7 +35,18 @@ struct VideoFormat: Codable, Hashable, Identifiable {
     static let defaultFormat = presets[0]
 
     static func preset(id: String) -> VideoFormat {
-        presets.first(where: { $0.id == id }) ?? defaultFormat
+        if let p = presets.first(where: { $0.id == id }) { return p }
+        if let c = CanvasFormat.parse(id) { return make(width: c.w, height: c.h, fpsNum: c.num, fpsDen: c.den) }
+        return defaultFormat
+    }
+
+    /// Any canvas + frame rate (Settings › Video). A combination that is a classic preset keeps its id.
+    static func make(width: Int, height: Int, fpsNum: Int, fpsDen: Int) -> VideoFormat {
+        let w = CanvasFormat.clamp(width), h = CanvasFormat.clamp(height)
+        if let p = presets.first(where: { $0.width == w && $0.height == h && $0.fpsNum == fpsNum && $0.fpsDen == fpsDen }) { return p }
+        return VideoFormat(id: CanvasFormat.id(width: w, height: h, num: fpsNum, den: fpsDen),
+                           name: CanvasFormat.name(width: w, height: h, num: fpsNum, den: fpsDen),
+                           width: w, height: h, fpsNum: fpsNum, fpsDen: fpsDen)
     }
 }
 
