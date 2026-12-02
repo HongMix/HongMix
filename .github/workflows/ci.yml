@@ -1,0 +1,39 @@
+# Every push and PR: translations, the app build and every test that runs without the app or hardware
+# (scripts/test-all.sh). The DMG release build stays in build-dmg.yml.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: macos-15          # more runner capacity than macos-26; builds with Xcode 26 (below)
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      # the code uses macOS 26 SDK APIs (glassEffect, VTLowLatencySuperResolutionScaler)
+      - name: Select Xcode 26
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$X" ] || { echo "no Xcode 26 on this runner"; ls /Applications | grep Xcode; exit 1; }
+          sudo xcode-select -s "$X"; xcodebuild -version
+
+      - name: Translations (every L("…") string in Resources/en.json)
+        run: python3 -I scripts/check-i18n.py
+
+      - name: Install dependencies
+        run: brew install ffmpeg srt pkgconf
+
+      - name: Build
+        run: bash scripts/build-cli.sh release
+
+      - name: Tests
+        run: bash scripts/test-all.sh
