@@ -80,7 +80,7 @@ enum VideoCueRemote {
     private static func state() -> String {
         guard Thread.isMainThread else { return DispatchQueue.main.sync { state() } }
         let v = VideoCueEngine.shared
-        let liveCue = v.live.flatMap { v.deckCue[$0] }
+        let liveCue = v.liveIndex
         let s: [String: Any] = [
             "cues": v.list.cues.map { ["name": $0.displayName, "kind": $0.kind.rawValue] },
             "selected": v.selected,

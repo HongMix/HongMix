@@ -139,6 +139,11 @@ Input을 생략하면 Program의 MultiLayout, 없으면 Preview, 없으면 첫 �
 | `SetNeverOnAir` | Input, Value=On·Off | 방송에 내보내지 않음: Preview·Program·오버레이·레이어 거부, MultiView·모니터에는 보임 (시계는 기본 On). XML: `hmNeverOnAir`, 시계는 `hmClock`·`hmClockRunning`. |
 | `AddInput` | Value=Clock\|clock·countdown·countup·stopwatch | 시계 입력 추가 (기본: 빨간색, 화면의 75%, Mac 설정에 따라 24시간 또는 AM/PM). |
 | `VideoCueAdd` | Value=파일 경로 | 큐 목록 끝에 영상·이미지·오디오 파일을 추가합니다. |
+| `VideoCuePause` |  | 재생 중인 큐를 일시정지 / 계속 재생합니다. |
+| `VideoCueList / VideoCueListAdd` | Value=목록 번호·이름 / 새 이름 | 보이는 큐 목록(탭)을 바꾸거나 새로 만듭니다. GO는 보이는 목록에서 재생하고, 다른 목록의 큐는 계속 재생됩니다. |
+| `VideoCueListSave / VideoCueListLoad` | Value=파일 경로 (.hmcues) | 보이는 큐 목록을 파일로 저장 / 저장한 목록을 새 탭으로 엽니다 (다른 프로덕션에서 다시 쓰기). 미디어 파일은 제자리에 둡니다. |
+| `VideoCueGroupAdd / VideoCueGroupGo` | Value=이름,첫-끝[,0] / 그룹 이름·번호 | 큐 번호 범위로 그룹을 만들거나 (0 = 이어서 재생 끔) 그룹의 첫 큐부터 시작합니다. |
+| `VideoCueSwitch` | Value=start,on\|off 또는 leave,nothing\|pause\|stop | 보이는 목록의 모든 큐: Program으로 가면 다음 큐 시작 / Program에서 빠지면 동작. |
 | `VideoCueBackground` | Value=none \| color,#RRGGBB \| image,경로 \| video,경로 | 큐가 없을 때 보이는 배경을 정합니다 (영상은 소리 없이 반복). |
 | `StartCaptions / StopCaptions / StartStopCaptions` |  | 실시간 자막을 시작·중지합니다. |
 | `CaptionsTest / ClearCaptions` |  | 시험 문장을 보내거나 현재 자막을 지웁니다. |
