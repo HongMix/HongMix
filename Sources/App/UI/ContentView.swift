@@ -502,19 +502,25 @@ struct TopBar: View {
     }
 }
 
-/// "● ON AIR 00:41:07" — time since the first stream output went live.
+/// "● ON AIR 00:41:07" — time since the first stream output went live. When every running stream has lost its
+/// connection (the platform ended it, network gone, reconnecting) it turns orange: "● NOT CONNECTED 00:41:07".
 struct OnAirChip: View {
     @Environment(SwitcherEngine.self) var engine
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
-            let since = engine.outputs.filter { $0.config.kind == .stream && $0.running }.compactMap { $0.liveSince }.min()
+            let streams = engine.outputs.filter { $0.config.kind == .stream && $0.running }
+            let connected = streams.contains { $0.state == Int32(MC_STATE_RUNNING) }
+            let since = streams.compactMap { $0.liveSince }.min()
             let t = since.map { Int(ctx.date.timeIntervalSince($0)) } ?? 0
-            Text(String(format: "● ON AIR %02d:%02d:%02d", t / 3600, (t / 60) % 60, t % 60))
+            let label = connected ? "ON AIR" : L("연결 안 됨").uppercased()
+            let color = connected ? Color(red: 1, green: 0.42, blue: 0.38) : Color.orange
+            Text(String(format: "● %@ %02d:%02d:%02d", label, t / 3600, (t / 60) % 60, t % 60))
                 .font(.system(size: 11, weight: .bold).monospacedDigit())
-                .foregroundColor(Color(red: 1, green: 0.42, blue: 0.38))
+                .foregroundColor(color)
                 .padding(.horizontal, 9).frame(height: 20)
-                .background(Capsule().fill(Theme.program.opacity(0.18)))
+                .background(Capsule().fill((connected ? Theme.program : Color.orange).opacity(0.18)))
+                .help(connected ? "" : L("송출 연결 안 됨 — 다시 연결하는 중 (설정에서 상태 확인)"))
         }
     }
 }
