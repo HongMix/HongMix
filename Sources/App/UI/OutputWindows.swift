@@ -17,8 +17,10 @@ final class OutputWindows: NSObject, ObservableObject, NSWindowDelegate {
         var frame: CGRect? = nil
         /// The operator's own name ("" = "Window N").
         var name = ""
+        /// Rotation / mirror of this window's picture.
+        var orientation = OutputOrientation()
 
-        enum CodingKeys: String, CodingKey { case id, number, source, on, alwaysOnTop, lockAspect, frame, name }
+        enum CodingKeys: String, CodingKey { case id, number, source, on, alwaysOnTop, lockAspect, frame, name, orientation }
         init(number: Int) { self.number = number }
         init(from d: Decoder) throws {
             let c = try d.container(keyedBy: CodingKeys.self)
@@ -30,6 +32,7 @@ final class OutputWindows: NSObject, ObservableObject, NSWindowDelegate {
             lockAspect = try c.decodeIfPresent(Bool.self, forKey: .lockAspect) ?? true
             frame = try c.decodeIfPresent(CGRect.self, forKey: .frame)
             name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+            orientation = (try? c.decodeIfPresent(OutputOrientation.self, forKey: .orientation)) ?? OutputOrientation()
         }
 
         var defaultName: String { Lf("출력 창 %@", "\(number)") }
@@ -79,6 +82,9 @@ final class OutputWindows: NSObject, ObservableObject, NSWindowDelegate {
         reconcile()
     }
 
+    /// 16:9, or 9:16 for a window turned 90 / 270°.
+    static func aspect(_ o: OutputOrientation) -> NSSize { o.swapsSize ? NSSize(width: 9, height: 16) : NSSize(width: 16, height: 9) }
+
     func update(_ id: UUID, _ change: (inout Item) -> Void) {
         guard let k = items.firstIndex(where: { $0.id == id }) else { return }
         let old = items[k]
@@ -90,8 +96,9 @@ final class OutputWindows: NSObject, ObservableObject, NSWindowDelegate {
                 close(id)                           // other kind of content: rebuilt by reconcile
             } else {
                 if old.source != new.source { engine?.setDisplaySource(w.slot, new.source) }
+                if old.orientation != new.orientation { engine?.setDisplayOrientation(w.slot, new.orientation) }
                 w.window.level = new.alwaysOnTop ? .floating : .normal
-                w.window.contentAspectRatio = new.lockAspect ? NSSize(width: 16, height: 9) : .zero
+                w.window.contentAspectRatio = new.lockAspect ? OutputWindows.aspect(new.orientation) : .zero
                 w.window.title = title(new)
             }
         }
@@ -133,7 +140,8 @@ final class OutputWindows: NSObject, ObservableObject, NSWindowDelegate {
         // never a macOS full-screen Space (hiding one leaves an empty black desktop); green button = zoom
         w.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace, .fullScreenNone]
         w.minSize = NSSize(width: 320, height: 180)
-        w.contentAspectRatio = item.lockAspect ? NSSize(width: 16, height: 9) : .zero
+        w.contentAspectRatio = item.lockAspect ? OutputWindows.aspect(item.orientation) : .zero
+        engine.setDisplayOrientation(slot, item.orientation)
         w.identifier = NSUserInterfaceItemIdentifier("output-\(item.id.uuidString)")
         if item.source == .talent {
             engine.setDisplaySource(slot, nil)
@@ -257,6 +265,9 @@ struct DisplaySettingsPanel: View {
                     if foHere { fo.setSource(new, engine: engine) } else { map.set(source: new, for: s, turnOn: on) }
                 }
                 if !foHere {
+                    OrientationControls(orientation: Binding(get: { a?.orientation ?? OutputOrientation() },
+                                                             set: { map.set(orientation: $0, for: s) }), compact: true)
+                        .disabled(a == nil)
                     Menu {
                         Picker(L("데스크탑"), selection: Binding(get: { a?.pin ?? .allDesktops }, set: { map.set(pin: $0, for: s) })) {
                             ForEach(DesktopPin.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -285,6 +296,8 @@ struct DisplaySettingsPanel: View {
                    name: NameField(text: custom, placeholder: L("출력 창 1")) { OutputWindows.windowOneName = $0; displayOutput.objectWillChange.send() },
                    detail: (custom.isEmpty ? "" : L("출력 창 1") + " · ") + L("하단 Display 버튼")) {
             sourcePicker(fo.source) { fo.setSource($0, engine: engine) }
+            OrientationControls(orientation: Binding(get: { fo.orientation },
+                                                     set: { fo.orientation = $0; displayOutput.objectWillChange.send() }), compact: true)
             Menu {
                 Toggle(L("항상 위에 표시"), isOn: Binding(get: { fo.alwaysOnTop }, set: { fo.alwaysOnTop = $0; displayOutput.objectWillChange.send() }))
                 Toggle(L("16:9 비율 고정"), isOn: Binding(get: { fo.lockAspect }, set: { fo.lockAspect = $0; displayOutput.objectWillChange.send() }))
@@ -303,6 +316,8 @@ struct DisplaySettingsPanel: View {
             name: NameField(text: item.name, placeholder: item.defaultName) { v in windows.update(item.id) { $0.name = v } },
             detail: item.name.isEmpty ? nil : item.defaultName) {
             sourcePicker(item.source) { s in windows.update(item.id) { $0.source = s } }
+            OrientationControls(orientation: Binding(get: { item.orientation },
+                                                     set: { o in windows.update(item.id) { $0.orientation = o } }), compact: true)
             Menu {
                 Toggle(L("항상 위에 표시"), isOn: Binding(get: { item.alwaysOnTop }, set: { v in windows.update(item.id) { $0.alwaysOnTop = v } }))
                 Toggle(L("16:9 비율 고정"), isOn: Binding(get: { item.lockAspect }, set: { v in windows.update(item.id) { $0.lockAspect = v } }))

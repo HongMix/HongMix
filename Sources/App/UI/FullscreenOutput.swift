@@ -65,6 +65,17 @@ final class FullscreenOutput: NSObject, ObservableObject {
             if activeMode == .window { window?.level = newValue ? .floating : .normal }
         }
     }
+    /// Rotation / mirror of output window 1. Persisted.
+    var orientation: OutputOrientation {
+        get { UserDefaults.standard.data(forKey: "outputWindowOrientation").flatMap { try? JSONDecoder().decode(OutputOrientation.self, from: $0) } ?? OutputOrientation() }
+        set {
+            UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "outputWindowOrientation")
+            engineRef?.setDisplayOrientation(-1, newValue)
+            if lockAspect { window?.contentAspectRatio = newValue.swapsSize ? NSSize(width: 9, height: 16) : NSSize(width: 16, height: 9) }
+        }
+    }
+    private weak var engineRef: SwitcherEngine?
+
     var lockAspect: Bool {
         get { UserDefaults.standard.object(forKey: "outputWindowLockAspect") as? Bool ?? true }
         set {
@@ -270,6 +281,8 @@ final class FullscreenOutput: NSObject, ObservableObject {
         w.onExit = { [weak self] in self?.exitPressed() }
         let slot = engine.fullscreenSlot
         let talent = source == .talent
+        engineRef = engine
+        engine.setDisplayOrientation(-1, orientation)
         engine.setFullscreenSource(talent ? nil : source)
         let root = ZStack(alignment: .top) {
             Color.black
