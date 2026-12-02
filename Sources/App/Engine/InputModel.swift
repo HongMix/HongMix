@@ -116,8 +116,8 @@ struct VideoAdjust: Codable, Equatable {
     var keySoftness: Float = 0.08
     var keySpill: Float = 0.5
     /// 0 classic (colour distance, every project before the advanced key), 1 advanced (ChromaKey.swift).
-    /// New inputs start advanced; a saved project without the field stays classic and looks the same.
-    var keyMode = 1
+    /// Classic by default (new inputs and saved projects key exactly as before); advanced is chosen in the Key tab.
+    var keyMode = 0
     var keyStrength: Float = 1
     var keyClipBlack: Float = 0.25
     var keyClipWhite: Float = 0.85
