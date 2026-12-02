@@ -123,6 +123,9 @@ private struct TransitionTabs: View {
         HStack(spacing: hw ? 1 : 2) {
             ForEach(0..<4, id: \.self) { i in
                 let on = engine.autoSlot == i
+                // segmented: only the outer corners of the row are round
+                let l: CGFloat = i == 0 ? 5 : 0, r: CGFloat = i == 3 ? 5 : 0
+                let shape = UnevenRoundedRectangle(topLeadingRadius: l, bottomLeadingRadius: l, bottomTrailingRadius: r, topTrailingRadius: r, style: .continuous)
                 Button { engine.autoSlot = i } label: {
                     Text(engine.transitionSlots[i].type.label)
                         .font(.system(size: hw ? 11 : 10, weight: hw ? .bold : .semibold))
@@ -130,8 +133,8 @@ private struct TransitionTabs: View {
                         .foregroundColor(on ? Color(red: 0.16, green: 0.07, blue: 0.02) : Color(white: hw ? 0.82 : 0.75))
                         .frame(maxWidth: .infinity, minHeight: hw ? 24 : 22)
                         .background(on ? Theme.brand : (hw ? HWLook.key : Color.clear))
-                        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-                        .hmBevel(cornerRadius: 5)
+                        .clipShape(shape)
+                        .hmBevel(shape)
                 }
                 .buttonStyle(.plain)
                 .contextMenu {

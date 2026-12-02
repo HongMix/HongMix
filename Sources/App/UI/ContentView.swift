@@ -160,11 +160,10 @@ struct HMGlass: ViewModifier {
 
 /// Very subtle brushed-aluminium relief on top of a button's own colour: a faint sheen at the top, a
 /// slightly darker bottom and a fine light top edge — so the flat buttons read as physical keys.
-struct HMBevel: ViewModifier {
-    var cornerRadius: CGFloat
+struct HMBevel<S: InsettableShape>: ViewModifier {
+    var shape: S
 
     @ViewBuilder func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         if !AppLook.hardware {
             content
         } else {
@@ -200,7 +199,8 @@ struct HWDrop<S: Shape>: ViewModifier {
 
 extension View {
     func hwDrop<S: Shape>(_ shape: S, opacity: Double, y: CGFloat) -> some View { modifier(HWDrop(shape: shape, opacity: opacity, y: y)) }
-    func hmBevel(cornerRadius: CGFloat) -> some View { modifier(HMBevel(cornerRadius: cornerRadius)) }
+    func hmBevel(cornerRadius: CGFloat) -> some View { hmBevel(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)) }
+    func hmBevel<S: InsettableShape>(_ shape: S) -> some View { modifier(HMBevel(shape: shape)) }
 
     func hmGlass(cornerRadius: CGFloat = 14, fallback: Color = Theme.panelDark) -> some View {
         modifier(HMGlass(cornerRadius: cornerRadius, fallback: fallback))
