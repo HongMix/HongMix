@@ -388,6 +388,15 @@ final class VideoCueEngine: ObservableObject {
         return end > 0 ? max(0, end - positions[d]) : nil
     }
 
+    /// Playing length of the live cue (out minus in point), for a progress bar next to `remaining`.
+    var liveLength: Double? {
+        guard let d = live, let c = deckCue[d], list.cues.indices.contains(c) else { return nil }
+        let cue = list.cues[c]
+        if cue.kind == .still { return cue.stillSeconds > 0 ? cue.stillSeconds : nil }
+        let end = cue.outPoint > 0 ? cue.outPoint : durations[d]
+        return end > 0 ? end - max(0, cue.inPoint) : nil
+    }
+
     // MARK: Running the machine's commands
 
     private func run(_ cmds: [DeckCommand]) {

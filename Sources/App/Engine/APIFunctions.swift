@@ -634,6 +634,21 @@ enum APIProcessor {
             e.stopMultiCorder()
         case "startstopmulticorder":
             if e.multiCorderOn { e.stopMultiCorder() } else { e.startMultiCorder() }
+        // Talent Cue (HongMix): timer and messages from Companion / Stream Deck, like the moderator link
+        case "talentstart": TalentCue.shared.startTimer()
+        case "talentpause": TalentCue.shared.pauseTimer()
+        case "talentstartpause":
+            if TalentCue.shared.timer.running { TalentCue.shared.pauseTimer() } else { TalentCue.shared.startTimer() }
+        case "talentreset": TalentCue.shared.resetTimer()
+        case "talentaddtime":                // Value = seconds (negative = less)
+            guard let v = float(value) else { return "Value=seconds" }
+            TalentCue.shared.timer.add(seconds: Double(v))
+        case "talentmessage":                // Value = message number (1-based), 0 = hide
+            let t = TalentCue.shared
+            guard let n = Int(value) else { return "Value=message number (0 = hide)" }
+            if n == 0 { t.hideMessage() } else if t.messages.indices.contains(n - 1) { t.show(t.messages[n - 1].id) } else { return "No message \(n)" }
+        case "talentblackout", "talentblackouton", "talentblackoutoff":
+            TalentCue.shared.blackout = fn == "talentblackouton" ? true : fn == "talentblackoutoff" ? false : !TalentCue.shared.blackout
         case "fullscreen":
             FullscreenOutput.shared.toggle(engine: e)
         case "fullscreenon":

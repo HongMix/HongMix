@@ -263,6 +263,9 @@ final class HTTPAPIServer {
         if path == "/remote.json" {
             return ("200 OK", "application/json; charset=utf-8", WebRemote.remoteState(engine))
         }
+        if path == "/companion.json" {     // state for the HongMix Companion module (CompanionState)
+            return ("200 OK", "application/json; charset=utf-8", CompanionState.json(engine))
+        }
         if path == "/tally.json" {
             return ("200 OK", "application/json; charset=utf-8", WebRemote.tallyState(engine))
         }
