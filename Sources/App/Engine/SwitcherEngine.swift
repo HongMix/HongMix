@@ -734,10 +734,10 @@ final class SwitcherEngine {
         return (inputs.firstIndex { $0.id == id } ?? -1) + 1
     }
 
-    /// 0 = off, 1 = program (incl. visible overlays), 2 = preview.
+    /// 0 = off, 1 = program (incl. visible overlays and what they show through layers, MultiLayout
+    /// boxes and virtual inputs: the same rule as the render thread's onAirVideo), 2 = preview.
     func tally(of input: InputSource) -> Int {
-        if input.id == programID { return 1 }
-        for i in 0..<SwitcherEngine.overlayCount where overlayOn[i] && overlayIDs[i] == input.id { return 1 }
+        if isOnAir(input.id) { return 1 }
         if input.id == previewID { return 2 }
         return 0
     }
@@ -2136,6 +2136,7 @@ final class SwitcherEngine {
         if rs.ftb > rs.ftbTarget { rs.ftb = max(rs.ftbTarget, rs.ftb - ftbStep) }
         let st = rs
         let ins = renderInputs
+        let onAir = Self.onAirVideo(st, ins)
         let outs = renderOutputs
         let isos = isoOutputs
         stateLock.unlock()
@@ -2230,7 +2231,7 @@ final class SwitcherEngine {
                 } else {
                     var mv = st.multiViews[0]
                     if case .multiviewID(let id) = src, let m = st.multiViews.first(where: { $0.id == id }) { mv = m }
-                    f = renderMultiView(mv, ins: ins, st: st, program: program, pvw: pvw, fmt: fmt)
+                    f = renderMultiView(mv, ins: ins, st: st, onAir: onAir, program: program, pvw: pvw, fmt: fmt)
                     mvLastFrames[src] = f
                 }
             }
@@ -2279,9 +2280,7 @@ final class SwitcherEngine {
         // Tally (NDI sources)
         if tick % 5 == 0 {
             for i in ins {
-                let onOverlay = st.overlays.contains { $0.id == i.id && $0.alpha > 0 }
-                let onPgm = i.id == st.programID || (st.transitionActive && i.id == st.previewID) || onOverlay
-                i.setTally(program: onPgm, preview: i.id == st.previewID)
+                i.setTally(program: onAir.contains(i.id), preview: i.id == st.previewID)
             }
         }
 
@@ -2368,7 +2367,24 @@ final class SwitcherEngine {
         o.pushVideo(f, width: fmt.width, height: fmt.height, tick: tick)
     }
 
-    private func renderMultiView(_ mv: MultiViewConfig, ins: [InputSource], st: RenderState, program: CVPixelBuffer?,
+    /// Render thread: inputs whose picture is on Program now — Program, the incoming side of a transition,
+    /// visible overlays, and what those show through layers, MultiLayout boxes and virtual inputs.
+    /// The same rule as the main thread's isOnAir, so NDI tally, MultiView borders and the API agree.
+    private static func onAirVideo(_ st: RenderState, _ ins: [InputSource]) -> Set<UUID> {
+        var stack: [UUID] = []
+        if let p = st.programID { stack.append(p) }
+        if st.transitionActive, let p = st.previewID { stack.append(p) }
+        for o in st.overlays where o.alpha > 0 { if let id = o.id { stack.append(id) } }
+        var seen = Set<UUID>()
+        while let id = stack.popLast() {
+            guard seen.insert(id).inserted, let i = ins.first(where: { $0.id == id }) else { continue }
+            if let v = i as? VirtualInput, let o = v.originalID { stack.append(o) }
+            for l in i.layersSnapshot where l.visible { if let c = l.inputID { stack.append(c) } }
+        }
+        return seen
+    }
+
+    private func renderMultiView(_ mv: MultiViewConfig, ins: [InputSource], st: RenderState, onAir: Set<UUID>, program: CVPixelBuffer?,
                                  pvw: InputSource?, fmt: VideoFormat) -> CVPixelBuffer? {
         let rects = mv.layout.rects(width: CGFloat(fmt.width), height: CGFloat(fmt.height))
         let green: (Float, Float, Float) = (0.16, 0.72, 0.24)
@@ -2379,8 +2395,7 @@ final class SwitcherEngine {
         let targets = mv.cellTargets(inputIDs: ins.map(\.id))
         func tally(_ i: InputSource) -> (Float, Float, Float) {
             guard mv.showTally else { return gray }
-            let live = i.id == st.programID || st.overlays.contains { $0.id == i.id && $0.alpha > 0 }
-            return live ? red : (i.id == st.previewID ? green : gray)
+            return onAir.contains(i.id) ? red : (i.id == st.previewID ? green : gray)
         }
         let below = mv.showLabels && mv.labelsBelow
         let labelH = MultiViewConfig.labelBarHeight(frameHeight: CGFloat(fmt.height))
