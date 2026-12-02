@@ -669,7 +669,7 @@ final class AudioMixer: ObservableObject {
     private static func isLiveClocked(_ kind: InputKind) -> Bool {
         switch kind {
         case .camera, .stream, .ndi, .decklink, .screen, .browser, .audio: return true
-        case .media, .replay, .videoCue, .color, .image, .title, .photos, .pdfSlides, .virtualSet, .multiLayout: return false
+        case .media, .replay, .videoCue, .color, .image, .title, .photos, .pdfSlides, .virtualSet, .multiLayout, .clock: return false
         }
     }
 

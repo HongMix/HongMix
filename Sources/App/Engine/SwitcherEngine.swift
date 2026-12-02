@@ -649,7 +649,9 @@ final class SwitcherEngine {
         syncRenderLists()
         input.start()
         linkVirtualInputs()
-        if programID == nil {
+        if input.neverOnAir {
+            // a clock for the MultiView: never put on Program / Preview by itself
+        } else if programID == nil {
             withState { $0.programID = input.id }
             programID = input.id
         } else if previewID == nil {
@@ -982,7 +984,25 @@ final class SwitcherEngine {
 
     // MARK: Switching (main thread)
 
+    /// An input set to "never on air" (a clock for the MultiView): refused for Preview, Program and overlays.
+    func refusedOffAir(_ id: UUID?) -> Bool {
+        guard let i = input(withID: id), i.neverOnAir else { return false }
+        lastMessage = Lf("%@: 방송에 내보내지 않는 입력입니다 (MultiView·모니터 전용)", i.name)
+        return true
+    }
+
+    /// "Never on air" on / off. Turned on, the input leaves Preview; Program is left alone (that would cut away
+    /// live) — the next switch takes it off.
+    func setNeverOnAir(_ input: InputSource, _ on: Bool) {
+        input.neverOnAir = on
+        guard on, previewID == input.id else { return }
+        withState { $0.previewID = nil }
+        previewID = nil
+        switchEvents.send()
+    }
+
     func setPreview(_ id: UUID?) {
+        if refusedOffAir(id) { return }
         if let t = input(withID: id) as? TitleInput { t.setOffAir(false) }
         withState { $0.previewID = id }
         previewID = id
@@ -1062,6 +1082,7 @@ final class SwitcherEngine {
     }
 
     func cutDirect(_ id: UUID) {
+        if refusedOffAir(id) { return }
         afterLayoutExit(to: id) { [weak self] in
             self?.whenIncomingAudioIsReady(id) { [weak self] in self?.performCutDirect(id) }
         }
@@ -1116,7 +1137,7 @@ final class SwitcherEngine {
     }
 
     func quickPlay(_ id: UUID) {
-        if id == programID { return }
+        if id == programID || refusedOffAir(id) { return }
         setPreview(id)
         transition(slot: 1)
     }
@@ -1214,6 +1235,7 @@ final class SwitcherEngine {
     }
 
     func overlayIn(_ channel: Int, _ id: UUID) {
+        if refusedOffAir(id) { return }
         let c = channel - 1
         guard (0..<SwitcherEngine.overlayCount).contains(c) else { return }
         let replaced = overlayOn[c] && overlayIDs[c] != id ? overlayIDs[c] : nil
