@@ -1,4 +1,6 @@
 {
+  "컴팩트 모양": "Compact look",
+  "위쪽 상태 줄을 별도 띠 없이 창 배경에 두고, 하드웨어 모양의 오디오 채널을 기본 모양의 크기로 줄이고, 트랜지션 탭을 한 줄로 붙입니다.": "The status bar at the top sits on the window background without a band of its own, the hardware look's audio strips take the clean look's sizes, and the transition tabs join into one segmented row.",
  "%@: USB 2.0에 연결됨 (480 Mb/s) — 1080p 영상은 프레임이 고르지 않습니다. USB 3 포트에 직접 연결하세요": "%@: connected over USB 2.0 (480 Mb/s) — 1080p frames arrive unevenly. Plug it straight into a USB 3 port",
  "소리만": "Sound only",
  "이 파일에서 디코더가 멈춤 (크래시)": "The decoder crashes on this file",

@@ -9,6 +9,7 @@ struct GeneralSettings: View {
     @AppStorage(AppLook.key) private var hardwareLook = true
     @AppStorage(AppLook.textureKey) private var metalTexture = false
     @AppStorage(AppLook.tallyHeaderKey) private var tallyHeader = false
+    @AppStorage(AppLook.compactKey) private var compactLook = false
     @AppStorage(InputConfig.newVideoLoopKey) private var newVideoLoop = false
     @AppStorage(InputTileRate.key) private var tileFPS = 6
     @AppStorage(InputCloseConfirm.key) private var confirmClose = true
@@ -47,6 +48,9 @@ struct GeneralSettings: View {
                 Toggle(L("Program · Preview 색은 제목 줄에만 (테두리는 차분한 회색)"), isOn: $tallyHeader)
                     .disabled(appSkin != AppSkin.mono.rawValue)
                 Text(L("Black & White 스킨: 모니터 전체를 빨강/초록으로 두르는 대신 제목 줄만 물들이고 아래에 색 선을 긋습니다."))
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle(L("컴팩트 모양"), isOn: $compactLook)
+                Text(L("위쪽 상태 줄을 별도 띠 없이 창 배경에 두고, 하드웨어 모양의 오디오 채널을 기본 모양의 크기로 줄이고, 트랜지션 탭을 한 줄로 붙입니다."))
                     .font(.caption).foregroundColor(.secondary)
             }
             Section(L("충돌 안전망")) {

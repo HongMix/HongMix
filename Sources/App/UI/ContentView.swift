@@ -40,6 +40,18 @@ enum AppLook {
         return v
     }
     static func syncTallyHeader(_ v: Bool) { if cachedTallyHeader != v { cachedTallyHeader = v } }
+
+    /// Compact look option: top bar on the window background (no band of its own), the hardware look's audio
+    /// strips at the clean look's sizes, transition tabs as one segmented row. Off by default (as before).
+    static let compactKey = "appLookCompact"
+    private static var cachedCompact: Bool?
+    static var compact: Bool {
+        if let c = cachedCompact { return c }
+        let v = UserDefaults.standard.bool(forKey: compactKey)
+        cachedCompact = v
+        return v
+    }
+    static func syncCompact(_ v: Bool) { if cachedCompact != v { cachedCompact = v } }
 }
 
 enum AppSkin: String, CaseIterable, Identifiable {
@@ -139,6 +151,13 @@ enum Theme {
 
 /// Floating chrome (top bar, bottom bar, monitor labels). Monochrome: Liquid Glass on macOS 26+,
 /// vibrancy material before that. Other skins: their flat panel colour.
+/// The top bar's own band; the compact look leaves the bar on the window background.
+struct TopBarBand: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        if AppLook.compact { content } else { content.hmGlass(cornerRadius: 15) }
+    }
+}
+
 struct HMGlass: ViewModifier {
     var cornerRadius: CGFloat
     var fallback: Color
@@ -393,7 +412,7 @@ struct SwitcherLayout {
     static let transitionInset: CGFloat = 8
     static let header: CGFloat = 22
     static let transport: CGFloat = 26      // vMix video controls row under each monitor
-    static var stripWidth: CGFloat { 72 }   // hardware look keeps the clean look's sizes
+    static var stripWidth: CGFloat { AppLook.hardware && !AppLook.compact ? 92 : 72 }
     /// Smallest height the TransitionColumn's fixed controls need (header gap, Quick Play, Cut,
     /// 4 transition rows, Stinger, Overlay 1–8, T-bar min 56, FTB + spacing). Below this the
     /// column overflowed its frame and its top/bottom buttons were pushed outside.
@@ -496,7 +515,7 @@ struct TopBar: View {
         }
         .padding(.horizontal, AppSkin.isMono ? 14 : 10)
         .frame(height: AppSkin.isMono ? 30 : 26)
-        // on the window background, not a band of its own
+        .modifier(TopBarBand())
         .padding(.horizontal, AppSkin.isMono ? 8 : 0)
         .padding(.vertical, AppSkin.isMono ? 5 : 0)
     }
