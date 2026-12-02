@@ -86,9 +86,10 @@ final class FFmpegInput: CallbackInput {
         let old: OpaquePointer?
         handleLock.lock(); old = handle; handle = nil; handleLock.unlock()
         position = 0
-        listQueue.async { [weak self] in
+        // strong self until the old handle is closed: its threads call back into self (passUnretained)
+        listQueue.async { [self] in
             if let h = old { mc_input_close(h) }
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
                 self.audio.clear()
                 self.start()
