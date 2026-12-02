@@ -183,6 +183,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(handleQuitEvent(_:withReplyEvent:)),
                                                      forEventClass: AEEventClass(kCoreEventClass),
                                                      andEventID: AEEventID(kAEQuitApplication))
+        // One click is one action, also in a window that isn't in front: macOS spends the first click on making a
+        // window key (a Play key in Video Cue or ME 2 did nothing while the main window was active). Make the
+        // clicked window key before the click is delivered, so the control under the mouse gets it.
+        firstClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { e in
+            if let w = e.window, !w.isKeyWindow, w.isVisible, w.canBecomeKey, w.attachedSheet == nil,
+               !FullscreenOutput.isOutputWindow(w), NSApp.modalWindow == nil {
+                w.makeKeyAndOrderFront(nil)
+            }
+            return e
+        }
         // ⌘Q while a sheet has a focused text field never reaches the menu — catch it here.
         quitKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
             let mods = e.modifierFlags.intersection(.deviceIndependentFlagsMask)
@@ -199,6 +209,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
     private var quitKeyMonitor: Any?
+    private var firstClickMonitor: Any?
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
