@@ -140,6 +140,8 @@ struct TileSpec {
     var label: String? = nil
     /// Draw the label in a strip under `rect` (MultiView "labels below") instead of on the picture
     var labelBelow = false
+    /// Label bar centred at the bottom of the picture (MultiView option) instead of on its bottom-left corner
+    var labelCentered = false
 }
 
 /// Shared Metal objects (device, library, texture cache).
@@ -632,7 +634,7 @@ final class MetalMixer {
         let r = tile.rect
         if tile.labelBelow { return CGRect(x: r.minX, y: r.maxY, width: r.width, height: barH) }
         let w = min(r.width, CTLineGetBoundsWithOptions(line, []).width + fontSize)
-        return CGRect(x: r.midX - w / 2, y: r.maxY - barH, width: w, height: barH)
+        return CGRect(x: tile.labelCentered ? r.midX - w / 2 : r.minX, y: r.maxY - barH, width: w, height: barH)
     }
 
     /// Draws one label (bar + text, text clipped to the bar) into `cg`. `bar` is in `cg`'s own
@@ -654,7 +656,7 @@ final class MetalMixer {
         guard let text = tile.label else { return nil }
         let W = format.width, H = format.height
         let r = tile.rect
-        let key = "\(text)\u{1}\(r.minX),\(r.minY),\(r.width),\(r.height),\(tile.labelBelow)"
+        let key = "\(text)\u{1}\(r.minX),\(r.minY),\(r.width),\(r.height),\(tile.labelBelow),\(tile.labelCentered)"
         if let im = labelCache[key] { return im }
         let barH = MultiViewConfig.labelBarHeight(frameHeight: CGFloat(H))
         let fontSize = barH / 1.5

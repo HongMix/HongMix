@@ -194,7 +194,7 @@ A virtual input shows the same picture as another input without decoding it agai
 
 ### Clock
 
-**Add Input › Clock** adds a clock for a MultiView or a monitor: the time, a countdown (from a duration or to a time of day; past zero it counts the overtime with a +), count up or a stopwatch. Choose large digits or a **studio clock** (a ring of 60 second dots), 24 hours or AM/PM (it starts like your Mac), seconds, colour (red by default), font, size (75% of the picture by default), black or transparent background, and the date in a notation of your choice. Start / Stop / Reset are in its settings and in the API (`ClockStart`, `ClockStop`, `ClockReset`).
+**Add Input › Clock** adds a clock for a MultiView or a monitor: the time, a countdown (from a duration or to a time of day; past zero it counts the overtime with a +), count up or a stopwatch. Choose large digits or a **studio clock** (a ring of 60 second dots), 24 hours or AM/PM (it starts like your Mac), seconds, color (red by default), font, size (75% of the picture by default), black or transparent background, and the date in a notation of your choice. Start / Stop / Reset are in its settings and in the API (`ClockStart`, `ClockStop`, `ClockReset`).
 
 A clock is **never on air** by default: it can't go to Preview, Program, an overlay or a layer, but shows in a MultiView and on monitor outputs. Any input can be set like that in **Input settings › General › Never on air**.
 

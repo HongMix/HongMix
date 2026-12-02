@@ -14,6 +14,8 @@ struct VideoCueWindow: View {
     @ViewState private var dropOn: UUID? = nil
     @ViewState private var dropAfter = false
     @ViewState private var dropAtEnd = false
+    /// Measured height of a cue row (the drop delegate's upper / lower half); a row is ~48 pt, not 34.
+    @ViewState private var rowHeight: CGFloat = 48
 
     private var input: InputSource? { engine.inputs.first { $0 is VideoCueInput } }
 
@@ -191,8 +193,9 @@ struct VideoCueWindow: View {
                 }
                 .padding(.horizontal, 8)
             }
-            // anywhere else in the column (gaps between rows): last, outside any group
-            .onDrop(of: [.fileURL, .plainText], isTargeted: nil) { drop($0, .end) }
+            // anywhere else in the column (gaps between rows): files go last; a dragged cue is not moved
+            // (it used to jump to the end of the list unseen) — drop it on a row or on the end zone
+            .onDrop(of: [.fileURL], isTargeted: nil) { drop($0, .end) }
         }
     }
 
@@ -270,7 +273,11 @@ struct VideoCueWindow: View {
                 wait.leave()
             }
         }
-        wait.notify(queue: .main) { done(urls.compactMap { $0 }.flatMap { VideoCueWindow.media(in: $0) }) }
+        // a dropped folder is listed off the main thread (a NAS folder could stall the UI)
+        wait.notify(queue: .global(qos: .userInitiated)) {
+            let paths = urls.compactMap { $0 }.flatMap { VideoCueWindow.media(in: $0) }
+            DispatchQueue.main.async { done(paths) }
+        }
     }
 
     /// A dropped folder adds the video, image and audio files in it (sorted by name).
@@ -356,7 +363,10 @@ struct VideoCueWindow: View {
             if dropOn == c.id { Rectangle().fill(Theme.accent).frame(height: 3).offset(y: dropAfter ? 2 : -2) }
         }
         // upper half = before this cue, lower half = after it (both in its group)
-        .onDrop(of: [.fileURL, .plainText], delegate: CueRowDrop(id: c.id,
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { h in
+            if h > 0, abs(h - rowHeight) > 0.5 { rowHeight = h }
+        }
+        .onDrop(of: [.fileURL, .plainText], delegate: CueRowDrop(id: c.id, rowHeight: rowHeight,
             mark: { id, after in dropOn = id; dropAfter = after },
             perform: { providers, after in drop(providers, after ? .after(c.id) : .before(c.id)) }))
         .contextMenu {
@@ -982,16 +992,23 @@ extension CueListTabs {
         let p = NSOpenPanel()
         p.allowedContentTypes = [UTType(filenameExtension: VideoCueList.fileExtension) ?? .json, .json]
         guard p.runModal() == .OK, let url = p.url else { return }
-        do {
-            let missing = try cue.loadList(from: url)
-            if missing > 0 {
-                let a = NSAlert()
-                a.messageText = Lf("미디어 파일 %@개를 이 맥에서 찾지 못했습니다.", "\(missing)")
-                a.informativeText = L("목록은 열렸습니다. 해당 큐는 파일을 같은 위치에 두거나 큐를 다시 추가하면 재생됩니다.")
-                a.runModal()
+        // reading the file and checking its media (maybe on a NAS) happen off the main thread
+        DispatchQueue.global(qos: .userInitiated).async {
+            let read = Result { try VideoCueEngine.readList(from: url) }
+            DispatchQueue.main.async {
+                switch read {
+                case .success(let (l, missing)):
+                    cue.addLoadedList(l, from: url)
+                    if missing > 0 {
+                        let a = NSAlert()
+                        a.messageText = Lf("미디어 파일 %@개를 이 맥에서 찾지 못했습니다.", "\(missing)")
+                        a.informativeText = L("목록은 열렸습니다. 해당 큐는 파일을 같은 위치에 두거나 큐를 다시 추가하면 재생됩니다.")
+                        a.runModal()
+                    }
+                case .failure:
+                    let a = NSAlert(); a.messageText = L("큐 목록 파일이 아닙니다."); a.runModal()
+                }
             }
-        } catch {
-            let a = NSAlert(); a.messageText = L("큐 목록 파일이 아닙니다."); a.runModal()
         }
     }
 }
@@ -1112,11 +1129,11 @@ private struct CueFadeChip: View {
 /// Drop on a cue row: the upper half puts it before the cue, the lower half after it; shows where (blue line).
 private struct CueRowDrop: DropDelegate {
     let id: UUID
+    let rowHeight: CGFloat
     let mark: (UUID?, Bool) -> Void
     let perform: ([NSItemProvider], Bool) -> Bool
-    private static let rowHeight: CGFloat = 34
 
-    private func after(_ info: DropInfo) -> Bool { info.location.y > Self.rowHeight / 2 }
+    private func after(_ info: DropInfo) -> Bool { info.location.y > rowHeight / 2 }
     func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.fileURL, .plainText]) }
     func dropUpdated(info: DropInfo) -> DropProposal? { mark(id, after(info)); return DropProposal(operation: .move) }
     func dropExited(info: DropInfo) { mark(nil, false) }

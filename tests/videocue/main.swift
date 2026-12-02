@@ -316,11 +316,13 @@ do {
     var m = CueMachine(cues: [cue("A"), cue("B"), cue("C")])
     m.skip = { $0.displayName == "B" }
     _ = m.go()                                     // A on air
-    let cmds = m.go()                              // B is unusable: C comes on, A crossfades out
-    check(m.deckCue[m.live ?? 0] == 2 && cmds.contains(.load(deck: m.live ?? 0, cue: 2)), "GO skips the unusable cue")
+    check(m.go().isEmpty && m.live == 0, "operator GO on the unusable cue B does nothing, A stays on")
+    let cmds = m.go(auto: true)                    // the machine moving on passes over B: C comes on
+    check(m.deckCue[m.live ?? 0]?.displayName == "C" && cmds.contains { if case .load(_, let c) = $0 { return c.displayName == "C" } else { return false } },
+          "GO skips the unusable cue")
     var e = CueMachine(cues: [cue("A"), cue("B")]); e.skip = { $0.displayName == "B" }
     _ = e.go()
-    check(e.go().isEmpty && e.live == 0, "only unusable cues left: GO does nothing, A stays on")
+    check(e.go().isEmpty && e.go(auto: true).isEmpty && e.live == 0, "only unusable cues left: GO does nothing, A stays on")
 }
 
 if failures == 0 { print("videocue: all checks passed") } else { print("videocue: \(failures) failed"); exit(1) }

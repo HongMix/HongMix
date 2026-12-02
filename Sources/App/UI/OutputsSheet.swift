@@ -665,6 +665,7 @@ struct SettingsView: View {
 
 /// Settings › Network › Remote control: off by default — ports 8088/8099 open only when turned on.
 struct RemoteControlSection: View {
+    @ViewState private var tcpRuleTick = 0
     @Environment(SwitcherEngine.self) var engine
     @AppStorage(APIAccess.modeKey) private var apiMode = "lan"
     @AppStorage(APIAccess.passwordKey) private var apiPassword = ""
@@ -700,7 +701,11 @@ struct RemoteControlSection: View {
                         .onChange(of: apiAllowed) { _, _ in engine.applyRemoteControl() }
                 }
                 SecureField(L("웹/HTTP 비밀번호 (비우면 없음)"), text: $apiPassword)
-                Text(L("다른 웹사이트가 브라우저를 통해 명령을 보내는 것은 항상 차단됩니다. 비밀번호를 정하면 웹 리모트·HTTP API 접속 때 묻습니다(사용자 이름은 아무거나). 카메라 탈리(/tally)는 보기만 할 수 있어 비밀번호 없이 열립니다. TCP 8099(Companion vMix 모듈)는 비밀번호를 물을 수 없어서, 비밀번호를 정하면 이 맥과 허용한 IP에서만 열립니다. 바꾼 설정은 바로 적용됩니다."))
+                Toggle(L("비밀번호가 있으면 TCP 8099도 이 맥과 허용한 IP에서만"), isOn: Binding(
+                    get: { APIAccess.tcpNeedsList },
+                    set: { UserDefaults.standard.set($0, forKey: APIAccess.tcpNeedsListKey); tcpRuleTick += 1 }))
+                    .id(tcpRuleTick)
+                Text(APIAccess.tcpNeedsList ? L("다른 웹사이트가 브라우저를 통해 명령을 보내는 것은 항상 차단됩니다. 비밀번호를 정하면 웹 리모트·HTTP API 접속 때 묻습니다(사용자 이름은 아무거나). 카메라 탈리(/tally)는 보기만 할 수 있어 비밀번호 없이 열립니다. TCP 8099(Companion vMix 모듈)는 비밀번호를 물을 수 없어서, 비밀번호를 정하면 이 맥과 허용한 IP에서만 열립니다. 바꾼 설정은 바로 적용됩니다.") : L("다른 웹사이트가 브라우저를 통해 명령을 보내는 것은 항상 차단됩니다. 비밀번호를 정하면 웹 리모트·HTTP API 접속 때 묻습니다(사용자 이름은 아무거나). 카메라 탈리(/tally)는 보기만 할 수 있어 비밀번호 없이 열립니다. TCP 8099(Companion vMix 모듈)는 IP 제한만 적용됩니다. 바꾼 설정은 바로 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
                 LabeledContent(L("상태"), value: engine.apiStatus)
             }
@@ -787,7 +792,9 @@ struct CanvasPicker: View {
             })) {
             ForEach(Array(CanvasFormat.sizes.enumerated()), id: \.offset) { k, group in
                 if k > 0 { Divider() }
-                ForEach(group, id: \.self) { s in Text("\(s.name) (\(s.width)×\(s.height))").tag("\(s.width)x\(s.height)") }
+                ForEach(group, id: \.self) { s in
+                    Text("\(s.name) (\(s.width)×\(s.height))" + (s.height > s.width ? " · " + L("실험적") : "")).tag("\(s.width)x\(s.height)")
+                }
             }
             Divider()
             Text(L("사용자 지정…")).tag("custom")
@@ -800,8 +807,12 @@ struct CanvasPicker: View {
                 Button(L("적용")) { apply(cw, ch, f.fpsNum, f.fpsDen); cw = engine.format.width; ch = engine.format.height }
                 Spacer()
             }
-            Text(L("짝수 픽셀, 160~7680. 16:9가 아니면 화면의 모니터에는 위아래나 좌우에 검은 여백이 보입니다."))
+            Text(L("짝수 픽셀, 한 변 160~7680, 전체 픽셀은 UHD(3840×2160) 이하로 줄여 맞춥니다. 16:9가 아니면 화면의 모니터에는 위아래나 좌우에 검은 여백이 보입니다."))
                 .font(.caption).foregroundColor(.secondary)
+        }
+        if f.height > f.width {
+            Text(L("세로 캔버스는 실험적입니다: 입력 위치 편집 상자가 실제 화면과 어긋날 수 있습니다."))
+                .font(.caption).foregroundColor(.orange)
         }
         Picker(L("프레임레이트"), selection: Binding<String>(
             get: { "\(f.fpsNum)/\(f.fpsDen)" },

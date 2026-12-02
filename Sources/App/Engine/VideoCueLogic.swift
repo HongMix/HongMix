@@ -226,7 +226,10 @@ struct CueMachine {
 
     init(cues: [VideoCue]) { self.cues = cues }
 
-    mutating func go() -> [DeckCommand] {
+    /// `auto` = the machine itself moves on (end action "next"): it passes over unusable cues. The operator's GO
+    /// on an unusable cue does nothing (the selection stays; never a jump to some other cue, never black).
+    mutating func go(auto: Bool = false) -> [DeckCommand] {
+        if !auto, cues.indices.contains(selected), skip(cues[selected]) { return [] }
         while cues.indices.contains(selected), skip(cues[selected]) { selected += 1 }
         guard cues.indices.contains(selected) else { return [] }
         let out = start(cues[selected], source: (listToken, cues, playThrough))
@@ -329,7 +332,8 @@ struct CueMachine {
     /// The cue on `deck` reached its out point (or a still its time).
     mutating func deckEnded(deck: Int) -> [DeckCommand] {
         guard let c = liveCue(deck) else { return [] }
-        if c.endAction != .loop, let n = nextInGroup(deck: deck) {
+        // an unusable next cue in a play-through group: the group ends here (its end action), never black on air
+        if c.endAction != .loop, let n = nextInGroup(deck: deck), !skip(n.cue) {
             // play-through group: the group's next cue. The selection moves past it only when it pointed at it
             // (the operator's own pick of what comes next stays).
             guard let idx = n.index else { return start(n.cue, source: deckSource[deck]!) }
@@ -340,7 +344,7 @@ struct CueMachine {
         }
         switch c.endAction {
         case .hold, .loop: return []
-        case .next: return go()
+        case .next: return go(auto: true)
         case .black:
             live = nil
             deckCue[deck] = nil

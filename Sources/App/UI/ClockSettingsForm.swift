@@ -5,6 +5,9 @@ import AppKit
 struct ClockSettingsForm: View {
     @Binding var settings: ClockSettings
     @ViewState private var colorValue = Color.red
+    @ViewState private var countdownText = ""
+
+    private var countdownShown: String { ClockFace.duration(settings.countdownSeconds, tenths: false, roundUp: false) }
 
     private static let fonts = ["", ClockSettings.ledFont, "Helvetica Neue", "Avenir Next", "Menlo", "SF Pro Rounded", "DIN Alternate", "Futura", "Courier New"]
 
@@ -35,9 +38,13 @@ struct ClockSettingsForm: View {
                 HStack {
                     Text(L("시간"))
                     Spacer()
-                    TextField("mm:ss", text: Binding(get: { ClockFace.duration(settings.countdownSeconds, tenths: false, roundUp: false) },
-                                                     set: { if let v = ClockSettingsForm.seconds($0) { settings.countdownSeconds = v } }))
+                    // what is typed stays as typed (it was reformatted on every key); it is tidied on Return / when shown
+                    TextField("mm:ss", text: Binding(get: { countdownText },
+                                                     set: { countdownText = $0
+                                                            if let v = ClockSettingsForm.seconds($0), v >= 0 { settings.countdownSeconds = v } }))
                         .frame(width: 90).multilineTextAlignment(.trailing)
+                        .onAppear { countdownText = countdownShown }
+                        .onSubmit { countdownText = countdownShown }
                 }
                 TextField(L("또는 이 시각까지 (HH:mm, 비우면 위 시간)"), text: $settings.countdownTo)
                 Text(L("0이 지나면 + 를 붙여 초과 시간을 셉니다."))

@@ -2,7 +2,7 @@
 
 Control HongMix from Companion, with live feedback.
 
-**In HongMix:** Settings › Network › Remote control on, mode "Network". If you set an HTTP password there, enter it here too.
+**In HongMix:** Settings › Network › Remote control on, allowed: "Devices on the network" ("Links only" blocks Companion). If you set an HTTP password there, enter it here too.
 
 **In this connection:** the IP address of the HongMix Mac (127.0.0.1 when Companion runs on the same Mac), port 8088.
 

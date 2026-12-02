@@ -71,7 +71,7 @@ final class FullscreenOutput: NSObject, ObservableObject {
         set {
             UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "outputWindowOrientation")
             engineRef?.setDisplayOrientation(-1, newValue)
-            if lockAspect { window?.contentAspectRatio = newValue.swapsSize ? NSSize(width: 9, height: 16) : NSSize(width: 16, height: 9) }
+            if lockAspect { window?.contentAspectRatio = OutputWindows.aspect(newValue) }
         }
     }
     private weak var engineRef: SwitcherEngine?
@@ -80,7 +80,7 @@ final class FullscreenOutput: NSObject, ObservableObject {
         get { UserDefaults.standard.object(forKey: "outputWindowLockAspect") as? Bool ?? true }
         set {
             UserDefaults.standard.set(newValue, forKey: "outputWindowLockAspect")
-            window?.contentAspectRatio = newValue ? NSSize(width: 16, height: 9) : .zero
+            window?.contentAspectRatio = newValue ? OutputWindows.aspect(orientation) : .zero
         }
     }
 
@@ -270,7 +270,7 @@ final class FullscreenOutput: NSObject, ObservableObject {
         let switcherInFullScreen = NSApp.windows.contains { $0.isVisible && $0.styleMask.contains(.fullScreen) }
         if mode == .window {
             w.minSize = NSSize(width: 480, height: 270)
-            w.contentAspectRatio = lockAspect ? NSSize(width: 16, height: 9) : .zero
+            w.contentAspectRatio = lockAspect ? OutputWindows.aspect(orientation) : .zero   // 9:16 when turned (also on reopen)
         }
         if mode == .window, let zoom = w.standardWindowButton(.zoomButton) {
             zoom.isEnabled = true

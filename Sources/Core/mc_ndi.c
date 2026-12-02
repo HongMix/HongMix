@@ -230,6 +230,9 @@ static NDIlib_recv_instance_t ndi_recv_make(mc_ndi_recv *r) {
 static void *ndi_recv_thread(void *arg) {
     mc_ndi_recv *r = (mc_ndi_recv *)arg;
     int retry = 0;   // after the first receiver: say "no signal", not "connecting", on every new one
+    /* reconnect after 5 s down, backing off 10 / 20 / 40 s while a slow source (discovery across subnets)
+       never connects, so it isn't torn down before it can come up; back to 5 s once frames arrive */
+    int64_t retry_us = 5000000;
     while (!atomic_load(&r->stop)) {
         NDIlib_recv_instance_t recv = ndi_recv_make(r);
         if (!recv) {
@@ -265,6 +268,7 @@ static void *ndi_recv_thread(void *arg) {
                     ndi_rstatus(r, MC_STATE_RUNNING, "NDI 수신 중");
                 }
                 last_frame = mc_now_us();
+                retry_us = 5000000;
                 int64_t vt0 = mc_now_us_ndi();
                 if (r->cb.on_video && v.p_data &&
                     (v.FourCC == NDIlib_FourCC_video_type_BGRA || v.FourCC == NDIlib_FourCC_video_type_BGRX)) {
@@ -303,7 +307,10 @@ static void *ndi_recv_thread(void *arg) {
                 ndi_rstatus(r, MC_STATE_CONNECTING, "NDI 신호 없음 — 대기 중");
             }
             // Down for 5 s: start over with a fresh receiver at the sender's current address.
-            if (link_down_since && now - link_down_since > 5000000 && now - made_at > 5000000) break;
+            if (link_down_since && now - link_down_since > retry_us && now - made_at > retry_us) {
+                if (retry_us < 40000000) retry_us *= 2;
+                break;
+            }
         }
         pthread_mutex_lock(&g_ptz_lock);   // PTZ: no PTZ call may use the instance from here on
         r->ptz_inst = NULL;

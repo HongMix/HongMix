@@ -60,6 +60,9 @@ final class FFmpegInput: CallbackInput {
     var isList: Bool { playlist.count > 1 }
     private let listQueue = DispatchQueue(label: "list.switch", qos: .userInitiated)
     private var queuedListIndex: Int?
+    /// PR #71: a seek / restart in the tail of a List item now replays the SAME file (C side). Its position
+    /// dropping below 0.5 s then is not the hand-off to the queued item — don't advance for a moment.
+    private var listAdvanceHoldUntil: CFTimeInterval = 0
 
     override init(config: InputConfig) {
         super.init(config: config)
@@ -254,7 +257,7 @@ final class FFmpegInput: CallbackInput {
                 playlist[next].withCString { path in withHandle { mc_input_queue_next($0, path) } }
             }
         }
-        if let queued = queuedListIndex, p < 0.5, position > 1.0 {
+        if let queued = queuedListIndex, p < 0.5, position > 1.0, CACurrentMediaTime() > listAdvanceHoldUntil {
             playlistIndex = queued
             config.url = playlist[queued]
             queuedListIndex = nil
@@ -283,6 +286,7 @@ final class FFmpegInput: CallbackInput {
     }
 
     override func seek(seconds: Double) {
+        if isList, queuedListIndex != nil { listAdvanceHoldUntil = CACurrentMediaTime() + 1.5 }
         let us = Int64(max(0, seconds) * 1_000_000)
         audio.clear() // discard pre-seek PCM; the C scheduler restarts from the requested media PTS
         withHandle { h in mc_input_seek(h, us) }
@@ -324,6 +328,7 @@ final class FFmpegInput: CallbackInput {
     }
 
     override func restart() {
+        if isList, queuedListIndex != nil { listAdvanceHoldUntil = CACurrentMediaTime() + 1.5 }
         restartGraceUntil = CACurrentMediaTime() + 1.0
         withHandle { h in mc_input_restart(h) }
         if supportsTransport && !playing { playing = true }
@@ -542,10 +547,14 @@ final class ImageInput: InputSource {
     private static let loadQueue = DispatchQueue(label: "HongMix.imageLoad", qos: .userInitiated)
     private var loadGen = 0                  // under genLock: only the newest start() may show its picture
     private let genLock = NSLock()
+    /// Video Cue decks: the still must be there when the cue's play / fade starts in the same pass (else a cut-in
+    /// still showed black for the load time), so they load in start() as before.
+    var loadsSynchronously = false
 
     override func start() {
         let path = (config.imagePath as NSString).expandingTildeInPath
         genLock.lock(); loadGen += 1; let gen = loadGen; genLock.unlock()
+        if loadsSynchronously { load(path, gen: gen); return }
         postStatus(Int32(MC_STATE_CONNECTING), L("불러오는 중…"))
         Self.loadQueue.async { [weak self] in self?.load(path, gen: gen) }
     }

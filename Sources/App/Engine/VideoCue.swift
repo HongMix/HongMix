@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import QuartzCore
 import CoreVideo
 
@@ -14,7 +15,8 @@ final class VideoCueEngine: ObservableObject {
     @Published private(set) var checks: [String: MediaProbe.Verdict] = [:]
 
     private func checkFiles() {
-        for c in list.cues where checks[c.path] == nil {    // a replaced file is checked again when it loads
+        // stills open through ImageIO, not FFmpeg: the FFmpeg check would refuse HEIC / PDF / PSD that work
+        for c in list.cues where c.kind != .still && checks[c.path] == nil {
             let path = c.path
             MediaProbe.check(path) { [weak self] v in if self?.checks[path] != v { self?.checks[path] = v } }
         }
@@ -64,7 +66,7 @@ final class VideoCueEngine: ObservableObject {
 
     private var machine: CueMachine = {
         var m = CueMachine(cues: [])
-        m.skip = { MediaProbe.cached($0.path)?.isUsable == false }   // a failed media check: GO passes over it
+        m.skip = { $0.kind != .still && MediaProbe.cached($0.path)?.isUsable == false }   // a failed media check
         return m
     }()
     private let lock = NSLock()
@@ -87,7 +89,16 @@ final class VideoCueEngine: ObservableObject {
 
     // MARK: Actions (window, API)
 
-    func go() { setPanicked(false); pausedBySwitch = false; run(machine.go()) }
+    func go() {
+        setPanicked(false); pausedBySwitch = false
+        if list.cues.indices.contains(machine.selected), case .unusable(let why)? = MediaProbe.cached(list.cues[machine.selected].path),
+           list.cues[machine.selected].kind != .still {
+            AppLog.warn("Video Cue: GO on \(list.cues[machine.selected].displayName) refused: \(why)")
+            NSSound.beep()                                 // the row is struck through with the reason
+            return
+        }
+        run(machine.go())
+    }
 
     /// The live cue (a copy: it may come from another playlist).
     var liveCue: VideoCue? { machine.live.flatMap { machine.deckCue[$0] } }
@@ -278,14 +289,25 @@ final class VideoCueEngine: ObservableObject {
     /// Load a saved cue list as a new playlist (shown). Returns how many of its media files are missing here.
     @discardableResult
     func loadList(from url: URL) throws -> Int {
+        let (l, missing) = try VideoCueEngine.readList(from: url)
+        addLoadedList(l, from: url)
+        return missing
+    }
+
+    /// Any thread: read a saved cue list and count its media files missing on this Mac.
+    static func readList(from url: URL) throws -> (VideoCueList, Int) {
         let l = try JSONDecoder().decode(VideoCueList.self, from: Data(contentsOf: url)).freshCopy
+        return (l, l.missingFiles.count)
+    }
+
+    /// Main thread: add a list read by `readList` as a new playlist (shown).
+    func addLoadedList(_ l: VideoCueList, from url: URL) {
         storeShown()
         var new = l
         if (new.name ?? "").isEmpty { new.name = url.deletingPathExtension().lastPathComponent }
         lists.append(new)
         listSelection.append(0)
         showList(lists.count - 1)
-        return l.missingFiles.count
     }
 
     func listName(_ index: Int) -> String {
@@ -405,8 +427,7 @@ final class VideoCueEngine: ObservableObject {
 
     /// Playing length of the live cue (out minus in point), for a progress bar next to `remaining`.
     var liveLength: Double? {
-        guard let d = live, let c = deckCue[d], list.cues.indices.contains(c) else { return nil }
-        let cue = list.cues[c]
+        guard let d = live, let cue = machine.deckCue[d] else { return nil }     // decks hold the cue itself (2.6.x)
         if cue.kind == .still { return cue.stillSeconds > 0 ? cue.stillSeconds : nil }
         let end = cue.outPoint > 0 ? cue.outPoint : durations[d]
         return end > 0 ? end - max(0, cue.inPoint) : nil
@@ -441,23 +462,18 @@ final class VideoCueEngine: ObservableObject {
 
     private func load(deck d: Int, cue: VideoCue) {
         close(deck: d)
-        // checked in a separate process first: a file that would crash or hang the decoder stays out of HongMix
-        guard let verdict = MediaProbe.cached(cue.path) else {
-            // not checked yet (just added, list just opened, file replaced): check, then load and do what GO asked
-            MediaProbe.check(cue.path) { [weak self] v in
-                guard let self, let i = self.machine.deckCue[d], self.list.cues.indices.contains(i),
-                      self.list.cues[i].id == cue.id, self.decks[d] == nil else { return }
-                if self.checks[cue.path] != v { self.checks[cue.path] = v }
-                self.load(deck: d, cue: cue)
-                if self.machine.live == d, self.decks[d] != nil {
-                    self.run([.play(deck: d), .fade(deck: d, to: 1, seconds: cue.fadeIn)])
-                }
+        // checked in a separate process: a file that failed (crashes or hangs the decoder) stays out of HongMix.
+        // Not checked yet: load at once as before (GO never waits for a check), the check runs in the background.
+        if cue.kind != .still {
+            switch MediaProbe.cached(cue.path) {
+            case .unusable(let why)?:
+                AppLog.warn("Video Cue: \(cue.displayName) skipped: \(why)")
+                return
+            case nil:
+                let path = cue.path
+                MediaProbe.check(path) { [weak self] v in if self?.checks[path] != v { self?.checks[path] = v } }
+            default: break
             }
-            return
-        }
-        if case .unusable(let why) = verdict {
-            AppLog.warn("Video Cue: \(cue.displayName) skipped: \(why)")
-            return
         }
         var cfg = InputConfig(kind: cue.kind == .still ? .image : .media, name: "Video Cue \(d + 1)")
         cfg.url = cue.path
@@ -466,6 +482,7 @@ final class VideoCueEngine: ObservableObject {
         cfg.markIn = cue.inPoint > 0 ? cue.inPoint : -1
         cfg.markOut = cue.outPoint > 0 ? cue.outPoint : -1
         let deck: InputSource = cue.kind == .still ? ImageInput(config: cfg) : FFmpegInput(config: cfg)
+        (deck as? ImageInput)?.loadsSynchronously = true     // ready before .play / .fade in the same pass
         deck.playing = false                 // opens on its first frame; .play starts it
         deck.start()
         if cue.inPoint > 0 { deck.seek(seconds: cue.inPoint) }   // marks reach the decoder after it opened
@@ -504,6 +521,7 @@ final class VideoCueEngine: ObservableObject {
             guard let id = UUID(uuidString: k), FileManager.default.fileExists(atPath: f.path) else { continue }
             var cfg = InputConfig(kind: .image, name: "Video Cue frame"); cfg.imagePath = f.path
             let d = ImageInput(config: cfg)
+            d.loadsSynchronously = true          // as in 2.6.0: no gap while frames / backgrounds change on air
             d.start()
             fresh[id] = d
             areas[id] = f.area
@@ -525,7 +543,9 @@ final class VideoCueEngine: ObservableObject {
         case .image:
             guard FileManager.default.fileExists(atPath: b.path) else { return }
             var cfg = InputConfig(kind: .image, name: "Video Cue background"); cfg.imagePath = b.path
-            deck = ImageInput(config: cfg)
+            let img = ImageInput(config: cfg)
+            img.loadsSynchronously = true
+            deck = img
         case .video:
             guard FileManager.default.fileExists(atPath: b.path) else { return }
             var cfg = InputConfig(kind: .media, name: "Video Cue background"); cfg.url = b.path; cfg.loop = true

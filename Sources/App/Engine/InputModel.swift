@@ -732,7 +732,14 @@ class InputSource: ObservableObject, Identifiable {
     /// Engine hook: should a change to this input wait for the next take? (main thread)
     static var holdOnAir: ((InputSource) -> Bool)?
     /// The waiting changes go on air (a take, the apply button, or "direct live" switched on).
-    func applyHeld() { if heldAdjust != nil { heldAdjust = nil } }
+    func applyHeld() {
+        // a running AUTO slide must end too, or it keeps the half-blended look on air for good
+        if let t = heldAnimation {
+            t.invalidate(); heldAnimation = nil
+            paramsLock.lock(); airAdjustStore = nil; paramsLock.unlock()
+        }
+        if heldAdjust != nil { heldAdjust = nil }
+    }
 
     /// AUTO on an input that is on air as an overlay / layer: the on-air look slides to the new one in
     /// `seconds` (eased), then the change counts as applied. A CUT or new change during it just wins.
@@ -740,13 +747,19 @@ class InputSource: ObservableObject, Identifiable {
         guard let from = heldAdjust else { return }
         heldAnimation?.invalidate()
         let start = Date()
-        heldAnimation = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] t in
-            guard let self, self.heldAdjust != nil else { t.invalidate(); return }
+        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] t in
+            guard let self, self.heldAdjust != nil else {
+                t.invalidate()
+                if let self { self.heldAnimation = nil; self.paramsLock.lock(); self.airAdjustStore = nil; self.paramsLock.unlock() }
+                return
+            }
             let p = min(1, Date().timeIntervalSince(start) / max(0.05, seconds))
             if p >= 1 { t.invalidate(); self.heldAnimation = nil; self.heldAdjust = nil; return }
             let e = Float(p * p * (3 - 2 * p))     // smoothstep: starts and lands softly
             self.paramsLock.lock(); self.airAdjustStore = from.blend(to: self.adjust, e); self.paramsLock.unlock()
         }
+        RunLoop.main.add(timer, forMode: .common)      // keeps sliding while a slider is dragged or a menu is open
+        heldAnimation = timer
     }
     private var heldAnimation: Timer?
     @Published var multiCorder: Bool

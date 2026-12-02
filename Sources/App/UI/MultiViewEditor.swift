@@ -133,6 +133,13 @@ struct MultiViewEditor: View {
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
                 .help(L("화면 아래: 이름이 화면 밖 띠에 표시되고, 화면은 조금 작아져 사이에 여백이 생깁니다"))
+                Picker("", selection: mv.centerLabels) {
+                    Text(L("왼쪽 아래")).tag(false)
+                    Text(L("가운데 아래")).tag(true)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                .disabled(mv.wrappedValue.labelsBelow)
+                .help(L("화면 안 이름표의 자리: 왼쪽 아래(기본) 또는 가운데 아래"))
                 Picker("", selection: mv.simpleLabels) {
                     Text(L("입력 이름 포함")).tag(false)
                     Text("PREVIEW · PROGRAM").tag(true)
@@ -196,7 +203,7 @@ struct MultiViewEditor: View {
                     } label: {
                         Label("\(n + 1): \(DisplayMap.shared.displayName(s))", systemImage: on ? "checkmark.rectangle.fill" : "rectangle")
                     }
-                    .cueKey(on ? Theme.accent : nil, prominent: on)
+                    .cueKey(on ? Theme.accent : nil)
                     .help(on ? L("이 모니터에서 끄기") : L("이 MultiView를 이 모니터에 전체화면으로"))
                 }
                 Spacer()

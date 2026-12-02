@@ -13,18 +13,26 @@ enum USBSpeed {
         return UInt32(hex.dropLast(8), radix: 16)
     }
 
-    private static var cache: [String: (speed: Int?, at: Date)] = [:]
+    private static var cache: [String: (slow: Bool, at: Date)] = [:]
 
-    /// Main thread, for views that redraw often (the pre-show check asks ~10×/s): the IOKit answer, at most 5 s old.
-    static func cachedSpeed(cameraID: String) -> Int? {
-        if let c = cache[cameraID], Date().timeIntervalSince(c.at) < 5 { return c.speed }
-        let s = speed(cameraID: cameraID)
-        cache[cameraID] = (s, Date())
-        return s
+    /// Main thread, for views that redraw often (the pre-show check asks ~10×/s), at most 5 s old: a USB 3
+    /// device that runs at USB 2.0 speed. A USB 2.0-only webcam (bcdUSB < 3.0, e.g. a C920 with MJPEG) is fine
+    /// where it is, so it gets no warning it could never clear.
+    static func cachedSlowUSB3(cameraID: String) -> Bool {
+        if let c = cache[cameraID], Date().timeIntervalSince(c.at) < 5 { return c.slow }
+        var slow = false
+        if let s = speed(cameraID: cameraID), s < 3, let bcd = usbVersion(cameraID: cameraID), bcd >= 0x0300 { slow = true }
+        cache[cameraID] = (slow, Date())
+        return slow
     }
 
     /// IOKit "Device Speed" of the device at that location: 1 = USB 1, 2 = USB 2.0 (480 Mb/s), 3+ = USB 3 (5 Gb/s +).
-    static func speed(cameraID: String) -> Int? {
+    static func speed(cameraID: String) -> Int? { property("Device Speed", cameraID: cameraID) }
+
+    /// The USB version the device itself supports (bcdUSB, e.g. 0x0200 / 0x0320).
+    static func usbVersion(cameraID: String) -> Int? { property("bcdUSB", cameraID: cameraID) }
+
+    private static func property(_ key: String, cameraID: String) -> Int? {
         guard let loc = location(cameraID: cameraID) else { return nil }
         var it: io_iterator_t = 0
         guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOUSBHostDevice"), &it) == KERN_SUCCESS else { return nil }
@@ -32,7 +40,7 @@ enum USBSpeed {
         while case let s = IOIteratorNext(it), s != 0 {
             defer { IOObjectRelease(s) }
             func prop(_ k: String) -> NSNumber? { IORegistryEntryCreateCFProperty(s, k as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? NSNumber }
-            if prop("locationID")?.uint32Value == loc { return prop("Device Speed")?.intValue }
+            if prop("locationID")?.uint32Value == loc { return prop(key)?.intValue }
         }
         return nil
     }

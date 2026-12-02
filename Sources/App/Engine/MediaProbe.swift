@@ -39,14 +39,16 @@ enum MediaProbe {
         exit(r == 0 ? 0 : 1)
     }
 
-    private static var cache: [String: Verdict] = [:]           // main thread; key = path + size + date
-    private static var waiting: [String: [(Verdict) -> Void]] = [:]
-    private static let queue: OperationQueue = {               // at most two probes at once, no blocked threads
-        let q = OperationQueue()
-        q.maxConcurrentOperationCount = 2
-        q.qualityOfService = .utility
+    private static var cache: [String: Verdict] = [:]           // probe queue only; key = path + size + date
+    private static var latest: [String: Verdict] = [:]          // main thread: newest verdict per path
+    private static var waiting: [String: [(Verdict?) -> Void]] = [:]  // main thread, per path
+    private static let queue: OperationQueue = {               // one probe at a time, in the background: during a
+        let q = OperationQueue()                               // show a check must not compete with the decoders
+        q.maxConcurrentOperationCount = 1
+        q.qualityOfService = .background
         return q
     }()
+    static let timedOutMarker = Verdict.unusable("\u{1}timeout")
 
     private static func key(_ path: String) -> String? {
         guard let a = try? FileManager.default.attributesOfItem(atPath: path) else { return nil }
@@ -55,24 +57,30 @@ enum MediaProbe {
         return "\(path)|\(size)|\(date)"
     }
 
-    /// Main thread: the verdict when this file (as it is now) was checked before.
-    static func cached(_ path: String) -> Verdict? {
-        guard let k = key(path) else { return .unusable(L("파일 없음")) }
-        return cache[k]
-    }
+    /// Main thread, no file access (GO calls it: a stat on a NAS could stall): the newest verdict for this path,
+    /// nil = not checked (counts as usable).
+    static func cached(_ path: String) -> Verdict? { latest[path] }
 
-    /// Main thread. Calls back on the main thread (at once when cached).
+    /// Main thread. The file is looked at (stat, probe) on the probe queue; calls back on the main thread.
+    /// A check that timed out (busy Mac, slow NAS) is not remembered: the file counts as unchecked = usable,
+    /// and the next load checks it again.
     static func check(_ path: String, _ done: @escaping (Verdict) -> Void) {
-        guard let k = key(path) else { done(.unusable(L("파일 없음"))); return }
-        if let v = cache[k] { done(v); return }
-        if waiting[k] != nil { waiting[k]?.append(done); return }
-        waiting[k] = [done]
+        if waiting[path] != nil { waiting[path]?.append { v in if let v { done(v) } }; return }
+        waiting[path] = [{ v in if let v { done(v) } }]
         queue.addOperation {
-            let v = runProbe(path)
+            var v: Verdict?
+            if let k = key(path) {
+                if let c = cache[k] { v = c } else {
+                    let r = runProbe(path)
+                    if r == timedOutMarker {
+                        AppLog.warn("Media check: \((path as NSString).lastPathComponent) timed out after \(Int(timeout)) s, left unchecked")
+                    } else { cache[k] = r; v = r }
+                }
+            } else { v = .unusable(L("파일 없음")) }
             DispatchQueue.main.async {
-                cache[k] = v
-                if !v.isUsable { AppLog.warn("Media check: \((path as NSString).lastPathComponent) not usable: \(v)") }
-                waiting.removeValue(forKey: k)?.forEach { $0(v) }
+                if let v { latest[path] = v } else { latest.removeValue(forKey: path) }
+                if let v, !v.isUsable { AppLog.warn("Media check: \((path as NSString).lastPathComponent) not usable: \(v)") }
+                waiting.removeValue(forKey: path)?.forEach { $0(v) }
             }
         }
     }
@@ -83,6 +91,7 @@ enum MediaProbe {
         let p = Process()
         p.executableURL = exe
         p.arguments = [flag, path]
+        p.qualityOfService = .background
         let out = Pipe()
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice
@@ -95,7 +104,7 @@ enum MediaProbe {
         if ended.wait(timeout: .now() + timeout) == .timedOut {
             kill(p.processIdentifier, SIGKILL)
             _ = ended.wait(timeout: .now() + 2)
-            return .unusable(Lf("파일을 여는 중 멈춤 (%@초)", "\(Int(timeout))"))
+            return timedOutMarker            // check(): not remembered; a direct caller (tests) sees the marker
         }
         let crashed = p.terminationReason == .uncaughtSignal
             || (p.terminationStatus > crashSignalBase && p.terminationStatus <= crashSignalBase + 32)

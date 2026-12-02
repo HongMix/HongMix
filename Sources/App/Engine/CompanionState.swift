@@ -20,21 +20,20 @@ enum CompanionState {
         d["fullscreen"] = FullscreenOutput.shared.isShowing
         d["inputs"] = e.inputs.enumerated().map { k, i -> [String: Any] in
             ["number": k + 1, "name": i.name, "type": APIProcessor.typeName(i.kind), "tally": e.tally(of: i),
-             "muted": i.muted, "volume": Int((i.volume * 100).rounded()), "playing": i.playing,
-             "position": i.position, "duration": i.duration, "state": Int(i.state)]
+             "muted": i.muted, "volume": Int((fin(Double(i.volume)) * 100).rounded()), "playing": i.playing,
+             "position": fin(i.position), "duration": fin(i.duration), "state": Int(i.state)]
         }
         d["overlays"] = (0..<SwitcherEngine.overlayCount).map { c -> [String: Any] in
             ["channel": c + 1, "input": e.number(ofID: e.overlayIDs[c]), "on": e.overlayOn[c]]
         }
         let vc = VideoCueEngine.shared
-        let liveCue = vc.live.flatMap { vc.deckCue[$0] }
         let cues = vc.list.cues
         let names: [String] = cues.map(\.displayName)
-        let liveName: String = liveCue.flatMap { names.indices.contains($0) ? names[$0] : nil } ?? ""
+        let liveName: String = vc.liveCue?.displayName ?? ""          // 2.6.x: decks hold cues, not list indices
         let nextName: String = names.indices.contains(vc.selected) ? names[vc.selected] : ""
-        let remaining: Double = vc.remaining ?? -1
-        d["videoCue"] = ["selected": vc.selected + 1, "live": (liveCue ?? -1) + 1, "liveName": liveName,
-                         "nextName": nextName, "remaining": remaining, "length": vc.liveLength ?? 0, "cues": names] as [String: Any]
+        let remaining: Double = fin(vc.remaining ?? -1, or: -1)
+        d["videoCue"] = ["selected": vc.selected + 1, "live": (vc.liveIndex ?? -1) + 1, "liveName": liveName,
+                         "nextName": nextName, "remaining": remaining, "length": fin(vc.liveLength ?? 0), "cues": names] as [String: Any]
         d["multiLayouts"] = e.inputs.enumerated().compactMap { k, i -> [String: Any]? in
             guard let m = i as? MultiLayoutInput else { return nil }
             let s = m.multiLayout
@@ -43,16 +42,19 @@ enum CompanionState {
                     "sceneName": on ? s.scenes[s.scene].name : "", "scenes": s.scenes.map(\.name)]
         }
         let t = TalentCue.shared
-        let rem = t.timer.remaining(at: now)
+        let rem = fin(t.timer.remaining(at: now))
         d["talent"] = [
-            "running": t.timer.running, "remaining": rem, "duration": t.timer.duration, "countUp": t.timer.countUp, "phase": t.timer.phase(at: now).rawValue,
+            "running": t.timer.running, "remaining": rem, "duration": fin(t.timer.duration), "countUp": t.timer.countUp, "phase": t.timer.phase(at: now).rawValue,
             "timerText": timerText(t.timer.displaySeconds(at: now)), "message": t.liveMessage?.text ?? "", "blackout": t.blackout,
             "timerOnDisplay": t.timerOnDisplay, "messages": t.messages.map(\.text),
         ] as [String: Any]
         d["captions"] = e.captions.running
         d["replayRecording"] = ReplayEngine.shared.recording
         extra(e, &d)
-        guard let data = try? JSONSerialization.data(withJSONObject: d, options: [.sortedKeys]) else { return "{}" }
+        // NaN / inf (a file whose length isn't known yet) would make JSONSerialization raise an exception that
+        // `try?` doesn't catch — and Companion polls 4× a second: check first
+        guard JSONSerialization.isValidJSONObject(d),
+              let data = try? JSONSerialization.data(withJSONObject: d, options: [.sortedKeys]) else { return "{}" }
         return String(decoding: data, as: UTF8.self)
     }
 
@@ -60,8 +62,11 @@ enum CompanionState {
     static func extra(_ e: SwitcherEngine, _ d: inout [String: Any]) {}
 
     /// "-1:05" in overtime, "12:30" otherwise.
+    private static func fin(_ v: Double, or z: Double = 0) -> Double { v.isFinite ? v : z }
+
     static func timerText(_ seconds: Double) -> String {
-        let s = Int(abs(seconds).rounded(.down))
+        guard seconds.isFinite else { return "0:00" }
+        let s = Int(min(abs(seconds), 1e7).rounded(.down))
         return (seconds < 0 ? "-" : "") + String(format: "%d:%02d", s / 60, s % 60)
     }
 }

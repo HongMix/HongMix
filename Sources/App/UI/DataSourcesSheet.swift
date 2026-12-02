@@ -149,10 +149,10 @@ private struct SourceDetail: View {
                     .fixedSize()
                 Toggle(L("첫 행은 제목"), isOn: $source.config.hasHeader).fixedSize()
                     .help(L("CSV · Excel · 텍스트 · JSON 표: 첫 행을 열 이름으로 씁니다"))
-                    .onChange(of: source.config.hasHeader) { _ in source.fetch { manager.apply() } }
+                    .onChange(of: source.config.hasHeader) { _ in source.fetch { manager.select(source, row: source.config.row) } }
                 Toggle(L("행 ↔ 열"), isOn: $source.config.transpose).fixedSize()
                     .help(L("'이름 | 값' 줄로 된 시트: 첫 열이 열 이름이 됩니다"))
-                    .onChange(of: source.config.transpose) { _ in source.fetch { manager.apply() } }
+                    .onChange(of: source.config.transpose) { _ in source.fetch { manager.select(source, row: source.config.row) } }
                 Spacer()
                 Text(source.status).font(.caption).foregroundColor(.secondary)
                     .lineLimit(2).multilineTextAlignment(.trailing)

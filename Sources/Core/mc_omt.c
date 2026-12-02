@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 
 typedef char **(*omt_discovery_getaddresses_fn)(int *);
 typedef omt_receive_t *(*omt_receive_create_fn)(const char *, OMTFrameType, OMTPreferredVideoFormat, OMTReceiveFlags);
@@ -89,40 +90,64 @@ struct mc_omt_recv {
     atomic_llong last_frame_us;
     float *abuf;
     int abuf_frames;
+    /* resampler state, carried across packets (a fresh start per packet clicked at every boundary and lost
+       the fractional sample each time, so 44.1 kHz drifted) */
+    int rs_rate;          // input rate the state belongs to (0 = none yet)
+    double rs_pos;        // next output position in input samples, relative to the next packet (-1 … 0 = between packets)
+    float rs_prevL, rs_prevR;
+    int bad_codec;        // last unsupported video codec reported (0 = none)
 };
 
 static void omt_status(mc_omt_recv *r, int st, const char *msg) {
     if (r->cb.on_status) r->cb.on_status(r->cb.user, st, msg);
 }
 
-/* Planar float (any channel count, any rate) → 48 kHz interleaved stereo (channels 1 and 2; linear resample). */
+/* Planar float (any channel count, any rate) → 48 kHz interleaved stereo (channels 1 and 2). Other rates are
+   resampled linearly with the position and the last sample carried from packet to packet: continuous at the
+   boundaries and exactly 48000 output samples per second of input. */
 static void deliver_omt_audio(mc_omt_recv *r, const OMTMediaFrame *a) {
     if (!r->cb.on_audio || !a->Data || a->Codec != OMTCodec_FPA1 || a->SamplesPerChannel <= 0 || a->Channels <= 0) return;
     int in_n = a->SamplesPerChannel;
-    int out_n = in_n;
-    if (a->SampleRate > 0 && a->SampleRate != MC_AUDIO_RATE) out_n = (int)((int64_t)in_n * MC_AUDIO_RATE / a->SampleRate);
-    if (out_n <= 0) return;
-    if (out_n > r->abuf_frames) {
-        free(r->abuf);
-        r->abuf = (float *)malloc((size_t)out_n * 2 * sizeof(float));
-        r->abuf_frames = r->abuf ? out_n : 0;
-        if (!r->abuf) return;
-    }
     const float *L = (const float *)a->Data;
     const float *R = a->Channels > 1 ? L + in_n : L;
-    if (out_n == in_n) {
-        for (int i = 0; i < in_n; i++) { r->abuf[i * 2] = L[i]; r->abuf[i * 2 + 1] = R[i]; }
-    } else {
-        double step = (double)in_n / out_n;
-        for (int i = 0; i < out_n; i++) {
-            double p = i * step;
-            int i0 = (int)p, i1 = i0 + 1 < in_n ? i0 + 1 : i0;
-            float t = (float)(p - i0);
-            r->abuf[i * 2] = L[i0] + (L[i1] - L[i0]) * t;
-            r->abuf[i * 2 + 1] = R[i0] + (R[i1] - R[i0]) * t;
-        }
+    int rate = a->SampleRate > 0 ? a->SampleRate : MC_AUDIO_RATE;
+    if (rate < 8000 || rate > 192000) return;
+    double step = (double)rate / MC_AUDIO_RATE;          // input samples per output sample
+    int cap = (int)((in_n + 2) / step) + 4;
+    if (cap > r->abuf_frames) {
+        free(r->abuf);
+        r->abuf = (float *)malloc((size_t)cap * 2 * sizeof(float));
+        r->abuf_frames = r->abuf ? cap : 0;
+        if (!r->abuf) return;
     }
-    r->cb.on_audio(r->cb.user, r->abuf, out_n);
+    int out_n = 0;
+    if (rate == MC_AUDIO_RATE) {
+        for (int i = 0; i < in_n; i++) { r->abuf[i * 2] = L[i]; r->abuf[i * 2 + 1] = R[i]; }
+        out_n = in_n;
+        r->rs_rate = 0;
+    } else {
+        double p = 0;
+        int prev = 0;
+        if (r->rs_rate == rate) { p = r->rs_pos; prev = 1; }   // continue where the last packet left off
+        while (p < in_n - 1 && out_n < cap) {
+            int i0 = (int)floor(p);
+            float t = (float)(p - i0);
+            float l0, r0;
+            if (i0 < 0) {
+                if (!prev) { p = 0; continue; }
+                l0 = r->rs_prevL; r0 = r->rs_prevR; i0 = -1;
+            } else { l0 = L[i0]; r0 = R[i0]; }
+            float l1 = L[i0 + 1], r1 = R[i0 + 1];
+            r->abuf[out_n * 2] = l0 + (l1 - l0) * t;
+            r->abuf[out_n * 2 + 1] = r0 + (r1 - r0) * t;
+            out_n++;
+            p += step;
+        }
+        r->rs_pos = p - in_n;                                   // ≥ -1: between this packet's last sample and the next
+        r->rs_prevL = L[in_n - 1]; r->rs_prevR = R[in_n - 1];
+        r->rs_rate = rate;
+    }
+    if (out_n > 0) r->cb.on_audio(r->cb.user, r->abuf, out_n);
 }
 
 static void *omt_recv_thread(void *arg) {
@@ -133,7 +158,8 @@ static void *omt_recv_thread(void *arg) {
                             OMTPreferredVideoFormat_BGRA, OMTReceiveFlags_None);
         if (recv) break;
         omt_status(r, MC_STATE_ERROR, "OMT 수신기 생성 실패");
-        for (int i = 0; i < 10 && !atomic_load(&r->stop); i++) mc_sleep_us(200000);
+        // 2 s in 40 ms steps: stopping the input joins this thread on the main thread
+        for (int i = 0; i < 50 && !atomic_load(&r->stop); i++) mc_sleep_us(40000);
     }
     if (!recv) { omt_status(r, MC_STATE_STOPPED, "중지됨"); return NULL; }
     omt_status(r, MC_STATE_CONNECTING, "OMT 연결 중");
@@ -143,13 +169,26 @@ static void *omt_recv_thread(void *arg) {
             OMTTally t = { atomic_load(&r->tally_pvw) != 0, atomic_load(&r->tally_pgm) != 0 };
             g_omt.settally(recv, &t);
         }
-        // the frame stays valid until the next omt_receive on this receiver
-        OMTMediaFrame *f = g_omt.receive(recv, (OMTFrameType)(OMTFrameType_Video | OMTFrameType_Audio), 200);
+        // the frame stays valid until the next omt_receive on this receiver. A short wait: stopping the input
+        // joins this thread on the main thread (200 ms here stalled the UI up to 0.2 s)
+        OMTMediaFrame *f = g_omt.receive(recv, (OMTFrameType)(OMTFrameType_Video | OMTFrameType_Audio), 40);
         int64_t now = mc_now_us();
-        if (f && f->Type == OMTFrameType_Video && f->Data) {
+        if (f && f->Type == OMTFrameType_Video && f->Data && f->Codec != OMTCodec_BGRA) {
+            // a picture we can't show: say so instead of "running" over a black input
+            if (r->bad_codec != (int)f->Codec) {
+                char msg[96];
+                unsigned c = (unsigned)f->Codec;
+                snprintf(msg, sizeof(msg), "OMT 영상 형식을 지원하지 않음: %c%c%c%c",
+                         (char)(c & 0xff), (char)((c >> 8) & 0xff), (char)((c >> 16) & 0xff), (char)((c >> 24) & 0xff));
+                omt_status(r, MC_STATE_ERROR, msg);
+                r->bad_codec = (int)f->Codec;
+                connected = 0;
+            }
+        } else if (f && f->Type == OMTFrameType_Video && f->Data) {
             atomic_store(&r->last_frame_us, now);
+            r->bad_codec = 0;
             if (!connected) { connected = 1; omt_status(r, MC_STATE_RUNNING, "OMT 수신 중"); }
-            if (r->cb.on_video && f->Codec == OMTCodec_BGRA) {
+            if (r->cb.on_video) {
                 int stride = f->Stride > 0 ? f->Stride : f->Width * 4;
                 r->cb.on_video(r->cb.user, (const uint8_t *)f->Data, f->Width, f->Height, stride, f->Timestamp / 10);
             }

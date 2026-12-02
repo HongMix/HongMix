@@ -116,14 +116,15 @@ enum APIProcessor {
         return l.hasPrefix("http://") || l.hasPrefix("https://")
     }
 
-    /// From another device a snapshot is a file name in ~/Pictures/HongMix that doesn't exist yet.
+    /// From another device a snapshot is a file name in ~/Pictures/HongMix (any folder in Value is dropped).
+    /// Pressing the same Snapshot key again replaces that file, as in vMix and 2.6.0.
     private static func snapshotPath(_ value: String) -> String?? {
         guard !value.isEmpty else { return .some(nil) }
         guard remoteCaller else { return .some(value) }
-        var name = (value as NSString).lastPathComponent
+        var name = (value.replacingOccurrences(of: "\\", with: "/") as NSString).lastPathComponent
+        if name.isEmpty || name == "." || name == ".." { return nil }
         if !name.lowercased().hasSuffix(".png") { name += ".png" }
-        let path = (("~/Pictures/HongMix" as NSString).expandingTildeInPath as NSString).appendingPathComponent(name)
-        return FileManager.default.fileExists(atPath: path) ? nil : .some(path)
+        return .some((("~/Pictures/HongMix" as NSString).expandingTildeInPath as NSString).appendingPathComponent(name))
     }
 
     static func perform(_ function: String, _ q: [String: String], _ e: SwitcherEngine) -> String? {
@@ -706,6 +707,7 @@ enum APIProcessor {
                 guard fr.count == 2, fr[0] > 0, fr[1] > 0 else { return "Value=WxH[@num/den]" }
                 num = fr[0]; den = fr[1]
             }
+            guard (1.0...120.0).contains(Double(num) / Double(den)) else { return "Frame rate 1…120" }
             let f = VideoFormat.make(width: wh[0], height: wh[1], fpsNum: num, fpsDen: den)
             let ok = Thread.isMainThread ? e.setFormat(f) : DispatchQueue.main.sync { e.setFormat(f) }
             if !ok { return "Stop all outputs first" }
@@ -742,7 +744,7 @@ enum APIProcessor {
             guard ext.count >= 2 else { return "Second NDI/DeckLink output not configured" }
             ext[1].config.bus = b
         case "snapshot":
-            guard let path = snapshotPath(value) else { return "File exists" }
+            guard let path = snapshotPath(value) else { return "Value=file name" }
             return e.snapshot(path: path) == nil ? "Snapshot failed" : nil
         // ===== Data Sources (vMix: DataSourceSelectRow Value=Name,Table,Index · Next/PreviousRow Value=Name,Table)
         case "datasourceselectrow", "datasourcenextrow", "datasourcepreviousrow", "datasourceautonexton",
@@ -764,7 +766,7 @@ enum APIProcessor {
             case "datasourcelooponoff": src.config.loop.toggle()
             case "datasourcetransposeon", "datasourcetransposeoff":
                 src.config.transpose = fn == "datasourcetransposeon"
-                src.fetch { e.dataSources.apply() }
+                src.fetch { e.dataSources.select(src, row: src.config.row) }
             default: src.config.autoNext.toggle()
             }
         case "setlayer", "setmultiviewoverlay":   // vMix: Input=target Value="LayerNumber,InputRef" (empty ref clears)
@@ -1137,7 +1139,7 @@ enum APIProcessor {
             return nil
         case "snapshotinput":
             guard let i = input else { return needInput() }
-            guard let path = snapshotPath(value) else { return "File exists" }
+            guard let path = snapshotPath(value) else { return "Value=file name" }
             return e.snapshot(input: i, path: path) == nil ? "Snapshot failed" : nil
 
         // ===== List input (vMix List): Input = the list, Value = 1-based index / file path

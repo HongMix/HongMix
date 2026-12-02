@@ -81,7 +81,7 @@ struct TalentCueWindow: View {
                     .onSubmit { add(show: false) }
                 ColorPicker("", selection: $newColor, supportsOpacity: false).labelsHidden()
                 Button(L("추가")) { add(show: false) }.cueKey().disabled(newText.isEmpty)
-                Button(L("추가하고 표시")) { add(show: true) }.cueKey(Theme.accent, prominent: true).disabled(newText.isEmpty)
+                Button(L("추가하고 표시")) { add(show: true) }.cueKey(Theme.accent).disabled(newText.isEmpty)
             }
             ForEach($cue.messages) { $m in
                 let live = cue.liveMessageID == m.id
@@ -207,7 +207,7 @@ struct TalentCueWindow: View {
                     engine.applyRemoteControl()
                     remoteOn = APIAccess.enabled
                 }
-                .cueKey(Theme.accent, prominent: true)
+                .cueKey(Theme.accent)
             } else {
                 HStack {
                     Text(link).textSelection(.enabled).font(.system(.body, design: .monospaced)).lineLimit(1)

@@ -171,7 +171,7 @@ final class SystemCheck: ObservableObject {
             w.append(Warning(text: Lf("업로드 속도가 송출 비트레이트(%@)에 비해 부족합니다", Self.mbps(Double(need) / 1000))))
         }
         for i in engine.inputs where i.kind == .camera {
-            if let speed = USBSpeed.cachedSpeed(cameraID: i.config.cameraID), speed < 3 {
+            if USBSpeed.cachedSlowUSB3(cameraID: i.config.cameraID) {
                 w.append(Warning(text: Lf("%@: USB 2.0에 연결됨 (480 Mb/s) — 1080p 영상은 프레임이 고르지 않습니다. USB 3 포트에 직접 연결하세요", i.name)))
             }
         }

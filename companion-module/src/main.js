@@ -36,10 +36,10 @@ export default class HongMixInstance extends InstanceBase {
 	getConfigFields() {
 		return [
 			{ type: 'static-text', id: 'info', width: 12, label: 'HongMix',
-				value: 'In HongMix: Settings › Network › Remote control on (mode "Network"). Use the IP of the HongMix Mac.' },
+				value: 'In HongMix: Settings › Network › Remote control on, allowed: "Devices on the network" ("Links only" blocks Companion). Use the IP of the HongMix Mac.' },
 			{ type: 'textinput', id: 'host', label: 'HongMix IP', width: 8, default: '127.0.0.1', regex: Regex.IP },
 			{ type: 'number', id: 'port', label: 'HTTP port', width: 4, default: 8088, min: 1, max: 65535 },
-			{ type: 'textinput', id: 'password', label: 'HTTP password (if set in HongMix)', width: 8, default: '' },
+			{ type: 'secret-text', id: 'password', label: 'HTTP password (if set in HongMix)', width: 8, default: '' },
 			{ type: 'number', id: 'interval', label: 'Refresh (ms)', width: 4, default: 250, min: 100, max: 5000 },
 		]
 	}

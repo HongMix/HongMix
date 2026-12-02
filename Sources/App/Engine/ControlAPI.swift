@@ -43,12 +43,19 @@ enum APIAccess {
 
     static func isLoopback(_ h: String) -> Bool { APIRules.isLoopback(h) }
 
-    /// The remote-link buttons (Talent Cue, Video Cue, Audio Mixer): open the links only, unless a mode was chosen.
+    /// The remote-link buttons (Talent Cue, Video Cue, Audio Mixer): turn remote control on as in 2.6.0 — the mode
+    /// stays what it was ("lan" when never chosen), so Companion / the web remote keep working later in the show.
+    /// "Links only" is chosen in Settings › Network.
     static func enableForLinks() {
         let d = UserDefaults.standard
         d.set(true, forKey: enabledKey)
-        if d.string(forKey: modeKey) == nil || mode == "off" { d.set("links", forKey: modeKey) }
+        if mode == "off" { d.set("lan", forKey: modeKey) }
     }
+
+    /// Option (off by default): with a password set, TCP 8099 only from this Mac and the listed IPs. Off = as in
+    /// 2.6.0, TCP follows the mode / IP list only — a Companion on another Mac keeps working when a password is set.
+    static let tcpNeedsListKey = "apiTCPPasswordRule"
+    static var tcpNeedsList: Bool { UserDefaults.standard.bool(forKey: tcpNeedsListKey) }
 
     static func fullAccess(_ conn: NWConnection) -> Bool {
         guard let h = host(of: conn) else { return false }
@@ -57,6 +64,7 @@ enum APIAccess {
 
     static func tcpPermits(_ conn: NWConnection) -> Bool {
         guard permits(conn), let h = host(of: conn) else { return false }
+        guard tcpNeedsList else { return APIRules.fullAccess(peer: h, mode: mode) }
         return APIRules.tcpAllowed(peer: h, mode: mode, password: password, allowed: allowed)
     }
 

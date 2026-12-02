@@ -42,7 +42,7 @@ struct VideoFormat: Codable, Hashable, Identifiable {
 
     /// Any canvas + frame rate (Settings › Video). A combination that is a classic preset keeps its id.
     static func make(width: Int, height: Int, fpsNum: Int, fpsDen: Int) -> VideoFormat {
-        let w = CanvasFormat.clamp(width), h = CanvasFormat.clamp(height)
+        let (w, h) = CanvasFormat.fit(width, height)
         if let p = presets.first(where: { $0.width == w && $0.height == h && $0.fpsNum == fpsNum && $0.fpsDen == fpsDen }) { return p }
         return VideoFormat(id: CanvasFormat.id(width: w, height: h, num: fpsNum, den: fpsDen),
                            name: CanvasFormat.name(width: w, height: h, num: fpsNum, den: fpsDen),

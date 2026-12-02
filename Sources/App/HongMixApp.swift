@@ -8,7 +8,12 @@ enum HongMixMain {
     static func main() {
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: MediaProbe.flag), i + 1 < args.count { MediaProbe.runChild(args[i + 1]) }
-        if args.contains(Backstage.flag) { Backstage.run() } else { HongMixApp.main() }
+        if args.contains(Backstage.flag) { Backstage.run() } else {
+            // Chromium's framework hooks malloc when it loads: do it now, before any decoder thread exists, so a
+            // browser input added later (even during a show) can't race a decoder freeing memory (EXC_BREAKPOINT)
+            _ = mc_web_preload()
+            HongMixApp.main()
+        }
     }
 }
 
@@ -74,7 +79,11 @@ struct HongMixApp: App {
             }
             CommandGroup(after: .appInfo) {
                 Button(L("시작 전 점검…")) { StartupCheckWindow.show(engine: engine) }
-                Button(L("로그 보기")) { NSWorkspace.shared.activateFileViewerSelecting([AppLog.url]) }
+                Button(L("로그 보기")) {          // the file only exists after the first line: then show the folder
+                    try? FileManager.default.createDirectory(at: AppLog.folder, withIntermediateDirectories: true)
+                    if FileManager.default.fileExists(atPath: AppLog.url.path) { NSWorkspace.shared.activateFileViewerSelecting([AppLog.url]) }
+                    else { NSWorkspace.shared.open(AppLog.folder) }
+                }
             }
             CommandGroup(replacing: .appTermination) {
                 Button(L("HongMix 종료")) { ProjectIO.requestQuit() }
@@ -191,8 +200,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // One click is one action, also in a window that isn't in front: macOS spends the first click on making a
         // window key (a Play key in Video Cue or ME 2 did nothing while the main window was active). Make the
         // clicked window key before the click is delivered, so the control under the mouse gets it.
+        // Option (Settings › General › Mistake guard), off by default: with it off a stray click on a window in the
+        // back only brings it forward, as in 2.5.1 (a GO key in it doesn't fire on air by accident).
         firstClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { e in
-            if let w = e.window, !w.isKeyWindow, w.isVisible, w.canBecomeKey, w.attachedSheet == nil,
+            if FirstClick.acts, let w = e.window, !w.isKeyWindow, w.isVisible, w.canBecomeKey, w.attachedSheet == nil,
                !FullscreenOutput.isOutputWindow(w), NSApp.modalWindow == nil {
                 w.makeKeyAndOrderFront(nil)
             }
@@ -369,6 +380,8 @@ enum ProjectIO {
         guard fm.fileExists(atPath: cur.path) else { return }
         let dir = cur.deletingLastPathComponent()
         func n(_ i: Int) -> URL { dir.appendingPathComponent("last-session.\(i).bmix") }
+        // unchanged since the last backup (a relaunch, a crash loop): don't push the older good sessions out
+        if let a = try? Data(contentsOf: cur), let b = try? Data(contentsOf: n(1)), a == b { return }
         try? fm.removeItem(at: n(3))
         try? fm.moveItem(at: n(2), to: n(3))
         try? fm.moveItem(at: n(1), to: n(2))
@@ -377,7 +390,7 @@ enum ProjectIO {
 
     /// ⌘N / Open stop every output: ask first while something is on air, then keep a backup of the session.
     private static func confirmReplace(_ engine: SwitcherEngine) -> Bool {
-        if engine.outputs.contains(where: { $0.running }) {
+        if ReplaceGuard.asks, engine.outputs.contains(where: { $0.running }) {
             let alert = NSAlert()
             alert.messageText = L("송출/녹화가 진행 중입니다")
             alert.informativeText = L("다른 프로젝트를 열면 모든 출력이 중지됩니다.")
@@ -491,4 +504,17 @@ enum WindowCloser {
         }
         w.performClose(nil)
     }
+}
+
+/// PR #47 as an option: one click acts in a control window that isn't in front (off = the click only brings it forward).
+enum FirstClick {
+    static let key = "firstClickActs"
+    static var acts: Bool { UserDefaults.standard.bool(forKey: key) }
+}
+
+/// PR #59 as an option (Settings › General › Mistake guard), ON by default (operator's decision): ⌘N / Open
+/// while an output runs asks first, because it stops every output.
+enum ReplaceGuard {
+    static let key = "confirmReplaceWhileLive"
+    static var asks: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
 }

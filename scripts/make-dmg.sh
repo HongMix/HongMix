@@ -1,5 +1,3 @@
-# OMT (MIT) libraries go into every DMG — fetch them when missing
-[ -f ThirdParty/omt/libomt.dylib ] && [ -f ThirdParty/omt/libvmx.dylib ] || bash scripts/fetch-omt.sh
 #!/bin/bash
 # Mac에서 실행: Release 빌드 → FFmpeg 라이브러리 앱 내부 포함 → 서명(ad-hoc) → HongMix.dmg 생성
 # 사용법: ./scripts/make-dmg.sh
@@ -27,8 +25,6 @@ command -v brew >/dev/null || { echo "Homebrew가 필요합니다: https://brew.
 # LGPL FFmpeg (GPL 부품 없음) — 없으면 먼저 빌드
 [ -d build/ffmpeg-lgpl/include/libavformat ] || bash scripts/build-ffmpeg-lgpl.sh
 command -v dylibbundler >/dev/null || brew install dylibbundler
-# OMT (MIT) libraries go into every DMG: fetch them when missing
-[ -f ThirdParty/omt/libomt.dylib ] && [ -f ThirdParty/omt/libvmx.dylib ] || bash scripts/fetch-omt.sh
 
 if [ "${USE_XCODE:-0}" = 1 ] && xcodebuild -version >/dev/null 2>&1; then   # 기본은 CLT 빌드(LGPL FFmpeg 사용)
   command -v xcodegen >/dev/null || brew install xcodegen

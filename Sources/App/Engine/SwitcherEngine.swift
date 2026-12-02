@@ -447,6 +447,10 @@ final class SwitcherEngine {
     /// Bumped when an input's waiting changes start or stop (inputs are ObservableObjects, the engine is @Observable).
     private var heldTick = 0
     func applyHeldChanges() { for i in inputs { i.applyHeld() } }
+    /// On air as Program itself or as an overlay that is on (not as a layer inside them).
+    func isAirRoot(_ id: UUID) -> Bool {
+        id == programID || (0..<SwitcherEngine.overlayCount).contains { overlayOn[$0] && overlayIDs[$0] == id }
+    }
     @ObservationIgnored private var heldSub: AnyCancellable?
 
     private let stateLock = NSLock()
@@ -547,12 +551,14 @@ final class SwitcherEngine {
         InputSource.heldChanged = { [weak self] in self?.heldTick &+= 1 }
         InputSource.holdOnAir = { [weak self] i in
             guard let self, !self.changesDirectLive else { return false }
-            return self.isOnAir(i.id)
+            // only Program and overlay roots: layer compositing reads the input's own look, so a layer child's
+            // change would go on air at once anyway (and its "Waiting" badge would be wrong)
+            return self.isAirRoot(i.id)
         }
         // an input no longer on air shows its new look the next time it goes live anyway
         heldSub = switchEvents.receive(on: DispatchQueue.main).sink { [weak self] _ in
             guard let self else { return }
-            for i in self.inputs where i.heldAdjust != nil && !self.isOnAir(i.id) { i.applyHeld() }
+            for i in self.inputs where i.heldAdjust != nil && !self.isAirRoot(i.id) { i.applyHeld() }
         }
         // Do not let the first watchdog sample after an engine restart compare against
         // the previous run's last tick; that interval is downtime, not a UI stall.
@@ -762,7 +768,12 @@ final class SwitcherEngine {
     /// 0 = off, 1 = program (incl. visible overlays and what they show through layers, MultiLayout
     /// boxes and virtual inputs: the same rule as the render thread's onAirVideo), 2 = preview.
     func tally(of input: InputSource) -> Int {
-        if isOnAir(input.id) { return 1 }
+        if TallyRule.unified {
+            if isOnAir(input.id) { return 1 }
+        } else {                                 // 2.6.0 rule (default): Program and overlays that are on
+            if input.id == programID { return 1 }
+            for i in 0..<SwitcherEngine.overlayCount where overlayOn[i] && overlayIDs[i] == input.id { return 1 }
+        }
         if input.id == previewID { return 2 }
         return 0
     }
@@ -1019,6 +1030,14 @@ final class SwitcherEngine {
         return true
     }
 
+    /// A transition swaps the old Program into Preview. A "never on air" input that was still on Program
+    /// (turned on while live) must not land in Preview, where the next take would put it back on air.
+    private func dropOffAirPreview(_ id: UUID?) -> Bool {
+        guard let i = input(withID: id), i.neverOnAir else { return false }
+        withState { if $0.previewID == id { $0.previewID = nil } }
+        return true
+    }
+
     /// "Never on air" on / off. Turned on, the input leaves Preview; Program is left alone (that would cut away
     /// live) — the next switch takes it off.
     func setNeverOnAir(_ input: InputSource, _ on: Bool) {
@@ -1108,6 +1127,7 @@ final class SwitcherEngine {
             newPgm = s.programID
             newPvw = s.previewID
         }
+        if dropOffAirPreview(newPvw) { newPvw = nil }
         let old = programID
         programID = newPgm
         previewID = newPvw
@@ -1338,8 +1358,10 @@ final class SwitcherEngine {
 
     private func syncSwitchState() {
         stateLock.lock()
-        let p = rs.programID, v = rs.previewID
+        let p = rs.programID
+        var v = rs.previewID
         stateLock.unlock()
+        if dropOffAirPreview(v) { v = nil }
         programID = p
         previewID = v
         switchEvents.send()
@@ -1392,7 +1414,8 @@ final class SwitcherEngine {
     /// Render thread: the frame turned for a display (the frame itself when not turned; nil = skip this frame).
     @ObservationIgnored private var displayRotators: [Int: FrameRotator] = [:]
     private func oriented(_ f: CVPixelBuffer, _ o: OutputOrientation, key: Int) -> CVPixelBuffer? {
-        guard !o.isIdentity else { displayRotators[key] = nil; return f }
+        // not turned (the usual case): no dictionary write per frame
+        guard !o.isIdentity else { if !displayRotators.isEmpty { displayRotators[key] = nil }; return f }
         if displayRotators[key]?.orientation != o { displayRotators[key] = FrameRotator(o) }
         return displayRotators[key]?.apply(f)
     }
@@ -2176,10 +2199,13 @@ final class SwitcherEngine {
         if rs.ftb > rs.ftbTarget { rs.ftb = max(rs.ftbTarget, rs.ftb - ftbStep) }
         let st = rs
         let ins = renderInputs
-        let onAir = Self.onAirVideo(st, ins)
         let outs = renderOutputs
         let isos = isoOutputs
         stateLock.unlock()
+        // option "one tally rule" (off by default): worked out outside the state lock, and only when a MultiView
+        // or the NDI tally (every 5th tick) needs it
+        let unifiedTally = TallyRule.unified
+        lazy var onAir: Set<UUID> = unifiedTally ? Self.onAirVideo(st, ins) : []
 
         if completed {
             DispatchQueue.main.async {
@@ -2271,7 +2297,7 @@ final class SwitcherEngine {
                 } else {
                     var mv = st.multiViews[0]
                     if case .multiviewID(let id) = src, let m = st.multiViews.first(where: { $0.id == id }) { mv = m }
-                    f = renderMultiView(mv, ins: ins, st: st, onAir: onAir, program: program, pvw: pvw, fmt: fmt)
+                    f = renderMultiView(mv, ins: ins, st: st, onAir: unifiedTally ? onAir : nil, program: program, pvw: pvw, fmt: fmt)
                     mvLastFrames[src] = f
                 }
             }
@@ -2320,7 +2346,12 @@ final class SwitcherEngine {
         // Tally (NDI sources)
         if tick % 5 == 0 {
             for i in ins {
-                i.setTally(program: onAir.contains(i.id), preview: i.id == st.previewID)
+                let onPgm: Bool
+                if unifiedTally { onPgm = onAir.contains(i.id) } else {          // 2.6.0 rule
+                    let onOverlay = st.overlays.contains { $0.id == i.id && $0.alpha > 0 }
+                    onPgm = i.id == st.programID || (st.transitionActive && i.id == st.previewID) || onOverlay
+                }
+                i.setTally(program: onPgm, preview: i.id == st.previewID)
             }
         }
 
@@ -2424,7 +2455,7 @@ final class SwitcherEngine {
         return seen
     }
 
-    private func renderMultiView(_ mv: MultiViewConfig, ins: [InputSource], st: RenderState, onAir: Set<UUID>, program: CVPixelBuffer?,
+    private func renderMultiView(_ mv: MultiViewConfig, ins: [InputSource], st: RenderState, onAir: Set<UUID>?, program: CVPixelBuffer?,
                                  pvw: InputSource?, fmt: VideoFormat) -> CVPixelBuffer? {
         let rects = mv.layout.rects(width: CGFloat(fmt.width), height: CGFloat(fmt.height))
         let green: (Float, Float, Float) = (0.16, 0.72, 0.24)
@@ -2435,7 +2466,9 @@ final class SwitcherEngine {
         let targets = mv.cellTargets(inputIDs: ins.map(\.id))
         func tally(_ i: InputSource) -> (Float, Float, Float) {
             guard mv.showTally else { return gray }
-            return onAir.contains(i.id) ? red : (i.id == st.previewID ? green : gray)
+            let live = onAir.map { $0.contains(i.id) }        // nil = 2.6.0 rule: Program and visible overlays
+                ?? (i.id == st.programID || st.overlays.contains { $0.id == i.id && $0.alpha > 0 })
+            return live ? red : (i.id == st.previewID ? green : gray)
         }
         let below = mv.showLabels && mv.labelsBelow
         let labelH = MultiViewConfig.labelBarHeight(frameHeight: CGFloat(fmt.height))
@@ -2470,6 +2503,7 @@ final class SwitcherEngine {
             }
             if let own = mv.customLabel(idx) { t.label = own }
             t.labelBelow = below
+            t.labelCentered = mv.centerLabels
             t.borderWidth = bw
             if !mv.labelShown(idx) { t.label = nil }
             tiles.append(t)
@@ -2605,6 +2639,13 @@ final class SwitcherEngine {
     }
 
     func load(project: ProjectFile) {
+        // Load Chromium before ANYTHING of the project starts a decoder: dlopen runs CEF's static initialisers,
+        // which hook malloc, and a decoder thread freeing memory at that moment crashed in them (EXC_BREAKPOINT in
+        // CEF, ~1 launch in 12 with a browser input). The Video Cue lists below start their background / deck
+        // decoders, so this must come first (2.6.0 had it after them).
+        if Thread.isMainThread, project.inputs.contains(where: { $0.kind == .browser && !$0.browserUseWebKit }) {
+            _ = mc_web_init()
+        }
         for o in outputs { o.stop() }
         stopMultiCorder()
         outputs.removeAll()
@@ -2641,11 +2682,6 @@ final class SwitcherEngine {
         dataSources.load(project.dataSources ?? [], project.dataBindings ?? [])
         scheduler.load(project.schedule ?? [])
         rundown.load(project.rundown ?? [])
-        // Load Chromium before any input starts: dlopen runs CEF's static initialisers (which hook
-        // malloc); camera/audio threads enumerating bundles at that moment can crash in them.
-        if Thread.isMainThread, project.inputs.contains(where: { $0.kind == .browser && !$0.browserUseWebKit }) {
-            _ = mc_web_init()
-        }
         // Older sessions left every previously selected file decoding after it went off-air.
         // Migrate media sources to pause-on-leave so background clips do not consume decoder,
         // audio-mix, and memory bandwidth while the operator is working with another source.
@@ -2717,4 +2753,14 @@ final class IsoStatusBox {
         self.name = name
         self.gen = gen
     }
+}
+
+/// PR #63 as an option (Settings › General › On-air safety), off by default: one "on air" rule for every tally —
+/// layers, MultiLayout boxes and virtual-input originals of what is on air light red too, and the MultiView
+/// border of the incoming source turns red during a transition. Off = the 2.6.0 rules.
+enum TallyRule {
+    static let key = "tallyOneRule"
+    /// Read by the render thread every tick: a plain flag, set at launch and by the setting.
+    nonisolated(unsafe) static var unified = UserDefaults.standard.bool(forKey: key)
+    static func set(_ on: Bool) { UserDefaults.standard.set(on, forKey: key); unified = on }
 }
