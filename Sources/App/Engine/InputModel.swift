@@ -668,7 +668,13 @@ final class InputTransportState: ObservableObject {
 class InputSource: ObservableObject, Identifiable {
     let id: UUID
     let kind: InputKind
-    @Published var name: String
+    @Published var name: String { didSet { paramsLock.lock(); nameStore = name; paramsLock.unlock() } }
+    private var nameStore = ""
+    /// Render thread (MultiView labels): a String read while the main thread renames it can crash.
+    var nameSnapshot: String {
+        paramsLock.lock(); defer { paramsLock.unlock() }
+        return nameStore
+    }
     @Published var status: String = ""
     @Published var state: Int32 = Int32(MC_STATE_IDLE)
 
@@ -761,7 +767,8 @@ class InputSource: ObservableObject, Identifiable {
         get { paramsLock.lock(); defer { paramsLock.unlock() }; return upscalerStore }
         set {
             paramsLock.lock(); let old = upscalerStore; upscalerStore = newValue; paramsLock.unlock()
-            withExtendedLifetime(old) {}   // released here, outside the lock: tearing down the model session can take a moment
+            // the render thread sets this: ending the model session can take a moment, so it is released elsewhere
+            if let old { DispatchQueue.global(qos: .utility).async { withExtendedLifetime(old) {} } }
         }
     }
     /// Render thread: Vision worker for this input (nil while background removal is off).
@@ -948,6 +955,7 @@ class InputSource: ObservableObject, Identifiable {
         self.upscale = config.upscale
         self.config = config
         layersStore = config.layers          // didSet doesn't run in init
+        nameStore = config.name
         lutStore = (config.lutPath, config.lutStrength)
         alphaKeyStore = config.alphaKey
         bgRemovalStore = config.bgRemoval

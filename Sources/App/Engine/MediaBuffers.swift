@@ -750,6 +750,12 @@ final class RealtimeAudioRing {
 
     func clear() { mc_audio_ring_clear(handle) }
 
+    /// Consumer thread: read at a slowly adapted rate that keeps `target` frames queued (device clock drift).
+    @discardableResult
+    func readDrift(_ drift: OpaquePointer, into dst: UnsafeMutablePointer<Float>, frames: Int, target: Int) -> Int {
+        Int(mc_audio_ring_read_drift(handle, drift, Int32(clamping: target), dst, Int32(clamping: frames)))
+    }
+
     var diagnostics: (shortReads: UInt64, shortFrames: UInt64, primingSilenceFrames: UInt64, availableFrames: Int) {
         (mc_audio_ring_short_reads(handle), mc_audio_ring_short_frames(handle),
          mc_audio_ring_priming_silence_frames(handle), available)

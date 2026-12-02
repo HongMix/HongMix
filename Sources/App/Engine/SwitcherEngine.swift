@@ -2401,7 +2401,7 @@ final class SwitcherEngine {
                 let i = ins[k]
                 t = fullTile(i, rect: r)
                 t.borderColor = tally(i)
-                t.label = MultiViewConfig.defaultLabel(.input(id), number: k + 1, name: i.name)
+                t.label = MultiViewConfig.defaultLabel(.input(id), number: k + 1, name: i.nameSnapshot)
             case .talent:
                 t = TileSpec(buffer: TalentFrames.shared.latest, params: LayerParams(), rect: r)
                 t.borderColor = gray
@@ -2410,7 +2410,7 @@ final class SwitcherEngine {
                 t.borderColor = gray
             }
             if t.label == nil {
-                let pvwName = targets[idx] == .preview ? pvw?.name : nil
+                let pvwName = targets[idx] == .preview ? pvw?.nameSnapshot : nil
                 t.label = MultiViewConfig.defaultLabel(targets[idx], number: nil, name: pvwName, simple: mv.simpleLabels)
             }
             if let own = mv.customLabel(idx) { t.label = own }

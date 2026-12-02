@@ -116,6 +116,8 @@ void mc_audio_drift_reset(mc_audio_drift *d, int keep_rate); /* keep_rate: keep 
 double mc_audio_drift_ratio(const mc_audio_drift *d);
 int mc_audio_drift_read(mc_audio_drift *d, const float *ring, int capacity, int read_index, int available,
                         int target, float *out, int frames, int *consumed);
+/* Lock-free ring (consumer thread) read through a drift reader; keeps the queue near `target` frames. */
+int mc_audio_ring_read_drift(mc_audio_ring *ring, mc_audio_drift *d, int target, float *dst, int frames);
 
 /* ------------------------------------------------------------------ */
 /* FFmpeg output: RTMP/RTMPS, SRT, UDP streaming and file recording    */
