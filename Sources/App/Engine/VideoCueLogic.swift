@@ -221,10 +221,13 @@ struct CueMachine {
     /// The playlist a deck's cue came from (to play its group on after a switch to another playlist).
     private var listToken = UUID()
     private var deckSource: [(token: UUID, cues: [VideoCue], through: Set<UUID>)?] = [nil, nil]
+    /// Cues GO passes over (their file failed the media check): never black on air for an unusable file.
+    var skip: (VideoCue) -> Bool = { _ in false }
 
     init(cues: [VideoCue]) { self.cues = cues }
 
     mutating func go() -> [DeckCommand] {
+        while cues.indices.contains(selected), skip(cues[selected]) { selected += 1 }
         guard cues.indices.contains(selected) else { return [] }
         let out = start(cues[selected], source: (listToken, cues, playThrough))
         selected += 1

@@ -308,7 +308,18 @@ struct VideoCueWindow: View {
             .buttonStyle(.plain)
             .help(L("이 큐 반복 재생 (끄면 마지막 화면 유지)"))
             CueThumb(path: c.path, symbol: c.kind == .video ? "film" : c.kind == .still ? "photo" : "music.note")
-            Text(c.displayName).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            if case .unusable(let why)? = cue.checks[c.path] {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(c.displayName).lineLimit(1).strikethrough()
+                    Label(why, systemImage: "exclamationmark.triangle.fill").font(.caption).lineLimit(1)
+                }
+                .foregroundColor(Color(red: 0.95, green: 0.33, blue: 0.30))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .help(Lf("이 파일은 HongMix에서 열지 않습니다: %@", why))
+            } else {
+                Text(c.displayName).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                    .help({ if case .usable(let s)? = cue.checks[c.path] { return s } else { return "" } }())
+            }
             CueFadeChip(c: Binding(get: { cue.list.cues.first { $0.id == c.id } ?? c }, set: { v in setCue(c.id) { $0 = v } }))
             // which outputs show this cue: one small key per output (only with more than one output)
             let outs = engine.inputs.filter { $0 is VideoCueInput }

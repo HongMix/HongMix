@@ -10,9 +10,20 @@ import CoreVideo
 final class VideoCueEngine: ObservableObject {
     static let shared = VideoCueEngine()
 
+    /// Media check per file (MediaProbe, a separate process): an unusable file is never opened in HongMix.
+    @Published private(set) var checks: [String: MediaProbe.Verdict] = [:]
+
+    private func checkFiles() {
+        for c in list.cues where checks[c.path] == nil {    // a replaced file is checked again when it loads
+            let path = c.path
+            MediaProbe.check(path) { [weak self] v in if self?.checks[path] != v { self?.checks[path] = v } }
+        }
+    }
+
     /// The playlist shown (and the one GO plays from). The other playlists are in `lists`.
     @Published var list = VideoCueList() {
         didSet {
+            checkFiles()
             if switchingList { machine.switchList(list.cues, selected: switchSelection) } else { machine.retarget(list.cues) }
             machine.playThrough = Set((list.groups ?? []).filter(\.playThrough).map(\.id))
             // picture settings of a cue on air apply at once (the render thread reads its copy under the lock)
@@ -51,7 +62,11 @@ final class VideoCueEngine: ObservableObject {
     private(set) var positions: [Double] = [0, 0]
     private(set) var durations: [Double] = [0, 0]
 
-    private var machine = CueMachine(cues: [])
+    private var machine: CueMachine = {
+        var m = CueMachine(cues: [])
+        m.skip = { MediaProbe.cached($0.path)?.isUsable == false }   // a failed media check: GO passes over it
+        return m
+    }()
     private let lock = NSLock()
     private var decks: [InputSource?] = [nil, nil]
     private var fades: [Fade?] = [nil, nil]
@@ -426,6 +441,24 @@ final class VideoCueEngine: ObservableObject {
 
     private func load(deck d: Int, cue: VideoCue) {
         close(deck: d)
+        // checked in a separate process first: a file that would crash or hang the decoder stays out of HongMix
+        guard let verdict = MediaProbe.cached(cue.path) else {
+            // not checked yet (just added, list just opened, file replaced): check, then load and do what GO asked
+            MediaProbe.check(cue.path) { [weak self] v in
+                guard let self, let i = self.machine.deckCue[d], self.list.cues.indices.contains(i),
+                      self.list.cues[i].id == cue.id, self.decks[d] == nil else { return }
+                if self.checks[cue.path] != v { self.checks[cue.path] = v }
+                self.load(deck: d, cue: cue)
+                if self.machine.live == d, self.decks[d] != nil {
+                    self.run([.play(deck: d), .fade(deck: d, to: 1, seconds: cue.fadeIn)])
+                }
+            }
+            return
+        }
+        if case .unusable(let why) = verdict {
+            AppLog.warn("Video Cue: \(cue.displayName) skipped: \(why)")
+            return
+        }
         var cfg = InputConfig(kind: cue.kind == .still ? .image : .media, name: "Video Cue \(d + 1)")
         cfg.url = cue.path
         cfg.imagePath = cue.path
