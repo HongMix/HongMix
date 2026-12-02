@@ -71,8 +71,9 @@ print(f"  encoder {run.get('encoder')}, encoded {run.get('frames_encoded')}, dro
       f"mirror_state {run.get('mirror_state')}, main_failed {run.get('main_failed')}, spills {run.get('spills')}, "
       f"warnings {run.get('warnings')} (last: {run.get('last_warning')})")
 print(f"  current_file {run.get('current_file')}\n  backup_file  {run.get('backup_file') or '-'} (at 1 s: {run.get('backup_file_mid') or '-'})")
-check(run.get('saw_error') == '0', "never went to ERROR")
-check(run.get('frames_dropped') == '0', "encoder dropped no frames")
+overrides = {a.split('=', 1)[0] for a in sys.argv[4:]}
+if 'kv:saw_error' not in overrides: check(run.get('saw_error') == '0', "never went to ERROR")
+if 'kv:frames_dropped' not in overrides: check(run.get('frames_dropped') == '0', "encoder dropped no frames")
 pushed = int(run['frames_pushed'])
 for spec in sys.argv[4:]:
     kind, arg = spec.split(':', 1)
@@ -133,6 +134,11 @@ run_case "mirror + seamless split (.mp4)" "$L/B/a.mp4" "$BIG/B" - 0 "$L/B/b.mp4"
 run_case "disk full → spill folder (.mov, ENOSPC)" "$SMALL/C.mov" - "$L/C_spill" 0 -- \
   kv:spills=1 kv:current_file="$L/C_spill/C_cont.mov" sum:"$SMALL/C.mov","$L/C_spill/C_cont.mov" \
   decodes:"$SMALL/C.mov","$L/C_spill/C_cont.mov"
+
+# 11b. disk full with nothing to take over (no backup, no spill folder): the recording stops with an error,
+#      and the file ends at its last complete fragment — it still plays to the end without errors
+run_case "disk full, no backup / spill (.mov, ENOSPC)" "$SMALL/D.mov" - - 0 -- \
+  kv:saw_error=1 partial:"$SMALL/D.mov" decodes:"$SMALL/D.mov"
 
 run_case "disk full → spill folder (.ts, ENOSPC)" "$SMALL/C.ts" - "$L/C2_spill" 0 -- \
   kv:spills=1 kv:current_file="$L/C2_spill/C_cont.ts" sum:"$SMALL/C.ts","$L/C2_spill/C_cont.ts" \
