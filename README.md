@@ -94,7 +94,7 @@ No Windows PC. No virtual machine. No Rosetta.
 Open the lid. Plug in your camera, your SRT feed and your NDI sources. Go live.
 
 - **1.5 ms** average render per frame at 1080p59.94, **0 dropped frames** on an M‑series Mac
-- **Zero setup:** FFmpeg, SRT, the NDI® runtime and a Chromium web engine are all inside one installer
+- **Almost zero setup:** FFmpeg, SRT, the NDI® runtime and a Chromium web engine are all inside one installer. Only optional extras need their own install: the OMT library for OMT input, and Blackmagic Desktop Video for DeckLink cards (see "Extra installs").
 - **Your muscle memory still works:** the layout, the shortcuts and the HTTP/TCP API follow vMix, so Bitfocus Companion and Stream Deck connect as they are
 
 ## Why I built this
@@ -181,6 +181,19 @@ No. OBS is a great streaming encoder. HongMix is a production switcher in the vM
 
 Manuals: `docs/HongMix-Manual-EN.txt` (English) · `docs/HongMix-설명서.txt` (Korean)
 
+### Extra installs and setup
+
+| You want to use | What to do | Otherwise |
+|---|---|---|
+| Everything basic (cameras, SRT/RTMP, NDI, web browser, recording, streaming) | Nothing. It's all in the installer | — |
+| **OMT input** | Install `libomt.dylib` and `libvmx.dylib` as described in the [English manual](docs/manual/HongMix-Manual.en.md#omt); allow Local Network | Add Input › OMT says the library was not found |
+| **Blackmagic DeckLink cards** | Install Blackmagic **Desktop Video** from Blackmagic Support | No DeckLink devices listed |
+| **Companion / Stream Deck** | Settings › Network › Remote control on; allow **Devices on the network**. The vMix module works as before | No connection; **Links only** does not permit Companion |
+| **HongMix Companion module** | Companion 5.1+ and a locally packaged module; see the manual. This install path has **not yet been verified by us** | Use the existing vMix module instead |
+| **Web remote, Talent / Video Cue / Mixer links** | Remote control on; choose **Links only** if only protected links should open | Links do not open |
+| **Desktop Capture** | Allow Screen & System Audio Recording, then reopen HongMix | Screen Recording permission warning |
+| **Google Sheets data source** | Share the sheet as **Anyone with the link** | HTTP 401/403 |
+
 ## macOS permissions
 
 HongMix asks macOS the first time you use each feature (System Settings › Privacy & Security):
@@ -190,7 +203,7 @@ HongMix asks macOS the first time you use each feature (System Settings › Priv
 | Desktop Capture input, system audio | **Screen & System Audio Recording** |
 | Camera / capture-card input | Camera |
 | Audio Input (microphone, interface) | Microphone |
-| NDI discovery, remote control | Local Network |
+| NDI and OMT discovery, remote control, Companion | Local Network |
 
 After switching a permission on, **quit and reopen HongMix**; macOS applies screen recording only when an app starts.
 
@@ -210,6 +223,10 @@ xcode-select --install                 # Command Line Tools (Xcode not required)
 ./scripts/build-ffmpeg-lgpl.sh         # LGPL FFmpeg → build/ffmpeg-lgpl (once)
 ./scripts/build-cli.sh                 # → build/cli/HongMix.app
 ./scripts/make-dmg.sh                  # → build/dist/HongMix-<version>.dmg / .pkg
+brew install ffmpeg srt pkgconf        # needed by scripts/test-all.sh
+bash scripts/test-all.sh               # CI runs the same app-free tests
+HONGMIX_SIGN_ID="Apple Development: …" ./scripts/build-cli.sh  # optional fixed signing identity
+./scripts/fetch-omt.sh                 # optional OMT libraries for your own build
 ```
 
 `make-dmg.sh` signs ad-hoc by default. To keep macOS permissions across your own local builds, create a code-signing
@@ -221,12 +238,16 @@ Optional SDKs (not included in this repository):
 - Blackmagic DeckLink SDK: see `ThirdParty/DeckLinkSDK/README.md`
 - CEF for the web browser input: `scripts/fetch-cef.sh`
 
+Public releases do not bundle the OMT libraries; users install them themselves (see **Extra installs**).
+
 ## Remote control & security
 
 Remote control is **off by default**. Enable it in **Settings › Network › Remote Control** if you use Companion, Stream Deck or the web remote. When enabled, use its security settings to limit HTTP 8088 / TCP 8099:
 - Network / this Mac only
 - IP allow list
 - Web/HTTP password
+- **Links only**: other devices reach only the key-protected Talent Cue, Video Cue and Audio Mixer links, plus tally. Companion, Stream Deck and the web remote from another device require **Devices on the network**.
+- Optional: with a password set, restrict TCP 8099 to this Mac and the listed IPs. This is off by default so an existing Companion on another Mac keeps working.
 
 Cross‑site requests from other websites in a browser are always blocked.
 

@@ -94,7 +94,7 @@ HongMix는 그 답을 바꾸려고 만든 프로그램입니다. Apple Silicon�
 뚜껑을 열고 카메라, SRT, NDI를 꽂으면 바로 온에어입니다.
 
 - **프레임당 평균 1.5ms 렌더**: 1080p59.94에서 M 시리즈 맥 기준 **프레임 드롭 0**
-- **설치 한 번으로 끝**: FFmpeg, SRT, NDI® 런타임, Chromium 웹 엔진이 설치 파일 하나에 다 들어 있습니다.
+- **설치 거의 한 번으로 끝**: FFmpeg, SRT, NDI® 런타임, Chromium 웹 엔진이 설치 파일 하나에 다 들어 있습니다. 따로 설치하는 것은 선택 기능뿐입니다: OMT 입력용 OMT 라이브러리, DeckLink 카드용 Blackmagic Desktop Video(“추가 설치” 참고).
 - **손에 익은 그대로**: vMix와 같은 화면 구성·단축키·HTTP/TCP API를 씁니다. 그래서 Companion이나 Stream Deck을 그대로 연결할 수 있습니다.
 
 ## 만든 이유
@@ -182,6 +182,19 @@ OBS는 훌륭한 송출 프로그램입니다. HongMix는 vMix 계열의 프로�
 
 설명서: `docs/HongMix-설명서.txt` (한국어) · `docs/HongMix-Manual-EN.txt` (English)
 
+### 추가 설치와 설정
+
+| 쓰려는 기능 | 따로 할 일 | 안 하면 |
+|---|---|---|
+| 기본 기능(카메라, SRT/RTMP, NDI, 웹 브라우저, 녹화·송출) | 없음. 설치 파일에 들어 있습니다 | — |
+| **OMT 입력** | [한국어 설명서](docs/manual/HongMix-Manual.ko.md#omt)에 따라 `libomt.dylib`와 `libvmx.dylib` 설치, 로컬 네트워크 허용 | 입력 추가 › OMT에 라이브러리를 찾을 수 없다고 표시 |
+| **Blackmagic DeckLink 카드** | Blackmagic 지원 사이트에서 **Desktop Video** 설치 | DeckLink 장치가 목록에 안 나옴 |
+| **Companion / Stream Deck** | 설정 › 네트워크 › 원격 제어 켜기, **같은 네트워크의 장비** 허용. 기존 vMix 모듈은 그대로 사용 | 연결 안 됨. **링크만** 모드에서도 안 됨 |
+| **HongMix Companion 모듈** | Companion 5.1+와 직접 만든 모듈 패키지. 설명서 참고. 이 설치 방법은 **아직 직접 확인하지 못함** | 기존 vMix 모듈 사용 |
+| **웹 리모트·사회자·Video Cue·믹서 링크** | 원격 제어 켜기. 링크만 열려면 **링크만** 선택 | 링크가 안 열림 |
+| **화면 캡처** | 화면 및 시스템 오디오 녹음 허용 후 HongMix 다시 실행 | 화면 녹음 권한 안내 |
+| **Google 시트 데이터 소스** | 시트를 **링크가 있는 모든 사용자**로 공유 | HTTP 401/403 |
+
 ## macOS 권한
 
 각 기능을 처음 쓸 때 macOS가 허용을 묻습니다 (시스템 설정 › 개인정보 보호 및 보안):
@@ -191,7 +204,7 @@ OBS는 훌륭한 송출 프로그램입니다. HongMix는 vMix 계열의 프로�
 | Desktop Capture 입력, 시스템 오디오 | **화면 및 시스템 오디오 녹음** |
 | 카메라 / 캡처 카드 입력 | 카메라 |
 | Audio Input (마이크, 오디오 인터페이스) | 마이크 |
-| NDI 검색, 원격 제어 | 로컬 네트워크 |
+| NDI·OMT 검색, 원격 제어, Companion | 로컬 네트워크 |
 
 권한을 켠 뒤에는 **HongMix를 종료했다가 다시 실행**하세요. 화면 녹음 권한은 앱을 다시 켤 때 적용됩니다.
 
@@ -211,6 +224,10 @@ xcode-select --install                 # Command Line Tools (Xcode 없어도 됨
 ./scripts/build-ffmpeg-lgpl.sh         # LGPL FFmpeg → build/ffmpeg-lgpl (한 번만)
 ./scripts/build-cli.sh                 # → build/cli/HongMix.app
 ./scripts/make-dmg.sh                  # → build/dist/HongMix-<버전>.dmg / .pkg
+brew install ffmpeg srt pkgconf        # scripts/test-all.sh에 필요
+bash scripts/test-all.sh               # 앱 없이 도는 전체 시험(CI와 같음)
+HONGMIX_SIGN_ID="Apple Development: …" ./scripts/build-cli.sh  # 선택: 고정 서명
+./scripts/fetch-omt.sh                 # 선택: 직접 빌드할 앱에 OMT 라이브러리 포함
 ```
 
 `make-dmg.sh`는 기본으로 ad-hoc 서명합니다. 내 맥에서 빌드할 때마다 권한을 유지하려면 코드 서명 인증서를 만들어
@@ -222,12 +239,16 @@ xcode-select --install                 # Command Line Tools (Xcode 없어도 됨
 - Blackmagic DeckLink SDK: `ThirdParty/DeckLinkSDK/README.md`를 따라 하세요.
 - 웹 브라우저 입력용 CEF: `scripts/fetch-cef.sh`
 
+공개 배포판에는 OMT 라이브러리를 넣지 않습니다. 사용자가 직접 설치합니다(“추가 설치” 참고).
+
 ## 원격 제어 보안
 
 원격 제어는 **기본으로 꺼집니다.** Companion·Stream Deck·웹 리모트를 쓸 때 **설정 › 네트워크 › 원격 제어**에서 켜세요. 켠 뒤 보안 설정에서 HTTP 8088 / TCP 8099의 범위를 정할 수 있습니다.
 - 허용 범위: 같은 네트워크 / 이 맥에서만
 - 허용할 IP 목록
 - 웹·HTTP 비밀번호
+- **링크만**: 다른 기기는 키가 있는 Talent Cue·Video Cue·Audio Mixer 링크와 탈리만 열 수 있습니다. 다른 기기의 Companion·Stream Deck·웹 리모트는 **같은 네트워크의 장비**를 골라야 합니다.
+- 선택: 비밀번호를 정하면 TCP 8099도 이 맥과 허용 IP에서만 받습니다. 기본은 꺼져 있어 다른 맥의 기존 Companion이 그대로 동작합니다.
 
 다른 웹사이트가 브라우저를 통해 보내는 명령은 항상 차단됩니다.
 

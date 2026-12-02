@@ -27,7 +27,7 @@ HongMix는 Apple Silicon 맥용 라이브 프로덕션 스위처입니다. 화�
 
 ## 1. 설치
 
-FFmpeg, SRT, NDI 런타임, Chromium 웹 엔진이 모두 앱 안에 들어 있어 따로 설치할 것이 없습니다.
+기본 기능에 필요한 FFmpeg, SRT, NDI 런타임, Chromium 웹 엔진은 앱 안에 들어 있습니다. 선택형 OMT 입력과 DeckLink 장비는 아래 추가 설치가 필요합니다.
 
 ### 방법 A: PKG 설치 파일 (권장)
 
@@ -56,8 +56,21 @@ HongMix는 아직 Apple 공증을 받지 않아 macOS가 한 번 확인합니다
 | 카메라 | 카메라·캡처 카드 입력 |
 | 마이크 | 마이크·오디오 입력, 캡처 카드 오디오 |
 | 화면 및 시스템 오디오 녹음 | 화면/창 캡처 입력에서만 |
-| 로컬 네트워크 | NDI 소스·SRT 장비 찾기, 웹 리모트 |
+| 로컬 네트워크 | NDI·OMT 소스 검색, 원격 제어, Companion |
 | 음성 인식 | 실시간 자막을 시작할 때만 |
+
+### 추가 설치와 설정
+
+| 쓰려는 기능 | 따로 할 일 | 안 하면 |
+|---|---|---|
+| 기본 카메라, SRT/RTMP, NDI, Browser, 녹화·송출 | 없음 | — |
+| **OMT 입력** | OMT 라이브러리 2개 설치([OMT](#omt)), 로컬 네트워크 허용 | `libomt`를 찾을 수 없다고 표시 |
+| **Blackmagic DeckLink** | Blackmagic **Desktop Video** 설치 | DeckLink 장치가 안 보임 |
+| **Companion / Stream Deck** | 원격 제어 켜기, **같은 네트워크의 장비** 허용. 기존 vMix 모듈은 설치할 것 없음 | 연결 안 됨. **링크만** 모드도 차단 |
+| **HongMix Companion 모듈** | Companion 5.1+, Node.js 22, 직접 만든 패키지([13장](#bitfocus-companion--stream-deck)). 이 방법은 **아직 직접 확인하지 못함** | 기존 vMix 모듈 사용 |
+| 보호된 웹 링크 | 원격 제어 켜기. Talent·Video Cue·Mixer 링크만 열려면 **링크만** | 링크가 안 열림 |
+| 화면 캡처 | 화면 및 시스템 오디오 녹음 허용 후 재실행 | 권한 안내 |
+| Google 시트 데이터 소스 | **링크가 있는 모든 사용자**로 공유 | HTTP 401/403 |
 
 ---
 
@@ -200,7 +213,22 @@ MP4, MOV(ProRes 4444 알파 포함), MXF, TS, MKV, AVI, MP3, WAV 등을 지원�
 
 ### OMT
 
-**Add Input › OMT**는 호환되는 `libomt`를 별도로 설치했을 때 OMT 소스를 받습니다. HongMix는 이 라이브러리를 내장하거나 자동으로 내려받지 않습니다. 입력 설정에서 검색된 소스를 고릅니다. 2.6.2 배포 검증에서는 실제 OMT 장비를 시험하지 못했으므로 방송 전에 실제 송신기·영상·소리·재연결을 확인하세요.
+HongMix에는 OMT 라이브러리가 들어 있지 않습니다. 터미널에서 공식 v1.0.0.19 파일을 한 번 설치합니다.
+
+```bash
+cd ~/Downloads && curl -fL -o omt.zip https://github.com/openmediatransport/libomtnet/releases/download/v1.0.0.19/OpenMediaTransport.Binaries.Release.v1.0.0.19.zip
+echo "c62460174499dabe703e3e57372daf5f1dd95f890355d11e30052b9ed35bdac4  omt.zip" | shasum -a 256 -c -
+unzip -q omt.zip 'Libraries/MacOS/*' -d omt
+sudo mkdir -p /usr/local/lib && sudo cp omt/Libraries/MacOS/libomt.dylib omt/Libraries/MacOS/libvmx.dylib /usr/local/lib/
+```
+
+체크섬 명령은 반드시 `omt.zip: OK`를 출력해야 하며 다르면 멈추세요. `Password:`에는 맥 로그인 암호를 입력합니다(화면에 보이지 않는 것이 정상). HongMix를 ⌘Q로 완전히 종료하고 다시 켠 뒤 **입력 추가 › OMT › 새로 고침**을 누릅니다. 처음 검색할 때 로컬 네트워크를 허용하세요. 이미 거부했다면 **시스템 설정 › 개인정보 보호 및 보안 › 로컬 네트워크**에서 HongMix를 켭니다. `omt://송신기IP:6400`을 직접 넣을 수도 있습니다. OMT는 TCP 6400–6600과 Bonjour UDP 5353을 씁니다. 두 라이브러리는 같은 폴더에 두세요. 삭제하려면:
+
+```bash
+sudo rm /usr/local/lib/libomt.dylib /usr/local/lib/libvmx.dylib
+```
+
+설치 순서는 운영자의 Apple Silicon 맥에서 확인했습니다. 실제 OMT 송신기는 이번 배포에서 시험하지 못했습니다.
 
 ### Video Cue와 MultiLayouts
 
@@ -694,7 +722,7 @@ HongMix는 vMix API를 그대로 지원하므로 기존 컨트롤러를 그대�
 2. 맥의 IP(예: `192.0.2.10`)와 포트 **8088**을 넣습니다. 상태 피드백에는 TCP 8099도 씁니다.
 3. 평소처럼 vMix 액션(Cut, Fade, 오버레이, SetText, StartStreaming 등)을 씁니다.
 
-포함된 Companion 모듈은 `companion-module/`에 있으며 설치 방법은 그 폴더의 `README.md`에 있습니다. `/companion.json`으로 상태를 받고 Talent Cue 기능도 제공합니다. 기존 vMix 모듈도 계속 지원합니다.
+기존 vMix 모듈은 계속 지원하며 따로 설치할 것이 없습니다. 새 HongMix 모듈은 Video Cue 진행률, Talent Cue 타이머, MultiLayout 장면, 입력·큐를 따라 생기는 버튼을 추가합니다. 아직 Companion 모듈 목록에 없고 Companion 5.1 이상이 필요합니다. 시험하려면 `companion-module/` 폴더를 받아 Node.js 22에서 `npm install`, `npm run package`를 실행하고 만들어진 `.tgz`를 Companion › Modules에서 가져옵니다. HongMix 맥의 IP와 포트 8088, 설정했다면 HTTP 비밀번호를 넣습니다. **이 패키징·가져오기 순서는 아직 직접 확인하지 못했으므로, 확인된 환경이 필요하면 기존 vMix 모듈을 사용하세요.**
 
 TCP 8099는 기본으로 이전처럼 IP 제한만 적용합니다. 선택형 **TCP에도 HTTP 비밀번호 요구** 규칙은 기본으로 꺼져 있습니다.
 

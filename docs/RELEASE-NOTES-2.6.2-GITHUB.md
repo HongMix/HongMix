@@ -2,6 +2,12 @@
 
 Again, most of this release was contributed by [@otiumvisuals](https://github.com/otiumvisuals) in 26 PRs — thank you!
 
+> **Before you update:** the basics need nothing but the installer.
+> - OMT input needs `libomt` and `libvmx` installed once; see the full manual.
+> - DeckLink cards need Blackmagic Desktop Video.
+> - Companion needs Remote control enabled with **Devices on the network**. The existing vMix module is the verified option; the new HongMix module packaging/import procedure has not yet been verified.
+> - macOS may require **Open Anyway** on first launch because the app is not notarized yet.
+
 2.6.0 and 2.6.1 were not published; all of their work is included here.
 
 - Clock and OMT inputs, per-input **Never on air**

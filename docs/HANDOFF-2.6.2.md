@@ -4,6 +4,14 @@ Date: 2026-12-01 · Repo: GitHub `main` = `794a340` = v2.5.1 (published).
 
 2.6.2 is **26 community PRs by @otiumvisuals**, merged as merge commits so the contributor's commits keep their author, plus one follow-up patch. The operator chose the version number. 2.6.0 and 2.6.1 were prepared but never published; 2.6.2 contains both. Builds 211–215 were local test builds.
 
+**For this publish:** the version is **2.6.2, build 216**, and it doesn't change. The installers are already built and verified (§3).
+1. Check their SHA-256 against §1.
+2. Merge (§4).
+3. Write the docs (§4, §6).
+4. Publish.
+
+Don't rebuild unless something is wrong.
+
 ## 1. State
 | What | Value |
 |---|---|
@@ -184,10 +192,11 @@ git commit -m "Release HongMix 2.6.2"
   - `bash scripts/test-all.sh`. `replay_store` is timing-based: rerun it once if it misses its 1 ms bound.
   - `git status` shows nothing from the "Don't commit" list.
 - **Installers:** use them as they are. If you rebuild, use build **217**.
-- **Release notes:** `docs/RELEASE-NOTES-2.6.2.md` / `.ko.md` / `-GITHUB.md`, from §5 plus the thanks line. Say that 2.6.0 and 2.6.1 were never published.
-- **README:** add 2.6.2 to the thanks line.
+- **Release notes:** `docs/RELEASE-NOTES-2.6.2.md` / `.ko.md` / `-GITHUB.md`, from §5 plus the thanks line. Under the thanks line, put the "Before you update" box from §6. Say that 2.6.0 and 2.6.1 were never published.
+- **README:** add 2.6.2 to the thanks line, and make the README changes in §6 (the "Zero setup" line is no longer true).
 - **Manuals (KO + EN), version 2.6.2.** Add:
   - the new inputs (Clock, OMT), never on air, canvas and frame rate, rotation
+  - **OMT install steps:** paste the KO / EN text from `~/Desktop/HongMix/HongMix 2.6.2 배포/OMT-설치-안내.md` into the OMT section of each manual. Users must install libomt themselves; the app only says "not found".
   - Video Cue lists, groups and media check
   - data-source format, loop, rows ↔ columns
   - app log (HongMix › Show Log), session backups
@@ -205,8 +214,8 @@ git commit -m "Release HongMix 2.6.2"
   - KO: 이번 버전도 대부분 @otiumvisuals 님이 기여해 주셨습니다(26개 PR). 감사합니다!
   - EN: Again, most of this release was contributed by @otiumvisuals (26 PRs) — thank you!
 - **새 입력 / New inputs**
-  - KO: 시계(시각·카운트다운·스톱워치·방송용 시계), OMT(libomt 설치 필요), 입력마다 "방송 금지".
-  - EN: Clock (time, countdown, stopwatch, studio clock), OMT (needs libomt installed), "never on air" per input.
+  - KO: 시계(시각·카운트다운·스톱워치·방송용 시계), OMT(libomt 설치 필요 — 설치 방법: 설명서 › OMT 입력), 입력마다 "방송 금지".
+  - EN: Clock (time, countdown, stopwatch, studio clock), OMT (needs libomt installed — how to install: Manual › OMT input), "never on air" per input.
 - **캔버스·출력 / Canvas & outputs**
   - KO: 해상도와 프레임레이트 따로 선택, 세로 9:16(실험적), 출력·모니터·창 회전과 반전.
   - EN: Canvas size and frame rate chosen separately, vertical 9:16 (experimental), rotate and mirror any output, monitor or window.
@@ -225,3 +234,23 @@ git commit -m "Release HongMix 2.6.2"
 - **참고 / Note**
   - KO: 2.6.0·2.6.1은 배포하지 않고 2.6.2에 합쳤습니다.
   - EN: 2.6.0 and 2.6.1 were not published; they are part of 2.6.2.
+
+## 6. What users must install or set up (put this in README, manuals and release notes)
+Ready-to-paste KO / EN text: `~/Desktop/HongMix/HongMix 2.6.2 배포/사용자-준비물-안내.md` (§A README, §B manuals, §C release notes) and `OMT-설치-안내.md`. Summary:
+
+| Feature | Users must | Bundled? |
+|---|---|---|
+| Basics (cameras, SRT/RTMP, NDI, web browser, recording, streaming) | nothing | yes: FFmpeg, SRT, NDI runtime, CEF |
+| **OMT input (#53)** | install `libomt.dylib` + `libvmx.dylib` into `/usr/local/lib` (4 Terminal lines, admin password; verified on the operator's Mac 2026-12-01), restart HongMix, allow Local Network | **no** (operator decision); the app only says "not found" |
+| DeckLink cards | install Blackmagic Desktop Video | no (Blackmagic's driver) |
+| Companion / Stream Deck | Remote control on, allowed "Devices on the network" ("Links only" blocks them). The vMix module keeps working | — |
+| New HongMix Companion module (#73) | Companion 5.1+; not in the module store yet. `npm install` + `npm run package` (Node 22) → import the `.tgz` in Companion. **Not verified by us**: keep the "not yet verified" wording | not in the DMG (repo folder) |
+| Remote links (Talent / Video Cue / Mixer) | Remote control on ("Links only" is enough) | — |
+| Desktop Capture | Screen & System Audio Recording permission, reopen HongMix | — |
+| Google Sheets data source | share as "Anyone with the link" | — |
+| First launch | System Settings › Privacy & Security › Open Anyway (ad-hoc, not notarized) | — |
+
+Also document:
+- the new settings and their defaults (guide §B-4);
+- where the app log and session backups are, the struck-through Video Cue rows, and the USB warning (guide §B-5);
+- for developers: `brew install ffmpeg srt pkgconf` for `scripts/test-all.sh`, `HONGMIX_SIGN_ID`, and `scripts/fetch-omt.sh` (guide §A-5).

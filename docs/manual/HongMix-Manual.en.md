@@ -27,7 +27,7 @@ HongMix is a live production switcher for Apple Silicon Macs. Its layout, keyboa
 
 ## 1. Install
 
-Everything HongMix needs (FFmpeg, SRT, the NDI runtime and the Chromium web engine) is inside the app. There is nothing else to install.
+Everything basic (FFmpeg, SRT, the NDI runtime and the Chromium web engine) is inside the app. Optional OMT input and DeckLink hardware need the extra installs below.
 
 ### Option A: PKG installer (recommended)
 
@@ -56,8 +56,21 @@ macOS asks for these the first time a feature needs them. If you clicked **Don't
 | Camera | Camera and capture-card inputs |
 | Microphone | Microphone and audio inputs, capture-card audio |
 | Screen & System Audio Recording | Desktop and window capture inputs only |
-| Local Network | Finding NDI sources and SRT devices, the web remote |
+| Local Network | Finding NDI and OMT sources, remote control and Companion |
 | Speech Recognition | Live captions (only when you start them) |
+
+### Extra installs and setup
+
+| You want to use | What to do | Otherwise |
+|---|---|---|
+| Basic cameras, SRT/RTMP, NDI, Browser, recording and streaming | Nothing | — |
+| **OMT input** | Install the two OMT libraries ([OMT](#omt)) and allow Local Network | OMT reports that `libomt` was not found |
+| **Blackmagic DeckLink** | Install Blackmagic **Desktop Video** | No DeckLink device appears |
+| **Companion / Stream Deck** | Remote control on; allow **Devices on the network**. The existing vMix module needs no install | No connection; **Links only** blocks it |
+| **HongMix Companion module** | Companion 5.1+, Node.js 22 and a locally built package ([chapter 13](#bitfocus-companion--stream-deck)); this path is **not yet verified by us** | Use the vMix module |
+| Protected web links | Remote control on; choose **Links only** if only Talent, Video Cue and Mixer links should open | Links do not open |
+| Desktop Capture | Screen & System Audio Recording, then restart HongMix | Permission warning |
+| Google Sheets data source | Share as **Anyone with the link** | HTTP 401/403 |
 
 ---
 
@@ -200,7 +213,22 @@ A clock is **never on air** by default: it can't go to Preview, Program, an over
 
 ### OMT
 
-**Add Input › OMT** receives an OMT source when a compatible `libomt` is installed separately. HongMix does not bundle or download that library. Choose the discovered source in the input settings. Test the actual sender, video, audio and reconnect behavior before air; the 2.6.2 release was not tested with real OMT equipment.
+HongMix does not bundle the OMT libraries. Install the official v1.0.0.19 binaries once in Terminal:
+
+```bash
+cd ~/Downloads && curl -fL -o omt.zip https://github.com/openmediatransport/libomtnet/releases/download/v1.0.0.19/OpenMediaTransport.Binaries.Release.v1.0.0.19.zip
+echo "c62460174499dabe703e3e57372daf5f1dd95f890355d11e30052b9ed35bdac4  omt.zip" | shasum -a 256 -c -
+unzip -q omt.zip 'Libraries/MacOS/*' -d omt
+sudo mkdir -p /usr/local/lib && sudo cp omt/Libraries/MacOS/libomt.dylib omt/Libraries/MacOS/libvmx.dylib /usr/local/lib/
+```
+
+The checksum command must print `omt.zip: OK`; otherwise stop. At `Password:`, enter your Mac login password (nothing appears while typing). Quit HongMix with ⌘Q and reopen it, then **Add Input › OMT › Refresh**. On the first search, allow Local Network; if previously denied, enable HongMix in **System Settings › Privacy & Security › Local Network**. You can enter `omt://sender-IP:6400` manually. OMT uses TCP 6400–6600 and Bonjour UDP 5353. Keep both libraries in the same folder. To uninstall:
+
+```bash
+sudo rm /usr/local/lib/libomt.dylib /usr/local/lib/libvmx.dylib
+```
+
+The install steps were verified on the operator's Apple Silicon Mac. A real OMT sender was not tested for this release.
 
 ### Video Cue and MultiLayouts
 
@@ -694,7 +722,7 @@ HongMix speaks the vMix API, so existing controllers work as they are. Turn on r
 2. Enter the Mac's IP (for example `192.0.2.10`) and port **8088**. Companion also uses TCP 8099 for feedback.
 3. Use vMix actions as usual (Cut, Fade, overlays, SetText, StartStreaming …).
 
-The bundled Companion module is in `companion-module/`; see its `README.md` for installation. It uses `/companion.json` for state and includes Talent Cue functions. The existing vMix module remains supported.
+The existing vMix module remains supported and needs no extra install. The new HongMix module adds Video Cue progress, Talent Cue timer, MultiLayout scenes and buttons that follow inputs and cues. It is not yet in Companion's module list and requires Companion 5.1+. To try it, get `companion-module/`, use Node.js 22 to run `npm install` and `npm run package`, then import the resulting `.tgz` in Companion › Modules. Connect to the HongMix Mac on port 8088 and enter its HTTP password if set. **We have not yet verified this packaging/import procedure; keep using the vMix module for a confirmed setup.**
 
 By default TCP 8099 keeps the earlier IP-only behavior. The optional **Require the HTTP password for TCP** rule is off by default.
 

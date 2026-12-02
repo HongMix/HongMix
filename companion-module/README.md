@@ -8,3 +8,18 @@ Bitfocus Companion module for HongMix. **Needs Companion 5.1+** (module SDK 2). 
 - Needs a HongMix build with `/companion.json` (HongMix PR #72).
 
 Development: put this folder (not a symlink: Companion's Node permission model only reads inside the module folder) in Companion's developer modules folder. Run `npm test` for the state tests.
+
+## Local package install (not yet verified by the HongMix project)
+
+The module is not yet in Companion's public module list. The existing vMix module remains the confirmed way to control HongMix.
+
+To try the HongMix-specific module, use Companion 5.1+ and Node.js 22:
+
+```bash
+npm install
+npm run package
+```
+
+Import the resulting `.tgz` with Companion › Modules › Import module package. Set the HongMix Mac's IP (`127.0.0.1` on the same Mac), port `8088`, and the HTTP password if one is configured. HongMix Remote Control must be on with **Devices on the network**; **Links only** does not allow Companion.
+
+This packaging/import procedure has not yet been verified by the HongMix project. Do not remove this warning until it has been tested with a released Companion build.
