@@ -307,9 +307,14 @@ struct InputPropertiesSheet: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(L("미리보기 (출력과 같은 배치)")).font(.subheadline.bold())
                 MonitorView(fps: 30, placement: { [weak input] in input?.videoAdjust }, fullLook: true,
-                            premultiplied: { [weak input] in input.map { $0.composed != nil || $0.alphaPremultiplied } ?? false },
+                            premultiplied: { [weak input] in
+                                input.map { $0.videoAdjust.chromaKey != nil || $0.composed != nil || $0.alphaPremultiplied } ?? false
+                            },
                             showMatte: matte) { [weak input] in
-                    input?.monitorFrame()
+                    guard let input, let f = input.monitorFrame() else { return nil }
+                    // advanced key: keyed here with the look being edited (the layer shader only does the classic key)
+                    guard let ck = input.videoAdjust.chromaKey else { return f }
+                    return ChromaKeyPreview.shared.key(f, premultiplied: input.composed != nil || input.alphaPremultiplied, settings: ck) ?? f
                 }
                 .aspectRatio(16.0 / 9.0, contentMode: .fit)
                 .background(Color.black)
