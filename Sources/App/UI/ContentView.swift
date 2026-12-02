@@ -393,7 +393,7 @@ struct SwitcherLayout {
     static let transitionInset: CGFloat = 8
     static let header: CGFloat = 22
     static let transport: CGFloat = 26      // vMix video controls row under each monitor
-    static var stripWidth: CGFloat { AppLook.hardware ? 92 : 72 }
+    static var stripWidth: CGFloat { 72 }   // hardware look keeps the clean look's sizes
     /// Smallest height the TransitionColumn's fixed controls need (header gap, Quick Play, Cut,
     /// 4 transition rows, Stinger, Overlay 1–8, T-bar min 56, FTB + spacing). Below this the
     /// column overflowed its frame and its top/bottom buttons were pushed outside.

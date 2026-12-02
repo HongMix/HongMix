@@ -1884,7 +1884,7 @@ struct InputChannelStrip: View {
                     HStack(spacing: MixerLook.gap) {
                         busButton("M")
                         ForEach(engine.visibleBuses.prefix(MixerLook.inlineBuses), id: \.self) { b in busButton(AudioBus.all[b]) }
-                        if !AppLook.hardware && engine.visibleBuses.isEmpty { Color.clear.frame(maxWidth: .infinity, maxHeight: 20) }
+                        if engine.visibleBuses.isEmpty { Color.clear.frame(maxWidth: .infinity, maxHeight: 20) }
                     }
                 }
                 HStack(spacing: MixerLook.gap) {
@@ -1912,7 +1912,7 @@ struct InputChannelStrip: View {
                     }
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
-                    .frame(maxWidth: .infinity, minHeight: AppLook.hardware ? 22 : 20, maxHeight: AppLook.hardware ? 22 : 20)
+                    .frame(maxWidth: .infinity, minHeight: 20, maxHeight: 20)
                     .background(extraBuses.isEmpty ? MixerLook.key : MixerLook.blue)
                     .clipShape(RoundedRectangle(cornerRadius: AppLook.hardware ? 5 : Theme.radius, style: .continuous))
                     .hmBevel(cornerRadius: 5)
@@ -1997,10 +1997,10 @@ enum MixerLook {
     static var red: Color { hw ? Color(red: 0.78, green: 0.16, blue: 0.14) : Theme.live }
     static var key: Color { hw ? Color(white: 0.24) : Theme.button }
     static let panelTop = Color(white: 0.16), panelBottom = Color(white: 0.11)
-    /// spacing between the strip keys
-    static var gap: CGFloat { hw ? 6 : 2 }
+    /// spacing between the strip keys (both looks: the clean look's compact sizes)
+    static var gap: CGFloat { 2 }
     /// buses with their own key next to M
-    static var inlineBuses: Int { hw ? 1 : 2 }
+    static var inlineBuses: Int { 2 }
 }
 
 /// Square-ish hardware key of the strip (M, A, S, →, ⚙): rounded, raised, coloured when on.
@@ -2015,9 +2015,9 @@ struct MixerKey<Label: View>: View {
         let r: CGFloat = hw ? 5 : Theme.radius
         Button(action: action) {
             label()
-                .font(.system(size: hw ? 12 : 10, weight: hw ? .heavy : .bold))
+                .font(.system(size: 10, weight: hw ? .heavy : .bold))
                 .foregroundColor(.white)
-                .frame(maxWidth: .infinity, minHeight: hw ? height : 20, maxHeight: hw ? height : 20)
+                .frame(maxWidth: .infinity, minHeight: 20, maxHeight: 20)
                 .background(color)
                 .clipShape(RoundedRectangle(cornerRadius: r, style: .continuous))
                 .hmBevel(cornerRadius: r)
@@ -2153,8 +2153,9 @@ struct ChannelStrip<Accessory: View>: View {
         .background(Theme.panelDark.opacity(0.6))
     }
 
+    // hardware styling with the clean look's sizes (strip 70 wide, 20 pt keys)
     private var hardwareBody: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 4) {
             namePlate
                 .modifier(TitleTaps(single: onTitleTap, double: onTitleDoubleTap))
             pluginRow
@@ -2171,18 +2172,16 @@ struct ChannelStrip<Accessory: View>: View {
             }
             .frame(minHeight: 90, maxHeight: .infinity)
             Text(volume <= 0.0001 ? "-inf" : String(format: "%.1f", 20 * log10(Double(volume * volume))))
-                .font(.system(size: 13, weight: .bold).monospacedDigit())
+                .font(.system(size: 10, weight: .bold).monospacedDigit())
                 .foregroundColor(Color(white: 0.88))
-                .frame(maxWidth: .infinity, minHeight: 22)
+                .frame(maxWidth: .infinity, minHeight: 16)
                 .background(RoundedRectangle(cornerRadius: 4).fill(Color(white: 0.09)))
                 .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.black.opacity(0.8), lineWidth: 1))
             audioButton
             accessory
-                .frame(height: 54, alignment: .top)   // same height on every strip → faders line up
+                .frame(height: 44, alignment: .top)   // same height on every strip → faders line up
         }
-        .padding(.horizontal, 7)
-        .padding(.top, 14)
-        .padding(.bottom, 12)
+        .padding(4)
         .frame(width: SwitcherLayout.stripWidth - 2)
         .frame(maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 6).fill((tint ?? .clear).opacity(0.30)))
@@ -2190,10 +2189,6 @@ struct ChannelStrip<Accessory: View>: View {
                                                                           startPoint: .top, endPoint: .bottom)))
         .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.black.opacity(0.85), lineWidth: 1))
         .overlay(RoundedRectangle(cornerRadius: 6).inset(by: 1).stroke(Color.white.opacity(0.05), lineWidth: 1))
-        .overlay(alignment: .topLeading) { Screw().padding(4) }
-        .overlay(alignment: .topTrailing) { Screw().padding(4) }
-        .overlay(alignment: .bottomLeading) { Screw().padding(4) }
-        .overlay(alignment: .bottomTrailing) { Screw().padding(4) }
     }
 
     @ViewBuilder private var pluginRow: some View {
@@ -2210,14 +2205,14 @@ struct ChannelStrip<Accessory: View>: View {
                 Screw(size: 5)
             }
             Text(title)
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(size: 10, weight: .bold))
                 .foregroundColor(.white)
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity)
             Screw(size: 5)
         }
-        .padding(.horizontal, 4)
-        .frame(height: 22)
+        .padding(.horizontal, 3)
+        .frame(height: 18)
         .background(RoundedRectangle(cornerRadius: 4).fill(LinearGradient(
             colors: lit ? [highlight!.opacity(1), highlight!.opacity(0.75)] : [Color(white: 0.17), Color(white: 0.10)],
             startPoint: .top, endPoint: .bottom)))
@@ -2231,15 +2226,15 @@ struct ChannelStrip<Accessory: View>: View {
             switch s { case .onAir: MixerLook.green; case .on: MixerLook.blue; case .mute: MixerLook.red; case .auto: MixerLook.key }
         } ?? (muted ? MixerLook.red : MixerLook.blue)
         Button(action: onAudioState ?? { muted.toggle() }) {
-            HStack(spacing: 6) {
+            HStack(spacing: 3) {
                 Image(systemName: st?.symbol ?? (muted ? "speaker.slash.fill" : "speaker.wave.2.fill"))
-                    .font(.system(size: 12, weight: .semibold))
-                Rectangle().fill(Color.black.opacity(0.45)).frame(width: 1, height: 16)
+                    .font(.system(size: 9, weight: .semibold))
+                Rectangle().fill(Color.black.opacity(0.45)).frame(width: 1, height: 12)
                 Text(st?.label ?? (muted ? "MUTE" : "ON"))
-                    .font(.system(size: 12, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6)
+                    .font(.system(size: 9, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6)
             }
             .foregroundColor(st == .auto ? Color(white: 0.75) : .white)
-            .frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28)
+            .frame(maxWidth: .infinity, minHeight: 20, maxHeight: 20)
             .background(color)
             .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
             .hmBevel(cornerRadius: 5)
@@ -2328,14 +2323,14 @@ struct VerticalFader: View {
                     for (label, db) in Self.marks {
                         let v = db.isFinite ? pow(10, db / 40) : 0
                         let my = (top + capH / 2 + travel * CGFloat(1 - v)).rounded()
-                        ctx.fill(Path(CGRect(x: scaleX, y: my, width: 8, height: 1)), with: .color(.white.opacity(0.55)))
+                        ctx.fill(Path(CGRect(x: scaleX, y: my, width: 5, height: 1)), with: .color(.white.opacity(0.55)))
                         guard my - lastY >= 10 else { continue }
                         lastY = my
-                        ctx.draw(Text(label).font(.system(size: 8.5, weight: .medium)).foregroundColor(Color(white: 0.75)),
-                                 at: CGPoint(x: scaleX + 11, y: my + 0.5), anchor: .leading)
+                        ctx.draw(Text(label).font(.system(size: 7.5, weight: .medium)).foregroundColor(Color(white: 0.75)),
+                                 at: CGPoint(x: scaleX + 7, y: my + 0.5), anchor: .leading)   // "-12" fits the 70 pt strip
                     }
-                    ctx.draw(Text("dB").font(.system(size: 8.5, weight: .medium)).foregroundColor(Color(white: 0.6)),
-                             at: CGPoint(x: scaleX + 11, y: 5), anchor: .leading)
+                    ctx.draw(Text("dB").font(.system(size: 7.5, weight: .medium)).foregroundColor(Color(white: 0.6)),
+                             at: CGPoint(x: scaleX + 7, y: 5), anchor: .leading)
                 }
                 FaderCap()
                     .frame(width: capW, height: capH)
