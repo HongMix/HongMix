@@ -624,13 +624,13 @@ final class MetalMixer {
         return true
     }
 
-    /// The label bar of `tile` in frame pixels (top-left origin): on the picture's bottom-left corner, or
-    /// (labels below) a full-width strip right under the picture.
+    /// The label bar of `tile` in frame pixels (top-left origin): centred at the bottom of the picture, as wide as
+    /// its text, or (labels below) a full-width strip right under the picture.
     private func labelBar(_ tile: TileSpec, line: CTLine, fontSize: CGFloat, barH: CGFloat) -> CGRect {
         let r = tile.rect
         if tile.labelBelow { return CGRect(x: r.minX, y: r.maxY, width: r.width, height: barH) }
-        let w = CTLineGetBoundsWithOptions(line, []).width
-        return CGRect(x: r.minX, y: r.maxY - barH, width: min(r.width, w + fontSize), height: barH)
+        let w = min(r.width, CTLineGetBoundsWithOptions(line, []).width + fontSize)
+        return CGRect(x: r.midX - w / 2, y: r.maxY - barH, width: w, height: barH)
     }
 
     /// Draws one label (bar + text, text clipped to the bar) into `cg`. `bar` is in `cg`'s own
@@ -641,8 +641,7 @@ final class MetalMixer {
         cg.saveGState()
         cg.clip(to: bar)          // long names stop at the cell edge
         let w = CTLineGetBoundsWithOptions(line, []).width
-        let x = below ? max(bar.minX + fontSize * 0.5, bar.midX - w / 2) : bar.minX + fontSize * 0.5
-        cg.textPosition = CGPoint(x: x, y: bar.minY + fontSize * 0.4)
+        cg.textPosition = CGPoint(x: max(bar.minX + fontSize * 0.5, bar.midX - w / 2), y: bar.minY + fontSize * 0.4)
         CTLineDraw(line, cg)
         cg.restoreGState()
     }
@@ -657,7 +656,7 @@ final class MetalMixer {
         if let im = labelCache[key] { return im }
         let barH = MultiViewConfig.labelBarHeight(frameHeight: CGFloat(H))
         let fontSize = barH / 1.5
-        let line = labelLine(text, fontSize: fontSize)
+        let line = labelLine(text, fontSize: fontSize, maxWidth: r.width - fontSize)
         let bar = labelBar(tile, line: line, fontSize: fontSize, barH: barH)
         let x0 = max(0, Int(bar.minX.rounded(.down))), y0 = max(0, Int(bar.minY.rounded(.down)))
         let x1 = min(W, Int(bar.maxX.rounded(.up))), y1 = min(H, Int(bar.maxY.rounded(.up)))
@@ -680,13 +679,17 @@ final class MetalMixer {
         return im
     }
 
-    private func labelLine(_ text: String, fontSize: CGFloat) -> CTLine {
+    /// The label text; a name wider than `maxWidth` ends in "…" (it never runs past the cell).
+    private func labelLine(_ text: String, fontSize: CGFloat, maxWidth: CGFloat) -> CTLine {
         let font = CTFontCreateWithName("Helvetica-Bold" as CFString, fontSize, nil)
         let attrs: [NSAttributedString.Key: Any] = [
             NSAttributedString.Key(kCTFontAttributeName as String): font,
             NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(gray: 1, alpha: 1),
         ]
-        return CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attrs))
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attrs))
+        guard maxWidth > fontSize, CTLineGetBoundsWithOptions(line, []).width > maxWidth else { return line }
+        let dots = CTLineCreateWithAttributedString(NSAttributedString(string: "…", attributes: attrs))
+        return CTLineCreateTruncatedLine(line, Double(maxWidth), .end, dots) ?? line
     }
 
     /// CPU fallback (only if the label shader is missing): draws the labels into the finished frame.
@@ -703,7 +706,7 @@ final class MetalMixer {
         let fontSize = barH / 1.5
         for tile in tiles {
             guard let text = tile.label else { continue }
-            let line = labelLine(text, fontSize: fontSize)
+            let line = labelLine(text, fontSize: fontSize, maxWidth: tile.rect.width - fontSize)
             let bar = labelBar(tile, line: line, fontSize: fontSize, barH: barH)
             // CG origin is bottom-left
             drawLabel(line, below: tile.labelBelow, bar: CGRect(x: bar.minX, y: CGFloat(h) - bar.maxY, width: bar.width, height: bar.height),

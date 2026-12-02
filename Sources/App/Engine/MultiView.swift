@@ -98,6 +98,13 @@ struct MultiViewConfig: Codable, Identifiable, Equatable {
     var labelsBelow = false
     /// Short automatic names: "PREVIEW" / "PROGRAM". Off (default): "PREVIEW  <input name>" / "OUTPUT" as before.
     var simpleLabels = false
+    /// Cells shown without a label (right-click a cell in the editor › Hide label).
+    var hiddenLabels: [Int] = []
+
+    func labelShown(_ i: Int) -> Bool { showLabels && !hiddenLabels.contains(i) }
+    mutating func toggleLabel(_ i: Int) {
+        if hiddenLabels.contains(i) { hiddenLabels.removeAll { $0 == i } } else { hiddenLabels.append(i) }
+    }
 
     init(id: UUID = UUID(), name: String, layout: MultiViewLayoutKind = .bigTop, slots: [MultiViewSlot] = [],
          showLabels: Bool = true, showTally: Bool = true, labels: [String] = [], labelsBelow: Bool = false,
@@ -107,7 +114,7 @@ struct MultiViewConfig: Codable, Identifiable, Equatable {
         self.simpleLabels = simpleLabels
     }
 
-    private enum K: String, CodingKey { case id, name, layout, slots, showLabels, showTally, labels, labelsBelow, simpleLabels }
+    private enum K: String, CodingKey { case id, name, layout, slots, showLabels, showTally, labels, labelsBelow, simpleLabels, hiddenLabels }
 
     // Tolerant: MultiViews saved by an older HongMix miss the newer keys.
     init(from decoder: Decoder) throws {
@@ -121,6 +128,7 @@ struct MultiViewConfig: Codable, Identifiable, Equatable {
         labels = (try? c.decode([String].self, forKey: .labels)) ?? []
         labelsBelow = (try? c.decode(Bool.self, forKey: .labelsBelow)) ?? false
         simpleLabels = (try? c.decode(Bool.self, forKey: .simpleLabels)) ?? false
+        hiddenLabels = (try? c.decode([Int].self, forKey: .hiddenLabels)) ?? []
     }
 
     /// Labels below: the picture (cell aspect, centred, a margin all round) and the label strip right under it.
