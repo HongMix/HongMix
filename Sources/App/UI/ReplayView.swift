@@ -562,36 +562,50 @@ struct ReplayView: View {
     }
 }
 
-/// Input tile chip: which replay CAM (R1–R4) this input records as; click to assign.
+/// Input tile chip: which replay CAM (R1–R4) this input records as; click to change. Nothing while the input
+/// records for no CAM (most shows use no replay): it is assigned in the input's ⚙ menu › Replay source.
 struct ReplaySlotChip: View {
     @ObservedObject var replay = ReplayEngine.shared
     @Environment(SwitcherEngine.self) var engine
     let input: InputSource
 
     var body: some View {
-        let slot = replay.slot(of: input.id)
+        if let slot = replay.slot(of: input.id) {
         Menu {
             Text(L("리플레이 소스"))
-            Button(L("없음 (녹화 안 함)")) { if let s = slot { replay.setSource(s, nil) } }
-            ForEach(0..<ReplaySettings.maxCameras, id: \.self) { k in
-                let cur = replay.settings.slots[k].flatMap { engine.input(withID: $0) }
-                Button((slot == k ? "✓ " : "") + "CAM \(k + 1)" + (cur != nil && slot != k ? " — \(cur!.name)" : (cur == nil ? L(" — (비어 있음)") : ""))) {
-                    replay.setSource(k, input.id)
-                }
-            }
-            Divider()
-            Text(L("이미 쓰는 CAM 을 고르면 그 자리를 바꿈"))
+            ReplaySlotMenuItems(input: input)
         } label: {
-            Text(slot.map { "R\($0 + 1)" } ?? "R")
+            Text("R\(slot + 1)")
                 .font(.system(size: 9, weight: .heavy))
-                .foregroundColor(slot == 1 ? .black : (slot == nil ? .secondary : .white))
+                .foregroundColor(slot == 1 ? .black : .white)
                 .padding(.horizontal, 4).frame(height: 15)
-                .background(RoundedRectangle(cornerRadius: 3).fill(slot.map { ReplayColors.cam($0) } ?? Theme.button.opacity(0.6)))
+                .background(RoundedRectangle(cornerRadius: 3).fill(ReplayColors.cam(slot)))
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help(slot.map { Lf("리플레이 CAM %@ 로 녹화 중 — 클릭해서 변경", "\($0 + 1)") } ?? L("리플레이 소스로 지정 (CAM 1–4)"))
+        .help(Lf("리플레이 CAM %@ 로 녹화 중 — 클릭해서 변경", "\(slot + 1)"))
+        }
+    }
+}
+
+/// None / CAM 1–4 for an input: in its R chip and in the input's ⚙ menu (where an input is first assigned).
+struct ReplaySlotMenuItems: View {
+    @ObservedObject var replay = ReplayEngine.shared
+    @Environment(SwitcherEngine.self) var engine
+    let input: InputSource
+
+    var body: some View {
+        let slot = replay.slot(of: input.id)
+        Button((slot == nil ? "✓ " : "") + L("없음 (녹화 안 함)")) { if let s = slot { replay.setSource(s, nil) } }
+        ForEach(0..<ReplaySettings.maxCameras, id: \.self) { k in
+            let cur = replay.settings.slots[k].flatMap { engine.input(withID: $0) }
+            Button((slot == k ? "✓ " : "") + "CAM \(k + 1)" + (cur != nil && slot != k ? " — \(cur!.name)" : (cur == nil ? L(" — (비어 있음)") : ""))) {
+                replay.setSource(k, input.id)
+            }
+        }
+        Divider()
+        Text(L("이미 쓰는 CAM 을 고르면 그 자리를 바꿈"))
     }
 }
 
