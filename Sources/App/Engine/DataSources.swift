@@ -55,7 +55,10 @@ final class DataSource: ObservableObject, Identifiable {
                 var table: DataTable?
                 var message = err
                 if let data {
-                    do { table = try DataFormats.parse(data, format: cfg.format, name: cfg.url, path: cfg.path, hasHeader: cfg.hasHeader) }
+                    do {
+                        table = try DataFormats.parse(data, format: cfg.format, name: cfg.url, path: cfg.path, hasHeader: cfg.hasHeader)
+                        if cfg.transpose, let t = table { table = DataFormats.transposed(t) }
+                    }
                     catch let e as DataFormatError { message = DataSource.describe(e) }
                     catch { message = error.localizedDescription }
                 }
@@ -143,7 +146,7 @@ final class DataSourceManager: ObservableObject {
             }
             if s.config.autoNext, now.timeIntervalSince(s.lastAutoNext) >= max(1, s.config.autoNextSeconds) {
                 s.lastAutoNext = now
-                step(s, by: 1, wrap: true)
+                step(s, by: 1, wrap: s.config.loop)
             }
         }
     }
@@ -163,7 +166,7 @@ final class DataSourceManager: ObservableObject {
                 doc.fields[idx].text = DataFormats.csv(header + src.rows)
                 doc.fields[idx].tableHighlight = b.rowMode == .selected ? src.config.row + b.rowOffset : -1
             } else {
-                guard let v = b.value(rows: src.rows, selected: src.config.row) else { continue }
+                guard let v = b.value(rows: src.rows, headers: src.headers, selected: src.config.row) else { continue }
                 switch b.target {
                 case .text: doc.fields[idx].text = v
                 case .image: doc.fields[idx].imagePath = src.resolvePath(v)
@@ -202,9 +205,7 @@ final class DataSourceManager: ObservableObject {
 
     func step(_ s: DataSource, by d: Int, wrap: Bool = false) {
         guard !s.rows.isEmpty else { return }
-        var r = s.config.row + d
-        if wrap { r = (r % s.rows.count + s.rows.count) % s.rows.count }
-        select(s, row: r)
+        select(s, row: DataSourceConfig.nextRow(s.config.row, by: d, count: s.rows.count, wrap: wrap))
     }
 
     var configs: [DataSourceConfig] { sources.map { $0.config } }

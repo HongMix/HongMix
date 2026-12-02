@@ -22,6 +22,10 @@ struct DataSourceConfig: Codable, Identifiable, Equatable {
     var row = 0                           // selected data row (0 = first row after the header)
     var autoNext = false
     var autoNextSeconds: Double = 10
+    /// Auto next: after the last row back to the first (off = stop on the last row).
+    var loop = true
+    /// Rows ↔ columns: for sheets laid out as "label | value" lines (the first column becomes the column names).
+    var transpose = false
 
     init(name: String, url: String) {
         self.name = name
@@ -41,6 +45,15 @@ struct DataSourceConfig: Codable, Identifiable, Equatable {
         row = v(.row, 0)
         autoNext = v(.autoNext, false)
         autoNextSeconds = v(.autoNextSeconds, 10)
+        loop = v(.loop, true)
+        transpose = v(.transpose, false)
+    }
+
+    /// The row after `current` moved by `d` among `count` rows: wraps when `wrap`, else stops at the ends.
+    static func nextRow(_ current: Int, by d: Int, count: Int, wrap: Bool) -> Int {
+        guard count > 0 else { return 0 }
+        let r = current + d
+        return wrap ? (r % count + count) % count : max(0, min(count - 1, r))
     }
 }
 
@@ -67,6 +80,10 @@ struct DataBinding: Codable, Equatable, Hashable, Identifiable {
     var rowMode: DataRowMode = .selected
     var rowOffset = 0                     // .selected: selected row + this
     var fixedRow = 0                      // .fixed: this row (0 = first data row)
+    /// Name of the column when it was bound: the binding follows it when columns move ("" = by number only).
+    var columnName = ""
+    /// Text: "Naam: {0}". {0} = the cell, {Column name} = another column of the same row. "" = the cell as is.
+    var format = ""
 
     init(inputID: UUID, fieldID: String, sourceID: UUID, column: Int, target: DataTarget = .text,
          rowMode: DataRowMode = .selected, rowOffset: Int = 0, fixedRow: Int = 0) {
@@ -92,6 +109,37 @@ struct DataBinding: Codable, Equatable, Hashable, Identifiable {
         rowMode = v(.rowMode, .selected)
         rowOffset = v(.rowOffset, 0)
         fixedRow = v(.fixedRow, 0)
+        columnName = v(.columnName, "")
+        format = v(.format, "")
+    }
+
+    /// The column to read: the one named `columnName` (case and spaces ignored) when it exists, else `column`.
+    func resolvedColumn(headers: [String]) -> Int {
+        let want = DataBinding.key(columnName)
+        guard !want.isEmpty, let i = headers.firstIndex(where: { DataBinding.key($0) == want }) else { return column }
+        return i
+    }
+
+    private static func key(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+
+    /// Fills a format: {0} → value, {Name} → that column of `row`; unknown placeholders stay as written.
+    static func applyFormat(_ f: String, value: String, row: [String], headers: [String]) -> String {
+        guard !f.isEmpty else { return value }
+        var out = ""
+        var rest = Substring(f)
+        while let open = rest.firstIndex(of: "{"), let close = rest[open...].firstIndex(of: "}") {
+            out += rest[..<open]
+            let name = String(rest[rest.index(after: open)..<close])
+            if name == "0" {
+                out += value
+            } else if let c = headers.firstIndex(where: { key($0) == key(name) }) {
+                out += c < row.count ? row[c] : ""
+            } else {
+                out += rest[open...close]
+            }
+            rest = rest[rest.index(after: close)...]
+        }
+        return out + rest
     }
 
     /// Row text: "" = selected row, "+2" / "-1" = selected row plus / minus, "3" = always row 3 (1-based).
@@ -108,11 +156,15 @@ struct DataBinding: Codable, Equatable, Hashable, Identifiable {
 
     /// The cell this binding shows: nil while the source has no rows yet (keep what the title shows),
     /// "" when the row or column doesn't exist (an offset past the end shows nothing, as in vMix).
-    func value(rows: [[String]], selected: Int) -> String? {
+    /// Text bindings apply `format` (also when the cell is missing, so "Naam: {0}" keeps its label).
+    func value(rows: [[String]], headers: [String] = [], selected: Int) -> String? {
         guard !rows.isEmpty else { return nil }
         let r = rowIndex(selected: selected)
-        guard rows.indices.contains(r), rows[r].indices.contains(column) else { return "" }
-        return rows[r][column]
+        let col = resolvedColumn(headers: headers)
+        let row = rows.indices.contains(r) ? rows[r] : []
+        let cell = row.indices.contains(col) ? row[col] : ""
+        if target == .text, !format.isEmpty, !row.isEmpty { return DataBinding.applyFormat(format, value: cell, row: row, headers: headers) }
+        return cell
     }
 }
 
@@ -127,6 +179,15 @@ enum DataFormatError: Error, Equatable {
 }
 
 enum DataFormats {
+    /// Rows ↔ columns. With column names, they become the first column and the first column the names.
+    static func transposed(_ t: DataTable) -> DataTable {
+        let grid = (t.headers.map { [$0] } ?? []) + t.rows
+        let width = grid.map { $0.count }.max() ?? 0
+        let out = (0..<width).map { c in grid.map { c < $0.count ? $0[c] : "" } }
+        guard t.headers != nil, let first = out.first else { return DataTable(headers: nil, rows: out) }
+        return DataTable(headers: first, rows: Array(out.dropFirst()))
+    }
+
     // MARK: Detection
 
     static func detect(_ data: Data, name: String) -> DataFormat {
