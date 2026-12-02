@@ -195,12 +195,12 @@ static void deliver_ndi_audio(mc_ndi_recv *r, const NDIlib_audio_frame_v3_t *a) 
     r->cb.on_audio(r->cb.user, r->abuf, out_n);
 }
 
-static void *ndi_recv_thread(void *arg) {
-    mc_ndi_recv *r = (mc_ndi_recv *)arg;
+/// Receiver for r->name at the address the finder knows *now* (works without mDNS / across subnets);
+/// looked up again on every reconnect, because a restarted sender usually comes back on another port.
+static NDIlib_recv_instance_t ndi_recv_make(mc_ndi_recv *r) {
     NDIlib_source_t src;
     memset(&src, 0, sizeof(src));
     src.p_ndi_name = r->name;
-    // Use the finder's resolved address when known (works without mDNS / across subnets).
     char *url = NULL;
     pthread_mutex_lock(&g_find_lock);
     if (g_finder) {
@@ -224,78 +224,92 @@ static void *ndi_recv_thread(void *arg) {
     rc.p_ndi_recv_name = "HongMix";
     NDIlib_recv_instance_t recv = g_ndi->recv_create_v3(&rc);
     free(url);
-    if (!recv) {
-        ndi_rstatus(r, MC_STATE_ERROR, "NDI 수신기 생성 실패");
-        return NULL;
-    }
-    pthread_mutex_lock(&g_ptz_lock);   // PTZ: publish the instance for mc_ndi_recv_ptz
-    r->ptz_inst = recv;
-    pthread_mutex_unlock(&g_ptz_lock);
-    ndi_rstatus(r, MC_STATE_CONNECTING, "NDI 연결 중");
-    int connected = 0;
-    int64_t last_frame = mc_now_us();
-    int64_t last_link_check = 0, link_down_since = 0;
+    return recv;
+}
+
+static void *ndi_recv_thread(void *arg) {
+    mc_ndi_recv *r = (mc_ndi_recv *)arg;
+    int retry = 0;   // after the first receiver: say "no signal", not "connecting", on every new one
     while (!atomic_load(&r->stop)) {
-        if (atomic_exchange(&r->tally_dirty, 0)) {
-            NDIlib_tally_t t;
-            t.on_program = atomic_load(&r->tally_pgm) != 0;
-            t.on_preview = atomic_load(&r->tally_pvw) != 0;
-            g_ndi->recv_set_tally(recv, &t);
+        NDIlib_recv_instance_t recv = ndi_recv_make(r);
+        if (!recv) {
+            ndi_rstatus(r, MC_STATE_ERROR, "NDI 수신기 생성 실패");
+            for (int i = 0; i < 10 && !atomic_load(&r->stop); i++) mc_sleep_us(200000);   // retry in 2 s
+            continue;
         }
-        NDIlib_video_frame_v2_t v;
-        NDIlib_audio_frame_v3_t a;
-        memset(&v, 0, sizeof(v));
-        memset(&a, 0, sizeof(a));
-        NDIlib_frame_type_e t = g_ndi->recv_capture_v3(recv, &v, &a, NULL, 200);
-        switch (t) {
-        case NDIlib_frame_type_video:
-            if (!connected) {
-                connected = 1;
-                ndi_rstatus(r, MC_STATE_RUNNING, "NDI 수신 중");
+        pthread_mutex_lock(&g_ptz_lock);   // PTZ: publish the instance for mc_ndi_recv_ptz
+        r->ptz_inst = recv;
+        pthread_mutex_unlock(&g_ptz_lock);
+        atomic_store(&r->tally_dirty, 1);  // a new receiver starts without tally
+        ndi_rstatus(r, MC_STATE_CONNECTING, retry++ ? "NDI 신호 없음 — 대기 중" : "NDI 연결 중");
+        int connected = 0;
+        int64_t last_frame = mc_now_us();
+        int64_t last_link_check = 0, link_down_since = 0;
+        int64_t made_at = mc_now_us();
+        while (!atomic_load(&r->stop)) {
+            if (atomic_exchange(&r->tally_dirty, 0)) {
+                NDIlib_tally_t t;
+                t.on_program = atomic_load(&r->tally_pgm) != 0;
+                t.on_preview = atomic_load(&r->tally_pvw) != 0;
+                g_ndi->recv_set_tally(recv, &t);
             }
-            last_frame = mc_now_us();
-            int64_t vt0 = mc_now_us_ndi();
-            if (r->cb.on_video && v.p_data &&
-                (v.FourCC == NDIlib_FourCC_video_type_BGRA || v.FourCC == NDIlib_FourCC_video_type_BGRX)) {
-                int stride = v.line_stride_in_bytes > 0 ? v.line_stride_in_bytes : v.xres * 4;
-                r->cb.on_video(r->cb.user, v.p_data, v.xres, v.yres, stride, v.timestamp / 10);
+            NDIlib_video_frame_v2_t v;
+            NDIlib_audio_frame_v3_t a;
+            memset(&v, 0, sizeof(v));
+            memset(&a, 0, sizeof(a));
+            NDIlib_frame_type_e t = g_ndi->recv_capture_v3(recv, &v, &a, NULL, 200);
+            switch (t) {
+            case NDIlib_frame_type_video:
+                if (!connected) {
+                    connected = 1;
+                    ndi_rstatus(r, MC_STATE_RUNNING, "NDI 수신 중");
+                }
+                last_frame = mc_now_us();
+                int64_t vt0 = mc_now_us_ndi();
+                if (r->cb.on_video && v.p_data &&
+                    (v.FourCC == NDIlib_FourCC_video_type_BGRA || v.FourCC == NDIlib_FourCC_video_type_BGRX)) {
+                    int stride = v.line_stride_in_bytes > 0 ? v.line_stride_in_bytes : v.xres * 4;
+                    r->cb.on_video(r->cb.user, v.p_data, v.xres, v.yres, stride, v.timestamp / 10);
+                }
+                g_ndi->recv_free_video_v2(recv, &v);
+                { int64_t d = mc_now_us_ndi() - vt0; if (d > atomic_load(&r->diag_video_cb_us)) atomic_store(&r->diag_video_cb_us, d); }
+                break;
+            case NDIlib_frame_type_audio:
+                { int64_t now = mc_now_us_ndi();
+                  if (r->last_audio_us > 0 && now - r->last_audio_us > atomic_load(&r->diag_audio_gap_us))
+                      atomic_store(&r->diag_audio_gap_us, now - r->last_audio_us);
+                  r->last_audio_us = now; }
+                deliver_ndi_audio(r, &a);
+                g_ndi->recv_free_audio_v3(recv, &a);
+                break;
+            case NDIlib_frame_type_error:
+                ndi_rstatus(r, MC_STATE_ERROR, "NDI 연결 오류");
+                break;
+            default:
+                break;
             }
-            g_ndi->recv_free_video_v2(recv, &v);
-            { int64_t d = mc_now_us_ndi() - vt0; if (d > atomic_load(&r->diag_video_cb_us)) atomic_store(&r->diag_video_cb_us, d); }
-            break;
-        case NDIlib_frame_type_audio:
-            { int64_t now = mc_now_us_ndi();
-              if (r->last_audio_us > 0 && now - r->last_audio_us > atomic_load(&r->diag_audio_gap_us))
-                  atomic_store(&r->diag_audio_gap_us, now - r->last_audio_us);
-              r->last_audio_us = now; }
-            deliver_ndi_audio(r, &a);
-            g_ndi->recv_free_audio_v3(recv, &a);
-            break;
-        case NDIlib_frame_type_error:
-            ndi_rstatus(r, MC_STATE_ERROR, "NDI 연결 오류");
-            break;
-        default:
-            break;
+            // Screen-capture style senders (NDI Screen Capture, Scan Converter …) only send a frame when the
+            // picture changes, so "no new frame" is not "no signal": judge by the NDI connection instead.
+            int64_t now = mc_now_us();
+            if (now - last_link_check >= 250000) {
+                last_link_check = now;
+                int up = g_ndi->recv_get_no_connections(recv) > 0;
+                atomic_store(&r->link, up);
+                if (up) link_down_since = 0;
+                else if (!link_down_since) link_down_since = now;
+            }
+            if (connected && link_down_since && now - link_down_since > 1500000) {
+                connected = 0;
+                ndi_rstatus(r, MC_STATE_CONNECTING, "NDI 신호 없음 — 대기 중");
+            }
+            // Down for 5 s: start over with a fresh receiver at the sender's current address.
+            if (link_down_since && now - link_down_since > 5000000 && now - made_at > 5000000) break;
         }
-        // Screen-capture style senders (NDI Screen Capture, Scan Converter …) only send a frame when the
-        // picture changes, so "no new frame" is not "no signal": judge by the NDI connection instead.
-        int64_t now = mc_now_us();
-        if (now - last_link_check >= 250000) {
-            last_link_check = now;
-            int up = g_ndi->recv_get_no_connections(recv) > 0;
-            atomic_store(&r->link, up);
-            if (up) link_down_since = 0;
-            else if (!link_down_since) link_down_since = now;
-        }
-        if (connected && link_down_since && now - link_down_since > 1500000) {
-            connected = 0;
-            ndi_rstatus(r, MC_STATE_CONNECTING, "NDI 신호 없음 — 대기 중");
-        }
+        pthread_mutex_lock(&g_ptz_lock);   // PTZ: no PTZ call may use the instance from here on
+        r->ptz_inst = NULL;
+        pthread_mutex_unlock(&g_ptz_lock);
+        g_ndi->recv_destroy(recv);
     }
-    pthread_mutex_lock(&g_ptz_lock);   // PTZ: no PTZ call may use the instance from here on
-    r->ptz_inst = NULL;
-    pthread_mutex_unlock(&g_ptz_lock);
-    g_ndi->recv_destroy(recv);
     ndi_rstatus(r, MC_STATE_STOPPED, "중지됨");
     return NULL;
 }

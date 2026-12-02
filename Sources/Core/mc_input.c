@@ -310,6 +310,7 @@ struct session {
     // CoreAudio mixer every time the next video frame is early.
     pthread_t video_thread;
     pthread_mutex_t video_lock;
+    pthread_mutex_t deliver_lock;  // deliver_video: the video thread and the paused decode thread share sws/bgra/pool
     pthread_cond_t video_cond;
     video_chunk *video_head, *video_tail;
     int video_count;
@@ -343,6 +344,7 @@ static void vpq_clear_locked(session *s) {
 
 static void session_sync_init(session *s) {
     pthread_mutex_init(&s->video_lock, NULL);
+    pthread_mutex_init(&s->deliver_lock, NULL);
     pthread_cond_init(&s->video_cond, NULL);
     pthread_mutex_init(&s->vdec_lock, NULL);
     pthread_mutex_init(&s->vpq_lock, NULL);
@@ -351,6 +353,7 @@ static void session_sync_init(session *s) {
 
 static void session_sync_destroy(session *s) {
     pthread_mutex_destroy(&s->video_lock);
+    pthread_mutex_destroy(&s->deliver_lock);
     pthread_cond_destroy(&s->video_cond);
     pthread_mutex_destroy(&s->vdec_lock);
     pthread_mutex_destroy(&s->vpq_lock);
@@ -859,7 +862,7 @@ static int deliver_nv12(mc_input *in, session *s, AVFrame *f, AVFrame *src, int 
 }
 #endif
 
-static void deliver_video(mc_input *in, session *s, AVFrame *f) {
+static void deliver_video_locked(mc_input *in, session *s, AVFrame *f) {
     AVFrame *src = f;
     if (f->format == AV_PIX_FMT_VIDEOTOOLBOX && f->data[3] && in->cb.on_pixelbuffer) {
         atomic_store(&in->video_decode_mode, 1);
@@ -917,6 +920,14 @@ static void deliver_video(mc_input *in, session *s, AVFrame *f) {
         int64_t pts = frame_pts_us(f, s->fmt->streams[s->vidx]->time_base);
         in->cb.on_video(in->cb.user, s->bgra, w, h, w * 4, pts);
     }
+}
+
+/// Seek-then-pause on a software-decoded clip: the decode thread delivers the cue frame while the video
+/// thread may still deliver a queued one. swscale and the shared buffers are not thread-safe.
+static void deliver_video(mc_input *in, session *s, AVFrame *f) {
+    pthread_mutex_lock(&s->deliver_lock);
+    deliver_video_locked(in, s, f);
+    pthread_mutex_unlock(&s->deliver_lock);
 }
 
 // Keep a short decoded lead so demux reaches interleaved audio packets without retaining a large
@@ -1044,16 +1055,26 @@ static int start_video_thread(mc_input *in, session *s) {
     return 0;
 }
 
-static void stop_video_thread(session *s, int drain) {
+static void stop_video_thread(mc_input *in, session *s, int drain) {
     if (!s->video_thread_running) return;
     if (drain) {
+        // Polled, not a plain cond wait: paused on the tail, the video thread never empties the queue,
+        // and a stop / seek / restart must still get through.
         pthread_mutex_lock(&s->video_lock);
-        while (s->video_count > 0) pthread_cond_wait(&s->video_cond, &s->video_lock);
+        while (s->video_count > 0 && !wake_requested(in)) {
+            pthread_mutex_unlock(&s->video_lock);
+            mc_sleep_us(2000);
+            pthread_mutex_lock(&s->video_lock);
+        }
+        if (s->video_count > 0) drain = 0;   // interrupted: the rest of the queue is stale
         pthread_mutex_unlock(&s->video_lock);
     }
     pthread_mutex_lock(&s->video_lock);
     s->video_stop = 1;
-    if (!drain) clear_video_queue_locked(s);
+    if (!drain) {
+        clear_video_queue_locked(s);
+        atomic_fetch_add(&s->video_generation, 1);   // the frame held in the pause loop is stale too: let go
+    }
     pthread_cond_broadcast(&s->video_cond);
     pthread_mutex_unlock(&s->video_lock);
     pthread_join(s->video_thread, NULL);
@@ -1403,14 +1424,15 @@ static void *input_thread(void *arg) {
     mc_input *in = (mc_input *)arg;
     int timeout_ms = in->cfg.timeout_ms > 0 ? in->cfg.timeout_ms : 5000;
     int attempt = 0;
+    int reopen_same = 0;   // a seek / restart in the tail: open this file again, not the preloaded next one
     while (!atomic_load(&in->stop)) {
         session s;
         atomic_store(&in->video_decode_mode, 0);
         status(in, MC_STATE_CONNECTING, in->is_file ? "여는 중" : "연결 대기 중");
         session *ready = NULL;
         pthread_mutex_lock(&in->next_lock);
-        ready = in->preloaded;
-        in->preloaded = NULL;
+        if (!reopen_same) { ready = in->preloaded; in->preloaded = NULL; }
+        reopen_same = 0;
         pthread_mutex_unlock(&in->next_lock);
         int ret;
         if (ready) {
@@ -1457,7 +1479,7 @@ static void *input_thread(void *arg) {
         if (start_video_thread(in, &s) != 0 || start_vdec_thread(in, &s) != 0) {
             status(in, MC_STATE_ERROR, "비디오 출력 스케줄러 시작 실패");
             stop_vdec_thread(&s);
-            stop_video_thread(&s, 0);
+            stop_video_thread(in, &s, 0);
             session_end(in, &s);
             break;
         }
@@ -1546,7 +1568,7 @@ static void *input_thread(void *arg) {
         int natural_end = !atomic_load(&in->stop) && !atomic_load(&in->restart) &&
                           atomic_load(&in->seek_req_us) < 0;
         stop_vdec_thread(&s);
-        stop_video_thread(&s, natural_end);
+        stop_video_thread(in, &s, natural_end);
         if (natural_end && in->is_file) {
             // Release the tail of this file's audio on its own clock before the next file
             // (playlist) restarts positions at zero.
@@ -1561,6 +1583,10 @@ static void *input_thread(void *arg) {
         }
         if (in->is_file) { clear_audio_queue(in); invalidate_media_clock(in); }
         session_end(in, &s);
+        // A seek / restart that came in during this file's tail is meant for this file: reopen it
+        // instead of moving on (the next item stays queued). Before, the seek landed in the next file.
+        if (in->is_file && !atomic_load(&in->stop) &&
+            (atomic_load(&in->seek_req_us) >= 0 || atomic_load(&in->restart))) { reopen_same = 1; continue; }
         char *next = NULL;
         pthread_mutex_lock(&in->next_lock);
         next = in->next_url;

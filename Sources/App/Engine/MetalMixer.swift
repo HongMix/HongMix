@@ -262,7 +262,9 @@ final class MetalMixer {
     private let readCache: CVMetalTextureCache
     /// Writable textures for the pool's IOSurfaces (the pool recycles a handful of surfaces,
     /// so we build each MTLTexture once instead of every frame).
-    private var outTextures: [IOSurfaceID: MTLTexture] = [:]
+    /// Output texture per pool buffer, with the flush round it was last used in (render thread only).
+    private var outTextures: [IOSurfaceID: (tex: MTLTexture, round: Int)] = [:]
+    private var flushRound = 0
 
     init?(format: VideoFormat) {
         self.format = format
@@ -456,10 +458,10 @@ final class MetalMixer {
     private func outputTexture(_ pb: CVPixelBuffer) -> MTLTexture? {
         guard let surf = CVPixelBufferGetIOSurface(pb)?.takeUnretainedValue() else { return nil }
         let id = IOSurfaceGetID(surf)
-        if let t = outTextures[id], t.iosurface === surf { return t }
+        if let e = outTextures[id], e.tex.iosurface === surf { outTextures[id]!.round = flushRound; return e.tex }
         guard let t = ctx.writableTexture(for: pb) else { return nil }
         if outTextures.count > 64 { outTextures.removeAll() }
-        outTextures[id] = t
+        outTextures[id] = (t, flushRound)
         return t
     }
 
@@ -716,5 +718,9 @@ final class MetalMixer {
 
     func flushCache() {
         CVMetalTextureCacheFlush(readCache, 0)
+        // a texture keeps its buffer's memory alive: drop the ones not used since the last flush (the pool
+        // freed those buffers, e.g. a MultiView switched off), instead of holding up to 64 until a mass purge
+        outTextures = outTextures.filter { $0.value.round == flushRound }
+        flushRound &+= 1
     }
 }
