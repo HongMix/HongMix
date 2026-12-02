@@ -13,6 +13,7 @@ struct GeneralSettings: View {
     @AppStorage(InputTileRate.key) private var tileFPS = 6
     @AppStorage(InputCloseConfirm.key) private var confirmClose = true
     @AppStorage(FirstClick.key) private var firstClickActs = false
+    @AppStorage(ModulesLayout.key) private var modulesLayout = false
     @AppStorage(ReplaceGuard.key) private var confirmReplaceLive = true
     @AppStorage(TallyRule.key) private var tallyOneRule = false
     @AppStorage(AudioDeviceClock.key) private var followDeviceClock = false
@@ -47,6 +48,9 @@ struct GeneralSettings: View {
                 Toggle(L("Program · Preview 색은 제목 줄에만 (테두리는 차분한 회색)"), isOn: $tallyHeader)
                     .disabled(appSkin != AppSkin.mono.rawValue)
                 Text(L("Black & White 스킨: 모니터 전체를 빨강/초록으로 두르는 대신 제목 줄만 물들이고 아래에 색 선을 긋습니다."))
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle(L("모듈 열 (실험적)"), isOn: $modulesLayout)
+                Text(L("입력과 오디오 믹서 사이에 빠른 조작 열을 둡니다 (Video Cue · Talent Cue · 스코어보드 · Replay · PTZ), 보기 › 모듈에서 추가합니다. 끄면(기본) 메인 창은 예전 그대로입니다."))
                     .font(.caption).foregroundColor(.secondary)
             }
             Section(L("충돌 안전망")) {

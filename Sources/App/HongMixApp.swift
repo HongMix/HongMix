@@ -77,6 +77,7 @@ struct HongMixApp: App {
                 Button(L("창 닫기")) { WindowCloser.closeFront() }
                     .keyboardShortcut("w")
             }
+            ModuleCommands(engine: engine)
             CommandGroup(after: .appInfo) {
                 Button(L("시작 전 점검…")) { StartupCheckWindow.show(engine: engine) }
                 Button(L("로그 보기")) {          // the file only exists after the first line: then show the folder
@@ -408,6 +409,7 @@ enum ProjectIO {
         let empty = ProjectFile(formatID: engine.format.id, inputs: [], outputs: [], programIndex: nil,
                                 previewIndex: nil, transitions: nil, masterVolume: 1)
         engine.load(project: empty)
+        engine.bottomLayout = BottomLayout.savedDefault()     // "make this my default layout"
     }
 
     static func save(_ engine: SwitcherEngine) {
@@ -503,6 +505,18 @@ enum WindowCloser {
             NSSound.beep(); return
         }
         w.performClose(nil)
+    }
+}
+
+/// View › Modules, only with the modules layout on (Settings › General).
+struct ModuleCommands: Commands {
+    let engine: SwitcherEngine
+    @AppStorage(ModulesLayout.key) private var on = false
+
+    var body: some Commands {
+        CommandGroup(after: .sidebar) {
+            if on { Menu(L("모듈")) { ModuleMenuItems(engine: engine) } }
+        }
     }
 }
 

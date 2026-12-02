@@ -623,9 +623,10 @@ final class CueThumbs: ObservableObject {
 }
 
 /// A cue's thumbnail in the list, or its kind's symbol until (or unless) there is one.
-private struct CueThumb: View {
+struct CueThumb: View {
     let path: String
     let symbol: String
+    var height: CGFloat = 36
     @ObservedObject private var thumbs = CueThumbs.shared
 
     var body: some View {
@@ -637,7 +638,7 @@ private struct CueThumb: View {
                 Image(systemName: symbol).foregroundColor(.secondary)
             }
         }
-        .frame(width: 64, height: 36)
+        .frame(width: height * 16 / 9, height: height)
         .clipShape(RoundedRectangle(cornerRadius: 2))
     }
 }
