@@ -496,7 +496,7 @@ struct TopBar: View {
         }
         .padding(.horizontal, AppSkin.isMono ? 14 : 10)
         .frame(height: AppSkin.isMono ? 30 : 26)
-        .hmGlass(cornerRadius: 15)
+        // on the window background, not a band of its own
         .padding(.horizontal, AppSkin.isMono ? 8 : 0)
         .padding(.vertical, AppSkin.isMono ? 5 : 0)
     }
