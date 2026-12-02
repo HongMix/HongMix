@@ -848,6 +848,12 @@ class InputSource: ObservableObject, Identifiable {
     var chromaCacheSrc: CVPixelBuffer?
     var chromaCacheOut: CVPixelBuffer?
     var chromaCacheSettings: ChromaKeySettings?
+    /// On take with a waiting change to the advanced key: the frame keyed with the edited look (Preview), set
+    /// only while that look differs from the one on air; `chromaEditPremul` = it is a keyed (premultiplied) frame.
+    var chromaEditOut: CVPixelBuffer?
+    var chromaEditPremul = false
+    var chromaEditSettings: ChromaKeySettings?
+    var chromaEditSrc: CVPixelBuffer?
     var keyCacheSettings = AlphaKeySettings()
     /// Render thread: what `composed` was drawn from — reused while every layer is unchanged (static graphics).
     var composeKey: [ComposeLayer]?
