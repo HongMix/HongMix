@@ -19,6 +19,7 @@ export function feedbackDefinitions(self) {
 		muted: fb('Input audio is off', RED, [input]),
 		recording: fb('Recording', RED),
 		streaming: fb('Streaming', RED),
+		stream_disconnected: fb('Stream on but not connected (reconnecting)', ORANGE),
 		ftb: fb('Fade to black is on', RED),
 		vc_live: fb('Video Cue: a cue is on air', RED),
 		vc_cue_live: fb('Video Cue: this cue is on air', RED, [{ type: 'dropdown', id: 'cue', label: 'Cue', choices: c.cues, default: '1', allowCustom: true }]),

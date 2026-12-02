@@ -72,3 +72,10 @@ test('shape changes only when lists change, not on every tick', () => {
 	assert.equal(shapeKey({ ...S, program: 1, talent: { ...S.talent, remaining: 3 } }), k)
 	assert.notEqual(shapeKey({ ...S, videoCue: { ...S.videoCue, cues: ['Opener'] } }), k)
 })
+
+test('stream_disconnected: orange only when on and not connected', () => {
+	assert.equal(feedbackState({ streaming: true, streamConnected: false }, 'stream_disconnected'), true)
+	assert.equal(feedbackState({ streaming: true, streamConnected: true }, 'stream_disconnected'), false)
+	assert.equal(feedbackState({ streaming: true }, 'stream_disconnected'), false) // older HongMix
+	assert.equal(feedbackState({ streaming: false, streamConnected: false }, 'stream_disconnected'), false)
+})
