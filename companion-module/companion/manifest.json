@@ -1,0 +1,36 @@
+{
+	"$schema": "../node_modules/@companion-module/base/assets/manifest.schema.json",
+	"type": "connection",
+	"id": "hongmix-switcher",
+	"name": "hongmix-switcher",
+	"shortname": "hongmix",
+	"description": "Control HongMix: switching, overlays, recording, Video Cue, MultiLayouts, Talent Cue \u2014 with live feedback",
+	"version": "0.0.0",
+	"license": "MIT",
+	"repository": "git+https://github.com/HongMix/HongMix.git",
+	"bugs": "https://github.com/HongMix/HongMix/issues",
+	"maintainers": [
+		{
+			"name": "Otium Visuals"
+		}
+	],
+	"runtime": {
+		"type": "node22",
+		"api": "nodejs-ipc",
+		"apiVersion": "2.2.2",
+		"entrypoint": "../src/main.js"
+	},
+	"legacyIds": [],
+	"manufacturer": "HongMix",
+	"products": [
+		"HongMix"
+	],
+	"keywords": [
+		"switcher",
+		"vision mixer",
+		"video",
+		"streaming",
+		"cue",
+		"talent"
+	]
+}
