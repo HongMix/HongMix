@@ -2021,6 +2021,18 @@ final class SwitcherEngine {
                 lutOut[i.id] = o
             }
         }
+        // 1b2. Advanced chroma key: matte, edges and despill at source size; the layer shader's own key stays off
+        for i in ins {
+            guard let ck = i.airAdjust.chromaKey, let src = lutOut[i.id] ?? source(i) else {
+                if i.chromaCacheOut != nil { i.chromaCacheOut = nil; i.chromaCacheSrc = nil; i.chromaCacheSettings = nil }
+                continue
+            }
+            if let o = i.chromaCacheOut, i.chromaCacheSrc === src, i.chromaCacheSettings == ck { lutOut[i.id] = o; continue }
+            if let o = mixer.applyChromaKey(src, premultiplied: lutOut[i.id] != nil || i.alphaPremultiplied, settings: ck) {
+                i.chromaCacheSrc = src; i.chromaCacheOut = o; i.chromaCacheSettings = ck
+                lutOut[i.id] = o
+            }
+        }
         // 1c. AI background removal (Vision runs on its own queue; uses the newest finished frame)
         for i in ins {
             let bg = i.bgRemovalSnapshot

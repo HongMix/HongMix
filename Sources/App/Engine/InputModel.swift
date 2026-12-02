@@ -115,6 +115,15 @@ struct VideoAdjust: Codable, Equatable {
     var keyTolerance: Float = 0.12
     var keySoftness: Float = 0.08
     var keySpill: Float = 0.5
+    /// 0 classic (colour distance, every project before the advanced key), 1 advanced (ChromaKey.swift).
+    /// New inputs start advanced; a saved project without the field stays classic and looks the same.
+    var keyMode = 1
+    var keyStrength: Float = 1
+    var keyClipBlack: Float = 0.25
+    var keyClipWhite: Float = 0.85
+    var keyChoke: Float = 0            // px, > 0 shrinks the matte
+    var keyFeather: Float = 1          // px of soft edge
+    var keyDespill: Float = 0.8
 
     init() {}
 
@@ -158,6 +167,21 @@ struct VideoAdjust: Codable, Equatable {
         keyTolerance = c.value(.keyTolerance, d.keyTolerance)
         keySoftness = c.value(.keySoftness, d.keySoftness)
         keySpill = c.value(.keySpill, d.keySpill)
+        keyMode = c.value(.keyMode, 0)
+        keyStrength = c.value(.keyStrength, d.keyStrength)
+        keyClipBlack = c.value(.keyClipBlack, d.keyClipBlack)
+        keyClipWhite = c.value(.keyClipWhite, d.keyClipWhite)
+        keyChoke = c.value(.keyChoke, d.keyChoke)
+        keyFeather = c.value(.keyFeather, d.keyFeather)
+        keyDespill = c.value(.keyDespill, d.keyDespill)
+    }
+
+    /// The advanced key as the per-input pre-pass runs it; nil = off or classic (the layer shader keys).
+    var chromaKey: ChromaKeySettings? {
+        guard keyOn, keyMode == 1, let k = HexColor.parse(keyColor) else { return nil }
+        return ChromaKeySettings(r: Float(k.0), g: Float(k.1), b: Float(k.2), strength: keyStrength, clipBlack: keyClipBlack,
+                                 clipWhite: keyClipWhite, despill: keyDespill, choke: Int(keyChoke.rounded()),
+                                 feather: Int(keyFeather.rounded()))
     }
 
     var hasColorCorrection: Bool {
@@ -202,7 +226,7 @@ struct VideoAdjust: Codable, Equatable {
         p.hue = hue
         p.exposure = exposure; p.contrast = contrast; p.highlights = highlights; p.shadows = shadows; p.blacks = blacks
         p.temperature = temperature; p.tint = tint
-        if keyOn, let k = HexColor.parse(keyColor) {
+        if keyOn, keyMode == 0, let k = HexColor.parse(keyColor) {   // advanced: keyed before, in the pre-pass
             p.keyOn = 1
             p.keyR = Float(k.0)
             p.keyG = Float(k.1)
@@ -820,6 +844,10 @@ class InputSource: ObservableObject, Identifiable {
     var keyCacheFill: CVPixelBuffer?
     var keyCacheKey: CVPixelBuffer?
     var keyCacheOut: CVPixelBuffer?
+    /// Advanced chroma key pre-pass: reused while the source frame and the settings stay the same (render thread).
+    var chromaCacheSrc: CVPixelBuffer?
+    var chromaCacheOut: CVPixelBuffer?
+    var chromaCacheSettings: ChromaKeySettings?
     var keyCacheSettings = AlphaKeySettings()
     /// Render thread: what `composed` was drawn from — reused while every layer is unchanged (static graphics).
     var composeKey: [ComposeLayer]?

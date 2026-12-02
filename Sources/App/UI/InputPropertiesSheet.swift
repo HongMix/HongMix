@@ -12,6 +12,9 @@ struct InputPropertiesSheet: View {
     var onChangeSource: (() -> Void)? = nil
     @ViewState private var tab = 0
     @ViewState private var zoomUnlinked = false
+    /// Key tab: preview shows the alpha; a click in the preview picks the key colour.
+    @ViewState private var showMatte = false
+    @ViewState private var picking = false
 
     init(input: InputSource, initialTab: Int = 0, onChangeSource: (() -> Void)? = nil) {
         self.input = input
@@ -69,7 +72,7 @@ struct InputPropertiesSheet: View {
                 Group {
                     switch tab {
                     case 1: withPreview(colorTab)
-                    case 2: withPreview(keyTab)
+                    case 2: withPreview(keyTab, matte: showMatte, pick: picking ? { pickKeyColor(at: $0, viewSize: $1) } : nil)
                     case 3: positionTab
                     case 4: audioTab
                     case 5: withPreview(playbackTab)
@@ -190,6 +193,11 @@ struct InputPropertiesSheet: View {
             BGRemovalSection(input: input)
             Section(L("컬러 키 / 크로마 키")) {
                 Toggle(L("Colour Key 사용"), isOn: $input.adjust.keyOn)
+                Picker(L("방식"), selection: $input.adjust.keyMode) {
+                    Text(L("고급 (매트)")).tag(1)
+                    Text(L("기본")).tag(0)
+                }
+                .pickerStyle(.segmented)
                 HStack {
                     Text(L("Key 색상"))
                     TextField("#RRGGBB", text: $input.adjust.keyColor)
@@ -198,12 +206,29 @@ struct InputPropertiesSheet: View {
                     ColorSwatch(hex: input.adjust.keyColor)
                     Button(L("초록")) { input.adjust.keyColor = "#00B140" }
                     Button(L("파랑")) { input.adjust.keyColor = "#0047BB" }
+                    Button(L("자동")) { autoKeyColor() }
+                        .help(L("화면에서 배경색을 찾아 Key 색상으로 씁니다"))
+                    Toggle(isOn: $picking) { Image(systemName: "eyedropper") }
+                        .toggleStyle(.button)
+                        .help(L("스포이트: 오른쪽 미리보기에서 배경을 클릭하세요"))
                 }
-                slider("Tolerance", $input.adjust.keyTolerance, 0...0.5, reset: 0.12)
-                slider("Softness", $input.adjust.keySoftness, 0...0.3, reset: 0.08)
-                slider(L("Spill 제거"), $input.adjust.keySpill, 0...1, reset: 0.5)
-                Text(L("초록/파랑 배경을 투명하게 합니다. 키를 건 입력을 오버레이(1~8)로 올리면 배경 위에 합성됩니다."))
-                    .font(.caption).foregroundColor(.secondary)
+                if input.adjust.keyMode == 1 {
+                    slider(L("강도"), $input.adjust.keyStrength, 0.5...2, reset: 1)
+                    slider(L("배경 정리 (Clip Black)"), $input.adjust.keyClipBlack, 0...0.9, reset: 0.25)
+                    slider(L("전경 채우기 (Clip White)"), $input.adjust.keyClipWhite, 0.1...1, reset: 0.85)
+                    slider(L("가장자리 줄이기 (px)"), $input.adjust.keyChoke, -10...10, format: "%.0f", reset: 0)
+                    slider(L("부드러운 가장자리 (px)"), $input.adjust.keyFeather, 0...10, format: "%.0f", reset: 1)
+                    slider(L("Spill 제거"), $input.adjust.keyDespill, 0...1, reset: 0.8)
+                } else {
+                    slider("Tolerance", $input.adjust.keyTolerance, 0...0.5, reset: 0.12)
+                    slider("Softness", $input.adjust.keySoftness, 0...0.3, reset: 0.08)
+                    slider(L("Spill 제거"), $input.adjust.keySpill, 0...1, reset: 0.5)
+                }
+                Toggle(L("매트 보기 (흑백: 흰색 = 보임)"), isOn: $showMatte)
+                Text(input.adjust.keyMode == 1
+                     ? L("자동 또는 스포이트로 배경색을 고르고, 매트 보기에서 배경이 완전히 검고 사람이 완전히 흰색이 되게 맞추세요: 배경에 회색이 남으면 배경 정리를 올리고, 사람에 구멍이 있으면 전경 채우기를 내리세요. 가장자리에 색 테두리가 남으면 가장자리 줄이기 1~2 px.")
+                     : L("초록/파랑 배경을 투명하게 합니다. 키를 건 입력을 오버레이(1~8)로 올리면 배경 위에 합성됩니다."))
+                    .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
         .formStyle(.grouped)
@@ -250,19 +275,54 @@ struct InputPropertiesSheet: View {
                 })
     }
 
+    /// Key tab › Auto: the screen colour from the current frame.
+    private func autoKeyColor() {
+        let k = HexColor.parse(input.adjust.keyColor)
+        let blue = k.map { $0.2 > $0.1 } ?? false
+        guard let pb = input.video.latest(), let c = ChromaKeyPick.auto(pb, blue: blue) else { NSSound.beep(); return }
+        PlacementHistory.push(input)
+        input.adjust.keyColor = ChromaKeyPick.hex(c)
+    }
+
+    /// Key tab › eyedropper: `uv` is the click in the preview (0…1); mapped through the input's placement.
+    private func pickKeyColor(at uv: CGPoint, viewSize: CGSize) {
+        let a = input.videoAdjust
+        guard let pb = input.video.latest(),
+              let s = ChromaKeyPick.sourceUV(view: uv, zoomX: a.zoom * a.zoomX, zoomY: a.zoom * a.zoomY, panX: a.panX, panY: a.panY,
+                                             fitMode: a.fitMode, mirror: a.mirror,
+                                             srcW: CGFloat(CVPixelBufferGetWidth(pb)), srcH: CGFloat(CVPixelBufferGetHeight(pb)),
+                                             viewW: viewSize.width, viewH: viewSize.height),
+              let c = ChromaKeyPick.color(pb, at: s) else { NSSound.beep(); return }
+        PlacementHistory.push(input)
+        input.adjust.keyColor = ChromaKeyPick.hex(c)
+        picking = false
+    }
+
     /// Settings on the left, the input's live picture on the right as it goes on air: placement, colour
     /// correction, key and opacity (the same preview the Position tab has, without its handles).
-    private func withPreview<V: View>(_ form: V) -> some View {
+    /// `matte`: the alpha as black / white; `pick`: a click in the picture calls it (point 0…1, view size).
+    private func withPreview<V: View>(_ form: V, matte: Bool = false, pick: ((CGPoint, CGSize) -> Void)? = nil) -> some View {
         HStack(alignment: .top, spacing: 12) {
             form.frame(minWidth: 480, maxWidth: 620)
             VStack(alignment: .leading, spacing: 6) {
                 Text(L("미리보기 (출력과 같은 배치)")).font(.subheadline.bold())
                 MonitorView(fps: 30, placement: { [weak input] in input?.videoAdjust }, fullLook: true,
-                            premultiplied: { [weak input] in input.map { $0.composed != nil || $0.alphaPremultiplied } ?? false }) { [weak input] in
+                            premultiplied: { [weak input] in input.map { $0.composed != nil || $0.alphaPremultiplied } ?? false },
+                            showMatte: matte) { [weak input] in
                     input?.monitorFrame()
                 }
                 .aspectRatio(16.0 / 9.0, contentMode: .fit)
                 .background(Color.black)
+                .overlay {
+                    if let pick {
+                        GeometryReader { g in
+                            Color.clear.contentShape(Rectangle())
+                                .gesture(SpatialTapGesture().onEnded { v in
+                                    pick(CGPoint(x: v.location.x / max(g.size.width, 1), y: v.location.y / max(g.size.height, 1)), g.size)
+                                })
+                        }
+                    }
+                }
             }
             .padding(.top, 10)
             .frame(maxWidth: .infinity)
