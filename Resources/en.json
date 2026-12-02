@@ -1,4 +1,13 @@
 {
+  "이 맥에 설치되어 있지 않음": "not installed on this Mac",
+  "플러그인이 멈춤 (크래시) — 다시 불러오기": "plugin stopped (crash) — reload",
+  "너무 느림 — 건너뜀, 다시 불러오기": "too slow — skipped, reload",
+  "다시 불러오기": "Reload",
+  "Audio Unit 추가 (실험적)": "Add Audio Unit (experimental)",
+  "꺼짐 (설정 › 일반)": "off (Settings › General)",
+  "Audio Unit 플러그인 (실험적)": "Audio Unit plugins (experimental)",
+  "켜면 오디오 채널·버스·Master에 Audio Unit 플러그인을 걸 수 있습니다. 플러그인은 HongMix 밖의 별도 프로세스에서 돌고, 너무 느리거나 멈춘 플러그인은 자동으로 건너뜁니다(소리는 원음으로 계속). 끄면(기본) 플러그인을 쓰지 않습니다.": "On: Audio Unit plugins can be put on audio strips, buses and Master. They run in a separate process outside HongMix, and a plugin that is too slow or hangs is skipped automatically (the sound continues dry). Off (default): no plugins run.",
+  "%@: Audio Unit '%@'이(가) 이 맥에 없습니다 — 이 채널은 플러그인 없이 나갑니다": "%@: Audio Unit '%@' is not on this Mac — this strip plays without it",
  "%@: USB 2.0에 연결됨 (480 Mb/s) — 1080p 영상은 프레임이 고르지 않습니다. USB 3 포트에 직접 연결하세요": "%@: connected over USB 2.0 (480 Mb/s) — 1080p frames arrive unevenly. Plug it straight into a USB 3 port",
  "소리만": "Sound only",
  "이 파일에서 디코더가 멈춤 (크래시)": "The decoder crashes on this file",

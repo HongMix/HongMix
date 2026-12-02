@@ -525,7 +525,7 @@ final class AudioMixer: ObservableObject {
             // channel mode, noise gate, EQ, compressor (before gain, as in the Audio Settings order)
             let td = CACurrentMediaTime()
             input.dsp.process(params.fx, tmpBuf, frames: n)
-            if !params.fx.au.isEmpty { input.auChain.process(tmpBuf, frames: n) }     // Audio Unit plugins
+            input.auChain.process(tmpBuf, frames: n)     // Audio Unit plugins (returns at once without any)
             diagDSP += CACurrentMediaTime() - td
             // trim + balance / channel volume (pre-fader)
             let tl = params.trim * params.leftGain, tr = params.trim * params.rightGain
@@ -617,7 +617,7 @@ final class AudioMixer: ObservableObject {
         for b in 1..<AudioMixer.busCount {
             let s = busSet[b]
             if s.fx.anyPlugin { busDSP[b].process(s.fx.pluginsOnly, busBufs[b], frames: n) }   // plugins before the bus fader
-            if !s.fx.au.isEmpty { busAU[b].process(busBufs[b], frames: n) }
+            busAU[b].process(busBufs[b], frames: n)
             let target: Float = s.muted ? 0 : s.volume * s.volume
             applyGain(busBufs[b], n, from: lastBusGain[b], to: target)
             lastBusGain[b] = target
@@ -633,7 +633,7 @@ final class AudioMixer: ObservableObject {
         }
         let ms = busSet[0]
         if ms.fx.anyPlugin { busDSP[0].process(ms.fx.pluginsOnly, busBufs[0], frames: n) }   // Master plugins, before its fader
-        if !ms.fx.au.isEmpty { busAU[0].process(busBufs[0], frames: n) }
+        busAU[0].process(busBufs[0], frames: n)
         let mTarget: Float = ms.muted ? 0 : ms.volume * ms.volume
         applyGain(busBufs[0], n, from: lastBusGain[0], to: mTarget)
         lastBusGain[0] = mTarget

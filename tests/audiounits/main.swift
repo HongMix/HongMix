@@ -21,4 +21,28 @@ check(back == s, "slot round trip")
 let minimal = try! JSONDecoder().decode(AUPluginSlot.self, from: #"{"component":"aufx:dely:appl"}"#.data(using: .utf8)!)
 check(minimal.name == "aufx:dely:appl" && !minimal.bypass && minimal.state == nil, "minimal slot")
 
+// watchdog: a strip's plugins get a deadline per block; too many misses → the strip is skipped (dry) until reload
+var w = AUWatchdog()
+for _ in 0..<200 { check(!w.record(.onTime), "on time never trips") }
+check(!w.record(.late) && !w.record(.late), "two misses are tolerated")
+check(w.record(.late), "third miss within the window trips")
+check(w.record(.onTime), "tripped stays tripped until reset")
+w.reset()
+check(!w.tripped, "reset clears it")
+for k in 0..<120 { _ = w.record(k % 60 == 0 ? .late : .onTime) }    // one miss a second: spread out, tolerated
+check(!w.tripped, "rare misses far apart don't trip")
+var hung = AUWatchdog()
+_ = hung.record(.late); _ = hung.record(.busy)
+check(hung.record(.busy), "a plugin still busy from an earlier block counts as a miss")
+check(abs(AUWatchdog.deadline(blockSeconds: 800 / 48000.0) - 800 / 48000.0 * 0.25) < 1e-9, "deadline = a quarter of the block")
+check(AUWatchdog.deadline(blockSeconds: 0.001) == 0.002, "deadline at least 2 ms")
+
+// crossfade: interleaved stereo, `to` is written in place, from `from` at the start to `to` at the end
+var a = [Float](repeating: 1, count: 200), b = [Float](repeating: 0, count: 200)
+a.withUnsafeBufferPointer { ap in b.withUnsafeMutableBufferPointer { bp in AUFade.crossfade(from: ap.baseAddress!, into: bp.baseAddress!, frames: 100) } }
+check(b[0] == 1 && b[1] == 1, "starts at the old signal")
+check(b[198] < 0.02 && b[199] < 0.02, "ends at the new signal")
+check(abs(b[100] - 0.5) < 0.02, "halfway is half")
+check((0..<99).allSatisfy { b[$0 * 2] >= b[$0 * 2 + 2] }, "monotonic, no jump")
+
 if failures == 0 { print("audiounits test: PASS") } else { print("audiounits test: \(failures) FAILED"); exit(1) }

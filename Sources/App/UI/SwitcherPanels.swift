@@ -1583,10 +1583,13 @@ struct PluginRow: View {
                 Toggle(L("컴프레서"), isOn: $fx.compOn)
                 Divider()
                 ForEach(PluginKind.allCases) { k in Button(k.title + " …") { editing = k } }
-                Divider()
-                // Audio Units: the strip's plugins (open / bypass / move / remove), then add one
+                if AUChainBox.enabled || !fx.au.isEmpty { Divider() }
+                // Audio Units (experimental, Settings › General): the strip's plugins (open / bypass / move / remove), then add one
                 ForEach(fx.au) { slot in
                     Menu {
+                        if host.errors[slot.id] != nil {
+                            Button(L("다시 불러오기")) { AUHost.shared.reload(slot.id) }
+                        }
                         Button(L("플러그인 창 열기")) { AUEditorWindows.open(slot.id, title: slot.name) }
                             .disabled(host.unit(slot.id) == nil)
                         Toggle(L("바이패스"), isOn: Binding(get: { slot.bypass }, set: { v in
@@ -1600,7 +1603,7 @@ struct PluginRow: View {
                         Text(slotTitle(slot))
                     }
                 }
-                Menu(L("Audio Unit 추가")) {
+                if AUChainBox.enabled { Menu(L("Audio Unit 추가 (실험적)")) {
                     let groups = Dictionary(grouping: library.shown, by: \.manufacturer)
                     ForEach(groups.keys.sorted(), id: \.self) { m in
                         Menu(m.isEmpty ? "—" : m) {
@@ -1614,7 +1617,7 @@ struct PluginRow: View {
                     Divider()
                     Button(L("플러그인 관리…")) { AUPluginManagerWindow.show() }
                 }
-                .onAppear { if library.items.isEmpty { library.refresh() } }
+                .onAppear { if library.items.isEmpty { library.refresh() } } }
             } label: {
                 Text(label)
                     .font(.system(size: 9, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6)
@@ -1639,7 +1642,8 @@ struct PluginRow: View {
 
     private func slotTitle(_ s: AUPluginSlot) -> String {
         var t = (s.bypass ? "◌ " : "● ") + s.name
-        if let e = host.errors[s.id] { t += " — " + e }
+        if !AUChainBox.enabled { t += " — " + L("꺼짐 (설정 › 일반)") }
+        else if let e = host.errors[s.id] { t += " — " + e }
         else if let l = host.loads[s.id], l >= 0.005 { t += String(format: "  %.0f%%", l * 100) }
         return t
     }

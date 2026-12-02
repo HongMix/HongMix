@@ -175,6 +175,14 @@ final class SystemCheck: ObservableObject {
                 w.append(Warning(text: Lf("%@: USB 2.0에 연결됨 (480 Mb/s) — 1080p 영상은 프레임이 고르지 않습니다. USB 3 포트에 직접 연결하세요", i.name)))
             }
         }
+        if AUChainBox.enabled {
+            let strips = engine.inputs.map { ($0.name, $0.audioFX.au) } + engine.busSettings.enumerated().map { ($0.element.title($0.offset), $0.element.fx.au) }
+            for (name, slots) in strips {
+                for s in AUHost.missing(slots) {
+                    w.append(Warning(text: Lf("%@: Audio Unit '%@'이(가) 이 맥에 없습니다 — 이 채널은 플러그인 없이 나갑니다", name, s.name)))
+                }
+            }
+        }
         if NSScreen.screens.count > 1, !Self.separateSpaces {
             w.append(Warning(text: L("'디스플레이마다 별도의 Spaces'가 꺼져 있습니다")))
         }
