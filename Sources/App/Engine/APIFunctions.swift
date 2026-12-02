@@ -649,6 +649,10 @@ enum APIProcessor {
             if n == 0 { t.hideMessage() } else if t.messages.indices.contains(n - 1) { t.show(t.messages[n - 1].id) } else { return "No message \(n)" }
         case "talentblackout", "talentblackouton", "talentblackoutoff":
             TalentCue.shared.blackout = fn == "talentblackouton" ? true : fn == "talentblackoutoff" ? false : !TalentCue.shared.blackout
+        case "changesliveon", "changesliveoff", "changesliveonoff":   // HongMix: changes to inputs on air live at once (on) or with the next take (off)
+            e.changesDirectLive = fn == "changesliveon" ? true : fn == "changesliveoff" ? false : !e.changesDirectLive
+        case "applychanges":                                          // HongMix: waiting changes on air now
+            e.applyHeldChanges()
         case "fullscreen":
             FullscreenOutput.shared.toggle(engine: e)
         case "fullscreenon":

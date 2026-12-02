@@ -434,6 +434,21 @@ final class SwitcherEngine {
     /// Fired on the main thread whenever program/preview/overlay/output state changes (TCP subscriptions).
     let switchEvents = PassthroughSubject<Void, Never>()
 
+    /// Off: a change to an input that is on air (position, crop, colour …) shows in Preview first and goes
+    /// live with the next take or "Apply changes" (Wirecast-style). On (default): changes are live at once.
+    var changesDirectLive: Bool = UserDefaults.standard.object(forKey: "changesDirectLive") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(changesDirectLive, forKey: "changesDirectLive")
+            if changesDirectLive { applyHeldChanges() }
+        }
+    }
+    /// Inputs whose changes wait for a take (for the "Apply changes" key).
+    var heldChangeCount: Int { _ = heldTick; return inputs.filter { $0.heldAdjust != nil }.count }
+    /// Bumped when an input's waiting changes start or stop (inputs are ObservableObjects, the engine is @Observable).
+    private var heldTick = 0
+    func applyHeldChanges() { for i in inputs { i.applyHeld() } }
+    @ObservationIgnored private var heldSub: AnyCancellable?
+
     private let stateLock = NSLock()
     @ObservationIgnored private var rs = RenderState()
     @ObservationIgnored private var renderInputs: [InputSource] = []      // stateLock
@@ -529,6 +544,16 @@ final class SwitcherEngine {
 
     func startEngine() {
         guard !running else { return }
+        InputSource.heldChanged = { [weak self] in self?.heldTick &+= 1 }
+        InputSource.holdOnAir = { [weak self] i in
+            guard let self, !self.changesDirectLive else { return false }
+            return self.isOnAir(i.id)
+        }
+        // an input no longer on air shows its new look the next time it goes live anyway
+        heldSub = switchEvents.receive(on: DispatchQueue.main).sink { [weak self] _ in
+            guard let self else { return }
+            for i in self.inputs where i.heldAdjust != nil && !self.isOnAir(i.id) { i.applyHeld() }
+        }
         // Do not let the first watchdog sample after an engine restart compare against
         // the previous run's last tick; that interval is downtime, not a UI stall.
         uiLastTick = CACurrentMediaTime()
@@ -1012,8 +1037,17 @@ final class SwitcherEngine {
         switchEvents.send()
     }
 
+    /// On take: Preview shows an input whose changes wait and that is on air only as an overlay / layer,
+    /// not as Program. Then CUT / AUTO update that overlay and Program stays (nothing else to take).
+    private func overlayUpdateOnly(_ id: UUID?) -> InputSource? {
+        guard !changesDirectLive, let id, id != programID, let i = input(withID: id), i.heldAdjust != nil, isOnAir(id) else { return nil }
+        return i
+    }
+
     func cut() {
         let incoming = previewID
+        if let i = overlayUpdateOnly(incoming) { i.applyHeld(); return }
+        input(withID: incoming)?.applyHeld()
         afterLayoutExit(to: incoming) { [weak self] in
             self?.whenIncomingAudioIsReady(incoming) { [weak self] in self?.performCut(to: incoming) }
         }
@@ -1109,6 +1143,8 @@ final class SwitcherEngine {
     func autoTransition(_ type: TransitionType, durationMs: Int) {
         let d = max(0.05, Double(durationMs) / 1000)
         guard stingerActive == nil, let incoming = previewID else { return }
+        if let i = overlayUpdateOnly(incoming) { i.animateHeld(seconds: d); return }
+        input(withID: incoming)?.applyHeld()
         var alreadyTransitioning = false
         withState { alreadyTransitioning = $0.transitionActive || $0.stinger != nil }
         guard !alreadyTransitioning else { return }
@@ -1190,6 +1226,7 @@ final class SwitcherEngine {
             lastMessage = Lf("Stinger %@: 미디어 입력이 지정되지 않음", "\(slot)")
             return
         }
+        input(withID: previewID)?.applyHeld()
         var ok = false
         withState { st in
             guard st.stinger == nil, !st.transitionActive else { return }
@@ -1241,6 +1278,7 @@ final class SwitcherEngine {
         if refusedOffAir(id) { return }
         let c = channel - 1
         guard (0..<SwitcherEngine.overlayCount).contains(c) else { return }
+        input(withID: id)?.applyHeld()
         let replaced = overlayOn[c] && overlayIDs[c] != id ? overlayIDs[c] : nil
         withState { s in
             if s.overlays[c].id != id { s.overlays[c].alpha = 0 }
@@ -1891,7 +1929,7 @@ final class SwitcherEngine {
         guard let i = input else { return LayerInput.empty }
         let c = i.composed
         return LayerInput(buffer: c ?? i.video.latest(),
-                          params: i.videoAdjust.layerParams(premultiplied: c != nil || i.alphaPremultiplied, mixAlpha: mixAlpha))
+                          params: i.airAdjust.layerParams(premultiplied: c != nil || i.alphaPremultiplied, mixAlpha: mixAlpha))
     }
 
     /// Overlay channel layer: Picture-in-Picture placement and the in/out effect.
@@ -2087,10 +2125,12 @@ final class SwitcherEngine {
         return l
     }
 
-    private func fullTile(_ input: InputSource?, rect: CGRect) -> TileSpec {
+    /// `air`: the look on air (an output showing this input); otherwise the newest (Preview, MultiView).
+    private func fullTile(_ input: InputSource?, rect: CGRect, air: Bool = false) -> TileSpec {
         let c = input?.composed
+        let a = air ? input?.airAdjust : input?.videoAdjust
         return TileSpec(buffer: c ?? input?.video.latest(),
-                        params: input?.videoAdjust.layerParams(premultiplied: c != nil || (input?.alphaPremultiplied ?? false)) ?? LayerParams(),
+                        params: a?.layerParams(premultiplied: c != nil || (input?.alphaPremultiplied ?? false)) ?? LayerParams(),
                         rect: rect)
     }
 
@@ -2218,7 +2258,7 @@ final class SwitcherEngine {
             case .preview:
                 f = mixer?.renderTiles([fullTile(pvw, rect: full)])
             case .input(let id):
-                f = mixer?.renderTiles([fullTile(find(id), rect: full)])
+                f = mixer?.renderTiles([fullTile(find(id), rect: full, air: true)])
             case .talent:
                 f = nil
             case .multiview, .multiviewID:
