@@ -15,6 +15,7 @@ struct InputEditorSheet: View {
         case colour = "Colour"
         case ndiDesktop = "NDI"
         case desktop = "Desktop Capture"
+        case omt = "OMT"
         case image = "Image"
         case photos = "Photos"
         case powerpoint = "PDF Slides"   // PowerPoint / Keynote / Google Slides exported as PDF
@@ -74,6 +75,7 @@ struct InputEditorSheet: View {
             case .colour: return "paintpalette"
             case .ndiDesktop: return "network"
             case .desktop: return "rectangle.on.rectangle"
+            case .omt: return "point.3.connected.trianglepath.dotted"
             case .image: return "photo"
             case .photos: return "photo.on.rectangle"
             case .powerpoint: return "rectangle.on.rectangle.angled"
@@ -96,6 +98,7 @@ struct InputEditorSheet: View {
             case .color: return .colour
             case .ndi: return .ndiDesktop
             case .screen: return .desktop
+            case .omt: return .omt
             case .image: return .image
             case .title: return .title
             case .camera, .decklink: return .camera
@@ -152,6 +155,8 @@ struct InputEditorSheet: View {
     @ViewState private var ndiMode = 0           // 0 NDI, 1 Desktop Capture
     @ViewState private var ndiSources: [String] = []
     @ViewState private var ndiSearching = false
+    @ViewState private var omtSources: [String] = []
+    @ViewState private var omtSearching = false
     @ViewState private var targets = CaptureTargets()
     @ViewState private var targetsError: String? = nil
     // camera
@@ -176,6 +181,7 @@ struct InputEditorSheet: View {
         case .media: return "Video"
         case .stream: return "Stream"
         case .ndi: return "NDI"
+        case .omt: return "OMT"
         case .decklink: return "DeckLink"
         case .color: return "Colour"
         case .image: return "Image"
@@ -200,6 +206,7 @@ struct InputEditorSheet: View {
         case .colour: return .color
         case .ndiDesktop: return .ndi
         case .desktop: return .screen
+        case .omt: return .omt
         case .image: return .image
         case .title: return .title
         case .camera: return cameraSelection.hasPrefix("dl:") ? .decklink : .camera
@@ -287,6 +294,7 @@ struct InputEditorSheet: View {
         case .list: listSection
         case .colour: colourSection
         case .ndiDesktop, .desktop: ndiDesktopSection
+        case .omt: omtSection
         case .image: imageSection
         case .title: titleSection
         case .camera: cameraSection
@@ -414,6 +422,34 @@ struct InputEditorSheet: View {
                     }
             }
             Text(L("투명 Colour는 Layers(분할 화면)의 바탕이나 오버레이용 빈 캔버스로 씁니다. 추가한 뒤 ⚙ › Layers 탭에서 4분할·9분할 등을 고르세요."))
+                .font(.caption).foregroundColor(.secondary)
+        }
+    }
+
+    // MARK: OMT (Open Media Transport)
+
+    @ViewBuilder private var omtSection: some View {
+        Section(L("OMT 소스")) {
+            if mc_omt_available() == 0 {
+                Text(L("OMT 라이브러리(libomt)를 찾을 수 없습니다.")).foregroundColor(.orange)
+            }
+            HStack {
+                Text(omtSearching ? L("검색 중…") : Lf("%@개 발견", "\(omtSources.count)")).foregroundColor(.secondary)
+                Spacer()
+                Button {
+                    refreshOMT()
+                } label: {
+                    Label(L("새로 고침"), systemImage: "arrow.clockwise")
+                }
+            }
+            ForEach(omtSources, id: \.self) { src in
+                sourceRow(src, selected: cfg.omtSource == src) {
+                    cfg.omtSource = src
+                    if !nameEdited { cfg.name = src }
+                }
+            }
+            TextField(L("직접 입력 (예: MACHINE (Source) 또는 omt://host:6400)"), text: $cfg.omtSource)
+            Text(L("OMT는 TCP 6400–6600 포트와 Bonjour(UDP 5353)를 씁니다."))
                 .font(.caption).foregroundColor(.secondary)
         }
     }
@@ -738,6 +774,7 @@ struct InputEditorSheet: View {
             if streamType.needsHost { return !host.isEmpty }
             return true
         case .ndi: return !cfg.ndiSource.isEmpty
+        case .omt: return !cfg.omtSource.isEmpty
         case .image: return !cfg.imagePath.isEmpty
         case .browser: return cfg.browserURL.count > 8
         case .photos, .pdfSlides: return !cfg.slides.path.isEmpty
@@ -762,6 +799,8 @@ struct InputEditorSheet: View {
 
     private func prepareCategory() {
         switch category {
+        case .omt:
+            refreshOMT()
         case .ndiDesktop, .desktop:
             if ndiMode == 0 { refreshNDI() } else {
                 CaptureTargets.load { t, err in
@@ -785,6 +824,20 @@ struct InputEditorSheet: View {
             if cfg.title == nil { cfg.title = TitleDocument(template: .lowerThird) }
         default:
             break
+        }
+    }
+
+    private func refreshOMT() {
+        omtSearching = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            // Bonjour answers arrive over a moment: ask, wait, ask again
+            _ = OMTInput.sources()
+            Thread.sleep(forTimeInterval: 1.2)
+            let list = OMTInput.sources()
+            DispatchQueue.main.async {
+                omtSources = list
+                omtSearching = false
+            }
         }
     }
 

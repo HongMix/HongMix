@@ -27,14 +27,18 @@ NDI® — NDI® is a registered trademark of Vizrt NDI AB. https://ndi.video
   disclaim liability for any damages arising from its use.
 Blackmagic DeckLink — built with the Blackmagic DeckLink SDK API files; needs Blackmagic Desktop Video
   installed on the Mac. DeckLink is a trademark of Blackmagic Design Pty Ltd.
+Open Media Transport (OMT) — libomt.dylib and libvmx.dylib (HongMix.app/Contents/Frameworks), unmodified,
+  MIT License, Copyright (c) 2025 Open Media Transport Contributors (license text below).
+  https://github.com/openmediatransport
 
 ----------------------------------------------------------------
 Caption glossary and correction list (caption-terms-ko.txt, caption-corrections-ko.csv)
-from vMix AI Captions v4:
+from vMix AI Captions v4, and Open Media Transport (libomt, libvmx):
 
 MIT License
 
 Copyright (c) 2026 vMix AI Captions v4 contributors
+Copyright (c) 2025 Open Media Transport Contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

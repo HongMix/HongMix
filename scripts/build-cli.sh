@@ -187,6 +187,14 @@ cat > "$BS/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 codesign --force --sign - "$BS" >>"$LOG" 2>&1
+if [ -f ThirdParty/omt/libomt.dylib ] && [ -f ThirdParty/omt/libvmx.dylib ]; then
+  # OMT (Open Media Transport, MIT): loaded at runtime by mc_omt.c; libomt finds libvmx next to it
+  mkdir -p "$APP/Contents/Frameworks"
+  cp ThirdParty/omt/libomt.dylib ThirdParty/omt/libvmx.dylib "$APP/Contents/Frameworks/"
+  codesign --force --sign - "$APP/Contents/Frameworks/libvmx.dylib" "$APP/Contents/Frameworks/libomt.dylib" >>"$LOG" 2>&1
+else
+  echo "  (OMT 라이브러리 없음 — scripts/fetch-omt.sh 로 받으면 OMT 입력이 동작합니다)"
+fi
 if [ "$HAVE_CEF" = 1 ]; then
   codesign --force --sign - "$APP/Contents/Frameworks/Chromium Embedded Framework.framework" >>"$LOG" 2>&1
   for H in "$APP/Contents/Frameworks/"HongMix\ Helper*.app; do codesign --force --sign - "$H" >>"$LOG" 2>&1; done

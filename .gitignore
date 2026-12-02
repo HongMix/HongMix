@@ -5,6 +5,7 @@ DerivedData/
 ThirdParty/DeckLinkSDK/include/*
 !ThirdParty/DeckLinkSDK/include/.gitkeep
 ThirdParty/cef/
+ThirdParty/omt/
 *.dmg
 *.pkg
 installers/vendor/Blackmagic_DeckLink_SDK_*.zip
