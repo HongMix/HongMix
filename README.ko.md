@@ -12,21 +12,21 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ HongMix 2.5.1 다운로드</b></a>
+  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ HongMix 2.6.2 다운로드</b></a>
   &nbsp;·&nbsp; <a href="README.md">English</a>
   &nbsp;·&nbsp; <a href="https://github.com/HongMix/HongMix/issues">의견 남기기</a>
 </p>
 
 > **처음 실행할 때 “열지 않음” 또는 “휴지통으로 이동”만 보이면:** **시스템 설정 › 개인정보 보호 및 보안**의 아래쪽에서 **그래도 열기**를 누르세요. 고급 사용자는 `xattr -dr com.apple.quarantine /Applications/HongMix.app`을 실행해도 됩니다. HongMix는 공개용 임시 서명이며 아직 Apple 공증 전입니다.
 
-### 최신 업데이트 · 2.5.1
-- 입력마다 버스별 레벨, 버스 이름·색, 입력용 노이즈 감소, 버스·Master의 Gate/EQ/컴프레서를 추가했습니다.
-- 출력마다 소스를 고르고 일부 오버레이를 뺄 수 있으며, 녹화 해상도와 절반 프레임레이트를 선택할 수 있습니다.
-- Video Cue·Audio Mixer 링크, Excel/JSON/XML/RSS/텍스트 데이터 소스, 확장된 색 보정, Companion/API 상태를 추가했습니다.
-- HEVC 녹화의 QuickTime 호환, 티커 움직임, Replay AI 대기 표시, REC 종료 확인, MultiLayout AUTO 시간을 고쳤습니다.
-- 2.5.0은 건너뛰었습니다. 빌드 210의 번역·핵심·MultiView·MultiLayout·Video Cue·노이즈 감소·설치 파일·서명 검사를 통과했습니다. [한국어 릴리스 노트](docs/RELEASE-NOTES-2.5.1.ko.md) · [English](docs/RELEASE-NOTES-2.5.1.md)
+### 최신 업데이트 · 2.6.2
+- 시계·OMT 입력, 입력별 **방송 금지**, 캔버스 크기와 프레임레이트 분리, 출력 회전·반전을 추가했습니다.
+- Video Cue에 여러 목록·그룹·일시정지·끌어 놓기·저장/불러오기와 GO를 막지 않는 별도 미디어 검사를 추가했습니다.
+- 원격 제어 **링크만** 모드, Companion 모듈, `/companion.json`, Talent Cue API, 비밀값을 가리는 앱 로그, 세션 백업 3개를 추가했습니다.
+- 브라우저+Video Cue에서 드물게 나던 시작 크래시, NDI 재연결, 디스크가 찼을 때의 녹화 마무리, List 끝부분 탐색과 여러 API·디코더 경쟁 문제를 고쳤습니다.
+- 2.6.0·2.6.1은 배포하지 않았습니다. 빌드 216은 전체 시험 21개, 기여자 앱 시험, 반복 실행·브라우저 추가, DMG·서명 검사를 통과했습니다. [한국어 릴리스 노트](docs/RELEASE-NOTES-2.6.2.ko.md) · [English](docs/RELEASE-NOTES-2.6.2.md)
 
-2.5.1 기능 대부분을 기여해 주신 [@otiumvisuals](https://github.com/otiumvisuals) 님께 감사드립니다! 이전 버전의 MultiView·Talent Cue·하드웨어 룩·스코프·Video Cue·MultiLayouts·입력 설정 미리보기도 기여해 주셨습니다. 렌더 스레드 개선 아이디어는 Reddit의 Hawk_Super 님께 받았습니다.
+이번 2.6.2도 26개 PR로 기능 대부분을 기여해 주신 [@otiumvisuals](https://github.com/otiumvisuals) 님께 감사드립니다! 이전 버전의 MultiView·Talent Cue·하드웨어 룩·스코프·Video Cue·MultiLayouts·입력 설정 미리보기와 2.5.1 기능 대부분도 기여해 주셨습니다. 렌더 스레드 개선 아이디어는 Reddit의 Hawk_Super 님께 받았습니다.
 
 <table>
   <tr>
@@ -113,13 +113,13 @@ HongMix는 그 답을 바꾸려고 만든 프로그램입니다. Apple Silicon�
 
 | 구분 | 기능 |
 |---|---|
-| **입력** | 카메라·캡처카드(FaceTime, 아이폰 연속성 카메라, USB HDMI), **SRT**(리스너/콜러/랑데부), **RTMP** 수신 서버, URL/UDP/HLS, **NDI®**, **Blackmagic DeckLink**, 재생 바가 있는 미디어 파일, **리스트(플레이리스트) 입력**, 컬러/투명, 이미지, **자막 템플릿 24종**, 화면 캡처, **웹 브라우저**(Chromium, 소리 포함), 오디오 장치 |
-| **스위칭** | Cut, 전환 4슬롯, T‑바, 스팅어, 오버레이 4채널, FTB, **트리거**, **런다운(큐시트)**, 스케줄러 |
-| **화면** | Metal GPU 합성, **레이어**(2·4·9·16분할, PIP, 마우스로 위치 조정), 색보정, 크로마키, **3D LUT(.cube)**, **스코프**(웨이브폼·RGB 퍼레이드·벡터스코프·히스토그램) |
-| **오디오** | 마스터 + 버스 A~G, EQ·컴프·게이트·딜레이, **자동 더킹**, EBU R128 **LUFS** 미터, 헤드폰 모니터 |
-| **출력** | RTMP·SRT 송출(**이중 경로**, **리턴 피드**), 녹화(H.264·HEVC·ProRes, **멀티트랙 오디오**), **방송 딜레이 + DUMP**, MultiCorder(입력별 녹화), NDI 출력, DeckLink 출력, 풀스크린 |
-| **운영 도구** | 송출 전 점검, SRT 상황판, 사고 기록(블랙박스), 실시간 자막(CC), 온에어 시 자동 시작하는 카운트다운 |
-| **제어** | vMix 호환 HTTP 8088 / TCP 8099 API, 휴대폰 탤리, 웹 리모트, **접근 제어**(IP 제한·비밀번호) |
+| **입력** | 카메라·캡처카드(FaceTime, 아이폰 연속성, USB HDMI), **SRT**, **RTMP** 수신, URL/UDP/HLS, **NDI®**, **Blackmagic DeckLink**, **OMT**(외부 libomt), 미디어·**List**, 이미지/PDF, 타이틀, **시계**, 화면·창 캡처, **웹 브라우저**(소리 포함), 오디오 장치, 입력별 **방송 금지** |
+| **스위칭** | Cut, 전환 4슬롯, T‑바, 스팅어, **오버레이 8채널**, FTB, **트리거**, **런다운(큐시트)**, 스케줄러, Quick Play, Video Cue 목록·그룹 |
+| **화면** | Metal GPU 합성, **레이어**(2·4·9·16분할, PIP), MultiLayouts, 색 보정, 크로마키, AI 배경 제거, **3D LUT(.cube)**, 출력 회전·반전, **스코프** |
+| **오디오** | Master + 버스 A~G, 입력별 버스 레벨, 버스 이름·색, 입력용 노이즈 감소, EQ·컴프·게이트·딜레이, **자동 더킹**, EBU R128 **LUFS**, 헤드폰 모니터 |
+| **출력** | 출력별 소스·오버레이 선택, RTMP·SRT(**이중 경로**, **리턴 피드**), 해상도·절반 fps·**멀티트랙 오디오** 녹화, **방송 딜레이 + DUMP**, MultiCorder, NDI/DeckLink, MultiView·Talent·디스플레이 창, 독립 캔버스 크기·프레임레이트 |
+| **운영 도구** | 송출 전 점검, USB 속도 경고, SRT 상황판, 사고 기록, 비밀값을 가리는 앱 로그, 세션 백업 3개, 실시간 자막·번역, Replay, 데이터 소스, Video Cue, Talent Cue |
+| **제어** | vMix 호환 HTTP 8088 / TCP 8099 API, Companion 모듈·`/companion.json`, 휴대폰 탤리, 웹 리모트, 보호된 Video Cue·Audio Mixer·Talent 링크, **접근 제어**(로컬/네트워크/링크만, IP 제한·비밀번호) |
 | **언어** | 한국어 / English (설정에서 바로 전환) |
 
 ## 지금까지 확인된 것

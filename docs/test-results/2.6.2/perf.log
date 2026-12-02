@@ -1,0 +1,63 @@
+# HongMix 2.5.1 (210, last published) vs 2.6.0 candidate (211) vs 2.6.2 (215, release DMG), operator's project, 2026-12-01
+# reg.sh: launch speaker opens | 30 s steady drops + HongMix GPU | 20 fades | 10 cuts
+251-1: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 16.0% | 20 fades drops 0 | 10 cuts drops 0
+260-1: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 15.9% | 20 fades drops 0 | 10 cuts drops 0
+262-1: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 15.9% | 20 fades drops 0 | 10 cuts drops 0
+251-2: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 16.0% | 20 fades drops 0 | 10 cuts drops 0
+260-2: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 15.9% | 20 fades drops 0 | 10 cuts drops 0
+262-2: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 15.9% | 20 fades drops 0 | 10 cuts drops 0
+# eng.sh: max uiStallMs / min monitor fps in the 2.4 s after each action
+262 master mute (ms/fps): 15/60 24/60 13/59 22/59 20/59 11/60
+262 cut: 96/56 137/58 137/59 107/59
+262 preview change: 26/60 66/60 72/60 69/60 67/56 61/59
+262 fade (Transition1): 79/60 63/60 68/60
+262 overlay1 in/out: 61/59 129/60 58/60 69/60
+262 open audiomixer: 260/49
+262 open scopes: 56/59
+262 open replay: 118/54
+262 open talentcue: 156/53
+262 open multiview: 135/60
+251 master mute (ms/fps): 15/59 24/59 10/59 16/60 5/60 18/60
+251 cut: 163/60 77/59 141/53 131/60
+251 preview change: 84/60 63/60 77/60 58/59 38/60 72/59
+251 fade (Transition1): 65/60 77/59 76/59
+251 overlay1 in/out: 53/60 61/60 133/60 58/60
+251 open audiomixer: 263/59
+251 open scopes: 70/60
+251 open replay: 114/60
+251 open talentcue: 281/60
+251 open multiview: 145/60
+260 master mute (ms/fps): 14/60 28/60 14/60 12/59 12/60 8/60
+260 cut: 89/60 97/60 60/57 97/59
+260 preview change: 63/60 67/60 62/60 71/60 75/60 65/59
+260 fade (Transition1): 134/57 76/60 73/60
+260 overlay1 in/out: 60/59 82/60 65/59 87/60
+260 open audiomixer: 262/44
+260 open scopes: 95/60
+260 open replay: 102/60
+260 open talentcue: 160/59
+260 open multiview: 70/60
+# launch.sh (operator project, N launches) and addbrowser.sh (4 clips decoding, then a Web Browser input added)
+251: 12 launches, crashes 0
+260: 12 launches, crashes 1   (EXC_BREAKPOINT in CEF while dyld loads it; faulting thread input_thread → av_free)
+262 build 213 (before the fix): ~14 launches, crashes 2 (same address in CEF)
+262 build 214 (CEF init moved before Video Cue): 24 launches, crashes 0
+262 build 215 (framework loaded at app start, release): 24 launches, crashes 0; addbrowser 15 rounds, crashes 0
+260: addbrowser 15 rounds, crashes 0 (the mid-show race is rare; not reproduced)
+# --- release build 216 (#58 left out): reg.sh ×2 against 2.5.1, eng.sh, launch.sh 24, addbrowser.sh 10
+251-216run1: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 15.5% | 20 fades drops 0 | 10 cuts drops 0
+262-216run1: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 13.7% | 20 fades drops 0 | 10 cuts drops 0
+251-216run2: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 16.0% | 20 fades drops 0 | 10 cuts drops 0
+262-216run2: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 16.0% | 20 fades drops 0 | 10 cuts drops 0
+262-216 master mute (ms/fps): 14/60 13/60 17/59 12/60 10/60 10/60
+262-216 cut: 151/60 80/58 147/58 105/60
+262-216 preview change: 63/60 71/60 72/59 65/59 53/59 68/59
+262-216 fade (Transition1): 80/60 129/60 62/60
+262-216 overlay1 in/out: 63/59 38/60 131/59 65/60
+262-216 open audiomixer: 267/49
+262-216 open scopes: 91/60
+262-216 open replay: 118/56
+262-216 open talentcue: 288/48
+262-216 open multiview: 66/56
+262-216: 24 launches, crashes 0
+262-216: addbrowser 10 rounds, crashes 0

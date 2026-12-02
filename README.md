@@ -12,21 +12,21 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ Download HongMix 2.5.1</b></a>
+  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ Download HongMix 2.6.2</b></a>
   &nbsp;·&nbsp; <a href="README.ko.md">한국어</a>
   &nbsp;·&nbsp; <a href="https://github.com/HongMix/HongMix/issues">Feedback</a>
 </p>
 
 > **If macOS shows “Move to Trash” or “Cancel” on first launch:** open **System Settings › Privacy & Security**, scroll down and click **Open Anyway**. Advanced users can instead run `xattr -dr com.apple.quarantine /Applications/HongMix.app`. HongMix is ad-hoc signed and not yet notarized.
 
-### Latest update · 2.5.1
-- Adds per-input bus send levels, bus names and colors, input noise reduction, and Gate/EQ/Compressor plugins on buses and Master.
-- Each output can select its own source and omit selected overlays; recording can use a chosen resolution and half frame rate.
-- Adds Video Cue and Audio Mixer links, Excel/JSON/XML/RSS/text data sources, expanded Color Adjust controls, and new Companion/API status.
-- HEVC recordings open in QuickTime; ticker motion, Replay AI waiting, REC stop confirmation and MultiLayout AUTO timing are improved.
-- 2.5.0 was skipped. Build 210 passed translation, core, MultiView, MultiLayout, Video Cue, noise-reduction, installer and signing checks. See [English notes](docs/RELEASE-NOTES-2.5.1.md) or [한국어](docs/RELEASE-NOTES-2.5.1.ko.md).
+### Latest update · 2.6.2
+- Adds Clock and OMT inputs, per-input **Never on air**, independent canvas size/frame rate, and output rotation/mirroring.
+- Video Cue now has several lists, groups, pause, drag and drop, save/load, and out-of-process media checks that never block GO.
+- Adds a **Links only** remote mode, a Companion module, `/companion.json`, Talent Cue API functions, app logging with secret redaction, and three session backups.
+- Fixes a rare launch crash with Browser + Video Cue, NDI reconnect, full-disk recording finalization, List tail seeks, and several API/decoder races.
+- 2.6.0 and 2.6.1 were not published. Build 216 passed 21 tests, contributor app tests, repeated launch/browser-add checks, DMG and signing verification. See [English notes](docs/RELEASE-NOTES-2.6.2.md) or [한국어](docs/RELEASE-NOTES-2.6.2.ko.md).
 
-Most of HongMix 2.5.1 was contributed by [@otiumvisuals](https://github.com/otiumvisuals) — thank you! Their earlier work includes MultiView, Talent Cue, the hardware look, Scopes, Video Cue, MultiLayouts and the Input Settings preview. Render-thread improvement ideas came from Hawk_Super on Reddit.
+Again, most of HongMix 2.6.2 was contributed by [@otiumvisuals](https://github.com/otiumvisuals) in 26 PRs — thank you! Their earlier work includes MultiView, Talent Cue, the hardware look, Scopes, Video Cue, MultiLayouts, the Input Settings preview and most of 2.5.1. Render-thread improvement ideas came from Hawk_Super on Reddit.
 
 <table>
   <tr>
@@ -113,13 +113,13 @@ I didn't build this to sell anything. I built it **for broadcast engineers aroun
 
 | Area | Features |
 |---|---|
-| **Inputs** | Cameras & capture cards (FaceTime, iPhone Continuity, USB HDMI), **SRT** listener/caller/rendezvous, **RTMP** server, URL/UDP/HLS, **NDI®**, **Blackmagic DeckLink**, media files with transport bar, **list (playlist) input**, colour/transparent, images, 24 **title templates**, screen capture, **web browser** (Chromium, with audio), audio devices |
-| **Switching** | Cut, 4 transition slots, T‑bar, stingers, 4 overlay channels, FTB, **triggers**, **rundown (cue sheet)**, scheduler |
-| **Picture** | Metal GPU compositing, **layers** (2/4/9/16‑split, PIP) with drag‑to‑position, colour correction, chroma key, **3D LUTs (.cube)**, **scopes** (waveform, RGB parade, vectorscope, histogram) |
-| **Audio** | Master + buses A–G, EQ / compressor / gate / delay, **auto ducking**, EBU R128 **LUFS** meter, headphone monitor |
-| **Output** | RTMP / SRT streaming with **dual path** and **return feed**, recording (H.264 / HEVC / ProRes) with **multitrack audio**, **broadcast delay + DUMP**, MultiCorder ISO recording, NDI out, DeckLink out, fullscreen |
-| **Ops tools** | Pre‑flight check, SRT link dashboard, incident blackbox, live captions (CC), countdown titles that start on air |
-| **Control** | vMix‑compatible HTTP 8088 / TCP 8099 API, phone tally, web remote, **access control** (IP allow list, password) |
+| **Inputs** | Cameras & capture cards (FaceTime, iPhone Continuity, USB HDMI), **SRT** listener/caller/rendezvous, **RTMP** server, URL/UDP/HLS, **NDI®**, **Blackmagic DeckLink**, **OMT** (external libomt), media and **List** inputs, images/PDF, titles, **Clock**, screen/window capture, **web browser** (Chromium, with audio), audio devices, per-input **Never on air** |
+| **Switching** | Cut, 4 transition slots, T‑bar, stingers, **8 overlay channels**, FTB, **triggers**, **rundown (cue sheet)**, scheduler, Quick Play, Video Cue lists/groups |
+| **Picture** | Metal GPU compositing, **layers** (2/4/9/16‑split, PIP), MultiLayouts, color correction, chroma key, AI background removal, **3D LUTs (.cube)**, output rotation/mirroring, **scopes** |
+| **Audio** | Master + buses A–G, per-input bus send levels, bus names/colors, input noise reduction, EQ / compressor / gate / delay, **auto ducking**, EBU R128 **LUFS** meter, headphone monitor |
+| **Output** | Per-output source/overlay selection, RTMP / SRT with **dual path** and **return feed**, recording (H.264 / HEVC / ProRes) with resolution/half-fps and **multitrack audio**, **broadcast delay + DUMP**, MultiCorder, NDI/DeckLink, MultiView/Talent/display windows, independent canvas size and frame rate |
+| **Ops tools** | Pre‑flight check, USB speed warning, SRT dashboard, incident blackbox, redacted app log, three session backups, live captions/translation, Replay, data sources, Video Cue, Talent Cue |
+| **Control** | vMix‑compatible HTTP 8088 / TCP 8099 API, Companion module and `/companion.json`, phone tally, web remote, protected Video Cue/Audio Mixer/Talent links, **access control** (local/network/links-only, IP allow list, password) |
 | **Language** | English / 한국어, switchable live |
 
 ## Tested so far

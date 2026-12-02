@@ -1,4 +1,4 @@
-# HongMix 2.5.1 User Manual
+# HongMix 2.6.2 User Manual
 
 HongMix is a live production switcher for Apple Silicon Macs. Its layout, keyboard shortcuts and remote API follow vMix, so vMix operators, Bitfocus Companion and Stream Deck setups feel at home.
 
@@ -31,13 +31,13 @@ Everything HongMix needs (FFmpeg, SRT, the NDI runtime and the Chromium web engi
 
 ### Option A: PKG installer (recommended)
 
-1. Double-click **HongMix-2.5.1.pkg**.
+1. Double-click **HongMix-2.6.2.pkg**.
 2. If macOS says the file is from an **unidentified developer**, right-click the file and choose **Open**, then **Open** again. (Alternatively: **System Settings › Privacy & Security**, then **Open Anyway**.)
 3. Click **Continue**, then **Install**. HongMix is installed in **Applications**.
 
 ### Option B: DMG
 
-1. Open **HongMix-2.5.1.dmg**.
+1. Open **HongMix-2.6.2.dmg**.
 2. Drag **HongMix** into the **Applications** folder.
 
 ### First launch
@@ -198,6 +198,10 @@ A virtual input shows the same picture as another input without decoding it agai
 
 A clock is **never on air** by default: it can't go to Preview, Program, an overlay or a layer, but shows in a MultiView and on monitor outputs. Any input can be set like that in **Input settings › General › Never on air**.
 
+### OMT
+
+**Add Input › OMT** receives an OMT source when a compatible `libomt` is installed separately. HongMix does not bundle or download that library. Choose the discovered source in the input settings. Test the actual sender, video, audio and reconnect behavior before air; the 2.6.2 release was not tested with real OMT equipment.
+
 ### Video Cue and MultiLayouts
 
 - **Video Cue**: build a cue list and run it with **GO**, **STOP** and **PANIC**. Set fades, route the cue output to monitors, and choose a background or test card. Its audio follows Program like any other input.
@@ -206,6 +210,7 @@ A clock is **never on air** by default: it can't go to Preview, Program, an over
   - **Drag and drop** files or a folder from Finder onto a cue (they go before it) or onto a group; drag cues to reorder them.
   - The **▶** key of the playing cue becomes **⏸** (pause / play). The **↗ ↘** chip in each row sets the fade in and fade out.
   - **When it goes to Program / When it leaves Program** above the list set every cue at once (start the next cue; do nothing, pause and play on when back, or stop and get the next cue ready). A cue can still differ in its own settings.
+  - Media is checked in a separate process. **GO never waits** for that check. An unusable cue beeps and stays put when the operator presses GO; automatic play-through skips it. Still images are not probed.
   - An older HongMix opening a project with several cue lists sees only the list that was shown; if it saves, the other lists and the groups are gone. Keep every Mac on the same version.
 - **MultiLayout**: arrange up to eight source boxes, save scenes and change scenes with fly-in, grow or fade effects and optional rounded corners. Drag an input from the list onto the required box. **Animate when going on air** is off by default, so CUT stays instant.
 
@@ -304,6 +309,8 @@ Enter exact values:
 3. Set **Opacity** and **Rotation** the same way.
 
 Other controls: **Fit** (keep the whole source), **Fill** (cover the frame, cropping the edges), **Stretch** (fill without keeping the aspect ratio), separate X/Y zoom for wide LED walls, **Center**, **Fit to Screen**, and **Reset Position**.
+
+The project **canvas size and frame rate** can be chosen separately in Video settings. Frame rate accepts 1–120 fps and the canvas is capped at the pixel count of UHD. Vertical 9:16 canvases are marked experimental. Output windows, displays and other outputs can be rotated or mirrored independently.
 
 **AI Upscaling**: enlarges low-resolution sources with Apple's real-time super-resolution model on Apple Silicon with macOS 26 or later. It waits ("Starts when the input is on air or in Preview") until the input is in Program, Preview or an on-air layer, so it does not use the GPU for inputs that are not shown.
 
@@ -512,7 +519,7 @@ For a moderator, copy the protected phone link shown in Talent Cue. It has its o
 
 Video Cue can create a key-protected phone link for a cue operator. The Audio Mixer can create a separate mixer link for a sound engineer. Both links work only while remote control is enabled; treat their keys like passwords.
 
-**Data sources:** add Excel, JSON, XML/RSS or text data, then bind title fields to a value or a table field. Refresh the source when the file or feed changes.
+**Data sources:** add Excel, JSON, XML/RSS or text data, choose its format, then bind title fields to a value or a table field. Table data can be read as rows or columns, looped and stepped during a show. Refresh the source when the file or feed changes.
 
 ---
 
@@ -599,7 +606,7 @@ Remote control is **off by default**. While it is off, ports 8088 and 8099 stay 
 
 1. Open **Settings** (⌘,) and choose **Network**.
 2. Under **Remote Control (Web Remote · API 8088 · Companion 8099)**, turn on **Enable remote control**.
-3. Under **Allow**, choose **Devices on the network (Companion · Stream Deck · phones)**, or **This Mac only**.
+3. Under **Allow**, choose **Devices on the network (Companion · Stream Deck · phones)**, **Links only** (protected Video Cue, Mixer and Talent links without the general remote/API), or **This Mac only**.
 4. Optional: **Only these IPs** (comma-separated, empty = all) and **Web/HTTP password** (empty = none). With a password, the browser asks for it; any user name works.
 
 Changes apply immediately. Commands sent by other websites through a browser are always blocked.
@@ -687,7 +694,9 @@ HongMix speaks the vMix API, so existing controllers work as they are. Turn on r
 2. Enter the Mac's IP (for example `192.0.2.10`) and port **8088**. Companion also uses TCP 8099 for feedback.
 3. Use vMix actions as usual (Cut, Fade, overlays, SetText, StartStreaming …).
 
-Note: TCP 8099 uses only the IP limit, not the HTTP password.
+The bundled Companion module is in `companion-module/`; see its `README.md` for installation. It uses `/companion.json` for state and includes Talent Cue functions. The existing vMix module remains supported.
+
+By default TCP 8099 keeps the earlier IP-only behavior. The optional **Require the HTTP password for TCP** rule is off by default.
 
 ### Examples
 
@@ -712,7 +721,7 @@ Full list: [docs/FUNCTIONS.md](../FUNCTIONS.md).
 
 ## 14. General settings
 
-Two new options are off by default: **Title-bar tally in the B&W skin** and **MultiLayout box audio**. Turn them on only when that workflow is required.
+The following 2.6.2 options keep the earlier behavior by default: first click acts in a window behind HongMix (off), MultiView labels at bottom center (off), TCP password rule (off), audio output follows the device clock (off), one unified tally rule (off), and held changes go on air with the next take (off). **Ask before New / Open while live** is on by default. Earlier off-by-default options such as B&W title-bar tally and MultiLayout box audio remain optional.
 
 ![Settings, General](images/en-14-general-settings.png)
 
@@ -731,7 +740,10 @@ Open **Settings** with **⌘,**. Tabs: **Video**, **Network**, **General**, **Ab
 | **Playback › Loop new video inputs** | Default Loop state for newly added videos. |
 | **Safety › Ask before closing an input** | Asks before the tile **×** or menu closes an input. Turn this on again after choosing **Don't ask again**. |
 | **On-Air Safety** | Do Not Disturb at open/quit, Pre-show Check at launch, internet speed test. |
+| **Safety › Ask before New / Open while live** | On by default. Prevents replacing the current project by mistake during an output. |
 | **Backstage** | Off by default. When enabled, a helper keeps Talent Display available and relaunches HongMix after a crash or Force Quit (up to 3 times in 2 minutes). It does not protect streaming or recording. |
+
+HongMix keeps the three most recent session backups. Choose **HongMix › Show Log** to open the app log; URLs are reduced to scheme and host so stream keys, SRT passphrases and link keys are not written there.
 
 ### Video
 
