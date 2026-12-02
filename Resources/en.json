@@ -1,4 +1,7 @@
 {
+  "인터페이스 확대": "Zoom In",
+  "인터페이스 축소": "Zoom Out",
+  "실제 크기 (%@%%)": "Actual Size (%@%%)",
  "%@: USB 2.0에 연결됨 (480 Mb/s) — 1080p 영상은 프레임이 고르지 않습니다. USB 3 포트에 직접 연결하세요": "%@: connected over USB 2.0 (480 Mb/s) — 1080p frames arrive unevenly. Plug it straight into a USB 3 port",
  "소리만": "Sound only",
  "이 파일에서 디코더가 멈춤 (크래시)": "The decoder crashes on this file",

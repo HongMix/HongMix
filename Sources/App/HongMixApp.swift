@@ -42,12 +42,11 @@ struct HongMixApp: App {
         let _ = AppLook.syncTexture(metalTexture)
         let _ = AppLook.syncTallyHeader(tallyHeader)
         Window("HongMix", id: "main") {
-            ZStack {
+            InterfaceZoomed {
                 ContentView().id(language + skin + look)
                 LaunchOverlay()
             }
                 .environment(engine)
-                .frame(minWidth: 1280, minHeight: 780)
                 .preferredColorScheme(.dark)
                 .onAppear {
                     appDelegate.engine = engine
@@ -77,6 +76,7 @@ struct HongMixApp: App {
                 Button(L("창 닫기")) { WindowCloser.closeFront() }
                     .keyboardShortcut("w")
             }
+            InterfaceZoomCommands()
             CommandGroup(after: .appInfo) {
                 Button(L("시작 전 점검…")) { StartupCheckWindow.show(engine: engine) }
                 Button(L("로그 보기")) {          // the file only exists after the first line: then show the folder
@@ -517,4 +517,48 @@ enum FirstClick {
 enum ReplaceGuard {
     static let key = "confirmReplaceWhileLive"
     static var asks: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+}
+
+/// Window › Zoom In / Out: scales the main window's controls for big or small screens. Only the window
+/// is redrawn: ContentView keeps its identity, so engine, inputs and outputs are not touched.
+enum InterfaceZoom {
+    static let key = "interfaceZoom"
+    static let steps: [Double] = [0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.5, 1.75]
+    static func step(_ z: Double, by d: Int) -> Double {
+        let i = steps.firstIndex { $0 >= z - 0.001 } ?? steps.count - 1
+        return steps[min(max(i + d, 0), steps.count - 1)]
+    }
+}
+
+struct InterfaceZoomed<Content: View>: View {
+    @AppStorage(InterfaceZoom.key) private var zoom = 1.0
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        GeometryReader { g in
+            ZStack { content }
+                .frame(width: g.size.width / zoom, height: g.size.height / zoom)
+                .scaleEffect(zoom, anchor: .topLeading)
+        }
+        .frame(minWidth: 1280 * zoom, minHeight: 780 * zoom)   // the layout itself never gets below 1280×780
+    }
+}
+
+struct InterfaceZoomCommands: Commands {
+    @AppStorage(InterfaceZoom.key) private var zoom = 1.0
+
+    var body: some Commands {
+        CommandGroup(after: .windowSize) {
+            Divider()
+            Button(L("인터페이스 확대")) { zoom = InterfaceZoom.step(zoom, by: 1) }
+                .keyboardShortcut("+", modifiers: .command)
+                .disabled(zoom >= InterfaceZoom.steps.last!)
+            Button(L("인터페이스 축소")) { zoom = InterfaceZoom.step(zoom, by: -1) }
+                .keyboardShortcut("-", modifiers: .command)
+                .disabled(zoom <= InterfaceZoom.steps.first!)
+            Button(Lf("실제 크기 (%@%%)", "\(Int((zoom * 100).rounded()))")) { zoom = 1 }
+                .keyboardShortcut("0", modifiers: .command)
+                .disabled(zoom == 1)
+        }
+    }
 }
