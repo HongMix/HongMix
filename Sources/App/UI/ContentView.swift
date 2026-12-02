@@ -506,11 +506,12 @@ struct TopBar: View {
 /// connection (the platform ended it, network gone, reconnecting) it turns orange: "● NOT CONNECTED 00:41:07".
 struct OnAirChip: View {
     @Environment(SwitcherEngine.self) var engine
+    @AppStorage("onAirShowsConnection") private var showsConnection = false   // off = red ON AIR as before
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
             let streams = engine.outputs.filter { $0.config.kind == .stream && $0.running }
-            let connected = streams.contains { $0.state == Int32(MC_STATE_RUNNING) }
+            let connected = !showsConnection || streams.contains { $0.state == Int32(MC_STATE_RUNNING) }
             let since = streams.compactMap { $0.liveSince }.min()
             let t = since.map { Int(ctx.date.timeIntervalSince($0)) } ?? 0
             let label = connected ? "ON AIR" : L("연결 안 됨").uppercased()
