@@ -15,6 +15,7 @@ struct GeneralSettings: View {
     @AppStorage(InputTileRate.key) private var tileFPS = 6
     @AppStorage(InputCloseConfirm.key) private var confirmClose = true
     @AppStorage(FirstClick.key) private var firstClickActs = false
+    @AppStorage(ModulesLayout.key) private var modulesLayout = false
     @AppStorage(ReplaceGuard.key) private var confirmReplaceLive = true
     @AppStorage("onAirShowsConnection") private var onAirShowsConnection = false
     @AppStorage(TallyRule.key) private var tallyOneRule = false
@@ -55,6 +56,8 @@ struct GeneralSettings: View {
                 Text(L("R 칩은 입력이 리플레이 CAM으로 녹화할 때만 보이고 (지정은 ⚙ 메뉴 › 리플레이 소스), 타일 머리에 속성을 바로 여는 버튼이 생깁니다."))
                 Toggle(L("컴팩트 모양"), isOn: $compactLook)
                 Text(L("위쪽 상태 줄을 별도 띠 없이 창 배경에 두고, 하드웨어 모양의 오디오 채널을 기본 모양의 크기로 줄이고, 트랜지션 탭을 한 줄로 붙입니다."))
+                Toggle(L("모듈 열 (실험적)"), isOn: $modulesLayout)
+                Text(L("입력과 오디오 믹서 사이에 빠른 조작 열을 둡니다 (Video Cue · Talent Cue · 스코어보드 · Replay · PTZ), 보기 › 모듈에서 추가합니다. 끄면(기본) 메인 창은 예전 그대로입니다."))
                     .font(.caption).foregroundColor(.secondary)
             }
             Section(L("충돌 안전망")) {
