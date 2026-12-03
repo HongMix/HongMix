@@ -549,6 +549,14 @@ final class SwitcherEngine {
     func startEngine() {
         guard !running else { return }
         InputSource.heldChanged = { [weak self] in self?.heldTick &+= 1 }
+        // Talent Display video strip: the live Video Cue first, else a media file playing on Program
+        TalentCue.nowPlaying = { [weak self] in
+            let vc = VideoCueEngine.shared
+            if let c = vc.liveCue, let r = vc.remaining { return (c.displayName, r) }
+            guard let self, let i = self.input(withID: self.programID), i.kind == .media, i.playing, i.duration > 0 else { return nil }
+            let end = i.markOut > 0 ? min(i.markOut, i.duration) : i.duration
+            return (i.name, max(0, end - i.position) / max(0.01, i.rate))
+        }
         InputSource.holdOnAir = { [weak self] i in
             guard let self, !self.changesDirectLive else { return false }
             // only Program and overlay roots: layer compositing reads the input's own look, so a layer child's

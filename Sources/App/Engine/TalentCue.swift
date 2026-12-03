@@ -58,6 +58,11 @@ final class TalentCue: ObservableObject {
 
     var liveMessage: Message? { messages.first { $0.id == liveMessageID } }
 
+    /// Option (off by default): a strip on the display with the video on air and its time left.
+    static let showVideoKey = "talentShowsVideo"
+    /// What plays on air now: name + seconds left. Set by the engine; nil in Backstage (no video there).
+    static var nowPlaying: (() -> (name: String, remaining: Double)?)?
+
     private static let key = "talentCue"
     private struct Saved: Codable { var settings: Settings; var messages: [Message]; var timer: TalentTimer }
 
