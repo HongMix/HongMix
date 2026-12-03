@@ -978,6 +978,7 @@ struct InputBox: View {
     var compactDock = false
     /// Tile buttons only while the pointer is over the tile (Inputs header / right-click menu). Off = as before.
     @AppStorage("tileButtonsOnHover") private var buttonsOnHover = false
+    @AppStorage(ReplaySlotChip.tidyKey) private var tidyTiles = false   // option, off by default
     @ViewState private var hovering = false
 
     private var isProgram: Bool { engine.programID == input.id }
@@ -1051,16 +1052,18 @@ struct InputBox: View {
                         .background(Color.yellow, in: RoundedRectangle(cornerRadius: 3))
                         .help(L("변경 사항은 프리뷰에만 보입니다 — 다음 전환이나 '변경 사항 송출'로 방송에 나갑니다"))
                 }
-                // shown only once the input records for Replay (assign it in the ⚙ menu › Replay)
+                // option "tidy tiles": shown only once the input records for Replay (assign it in the ⚙ menu › Replay)
                 if !(input is ReplayInput) { ReplaySlotChip(input: input) }
                 Circle().fill(stateColor).frame(width: 7, height: 7)
                     .help(input.status)
+                if tidyTiles {
                 Button { sheet = SheetRequest(kind: input.kind, editing: input, mode: .properties) } label: {
                     Image(systemName: "slider.horizontal.3").font(.system(size: 10))
                         .frame(width: 16, height: 18).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(L("속성 (위치·색보정·오디오·재생)…"))
+                }
                 Menu {
                     if let t = input as? TitleInput, t.document.template == .liveCaptions {
                         Button(L("실시간 자막 설정…")) { sheet = SheetRequest(kind: input.kind, editing: input, mode: .captions) }

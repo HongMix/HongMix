@@ -562,29 +562,32 @@ struct ReplayView: View {
     }
 }
 
-/// Input tile chip: which replay CAM (R1–R4) this input records as; click to change. Nothing while the input
-/// records for no CAM (most shows use no replay): it is assigned in the input's ⚙ menu › Replay source.
+/// Input tile chip: which replay CAM (R1–R4) this input records as; click to change. Option "tidy tiles"
+/// (off by default): nothing while the input records for no CAM; it is then assigned in the ⚙ menu › Replay source.
 struct ReplaySlotChip: View {
+    static let tidyKey = "tileTidyReplayProps"
     @ObservedObject var replay = ReplayEngine.shared
     @Environment(SwitcherEngine.self) var engine
+    @AppStorage(ReplaySlotChip.tidyKey) private var tidy = false
     let input: InputSource
 
     var body: some View {
-        if let slot = replay.slot(of: input.id) {
+        let slot = replay.slot(of: input.id)
+        if slot != nil || !tidy {
         Menu {
             Text(L("리플레이 소스"))
             ReplaySlotMenuItems(input: input)
         } label: {
-            Text("R\(slot + 1)")
+            Text(slot.map { "R\($0 + 1)" } ?? "R")
                 .font(.system(size: 9, weight: .heavy))
-                .foregroundColor(slot == 1 ? .black : .white)
+                .foregroundColor(slot == 1 ? .black : (slot == nil ? .secondary : .white))
                 .padding(.horizontal, 4).frame(height: 15)
-                .background(RoundedRectangle(cornerRadius: 3).fill(ReplayColors.cam(slot)))
+                .background(RoundedRectangle(cornerRadius: 3).fill(slot.map { ReplayColors.cam($0) } ?? Theme.button.opacity(0.6)))
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help(Lf("리플레이 CAM %@ 로 녹화 중 — 클릭해서 변경", "\(slot + 1)"))
+        .help(slot.map { Lf("리플레이 CAM %@ 로 녹화 중 — 클릭해서 변경", "\($0 + 1)") } ?? L("리플레이 소스로 지정 (CAM 1–4)"))
         }
     }
 }
