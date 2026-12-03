@@ -1,6 +1,6 @@
 {
-  "입력 타일: R 칩은 리플레이 녹화 중일 때만, 속성 버튼 표시": "Input tiles: R chip only while recording for Replay, show a properties button",
-  "R 칩은 입력이 리플레이 CAM으로 녹화할 때만 보이고 (지정은 ⚙ 메뉴 › 리플레이 소스), 타일 머리에 속성을 바로 여는 버튼이 생깁니다.": "The R chip only shows while the input records as a Replay CAM (assign it in the ⚙ menu › Replay source), and the tile header gets a button that opens Properties.",
+ "입력 타일: R 칩은 리플레이 녹화 중일 때만, 속성 버튼 표시": "Input tiles: R chip only while recording for Replay, show a properties button",
+ "R 칩은 입력이 리플레이 CAM으로 녹화할 때만 보이고 (지정은 ⚙ 메뉴 › 리플레이 소스), 타일 머리에 속성을 바로 여는 버튼이 생깁니다.": "The R chip only shows while the input records as a Replay CAM (assign it in the ⚙ menu › Replay source), and the tile header gets a button that opens Properties.",
  "%@: USB 2.0에 연결됨 (480 Mb/s) — 1080p 영상은 프레임이 고르지 않습니다. USB 3 포트에 직접 연결하세요": "%@: connected over USB 2.0 (480 Mb/s) — 1080p frames arrive unevenly. Plug it straight into a USB 3 port",
  "소리만": "Sound only",
  "이 파일에서 디코더가 멈춤 (크래시)": "The decoder crashes on this file",
@@ -2539,5 +2539,7 @@
  "탈리 규칙 하나로 (레이어·MultiLayout 상자 속 입력도 빨강)": "One tally rule (inputs in layers and MultiLayout boxes light red too)",
  "켜면 Program·오버레이에 보이는 레이어, MultiLayout 상자, 가상 입력의 원본도 방송 중(빨강)으로 알리고, 전환 중 들어오는 소스도 MultiView 테두리가 빨강이 됩니다. 끄면(기본) 이전 버전과 같습니다.": "On: layers, MultiLayout boxes and virtual-input originals seen in Program or an overlay are tallied on air (red), and the incoming source of a transition gets a red MultiView border. Off (default): as before.",
  "오디오 출력이 장치 클럭을 따라감": "Audio outputs follow the device clock",
- "켜면 오디오 장치의 클럭에 맞춰 아주 조금(최대 ±0.5%) 리샘플해서, 긴 방송에서 소리가 밀리거나 끊기는 것을 막습니다. 출력 장치를 다시 시작할 때 적용됩니다. 끄면(기본) 이전 버전과 같습니다.": "On: audio is resampled very slightly (at most ±0.5 %) to the device's own clock, so a long show doesn't drift or drop out. Applies when an output device restarts. Off (default): as before."
+ "켜면 오디오 장치의 클럭에 맞춰 아주 조금(최대 ±0.5%) 리샘플해서, 긴 방송에서 소리가 밀리거나 끊기는 것을 막습니다. 출력 장치를 다시 시작할 때 적용됩니다. 끄면(기본) 이전 버전과 같습니다.": "On: audio is resampled very slightly (at most ±0.5 %) to the device's own clock, so a long show doesn't drift or drop out. Applies when an output device restarts. Off (default): as before.",
+ "재생 중인 영상과 남은 시간 표시": "Show the playing video and its time left",
+ "Video Cue의 라이브 큐, 또는 프로그램에서 재생 중인 미디어 파일": "The live Video Cue cue, or a media file playing on Program"
 }

@@ -8,6 +8,7 @@ struct TalentCueWindow: View {
     @ViewState private var newText = ""
     @ViewState private var newColor = Color.white
     @ViewState private var remoteOn = APIAccess.enabled
+    @AppStorage(TalentCue.showVideoKey) private var showVideo = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
@@ -169,6 +170,8 @@ struct TalentCueWindow: View {
             fileRow(L("배경 이미지"), \.backgroundImage)
             DecimalField(L("메시지 크기"), value: $cue.settings.messageScale, in: 0.4...1.6, unit: "×", step: 0.1, digits: 1)
             Toggle(L("24시간 시계"), isOn: $cue.settings.clock24h)
+            Toggle(L("재생 중인 영상과 남은 시간 표시"), isOn: $showVideo)
+                .help(L("Video Cue의 라이브 큐, 또는 프로그램에서 재생 중인 미디어 파일"))
         }
     }
 
