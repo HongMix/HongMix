@@ -15,6 +15,7 @@ struct GeneralSettings: View {
     @AppStorage(InputCloseConfirm.key) private var confirmClose = true
     @AppStorage(FirstClick.key) private var firstClickActs = false
     @AppStorage(ReplaceGuard.key) private var confirmReplaceLive = true
+    @AppStorage("onAirShowsConnection") private var onAirShowsConnection = false
     @AppStorage(TallyRule.key) private var tallyOneRule = false
     @AppStorage(AudioDeviceClock.key) private var followDeviceClock = false
     @ObservedObject private var focus = FocusGuard.shared
@@ -66,6 +67,9 @@ struct GeneralSettings: View {
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("송출·녹화 중 새 프로젝트·열기 전에 확인"), isOn: $confirmReplaceLive)
                 Text(L("⌘N이나 열기는 모든 출력을 멈춥니다. 출력이 켜져 있으면 한 번 더 묻습니다."))
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle(L("ON AIR 표시에 송출 연결 상태"), isOn: $onAirShowsConnection)
+                Text(L("송출이 켜져 있지만 모든 송출의 연결이 끊기면(플랫폼이 종료, 네트워크 끊김, 다시 연결 중) 위쪽 ON AIR가 주황색 NOT CONNECTED로 바뀝니다."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("뒤에 있는 창도 첫 클릭으로 바로 동작"), isOn: $firstClickActs)
                 Text(L("Video Cue·ME 2 같은 창이 앞에 있지 않을 때, 첫 클릭으로 창을 앞으로 가져오면서 누른 버튼도 바로 실행합니다. 끄면(기본) 첫 클릭은 창만 앞으로 가져옵니다 — 방송 중 GO를 잘못 누르는 실수를 막습니다."))
