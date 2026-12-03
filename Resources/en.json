@@ -1,4 +1,6 @@
 {
+  "입력 타일: R 칩은 리플레이 녹화 중일 때만, 속성 버튼 표시": "Input tiles: R chip only while recording for Replay, show a properties button",
+  "R 칩은 입력이 리플레이 CAM으로 녹화할 때만 보이고 (지정은 ⚙ 메뉴 › 리플레이 소스), 타일 머리에 속성을 바로 여는 버튼이 생깁니다.": "The R chip only shows while the input records as a Replay CAM (assign it in the ⚙ menu › Replay source), and the tile header gets a button that opens Properties.",
  "%@: USB 2.0에 연결됨 (480 Mb/s) — 1080p 영상은 프레임이 고르지 않습니다. USB 3 포트에 직접 연결하세요": "%@: connected over USB 2.0 (480 Mb/s) — 1080p frames arrive unevenly. Plug it straight into a USB 3 port",
  "소리만": "Sound only",
  "이 파일에서 디코더가 멈춤 (크래시)": "The decoder crashes on this file",
