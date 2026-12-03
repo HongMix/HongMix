@@ -33,6 +33,21 @@ final class GuestCallEngine: ObservableObject {
 
     private init() {
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.tick() }
+        onAirTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.updateOnAir() }
+    }
+    private var onAirTimer: Timer?
+
+    /// The guests in the broadcast right now: their input is on air (Program, an overlay …) or their sound is
+    /// open (LIVE). Shown to the guests as a bar on the return picture.
+    private func updateOnAir() {
+        var names: [String] = []
+        if active, let e = engine {
+            for i in inputs() where i.config.kind == .videoCall {
+                guard let sid = call.streamID(onSlot: i.config.guestSlot), let g = call.guest(sid) else { continue }
+                if e.tally(of: i) == 1 || g.live { names.append(g.label) }
+            }
+        }
+        if GuestReturnServer.shared.onAir != names { GuestReturnServer.shared.onAir = names }
     }
 
     // MARK: Room and call

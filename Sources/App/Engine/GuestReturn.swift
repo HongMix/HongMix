@@ -24,6 +24,12 @@ final class GuestReturnServer {
     private var _frameSource: (() -> CVPixelBuffer?)?
     private let srcLock = NSLock()
     var hd = false
+    /// Names of the guests who are on air now (picture on Program or sound open): the return page draws a bar.
+    var onAir: [String] {
+        get { srcLock.lock(); defer { srcLock.unlock() }; return _onAir }
+        set { srcLock.lock(); _onAir = newValue; srcLock.unlock() }
+    }
+    private var _onAir: [String] = []
 
     func start() -> UInt16? {
         if let l = listener, let p = l.port?.rawValue { return p }
@@ -57,6 +63,9 @@ final class GuestReturnServer {
             case "/return.html": self.reply(c, "text/html; charset=utf-8", Data(Self.page.utf8))
             case "/video.mjpg": self.streamVideo(c)
             case "/audio.pcm": self.streamAudio(c)
+            case "/status.json":
+                let d = (try? JSONSerialization.data(withJSONObject: ["onAir": self.onAir])) ?? Data("{}".utf8)
+                self.reply(c, "application/json", d)
             default: self.reply(c, "text/plain", Data("not found".utf8), status: "404 Not Found")
             }
         }
@@ -187,7 +196,18 @@ final class GuestReturnServer {
     const img = document.getElementById('v');
     img.src = '/video.mjpg?t=' + Date.now();
     img.onerror = () => setTimeout(() => { img.src = '/video.mjpg?t=' + Date.now(); }, 1000);
-    setInterval(() => { if (img.naturalWidth) g.drawImage(img, 0, 0, W, H); }, 1000 / 30);
+    // ON AIR bar for the guests (only in this return picture, not on Program): who is in the broadcast now
+    let onAir = [];
+    setInterval(() => fetch('/status.json?t=' + Date.now()).then(r => r.json()).then(j => { onAir = j.onAir || []; }).catch(() => {}), 400);
+    function bar() {
+      if (!onAir.length) return;
+      const h = Math.round(H * 0.08);
+      g.fillStyle = '#d00000'; g.fillRect(0, 0, W, h);
+      g.fillStyle = '#fff'; g.font = 'bold ' + Math.round(h * 0.5) + 'px -apple-system, Helvetica, sans-serif';
+      g.textBaseline = 'middle'; g.textAlign = 'center';
+      g.fillText('\u25CF ON AIR  \u2014  ' + onAir.join(', '), W / 2, h / 2, W - 40);
+    }
+    setInterval(() => { if (img.naturalWidth) g.drawImage(img, 0, 0, W, H); bar(); }, 1000 / 30);
 
     const worklet = `class P extends AudioWorkletProcessor {
       constructor() { super(); this.q = []; this.off = 0; this.size = 0;
