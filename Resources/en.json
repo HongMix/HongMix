@@ -2589,5 +2589,9 @@
  "모듈 열 (실험적)": "Modules layout (experimental)",
  "입력과 오디오 믹서 사이에 빠른 조작 열을 둡니다 (Video Cue · Talent Cue · 스코어보드 · Replay · PTZ), 보기 › 모듈에서 추가합니다. 끄면(기본) 메인 창은 예전 그대로입니다.": "Quick-control columns between the inputs and the audio mixer (Video Cue · Talent Cue · Scoreboard · Replay · PTZ), added from View › Modules. Off (default): the main window stays as it was.",
  "모듈 추가: 입력과 오디오 믹서 사이의 빠른 조작 열 (Video Cue · Talent Cue · 스코어보드 · Replay · PTZ)": "Add a module: quick-control columns between the inputs and the audio mixer (Video Cue · Talent Cue · Scoreboard · Replay · PTZ)",
- "트랜지션 열 위에 시계 표시": "Show the clock above the transition column"
+ "트랜지션 열 위에 시계 표시": "Show the clock above the transition column",
+ "영상 이동": "Move picture",
+ "끌어서 상자 안의 영상을 옮깁니다 (인물을 화면 안에 맞추기)": "Drag to slide the picture inside the box (frame the person)",
+ "없음 (투명)": "None (transparent)",
+ "배경 없이 투명합니다: 이 MultiLayout을 오버레이나 레이어로 다른 화면 위에 올릴 수 있습니다.": "No background, transparent: put this MultiLayout as an overlay or layer over another picture."
 }

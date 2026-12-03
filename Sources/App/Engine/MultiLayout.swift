@@ -81,6 +81,7 @@ final class MultiLayoutInput: InputSource {
         let px = min(1, max(-1, b.panX)), py = min(1, max(-1, b.panY))
         l.cropL = Float(b.cropL + sx * (1 + px)); l.cropR = Float(b.cropR + sx * (1 - px))
         l.cropT = Float(b.cropT + sy * (1 + py)); l.cropB = Float(b.cropB + sy * (1 - py))
+        l.fillPanX = Float(px); l.fillPanY = Float(py)    // pan also works at zoom 1 (a portrait box on a wide camera)
         l.border = b.border
         l.borderColor = b.borderColor
         l.radius = b.radius
@@ -196,7 +197,7 @@ final class MultiLayoutInput: InputSource {
                 if v.background.kind == .image && !path.isEmpty && img == nil { error = L("배경 이미지를 열 수 없음") }
                 let clear = v.background.kind == .color ? HexColor.cgColor(v.background.color, fallback: CGColor(gray: 0, alpha: 1))
                                                          : CGColor(gray: 0, alpha: 1)
-                SlidePixels.draw(pb, clear: clear) { ctx, sz in
+                SlidePixels.draw(pb, clear: v.background.kind == .none ? nil : clear) { ctx, sz in   // none: transparent
                     if let img { ctx.draw(img, in: SlideGeometry.fit(CGSize(width: img.width, height: img.height), in: sz, fill: true)) }
                 }
                 bg = pb

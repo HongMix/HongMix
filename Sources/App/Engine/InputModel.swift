@@ -321,6 +321,8 @@ struct InputLayer: Codable, Equatable, Identifiable {
     /// Saved by 2.1.7+: the cropped part fills the box (vMix). Older files hid the cropped part inside
     /// the box instead; they are converted when loaded (see init(from:)).
     var cropFills = true
+    /// -1…1: with Fill, which part of the picture shows when it is wider/taller than the box (0 = centred)
+    var fillPanX: Float = 0, fillPanY: Float = 0
 
     init(inputID: UUID? = nil, x: Double, y: Double, w: Double, h: Double, fill: Bool = true) {
         self.inputID = inputID; self.x = x; self.y = y; self.w = w; self.h = h; self.fill = fill
@@ -341,6 +343,7 @@ struct InputLayer: Codable, Equatable, Identifiable {
         rotation = c.value(.rotation, 0)
         radius = c.value(.radius, 0)
         locked = c.value(.locked, false)
+        fillPanX = c.value(.fillPanX, Float(0)); fillPanY = c.value(.fillPanY, Float(0))
         cropFills = true
         if !c.contains(.cropFills), cropL > 0 || cropT > 0 || cropR > 0 || cropB > 0 {
             // ≤ 2.1.6: crop only hid that part of the picture, which kept its full-box size. Shrink the
