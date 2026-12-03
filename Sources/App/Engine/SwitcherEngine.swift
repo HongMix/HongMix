@@ -2080,16 +2080,11 @@ final class SwitcherEngine {
                     // vMix layer rectangle: the cropped part of the source is fitted (Fit) or fills (Fill) the
                     // box, centred — so cropping a camera or trimming a graphic makes it use the whole box.
                     // sampleLayer letterboxes the full source (fx × fy of the box), then zoom / pan.
-                    let sa = CGFloat(CVPixelBufferGetWidth(b)) / max(1, CGFloat(CVPixelBufferGetHeight(b)))
-                    let da = rect.width / max(1, rect.height)
-                    let fx = min(1, sa / da), fy = min(1, da / sa)
-                    let cw = max(0.01, CGFloat(1 - l.cropL - l.cropR)), ch = max(0.01, CGFloat(1 - l.cropT - l.cropB))
-                    let zx = 1 / (cw * fx), zy = 1 / (ch * fy)
-                    let z = l.fill ? max(zx, zy) : min(zx, zy)
-                    let cx = CGFloat(l.cropL + 1 - l.cropR) / 2, cy = CGFloat(l.cropT + 1 - l.cropB) / 2
-                    p.zoom = Float(z)
-                    p.panX = Float(-2 * (cx - 0.5) * fx * z)
-                    p.panY = Float(2 * (cy - 0.5) * fy * z)
+                    let f = LayerFit.place(sourceAspect: Double(CVPixelBufferGetWidth(b)) / Double(max(1, CVPixelBufferGetHeight(b))),
+                                           boxAspect: Double(rect.width / max(1, rect.height)),
+                                           cropL: Double(l.cropL), cropT: Double(l.cropT), cropR: Double(l.cropR), cropB: Double(l.cropB),
+                                           fill: l.fill, fillPanX: Double(l.fillPanX), fillPanY: Double(l.fillPanY))
+                    p.zoom = Float(f.zoom); p.panX = Float(f.panX); p.panY = Float(f.panY)
                 }
                 p.mixAlpha = max(0, min(1, l.opacity))
                 let bc = HexColor.parse(l.borderColor) ?? (1, 1, 1, 1)
