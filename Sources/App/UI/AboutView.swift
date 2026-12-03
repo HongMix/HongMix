@@ -9,6 +9,7 @@ struct GeneralSettings: View {
     @AppStorage(AppLook.key) private var hardwareLook = true
     @AppStorage(AppLook.textureKey) private var metalTexture = false
     @AppStorage(AppLook.tallyHeaderKey) private var tallyHeader = false
+    @AppStorage(GuestCallEngine.enabledKey) private var remoteGuests = false
     @AppStorage(InputConfig.newVideoLoopKey) private var newVideoLoop = false
     @AppStorage(InputTileRate.key) private var tileFPS = 6
     @AppStorage(InputCloseConfirm.key) private var confirmClose = true
@@ -47,6 +48,9 @@ struct GeneralSettings: View {
                 Toggle(L("Program · Preview 색은 제목 줄에만 (테두리는 차분한 회색)"), isOn: $tallyHeader)
                     .disabled(appSkin != AppSkin.mono.rawValue)
                 Text(L("Black & White 스킨: 모니터 전체를 빨강/초록으로 두르는 대신 제목 줄만 물들이고 아래에 색 선을 긋습니다."))
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle(L("Remote Guests (VDO.Ninja)"), isOn: $remoteGuests)
+                Text(L("원격 게스트를 브라우저 링크로 받습니다 (VDO.Ninja, 무료, 앱·계정 필요 없음): 아래쪽 버튼, 입력 추가 › Remote Guest. 끄면(기본) 아무것도 보이지 않습니다."))
                     .font(.caption).foregroundColor(.secondary)
             }
             Section(L("충돌 안전망")) {

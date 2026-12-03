@@ -53,8 +53,10 @@ struct GuestCallWindow: View {
             TextField("https://vdo.ninja/", text: $serverDraft)
                 .textFieldStyle(.roundedBorder).frame(width: 200)
                 .onSubmit { gc.setServer(serverDraft) }
+                .disabled(gc.active)          // changing it during a call would drop every guest
             Button(L("새 방")) { gc.newRoom() }.cueKey()
-                .help(L("새 방 이름과 비밀번호를 만듭니다. 이전 링크는 더 이상 쓸 수 없습니다."))
+                .disabled(gc.active)
+                .help(L("새 방 이름과 비밀번호를 만듭니다. 이전 링크는 더 이상 쓸 수 없습니다. (통화 중에는 바꿀 수 없음)"))
         }
     }
 
@@ -103,7 +105,8 @@ struct GuestCallWindow: View {
                     TextField("HongMix", text: $nameDraft)
                         .textFieldStyle(.roundedBorder).frame(width: 200)
                         .onSubmit { gc.setName(nameDraft) }
-                        .help(L("VDO.Ninja에서 HongMix가 보이는 이름 (Enter로 적용)"))
+                        .disabled(gc.active)
+                        .help(L("VDO.Ninja에서 HongMix가 보이는 이름 (Enter로 적용, 통화 중에는 바꿀 수 없음)"))
                     Spacer()
                     Circle().fill(returnColor).frame(width: 9, height: 9)
                     Text(returnText).font(.caption).foregroundColor(.secondary).lineLimit(1)

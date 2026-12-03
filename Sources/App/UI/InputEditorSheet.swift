@@ -64,6 +64,7 @@ struct InputEditorSheet: View {
 
         var available: Bool {
             switch self {
+            case .videoCall: return GuestCallEngine.enabled      // option, off by default
             default: return true
             }
         }

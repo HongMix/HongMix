@@ -6,6 +6,10 @@ import Foundation
 /// list from the page. Each Video Call input is a browser input that shows one guest's clean view link.
 /// The logic (links, guest list, commands) is GuestCallLogic.swift. Main thread.
 final class GuestCallEngine: ObservableObject {
+    /// Settings › Remote Guests (VDO.Ninja): off by default — no button, no Add Input entry, API refused.
+    static let enabledKey = "remoteGuestsEnabled"
+    static var enabled: Bool { UserDefaults.standard.bool(forKey: enabledKey) }
+
     static let shared = GuestCallEngine()
 
     /// The project's room (saved with the project); nil until a call is set up.
@@ -60,20 +64,22 @@ final class GuestCallEngine: ObservableObject {
         syncInputs()
     }
 
-    func newRoom() {
-        let was = active
-        stop()
+    /// Room, server and name only change while no call runs: changing them restarts the room and would drop
+    /// every guest in the middle of a show. Returns the reason when refused.
+    static let busy = "Stop the call first: changing the room, server or name drops every guest"
+
+    @discardableResult func newRoom() -> String? {
+        guard !active else { return Self.busy }
         room = GuestRoom.make()
-        if was { start() }
+        return nil
     }
 
-    func setServer(_ s: String) {
-        guard var r = room, r.server != s else { return }
+    @discardableResult func setServer(_ s: String) -> String? {
+        guard var r = room, r.server != s else { return nil }
+        guard !active else { return Self.busy }
         r.server = s
-        let was = active
-        stop()
         room = r
-        if was { start() }
+        return nil
     }
 
     /// Open the director page: guests can now be admitted.
@@ -106,14 +112,13 @@ final class GuestCallEngine: ObservableObject {
 
     // MARK: Name and return feed (what the guests see and hear)
 
-    func setName(_ n: String) {
+    @discardableResult func setName(_ n: String) -> String? {
         let t = n.trimmingCharacters(in: .whitespaces)
-        guard var r = room, !t.isEmpty, r.name != t else { return }
+        guard var r = room, !t.isEmpty, r.name != t else { return nil }
+        guard !active else { return Self.busy }
         r.name = t
-        let was = active
-        stop()
         room = r
-        if was { start() }
+        return nil
     }
 
     func setReturn(video: String? = nil, audio: String? = nil, hd: Bool? = nil) {
@@ -158,7 +163,7 @@ final class GuestCallEngine: ObservableObject {
         applyReturnVideo()
         GuestReturnServer.shared.hd = r.returnHD
         applyReturnAudio()
-        var q = URLComponents(string: "http://127.0.0.1:\(port)/return.html")!
+        var q = URLComponents(string: "http://127.0.0.1:\(port)/\(GuestReturnServer.shared.token)/return.html")!
         q.queryItems = [URLQueryItem(name: "room", value: r.room), URLQueryItem(name: "password", value: r.password),
                         URLQueryItem(name: "sid", value: r.returnStreamID), URLQueryItem(name: "label", value: r.name),
                         URLQueryItem(name: "w", value: r.returnHD ? "1920" : "1280"),
@@ -251,6 +256,7 @@ final class GuestCallEngine: ObservableObject {
         let parts = value.split(separator: ",", maxSplits: 1).map { String($0).trimmingCharacters(in: .whitespaces) }
         let rest = parts.count > 1 ? parts[1] : ""
         func guestArg() -> CallGuest? { parts.first.flatMap(find) }
+        guard GuestCallEngine.enabled || fn == "guestcallstop" else { return "Remote Guests is off (Settings)" }
         switch fn {
         case "guestcallstart": start()
         case "guestcallstop": stop()
@@ -278,7 +284,7 @@ final class GuestCallEngine: ObservableObject {
             } else {
                 fn == "guestcallpin" ? pinned(value, to: nil) : chat(value, to: nil)
             }
-        case "guestcallname": setName(value)                       // Value = name in VDO.Ninja
+        case "guestcallname": return setName(value)                // Value = name in VDO.Ninja (refused during a call)
         case "guestcallreturnvideo":                               // Value = program | preview | input
             let v = value.trimmingCharacters(in: .whitespaces).lowercased()
             if v == "program" || v == "preview" { setReturn(video: v); return nil }
@@ -368,13 +374,13 @@ final class GuestCallEngine: ObservableObject {
     private var lastAdmit: [String: Date] = [:]
 
     /// MultiView label extra per Video Call input ("Anna · LIVE"); read on the render thread.
-    private static var tileLabels: [UUID: String] = [:]
+    private static var tileLabels: [UUID: (name: String, live: Bool)] = [:]
     private static let tileLock = NSLock()
-    static func tileLabel(_ input: UUID) -> String? { tileLock.lock(); defer { tileLock.unlock() }; return tileLabels[input] }
+    static func tileLabel(_ input: UUID) -> (name: String, live: Bool)? { tileLock.lock(); defer { tileLock.unlock() }; return tileLabels[input] }
 
     /// Each Video Call input shows the guest on its slot, or black.
     private func syncInputs() {
-        var labels: [UUID: String] = [:]
+        var labels: [UUID: (name: String, live: Bool)] = [:]
         defer { Self.tileLock.lock(); Self.tileLabels = labels; Self.tileLock.unlock() }
         for i in inputs() where i.config.kind == .videoCall {
             guard let b = i as? BrowserInput else { continue }
@@ -385,7 +391,7 @@ final class GuestCallEngine: ObservableObject {
             // LIVE guest: sound open whatever the picture shows; otherwise sound follows the picture
             let live = active && call.liveSlots.contains(i.config.guestSlot)
             if active, let sid = call.streamID(onSlot: i.config.guestSlot), let g = call.guest(sid) {
-                labels[i.id] = g.label + (live ? " · LIVE" : "")
+                labels[i.id] = (g.label, live)
             }
             if b.audioFollowsVideo == live { b.audioFollowsVideo = !live }
             // running: navigate; not started yet: it opens config.browserURL

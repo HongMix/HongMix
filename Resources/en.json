@@ -1,4 +1,5 @@
 {
+  "원격 게스트를 브라우저 링크로 받습니다 (VDO.Ninja, 무료, 앱·계정 필요 없음): 아래쪽 버튼, 입력 추가 › Remote Guest. 끄면(기본) 아무것도 보이지 않습니다.": "Bring in remote guests through a browser link (VDO.Ninja, free, no app or account): the button below the switcher, Add Input › Remote Guest. Off (default): nothing of it shows.",
  "%@: USB 2.0에 연결됨 (480 Mb/s) — 1080p 영상은 프레임이 고르지 않습니다. USB 3 포트에 직접 연결하세요": "%@: connected over USB 2.0 (480 Mb/s) — 1080p frames arrive unevenly. Plug it straight into a USB 3 port",
  "소리만": "Sound only",
  "이 파일에서 디코더가 멈춤 (크래시)": "The decoder crashes on this file",
@@ -1104,7 +1105,7 @@
  "통화 시작": "Start call",
  "서버": "Server",
  "새 방": "New room",
- "새 방 이름과 비밀번호를 만듭니다. 이전 링크는 더 이상 쓸 수 없습니다.": "Makes a new room name and password. The old links stop working.",
+ "새 방 이름과 비밀번호를 만듭니다. 이전 링크는 더 이상 쓸 수 없습니다. (통화 중에는 바꿀 수 없음)": "Makes a new room name and password. The old links stop working. (Not during a call)",
  "연결됨 · 게스트 %@명": "Connected · %@ guests",
  "게스트 링크": "Guest link",
  "게스트에게 보내세요. 게스트는 이름을 적고 대기실에서 기다립니다.": "Send this to guests. They type their name and wait in the waiting room.",
@@ -1139,7 +1140,7 @@
  "게스트 자리 %@": "Guest slot %@",
  "VDO.Ninja로 들어온 게스트 한 명을 보여 주는 입력입니다. 게스트 링크, 대기실, 준비 상태, 채팅은 Remote Guests 창(아래쪽 버튼)에서 다루고, 거기서 게스트를 이 자리에 놓습니다.": "Shows one guest who called in through VDO.Ninja. Guest links, the waiting room, ready status and chat are in the Remote Guests window (button below); put a guest on this slot there.",
  "대기열": "Waiting",
- "VDO.Ninja에서 HongMix가 보이는 이름 (Enter로 적용)": "HongMix's name in VDO.Ninja (Enter to apply)",
+ "VDO.Ninja에서 HongMix가 보이는 이름 (Enter로 적용, 통화 중에는 바꿀 수 없음)": "HongMix's name in VDO.Ninja (Enter to apply; not during a call)",
  "게스트에게": "To guests",
  "소리": "Sound",
  "믹스 마이너스 (게스트 제외)": "Mix-minus (without guests)",

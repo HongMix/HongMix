@@ -155,6 +155,7 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 1180, height: 720)
+        .commandsRemoved()       // opened from its button below the switcher, shown only with the option on
         Window("MultiView", id: "multiview") {
             MultiViewEditor()
                 .id(language + skin + look)

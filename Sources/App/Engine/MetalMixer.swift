@@ -142,6 +142,9 @@ struct TileSpec {
     var labelBelow = false
     /// Label bar centred at the bottom of the picture (MultiView option) instead of on its bottom-left corner
     var labelCentered = false
+    /// A Remote Guest whose sound stays open: "● LIVE" in red after the label (a flag, so a guest named
+    /// "Bob · LIVE" can't fake it)
+    var labelLive = false
 }
 
 /// Shared Metal objects (device, library, texture cache).
@@ -656,11 +659,11 @@ final class MetalMixer {
         guard let text = tile.label else { return nil }
         let W = format.width, H = format.height
         let r = tile.rect
-        let key = "\(text)\u{1}\(r.minX),\(r.minY),\(r.width),\(r.height),\(tile.labelBelow),\(tile.labelCentered)"
+        let key = "\(text)\u{1}\(r.minX),\(r.minY),\(r.width),\(r.height),\(tile.labelBelow),\(tile.labelCentered),\(tile.labelLive)"
         if let im = labelCache[key] { return im }
         let barH = MultiViewConfig.labelBarHeight(frameHeight: CGFloat(H))
         let fontSize = barH / 1.5
-        let line = labelLine(text, fontSize: fontSize, maxWidth: r.width - fontSize)
+        let line = labelLine(text, fontSize: fontSize, maxWidth: r.width - fontSize, live: tile.labelLive)
         let bar = labelBar(tile, line: line, fontSize: fontSize, barH: barH)
         let x0 = max(0, Int(bar.minX.rounded(.down))), y0 = max(0, Int(bar.minY.rounded(.down)))
         let x1 = min(W, Int(bar.maxX.rounded(.up))), y1 = min(H, Int(bar.maxY.rounded(.up)))
@@ -684,13 +687,19 @@ final class MetalMixer {
     }
 
     /// The label text; a name wider than `maxWidth` ends in "…" (it never runs past the cell).
-    private func labelLine(_ text: String, fontSize: CGFloat, maxWidth: CGFloat) -> CTLine {
+    private func labelLine(_ text: String, fontSize: CGFloat, maxWidth: CGFloat, live: Bool = false) -> CTLine {
         let font = CTFontCreateWithName("Helvetica-Bold" as CFString, fontSize, nil)
         let attrs: [NSAttributedString.Key: Any] = [
             NSAttributedString.Key(kCTFontAttributeName as String): font,
             NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(gray: 1, alpha: 1),
         ]
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attrs))
+        let m = NSMutableAttributedString(string: text, attributes: attrs)
+        if live {
+            var red = attrs
+            red[NSAttributedString.Key(kCTForegroundColorAttributeName as String)] = CGColor(red: 1, green: 0.23, blue: 0.19, alpha: 1)
+            m.append(NSAttributedString(string: "  ● LIVE", attributes: red))
+        }
+        let line = CTLineCreateWithAttributedString(m)
         guard maxWidth > fontSize, CTLineGetBoundsWithOptions(line, []).width > maxWidth else { return line }
         let dots = CTLineCreateWithAttributedString(NSAttributedString(string: "…", attributes: attrs))
         return CTLineCreateTruncatedLine(line, Double(maxWidth), .end, dots) ?? line
@@ -710,7 +719,7 @@ final class MetalMixer {
         let fontSize = barH / 1.5
         for tile in tiles {
             guard let text = tile.label else { continue }
-            let line = labelLine(text, fontSize: fontSize, maxWidth: tile.rect.width - fontSize)
+            let line = labelLine(text, fontSize: fontSize, maxWidth: tile.rect.width - fontSize, live: tile.labelLive)
             let bar = labelBar(tile, line: line, fontSize: fontSize, barH: barH)
             // CG origin is bottom-left
             drawLabel(line, below: tile.labelBelow, bar: CGRect(x: bar.minX, y: CGFloat(h) - bar.maxY, width: bar.width, height: bar.height),

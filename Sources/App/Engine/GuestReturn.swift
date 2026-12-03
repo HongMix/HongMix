@@ -16,6 +16,9 @@ final class GuestReturnServer {
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "HongMix.guestreturn", qos: .userInitiated)
     private(set) var port: UInt16 = 0
+    /// Secret first path part: other programs on this Mac (or a web page via DNS rebinding) can't guess the
+    /// URLs of Program's picture and sound. New per run.
+    let token = GuestRoom.random(24)
     /// The picture to send (set on the main thread when the choice changes; called on the encode queue).
     var frameSource: (() -> CVPixelBuffer?)? {
         get { srcLock.lock(); defer { srcLock.unlock() }; return _frameSource }
@@ -58,7 +61,12 @@ final class GuestReturnServer {
         c.receive(minimumIncompleteLength: 1, maximumLength: 16384) { [weak self] data, _, _, _ in
             guard let self, let d = data, let text = String(data: d, encoding: .utf8) else { c.cancel(); return }
             let target = text.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
-            let path = target.split(separator: "?").first.map(String.init) ?? "/"
+            let full = target.split(separator: "?").first.map(String.init) ?? "/"
+            let prefix = "/" + self.token
+            guard full.hasPrefix(prefix + "/") else {
+                self.reply(c, "text/plain", Data("not found".utf8), status: "404 Not Found"); return
+            }
+            let path = String(full.dropFirst(prefix.count))
             switch path {
             case "/return.html": self.reply(c, "text/html; charset=utf-8", Data(Self.page.utf8))
             case "/video.mjpg": self.streamVideo(c)
@@ -87,10 +95,14 @@ final class GuestReturnServer {
     private var encoding = false                                                     // queue
     private(set) var framesSent = 0
     private var lastBuffer: CVPixelBuffer?                                           // encodeQueue
+    private var lastPart: Data?                                                      // queue: last frame sent
 
     private func streamVideo(_ c: NWConnection) {
         let head = "HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=hmret\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
-        c.send(content: Data(head.utf8), completion: .contentProcessed { _ in })
+        // a reconnecting viewer gets the last frame at once: on a still Program no new frame may ever come
+        var first = Data(head.utf8)
+        if let p = lastPart { first.append(p) }
+        c.send(content: first, completion: .contentProcessed { _ in })
         let key = ObjectIdentifier(c)
         viewers[key] = (c, false)
         c.stateUpdateHandler = { [weak self] s in
@@ -128,6 +140,7 @@ final class GuestReturnServer {
                     var part = Data("--hmret\r\nContent-Type: image/jpeg\r\nContent-Length: \(jpg.count)\r\n\r\n".utf8)
                     part.append(jpg)
                     part.append(Data("\r\n".utf8))
+                    self.lastPart = part
                     self.framesSent += 1
                     for (k, v) in self.viewers where !v.busy {
                         self.viewers[k]?.busy = true
@@ -186,7 +199,7 @@ final class GuestReturnServer {
     static let page = #"""
     <!doctype html><html><head><meta charset="utf-8"><title>hm:loading</title>
     <style>html,body{margin:0;background:#000}</style>
-    <script src="https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.2/vdoninja-sdk.min.js"></script></head>
+    <script src="https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.2/vdoninja-sdk.min.js" integrity="sha384-iXIABSAjT3iB+DUdaYjt8O02v1Qnggw0AevOH7rex+pKdKkhGEpgK18V796ri4Tf" crossorigin="anonymous"></script></head>
     <body><canvas id="c" style="display:none"></canvas><img id="v" style="display:none">
     <script>
     const P = new URLSearchParams(location.search);
@@ -194,11 +207,11 @@ final class GuestReturnServer {
     const c = document.getElementById('c'); c.width = W; c.height = H;
     const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
     const img = document.getElementById('v');
-    img.src = '/video.mjpg?t=' + Date.now();
-    img.onerror = () => setTimeout(() => { img.src = '/video.mjpg?t=' + Date.now(); }, 1000);
+    img.src = 'video.mjpg?t=' + Date.now();          // relative: under the secret path
+    img.onerror = () => setTimeout(() => { img.src = 'video.mjpg?t=' + Date.now(); }, 1000);
     // ON AIR bar for the guests (only in this return picture, not on Program): who is in the broadcast now
     let onAir = [];
-    setInterval(() => fetch('/status.json?t=' + Date.now()).then(r => r.json()).then(j => { onAir = j.onAir || []; }).catch(() => {}), 400);
+    setInterval(() => fetch('status.json?t=' + Date.now()).then(r => r.json()).then(j => { onAir = j.onAir || []; }).catch(() => {}), 400);
     function bar() {
       if (!onAir.length) return;
       const h = Math.round(H * 0.08);
@@ -231,7 +244,7 @@ final class GuestReturnServer {
       (async function pump() {
         for (;;) {
           try {
-            const r = await fetch('/audio.pcm?t=' + Date.now());
+            const r = await fetch('audio.pcm?t=' + Date.now());
             const rd = r.body.getReader();
             let rest = new Uint8Array(0);
             for (;;) {

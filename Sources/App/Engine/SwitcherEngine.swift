@@ -2506,7 +2506,8 @@ final class SwitcherEngine {
             if let own = mv.customLabel(idx) { t.label = own }
             // Video Call input: the guest on it, and LIVE while their sound stays open
             if case .input(let gid) = targets[idx], let extra = GuestCallEngine.tileLabel(gid) {
-                t.label = (t.label.map { $0 + " · " } ?? "") + extra
+                t.label = (t.label.map { $0 + " · " } ?? "") + extra.name
+                t.labelLive = extra.live
             }
             t.labelBelow = below
             t.labelCentered = mv.centerLabels
