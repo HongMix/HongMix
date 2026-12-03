@@ -169,7 +169,9 @@ struct ColumnDivider: NSViewRepresentable {
         override func mouseDragged(with e: NSEvent) {
             NSCursor.resizeLeftRight.set()
             guard let s = startX else { return }
-            changed(Double(e.locationInWindow.x - s))
+            // window points → this view's points (Window › Zoom scales the frame, not the bounds)
+            let k = bounds.width > 0 ? max(0.1, convert(bounds, to: nil).width / bounds.width) : 1
+            changed(Double((e.locationInWindow.x - s) / k))
         }
         override func mouseUp(with e: NSEvent) {
             if startX != nil { ended() }
@@ -576,12 +578,20 @@ struct ScoreboardModule: View {
 }
 
 private struct ScoreboardControls: View {
+    @ViewState private var stepsDraft = ""
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var title: TitleInput
     @ObservedObject private var clocks = ScoreboardClocks.shared
     let steps: [Int]
     @Binding var clockEntry: String
     let moduleID: UUID
+
+    private func commitSteps() {
+        let now = steps.map(String.init).joined(separator: ",")
+        guard stepsDraft != now else { return }
+        engine.bottomLayout.update(moduleID) { $0.options["steps"] = stepsDraft }
+        stepsDraft = steps.map(String.init).joined(separator: ",")
+    }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -599,9 +609,13 @@ private struct ScoreboardControls: View {
             }
             clock
             HStack(spacing: 6) {
-                TextField(L("+ 버튼"), text: Binding(get: { steps.map(String.init).joined(separator: ",") },
-                                                     set: { v in engine.bottomLayout.update(moduleID) { $0.options["steps"] = v } }))
+                // typed text stays a draft: written to the layout on Return / when the row goes (writing it per
+                // keystroke re-rendered the main window on every key)
+                TextField(L("+ 버튼"), text: $stepsDraft)
                     .textFieldStyle(.roundedBorder).frame(width: 70)
+                    .onAppear { stepsDraft = steps.map(String.init).joined(separator: ",") }
+                    .onSubmit { commitSteps() }
+                    .onDisappear { commitSteps() }
                     .help(L("+ 버튼의 점수 (예: 1 또는 농구 1,2,3)"))
                 ModuleKey(title: L("모두 리셋"), height: 24, size: 11) { clocks.resetAll(title) }
             }

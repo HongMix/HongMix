@@ -16,7 +16,9 @@ enum CompanionState {
         d["recording"] = e.outputs.contains { $0.config.kind == .record && $0.running && $0.state != Int32(MC_STATE_ERROR) }
         d["streaming"] = e.anyRunning(kind: .stream)
         // running but no stream connected (platform ended it, network gone, reconnecting)
-        d["streamConnected"] = e.outputs.contains { $0.config.kind == .stream && $0.running && $0.state == Int32(MC_STATE_RUNNING) }
+        // the STREAM key turns orange on a lost connection only with the app's option on (Settings › General), like the ON AIR chip
+        d["streamConnected"] = !UserDefaults.standard.bool(forKey: "onAirShowsConnection")
+            || e.outputs.contains { $0.config.kind == .stream && $0.running && $0.state == Int32(MC_STATE_RUNNING) }
         d["external"] = e.anyRunning(kind: .ndi) || e.anyRunning(kind: .decklink)
         d["multiCorder"] = e.multiCorderOn
         d["fullscreen"] = FullscreenOutput.shared.isShowing

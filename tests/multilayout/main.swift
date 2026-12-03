@@ -244,4 +244,14 @@ let a0 = LayerFit.place(sourceAspect: cam, boxAspect: tall, cropL: 0.1, cropT: 0
 let a1 = LayerFit.place(sourceAspect: cam, boxAspect: tall, cropL: 0.1, cropT: 0, cropR: 0, cropB: 0, fill: false, fillPanX: 1)
 check(a0 == a1, "fit: pan changes nothing (nothing sticks out)")
 
+// PR #81 follow-up: a box from an older project keeps its pan out of Fill (panFill off); new boxes have it on
+do {
+    let old = try! JSONDecoder().decode(MLBox.self, from: Data(#"{"fill":true,"zoom":1.5,"panX":0.4,"panY":0}"#.utf8))
+    check(!old.panFill && old.panX == 0.4, "older box: panFill off, pan kept")
+    check(MLBox().panFill, "new box: panFill on")
+    var b = MLBox(); b.panFill = false
+    let back = try! JSONDecoder().decode(MLBox.self, from: try! JSONEncoder().encode(b))
+    check(!back.panFill, "panFill is saved")
+}
+
 if failures == 0 { print("multilayout: all checks passed") } else { print("multilayout: \(failures) failed"); exit(1) }

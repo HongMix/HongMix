@@ -316,7 +316,7 @@ struct ContentView: View {
             SystemHealthBanner()
             GeometryReader { geo in
                 let activeAudioInputs = engine.inputs.filter { $0.hasAudio && $0.audioFX.visibleInMixer }
-                let lay = SwitcherLayout(size: geo.size, mixerVisible: modulesOn ? engine.bottomLayout.mixer != nil : mixerDock.visible,
+                let lay = SwitcherLayout(size: geo.size, mixerVisible: modulesOn ? engine.layoutMixerVisible : mixerDock.visible,
                                        strips: 1 + engine.visibleBuses.count + (audioInputStripsCollapsed ? 0 : activeAudioInputs.count),
                                        inputStripsCollapsed: audioInputStripsCollapsed,
                                        topFraction: monitorFraction)
@@ -861,7 +861,7 @@ struct BottomBar: View {
                 Image(systemName: "slider.vertical.3")
                     .foregroundColor(.white)
                     .frame(width: 30, height: 30)
-                    .background((modulesOn ? engine.bottomLayout.mixer != nil : mixerDock.visible) ? Theme.accent : Theme.button)
+                    .background((modulesOn ? engine.layoutMixerVisible : mixerDock.visible) ? Theme.accent : Theme.button)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
                     .hmBevel(cornerRadius: Theme.radius)
             }

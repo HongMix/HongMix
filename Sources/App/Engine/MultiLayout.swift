@@ -81,7 +81,7 @@ final class MultiLayoutInput: InputSource {
         let px = min(1, max(-1, b.panX)), py = min(1, max(-1, b.panY))
         l.cropL = Float(b.cropL + sx * (1 + px)); l.cropR = Float(b.cropR + sx * (1 - px))
         l.cropT = Float(b.cropT + sy * (1 + py)); l.cropB = Float(b.cropB + sy * (1 - py))
-        l.fillPanX = Float(px); l.fillPanY = Float(py)    // pan also works at zoom 1 (a portrait box on a wide camera)
+        if b.panFill { l.fillPanX = Float(px); l.fillPanY = Float(py) }   // pan also works at zoom 1 (a portrait box on a wide camera)
         l.border = b.border
         l.borderColor = b.borderColor
         l.radius = b.radius

@@ -609,6 +609,7 @@ struct MLCanvas: View {
                     var m = ml.multiLayout
                     m.boxes[k].panX = min(1, max(-1, start.x - 2 * g.translation.width / max(20, boxSize.width)))
                     m.boxes[k].panY = min(1, max(-1, start.y - 2 * g.translation.height / max(20, boxSize.height)))
+                    m.boxes[k].panFill = true          // an older box starts using pan inside Fill once the grip is used
                     ml.multiLayout = m
                 }
                 .onEnded { _ in panStart = nil })

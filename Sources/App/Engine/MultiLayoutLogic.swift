@@ -46,10 +46,13 @@ struct MLBox: Codable, Equatable {
     var zoom = 1.0                          // ≥ 1, inside the box
     var panX = 0.0, panY = 0.0              // -1…1: which part of the zoomed picture shows
     var cropL = 0.0, cropT = 0.0, cropR = 0.0, cropB = 0.0
+    /// Pan also slides a Fill picture inside its box (PR #81). New boxes: on. Boxes from a project saved before 2.6.3:
+    /// off until the "Move picture" grip is used, so a pan they already had keeps its old on-air look.
+    var panFill = true
 
     init() {}
 
-    private enum K: String, CodingKey { case inputID, fill, border, borderColor, radius, zoom, panX, panY, cropL, cropT, cropR, cropB }
+    private enum K: String, CodingKey { case inputID, fill, border, borderColor, radius, zoom, panX, panY, cropL, cropT, cropR, cropB, panFill }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: K.self)
         inputID = try? c.decode(UUID.self, forKey: .inputID)
@@ -64,6 +67,7 @@ struct MLBox: Codable, Equatable {
         cropT = (try? c.decode(Double.self, forKey: .cropT)) ?? 0
         cropR = (try? c.decode(Double.self, forKey: .cropR)) ?? 0
         cropB = (try? c.decode(Double.self, forKey: .cropB)) ?? 0
+        panFill = (try? c.decode(Bool.self, forKey: .panFill)) ?? false     // older project: as it was
     }
 }
 

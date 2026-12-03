@@ -266,7 +266,12 @@ final class SwitcherEngine {
         didSet { withState { $0.busSources = busSources } }
     }
     /// Main window: module columns between the inputs and the mixer, and the mixer width (ModuleLayout.swift).
-    var bottomLayout = BottomLayout.standard
+    var bottomLayout = BottomLayout.standard {
+        // ContentView / BottomBar only need "is the mixer in the row": reading bottomLayout itself re-rendered the
+        // whole main window on every layout write (divider drag end, Move, PTZ picker, scoreboard steps)
+        didSet { let v = bottomLayout.mixer != nil; if layoutMixerVisible != v { layoutMixerVisible = v } }
+    }
+    private(set) var layoutMixerVisible = BottomLayout.standard.mixer != nil
     /// User-made MultiViews (layout + what each cell shows). Never empty: the first one is `.multiview`.
     var multiViews: [MultiViewConfig] = [.standard()] {
         didSet {
@@ -560,7 +565,8 @@ final class SwitcherEngine {
             if let c = vc.liveCue, let r = vc.remaining { return (c.displayName, r) }
             guard let self, let i = self.input(withID: self.programID), i.kind == .media, i.playing, i.duration > 0 else { return nil }
             let end = i.markOut > 0 ? min(i.markOut, i.duration) : i.duration
-            return (i.name, max(0, end - i.position) / max(0.01, i.rate))
+            guard i.rate > 0.01 else { return nil }          // paused, stopped or playing backwards: no time left to show
+            return (i.name, max(0, end - i.position) / i.rate)
         }
         InputSource.holdOnAir = { [weak self] i in
             guard let self, !self.changesDirectLive else { return false }
@@ -1427,6 +1433,8 @@ final class SwitcherEngine {
 
     /// Render thread: the frame turned for a display (the frame itself when not turned; nil = skip this frame).
     @ObservationIgnored private var displayRotators: [Int: FrameRotator] = [:]
+    /// Render thread: some input used the advanced chroma key last frame (its caches still need clearing).
+    @ObservationIgnored private var advancedKeyCaches = false
     private func oriented(_ f: CVPixelBuffer, _ o: OutputOrientation, key: Int) -> CVPixelBuffer? {
         // not turned (the usual case): no dictionary write per frame
         guard !o.isIdentity else { if !displayRotators.isEmpty { displayRotators[key] = nil }; return f }
@@ -2035,14 +2043,20 @@ final class SwitcherEngine {
                 lutOut[i.id] = o
             }
         }
-        // 1b2. Advanced chroma key: matte, edges and despill at source size; the layer shader's own key stays off
+        // 1b2. Advanced chroma key: matte, edges and despill at source size; the layer shader's own key stays off.
+        // No input uses it (the usual case): skip both passes, no lock per input per frame. One more pass after the
+        // last input stops using it clears the caches.
+        let anyAdvancedKey = ins.contains { $0.usesAdvancedKey }
+        if anyAdvancedKey || advancedKeyCaches {
+        advancedKeyCaches = anyAdvancedKey
         for i in ins {
             // On take: a waiting change to the advanced key is keyed separately for Preview (the air look stays)
-            let edit = i.videoAdjust.chromaKey, air = i.airAdjust.chromaKey
+            let pair = i.chromaPair
+            let edit = pair.edit, air = pair.air
             if edit != air, let src = lutOut[i.id] ?? source(i) {
                 if let ek = edit {
                     if !(i.chromaEditSettings == ek && i.chromaEditOut != nil && i.chromaEditSrc === src),
-                       let o = mixer.applyChromaKey(src, premultiplied: lutOut[i.id] != nil || i.alphaPremultiplied, settings: ek) {
+                       let o = mixer.applyChromaKey(src, premultiplied: lutOut[i.id] != nil || i.alphaPremultiplied, settings: ek, wait: false) {
                         i.chromaEditOut = o; i.chromaEditSettings = ek; i.chromaEditSrc = src
                     }
                     i.chromaEditPremul = true
@@ -2055,15 +2069,17 @@ final class SwitcherEngine {
             }
         }
         for i in ins {
-            guard let ck = i.airAdjust.chromaKey, let src = lutOut[i.id] ?? source(i) else {
+            guard let ck = i.chromaPair.air, let src = lutOut[i.id] ?? source(i) else {
                 if i.chromaCacheOut != nil { i.chromaCacheOut = nil; i.chromaCacheSrc = nil; i.chromaCacheSettings = nil }
                 continue
             }
             if let o = i.chromaCacheOut, i.chromaCacheSrc === src, i.chromaCacheSettings == ck { lutOut[i.id] = o; continue }
-            if let o = mixer.applyChromaKey(src, premultiplied: lutOut[i.id] != nil || i.alphaPremultiplied, settings: ck) {
+            if let o = mixer.applyChromaKey(src, premultiplied: lutOut[i.id] != nil || i.alphaPremultiplied, settings: ck, wait: false) {
                 i.chromaCacheSrc = src; i.chromaCacheOut = o; i.chromaCacheSettings = ck
                 lutOut[i.id] = o
             }
+        }
+        mixer.finishChromaKeys()     // once for all keyed inputs (AI background removal may read the result on the CPU)
         }
         // 1c. AI background removal (Vision runs on its own queue; uses the newest finished frame)
         for i in ins {

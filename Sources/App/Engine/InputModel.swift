@@ -180,8 +180,15 @@ struct VideoAdjust: Codable, Equatable {
     var chromaKey: ChromaKeySettings? {
         guard keyOn, keyMode == 1, let k = HexColor.parse(keyColor) else { return nil }
         return ChromaKeySettings(r: Float(k.0), g: Float(k.1), b: Float(k.2), strength: keyStrength, clipBlack: keyClipBlack,
-                                 clipWhite: keyClipWhite, despill: keyDespill, choke: Int(keyChoke.rounded()),
-                                 feather: Int(keyFeather.rounded()))
+                                 clipWhite: keyClipWhite, despill: keyDespill, choke: VideoAdjust.px(keyChoke, -32, 32),
+                                 feather: VideoAdjust.px(keyFeather, 0, 32))
+    }
+
+    /// Pixels for choke / feather: NaN or a huge value from a hand-edited project must not trap (Int(…) of a
+    /// non-finite Float crashes the render thread).
+    static func px(_ v: Float, _ lo: Float, _ hi: Float) -> Int {
+        guard v.isFinite else { return 0 }
+        return Int(max(lo, min(hi, v)).rounded())
     }
 
     var hasColorCorrection: Bool {
@@ -763,7 +770,7 @@ class InputSource: ObservableObject, Identifiable {
         // a running AUTO slide must end too, or it keeps the half-blended look on air for good
         if let t = heldAnimation {
             t.invalidate(); heldAnimation = nil
-            paramsLock.lock(); airAdjustStore = nil; paramsLock.unlock()
+            paramsLock.lock(); airAdjustStore = nil; refreshChromaLocked(); paramsLock.unlock()
         }
         if heldAdjust != nil { heldAdjust = nil }
     }
@@ -777,13 +784,13 @@ class InputSource: ObservableObject, Identifiable {
         let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] t in
             guard let self, self.heldAdjust != nil else {
                 t.invalidate()
-                if let self { self.heldAnimation = nil; self.paramsLock.lock(); self.airAdjustStore = nil; self.paramsLock.unlock() }
+                if let self { self.heldAnimation = nil; self.paramsLock.lock(); self.airAdjustStore = nil; self.refreshChromaLocked(); self.paramsLock.unlock() }
                 return
             }
             let p = min(1, Date().timeIntervalSince(start) / max(0.05, seconds))
             if p >= 1 { t.invalidate(); self.heldAnimation = nil; self.heldAdjust = nil; return }
             let e = Float(p * p * (3 - 2 * p))     // smoothstep: starts and lands softly
-            self.paramsLock.lock(); self.airAdjustStore = from.blend(to: self.adjust, e); self.paramsLock.unlock()
+            self.paramsLock.lock(); self.airAdjustStore = from.blend(to: self.adjust, e); self.refreshChromaLocked(); self.paramsLock.unlock()
         }
         RunLoop.main.add(timer, forMode: .common)      // keeps sliding while a slider is dragged or a menu is open
         heldAnimation = timer
@@ -1109,7 +1116,23 @@ class InputSource: ObservableObject, Identifiable {
         paramsLock.lock()
         adjustStore = adjust
         if heldAnimation == nil { airAdjustStore = heldAdjust }   // a running AUTO slide owns the on-air look
+        refreshChromaLocked()
         paramsLock.unlock()
+    }
+
+    // Advanced chroma key (PR #75), worked out when the look changes, not on every frame.
+    private var chromaPairStore: (edit: ChromaKeySettings?, air: ChromaKeySettings?) = (nil, nil)   // paramsLock
+    /// Render thread reads it without the lock (a Bool): false = this input's frames skip the advanced-key pass.
+    private(set) var usesAdvancedKey = false
+    private func refreshChromaLocked() {
+        let e = adjustStore.chromaKey, a = (airAdjustStore ?? adjustStore).chromaKey
+        chromaPairStore = (e, a)
+        usesAdvancedKey = e != nil || a != nil
+    }
+    /// Render thread: both advanced-key settings with one lock (the edited look and the look on air).
+    var chromaPair: (edit: ChromaKeySettings?, air: ChromaKeySettings?) {
+        paramsLock.lock(); defer { paramsLock.unlock() }
+        return chromaPairStore
     }
 
     /// Snapshot for saving.

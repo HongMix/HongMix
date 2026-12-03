@@ -295,6 +295,12 @@ final class MonitorLayerView: NSView {
         updateMonitorVisibility()
     }
 
+    /// Window › Zoom changes the frame (on-screen size) while the bounds can stay: re-size the drawable then too.
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        updateSize()
+    }
+
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
         updateSize()
@@ -326,8 +332,12 @@ final class MonitorLayerView: NSView {
 
     private func updateSize() {
         let scale = window?.backingScaleFactor ?? 2
-        metalLayer.contentsScale = scale
-        renderer?.setDrawableSize(CGSize(width: bounds.width * scale, height: bounds.height * scale))
+        // Window › Zoom (scaleEffect) scales this view's frame but not its bounds: size the drawable for what is
+        // on screen, or a zoomed Program / Preview monitor is upscaled and soft. Unzoomed: the same as bounds.
+        let onScreen = window != nil ? convert(bounds, to: nil).size : bounds.size
+        let zoom = bounds.width > 0 ? max(1, onScreen.width / bounds.width) : 1
+        metalLayer.contentsScale = scale * zoom
+        renderer?.setDrawableSize(CGSize(width: bounds.width * scale * zoom, height: bounds.height * scale * zoom))
     }
 }
 

@@ -463,7 +463,17 @@ final class MetalMixer {
     private lazy var chromaKeyPass = ChromaKeyPass(device: ctx.device, library: ctx.library)
 
     /// Source → keyed, despilled, premultiplied BGRA frame the size of the source (ChromaKey.swift).
-    func applyChromaKey(_ srcBuf: CVPixelBuffer, premultiplied: Bool, settings: ChromaKeySettings) -> CVPixelBuffer? {
+    /// The last advanced-key command buffer not waited for yet (render thread). Same queue = in order, so waiting
+    /// for the last one waits for all of them.
+    private var pendingChroma: MTLCommandBuffer?
+
+    /// Wait once for every advanced key committed this frame (`applyChromaKey(…, wait: false)`).
+    func finishChromaKeys() {
+        pendingChroma?.waitUntilCompleted()
+        pendingChroma = nil
+    }
+
+    func applyChromaKey(_ srcBuf: CVPixelBuffer, premultiplied: Bool, settings: ChromaKeySettings, wait: Bool = true) -> CVPixelBuffer? {
         guard let pass = chromaKeyPass, let src = inputTexture(srcBuf) else { return nil }
         let w = src.width, h = src.height
         let poolKey = w << 16 | h
@@ -480,7 +490,9 @@ final class MetalMixer {
         pass.encode(enc, luma: src.luma, chroma: src.chroma, layer: lp, out: outTex, settings: settings)
         enc.endEncoding()
         cmd.commit()
-        cmd.waitUntilCompleted()
+        // the engine keys several inputs in a row: one wait at the end (finishChromaKeys) instead of one per input,
+        // so the GPU runs them back to back (4 keyed 4K inputs: 27 ms render ticks with a wait per input)
+        if wait { cmd.waitUntilCompleted() } else { pendingChroma = cmd }
         _ = src.keep
         return out
     }
