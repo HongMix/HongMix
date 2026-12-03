@@ -162,12 +162,13 @@ struct GuestCall {
     /// Put a guest on a guest input; whoever was on that slot goes back to the green room.
     mutating func assign(_ streamID: String, slot: Int) {
         guard let i = index(streamID) else { return }
-        for j in guests.indices where guests[j].stage == .onInput(slot) { guests[j].stage = .greenRoom }
+        for j in guests.indices where j != i && guests[j].stage == .onInput(slot) { guests[j].stage = .greenRoom; guests[j].live = false }
         guests[i].stage = .onInput(slot)
     }
 
+    /// Off the inputs, back to the green room: never LIVE there (their sound would stay in the broadcast).
     mutating func unassign(_ streamID: String) {
-        if let i = index(streamID), case .onInput = guests[i].stage { guests[i].stage = .greenRoom }
+        if let i = index(streamID), case .onInput = guests[i].stage { guests[i].stage = .greenRoom; guests[i].live = false }
     }
 
     /// A chat event from the director page (`{msg, label, streamID, …}`).

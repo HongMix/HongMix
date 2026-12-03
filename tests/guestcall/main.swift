@@ -170,9 +170,18 @@ check(live.liveSlots == [2], "the slot of a live guest is live (\(live.liveSlots
 live.assign("s1", slot: 1)
 check(live.liveSlots == [1], "live moves with the guest")
 live.unassign("s1")
-check(live.liveSlots.isEmpty && live.guest("s1")?.live == true, "off the inputs: no live slot, the guest stays marked")
+check(live.liveSlots.isEmpty && live.guest("s1")?.live == false, "off the inputs: no live slot, LIVE off (back in the green room)")
 live.setLive("s1", false)
 live.assign("s1", slot: 1)
 check(live.liveSlots.isEmpty, "LIVE off")
+
+// LIVE ends when the guest leaves the input (back to the green room, or another guest takes the slot)
+var lv = GuestCall()
+lv.update(details: details(#"{"u1":{"streamID":"a","label":"A"},"u2":{"streamID":"b","label":"B"}}"#))
+lv.assign("a", slot: 1); lv.setLive("a", true)
+lv.unassign("a")
+check(lv.guest("a")?.live == false && lv.guest("a")?.stage == .greenRoom, "back to the green room: LIVE off")
+lv.assign("a", slot: 1); lv.setLive("a", true); lv.assign("b", slot: 1)
+check(lv.guest("a")?.live == false, "slot taken over: the guest who leaves is no longer LIVE")
 
 if failures == 0 { print("guestcall: all checks passed") } else { print("guestcall: \(failures) failed"); exit(1) }
