@@ -12,21 +12,20 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ Download HongMix 2.6.2</b></a>
+  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ Download HongMix 2.6.3</b></a>
   &nbsp;·&nbsp; <a href="README.ko.md">한국어</a>
   &nbsp;·&nbsp; <a href="https://github.com/HongMix/HongMix/issues">Feedback</a>
 </p>
 
 > **If macOS shows “Move to Trash” or “Cancel” on first launch:** open **System Settings › Privacy & Security**, scroll down and click **Open Anyway**. Advanced users can instead run `xattr -dr com.apple.quarantine /Applications/HongMix.app`. HongMix is ad-hoc signed and not yet notarized.
 
-### Latest update · 2.6.2
-- Adds Clock and OMT inputs, per-input **Never on air**, independent canvas size/frame rate, and output rotation/mirroring.
-- Video Cue now has several lists, groups, pause, drag and drop, save/load, and out-of-process media checks that never block GO.
-- Adds a **Links only** remote mode, a Companion module, `/companion.json`, Talent Cue API functions, app logging with secret redaction, and three session backups.
-- Fixes a rare launch crash with Browser + Video Cue, NDI reconnect, full-disk recording finalization, List tail seeks, and several API/decoder races.
-- 2.6.0 and 2.6.1 were not published. Build 216 passed 21 tests, contributor app tests, repeated launch/browser-add checks, DMG and signing verification. See [English notes](docs/RELEASE-NOTES-2.6.2.md) or [한국어](docs/RELEASE-NOTES-2.6.2.ko.md).
+### Latest update · 2.6.3
+- Adds optional advanced chroma key, main-window zoom, compact look, an experimental Modules column, transition clock and stream-loss indication.
+- Talent Cue can show the on-air video and time left; input tiles add Replay CAM and properties controls.
+- MultiLayout can slide a picture inside a Fill box and use a transparent background.
+- All new options are off by default or preserve the 2.6.2 look. Build 219 passed 23 tests, 24 launch checks and two no-drop stability runs. See [English notes](docs/RELEASE-NOTES-2.6.3.md) or [한국어](docs/RELEASE-NOTES-2.6.3.ko.md).
 
-Again, most of HongMix 2.6.2 was contributed by [@otiumvisuals](https://github.com/otiumvisuals) in 26 PRs — thank you! Their earlier work includes MultiView, Talent Cue, the hardware look, Scopes, Video Cue, MultiLayouts, the Input Settings preview and most of 2.5.1. Render-thread improvement ideas came from Hawk_Super on Reddit.
+HongMix 2.6.3 was contributed by [@otiumvisuals](https://github.com/otiumvisuals) in 9 PRs — thank you! Their earlier work includes most of 2.6.2, MultiView, Talent Cue, the hardware look, Scopes, Video Cue, MultiLayouts, the Input Settings preview and most of 2.5.1. Render-thread improvement ideas came from Hawk_Super on Reddit.
 
 <table>
   <tr>
@@ -115,7 +114,7 @@ I didn't build this to sell anything. I built it **for broadcast engineers aroun
 |---|---|
 | **Inputs** | Cameras & capture cards (FaceTime, iPhone Continuity, USB HDMI), **SRT** listener/caller/rendezvous, **RTMP** server, URL/UDP/HLS, **NDI®**, **Blackmagic DeckLink**, **OMT** (external libomt), media and **List** inputs, images/PDF, titles, **Clock**, screen/window capture, **web browser** (Chromium, with audio), audio devices, per-input **Never on air** |
 | **Switching** | Cut, 4 transition slots, T‑bar, stingers, **8 overlay channels**, FTB, **triggers**, **rundown (cue sheet)**, scheduler, Quick Play, Video Cue lists/groups |
-| **Picture** | Metal GPU compositing, **layers** (2/4/9/16‑split, PIP), MultiLayouts, color correction, chroma key, AI background removal, **3D LUTs (.cube)**, output rotation/mirroring, **scopes** |
+| **Picture** | Metal GPU compositing, **layers** (2/4/9/16‑split, PIP), MultiLayouts, color correction, classic/advanced chroma key, AI background removal, **3D LUTs (.cube)**, output rotation/mirroring, **scopes** |
 | **Audio** | Master + buses A–G, per-input bus send levels, bus names/colors, input noise reduction, EQ / compressor / gate / delay, **auto ducking**, EBU R128 **LUFS** meter, headphone monitor |
 | **Output** | Per-output source/overlay selection, RTMP / SRT with **dual path** and **return feed**, recording (H.264 / HEVC / ProRes) with resolution/half-fps and **multitrack audio**, **broadcast delay + DUMP**, MultiCorder, NDI/DeckLink, MultiView/Talent/display windows, independent canvas size and frame rate |
 | **Ops tools** | Pre‑flight check, USB speed warning, SRT dashboard, incident blackbox, redacted app log, three session backups, live captions/translation, Replay, data sources, Video Cue, Talent Cue |

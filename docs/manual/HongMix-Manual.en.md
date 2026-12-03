@@ -1,4 +1,4 @@
-# HongMix 2.6.2 User Manual
+# HongMix 2.6.3 User Manual
 
 HongMix is a live production switcher for Apple Silicon Macs. Its layout, keyboard shortcuts and remote API follow vMix, so vMix operators, Bitfocus Companion and Stream Deck setups feel at home.
 
@@ -31,13 +31,13 @@ Everything basic (FFmpeg, SRT, the NDI runtime and the Chromium web engine) is i
 
 ### Option A: PKG installer (recommended)
 
-1. Double-click **HongMix-2.6.2.pkg**.
+1. Double-click **HongMix-2.6.3.pkg**.
 2. If macOS says the file is from an **unidentified developer**, right-click the file and choose **Open**, then **Open** again. (Alternatively: **System Settings › Privacy & Security**, then **Open Anyway**.)
 3. Click **Continue**, then **Install**. HongMix is installed in **Applications**.
 
 ### Option B: DMG
 
-1. Open **HongMix-2.6.2.dmg**.
+1. Open **HongMix-2.6.3.dmg**.
 2. Drag **HongMix** into the **Applications** folder.
 
 ### First launch
@@ -378,6 +378,8 @@ Also **LUT** (3D `.cube` file, strength 0–100 %) to convert Log cameras (S-Log
 ### Key
 
 **Key / Fill & Key**: chroma key, alpha handling, and **AI background removal**, which keeps people without a green screen. Choose a transparent, blurred or image background and Fast, Balanced or Accurate quality. Fast is recommended for 59.94p. Always test with the real camera and lighting before air.
+
+For chroma key, **Mode › Advanced** adds matte, edge, despill, choke and soft-edge controls; Classic remains the default. Each input costs GPU only while its key is on. At 1080p59.94, testing stayed within one frame with up to four keyed HD sources or two keyed 4K sources. Four keyed 4K sources took 21–22 ms, over the 16.7 ms frame time, so use no more than four HD or two 4K keyed sources for a 59.94p show. A project opened in 2.6.2 or earlier falls back to the classic key with the same key color.
 
 ### Triggers
 
@@ -748,6 +750,13 @@ Full list: [docs/FUNCTIONS.md](../FUNCTIONS.md).
 ---
 
 ## 14. General settings
+
+### 2.6.3 display and layout options
+
+- **Window › Zoom In / Zoom Out / Actual Size** uses ⌘+ / ⌘− / ⌘0. The largest step is limited to what fits on screen.
+- **Settings › General** contains Compact look, Modules column (experimental), ON AIR stream-loss status, Replay CAM tile controls and the transition-column clock. These options are off by default.
+- The experimental **Modules column** changes the bottom row and places Video Cue, Talent Cue, scoreboard and PTZ between inputs and the mixer. Turn it off to restore the 2.6.2 layout.
+- Talent Cue's on-air strip is enabled in Talent Cue settings. MultiLayout's Move picture grip and transparent background are in the MultiLayouts window.
 
 The following 2.6.2 options keep the earlier behavior by default: first click acts in a window behind HongMix (off), MultiView labels at bottom center (off), TCP password rule (off), audio output follows the device clock (off), one unified tally rule (off), and held changes go on air with the next take (off). **Ask before New / Open while live** is on by default. Earlier off-by-default options such as B&W title-bar tally and MultiLayout box audio remain optional.
 

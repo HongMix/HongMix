@@ -12,21 +12,20 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ HongMix 2.6.2 다운로드</b></a>
+  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ HongMix 2.6.3 다운로드</b></a>
   &nbsp;·&nbsp; <a href="README.md">English</a>
   &nbsp;·&nbsp; <a href="https://github.com/HongMix/HongMix/issues">의견 남기기</a>
 </p>
 
 > **처음 실행할 때 “열지 않음” 또는 “휴지통으로 이동”만 보이면:** **시스템 설정 › 개인정보 보호 및 보안**의 아래쪽에서 **그래도 열기**를 누르세요. 고급 사용자는 `xattr -dr com.apple.quarantine /Applications/HongMix.app`을 실행해도 됩니다. HongMix는 공개용 임시 서명이며 아직 Apple 공증 전입니다.
 
-### 최신 업데이트 · 2.6.2
-- 시계·OMT 입력, 입력별 **방송 금지**, 캔버스 크기와 프레임레이트 분리, 출력 회전·반전을 추가했습니다.
-- Video Cue에 여러 목록·그룹·일시정지·끌어 놓기·저장/불러오기와 GO를 막지 않는 별도 미디어 검사를 추가했습니다.
-- 원격 제어 **링크만** 모드, Companion 모듈, `/companion.json`, Talent Cue API, 비밀값을 가리는 앱 로그, 세션 백업 3개를 추가했습니다.
-- 브라우저+Video Cue에서 드물게 나던 시작 크래시, NDI 재연결, 디스크가 찼을 때의 녹화 마무리, List 끝부분 탐색과 여러 API·디코더 경쟁 문제를 고쳤습니다.
-- 2.6.0·2.6.1은 배포하지 않았습니다. 빌드 216은 전체 시험 21개, 기여자 앱 시험, 반복 실행·브라우저 추가, DMG·서명 검사를 통과했습니다. [한국어 릴리스 노트](docs/RELEASE-NOTES-2.6.2.ko.md) · [English](docs/RELEASE-NOTES-2.6.2.md)
+### 최신 업데이트 · 2.6.3
+- 선택형 고급 크로마키, 메인 창 확대·축소, 간결한 모습, 실험적 모듈 열, 트랜지션 시계와 송출 끊김 표시를 추가했습니다.
+- Talent Cue에 방송 중 영상과 남은 시간을 표시하고, 입력 타일에 Replay CAM과 속성 조작을 추가했습니다.
+- MultiLayout의 Fill 상자 안에서 영상을 밀고 투명 배경을 쓸 수 있습니다.
+- 새 옵션은 모두 기본으로 꺼져 있거나 2.6.2 모습을 유지합니다. 빌드 219는 시험 23개, 실행 24회와 두 차례 무드롭 안정성 시험을 통과했습니다. [한국어 릴리스 노트](docs/RELEASE-NOTES-2.6.3.ko.md) · [English](docs/RELEASE-NOTES-2.6.3.md)
 
-이번 2.6.2도 26개 PR로 기능 대부분을 기여해 주신 [@otiumvisuals](https://github.com/otiumvisuals) 님께 감사드립니다! 이전 버전의 MultiView·Talent Cue·하드웨어 룩·스코프·Video Cue·MultiLayouts·입력 설정 미리보기와 2.5.1 기능 대부분도 기여해 주셨습니다. 렌더 스레드 개선 아이디어는 Reddit의 Hawk_Super 님께 받았습니다.
+이번 2.6.3도 9개 PR로 기여해 주신 [@otiumvisuals](https://github.com/otiumvisuals) 님께 감사드립니다! 이전 2.6.2 기능 대부분과 MultiView·Talent Cue·하드웨어 룩·스코프·Video Cue·MultiLayouts·입력 설정 미리보기, 2.5.1 기능 대부분도 기여해 주셨습니다. 렌더 스레드 개선 아이디어는 Reddit의 Hawk_Super 님께 받았습니다.
 
 <table>
   <tr>
