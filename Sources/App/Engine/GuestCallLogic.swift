@@ -38,7 +38,8 @@ struct GuestRoom: Codable, Equatable {
     }
 
     /// What guests open: they wait in the queue until admitted, can raise a hand ("ready") and type their name.
-    var guestLink: URL { link([("room", room), ("password", password), ("queue", nil), ("hands", nil), ("label", nil)]) }
+    /// minipreview: their own picture small in a corner, the others (the Program return) large.
+    var guestLink: URL { link([("room", room), ("password", password), ("queue", nil), ("hands", nil), ("label", nil), ("minipreview", nil)]) }
 
     /// Moderators: co-directors of the room, from their own browser (webcam works there).
     var moderatorLink: URL { link([("director", room), ("codirector", moderatorKey), ("password", password)]) }
