@@ -163,14 +163,26 @@ private struct PositionBar: View {
 
 /// Hosts a SwiftUI subtree in its own NSHostingView inside a fixed frame, so frequent updates in it
 /// re-layout only that subtree instead of the surrounding window. `id` rebuilds it for a new input.
-struct IsolatedHost<Content: View>: NSViewRepresentable {
+/// Under Window › Zoom it stays plain SwiftUI: a nested NSHostingView gets mouse points without the
+/// window's scaleEffect, so a drag on the playhead landed beside the pointer.
+struct IsolatedHost<Content: View>: View {
     let id: AnyHashable
     let content: () -> Content
+    @AppStorage(InterfaceZoom.key) private var zoom = 1.0
 
     init(id: AnyHashable, @ViewBuilder content: @escaping () -> Content) {
         self.id = id
         self.content = content
     }
+
+    var body: some View {
+        if zoom == 1 { IsolatedNSHost(id: id, content: content) } else { content().id(id) }
+    }
+}
+
+private struct IsolatedNSHost<Content: View>: NSViewRepresentable {
+    let id: AnyHashable
+    let content: () -> Content
 
     final class Coordinator { var id: AnyHashable? }
     func makeCoordinator() -> Coordinator { Coordinator() }
