@@ -765,6 +765,8 @@ struct PTZModule: View {
         return live.filter { $0.config.ptz != nil || $0.kind == .ndi } + live.filter { $0.config.ptz == nil && $0.kind != .ndi }
     }
     private var follow: Bool { module.options["follow"] != "0" }
+    /// Overview: every camera with presets, a row of preset keys each (no joystick)
+    private var all: Bool { module.options["all"] == "1" }
     private var current: InputSource? {
         cameras.first { $0.id == (follow ? followed ?? module.target : module.target) } ?? cameras.first
     }
@@ -781,7 +783,22 @@ struct PTZModule: View {
             .labelsHidden()
             Toggle(L("Preview 따라가기"), isOn: Binding(get: { follow }, set: { v in engine.bottomLayout.update(module.id) { $0.options["follow"] = v ? "1" : "0" } }))
                 .toggleStyle(.checkbox).controlSize(.small).frame(maxWidth: .infinity, alignment: .leading)
-            if let input = current {
+            Toggle(L("모든 카메라의 프리셋"), isOn: Binding(get: { all }, set: { v in engine.bottomLayout.update(module.id) { $0.options["all"] = v ? "1" : "0" } }))
+                .toggleStyle(.checkbox).controlSize(.small).frame(maxWidth: .infinity, alignment: .leading)
+            if all {
+                let withPresets = cameras.filter { !($0.config.ptz?.presets ?? []).isEmpty }
+                if withPresets.isEmpty {
+                    Text(L("아직 프리셋이 있는 카메라가 없습니다. PTZ 창에서 위치를 저장하세요."))
+                        .font(.caption).foregroundColor(.secondary)
+                }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(withPresets) { i in
+                            PTZPresetRow(ptz: PTZManager.shared.controller(for: i), title: "\(engine.number(of: i)). \(i.name)", onAir: engine.programID == i.id)
+                        }
+                    }
+                }
+            } else if let input = current {
                 PTZModuleBody(ptz: PTZManager.shared.controller(for: input)).id(input.id)
             } else {
                 Text(L("Camera·NDI·SRT·캡처카드 입력을 추가한 뒤, 입력 ⚙ › PTZ에서 카메라를 연결하세요."))
@@ -795,6 +812,37 @@ struct PTZModule: View {
             guard follow, let id, let i = engine.input(withID: id), i.isLiveSource else { return }
             followed = id
         }
+    }
+}
+
+/// Overview row: the camera's name and its preset keys (recall moves that camera).
+private struct PTZPresetRow: View {
+    @ObservedObject var ptz: PTZController
+    let title: String
+    /// this camera is on Program: a preset here moves the picture on air
+    var onAir = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Circle().fill(ptz.isConnected ? Color.green : (ptz.cameraError != nil ? Color.orange : Color.secondary)).frame(width: 7, height: 7)
+                Text(title).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                if onAir {
+                    Text("ON AIR").font(.system(size: 9, weight: .heavy)).foregroundColor(.white)
+                        .padding(.horizontal, 4).padding(.vertical, 1).background(Theme.program)
+                }
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 60), spacing: 4)], spacing: 4) {
+                ForEach(ptz.config.presets) { p in
+                    ModuleKey(title: p.name.isEmpty ? "\(p.number)" : "\(p.number) \(p.name)",
+                              fill: ptz.activePreset == p.number ? Theme.quickPlay : ReplayKey.neutral, height: 26, size: 11) {
+                        ptz.recallPreset(p.number)
+                    }
+                }
+            }
+        }
+        .padding(4)
+        .overlay(RoundedRectangle(cornerRadius: 5).stroke(Theme.program, lineWidth: onAir ? 2 : 0))
     }
 }
 
