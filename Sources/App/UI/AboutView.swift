@@ -96,7 +96,7 @@ struct GeneralSettings: View {
                 Toggle(L("오디오 출력이 장치 클럭을 따라감"), isOn: $followDeviceClock)
                 Text(L("켜면 오디오 장치의 클럭에 맞춰 아주 조금(최대 ±0.5%) 리샘플해서, 긴 방송에서 소리가 밀리거나 끊기는 것을 막습니다. 출력 장치를 다시 시작할 때 적용됩니다. 끄면(기본) 이전 버전과 같습니다."))
                     .font(.caption).foregroundColor(.secondary)
-                Toggle(L("Audio Unit 플러그인 (실험적)"), isOn: Binding(get: { auPlugins }, set: { auPlugins = $0; AUChainBox.enabled = $0 }))
+                Toggle(L("Audio Unit 플러그인 (실험적)"), isOn: Binding(get: { auPlugins }, set: { auPlugins = $0; AUHost.shared.setEnabled($0) }))
                 Text(L("켜면 오디오 채널·버스·Master에 Audio Unit 플러그인을 걸 수 있습니다. 플러그인은 HongMix 밖의 별도 프로세스에서 돌고, 너무 느리거나 멈춘 플러그인은 자동으로 건너뜁니다(소리는 원음으로 계속). 끄면(기본) 플러그인을 쓰지 않습니다."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("HongMix를 켜면 방해 금지 켜기"), isOn: Binding(get: { focus.autoOn }, set: { focus.autoOn = $0 }))

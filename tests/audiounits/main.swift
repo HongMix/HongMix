@@ -34,6 +34,21 @@ check(!w.tripped, "rare misses far apart don't trip")
 var hung = AUWatchdog()
 _ = hung.record(.late); _ = hung.record(.busy)
 check(hung.record(.busy), "a plugin still busy from an earlier block counts as a miss")
+// auto retry: a CPU spike must not leave the strip dry for the rest of the show
+var spike = AUWatchdog()
+for _ in 0..<3 { _ = spike.record(.late, now: 100) }
+check(spike.tripped && spike.trippedAt == 100, "trip remembers when")
+check(!spike.retryIfCalm(now: 105), "no retry before the calm spell")
+check(spike.retryIfCalm(now: 110) && !spike.tripped && spike.autoRetries == 1, "retries by itself after 10 s")
+for k in 0..<3 { for _ in 0..<3 { _ = spike.record(.late, now: 120 + Double(k) * 20) }; _ = spike.retryIfCalm(now: 130 + Double(k) * 20) }
+check(spike.tripped && spike.autoRetries == AUWatchdog.maxAutoRetries, "stops retrying after the maximum")
+check(!spike.retryIfCalm(now: 10_000), "no more retries until reload or a quiet spell")
+spike.reset()
+check(!spike.tripped && spike.autoRetries == 0, "reload starts clean")
+for _ in 0..<3 { _ = spike.record(.late, now: 1000) }
+_ = spike.retryIfCalm(now: 1010)
+_ = spike.record(.onTime, now: 1400)
+check(spike.autoRetries == 0, "retries forgotten after 5 quiet minutes")
 check(abs(AUWatchdog.deadline(blockSeconds: 800 / 48000.0) - 800 / 48000.0 * 0.25) < 1e-9, "deadline = a quarter of the block")
 check(AUWatchdog.deadline(blockSeconds: 0.001) == 0.002, "deadline at least 2 ms")
 

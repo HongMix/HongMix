@@ -371,6 +371,7 @@ final class AudioMixer: ObservableObject {
         let n = min(requested, maxFrames)
         diagDSP = 0
         let tm0 = CACurrentMediaTime()
+        AUChainBox.beginTick(blockSeconds: Double(n) / AUHost.sampleRate)
         for b in busBufs { b.initialize(repeating: 0, count: n * 2) }
         soloBuf.initialize(repeating: 0, count: n * 2)
         lock.lock()

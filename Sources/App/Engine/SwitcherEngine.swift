@@ -1817,7 +1817,7 @@ final class SwitcherEngine {
 
     /// Ask the kernel to treat the render thread like an audio/video real-time thread:
     /// it gets its slice every frame period instead of competing with UI and WebKit.
-    private static func makeRealtime(frameNs: Double, tb: mach_timebase_info_data_t) {
+    static func makeRealtime(frameNs: Double, tb: mach_timebase_info_data_t) {
         func ticks(_ ns: Double) -> UInt32 { UInt32(ns * Double(tb.denom) / Double(tb.numer)) }
         var policy = thread_time_constraint_policy_data_t(
             period: ticks(frameNs),

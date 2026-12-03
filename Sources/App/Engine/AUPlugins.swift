@@ -76,19 +76,36 @@ struct AUWatchdog {
     private var misses = [Bool](repeating: false, count: AUWatchdog.window)
     private var at = 0, count = 0
     private(set) var tripped = false
+    /// A CPU spike (start of a recording) can trip a healthy strip: after `calmSeconds` it runs again by itself,
+    /// at most `maxAutoRetries` times; that count is forgotten after `forgetSeconds` without a trip.
+    static let calmSeconds = 10.0, maxAutoRetries = 3, forgetSeconds = 300.0
+    private(set) var trippedAt = 0.0
+    private(set) var autoRetries = 0
 
-    /// Records one block; returns whether the strip is tripped now.
-    mutating func record(_ t: Tick) -> Bool {
+    /// Records one block at time `now` (seconds); returns whether the strip is tripped now.
+    mutating func record(_ t: Tick, now: Double = 0) -> Bool {
         let miss = t != .onTime
         if misses[at] { count -= 1 }
         misses[at] = miss
         if miss { count += 1 }
         at = (at + 1) % Self.window
-        if count >= Self.limit { tripped = true }
+        if count >= Self.limit && !tripped { tripped = true; trippedAt = now }
+        if !tripped && autoRetries > 0 && now - trippedAt > Self.forgetSeconds { autoRetries = 0 }
         return tripped
     }
 
-    mutating func reset() {
+    /// Tripped long enough ago: clear it and let the plugins run again (returns true when it did).
+    mutating func retryIfCalm(now: Double) -> Bool {
+        guard tripped, now - trippedAt >= Self.calmSeconds, autoRetries < Self.maxAutoRetries else { return false }
+        clear()
+        autoRetries += 1
+        return true
+    }
+
+    /// The operator reloaded: a clean start, auto retries included.
+    mutating func reset() { clear(); autoRetries = 0 }
+
+    private mutating func clear() {
         for i in misses.indices { misses[i] = false }
         count = 0; tripped = false
     }
@@ -274,6 +291,14 @@ final class AUChainBox {
     /// Audio Unit plugins are experimental and off by default (Settings › General); off, no chain runs.
     static var enabled = UserDefaults.standard.bool(forKey: "auPluginsExperimental")
 
+    /// Mixer thread: what is left this tick of the time the mixer may wait on plugins, for all strips together.
+    /// All plugins share Apple's hosting process: if it stalls, per-strip deadlines would add up over the video tick.
+    private static var budget = 0.0
+    /// Mixer thread, once per mix: the wait budget for this block (the same quarter block one strip used to get).
+    static func beginTick(blockSeconds: Double) { budget = AUWatchdog.deadline(blockSeconds: blockSeconds) }
+    /// Below this, a strip isn't started this tick (it plays dry; not counted against it).
+    private static let minWait = 0.0005
+
     private var lock = os_unfair_lock()
     /// Main thread → worker: the next chain (taken with trylock: a busy lock keeps the old chain one more block).
     private var pending: AUChain?
@@ -350,6 +375,10 @@ final class AUChainBox {
         weak var box = self
         // shortcut: a plugin that never returns keeps this thread forever (the strip is skipped); one thread per strip with plugins
         let t = Thread {
+            // real-time like the render thread: an ordinary thread is scheduled late in a CPU spike and trips the strip
+            var tb = mach_timebase_info_data_t()
+            mach_timebase_info(&tb)
+            SwitcherEngine.makeRealtime(frameNs: 1e9 / 60, tb: tb)   // shortcut: assumes a 60 fps tick; a slower tick only gives it more room
             while true {
                 start.wait()
                 guard let b = box else { return }
@@ -399,22 +428,31 @@ final class AUChainBox {
         if resetRequested { watchdog.reset(); resetRequested = false }
         if owesDone {
             // the worker is still on a block we gave up on: a hung plugin keeps this strip dry
-            guard done.wait(timeout: .now()) == .success else { tripped = watchdog.record(.busy); lastWasDry = true; return }
+            guard done.wait(timeout: .now()) == .success else { tripped = watchdog.record(.busy, now: CACurrentMediaTime()); lastWasDry = true; return }
             owesDone = false
         }
         if idle { lastWasDry = true; return }
-        if watchdog.tripped { lastWasDry = true; return }
+        let now = CACurrentMediaTime()
+        if watchdog.tripped {
+            guard watchdog.retryIfCalm(now: now) else { lastWasDry = true; return }
+            tripped = false
+        }
+        let own = AUWatchdog.deadline(blockSeconds: Double(frames) / AUHost.sampleRate)
+        let wait = min(own, Self.budget)
+        guard wait >= Self.minWait else { lastWasDry = true; return }    // other strips used up this tick
         memcpy(job, buf, frames * 2 * MemoryLayout<Float>.size)
         jobFrames = frames
         start.signal()
-        let deadline = AUWatchdog.deadline(blockSeconds: Double(frames) / AUHost.sampleRate)
-        guard done.wait(timeout: .now() + deadline) == .success else {
+        let ok = done.wait(timeout: .now() + wait) == .success
+        Self.budget -= CACurrentMediaTime() - now
+        guard ok else {
             owesDone = true
-            tripped = watchdog.record(.late)
+            // only a strip that had its whole own deadline counts the miss (a short wait is the neighbours' fault)
+            if wait >= own { tripped = watchdog.record(.late, now: now) }
             lastWasDry = true
             return            // this block plays dry
         }
-        _ = watchdog.record(.onTime)
+        _ = watchdog.record(.onTime, now: now)
         if lastWasDry { AUFade.crossfade(from: buf, into: job, frames: frames) }   // back from dry: blend in
         memcpy(buf, job, frames * 2 * MemoryLayout<Float>.size)
         lastWasDry = false
@@ -459,6 +497,11 @@ final class AUHost: ObservableObject {
         let key = ObjectIdentifier(box)
         let old = wanted[key]?.box === box ? (wanted[key]?.slots ?? []) : []
         if slots.isEmpty { wanted[key] = nil } else { wanted[key] = Want(box: box, slots: slots) }
+        guard AUChainBox.enabled else {          // off: no plugin loaded, nothing runs (slots stay saved)
+            if box.current != nil { box.set(nil) }
+            dropUnused()
+            return
+        }
         for s in slots where units[s.id] == nil && !pending.contains(s.id) && errors[s.id] == nil { instantiate(s) }
         // bypass only: flip it on the live unit, no new chain
         for s in slots { units[s.id]?.bypass = s.bypass }
@@ -470,6 +513,15 @@ final class AUHost: ObservableObject {
     }
 
     func unit(_ slotID: UUID) -> AUHostedUnit? { units[slotID] }
+
+    /// Settings › General switch: on loads the strips' plugins, off drops every one of them.
+    func setEnabled(_ on: Bool) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        UserDefaults.standard.set(on, forKey: "auPluginsExperimental")
+        AUChainBox.enabled = on
+        for w in Array(wanted.values) { if let b = w.box { sync(b, w.slots) } }
+        dropUnused()
+    }
 
     private func rebuild(_ box: AUChainBox, _ slots: [AUPluginSlot]) {
         let list = slots.compactMap { units[$0.id] }
@@ -488,6 +540,7 @@ final class AUHost: ObservableObject {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.pending.remove(s.id)
+                guard AUChainBox.enabled else { return }    // switched off while it loaded: let it go
                 guard let au else {
                     self.errors[s.id] = err?.localizedDescription ?? L("플러그인을 열 수 없음 (설치되어 있나요?)")
                     return
@@ -519,7 +572,7 @@ final class AUHost: ObservableObject {
 
     private func dropUnused() {
         wanted = wanted.filter { $0.value.box != nil }
-        let live = Set(wanted.values.flatMap { $0.slots.map(\.id) })
+        let live = AUChainBox.enabled ? Set(wanted.values.flatMap { $0.slots.map(\.id) }) : []
         for id in units.keys where !live.contains(id) {
             let u = units.removeValue(forKey: id)
             AUEditorWindows.close(id)
