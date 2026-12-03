@@ -528,6 +528,14 @@ enum InterfaceZoom {
         let i = steps.firstIndex { $0 >= z - 0.001 } ?? steps.count - 1
         return steps[min(max(i + d, 0), steps.count - 1)]
     }
+    /// The biggest step whose minimum window (1280×780 × zoom) still fits the screen: at 1.4 a 1080p screen
+    /// would lose the T-bar and outputs below its edge.
+    static var largestFitting: Double {
+        guard let f = (NSApp.keyWindow?.screen ?? NSScreen.main)?.visibleFrame else { return steps.last! }
+        return steps.last { 1280 * $0 <= f.width && 780 * $0 <= f.height } ?? 1
+    }
+    /// The zoom used: the chosen one, but never bigger than fits (a zoom saved on a big screen, opened on a small one).
+    static func effective(_ z: Double) -> Double { min(z, max(1, largestFitting)) }
 }
 
 struct InterfaceZoomed<Content: View>: View {
@@ -535,6 +543,7 @@ struct InterfaceZoomed<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
+        let zoom = InterfaceZoom.effective(zoom)
         GeometryReader { g in
             ZStack { content }
                 .frame(width: g.size.width / zoom, height: g.size.height / zoom)
@@ -552,7 +561,7 @@ struct InterfaceZoomCommands: Commands {
             Divider()
             Button(L("인터페이스 확대")) { zoom = InterfaceZoom.step(zoom, by: 1) }
                 .keyboardShortcut("+", modifiers: .command)
-                .disabled(zoom >= InterfaceZoom.steps.last!)
+                .disabled(InterfaceZoom.step(zoom, by: 1) > InterfaceZoom.largestFitting || zoom >= InterfaceZoom.steps.last!)
             Button(L("인터페이스 축소")) { zoom = InterfaceZoom.step(zoom, by: -1) }
                 .keyboardShortcut("-", modifiers: .command)
                 .disabled(zoom <= InterfaceZoom.steps.first!)
