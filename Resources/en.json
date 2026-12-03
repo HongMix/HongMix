@@ -2548,5 +2548,14 @@
  "인터페이스 축소": "Zoom Out",
  "실제 크기 (%@%%)": "Actual Size (%@%%)",
  "컴팩트 모양": "Compact look",
- "위쪽 상태 줄을 별도 띠 없이 창 배경에 두고, 하드웨어 모양의 오디오 채널을 기본 모양의 크기로 줄이고, 트랜지션 탭을 한 줄로 붙입니다.": "The status bar at the top sits on the window background without a band of its own, the hardware look's audio strips take the clean look's sizes, and the transition tabs join into one segmented row."
+ "위쪽 상태 줄을 별도 띠 없이 창 배경에 두고, 하드웨어 모양의 오디오 채널을 기본 모양의 크기로 줄이고, 트랜지션 탭을 한 줄로 붙입니다.": "The status bar at the top sits on the window background without a band of its own, the hardware look's audio strips take the clean look's sizes, and the transition tabs join into one segmented row.",
+ "고급 (매트)": "Advanced (matte)",
+ "화면에서 배경색을 찾아 Key 색상으로 씁니다": "Finds the screen colour in the picture and uses it as the key colour",
+ "스포이트: 오른쪽 미리보기에서 배경을 클릭하세요": "Eyedropper: click the screen in the preview on the right",
+ "배경 정리 (Clip Black)": "Clean background (Clip Black)",
+ "전경 채우기 (Clip White)": "Solid foreground (Clip White)",
+ "가장자리 줄이기 (px)": "Shrink edge (px)",
+ "부드러운 가장자리 (px)": "Soft edge (px)",
+ "매트 보기 (흑백: 흰색 = 보임)": "Show matte (white = visible)",
+ "자동 또는 스포이트로 배경색을 고르고, 매트 보기에서 배경이 완전히 검고 사람이 완전히 흰색이 되게 맞추세요: 배경에 회색이 남으면 배경 정리를 올리고, 사람에 구멍이 있으면 전경 채우기를 내리세요. 가장자리에 색 테두리가 남으면 가장자리 줄이기 1~2 px.": "Pick the screen colour with Auto or the eyedropper, then use Show matte until the screen is fully black and the person fully white: grey left in the screen → raise Clean background; holes in the person → lower Solid foreground. A coloured outline left → Shrink edge 1–2 px."
 }

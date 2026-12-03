@@ -5,7 +5,7 @@ import IOSurface
 import CoreGraphics
 import CoreText
 
-/// Must match `LayerParams` in Mixer.metal (6 Int32, 22 Float, keyOn Int32 + 6 Float, yuv Int32 — same order).
+/// Must match `LayerParams` in Mixer.metal (6 Int32, 22 Float, keyOn Int32 + 6 Float, yuv Int32 — same order; showMatte last).
 struct LayerParams {
     var has: Int32 = 0
     var premul: Int32 = 0
@@ -53,6 +53,7 @@ struct LayerParams {
     var blacks: Float = 0
     var temperature: Float = 0
     var tint: Float = 0
+    var showMatte: Int32 = 0    // monitor only: the alpha as black / white
 }
 /// Must match `MixParams` in Mixer.metal.
 struct MixParams {
@@ -454,6 +455,33 @@ final class MetalMixer {
         cmd.waitUntilCompleted()
         _ = src.keep
         _ = k?.keep
+        return out
+    }
+
+    // MARK: Advanced chroma key pre-pass
+
+    private lazy var chromaKeyPass = ChromaKeyPass(device: ctx.device, library: ctx.library)
+
+    /// Source → keyed, despilled, premultiplied BGRA frame the size of the source (ChromaKey.swift).
+    func applyChromaKey(_ srcBuf: CVPixelBuffer, premultiplied: Bool, settings: ChromaKeySettings) -> CVPixelBuffer? {
+        guard let pass = chromaKeyPass, let src = inputTexture(srcBuf) else { return nil }
+        let w = src.width, h = src.height
+        let poolKey = w << 16 | h
+        if lutPools[poolKey] == nil {
+            if lutPools.count > 8 { lutPools.removeAll() }
+            lutPools[poolKey] = PixelBufferFactory.makePool(width: w, height: h, minimumCount: 4)
+        }
+        guard let pool = lutPools[poolKey], let out = PixelBufferFactory.makeBuffer(pool: pool),
+              let outTex = outputTexture(out), let cmd = queue.makeCommandBuffer(),
+              let enc = cmd.makeComputeCommandEncoder() else { return nil }
+        var lp = LayerParams()
+        lp.has = 1; lp.yuv = src.yuv; lp.premul = premultiplied ? 1 : 0
+        lp.srcW = Float(w); lp.srcH = Float(h)
+        pass.encode(enc, luma: src.luma, chroma: src.chroma, layer: lp, out: outTex, settings: settings)
+        enc.endEncoding()
+        cmd.commit()
+        cmd.waitUntilCompleted()
+        _ = src.keep
         return out
     }
 

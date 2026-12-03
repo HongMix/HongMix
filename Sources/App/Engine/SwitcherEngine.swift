@@ -2029,6 +2029,36 @@ final class SwitcherEngine {
                 lutOut[i.id] = o
             }
         }
+        // 1b2. Advanced chroma key: matte, edges and despill at source size; the layer shader's own key stays off
+        for i in ins {
+            // On take: a waiting change to the advanced key is keyed separately for Preview (the air look stays)
+            let edit = i.videoAdjust.chromaKey, air = i.airAdjust.chromaKey
+            if edit != air, let src = lutOut[i.id] ?? source(i) {
+                if let ek = edit {
+                    if !(i.chromaEditSettings == ek && i.chromaEditOut != nil && i.chromaEditSrc === src),
+                       let o = mixer.applyChromaKey(src, premultiplied: lutOut[i.id] != nil || i.alphaPremultiplied, settings: ek) {
+                        i.chromaEditOut = o; i.chromaEditSettings = ek; i.chromaEditSrc = src
+                    }
+                    i.chromaEditPremul = true
+                } else {
+                    i.chromaEditOut = src; i.chromaEditSettings = nil      // edited look has no advanced key
+                    i.chromaEditPremul = lutOut[i.id] != nil || i.alphaPremultiplied
+                }
+            } else if i.chromaEditOut != nil {
+                i.chromaEditOut = nil; i.chromaEditSettings = nil; i.chromaEditSrc = nil
+            }
+        }
+        for i in ins {
+            guard let ck = i.airAdjust.chromaKey, let src = lutOut[i.id] ?? source(i) else {
+                if i.chromaCacheOut != nil { i.chromaCacheOut = nil; i.chromaCacheSrc = nil; i.chromaCacheSettings = nil }
+                continue
+            }
+            if let o = i.chromaCacheOut, i.chromaCacheSrc === src, i.chromaCacheSettings == ck { lutOut[i.id] = o; continue }
+            if let o = mixer.applyChromaKey(src, premultiplied: lutOut[i.id] != nil || i.alphaPremultiplied, settings: ck) {
+                i.chromaCacheSrc = src; i.chromaCacheOut = o; i.chromaCacheSettings = ck
+                lutOut[i.id] = o
+            }
+        }
         // 1c. AI background removal (Vision runs on its own queue; uses the newest finished frame)
         for i in ins {
             let bg = i.bgRemovalSnapshot
@@ -2158,8 +2188,11 @@ final class SwitcherEngine {
 
     /// `air`: the look on air (an output showing this input); otherwise the newest (Preview, MultiView).
     private func fullTile(_ input: InputSource?, rect: CGRect, air: Bool = false) -> TileSpec {
-        let c = input?.composed
         let a = air ? input?.airAdjust : input?.videoAdjust
+        if !air, let i = input, let e = i.chromaEditOut {      // On take: the waiting advanced key
+            return TileSpec(buffer: e, params: a?.layerParams(premultiplied: i.chromaEditPremul) ?? LayerParams(), rect: rect)
+        }
+        let c = input?.composed
         return TileSpec(buffer: c ?? input?.video.latest(),
                         params: a?.layerParams(premultiplied: c != nil || (input?.alphaPremultiplied ?? false)) ?? LayerParams(),
                         rect: rect)
