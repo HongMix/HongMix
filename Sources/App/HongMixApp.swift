@@ -34,13 +34,15 @@ struct HongMixApp: App {
     @AppStorage(AppLook.key) private var hardware = true
     @AppStorage(AppLook.textureKey) private var metalTexture = false
     @AppStorage(AppLook.tallyHeaderKey) private var tallyHeader = false
-    private var look: String { (hardware ? (metalTexture ? "hw-metal" : "hw") : "clean") + (tallyHeader ? "-tb" : "") }
+    @AppStorage(AppLook.compactKey) private var compact = false
+    private var look: String { (hardware ? (metalTexture ? "hw-metal" : "hw") : "clean") + (tallyHeader ? "-tb" : "") + (compact ? "-compact" : "") }
 
     var body: some Scene {
         let _ = AppSkin.sync(skin)
         let _ = AppLook.sync(hardware)
         let _ = AppLook.syncTexture(metalTexture)
         let _ = AppLook.syncTallyHeader(tallyHeader)
+        let _ = AppLook.syncCompact(compact)
         Window("HongMix", id: "main") {
             InterfaceZoomed {
                 ContentView().id(language + skin + look)

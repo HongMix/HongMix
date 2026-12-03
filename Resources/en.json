@@ -2546,5 +2546,7 @@
  "송출이 켜져 있지만 모든 송출의 연결이 끊기면(플랫폼이 종료, 네트워크 끊김, 다시 연결 중) 위쪽 ON AIR가 주황색 NOT CONNECTED로 바뀝니다.": "When streaming is on but every stream has lost its connection (the platform ended it, network gone, reconnecting), ON AIR at the top turns into an orange NOT CONNECTED.",
  "인터페이스 확대": "Zoom In",
  "인터페이스 축소": "Zoom Out",
- "실제 크기 (%@%%)": "Actual Size (%@%%)"
+ "실제 크기 (%@%%)": "Actual Size (%@%%)",
+ "컴팩트 모양": "Compact look",
+ "위쪽 상태 줄을 별도 띠 없이 창 배경에 두고, 하드웨어 모양의 오디오 채널을 기본 모양의 크기로 줄이고, 트랜지션 탭을 한 줄로 붙입니다.": "The status bar at the top sits on the window background without a band of its own, the hardware look's audio strips take the clean look's sizes, and the transition tabs join into one segmented row."
 }
