@@ -13,7 +13,9 @@ struct InputEditorSheet: View {
         case video = "Video"
         case list = "List"
         case colour = "Colour"
-        case ndiDesktop = "NDI / Desktop Capture"
+        case ndiDesktop = "NDI"
+        case desktop = "Desktop Capture"
+        case omt = "OMT"
         case image = "Image"
         case photos = "Photos"
         case powerpoint = "PDF Slides"   // PowerPoint / Keynote / Google Slides exported as PDF
@@ -27,8 +29,39 @@ struct InputEditorSheet: View {
         case replay = "Instant Replay"
         case videoCue = "Video Cue"
         case multiLayout = "MultiLayout"
+        case clock = "Clock"
 
         var id: String { rawValue }
+
+        /// The heading the category sits under in the list.
+        enum Group: CaseIterable {
+            case video, audio, media, network, content, production
+            var title: String {
+                switch self {
+                case .video: return L("비디오")
+                case .audio: return L("오디오")
+                case .media: return L("미디어 파일")
+                case .network: return L("네트워크")
+                case .content: return L("콘텐츠")
+                case .production: return L("프로덕션")
+                }
+            }
+        }
+        var group: Group {
+            switch self {
+            case .camera, .desktop: return .video
+            case .audio: return .audio
+            case .video, .list, .image, .photos, .powerpoint: return .media
+            case .ndiDesktop, .omt, .stream, .browser, .videoCall: return .network
+            case .title, .colour, .virtualSet, .multiLayout: return .content
+            case .replay, .videoCue, .clock: return .production
+            }
+        }
+        /// Order inside a group.
+        static let order: [Category] = [.camera, .desktop, .audio, .video, .list, .image, .photos, .powerpoint,
+                                        .ndiDesktop, .omt, .stream, .browser, .videoCall, .title, .colour, .virtualSet,
+                                        .multiLayout, .replay, .videoCue, .clock]
+
         var available: Bool {
             switch self {
             default: return true
@@ -40,6 +73,8 @@ struct InputEditorSheet: View {
             case .list: return "list.bullet"
             case .colour: return "paintpalette"
             case .ndiDesktop: return "network"
+            case .desktop: return "rectangle.on.rectangle"
+            case .omt: return "point.3.connected.trianglepath.dotted"
             case .image: return "photo"
             case .photos: return "photo.on.rectangle"
             case .powerpoint: return "rectangle.on.rectangle.angled"
@@ -53,13 +88,16 @@ struct InputEditorSheet: View {
             case .replay: return "gobackward"
             case .videoCue: return "play.rectangle.on.rectangle"
             case .multiLayout: return "rectangle.3.group"
+            case .clock: return "clock"
             }
         }
         static func of(_ k: InputKind) -> Category {
             switch k {
             case .media: return .video
             case .color: return .colour
-            case .ndi, .screen: return .ndiDesktop
+            case .ndi: return .ndiDesktop
+            case .screen: return .desktop
+            case .omt: return .omt
             case .image: return .image
             case .title: return .title
             case .camera, .decklink: return .camera
@@ -73,6 +111,7 @@ struct InputEditorSheet: View {
             case .virtualSet: return .virtualSet
             case .multiLayout: return .multiLayout
             case .videoCall: return .videoCall
+            case .clock: return .clock
             }
         }
     }
@@ -116,6 +155,8 @@ struct InputEditorSheet: View {
     @ViewState private var ndiMode = 0           // 0 NDI, 1 Desktop Capture
     @ViewState private var ndiSources: [String] = []
     @ViewState private var ndiSearching = false
+    @ViewState private var omtSources: [String] = []
+    @ViewState private var omtSearching = false
     @ViewState private var targets = CaptureTargets()
     @ViewState private var targetsError: String? = nil
     // camera
@@ -140,6 +181,7 @@ struct InputEditorSheet: View {
         case .media: return "Video"
         case .stream: return "Stream"
         case .ndi: return "NDI"
+        case .omt: return "OMT"
         case .decklink: return "DeckLink"
         case .color: return "Colour"
         case .image: return "Image"
@@ -154,6 +196,7 @@ struct InputEditorSheet: View {
         case .virtualSet: return "Virtual Set"
         case .multiLayout: return "MultiLayout"
         case .videoCall: return "Guest"
+        case .clock: return "Clock"
         }
     }
 
@@ -162,7 +205,9 @@ struct InputEditorSheet: View {
         case .video: return .media
         case .list: return .media
         case .colour: return .color
-        case .ndiDesktop: return ndiMode == 1 ? .screen : .ndi
+        case .ndiDesktop: return .ndi
+        case .desktop: return .screen
+        case .omt: return .omt
         case .image: return .image
         case .title: return .title
         case .camera: return cameraSelection.hasPrefix("dl:") ? .decklink : .camera
@@ -176,6 +221,7 @@ struct InputEditorSheet: View {
         case .virtualSet: return .virtualSet
         case .multiLayout: return .multiLayout
         case .videoCall: return .videoCall
+        case .clock: return .clock
         default: return .media
         }
     }
@@ -187,10 +233,16 @@ struct InputEditorSheet: View {
                 List(selection: Binding<Category?>(get: { category }, set: { c in
                     if let c = c, c.available, editing == nil { select(c) }
                 })) {
-                    ForEach(Category.allCases) { c in
-                        Label(c.rawValue, systemImage: c.symbol)
-                            .foregroundColor(c.available ? .primary : .secondary.opacity(0.5))
-                            .tag(c)
+                    ForEach(Category.Group.allCases, id: \.self) { g in
+                        let cats = Category.order.filter { $0.group == g && $0.available }
+                            + Category.allCases.filter { $0.group == g && $0.available && !Category.order.contains($0) }
+                        if !cats.isEmpty {
+                            Section(g.title) {
+                                ForEach(cats) { c in
+                                    Label(c.rawValue, systemImage: c.symbol).tag(c)
+                                }
+                            }
+                        }
                     }
                 }
                 .listStyle(.sidebar)
@@ -233,6 +285,7 @@ struct InputEditorSheet: View {
 
     private func select(_ c: Category) {
         category = c
+        ndiMode = c == .desktop ? 1 : 0
         if !nameEdited { cfg.name = InputEditorSheet.defaultName(kind) }
         prepareCategory()
     }
@@ -242,7 +295,8 @@ struct InputEditorSheet: View {
         case .video: videoSection
         case .list: listSection
         case .colour: colourSection
-        case .ndiDesktop: ndiDesktopSection
+        case .ndiDesktop, .desktop: ndiDesktopSection
+        case .omt: omtSection
         case .image: imageSection
         case .title: titleSection
         case .camera: cameraSection
@@ -255,6 +309,8 @@ struct InputEditorSheet: View {
                 Text(L("큐 목록 재생 입력입니다. 큐 목록, GO/STOP, 페이드는 Video Cue 창(아래쪽 버튼)에서 다룹니다. 소리는 오디오 믹서의 채널로 나오니 버스로 보내 별도 출력에 연결할 수 있습니다."))
                     .font(.caption).foregroundColor(.secondary)
             }
+        case .clock:
+            ClockSettingsForm(settings: Binding(get: { cfg.clock ?? ClockSettings() }, set: { cfg.clock = $0 }))
         case .photos: photosSection
         case .powerpoint: pdfSection
         case .virtualSet: virtualSetSection
@@ -380,21 +436,37 @@ struct InputEditorSheet: View {
         }
     }
 
+    // MARK: OMT (Open Media Transport)
+
+    @ViewBuilder private var omtSection: some View {
+        Section(L("OMT 소스")) {
+            if mc_omt_available() == 0 {
+                Text(L("OMT 라이브러리(libomt)를 찾을 수 없습니다.")).foregroundColor(.orange)
+            }
+            HStack {
+                Text(omtSearching ? L("검색 중…") : Lf("%@개 발견", "\(omtSources.count)")).foregroundColor(.secondary)
+                Spacer()
+                Button {
+                    refreshOMT()
+                } label: {
+                    Label(L("새로 고침"), systemImage: "arrow.clockwise")
+                }
+            }
+            ForEach(omtSources, id: \.self) { src in
+                sourceRow(src, selected: cfg.omtSource == src) {
+                    cfg.omtSource = src
+                    if !nameEdited { cfg.name = src }
+                }
+            }
+            TextField(L("직접 입력 (예: MACHINE (Source) 또는 omt://host:6400)"), text: $cfg.omtSource)
+            Text(L("OMT는 TCP 6400–6600 포트와 Bonjour(UDP 5353)를 씁니다."))
+                .font(.caption).foregroundColor(.secondary)
+        }
+    }
+
     // MARK: NDI / Desktop Capture
 
     @ViewBuilder private var ndiDesktopSection: some View {
-        Section {
-            Picker("", selection: $ndiMode) {
-                Text("NDI").tag(0)
-                Text(L("화면 캡처")).tag(1)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .onChange(of: ndiMode) { _, _ in
-                if !nameEdited { cfg.name = InputEditorSheet.defaultName(kind) }
-                prepareCategory()
-            }
-        }
         if ndiMode == 0 {
             Section(L("NDI 소스")) {
                 if mc_ndi_available() == 0 {
@@ -712,6 +784,7 @@ struct InputEditorSheet: View {
             if streamType.needsHost { return !host.isEmpty }
             return true
         case .ndi: return !cfg.ndiSource.isEmpty
+        case .omt: return !cfg.omtSource.isEmpty
         case .image: return !cfg.imagePath.isEmpty
         case .browser: return cfg.browserURL.count > 8
         case .photos, .pdfSlides: return !cfg.slides.path.isEmpty
@@ -736,7 +809,9 @@ struct InputEditorSheet: View {
 
     private func prepareCategory() {
         switch category {
-        case .ndiDesktop:
+        case .omt:
+            refreshOMT()
+        case .ndiDesktop, .desktop:
             if ndiMode == 0 { refreshNDI() } else {
                 CaptureTargets.load { t, err in
                     targets = t
@@ -759,6 +834,20 @@ struct InputEditorSheet: View {
             if cfg.title == nil { cfg.title = TitleDocument(template: .lowerThird) }
         default:
             break
+        }
+    }
+
+    private func refreshOMT() {
+        omtSearching = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            // Bonjour answers arrive over a moment: ask, wait, ask again
+            _ = OMTInput.sources()
+            Thread.sleep(forTimeInterval: 1.2)
+            let list = OMTInput.sources()
+            DispatchQueue.main.async {
+                omtSources = list
+                omtSearching = false
+            }
         }
     }
 
@@ -955,6 +1044,9 @@ struct InputEditorSheet: View {
         case .videoCall:
             if editing == nil { c.browserURL = GuestCallEngine.blankPage }
             if !nameEdited { c.name = "Guest \(c.guestSlot)" }
+        case .clock:
+            if c.clock == nil { c.clock = ClockSettings() }
+            if editing == nil { c.neverOnAir = true }       // a clock is for the MultiView / monitors by default
         default: break
         }
         if let e = editing {

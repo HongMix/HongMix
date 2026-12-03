@@ -1,0 +1,27 @@
+import Foundation
+// Control-API access rules (APIRules): who reaches the full API, TCP 8099, and which Host headers a browser may use.
+var fails = 0
+func check(_ ok: Bool, _ what: String) { if !ok { fails += 1; print("FAIL:", what) } }
+
+// full API
+check(APIRules.fullAccess(peer: "127.0.0.1", mode: "links"), "this Mac always has the full API")
+check(APIRules.fullAccess(peer: "::1", mode: "links"), "IPv6 loopback")
+check(!APIRules.fullAccess(peer: "192.168.1.20", mode: "links"), "links mode: other device has no full API")
+check(APIRules.fullAccess(peer: "192.168.1.20", mode: "lan"), "lan mode: full API")
+
+// TCP 8099
+check(APIRules.tcpAllowed(peer: "192.168.1.20", mode: "lan", password: "", allowed: []), "lan, no password: open")
+check(!APIRules.tcpAllowed(peer: "192.168.1.20", mode: "lan", password: "pw", allowed: []), "password set: unlisted device refused")
+check(APIRules.tcpAllowed(peer: "192.168.1.20", mode: "lan", password: "pw", allowed: ["192.168.1.20"]), "password set: listed device ok")
+check(!APIRules.tcpAllowed(peer: "192.168.1.20", mode: "links", password: "", allowed: []), "links mode: no TCP from others")
+check(APIRules.tcpAllowed(peer: "127.0.0.1", mode: "links", password: "pw", allowed: []), "this Mac: TCP ok")
+
+// Host header (DNS rebinding)
+for h in ["192.168.1.10:8088", "127.0.0.1:8088", "localhost:8088", "studio-mac.local:8088", "[fe80::1]:8088", "10.0.0.5"] {
+    check(APIRules.safeHostHeader(h), "safe host \(h)")
+}
+for h in ["evil.com:8088", "evil.com", "192.168.1.10.evil.com", "256.1.1.1:8088", "1.2.3:8088", "local:8088"] {
+    check(!APIRules.safeHostHeader(h), "unsafe host \(h)")
+}
+
+if fails == 0 { print("apirules: all tests passed") } else { print("apirules: \(fails) failed"); exit(1) }

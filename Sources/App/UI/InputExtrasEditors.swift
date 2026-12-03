@@ -300,6 +300,7 @@ struct AlphaKeySection: View {
     private var builtIn: String {
         switch input.kind {
         case .ndi: return L("NDI 알파(BGRA)를 그대로 씁니다.")
+        case .omt: return L("OMT 알파(BGRA)를 그대로 씁니다.")
         case .media: return L("ProRes 4444 · 애니메이션 · PNG 시퀀스 · VP9 알파 파일의 알파를 그대로 씁니다.")
         case .image: return L("PNG · TIFF의 알파를 그대로 씁니다.")
         case .browser: return L("웹 브라우저 탭의 '투명 배경'을 켜면 알파가 생깁니다.")

@@ -65,11 +65,22 @@ final class FullscreenOutput: NSObject, ObservableObject {
             if activeMode == .window { window?.level = newValue ? .floating : .normal }
         }
     }
+    /// Rotation / mirror of output window 1. Persisted.
+    var orientation: OutputOrientation {
+        get { UserDefaults.standard.data(forKey: "outputWindowOrientation").flatMap { try? JSONDecoder().decode(OutputOrientation.self, from: $0) } ?? OutputOrientation() }
+        set {
+            UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "outputWindowOrientation")
+            engineRef?.setDisplayOrientation(-1, newValue)
+            if lockAspect { window?.contentAspectRatio = OutputWindows.aspect(newValue) }
+        }
+    }
+    private weak var engineRef: SwitcherEngine?
+
     var lockAspect: Bool {
         get { UserDefaults.standard.object(forKey: "outputWindowLockAspect") as? Bool ?? true }
         set {
             UserDefaults.standard.set(newValue, forKey: "outputWindowLockAspect")
-            window?.contentAspectRatio = newValue ? NSSize(width: 16, height: 9) : .zero
+            window?.contentAspectRatio = newValue ? OutputWindows.aspect(orientation) : .zero
         }
     }
 
@@ -259,7 +270,7 @@ final class FullscreenOutput: NSObject, ObservableObject {
         let switcherInFullScreen = NSApp.windows.contains { $0.isVisible && $0.styleMask.contains(.fullScreen) }
         if mode == .window {
             w.minSize = NSSize(width: 480, height: 270)
-            w.contentAspectRatio = lockAspect ? NSSize(width: 16, height: 9) : .zero
+            w.contentAspectRatio = lockAspect ? OutputWindows.aspect(orientation) : .zero   // 9:16 when turned (also on reopen)
         }
         if mode == .window, let zoom = w.standardWindowButton(.zoomButton) {
             zoom.isEnabled = true
@@ -270,6 +281,8 @@ final class FullscreenOutput: NSObject, ObservableObject {
         w.onExit = { [weak self] in self?.exitPressed() }
         let slot = engine.fullscreenSlot
         let talent = source == .talent
+        engineRef = engine
+        engine.setDisplayOrientation(-1, orientation)
         engine.setFullscreenSource(talent ? nil : source)
         let root = ZStack(alignment: .top) {
             Color.black

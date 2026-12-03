@@ -790,6 +790,11 @@ static int main_failover(mc_output *o, osession *s, int err) {
         owarn(o, "이전 녹화 파일 마무리 중 쓰기 실패");
         return 0;
     }
+    if (s->path && !o->is_network) {
+        // nothing takes over (disk full, no backup / spill folder): end the file at the last complete
+        // fragment instead of leaving a half-written one and writing a trailer onto the full disk
+        sink_close(&s->oc, 0, s->path, s->good);
+    }
     return err;
 }
 

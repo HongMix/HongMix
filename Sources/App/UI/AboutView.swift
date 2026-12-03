@@ -12,6 +12,10 @@ struct GeneralSettings: View {
     @AppStorage(InputConfig.newVideoLoopKey) private var newVideoLoop = false
     @AppStorage(InputTileRate.key) private var tileFPS = 6
     @AppStorage(InputCloseConfirm.key) private var confirmClose = true
+    @AppStorage(FirstClick.key) private var firstClickActs = false
+    @AppStorage(ReplaceGuard.key) private var confirmReplaceLive = true
+    @AppStorage(TallyRule.key) private var tallyOneRule = false
+    @AppStorage(AudioDeviceClock.key) private var followDeviceClock = false
     @ObservedObject private var focus = FocusGuard.shared
     @ViewState private var showCheck = SystemCheck.showAtLaunch
 
@@ -56,6 +60,12 @@ struct GeneralSettings: View {
                 Toggle(L("입력을 닫을 때 확인"), isOn: $confirmClose)
                 Text(L("입력 타일의 ✕나 메뉴로 닫을 때 한 번 더 묻습니다. 닫은 입력은 위쪽 Undo로 되돌릴 수 있습니다."))
                     .font(.caption).foregroundColor(.secondary)
+                Toggle(L("송출·녹화 중 새 프로젝트·열기 전에 확인"), isOn: $confirmReplaceLive)
+                Text(L("⌘N이나 열기는 모든 출력을 멈춥니다. 출력이 켜져 있으면 한 번 더 묻습니다."))
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle(L("뒤에 있는 창도 첫 클릭으로 바로 동작"), isOn: $firstClickActs)
+                Text(L("Video Cue·ME 2 같은 창이 앞에 있지 않을 때, 첫 클릭으로 창을 앞으로 가져오면서 누른 버튼도 바로 실행합니다. 끄면(기본) 첫 클릭은 창만 앞으로 가져옵니다 — 방송 중 GO를 잘못 누르는 실수를 막습니다."))
+                    .font(.caption).foregroundColor(.secondary)
             }
             Section(L("재생 설정")) {
                 Toggle(L("파일 프레임레이트 맞춤 (60 ↔ 59.94)"), isOn: Binding(get: { rateConform }, set: { v in
@@ -78,6 +88,13 @@ struct GeneralSettings: View {
                     .font(.caption).foregroundColor(.secondary)
             }
             Section(L("방송 안전")) {
+                Toggle(L("탈리 규칙 하나로 (레이어·MultiLayout 상자 속 입력도 빨강)"), isOn: Binding(
+                    get: { tallyOneRule }, set: { tallyOneRule = $0; TallyRule.set($0) }))
+                Text(L("켜면 Program·오버레이에 보이는 레이어, MultiLayout 상자, 가상 입력의 원본도 방송 중(빨강)으로 알리고, 전환 중 들어오는 소스도 MultiView 테두리가 빨강이 됩니다. 끄면(기본) 이전 버전과 같습니다."))
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle(L("오디오 출력이 장치 클럭을 따라감"), isOn: $followDeviceClock)
+                Text(L("켜면 오디오 장치의 클럭에 맞춰 아주 조금(최대 ±0.5%) 리샘플해서, 긴 방송에서 소리가 밀리거나 끊기는 것을 막습니다. 출력 장치를 다시 시작할 때 적용됩니다. 끄면(기본) 이전 버전과 같습니다."))
+                    .font(.caption).foregroundColor(.secondary)
                 Toggle(L("HongMix를 켜면 방해 금지 켜기"), isOn: Binding(get: { focus.autoOn }, set: { focus.autoOn = $0 }))
                 Toggle(L("HongMix를 끄면 방해 금지 끄기"), isOn: Binding(get: { focus.offOnQuit }, set: { focus.offOnQuit = $0 }))
                 HStack {

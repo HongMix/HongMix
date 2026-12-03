@@ -256,3 +256,23 @@ int mc_audio_drift_read(mc_audio_drift *d, const float *ring, int capacity, int 
     d->ratio += drift_clamp(want - d->ratio, DRIFT_SLEW * dt);
     return produced;
 }
+
+/* Consumer side of the lock-free ring read through the drift reader: an audio device plays on its
+   own crystal clock, so a plain read slowly drains or overfills the cushion over a long show. */
+int mc_audio_ring_read_drift(mc_audio_ring *ring, mc_audio_drift *d, int target, float *dst, int frames) {
+    if (!ring || !d || !dst || frames <= 0) return 0;
+    uint64_t read = atomic_load_explicit(&ring->read_frame, memory_order_relaxed);
+    uint64_t write = atomic_load_explicit(&ring->write_frame, memory_order_acquire);
+    uint64_t queued = write - read;
+    int avail = queued > (uint64_t)ring->capacity ? ring->capacity : (int)queued;
+    int consumed = 0;
+    int got = mc_audio_drift_read(d, ring->samples, ring->capacity, (int)(read % (uint64_t)ring->capacity),
+                                  avail, target, dst, frames, &consumed);
+    if (got < frames) {
+        atomic_fetch_add_explicit(&ring->short_reads, 1, memory_order_relaxed);
+        atomic_fetch_add_explicit(&ring->short_frames, (uint64_t)(frames - got), memory_order_relaxed);
+    }
+    if (consumed > avail) consumed = avail;
+    atomic_store_explicit(&ring->read_frame, read + (uint64_t)consumed, memory_order_release);
+    return got;
+}

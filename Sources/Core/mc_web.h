@@ -33,6 +33,7 @@ typedef struct {
 
 int mc_web_available(void);            /* engine compiled in and framework present in the app */
 const char *mc_web_version(void);
+int mc_web_preload(void);              /* load the framework only (at launch, before engine threads) */
 int mc_web_init(void);                 /* lazy, idempotent; 1 = ready */
 void mc_web_shutdown(void);
 

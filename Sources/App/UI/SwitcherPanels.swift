@@ -1045,6 +1045,12 @@ struct InputBox: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .help(input.name)
                 fillKeyBadge
+                if input.heldAdjust != nil {
+                    Text(L("송출 대기")).font(.system(size: 9, weight: .heavy)).foregroundColor(.black)
+                        .padding(.horizontal, 4).padding(.vertical, 1)
+                        .background(Color.yellow, in: RoundedRectangle(cornerRadius: 3))
+                        .help(L("변경 사항은 프리뷰에만 보입니다 — 다음 전환이나 '변경 사항 송출'로 방송에 나갑니다"))
+                }
                 if !(input is ReplayInput) { ReplaySlotChip(input: input) }
                 Circle().fill(stateColor).frame(width: 7, height: 7)
                     .help(input.status)
@@ -2483,3 +2489,4 @@ struct BrushedMetal: View {
         return NSImage(cgImage: img, size: NSSize(width: w, height: h))
     }()
 }
+

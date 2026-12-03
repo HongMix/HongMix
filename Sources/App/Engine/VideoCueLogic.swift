@@ -29,8 +29,17 @@ struct VideoCue: Codable, Identifiable, Equatable {
     var hiddenOn: [UUID] = []
     /// Start by itself when the Video Cue input is switched to Program while this cue is next.
     var goOnAir = false
-    /// When the Video Cue input leaves Program while this cue plays: stop it, so the next cue is ready.
-    var nextOnLeave = false
+    /// When the Video Cue input leaves Program while this cue plays: nothing, pause (it plays on when the input is
+    /// back on Program), or stop it so the next cue is ready.
+    enum OffAction: String, Codable, CaseIterable { case nothing, pause, stop }
+    var offAction = OffAction.nothing
+    /// Older name of `offAction == .stop` (still read from and written to projects).
+    var nextOnLeave: Bool {
+        get { offAction == .stop }
+        set { offAction = newValue ? .stop : (offAction == .stop ? .nothing : offAction) }
+    }
+    /// The group this cue is in (nil = none); a group's cues stay together in the list.
+    var group: UUID? = nil
 
     func shows(on output: UUID) -> Bool { !hiddenOn.contains(output) }
 
@@ -41,7 +50,7 @@ struct VideoCue: Codable, Identifiable, Equatable {
 
     private enum K: String, CodingKey { case id, path, name, kind, inPoint, outPoint, fadeIn, fadeOut, endAction, stillSeconds,
                                         fit, zoom, panX, panY, cropL, cropT, cropR, cropB, hiddenOn,
-                                        goOnAir, nextOnLeave }
+                                        goOnAir, nextOnLeave, offAction, group }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: K.self)
@@ -65,7 +74,23 @@ struct VideoCue: Codable, Identifiable, Equatable {
         cropB = (try? c.decode(Double.self, forKey: .cropB)) ?? 0
         hiddenOn = (try? c.decode([UUID].self, forKey: .hiddenOn)) ?? []
         goOnAir = (try? c.decode(Bool.self, forKey: .goOnAir)) ?? false
-        nextOnLeave = (try? c.decode(Bool.self, forKey: .nextOnLeave)) ?? false
+        offAction = (try? c.decode(OffAction.self, forKey: .offAction))
+            ?? (((try? c.decode(Bool.self, forKey: .nextOnLeave)) ?? false) ? .stop : .nothing)
+        group = try? c.decode(UUID.self, forKey: .group)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: K.self)
+        try c.encode(id, forKey: .id); try c.encode(path, forKey: .path); try c.encode(name, forKey: .name)
+        try c.encode(kind, forKey: .kind); try c.encode(inPoint, forKey: .inPoint); try c.encode(outPoint, forKey: .outPoint)
+        try c.encode(fadeIn, forKey: .fadeIn); try c.encode(fadeOut, forKey: .fadeOut); try c.encode(endAction, forKey: .endAction)
+        try c.encode(stillSeconds, forKey: .stillSeconds); try c.encode(fit, forKey: .fit); try c.encode(zoom, forKey: .zoom)
+        try c.encode(panX, forKey: .panX); try c.encode(panY, forKey: .panY)
+        try c.encode(cropL, forKey: .cropL); try c.encode(cropT, forKey: .cropT); try c.encode(cropR, forKey: .cropR); try c.encode(cropB, forKey: .cropB)
+        try c.encode(hiddenOn, forKey: .hiddenOn); try c.encode(goOnAir, forKey: .goOnAir)
+        try c.encode(nextOnLeave, forKey: .nextOnLeave)     // older builds read this
+        try c.encode(offAction, forKey: .offAction)
+        try c.encodeIfPresent(group, forKey: .group)
     }
 
     /// Show a still for `s` seconds; a set time with "hold last frame" makes no sense, so that end becomes "to black".
@@ -90,6 +115,12 @@ struct VideoCue: Codable, Identifiable, Equatable {
 /// The project's cue list (saved in the project file).
 struct VideoCueList: Codable, Equatable {
     var cues: [VideoCue] = []
+    /// Playlist name (the tab); groups of cues inside it.
+    var name: String? = nil
+    var groups: [CueGroup]? = nil
+    /// The list's switch settings: new cues get them; "apply to all" sets every cue (one can still differ).
+    var goOnAirDefault: Bool? = nil
+    var offActionDefault: VideoCue.OffAction? = nil
     /// What shows when no cue does (nil = black).
     var background: CueBackground? = nil
     /// A frame (overlay picture, PNG with transparency) per output: Video Cue input id → frame.
@@ -100,6 +131,33 @@ struct VideoCueList: Codable, Equatable {
         var f = frames ?? [:]
         f[output.uuidString] = frame
         frames = f.isEmpty ? nil : f
+    }
+}
+
+/// A group of cues in a list: a folder with a name and colour. With `playThrough` one GO plays its cues one
+/// after another (the last one ends with its own end action).
+struct CueGroup: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var name = "Group"
+    var color = "#5B8DEF"
+    var playThrough = true
+    var collapsed = false
+
+    init(name: String = "Group") { self.name = name }
+
+    private enum K: String, CodingKey { case id, name, color, playThrough, collapsed }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: K.self)
+        id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
+        name = (try? c.decode(String.self, forKey: .name)) ?? "Group"
+        color = (try? c.decode(String.self, forKey: .color)) ?? "#5B8DEF"
+        playThrough = (try? c.decode(Bool.self, forKey: .playThrough)) ?? true
+        collapsed = (try? c.decode(Bool.self, forKey: .collapsed)) ?? false
+    }
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: K.self)
+        try c.encode(id, forKey: .id); try c.encode(name, forKey: .name); try c.encode(color, forKey: .color)
+        try c.encode(playThrough, forKey: .playThrough); try c.encode(collapsed, forKey: .collapsed)
     }
 }
 
@@ -140,7 +198,7 @@ struct Fade: Equatable {
 
 /// What the playback engine must do with its two decks.
 enum DeckCommand: Equatable {
-    case load(deck: Int, cue: Int)                    // open the cue's file at its in point, paused
+    case load(deck: Int, cue: VideoCue)               // open the cue's file at its in point, paused
     case play(deck: Int)
     case fade(deck: Int, to: Double, seconds: Double) // level = opacity and volume
     case stop(deck: Int)                              // close at once: black and silent
@@ -148,6 +206,8 @@ enum DeckCommand: Equatable {
 
 /// The show logic of the cue list: GO / STOP / PANIC / end of a cue → deck commands.
 /// Two decks: the live cue and the one fading out, so a GO can crossfade into the next cue.
+/// A deck holds its own copy of the cue, so the list can be reordered, edited or swapped for another playlist
+/// while it plays.
 struct CueMachine {
     var cues: [VideoCue]
     /// The cue the next GO starts (cues.count = past the last one).
@@ -155,33 +215,51 @@ struct CueMachine {
     /// The deck whose cue is on (nil = nothing, or fading out after STOP).
     private(set) var live: Int?
     /// Which cue each deck holds.
-    private(set) var deckCue: [Int?] = [nil, nil]
+    private(set) var deckCue: [VideoCue?] = [nil, nil]
+    /// Groups whose cues play one after another.
+    var playThrough: Set<UUID> = []
+    /// The playlist a deck's cue came from (to play its group on after a switch to another playlist).
+    private var listToken = UUID()
+    private var deckSource: [(token: UUID, cues: [VideoCue], through: Set<UUID>)?] = [nil, nil]
+    /// Cues GO passes over (their file failed the media check): never black on air for an unusable file.
+    var skip: (VideoCue) -> Bool = { _ in false }
 
     init(cues: [VideoCue]) { self.cues = cues }
 
-    mutating func go() -> [DeckCommand] {
+    /// `auto` = the machine itself moves on (end action "next"): it passes over unusable cues. The operator's GO
+    /// on an unusable cue does nothing (the selection stays; never a jump to some other cue, never black).
+    mutating func go(auto: Bool = false) -> [DeckCommand] {
+        if !auto, cues.indices.contains(selected), skip(cues[selected]) { return [] }
+        while cues.indices.contains(selected), skip(cues[selected]) { selected += 1 }
         guard cues.indices.contains(selected) else { return [] }
-        let deck = live.map { 1 - $0 } ?? (deckCue[0] == nil ? 0 : 1)
-        let c = cues[selected]
-        var out: [DeckCommand] = deckCue[deck] == nil ? [] : [.stop(deck: deck)]       // still fading out: cut it
-        out += [.load(deck: deck, cue: selected), .play(deck: deck), .fade(deck: deck, to: 1, seconds: c.fadeIn)]
-        if let old = live { out.append(.fade(deck: old, to: 0, seconds: c.fadeIn)) }     // crossfade
-        deckCue[deck] = selected
-        live = deck
+        let out = start(cues[selected], source: (listToken, cues, playThrough))
         selected += 1
+        return out
+    }
+
+    /// Put `c` on the free deck and crossfade into it (from `source`, the playlist it belongs to).
+    private mutating func start(_ c: VideoCue, source: (token: UUID, cues: [VideoCue], through: Set<UUID>)) -> [DeckCommand] {
+        let deck = live.map { 1 - $0 } ?? (deckCue[0] == nil ? 0 : 1)
+        var out: [DeckCommand] = deckCue[deck] == nil ? [] : [.stop(deck: deck)]       // still fading out: cut it
+        out += [.load(deck: deck, cue: c), .play(deck: deck), .fade(deck: deck, to: 1, seconds: c.fadeIn)]
+        if let old = live { out.append(.fade(deck: old, to: 0, seconds: c.fadeIn)) }     // crossfade
+        deckCue[deck] = c
+        deckSource[deck] = source
+        live = deck
         return out
     }
 
     mutating func stop() -> [DeckCommand] {
         guard let d = live, let c = deckCue[d] else { return [] }
         live = nil
-        return [.fade(deck: d, to: 0, seconds: cues.indices.contains(c) ? cues[c].fadeOut : 0)]
+        return [.fade(deck: d, to: 0, seconds: c.fadeOut)]
     }
 
     /// Everything off at once: black and silent. The selection stays.
     mutating func panic() -> [DeckCommand] {
         let out = (0..<2).filter { deckCue[$0] != nil }.map { DeckCommand.stop(deck: $0) }
         deckCue = [nil, nil]
+        deckSource = [nil, nil]
         live = nil
         return out
     }
@@ -193,26 +271,56 @@ struct CueMachine {
     /// Another project's list: everything off, its first cue next (the old cue numbers mean nothing in it).
     mutating func replaceList(_ new: [VideoCue]) -> [DeckCommand] {
         let out = panic()
+        listToken = UUID()
         cues = new
         selected = 0
         return out
     }
 
-    /// Delete a cue (only while no deck holds one: decks refer to cues by position). The same cue stays next.
+    /// Delete a cue (a deck playing it keeps its copy). The same cue stays next.
     mutating func remove(at index: Int) {
-        guard cues.indices.contains(index), deckCue == [nil, nil] else { return }
+        guard cues.indices.contains(index) else { return }
         cues.remove(at: index)
         if index < selected { selected -= 1 }
     }
 
+    /// The list changed (reordered, cues added or removed, edited): the cue that was next stays next; if it is gone,
+    /// the selection keeps its position. Decks keep their cues.
+    mutating func retarget(_ new: [VideoCue]) {
+        let nextID = cues.indices.contains(selected) ? cues[selected].id : nil
+        cues = new
+        if let id = nextID, let i = new.firstIndex(where: { $0.id == id }) { selected = i }
+        else { selected = min(selected, new.count) }
+        // a deck's copy follows edits of its cue (picture, end action) while that cue is still in the list
+        for d in 0..<2 { if let c = deckCue[d], let fresh = new.first(where: { $0.id == c.id }) { deckCue[d] = fresh } }
+    }
+
+    /// Another playlist: what plays, plays on (its deck keeps its cue); `selected` of the new list is next.
+    mutating func switchList(_ new: [VideoCue], selected index: Int) {
+        listToken = UUID()
+        cues = new
+        selected = min(max(0, index), new.count)
+    }
+
     private func liveCue(_ deck: Int) -> VideoCue? {
-        guard deck == live, let c = deckCue[deck], cues.indices.contains(c) else { return nil }
-        return cues[c]
+        guard deck == live else { return nil }
+        return deckCue[deck]
+    }
+
+    /// The cue after the one on `deck` in its play-through group (nil = none, or it is the group's last), looked up
+    /// in the playlist it came from. `index` is its place in the shown list (nil when it came from another playlist).
+    private func nextInGroup(deck: Int) -> (cue: VideoCue, index: Int?)? {
+        guard let c = deckCue[deck], let g = c.group, let src = deckSource[deck] else { return nil }
+        let current = src.token == listToken
+        let list = current ? cues : src.cues
+        guard (current ? playThrough : src.through).contains(g), let i = list.firstIndex(where: { $0.id == c.id }),
+              list.indices.contains(i + 1), list[i + 1].group == g else { return nil }
+        return (list[i + 1], current ? i + 1 : nil)
     }
 
     /// Seconds before its out point at which the live cue on `deck` must start fading out (end action "black").
     func fadeOutLead(deck: Int) -> Double? {
-        guard let c = liveCue(deck), c.endAction == .black, c.fadeOut > 0 else { return nil }
+        guard let c = liveCue(deck), c.endAction == .black, c.fadeOut > 0, nextInGroup(deck: deck) == nil else { return nil }
         return c.fadeOut
     }
 
@@ -224,9 +332,19 @@ struct CueMachine {
     /// The cue on `deck` reached its out point (or a still its time).
     mutating func deckEnded(deck: Int) -> [DeckCommand] {
         guard let c = liveCue(deck) else { return [] }
+        // an unusable next cue in a play-through group: the group ends here (its end action), never black on air
+        if c.endAction != .loop, let n = nextInGroup(deck: deck), !skip(n.cue) {
+            // play-through group: the group's next cue. The selection moves past it only when it pointed at it
+            // (the operator's own pick of what comes next stays).
+            guard let idx = n.index else { return start(n.cue, source: deckSource[deck]!) }
+            let keep = selected
+            let out = start(n.cue, source: (listToken, cues, playThrough))
+            selected = keep == idx ? idx + 1 : keep
+            return out
+        }
         switch c.endAction {
         case .hold, .loop: return []
-        case .next: return go()
+        case .next: return go(auto: true)
         case .black:
             live = nil
             deckCue[deck] = nil
@@ -240,4 +358,98 @@ struct CueMachine {
         deckCue[deck] = nil
         return [.stop(deck: deck)]
     }
+}
+
+/// Placing cues in a list (drop, drag): a group's cues stay together.
+extension Array where Element == VideoCue {
+    /// Where cues dropped before `before` (nil = at the end, or the end of `group`) go.
+    func insertionIndex(before: UUID?, group: UUID?) -> Int {
+        if let b = before, let i = firstIndex(where: { $0.id == b }) { return i }
+        if let g = group, let last = lastIndex(where: { $0.group == g }) { return last + 1 }
+        return count
+    }
+
+    /// New cues before the cue `before` (they join its group) or at the end of `group` / the list.
+    mutating func insertCues(_ new: [VideoCue], before: UUID?, group: UUID?) {
+        var add = new
+        let target = before.flatMap { b in first { $0.id == b } }
+        for i in add.indices { add[i].group = target != nil ? target!.group : group }
+        insert(contentsOf: add, at: insertionIndex(before: target?.id, group: group))
+    }
+
+    /// New cues right after the cue `anchor`, in its group.
+    mutating func insertCues(_ new: [VideoCue], after anchor: UUID) {
+        guard let i = firstIndex(where: { $0.id == anchor }) else { insertCues(new, before: nil, group: nil); return }
+        var add = new
+        for k in add.indices { add[k].group = self[i].group }
+        insert(contentsOf: add, at: i + 1)
+    }
+
+    /// Move cues (kept in list order) right after the cue `anchor`, into its group.
+    mutating func moveCues(_ ids: [UUID], after anchor: UUID) {
+        guard !ids.isEmpty, !ids.contains(anchor), let g = first(where: { $0.id == anchor }).map({ $0.group }) else { return }
+        var moving = filter { ids.contains($0.id) }
+        for k in moving.indices { moving[k].group = g }
+        removeAll { ids.contains($0.id) }
+        guard let i = firstIndex(where: { $0.id == anchor }) else { return }
+        insert(contentsOf: moving, at: i + 1)
+    }
+
+    /// Put cues (kept in list order) in group `g`, at the place of the first one. If that place is inside another
+    /// group, they go right after that group instead (a group's cues stay together).
+    mutating func groupCues(_ ids: [UUID], into g: UUID) {
+        guard let first = firstIndex(where: { ids.contains($0.id) }) else { return }
+        var moving = filter { ids.contains($0.id) }
+        for i in moving.indices { moving[i].group = g }
+        let after = self[first...].first { !ids.contains($0.id) }?.id
+        removeAll { ids.contains($0.id) }
+        var at = after.flatMap { a in firstIndex { $0.id == a } } ?? count
+        if at > 0, at < count, let og = self[at - 1].group, self[at].group == og, let last = lastIndex(where: { $0.group == og }) {
+            at = last + 1
+        }
+        insert(contentsOf: moving, at: at)
+    }
+
+    /// Move cues (kept in list order) before the cue `before` (joining its group), or to the end of `group`
+    /// (nil = the end of the list, outside any group). Moving a cue before itself does nothing.
+    mutating func moveCues(_ ids: [UUID], before: UUID?, group: UUID?) {
+        guard !ids.isEmpty, before.map({ !ids.contains($0) }) ?? true else { return }
+        var moving = filter { ids.contains($0.id) }
+        removeAll { ids.contains($0.id) }
+        let target = before.flatMap { b in first { $0.id == b } }
+        for i in moving.indices { moving[i].group = target != nil ? target!.group : group }
+        insert(contentsOf: moving, at: insertionIndex(before: target?.id, group: target == nil ? group : nil))
+    }
+}
+
+/// A cue list saved as a file (`.hmcues`), to load it in another production.
+extension VideoCueList {
+    static let fileExtension = "hmcues"
+
+    /// What goes in the file: the cues, groups, name and switch settings (not the project's background and frames).
+    var forFile: VideoCueList {
+        var l = self
+        l.background = nil
+        l.frames = nil
+        return l
+    }
+
+    /// A loaded list with new ids for its cues and groups (it can be loaded twice, or next to the list it came from).
+    var freshCopy: VideoCueList {
+        var l = forFile
+        var map: [UUID: UUID] = [:]
+        if var gs = l.groups {
+            for i in gs.indices { let n = UUID(); map[gs[i].id] = n; gs[i].id = n }
+            l.groups = gs
+        }
+        for i in l.cues.indices {
+            l.cues[i].id = UUID()
+            l.cues[i].group = l.cues[i].group.flatMap { map[$0] }
+            l.cues[i].hiddenOn = []          // the outputs of the other production don't exist here
+        }
+        return l
+    }
+
+    /// Cues whose media file is missing on this Mac.
+    var missingFiles: [VideoCue] { cues.filter { !FileManager.default.fileExists(atPath: $0.path) } }
 }

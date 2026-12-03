@@ -12,21 +12,21 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ Download HongMix 2.5.1</b></a>
+  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ Download HongMix 2.6.2</b></a>
   &nbsp;·&nbsp; <a href="README.ko.md">한국어</a>
   &nbsp;·&nbsp; <a href="https://github.com/HongMix/HongMix/issues">Feedback</a>
 </p>
 
 > **If macOS shows “Move to Trash” or “Cancel” on first launch:** open **System Settings › Privacy & Security**, scroll down and click **Open Anyway**. Advanced users can instead run `xattr -dr com.apple.quarantine /Applications/HongMix.app`. HongMix is ad-hoc signed and not yet notarized.
 
-### Latest update · 2.5.1
-- Adds per-input bus send levels, bus names and colors, input noise reduction, and Gate/EQ/Compressor plugins on buses and Master.
-- Each output can select its own source and omit selected overlays; recording can use a chosen resolution and half frame rate.
-- Adds Video Cue and Audio Mixer links, Excel/JSON/XML/RSS/text data sources, expanded Color Adjust controls, and new Companion/API status.
-- HEVC recordings open in QuickTime; ticker motion, Replay AI waiting, REC stop confirmation and MultiLayout AUTO timing are improved.
-- 2.5.0 was skipped. Build 210 passed translation, core, MultiView, MultiLayout, Video Cue, noise-reduction, installer and signing checks. See [English notes](docs/RELEASE-NOTES-2.5.1.md) or [한국어](docs/RELEASE-NOTES-2.5.1.ko.md).
+### Latest update · 2.6.2
+- Adds Clock and OMT inputs, per-input **Never on air**, independent canvas size/frame rate, and output rotation/mirroring.
+- Video Cue now has several lists, groups, pause, drag and drop, save/load, and out-of-process media checks that never block GO.
+- Adds a **Links only** remote mode, a Companion module, `/companion.json`, Talent Cue API functions, app logging with secret redaction, and three session backups.
+- Fixes a rare launch crash with Browser + Video Cue, NDI reconnect, full-disk recording finalization, List tail seeks, and several API/decoder races.
+- 2.6.0 and 2.6.1 were not published. Build 216 passed 21 tests, contributor app tests, repeated launch/browser-add checks, DMG and signing verification. See [English notes](docs/RELEASE-NOTES-2.6.2.md) or [한국어](docs/RELEASE-NOTES-2.6.2.ko.md).
 
-Most of HongMix 2.5.1 was contributed by [@otiumvisuals](https://github.com/otiumvisuals) — thank you! Their earlier work includes MultiView, Talent Cue, the hardware look, Scopes, Video Cue, MultiLayouts and the Input Settings preview. Render-thread improvement ideas came from Hawk_Super on Reddit.
+Again, most of HongMix 2.6.2 was contributed by [@otiumvisuals](https://github.com/otiumvisuals) in 26 PRs — thank you! Their earlier work includes MultiView, Talent Cue, the hardware look, Scopes, Video Cue, MultiLayouts, the Input Settings preview and most of 2.5.1. Render-thread improvement ideas came from Hawk_Super on Reddit.
 
 <table>
   <tr>
@@ -94,7 +94,7 @@ No Windows PC. No virtual machine. No Rosetta.
 Open the lid. Plug in your camera, your SRT feed and your NDI sources. Go live.
 
 - **1.5 ms** average render per frame at 1080p59.94, **0 dropped frames** on an M‑series Mac
-- **Zero setup:** FFmpeg, SRT, the NDI® runtime and a Chromium web engine are all inside one installer
+- **Almost zero setup:** FFmpeg, SRT, the NDI® runtime and a Chromium web engine are all inside one installer. Only optional extras need their own install: the OMT library for OMT input, and Blackmagic Desktop Video for DeckLink cards (see "Extra installs").
 - **Your muscle memory still works:** the layout, the shortcuts and the HTTP/TCP API follow vMix, so Bitfocus Companion and Stream Deck connect as they are
 
 ## Why I built this
@@ -113,13 +113,13 @@ I didn't build this to sell anything. I built it **for broadcast engineers aroun
 
 | Area | Features |
 |---|---|
-| **Inputs** | Cameras & capture cards (FaceTime, iPhone Continuity, USB HDMI), **SRT** listener/caller/rendezvous, **RTMP** server, URL/UDP/HLS, **NDI®**, **Blackmagic DeckLink**, media files with transport bar, **list (playlist) input**, colour/transparent, images, 24 **title templates**, screen capture, **web browser** (Chromium, with audio), audio devices |
-| **Switching** | Cut, 4 transition slots, T‑bar, stingers, 4 overlay channels, FTB, **triggers**, **rundown (cue sheet)**, scheduler |
-| **Picture** | Metal GPU compositing, **layers** (2/4/9/16‑split, PIP) with drag‑to‑position, colour correction, chroma key, **3D LUTs (.cube)**, **scopes** (waveform, RGB parade, vectorscope, histogram) |
-| **Audio** | Master + buses A–G, EQ / compressor / gate / delay, **auto ducking**, EBU R128 **LUFS** meter, headphone monitor |
-| **Output** | RTMP / SRT streaming with **dual path** and **return feed**, recording (H.264 / HEVC / ProRes) with **multitrack audio**, **broadcast delay + DUMP**, MultiCorder ISO recording, NDI out, DeckLink out, fullscreen |
-| **Ops tools** | Pre‑flight check, SRT link dashboard, incident blackbox, live captions (CC), countdown titles that start on air |
-| **Control** | vMix‑compatible HTTP 8088 / TCP 8099 API, phone tally, web remote, **access control** (IP allow list, password) |
+| **Inputs** | Cameras & capture cards (FaceTime, iPhone Continuity, USB HDMI), **SRT** listener/caller/rendezvous, **RTMP** server, URL/UDP/HLS, **NDI®**, **Blackmagic DeckLink**, **OMT** (external libomt), media and **List** inputs, images/PDF, titles, **Clock**, screen/window capture, **web browser** (Chromium, with audio), audio devices, per-input **Never on air** |
+| **Switching** | Cut, 4 transition slots, T‑bar, stingers, **8 overlay channels**, FTB, **triggers**, **rundown (cue sheet)**, scheduler, Quick Play, Video Cue lists/groups |
+| **Picture** | Metal GPU compositing, **layers** (2/4/9/16‑split, PIP), MultiLayouts, color correction, chroma key, AI background removal, **3D LUTs (.cube)**, output rotation/mirroring, **scopes** |
+| **Audio** | Master + buses A–G, per-input bus send levels, bus names/colors, input noise reduction, EQ / compressor / gate / delay, **auto ducking**, EBU R128 **LUFS** meter, headphone monitor |
+| **Output** | Per-output source/overlay selection, RTMP / SRT with **dual path** and **return feed**, recording (H.264 / HEVC / ProRes) with resolution/half-fps and **multitrack audio**, **broadcast delay + DUMP**, MultiCorder, NDI/DeckLink, MultiView/Talent/display windows, independent canvas size and frame rate |
+| **Ops tools** | Pre‑flight check, USB speed warning, SRT dashboard, incident blackbox, redacted app log, three session backups, live captions/translation, Replay, data sources, Video Cue, Talent Cue |
+| **Control** | vMix‑compatible HTTP 8088 / TCP 8099 API, Companion module and `/companion.json`, phone tally, web remote, protected Video Cue/Audio Mixer/Talent links, **access control** (local/network/links-only, IP allow list, password) |
 | **Language** | English / 한국어, switchable live |
 
 ## Tested so far
@@ -181,6 +181,19 @@ No. OBS is a great streaming encoder. HongMix is a production switcher in the vM
 
 Manuals: `docs/HongMix-Manual-EN.txt` (English) · `docs/HongMix-설명서.txt` (Korean)
 
+### Extra installs and setup
+
+| You want to use | What to do | Otherwise |
+|---|---|---|
+| Everything basic (cameras, SRT/RTMP, NDI, web browser, recording, streaming) | Nothing. It's all in the installer | — |
+| **OMT input** | Install `libomt.dylib` and `libvmx.dylib` as described in the [English manual](docs/manual/HongMix-Manual.en.md#omt); allow Local Network | Add Input › OMT says the library was not found |
+| **Blackmagic DeckLink cards** | Install Blackmagic **Desktop Video** from Blackmagic Support | No DeckLink devices listed |
+| **Companion / Stream Deck** | Settings › Network › Remote control on; allow **Devices on the network**. The vMix module works as before | No connection; **Links only** does not permit Companion |
+| **HongMix Companion module** | Companion 5.1+ and a locally packaged module; see the manual. This install path has **not yet been verified by us** | Use the existing vMix module instead |
+| **Web remote, Talent / Video Cue / Mixer links** | Remote control on; choose **Links only** if only protected links should open | Links do not open |
+| **Desktop Capture** | Allow Screen & System Audio Recording, then reopen HongMix | Screen Recording permission warning |
+| **Google Sheets data source** | Share the sheet as **Anyone with the link** | HTTP 401/403 |
+
 ## macOS permissions
 
 HongMix asks macOS the first time you use each feature (System Settings › Privacy & Security):
@@ -190,7 +203,7 @@ HongMix asks macOS the first time you use each feature (System Settings › Priv
 | Desktop Capture input, system audio | **Screen & System Audio Recording** |
 | Camera / capture-card input | Camera |
 | Audio Input (microphone, interface) | Microphone |
-| NDI discovery, remote control | Local Network |
+| NDI and OMT discovery, remote control, Companion | Local Network |
 
 After switching a permission on, **quit and reopen HongMix**; macOS applies screen recording only when an app starts.
 
@@ -210,6 +223,10 @@ xcode-select --install                 # Command Line Tools (Xcode not required)
 ./scripts/build-ffmpeg-lgpl.sh         # LGPL FFmpeg → build/ffmpeg-lgpl (once)
 ./scripts/build-cli.sh                 # → build/cli/HongMix.app
 ./scripts/make-dmg.sh                  # → build/dist/HongMix-<version>.dmg / .pkg
+brew install ffmpeg srt pkgconf        # needed by scripts/test-all.sh
+bash scripts/test-all.sh               # CI runs the same app-free tests
+HONGMIX_SIGN_ID="Apple Development: …" ./scripts/build-cli.sh  # optional fixed signing identity
+./scripts/fetch-omt.sh                 # optional OMT libraries for your own build
 ```
 
 `make-dmg.sh` signs ad-hoc by default. To keep macOS permissions across your own local builds, create a code-signing
@@ -221,12 +238,16 @@ Optional SDKs (not included in this repository):
 - Blackmagic DeckLink SDK: see `ThirdParty/DeckLinkSDK/README.md`
 - CEF for the web browser input: `scripts/fetch-cef.sh`
 
+Public releases do not bundle the OMT libraries; users install them themselves (see **Extra installs**).
+
 ## Remote control & security
 
 Remote control is **off by default**. Enable it in **Settings › Network › Remote Control** if you use Companion, Stream Deck or the web remote. When enabled, use its security settings to limit HTTP 8088 / TCP 8099:
 - Network / this Mac only
 - IP allow list
 - Web/HTTP password
+- **Links only**: other devices reach only the key-protected Talent Cue, Video Cue and Audio Mixer links, plus tally. Companion, Stream Deck and the web remote from another device require **Devices on the network**.
+- Optional: with a password set, restrict TCP 8099 to this Mac and the listed IPs. This is off by default so an existing Companion on another Mac keeps working.
 
 Cross‑site requests from other websites in a browser are always blocked.
 

@@ -53,6 +53,7 @@ extern "C" {
 int mc_web_available(void) { return 0; }
 const char *mc_web_version(void) { return "내장 브라우저 엔진 없음"; }
 int mc_web_init(void) { return 0; }
+int mc_web_preload(void) { return 0; }
 void mc_web_shutdown(void) {}
 mc_web *mc_web_open(const char *, int, int, int, int, mc_web_callbacks cb) {
     if (cb.on_closed) cb.on_closed(cb.user);
@@ -331,6 +332,23 @@ const char *mc_web_version(void) {
     return g_version.c_str();
 }
 
+/* Loads the Chromium framework only (no CefInitialize, no helper processes). Its static initialisers hook malloc;
+   a decoder thread freeing memory at that moment crashed inside them, so HongMix loads it at launch, before any
+   engine thread exists (HongMixMain), not when the first browser input starts — e.g. one added during a show. */
+int mc_web_preload(void) {
+    if (g_loader) return 1;
+    if (g_failed || !mc_web_available()) return 0;
+    g_loader = new CefScopedLibraryLoader();
+    if (!g_loader->LoadInMain()) {
+        NSLog(@"[mc_web] failed to load the Chromium Embedded Framework");
+        delete g_loader;
+        g_loader = nullptr;
+        g_failed = true;
+        return 0;
+    }
+    return 1;
+}
+
 int mc_web_init(void) {
     if (g_inited) return 1;
     if (g_failed || !mc_web_available()) return 0;
@@ -340,12 +358,7 @@ int mc_web_init(void) {
         g_failed = true;
         return 0;
     }
-    g_loader = new CefScopedLibraryLoader();
-    if (!g_loader->LoadInMain()) {
-        NSLog(@"[mc_web] failed to load the Chromium Embedded Framework");
-        g_failed = true;
-        return 0;
-    }
+    if (!mc_web_preload()) return 0;      // normally done at launch already
     NSArray *args = [[NSProcessInfo processInfo] arguments];
     std::vector<char *> argv;
     for (NSString *a in args) argv.push_back(strdup([a UTF8String]));

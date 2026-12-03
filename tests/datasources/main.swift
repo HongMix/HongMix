@@ -121,4 +121,31 @@ let noHeader = TitleTableModel(text: tableText, header: false, columns: "Naam")
 check(noHeader.header == nil && noHeader.rows.count == 8 && noHeader.columns.isEmpty, "column names need a header")
 check(TitleTableModel(text: "", header: true, columns: "").rows.isEmpty, "empty table")
 
+// --- column by name, format strings, rows ↔ columns, loop (30-11-2026)
+let hdr = ["Naam", "Club", "Punten"]
+let rws = [["Anna", "HV", "72"], ["Bram", "RV", "65"]]
+var byName = DataBinding(inputID: UUID(), fieldID: "f", sourceID: UUID(), column: 0)
+byName.columnName = "Punten"
+check(byName.value(rows: rws, headers: hdr, selected: 1) == "65", "column by name")
+check(byName.value(rows: rws.map { [$0[2], $0[0], $0[1]] }, headers: ["punten ", "Naam", "Club"], selected: 0) == "72",
+      "column name followed when columns move (case and spaces ignored)")
+byName.columnName = "Weg"
+check(byName.value(rows: rws, headers: hdr, selected: 0) == "Anna", "missing name falls back to the column number")
+var fmt = DataBinding(inputID: UUID(), fieldID: "f", sourceID: UUID(), column: 0)
+fmt.format = "Naam: {0} ({Club}) {onbekend}"
+check(fmt.value(rows: rws, headers: hdr, selected: 0) == "Naam: Anna (HV) {onbekend}", "format: {0}, other column, unknown kept")
+fmt.rowOffset = 5
+check(fmt.value(rows: rws, headers: hdr, selected: 0) == "", "format on a missing row shows nothing")
+var img = DataBinding(inputID: UUID(), fieldID: "f", sourceID: UUID(), column: 0, target: .image)
+img.format = "x {0}"
+check(img.value(rows: rws, headers: hdr, selected: 0) == "Anna", "format only for text")
+let tr = DataFormats.transposed(DataTable(headers: ["Veld", "Waarde"], rows: [["Thuis", "Ajax"], ["Uit", "PSV", "extra"]]))
+check(tr.headers == ["Veld", "Thuis", "Uit"] && tr.rows == [["Waarde", "Ajax", "PSV"], ["", "", "extra"]], "transpose with names")
+check(DataFormats.transposed(DataTable(headers: nil, rows: [["a", "b"], ["c", "d"]])).rows == [["a", "c"], ["b", "d"]], "transpose")
+check(DataSourceConfig.nextRow(2, by: 1, count: 3, wrap: true) == 0 && DataSourceConfig.nextRow(2, by: 1, count: 3, wrap: false) == 2,
+      "loop wraps, no loop stops on the last row")
+check(DataSourceConfig.nextRow(0, by: -1, count: 3, wrap: true) == 2, "loop backwards")
+let oldCfg = try! JSONDecoder().decode(DataSourceConfig.self, from: d(#"{"name":"x","url":"y"}"#))
+check(oldCfg.loop && !oldCfg.transpose, "older projects: loop on, no transpose")
+
 if failures == 0 { print("datasources test: PASS") } else { print("datasources test: \(failures) FAILED"); exit(1) }
