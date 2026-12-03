@@ -21,10 +21,9 @@ HongMix is a live production switcher for Apple Silicon Macs. Its layout, keyboa
 13. [Companion, Stream Deck and API](#13-companion-stream-deck-and-api)
 14. [General settings](#14-general-settings)
 15. [Video Cue](#15-video-cue)
-16. [Video Call (guests through VDO.Ninja)](#16-video-call-guests-through-vdoninja)
-17. [MultiLayouts](#17-multilayouts)
-18. [Troubleshooting and FAQ](#18-troubleshooting-and-faq)
-19. [System requirements and credits](#19-system-requirements-and-credits)
+16. [MultiLayouts](#16-multilayouts)
+17. [Troubleshooting and FAQ](#17-troubleshooting-and-faq)
+18. [System requirements and credits](#18-system-requirements-and-credits)
 
 ---
 
@@ -102,12 +101,6 @@ Notes:
 | **1–8** | Put the input on overlay 1–8, or take it off |
 
 Turn on **Tile buttons on hover only** with the cursor icon beside **Expand tile** in the Inputs header, or from a tile's right-click menu. Tiles then show only picture and name until the pointer is over them; mute and loop remain visible as small badges. The option is off by default.
-
-### Menu bar **Tools** menu
-
-The **Tools** menu in the menu bar opens the tool windows: **Rundown**, **Audio Mixer**, **Replay**, **Scopes**, **PTZ**, **MultiView**, **Video Call**, **Talent Cue**, **Video Cue**, **MultiLayouts** and **Statistics & Monitoring**. They are not listed in the Window menu.
-
-**ToolViewer** (**Tools › ToolViewer**, ⇧⌘T) shows up to four tool windows on one screen, for example Video Cue, Talent Cue, Audio Mixer and Video Call on a second display. One tool fills the window, two sit side by side, three show as one large and two small, four as a 2×2 grid. Every tool is fully operable; a tool that doesn't fit its place is scaled down. Use the **…** menu on a tool's title bar to change or remove it, or to add a tool. Double-click a title bar to show that tool large: the other tools appear as keys in a strip below, with a key to return to the grid. The choice is kept on this Mac.
 
 ### Bottom bar **Tools** menu
 
@@ -208,9 +201,7 @@ A virtual input shows the same picture as another input without decoding it agai
 
 Both have their own windows and can also be added through the API with `AddInput Value=VideoCue` or `AddInput Value=MultiLayout`. Projects containing either input require HongMix 2.4.3 or newer and do not open in 2.4.1 or older.
 
-- **Video Call**: a guest who calls in through VDO.Ninja, one guest per input. See [16. Video Call](#16-video-call-guests-through-vdoninja).
-
-Full descriptions: [15. Video Cue](#15-video-cue) and [17. MultiLayouts](#17-multilayouts).
+Full descriptions: [15. Video Cue](#15-video-cue) and [16. MultiLayouts](#16-multilayouts).
 
 ### Other categories
 
@@ -689,19 +680,17 @@ Full list: [docs/FUNCTIONS.md](../FUNCTIONS.md).
 
 ### New tools from Companion
 
-The HongMix functions below are not separate buttons in the Companion vMix module. Use the action **Scripting - Run custom command** and type the function name, then the parameters joined with `&`, for example `VideoCueGo` or `SetOutputSource Value=NDI 2,Preview`. Any HTTP tool works too: `http://<Mac IP>:8088/api/?Function=VideoCueGo`.
+The HongMix functions below are not separate buttons in the Companion vMix module. Use the action **Scripting - Run custom command** and type the function name, then the parameters joined with `&`, for example `VideoCueGo` or `SetOutputSource Value=NDI 2,Preview`. Any HTTP tool works too: `http://<Mac IP>:8088/api/?Function=VideoCueGo`. The HongMix Companion module has ready-made actions for Video Cue and MultiLayouts; see [Bitfocus Companion / Stream Deck](#bitfocus-companion--stream-deck).
 
 | Tool | Functions |
 |---|---|
-| Video Call | `GuestCallStart` / `GuestCallStop`, `GuestCallAdmit`, `GuestCallAssign` (Value=guest,input slot; 0 = off the inputs), `GuestCallLive` / `GuestCallOffAir`, `GuestCallReady` / `GuestCallNotReady`, `GuestCallMute` / `GuestCallUnmute`, `GuestCallHangUp`, `GuestCallChat` / `GuestCallPin` (Value=text, or guest,text), `GuestCallName`, `GuestCallReturnVideo` (program, preview or an input), `GuestCallReturnAudio` (minus, off, master, A–G) |
 | Video Cue | `VideoCueGo`, `VideoCueStop`, `VideoCuePanic`, `VideoCueNext`, `VideoCuePrevious`, `VideoCueSelect` (Value=cue), `VideoCueAdd` (Value=file) |
 | MultiLayouts | `MultiLayoutScene` (Value=number or name), `MultiLayoutNext` / `MultiLayoutPrevious`, `MultiLayoutBoxInput` (Value=box,input), `MultiLayoutBoxOn` / `MultiLayoutBoxOff` (Value=box) |
-| ToolViewer | `ToolViewerTools` (Value=up to four of videoCue, talentCue, audioMixer, videoCall, multiLayouts, replay, scopes, ptz, rundown), `ToolViewerLarge` (Value=tool or place 1–4), `ToolViewerGrid`, `ToolViewerFullscreen` (toggles) |
 | Outputs | `SetOutputSource` (Value=output name or number,source). Source: `Program`, `Output2`–`Output4` (a bus), `Preview`, `Clean`, `MultiView`, `MultiView2` … or a MultiView name, or an input by name or number |
 | Recording | `SetRecordingFormat` (Value=`Project`, `1080p`, `720p`, `1080p25` …; optionally the recording's name first: `Record 2,720p`). Only smaller than the project; frame rate is the project's or half of it (from 50p). Applies from the next start |
-| Windows | `OpenWindow` / `CloseWindow` also take `videocall`, `videocue`, `multilayouts`, `toolviewer` and `audiomixer` |
+| Windows | `OpenWindow` / `CloseWindow` also take `videocue`, `multilayouts` and `audiomixer` |
 
-**Feedback.** The XML state (`/api/` without a function) reports what is on air, so a controller that reads it can light up buttons: `<guestCall>` with one `<guest>` per guest (stage, ready, live, muted), `<hmVideoCue>` with the selected and live cue and one `<cue>` per cue, `<hmMultiLayout>` per MultiLayout input with the scene on air and the visible boxes, and `<hmOutputs>` with every output and its source. The Companion vMix module does not read these HongMix elements; a module that polls HTTP and reads XML (or your own script) can.
+**Feedback.** The XML state (`/api/` without a function) reports what is on air, so a controller that reads it can light up buttons: `<hmVideoCue>` with the selected and live cue and one `<cue>` per cue, `<hmMultiLayout>` per MultiLayout input with the scene on air and the visible boxes, and `<hmOutputs>` with every output and its source. The Companion vMix module does not read these HongMix elements; a module that polls HTTP and reads XML (or your own script) can.
 
 **MIDI**: **Settings › MIDI** offers learn mode, controller templates and LED tally. Test every assigned control before air.
 
@@ -826,77 +815,7 @@ Under **Remote link (browser)** in the Video Cue window you find a link for a ph
 
 ---
 
-## 16. Video Call (guests through VDO.Ninja)
-
-Video Call brings remote guests into HongMix through [VDO.Ninja](https://vdo.ninja), free and in the browser: guests need no app or account. Open it with **Tools › Video Call** or **Video Call** in the bottom bar.
-
-### How it works
-
-There is one VDO.Ninja room per project. Every guest goes through three stages:
-
-| Stage | What it means |
-|---|---|
-| **Waiting** | The guest opened the link and waits. Only HongMix and the moderators see and hear them. |
-| **Green room** | Admitted: the guest sees and hears everyone in the room and talks with the moderators, but is not in the picture. |
-| **On an input** | The guest is on a **Video Call** input and can go to Preview and Program. |
-
-HongMix keeps the room's director page open in the background and reads the guest list from it every second.
-
-### Set up
-
-1. Add one or more Video Call inputs: **＋ Video Call input** in the Video Call window (next to "On an input"; makes Guest 1, 2, 3 … in turn), or **Add Input › Video Call**. Each has a **guest slot** number (Guest 1, Guest 2, …). With nobody on it, the input is black.
-2. In the Video Call window, click **Start call**. HongMix makes the room, a password and the links. The lamp turns green when the room is connected.
-3. Send the **Guest link** to your guests (**Copy**). They type their name and wait.
-4. Send the **Moderator link** to moderators. They open it in their own browser, with webcam, as co-director of the room.
-5. **Name**: how HongMix appears in VDO.Ninja (default *HongMix*). Press Enter to apply.
-
-The room and its links are saved with the project. **New room** makes a new name and password; the old links stop working. The **Server** field is for your own VDO.Ninja server (default: the public vdo.ninja).
-
-### Run a call
-
-For each guest:
-
-- **Admit**: from Waiting to the green room.
-- **Put on input**: choose **Guest 1**, **Guest 2**, … The guest's clean picture and sound go to that input. Putting another guest on the same slot sends the first back to the green room.
-- **Ready lamp**: red = not ready, green = ready. The guest makes it green by raising their hand in VDO.Ninja; you can always click it yourself.
-- **LIVE**: the guest's sound stays on air even when the picture shows something else, for example the presenter while the guest keeps talking. Without LIVE, the sound follows the picture like any other input. A LIVE guest sees **🔴 LIVE** on their screen; the input tile shows a red **LIVE** label, and MultiView labels end in a red **● LIVE**.
-- **Microphone**: mute or unmute the guest.
-- **Speech bubble**: message this guest only.
-- **Hang up**: remove the guest from the call.
-
-The input tile of a Video Call input shows the guest's name and ready lamp.
-
-### What the guests see and hear
-
-HongMix sends a feed back into the room, so guests and moderators can follow the show:
-
-- **Frame**: **Program** (default), **Preview**, or any input, for example the presenter's camera.
-- **Sound**: **Mix-minus (without guests)** (default), **Master**, a bus, or **No sound**.
-- **1080p**: 720p is the default and keeps the upload of your Mac low; every person in the room gets their own copy.
-
-Why mix-minus: guests and moderators already hear each other directly in the room. The return feed therefore carries everything except the Video Call inputs, so nobody hears themselves or the other guests twice with a delay. A studio microphone on a normal HongMix input stays in the mix.
-
-The lamp next to the name shows the return feed: green = guests are watching.
-
-### Messages
-
-The right side of the window shows the chat. Choose **Everyone** or one guest under **To**, type and press **Send** (⌘↩). **Pin on screen** keeps a message on the guest's screen until the next one, for example "Live in 1 minute". Messages from guests appear in the same list.
-
-### Good to know
-
-- Moderators use their own browser; a webcam inside HongMix's browser is not supported.
-- Everyone in the room hears the green room, also a guest who is on air. The broadcast itself only gets the clean feed of the guests on inputs.
-- Free public servers come with no guarantee. For important shows, a self-hosted VDO.Ninja server can be set in **Server**.
-
-### API
-
-`GuestCallStart`, `GuestCallStop`, `GuestCallAdmit`, `GuestCallAssign` (Value = guest,slot; slot 0 = off the inputs), `GuestCallReady` / `GuestCallNotReady`, `GuestCallLive` / `GuestCallOffAir`, `GuestCallMute` / `GuestCallUnmute`, `GuestCallHangUp`, `GuestCallChat` and `GuestCallPin` (Value = text, or guest,text), `GuestCallName`, `GuestCallReturnVideo` (program, preview or an input) and `GuestCallReturnAudio` (minus, off, master or A–G). A guest is given by name, number in the list or stream ID. The XML state contains `<guestCall>` with every guest's stage, ready, live and mute.
-
-Add a Video Call input with `AddInput Value=VideoCall|1` (the number is the guest slot).
-
----
-
-## 17. MultiLayouts
+## 16. MultiLayouts
 
 A MultiLayout input shows up to eight boxes, each with its own input, in one picture: split screens, picture-in-picture, interview layouts. Scenes store where the boxes are; changing scene moves the boxes with an animation. Open the editor with **Tools › MultiLayouts** or **MultiLayouts** in the bottom bar.
 
@@ -942,7 +861,7 @@ Under the box settings: a **background** (colour, still or an input) behind the 
 
 ---
 
-## 18. Troubleshooting and FAQ
+## 17. Troubleshooting and FAQ
 
 **HongMix won't open ("unidentified developer").**
 Right-click HongMix in Applications, choose **Open**, then **Open** ([chapter 1](#first-launch)).
@@ -996,7 +915,7 @@ Yes. Turn on **File frame-rate conform** in Settings › General › Playback.
 
 ---
 
-## 19. System requirements and credits
+## 18. System requirements and credits
 
 ### Requirements
 

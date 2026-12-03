@@ -21,10 +21,9 @@ HongMix는 Apple Silicon 맥용 라이브 프로덕션 스위처입니다. 화�
 13. [Companion · Stream Deck · API](#13-companion--stream-deck--api)
 14. [일반 설정](#14-일반-설정)
 15. [Video Cue](#15-video-cue)
-16. [Video Call (VDO.Ninja 게스트)](#16-video-call-vdoninja-게스트)
-17. [MultiLayouts](#17-multilayouts)
-18. [문제 해결과 자주 묻는 질문](#18-문제-해결과-자주-묻는-질문)
-19. [시스템 요구 사항과 저작권 고지](#19-시스템-요구-사항과-저작권-고지)
+16. [MultiLayouts](#16-multilayouts)
+17. [문제 해결과 자주 묻는 질문](#17-문제-해결과-자주-묻는-질문)
+18. [시스템 요구 사항과 저작권 고지](#18-시스템-요구-사항과-저작권-고지)
 
 ---
 
@@ -102,12 +101,6 @@ HongMix는 아직 Apple 공증을 받지 않아 macOS가 한 번 확인합니다
 | **1–8** | 오버레이 1~8에 넣기/빼기 |
 
 입력 헤더의 **타일 펼치기** 옆 커서 아이콘이나 타일 우클릭 메뉴에서 **타일 버튼은 마우스를 올렸을 때만**을 켤 수 있습니다. 그러면 평소에는 그림과 이름만 보이고 마우스를 올렸을 때 버튼이 나타납니다. 음소거·반복은 작은 표시로 남습니다. 기본은 꺼짐입니다.
-
-### 메뉴 막대 **Tools** 메뉴
-
-메뉴 막대의 **Tools** 메뉴에서 도구 창을 엽니다: **Rundown**, **Audio Mixer**, **Replay**, **Scopes**, **PTZ**, **MultiView**, **Video Call**, **Talent Cue**, **Video Cue**, **MultiLayouts**, **통계 및 모니터링**. 이 창들은 Window 메뉴에는 나오지 않습니다.
-
-**ToolViewer**(**Tools › ToolViewer**, ⇧⌘T)는 도구 창을 최대 4개까지 한 화면에 보여 줍니다. 예: 두 번째 모니터에 Video Cue, Talent Cue, 오디오 믹서, Video Call. 도구가 하나면 창을 채우고, 둘이면 나란히, 셋이면 큰 것 하나와 작은 것 둘, 넷이면 2×2 격자입니다. 모든 도구를 그대로 조작할 수 있고, 자리에 맞지 않는 도구는 축소됩니다. 도구 제목 막대의 **…** 메뉴로 도구를 바꾸거나 빼거나 추가합니다. 제목 막대를 더블클릭하면 그 도구가 크게 보이고, 아래 줄에 다른 도구 키와 격자로 돌아가는 키가 나타납니다. 선택은 이 맥에 저장됩니다.
 
 ### 아래쪽 바 **도구** 메뉴
 
@@ -208,9 +201,7 @@ MP4, MOV(ProRes 4444 알파 포함), MXF, TS, MKV, AVI, MP3, WAV 등을 지원�
 
 두 기능은 전용 창이 있고, API에서도 `AddInput Value=VideoCue` 또는 `AddInput Value=MultiLayout`으로 추가할 수 있습니다. 두 입력이 들어 있는 프로젝트는 HongMix 2.4.3 이상이 필요하며 2.4.1 이하에서는 열리지 않습니다.
 
-- **Video Call**: VDO.Ninja로 들어온 게스트, 입력마다 한 명. [16. Video Call](#16-video-call-vdoninja-게스트)을 참고하세요.
-
-자세한 설명: [15. Video Cue](#15-video-cue), [17. MultiLayouts](#17-multilayouts).
+자세한 설명: [15. Video Cue](#15-video-cue), [16. MultiLayouts](#16-multilayouts).
 
 ### 그 밖의 종류
 
@@ -689,19 +680,17 @@ HongMix 전용 함수: `SetFitMode`, `SetZoomX` / `SetZoomY`, `LayerLayout`, `Se
 
 ### Companion에서 새 도구 쓰기
 
-아래 HongMix 함수는 Companion vMix 모듈에 따로 버튼이 없습니다. **Scripting - Run custom command** 액션에 함수 이름과 `&`로 이은 매개변수를 적습니다. 예: `VideoCueGo`, `SetOutputSource Value=NDI 2,Preview`. HTTP 도구라면 `http://<Mac IP>:8088/api/?Function=VideoCueGo`도 됩니다.
+아래 HongMix 함수는 Companion vMix 모듈에 따로 버튼이 없습니다. **Scripting - Run custom command** 액션에 함수 이름과 `&`로 이은 매개변수를 적습니다. 예: `VideoCueGo`, `SetOutputSource Value=NDI 2,Preview`. HTTP 도구라면 `http://<Mac IP>:8088/api/?Function=VideoCueGo`도 됩니다. HongMix Companion 모듈에는 Video Cue와 MultiLayouts 액션이 준비되어 있습니다. [Bitfocus Companion / Stream Deck](#bitfocus-companion--stream-deck)을 참고하세요.
 
 | 도구 | 함수 |
 |---|---|
-| Video Call | `GuestCallStart` / `GuestCallStop`, `GuestCallAdmit`, `GuestCallAssign` (Value=게스트,입력 슬롯; 0 = 입력에서 뺌), `GuestCallLive` / `GuestCallOffAir`, `GuestCallReady` / `GuestCallNotReady`, `GuestCallMute` / `GuestCallUnmute`, `GuestCallHangUp`, `GuestCallChat` / `GuestCallPin` (Value=텍스트 또는 게스트,텍스트), `GuestCallName`, `GuestCallReturnVideo` (program, preview, 입력), `GuestCallReturnAudio` (minus, off, master, A–G) |
 | Video Cue | `VideoCueGo`, `VideoCueStop`, `VideoCuePanic`, `VideoCueNext`, `VideoCuePrevious`, `VideoCueSelect` (Value=큐), `VideoCueAdd` (Value=파일) |
 | MultiLayouts | `MultiLayoutScene` (Value=번호 또는 이름), `MultiLayoutNext` / `MultiLayoutPrevious`, `MultiLayoutBoxInput` (Value=상자,입력), `MultiLayoutBoxOn` / `MultiLayoutBoxOff` (Value=상자) |
-| ToolViewer | `ToolViewerTools` (Value=videoCue, talentCue, audioMixer, videoCall, multiLayouts, replay, scopes, ptz, rundown 중 최대 4개), `ToolViewerLarge` (Value=도구 또는 위치 1–4), `ToolViewerGrid`, `ToolViewerFullscreen` (전환) |
 | 출력 | `SetOutputSource` (Value=출력 이름 또는 번호,소스). 소스: `Program`, `Output2`–`Output4` (버스), `Preview`, `Clean`, `MultiView`, `MultiView2` … 또는 MultiView 이름, 입력 이름이나 번호 |
 | 녹화 | `SetRecordingFormat` (Value=`Project`, `1080p`, `720p`, `1080p25` …; 앞에 녹화 이름을 붙일 수 있음: `Record 2,720p`). 프로젝트보다 작게만, 프레임레이트는 프로젝트와 같거나 절반(50p부터). 다음 시작부터 적용 |
-| 창 | `OpenWindow` / `CloseWindow`에 `videocall`, `videocue`, `multilayouts`, `toolviewer`, `audiomixer`도 쓸 수 있음 |
+| 창 | `OpenWindow` / `CloseWindow`에 `videocue`, `multilayouts`, `audiomixer`도 쓸 수 있음 |
 
-**피드백.** XML 상태(함수 없이 `/api/`)에 지금 상태가 나오므로, 이를 읽는 컨트롤러는 버튼에 불을 켤 수 있습니다: `<guestCall>`과 게스트별 `<guest>`(단계, ready, live, muted), 선택·방송 중 큐와 큐별 `<cue>`가 있는 `<hmVideoCue>`, MultiLayout 입력마다 방송 중 장면과 보이는 상자를 담은 `<hmMultiLayout>`, 모든 출력과 그 소스를 담은 `<hmOutputs>`. Companion vMix 모듈은 이 HongMix 요소를 읽지 않습니다. HTTP를 폴링해 XML을 읽는 모듈이나 직접 만든 스크립트는 읽을 수 있습니다.
+**피드백.** XML 상태(함수 없이 `/api/`)에 지금 상태가 나오므로, 이를 읽는 컨트롤러는 버튼에 불을 켤 수 있습니다: 선택·방송 중 큐와 큐별 `<cue>`가 있는 `<hmVideoCue>`, MultiLayout 입력마다 방송 중 장면과 보이는 상자를 담은 `<hmMultiLayout>`, 모든 출력과 그 소스를 담은 `<hmOutputs>`. Companion vMix 모듈은 이 HongMix 요소를 읽지 않습니다. HTTP를 폴링해 XML을 읽는 모듈이나 직접 만든 스크립트는 읽을 수 있습니다.
 
 **MIDI**: **설정 › MIDI**에서 학습 모드, 컨트롤러 템플릿, LED 탤리를 설정합니다. 방송 전에 모든 할당을 시험하세요.
 
@@ -826,77 +815,7 @@ Video Cue 창의 **원격 링크 (브라우저)**에 같은 네트워크의 휴�
 
 ---
 
-## 16. Video Call (VDO.Ninja 게스트)
-
-Video Call은 [VDO.Ninja](https://vdo.ninja)를 통해 원격 게스트를 HongMix로 불러옵니다. 무료이고 브라우저에서 동작하므로 게스트는 앱이나 계정이 필요 없습니다. **Tools › Video Call** 또는 아래쪽 바의 **Video Call**로 엽니다.
-
-### 동작 방식
-
-프로젝트마다 VDO.Ninja 방이 하나 있습니다. 게스트는 세 단계를 거칩니다.
-
-| 단계 | 의미 |
-|---|---|
-| **대기열** | 링크를 열고 기다리는 중. HongMix와 진행자만 보고 들을 수 있습니다. |
-| **그린룸** | 들여보낸 상태. 방의 모든 사람을 보고 듣고 진행자와 이야기하지만, 화면에는 나오지 않습니다. |
-| **입력에 배치됨** | **Video Call** 입력에 놓여 Preview와 Program으로 보낼 수 있습니다. |
-
-HongMix는 방의 디렉터 페이지를 뒤에서 열어 두고 1초마다 게스트 목록을 읽습니다.
-
-### 준비
-
-1. Video Call 창의 **＋ Video Call 입력**("입력에 배치됨" 옆, Guest 1, 2, 3 … 순서로 만듦) 또는 **입력 추가 › Video Call**로 Video Call 입력을 하나 이상 추가합니다. 입력마다 **게스트 자리** 번호(Guest 1, Guest 2, …)가 있습니다. 아무도 없으면 검은 화면입니다.
-2. Video Call 창에서 **통화 시작**을 누릅니다. HongMix가 방, 비밀번호, 링크를 만듭니다. 방이 연결되면 램프가 초록색이 됩니다.
-3. **게스트 링크**를 게스트에게 보냅니다(**복사**). 게스트는 이름을 적고 기다립니다.
-4. **진행자 링크**를 진행자에게 보냅니다. 진행자는 자기 브라우저에서 웹캠과 함께 방의 공동 디렉터로 엽니다.
-5. **이름**: VDO.Ninja에서 HongMix가 보이는 이름(기본값 *HongMix*). Enter로 적용합니다.
-
-방과 링크는 프로젝트와 함께 저장됩니다. **새 방**은 새 이름과 비밀번호를 만들고, 예전 링크는 더 이상 작동하지 않습니다. **서버** 칸은 직접 운영하는 VDO.Ninja 서버용입니다(기본값: 공개 vdo.ninja).
-
-### 통화 진행
-
-게스트마다:
-
-- **들여보내기**: 대기열에서 그린룸으로.
-- **입력에 놓기**: **Guest 1**, **Guest 2**, …를 고릅니다. 게스트의 깨끗한 화면과 소리가 그 입력으로 갑니다. 같은 자리에 다른 게스트를 놓으면 먼저 있던 게스트는 그린룸으로 돌아갑니다.
-- **준비 램프**: 빨강 = 준비 안 됨, 초록 = 준비됨. 게스트가 VDO.Ninja에서 손을 들면 초록이 되고, 언제든 직접 눌러 바꿀 수 있습니다.
-- **LIVE**: 화면이 다른 곳(예: 발표자)으로 가도 게스트의 소리는 계속 나갑니다. LIVE가 아니면 소리는 다른 입력처럼 화면을 따라갑니다. LIVE 게스트의 화면에는 **🔴 LIVE**가 표시되고, 입력 타일에는 빨간 **LIVE** 표시가, MultiView 라벨 끝에는 빨간 **● LIVE**가 붙습니다.
-- **마이크**: 게스트 음소거 / 해제.
-- **말풍선**: 이 게스트에게만 메시지.
-- **끊기**: 게스트를 통화에서 내보냅니다.
-
-Video Call 입력의 타일에는 게스트 이름과 준비 램프가 표시됩니다.
-
-### 게스트가 보고 듣는 것
-
-HongMix는 방으로 화면을 돌려보내, 게스트와 진행자가 방송을 따라올 수 있게 합니다.
-
-- **화면**: **Program**(기본값), **Preview**, 또는 아무 입력(예: 발표자 카메라).
-- **소리**: **믹스 마이너스 (게스트 제외)**(기본값), **Master**, 버스, 또는 **소리 없음**.
-- **1080p**: 기본값은 720p로, 맥의 업로드를 낮게 유지합니다. 방의 사람마다 따로 사본을 받기 때문입니다.
-
-믹스 마이너스를 쓰는 이유: 게스트와 진행자는 방 안에서 이미 서로 직접 듣습니다. 그래서 돌려보내는 소리에는 Video Call 입력을 뺀 나머지가 담깁니다. 그래야 아무도 자기 목소리나 다른 게스트의 목소리를 지연되어 두 번 듣지 않습니다. 일반 HongMix 입력으로 들어오는 스튜디오 마이크는 믹스에 남습니다.
-
-이름 옆의 램프가 돌려보내는 화면의 상태를 보여 줍니다. 초록 = 게스트가 보고 있음.
-
-### 메시지
-
-창 오른쪽에 채팅이 있습니다. **받는 사람**에서 **모두** 또는 게스트 한 명을 고르고, 입력한 뒤 **보내기**(⌘↩)를 누릅니다. **화면에 고정**은 다음 메시지까지 게스트 화면에 남습니다. 예: "1분 후 방송". 게스트의 메시지도 같은 목록에 나타납니다.
-
-### 알아 두기
-
-- 진행자는 자기 브라우저를 씁니다. HongMix 안의 브라우저에서는 웹캠을 지원하지 않습니다.
-- 그린룸의 대화는 방송 중인 게스트를 포함해 방의 모두가 듣습니다. 방송 자체에는 입력에 놓인 게스트의 깨끗한 화면만 나갑니다.
-- 무료 공개 서버는 보장이 없습니다. 중요한 방송에는 직접 운영하는 VDO.Ninja 서버를 **서버**에 넣을 수 있습니다.
-
-### API
-
-`GuestCallStart`, `GuestCallStop`, `GuestCallAdmit`, `GuestCallAssign`(Value = 게스트,자리. 자리 0 = 입력에서 빼기), `GuestCallReady` / `GuestCallNotReady`, `GuestCallLive` / `GuestCallOffAir`, `GuestCallMute` / `GuestCallUnmute`, `GuestCallHangUp`, `GuestCallChat`과 `GuestCallPin`(Value = 텍스트, 또는 게스트,텍스트), `GuestCallName`, `GuestCallReturnVideo`(program, preview 또는 입력), `GuestCallReturnAudio`(minus, off, master 또는 A–G). 게스트는 이름, 목록 번호, 스트림 ID로 지정합니다. XML 상태의 `<guestCall>`에 게스트마다 단계, 준비, LIVE, 음소거가 들어 있습니다.
-
-Video Call 입력은 `AddInput Value=VideoCall|1`로 추가합니다(숫자 = 게스트 자리).
-
----
-
-## 17. MultiLayouts
+## 16. MultiLayouts
 
 MultiLayout 입력은 상자 최대 8개를 한 화면에 보여 주고, 상자마다 입력이 하나씩 들어갑니다. 화면 분할, PIP, 인터뷰 레이아웃에 씁니다. 장면에는 상자 위치가 저장되고, 장면을 바꾸면 상자가 애니메이션으로 움직입니다. **Tools › MultiLayouts** 또는 아래쪽 바의 **MultiLayouts**로 편집기를 엽니다.
 
@@ -942,7 +861,7 @@ MultiLayout 타일에는 장면 버튼이 있고, MultiLayout이 Preview나 Prog
 
 ---
 
-## 18. 문제 해결과 자주 묻는 질문
+## 17. 문제 해결과 자주 묻는 질문
 
 **앱이 열리지 않습니다 ("확인되지 않은 개발자").**
 응용 프로그램 폴더에서 HongMix를 우클릭 → **열기** → **열기** ([1장](#처음-실행)).
@@ -996,7 +915,7 @@ HongMix 2.3.0 이상으로 업데이트하세요. H.264 송출·녹화 헤더에
 
 ---
 
-## 19. 시스템 요구 사항과 저작권 고지
+## 18. 시스템 요구 사항과 저작권 고지
 
 ### 요구 사항
 
