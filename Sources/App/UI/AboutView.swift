@@ -9,6 +9,7 @@ struct GeneralSettings: View {
     @AppStorage(AppLook.key) private var hardwareLook = true
     @AppStorage(AppLook.textureKey) private var metalTexture = false
     @AppStorage(AppLook.tallyHeaderKey) private var tallyHeader = false
+    @AppStorage(TransitionColumn.clockKey) private var transitionClock = false
     @AppStorage(InputConfig.newVideoLoopKey) private var newVideoLoop = false
     @AppStorage(InputTileRate.key) private var tileFPS = 6
     @AppStorage(InputCloseConfirm.key) private var confirmClose = true
@@ -48,6 +49,7 @@ struct GeneralSettings: View {
                     .disabled(appSkin != AppSkin.mono.rawValue)
                 Text(L("Black & White 스킨: 모니터 전체를 빨강/초록으로 두르는 대신 제목 줄만 물들이고 아래에 색 선을 긋습니다."))
                     .font(.caption).foregroundColor(.secondary)
+                Toggle(L("트랜지션 열 위에 시계 표시"), isOn: $transitionClock)
             }
             Section(L("충돌 안전망")) {
                 Toggle(L("Backstage: HongMix가 멈춰도 Talent Display·사회자 링크 유지, 자동 재시작"), isOn: Binding(
