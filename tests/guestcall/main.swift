@@ -57,6 +57,14 @@ check(call.guests.map(\.streamID) == ["s1", "s2"], "guests listed, moderators (d
 check(call.guest("s1")?.stage == .waiting && call.guest("s2")?.stage == .greenRoom, "queued guest waits, admitted guest is in the green room")
 check(call.guest("s1")?.label == "Anna" && call.guest("s1")?.ready == false, "name kept, not ready yet")
 
+check(call.needsAdmit.isEmpty, "a waiting guest is not admitted by itself")
+// Put on an input straight from the queue: VDO.Ninja still queues the guest (empty input, no return feed) → admit
+var q = call
+q.assign("s1", slot: 3)
+check(q.needsAdmit == ["s1"], "queued guest on an input needs admitting (\(q.needsAdmit))")
+q.update(details: details(#"{"u1":{"streamID":"s1","label":"Anna","others":{"remove-queue":false}},"u2":{"streamID":"s2","label":"Ben"}}"#))
+check(q.needsAdmit.isEmpty && q.guest("s1")?.stage == .onInput(3), "out of the queue: nothing to admit, stays on the input")
+
 // Admitted: waiting → green room; a raised hand makes the guest ready, lowering it doesn't undo that
 call.update(details: details(#"{"u1":{"streamID":"s1","label":"Anna","others":{"remove-queue":false,"hand-raised":true}},"u2":{"streamID":"s2","label":"Ben","muted":true}}"#))
 check(call.guest("s1")?.stage == .greenRoom && call.guest("s1")?.ready == true, "admitted + hand raised = green room, ready")

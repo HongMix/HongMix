@@ -95,6 +95,8 @@ struct CallGuest: Equatable {
     var muted = false
     /// LIVE: the sound stays open whatever the picture shows (talking while the picture is elsewhere).
     var live = false
+    /// Still in VDO.Ninja's queue: only directors see the guest; the input and the return feed stay empty.
+    var queued = false
 }
 
 struct CallMessage: Equatable {
@@ -113,6 +115,8 @@ struct GuestCall {
     static let maxMessages = 500
 
     func guest(_ streamID: String) -> CallGuest? { guests.first { $0.streamID == streamID } }
+    /// Guests HongMix let in (green room or an input) that VDO.Ninja still keeps in its queue: admit them (again).
+    var needsAdmit: [String] { guests.filter { $0.queued && $0.stage != .waiting }.map(\.streamID) }
     func streamID(onSlot slot: Int) -> String? { guests.first { $0.stage == .onInput(slot) }?.streamID }
 
     /// Follow the director page (`getDetailedState()`: UUID → stream details). Directors (moderators) are not
@@ -131,6 +135,7 @@ struct GuestCall {
             if g.stage == .waiting && !queued { g.stage = .greenRoom }
             if hand && !g.handRaised { g.ready = true }
             g.handRaised = hand
+            g.queued = queued
             g.label = label
             g.muted = item["muted"] as? Bool == true
             seen.append(g)

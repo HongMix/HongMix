@@ -202,6 +202,7 @@ final class GuestCallEngine: ObservableObject {
     func assign(_ sid: String, slot: Int) {
         if slot <= 0 { call.unassign(sid) } else { call.assign(sid, slot: slot) }
         syncInputs()
+        if call.needsAdmit.contains(sid) { admit(sid) }   // put on an input straight from the queue
     }
 
     /// Slot numbers of the Video Call inputs in the project.
@@ -342,7 +343,14 @@ final class GuestCallEngine: ObservableObject {
         }
         if next.guests != call.guests || next.messages != call.messages { call = next }
         syncInputs()
+        // let in, but VDO.Ninja still queues them (admit sent before the director page listed the guest): retry
+        let now = Date()
+        for sid in call.needsAdmit where now.timeIntervalSince(lastAdmit[sid] ?? .distantPast) > 3 {
+            lastAdmit[sid] = now
+            admit(sid)
+        }
     }
+    private var lastAdmit: [String: Date] = [:]
 
     /// MultiView label extra per Video Call input ("Anna · LIVE"); read on the render thread.
     private static var tileLabels: [UUID: String] = [:]
