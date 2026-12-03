@@ -79,10 +79,23 @@ private struct OverlayChannelButton: View {
 struct TransitionColumn: View {
     @ObservedObject private var transitionUI = TransitionUI.shared   // AUTO lamp + T-bar (not via engine refresh)
     @Environment(SwitcherEngine.self) var engine
+    @AppStorage(TransitionColumn.clockKey) private var showClock = false   // option, off by default
+    static let clockKey = "transitionColumnClock"
 
     var body: some View {
         VStack(spacing: 8) {
-            Spacer().frame(height: 22)
+            if showClock {
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    let c = Calendar.current.dateComponents([.hour, .minute, .second], from: ctx.date)
+                    Text(String(format: "%02d:%02d:%02d", c.hour ?? 0, c.minute ?? 0, c.second ?? 0))   // always 24 h
+                        .font(.system(size: 18, weight: .bold).monospacedDigit())
+                        .foregroundColor(Color(white: 0.85))
+                        .frame(maxWidth: .infinity, minHeight: 22, maxHeight: .infinity)   // centred in the free space above the tabs
+                }
+                .layoutPriority(-1)          // the CUT / AUTO buttons get their height first
+            } else {
+                Spacer().frame(height: 22)
+            }
             TransitionTabs()
             TransitionLength()
             VStack(spacing: 6) {         // one row each: the buttons take the free height (2.3.5)

@@ -11,6 +11,7 @@ struct GeneralSettings: View {
     @AppStorage(AppLook.tallyHeaderKey) private var tallyHeader = false
     @AppStorage(ReplaySlotChip.tidyKey) private var tidyTiles = false
     @AppStorage(AppLook.compactKey) private var compactLook = false
+    @AppStorage(TransitionColumn.clockKey) private var transitionClock = false
     @AppStorage(InputConfig.newVideoLoopKey) private var newVideoLoop = false
     @AppStorage(InputTileRate.key) private var tileFPS = 6
     @AppStorage(InputCloseConfirm.key) private var confirmClose = true
@@ -59,6 +60,7 @@ struct GeneralSettings: View {
                 Toggle(L("모듈 열 (실험적)"), isOn: $modulesLayout)
                 Text(L("입력과 오디오 믹서 사이에 빠른 조작 열을 둡니다 (Video Cue · Talent Cue · 스코어보드 · Replay · PTZ), 보기 › 모듈에서 추가합니다. 끄면(기본) 메인 창은 예전 그대로입니다."))
                     .font(.caption).foregroundColor(.secondary)
+                Toggle(L("트랜지션 열 위에 시계 표시"), isOn: $transitionClock)
             }
             Section(L("충돌 안전망")) {
                 Toggle(L("Backstage: HongMix가 멈춰도 Talent Display·사회자 링크 유지, 자동 재시작"), isOn: Binding(

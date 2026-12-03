@@ -2588,5 +2588,6 @@
  "모듈": "Modules",
  "모듈 열 (실험적)": "Modules layout (experimental)",
  "입력과 오디오 믹서 사이에 빠른 조작 열을 둡니다 (Video Cue · Talent Cue · 스코어보드 · Replay · PTZ), 보기 › 모듈에서 추가합니다. 끄면(기본) 메인 창은 예전 그대로입니다.": "Quick-control columns between the inputs and the audio mixer (Video Cue · Talent Cue · Scoreboard · Replay · PTZ), added from View › Modules. Off (default): the main window stays as it was.",
- "모듈 추가: 입력과 오디오 믹서 사이의 빠른 조작 열 (Video Cue · Talent Cue · 스코어보드 · Replay · PTZ)": "Add a module: quick-control columns between the inputs and the audio mixer (Video Cue · Talent Cue · Scoreboard · Replay · PTZ)"
+ "모듈 추가: 입력과 오디오 믹서 사이의 빠른 조작 열 (Video Cue · Talent Cue · 스코어보드 · Replay · PTZ)": "Add a module: quick-control columns between the inputs and the audio mixer (Video Cue · Talent Cue · Scoreboard · Replay · PTZ)",
+ "트랜지션 열 위에 시계 표시": "Show the clock above the transition column"
 }
