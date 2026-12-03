@@ -24,7 +24,7 @@ struct InputEditorSheet: View {
         case stream = "Stream / SRT"
         case browser = "Web Browser"
         case audio = "Audio Input"
-        case videoCall = "Video Call"
+        case videoCall = "Remote Guest"
         case virtualSet = "Virtual Set"
         case replay = "Instant Replay"
         case videoCue = "Video Cue"
@@ -320,11 +320,11 @@ struct InputEditorSheet: View {
                     .font(.caption).foregroundColor(.secondary)
             }
         case .videoCall:
-            Section("Video Call") {
+            Section("Remote Guests") {
                 Stepper(value: $cfg.guestSlot, in: 1...16) {
                     Text(Lf("게스트 자리 %@", "\(cfg.guestSlot)"))
                 }
-                Text(L("VDO.Ninja로 들어온 게스트 한 명을 보여 주는 입력입니다. 게스트 링크, 대기실, 준비 상태, 채팅은 Video Call 창(아래쪽 버튼)에서 다루고, 거기서 게스트를 이 자리에 놓습니다."))
+                Text(L("VDO.Ninja로 들어온 게스트 한 명을 보여 주는 입력입니다. 게스트 링크, 대기실, 준비 상태, 채팅은 Remote Guests 창(아래쪽 버튼)에서 다루고, 거기서 게스트를 이 자리에 놓습니다."))
                     .font(.caption).foregroundColor(.secondary)
             }
         default:

@@ -1,8 +1,8 @@
 import SwiftUI
 import AppKit
 
-/// Window "Video Call": guests call in through VDO.Ninja. Links for guests and moderators, the guests by stage
-/// (waiting → green room → on a Video Call input), ready lamps, mute / hang up, and the chat.
+/// Window "Remote Guests": guests call in through VDO.Ninja. Links for guests and moderators, the guests by stage
+/// (waiting → green room → on a Remote Guest input), ready lamps, mute / hang up, and the chat.
 struct GuestCallWindow: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var gc = GuestCallEngine.shared
@@ -155,16 +155,16 @@ struct GuestCallWindow: View {
                 let onAir = gc.call.guests.filter { if case .onInput = $0.stage { return true } else { return false } }
                 group(L("대기열"), waiting, empty: L("게스트 링크를 연 사람이 여기에 나타납니다."))
                 group(L("그린룸"), green, empty: L("들여보낸 게스트는 진행자와 이야기하며 여기서 기다립니다."))
-                group(L("입력에 배치됨"), onAir, empty: gc.slots.isEmpty ? L("Video Call 입력이 없습니다. ＋ Video Call 입력으로 만드세요.") : L("게스트를 Video Call 입력에 놓으면 여기에 나타납니다.")) {
-                    Button { addGuestInput() } label: { Label(L("Video Call 입력"), systemImage: "plus") }
+                group(L("입력에 배치됨"), onAir, empty: gc.slots.isEmpty ? L("Remote Guest 입력이 없습니다. ＋ Remote Guest 입력으로 만드세요.") : L("게스트를 Remote Guest 입력에 놓으면 여기에 나타납니다.")) {
+                    Button { addGuestInput() } label: { Label(L("Remote Guest 입력"), systemImage: "plus") }
                         .cueKey()
-                        .help(L("다음 게스트 자리(Guest 1, 2, 3 …)의 Video Call 입력을 만듭니다"))
+                        .help(L("다음 게스트 자리(Guest 1, 2, 3 …)의 Remote Guest 입력을 만듭니다"))
                 }
             }
         }
     }
 
-    /// A Video Call input for the next free guest slot (Guest 1, 2, 3 …), in the current input category.
+    /// A Remote Guest input for the next free guest slot (Guest 1, 2, 3 …), in the current input category.
     private func addGuestInput() {
         let slot = (gc.slots.max() ?? 0) + 1
         var c = InputConfig(kind: .videoCall, name: "Guest \(slot)")

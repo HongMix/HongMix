@@ -148,7 +148,7 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 1400, height: 820)
-        Window("Video Call", id: "videocall") {
+        Window("Remote Guests", id: "videocall") {
             GuestCallWindow()
                 .id(language + skin + look)
                 .environment(engine)

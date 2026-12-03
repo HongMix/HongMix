@@ -30,7 +30,7 @@ enum InputKind: String, Codable, CaseIterable {
         case .pdfSlides: return L("PDF 슬라이드")
         case .virtualSet: return L("가상 세트")
         case .multiLayout: return "MultiLayout"
-        case .videoCall: return "Video Call"
+        case .videoCall: return "Remote Guest"
         case .clock: return L("시계")
         }
     }
@@ -512,7 +512,7 @@ struct InputConfig: Codable, Identifiable, Equatable {
     var virtualSet = VirtualSetSettings()
     /// MultiLayout boxes, scenes, background (MultiLayoutLogic.swift)
     var multiLayout = MultiLayoutSettings()
-    /// Video Call input: which guest slot it shows (Video Call window assigns guests to slots)
+    /// Remote Guest input: which guest slot it shows (Remote Guests window assigns guests to slots)
     var guestSlot = 1
     /// PTZ camera control (PTZ.swift); nil = not configured
     var ptz: PTZCameraConfig? = nil
