@@ -1,4 +1,7 @@
 {
+  "초대": "Invite",
+  "게스트 이름 (선택)": "Guest name (optional)",
+  "이름을 적으면 그 이름이 미리 채워진 링크가 됩니다. QR은 휴대폰으로 스캔해 바로 들어올 수 있습니다.": "With a name, the link has it filled in. Scan the QR with a phone to join straight away.",
   "원격 게스트를 브라우저 링크로 받습니다 (VDO.Ninja, 무료, 앱·계정 필요 없음): 아래쪽 버튼, 입력 추가 › Remote Guest. 끄면(기본) 아무것도 보이지 않습니다.": "Bring in remote guests through a browser link (VDO.Ninja, free, no app or account): the button below the switcher, Add Input › Remote Guest. Off (default): nothing of it shows.",
  "%@: USB 2.0에 연결됨 (480 Mb/s) — 1080p 영상은 프레임이 고르지 않습니다. USB 3 포트에 직접 연결하세요": "%@: connected over USB 2.0 (480 Mb/s) — 1080p frames arrive unevenly. Plug it straight into a USB 3 port",
  "소리만": "Sound only",

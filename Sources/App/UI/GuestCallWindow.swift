@@ -1,3 +1,4 @@
+import CoreImage.CIFilterBuiltins
 import SwiftUI
 import AppKit
 
@@ -10,6 +11,8 @@ struct GuestCallWindow: View {
     @ViewState private var draft = ""
     @ViewState private var serverDraft = ""
     @ViewState private var nameDraft = ""
+    @ViewState private var inviteName = ""
+    @ViewState private var showQR = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
@@ -72,6 +75,18 @@ struct GuestCallWindow: View {
             VStack(alignment: .leading, spacing: 6) {
                 linkRow(L("게스트 링크"), r.guestLink, help: L("게스트에게 보내세요. 게스트는 이름을 적고 대기실에서 기다립니다."))
                 linkRow(L("진행자 링크"), r.moderatorLink, help: L("진행자가 자기 브라우저(웹캠 포함)로 엽니다. 게스트를 보고 이야기할 수 있습니다."))
+                HStack(spacing: 8) {
+                    Text(L("초대")).frame(width: 90, alignment: .leading)
+                    TextField(L("게스트 이름 (선택)"), text: $inviteName).textFieldStyle(.roundedBorder)
+                    let invite = r.guestLink(named: inviteName)
+                    Button(L("복사")) {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(invite.absoluteString, forType: .string)
+                    }.cueKey()
+                    Button("QR") { showQR = true }.cueKey()
+                        .popover(isPresented: $showQR) { QRInvite(url: invite, name: inviteName) }
+                }
+                .help(L("이름을 적으면 그 이름이 미리 채워진 링크가 됩니다. QR은 휴대폰으로 스캔해 바로 들어올 수 있습니다."))
             }
         } else {
             Text(L("통화 시작을 누르면 방과 링크가 만들어집니다."))
@@ -283,5 +298,32 @@ struct GuestCallWindow: View {
     private func send() {
         gc.chat(draft, to: chatTo)
         draft = ""
+    }
+}
+
+/// QR code of an invitation link: a guest scans it with a phone and joins (camera + mic in the phone's browser).
+struct QRInvite: View {
+    let url: URL
+    let name: String
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if let img = QRInvite.image(url.absoluteString) {
+                Image(nsImage: img).interpolation(.none).resizable().frame(width: 260, height: 260)
+            }
+            Text(name.trimmingCharacters(in: .whitespaces).isEmpty ? L("게스트 링크") : name).font(.headline)
+            Text(url.absoluteString).font(.system(.caption2, design: .monospaced)).lineLimit(2).truncationMode(.middle)
+                .frame(width: 260).textSelection(.enabled)
+        }
+        .padding(14)
+    }
+
+    static func image(_ text: String) -> NSImage? {
+        let f = CIFilter.qrCodeGenerator()
+        f.message = Data(text.utf8)
+        f.correctionLevel = "M"
+        guard let out = f.outputImage?.transformed(by: CGAffineTransform(scaleX: 10, y: 10)),
+              let cg = CIContext().createCGImage(out, from: out.extent) else { return nil }
+        return NSImage(cgImage: cg, size: NSSize(width: out.extent.width, height: out.extent.height))
     }
 }

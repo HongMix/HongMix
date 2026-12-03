@@ -184,4 +184,9 @@ check(lv.guest("a")?.live == false && lv.guest("a")?.stage == .greenRoom, "back 
 lv.assign("a", slot: 1); lv.setLive("a", true); lv.assign("b", slot: 1)
 check(lv.guest("a")?.live == false, "slot taken over: the guest who leaves is no longer LIVE")
 
+// Invitation: the guest's name is filled in; without a name the guest types it
+let inv = URLComponents(url: room.guestLink(named: " Anna de Vries "), resolvingAgainstBaseURL: false)!
+check(inv.queryItems?.first { $0.name == "label" }?.value == "Anna de Vries", "invite: name filled in (\(inv))")
+check(room.guestLink(named: "") == room.guestLink, "invite without a name = the plain guest link")
+
 if failures == 0 { print("guestcall: all checks passed") } else { print("guestcall: \(failures) failed"); exit(1) }

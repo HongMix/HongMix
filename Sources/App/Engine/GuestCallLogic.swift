@@ -39,7 +39,13 @@ struct GuestRoom: Codable, Equatable {
 
     /// What guests open: they wait in the queue until admitted, can raise a hand ("ready") and type their name.
     /// minipreview: their own picture small in a corner, the others (the Program return) large.
-    var guestLink: URL { link([("room", room), ("password", password), ("queue", nil), ("hands", nil), ("label", nil), ("minipreview", nil)]) }
+    var guestLink: URL { guestLink(named: "") }
+    /// An invitation for one person: their name is filled in (label=…), so it shows on the input at once.
+    func guestLink(named name: String) -> URL {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return link([("room", room), ("password", password), ("queue", nil), ("hands", nil), ("label", n.isEmpty ? nil : n),
+                     ("minipreview", nil)])
+    }
 
     /// Moderators: co-directors of the room, from their own browser (webcam works there).
     var moderatorLink: URL { link([("director", room), ("codirector", moderatorKey), ("password", password)]) }
