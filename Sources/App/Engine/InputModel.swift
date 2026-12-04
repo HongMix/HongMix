@@ -115,6 +115,15 @@ struct VideoAdjust: Codable, Equatable {
     var keyTolerance: Float = 0.12
     var keySoftness: Float = 0.08
     var keySpill: Float = 0.5
+    /// 0 classic (colour distance, every project before the advanced key), 1 advanced (ChromaKey.swift).
+    /// Classic by default (new inputs and saved projects key exactly as before); advanced is chosen in the Key tab.
+    var keyMode = 0
+    var keyStrength: Float = 1
+    var keyClipBlack: Float = 0.25
+    var keyClipWhite: Float = 0.85
+    var keyChoke: Float = 0            // px, > 0 shrinks the matte
+    var keyFeather: Float = 1          // px of soft edge
+    var keyDespill: Float = 0.8
 
     init() {}
 
@@ -158,6 +167,28 @@ struct VideoAdjust: Codable, Equatable {
         keyTolerance = c.value(.keyTolerance, d.keyTolerance)
         keySoftness = c.value(.keySoftness, d.keySoftness)
         keySpill = c.value(.keySpill, d.keySpill)
+        keyMode = c.value(.keyMode, 0)
+        keyStrength = c.value(.keyStrength, d.keyStrength)
+        keyClipBlack = c.value(.keyClipBlack, d.keyClipBlack)
+        keyClipWhite = c.value(.keyClipWhite, d.keyClipWhite)
+        keyChoke = c.value(.keyChoke, d.keyChoke)
+        keyFeather = c.value(.keyFeather, d.keyFeather)
+        keyDespill = c.value(.keyDespill, d.keyDespill)
+    }
+
+    /// The advanced key as the per-input pre-pass runs it; nil = off or classic (the layer shader keys).
+    var chromaKey: ChromaKeySettings? {
+        guard keyOn, keyMode == 1, let k = HexColor.parse(keyColor) else { return nil }
+        return ChromaKeySettings(r: Float(k.0), g: Float(k.1), b: Float(k.2), strength: keyStrength, clipBlack: keyClipBlack,
+                                 clipWhite: keyClipWhite, despill: keyDespill, choke: VideoAdjust.px(keyChoke, -32, 32),
+                                 feather: VideoAdjust.px(keyFeather, 0, 32))
+    }
+
+    /// Pixels for choke / feather: NaN or a huge value from a hand-edited project must not trap (Int(…) of a
+    /// non-finite Float crashes the render thread).
+    static func px(_ v: Float, _ lo: Float, _ hi: Float) -> Int {
+        guard v.isFinite else { return 0 }
+        return Int(max(lo, min(hi, v)).rounded())
     }
 
     var hasColorCorrection: Bool {
@@ -202,7 +233,7 @@ struct VideoAdjust: Codable, Equatable {
         p.hue = hue
         p.exposure = exposure; p.contrast = contrast; p.highlights = highlights; p.shadows = shadows; p.blacks = blacks
         p.temperature = temperature; p.tint = tint
-        if keyOn, let k = HexColor.parse(keyColor) {
+        if keyOn, keyMode == 0, let k = HexColor.parse(keyColor) {   // advanced: keyed before, in the pre-pass
             p.keyOn = 1
             p.keyR = Float(k.0)
             p.keyG = Float(k.1)
@@ -301,6 +332,8 @@ struct InputLayer: Codable, Equatable, Identifiable {
     /// Saved by 2.1.7+: the cropped part fills the box (vMix). Older files hid the cropped part inside
     /// the box instead; they are converted when loaded (see init(from:)).
     var cropFills = true
+    /// -1…1: with Fill, which part of the picture shows when it is wider/taller than the box (0 = centred)
+    var fillPanX: Float = 0, fillPanY: Float = 0
 
     init(inputID: UUID? = nil, x: Double, y: Double, w: Double, h: Double, fill: Bool = true) {
         self.inputID = inputID; self.x = x; self.y = y; self.w = w; self.h = h; self.fill = fill
@@ -321,6 +354,7 @@ struct InputLayer: Codable, Equatable, Identifiable {
         rotation = c.value(.rotation, 0)
         radius = c.value(.radius, 0)
         locked = c.value(.locked, false)
+        fillPanX = c.value(.fillPanX, Float(0)); fillPanY = c.value(.fillPanY, Float(0))
         cropFills = true
         if !c.contains(.cropFills), cropL > 0 || cropT > 0 || cropR > 0 || cropB > 0 {
             // ≤ 2.1.6: crop only hid that part of the picture, which kept its full-box size. Shrink the
@@ -740,7 +774,7 @@ class InputSource: ObservableObject, Identifiable {
         // a running AUTO slide must end too, or it keeps the half-blended look on air for good
         if let t = heldAnimation {
             t.invalidate(); heldAnimation = nil
-            paramsLock.lock(); airAdjustStore = nil; paramsLock.unlock()
+            paramsLock.lock(); airAdjustStore = nil; refreshChromaLocked(); paramsLock.unlock()
         }
         if heldAdjust != nil { heldAdjust = nil }
     }
@@ -754,13 +788,13 @@ class InputSource: ObservableObject, Identifiable {
         let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] t in
             guard let self, self.heldAdjust != nil else {
                 t.invalidate()
-                if let self { self.heldAnimation = nil; self.paramsLock.lock(); self.airAdjustStore = nil; self.paramsLock.unlock() }
+                if let self { self.heldAnimation = nil; self.paramsLock.lock(); self.airAdjustStore = nil; self.refreshChromaLocked(); self.paramsLock.unlock() }
                 return
             }
             let p = min(1, Date().timeIntervalSince(start) / max(0.05, seconds))
             if p >= 1 { t.invalidate(); self.heldAnimation = nil; self.heldAdjust = nil; return }
             let e = Float(p * p * (3 - 2 * p))     // smoothstep: starts and lands softly
-            self.paramsLock.lock(); self.airAdjustStore = from.blend(to: self.adjust, e); self.paramsLock.unlock()
+            self.paramsLock.lock(); self.airAdjustStore = from.blend(to: self.adjust, e); self.refreshChromaLocked(); self.paramsLock.unlock()
         }
         RunLoop.main.add(timer, forMode: .common)      // keeps sliding while a slider is dragged or a menu is open
         heldAnimation = timer
@@ -824,6 +858,16 @@ class InputSource: ObservableObject, Identifiable {
     var keyCacheFill: CVPixelBuffer?
     var keyCacheKey: CVPixelBuffer?
     var keyCacheOut: CVPixelBuffer?
+    /// Advanced chroma key pre-pass: reused while the source frame and the settings stay the same (render thread).
+    var chromaCacheSrc: CVPixelBuffer?
+    var chromaCacheOut: CVPixelBuffer?
+    var chromaCacheSettings: ChromaKeySettings?
+    /// On take with a waiting change to the advanced key: the frame keyed with the edited look (Preview), set
+    /// only while that look differs from the one on air; `chromaEditPremul` = it is a keyed (premultiplied) frame.
+    var chromaEditOut: CVPixelBuffer?
+    var chromaEditPremul = false
+    var chromaEditSettings: ChromaKeySettings?
+    var chromaEditSrc: CVPixelBuffer?
     var keyCacheSettings = AlphaKeySettings()
     /// Render thread: what `composed` was drawn from — reused while every layer is unchanged (static graphics).
     var composeKey: [ComposeLayer]?
@@ -1080,7 +1124,23 @@ class InputSource: ObservableObject, Identifiable {
         paramsLock.lock()
         adjustStore = adjust
         if heldAnimation == nil { airAdjustStore = heldAdjust }   // a running AUTO slide owns the on-air look
+        refreshChromaLocked()
         paramsLock.unlock()
+    }
+
+    // Advanced chroma key (PR #75), worked out when the look changes, not on every frame.
+    private var chromaPairStore: (edit: ChromaKeySettings?, air: ChromaKeySettings?) = (nil, nil)   // paramsLock
+    /// Render thread reads it without the lock (a Bool): false = this input's frames skip the advanced-key pass.
+    private(set) var usesAdvancedKey = false
+    private func refreshChromaLocked() {
+        let e = adjustStore.chromaKey, a = (airAdjustStore ?? adjustStore).chromaKey
+        chromaPairStore = (e, a)
+        usesAdvancedKey = e != nil || a != nil
+    }
+    /// Render thread: both advanced-key settings with one lock (the edited look and the look on air).
+    var chromaPair: (edit: ChromaKeySettings?, air: ChromaKeySettings?) {
+        paramsLock.lock(); defer { paramsLock.unlock() }
+        return chromaPairStore
     }
 
     /// Snapshot for saving.

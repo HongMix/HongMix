@@ -2,7 +2,7 @@
 using namespace metal;
 
 // Per-source rendering parameters. Must match `LayerParams` in MetalMixer.swift
-// (6 ints, 22 floats, then keyOn + 6 floats; all 4-byte scalars, same order).
+// (6 ints, 22 floats, then keyOn + 6 floats; all 4-byte scalars, same order; showMatte last).
 struct LayerParams {
     int has;          // a texture is bound
     int premul;       // source alpha is premultiplied
@@ -28,6 +28,7 @@ struct LayerParams {
     float exposure;       // stops (-3…3)
     float contrast, highlights, shadows, blacks;   // -100…100
     float temperature, tint;                       // -100…100 (+ warmer / + magenta)
+    int showMatte;        // monitor only: draw the alpha as black / white (tuning a key)
 };
 
 /// One source = luma (or BGRA) texture + optional CbCr texture. Decoder frames stay in NV12:
@@ -384,6 +385,7 @@ fragment float4 tileFragment(VOut in [[stage_in]],
     constexpr sampler smp(coord::normalized, address::clamp_to_edge, filter::linear);
     float4 c = sampleLayer(tex, texC, smp, in.uv, L, fit.z, fit.w);
     float a = clamp(c.a * L.mixAlpha, 0.0, 1.0);
+    if (L.showMatte != 0) return float4(float3(a), 1.0);
     return float4(c.rgb * a, 1.0);
 }
 
@@ -496,4 +498,160 @@ kernel void alphaKeyKernel(texture2d<float> fill [[texture(0)]],
     // shaped fill already carries the key in its colour → use as premultiplied as-is (clamped to the key)
     float3 pm = kp.shaped != 0 ? min(rgb, float3(a)) : rgb * a;
     outTex.write(float4(pm, a), gid);
+}
+
+// ---- Advanced chroma key per input (colour difference): matte → choke / feather → despilled premultiplied BGRA ----
+
+// Must match `ChromaKeyParams` in ChromaKey.swift.
+struct ChromaKeyParams {
+    float kr, kg, kb;     // screen colour
+    float strength;       // how much of the screen's colour difference counts as screen (1 = exactly the key colour)
+    float clipBlack, clipWhite;   // matte levels: below black = transparent, above white = solid
+    float despill;        // 0…1: pull the screen colour out of the foreground, brightness kept
+    int radius;           // filter pass: pixels
+    int op;               // filter pass: 0 shrink (min), 1 grow (max), 2 soften (blur)
+    int horizontal;       // filter pass: 1 = along x, 0 = along y
+};
+
+/// The key colour's strongest channel (1 green, 2 blue, 0 red): the matte measures how far a pixel leans to it.
+static int keyPrimary(float3 k) { return k.g >= k.b ? (k.g >= k.r ? 1 : 0) : (k.b >= k.r ? 2 : 0); }
+
+/// How much the primary channel stands above the other two, relative to its own level: light falloff
+/// on the screen (darker corners) barely changes it, unlike a plain difference.
+static float screenRatio(float3 c, int p) {
+    float m = max(c[(p + 1) % 3], c[(p + 2) % 3]);
+    return (c[p] - m) / max(c[p], 0.02);
+}
+
+/// The matte straight from the colour (before shrink / grow / soften): 1 foreground, 0 screen.
+static float rawMatte(float4 c, constant ChromaKeyParams &kp) {
+    float3 k = float3(kp.kr, kp.kg, kp.kb);
+    int p = keyPrimary(k);
+    float s = screenRatio(c.rgb, p) / max(screenRatio(k, p), 0.02) * kp.strength;
+    s = clamp(s, 0.0, 1.0) * smoothstep(0.02, 0.08, c[p]);     // near black: foreground (sensor noise has no hue)
+    return clamp((1.0 - s - kp.clipBlack) / max(kp.clipWhite - kp.clipBlack, 0.001), 0.0, 1.0) * c.a;
+}
+
+kernel void chromaMatteKernel(texture2d<float> tex [[texture(0)]],
+                              texture2d<float, access::write> matte [[texture(1)]],
+                              texture2d<float> texC [[texture(2)]],
+                              constant LayerParams &L [[buffer(0)]],
+                              constant ChromaKeyParams &kp [[buffer(1)]],
+                              uint2 gid [[thread_position_in_grid]]) {
+    uint W = matte.get_width(), H = matte.get_height();
+    if (gid.x >= W || gid.y >= H) return;
+    constexpr sampler smp(coord::normalized, address::clamp_to_edge, filter::linear);
+    float4 c = srcSample(tex, texC, smp, (float2(gid) + 0.5) / float2(W, H), L);
+    if (L.premul != 0 && c.a > 0.0001) c.rgb /= c.a;
+    matte.write(float4(rawMatte(c, kp)), gid);
+}
+
+/// Around an edge pixel (radius 3): mean colour of the clear screen (B) and of the solid foreground (F) by the raw
+/// matte. false when one side isn't there (not an edge, or hair finer than the radius).
+static bool edgeColours(texture2d<float> tex, texture2d<float> texC, sampler smp, texture2d<float> raw, int2 g,
+                        constant LayerParams &L, thread float3 &B, thread float3 &F) {
+    int W = raw.get_width(), H = raw.get_height();
+    float3 sb = 0.0, sf = 0.0; float nb = 0.0, nf = 0.0;
+    for (int dy = -3; dy <= 3; dy++) for (int dx = -3; dx <= 3; dx++) {
+        int2 q = clamp(g + int2(dx, dy), int2(0), int2(W - 1, H - 1));
+        float m = raw.read(uint2(q)).r;
+        if (m > 0.1 && m < 0.9) continue;
+        float4 c = srcSample(tex, texC, smp, (float2(q) + 0.5) / float2(W, H), L);
+        if (L.premul != 0 && c.a > 0.0001) c.rgb /= c.a;
+        if (m <= 0.1) { sb += c.rgb; nb += 1.0; } else { sf += c.rgb; nf += 1.0; }
+    }
+    if (nb < 1.0 || nf < 1.0) return false;
+    B = sb / nb; F = sf / nf;
+    return true;
+}
+
+/// Edge band only (where the raw matte flips within 2 px): alpha = where the pixel sits on the line from the
+/// local screen colour to the local foreground colour. The colour-difference matte alone calls a mix of a warm
+/// foreground and a pale screen solid (its green doesn't stand out), which leaves a coloured outline.
+kernel void matteEdgeKernel(texture2d<float> tex [[texture(0)]],
+                            texture2d<float> raw [[texture(1)]],
+                            texture2d<float> texC [[texture(2)]],
+                            texture2d<float, access::write> refined [[texture(3)]],
+                            constant LayerParams &L [[buffer(0)]],
+                            uint2 gid [[thread_position_in_grid]]) {
+    int W = raw.get_width(), H = raw.get_height();
+    if (int(gid.x) >= W || int(gid.y) >= H) return;
+    float a = raw.read(gid).r, lo = a, hi = a;
+    for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++) {
+        float m = raw.read(uint2(clamp(int2(gid) + int2(dx, dy), int2(0), int2(W - 1, H - 1)))).r;
+        lo = min(lo, m); hi = max(hi, m);
+    }
+    if (hi - lo > 0.5) {
+        constexpr sampler smp(coord::normalized, address::clamp_to_edge, filter::linear);
+        float3 B, F;
+        if (edgeColours(tex, texC, smp, raw, int2(gid), L, B, F)) {
+            float4 c = srcSample(tex, texC, smp, (float2(gid) + 0.5) / float2(W, H), L);
+            if (L.premul != 0 && c.a > 0.0001) c.rgb /= c.a;
+            float3 d = F - B;
+            if (dot(d, d) > 0.0025) {
+                float t = clamp(dot(c.rgb - B, d) / dot(d, d), 0.0, 1.0);
+                // only a pixel that really lies on that line is a mix (a dark fold beside the edge is not)
+                float off = length(c.rgb - B - t * d) / length(d);
+                a = mix(a, min(a, t), 1.0 - smoothstep(0.15, 0.3, off));
+            }
+        }
+    }
+    refined.write(float4(a), gid);
+}
+
+/// One direction of shrink / grow / soften on the matte (run twice, x then y).
+kernel void matteFilterKernel(texture2d<float> src [[texture(0)]],
+                              texture2d<float, access::write> dst [[texture(1)]],
+                              constant ChromaKeyParams &kp [[buffer(0)]],
+                              uint2 gid [[thread_position_in_grid]]) {
+    int W = src.get_width(), H = src.get_height();
+    if (int(gid.x) >= W || int(gid.y) >= H) return;
+    int2 d = kp.horizontal != 0 ? int2(1, 0) : int2(0, 1);
+    int r = kp.radius;
+    float v = kp.op == 0 ? 1.0 : 0.0, sum = 0.0, wsum = 0.0;
+    float sigma = max(float(r) * 0.5, 0.5);
+    for (int i = -r; i <= r; i++) {
+        int2 q = clamp(int2(gid) + d * i, int2(0), int2(W - 1, H - 1));
+        float m = src.read(uint2(q)).r;
+        if (kp.op == 0) v = min(v, m);
+        else if (kp.op == 1) v = max(v, m);
+        else { float w = exp(-float(i * i) / (2.0 * sigma * sigma)); sum += m * w; wsum += w; }
+    }
+    dst.write(float4(kp.op == 2 ? sum / wsum : v), gid);
+}
+
+kernel void chromaComposeKernel(texture2d<float> tex [[texture(0)]],
+                                texture2d<float, access::write> outTex [[texture(1)]],
+                                texture2d<float> texC [[texture(2)]],
+                                texture2d<float> matte [[texture(3)]],
+                                texture2d<float> raw [[texture(4)]],
+                                texture2d<float> refined [[texture(5)]],
+                                constant LayerParams &L [[buffer(0)]],
+                                constant ChromaKeyParams &kp [[buffer(1)]],
+                                uint2 gid [[thread_position_in_grid]]) {
+    uint W = outTex.get_width(), H = outTex.get_height();
+    if (gid.x >= W || gid.y >= H) return;
+    constexpr sampler smp(coord::normalized, address::clamp_to_edge, filter::linear);
+    float4 c = srcSample(tex, texC, smp, (float2(gid) + 0.5) / float2(W, H), L);
+    if (L.premul != 0 && c.a > 0.0001) c.rgb /= c.a;
+    float a = matte.read(gid).r;
+    float3 k = float3(kp.kr, kp.kg, kp.kb);
+    int p = keyPrimary(k);
+    // an edge pixel (hair, motion blur, the outline) is foreground mixed with screen: take the screen's share out
+    // — the local screen colour where there is one nearby, else the key colour — by the unfiltered matte, so a
+    // softened or shrunk edge doesn't tint solid pixels
+    float3 rgb = c.rgb;
+    float ar = refined.read(gid).r;
+    if (ar > 0.02 && ar < 0.999) {
+        float3 B = k, F;
+        edgeColours(tex, texC, smp, raw, int2(gid), L, B, F);
+        rgb = mix(rgb, clamp((rgb - (1.0 - ar) * B) / ar, 0.0, 1.0), smoothstep(0.02, 0.2, ar));
+    }
+    // despill: the primary channel may not stand above the stronger of the other two; the brightness that
+    // takes away is given back evenly, so a green-lit edge turns neutral instead of dark
+    float spill = max(0.0, rgb[p] - max(rgb[(p + 1) % 3], rgb[(p + 2) % 3])) * kp.despill;
+    float y0 = dot(rgb, float3(0.2126, 0.7152, 0.0722));
+    rgb[p] -= spill;
+    rgb += y0 - dot(rgb, float3(0.2126, 0.7152, 0.0722));
+    outTex.write(float4(clamp(rgb, 0.0, 1.0) * a, a), gid);
 }

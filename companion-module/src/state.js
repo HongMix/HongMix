@@ -97,6 +97,8 @@ export function feedbackState(state, id, o = {}) {
 			return !!state.recording
 		case 'streaming':
 			return !!state.streaming
+		case 'stream_disconnected': // older HongMix without the field: never orange
+			return !!state.streaming && state.streamConnected === false
 		case 'ftb':
 			return !!state.ftb
 		case 'muted':

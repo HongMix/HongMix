@@ -43,6 +43,13 @@ final class MonitorRenderer {
         get { lock.lock(); defer { lock.unlock() }; return _fullLook }
         set { lock.lock(); _fullLook = newValue; lock.unlock() }
     }
+    /// Key tab: draw the alpha as black / white (tuning a key).
+    private var _showMatte = false
+    private var lastShowMatte = false
+    var showMatte: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return _showMatte }
+        set { lock.lock(); _showMatte = newValue; lock.unlock() }
+    }
     private var _size: CGSize = .zero
     private var lastFrame: CVPixelBuffer?
     private var lastSize: CGSize = .zero
@@ -89,12 +96,13 @@ final class MonitorRenderer {
         let placementSource = _placement
         let full = _fullLook
         let premulSource = _premultiplied
+        let matte = _showMatte
         lock.unlock()
         guard size.width >= 2, size.height >= 2, let pipeline = MonitorRenderer.sharedPipeline else { return nil }
         if fps < 50 && now - lastDraw < 1.0 / Double(max(1, fps)) - 0.002 { return nil }
         let frame = src()
         let placement = placementSource?().flatMap { $0.isIdentityPlacement && !full ? nil : $0 }
-        if let f = frame, f === lastFrame, size == lastSize, placement == lastPlacement { return nil }   // nothing new
+        if let f = frame, f === lastFrame, size == lastSize, placement == lastPlacement, matte == lastShowMatte { return nil }   // nothing new
         if frame == nil && lastFrame == nil && size == lastSize { return nil }
         if layer.drawableSize != size { layer.drawableSize = size }
         guard let drawable = layer.nextDrawable() else { return nil }
@@ -115,6 +123,7 @@ final class MonitorRenderer {
                 lp = pa.layerParams(premultiplied: full && (premulSource?() ?? false))
                 lp.has = 1
                 lp.srcW = Float(tex.width); lp.srcH = Float(tex.height)
+                lp.showMatte = matte ? 1 : 0
                 enc.setRenderPipelineState(tile)
             } else {
                 lp = LayerParams()
@@ -132,6 +141,7 @@ final class MonitorRenderer {
         lastFrame = frame
         lastSize = size
         lastPlacement = placement
+        lastShowMatte = matte
         lastDraw = now
         if countDraws {
             MonitorDisplayLoop.shared.lock.lock()
@@ -285,6 +295,12 @@ final class MonitorLayerView: NSView {
         updateMonitorVisibility()
     }
 
+    /// Window › Zoom changes the frame (on-screen size) while the bounds can stay: re-size the drawable then too.
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        updateSize()
+    }
+
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
         updateSize()
@@ -316,8 +332,12 @@ final class MonitorLayerView: NSView {
 
     private func updateSize() {
         let scale = window?.backingScaleFactor ?? 2
-        metalLayer.contentsScale = scale
-        renderer?.setDrawableSize(CGSize(width: bounds.width * scale, height: bounds.height * scale))
+        // Window › Zoom (scaleEffect) scales this view's frame but not its bounds: size the drawable for what is
+        // on screen, or a zoomed Program / Preview monitor is upscaled and soft. Unzoomed: the same as bounds.
+        let onScreen = window != nil ? convert(bounds, to: nil).size : bounds.size
+        let zoom = bounds.width > 0 ? max(1, onScreen.width / bounds.width) : 1
+        metalLayer.contentsScale = scale * zoom
+        renderer?.setDrawableSize(CGSize(width: bounds.width * scale * zoom, height: bounds.height * scale * zoom))
     }
 }
 
@@ -330,6 +350,8 @@ struct MonitorView: NSViewRepresentable {
     /// Show colour correction, key and opacity as well (Input Settings preview).
     var fullLook = false
     var premultiplied: (() -> Bool)? = nil
+    /// Key tab: the alpha as black / white.
+    var showMatte = false
     let source: () -> CVPixelBuffer?
 
     func makeNSView(context: Context) -> MonitorLayerView {
@@ -339,6 +361,7 @@ struct MonitorView: NSViewRepresentable {
         r.placement = placement
         r.fullLook = fullLook
         r.premultiplied = premultiplied
+        r.showMatte = showMatte
         v.renderer = r
         v.visibilityChange = onActiveChange
         return v
@@ -349,6 +372,7 @@ struct MonitorView: NSViewRepresentable {
         v.renderer?.placement = placement
         v.renderer?.fullLook = fullLook
         v.renderer?.premultiplied = premultiplied
+        v.renderer?.showMatte = showMatte
         v.renderer?.fps = fps
         v.visibilityChange = onActiveChange
     }

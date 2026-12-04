@@ -265,6 +265,13 @@ final class SwitcherEngine {
     var busSources: [BusSource] = [.preview, .multiview, .clean] {
         didSet { withState { $0.busSources = busSources } }
     }
+    /// Main window: module columns between the inputs and the mixer, and the mixer width (ModuleLayout.swift).
+    var bottomLayout = BottomLayout.standard {
+        // ContentView / BottomBar only need "is the mixer in the row": reading bottomLayout itself re-rendered the
+        // whole main window on every layout write (divider drag end, Move, PTZ picker, scoreboard steps)
+        didSet { let v = bottomLayout.mixer != nil; if layoutMixerVisible != v { layoutMixerVisible = v } }
+    }
+    private(set) var layoutMixerVisible = BottomLayout.standard.mixer != nil
     /// User-made MultiViews (layout + what each cell shows). Never empty: the first one is `.multiview`.
     var multiViews: [MultiViewConfig] = [.standard()] {
         didSet {
@@ -311,8 +318,11 @@ final class SwitcherEngine {
     /// Embedded audio mixer shown in the main window. Lives in `MixerDock` so popping the mixer out (or back)
     /// re-lays out only the main window instead of refreshing every view that observes the engine.
     var mixerVisible: Bool {
-        get { MixerDock.shared.visible }
-        set { MixerDock.shared.visible = newValue }
+        get { ModulesLayout.on ? bottomLayout.mixer != nil : MixerDock.shared.visible }
+        set {
+            guard ModulesLayout.on else { MixerDock.shared.visible = newValue; return }
+            if newValue != mixerVisible { bottomLayout.toggle(.audioMixer) }      // the mixer is a module column
+        }
     }
     var tbar: Double {
         get { TransitionUI.shared.tbar }
@@ -549,6 +559,15 @@ final class SwitcherEngine {
     func startEngine() {
         guard !running else { return }
         InputSource.heldChanged = { [weak self] in self?.heldTick &+= 1 }
+        // Talent Display video strip: the live Video Cue first, else a media file playing on Program
+        TalentCue.nowPlaying = { [weak self] in
+            let vc = VideoCueEngine.shared
+            if let c = vc.liveCue, let r = vc.remaining { return (c.displayName, r) }
+            guard let self, let i = self.input(withID: self.programID), i.kind == .media, i.playing, i.duration > 0 else { return nil }
+            let end = i.markOut > 0 ? min(i.markOut, i.duration) : i.duration
+            guard i.rate > 0.01 else { return nil }          // paused, stopped or playing backwards: no time left to show
+            return (i.name, max(0, end - i.position) / i.rate)
+        }
         InputSource.holdOnAir = { [weak self] i in
             guard let self, !self.changesDirectLive else { return false }
             // only Program and overlay roots: layer compositing reads the input's own look, so a layer child's
@@ -578,6 +597,7 @@ final class SwitcherEngine {
         startRenderThread()
         watchSystemSleep()
         dataSources.start(engine: self)
+        ScoreboardClocks.shared.engine = self
         captions.engine = self
         midi.start(engine: self)   // MIDI: CoreMIDI client, mappings, LED tally
         ShortcutManager.shared.install(engine: self)
@@ -1413,6 +1433,8 @@ final class SwitcherEngine {
 
     /// Render thread: the frame turned for a display (the frame itself when not turned; nil = skip this frame).
     @ObservationIgnored private var displayRotators: [Int: FrameRotator] = [:]
+    /// Render thread: some input used the advanced chroma key last frame (its caches still need clearing).
+    @ObservationIgnored private var advancedKeyCaches = false
     private func oriented(_ f: CVPixelBuffer, _ o: OutputOrientation, key: Int) -> CVPixelBuffer? {
         // not turned (the usual case): no dictionary write per frame
         guard !o.isIdentity else { if !displayRotators.isEmpty { displayRotators[key] = nil }; return f }
@@ -2021,6 +2043,44 @@ final class SwitcherEngine {
                 lutOut[i.id] = o
             }
         }
+        // 1b2. Advanced chroma key: matte, edges and despill at source size; the layer shader's own key stays off.
+        // No input uses it (the usual case): skip both passes, no lock per input per frame. One more pass after the
+        // last input stops using it clears the caches.
+        let anyAdvancedKey = ins.contains { $0.usesAdvancedKey }
+        if anyAdvancedKey || advancedKeyCaches {
+        advancedKeyCaches = anyAdvancedKey
+        for i in ins {
+            // On take: a waiting change to the advanced key is keyed separately for Preview (the air look stays)
+            let pair = i.chromaPair
+            let edit = pair.edit, air = pair.air
+            if edit != air, let src = lutOut[i.id] ?? source(i) {
+                if let ek = edit {
+                    if !(i.chromaEditSettings == ek && i.chromaEditOut != nil && i.chromaEditSrc === src),
+                       let o = mixer.applyChromaKey(src, premultiplied: lutOut[i.id] != nil || i.alphaPremultiplied, settings: ek, wait: false) {
+                        i.chromaEditOut = o; i.chromaEditSettings = ek; i.chromaEditSrc = src
+                    }
+                    i.chromaEditPremul = true
+                } else {
+                    i.chromaEditOut = src; i.chromaEditSettings = nil      // edited look has no advanced key
+                    i.chromaEditPremul = lutOut[i.id] != nil || i.alphaPremultiplied
+                }
+            } else if i.chromaEditOut != nil {
+                i.chromaEditOut = nil; i.chromaEditSettings = nil; i.chromaEditSrc = nil
+            }
+        }
+        for i in ins {
+            guard let ck = i.chromaPair.air, let src = lutOut[i.id] ?? source(i) else {
+                if i.chromaCacheOut != nil { i.chromaCacheOut = nil; i.chromaCacheSrc = nil; i.chromaCacheSettings = nil }
+                continue
+            }
+            if let o = i.chromaCacheOut, i.chromaCacheSrc === src, i.chromaCacheSettings == ck { lutOut[i.id] = o; continue }
+            if let o = mixer.applyChromaKey(src, premultiplied: lutOut[i.id] != nil || i.alphaPremultiplied, settings: ck, wait: false) {
+                i.chromaCacheSrc = src; i.chromaCacheOut = o; i.chromaCacheSettings = ck
+                lutOut[i.id] = o
+            }
+        }
+        mixer.finishChromaKeys()     // once for all keyed inputs (AI background removal may read the result on the CPU)
+        }
         // 1c. AI background removal (Vision runs on its own queue; uses the newest finished frame)
         for i in ins {
             let bg = i.bgRemovalSnapshot
@@ -2080,16 +2140,11 @@ final class SwitcherEngine {
                     // vMix layer rectangle: the cropped part of the source is fitted (Fit) or fills (Fill) the
                     // box, centred — so cropping a camera or trimming a graphic makes it use the whole box.
                     // sampleLayer letterboxes the full source (fx × fy of the box), then zoom / pan.
-                    let sa = CGFloat(CVPixelBufferGetWidth(b)) / max(1, CGFloat(CVPixelBufferGetHeight(b)))
-                    let da = rect.width / max(1, rect.height)
-                    let fx = min(1, sa / da), fy = min(1, da / sa)
-                    let cw = max(0.01, CGFloat(1 - l.cropL - l.cropR)), ch = max(0.01, CGFloat(1 - l.cropT - l.cropB))
-                    let zx = 1 / (cw * fx), zy = 1 / (ch * fy)
-                    let z = l.fill ? max(zx, zy) : min(zx, zy)
-                    let cx = CGFloat(l.cropL + 1 - l.cropR) / 2, cy = CGFloat(l.cropT + 1 - l.cropB) / 2
-                    p.zoom = Float(z)
-                    p.panX = Float(-2 * (cx - 0.5) * fx * z)
-                    p.panY = Float(2 * (cy - 0.5) * fy * z)
+                    let f = LayerFit.place(sourceAspect: Double(CVPixelBufferGetWidth(b)) / Double(max(1, CVPixelBufferGetHeight(b))),
+                                           boxAspect: Double(rect.width / max(1, rect.height)),
+                                           cropL: Double(l.cropL), cropT: Double(l.cropT), cropR: Double(l.cropR), cropB: Double(l.cropB),
+                                           fill: l.fill, fillPanX: Double(l.fillPanX), fillPanY: Double(l.fillPanY))
+                    p.zoom = Float(f.zoom); p.panX = Float(f.panX); p.panY = Float(f.panY)
                 }
                 p.mixAlpha = max(0, min(1, l.opacity))
                 let bc = HexColor.parse(l.borderColor) ?? (1, 1, 1, 1)
@@ -2150,8 +2205,11 @@ final class SwitcherEngine {
 
     /// `air`: the look on air (an output showing this input); otherwise the newest (Preview, MultiView).
     private func fullTile(_ input: InputSource?, rect: CGRect, air: Bool = false) -> TileSpec {
-        let c = input?.composed
         let a = air ? input?.airAdjust : input?.videoAdjust
+        if !air, let i = input, let e = i.chromaEditOut {      // On take: the waiting advanced key
+            return TileSpec(buffer: e, params: a?.layerParams(premultiplied: i.chromaEditPremul) ?? LayerParams(), rect: rect)
+        }
+        let c = input?.composed
         return TileSpec(buffer: c ?? input?.video.latest(),
                         params: a?.layerParams(premultiplied: c != nil || (input?.alphaPremultiplied ?? false)) ?? LayerParams(),
                         rect: rect)
@@ -2641,6 +2699,7 @@ final class SwitcherEngine {
         p.dataBindings = dataSources.bindings
         p.schedule = scheduler.actions
         p.rundown = rundown.items
+        p.bottomLayout = bottomLayout.forSaving(mixerPoppedOut: ModulesLayout.on && AudioMixerWindow.open > 0)
         return p
     }
 
@@ -2688,6 +2747,7 @@ final class SwitcherEngine {
         dataSources.load(project.dataSources ?? [], project.dataBindings ?? [])
         scheduler.load(project.schedule ?? [])
         rundown.load(project.rundown ?? [])
+        bottomLayout = project.bottomLayout ?? .standard      // before modules: just the mixer
         // Older sessions left every previously selected file decoding after it went off-air.
         // Migrate media sources to pause-on-leave so background clips do not consume decoder,
         // audio-mix, and memory bandwidth while the operator is working with another source.
@@ -2740,6 +2800,8 @@ struct ProjectFile: Codable {
     /// Video Cue playlists (only with more than one; `videoCue` is the shown one, for older builds).
     var videoCueLists: [VideoCueList]? = nil
     var videoCueShown: Int? = nil
+    /// Module columns + mixer width (nil = none, automatic mixer).
+    var bottomLayout: BottomLayout? = nil
 
     static var autosaveURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
