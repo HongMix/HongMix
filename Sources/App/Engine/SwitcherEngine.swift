@@ -1840,7 +1840,7 @@ final class SwitcherEngine {
 
     /// Ask the kernel to treat the render thread like an audio/video real-time thread:
     /// it gets its slice every frame period instead of competing with UI and WebKit.
-    private static func makeRealtime(frameNs: Double, tb: mach_timebase_info_data_t) {
+    static func makeRealtime(frameNs: Double, tb: mach_timebase_info_data_t) {
         func ticks(_ ns: Double) -> UInt32 { UInt32(ns * Double(tb.denom) / Double(tb.numer)) }
         var policy = thread_time_constraint_policy_data_t(
             period: ticks(frameNs),
@@ -2672,14 +2672,20 @@ final class SwitcherEngine {
     // MARK: Project files
 
     func makeProject() -> ProjectFile {
+        // Audio Unit plugins: what was set in their own windows lives in the units — copy it into the slots
+        let configs = inputs.map { i -> InputConfig in
+            var c = i.currentConfig()
+            if !c.audioFX.au.isEmpty { c.audioFX.au = AUHost.shared.withStates(c.audioFX.au) }
+            return c
+        }
         var p = ProjectFile(formatID: format.id,
-                            inputs: inputs.map { $0.currentConfig() },
+                            inputs: configs,
                             outputs: outputs.map { $0.config },
                             programIndex: inputs.firstIndex { $0.id == programID },
                             previewIndex: inputs.firstIndex { $0.id == previewID },
                             transitions: transitionSlots,
                             masterVolume: masterVolume)
-        p.busSettings = busSettings
+        p.busSettings = busSettings.map { var b = $0; if !b.fx.au.isEmpty { b.fx.au = AUHost.shared.withStates(b.fx.au) }; return b }
         p.ducking = ducking
         p.replay = ReplayEngine.shared.settings
         p.videoCue = VideoCueEngine.shared.list

@@ -1659,8 +1659,14 @@ struct PluginRow: View {
     static let height: CGFloat = 20
     @Binding var fx: AudioFX
     @ViewState private var editing: PluginKind? = nil
+    @ObservedObject private var library = AUPluginLibrary.shared
+    @ObservedObject private var host = AUHost.shared
 
     private var active: [PluginKind] { PluginKind.allCases.filter { $0.isOn(fx) } }
+    private var label: String {
+        let names = active.map(\.short) + (fx.au.filter { !$0.bypass }.isEmpty ? [] : ["AU\(fx.au.filter { !$0.bypass }.count)"])
+        return names.isEmpty ? "FX" : names.joined(separator: "·")
+    }
 
     var body: some View {
         HStack(spacing: 2) {
@@ -1671,16 +1677,50 @@ struct PluginRow: View {
                 Toggle(L("컴프레서"), isOn: $fx.compOn)
                 Divider()
                 ForEach(PluginKind.allCases) { k in Button(k.title + " …") { editing = k } }
+                if AUChainBox.enabled || !fx.au.isEmpty { Divider() }
+                // Audio Units (experimental, Settings › General): the strip's plugins (open / bypass / move / remove), then add one
+                ForEach(fx.au) { slot in
+                    Menu {
+                        if host.errors[slot.id] != nil {
+                            Button(L("다시 불러오기")) { AUHost.shared.reload(slot.id) }
+                        }
+                        Button(L("플러그인 창 열기")) { AUEditorWindows.open(slot.id, title: slot.name) }
+                            .disabled(host.unit(slot.id) == nil)
+                        Toggle(L("바이패스"), isOn: Binding(get: { slot.bypass }, set: { v in
+                            if let i = fx.au.firstIndex(where: { $0.id == slot.id }) { fx.au[i].bypass = v }
+                        }))
+                        Button(L("위로")) { moveAU(slot.id, -1) }.disabled(fx.au.first?.id == slot.id)
+                        Button(L("아래로")) { moveAU(slot.id, 1) }.disabled(fx.au.last?.id == slot.id)
+                        Divider()
+                        Button(L("제거"), role: .destructive) { fx.au.removeAll { $0.id == slot.id } }
+                    } label: {
+                        Text(slotTitle(slot))
+                    }
+                }
+                if AUChainBox.enabled { Menu(L("Audio Unit 추가 (실험적)")) {
+                    let groups = Dictionary(grouping: library.shown, by: \.manufacturer)
+                    ForEach(groups.keys.sorted(), id: \.self) { m in
+                        Menu(m.isEmpty ? "—" : m) {
+                            ForEach(groups[m] ?? []) { item in
+                                Button(item.name) {
+                                    if fx.au.count < 8 { fx.au.append(AUPluginSlot(component: item.id, name: item.name, manufacturer: item.manufacturer)) }
+                                }
+                            }
+                        }
+                    }
+                    Divider()
+                    Button(L("플러그인 관리…")) { AUPluginManagerWindow.show() }
+                }
+                .onAppear { if library.items.isEmpty { library.refresh() } } }
             } label: {
-                Text(active.isEmpty ? "FX" : active.map(\.short).joined(separator: "·"))
+                Text(label)
                     .font(.system(size: 9, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6)
-                    .foregroundColor(active.isEmpty ? Color(white: 0.6) : .white)
+                    .foregroundColor(label == "FX" ? Color(white: 0.6) : .white)
             }
             .menuStyle(.borderlessButton)
             .frame(maxWidth: .infinity, minHeight: Self.height, maxHeight: Self.height)
-            .background(active.isEmpty ? Color.black.opacity(0.35) : MixerLook.blue.opacity(0.85),
-                        in: RoundedRectangle(cornerRadius: 4))
-            .help(L("플러그인: Gate, EQ, 컴프레서 켜기·끄기와 설정"))
+            .background(buttonColor, in: RoundedRectangle(cornerRadius: 4))
+            .help(auProblem ? L("Audio Unit 문제 — 메뉴에서 확인하세요") : L("플러그인: Gate, EQ, 컴프레서 켜기·끄기와 설정"))
             Button { editing = active.first ?? .eq } label: {
                 Image(systemName: "slider.horizontal.3").font(.system(size: 9, weight: .bold))
                     .frame(width: 18, height: Self.height).contentShape(Rectangle())
@@ -1691,6 +1731,31 @@ struct PluginRow: View {
         }
         .frame(height: Self.height)
         .popover(item: $editing) { k in PluginEditor(kind: k, fx: $fx) }
+    }
+
+    /// A plugin of this strip is missing, crashed, refused or skipped: the FX button turns orange, so it shows on
+    /// the strip (also for a project opened mid-session, not only in the pre-show check).
+    private var auProblem: Bool { AUChainBox.enabled && fx.au.contains { host.errors[$0.id] != nil } }
+
+    private var buttonColor: Color {
+        if auProblem { return Color.orange.opacity(0.9) }
+        return label == "FX" ? Color.black.opacity(0.35) : MixerLook.blue.opacity(0.85)
+    }
+
+    private func slotTitle(_ s: AUPluginSlot) -> String {
+        var t = (s.bypass ? "◌ " : "● ") + s.name
+        if !AUChainBox.enabled { t += " — " + L("꺼짐 (설정 › 일반)") }
+        else if let e = host.errors[s.id] { t += " — " + e }
+        else {
+            if let l = host.loads[s.id], l >= 0.005 { t += String(format: "  %.0f%%", l * 100) }
+            if let d = host.dryShare[s.id], d >= 0.01 { t += "  " + Lf("원음 %@%%", String(format: "%.0f", d * 100)) }
+        }
+        return t
+    }
+
+    private func moveAU(_ id: UUID, _ d: Int) {
+        guard let i = fx.au.firstIndex(where: { $0.id == id }), fx.au.indices.contains(i + d) else { return }
+        fx.au.swapAt(i, i + d)
     }
 }
 
