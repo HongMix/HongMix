@@ -79,10 +79,23 @@ private struct OverlayChannelButton: View {
 struct TransitionColumn: View {
     @ObservedObject private var transitionUI = TransitionUI.shared   // AUTO lamp + T-bar (not via engine refresh)
     @Environment(SwitcherEngine.self) var engine
+    @AppStorage(TransitionColumn.clockKey) private var showClock = false   // option, off by default
+    static let clockKey = "transitionColumnClock"
 
     var body: some View {
         VStack(spacing: 8) {
-            Spacer().frame(height: 22)
+            if showClock {
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    let c = Calendar.current.dateComponents([.hour, .minute, .second], from: ctx.date)
+                    Text(String(format: "%02d:%02d:%02d", c.hour ?? 0, c.minute ?? 0, c.second ?? 0))   // always 24 h
+                        .font(.system(size: 18, weight: .bold).monospacedDigit())
+                        .foregroundColor(Color(white: 0.85))
+                        .frame(maxWidth: .infinity, minHeight: 22, maxHeight: .infinity)   // centred in the free space above the tabs
+                }
+                .layoutPriority(-1)          // the CUT / AUTO buttons get their height first
+            } else {
+                Spacer().frame(height: 22)
+            }
             TransitionTabs()
             TransitionLength()
             VStack(spacing: 6) {         // one row each: the buttons take the free height (2.3.5)
@@ -123,6 +136,10 @@ private struct TransitionTabs: View {
         HStack(spacing: hw ? 1 : 2) {
             ForEach(0..<4, id: \.self) { i in
                 let on = engine.autoSlot == i
+                // compact look: one segmented row, only its outer corners round
+                let seg = AppLook.compact
+                let l: CGFloat = !seg || i == 0 ? 5 : 0, r: CGFloat = !seg || i == 3 ? 5 : 0
+                let shape = UnevenRoundedRectangle(topLeadingRadius: l, bottomLeadingRadius: l, bottomTrailingRadius: r, topTrailingRadius: r, style: .continuous)
                 Button { engine.autoSlot = i } label: {
                     Text(engine.transitionSlots[i].type.label)
                         .font(.system(size: hw ? 11 : 10, weight: hw ? .bold : .semibold))
@@ -130,8 +147,8 @@ private struct TransitionTabs: View {
                         .foregroundColor(on ? Color(red: 0.16, green: 0.07, blue: 0.02) : Color(white: hw ? 0.82 : 0.75))
                         .frame(maxWidth: .infinity, minHeight: hw ? 24 : 22)
                         .background(on ? Theme.brand : (hw ? HWLook.key : Color.clear))
-                        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-                        .hmBevel(cornerRadius: 5)
+                        .clipShape(shape)
+                        .hmBevel(shape)
                 }
                 .buttonStyle(.plain)
                 .contextMenu {
@@ -617,6 +634,7 @@ struct InputGrid: View {
     @AppStorage("compactInputTiles") private var compactInputTiles = false
     @AppStorage("tileButtonsOnHover") private var tileButtonsOnHover = false
     @AppStorage("inputDockLeft") private var inputDockLeft = false
+    @AppStorage(ModulesLayout.key) private var modulesOn = false
     @ViewState private var fileDropTarget = false
 
     private var widths: (CGFloat, CGFloat) {
@@ -649,6 +667,15 @@ struct InputGrid: View {
                         .font(.system(size: 10, weight: .bold)).foregroundColor(.secondary)
                     Text("\(shown.count)").font(.system(size: 10, weight: .medium).monospacedDigit()).foregroundColor(.secondary)
                     Spacer()
+                    if modulesOn {
+                    Menu {
+                        ModuleMenuItems(engine: engine)
+                    } label: {
+                        Label(L("모듈"), systemImage: "plus.rectangle.on.rectangle").font(.system(size: 10, weight: .semibold))
+                    }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .help(L("모듈 추가: 입력과 오디오 믹서 사이의 빠른 조작 열 (Video Cue · Talent Cue · 스코어보드 · Replay · PTZ)"))
+                    }
                     Button {
                         compactInputTiles.toggle()
                         engine.inputs.forEach { $0.collapsed = compactInputTiles }
@@ -978,6 +1005,7 @@ struct InputBox: View {
     var compactDock = false
     /// Tile buttons only while the pointer is over the tile (Inputs header / right-click menu). Off = as before.
     @AppStorage("tileButtonsOnHover") private var buttonsOnHover = false
+    @AppStorage(ReplaySlotChip.tidyKey) private var tidyTiles = false   // option, off by default
     @ViewState private var hovering = false
 
     private var isProgram: Bool { engine.programID == input.id }
@@ -1051,9 +1079,18 @@ struct InputBox: View {
                         .background(Color.yellow, in: RoundedRectangle(cornerRadius: 3))
                         .help(L("변경 사항은 프리뷰에만 보입니다 — 다음 전환이나 '변경 사항 송출'로 방송에 나갑니다"))
                 }
+                // option "tidy tiles": shown only once the input records for Replay (assign it in the ⚙ menu › Replay)
                 if !(input is ReplayInput) { ReplaySlotChip(input: input) }
                 Circle().fill(stateColor).frame(width: 7, height: 7)
                     .help(input.status)
+                if tidyTiles {
+                Button { sheet = SheetRequest(kind: input.kind, editing: input, mode: .properties) } label: {
+                    Image(systemName: "slider.horizontal.3").font(.system(size: 10))
+                        .frame(width: 16, height: 18).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(L("속성 (위치·색보정·오디오·재생)…"))
+                }
                 Menu {
                     if let t = input as? TitleInput, t.document.template == .liveCaptions {
                         Button(L("실시간 자막 설정…")) { sheet = SheetRequest(kind: input.kind, editing: input, mode: .captions) }
@@ -1068,6 +1105,7 @@ struct InputBox: View {
                     }
                     Button(L("소스 설정…")) { sheet = SheetRequest(kind: input.kind, editing: input) }
                     Button(L("스냅샷 저장")) { engine.snapshot(input: input) }
+                    if !(input is ReplayInput) { Menu(L("리플레이 소스")) { ReplaySlotMenuItems(input: input) } }
                     if input.supportsTransport { Button(L("처음부터 (Restart)")) { input.restart() } }
                     if let media = input as? FFmpegInput, media.kind == .media, !media.config.url.isEmpty {
                         Button(media.isSoftwareDecoded ? L("최적화 미디어 만들기 (ProRes) — 권장: CPU 디코딩 중")
@@ -1355,6 +1393,8 @@ struct AudioMixerPanel: View {
     @Binding var inputStripsCollapsed: Bool
     /// Docked mixer only: opens it as a separate window
     var onPopOut: (() -> Void)? = nil
+    /// In the main window's module row: the same header as the other modules (⋯ menu, open as window, hide).
+    var module: ModuleMenuBuilder? = nil
     @ViewState private var showAudioOutputs = false
     @AppStorage("audioMetersCollapsed") private var metersCollapsed = false
     /// What the input faders control: 0 = the channel (Master), 1…7 = that bus's own level per input (sends on faders)
@@ -1364,20 +1404,43 @@ struct AudioMixerPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
-                HStack(spacing: 6) {
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(Theme.accent)
-                    Text(inputStripsCollapsed ? "Audio" : "Audio Mixer")
-                        .font(.system(size: 11, weight: .bold))
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
+                if module == nil {
+                    HStack(spacing: 6) {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(Theme.accent)
+                        Text(inputStripsCollapsed ? "Audio" : "Audio Mixer")
+                            .font(.system(size: 11, weight: .bold))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                } else {
+                    // module row: title and controls on one line (right-click: move / hide, as on every module)
+                    HStack(spacing: 5) {
+                        Image(systemName: ModuleKind.audioMixer.symbol)
+                            .font(.system(size: 10, weight: .semibold)).foregroundColor(.secondary)
+                        Text("Audio Mixer").font(.system(size: 10, weight: .bold)).foregroundColor(.secondary).lineLimit(1)
+                    }
+                    .layoutPriority(-1)
+                    .contextMenu {
+                        if let module {
+                            ForEach(Array(module.items().enumerated()), id: \.offset) { _, item in
+                                Button(item.title, action: item.action).disabled(!item.enabled)
+                            }
+                        }
+                    }
                 }
                 if !inputStripsCollapsed {
-                    Slider(value: Bindable(engine).headphonesVolume, in: 0...1)
-                        .controlSize(.mini)
-                        .frame(width: 54)
-                        .help(L("헤드폰 볼륨"))
+                    // headphone (monitor) volume; in the module row with an icon in front (it read as an unlabeled slider)
+                    HStack(spacing: 3) {
+                        if module != nil {
+                            Image(systemName: "headphones").font(.system(size: 9, weight: .semibold)).foregroundColor(.secondary)
+                        }
+                        Slider(value: Bindable(engine).headphonesVolume, in: 0...1)
+                            .controlSize(.mini)
+                            .frame(width: 54)
+                    }
+                    .help(L("헤드폰 볼륨"))
                 }
                 Spacer(minLength: 4)
                 if !inputStripsCollapsed && !engine.visibleBuses.isEmpty {
@@ -1429,7 +1492,7 @@ struct AudioMixerPanel: View {
                 .toggleStyle(.button)
                 .controlSize(.small)
                 .help(L("헤드폰 모니터. Solo가 켜져 있으면 Solo 신호를 듣습니다."))
-                if let onPopOut {
+                if let onPopOut, module == nil {
                     Button(action: onPopOut) {
                         Image(systemName: "macwindow.badge.plus")
                             .font(.system(size: 11, weight: .semibold))
@@ -1447,11 +1510,41 @@ struct AudioMixerPanel: View {
                 }
                 .buttonStyle(.plain)
                 .help(inputStripsCollapsed ? L("오디오 입력 채널 펼치기") : L("오디오 입력 채널 접기"))
+                if let module {
+                // the module controls, as on every module: ⋯ menu, open as window, hide
+                Menu {
+                    ForEach(Array(module.items().enumerated()), id: \.offset) { _, item in
+                        Button(item.title, action: item.action).disabled(!item.enabled)
+                    }
+                    if let onPopOut {
+                        Divider()
+                        Button(L("창으로 열기"), action: onPopOut)
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle").font(.system(size: 11))
+                }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .help(L("모듈 메뉴"))
+                if let onPopOut {
+                    Button(action: onPopOut) { Image(systemName: "macwindow").font(.system(size: 10, weight: .semibold)) }
+                        .buttonStyle(.borderless)
+                        .help(L("Audio Mixer를 별도 창으로 열기 (창을 닫으면 다시 여기로)"))
+                }
+                Button { module.engine.bottomLayout.remove(module.module.id) } label: {
+                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
+                }
+                .buttonStyle(.borderless)
+                .help(L("오디오 믹서 숨기기"))
+                }
             }
             .padding(.horizontal, 8)
-            .frame(height: 30)
-            .background(LinearGradient(colors: [Theme.panelDark, Theme.panel], startPoint: .top, endPoint: .bottom))
-            .overlay(alignment: .bottom) { Rectangle().fill(Color.white.opacity(0.06)).frame(height: 1) }
+            .frame(height: module == nil ? 30 : 28)
+            .background(module == nil ? AnyShapeStyle(LinearGradient(colors: [Theme.panelDark, Theme.panel], startPoint: .top, endPoint: .bottom))
+                                      : AnyShapeStyle(Color.clear))
+            .overlay(alignment: .bottom) {
+                if module == nil { Rectangle().fill(Color.white.opacity(0.06)).frame(height: 1) }
+                else { Divider().overlay(Color.black.opacity(0.35)) }
+            }
             .sheet(isPresented: $showAudioOutputs) { AudioOutputsSheet().environment(engine) }
 
             ScrollView(.horizontal, showsIndicators: true) {
@@ -1484,7 +1577,8 @@ struct AudioMixerPanel: View {
             .scrollIndicators(.visible)   // always show: the last strips can be off-screen
             .frame(maxHeight: .infinity)
         }
-        .background(Theme.panel)
+        // in the module row: no own fill, so the window's (hardware) background shows, as behind Video Cue
+        .background(module == nil ? Theme.panel : Color.clear)
     }
 }
 
@@ -1886,7 +1980,7 @@ struct InputChannelStrip: View {
                     HStack(spacing: MixerLook.gap) {
                         busButton("M")
                         ForEach(engine.visibleBuses.prefix(MixerLook.inlineBuses), id: \.self) { b in busButton(AudioBus.all[b]) }
-                        if !AppLook.hardware && engine.visibleBuses.isEmpty { Color.clear.frame(maxWidth: .infinity, maxHeight: 20) }
+                        if (!AppLook.hardware || AppLook.compact) && engine.visibleBuses.isEmpty { Color.clear.frame(maxWidth: .infinity, maxHeight: 20) }
                     }
                 }
                 HStack(spacing: MixerLook.gap) {
@@ -1914,7 +2008,7 @@ struct InputChannelStrip: View {
                     }
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
-                    .frame(maxWidth: .infinity, minHeight: AppLook.hardware ? 22 : 20, maxHeight: AppLook.hardware ? 22 : 20)
+                    .frame(maxWidth: .infinity, minHeight: AppLook.hardware && !AppLook.compact ? 22 : 20, maxHeight: AppLook.hardware && !AppLook.compact ? 22 : 20)
                     .background(extraBuses.isEmpty ? MixerLook.key : MixerLook.blue)
                     .clipShape(RoundedRectangle(cornerRadius: AppLook.hardware ? 5 : Theme.radius, style: .continuous))
                     .hmBevel(cornerRadius: 5)
@@ -1999,10 +2093,10 @@ enum MixerLook {
     static var red: Color { hw ? Color(red: 0.78, green: 0.16, blue: 0.14) : Theme.live }
     static var key: Color { hw ? Color(white: 0.24) : Theme.button }
     static let panelTop = Color(white: 0.16), panelBottom = Color(white: 0.11)
-    /// spacing between the strip keys
-    static var gap: CGFloat { hw ? 6 : 2 }
+    /// spacing between the strip keys (the compact look keeps the clean look's sizes)
+    static var gap: CGFloat { hw && !AppLook.compact ? 6 : 2 }
     /// buses with their own key next to M
-    static var inlineBuses: Int { hw ? 1 : 2 }
+    static var inlineBuses: Int { hw && !AppLook.compact ? 1 : 2 }
 }
 
 /// Square-ish hardware key of the strip (M, A, S, →, ⚙): rounded, raised, coloured when on.
@@ -2015,11 +2109,12 @@ struct MixerKey<Label: View>: View {
     var body: some View {
         let hw = AppLook.hardware
         let r: CGFloat = hw ? 5 : Theme.radius
+        let big = hw && !AppLook.compact
         Button(action: action) {
             label()
-                .font(.system(size: hw ? 12 : 10, weight: hw ? .heavy : .bold))
+                .font(.system(size: big ? 12 : 10, weight: hw ? .heavy : .bold))
                 .foregroundColor(.white)
-                .frame(maxWidth: .infinity, minHeight: hw ? height : 20, maxHeight: hw ? height : 20)
+                .frame(maxWidth: .infinity, minHeight: big ? height : 20, maxHeight: big ? height : 20)
                 .background(color)
                 .clipShape(RoundedRectangle(cornerRadius: r, style: .continuous))
                 .hmBevel(cornerRadius: r)
@@ -2155,8 +2250,10 @@ struct ChannelStrip<Accessory: View>: View {
         .background(Theme.panelDark.opacity(0.6))
     }
 
+    // compact look: hardware styling with the clean look's sizes (strip 70 wide, 20 pt keys)
     private var hardwareBody: some View {
-        VStack(spacing: 6) {
+        let k = AppLook.compact
+        return VStack(spacing: k ? 4 : 6) {
             namePlate
                 .modifier(TitleTaps(single: onTitleTap, double: onTitleDoubleTap))
             pluginRow
@@ -2173,18 +2270,18 @@ struct ChannelStrip<Accessory: View>: View {
             }
             .frame(minHeight: 90, maxHeight: .infinity)
             Text(volume <= 0.0001 ? "-inf" : String(format: "%.1f", 20 * log10(Double(volume * volume))))
-                .font(.system(size: 13, weight: .bold).monospacedDigit())
+                .font(.system(size: k ? 10 : 13, weight: .bold).monospacedDigit())
                 .foregroundColor(Color(white: 0.88))
-                .frame(maxWidth: .infinity, minHeight: 22)
+                .frame(maxWidth: .infinity, minHeight: k ? 16 : 22)
                 .background(RoundedRectangle(cornerRadius: 4).fill(Color(white: 0.09)))
                 .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.black.opacity(0.8), lineWidth: 1))
             audioButton
             accessory
-                .frame(height: 54, alignment: .top)   // same height on every strip → faders line up
+                .frame(height: k ? 44 : 54, alignment: .top)   // same height on every strip → faders line up
         }
-        .padding(.horizontal, 7)
-        .padding(.top, 14)
-        .padding(.bottom, 12)
+        .padding(.horizontal, k ? 4 : 7)
+        .padding(.top, k ? 4 : 14)
+        .padding(.bottom, k ? 4 : 12)
         .frame(width: SwitcherLayout.stripWidth - 2)
         .frame(maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 6).fill((tint ?? .clear).opacity(0.30)))
@@ -2192,10 +2289,10 @@ struct ChannelStrip<Accessory: View>: View {
                                                                           startPoint: .top, endPoint: .bottom)))
         .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.black.opacity(0.85), lineWidth: 1))
         .overlay(RoundedRectangle(cornerRadius: 6).inset(by: 1).stroke(Color.white.opacity(0.05), lineWidth: 1))
-        .overlay(alignment: .topLeading) { Screw().padding(4) }
-        .overlay(alignment: .topTrailing) { Screw().padding(4) }
-        .overlay(alignment: .bottomLeading) { Screw().padding(4) }
-        .overlay(alignment: .bottomTrailing) { Screw().padding(4) }
+        .overlay(alignment: .topLeading) { if !k { Screw().padding(4) } }
+        .overlay(alignment: .topTrailing) { if !k { Screw().padding(4) } }
+        .overlay(alignment: .bottomLeading) { if !k { Screw().padding(4) } }
+        .overlay(alignment: .bottomTrailing) { if !k { Screw().padding(4) } }
     }
 
     @ViewBuilder private var pluginRow: some View {
@@ -2212,14 +2309,14 @@ struct ChannelStrip<Accessory: View>: View {
                 Screw(size: 5)
             }
             Text(title)
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(size: AppLook.compact ? 10 : 11, weight: .bold))
                 .foregroundColor(.white)
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity)
             Screw(size: 5)
         }
-        .padding(.horizontal, 4)
-        .frame(height: 22)
+        .padding(.horizontal, AppLook.compact ? 3 : 4)
+        .frame(height: AppLook.compact ? 18 : 22)
         .background(RoundedRectangle(cornerRadius: 4).fill(LinearGradient(
             colors: lit ? [highlight!.opacity(1), highlight!.opacity(0.75)] : [Color(white: 0.17), Color(white: 0.10)],
             startPoint: .top, endPoint: .bottom)))
@@ -2233,15 +2330,16 @@ struct ChannelStrip<Accessory: View>: View {
             switch s { case .onAir: MixerLook.green; case .on: MixerLook.blue; case .mute: MixerLook.red; case .auto: MixerLook.key }
         } ?? (muted ? MixerLook.red : MixerLook.blue)
         Button(action: onAudioState ?? { muted.toggle() }) {
-            HStack(spacing: 6) {
+            let k = AppLook.compact
+            HStack(spacing: k ? 3 : 6) {
                 Image(systemName: st?.symbol ?? (muted ? "speaker.slash.fill" : "speaker.wave.2.fill"))
-                    .font(.system(size: 12, weight: .semibold))
-                Rectangle().fill(Color.black.opacity(0.45)).frame(width: 1, height: 16)
+                    .font(.system(size: k ? 9 : 12, weight: .semibold))
+                Rectangle().fill(Color.black.opacity(0.45)).frame(width: 1, height: k ? 12 : 16)
                 Text(st?.label ?? (muted ? "MUTE" : "ON"))
-                    .font(.system(size: 12, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6)
+                    .font(.system(size: k ? 9 : 12, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6)
             }
             .foregroundColor(st == .auto ? Color(white: 0.75) : .white)
-            .frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28)
+            .frame(maxWidth: .infinity, minHeight: k ? 20 : 28, maxHeight: k ? 20 : 28)
             .background(color)
             .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
             .hmBevel(cornerRadius: 5)
@@ -2313,6 +2411,7 @@ struct VerticalFader: View {
             let travel = max(1, h - top - capH)
             let y = top + travel * CGFloat(1 - value)
             let scaleX = capW + 4
+            let compact = AppLook.compact
             ZStack(alignment: .topLeading) {
                 Canvas { ctx, size in
                     // slot
@@ -2330,14 +2429,14 @@ struct VerticalFader: View {
                     for (label, db) in Self.marks {
                         let v = db.isFinite ? pow(10, db / 40) : 0
                         let my = (top + capH / 2 + travel * CGFloat(1 - v)).rounded()
-                        ctx.fill(Path(CGRect(x: scaleX, y: my, width: 8, height: 1)), with: .color(.white.opacity(0.55)))
+                        ctx.fill(Path(CGRect(x: scaleX, y: my, width: compact ? 5 : 8, height: 1)), with: .color(.white.opacity(0.55)))
                         guard my - lastY >= 10 else { continue }
                         lastY = my
-                        ctx.draw(Text(label).font(.system(size: 8.5, weight: .medium)).foregroundColor(Color(white: 0.75)),
-                                 at: CGPoint(x: scaleX + 11, y: my + 0.5), anchor: .leading)
+                        ctx.draw(Text(label).font(.system(size: compact ? 7.5 : 8.5, weight: .medium)).foregroundColor(Color(white: 0.75)),
+                                 at: CGPoint(x: scaleX + (compact ? 7 : 11), y: my + 0.5), anchor: .leading)   // compact: "-12" fits the 70 pt strip
                     }
-                    ctx.draw(Text("dB").font(.system(size: 8.5, weight: .medium)).foregroundColor(Color(white: 0.6)),
-                             at: CGPoint(x: scaleX + 11, y: 5), anchor: .leading)
+                    ctx.draw(Text("dB").font(.system(size: compact ? 7.5 : 8.5, weight: .medium)).foregroundColor(Color(white: 0.6)),
+                             at: CGPoint(x: scaleX + (compact ? 7 : 11), y: 5), anchor: .leading)
                 }
                 FaderCap()
                     .frame(width: capW, height: capH)

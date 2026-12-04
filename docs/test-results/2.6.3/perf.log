@@ -1,0 +1,82 @@
+# HongMix 2.6.2 (216, /Applications) vs 2.6.3 (operator's project, 2026-12-03)
+# build 217 (first candidate) and the final release build 219
+## reg.sh (launch speaker opens | 30 s drops + GPU | 20 fades | 10 cuts) — build 217 run
+262-1: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 12.4% | 20 fades drops 0 | 10 cuts drops 0
+263-1: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 12.7% | 20 fades drops 0 | 10 cuts drops 0
+262-2: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 13.9% | 20 fades drops 0 | 10 cuts drops 0
+263-2: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 13.2% | 20 fades drops 0 | 10 cuts drops 0
+263: 24 launches, crashes 0, gone before quit 0
+## build 219 (release DMG)
+263b219-1: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 14.0% | 20 fades drops 0 | 10 cuts drops 0
+263b219-2: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 14.1% | 20 fades drops 0 | 10 cuts drops 0
+262-3: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 13.9% | 20 fades drops 0 | 10 cuts drops 0
+263b219: 24 launches, crashes 0, gone before quit 0
+263b219: 10 rounds (add a browser while 4 clips decode), crashes 0
+263b219 master mute (ms/fps): 15/60 11/59 10/60 6/60 12/60 22/60
+263b219 cut: 36/60 58/59 56/60 83/59
+263b219 preview change: 42/60 38/60 63/60 42/59 53/59 53/60
+263b219 fade (Transition1): 75/58 32/60 49/60
+263b219 overlay1 in/out: 33/60 29/59 35/60 32/60
+263b219 open audiomixer: 322/60
+263b219 open scopes: 76/59
+263b219 open replay: 118/59
+263b219 open talentcue: 137/54
+263b219 open multiview: 120/57
+key off: 30 s drops 0 | render max 3 ms | HongMix GPU 9.1%
+key classic: 30 s drops 0 | render max 4 ms | HongMix GPU 9.9%
+key advanced: 30 s drops 0 | render max 21 ms | HongMix GPU 44.3%
+key adv2of4k: 30 s drops 0 | render max 16 ms | HongMix GPU 34.1%
+key adv4of1080: 30 s drops 0 | render max 11 ms | HongMix GPU 24.1%
+## eng.sh 2.6.2 and 263 build 217
+262: 12 launches, crashes 0, gone before quit 0
+263: 10 rounds (add a browser while 4 clips decode), crashes 0
+262 master mute (ms/fps): 4/60 8/59 17/60 5/60 5/60 17/60
+262 cut: 37/60 76/59 91/60 63/60
+262 preview change: 23/60 44/60 26/60 49/59 31/60 23/60
+262 fade (Transition1): 53/60 59/60 82/60
+262 overlay1 in/out: 39/59 28/60 50/60 34/60
+262 open audiomixer: 179/56
+262 open scopes: 67/59
+262 open replay: 128/59
+262 open talentcue: 144/59
+262 open multiview: 58/60
+263 master mute (ms/fps): 6/59 5/60 7/60 12/60 10/60 6/60
+263 cut: 58/60 81/60 88/59 88/60
+263 preview change: 64/60 41/60 39/60 45/59 42/59 45/60
+263 fade (Transition1): 87/60 68/60 91/59
+263 overlay1 in/out: 28/58 27/60 20/60 29/60
+263 open audiomixer: 177/60
+263 open scopes: 64/59
+263 open replay: 112/60
+263 open talentcue: 144/59
+263 open multiview: 69/60
+## key4.sh recheck (re-run after a lid-close sleep at 15:02)
+key adv2of4k: 30 s drops 0 | render max 16 ms | HongMix GPU 31.0%
+key adv4of1080: 30 s drops 0 | render max 15 ms | HongMix GPU 16.5%
+key advanced: 30 s drops 0 | render max 22 ms | HongMix GPU 42.7%
+## soak.sh (release 219)
+soak-default start: RSS 729 MB
+soak-default minute 1: drops total 0 | render max 5 ms | UI stall max 95 ms | RSS 746 MB | CPU 47.6%
+soak-default minute 2: drops total 0 | render max 7 ms | UI stall max 143 ms | RSS 747 MB | CPU 48.7%
+soak-default minute 3: drops total 0 | render max 8 ms | UI stall max 198 ms | RSS 765 MB | CPU 51.2%
+soak-default minute 4: drops total 0 | render max 10 ms | UI stall max 67 ms | RSS 763 MB | CPU 56.5%
+soak-default minute 5: drops total 0 | render max 8 ms | UI stall max 95 ms | RSS 766 MB | CPU 65.7%
+soak-default minute 6: drops total 0 | render max 9 ms | UI stall max 100 ms | RSS 767 MB | CPU 61.0%
+soak-default minute 7: drops total 0 | render max 9 ms | UI stall max 112 ms | RSS 765 MB | CPU 52.0%
+soak-default minute 8: drops total 0 | render max 6 ms | UI stall max 99 ms | RSS 765 MB | CPU 50.8%
+soak-default minute 9: drops total 0 | render max 8 ms | UI stall max 55 ms | RSS 765 MB | CPU 41.8%
+soak-default minute 10: drops total 0 | render max 5 ms | UI stall max 91 ms | RSS 766 MB | CPU 46.8%
+soak-default crash reports during soak: 0
+soak-options-on start: RSS 733 MB
+soak-options-on minute 1: drops total 0 | render max 5 ms | UI stall max 64 ms | RSS 754 MB | CPU 51.7%
+soak-options-on minute 2: drops total 0 | render max 4 ms | UI stall max 64 ms | RSS 755 MB | CPU 59.8%
+soak-options-on minute 3: drops total 0 | render max 5 ms | UI stall max 69 ms | RSS 755 MB | CPU 57.3%
+soak-options-on minute 4: drops total 0 | render max 5 ms | UI stall max 101 ms | RSS 755 MB | CPU 59.5%
+soak-options-on minute 5: drops total 0 | render max 7 ms | UI stall max 64 ms | RSS 757 MB | CPU 57.3%
+soak-options-on crash reports during soak: 0
+## key4.sh (release 219, first pass)
+key off: 30 s drops 0 | render max 3 ms | HongMix GPU 9.1%
+key classic: 30 s drops 0 | render max 4 ms | HongMix GPU 9.9%
+key advanced: 30 s drops 0 | render max 21 ms | HongMix GPU 44.3%
+key adv2of4k: 30 s drops 0 | render max 16 ms | HongMix GPU 34.1%
+key adv4of1080: 30 s drops 0 | render max 11 ms | HongMix GPU 24.1%

@@ -63,7 +63,10 @@ export function presetDefinitions(state) {
 	S.push({ id: 'overlays', name: 'Overlays', definitions: ['ovl1', 'ovl2', 'ovl3', 'ovl4'] })
 
 	p.rec = simple('Recording', 'REC', 'recording', {}, [{ feedbackId: 'recording', options: {}, style: { bgcolor: RED } }])
-	p.stream = simple('Streaming', 'STREAM', 'streaming', {}, [{ feedbackId: 'streaming', options: {}, style: { bgcolor: RED } }])
+	p.stream = simple('Streaming', 'STREAM', 'streaming', {}, [
+		{ feedbackId: 'streaming', options: {}, style: { bgcolor: RED } },
+		{ feedbackId: 'stream_disconnected', options: {}, style: { bgcolor: ORANGE, color: BLACK } },
+	])
 	S.push({ id: 'outputs', name: 'Outputs', definitions: ['rec', 'stream'] })
 
 	// Video Cue: GO shows the next cue, with a bar that runs down while a cue plays

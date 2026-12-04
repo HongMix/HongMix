@@ -46,10 +46,13 @@ struct MLBox: Codable, Equatable {
     var zoom = 1.0                          // ≥ 1, inside the box
     var panX = 0.0, panY = 0.0              // -1…1: which part of the zoomed picture shows
     var cropL = 0.0, cropT = 0.0, cropR = 0.0, cropB = 0.0
+    /// Pan also slides a Fill picture inside its box (PR #81). New boxes: on. Boxes from a project saved before 2.6.3:
+    /// off until the "Move picture" grip is used, so a pan they already had keeps its old on-air look.
+    var panFill = true
 
     init() {}
 
-    private enum K: String, CodingKey { case inputID, fill, border, borderColor, radius, zoom, panX, panY, cropL, cropT, cropR, cropB }
+    private enum K: String, CodingKey { case inputID, fill, border, borderColor, radius, zoom, panX, panY, cropL, cropT, cropR, cropB, panFill }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: K.self)
         inputID = try? c.decode(UUID.self, forKey: .inputID)
@@ -64,6 +67,7 @@ struct MLBox: Codable, Equatable {
         cropT = (try? c.decode(Double.self, forKey: .cropT)) ?? 0
         cropR = (try? c.decode(Double.self, forKey: .cropR)) ?? 0
         cropB = (try? c.decode(Double.self, forKey: .cropB)) ?? 0
+        panFill = (try? c.decode(Bool.self, forKey: .panFill)) ?? false     // older project: as it was
     }
 }
 
@@ -138,9 +142,11 @@ struct MultiLayoutSettings: Codable, Equatable {
     }
 }
 
-/// Behind the boxes: a colour, a picture, or another input (a looping video, a camera, a title …).
+/// Behind the boxes: a colour, a picture, another input (a looping video, a camera, a title …), or nothing
+/// (transparent: the MultiLayout as an overlay or layer over another picture). An older build reading "none"
+/// falls back to the default background (MultiLayoutSettings decodes it with try?).
 struct MLBackground: Codable, Equatable {
-    enum Kind: String, Codable, CaseIterable { case color, image, input }
+    enum Kind: String, Codable, CaseIterable { case color, image, input, none }
     var kind = Kind.color
     var color = "#101014"
     var path = ""
@@ -392,5 +398,23 @@ enum MLPreset: String, CaseIterable, Identifiable {
         case .pipBL: return [.full, MLRect(x: 0.04, y: 0.66, w: 0.3, h: 0.3)]
         case .twoPip: return [.full, MLRect(x: 0.04, y: 0.62, w: 0.32, h: 0.32), MLRect(x: 0.64, y: 0.62, w: 0.32, h: 0.32)]
         }
+    }
+}
+
+/// A layer's picture in its box (vMix layer rectangle): the cropped part of the source is fitted (Fit) or fills
+/// (Fill) the box. With Fill, fillPan (-1…1, 0 = centred, + = right / bottom) picks which side of the part that
+/// sticks out shows. Returns the sampler's zoom and pan for fitMode 0 (letterbox the whole source, then zoom / pan).
+/// Used by the engine's compose and by the MultiLayout editor's preview, so both show the same. Aspects = w / h.
+enum LayerFit {
+    static func place(sourceAspect sa: Double, boxAspect da: Double, cropL: Double, cropT: Double, cropR: Double, cropB: Double,
+                      fill: Bool, fillPanX: Double = 0, fillPanY: Double = 0) -> (zoom: Double, panX: Double, panY: Double) {
+        let fx = min(1, sa / da), fy = min(1, da / sa)
+        let cw = max(0.01, 1 - cropL - cropR), ch = max(0.01, 1 - cropT - cropB)
+        let zx = 1 / (cw * fx), zy = 1 / (ch * fy)
+        let z = fill ? max(zx, zy) : min(zx, zy)
+        var cx = (cropL + 1 - cropR) / 2, cy = (cropT + 1 - cropB) / 2
+        cx += max(0, cw - 1 / (fx * z)) / 2 * min(1, max(-1, fillPanX))
+        cy += max(0, ch - 1 / (fy * z)) / 2 * min(1, max(-1, fillPanY))
+        return (z, -2 * (cx - 0.5) * fx * z, 2 * (cy - 0.5) * fy * z)
     }
 }

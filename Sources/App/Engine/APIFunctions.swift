@@ -928,6 +928,53 @@ enum APIProcessor {
         case "setbackupinput":    // HongMix extension: Input=live input, Value=backup input ("" = none)
             guard let i = input else { return needInput() }
             i.backupInputID = value.isEmpty ? nil : resolveInput(value, e)?.id
+        // HongMix: module columns in the main window (ModuleLayout.swift). Value=videoCue|talentCue|scoreboard|replay|ptz
+        case "moduleadd", "moduleclose", "moduletoggle":
+            guard let k = ModuleKind.allCases.first(where: { $0.rawValue.caseInsensitiveCompare(value) == .orderedSame }) else {
+                return "Value=" + ModuleKind.allCases.map(\.rawValue).joined(separator: "|")
+            }
+            let open = e.bottomLayout.modules.last { $0.kind == k }
+            if fn == "moduleclose" || (fn == "moduletoggle" && open != nil) {
+                if let m = open { e.bottomLayout.remove(m.id) }
+            } else {
+                guard e.bottomLayout.canAdd(k) else { return "Already open" }
+                e.bottomLayout.add(k)
+            }
+        // HongMix: scoreboard titles (Scoreboard module). Input=title.
+        //   ScoreboardScore Value=A,+1 | B,-1 | A,7 (set) · ScoreboardPeriod Value=+1 | -1 | 3 · ScoreboardReset
+        //   ScoreboardClock Value=start | stop | startstop | reset | set,10:00 | up | down
+        case "scoreboardscore", "scoreboardperiod", "scoreboardclock", "scoreboardreset":
+            guard let t = input as? TitleInput else { return "Input=scoreboard title" }
+            let parts = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            func apply(_ field: String, _ v: String) -> String? {
+                if v.hasPrefix("+") || v.hasPrefix("-"), let d = Int(v) { ScoreboardClocks.add(t, field, d); return nil }
+                guard let n = Int(v), n >= 0 else { return "Value: +N, -N or N" }
+                ScoreboardClocks.setField(t, field, String(n)); return nil
+            }
+            switch fn {
+            case "scoreboardscore":
+                guard parts.count == 2, ["A", "B"].contains(parts[0].uppercased()) else { return "Value=A|B,+N|-N|N" }
+                return apply("Score\(parts[0].uppercased()).Text", parts[1])
+            case "scoreboardperiod": return apply("Period.Text", parts.first ?? "+1")
+            case "scoreboardreset": ScoreboardClocks.shared.resetAll(t)
+            default:
+                let c = ScoreboardClocks.shared
+                switch parts.first?.lowercased() ?? "" {
+                case "start": if !c.clock(t.id).running { c.startStop(t.id) }
+                case "stop": if c.clock(t.id).running { c.startStop(t.id) }
+                case "startstop": c.startStop(t.id)
+                case "reset": c.reset(t.id)
+                case "set":
+                    guard parts.count == 2, let sec = ScoreMath.seconds(parts[1]) else { return "Value=set,10:00" }
+                    c.set(t.id, seconds: sec)
+                case "up": c.setCountUp(t.id, true)
+                case "down": c.setCountUp(t.id, false)
+                default: return "Value=start|stop|startstop|reset|set,10:00|up|down"
+                }
+            }
+        case "setmixerwidth":     // HongMix: Value=width in points, empty / auto = automatic
+            guard let m = e.bottomLayout.mixer else { return "Audio mixer hidden" }
+            e.bottomLayout.update(m.id) { if let v = Double(value) { $0.width = max($0.kind.minWidth, v); $0.auto = false } else { $0.auto = true } }
         case "datasourceadd":     // HongMix extension: Value="Name,URL-or-path"
             let parts = value.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
             guard parts.count == 2 else { return "Value=Name,URL" }
@@ -1100,6 +1147,17 @@ enum APIProcessor {
         case "showinputproperties":   // HongMix extension: Input=… Value=tab (0 General … 3 Position … 6 Layers)
             guard let i = input else { return needInput() }
             ContentView.apiShowProperties?(i, Int(value) ?? 0)
+        case "testhittest":            // HongMix test hook: Value=title,x,y — the view under that point (class names, deepest first)
+            let p = value.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
+            guard p.count >= 3, let x = Double(p[1]), let y = Double(p[2]),
+                  let w = NSApp.windows.first(where: { $0.isVisible && $0.title.localizedCaseInsensitiveContains(p[0]) }),
+                  let frameView = w.contentView?.superview else { return "Value=title,x,y" }
+            let cv = w.contentView!
+            let pt = cv.convert(NSPoint(x: x, y: cv.isFlipped ? y : cv.bounds.height - y), to: nil)
+            var v = frameView.hitTest(frameView.convert(pt, from: nil))
+            var names: [String] = []
+            while let cur = v, names.count < 6 { names.append(String(describing: type(of: cur))); v = cur.superview }
+            return "HIT " + names.joined(separator: " < ")
         case "clickwindow", "dragwindow":
             // HongMix test hook: Value=title|sheet,x,y[,x2,y2] — a click (or a drag to x2,y2) sent to that window
             // from inside the app (points from the content's top-left). Never moves the real pointer.
