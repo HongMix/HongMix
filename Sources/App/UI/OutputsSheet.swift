@@ -473,6 +473,7 @@ struct OutputEditor: View {
                     if p.runModal() == .OK, let u = p.url { output.config.recordFolder = u.path }
                 }
             }
+            DiskTestRow(folder: output.config.recordFolder)
             Picker(L("컨테이너"), selection: $output.config.recordContainer) {
                 Text("MOV").tag("mov")
                 Text("MP4").tag("mp4")
@@ -822,5 +823,63 @@ struct CanvasPicker: View {
             })) {
             ForEach(CanvasFormat.rates, id: \.self) { r in Text(r.name).tag("\(r.num)/\(r.den)") }
         }
+    }
+}
+
+/// REC ⚙ › Test disk: can this disk take what is recorded to it (external HDD vs SSD)? DiskSpeed measures,
+/// RecordDisk adds up what the record outputs on that volume need.
+struct DiskTestRow: View {
+    @Environment(SwitcherEngine.self) var engine
+    let folder: String
+    @State private var running = false
+    @State private var result: DiskSpeed.Result?
+    @State private var failedFolder: String?
+
+    private var busy: Bool { engine.multiCorderOn || engine.outputs.contains { $0.running && $0.config.kind == .record } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Button(running ? L("디스크 테스트 중…") : L("디스크 속도 테스트")) { test() }
+                    .disabled(running || busy)
+                if busy { Text(L("녹화 중에는 테스트하지 않습니다")).font(.caption).foregroundColor(.secondary) }
+            }
+            if failedFolder == folder { Text(L("테스트할 수 없음: 폴더가 없거나, 쓸 수 없거나, 여유 공간이 부족합니다")).foregroundColor(.orange) }
+            if let r = result { report(r) }
+        }
+    }
+
+    private func test() {
+        running = true
+        result = nil
+        failedFolder = nil
+        let f = folder
+        DispatchQueue.global(qos: .userInitiated).async {
+            let r = DiskSpeed.measure(folder: f)
+            DispatchQueue.main.async {
+                running = false
+                result = r
+                if r == nil { failedFolder = f }
+            }
+        }
+    }
+
+    @ViewBuilder private func report(_ r: DiskSpeed.Result) -> some View {
+        let mb = { (b: Double) in String(format: "%.0f MB/s", b / 1e6) }
+        let needed = RecordDisk.neededBytesPerSecond(onVolumeOf: folder, configs: engine.outputs.map(\.config), format: engine.format)
+        let fat32 = r.fileSystem == "msdos"
+        let v = fat32 ? .unsafe : DiskSpeed.verdict(worst: r.worst, needed: needed, rotational: r.rotational)
+        let kind = [r.medium, r.interconnect.map { Lf("%@ 연결", $0) }, r.fileSystem].compactMap { $0 }.joined(separator: " · ")
+        Text("\(r.volumeName) — \(kind)").font(.caption)
+        Text(Lf("측정: %@ (가장 느린 순간 %@) · 이 디스크의 녹화 필요량 약 %@", mb(r.average), mb(r.worst), mb(needed))).font(.caption)
+        switch v {
+        case .safe: Text(Lf("✓ 안전 (가장 느린 순간에도 %@배 여유)", String(format: "%.0f", needed > 0 ? r.worst / needed : 0))).foregroundColor(.green)
+        case .tight: Text(L("⚠︎ 빠듯함: 속도가 떨어지는 순간 프레임이 빠질 수 있습니다. SSD를 권장합니다.")).foregroundColor(.orange)
+        case .unsafe: Text(L("✗ 이 녹화에는 너무 느립니다. 다른 디스크(SSD)를 고르거나 비트레이트를 낮추세요.")).foregroundColor(.red)
+        }
+        if fat32 { Text(L("FAT32: 파일이 4GB에서 끊겨 녹화가 멈춥니다. APFS 또는 exFAT으로 포맷하세요.")).font(.caption).foregroundColor(.red) }
+        if r.fileSystem == "exfat" { Text(L("exFAT는 저널이 없어 녹화 중 분리나 정전 시 디스크가 손상될 수 있습니다. Mac 전용이면 APFS가 더 안전합니다.")).font(.caption).foregroundColor(.secondary) }
+        if r.medium == nil { Text(L("디스크 종류를 알 수 없음 (네트워크 디스크는 속도가 네트워크에 따라 달라집니다)")).font(.caption).foregroundColor(.secondary) }
+        Text(L("짧은 테스트입니다: 일부 SSD는 수십 GB를 쓴 뒤 느려집니다. MultiCorder ISO는 필요량에 포함되지 않습니다.")).font(.caption2).foregroundColor(.secondary)
     }
 }

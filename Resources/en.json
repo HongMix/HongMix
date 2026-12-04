@@ -2593,5 +2593,18 @@
  "영상 이동": "Move picture",
  "끌어서 상자 안의 영상을 옮깁니다 (인물을 화면 안에 맞추기)": "Drag to slide the picture inside the box (frame the person)",
  "없음 (투명)": "None (transparent)",
- "배경 없이 투명합니다: 이 MultiLayout을 오버레이나 레이어로 다른 화면 위에 올릴 수 있습니다.": "No background, transparent: put this MultiLayout as an overlay or layer over another picture."
+ "배경 없이 투명합니다: 이 MultiLayout을 오버레이나 레이어로 다른 화면 위에 올릴 수 있습니다.": "No background, transparent: put this MultiLayout as an overlay or layer over another picture.",
+ "디스크 테스트 중…": "Testing disk…",
+ "디스크 속도 테스트": "Test disk speed",
+ "녹화 중에는 테스트하지 않습니다": "Not while recording",
+ "테스트할 수 없음: 폴더가 없거나, 쓸 수 없거나, 여유 공간이 부족합니다": "Can't test: the folder doesn't exist, isn't writable or the disk is nearly full",
+ "%@ 연결": "%@",
+ "측정: %@ (가장 느린 순간 %@) · 이 디스크의 녹화 필요량 약 %@": "Measured: %@ (slowest moment %@) · recordings on this disk need about %@",
+ "✓ 안전 (가장 느린 순간에도 %@배 여유)": "✓ Safe (%@× headroom even at its slowest)",
+ "⚠︎ 빠듯함: 속도가 떨어지는 순간 프레임이 빠질 수 있습니다. SSD를 권장합니다.": "⚠︎ Tight: frames may drop when the disk slows down. An SSD is recommended.",
+ "✗ 이 녹화에는 너무 느립니다. 다른 디스크(SSD)를 고르거나 비트레이트를 낮추세요.": "✗ Too slow for this recording. Pick another disk (SSD) or lower the bitrate.",
+ "FAT32: 파일이 4GB에서 끊겨 녹화가 멈춥니다. APFS 또는 exFAT으로 포맷하세요.": "FAT32: files stop at 4 GB, so the recording stops. Format the disk as APFS or exFAT.",
+ "exFAT는 저널이 없어 녹화 중 분리나 정전 시 디스크가 손상될 수 있습니다. Mac 전용이면 APFS가 더 안전합니다.": "exFAT has no journal: unplugging or a power cut while recording can damage the disk. APFS is safer if it's only used on Macs.",
+ "디스크 종류를 알 수 없음 (네트워크 디스크는 속도가 네트워크에 따라 달라집니다)": "Disk type unknown (a network disk's speed depends on the network)",
+ "짧은 테스트입니다: 일부 SSD는 수십 GB를 쓴 뒤 느려집니다. MultiCorder ISO는 필요량에 포함되지 않습니다.": "A short test: some SSDs slow down after tens of GB. MultiCorder ISOs aren't counted in what's needed."
 }
