@@ -92,7 +92,7 @@ struct VideoCueWindow: View {
                     .font(.system(size: 15, weight: .semibold)).lineLimit(1)
             }
             // only this text redraws 10×/s
-            TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+            TimelineView(.periodic(from: .now, by: cue.liveCue == nil ? 3600 : 0.1)) { _ in   // still when nothing plays
                 Text(cue.remaining.map { "−" + Self.clock($0) } ?? Self.clock(0))
                     .font(.system(size: 54, weight: .bold, design: .monospaced))
                     .foregroundColor(cue.remaining.map { $0 < 10 ? Theme.live : .white } ?? Color.white.opacity(0.18))

@@ -340,7 +340,7 @@ struct VideoCueModule: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(cue.liveCue?.displayName ?? "—").font(.system(size: 12, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 4)
-                TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+                TimelineView(.periodic(from: .now, by: cue.liveCue == nil ? 3600 : 0.1)) { _ in   // still when nothing plays
                     Text(cue.remaining.map { "−" + VideoCueWindow.clock($0) } ?? VideoCueWindow.clock(0))
                         .font(.system(size: 22, weight: .bold, design: .monospaced))
                         .foregroundColor(cue.remaining.map { $0 < 10 ? Theme.live : .white } ?? Color.white.opacity(0.18))
@@ -514,7 +514,7 @@ struct TalentCueModule: View {
 
     private var timer: some View {
         VStack(spacing: 5) {
-            TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
+            TimelineView(.periodic(from: .now, by: cue.timer.running ? 0.25 : 3600)) { ctx in   // a stopped timer doesn't change
                 let t = cue.timer
                 let phase = t.phase(at: ctx.date)
                 let c: String = phase == .normal ? cue.settings.colorNormal : phase == .warning ? cue.settings.colorWarning : cue.settings.colorCritical

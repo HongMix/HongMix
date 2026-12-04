@@ -39,6 +39,7 @@ final class BackgroundRemover {
     private var visionBusy = false
     private var compositeBusy = false
     private var lastOut: CVPixelBuffer?
+    private var offAirFrames = 0
     private var lastSettings = BGRemovalSettings()
     private var lastSrc: CVPixelBuffer?
     private var pendingVision: (CVPixelBuffer, BGRemovalSettings)?
@@ -67,11 +68,15 @@ final class BackgroundRemover {
     var hasFailed: Bool { lock.lock(); defer { lock.unlock() }; return failed }
 
     /// Render thread. Returns the latest finished frame for these settings (nil until the first one is ready).
-    func frame(for src: CVPixelBuffer, settings: BGRemovalSettings) -> CVPixelBuffer? {
+    /// `live` false (not on Program/Preview/an overlay): segment only every 6th new frame, so a MultiView tile or a
+    /// direct output still moves while Vision no longer keeps the Neural Engine busy for an input nobody switches to.
+    func frame(for src: CVPixelBuffer, settings: BGRemovalSettings, live: Bool = true) -> CVPixelBuffer? {
         lock.lock()
         let out = lastSettings == settings ? lastOut : nil
         if src !== lastSrc {
             lastSrc = src
+            offAirFrames = live ? 0 : offAirFrames &+ 1
+            if !live, offAirFrames % 6 != 1, out != nil { lock.unlock(); return out }
             if visionBusy {
                 pendingVision = (src, settings)        // keep only the newest frame
             } else {

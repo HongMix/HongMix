@@ -893,6 +893,7 @@ final class SwitcherEngine {
             used.insert(id); for c in layerSources(of: id) { used.insert(c.id) }
         }
         for case let t as TitleInput in inputs { t.setOffAir(!everything && !used.contains(t.id)) }
+        for case let b as BrowserInput in inputs { b.setOffAir(!everything && !used.contains(b.id)) }
     }
 
     /// Main thread, every media tick: catches layers switched on or added while their parent is on air.
@@ -2082,6 +2083,7 @@ final class SwitcherEngine {
         mixer.finishChromaKeys()     // once for all keyed inputs (AI background removal may read the result on the CPU)
         }
         // 1c. AI background removal (Vision runs on its own queue; uses the newest finished frame)
+        let bgLive = ins.contains { $0.bgRemovalSnapshot.enabled } ? liveInputIDs(ins) : []
         for i in ins {
             let bg = i.bgRemovalSnapshot
             guard bg.enabled, let src = lutOut[i.id] ?? source(i) else {
@@ -2090,7 +2092,7 @@ final class SwitcherEngine {
             }
             let r: BackgroundRemover
             if let existing = i.bgRemover { r = existing } else { r = BackgroundRemover(); i.bgRemover = r }
-            if let o = r.frame(for: src, settings: bg) { lutOut[i.id] = o }
+            if let o = r.frame(for: src, settings: bg, live: bgLive.contains(i.id)) { lutOut[i.id] = o }
         }
         // upscaled frames are opaque BGRA: they stand in for the source like a LUT result
         for (id, o) in upscaled where lutOut[id] == nil { lutOut[id] = o }
