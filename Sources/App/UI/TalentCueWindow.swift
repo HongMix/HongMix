@@ -8,6 +8,7 @@ struct TalentCueWindow: View {
     @ViewState private var newText = ""
     @ViewState private var newColor = Color.white
     @ViewState private var remoteOn = APIAccess.enabled
+    @AppStorage(TalentCue.showVideoKey) private var showVideo = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
@@ -31,7 +32,6 @@ struct TalentCueWindow: View {
             .padding(14)
             .frame(width: 460)
             .frame(maxHeight: .infinity)
-            .background(BrushedMetal(base: AppLook.hardware ? Theme.window : .clear))
             Divider()
             Form {
                 messagesSection
@@ -40,8 +40,11 @@ struct TalentCueWindow: View {
                 remoteSection
             }
             .formStyle(.grouped)
+            .scrollContentBackground(AppLook.hardware ? .hidden : .automatic)   // hardware: the metal shows through
         }
         .frame(minWidth: 980, minHeight: 640)
+        // the whole window on brushed metal (before: only the left column)
+        .background(BrushedMetal(base: AppLook.hardware ? Theme.window : .clear))
     }
 
     // MARK: Timer (left column: the buttons you need during a show)
@@ -78,8 +81,8 @@ struct TalentCueWindow: View {
                     .frame(maxWidth: .infinity)
                     .onSubmit { add(show: false) }
                 ColorPicker("", selection: $newColor, supportsOpacity: false).labelsHidden()
-                Button(L("추가")) { add(show: false) }.disabled(newText.isEmpty)
-                Button(L("추가하고 표시")) { add(show: true) }.disabled(newText.isEmpty)
+                Button(L("추가")) { add(show: false) }.cueKey().disabled(newText.isEmpty)
+                Button(L("추가하고 표시")) { add(show: true) }.cueKey(Theme.accent).disabled(newText.isEmpty)
             }
             ForEach($cue.messages) { $m in
                 let live = cue.liveMessageID == m.id
@@ -167,6 +170,8 @@ struct TalentCueWindow: View {
             fileRow(L("배경 이미지"), \.backgroundImage)
             DecimalField(L("메시지 크기"), value: $cue.settings.messageScale, in: 0.4...1.6, unit: "×", step: 0.1, digits: 1)
             Toggle(L("24시간 시계"), isOn: $cue.settings.clock24h)
+            Toggle(L("재생 중인 영상과 남은 시간 표시"), isOn: $showVideo)
+                .help(L("Video Cue의 라이브 큐, 또는 프로그램에서 재생 중인 미디어 파일"))
         }
     }
 
@@ -181,7 +186,8 @@ struct TalentCueWindow: View {
                     p.allowedContentTypes = [.image]
                     if p.runModal() == .OK, let u = p.url { TalentImages.reset(); cue.settings[keyPath: kp] = u.path }
                 }
-                if !path.isEmpty { Button(L("지우기")) { TalentImages.reset(); cue.settings[keyPath: kp] = "" } }
+                .cueKey()
+                if !path.isEmpty { Button(L("지우기")) { TalentImages.reset(); cue.settings[keyPath: kp] = "" }.cueKey() }
             }
         }
     }
@@ -200,11 +206,11 @@ struct TalentCueWindow: View {
                 Text(L("원격 제어가 꺼져 있어 링크가 열리지 않습니다."))
                     .foregroundColor(.orange)
                 Button(L("원격 제어 켜기")) {
-                    UserDefaults.standard.set(true, forKey: APIAccess.enabledKey)
-                    if APIAccess.mode == "off" { UserDefaults.standard.set("lan", forKey: APIAccess.modeKey) }
+                    APIAccess.enableForLinks()
                     engine.applyRemoteControl()
                     remoteOn = APIAccess.enabled
                 }
+                .cueKey(Theme.accent)
             } else {
                 HStack {
                     Text(link).textSelection(.enabled).font(.system(.body, design: .monospaced)).lineLimit(1)
@@ -213,7 +219,8 @@ struct TalentCueWindow: View {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(link, forType: .string)
                     }
-                    Button(L("새 링크")) { cue.regenerateToken() }
+                    .cueKey()
+                    Button(L("새 링크")) { cue.regenerateToken() }.cueKey()
                         .help(L("새 링크를 만들면 예전 링크는 더 이상 작동하지 않습니다"))
                 }
                 if APIAccess.mode == "local" {

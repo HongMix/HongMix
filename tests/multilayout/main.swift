@@ -226,4 +226,32 @@ dz.boxes[5].visible = true; dz.boxes[5].rect = MLRect(x: 0.6, y: 0.6, w: 0.2, h:
 check(dz.box(atX: 0.7, y: 0.7) == 5, "overlap: the top box")
 dz.boxes[3].visible = false
 check(dz.box(atX: 0.9, y: 0.95) == nil, "hidden box takes no drop")
+// LayerFit (engine compose + editor preview): where the box's edge lands in the source, as the shader samples it
+// (fitMode 0: p = (uv - 0.5 - pan / 2) / zoom + 0.5, then letterboxed by fx / fy)
+func close(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
+func srcX(_ uv: Double, _ f: (zoom: Double, panX: Double, panY: Double), fx: Double) -> Double { ((uv - 0.5 - f.panX / 2) / f.zoom) / fx + 0.5 }
+func srcY(_ uv: Double, _ f: (zoom: Double, panX: Double, panY: Double), fy: Double) -> Double { ((uv - 0.5 + f.panY / 2) / f.zoom) / fy + 0.5 }
+let cam = 16.0 / 9, tall = 9.0 / 16
+var g = LayerFit.place(sourceAspect: cam, boxAspect: tall, cropL: 0, cropT: 0, cropR: 0, cropB: 0, fill: true)
+check(close(srcX(0.5, g, fx: 1), 0.5) && close(srcX(1, g, fx: 1) - srcX(0, g, fx: 1), tall / cam), "fill: portrait box shows the centre 9/16 × 9/16")
+g = LayerFit.place(sourceAspect: cam, boxAspect: tall, cropL: 0, cropT: 0, cropR: 0, cropB: 0, fill: true, fillPanX: 1)
+check(close(srcX(1, g, fx: 1), 1), "fill pan +1: box's right edge = picture's right edge (\(srcX(1, g, fx: 1)))")
+g = LayerFit.place(sourceAspect: cam, boxAspect: tall, cropL: 0, cropT: 0, cropR: 0, cropB: 0, fill: true, fillPanX: -1)
+check(close(srcX(0, g, fx: 1), 0), "fill pan -1: box's left edge = picture's left edge")
+g = LayerFit.place(sourceAspect: cam, boxAspect: 32.0 / 9, cropL: 0, cropT: 0, cropR: 0, cropB: 0, fill: true, fillPanY: 1)
+check(close(srcY(1, g, fy: 1), 1) && close(srcY(0, g, fy: 1), 0.5), "fill pan Y +1 in a wide box: the bottom half")
+let a0 = LayerFit.place(sourceAspect: cam, boxAspect: tall, cropL: 0.1, cropT: 0, cropR: 0, cropB: 0, fill: false)
+let a1 = LayerFit.place(sourceAspect: cam, boxAspect: tall, cropL: 0.1, cropT: 0, cropR: 0, cropB: 0, fill: false, fillPanX: 1)
+check(a0 == a1, "fit: pan changes nothing (nothing sticks out)")
+
+// PR #81 follow-up: a box from an older project keeps its pan out of Fill (panFill off); new boxes have it on
+do {
+    let old = try! JSONDecoder().decode(MLBox.self, from: Data(#"{"fill":true,"zoom":1.5,"panX":0.4,"panY":0}"#.utf8))
+    check(!old.panFill && old.panX == 0.4, "older box: panFill off, pan kept")
+    check(MLBox().panFill, "new box: panFill on")
+    var b = MLBox(); b.panFill = false
+    let back = try! JSONDecoder().decode(MLBox.self, from: try! JSONEncoder().encode(b))
+    check(!back.panFill, "panFill is saved")
+}
+
 if failures == 0 { print("multilayout: all checks passed") } else { print("multilayout: \(failures) failed"); exit(1) }

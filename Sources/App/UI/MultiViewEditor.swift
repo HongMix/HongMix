@@ -36,6 +36,7 @@ struct MultiViewEditor: View {
             editor(index).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(minWidth: 860, minHeight: 600)
+        .background(BrushedMetal(base: AppLook.hardware ? Theme.window : .clear))   // hardware look, as the other tool windows
     }
 
     // MARK: Sidebar
@@ -55,6 +56,7 @@ struct MultiViewEditor: View {
                     }
                 }
             }
+            .scrollContentBackground(AppLook.hardware ? .hidden : .automatic)
             Divider()
             HStack(spacing: 4) {
                 Button { add() } label: { Image(systemName: "plus") }
@@ -70,6 +72,7 @@ struct MultiViewEditor: View {
             .buttonStyle(.borderless)
             .padding(8)
         }
+        .background(AppLook.hardware ? Color.black.opacity(0.22) : Color.clear)   // a darker well for the list
     }
 
     private func add() {
@@ -130,6 +133,13 @@ struct MultiViewEditor: View {
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
                 .help(L("화면 아래: 이름이 화면 밖 띠에 표시되고, 화면은 조금 작아져 사이에 여백이 생깁니다"))
+                Picker("", selection: mv.centerLabels) {
+                    Text(L("왼쪽 아래")).tag(false)
+                    Text(L("가운데 아래")).tag(true)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                .disabled(mv.wrappedValue.labelsBelow)
+                .help(L("화면 안 이름표의 자리: 왼쪽 아래(기본) 또는 가운데 아래"))
                 Picker("", selection: mv.simpleLabels) {
                     Text(L("입력 이름 포함")).tag(false)
                     Text("PREVIEW · PROGRAM").tag(true)
@@ -167,6 +177,7 @@ struct MultiViewEditor: View {
                         v.slots = []
                         mv.wrappedValue = v
                     }
+                    .cueKey()
                     .help(L("Preview · Output을 큰 칸에, 나머지 칸은 입력 순서대로"))
                 }
                 CellCanvas(config: mv)
@@ -192,6 +203,7 @@ struct MultiViewEditor: View {
                     } label: {
                         Label("\(n + 1): \(DisplayMap.shared.displayName(s))", systemImage: on ? "checkmark.rectangle.fill" : "rectangle")
                     }
+                    .cueKey(on ? Theme.accent : nil)
                     .help(on ? L("이 모니터에서 끄기") : L("이 MultiView를 이 모니터에 전체화면으로"))
                 }
                 Spacer()
@@ -303,11 +315,24 @@ private struct CellCanvas: View {
                 Text("\(i + 1)").font(.system(size: 9, weight: .bold)).foregroundColor(.white.opacity(0.5))
                 Text(title).font(.system(size: 11, weight: .semibold)).foregroundColor(.white)
                     .lineLimit(2).multilineTextAlignment(.center).padding(.horizontal, 4)
+                    .strikethrough(!config.labelShown(i), color: .white.opacity(0.6))
+                    .opacity(config.labelShown(i) ? 1 : 0.5)
             }
         }
         .overlay(Rectangle().stroke(editing == i ? Color.white : Color.white.opacity(0.25), lineWidth: editing == i ? 2 : 1))
+        .overlay(alignment: .topTrailing) {
+            if config.showLabels && !config.labelShown(i) {
+                Image(systemName: "tag.slash").font(.system(size: 9)).foregroundColor(.white.opacity(0.7)).padding(4)
+            }
+        }
         .contentShape(Rectangle())
         .onTapGesture { editing = i }
+        .contextMenu {
+            Button(config.labelShown(i) || !config.showLabels ? L("이름표 숨기기") : L("이름표 보이기")) {
+                var v = config; v.toggleLabel(i); config = v
+            }
+            .disabled(!config.showLabels)
+        }
         .popover(isPresented: Binding(get: { editing == i }, set: { if !$0 && editing == i { editing = nil } }),
                  arrowEdge: .bottom) {
             ScrollView {

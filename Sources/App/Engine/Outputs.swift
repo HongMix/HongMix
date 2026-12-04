@@ -76,6 +76,8 @@ struct OutputConfig: Codable, Identifiable, Equatable {
     var deckLinkKey = false
     /// "none", "straight", or "premultiplied".  deckLinkKey is retained for old project files.
     var deckLinkAlphaMode: String = "none"
+    /// Rotation / mirror of the picture this output sends (90 / 270 = portrait).
+    var orientation = OutputOrientation()
 
     // routing
     var bus: Int = 1                     // video: Output 1…4
@@ -178,6 +180,7 @@ extension OutputConfig {
         d.ndiName = try c.decodeIfPresent(String.self, forKey: .ndiName) ?? d.ndiName
         d.deckLinkIndex = try c.decodeIfPresent(Int.self, forKey: .deckLinkIndex) ?? d.deckLinkIndex
         d.deckLinkKey = c.value(.deckLinkKey, d.deckLinkKey)
+        d.orientation = c.value(.orientation, OutputOrientation())
         d.deckLinkAlphaMode = c.value(.deckLinkAlphaMode,
                                       d.deckLinkKey ? "premultiplied" : d.deckLinkAlphaMode)
         d.bus = c.value(.bus, d.bus)
@@ -392,7 +395,9 @@ final class OutputChannel: ObservableObject, Identifiable {
     }
     @Published private(set) var running = false
     @Published private(set) var state: Int32 = Int32(MC_STATE_IDLE)
-    @Published private(set) var message: String = ""
+    @Published private(set) var message: String = "" {
+        didSet { if message != oldValue, !message.isEmpty { AppLog.info("Output \(config.name): \(message)") } }
+    }
     @Published private(set) var statsText: String = ""
     @Published private(set) var lastFile: String = ""
     /// Latest encoder bitrate (not published — read by the health history every second).
@@ -472,6 +477,9 @@ final class OutputChannel: ObservableObject, Identifiable {
     private var format = VideoFormat.defaultFormat
     /// Own size / frame rate for the encoder (lock; set at start).
     private var scaler: OutputScaler?
+    /// Turns the picture (rotation / mirror); DeckLink: `fitter` puts a portrait picture back into the SDI frame.
+    private var rotator: FrameRotator?
+    private var fitter: OutputScaler?
     private var frameDivisor = 1
     private var startedAt = Date()
     /// When the current recording file began (splits start a new file but keep the output running).
@@ -539,10 +547,12 @@ final class OutputChannel: ObservableObject, Identifiable {
                 lastFile = url
             }
             var cfg = mc_output_config()
-            let size = OutputScaler.size(program: (format.width, format.height), height: c.outHeight)
+            let turned = c.orientation.size(format.width, format.height)
+            let size = OutputScaler.size(program: turned, height: c.outHeight)
             let div = OutputScaler.divisor(c.fpsDivisor, programFPS: format.fps)
-            let newScaler = size.0 == format.width ? nil : OutputScaler(width: size.0, height: size.1)
-            lock.lock(); scaler = newScaler; frameDivisor = div; lock.unlock()   // the render thread reads them
+            let newScaler = size == turned ? nil : OutputScaler(width: size.0, height: size.1)
+            let newRotator = c.orientation.isIdentity ? nil : FrameRotator(c.orientation)
+            lock.lock(); scaler = newScaler; rotator = newRotator; frameDivisor = div; lock.unlock()   // the render thread reads them
             cfg.width = Int32(size.0)
             cfg.height = Int32(size.1)
             cfg.fps_num = Int32(format.fpsNum)
@@ -625,6 +635,7 @@ final class OutputChannel: ObservableObject, Identifiable {
             }
             lock.lock()
             ndiOut = h
+            rotator = c.orientation.isIdentity ? nil : FrameRotator(c.orientation)
             lock.unlock()
             state = Int32(MC_STATE_RUNNING)
             message = Lf("NDI 송출 중: %@", "\(c.ndiName)")
@@ -638,6 +649,9 @@ final class OutputChannel: ObservableObject, Identifiable {
             }
             lock.lock()
             dlOut = h
+            rotator = c.orientation.isIdentity ? nil : FrameRotator(c.orientation)
+            // SDI keeps its frame size: a portrait picture goes into it pillarboxed
+            fitter = c.orientation.swapsSize ? OutputScaler(width: format.width, height: format.height) : nil
             lock.unlock()
             state = Int32(MC_STATE_RUNNING)
             if keyOutput {
@@ -709,6 +723,8 @@ final class OutputChannel: ObservableObject, Identifiable {
         let f = ffOut, n = ndiOut, d = dlOut, box = ffBox
         ffOut = nil
         scaler = nil          // its buffer pool goes with it
+        rotator = nil
+        fitter = nil
         frameDivisor = 1
         ffBox = nil
         ndiOut = nil
@@ -741,8 +757,16 @@ final class OutputChannel: ObservableObject, Identifiable {
 
     /// Render thread: push one program frame. Encoders get the IOSurface itself (zero copy);
     /// only NDI / DeckLink read the pixels on the CPU.
-    func pushVideo(_ frame: CVPixelBuffer, width: Int, height: Int, tick: Int64) {
+    func pushVideo(_ source: CVPixelBuffer, width sw: Int, height sh: Int, tick: Int64) {
         lock.lock()
+        // turned picture (rotation / mirror); a frame whose turn failed is skipped, never sent unturned
+        var frame = source, width = sw, height = sh
+        if let r = rotator {
+            guard let t = r.apply(source) else { lock.unlock(); return }
+            frame = t
+            if let f = fitter, dlOut != nil, let fitted = f.scale(t) { frame = fitted }
+            width = CVPixelBufferGetWidth(frame); height = CVPixelBufferGetHeight(frame)
+        }
         if let f = ffOut, tick % Int64(frameDivisor) == 0 {
             // a smaller recording whose scale failed skips the frame: the full-size picture in the smaller
             // encoder would come out cropped (top left)

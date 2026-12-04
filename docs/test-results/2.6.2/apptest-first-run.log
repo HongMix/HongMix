@@ -1,0 +1,80 @@
+== clock
+ok   AddInput Clock|countdown: type Clock, never on air
+ok   the clock can't go to Preview
+ok   CutDirect on the clock refused: Program stays blue
+Traceback (most recent call last):
+  File "$SCRATCH/v252/tests/clock/app_test.py", line 40, in <module>
+    check(st().findtext("active") == blue, "QuickPlay on the clock refused")
+  File "$SCRATCH/v252/tests/clock/app_test.py", line 19, in st
+    return ET.fromstring(urllib.request.urlopen(A, timeout=10).read())
+  File "<python>/urllib/request.py", line 214, in urlopen
+    return opener.open(url, data, timeout)
+  File "<python>/urllib/request.py", line 517, in open
+    response = self._open(req, data)
+  File "<python>/urllib/request.py", line 534, in _open
+    result = self._call_chain(self.handle_open, protocol, protocol +
+  File "<python>/urllib/request.py", line 494, in _call_chain
+    result = func(*args)
+  File "<python>/urllib/request.py", line 1375, in http_open
+    return self.do_open(http.client.HTTPConnection, req)
+  File "<python>/urllib/request.py", line 1350, in do_open
+    r = h.getresponse()
+  File "<python>/http/client.py", line 1349, in getresponse
+    response.begin()
+  File "<python>/http/client.py", line 316, in begin
+    version, status, reason = self._read_status()
+  File "<python>/http/client.py", line 277, in _read_status
+    line = str(self.fp.readline(_MAXLINE + 1), "iso-8859-1")
+  File "<python>/socket.py", line 704, in readinto
+    return self._sock.recv_into(b)
+socket.timeout: timed out
+== orientation
+needs a record output
+== canvas
+ok   SetCanvas 1080x1920@25/1: Function completed successfully.
+ok   Vertical 9:16: recording 1080x1920 at 25/1
+ok   Vertical 9:16: the engine runs (XML format Vertical 9:16 25)
+ok   SetCanvas 640x480@30/1: Function completed successfully.
+ok   VGA 4:3: recording 640x480 at 30/1
+ok   VGA 4:3: the engine runs (XML format VGA 4:3 30)
+ok   SetCanvas 1600x900@50/1: Function completed successfully.
+ok   custom 1600x900: recording 1600x900 at 50/1
+ok   custom 1600x900: the engine runs (XML format 1600×900 50)
+ok   odd size made even and found as the classic preset (1080p 25)
+ok   refused while recording
+FAILURES: 0
+== videocue
+ok   three cues in the first list
+ok   cue 1 live
+ok   VideoCuePause
+ok   paused: time stands still (2.9 → 2.9)
+ok   playing again: time runs (2.9 → 1.9)
+ok   a pause is not the end of the cue
+ok   VideoCueListAdd: list 2 'Pauze' shown
+ok   cue from list 1 plays on (not in the shown list)
+ok   GO in list 2: its cue live
+ok   back to list 1 (three cues)
+ok   VideoCueGroupAdd Ads,1-2
+ok   cues 1-2 in group Ads (['Ads', 'Ads', ''])
+ok   group GO: its first cue
+ok   play-through: cue 2 started by itself after 3.0 s
+ok   the group's last cue holds (its own end action), cue 3 not started
+ok   left Program: paused
+ok   back on Program: plays on
+ok   VideoCueListSave writes the file
+ok   VideoCueListLoad
+ok   loaded as a new tab, shown
+ok   same cues and group in the loaded list
+ok   a missing file is refused
+FAILURES: 0
+== datasources
+fields ['Headline.Text', 'Description.Text']
+Function completed successfully.
+Function completed successfully.
+ok   name + format: {'Headline.Text': 'Ruiter: Anna (HV)', 'Description.Text': '72'}
+ok   row 3: {'Headline.Text': 'Ruiter: Cor (ZV)', 'Description.Text': '80'}
+ok   columns moved, still right: {'Headline.Text': 'Ruiter: Cor (ZV)', 'Description.Text': '80'}
+ok   loop off: auto next stays on the last row: {'Headline.Text': 'Ruiter: Cor (ZV)', 'Description.Text': '80'}
+ok   loop on: wraps to the first rows: {'Headline.Text': 'Ruiter: Anna (HV)', 'Description.Text': '72'}
+ok   rows <-> columns: {'Headline.Text': 'Ruiter: Dina (KV)', 'Description.Text': '91'}
+FAILURES: 0

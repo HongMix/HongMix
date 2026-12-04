@@ -24,9 +24,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>2.5.1</string>
+	<string>2.6.3</string>
 	<key>CFBundleVersion</key>
-	<string>210</string>
+	<string>219</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.video</string>
 	<key>LSMinimumSystemVersion</key>
@@ -36,6 +36,7 @@
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_ndi._tcp</string>
+		<string>_omt._tcp</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>카메라와 캡처 장치를 스위처 입력으로 사용합니다.</string>

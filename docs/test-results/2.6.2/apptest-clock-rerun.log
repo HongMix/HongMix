@@ -1,0 +1,13 @@
+== clock
+ok   AddInput Clock|countdown: type Clock, never on air
+ok   the clock can't go to Preview
+ok   CutDirect on the clock refused: Program stays blue
+ok   QuickPlay on the clock refused
+ok   overlay refused
+ok   the clock can't be a layer
+ok   SetClockCountdown 0:10
+ok   ClockStart: running
+ok   ClockStop
+ok   snapshot of the clock input written
+ok   never on air off: it can go to Preview again
+FAILURES: 0

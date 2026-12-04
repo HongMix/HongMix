@@ -6,6 +6,8 @@ enum InputKind: String, Codable, CaseIterable {
     case photos, pdfSlides, virtualSet      // SlideInputs.swift
     case videoCue                           // VideoCue.swift
     case multiLayout                        // MultiLayout.swift
+    case clock                              // ClockInput.swift
+    case omt                                // OMT (Open Media Transport), Inputs.swift
 
     var label: String {
         switch self {
@@ -13,6 +15,7 @@ enum InputKind: String, Codable, CaseIterable {
         case .media: return L("미디어 파일")
         case .stream: return L("스트림 (SRT/RTMP/URL)")
         case .ndi: return "NDI"
+        case .omt: return "OMT"
         case .decklink: return "DeckLink"
         case .color: return L("컬러/컬러바")
         case .image: return L("이미지")
@@ -26,6 +29,7 @@ enum InputKind: String, Codable, CaseIterable {
         case .pdfSlides: return L("PDF 슬라이드")
         case .virtualSet: return L("가상 세트")
         case .multiLayout: return "MultiLayout"
+        case .clock: return L("시계")
         }
     }
 
@@ -35,6 +39,7 @@ enum InputKind: String, Codable, CaseIterable {
         case .media: return "film"
         case .stream: return "antenna.radiowaves.left.and.right"
         case .ndi: return "network"
+        case .omt: return "point.3.connected.trianglepath.dotted"
         case .decklink: return "cable.connector"
         case .color: return "paintpalette"
         case .image: return "photo"
@@ -48,6 +53,7 @@ enum InputKind: String, Codable, CaseIterable {
         case .pdfSlides: return "doc.richtext"
         case .virtualSet: return "person.crop.rectangle"
         case .multiLayout: return "rectangle.3.group"
+        case .clock: return "clock"
         }
     }
 }
@@ -109,6 +115,15 @@ struct VideoAdjust: Codable, Equatable {
     var keyTolerance: Float = 0.12
     var keySoftness: Float = 0.08
     var keySpill: Float = 0.5
+    /// 0 classic (colour distance, every project before the advanced key), 1 advanced (ChromaKey.swift).
+    /// Classic by default (new inputs and saved projects key exactly as before); advanced is chosen in the Key tab.
+    var keyMode = 0
+    var keyStrength: Float = 1
+    var keyClipBlack: Float = 0.25
+    var keyClipWhite: Float = 0.85
+    var keyChoke: Float = 0            // px, > 0 shrinks the matte
+    var keyFeather: Float = 1          // px of soft edge
+    var keyDespill: Float = 0.8
 
     init() {}
 
@@ -152,6 +167,28 @@ struct VideoAdjust: Codable, Equatable {
         keyTolerance = c.value(.keyTolerance, d.keyTolerance)
         keySoftness = c.value(.keySoftness, d.keySoftness)
         keySpill = c.value(.keySpill, d.keySpill)
+        keyMode = c.value(.keyMode, 0)
+        keyStrength = c.value(.keyStrength, d.keyStrength)
+        keyClipBlack = c.value(.keyClipBlack, d.keyClipBlack)
+        keyClipWhite = c.value(.keyClipWhite, d.keyClipWhite)
+        keyChoke = c.value(.keyChoke, d.keyChoke)
+        keyFeather = c.value(.keyFeather, d.keyFeather)
+        keyDespill = c.value(.keyDespill, d.keyDespill)
+    }
+
+    /// The advanced key as the per-input pre-pass runs it; nil = off or classic (the layer shader keys).
+    var chromaKey: ChromaKeySettings? {
+        guard keyOn, keyMode == 1, let k = HexColor.parse(keyColor) else { return nil }
+        return ChromaKeySettings(r: Float(k.0), g: Float(k.1), b: Float(k.2), strength: keyStrength, clipBlack: keyClipBlack,
+                                 clipWhite: keyClipWhite, despill: keyDespill, choke: VideoAdjust.px(keyChoke, -32, 32),
+                                 feather: VideoAdjust.px(keyFeather, 0, 32))
+    }
+
+    /// Pixels for choke / feather: NaN or a huge value from a hand-edited project must not trap (Int(…) of a
+    /// non-finite Float crashes the render thread).
+    static func px(_ v: Float, _ lo: Float, _ hi: Float) -> Int {
+        guard v.isFinite else { return 0 }
+        return Int(max(lo, min(hi, v)).rounded())
     }
 
     var hasColorCorrection: Bool {
@@ -196,7 +233,7 @@ struct VideoAdjust: Codable, Equatable {
         p.hue = hue
         p.exposure = exposure; p.contrast = contrast; p.highlights = highlights; p.shadows = shadows; p.blacks = blacks
         p.temperature = temperature; p.tint = tint
-        if keyOn, let k = HexColor.parse(keyColor) {
+        if keyOn, keyMode == 0, let k = HexColor.parse(keyColor) {   // advanced: keyed before, in the pre-pass
             p.keyOn = 1
             p.keyR = Float(k.0)
             p.keyG = Float(k.1)
@@ -291,6 +328,8 @@ struct InputLayer: Codable, Equatable, Identifiable {
     /// Saved by 2.1.7+: the cropped part fills the box (vMix). Older files hid the cropped part inside
     /// the box instead; they are converted when loaded (see init(from:)).
     var cropFills = true
+    /// -1…1: with Fill, which part of the picture shows when it is wider/taller than the box (0 = centred)
+    var fillPanX: Float = 0, fillPanY: Float = 0
 
     init(inputID: UUID? = nil, x: Double, y: Double, w: Double, h: Double, fill: Bool = true) {
         self.inputID = inputID; self.x = x; self.y = y; self.w = w; self.h = h; self.fill = fill
@@ -311,6 +350,7 @@ struct InputLayer: Codable, Equatable, Identifiable {
         rotation = c.value(.rotation, 0)
         radius = c.value(.radius, 0)
         locked = c.value(.locked, false)
+        fillPanX = c.value(.fillPanX, Float(0)); fillPanY = c.value(.fillPanY, Float(0))
         cropFills = true
         if !c.contains(.cropFills), cropL > 0 || cropT > 0 || cropR > 0 || cropB > 0 {
             // ≤ 2.1.6: crop only hid that part of the picture, which kept its full-box size. Shrink the
@@ -418,6 +458,8 @@ struct InputConfig: Codable, Identifiable, Equatable {
     // ndi
     var ndiSource: String = ""
     var ndiLowBandwidth: Bool = false
+    // omt: a discovered name ("HOST (Source)") or omt://host:port
+    var omtSource: String = ""
     // decklink
     var deckLinkIndex: Int = 0
     // camera
@@ -464,6 +506,10 @@ struct InputConfig: Codable, Identifiable, Equatable {
     var audioFX = AudioFX()
     // recording
     var multiCorder: Bool = false
+    /// Never on air: not to Preview / Program, no overlay or layer; still in a MultiView and on monitors (a clock).
+    var neverOnAir: Bool = false
+    /// Clock input settings (ClockFace.swift).
+    var clock: ClockSettings? = nil
     /// Show this input using the compact thumbnail tile layout.
     var collapsed: Bool = false
     /// Fully fold an input card to its title bar while leaving the switcher input available.
@@ -508,6 +554,8 @@ struct InputConfig: Codable, Identifiable, Equatable {
         self.kind = kind
         self.name = name
         collapsed = kind == .audio          // audio-only inputs start collapsed (no empty picture box)
+        neverOnAir = kind == .clock         // a clock is for the MultiView / monitors, not for Program
+        if kind == .clock { clock = ClockSettings() }
         if kind == .pdfSlides { slides.transition = .cut }   // presentations: Cut by default
     }
 
@@ -534,6 +582,7 @@ struct InputConfig: Codable, Identifiable, Equatable {
         rate = c.value(.rate, d.rate)
         ndiSource = c.value(.ndiSource, d.ndiSource)
         ndiLowBandwidth = c.value(.ndiLowBandwidth, d.ndiLowBandwidth)
+        omtSource = c.value(.omtSource, d.omtSource)
         deckLinkIndex = c.value(.deckLinkIndex, d.deckLinkIndex)
         cameraID = c.value(.cameraID, d.cameraID)
         audioDeviceID = c.value(.audioDeviceID, d.audioDeviceID)
@@ -561,6 +610,8 @@ struct InputConfig: Codable, Identifiable, Equatable {
         channel1 = c.value(.channel1, d.channel1)
         channel2 = c.value(.channel2, d.channel2)
         multiCorder = c.value(.multiCorder, d.multiCorder)
+        neverOnAir = c.value(.neverOnAir, k == .clock)
+        clock = c.value(.clock, d.clock)
         collapsed = c.value(.collapsed, d.collapsed)
         folded = c.value(.folded, d.folded)
         lossMode = c.value(.lossMode, d.lossMode)
@@ -654,7 +705,13 @@ final class InputTransportState: ObservableObject {
 class InputSource: ObservableObject, Identifiable {
     let id: UUID
     let kind: InputKind
-    @Published var name: String
+    @Published var name: String { didSet { paramsLock.lock(); nameStore = name; paramsLock.unlock() } }
+    private var nameStore = ""
+    /// Render thread (MultiView labels): a String read while the main thread renames it can crash.
+    var nameSnapshot: String {
+        paramsLock.lock(); defer { paramsLock.unlock() }
+        return nameStore
+    }
     @Published var status: String = ""
     @Published var state: Int32 = Int32(MC_STATE_IDLE)
 
@@ -698,8 +755,53 @@ class InputSource: ObservableObject, Identifiable {
     }
 
     // picture / recording
-    @Published var adjust: VideoAdjust { didSet { syncVideoParams() } }
+    @Published var adjust: VideoAdjust {
+        didSet {
+            // "changes direct live" off and this input on air: the air keeps the old look until the next take
+            if heldAdjust == nil, adjust != oldValue, InputSource.holdOnAir?(self) == true { heldAdjust = oldValue }
+            syncVideoParams()
+        }
+    }
+    /// The look on air while changes wait (nil = none waiting). Main thread writes, the render thread reads airAdjust.
+    @Published private(set) var heldAdjust: VideoAdjust? { didSet { syncVideoParams(); InputSource.heldChanged?() } }
+    /// Engine hook: a change started or stopped waiting (the Preview bar's "Apply changes" key follows it).
+    static var heldChanged: (() -> Void)?
+    /// Engine hook: should a change to this input wait for the next take? (main thread)
+    static var holdOnAir: ((InputSource) -> Bool)?
+    /// The waiting changes go on air (a take, the apply button, or "direct live" switched on).
+    func applyHeld() {
+        // a running AUTO slide must end too, or it keeps the half-blended look on air for good
+        if let t = heldAnimation {
+            t.invalidate(); heldAnimation = nil
+            paramsLock.lock(); airAdjustStore = nil; refreshChromaLocked(); paramsLock.unlock()
+        }
+        if heldAdjust != nil { heldAdjust = nil }
+    }
+
+    /// AUTO on an input that is on air as an overlay / layer: the on-air look slides to the new one in
+    /// `seconds` (eased), then the change counts as applied. A CUT or new change during it just wins.
+    func animateHeld(seconds: Double) {
+        guard let from = heldAdjust else { return }
+        heldAnimation?.invalidate()
+        let start = Date()
+        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] t in
+            guard let self, self.heldAdjust != nil else {
+                t.invalidate()
+                if let self { self.heldAnimation = nil; self.paramsLock.lock(); self.airAdjustStore = nil; self.refreshChromaLocked(); self.paramsLock.unlock() }
+                return
+            }
+            let p = min(1, Date().timeIntervalSince(start) / max(0.05, seconds))
+            if p >= 1 { t.invalidate(); self.heldAnimation = nil; self.heldAdjust = nil; return }
+            let e = Float(p * p * (3 - 2 * p))     // smoothstep: starts and lands softly
+            self.paramsLock.lock(); self.airAdjustStore = from.blend(to: self.adjust, e); self.refreshChromaLocked(); self.paramsLock.unlock()
+        }
+        RunLoop.main.add(timer, forMode: .common)      // keeps sliding while a slider is dragged or a menu is open
+        heldAnimation = timer
+    }
+    private var heldAnimation: Timer?
     @Published var multiCorder: Bool
+    /// Never on air (Input settings › General): Preview / Program / overlays / layers refuse it.
+    @Published var neverOnAir: Bool
     @Published var collapsed: Bool = false
     @Published var folded: Bool = false
     @Published var lossMode: Int = 2 { didSet { applyLossSubstitute() } }
@@ -745,7 +847,8 @@ class InputSource: ObservableObject, Identifiable {
         get { paramsLock.lock(); defer { paramsLock.unlock() }; return upscalerStore }
         set {
             paramsLock.lock(); let old = upscalerStore; upscalerStore = newValue; paramsLock.unlock()
-            withExtendedLifetime(old) {}   // released here, outside the lock: tearing down the model session can take a moment
+            // the render thread sets this: ending the model session can take a moment, so it is released elsewhere
+            if let old { DispatchQueue.global(qos: .utility).async { withExtendedLifetime(old) {} } }
         }
     }
     /// Render thread: Vision worker for this input (nil while background removal is off).
@@ -754,6 +857,16 @@ class InputSource: ObservableObject, Identifiable {
     var keyCacheFill: CVPixelBuffer?
     var keyCacheKey: CVPixelBuffer?
     var keyCacheOut: CVPixelBuffer?
+    /// Advanced chroma key pre-pass: reused while the source frame and the settings stay the same (render thread).
+    var chromaCacheSrc: CVPixelBuffer?
+    var chromaCacheOut: CVPixelBuffer?
+    var chromaCacheSettings: ChromaKeySettings?
+    /// On take with a waiting change to the advanced key: the frame keyed with the edited look (Preview), set
+    /// only while that look differs from the one on air; `chromaEditPremul` = it is a keyed (premultiplied) frame.
+    var chromaEditOut: CVPixelBuffer?
+    var chromaEditPremul = false
+    var chromaEditSettings: ChromaKeySettings?
+    var chromaEditSrc: CVPixelBuffer?
     var keyCacheSettings = AlphaKeySettings()
     /// Render thread: what `composed` was drawn from — reused while every layer is unchanged (static graphics).
     var composeKey: [ComposeLayer]?
@@ -809,7 +922,7 @@ class InputSource: ObservableObject, Identifiable {
     var linkAlive: Bool { false }
 
     /// Inputs that carry a live signal (files, titles, colours, images never "lose signal").
-    var isLiveSource: Bool { [.stream, .ndi, .camera, .decklink, .screen].contains(kind) }
+    var isLiveSource: Bool { [.stream, .ndi, .omt, .camera, .decklink, .screen].contains(kind) }
 
     /// Called ~20×/s on the main thread. Returns +1 when the signal was just lost, -1 when it just returned.
     func checkSignal(now: CFTimeInterval) -> Int {
@@ -853,6 +966,7 @@ class InputSource: ObservableObject, Identifiable {
     private let paramsLock = NSLock()
     private var audioParamsStore = AudioParams()
     private var adjustStore = VideoAdjust()
+    private var airAdjustStore: VideoAdjust?
 
     // Render-thread-only mixer state.
     var mixPrimed = false
@@ -915,6 +1029,7 @@ class InputSource: ObservableObject, Identifiable {
         self.autoRestart = config.autoRestart
         self.adjust = config.adjust
         self.multiCorder = config.multiCorder
+        self.neverOnAir = config.neverOnAir
         self.collapsed = config.collapsed
         self.folded = config.folded
         self.lossMode = config.lossMode
@@ -931,6 +1046,7 @@ class InputSource: ObservableObject, Identifiable {
         self.upscale = config.upscale
         self.config = config
         layersStore = config.layers          // didSet doesn't run in init
+        nameStore = config.name
         lutStore = (config.lutPath, config.lutStrength)
         alphaKeyStore = config.alphaKey
         bgRemovalStore = config.bgRemoval
@@ -970,6 +1086,13 @@ class InputSource: ObservableObject, Identifiable {
         return adjustStore
     }
 
+    /// Render thread: the look for Program, overlays and outputs (the held look while changes wait).
+    var airAdjust: VideoAdjust {
+        paramsLock.lock()
+        defer { paramsLock.unlock() }
+        return airAdjustStore ?? adjustStore
+    }
+
     private func syncAudioParams() {
         let bal = max(-1, min(1, balance))
         let p = AudioParams(gain: volume * volume,
@@ -995,7 +1118,24 @@ class InputSource: ObservableObject, Identifiable {
     private func syncVideoParams() {
         paramsLock.lock()
         adjustStore = adjust
+        if heldAnimation == nil { airAdjustStore = heldAdjust }   // a running AUTO slide owns the on-air look
+        refreshChromaLocked()
         paramsLock.unlock()
+    }
+
+    // Advanced chroma key (PR #75), worked out when the look changes, not on every frame.
+    private var chromaPairStore: (edit: ChromaKeySettings?, air: ChromaKeySettings?) = (nil, nil)   // paramsLock
+    /// Render thread reads it without the lock (a Bool): false = this input's frames skip the advanced-key pass.
+    private(set) var usesAdvancedKey = false
+    private func refreshChromaLocked() {
+        let e = adjustStore.chromaKey, a = (airAdjustStore ?? adjustStore).chromaKey
+        chromaPairStore = (e, a)
+        usesAdvancedKey = e != nil || a != nil
+    }
+    /// Render thread: both advanced-key settings with one lock (the edited look and the look on air).
+    var chromaPair: (edit: ChromaKeySettings?, air: ChromaKeySettings?) {
+        paramsLock.lock(); defer { paramsLock.unlock() }
+        return chromaPairStore
     }
 
     /// Snapshot for saving.
@@ -1021,6 +1161,7 @@ class InputSource: ObservableObject, Identifiable {
         c.autoRestart = autoRestart
         c.adjust = adjust
         c.multiCorder = multiCorder
+        c.neverOnAir = neverOnAir
         c.collapsed = collapsed
         c.folded = folded
         c.lossMode = lossMode
@@ -1052,7 +1193,9 @@ class InputSource: ObservableObject, Identifiable {
     func postStatus(_ state: Int32, _ message: String) {
         DispatchQueue.main.async {
             self.state = state
-            self.status = AppLanguage.localizedStatus(message)
+            let text = AppLanguage.localizedStatus(message)
+            if text != self.status { AppLog.write(state == Int32(MC_STATE_ERROR) ? "WARN " : "INFO ", "Input \(self.name): \(text)") }
+            self.status = text
         }
     }
 
@@ -1062,6 +1205,7 @@ class InputSource: ObservableObject, Identifiable {
         case .camera: return CameraInput(config: config)
         case .media, .stream: return FFmpegInput(config: config)
         case .ndi: return NDIInput(config: config)
+        case .omt: return OMTInput(config: config)
         case .decklink: return DeckLinkInput(config: config)
         case .color: return ColorInput(config: config)
         case .image: return ImageInput(config: config)
@@ -1075,6 +1219,7 @@ class InputSource: ObservableObject, Identifiable {
         case .pdfSlides: return PDFSlidesInput(config: config)
         case .virtualSet: return VirtualSetInput(config: config)
         case .multiLayout: return MultiLayoutInput(config: config)
+        case .clock: return ClockInput(config: config)
         }
     }
 }

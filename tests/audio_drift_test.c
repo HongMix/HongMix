@@ -88,7 +88,36 @@ static int run(drift_case c) {
     return fail;
 }
 
+/* Output side: the mixer writes 1600-frame ticks at exactly 48 kHz into the lock-free ring and an
+   audio device pulls 512-frame callbacks on its own clock (ppm off). Two simulated hours: after
+   priming, no underrun and the queue stays near the cushion (a plain read drains or overfills). */
+static int run_output(int ppm) {
+    mc_audio_ring *r = mc_audio_ring_create(144000);
+    mc_audio_drift *d = mc_audio_drift_create();
+    static float tick[1600 * 2], out[512 * 2];
+    const int cushion = 2400, n = 512;
+    double dev_t = 0, mix_t = 0, dev_dt = n / (48000.0 * (1 + ppm / 1e6));
+    int primed = 0, underruns = 0, lo = 1 << 30, hi = 0;
+    for (double t = 0; t < 7200; t += dev_dt) {
+        while (mix_t <= t) { mc_audio_ring_write(r, tick, 1600); mix_t += 1600 / 48000.0; }
+        int avail = mc_audio_ring_available(r);
+        if (!primed && avail >= n + cushion) primed = 1;
+        if (!primed) continue;
+        if (mc_audio_ring_read_drift(r, d, cushion, out, n) < n) underruns++;
+        int a = mc_audio_ring_available(r);
+        if (t > 60) { if (a < lo) lo = a; if (a > hi) hi = a; }
+        dev_t = t;
+    }
+    (void)dev_t;
+    int ok = underruns == 0 && lo > 0 && hi < cushion + 4000;
+    printf("output %+5d ppm: underruns %d, queue %d..%d frames %s\n", ppm, underruns, lo, hi, ok ? "ok" : "FAIL");
+    mc_audio_drift_destroy(d);
+    mc_audio_ring_destroy(r);
+    return ok ? 0 : 1;
+}
+
 int main(void) {
+    int out_fail = run_output(+100) + run_output(-100) + run_output(+50) + run_output(0);
     const drift_case cases[] = {
         { +1000, 512, 2, 0 },  { -1000, 512, 2, 0 },   /* ±0.1 % (48048 / 47952 Hz), capture-sized chunks */
         { +1000, 1600, 8, 0 }, { -1000, 1600, 8, 0 },  /* NDI/DeckLink: one chunk per 30 fps frame */
@@ -99,6 +128,7 @@ int main(void) {
     };
     int failures = 0;
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) failures += run(cases[i]);
+    failures += out_fail;
     printf(failures ? "%d case(s) FAILED\n" : "all cases passed\n", failures);
     return failures ? 1 : 0;
 }

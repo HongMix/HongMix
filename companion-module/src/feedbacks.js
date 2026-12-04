@@ -1,0 +1,44 @@
+import { combineRgb } from '@companion-module/base'
+import { choices } from './actions.js'
+import { feedbackState } from './state.js'
+
+const RED = { bgcolor: combineRgb(200, 0, 0), color: combineRgb(255, 255, 255) }
+const GREEN = { bgcolor: combineRgb(0, 160, 0), color: combineRgb(255, 255, 255) }
+const YELLOW = { bgcolor: combineRgb(230, 190, 0), color: combineRgb(0, 0, 0) }
+const ORANGE = { bgcolor: combineRgb(255, 140, 0), color: combineRgb(0, 0, 0) }
+
+export function feedbackDefinitions(self) {
+	const c = choices(self.state)
+	const input = { type: 'dropdown', id: 'input', label: 'Input', choices: c.inputs, default: c.inputs[0]?.id ?? '1', allowCustom: true }
+	const fb = (name, defaultStyle, options = []) => ({ type: 'boolean', name, defaultStyle, options })
+	const defs = {
+		program: fb('Input is on Program', RED, [input]),
+		preview: fb('Input is on Preview', GREEN, [input]),
+		tally: fb('Input is on air (Program, overlay, layer or box)', RED, [input]),
+		overlay: fb('Overlay channel is on', RED, [{ type: 'dropdown', id: 'channel', label: 'Channel', choices: c.overlays, default: '1' }]),
+		muted: fb('Input audio is off', RED, [input]),
+		recording: fb('Recording', RED),
+		streaming: fb('Streaming', RED),
+		stream_disconnected: fb('Stream on but not connected (reconnecting)', ORANGE),
+		ftb: fb('Fade to black is on', RED),
+		vc_live: fb('Video Cue: a cue is on air', RED),
+		vc_cue_live: fb('Video Cue: this cue is on air', RED, [{ type: 'dropdown', id: 'cue', label: 'Cue', choices: c.cues, default: '1', allowCustom: true }]),
+		vc_cue_next: fb('Video Cue: this cue is next', GREEN, [{ type: 'dropdown', id: 'cue', label: 'Cue', choices: c.cues, default: '1', allowCustom: true }]),
+		ml_scene: fb('MultiLayout: scene is on air', RED, [
+			{ type: 'dropdown', id: 'input', label: 'MultiLayout input', choices: c.mls, default: c.mls[0]?.id ?? '1', allowCustom: true },
+			{ type: 'number', id: 'scene', label: 'Scene number', default: 1, min: 1, max: 99 },
+		]),
+		talent_running: fb('Talent Cue: timer running', GREEN),
+		talent_phase: fb('Talent Cue: timer phase', ORANGE, [
+			{ type: 'dropdown', id: 'phase', label: 'Phase', default: 'warning',
+				choices: ['normal', 'warning', 'critical', 'overtime'].map((p) => ({ id: p, label: p })) },
+		]),
+		talent_message: fb('Talent Cue: this message is on the display', YELLOW, [
+			{ type: 'dropdown', id: 'message', label: 'Message', choices: c.messages, default: '1', allowCustom: true },
+		]),
+		changes_on_take: fb('Changes: On take (changes wait)', YELLOW),
+		changes_waiting: fb('Changes: some are waiting for a take', YELLOW),
+	}
+	for (const [id, d] of Object.entries(defs)) d.callback = (f) => feedbackState(self.state, id, f.options)
+	return defs
+}

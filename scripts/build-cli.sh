@@ -15,6 +15,10 @@ FF="$PWD/build/ffmpeg-lgpl"
 [ -d "$FF/include/libavformat" ] || FF="$BREW/opt/ffmpeg-full"
 [ -d "$FF/include/libavformat" ] || FF="$BREW/opt/ffmpeg"
 [ -d "$FF/include/libavformat" ] || FF="$BREW"
+# Signing identity: ad-hoc by default. A fixed certificate (HONGMIX_SIGN_ID="Apple Development: …") keeps
+# macOS privacy permissions (Downloads, camera, microphone, screen) across rebuilds; ad-hoc gets a new
+# identity every build, so macOS asks again and file reads at launch wait for the answer.
+SIGN_ID="${HONGMIX_SIGN_ID:--}"
 # The LGPL FFmpeg dylibs carry absolute install names (their build folder). If the project folder was
 # moved or renamed, point them at the current location again (and re-sign: arm64 requires a valid signature).
 if [ "$FF" = "$PWD/build/ffmpeg-lgpl" ]; then
@@ -26,7 +30,7 @@ if [ "$FF" = "$PWD/build/ffmpeg-lgpl" ]; then
     for dep in $(otool -L "$d" | awk 'NR>1 && /\/build\/ffmpeg-lgpl\/lib\//{print $1}'); do
       case "$dep" in "$FF/lib/"*) ;; *) install_name_tool -change "$dep" "$FF/lib/$(basename "$dep")" "$d" 2>/dev/null; changed=1 ;; esac
     done
-    [ "$changed" = 1 ] && codesign --force --sign - "$d" 2>/dev/null && echo "  FFmpeg 경로 갱신: $(basename "$d")"
+    [ "$changed" = 1 ] && codesign --force --sign "$SIGN_ID" "$d" 2>/dev/null && echo "  FFmpeg 경로 갱신: $(basename "$d")"
   done
 fi
 # @State is avoided in the sources (see UI/ViewState.swift), so the default SDK works without Xcode.
@@ -186,12 +190,20 @@ cat > "$BS/Contents/Info.plist" <<PLIST
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 </dict></plist>
 PLIST
-codesign --force --sign - "$BS" >>"$LOG" 2>&1
-if [ "$HAVE_CEF" = 1 ]; then
-  codesign --force --sign - "$APP/Contents/Frameworks/Chromium Embedded Framework.framework" >>"$LOG" 2>&1
-  for H in "$APP/Contents/Frameworks/"HongMix\ Helper*.app; do codesign --force --sign - "$H" >>"$LOG" 2>&1; done
+codesign --force --sign "$SIGN_ID" "$BS" >>"$LOG" 2>&1
+if [ -f ThirdParty/omt/libomt.dylib ] && [ -f ThirdParty/omt/libvmx.dylib ]; then
+  # OMT (Open Media Transport, MIT): loaded at runtime by mc_omt.c; libomt finds libvmx next to it
+  mkdir -p "$APP/Contents/Frameworks"
+  cp ThirdParty/omt/libomt.dylib ThirdParty/omt/libvmx.dylib "$APP/Contents/Frameworks/"
+  codesign --force --sign "$SIGN_ID" "$APP/Contents/Frameworks/libvmx.dylib" "$APP/Contents/Frameworks/libomt.dylib" >>"$LOG" 2>&1
+else
+  echo "  (OMT 라이브러리 없음 — scripts/fetch-omt.sh 로 받으면 OMT 입력이 동작합니다)"
 fi
-codesign --force --sign - "$APP" >>"$LOG" 2>&1 || echo "  (codesign 경고 — 로그 참고)"
+if [ "$HAVE_CEF" = 1 ]; then
+  codesign --force --sign "$SIGN_ID" "$APP/Contents/Frameworks/Chromium Embedded Framework.framework" >>"$LOG" 2>&1
+  for H in "$APP/Contents/Frameworks/"HongMix\ Helper*.app; do codesign --force --sign "$SIGN_ID" "$H" >>"$LOG" 2>&1; done
+fi
+codesign --force --sign "$SIGN_ID" "$APP" >>"$LOG" 2>&1 || echo "  (codesign 경고 — 로그 참고)"
 
 echo "BUILD SUCCEEDED → $APP"
 echo "실행: open $APP"

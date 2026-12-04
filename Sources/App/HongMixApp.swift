@@ -6,7 +6,14 @@ import UniformTypeIdentifiers
 @main
 enum HongMixMain {
     static func main() {
-        if CommandLine.arguments.contains(Backstage.flag) { Backstage.run() } else { HongMixApp.main() }
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: MediaProbe.flag), i + 1 < args.count { MediaProbe.runChild(args[i + 1]) }
+        if args.contains(Backstage.flag) { Backstage.run() } else {
+            // Chromium's framework hooks malloc when it loads: do it now, before any decoder thread exists, so a
+            // browser input added later (even during a show) can't race a decoder freeing memory (EXC_BREAKPOINT)
+            _ = mc_web_preload()
+            HongMixApp.main()
+        }
     }
 }
 
@@ -27,24 +34,27 @@ struct HongMixApp: App {
     @AppStorage(AppLook.key) private var hardware = true
     @AppStorage(AppLook.textureKey) private var metalTexture = false
     @AppStorage(AppLook.tallyHeaderKey) private var tallyHeader = false
-    private var look: String { (hardware ? (metalTexture ? "hw-metal" : "hw") : "clean") + (tallyHeader ? "-tb" : "") }
+    @AppStorage(AppLook.compactKey) private var compact = false
+    private var look: String { (hardware ? (metalTexture ? "hw-metal" : "hw") : "clean") + (tallyHeader ? "-tb" : "") + (compact ? "-compact" : "") }
 
     var body: some Scene {
         let _ = AppSkin.sync(skin)
         let _ = AppLook.sync(hardware)
         let _ = AppLook.syncTexture(metalTexture)
         let _ = AppLook.syncTallyHeader(tallyHeader)
+        let _ = AppLook.syncCompact(compact)
         Window("HongMix", id: "main") {
-            ZStack {
+            InterfaceZoomed {
                 ContentView().id(language + skin + look)
                 LaunchOverlay()
             }
                 .environment(engine)
-                .frame(minWidth: 1280, minHeight: 780)
                 .preferredColorScheme(.dark)
                 .onAppear {
                     appDelegate.engine = engine
                     ProjectIO.engineRef = engine
+                    AppLog.captureFFmpeg()
+                    AppLog.info("HongMix \(AppInfo.version) (\(AppInfo.build)) started · macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
                     mc_ndi_set_extra_ips(UserDefaults.standard.string(forKey: "ndiExtraIPs") ?? "")
                     engine.startEngine()
                     ProjectIO.restoreLastSession(into: engine)
@@ -68,8 +78,15 @@ struct HongMixApp: App {
                 Button(L("창 닫기")) { WindowCloser.closeFront() }
                     .keyboardShortcut("w")
             }
+            InterfaceZoomCommands()
+            ModuleCommands(engine: engine)
             CommandGroup(after: .appInfo) {
                 Button(L("시작 전 점검…")) { StartupCheckWindow.show(engine: engine) }
+                Button(L("로그 보기")) {          // the file only exists after the first line: then show the folder
+                    try? FileManager.default.createDirectory(at: AppLog.folder, withIntermediateDirectories: true)
+                    if FileManager.default.fileExists(atPath: AppLog.url.path) { NSWorkspace.shared.activateFileViewerSelecting([AppLog.url]) }
+                    else { NSWorkspace.shared.open(AppLog.folder) }
+                }
             }
             CommandGroup(replacing: .appTermination) {
                 Button(L("HongMix 종료")) { ProjectIO.requestQuit() }
@@ -183,6 +200,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(handleQuitEvent(_:withReplyEvent:)),
                                                      forEventClass: AEEventClass(kCoreEventClass),
                                                      andEventID: AEEventID(kAEQuitApplication))
+        // One click is one action, also in a window that isn't in front: macOS spends the first click on making a
+        // window key (a Play key in Video Cue or ME 2 did nothing while the main window was active). Make the
+        // clicked window key before the click is delivered, so the control under the mouse gets it.
+        // Option (Settings › General › Mistake guard), off by default: with it off a stray click on a window in the
+        // back only brings it forward, as in 2.5.1 (a GO key in it doesn't fire on air by accident).
+        firstClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { e in
+            if FirstClick.acts, let w = e.window, !w.isKeyWindow, w.isVisible, w.canBecomeKey, w.attachedSheet == nil,
+               !FullscreenOutput.isOutputWindow(w), NSApp.modalWindow == nil {
+                w.makeKeyAndOrderFront(nil)
+            }
+            return e
+        }
         // ⌘Q while a sheet has a focused text field never reaches the menu — catch it here.
         quitKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
             let mods = e.modifierFlags.intersection(.deviceIndependentFlagsMask)
@@ -199,6 +228,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
     private var quitKeyMonitor: Any?
+    private var firstClickMonitor: Any?
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
@@ -226,6 +256,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Quit from the menu / Dock / logout: Backstage stops too. Stopped from outside (Force Quit, a signal):
         // Backstage keeps the Talent screen up and starts HongMix again.
         if !ProjectIO.terminatingFromSignal { BackstageLink.stop() }
+        AppLog.info("HongMix quits")
         guard let engine = engine else { return }
         ProjectIO.autosave(engine)
         DisplayMap.shared.closeAll()
@@ -319,16 +350,68 @@ enum ProjectIO {
     }
 
     static func restoreLastSession(into engine: SwitcherEngine) {
-        guard engine.inputs.isEmpty,
-              let data = try? Data(contentsOf: ProjectFile.autosaveURL),
-              let project = try? JSONDecoder().decode(ProjectFile.self, from: data) else { return }
-        engine.load(project: project)
+        guard engine.inputs.isEmpty, let data = try? Data(contentsOf: ProjectFile.autosaveURL) else { return }
+        backupSession()
+        do {
+            engine.load(project: try JSONDecoder().decode(ProjectFile.self, from: data))
+        } catch {
+            // Unreadable (e.g. written by a newer build): keep it aside, or the 5 s autosave would replace it with an empty project.
+            let df = DateFormatter()
+            df.dateFormat = "yyyyMMdd-HHmmss"
+            let kept = ProjectFile.autosaveURL.deletingLastPathComponent()
+                .appendingPathComponent("last-session.unreadable-\(df.string(from: Date())).bmix")
+            try? FileManager.default.moveItem(at: ProjectFile.autosaveURL, to: kept)
+            AppLog.error("Last session unreadable, kept as \(kept.lastPathComponent): \(error)")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) {     // after the launch screen, like CrashNotice
+                let alert = NSAlert()
+                alert.messageText = L("마지막 세션을 열 수 없습니다")
+                alert.informativeText = Lf("이 버전은 세션 파일을 읽을 수 없습니다. 파일은 %@ 로 보관되었습니다.", kept.path)
+                    + "\n\n" + error.localizedDescription
+                alert.addButton(withTitle: L("Finder에서 보기"))
+                alert.addButton(withTitle: L("닫기"))
+                if alert.runModal() == .alertFirstButtonReturn {
+                    NSWorkspace.shared.activateFileViewerSelecting([kept])
+                }
+            }
+        }
+    }
+
+    /// Keeps the previous three sessions (last-session.1–3.bmix) before something replaces the current one.
+    static func backupSession() {
+        let fm = FileManager.default
+        let cur = ProjectFile.autosaveURL
+        guard fm.fileExists(atPath: cur.path) else { return }
+        let dir = cur.deletingLastPathComponent()
+        func n(_ i: Int) -> URL { dir.appendingPathComponent("last-session.\(i).bmix") }
+        // unchanged since the last backup (a relaunch, a crash loop): don't push the older good sessions out
+        if let a = try? Data(contentsOf: cur), let b = try? Data(contentsOf: n(1)), a == b { return }
+        try? fm.removeItem(at: n(3))
+        try? fm.moveItem(at: n(2), to: n(3))
+        try? fm.moveItem(at: n(1), to: n(2))
+        try? fm.copyItem(at: cur, to: n(1))
+    }
+
+    /// ⌘N / Open stop every output: ask first while something is on air, then keep a backup of the session.
+    private static func confirmReplace(_ engine: SwitcherEngine) -> Bool {
+        if ReplaceGuard.asks, engine.outputs.contains(where: { $0.running }) {
+            let alert = NSAlert()
+            alert.messageText = L("송출/녹화가 진행 중입니다")
+            alert.informativeText = L("다른 프로젝트를 열면 모든 출력이 중지됩니다.")
+            alert.addButton(withTitle: L("계속"))
+            alert.addButton(withTitle: L("취소"))
+            if alert.runModal() != .alertFirstButtonReturn { return false }
+        }
+        autosave(engine)
+        backupSession()
+        return true
     }
 
     static func newProject(_ engine: SwitcherEngine) {
+        guard confirmReplace(engine) else { return }
         let empty = ProjectFile(formatID: engine.format.id, inputs: [], outputs: [], programIndex: nil,
                                 previewIndex: nil, transitions: nil, masterVolume: 1)
         engine.load(project: empty)
+        engine.bottomLayout = BottomLayout.savedDefault()     // "make this my default layout"
     }
 
     static func save(_ engine: SwitcherEngine) {
@@ -337,8 +420,10 @@ enum ProjectIO {
         panel.nameFieldStringValue = L("HongMix 프로젝트.bmix")
         guard panel.runModal() == .OK, let url = panel.url, let data = encode(engine) else { return }
         do {
-            try data.write(to: url)
+            try data.write(to: url, options: .atomic)
+            AppLog.info("Project saved: \(url.path)")
         } catch {
+            AppLog.error("Project not saved (\(url.path)): \(error.localizedDescription)")
             NSAlert(error: error).runModal()
         }
     }
@@ -351,8 +436,11 @@ enum ProjectIO {
         do {
             let data = try Data(contentsOf: url)
             let project = try JSONDecoder().decode(ProjectFile.self, from: data)
+            guard confirmReplace(engine) else { return }
             engine.load(project: project)
+            AppLog.info("Project opened: \(url.path)")
         } catch {
+            AppLog.error("Project not opened (\(url.path)): \(error)")
             NSAlert(error: error).runModal()
         }
     }
@@ -419,5 +507,83 @@ enum WindowCloser {
             NSSound.beep(); return
         }
         w.performClose(nil)
+    }
+}
+
+/// View › Modules, only with the modules layout on (Settings › General).
+struct ModuleCommands: Commands {
+    let engine: SwitcherEngine
+    @AppStorage(ModulesLayout.key) private var on = false
+
+    var body: some Commands {
+        CommandGroup(after: .sidebar) {
+            if on { Menu(L("모듈")) { ModuleMenuItems(engine: engine) } }
+        }
+    }
+}
+
+/// PR #47 as an option: one click acts in a control window that isn't in front (off = the click only brings it forward).
+enum FirstClick {
+    static let key = "firstClickActs"
+    static var acts: Bool { UserDefaults.standard.bool(forKey: key) }
+}
+
+/// PR #59 as an option (Settings › General › Mistake guard), ON by default (operator's decision): ⌘N / Open
+/// while an output runs asks first, because it stops every output.
+enum ReplaceGuard {
+    static let key = "confirmReplaceWhileLive"
+    static var asks: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+}
+
+/// Window › Zoom In / Out: scales the main window's controls for big or small screens. Only the window
+/// is redrawn: ContentView keeps its identity, so engine, inputs and outputs are not touched.
+enum InterfaceZoom {
+    static let key = "interfaceZoom"
+    static let steps: [Double] = [0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.5, 1.75]
+    static func step(_ z: Double, by d: Int) -> Double {
+        let i = steps.firstIndex { $0 >= z - 0.001 } ?? steps.count - 1
+        return steps[min(max(i + d, 0), steps.count - 1)]
+    }
+    /// The biggest step whose minimum window (1280×780 × zoom) still fits the screen: at 1.4 a 1080p screen
+    /// would lose the T-bar and outputs below its edge.
+    static var largestFitting: Double {
+        guard let f = (NSApp.keyWindow?.screen ?? NSScreen.main)?.visibleFrame else { return steps.last! }
+        return steps.last { 1280 * $0 <= f.width && 780 * $0 <= f.height } ?? 1
+    }
+    /// The zoom used: the chosen one, but never bigger than fits (a zoom saved on a big screen, opened on a small one).
+    static func effective(_ z: Double) -> Double { min(z, max(1, largestFitting)) }
+}
+
+struct InterfaceZoomed<Content: View>: View {
+    @AppStorage(InterfaceZoom.key) private var zoom = 1.0
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        let zoom = InterfaceZoom.effective(zoom)
+        GeometryReader { g in
+            ZStack { content }
+                .frame(width: g.size.width / zoom, height: g.size.height / zoom)
+                .scaleEffect(zoom, anchor: .topLeading)
+        }
+        .frame(minWidth: 1280 * zoom, minHeight: 780 * zoom)   // the layout itself never gets below 1280×780
+    }
+}
+
+struct InterfaceZoomCommands: Commands {
+    @AppStorage(InterfaceZoom.key) private var zoom = 1.0
+
+    var body: some Commands {
+        CommandGroup(after: .windowSize) {
+            Divider()
+            Button(L("인터페이스 확대")) { zoom = InterfaceZoom.step(zoom, by: 1) }
+                .keyboardShortcut("+", modifiers: .command)
+                .disabled(InterfaceZoom.step(zoom, by: 1) > InterfaceZoom.largestFitting || zoom >= InterfaceZoom.steps.last!)
+            Button(L("인터페이스 축소")) { zoom = InterfaceZoom.step(zoom, by: -1) }
+                .keyboardShortcut("-", modifiers: .command)
+                .disabled(zoom <= InterfaceZoom.steps.first!)
+            Button(Lf("실제 크기 (%@%%)", "\(Int((zoom * 100).rounded()))")) { zoom = 1 }
+                .keyboardShortcut("0", modifiers: .command)
+                .disabled(zoom == 1)
+        }
     }
 }

@@ -77,6 +77,7 @@ final class TalentFrames {
 /// Sizes follow the view height, so the preview is an exact miniature.
 struct TalentDisplayView: View {
     @ObservedObject var cue: TalentCue
+    @AppStorage(TalentCue.showVideoKey) private var showVideo = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
@@ -103,6 +104,7 @@ struct TalentDisplayView: View {
                     Spacer(minLength: 0)
                     middle(now: now, u: u, s: s)
                     Spacer(minLength: 0)
+                    if showVideo, let v = TalentCue.nowPlaying?() { videoStrip(v, u: u, s: s) }
                 }
                 .padding(.horizontal, 4 * u)
             }
@@ -166,6 +168,23 @@ struct TalentDisplayView: View {
             .foregroundColor(Color(talentHex: color))
             .opacity(phase == .overtime && s.flashOvertime && !blink ? 0.25 : 1)
             .lineLimit(1).minimumScaleFactor(0.2)
+    }
+
+    /// "▶ name   -0:42" along the bottom; the time turns the warning colour in the last 10 seconds.
+    private func videoStrip(_ v: (name: String, remaining: Double), u: CGFloat, s: TalentCue.Settings) -> some View {
+        HStack(spacing: 3 * u) {
+            Image(systemName: "play.fill")
+            Text(v.name).lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: 2 * u)
+            Text("-" + TalentTimer.format(v.remaining))
+                .font(.system(size: 9 * u, weight: .heavy, design: .rounded).monospacedDigit())
+                .foregroundColor(v.remaining <= 10 ? Color(talentHex: s.colorWarning) : .white)
+        }
+        .font(.system(size: 6 * u, weight: .semibold))
+        .foregroundColor(.white.opacity(0.9))
+        .padding(.horizontal, 3 * u).padding(.vertical, 1.5 * u)
+        .background(RoundedRectangle(cornerRadius: 2 * u).fill(Color.black.opacity(0.55)))
+        .padding(.bottom, 3 * u)
     }
 
     private func clock(_ now: Date, size: CGFloat) -> some View {

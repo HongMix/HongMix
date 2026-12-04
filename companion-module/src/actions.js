@@ -1,0 +1,121 @@
+// Actions: each one is a HongMix API call (GET /api/?Function=…&Input=…&Value=…).
+
+export function choices(state) {
+	const inputs = (state?.inputs ?? []).map((i) => ({ id: String(i.number), label: `${i.number}. ${i.name}` }))
+	const cues = (state?.videoCue?.cues ?? []).map((n, k) => ({ id: String(k + 1), label: `${k + 1}. ${n}` }))
+	const mls = (state?.multiLayouts ?? []).map((m) => ({ id: String(m.input), label: `${m.input}. ${m.name}` }))
+	const messages = (state?.talent?.messages ?? []).map((t, k) => ({ id: String(k + 1), label: `${k + 1}. ${t}` }))
+	const overlays = Array.from({ length: 8 }, (_, k) => ({ id: String(k + 1), label: `Overlay ${k + 1}` }))
+	const transitions = Array.from({ length: 4 }, (_, k) => ({ id: String(k + 1), label: `Transition ${k + 1}` }))
+	return { inputs, cues, mls, messages, overlays, transitions }
+}
+
+const input = (c) => ({
+	type: 'dropdown',
+	id: 'input',
+	label: 'Input',
+	choices: c.inputs,
+	default: c.inputs[0]?.id ?? '1',
+	allowCustom: true, // a number or a name, also for inputs added later
+})
+
+/** `send(fn, { input, value })` calls the API. */
+export function actionDefinitions(state, send) {
+	const c = choices(state)
+	const simple = (name, fn, value) => ({ name, options: [], callback: () => send(fn, value ? { value } : {}) })
+	return {
+		cut: simple('Cut (Preview → Program)', 'Cut'),
+		transition: {
+			name: 'Transition (AUTO with transition 1–4)',
+			options: [{ type: 'dropdown', id: 'n', label: 'Transition', choices: c.transitions, default: '1' }],
+			callback: (a) => send(`Transition${a.options.n}`),
+		},
+		ftb: simple('Fade to black (toggle)', 'FadeToBlack'),
+		stinger: simple('Stinger', 'Stinger1'),
+		preview_input: {
+			name: 'Input to Preview',
+			options: [input(c)],
+			callback: (a) => send('PreviewInput', { input: a.options.input }),
+		},
+		program_input: {
+			name: 'Input straight to Program (cut)',
+			options: [input(c)],
+			callback: (a) => send('CutDirect', { input: a.options.input }),
+		},
+		quick_play: {
+			name: 'Quick Play (input to Program with transition 1)',
+			options: [input(c)],
+			callback: (a) => send('QuickPlay', { input: a.options.input }),
+		},
+		overlay: {
+			name: 'Overlay on / off (input on an overlay channel)',
+			options: [{ type: 'dropdown', id: 'channel', label: 'Channel', choices: c.overlays, default: '1' }, input(c)],
+			callback: (a) => send(`OverlayInput${a.options.channel}`, { input: a.options.input }),
+		},
+		overlays_off: simple('All overlays off', 'OverlayInputAllOff'),
+		mute: {
+			name: 'Audio on / off (input)',
+			options: [input(c)],
+			callback: (a) => send('Audio', { input: a.options.input }),
+		},
+		play_pause: {
+			name: 'Play / pause (media input)',
+			options: [input(c)],
+			callback: (a) => send('PlayPause', { input: a.options.input }),
+		},
+		recording: simple('Recording start / stop', 'StartStopRecording'),
+		streaming: simple('Streaming start / stop', 'StartStopStreaming'),
+		// Video Cue
+		vc_go: simple('Video Cue: GO (next cue)', 'VideoCueGo'),
+		vc_stop: simple('Video Cue: STOP (fade out)', 'VideoCueStop'),
+		vc_next: simple('Video Cue: select next cue', 'VideoCueNext'),
+		vc_previous: simple('Video Cue: select previous cue', 'VideoCuePrevious'),
+		vc_panic: simple('Video Cue: PANIC (black, silent)', 'VideoCuePanic'),
+		vc_select: {
+			name: 'Video Cue: select cue',
+			options: [{ type: 'dropdown', id: 'cue', label: 'Cue', choices: c.cues, default: c.cues[0]?.id ?? '1', allowCustom: true }],
+			callback: (a) => send('VideoCueSelect', { value: a.options.cue }),
+		},
+		// MultiLayouts
+		ml_scene: {
+			name: 'MultiLayout: take scene',
+			options: [
+				{ type: 'dropdown', id: 'input', label: 'MultiLayout input', choices: c.mls, default: c.mls[0]?.id ?? '1', allowCustom: true },
+				{ type: 'textinput', id: 'scene', label: 'Scene (number or name)', default: '1' },
+			],
+			callback: (a) => send('MultiLayoutScene', { input: a.options.input, value: a.options.scene }),
+		},
+		ml_next: {
+			name: 'MultiLayout: next scene',
+			options: [{ type: 'dropdown', id: 'input', label: 'MultiLayout input', choices: c.mls, default: c.mls[0]?.id ?? '1', allowCustom: true }],
+			callback: (a) => send('MultiLayoutNext', { input: a.options.input }),
+		},
+		// Talent Cue
+		talent_start_pause: simple('Talent Cue: timer start / pause', 'TalentStartPause'),
+		talent_reset: simple('Talent Cue: timer reset', 'TalentReset'),
+		talent_add: {
+			name: 'Talent Cue: add / remove time',
+			options: [{ type: 'number', id: 'seconds', label: 'Seconds (negative = less)', default: 60, min: -3600, max: 3600 }],
+			callback: (a) => send('TalentAddTime', { value: String(a.options.seconds) }),
+		},
+		talent_message: {
+			name: 'Talent Cue: show message (0 = hide)',
+			options: [{ type: 'dropdown', id: 'message', label: 'Message', choices: [{ id: '0', label: 'Hide' }, ...c.messages], default: '1', allowCustom: true }],
+			callback: (a) => send('TalentMessage', { value: a.options.message }),
+		},
+		talent_blackout: simple('Talent Cue: blackout on / off', 'TalentBlackout'),
+		// Changes direct live / On take
+		changes_mode: simple('Changes: Direct live ↔ On take', 'ChangesLiveOnOff'),
+		changes_apply: simple('Changes: apply waiting changes (no switch)', 'ApplyChanges'),
+		// anything else from the API
+		function: {
+			name: 'Any API function',
+			options: [
+				{ type: 'textinput', id: 'fn', label: 'Function', default: 'Cut' },
+				{ type: 'textinput', id: 'input', label: 'Input (optional)', default: '' },
+				{ type: 'textinput', id: 'value', label: 'Value (optional)', default: '' },
+			],
+			callback: (a) => send(a.options.fn, { input: a.options.input, value: a.options.value }),
+		},
+	}
+}

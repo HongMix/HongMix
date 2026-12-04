@@ -40,6 +40,18 @@ enum AppLook {
         return v
     }
     static func syncTallyHeader(_ v: Bool) { if cachedTallyHeader != v { cachedTallyHeader = v } }
+
+    /// Compact look option: top bar on the window background (no band of its own), the hardware look's audio
+    /// strips at the clean look's sizes, transition tabs as one segmented row. Off by default (as before).
+    static let compactKey = "appLookCompact"
+    private static var cachedCompact: Bool?
+    static var compact: Bool {
+        if let c = cachedCompact { return c }
+        let v = UserDefaults.standard.bool(forKey: compactKey)
+        cachedCompact = v
+        return v
+    }
+    static func syncCompact(_ v: Bool) { if cachedCompact != v { cachedCompact = v } }
 }
 
 enum AppSkin: String, CaseIterable, Identifiable {
@@ -139,6 +151,13 @@ enum Theme {
 
 /// Floating chrome (top bar, bottom bar, monitor labels). Monochrome: Liquid Glass on macOS 26+,
 /// vibrancy material before that. Other skins: their flat panel colour.
+/// The top bar's own band; the compact look leaves the bar on the window background.
+struct TopBarBand: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        if AppLook.compact { content } else { content.hmGlass(cornerRadius: 15) }
+    }
+}
+
 struct HMGlass: ViewModifier {
     var cornerRadius: CGFloat
     var fallback: Color
@@ -160,11 +179,10 @@ struct HMGlass: ViewModifier {
 
 /// Very subtle brushed-aluminium relief on top of a button's own colour: a faint sheen at the top, a
 /// slightly darker bottom and a fine light top edge — so the flat buttons read as physical keys.
-struct HMBevel: ViewModifier {
-    var cornerRadius: CGFloat
+struct HMBevel<S: InsettableShape>: ViewModifier {
+    var shape: S
 
     @ViewBuilder func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         if !AppLook.hardware {
             content
         } else {
@@ -200,7 +218,8 @@ struct HWDrop<S: Shape>: ViewModifier {
 
 extension View {
     func hwDrop<S: Shape>(_ shape: S, opacity: Double, y: CGFloat) -> some View { modifier(HWDrop(shape: shape, opacity: opacity, y: y)) }
-    func hmBevel(cornerRadius: CGFloat) -> some View { modifier(HMBevel(cornerRadius: cornerRadius)) }
+    func hmBevel(cornerRadius: CGFloat) -> some View { hmBevel(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)) }
+    func hmBevel<S: InsettableShape>(_ shape: S) -> some View { modifier(HMBevel(shape: shape)) }
 
     func hmGlass(cornerRadius: CGFloat = 14, fallback: Color = Theme.panelDark) -> some View {
         modifier(HMGlass(cornerRadius: cornerRadius, fallback: fallback))
@@ -275,6 +294,7 @@ final class MixerDock: ObservableObject {
 ///   [ Add Input | Record | External | Stream | Fullscreen ......... status ]
 struct ContentView: View {
     @ObservedObject private var mixerDock = MixerDock.shared
+    @AppStorage(ModulesLayout.key) private var modulesOn = false
     @Environment(SwitcherEngine.self) var engine
     @Environment(\.openWindow) private var openWindow
     @ViewState private var sheet: SheetRequest? = nil
@@ -296,7 +316,7 @@ struct ContentView: View {
             SystemHealthBanner()
             GeometryReader { geo in
                 let activeAudioInputs = engine.inputs.filter { $0.hasAudio && $0.audioFX.visibleInMixer }
-                let lay = SwitcherLayout(size: geo.size, mixerVisible: mixerDock.visible,
+                let lay = SwitcherLayout(size: geo.size, mixerVisible: modulesOn ? engine.layoutMixerVisible : mixerDock.visible,
                                        strips: 1 + engine.visibleBuses.count + (audioInputStripsCollapsed ? 0 : activeAudioInputs.count),
                                        inputStripsCollapsed: audioInputStripsCollapsed,
                                        topFraction: monitorFraction)
@@ -343,6 +363,13 @@ struct ContentView: View {
                         .onEnded { _ in dragStartFraction = nil })
                     .help(L("드래그해서 입력 영역 크기 조절"))
 
+                    if modulesOn {
+                    // Inputs | module columns | audio mixer, with draggable dividers (ModuleDock.swift)
+                    BottomRow(sheet: $sheet, audioInputStripsCollapsed: $audioInputStripsCollapsed,
+                              autoMixerWidth: lay.mixerWidth, inputDockLeft: inputDockLeft)
+                        .frame(width: geo.size.width)
+                        .frame(maxHeight: .infinity)
+                    } else {
                     // Inputs (fill the rest) | Audio mixer docked right, same height
                     HStack(spacing: 0) {
                         InputGrid(sheet: $sheet)
@@ -359,6 +386,7 @@ struct ContentView: View {
                     .frame(width: geo.size.width)
                     .frame(maxHeight: .infinity)
                     .clipped()
+                    }
                 }
             }
 
@@ -393,7 +421,7 @@ struct SwitcherLayout {
     static let transitionInset: CGFloat = 8
     static let header: CGFloat = 22
     static let transport: CGFloat = 26      // vMix video controls row under each monitor
-    static var stripWidth: CGFloat { AppLook.hardware ? 92 : 72 }
+    static var stripWidth: CGFloat { AppLook.hardware && !AppLook.compact ? 92 : 72 }
     /// Smallest height the TransitionColumn's fixed controls need (header gap, Quick Play, Cut,
     /// 4 transition rows, Stinger, Overlay 1–8, T-bar min 56, FTB + spacing). Below this the
     /// column overflowed its frame and its top/bottom buttons were pushed outside.
@@ -496,25 +524,32 @@ struct TopBar: View {
         }
         .padding(.horizontal, AppSkin.isMono ? 14 : 10)
         .frame(height: AppSkin.isMono ? 30 : 26)
-        .hmGlass(cornerRadius: 15)
+        .modifier(TopBarBand())
         .padding(.horizontal, AppSkin.isMono ? 8 : 0)
         .padding(.vertical, AppSkin.isMono ? 5 : 0)
     }
 }
 
-/// "● ON AIR 00:41:07" — time since the first stream output went live.
+/// "● ON AIR 00:41:07" — time since the first stream output went live. When every running stream has lost its
+/// connection (the platform ended it, network gone, reconnecting) it turns orange: "● NOT CONNECTED 00:41:07".
 struct OnAirChip: View {
     @Environment(SwitcherEngine.self) var engine
+    @AppStorage("onAirShowsConnection") private var showsConnection = false   // off = red ON AIR as before
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
-            let since = engine.outputs.filter { $0.config.kind == .stream && $0.running }.compactMap { $0.liveSince }.min()
+            let streams = engine.outputs.filter { $0.config.kind == .stream && $0.running }
+            let connected = !showsConnection || streams.contains { $0.state == Int32(MC_STATE_RUNNING) }
+            let since = streams.compactMap { $0.liveSince }.min()
             let t = since.map { Int(ctx.date.timeIntervalSince($0)) } ?? 0
-            Text(String(format: "● ON AIR %02d:%02d:%02d", t / 3600, (t / 60) % 60, t % 60))
+            let label = connected ? "ON AIR" : L("연결 안 됨").uppercased()
+            let color = connected ? Color(red: 1, green: 0.42, blue: 0.38) : Color.orange
+            Text(String(format: "● %@ %02d:%02d:%02d", label, t / 3600, (t / 60) % 60, t % 60))
                 .font(.system(size: 11, weight: .bold).monospacedDigit())
-                .foregroundColor(Color(red: 1, green: 0.42, blue: 0.38))
+                .foregroundColor(color)
                 .padding(.horizontal, 9).frame(height: 20)
-                .background(Capsule().fill(Theme.program.opacity(0.18)))
+                .background(Capsule().fill((connected ? Theme.program : Color.orange).opacity(0.18)))
+                .help(connected ? "" : L("송출 연결 안 됨 — 다시 연결하는 중 (설정에서 상태 확인)"))
         }
     }
 }
@@ -631,6 +666,35 @@ struct MonitorPane: View {
                     .buttonStyle(.plain)
                     .help(L("Safe Areas — 90% 액션 세이프 / 80% 타이틀 세이프 / 중앙 표시"))
                 }
+                if title == "Preview" {
+                    // Changes direct live (white) or on the next take (yellow), and the key for waiting changes
+                    let direct = engine.changesDirectLive
+                    Button { engine.changesDirectLive.toggle() } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: direct ? "bolt.fill" : "hourglass")
+                            Text(direct ? L("바로 송출") : L("전환 시 송출"))
+                        }
+                        .font(.system(size: 10, weight: .semibold))
+                        .padding(.horizontal, 6).frame(height: 16)
+                        .background(direct ? Color.black.opacity(0.3) : Color.yellow.opacity(0.9))
+                        .foregroundColor(direct ? .white : .black)
+                        .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help(L("켜짐: 방송 중인 입력의 위치·크롭·색 변경이 바로 나갑니다. 꺼짐: 프리뷰에만 보이고 다음 전환(CUT/AUTO)이나 '변경 사항 송출'로 나갑니다"))
+                    let held = engine.heldChangeCount
+                    if held > 0 {
+                        Button { engine.applyHeldChanges() } label: {
+                            Text(Lf("변경 사항 송출 (%@)", "\(held)"))
+                                .font(.system(size: 10, weight: .bold))
+                                .padding(.horizontal, 6).frame(height: 16)
+                                .background(Color.yellow).foregroundColor(.black)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .help(L("기다리는 변경 사항을 지금 방송에 내보냅니다 (화면 전환 없이)"))
+                    }
+                }
                 Button { engine.positionEdit.toggle() } label: {
                     HStack(spacing: 3) {
                         Image(systemName: "arrow.up.and.down.and.arrow.left.and.right")
@@ -742,6 +806,7 @@ struct BrowserBadge: View {
 
 struct BottomBar: View {
     @ObservedObject private var mixerDock = MixerDock.shared
+    @AppStorage(ModulesLayout.key) private var modulesOn = false
     @Environment(SwitcherEngine.self) var engine
     @Environment(\.openWindow) private var openWindow
     @Binding var sheet: SheetRequest?
@@ -791,12 +856,12 @@ struct BottomBar: View {
             ToolBarWindowButton(title: "MultiView", symbol: "rectangle.split.3x3", windowID: "multiview",
                                 help: L("MultiView — 레이아웃 · 칸마다 화면 선택 · 여러 개 만들어 모니터에 보내기"))
             Button {
-                mixerDock.visible.toggle()
+                engine.mixerVisible.toggle()
             } label: {
                 Image(systemName: "slider.vertical.3")
                     .foregroundColor(.white)
                     .frame(width: 30, height: 30)
-                    .background(mixerDock.visible ? Theme.accent : Theme.button)
+                    .background((modulesOn ? engine.layoutMixerVisible : mixerDock.visible) ? Theme.accent : Theme.button)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
                     .hmBevel(cornerRadius: Theme.radius)
             }
@@ -1387,8 +1452,7 @@ private struct MixerLinkButton: View {
                     if !remoteOn {
                         Text(L("원격 제어가 꺼져 있어 링크가 열리지 않습니다.")).font(.caption).foregroundColor(.orange)
                         Button(L("원격 제어 켜기")) {
-                            UserDefaults.standard.set(true, forKey: APIAccess.enabledKey)
-                            if APIAccess.mode == "off" { UserDefaults.standard.set("lan", forKey: APIAccess.modeKey) }
+                            APIAccess.enableForLinks()
                             engine.applyRemoteControl()
                             remoteOn = APIAccess.enabled
                         }
