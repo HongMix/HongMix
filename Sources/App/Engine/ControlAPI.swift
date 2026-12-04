@@ -156,13 +156,13 @@ final class HTTPAPIServer {
             }
             if path == "/stream.mjpg" {
                 // live PREVIEW / PROGRAM for the web remote (WebStream.swift) — the connection stays open
-                let queryPart = target.contains("?") ? String(target.split(separator: "?", maxSplits: 1)[1]) : ""
+                let queryPart = HTTPAPIServer.queryPart(target)
                 WebStreamHub.shared.attach(conn, query: APIProcessor.parseQuery(queryPart))
                 return
             }
             if path == "/videocue/thumb" {
                 // Video Cue remote: a cue's thumbnail (Quick Look, cached) — off the command queue
-                let queryPart = target.contains("?") ? String(target.split(separator: "?", maxSplits: 1)[1]) : ""
+                let queryPart = HTTPAPIServer.queryPart(target)
                 let q = APIProcessor.parseQuery(queryPart)
                 self.thumbQueue.async {
                     if let jpg = VideoCueRemote.thumb(q) {
@@ -175,7 +175,7 @@ final class HTTPAPIServer {
             }
             if path == "/thumb" || path == "/thumbnail" {
                 // picture on the main thread, JPEG encoding here (keeps the switcher UI free)
-                let queryPart = target.contains("?") ? String(target.split(separator: "?", maxSplits: 1)[1]) : ""
+                let queryPart = HTTPAPIServer.queryPart(target)
                 let q = APIProcessor.parseQuery(queryPart)
                 DispatchQueue.main.async {
                     let pb = self.engine.flatMap { WebRemote.thumbBuffer(q, $0) }
@@ -256,9 +256,14 @@ final class HTTPAPIServer {
                                             options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: 0.6])
     }
 
+    /// What follows the first "?" ("" when none). Not split(…)[1]: "/api/?" has nothing after the "?" and crashed.
+    static func queryPart(_ target: String) -> String {
+        target.firstIndex(of: "?").map { String(target[target.index(after: $0)...]) } ?? ""
+    }
+
     private func route(_ target: String, local: Bool) -> (String, String, String) {
         let pathPart = target.split(separator: "?", maxSplits: 1).first.map(String.init) ?? "/"
-        let queryPart = target.contains("?") ? String(target.split(separator: "?", maxSplits: 1)[1]) : ""
+        let queryPart = HTTPAPIServer.queryPart(target)
         let path = pathPart.lowercased()
         let q = APIProcessor.parseQuery(queryPart)
         if let r = TalentRemote.route(path, q) { return r }     // also served by Backstage, which has no engine
