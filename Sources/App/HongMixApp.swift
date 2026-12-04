@@ -613,6 +613,9 @@ struct InterfaceZoomCommands: Commands {
                 .keyboardShortcut("0", modifiers: .command)
                 .disabled(zoom == 1)
         }
+    }
+}
+
 /// Menu bar › Tools: the tool windows (also on the buttons below the switcher).
 private struct ToolsMenuItems: View {
     @Environment(\.openWindow) private var openWindow
