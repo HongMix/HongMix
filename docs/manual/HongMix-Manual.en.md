@@ -20,10 +20,8 @@ HongMix is a live production switcher for Apple Silicon Macs. Its layout, keyboa
 12. [Web remote and tally](#12-web-remote-and-tally)
 13. [Companion, Stream Deck and API](#13-companion-stream-deck-and-api)
 14. [General settings](#14-general-settings)
-15. [Video Cue](#15-video-cue)
-16. [MultiLayouts](#16-multilayouts)
-17. [Troubleshooting and FAQ](#17-troubleshooting-and-faq)
-18. [System requirements and credits](#18-system-requirements-and-credits)
+15. [Troubleshooting and FAQ](#15-troubleshooting-and-faq)
+16. [System requirements and credits](#16-system-requirements-and-credits)
 
 ---
 
@@ -246,7 +244,25 @@ The install steps were verified on the operator's Apple Silicon Mac. A real OMT 
 
 Both have their own windows and can also be added through the API with `AddInput Value=VideoCue` or `AddInput Value=MultiLayout`. Projects containing either input require HongMix 2.4.3 or newer and do not open in 2.4.1 or older.
 
-Full descriptions: [15. Video Cue](#15-video-cue) and [16. MultiLayouts](#16-multilayouts).
+Open them with the **Video Cue** and **MultiLayouts** buttons in the bottom bar.
+
+#### Video Cue: cue settings, outputs and remote
+
+- **Add Input › Video Cue** makes the first Video Cue input; every Video Cue input is one output (**+** under **Outputs**, for example one for Program and one for a stage screen). Per output: **Screen** (full screen on a display, **Identify monitors**), **Test card** (colour bars on this output only), delete (asks first; the last output stays).
+- Click a cue to set it on the right: the outputs it shows on (keys **1**, **2**, … with more than one output), **Name**, **In** / **Out** (Out 0 = end of file), **Show for** for stills (0 = until the next GO), **Fade in** / **Fade out**, **At the end** (hold last frame, go to black, loop or start the next cue), the picture (**Fit**, **Fill (crop)**, **Stretch**, zoom, pan) and **Crop %**. Picture changes on a playing cue apply at once; in, out and fade changes from the next GO. Number fields can be dragged left or right (higher up = bigger steps).
+- **Frame per output**: the dotted square next to an output › **Choose frame… (transparent PNG)**. HongMix finds the transparent opening and scales the media into it; **Media fills the whole picture** lays the frame over it instead. PANIC and the test card hide the frame.
+- **Background** (above the list): what shows when no cue plays — nothing (the HongMix logo), a colour, a still or a silent looping video.
+- **Remote link (browser)**: a link for a phone or tablet on the same network with the playing cue, time left, the list and **GO**, **STOP**, **◀ / ▶** and **PANIC** (asks first). It has its own key (**New link** stops the old one) and needs **Settings › Network › Remote control**.
+- API: see [docs/FUNCTIONS.md](../FUNCTIONS.md); `VideoCueFrame` (Value = output,path or output,none) sets a frame.
+
+#### MultiLayouts: editing and going on air
+
+- **New MultiLayout** starts with four scenes (side by side, full, PIP, quad). Drag boxes to move, corners to resize; they snap to each other and the edges. The layout bar has ready-made layouts and your own (**Save as my layout**).
+- Per box: border, rounded corners, zoom, pan, crop and visible in this scene. **Apply this box's look to all boxes** copies the look, not the inputs. In a **Fill** box the **Move picture** grip slides the picture inside the box.
+- Per scene: **Fly in**, **Grow**, **Fade** or **Cut** with a duration, and the crossfade time when a box changes input.
+- Clicking a scene only prepares it (nothing changes on air); **▶** or **TAKE** (Enter) puts it on air. Keys **1–9** choose a scene, **← / →** the previous / next.
+- With **Animate when going on air**, the box with the camera that was on Program starts full screen and moves into the layout (and back when you switch away); with **AUTO** it takes the transition time.
+- Scene buttons also appear on the MultiLayout tile and under Preview / Program. **Background** can be a colour, still, input or **None (transparent)** (to use the MultiLayout as an overlay or layer); a **Foreground** PNG goes on top.
 
 ### Other categories
 
@@ -819,141 +835,7 @@ Extra NDI discovery IPs, NDI runtime, web browser engine and DeckLink status, an
 
 ---
 
-## 15. Video Cue
-
-Video Cue plays a list of clips, stills and sound files, one after the other, the way a theatre or event cue list works. It has its own window (**Tools › Video Cue** in the menu bar, or **Video Cue** in the bottom bar) and appears in the switcher as a **Video Cue** input.
-
-### Build the cue list
-
-1. Add a Video Cue input: **Add Input › Video Cue**. The first one is your first output.
-2. Open the Video Cue window and drag video, image or audio files onto the list, or click **Add Files…**.
-3. Drag cues to reorder them. Right-click a cue to delete it (not while something plays).
-
-Each row shows the cue number, **▶** (start this cue now), the repeat key, a thumbnail, the name and what happens at the end. With more than one output, small keys **1**, **2**, … show on which outputs the cue appears; click one to switch it.
-
-### Run the show
-
-| Key | Action |
-|---|---|
-| **GO** (Space) | Start the cue marked **NEXT**; it crossfades from the one that plays. |
-| **STOP** (Esc) | Fade the playing cue out with its fade-out time. |
-| **◀ / ▶** | Choose which cue is next. |
-| **PANIC – BLACK SCREENS** | Everything black and silent at once, the background too, until the next GO. It sits at the bottom of the column, away from GO. |
-
-**NOW** shows the playing cue and its remaining time; **NEXT** shows what GO starts.
-
-### Cue settings
-
-Click a cue to open its settings on the right:
-
-- **Show this cue on**: the outputs this cue appears on (only with more than one output).
-- **Name**: shown in the list and on the remote.
-- **Playback**: **In** and **Out** (seconds; Out 0 = end of file) for clips, **Show for** for stills (0 = until the next GO), **Fade in**, **Fade out**.
-- **At the end**: **Hold last frame**, **Go to black**, **Loop**, or **Start next cue** (starts the next cue by itself). When you give a still a **Show for** time, the end switches from *Hold last frame* to *Go to black*, because holding would make the time meaningless.
-- **Start this cue when the Video Cue input goes to Program**: switch to Video Cue and this cue starts by itself (a still starts its **Show for** time).
-- **When it leaves Program: stop and ready the next cue**: switch away and the cue stops; the next one in the list is ready for the next time you switch to Video Cue.
-- **Picture**: **Fit**, **Fill (crop)** or **Stretch**, plus **Zoom**, **Pan X** and **Pan Y**.
-- **Crop %**: left, right, top and bottom.
-
-Picture changes on a playing cue apply at once; in, out and fade changes apply from the next GO.
-
-Number fields can also be dragged: click and drag left or right to change the value in steps. Drag higher up for bigger steps, lower down for finer ones.
-
-### Outputs
-
-Every Video Cue input is an output. Add one with **+** under **Outputs**, for example one for Program and one for a stage screen.
-
-- **Screen**: choose a connected display to show this output full screen. **Identify monitors** shows a number on every display.
-- **Test card**: colour bars on this output only, for checking a projector.
-- **Delete** (trash icon): asks first. The last output can't be deleted.
-- **Frame** (the dotted square): see below.
-
-### A frame per output
-
-A frame is a picture with a transparent opening (a PNG), drawn over everything on that output. Example: on the Program output the clips play inside a branded frame, while the studio monitor shows them without it.
-
-1. Click the dotted square next to the output and choose **Choose frame… (transparent PNG)**.
-2. HongMix looks for the transparent opening in the middle of the picture and scales everything that plays on that output (cues and background) into it, so the frame sits *around* the media instead of over it.
-3. In the same menu:
-   - **Fit the media into the frame's opening (auto)**: find the opening again, for example after editing the PNG.
-   - **Media fills the whole picture**: the media stays full screen and the frame lies over it.
-   - **No frame**: remove it.
-
-The icon is filled when an output has a frame. **PANIC** and the test card hide the frame.
-
-### Background
-
-What shows when no cue plays. Click **Background** above the list:
-
-- nothing chosen: the standard background, the HongMix logo on a dark gradient;
-- a colour;
-- a still;
-- a looping video (silent).
-
-### Sound
-
-The cue sound plays through the Video Cue input's channel in the Audio Mixer, so you can route it to buses like any other input. Each output can send its sound to its own bus.
-
-### Remote link
-
-Under **Remote link (browser)** in the Video Cue window you find a link for a phone, tablet or laptop on the same network. It shows the playing cue with its remaining time, what is next, the list with thumbnails, and the keys **GO**, **STOP**, **◀**, **▶** and **PANIC** (with a question first). Tap a cue to make it next.
-
-- The link has its own secret key and only controls Video Cue. **New link** makes a new key; the old link stops working.
-- It needs remote control to be on (**Settings › Network › Remote control**). If it is off, the window offers to turn it on.
-
-### API
-
-`VideoCueGo`, `VideoCueStop`, `VideoCuePanic`, `VideoCueNext`, `VideoCuePrevious`, `VideoCueSelect` (Value = cue number), `VideoCueAdd` (Value = file), `VideoCueBackground` (Value = `none`, `color,#RRGGBB`, `image,path` or `video,path`) and `VideoCueFrame` (Value = `output,path` or `output,none`; output 1 = the first Video Cue input).
-
----
-
-## 16. MultiLayouts
-
-A MultiLayout input shows up to eight boxes, each with its own input, in one picture: split screens, picture-in-picture, interview layouts. Scenes store where the boxes are; changing scene moves the boxes with an animation. Open the editor with **Tools › MultiLayouts** or **MultiLayouts** in the bottom bar.
-
-### Make a layout
-
-1. Click **New MultiLayout** (or **Add Input › MultiLayout**). It starts with four scenes: side by side, full, PIP and quad.
-2. Drag an input from the list onto a box. Double-click an input to put it in the selected box.
-3. Drag a box to move it, drag its corners to resize. Boxes snap to each other and to the edges.
-4. Use the layout bar for ready-made layouts (12 presets) or your own saved layouts (**Save as my layout**).
-
-### Box settings
-
-Select a box to set its **border** (width and colour), **rounded corners**, **zoom**, **pan** and **crop**, and whether it is visible in this scene. **Apply this box's look to all boxes** copies border, corners and fit (not the inputs).
-
-### Scenes and animation
-
-- Each scene stores the position of all boxes. Add, duplicate, move and delete scenes from the scene list (right-click).
-- For each scene choose how boxes appear: **Fly in**, **Grow**, **Fade** or **Cut**, and the duration.
-- **Crossfade when a box changes input**: how long the crossfade takes.
-
-### Preview and live
-
-- Click a scene to **prepare** it: the editor shows it, nothing changes on air.
-- **▶** next to a scene, or **TAKE** (Enter), puts the prepared scene on air with its animation.
-- Keys **1–9** choose a scene, **←** / **→** the previous and next scene.
-- While preparing, changing a box's input only applies to that scene; a note shows when the prepared scene differs from the one on air.
-
-### Switching in and out
-
-**Animate when going on air** (off by default, so CUT stays instant): when you switch from a camera to the MultiLayout, the box with that camera starts full screen and moves into the layout. Switching back to a single input animates too: that box grows to full screen while the others leave. With **AUTO**, the boxes move during the transition and take the transition's time (the slider above AUTO); with **CUT** they use the scene's own time.
-
-### On the switcher
-
-A MultiLayout tile shows scene buttons, and scene buttons also appear under the Preview and Program monitors when a MultiLayout is there, so you can change scenes without opening the editor.
-
-### Background and foreground
-
-Under the box settings: a **background** (colour, still or an input) behind the boxes and a **foreground** image (PNG) on top, for example a logo or a frame.
-
-### API
-
-`MultiLayoutScene` (Value = scene number or name), `MultiLayoutNext`, `MultiLayoutPrevious`, `MultiLayoutBoxInput` (Value = box,input), `MultiLayoutBoxOn` / `MultiLayoutBoxOff` (Value = box). Without Input, the MultiLayout on Program or Preview is used.
-
----
-
-## 17. Troubleshooting and FAQ
+## 15. Troubleshooting and FAQ
 
 **HongMix won't open ("unidentified developer").**
 Right-click HongMix in Applications, choose **Open**, then **Open** ([chapter 1](#first-launch)).
@@ -1007,7 +889,7 @@ Yes. Turn on **File frame-rate conform** in Settings › General › Playback.
 
 ---
 
-## 18. System requirements and credits
+## 16. System requirements and credits
 
 ### Requirements
 
