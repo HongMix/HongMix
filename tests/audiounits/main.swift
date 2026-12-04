@@ -60,4 +60,27 @@ check(b[198] < 0.02 && b[199] < 0.02, "ends at the new signal")
 check(abs(b[100] - 0.5) < 0.02, "halfway is half")
 check((0..<99).allSatisfy { b[$0 * 2] >= b[$0 * 2 + 2] }, "monotonic, no jump")
 
+// a steady trickle of misses (2 in every 50 blocks: never 3 in one window) trips on the long window
+var trickle = AUWatchdog()
+var trickleTrippedAt = -1
+for k in 0..<600 where trickleTrippedAt < 0 { if trickle.record(k % 25 == 0 ? .late : .onTime) { trickleTrippedAt = k } }
+check(trickleTrippedAt > 0 && trickleTrippedAt < 500, "2 misses per 50 blocks trips within the long window (at \(trickleTrippedAt))")
+var rare = AUWatchdog()
+for k in 0..<3000 { _ = rare.record(k % 60 == 0 ? .late : .onTime) }
+check(!rare.tripped, "one miss in 60 blocks (< 2 %) never trips")
+var shortAfterLong = AUWatchdog()
+for k in 0..<450 { _ = shortAfterLong.record(k % 60 == 0 ? .late : .onTime) }
+_ = shortAfterLong.record(.late); _ = shortAfterLong.record(.late)
+check(shortAfterLong.record(.late), "three in a row still trip at once")
+
+// declick: a dry block after wet starts at the last wet sample and reaches the dry signal after 10 ms
+var dryBlock = [Float](repeating: 0.2, count: 1600)
+dryBlock.withUnsafeMutableBufferPointer { AUFade.declick($0.baseAddress!, frames: 800, fromL: 0.8, fromR: -0.4) }
+check(abs(dryBlock[0] - 0.8) < 1e-6 && abs(dryBlock[1] + 0.4) < 1e-6, "declick starts at the last wet sample")
+check(dryBlock[AUFade.declickFrames * 2] == 0.2 && dryBlock[1599] == 0.2, "after 10 ms the block is untouched dry")
+check((0..<(AUFade.declickFrames - 1)).allSatisfy { dryBlock[$0 * 2] >= dryBlock[$0 * 2 + 2] }, "glides without a step")
+var tiny = [Float](repeating: 0, count: 4)
+tiny.withUnsafeMutableBufferPointer { AUFade.declick($0.baseAddress!, frames: 2, fromL: 1, fromR: 1) }
+check(tiny[0] == 1, "short block: still starts at the wet sample")
+
 if failures == 0 { print("audiounits test: PASS") } else { print("audiounits test: \(failures) FAILED"); exit(1) }
