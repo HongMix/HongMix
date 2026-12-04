@@ -1,4 +1,4 @@
-HongMix 2.3.10 — User Manual (English)
+HongMix 2.6.3 — User Manual (English)
 ================================================================
 A live production switcher for Apple Silicon Macs, with a vMix-style layout, shortcuts and API.
 Made by Hong Seunghoon (홍승훈) · 2026-10-28 · Korea
@@ -7,22 +7,47 @@ Contact: github.com/HongMix/HongMix/issues (feedback & bug reports)
 1. Installation
 ----------------------------------------------------------------
 Requirements: an Apple Silicon Mac (M1 and later), macOS 14 or later.
-Everything (FFmpeg, SRT, NDI runtime, Chromium web engine) is bundled inside the app — nothing else to install.
+FFmpeg, SRT, the NDI runtime and Chromium are bundled. Optional OMT input and DeckLink hardware need the extra installs below.
 
-[Option A — recommended] Double-click HongMix-2.3.10.pkg
+[Option A — recommended] Double-click HongMix-2.6.3.pkg
   1) If macOS says "unidentified developer": right-click the file → Open → Open
      (or System Settings → Privacy & Security → "Open Anyway").
   2) Continue → Install. HongMix is installed in Applications.
   3) First launch: if macOS warns, right-click HongMix in Applications → Open → Open (once).
      (HongMix is not notarized by Apple yet, so macOS asks once.)
 
-[Option B] Open HongMix-2.3.10.dmg → drag HongMix into Applications
+[Option B] Open HongMix-2.6.3.dmg → drag HongMix into Applications
   - If warned on first launch, right-click the app → Open (once).
 
 On first use macOS asks for permissions:
   - Camera / Microphone — allow when using camera or mic inputs
   - Screen Recording — only for Screen/Window capture inputs
   - Local Network — allow so NDI and SRT devices can be found
+
+Extra installs and setup (unchanged in 2.6.3)
+  - OMT input: install libomt.dylib and libvmx.dylib, then allow Local Network and restart HongMix.
+    Run these four Terminal lines; the checksum must print "omt.zip: OK":
+      cd ~/Downloads && curl -fL -o omt.zip https://github.com/openmediatransport/libomtnet/releases/download/v1.0.0.19/OpenMediaTransport.Binaries.Release.v1.0.0.19.zip
+      echo "c62460174499dabe703e3e57372daf5f1dd95f890355d11e30052b9ed35bdac4  omt.zip" | shasum -a 256 -c -
+      unzip -q omt.zip 'Libraries/MacOS/*' -d omt
+      sudo mkdir -p /usr/local/lib && sudo cp omt/Libraries/MacOS/libomt.dylib omt/Libraries/MacOS/libvmx.dylib /usr/local/lib/
+    OMT uses TCP 6400–6600 and Bonjour UDP 5353. A real sender was not tested for this release.
+  - DeckLink: install Blackmagic Desktop Video.
+  - Companion / Stream Deck: enable Remote control and choose "Devices on the network"; "Links only" blocks them.
+    The existing vMix module needs no install. The new HongMix module needs Companion 5.1+, Node.js 22,
+    npm install + npm run package, then import the .tgz. This packaging/import procedure has NOT yet been verified.
+  - Protected Talent / Video Cue / Mixer links: enable Remote control; "Links only" permits these links and tally.
+  - Desktop Capture: allow Screen & System Audio Recording, then restart HongMix.
+  - Google Sheets data: share as "Anyone with the link" or HTTP 401/403 is returned.
+
+New in 2.6.3
+  - Optional: advanced chroma key, main-window zoom, compact look, experimental Modules column,
+    stream-loss status, Talent Cue on-air strip, Replay CAM tile controls, transition clock and
+    MultiLayout picture sliding/transparent background. Defaults keep the 2.6.2 behavior.
+  - Window zoom: Command + / Command - / Command 0. The largest step is limited to the screen.
+  - Modules changes the bottom row; turn it off to restore the 2.6.2 layout.
+  - Advanced key: use at most four keyed HD sources or two keyed 4K sources at 1080p59.94.
+    Four keyed 4K sources measured 21–22 ms, over the 16.7 ms frame time.
 
 New in 2.2.3
   - Fixed SRT inputs dropping out after the receive buffer grew because live frames were consumed too slowly.

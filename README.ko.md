@@ -4,36 +4,33 @@
 
 <h1 align="center">HongMix</h1>
 
+<p align="center"><sub>✈️ HongMix 2.5.1은 밴쿠버 국제공항(YVR)에서 업데이트했습니다.</sub></p>
+
 <p align="center">
   <b>맥용 무료 라이브 방송·송출 스위처. M1 이후 모든 맥북 하나로 충분합니다. 윈도우 PC는 이제 필요 없습니다.</b><br>
   vMix 스타일 화면 · vMix 호환 API · SRT · RTMP · NDI® · DeckLink
 </p>
 
 <p align="center">
-  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ HongMix 2.4.3 다운로드</b></a>
+  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ HongMix 2.6.3 다운로드</b></a>
   &nbsp;·&nbsp; <a href="README.md">English</a>
   &nbsp;·&nbsp; <a href="https://github.com/HongMix/HongMix/issues">의견 남기기</a>
 </p>
 
 > **처음 실행할 때 “열지 않음” 또는 “휴지통으로 이동”만 보이면:** **시스템 설정 › 개인정보 보호 및 보안**의 아래쪽에서 **그래도 열기**를 누르세요. 고급 사용자는 `xattr -dr com.apple.quarantine /Applications/HongMix.app`을 실행해도 됩니다. HongMix는 공개용 임시 서명이며 아직 Apple 공증 전입니다.
 
-### 최신 업데이트 · 2.4.3
-- 관계없는 엔진 값이 바뀔 때 모든 화면을 다시 그리지 않습니다. 마스터 음소거·페이드·슬라이더가 밀리초 단위로 반응합니다.
-- Video Cue, 장면이 있는 8상자 MultiLayouts, 입력 설정 실시간 미리보기를 추가했습니다.
-- MultiLayouts 끌어 놓기와, 미리보기가 영역 밖으로 나갔을 때 입력 설정 ↺·슬라이더가 안 먹던 문제를 고쳤습니다.
-- 큰 입력 목록을 차분하게 만드는 **타일 버튼은 마우스를 올렸을 때만** 옵션을 추가했습니다. 기본은 꺼짐입니다.
-- 2.4.2는 건너뛰었습니다. 빌드 207의 번역·MultiView·MultiLayout·Video Cue·DMG·서명 검사를 통과했습니다. [한국어 릴리스 노트](docs/RELEASE-NOTES-2.4.3.ko.md) · [English](docs/RELEASE-NOTES-2.4.3.md)
+### 최신 업데이트 · 2.6.3
+- 선택형 고급 크로마키, 메인 창 확대·축소, 간결한 모습, 실험적 모듈 열, 트랜지션 시계와 송출 끊김 표시를 추가했습니다.
+- Talent Cue에 방송 중 영상과 남은 시간을 표시하고, 입력 타일에 Replay CAM과 속성 조작을 추가했습니다.
+- MultiLayout의 Fill 상자 안에서 영상을 밀고 투명 배경을 쓸 수 있습니다.
+- 새 옵션은 모두 기본으로 꺼져 있거나 2.6.2 모습을 유지합니다. 빌드 219는 시험 23개, 실행 24회와 두 차례 무드롭 안정성 시험을 통과했습니다. [한국어 릴리스 노트](docs/RELEASE-NOTES-2.6.3.ko.md) · [English](docs/RELEASE-NOTES-2.6.3.md)
 
-2.3.7의 MultiView·Talent Cue·하드웨어 룩, 2.3.10의 MultiView 이름표·스코프 창·하드웨어 룩 개선, 2.4.3의 Video Cue·MultiLayouts·입력 설정 미리보기를 기여해 주신 [@otiumvisuals](https://github.com/otiumvisuals) 님께 감사드립니다. 렌더 스레드 개선 아이디어는 Reddit의 Hawk_Super 님께 받았습니다.
+이번 2.6.3도 9개 PR로 기여해 주신 [@otiumvisuals](https://github.com/otiumvisuals) 님께 감사드립니다! 이전 2.6.2 기능 대부분과 MultiView·Talent Cue·하드웨어 룩·스코프·Video Cue·MultiLayouts·입력 설정 미리보기, 2.5.1 기능 대부분도 기여해 주셨습니다. 렌더 스레드 개선 아이디어는 Reddit의 Hawk_Super 님께 받았습니다.
 
 <table>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.4.2/ko-main-videocue.png" alt="HongMix 2.4.3 Video Cue" width="100%"><br><sub>Video Cue 재생과 제어</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.4.2/ko-main-multilayout.png" alt="HongMix 2.4.3 MultiLayouts" width="100%"><br><sub>8상자 MultiLayouts와 장면</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.4.3/ko-tiles-always.png" alt="버튼이 항상 보이는 입력 타일" width="100%"><br><sub>타일 버튼 항상 표시</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.4.3/ko-tiles-hover.png" alt="마우스를 올릴 때만 버튼이 보이는 입력 타일" width="100%"><br><sub>선택형 마우스 오버 버튼</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.5.1/ko-main.png" alt="HongMix 2.5.1 메인 스위처" width="100%"><br><sub>메인 스위처</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.5.1/ko-audio-mixer.png" alt="HongMix 2.5.1 오디오 믹서" width="100%"><br><sub>버스 믹스와 오디오 플러그인</sub></td>
   </tr>
 </table>
 
@@ -96,7 +93,7 @@ HongMix는 그 답을 바꾸려고 만든 프로그램입니다. Apple Silicon�
 뚜껑을 열고 카메라, SRT, NDI를 꽂으면 바로 온에어입니다.
 
 - **프레임당 평균 1.5ms 렌더**: 1080p59.94에서 M 시리즈 맥 기준 **프레임 드롭 0**
-- **설치 한 번으로 끝**: FFmpeg, SRT, NDI® 런타임, Chromium 웹 엔진이 설치 파일 하나에 다 들어 있습니다.
+- **설치 거의 한 번으로 끝**: FFmpeg, SRT, NDI® 런타임, Chromium 웹 엔진이 설치 파일 하나에 다 들어 있습니다. 따로 설치하는 것은 선택 기능뿐입니다: OMT 입력용 OMT 라이브러리, DeckLink 카드용 Blackmagic Desktop Video(“추가 설치” 참고).
 - **손에 익은 그대로**: vMix와 같은 화면 구성·단축키·HTTP/TCP API를 씁니다. 그래서 Companion이나 Stream Deck을 그대로 연결할 수 있습니다.
 
 ## 만든 이유
@@ -115,13 +112,13 @@ HongMix는 그 답을 바꾸려고 만든 프로그램입니다. Apple Silicon�
 
 | 구분 | 기능 |
 |---|---|
-| **입력** | 카메라·캡처카드(FaceTime, 아이폰 연속성 카메라, USB HDMI), **SRT**(리스너/콜러/랑데부), **RTMP** 수신 서버, URL/UDP/HLS, **NDI®**, **Blackmagic DeckLink**, 재생 바가 있는 미디어 파일, **리스트(플레이리스트) 입력**, 컬러/투명, 이미지, **자막 템플릿 24종**, 화면 캡처, **웹 브라우저**(Chromium, 소리 포함), 오디오 장치 |
-| **스위칭** | Cut, 전환 4슬롯, T‑바, 스팅어, 오버레이 4채널, FTB, **트리거**, **런다운(큐시트)**, 스케줄러 |
-| **화면** | Metal GPU 합성, **레이어**(2·4·9·16분할, PIP, 마우스로 위치 조정), 색보정, 크로마키, **3D LUT(.cube)**, **스코프**(웨이브폼·RGB 퍼레이드·벡터스코프·히스토그램) |
-| **오디오** | 마스터 + 버스 A~G, EQ·컴프·게이트·딜레이, **자동 더킹**, EBU R128 **LUFS** 미터, 헤드폰 모니터 |
-| **출력** | RTMP·SRT 송출(**이중 경로**, **리턴 피드**), 녹화(H.264·HEVC·ProRes, **멀티트랙 오디오**), **방송 딜레이 + DUMP**, MultiCorder(입력별 녹화), NDI 출력, DeckLink 출력, 풀스크린 |
-| **운영 도구** | 송출 전 점검, SRT 상황판, 사고 기록(블랙박스), 실시간 자막(CC), 온에어 시 자동 시작하는 카운트다운 |
-| **제어** | vMix 호환 HTTP 8088 / TCP 8099 API, 휴대폰 탤리, 웹 리모트, **접근 제어**(IP 제한·비밀번호) |
+| **입력** | 카메라·캡처카드(FaceTime, 아이폰 연속성, USB HDMI), **SRT**, **RTMP** 수신, URL/UDP/HLS, **NDI®**, **Blackmagic DeckLink**, **OMT**(외부 libomt), 미디어·**List**, 이미지/PDF, 타이틀, **시계**, 화면·창 캡처, **웹 브라우저**(소리 포함), 오디오 장치, 입력별 **방송 금지** |
+| **스위칭** | Cut, 전환 4슬롯, T‑바, 스팅어, **오버레이 8채널**, FTB, **트리거**, **런다운(큐시트)**, 스케줄러, Quick Play, Video Cue 목록·그룹 |
+| **화면** | Metal GPU 합성, **레이어**(2·4·9·16분할, PIP), MultiLayouts, 색 보정, 크로마키, AI 배경 제거, **3D LUT(.cube)**, 출력 회전·반전, **스코프** |
+| **오디오** | Master + 버스 A~G, 입력별 버스 레벨, 버스 이름·색, 입력용 노이즈 감소, EQ·컴프·게이트·딜레이, **자동 더킹**, EBU R128 **LUFS**, 헤드폰 모니터 |
+| **출력** | 출력별 소스·오버레이 선택, RTMP·SRT(**이중 경로**, **리턴 피드**), 해상도·절반 fps·**멀티트랙 오디오** 녹화, **방송 딜레이 + DUMP**, MultiCorder, NDI/DeckLink, MultiView·Talent·디스플레이 창, 독립 캔버스 크기·프레임레이트 |
+| **운영 도구** | 송출 전 점검, USB 속도 경고, SRT 상황판, 사고 기록, 비밀값을 가리는 앱 로그, 세션 백업 3개, 실시간 자막·번역, Replay, 데이터 소스, Video Cue, Talent Cue |
+| **제어** | vMix 호환 HTTP 8088 / TCP 8099 API, Companion 모듈·`/companion.json`, 휴대폰 탤리, 웹 리모트, 보호된 Video Cue·Audio Mixer·Talent 링크, **접근 제어**(로컬/네트워크/링크만, IP 제한·비밀번호) |
 | **언어** | 한국어 / English (설정에서 바로 전환) |
 
 ## 지금까지 확인된 것
@@ -184,6 +181,19 @@ OBS는 훌륭한 송출 프로그램입니다. HongMix는 vMix 계열의 프로�
 
 설명서: `docs/HongMix-설명서.txt` (한국어) · `docs/HongMix-Manual-EN.txt` (English)
 
+### 추가 설치와 설정
+
+| 쓰려는 기능 | 따로 할 일 | 안 하면 |
+|---|---|---|
+| 기본 기능(카메라, SRT/RTMP, NDI, 웹 브라우저, 녹화·송출) | 없음. 설치 파일에 들어 있습니다 | — |
+| **OMT 입력** | [한국어 설명서](docs/manual/HongMix-Manual.ko.md#omt)에 따라 `libomt.dylib`와 `libvmx.dylib` 설치, 로컬 네트워크 허용 | 입력 추가 › OMT에 라이브러리를 찾을 수 없다고 표시 |
+| **Blackmagic DeckLink 카드** | Blackmagic 지원 사이트에서 **Desktop Video** 설치 | DeckLink 장치가 목록에 안 나옴 |
+| **Companion / Stream Deck** | 설정 › 네트워크 › 원격 제어 켜기, **같은 네트워크의 장비** 허용. 기존 vMix 모듈은 그대로 사용 | 연결 안 됨. **링크만** 모드에서도 안 됨 |
+| **HongMix Companion 모듈** | Companion 5.1+와 직접 만든 모듈 패키지. 설명서 참고. 이 설치 방법은 **아직 직접 확인하지 못함** | 기존 vMix 모듈 사용 |
+| **웹 리모트·사회자·Video Cue·믹서 링크** | 원격 제어 켜기. 링크만 열려면 **링크만** 선택 | 링크가 안 열림 |
+| **화면 캡처** | 화면 및 시스템 오디오 녹음 허용 후 HongMix 다시 실행 | 화면 녹음 권한 안내 |
+| **Google 시트 데이터 소스** | 시트를 **링크가 있는 모든 사용자**로 공유 | HTTP 401/403 |
+
 ## macOS 권한
 
 각 기능을 처음 쓸 때 macOS가 허용을 묻습니다 (시스템 설정 › 개인정보 보호 및 보안):
@@ -193,7 +203,7 @@ OBS는 훌륭한 송출 프로그램입니다. HongMix는 vMix 계열의 프로�
 | Desktop Capture 입력, 시스템 오디오 | **화면 및 시스템 오디오 녹음** |
 | 카메라 / 캡처 카드 입력 | 카메라 |
 | Audio Input (마이크, 오디오 인터페이스) | 마이크 |
-| NDI 검색, 원격 제어 | 로컬 네트워크 |
+| NDI·OMT 검색, 원격 제어, Companion | 로컬 네트워크 |
 
 권한을 켠 뒤에는 **HongMix를 종료했다가 다시 실행**하세요. 화면 녹음 권한은 앱을 다시 켤 때 적용됩니다.
 
@@ -213,6 +223,10 @@ xcode-select --install                 # Command Line Tools (Xcode 없어도 됨
 ./scripts/build-ffmpeg-lgpl.sh         # LGPL FFmpeg → build/ffmpeg-lgpl (한 번만)
 ./scripts/build-cli.sh                 # → build/cli/HongMix.app
 ./scripts/make-dmg.sh                  # → build/dist/HongMix-<버전>.dmg / .pkg
+brew install ffmpeg srt pkgconf        # scripts/test-all.sh에 필요
+bash scripts/test-all.sh               # 앱 없이 도는 전체 시험(CI와 같음)
+HONGMIX_SIGN_ID="Apple Development: …" ./scripts/build-cli.sh  # 선택: 고정 서명
+./scripts/fetch-omt.sh                 # 선택: 직접 빌드할 앱에 OMT 라이브러리 포함
 ```
 
 `make-dmg.sh`는 기본으로 ad-hoc 서명합니다. 내 맥에서 빌드할 때마다 권한을 유지하려면 코드 서명 인증서를 만들어
@@ -224,12 +238,16 @@ xcode-select --install                 # Command Line Tools (Xcode 없어도 됨
 - Blackmagic DeckLink SDK: `ThirdParty/DeckLinkSDK/README.md`를 따라 하세요.
 - 웹 브라우저 입력용 CEF: `scripts/fetch-cef.sh`
 
+공개 배포판에는 OMT 라이브러리를 넣지 않습니다. 사용자가 직접 설치합니다(“추가 설치” 참고).
+
 ## 원격 제어 보안
 
 원격 제어는 **기본으로 꺼집니다.** Companion·Stream Deck·웹 리모트를 쓸 때 **설정 › 네트워크 › 원격 제어**에서 켜세요. 켠 뒤 보안 설정에서 HTTP 8088 / TCP 8099의 범위를 정할 수 있습니다.
 - 허용 범위: 같은 네트워크 / 이 맥에서만
 - 허용할 IP 목록
 - 웹·HTTP 비밀번호
+- **링크만**: 다른 기기는 키가 있는 Talent Cue·Video Cue·Audio Mixer 링크와 탈리만 열 수 있습니다. 다른 기기의 Companion·Stream Deck·웹 리모트는 **같은 네트워크의 장비**를 골라야 합니다.
+- 선택: 비밀번호를 정하면 TCP 8099도 이 맥과 허용 IP에서만 받습니다. 기본은 꺼져 있어 다른 맥의 기존 Companion이 그대로 동작합니다.
 
 다른 웹사이트가 브라우저를 통해 보내는 명령은 항상 차단됩니다.
 

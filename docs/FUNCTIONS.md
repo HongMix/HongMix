@@ -106,6 +106,9 @@ HongMix는 HTTP(`http://<IP>:8088/api/?Function=이름&Input=…&Value=…`)와 
 | `MirrorOn/Off, DeinterlaceOn/Off, SharpenOn/Off` | Input | 영상 처리를 켜고 끕니다. |
 | `SetCCGainR/G/B/RGB, SetCCGammaR/G/B/RGB, SetCCLiftR/G/B/RGB` | Input, Value | 색보정입니다. 범위: Gain 0~4, Gamma 0.1~4, Lift -1~1. |
 | `SetCCSaturation / SetCCHue` | Input, Value | 채도(0~3, 1=원본)와 색상(-180~180°)을 바꿉니다. |
+| `SetCCExposure` | Input, Value=-3~3 | HongMix: 노출(스톱). |
+| `SetCCContrast / SetCCHighlights / SetCCShadows / SetCCBlacks` | Input, Value=-100~100 | HongMix: 대비, 하이라이트, 섀도, 블랙. |
+| `SetCCTemperature / SetCCTint` | Input, Value=-100~100 | HongMix: 색온도(+ 따뜻하게), 틴트(+ 마젠타). |
 | `ColourCorrectionReset / ResetInput` | Input | 색보정 또는 모든 영상 설정을 초기화합니다. |
 | `NDISelectSourceByName / NDISelectSourceByIndex` | Input, Value | NDI 입력의 소스를 바꿉니다. |
 | `BackgroundRemovalOn / BackgroundRemovalOff / BackgroundRemovalOnOff` | Input | AI 배경 제거를 켜고 끕니다. |
@@ -141,7 +144,16 @@ XML 상태: `<hmVideoCue selected live remaining>`와 `<cue>`, MultiLayout 입�
 | `ReplaySetSource` | Input, Value=CAM 1~4 | 입력을 리플레이 카메라 슬롯에 지정합니다. |
 | `VideoCueGo / VideoCueStop / VideoCuePanic` |  | Video Cue: 다음 큐 시작(크로스페이드) · 현재 큐 페이드아웃 · 즉시 검은 화면과 무음. |
 | `VideoCueNext / VideoCuePrevious / VideoCueSelect` | VideoCueSelect: Value=큐 번호(1부터) | 다음 GO로 시작할 큐를 고릅니다. |
+| `ClockStart / ClockStop / ClockStartStop / ClockReset` | Input=시계 입력 | 시계 입력의 타이머(카운트다운·카운트업·스톱워치)를 시작·정지·리셋합니다. |
+| `SetClockCountdown` | Input=시계, Value=mm:ss·초 또는 `to HH:mm` | 카운트다운 시간(또는 그 시각까지)으로 바꾸고 리셋합니다. |
+| `SetNeverOnAir` | Input, Value=On·Off | 방송에 내보내지 않음: Preview·Program·오버레이·레이어 거부, MultiView·모니터에는 보임 (시계는 기본 On). XML: `hmNeverOnAir`, 시계는 `hmClock`·`hmClockRunning`. |
+| `AddInput` | Value=Clock\|clock·countdown·countup·stopwatch | 시계 입력 추가 (기본: 빨간색, 화면의 75%, Mac 설정에 따라 24시간 또는 AM/PM). |
 | `VideoCueAdd` | Value=파일 경로 | 큐 목록 끝에 영상·이미지·오디오 파일을 추가합니다. |
+| `VideoCuePause` |  | 재생 중인 큐를 일시정지 / 계속 재생합니다. |
+| `VideoCueList / VideoCueListAdd` | Value=목록 번호·이름 / 새 이름 | 보이는 큐 목록(탭)을 바꾸거나 새로 만듭니다. GO는 보이는 목록에서 재생하고, 다른 목록의 큐는 계속 재생됩니다. |
+| `VideoCueListSave / VideoCueListLoad` | Value=파일 경로 (.hmcues) | 보이는 큐 목록을 파일로 저장 / 저장한 목록을 새 탭으로 엽니다 (다른 프로덕션에서 다시 쓰기). 미디어 파일은 제자리에 둡니다. |
+| `VideoCueGroupAdd / VideoCueGroupGo` | Value=이름,첫-끝[,0] / 그룹 이름·번호 | 큐 번호 범위로 그룹을 만들거나 (0 = 이어서 재생 끔) 그룹의 첫 큐부터 시작합니다. |
+| `VideoCueSwitch` | Value=start,on\|off 또는 leave,nothing\|pause\|stop | 보이는 목록의 모든 큐: Program으로 가면 다음 큐 시작 / Program에서 빠지면 동작. |
 | `VideoCueBackground` | Value=none \| color,#RRGGBB \| image,경로 \| video,경로 | 큐가 없을 때 보이는 배경을 정합니다 (영상은 소리 없이 반복). |
 | `StartCaptions / StopCaptions / StartStopCaptions` |  | 실시간 자막을 시작·중지합니다. |
 | `CaptionsTest / ClearCaptions` |  | 시험 문장을 보내거나 현재 자막을 지웁니다. |
@@ -191,6 +203,11 @@ XML 상태: `<hmVideoCue selected live remaining>`와 `<cue>`, MultiLayout 입�
 | `Audio / AudioOn / AudioOff` | Input | 입력 음소거를 바꿉니다. |
 | `AudioAuto / AudioAutoOn / AudioAutoOff` | Input | Audio Auto(오디오가 비디오를 따라감)를 설정합니다. |
 | `AudioBus / AudioBusOn / AudioBusOff` | Input, Value=M,A,B… | 입력의 버스 라우팅을 바꿉니다. |
+| `SetBusSend` | Input, Value=버스(A–G),레벨(0–100) | HongMix: 입력이 그 버스로 보내는 레벨 (100 = Master와 같음). Master는 그대로. XML `hmBusSends`. |
+| `SetBusSendFollow / SetBusSendOwn` | Input, Value=버스 | HongMix: 그 버스 레벨이 채널 페이더를 따라감 / 자체 레벨. |
+| `SetBusName / SetBusColor` | Value=버스,이름 / 버스,#RRGGBB | HongMix: 버스 이름과 색 (빈 값 = 기본). XML `<busA name color>`. |
+| `PluginOn / PluginOff / PluginOnOff` | Input=… Value=gate·eq·comp, 또는 Value=버스(Master, A–G),플러그인 | HongMix: 입력·버스·Master의 플러그인 켜기/끄기. XML `hmPlugins`, `<busA plugins>`. |
+| `SetPlugin` | Value=[버스,]플러그인,항목,값 | HongMix: denoise amount · gate threshold · eq low/mid/high · comp threshold/ratio. 플러그인: denoise, gate, eq, comp. |
 | `SetVolume / SetVolumeFade` | Input, Value=0~100 / "볼륨,ms" | 입력 볼륨을 바꿉니다. SetVolumeFade는 지정한 시간 동안 페이드합니다. |
 | `SetVolumeChannel1/2, SetGain, SetGainChannel1/2, SetBalance` | Input, Value | 채널 볼륨, 게인(0~24dB), 밸런스(-1~1)를 바꿉니다. |
 | `Solo / SoloOn / SoloOff` | Input | 헤드폰 Solo를 켜고 끕니다. |

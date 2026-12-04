@@ -227,6 +227,7 @@ final class Blackbox: ObservableObject {
         for (k, t) in thumbs.enumerated() { write(t.1, to: folder, name: String(format: "before_%02d.jpg", k + 1)) }
         if let (name, text) = attachment, let d = text.data(using: .utf8) { write(d, to: folder, name: name) }
         let inc = Incident(time: now, kind: kind, detail: detail, folder: folder)
+        AppLog.warn("\(kindLabel(kind)): \(detail)")
         incidents.insert(inc, at: 0)
         if incidents.count > 200 { incidents.removeLast() }
         pendingAfter.append((inc.id, 10))

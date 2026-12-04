@@ -27,6 +27,31 @@ enum AppLook {
         return v
     }
     static func syncTexture(_ v: Bool) { if cachedTexture != v { cachedTexture = v } }
+
+    /// Black & White skin option: tally colour only in the Preview / Program title bar (tinted, with a line
+    /// under it); the monitor keeps a quiet neutral outline, so nothing around the picture pulls the eye.
+    /// Off by default (the full-colour tally outline, as before); on = tinted title bar.
+    static let tallyHeaderKey = "appLookTallyHeader"
+    private static var cachedTallyHeader: Bool?
+    static var tallyHeader: Bool {
+        if let c = cachedTallyHeader { return c }
+        let v = UserDefaults.standard.object(forKey: tallyHeaderKey) as? Bool ?? false
+        cachedTallyHeader = v
+        return v
+    }
+    static func syncTallyHeader(_ v: Bool) { if cachedTallyHeader != v { cachedTallyHeader = v } }
+
+    /// Compact look option: top bar on the window background (no band of its own), the hardware look's audio
+    /// strips at the clean look's sizes, transition tabs as one segmented row. Off by default (as before).
+    static let compactKey = "appLookCompact"
+    private static var cachedCompact: Bool?
+    static var compact: Bool {
+        if let c = cachedCompact { return c }
+        let v = UserDefaults.standard.bool(forKey: compactKey)
+        cachedCompact = v
+        return v
+    }
+    static func syncCompact(_ v: Bool) { if cachedCompact != v { cachedCompact = v } }
 }
 
 enum AppSkin: String, CaseIterable, Identifiable {
@@ -126,6 +151,13 @@ enum Theme {
 
 /// Floating chrome (top bar, bottom bar, monitor labels). Monochrome: Liquid Glass on macOS 26+,
 /// vibrancy material before that. Other skins: their flat panel colour.
+/// The top bar's own band; the compact look leaves the bar on the window background.
+struct TopBarBand: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        if AppLook.compact { content } else { content.hmGlass(cornerRadius: 15) }
+    }
+}
+
 struct HMGlass: ViewModifier {
     var cornerRadius: CGFloat
     var fallback: Color
@@ -147,11 +179,10 @@ struct HMGlass: ViewModifier {
 
 /// Very subtle brushed-aluminium relief on top of a button's own colour: a faint sheen at the top, a
 /// slightly darker bottom and a fine light top edge — so the flat buttons read as physical keys.
-struct HMBevel: ViewModifier {
-    var cornerRadius: CGFloat
+struct HMBevel<S: InsettableShape>: ViewModifier {
+    var shape: S
 
     @ViewBuilder func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         if !AppLook.hardware {
             content
         } else {
@@ -187,7 +218,8 @@ struct HWDrop<S: Shape>: ViewModifier {
 
 extension View {
     func hwDrop<S: Shape>(_ shape: S, opacity: Double, y: CGFloat) -> some View { modifier(HWDrop(shape: shape, opacity: opacity, y: y)) }
-    func hmBevel(cornerRadius: CGFloat) -> some View { modifier(HMBevel(cornerRadius: cornerRadius)) }
+    func hmBevel(cornerRadius: CGFloat) -> some View { hmBevel(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)) }
+    func hmBevel<S: InsettableShape>(_ shape: S) -> some View { modifier(HMBevel(shape: shape)) }
 
     func hmGlass(cornerRadius: CGFloat = 14, fallback: Color = Theme.panelDark) -> some View {
         modifier(HMGlass(cornerRadius: cornerRadius, fallback: fallback))
@@ -238,6 +270,7 @@ struct AudioMixerWindow: View {
 
     var body: some View {
         AudioMixerPanel(sheet: $sheet, inputStripsCollapsed: $collapsed)
+            .overlay(alignment: .bottomTrailing) { MixerLinkButton().padding(8) }
             .frame(minWidth: 320, minHeight: 360)
             .background(BrushedMetal(base: Theme.window))
             .onAppear { AudioMixerWindow.open += 1; engine.mixerVisible = false }
@@ -261,6 +294,7 @@ final class MixerDock: ObservableObject {
 ///   [ Add Input | Record | External | Stream | Fullscreen ......... status ]
 struct ContentView: View {
     @ObservedObject private var mixerDock = MixerDock.shared
+    @AppStorage(ModulesLayout.key) private var modulesOn = false
     @Environment(SwitcherEngine.self) var engine
     @Environment(\.openWindow) private var openWindow
     @ViewState private var sheet: SheetRequest? = nil
@@ -282,7 +316,7 @@ struct ContentView: View {
             SystemHealthBanner()
             GeometryReader { geo in
                 let activeAudioInputs = engine.inputs.filter { $0.hasAudio && $0.audioFX.visibleInMixer }
-                let lay = SwitcherLayout(size: geo.size, mixerVisible: mixerDock.visible,
+                let lay = SwitcherLayout(size: geo.size, mixerVisible: modulesOn ? engine.layoutMixerVisible : mixerDock.visible,
                                        strips: 1 + engine.visibleBuses.count + (audioInputStripsCollapsed ? 0 : activeAudioInputs.count),
                                        inputStripsCollapsed: audioInputStripsCollapsed,
                                        topFraction: monitorFraction)
@@ -302,6 +336,7 @@ struct ContentView: View {
                         .frame(width: lay.monitorWidth)
                         TransitionColumn()
                             .frame(width: SwitcherLayout.transitionWidth, height: lay.topHeight)
+                            .padding(.horizontal, SwitcherLayout.transitionInset)
                         MonitorPane(title: "Output", color: Theme.program, input: engine.input(withID: engine.programID),
                                     editLayers: { engine.outputEditLayers() }) {
                             engine.programSlot.latest()
@@ -328,6 +363,13 @@ struct ContentView: View {
                         .onEnded { _ in dragStartFraction = nil })
                     .help(L("드래그해서 입력 영역 크기 조절"))
 
+                    if modulesOn {
+                    // Inputs | module columns | audio mixer, with draggable dividers (ModuleDock.swift)
+                    BottomRow(sheet: $sheet, audioInputStripsCollapsed: $audioInputStripsCollapsed,
+                              autoMixerWidth: lay.mixerWidth, inputDockLeft: inputDockLeft)
+                        .frame(width: geo.size.width)
+                        .frame(maxHeight: .infinity)
+                    } else {
                     // Inputs (fill the rest) | Audio mixer docked right, same height
                     HStack(spacing: 0) {
                         InputGrid(sheet: $sheet)
@@ -344,6 +386,7 @@ struct ContentView: View {
                     .frame(width: geo.size.width)
                     .frame(maxHeight: .infinity)
                     .clipped()
+                    }
                 }
             }
 
@@ -374,9 +417,11 @@ struct ContentView: View {
 struct SwitcherLayout {
     static let gap: CGFloat = 6
     static let transitionWidth: CGFloat = 168
+    /// Extra room on each side of the transition column, so its keys don't crowd the monitors.
+    static let transitionInset: CGFloat = 8
     static let header: CGFloat = 22
     static let transport: CGFloat = 26      // vMix video controls row under each monitor
-    static var stripWidth: CGFloat { AppLook.hardware ? 92 : 72 }
+    static var stripWidth: CGFloat { AppLook.hardware && !AppLook.compact ? 92 : 72 }
     /// Smallest height the TransitionColumn's fixed controls need (header gap, Quick Play, Cut,
     /// 4 transition rows, Stinger, Overlay 1–8, T-bar min 56, FTB + spacing). Below this the
     /// column overflowed its frame and its top/bottom buttons were pushed outside.
@@ -389,7 +434,7 @@ struct SwitcherLayout {
     init(size: CGSize, mixerVisible: Bool, strips: Int, inputStripsCollapsed: Bool = false,
          topFraction: Double = 0.58) {
         let maxTop = max(200, size.height * CGFloat(topFraction))
-        var mw = max(200, (size.width - Self.transitionWidth - Self.gap * 4) / 2)
+        var mw = max(200, (size.width - Self.transitionWidth - Self.transitionInset * 2 - Self.gap * 4) / 2)
         var h = mw * 9 / 16 + Self.header + Self.transport
         if h > maxTop {                       // short window: shrink monitors, keep aspect
             h = maxTop
@@ -479,25 +524,32 @@ struct TopBar: View {
         }
         .padding(.horizontal, AppSkin.isMono ? 14 : 10)
         .frame(height: AppSkin.isMono ? 30 : 26)
-        .hmGlass(cornerRadius: 15)
+        .modifier(TopBarBand())
         .padding(.horizontal, AppSkin.isMono ? 8 : 0)
         .padding(.vertical, AppSkin.isMono ? 5 : 0)
     }
 }
 
-/// "● ON AIR 00:41:07" — time since the first stream output went live.
+/// "● ON AIR 00:41:07" — time since the first stream output went live. When every running stream has lost its
+/// connection (the platform ended it, network gone, reconnecting) it turns orange: "● NOT CONNECTED 00:41:07".
 struct OnAirChip: View {
     @Environment(SwitcherEngine.self) var engine
+    @AppStorage("onAirShowsConnection") private var showsConnection = false   // off = red ON AIR as before
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
-            let since = engine.outputs.filter { $0.config.kind == .stream && $0.running }.compactMap { $0.liveSince }.min()
+            let streams = engine.outputs.filter { $0.config.kind == .stream && $0.running }
+            let connected = !showsConnection || streams.contains { $0.state == Int32(MC_STATE_RUNNING) }
+            let since = streams.compactMap { $0.liveSince }.min()
             let t = since.map { Int(ctx.date.timeIntervalSince($0)) } ?? 0
-            Text(String(format: "● ON AIR %02d:%02d:%02d", t / 3600, (t / 60) % 60, t % 60))
+            let label = connected ? "ON AIR" : L("연결 안 됨").uppercased()
+            let color = connected ? Color(red: 1, green: 0.42, blue: 0.38) : Color.orange
+            Text(String(format: "● %@ %02d:%02d:%02d", label, t / 3600, (t / 60) % 60, t % 60))
                 .font(.system(size: 11, weight: .bold).monospacedDigit())
-                .foregroundColor(Color(red: 1, green: 0.42, blue: 0.38))
+                .foregroundColor(color)
                 .padding(.horizontal, 9).frame(height: 20)
-                .background(Capsule().fill(Theme.program.opacity(0.18)))
+                .background(Capsule().fill((connected ? Theme.program : Color.orange).opacity(0.18)))
+                .help(connected ? "" : L("송출 연결 안 됨 — 다시 연결하는 중 (설정에서 상태 확인)"))
         }
     }
 }
@@ -575,6 +627,8 @@ struct MonitorPane: View {
 
     var body: some View {
         let mono = AppSkin.isMono
+        let headerTally = mono && AppLook.tallyHeader
+        let radius: CGFloat = mono ? (AppLook.hardware ? 4 : 10) : 0
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 if mono {
@@ -612,6 +666,35 @@ struct MonitorPane: View {
                     .buttonStyle(.plain)
                     .help(L("Safe Areas — 90% 액션 세이프 / 80% 타이틀 세이프 / 중앙 표시"))
                 }
+                if title == "Preview" {
+                    // Changes direct live (white) or on the next take (yellow), and the key for waiting changes
+                    let direct = engine.changesDirectLive
+                    Button { engine.changesDirectLive.toggle() } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: direct ? "bolt.fill" : "hourglass")
+                            Text(direct ? L("바로 송출") : L("전환 시 송출"))
+                        }
+                        .font(.system(size: 10, weight: .semibold))
+                        .padding(.horizontal, 6).frame(height: 16)
+                        .background(direct ? Color.black.opacity(0.3) : Color.yellow.opacity(0.9))
+                        .foregroundColor(direct ? .white : .black)
+                        .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help(L("켜짐: 방송 중인 입력의 위치·크롭·색 변경이 바로 나갑니다. 꺼짐: 프리뷰에만 보이고 다음 전환(CUT/AUTO)이나 '변경 사항 송출'로 나갑니다"))
+                    let held = engine.heldChangeCount
+                    if held > 0 {
+                        Button { engine.applyHeldChanges() } label: {
+                            Text(Lf("변경 사항 송출 (%@)", "\(held)"))
+                                .font(.system(size: 10, weight: .bold))
+                                .padding(.horizontal, 6).frame(height: 16)
+                                .background(Color.yellow).foregroundColor(.black)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .help(L("기다리는 변경 사항을 지금 방송에 내보냅니다 (화면 전환 없이)"))
+                    }
+                }
                 Button { engine.positionEdit.toggle() } label: {
                     HStack(spacing: 3) {
                         Image(systemName: "arrow.up.and.down.and.arrow.left.and.right")
@@ -630,6 +713,10 @@ struct MonitorPane: View {
             .padding(.horizontal, mono ? 10 : 8)
             .frame(height: mono ? 26 : 22)
             .background(mono ? Theme.panelDark : color)
+            .overlay(headerTally ? TallyHeaderTint(color: color, live: title == "Output").allowsHitTesting(false) : nil)
+            .overlay(alignment: .bottom) {
+                if headerTally { Rectangle().fill(color).frame(height: 2).allowsHitTesting(false) }
+            }
             ZStack {
                 MonitorView(fps: 60, countDraws: title == "Output", source: source)
                 if title == "Preview" && safeAreas {
@@ -653,9 +740,37 @@ struct MonitorPane: View {
             TransportBar(input: input)
         }
         .background(Color.black)
-        .clipShape(RoundedRectangle(cornerRadius: mono ? (AppLook.hardware ? 4 : 10) : 0, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: mono ? (AppLook.hardware ? 4 : 10) : 0, style: .continuous).stroke(color, lineWidth: mono ? 1.5 : 2))   // tally at full strength: it is the on-air cue
+        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        // tally at full strength: it is the on-air cue — or, with the title-bar option, only in the bar
+        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .stroke(headerTally ? Color.white.opacity(0.12) : color, lineWidth: headerTally ? 1 : (mono ? 1.5 : 2)))
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// Tally tint of a monitor title bar (Black & White skin, colour-in-the-title-bar option). Red reads much
+/// darker than green at the same opacity, so Program gets a stronger tint to look as strong as Preview.
+/// Hardware look: the same light-top / dark-bottom sheen as the keys, so the bar reads as a lit panel.
+struct TallyHeaderTint: View {
+    let color: Color
+    let live: Bool
+
+    var body: some View {
+        ZStack {
+            color.opacity(live ? 0.36 : 0.22)
+            if AppLook.hardware {
+                LinearGradient(stops: [
+                    .init(color: .white.opacity(0.14), location: 0),
+                    .init(color: .white.opacity(0.04), location: 0.48),
+                    .init(color: .black.opacity(0.02), location: 0.52),
+                    .init(color: .black.opacity(0.18), location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+                VStack(spacing: 0) {
+                    Rectangle().fill(Color.white.opacity(0.16)).frame(height: 0.75)   // top edge highlight
+                    Spacer(minLength: 0)
+                }
+            }
+        }
     }
 }
 
@@ -691,6 +806,7 @@ struct BrowserBadge: View {
 
 struct BottomBar: View {
     @ObservedObject private var mixerDock = MixerDock.shared
+    @AppStorage(ModulesLayout.key) private var modulesOn = false
     @Environment(SwitcherEngine.self) var engine
     @Environment(\.openWindow) private var openWindow
     @Binding var sheet: SheetRequest?
@@ -740,12 +856,12 @@ struct BottomBar: View {
             ToolBarWindowButton(title: "MultiView", symbol: "rectangle.split.3x3", windowID: "multiview",
                                 help: L("MultiView — 레이아웃 · 칸마다 화면 선택 · 여러 개 만들어 모니터에 보내기"))
             Button {
-                mixerDock.visible.toggle()
+                engine.mixerVisible.toggle()
             } label: {
                 Image(systemName: "slider.vertical.3")
                     .foregroundColor(.white)
                     .frame(width: 30, height: 30)
-                    .background(mixerDock.visible ? Theme.accent : Theme.button)
+                    .background((modulesOn ? engine.layoutMixerVisible : mixerDock.visible) ? Theme.accent : Theme.button)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
                     .hmBevel(cornerRadius: Theme.radius)
             }
@@ -835,6 +951,34 @@ struct BottomBar: View {
 
 /// "Record ⚙" style toggle: main part starts/stops, gear opens settings.
 struct OutputBarButton: View {
+    /// "The recording is running — stop it?" Cancel is the default (Return / Esc).
+    static func confirmStopRecording() -> Bool {
+        let a = NSAlert()
+        a.alertStyle = .warning
+        a.messageText = L("녹화가 진행 중입니다. 정말 멈출까요?")
+        a.informativeText = L("멈추면 지금까지 녹화한 파일이 닫힙니다.")
+        let stop = a.addButton(withTitle: L("녹화 멈추기"))
+        let cancel = a.addButton(withTitle: L("취소"))
+        stop.keyEquivalent = ""
+        cancel.keyEquivalent = "\r"
+        stop.hasDestructiveAction = true
+        return a.runModal() == .alertFirstButtonReturn
+    }
+
+    /// "The stream is live — stop it?" Cancel is the default (Return / Esc).
+    static func confirmStopStream() -> Bool {
+        let a = NSAlert()
+        a.alertStyle = .warning
+        a.messageText = L("스트림이 방송 중입니다. 정말 멈출까요?")
+        a.informativeText = L("멈추면 시청자에게 방송이 끊깁니다.")
+        let stop = a.addButton(withTitle: L("스트림 멈추기"))
+        let cancel = a.addButton(withTitle: L("취소"))
+        stop.keyEquivalent = ""
+        cancel.keyEquivalent = "\r"
+        stop.hasDestructiveAction = true
+        return a.runModal() == .alertFirstButtonReturn
+    }
+
     @Environment(SwitcherEngine.self) var engine
     let title: String
     let kind: OutputKind
@@ -899,6 +1043,12 @@ struct OutputBarButton: View {
                     outputsSheet = kind
                 } else if !on && kind == .stream && engine.preflight().contains(where: { $0.level != .ok }) {
                     preflight = true          // something needs a look before going live
+                } else if on && kind == .record {
+                    // a click on the running REC must not end the recording by accident
+                    if Self.confirmStopRecording() { for k in kinds { engine.setOutputs(kind: k, running: false) } }
+                } else if on && kind == .stream {
+                    // the same for a live stream: the audience would lose the broadcast
+                    if Self.confirmStopStream() { for k in kinds { engine.setOutputs(kind: k, running: false) } }
                 } else {
                     for k in kinds { engine.setOutputs(kind: k, running: !on) }
                 }
@@ -1275,5 +1425,51 @@ struct BlinkingOrangeLabel: View {
             .frame(height: 30)
             .background(lit ? Color.orange : Color.orange.opacity(0.18))
         }
+    }
+}
+
+/// Audio Mixer window: share the mixer with a sound engineer (browser link with its own key).
+private struct MixerLinkButton: View {
+    @Environment(SwitcherEngine.self) var engine
+    @ViewState private var open = false
+    @ViewState private var token = AudioMixerRemote.token
+    @ViewState private var remoteOn = APIAccess.enabled
+
+    private var link: String {
+        let host = APIAccess.mode == "local" ? "localhost" : (HTTPAPIServer.localIPAddress() ?? "localhost")
+        return "http://\(host):8088/mixer?key=\(token)"
+    }
+
+    var body: some View {
+        Button { open.toggle() } label: { Label(L("링크 공유"), systemImage: "link") }
+            .cueKey()
+            .help(L("음향 담당자에게 브라우저 링크로 오디오 믹서만 공유"))
+            .popover(isPresented: $open) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(L("오디오 믹서 링크")).font(.headline)
+                    Text(L("같은 네트워크의 휴대폰, 태블릿, 노트북에서 엽니다. 오디오 믹서만 조작할 수 있습니다."))
+                        .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if !remoteOn {
+                        Text(L("원격 제어가 꺼져 있어 링크가 열리지 않습니다.")).font(.caption).foregroundColor(.orange)
+                        Button(L("원격 제어 켜기")) {
+                            APIAccess.enableForLinks()
+                            engine.applyRemoteControl()
+                            remoteOn = APIAccess.enabled
+                        }
+                    } else {
+                        Text(link).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                        HStack {
+                            Button(L("복사")) {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(link, forType: .string)
+                            }
+                            Button(L("열기")) { if let u = URL(string: link) { NSWorkspace.shared.open(u) } }
+                            Button(L("새 링크")) { token = AudioMixerRemote.newToken() }
+                                .help(L("새 링크를 만들면 예전 링크는 더 이상 작동하지 않습니다"))
+                        }
+                    }
+                }
+                .padding(14).frame(width: 380)
+            }
     }
 }

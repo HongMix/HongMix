@@ -1,0 +1,76 @@
+import Foundation
+
+/// GET /companion.json — everything a HongMix Companion button needs, in one small JSON object (the
+/// companion-module-hongmix module polls it a few times a second; commands go through /api as before).
+/// Numbers are 1-based like the vMix API; 0 = none.
+enum CompanionState {
+    static func json(_ e: SwitcherEngine) -> String {
+        let now = Date()
+        var d: [String: Any] = [:]
+        d["version"] = AppInfo.version
+        d["format"] = e.format.name
+        d["program"] = e.number(ofID: e.programID)
+        d["preview"] = e.number(ofID: e.previewID)
+        d["ftb"] = e.ftbOn
+        d["transitioning"] = TransitionUI.shared.transitioning
+        d["recording"] = e.outputs.contains { $0.config.kind == .record && $0.running && $0.state != Int32(MC_STATE_ERROR) }
+        d["streaming"] = e.anyRunning(kind: .stream)
+        // running but no stream connected (platform ended it, network gone, reconnecting)
+        // the STREAM key turns orange on a lost connection only with the app's option on (Settings › General), like the ON AIR chip
+        d["streamConnected"] = !UserDefaults.standard.bool(forKey: "onAirShowsConnection")
+            || e.outputs.contains { $0.config.kind == .stream && $0.running && $0.state == Int32(MC_STATE_RUNNING) }
+        d["external"] = e.anyRunning(kind: .ndi) || e.anyRunning(kind: .decklink)
+        d["multiCorder"] = e.multiCorderOn
+        d["fullscreen"] = FullscreenOutput.shared.isShowing
+        d["inputs"] = e.inputs.enumerated().map { k, i -> [String: Any] in
+            ["number": k + 1, "name": i.name, "type": APIProcessor.typeName(i.kind), "tally": e.tally(of: i),
+             "muted": i.muted, "volume": Int((fin(Double(i.volume)) * 100).rounded()), "playing": i.playing,
+             "position": fin(i.position), "duration": fin(i.duration), "state": Int(i.state)]
+        }
+        d["overlays"] = (0..<SwitcherEngine.overlayCount).map { c -> [String: Any] in
+            ["channel": c + 1, "input": e.number(ofID: e.overlayIDs[c]), "on": e.overlayOn[c]]
+        }
+        let vc = VideoCueEngine.shared
+        let cues = vc.list.cues
+        let names: [String] = cues.map(\.displayName)
+        let liveName: String = vc.liveCue?.displayName ?? ""          // 2.6.x: decks hold cues, not list indices
+        let nextName: String = names.indices.contains(vc.selected) ? names[vc.selected] : ""
+        let remaining: Double = fin(vc.remaining ?? -1, or: -1)
+        d["videoCue"] = ["selected": vc.selected + 1, "live": (vc.liveIndex ?? -1) + 1, "liveName": liveName,
+                         "nextName": nextName, "remaining": remaining, "length": fin(vc.liveLength ?? 0), "cues": names] as [String: Any]
+        d["multiLayouts"] = e.inputs.enumerated().compactMap { k, i -> [String: Any]? in
+            guard let m = i as? MultiLayoutInput else { return nil }
+            let s = m.multiLayout
+            let on = s.scenes.indices.contains(s.scene)
+            return ["input": k + 1, "name": i.name, "scene": on ? s.scene + 1 : 0,
+                    "sceneName": on ? s.scenes[s.scene].name : "", "scenes": s.scenes.map(\.name)]
+        }
+        let t = TalentCue.shared
+        let rem = fin(t.timer.remaining(at: now))
+        d["talent"] = [
+            "running": t.timer.running, "remaining": rem, "duration": fin(t.timer.duration), "countUp": t.timer.countUp, "phase": t.timer.phase(at: now).rawValue,
+            "timerText": timerText(t.timer.displaySeconds(at: now)), "message": t.liveMessage?.text ?? "", "blackout": t.blackout,
+            "timerOnDisplay": t.timerOnDisplay, "messages": t.messages.map(\.text),
+        ] as [String: Any]
+        d["captions"] = e.captions.running
+        d["replayRecording"] = ReplayEngine.shared.recording
+        extra(e, &d)
+        // NaN / inf (a file whose length isn't known yet) would make JSONSerialization raise an exception that
+        // `try?` doesn't catch — and Companion polls 4× a second: check first
+        guard JSONSerialization.isValidJSONObject(d),
+              let data = try? JSONSerialization.data(withJSONObject: d, options: [.sortedKeys]) else { return "{}" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    /// Features that live on other branches add their fields here.
+    static func extra(_ e: SwitcherEngine, _ d: inout [String: Any]) {}
+
+    /// "-1:05" in overtime, "12:30" otherwise.
+    private static func fin(_ v: Double, or z: Double = 0) -> Double { v.isFinite ? v : z }
+
+    static func timerText(_ seconds: Double) -> String {
+        guard seconds.isFinite else { return "0:00" }
+        let s = Int(min(abs(seconds), 1e7).rounded(.down))
+        return (seconds < 0 ? "-" : "") + String(format: "%d:%02d", s / 60, s % 60)
+    }
+}

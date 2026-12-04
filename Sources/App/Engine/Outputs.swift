@@ -1,5 +1,6 @@
 import Foundation
 import CoreVideo
+import VideoToolbox
 
 enum OutputKind: String, Codable, CaseIterable {
     case stream, record, ndi, decklink
@@ -75,9 +76,14 @@ struct OutputConfig: Codable, Identifiable, Equatable {
     var deckLinkKey = false
     /// "none", "straight", or "premultiplied".  deckLinkKey is retained for old project files.
     var deckLinkAlphaMode: String = "none"
+    /// Rotation / mirror of the picture this output sends (90 / 270 = portrait).
+    var orientation = OutputOrientation()
 
     // routing
     var bus: Int = 1                     // video: Output 1…4
+    /// Video source chosen directly (Program, Preview, Clean, a MultiView, an input …); nil = the bus above.
+    /// Each distinct source is rendered once per frame and shared by every output that uses it.
+    var source: BusSource? = nil
     var audioBus: String = "M"           // audio: M or A…G
     var rtmpUsername: String = ""
     var rtmpPassword: String = ""
@@ -98,6 +104,10 @@ struct OutputConfig: Codable, Identifiable, Equatable {
     var spillToBackupWhenFull = false
     /// Where to continue when the record disk is full ("" = the backup folder).
     var spillFolder: String = ""
+    /// Own size for this output: picture height (2160/1440/1080/720/540; 0 = the program format). Only smaller.
+    var outHeight: Int = 0
+    /// Own frame rate: 2 = every other program frame (50p → 25p); 1 = the program rate.
+    var fpsDivisor: Int = 1
 
     var extraBusIndices: [Int] {
         extraAudioBuses.uppercased().compactMap { AudioBus.index(String($0)) }.prefix(8).map { $0 }
@@ -170,6 +180,7 @@ extension OutputConfig {
         d.ndiName = try c.decodeIfPresent(String.self, forKey: .ndiName) ?? d.ndiName
         d.deckLinkIndex = try c.decodeIfPresent(Int.self, forKey: .deckLinkIndex) ?? d.deckLinkIndex
         d.deckLinkKey = c.value(.deckLinkKey, d.deckLinkKey)
+        d.orientation = c.value(.orientation, OutputOrientation())
         d.deckLinkAlphaMode = c.value(.deckLinkAlphaMode,
                                       d.deckLinkKey ? "premultiplied" : d.deckLinkAlphaMode)
         d.bus = c.value(.bus, d.bus)
@@ -185,7 +196,10 @@ extension OutputConfig {
         d.backupFolder = c.value(.backupFolder, d.backupFolder)
         d.spillToBackupWhenFull = c.value(.spillToBackupWhenFull, d.spillToBackupWhenFull)
         d.spillFolder = c.value(.spillFolder, d.spillFolder)
+        d.outHeight = c.value(.outHeight, d.outHeight)
+        d.fpsDivisor = c.value(.fpsDivisor, d.fpsDivisor)
         d.cbr = c.value(.cbr, d.cbr)
+        d.source = try? c.decodeIfPresent(BusSource.self, forKey: .source)
         self = d
     }
 }
@@ -381,7 +395,9 @@ final class OutputChannel: ObservableObject, Identifiable {
     }
     @Published private(set) var running = false
     @Published private(set) var state: Int32 = Int32(MC_STATE_IDLE)
-    @Published private(set) var message: String = ""
+    @Published private(set) var message: String = "" {
+        didSet { if message != oldValue, !message.isEmpty { AppLog.info("Output \(config.name): \(message)") } }
+    }
     @Published private(set) var statsText: String = ""
     @Published private(set) var lastFile: String = ""
     /// Latest encoder bitrate (not published — read by the health history every second).
@@ -459,6 +475,12 @@ final class OutputChannel: ObservableObject, Identifiable {
     private var ndiOut: OpaquePointer?
     private var dlOut: OpaquePointer?
     private var format = VideoFormat.defaultFormat
+    /// Own size / frame rate for the encoder (lock; set at start).
+    private var scaler: OutputScaler?
+    /// Turns the picture (rotation / mirror); DeckLink: `fitter` puts a portrait picture back into the SDI frame.
+    private var rotator: FrameRotator?
+    private var fitter: OutputScaler?
+    private var frameDivisor = 1
     private var startedAt = Date()
     /// When the current recording file began (splits start a new file but keep the output running).
     private var fileStartedAt = Date()
@@ -486,8 +508,8 @@ final class OutputChannel: ObservableObject, Identifiable {
     }
 
     /// Render-thread copy of the routing (updated from the main thread).
-    private var routingStore: (bus: Int, audioBus: Int, extra: [Int]) = (1, 0, [])
-    var routing: (bus: Int, audioBus: Int, extra: [Int]) {
+    private var routingStore: (bus: Int, audioBus: Int, extra: [Int], source: BusSource?) = (1, 0, [], nil)
+    var routing: (bus: Int, audioBus: Int, extra: [Int], source: BusSource?) {
         lock.lock()
         defer { lock.unlock() }
         return routingStore
@@ -495,7 +517,7 @@ final class OutputChannel: ObservableObject, Identifiable {
 
     func syncRouting() {
         let r = (max(1, min(4, config.bus)), AudioBus.index(config.audioBus) ?? 0,
-                 config.kind == .record ? config.extraBusIndices : [])
+                 config.kind == .record ? config.extraBusIndices : [], config.source)
         lock.lock()
         routingStore = r
         lock.unlock()
@@ -525,13 +547,19 @@ final class OutputChannel: ObservableObject, Identifiable {
                 lastFile = url
             }
             var cfg = mc_output_config()
-            cfg.width = Int32(format.width)
-            cfg.height = Int32(format.height)
+            let turned = c.orientation.size(format.width, format.height)
+            let size = OutputScaler.size(program: turned, height: c.outHeight)
+            let div = OutputScaler.divisor(c.fpsDivisor, programFPS: format.fps)
+            let newScaler = size == turned ? nil : OutputScaler(width: size.0, height: size.1)
+            let newRotator = c.orientation.isIdentity ? nil : FrameRotator(c.orientation)
+            lock.lock(); scaler = newScaler; rotator = newRotator; frameDivisor = div; lock.unlock()   // the render thread reads them
+            cfg.width = Int32(size.0)
+            cfg.height = Int32(size.1)
             cfg.fps_num = Int32(format.fpsNum)
-            cfg.fps_den = Int32(format.fpsDen)
+            cfg.fps_den = Int32(format.fpsDen * div)
             cfg.video_kbps = Int32(c.videoKbps)
             cfg.audio_kbps = Int32(c.audioKbps)
-            cfg.keyint_frames = Int32(max(1.0, (c.keyintSeconds * format.fps).rounded()))
+            cfg.keyint_frames = Int32(max(1.0, (c.keyintSeconds * format.fps / Double(div)).rounded()))
             cfg.reconnect = c.kind == .stream ? 1 : 0
             cfg.hardware = c.hardwareEncoder ? 1 : 0
             cfg.cbr = c.kind == .stream && c.cbr ? 1 : 0
@@ -607,6 +635,7 @@ final class OutputChannel: ObservableObject, Identifiable {
             }
             lock.lock()
             ndiOut = h
+            rotator = c.orientation.isIdentity ? nil : FrameRotator(c.orientation)
             lock.unlock()
             state = Int32(MC_STATE_RUNNING)
             message = Lf("NDI 송출 중: %@", "\(c.ndiName)")
@@ -620,6 +649,9 @@ final class OutputChannel: ObservableObject, Identifiable {
             }
             lock.lock()
             dlOut = h
+            rotator = c.orientation.isIdentity ? nil : FrameRotator(c.orientation)
+            // SDI keeps its frame size: a portrait picture goes into it pillarboxed
+            fitter = c.orientation.swapsSize ? OutputScaler(width: format.width, height: format.height) : nil
             lock.unlock()
             state = Int32(MC_STATE_RUNNING)
             if keyOutput {
@@ -690,6 +722,10 @@ final class OutputChannel: ObservableObject, Identifiable {
         lock.lock()
         let f = ffOut, n = ndiOut, d = dlOut, box = ffBox
         ffOut = nil
+        scaler = nil          // its buffer pool goes with it
+        rotator = nil
+        fitter = nil
+        frameDivisor = 1
         ffBox = nil
         ndiOut = nil
         dlOut = nil
@@ -721,10 +757,26 @@ final class OutputChannel: ObservableObject, Identifiable {
 
     /// Render thread: push one program frame. Encoders get the IOSurface itself (zero copy);
     /// only NDI / DeckLink read the pixels on the CPU.
-    func pushVideo(_ frame: CVPixelBuffer, width: Int, height: Int, tick: Int64) {
+    func pushVideo(_ source: CVPixelBuffer, width sw: Int, height sh: Int, tick: Int64) {
         lock.lock()
-        if let f = ffOut {
-            mc_output_push_pixelbuffer(f, Unmanaged.passUnretained(frame).toOpaque(), tick)
+        // turned picture (rotation / mirror); a frame whose turn failed is skipped, never sent unturned
+        var frame = source, width = sw, height = sh
+        if let r = rotator {
+            guard let t = r.apply(source) else { lock.unlock(); return }
+            frame = t
+            if let f = fitter, dlOut != nil, let fitted = f.scale(t) { frame = fitted }
+            width = CVPixelBufferGetWidth(frame); height = CVPixelBufferGetHeight(frame)
+        }
+        if let f = ffOut, tick % Int64(frameDivisor) == 0 {
+            // a smaller recording whose scale failed skips the frame: the full-size picture in the smaller
+            // encoder would come out cropped (top left)
+            if let sc = scaler {
+                if let pb = sc.scale(frame) {
+                    mc_output_push_pixelbuffer(f, Unmanaged.passUnretained(pb).toOpaque(), tick / Int64(frameDivisor))
+                }
+            } else {
+                mc_output_push_pixelbuffer(f, Unmanaged.passUnretained(frame).toOpaque(), tick / Int64(frameDivisor))
+            }
         }
         if ndiOut != nil || dlOut != nil {
             CVPixelBufferLockBaseAddress(frame, .readOnly)
@@ -1049,5 +1101,39 @@ struct SRTStats {
         if Double(latencyMs) > 0 && rttMs * 4 > Double(latencyMs) { return 1 }   // SRT wants latency ≥ 4×RTT
         if lossPercent > 0.5 { return 1 }
         return 0
+    }
+}
+
+
+/// An output's own picture size: program frames scaled down on the GPU (VideoToolbox) into pooled
+/// IOSurface buffers, so the encoder keeps its zero-copy path. Render thread.
+final class OutputScaler {
+    let width: Int, height: Int
+    private var session: VTPixelTransferSession?
+    private var pool: CVPixelBufferPool?
+
+    init(width: Int, height: Int) {
+        self.width = width; self.height = height
+        VTPixelTransferSessionCreate(allocator: nil, pixelTransferSessionOut: &session)
+        if let s = session { VTSessionSetProperty(s, key: kVTPixelTransferPropertyKey_ScalingMode, value: kVTScalingMode_Letterbox) }
+        pool = PixelBufferFactory.makePool(width: width, height: height, minimumCount: 6)
+    }
+    deinit { if let s = session { VTPixelTransferSessionInvalidate(s) } }
+
+    func scale(_ src: CVPixelBuffer) -> CVPixelBuffer? {
+        guard let s = session, let pool, let dst = PixelBufferFactory.makeBuffer(pool: pool) else { return nil }
+        return VTPixelTransferSessionTransferImage(s, from: src, to: dst) == noErr ? dst : nil
+    }
+
+    /// Encoder size for a chosen height: only smaller than the program, even numbers, program aspect.
+    static func size(program: (Int, Int), height: Int) -> (Int, Int) {
+        guard height > 0, height < program.1 else { return program }
+        let w = Int((Double(program.0) * Double(height) / Double(program.1)).rounded()) & ~1
+        return (w, height & ~1)
+    }
+
+    /// Frame divisor that still leaves a sensible rate (≥ 23.976 fps): 50 → 25, 59.94 → 29.97; 25 stays 25.
+    static func divisor(_ d: Int, programFPS: Double) -> Int {
+        d >= 2 && programFPS / Double(d) >= 23.9 ? d : 1
     }
 }

@@ -1,0 +1,138 @@
+// Pure helpers: HongMix's /companion.json → Companion variables and feedback answers.
+// No Companion API here, so test/state.test.js can check it without Companion running.
+
+/** "1:05", "-0:12" (overtime), "" for a negative "unknown" (-1 from HongMix means: nothing on air). */
+export function clock(seconds, { unknownBelowZero = false } = {}) {
+	if (typeof seconds !== 'number' || Number.isNaN(seconds)) return ''
+	if (unknownBelowZero && seconds < 0) return ''
+	const s = Math.floor(Math.abs(seconds))
+	return `${seconds < 0 ? '-' : ''}${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
+export function inputName(state, number) {
+	return state?.inputs?.find((i) => i.number === number)?.name ?? ''
+}
+
+/** Variable definitions (SDK 2: an object by id): fixed ones, one name per input, one per MultiLayout. */
+export function variableDefinitions(state) {
+	const defs = {
+		program_number: { name: 'Program input number' },
+		program_name: { name: 'Program input name' },
+		preview_number: { name: 'Preview input number' },
+		preview_name: { name: 'Preview input name' },
+		recording: { name: 'Recording (true/false)' },
+		streaming: { name: 'Streaming (true/false)' },
+		vc_live_name: { name: 'Video Cue: cue on air' },
+		vc_next_name: { name: 'Video Cue: next cue (GO starts it)' },
+		vc_next_number: { name: 'Video Cue: next cue number' },
+		vc_remaining: { name: 'Video Cue: time left of the cue on air (m:ss)' },
+		vc_progress: { name: 'Video Cue: how far the cue on air is (0–100, for a gauge)' },
+		talent_time: { name: 'Talent Cue: timer (m:ss, - in overtime)' },
+		talent_phase: { name: 'Talent Cue: normal / warning / critical / overtime' },
+		talent_progress: { name: 'Talent Cue: time used (0–100, for a gauge)' },
+		talent_message: { name: 'Talent Cue: message on the display' },
+		held_changes: { name: 'Inputs whose changes wait for a take (On take)' },
+	}
+	for (const i of state?.inputs ?? []) defs[`input_${i.number}_name`] = { name: `Input ${i.number}: name` }
+	;(state?.videoCue?.cues ?? []).forEach((_, k) => (defs[`vc_cue_${k + 1}_name`] = { name: `Video Cue: cue ${k + 1} name` }))
+	;(state?.talent?.messages ?? []).forEach((_, k) => (defs[`talent_msg_${k + 1}`] = { name: `Talent Cue: message ${k + 1}` }))
+	for (const m of state?.multiLayouts ?? []) {
+		m.scenes.forEach((_, k) => (defs[`ml${m.input}_scene_${k + 1}_name`] = { name: `MultiLayout ${m.input}: scene ${k + 1} name` }))
+	}
+	for (const m of state?.multiLayouts ?? []) {
+		defs[`ml${m.input}_scene_name`] = { name: `MultiLayout ${m.input} (${m.name}): scene on air` }
+	}
+	return defs
+}
+
+/** 0–100: share of `total` already used when `left` remains; 0 when unknown. */
+export function percentUsed(left, total) {
+	if (!(total > 0) || typeof left !== 'number' || left < 0) return 0
+	return Math.round(Math.min(100, Math.max(0, (1 - left / total) * 100)))
+}
+
+export function variableValues(state) {
+	if (!state) return {}
+	const vc = state.videoCue ?? {}
+	const t = state.talent ?? {}
+	const v = {
+		program_number: state.program ?? 0,
+		program_name: inputName(state, state.program),
+		preview_number: state.preview ?? 0,
+		preview_name: inputName(state, state.preview),
+		recording: String(!!state.recording),
+		streaming: String(!!state.streaming),
+		vc_live_name: vc.liveName ?? '',
+		vc_next_name: vc.nextName ?? '',
+		vc_next_number: vc.selected ?? 0,
+		vc_remaining: clock(vc.remaining, { unknownBelowZero: true }),
+		vc_progress: percentUsed(vc.remaining, vc.length),
+		talent_time: t.timerText ?? clock(t.remaining),
+		talent_phase: t.phase ?? '',
+		talent_progress: t.countUp ? 0 : percentUsed(Math.max(0, t.remaining ?? 0), t.duration),
+		talent_message: t.message ?? '',
+		held_changes: state.heldChanges ?? 0,
+	}
+	for (const i of state.inputs ?? []) v[`input_${i.number}_name`] = i.name
+	;(vc.cues ?? []).forEach((n, k) => (v[`vc_cue_${k + 1}_name`] = n))
+	;(t.messages ?? []).forEach((n, k) => (v[`talent_msg_${k + 1}`] = n))
+	for (const m of state.multiLayouts ?? []) m.scenes.forEach((n, k) => (v[`ml${m.input}_scene_${k + 1}_name`] = n))
+	for (const m of state.multiLayouts ?? []) v[`ml${m.input}_scene_name`] = m.sceneName ?? ''
+	return v
+}
+
+/** Boolean feedback answers, by feedback id. `o` = the feedback's options. */
+export function feedbackState(state, id, o = {}) {
+	if (!state) return false
+	switch (id) {
+		case 'program':
+			return state.program === Number(o.input)
+		case 'preview':
+			return state.preview === Number(o.input)
+		case 'tally': // on air in any way (Program, overlay, layer, MultiLayout box)
+			return state.inputs?.find((i) => i.number === Number(o.input))?.tally === 1
+		case 'overlay':
+			return !!state.overlays?.find((x) => x.channel === Number(o.channel))?.on
+		case 'recording':
+			return !!state.recording
+		case 'streaming':
+			return !!state.streaming
+		case 'stream_disconnected': // older HongMix without the field: never orange
+			return !!state.streaming && state.streamConnected === false
+		case 'ftb':
+			return !!state.ftb
+		case 'muted':
+			return !!state.inputs?.find((i) => i.number === Number(o.input))?.muted
+		case 'vc_live':
+			return (state.videoCue?.live ?? 0) > 0
+		case 'vc_cue_live':
+			return state.videoCue?.live === Number(o.cue)
+		case 'vc_cue_next':
+			return state.videoCue?.selected === Number(o.cue)
+		case 'ml_scene':
+			return state.multiLayouts?.find((m) => m.input === Number(o.input))?.scene === Number(o.scene)
+		case 'talent_running':
+			return !!state.talent?.running
+		case 'talent_phase':
+			return state.talent?.phase === o.phase
+		case 'talent_message':
+			return (state.talent?.messages ?? [])[Number(o.message) - 1] === state.talent?.message && !!state.talent?.message
+		case 'changes_waiting':
+			return (state.heldChanges ?? 0) > 0
+		case 'changes_on_take':
+			return state.changesDirectLive === false
+		default:
+			return false
+	}
+}
+
+/** Lists that shape the action/feedback dropdowns and presets: rebuild those when this changes. */
+export function shapeKey(state) {
+	if (!state) return ''
+	return JSON.stringify([
+		(state.inputs ?? []).map((i) => i.name),
+		state.videoCue?.cues ?? [],
+		(state.multiLayouts ?? []).map((m) => [m.input, m.scenes]),
+		state.talent?.messages ?? [],
+	])
+}

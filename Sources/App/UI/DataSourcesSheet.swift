@@ -1,7 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// vMix-style Data Sources manager: Google Sheets / CSV → title fields, row selection, auto next.
+/// vMix-style Data Sources manager: Google Sheets / CSV / Excel / JSON / XML / RSS / text → title fields
+/// (text, image, colour, visibility, whole tables), row selection, auto next.
 struct DataSourcesButton: View {
     @Environment(SwitcherEngine.self) var engine
     @ViewState private var show = false
@@ -18,7 +19,7 @@ struct DataSourcesButton: View {
                 .hmBevel(cornerRadius: 3)
         }
         .buttonStyle(.plain)
-        .help(L("데이터 소스 — Google Sheets/CSV를 자막에 연결"))
+        .help(L("데이터 소스 — Google Sheets · CSV · Excel · JSON · XML/RSS를 자막과 표에 연결"))
         .sheet(isPresented: $show) { DataSourcesSheet(manager: engine.dataSources).environment(engine) }
     }
 }
@@ -31,8 +32,9 @@ struct DataSourcesSheet: View {
     @ViewState private var newName = ""
     @ViewState private var newURL = ""
 
-    init(manager: DataSourceManager) {
+    init(manager: DataSourceManager, select: UUID? = nil) {
         self.manager = manager
+        if let select { _selected = ViewState(wrappedValue: select) }
     }
 
     var body: some View {
@@ -54,11 +56,12 @@ struct DataSourcesSheet: View {
                     GroupBox(L("새 데이터 소스")) {
                         VStack(alignment: .leading, spacing: 6) {
                             TextField(L("이름 (예: Chips)"), text: $newName).textFieldStyle(.roundedBorder)
-                            TextField(L("Google Sheets 링크 / CSV URL / 파일 경로"), text: $newURL).textFieldStyle(.roundedBorder)
+                            TextField(L("Google Sheets 링크 / URL (CSV · JSON · XML · RSS) / 파일 경로"), text: $newURL).textFieldStyle(.roundedBorder)
                             HStack {
                                 Button(L("파일 선택…")) {
                                     let p = NSOpenPanel()
-                                    p.allowedContentTypes = [.commaSeparatedText, .tabSeparatedText, .plainText]
+                                    p.allowedContentTypes = [.commaSeparatedText, .tabSeparatedText, .plainText, .json, .xml]
+                                        + ["xlsx", "xlsm", "rss", "atom"].compactMap { UTType(filenameExtension: $0) }
                                     if p.runModal() == .OK, let u = p.url {
                                         newURL = u.path
                                         if newName.isEmpty { newName = u.deletingPathExtension().lastPathComponent }
@@ -124,6 +127,11 @@ private struct SourceDetail: View {
     @ViewState private var bindInput: UUID? = nil
     @ViewState private var bindField = ""
     @ViewState private var bindColumn = 0
+    @ViewState private var bindTarget: DataTarget = .text
+    @ViewState private var bindRowMode: DataRowMode = .selected
+    @ViewState private var bindOffset = 0
+    @ViewState private var bindFormat = ""
+    @ViewState private var bindFixed = 1
 
     private var titles: [TitleInput] { engine.inputs.compactMap { $0 as? TitleInput } }
 
@@ -140,9 +148,27 @@ private struct SourceDetail: View {
                                                        set: { source.config.pollSeconds = Double($0) }), in: 1...3600, unit: L("초"))
                     .fixedSize()
                 Toggle(L("첫 행은 제목"), isOn: $source.config.hasHeader).fixedSize()
+                    .help(L("CSV · Excel · 텍스트 · JSON 표: 첫 행을 열 이름으로 씁니다"))
+                    .onChange(of: source.config.hasHeader) { _ in source.fetch { manager.select(source, row: source.config.row) } }
+                Toggle(L("행 ↔ 열"), isOn: $source.config.transpose).fixedSize()
+                    .help(L("'이름 | 값' 줄로 된 시트: 첫 열이 열 이름이 됩니다"))
+                    .onChange(of: source.config.transpose) { _ in source.fetch { manager.select(source, row: source.config.row) } }
                 Spacer()
                 Text(source.status).font(.caption).foregroundColor(.secondary)
                     .lineLimit(2).multilineTextAlignment(.trailing)
+            }
+            HStack(spacing: 12) {
+                Picker(L("형식"), selection: $source.config.format) {
+                    ForEach(DataFormat.allCases) { Text(DataSourceDetailText.format($0)).tag($0) }
+                }
+                .frame(width: 220)
+                .onChange(of: source.config.format) { _ in source.fetch { manager.apply() } }
+                TextField(L("시트 / 경로"), text: $source.config.path, prompt: Text(DataSourceDetailText.pathPrompt(source.config.format)))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 280)
+                    .help(L("Excel: 시트 이름 또는 번호 · JSON: 배열까지의 키 (예: data.items) · XML: 반복되는 요소 이름 (예: item). 비우면 자동"))
+                    .onSubmit { source.fetch { manager.apply() } }
+                Spacer(minLength: 0)
             }
             // row control
             HStack(spacing: 8) {
@@ -152,6 +178,8 @@ private struct SourceDetail: View {
                     .minimumScaleFactor(0.8)
                 Spacer()
                 Toggle(L("자동 다음 행"), isOn: $source.config.autoNext).fixedSize()
+                Toggle(L("반복"), isOn: $source.config.loop).fixedSize()
+                    .help(L("마지막 행 다음에 첫 행으로 (끄면 마지막 행에서 멈춤)"))
                 NumberField(L("간격"), value: Binding(get: { Int(source.config.autoNextSeconds) },
                                                   set: { source.config.autoNextSeconds = Double($0) }), in: 1...600, unit: L("초"))
                     .fixedSize()
@@ -186,16 +214,24 @@ private struct SourceDetail: View {
             .background(Color.black.opacity(0.25))
 
             // bindings
-            GroupBox(L("자막 연결 (선택 행의 열 → 타이틀 필드)")) {
+            GroupBox(L("자막 연결 (열 → 타이틀 필드)")) {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(manager.bindings.filter { $0.sourceID == source.id }) { b in
                         HStack {
                             let t = engine.input(withID: b.inputID)
-                            Text("\(t.map { "\(engine.number(of: $0)). \($0.name)" } ?? "(삭제된 입력)") · \(b.fieldID)")
+                            Text("\(t.map { "\(engine.number(of: $0)). \($0.name)" } ?? L("(삭제된 입력)")) · \(b.fieldID)")
                                 .lineLimit(1).truncationMode(.middle)
+                            Text(DataSourceDetailText.target(b.target)).foregroundColor(.secondary)
                             Image(systemName: "arrow.left")
-                            Text(source.headers.indices.contains(b.column) ? source.headers[b.column] : Lf("열 %@", "\(b.column + 1)"))
-                                .bold()
+                            if b.target != .table {
+                                let col = b.resolvedColumn(headers: source.headers)
+                                Text(source.headers.indices.contains(col) ? source.headers[col] : Lf("열 %@", "\(col + 1)"))
+                                    .bold()
+                            } else {
+                                Text(L("전체 표")).bold()
+                            }
+                            Text(DataSourceDetailText.row(b)).foregroundColor(.secondary)
+                            if !b.format.isEmpty { Text("“\(b.format)”").foregroundColor(.secondary).lineLimit(1) }
                             Spacer()
                             Button(role: .destructive) { manager.bindings.removeAll { $0.id == b.id } } label: {
                                 Image(systemName: "trash")
@@ -208,33 +244,126 @@ private struct SourceDetail: View {
                             Text(L("선택")).tag(UUID?.none)
                             ForEach(titles) { t in Text("\(engine.number(of: t)). \(t.name)").tag(UUID?.some(t.id)) }
                         }
-                        .frame(minWidth: 150, idealWidth: 220, maxWidth: 220)
+                        .frame(minWidth: 150, idealWidth: 200, maxWidth: 200)
+                        Picker(L("연결"), selection: $bindTarget) {
+                            ForEach(DataTarget.allCases) { Text(DataSourceDetailText.target($0)).tag($0) }
+                        }
+                        .frame(minWidth: 110, idealWidth: 140, maxWidth: 150)
                         Picker(L("필드"), selection: $bindField) {
                             Text(L("선택")).tag("")
                             if let t = titles.first(where: { $0.id == bindInput }) {
-                                ForEach(t.document.fields.filter { $0.kind == .text }) { f in Text(f.id).tag(f.id) }
+                                ForEach(t.document.fields.filter { DataSourceDetailText.fits($0, bindTarget) }) { f in Text(f.id).tag(f.id) }
                             }
                         }
-                        .frame(minWidth: 130, idealWidth: 200, maxWidth: 200)
-                        Picker(L("열"), selection: $bindColumn) {
-                            ForEach(Array(source.headers.enumerated()), id: \.offset) { c in Text(c.element).tag(c.offset) }
-                        }
                         .frame(minWidth: 120, idealWidth: 180, maxWidth: 180)
+                    }
+                    HStack {
+                        if bindTarget != .table {
+                            Picker(L("열"), selection: $bindColumn) {
+                                ForEach(Array(source.headers.enumerated()), id: \.offset) { c in Text(c.element).tag(c.offset) }
+                            }
+                            .frame(minWidth: 120, idealWidth: 180, maxWidth: 180)
+                        }
+                        Picker(L("행"), selection: $bindRowMode) {
+                            Text(bindTarget == .table ? L("선택 행 강조") : L("선택 행")).tag(DataRowMode.selected)
+                            Text(bindTarget == .table ? L("강조 없음") : L("고정 행")).tag(DataRowMode.fixed)
+                        }
+                        .frame(minWidth: 120, idealWidth: 160, maxWidth: 170)
+                        if bindTarget != .table {
+                            if bindRowMode == .selected {
+                                Stepper(value: $bindOffset, in: -50...50) {
+                                    Text(bindOffset == 0 ? L("그대로") : Lf("%@행", bindOffset > 0 ? "+\(bindOffset)" : "\(bindOffset)"))
+                                        .monospacedDigit().frame(minWidth: 44, alignment: .leading)
+                                }
+                                .help(L("선택 행에서 몇 행 아래/위를 읽을지 (다음 순서 · 순위표를 필드 여러 개로 만들 때)"))
+                                .fixedSize()
+                            } else {
+                                NumberField(L("행 번호"), value: $bindFixed, in: 1...100_000, width: 60).fixedSize()
+                            }
+                        }
+                        if bindTarget == .text {
+                            TextField(L("형식"), text: $bindFormat, prompt: Text(L("예: 이름: {0}")))
+                                .textFieldStyle(.roundedBorder).frame(minWidth: 110, maxWidth: 180)
+                                .help(L("{0} = 이 열의 값, {열 이름} = 같은 행의 다른 열. 비우면 값 그대로"))
+                        }
+                        Spacer()
                         Button(L("연결")) {
                             guard let i = bindInput, !bindField.isEmpty else { return }
-                            manager.bindings.append(DataBinding(inputID: i, fieldID: bindField, sourceID: source.id, column: bindColumn))
+                            var b = DataBinding(inputID: i, fieldID: bindField, sourceID: source.id,
+                                                column: bindTarget == .table ? 0 : bindColumn, target: bindTarget,
+                                                rowMode: bindRowMode, rowOffset: bindOffset, fixedRow: bindFixed - 1)
+                            // follows the column by name when the sheet's columns move (only when real names)
+                            if bindTarget != .table, source.config.hasHeader,
+                               source.headers.indices.contains(bindColumn) { b.columnName = source.headers[bindColumn] }
+                            if bindTarget == .text { b.format = bindFormat.trimmingCharacters(in: .whitespaces) }
+                            manager.bindings.append(b)
                             manager.apply()
                         }
                         .disabled(bindInput == nil || bindField.isEmpty)
                         .fixedSize()
                     }
+                    .onChange(of: bindTarget) { _ in bindField = "" }
                     if titles.isEmpty {
                         Text(L("먼저 Add Input → Title로 타이틀 입력을 추가하세요.")).font(.caption).foregroundColor(.secondary)
+                    } else {
+                        Text(L("텍스트 · 이미지(경로/URL, 파일 이름은 소스 파일 옆에서 찾음) · 색 (#RRGGBB) · 보이기 (비어 있음/0/nee/false = 숨김) · 표 (소스 전체를 표 필드에)"))
+                            .font(.caption).foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .padding(4)
             }
         }
         .padding(12)
+    }
+}
+
+/// Labels for the Data Sources window.
+enum DataSourceDetailText {
+    static func format(_ f: DataFormat) -> String {
+        switch f {
+        case .auto: return L("자동")
+        case .csv: return "CSV / TSV"
+        case .excel: return "Excel (.xlsx)"
+        case .json: return "JSON"
+        case .xml: return "XML / RSS"
+        case .text: return L("텍스트 (한 줄 = 한 행)")
+        }
+    }
+
+    static func pathPrompt(_ f: DataFormat) -> String {
+        switch f {
+        case .excel: return L("시트 (비우면 첫 시트)")
+        case .json: return L("예: data.items")
+        case .xml: return L("예: item")
+        default: return L("자동")
+        }
+    }
+
+    static func target(_ t: DataTarget) -> String {
+        switch t {
+        case .text: return L("텍스트")
+        case .image: return L("이미지")
+        case .color: return L("색")
+        case .visible: return L("보이기")
+        case .table: return L("표")
+        }
+    }
+
+    static func row(_ b: DataBinding) -> String {
+        if b.target == .table { return b.rowMode == .selected ? L("선택 행 강조") : "" }
+        if b.rowMode == .fixed { return Lf("%@행 고정", "\(b.fixedRow + 1)") }
+        return b.rowOffset == 0 ? L("선택 행") : Lf("선택 행 %@", b.rowOffset > 0 ? "+\(b.rowOffset)" : "\(b.rowOffset)")
+    }
+
+    /// Fields a target can drive: text → text fields, image → image fields, table → table fields,
+    /// colour / visibility → any field.
+    static func fits(_ f: TitleField, _ t: DataTarget) -> Bool {
+        switch t {
+        case .text: return f.kind == .text
+        case .image: return f.kind == .image
+        case .table: return f.kind == .table
+        case .color, .visible: return true
+        }
     }
 }

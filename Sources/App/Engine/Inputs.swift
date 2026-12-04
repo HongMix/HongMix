@@ -60,6 +60,9 @@ final class FFmpegInput: CallbackInput {
     var isList: Bool { playlist.count > 1 }
     private let listQueue = DispatchQueue(label: "list.switch", qos: .userInitiated)
     private var queuedListIndex: Int?
+    /// PR #71: a seek / restart in the tail of a List item now replays the SAME file (C side). Its position
+    /// dropping below 0.5 s then is not the hand-off to the queued item — don't advance for a moment.
+    private var listAdvanceHoldUntil: CFTimeInterval = 0
 
     override init(config: InputConfig) {
         super.init(config: config)
@@ -86,9 +89,10 @@ final class FFmpegInput: CallbackInput {
         let old: OpaquePointer?
         handleLock.lock(); old = handle; handle = nil; handleLock.unlock()
         position = 0
-        listQueue.async { [weak self] in
+        // strong self until the old handle is closed: its threads call back into self (passUnretained)
+        listQueue.async { [self] in
             if let h = old { mc_input_close(h) }
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
                 self.audio.clear()
                 self.start()
@@ -253,7 +257,7 @@ final class FFmpegInput: CallbackInput {
                 playlist[next].withCString { path in withHandle { mc_input_queue_next($0, path) } }
             }
         }
-        if let queued = queuedListIndex, p < 0.5, position > 1.0 {
+        if let queued = queuedListIndex, p < 0.5, position > 1.0, CACurrentMediaTime() > listAdvanceHoldUntil {
             playlistIndex = queued
             config.url = playlist[queued]
             queuedListIndex = nil
@@ -282,6 +286,7 @@ final class FFmpegInput: CallbackInput {
     }
 
     override func seek(seconds: Double) {
+        if isList, queuedListIndex != nil { listAdvanceHoldUntil = CACurrentMediaTime() + 1.5 }
         let us = Int64(max(0, seconds) * 1_000_000)
         audio.clear() // discard pre-seek PCM; the C scheduler restarts from the requested media PTS
         withHandle { h in mc_input_seek(h, us) }
@@ -323,6 +328,7 @@ final class FFmpegInput: CallbackInput {
     }
 
     override func restart() {
+        if isList, queuedListIndex != nil { listAdvanceHoldUntil = CACurrentMediaTime() + 1.5 }
         restartGraceUntil = CACurrentMediaTime() + 1.0
         withHandle { h in mc_input_restart(h) }
         if supportsTransport && !playing { playing = true }
@@ -367,6 +373,63 @@ final class NDIInput: CallbackInput {
         tallyLock.lock()
         defer { tallyLock.unlock() }
         return handle.map { mc_ndi_recv_link($0) != 0 } ?? false
+    }
+
+    /// Diagnostics (API state): longest video callback / longest gap between audio frames (ms), then reset.
+    func receiveDiagnostics() -> (videoCallbackMs: Double, audioGapMs: Double) {
+        tallyLock.lock(); defer { tallyLock.unlock() }
+        var v = 0.0, a = 0.0
+        if let h = handle { mc_ndi_recv_diag(h, &v, &a) }
+        return (v, a)
+    }
+}
+
+// MARK: - OMT (Open Media Transport)
+
+/// OMT receiver (mc_omt.c): libomt is loaded at runtime, so without it the input reports that and stays dark.
+final class OMTInput: CallbackInput {
+    private var handle: OpaquePointer?
+    private let tallyLock = NSLock()
+
+    override var alphaPremultiplied: Bool { false }
+
+    override func start() {
+        guard handle == nil else { return }
+        guard mc_omt_available() != 0 else {
+            postStatus(Int32(MC_STATE_ERROR), L("OMT 라이브러리를 찾을 수 없음"))
+            return
+        }
+        handle = mc_omt_recv_open(config.omtSource, makeCallbacks())
+        if handle == nil { postStatus(Int32(MC_STATE_ERROR), L("OMT 수신을 시작할 수 없음")) }
+    }
+
+    override func stop() {
+        tallyLock.lock()
+        let h = handle
+        handle = nil
+        tallyLock.unlock()
+        if let h = h { mc_omt_recv_close(h) }
+        video.clear()
+        audio.clear()
+    }
+
+    override func setTally(program: Bool, preview: Bool) {
+        tallyLock.lock()
+        if let h = handle { mc_omt_recv_set_tally(h, program ? 1 : 0, preview ? 1 : 0) }
+        tallyLock.unlock()
+    }
+
+    override var linkAlive: Bool {
+        tallyLock.lock()
+        defer { tallyLock.unlock() }
+        return handle.map { mc_omt_recv_link($0) != 0 } ?? false
+    }
+
+    /// Sources on the network ("HOST (Source)"), from libomt's discovery (Bonjour).
+    static func sources() -> [String] {
+        var buf = [CChar](repeating: 0, count: 16384)
+        _ = mc_omt_list_sources(&buf, Int32(buf.count))
+        return String(cString: buf).split(separator: "\n").map(String.init)
     }
 }
 
@@ -479,14 +542,31 @@ final class ColorInput: InputSource {
 
 final class ImageInput: InputSource {
     override var alphaPremultiplied: Bool { true }
+    /// Reading a file can block for long (a NAS that hangs, macOS asking for folder access): never on the
+    /// main thread, or the whole app hangs at launch while a session restores.
+    private static let loadQueue = DispatchQueue(label: "HongMix.imageLoad", qos: .userInitiated)
+    private var loadGen = 0                  // under genLock: only the newest start() may show its picture
+    private let genLock = NSLock()
+    /// Video Cue decks: the still must be there when the cue's play / fade starts in the same pass (else a cut-in
+    /// still showed black for the load time), so they load in start() as before.
+    var loadsSynchronously = false
 
     override func start() {
         let path = (config.imagePath as NSString).expandingTildeInPath
+        genLock.lock(); loadGen += 1; let gen = loadGen; genLock.unlock()
+        if loadsSynchronously { load(path, gen: gen); return }
+        postStatus(Int32(MC_STATE_CONNECTING), L("불러오는 중…"))
+        Self.loadQueue.async { [weak self] in self?.load(path, gen: gen) }
+    }
+
+    private func load(_ path: String, gen: Int) {
+        func current() -> Bool { genLock.lock(); defer { genLock.unlock() }; return gen == loadGen }
         guard let image = NSImage(contentsOfFile: path),
               let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-            postStatus(Int32(MC_STATE_ERROR), L("이미지를 열 수 없음"))
+            if current() { postStatus(Int32(MC_STATE_ERROR), L("이미지를 열 수 없음")) }
             return
         }
+        guard current() else { return }
         let w = cg.width, h = cg.height
         guard let pool = PixelBufferFactory.makePool(width: w, height: h, minimumCount: 1),
               let pb = PixelBufferFactory.makeBuffer(pool: pool) else { return }
@@ -501,11 +581,12 @@ final class ImageInput: InputSource {
             }
         }
         CVPixelBufferUnlockBaseAddress(pb, [])
+        guard current() else { return }
         video.store(pb)
         postStatus(Int32(MC_STATE_RUNNING), "\(w)×\(h)")
     }
 
-    override func stop() {}
+    override func stop() { genLock.lock(); loadGen += 1; genLock.unlock() }   // a load still running shows nothing
 }
 
 // MARK: - Camera / UVC / capture devices via AVFoundation

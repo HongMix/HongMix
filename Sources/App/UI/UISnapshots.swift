@@ -28,6 +28,16 @@ enum UISnapshots {
         case "replay":
             return view(ReplayView().environment(engine).background(Color(white: 0.08)),
                         size: NSSize(width: 1640, height: 1100), to: path)
+        case "datasources":     // Data window, first source selected
+            return view(DataSourcesSheet(manager: engine.dataSources, select: engine.dataSources.sources.first?.id).environment(engine).background(Color(white: 0.12)),
+                        size: NSSize(width: 1100, height: 820), to: path)
+        case let n where n.hasPrefix("titleeditor"):     // "titleeditor" or "titleeditor:<input number>", first table selected
+            let titles = engine.inputs.compactMap { $0 as? TitleInput }
+            let num = Int(n.split(separator: ":").last ?? "") ?? 0
+            guard let t = titles.first(where: { engine.number(of: $0) == num }) ?? titles.first else { return "No title input" }
+            return view(TitleEditorSheet(title: t, select: t.document.fields.first { $0.kind == .table }?.id)
+                            .environment(engine).background(Color(white: 0.12)),
+                        size: NSSize(width: 900, height: 760), to: path)
         case "replaysettings":
             return view(ReplaySettingsSheet().environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 720, height: 980), to: path)
@@ -37,6 +47,9 @@ enum UISnapshots {
         case "multilayouts":
             return view(MultiLayoutWindow().environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 1400, height: 820), to: path)
+        case "addinput":        // Add Input, its category list (Camera selected)
+            return view(InputEditorSheet(kind: .camera, editing: nil).environment(engine).background(Color(white: 0.12)),
+                        size: NSSize(width: 900, height: 760), to: path)
         case "multiview":
             return view(MultiViewEditor().environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 980, height: 720), to: path)

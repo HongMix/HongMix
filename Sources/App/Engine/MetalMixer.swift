@@ -5,7 +5,7 @@ import IOSurface
 import CoreGraphics
 import CoreText
 
-/// Must match `LayerParams` in Mixer.metal (6 Int32, 22 Float, keyOn Int32 + 6 Float, yuv Int32 — same order).
+/// Must match `LayerParams` in Mixer.metal (6 Int32, 22 Float, keyOn Int32 + 6 Float, yuv Int32 — same order; showMatte last).
 struct LayerParams {
     var has: Int32 = 0
     var premul: Int32 = 0
@@ -46,6 +46,14 @@ struct LayerParams {
     var zoomX: Float = 1
     var zoomY: Float = 1
     var fitMode: Int32 = 0  // 0 fit, 1 fill, 2 stretch
+    var exposure: Float = 0
+    var contrast: Float = 0
+    var highlights: Float = 0
+    var shadows: Float = 0
+    var blacks: Float = 0
+    var temperature: Float = 0
+    var tint: Float = 0
+    var showMatte: Int32 = 0    // monitor only: the alpha as black / white
 }
 /// Must match `MixParams` in Mixer.metal.
 struct MixParams {
@@ -116,7 +124,7 @@ struct ComposeLayer {
     var radius: Float = 0
 }
 
-/// One source for the program mixer (layer slots: 0 A, 1 B, 2-5 overlays, 6 stinger).
+/// One source for the program mixer (layer slots: 0 A, 1 B, 2-9 overlays, 10 stinger).
 struct LayerInput {
     var buffer: CVPixelBuffer?
     var params: LayerParams
@@ -133,6 +141,8 @@ struct TileSpec {
     var label: String? = nil
     /// Draw the label in a strip under `rect` (MultiView "labels below") instead of on the picture
     var labelBelow = false
+    /// Label bar centred at the bottom of the picture (MultiView option) instead of on its bottom-left corner
+    var labelCentered = false
 }
 
 /// Shared Metal objects (device, library, texture cache).
@@ -255,7 +265,9 @@ final class MetalMixer {
     private let readCache: CVMetalTextureCache
     /// Writable textures for the pool's IOSurfaces (the pool recycles a handful of surfaces,
     /// so we build each MTLTexture once instead of every frame).
-    private var outTextures: [IOSurfaceID: MTLTexture] = [:]
+    /// Output texture per pool buffer, with the flush round it was last used in (render thread only).
+    private var outTextures: [IOSurfaceID: (tex: MTLTexture, round: Int)] = [:]
+    private var flushRound = 0
 
     init?(format: VideoFormat) {
         self.format = format
@@ -446,13 +458,52 @@ final class MetalMixer {
         return out
     }
 
+    // MARK: Advanced chroma key pre-pass
+
+    private lazy var chromaKeyPass = ChromaKeyPass(device: ctx.device, library: ctx.library)
+
+    /// Source → keyed, despilled, premultiplied BGRA frame the size of the source (ChromaKey.swift).
+    /// The last advanced-key command buffer not waited for yet (render thread). Same queue = in order, so waiting
+    /// for the last one waits for all of them.
+    private var pendingChroma: MTLCommandBuffer?
+
+    /// Wait once for every advanced key committed this frame (`applyChromaKey(…, wait: false)`).
+    func finishChromaKeys() {
+        pendingChroma?.waitUntilCompleted()
+        pendingChroma = nil
+    }
+
+    func applyChromaKey(_ srcBuf: CVPixelBuffer, premultiplied: Bool, settings: ChromaKeySettings, wait: Bool = true) -> CVPixelBuffer? {
+        guard let pass = chromaKeyPass, let src = inputTexture(srcBuf) else { return nil }
+        let w = src.width, h = src.height
+        let poolKey = w << 16 | h
+        if lutPools[poolKey] == nil {
+            if lutPools.count > 8 { lutPools.removeAll() }
+            lutPools[poolKey] = PixelBufferFactory.makePool(width: w, height: h, minimumCount: 4)
+        }
+        guard let pool = lutPools[poolKey], let out = PixelBufferFactory.makeBuffer(pool: pool),
+              let outTex = outputTexture(out), let cmd = queue.makeCommandBuffer(),
+              let enc = cmd.makeComputeCommandEncoder() else { return nil }
+        var lp = LayerParams()
+        lp.has = 1; lp.yuv = src.yuv; lp.premul = premultiplied ? 1 : 0
+        lp.srcW = Float(w); lp.srcH = Float(h)
+        pass.encode(enc, luma: src.luma, chroma: src.chroma, layer: lp, out: outTex, settings: settings)
+        enc.endEncoding()
+        cmd.commit()
+        // the engine keys several inputs in a row: one wait at the end (finishChromaKeys) instead of one per input,
+        // so the GPU runs them back to back (4 keyed 4K inputs: 27 ms render ticks with a wait per input)
+        if wait { cmd.waitUntilCompleted() } else { pendingChroma = cmd }
+        _ = src.keep
+        return out
+    }
+
     private func outputTexture(_ pb: CVPixelBuffer) -> MTLTexture? {
         guard let surf = CVPixelBufferGetIOSurface(pb)?.takeUnretainedValue() else { return nil }
         let id = IOSurfaceGetID(surf)
-        if let t = outTextures[id], t.iosurface === surf { return t }
+        if let e = outTextures[id], e.tex.iosurface === surf { outTextures[id]!.round = flushRound; return e.tex }
         guard let t = ctx.writableTexture(for: pb) else { return nil }
         if outTextures.count > 64 { outTextures.removeAll() }
-        outTextures[id] = t
+        outTextures[id] = (t, flushRound)
         return t
     }
 
@@ -617,13 +668,13 @@ final class MetalMixer {
         return true
     }
 
-    /// The label bar of `tile` in frame pixels (top-left origin): on the picture's bottom-left corner, or
-    /// (labels below) a full-width strip right under the picture.
+    /// The label bar of `tile` in frame pixels (top-left origin): centred at the bottom of the picture, as wide as
+    /// its text, or (labels below) a full-width strip right under the picture.
     private func labelBar(_ tile: TileSpec, line: CTLine, fontSize: CGFloat, barH: CGFloat) -> CGRect {
         let r = tile.rect
         if tile.labelBelow { return CGRect(x: r.minX, y: r.maxY, width: r.width, height: barH) }
-        let w = CTLineGetBoundsWithOptions(line, []).width
-        return CGRect(x: r.minX, y: r.maxY - barH, width: min(r.width, w + fontSize), height: barH)
+        let w = min(r.width, CTLineGetBoundsWithOptions(line, []).width + fontSize)
+        return CGRect(x: tile.labelCentered ? r.midX - w / 2 : r.minX, y: r.maxY - barH, width: w, height: barH)
     }
 
     /// Draws one label (bar + text, text clipped to the bar) into `cg`. `bar` is in `cg`'s own
@@ -634,8 +685,7 @@ final class MetalMixer {
         cg.saveGState()
         cg.clip(to: bar)          // long names stop at the cell edge
         let w = CTLineGetBoundsWithOptions(line, []).width
-        let x = below ? max(bar.minX + fontSize * 0.5, bar.midX - w / 2) : bar.minX + fontSize * 0.5
-        cg.textPosition = CGPoint(x: x, y: bar.minY + fontSize * 0.4)
+        cg.textPosition = CGPoint(x: max(bar.minX + fontSize * 0.5, bar.midX - w / 2), y: bar.minY + fontSize * 0.4)
         CTLineDraw(line, cg)
         cg.restoreGState()
     }
@@ -646,11 +696,11 @@ final class MetalMixer {
         guard let text = tile.label else { return nil }
         let W = format.width, H = format.height
         let r = tile.rect
-        let key = "\(text)\u{1}\(r.minX),\(r.minY),\(r.width),\(r.height),\(tile.labelBelow)"
+        let key = "\(text)\u{1}\(r.minX),\(r.minY),\(r.width),\(r.height),\(tile.labelBelow),\(tile.labelCentered)"
         if let im = labelCache[key] { return im }
         let barH = MultiViewConfig.labelBarHeight(frameHeight: CGFloat(H))
         let fontSize = barH / 1.5
-        let line = labelLine(text, fontSize: fontSize)
+        let line = labelLine(text, fontSize: fontSize, maxWidth: r.width - fontSize)
         let bar = labelBar(tile, line: line, fontSize: fontSize, barH: barH)
         let x0 = max(0, Int(bar.minX.rounded(.down))), y0 = max(0, Int(bar.minY.rounded(.down)))
         let x1 = min(W, Int(bar.maxX.rounded(.up))), y1 = min(H, Int(bar.maxY.rounded(.up)))
@@ -673,13 +723,17 @@ final class MetalMixer {
         return im
     }
 
-    private func labelLine(_ text: String, fontSize: CGFloat) -> CTLine {
+    /// The label text; a name wider than `maxWidth` ends in "…" (it never runs past the cell).
+    private func labelLine(_ text: String, fontSize: CGFloat, maxWidth: CGFloat) -> CTLine {
         let font = CTFontCreateWithName("Helvetica-Bold" as CFString, fontSize, nil)
         let attrs: [NSAttributedString.Key: Any] = [
             NSAttributedString.Key(kCTFontAttributeName as String): font,
             NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(gray: 1, alpha: 1),
         ]
-        return CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attrs))
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attrs))
+        guard maxWidth > fontSize, CTLineGetBoundsWithOptions(line, []).width > maxWidth else { return line }
+        let dots = CTLineCreateWithAttributedString(NSAttributedString(string: "…", attributes: attrs))
+        return CTLineCreateTruncatedLine(line, Double(maxWidth), .end, dots) ?? line
     }
 
     /// CPU fallback (only if the label shader is missing): draws the labels into the finished frame.
@@ -696,7 +750,7 @@ final class MetalMixer {
         let fontSize = barH / 1.5
         for tile in tiles {
             guard let text = tile.label else { continue }
-            let line = labelLine(text, fontSize: fontSize)
+            let line = labelLine(text, fontSize: fontSize, maxWidth: tile.rect.width - fontSize)
             let bar = labelBar(tile, line: line, fontSize: fontSize, barH: barH)
             // CG origin is bottom-left
             drawLabel(line, below: tile.labelBelow, bar: CGRect(x: bar.minX, y: CGFloat(h) - bar.maxY, width: bar.width, height: bar.height),
@@ -706,5 +760,9 @@ final class MetalMixer {
 
     func flushCache() {
         CVMetalTextureCacheFlush(readCache, 0)
+        // a texture keeps its buffer's memory alive: drop the ones not used since the last flush (the pool
+        // freed those buffers, e.g. a MultiView switched off), instead of holding up to 64 until a mass purge
+        outTextures = outTextures.filter { $0.value.round == flushRound }
+        flushRound &+= 1
     }
 }

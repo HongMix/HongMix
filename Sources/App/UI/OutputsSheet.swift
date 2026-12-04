@@ -250,19 +250,72 @@ struct OutputEditor: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var output: OutputChannel
 
+    /// Video Source as one choice: an Output bus ("bus:n") or a source picked directly ("src:…").
+    /// The output shows Program (Output 1, possibly with some overlays left off).
+    private var showsProgram: Bool {
+        if let s = output.config.source { return s.isProgram }
+        return output.config.bus == 1
+    }
+
+    private var sourceChoice: Binding<String> {
+        Binding(get: {
+            switch output.config.source {
+            case .preview?: return "src:preview"
+            case .clean?: return "src:clean"
+            case .multiview?: return "src:mv"
+            case .multiviewID(let id)?: return "src:mv:" + id.uuidString
+            case .input(let id)?: return "src:in:" + id.uuidString
+            default: return "bus:\(output.config.bus)"
+            }
+        }, set: { v in
+            if v.hasPrefix("bus:"), let b = Int(v.dropFirst(4)) { output.config.bus = b; output.config.source = nil }
+            else if v == "src:preview" { output.config.source = .preview }
+            else if v == "src:clean" { output.config.source = .clean }
+            else if v == "src:mv" { output.config.source = .multiview }
+            else if v.hasPrefix("src:mv:"), let id = UUID(uuidString: String(v.dropFirst(7))) { output.config.source = .multiviewID(id) }
+            else if v.hasPrefix("src:in:"), let id = UUID(uuidString: String(v.dropFirst(7))) { output.config.source = .input(id) }
+        })
+    }
+
     var body: some View {
         Form {
             TextField(L("이름"), text: $output.config.name)
             Section(L("라우팅")) {
-                Picker(L("비디오 소스"), selection: $output.config.bus) {
-                    ForEach(1...4, id: \.self) { b in
-                        Text(b == 1 ? L("Output 1 (프로그램)") : "Output \(b) — \(engine.busSources[b - 2].label)").tag(b)
+                Picker(L("비디오 소스"), selection: sourceChoice) {
+                    Section("Output 1–4") {
+                        ForEach(1...4, id: \.self) { b in
+                            Text(b == 1 ? L("Output 1 (프로그램)") : "Output \(b) — \(engine.busSources[b - 2].label)").tag("bus:\(b)")
+                        }
+                    }
+                    Section(L("직접 선택")) {
+                        Text("Preview").tag("src:preview")
+                        Text(L("Clean (오버레이 없음)")).tag("src:clean")
+                        ForEach(Array(engine.multiViews.enumerated()), id: \.element.id) { k, mv in
+                            Text(mv.name.isEmpty ? "MultiView \(k + 1)" : mv.name).tag(k == 0 ? "src:mv" : "src:mv:" + mv.id.uuidString)
+                        }
+                        ForEach(engine.inputs, id: \.id) { i in
+                            Text("\(engine.number(of: i)). \(i.name)").tag("src:in:" + i.id.uuidString)
+                        }
+                    }
+                }
+                if showsProgram {
+                    // a clean feed per output: leave single overlay channels off (lit = shown)
+                    LabeledContent(L("오버레이")) {
+                        OverlayToggles(hidden: Binding(get: { output.config.source?.hiddenOverlays ?? 0 },
+                                                       set: { output.config.source = $0 == 0 ? nil : .programWithout($0) }))
                     }
                 }
                 Picker(L("오디오 버스"), selection: $output.config.audioBus) {
                     ForEach(AudioBus.all, id: \.self) { b in
                         Text(b == "M" ? "Master" : "Bus \(b)").tag(b)
                     }
+                }
+                OrientationControls(orientation: $output.config.orientation)
+                if !output.config.orientation.isIdentity {
+                    Text(output.config.kind == .decklink && output.config.orientation.swapsSize
+                         ? L("SDI는 크기가 고정이라 세로 화면은 좌우 여백과 함께 들어갑니다. 다음 시작부터 적용됩니다.")
+                         : L("90° / 270°는 세로 화면(예: 1080×1920)으로 내보냅니다. 다음 시작부터 적용됩니다."))
+                        .font(.caption).foregroundColor(.secondary)
                 }
             }
             switch output.config.kind {
@@ -426,6 +479,19 @@ struct OutputEditor: View {
                 Text(L("MPEG-TS (중단에 강함)")).tag("ts")
             }
             .disabled(output.config.videoCodec == "prores")
+            // own size / frame rate (e.g. a 4K project recorded as 1080p)
+            Picker(L("녹화 해상도"), selection: $output.config.outHeight) {
+                Text(Lf("프로젝트와 같게 (%@p)", "\(engine.format.height)")).tag(0)
+                ForEach([2160, 1440, 1080, 720, 540].filter { $0 < engine.format.height }, id: \.self) { h in
+                    Text("\(h)p").tag(h)
+                }
+            }
+            if engine.format.fps >= 47.9 {
+                Picker(L("녹화 프레임레이트"), selection: $output.config.fpsDivisor) {
+                    Text(Lf("프로젝트와 같게 (%@)", String(format: "%.2f", engine.format.fps))).tag(1)
+                    Text(Lf("절반 (%@)", String(format: "%.2f", engine.format.fps / 2))).tag(2)
+                }
+            }
             NumberField(L("새 파일 분할"), value: $output.config.splitMinutes, in: 0...240,
                         unit: output.config.splitMinutes == 0 ? L("분 · 0 = 끔") : L("분마다"), step: 5)
         }
@@ -553,15 +619,7 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             Form {
-                Picker(L("프로그램 포맷"), selection: Binding(get: { engine.format.id }, set: { id in
-                    if !engine.setFormat(VideoFormat.preset(id: id)) {
-                        formatMessage = L("출력을 모두 중지한 뒤 포맷을 바꿀 수 있습니다.")
-                    } else {
-                        formatMessage = ""
-                    }
-                })) {
-                    ForEach(VideoFormat.presets) { Text($0.name).tag($0.id) }
-                }
+                CanvasPicker(formatMessage: $formatMessage)
                 if !formatMessage.isEmpty {
                     Text(formatMessage).foregroundColor(.orange)
                 }
@@ -607,6 +665,7 @@ struct SettingsView: View {
 
 /// Settings › Network › Remote control: off by default — ports 8088/8099 open only when turned on.
 struct RemoteControlSection: View {
+    @ViewState private var tcpRuleTick = 0
     @Environment(SwitcherEngine.self) var engine
     @AppStorage(APIAccess.modeKey) private var apiMode = "lan"
     @AppStorage(APIAccess.passwordKey) private var apiPassword = ""
@@ -626,9 +685,14 @@ struct RemoteControlSection: View {
             if apiEnabled {
                 Picker(L("허용"), selection: $apiMode) {
                     Text(L("같은 네트워크의 장비 (Companion·Stream Deck·휴대폰)")).tag("lan")
+                    Text(L("링크만 (사회자·Video Cue·오디오 믹서 링크, 탈리)")).tag("links")
                     Text(L("이 맥에서만")).tag("local")
                 }
                 .onChange(of: apiMode) { _, _ in engine.applyRemoteControl() }
+                if apiMode == "links" {
+                    Text(L("링크만: 다른 기기는 키가 있는 링크와 탈리만 열 수 있습니다. Companion·Stream Deck·웹 리모트를 다른 기기에서 쓰려면 '같은 네트워크의 장비'를 고르세요."))
+                        .font(.caption).foregroundColor(.secondary)
+                }
                 if apiMode == "local" {
                     Text(L("이 맥에서만: 휴대폰·아이패드·다른 컴퓨터에서는 웹 리모트가 열리지 않습니다. 휴대폰으로 쓰려면 '같은 네트워크의 장비'를 고르세요."))
                         .font(.caption).foregroundColor(.orange)
@@ -637,10 +701,126 @@ struct RemoteControlSection: View {
                         .onChange(of: apiAllowed) { _, _ in engine.applyRemoteControl() }
                 }
                 SecureField(L("웹/HTTP 비밀번호 (비우면 없음)"), text: $apiPassword)
-                Text(L("다른 웹사이트가 브라우저를 통해 명령을 보내는 것은 항상 차단됩니다. 비밀번호를 정하면 웹 리모트·HTTP API 접속 때 묻습니다(사용자 이름은 아무거나). 카메라 탈리(/tally)는 보기만 할 수 있어 비밀번호 없이 열립니다. TCP 8099(Companion vMix 모듈)는 IP 제한만 적용됩니다. 바꾼 설정은 바로 적용됩니다."))
+                Toggle(L("비밀번호가 있으면 TCP 8099도 이 맥과 허용한 IP에서만"), isOn: Binding(
+                    get: { APIAccess.tcpNeedsList },
+                    set: { UserDefaults.standard.set($0, forKey: APIAccess.tcpNeedsListKey); tcpRuleTick += 1 }))
+                    .id(tcpRuleTick)
+                Text(APIAccess.tcpNeedsList ? L("다른 웹사이트가 브라우저를 통해 명령을 보내는 것은 항상 차단됩니다. 비밀번호를 정하면 웹 리모트·HTTP API 접속 때 묻습니다(사용자 이름은 아무거나). 카메라 탈리(/tally)는 보기만 할 수 있어 비밀번호 없이 열립니다. TCP 8099(Companion vMix 모듈)는 비밀번호를 물을 수 없어서, 비밀번호를 정하면 이 맥과 허용한 IP에서만 열립니다. 바꾼 설정은 바로 적용됩니다.") : L("다른 웹사이트가 브라우저를 통해 명령을 보내는 것은 항상 차단됩니다. 비밀번호를 정하면 웹 리모트·HTTP API 접속 때 묻습니다(사용자 이름은 아무거나). 카메라 탈리(/tally)는 보기만 할 수 있어 비밀번호 없이 열립니다. TCP 8099(Companion vMix 모듈)는 IP 제한만 적용됩니다. 바꾼 설정은 바로 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
                 LabeledContent(L("상태"), value: engine.apiStatus)
             }
+        }
+    }
+}
+
+/// Overlay channels 1–8 as small keys: lit = on this output, dark = left off (a clean feed per output).
+struct OverlayToggles: View {
+    @Binding var hidden: UInt8
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(0..<8, id: \.self) { i in
+                let off = hidden & UInt8(1 << i) != 0
+                Button { hidden ^= UInt8(1 << i) } label: {
+                    Text("\(i + 1)").font(.system(size: 11, weight: .bold)).monospacedDigit()
+                        .frame(width: 22, height: 20)
+                        .foregroundColor(off ? .secondary : .white)
+                        .background(off ? Color.black.opacity(0.25) : Color.accentColor, in: RoundedRectangle(cornerRadius: 4))
+                        .overlay(off ? RoundedRectangle(cornerRadius: 4).stroke(Color.secondary.opacity(0.5), lineWidth: 1) : nil)
+                }
+                .buttonStyle(.plain)
+                .help(off ? Lf("오버레이 %@: 이 출력에서 꺼짐 (누르면 켜기)", "\(i + 1)") : Lf("오버레이 %@: 이 출력에 보임 (누르면 끄기)", "\(i + 1)"))
+            }
+        }
+    }
+}
+
+/// Rotation (0 / 90 / 180 / 270°) and mirroring of an output's picture.
+struct OrientationControls: View {
+    @Binding var orientation: OutputOrientation
+    var compact = false
+
+    var body: some View {
+        if compact {
+            Menu {
+                Picker(L("회전"), selection: $orientation.rotation) {
+                    ForEach(OutputOrientation.rotations, id: \.self) { Text("\($0)°").tag($0) }
+                }
+                Toggle(L("좌우 반전"), isOn: $orientation.flipH)
+                Toggle(L("상하 반전"), isOn: $orientation.flipV)
+            } label: {
+                Image(systemName: orientation.isIdentity ? "rotate.right" : "rotate.right.fill")
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .help(Lf("회전 · 반전: %@", orientation.label))
+        } else {
+            Picker(L("회전"), selection: $orientation.rotation) {
+                ForEach(OutputOrientation.rotations, id: \.self) { Text("\($0)°").tag($0) }
+            }
+            .pickerStyle(.segmented)
+            HStack {
+                Toggle(L("좌우 반전"), isOn: $orientation.flipH)
+                Toggle(L("상하 반전"), isOn: $orientation.flipV)
+            }
+        }
+    }
+}
+
+/// Settings › Video: canvas (resolution) and frame rate, as two choices; "Custom…" for any size.
+struct CanvasPicker: View {
+    @Environment(SwitcherEngine.self) var engine
+    @Binding var formatMessage: String
+    @ViewState private var custom = false
+    @ViewState private var cw = 1920
+    @ViewState private var ch = 1080
+
+    private func apply(_ w: Int, _ h: Int, _ num: Int, _ den: Int) {
+        let f = VideoFormat.make(width: w, height: h, fpsNum: num, fpsDen: den)
+        formatMessage = engine.setFormat(f) ? "" : L("출력을 모두 중지한 뒤 포맷을 바꿀 수 있습니다.")
+    }
+
+    var body: some View {
+        let f = engine.format
+        let listed = CanvasFormat.size(width: f.width, height: f.height)
+        Picker(L("캔버스 크기"), selection: Binding<String>(
+            get: { custom || listed == nil ? "custom" : "\(f.width)x\(f.height)" },
+            set: { v in
+                if v == "custom" { custom = true; cw = f.width; ch = f.height; return }
+                custom = false
+                let p = v.split(separator: "x").compactMap { Int($0) }
+                if p.count == 2 { apply(p[0], p[1], f.fpsNum, f.fpsDen) }
+            })) {
+            ForEach(Array(CanvasFormat.sizes.enumerated()), id: \.offset) { k, group in
+                if k > 0 { Divider() }
+                ForEach(group, id: \.self) { s in
+                    Text("\(s.name) (\(s.width)×\(s.height))" + (s.height > s.width ? " · " + L("실험적") : "")).tag("\(s.width)x\(s.height)")
+                }
+            }
+            Divider()
+            Text(L("사용자 지정…")).tag("custom")
+        }
+        if custom || listed == nil {
+            HStack {
+                TextField(L("너비"), value: $cw, format: .number.grouping(.never)).frame(width: 80)
+                Text("×")
+                TextField(L("높이"), value: $ch, format: .number.grouping(.never)).frame(width: 80)
+                Button(L("적용")) { apply(cw, ch, f.fpsNum, f.fpsDen); cw = engine.format.width; ch = engine.format.height }
+                Spacer()
+            }
+            Text(L("짝수 픽셀, 한 변 160~7680, 전체 픽셀은 UHD(3840×2160) 이하로 줄여 맞춥니다. 16:9가 아니면 화면의 모니터에는 위아래나 좌우에 검은 여백이 보입니다."))
+                .font(.caption).foregroundColor(.secondary)
+        }
+        if f.height > f.width {
+            Text(L("세로 캔버스는 실험적입니다: 입력 위치 편집 상자가 실제 화면과 어긋날 수 있습니다."))
+                .font(.caption).foregroundColor(.orange)
+        }
+        Picker(L("프레임레이트"), selection: Binding<String>(
+            get: { "\(f.fpsNum)/\(f.fpsDen)" },
+            set: { v in
+                let p = v.split(separator: "/").compactMap { Int($0) }
+                if p.count == 2 { apply(f.width, f.height, p[0], p[1]) }
+            })) {
+            ForEach(CanvasFormat.rates, id: \.self) { r in Text(r.name).tag("\(r.num)/\(r.den)") }
         }
     }
 }

@@ -38,6 +38,19 @@ final class MultiLayoutInput: InputSource {
         player.take(scene: multiLayout.scene, at: CACurrentMediaTime())
     }
 
+    /// Render thread: the inputs in the boxes right now and how far each shows (0…1). A MultiLayout has no
+    /// sound of its own: on air its audio is that of the inputs in its boxes (Audio Auto / follow video).
+    var boxAudio: [(input: UUID, amount: Float)] {
+        let t = CACurrentMediaTime()
+        mlLock.lock()
+        guard player.settings.boxAudio else { mlLock.unlock(); return [] }   // option, off by default
+        let frames = player.frames(at: t); mlLock.unlock()
+        return frames.compactMap { f in
+            guard let i = f.input, i != id, f.rect.w > 0.001, f.rect.h > 0.001, f.opacity > 0 else { return nil }
+            return (i, Float(min(1, f.opacity)))
+        }
+    }
+
     override var layersSnapshot: [InputLayer] {
         let t = CACurrentMediaTime()
         mlLock.lock(); let frames = player.frames(at: t); let s = player.settings; mlLock.unlock()
@@ -68,6 +81,7 @@ final class MultiLayoutInput: InputSource {
         let px = min(1, max(-1, b.panX)), py = min(1, max(-1, b.panY))
         l.cropL = Float(b.cropL + sx * (1 + px)); l.cropR = Float(b.cropR + sx * (1 - px))
         l.cropT = Float(b.cropT + sy * (1 + py)); l.cropB = Float(b.cropB + sy * (1 - py))
+        if b.panFill { l.fillPanX = Float(px); l.fillPanY = Float(py) }   // pan also works at zoom 1 (a portrait box on a wide camera)
         l.border = b.border
         l.borderColor = b.borderColor
         l.radius = b.radius
@@ -94,17 +108,18 @@ final class MultiLayoutInput: InputSource {
     }
 
     /// Going on Program after `input`: its box grows out of the full screen, the others come in.
-    func enterAir(from input: UUID?) {
+    /// `seconds`: the AUTO transition's time (the boxes move with it); nil = the scene's own time (CUT).
+    func enterAir(from input: UUID?, seconds: Double? = nil) {
         guard multiLayout.animateOnAir else { return }
-        mlLock.lock(); player.enter(from: input, at: CACurrentMediaTime()); mlLock.unlock()
+        mlLock.lock(); player.enter(from: input, at: CACurrentMediaTime(), seconds: seconds); mlLock.unlock()
     }
 
     /// Program leaves for `input`: its box grows to full screen first. Returns the seconds to wait before
     /// switching (nil = switch at once).
-    func exitAir(to input: UUID?) -> Double? {
+    func exitAir(to input: UUID?, seconds: Double? = nil) -> Double? {
         guard multiLayout.animateOnAir else { return nil }
         mlLock.lock(); defer { mlLock.unlock() }
-        return player.exit(to: input, at: CACurrentMediaTime())
+        return player.exit(to: input, at: CACurrentMediaTime(), seconds: seconds)
     }
 
     /// Back to the live scene at once (after an exit, or when an exit's switch didn't happen).
@@ -182,7 +197,7 @@ final class MultiLayoutInput: InputSource {
                 if v.background.kind == .image && !path.isEmpty && img == nil { error = L("배경 이미지를 열 수 없음") }
                 let clear = v.background.kind == .color ? HexColor.cgColor(v.background.color, fallback: CGColor(gray: 0, alpha: 1))
                                                          : CGColor(gray: 0, alpha: 1)
-                SlidePixels.draw(pb, clear: clear) { ctx, sz in
+                SlidePixels.draw(pb, clear: v.background.kind == .none ? nil : clear) { ctx, sz in   // none: transparent
                     if let img { ctx.draw(img, in: SlideGeometry.fit(CGSize(width: img.width, height: img.height), in: sz, fill: true)) }
                 }
                 bg = pb

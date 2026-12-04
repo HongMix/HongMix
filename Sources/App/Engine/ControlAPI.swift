@@ -10,8 +10,10 @@ import CoreVideo
 ///  - enabled (Settings › Network › Remote control): off = both ports stay closed. Off by default from
 ///    2.1.3 — turned on only by those who use Companion / Stream Deck / the web remote.
 ///  - mode "lan" (like vMix): any device on the network, optionally only the listed IPs
+///  - mode "links": other devices only reach the key-protected links and the tally (APIRules)
 ///  - mode "local": only this Mac  ·  mode "off" (older versions): nobody
-///  - HTTP password (optional): HTTP Basic auth, any user name (like vMix's Web Controller password)
+///  - HTTP password (optional): HTTP Basic auth, any user name (like vMix's Web Controller password);
+///    TCP 8099 then only from this Mac or the listed IPs
 enum APIAccess {
     static let modeKey = "apiAccessMode", passwordKey = "apiPassword", allowKey = "apiAllowedIPs"
     static let enabledKey = "apiEnabled"
@@ -39,7 +41,37 @@ enum APIAccess {
         return nil
     }
 
-    static func isLoopback(_ h: String) -> Bool { h == "127.0.0.1" || h == "::1" || h.hasPrefix("127.") }
+    static func isLoopback(_ h: String) -> Bool { APIRules.isLoopback(h) }
+
+    /// The remote-link buttons (Talent Cue, Video Cue, Audio Mixer): turn remote control on as in 2.6.0 — the mode
+    /// stays what it was ("lan" when never chosen), so Companion / the web remote keep working later in the show.
+    /// "Links only" is chosen in Settings › Network.
+    static func enableForLinks() {
+        let d = UserDefaults.standard
+        d.set(true, forKey: enabledKey)
+        if mode == "off" { d.set("lan", forKey: modeKey) }
+    }
+
+    /// Option (off by default): with a password set, TCP 8099 only from this Mac and the listed IPs. Off = as in
+    /// 2.6.0, TCP follows the mode / IP list only — a Companion on another Mac keeps working when a password is set.
+    static let tcpNeedsListKey = "apiTCPPasswordRule"
+    static var tcpNeedsList: Bool { UserDefaults.standard.bool(forKey: tcpNeedsListKey) }
+
+    static func fullAccess(_ conn: NWConnection) -> Bool {
+        guard let h = host(of: conn) else { return false }
+        return APIRules.fullAccess(peer: h, mode: mode)
+    }
+
+    static func tcpPermits(_ conn: NWConnection) -> Bool {
+        guard permits(conn), let h = host(of: conn) else { return false }
+        guard tcpNeedsList else { return APIRules.fullAccess(peer: h, mode: mode) }
+        return APIRules.tcpAllowed(peer: h, mode: mode, password: password, allowed: allowed)
+    }
+
+    /// Paths that check their own link key, plus the view-only tally.
+    static func isLinkPath(_ p: String) -> Bool {
+        WebRemote.publicPaths.contains(p) || TalentRemote.isTalentPath(p) || VideoCueRemote.isPath(p) || AudioMixerRemote.isPath(p)
+    }
 
     /// true = this connection may talk to the API.
     static func permits(_ conn: NWConnection) -> Bool {
@@ -85,13 +117,15 @@ final class HTTPAPIServer {
             var b = buf
             if let d = data { b.append(d) }
             if b.range(of: Data("\r\n\r\n".utf8)) != nil || b.count >= 16384 { done(b); return }
-            if isComplete || error != nil || data == nil { done(b.isEmpty ? nil : b); return }
+            if isComplete || error != nil || data == nil { done(nil); return }   // never route a cut-off request
             self?.readRequest(conn, b, done)
         }
     }
 
     private func handle(_ conn: NWConnection) {
         guard APIAccess.permits(conn) else { conn.cancel(); return }
+        let full = APIAccess.fullAccess(conn)
+        let local = APIAccess.host(of: conn).map(APIRules.isLoopback) ?? false
         conn.start(queue: queue)
         var got = false
         queue.asyncAfter(deadline: .now() + 10) { if !got { conn.cancel() } }   // never sent a request: close
@@ -111,6 +145,11 @@ final class HTTPAPIServer {
                 headers[l[..<i].lowercased()] = l[l.index(after: i)...].trimmingCharacters(in: .whitespaces)
             }
             let path = target.split(separator: "?", maxSplits: 1).first.map(String.init)?.lowercased() ?? "/"
+            if !full && !APIAccess.isLinkPath(path) {
+                self.reply(conn, "403 Forbidden", "text/plain; charset=utf-8",
+                           Data("only the remote links are open (Settings › Network › Remote control)".utf8))
+                return
+            }
             if let deny = HTTPAPIServer.reject(headers, path: path) {
                 self.reply(conn, deny.0, "text/plain; charset=utf-8", Data(deny.1.utf8), extra: deny.2)
                 return
@@ -119,6 +158,19 @@ final class HTTPAPIServer {
                 // live PREVIEW / PROGRAM for the web remote (WebStream.swift) — the connection stays open
                 let queryPart = target.contains("?") ? String(target.split(separator: "?", maxSplits: 1)[1]) : ""
                 WebStreamHub.shared.attach(conn, query: APIProcessor.parseQuery(queryPart))
+                return
+            }
+            if path == "/videocue/thumb" {
+                // Video Cue remote: a cue's thumbnail (Quick Look, cached) — off the command queue
+                let queryPart = target.contains("?") ? String(target.split(separator: "?", maxSplits: 1)[1]) : ""
+                let q = APIProcessor.parseQuery(queryPart)
+                self.thumbQueue.async {
+                    if let jpg = VideoCueRemote.thumb(q) {
+                        self.reply(conn, "200 OK", "image/jpeg", jpg, extra: "Cache-Control: max-age=300\r\n")
+                    } else {
+                        self.reply(conn, "404 Not Found", "text/plain", Data("no thumbnail".utf8))
+                    }
+                }
                 return
             }
             if path == "/thumb" || path == "/thumbnail" {
@@ -138,7 +190,7 @@ final class HTTPAPIServer {
                 return
             }
             DispatchQueue.main.async {
-                let (status, contentType, bodyData) = self.routeData(target)
+                let (status, contentType, bodyData) = self.routeData(target, local: local)
                 self.reply(conn, status, contentType, bodyData)
             }
         }
@@ -149,8 +201,13 @@ final class HTTPAPIServer {
     static func reject(_ h: [String: String], path: String = "/") -> (String, String, String)? {
         // only this page itself (same-origin) or a typed address / Companion (none or no header) may send
         if let site = h["sec-fetch-site"], site != "same-origin", site != "none",
-           !TalentAccess.allowsCrossSiteNavigation(path: path, fetchMode: h["sec-fetch-mode"]) {
+           !TalentAccess.allowsCrossSiteNavigation(path: path, fetchMode: h["sec-fetch-mode"]),
+           !((path == "/videocue" || path == "/videocue/" || path == "/mixer" || path == "/mixer/") && h["sec-fetch-mode"] == "navigate") {
             return ("403 Forbidden", "cross-site request blocked", "")
+        }
+        // a browser naming this Mac by some other host name: DNS rebinding (the key links check their own key)
+        if h["sec-fetch-site"] != nil, let host = h["host"], !APIRules.safeHostHeader(host), !APIAccess.isLinkPath(path) {
+            return ("403 Forbidden", "use this Mac's IP address", "")
         }
         if let origin = h["origin"], let host = h["host"] {
             let o = origin.replacingOccurrences(of: "http://", with: "").replacingOccurrences(of: "https://", with: "")
@@ -158,12 +215,12 @@ final class HTTPAPIServer {
         }
         let pw = APIAccess.password
         // the tally is view-only: no password · Talent Cue paths check their own link key (TalentRemote)
-        if !pw.isEmpty && !WebRemote.publicPaths.contains(path) && !TalentRemote.isTalentPath(path) {
+        if !pw.isEmpty && !WebRemote.publicPaths.contains(path) && !TalentRemote.isTalentPath(path) && !VideoCueRemote.isPath(path) && !AudioMixerRemote.isPath(path) {
             var ok = false
             if let a = h["authorization"], a.lowercased().hasPrefix("basic "),
                let d = Data(base64Encoded: String(a.dropFirst(6))), let s = String(data: d, encoding: .utf8),
                let colon = s.firstIndex(of: ":") {
-                ok = String(s[s.index(after: colon)...]) == pw
+                ok = TalentAccess.keyMatches(String(s[s.index(after: colon)...]), token: pw)
             }
             if !ok { return ("401 Unauthorized", "password required", "WWW-Authenticate: Basic realm=\"HongMix\"\r\n") }
         }
@@ -183,8 +240,8 @@ final class HTTPAPIServer {
 
     private let ciContext = CIContext(options: [.cacheIntermediates: false])
 
-    private func routeData(_ target: String) -> (String, String, Data) {
-        let (st, ct, body) = route(target)
+    private func routeData(_ target: String, local: Bool) -> (String, String, Data) {
+        let (st, ct, body) = route(target, local: local)
         return (st, ct, Data(body.utf8))
     }
 
@@ -199,25 +256,30 @@ final class HTTPAPIServer {
                                             options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: 0.6])
     }
 
-    private func route(_ target: String) -> (String, String, String) {
+    private func route(_ target: String, local: Bool) -> (String, String, String) {
         let pathPart = target.split(separator: "?", maxSplits: 1).first.map(String.init) ?? "/"
         let queryPart = target.contains("?") ? String(target.split(separator: "?", maxSplits: 1)[1]) : ""
         let path = pathPart.lowercased()
         let q = APIProcessor.parseQuery(queryPart)
         if let r = TalentRemote.route(path, q) { return r }     // also served by Backstage, which has no engine
+        if let r = VideoCueRemote.route(path, q) { return r }   // Video Cue remote link (its own key)
         guard let engine = engine else { return ("500 Internal Server Error", "text/plain", "engine unavailable") }
+        if let r = AudioMixerRemote.route(path, q, engine) { return r }   // Audio Mixer link (its own key)
         if path == "/" || path == "/index.html" {
             return ("200 OK", "text/html; charset=utf-8", WebRemote.remotePage())
         }
         if path == "/remote.json" {
             return ("200 OK", "application/json; charset=utf-8", WebRemote.remoteState(engine))
         }
+        if path == "/companion.json" {     // state for the HongMix Companion module (CompanionState)
+            return ("200 OK", "application/json; charset=utf-8", CompanionState.json(engine))
+        }
         if path == "/tally.json" {
             return ("200 OK", "application/json; charset=utf-8", WebRemote.tallyState(engine))
         }
         if path == "/api" || path == "/api/" {
             if let fn = q["function"], !fn.isEmpty {
-                if let err = APIProcessor.perform(fn, q, engine) {
+                if let err = APIProcessor.performRemote(fn, q, engine, local: local) {
                     return ("500 Internal Server Error", "text/plain; charset=utf-8", err)
                 }
                 return ("200 OK", "text/plain; charset=utf-8", "Function completed successfully.")
@@ -298,8 +360,9 @@ final class TCPAPIServer {
     }
 
     private func accept(_ conn: NWConnection) {
-        guard APIAccess.permits(conn) else { conn.cancel(); return }
+        guard APIAccess.tcpPermits(conn), clients.count < 32 else { conn.cancel(); return }
         let client = TCPClient(conn: conn)
+        client.local = APIAccess.host(of: conn).map(APIRules.isLoopback) ?? false
         let key = ObjectIdentifier(client)
         clients[key] = client
         conn.stateUpdateHandler = { [weak self] state in
@@ -319,6 +382,7 @@ final class TCPAPIServer {
                 DispatchQueue.main.async {
                     client.buffer.append(data)
                     self?.drainLines(client)
+                    if client.buffer.count > 65536 { client.conn.cancel() }   // no newline in 64 KB: not a client
                 }
             }
             if done || error != nil {
@@ -356,7 +420,7 @@ final class TCPAPIServer {
         case "FUNCTION":
             guard parts.count >= 2 else { send(client, "FUNCTION ER Missing function\r\n"); return }
             let q = parts.count > 2 ? APIProcessor.parseQuery(parts[2]) : [:]
-            if let err = APIProcessor.perform(parts[1], q, e) {
+            if let err = APIProcessor.performRemote(parts[1], q, e, local: client.local) {
                 send(client, "FUNCTION ER \(err)\r\n")
             } else {
                 send(client, "FUNCTION OK \(parts[1])\r\n")
@@ -487,5 +551,6 @@ final class TCPClient {
     let conn: NWConnection
     var buffer = Data()
     var subs = Set<String>()
+    var local = false          // connected from this Mac (test hooks, file paths)
     init(conn: NWConnection) { self.conn = conn }
 }

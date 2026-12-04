@@ -9,7 +9,13 @@ import AVFoundation
 struct VideoCueWindow: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var cue = VideoCueEngine.shared
-    @ViewState private var editing: Int? = nil
+    @ViewState private var editing: UUID? = nil
+    /// Where a drag over the list would land: before / after this cue (blue line).
+    @ViewState private var dropOn: UUID? = nil
+    @ViewState private var dropAfter = false
+    @ViewState private var dropAtEnd = false
+    /// Measured height of a cue row (the drop delegate's upper / lower half); a row is ~48 pt, not 34.
+    @ViewState private var rowHeight: CGFloat = 48
 
     private var input: InputSource? { engine.inputs.first { $0 is VideoCueInput } }
 
@@ -20,7 +26,10 @@ struct VideoCueWindow: View {
                 nowNext
                 keys
                 CueOutputsPanel()
+                CueRemoteLink()
                 Spacer(minLength: 0)
+                // last thing in the column, away from GO
+                key("PANIC – BLACK SCREENS", fill: Theme.live, help: L("모두 즉시 검은 화면 · 무음")) { cue.panic() }
             }
             .padding(14)
             .frame(width: 440)
@@ -28,12 +37,12 @@ struct VideoCueWindow: View {
             cueList
             Divider()
             Group {
-                if let i = editing, cue.list.cues.indices.contains(i) {
-                    let id = cue.list.cues[i].id
+                if let id = editing, let i = cue.list.cues.firstIndex(where: { $0.id == id }) {
+                    let snapshot = cue.list.cues[i]
                     // by id: a field committing after another project's list loaded can't write a wrong index
-                    CueInspector(c: Binding(get: { cue.list.cues.first { $0.id == id } ?? cue.list.cues[min(i, cue.list.cues.count - 1)] },
+                    CueInspector(c: Binding(get: { cue.list.cues.first { $0.id == id } ?? snapshot },
                                             set: { v in if let k = cue.list.cues.firstIndex(where: { $0.id == id }) { cue.list.cues[k] = v } }),
-                                 playing: cue.deckCue.contains(i),
+                                 playing: cue.deckCue.contains(id),
                                  outputs: engine.inputs.filter { $0 is VideoCueInput }.map { ($0.id, $0.name) },
                                  outSize: CGSize(width: engine.format.width, height: engine.format.height))
                         .id(cue.list.cues[i].id)          // a fresh preview per cue
@@ -46,7 +55,8 @@ struct VideoCueWindow: View {
             .frame(width: 400)
         }
         .frame(minWidth: 1300, minHeight: 640)
-        .background(AppLook.hardware ? Theme.window : Color(white: 0.08))
+        .onChange(of: cue.shown) { _, _ in editing = nil }      // another playlist: its cues, not the old selection
+        .background(BrushedMetal(base: AppLook.hardware ? Theme.window : Color(white: 0.08)))
     }
 
     // MARK: Left: picture, now / next, keys
@@ -78,7 +88,8 @@ struct VideoCueWindow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 Text(L("재생 중")).textCase(.uppercase).font(.system(size: 10, weight: .bold)).foregroundColor(.secondary).frame(width: 64, alignment: .leading)
-                Text(name(cue.live.flatMap { cue.deckCue[$0] })).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                Text(cue.liveCue.map { c in (cue.liveIndex.map { "\($0 + 1). " } ?? "") + c.displayName } ?? "—")
+                    .font(.system(size: 15, weight: .semibold)).lineLimit(1)
             }
             // only this text redraws 10×/s
             TimelineView(.periodic(from: .now, by: 0.1)) { _ in
@@ -123,7 +134,6 @@ struct VideoCueWindow: View {
                     .keyboardShortcut(.cancelAction)
                 key("▶", help: L("다음 큐 선택")) { cue.next() }
             }
-            key("PANIC", fill: Theme.live, help: L("모두 즉시 검은 화면 · 무음")) { cue.panic() }
         }
     }
 
@@ -146,46 +156,157 @@ struct VideoCueWindow: View {
 
     private var cueList: some View {
         VStack(spacing: 0) {
+            CueListTabs()
             HStack {
                 Text(L("큐 목록")).font(.system(size: 11, weight: .bold)).foregroundColor(.secondary)
                 Spacer()
+                Button(L("그룹 추가")) { cue.addGroup(name: Lf("그룹 %@", "\((cue.list.groups?.count ?? 0) + 1)")) }.cueKey()
+                    .help(L("새 그룹: 큐를 끌어다 넣으세요. '이어서 재생'이면 GO 한 번에 그룹 전체가 차례로 재생됩니다."))
                 BackgroundButton(background: $cue.list.background)
-                Button(L("파일 추가…")) { addFiles() }
+                Button(L("파일 추가…")) { addFiles() }.cueKey()
             }
-            .padding(10)
+            .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 4)
+            CueSwitchSettings()
+                .padding(.horizontal, 10).padding(.bottom, 6)
             ScrollView {
                 LazyVStack(spacing: 2) {
-                    ForEach(Array(cue.list.cues.enumerated()), id: \.element.id) { i, c in row(i, c) }
+                    ForEach(sections, id: \.id) { sec in
+                        if let g = sec.group {
+                            CueGroupHeader(group: g, count: sec.items.count)
+                            if !g.collapsed {
+                                ForEach(sec.items, id: \.1.id) { i, c in row(i, c).padding(.leading, 14) }
+                            }
+                        } else {
+                            ForEach(sec.items, id: \.1.id) { i, c in row(i, c) }
+                        }
+                    }
                     if cue.list.cues.isEmpty {
                         Text(L("영상, 이미지, 오디오 파일을 여기로 끌어다 놓으세요."))
                             .foregroundColor(.secondary).padding(30)
                     }
+                    // the end of the list: a drop here puts files / cues last (outside any group)
+                    Color.clear.frame(minHeight: 80).contentShape(Rectangle())
+                        .overlay(alignment: .top) { if dropAtEnd { Rectangle().fill(Theme.accent).frame(height: 2) } }
+                        .onDrop(of: [.fileURL, .plainText], isTargeted: Binding(get: { dropAtEnd }, set: { dropAtEnd = $0 })) {
+                            drop($0, .end)
+                        }
                 }
                 .padding(.horizontal, 8)
             }
-            .onDrop(of: [.fileURL], isTargeted: nil) { providers in
-                for p in providers {
-                    _ = p.loadObject(ofClass: URL.self) { url, _ in
-                        if let url { DispatchQueue.main.async { cue.add(paths: [url.path]) } }
-                    }
-                }
-                return true
-            }
+            // anywhere else in the column (gaps between rows): files go last; a dragged cue is not moved
+            // (it used to jump to the end of the list unseen) — drop it on a row or on the end zone
+            .onDrop(of: [.fileURL], isTargeted: nil) { drop($0, .end) }
         }
     }
 
+    /// The list in runs: cues without a group, and each group (header + its cues). Empty groups at the end.
+    private struct Section { let id: String; let group: CueGroup?; let items: [(Int, VideoCue)] }
+    private var sections: [Section] {
+        var out: [Section] = []
+        var run: [(Int, VideoCue)] = []
+        var runGroup: UUID?? = nil
+        let groups = cue.list.groups ?? []
+        func flush() {
+            guard let rg = runGroup, !run.isEmpty else { return }
+            let g = rg.flatMap { id in groups.first { $0.id == id } }
+            out.append(Section(id: (g?.id.uuidString ?? "free") + "-\(run[0].1.id)", group: g, items: run))
+        }
+        for (i, c) in cue.list.cues.enumerated() {
+            let g: UUID? = c.group.flatMap { id in groups.contains { $0.id == id } ? id : nil }
+            if runGroup == nil || runGroup! != g { flush(); run = []; runGroup = .some(g) }
+            run.append((i, c))
+        }
+        flush()
+        let used = Set(cue.list.cues.compactMap(\.group))
+        for g in groups where !used.contains(g.id) { out.append(Section(id: g.id.uuidString, group: g, items: [])) }
+        return out
+    }
+
+    /// Where a drop lands.
+    enum DropPlace { case before(UUID), after(UUID), group(UUID), end }
+
+    /// Files from Finder (in their order), or cues dragged inside the list (their id as text), dropped at `place`.
+    private func drop(_ providers: [NSItemProvider], _ place: DropPlace) -> Bool {
+        VideoCueWindow.dropCues(providers, place, cue)
+    }
+
+    static func dropCues(_ providers: [NSItemProvider], _ place: DropPlace, _ cue: VideoCueEngine) -> Bool {
+        var handled = false
+        let files = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
+        if !files.isEmpty {
+            handled = true
+            loadPaths(files) { paths in
+                switch place {
+                case .before(let id): cue.insert(paths: paths, before: id, group: nil)
+                case .after(let id): cue.insert(paths: paths, after: id)
+                case .group(let g): cue.insert(paths: paths, before: nil, group: g)
+                case .end: cue.insert(paths: paths, before: nil, group: nil)
+                }
+            }
+        }
+        for p in providers where !files.contains(p) && p.canLoadObject(ofClass: NSString.self) {
+            handled = true
+            _ = p.loadObject(ofClass: NSString.self) { s, _ in
+                guard let s = s as? String, let id = UUID(uuidString: s) else { return }
+                DispatchQueue.main.async {
+                    switch place {
+                    case .before(let b): cue.move([id], before: b, group: nil)
+                    case .after(let a): cue.move([id], after: a)
+                    case .group(let g): cue.move([id], before: nil, group: g)
+                    case .end: cue.move([id], before: nil, group: nil)
+                    }
+                }
+            }
+        }
+        return handled
+    }
+
+    /// The dropped files (and the media in dropped folders) in the order they were dropped, delivered once on main.
+    static func loadPaths(_ providers: [NSItemProvider], _ done: @escaping ([String]) -> Void) {
+        var urls = [URL?](repeating: nil, count: providers.count)
+        let wait = DispatchGroup()
+        let lock = NSLock()
+        for (k, p) in providers.enumerated() {
+            wait.enter()
+            _ = p.loadObject(ofClass: URL.self) { url, _ in
+                lock.lock(); urls[k] = url; lock.unlock()
+                wait.leave()
+            }
+        }
+        // a dropped folder is listed off the main thread (a NAS folder could stall the UI)
+        wait.notify(queue: .global(qos: .userInitiated)) {
+            let paths = urls.compactMap { $0 }.flatMap { VideoCueWindow.media(in: $0) }
+            DispatchQueue.main.async { done(paths) }
+        }
+    }
+
+    /// A dropped folder adds the video, image and audio files in it (sorted by name).
+    static func media(in url: URL) -> [String] {
+        var dir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &dir), dir.boolValue else { return [url.path] }
+        let files = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { f in
+            guard let t = UTType(filenameExtension: f.pathExtension) else { return false }
+            return t.conforms(to: .movie) || t.conforms(to: .image) || t.conforms(to: .audio)
+        }.map(\.path).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
     private func row(_ i: Int, _ c: VideoCue) -> some View {
-        let live = cue.live.flatMap { cue.deckCue[$0] } == i
+        let live = cue.liveIndex == i
         let next = cue.selected == i
         return HStack(spacing: 8) {
             Text("\(i + 1)").font(.system(size: 12, weight: .bold).monospacedDigit()).frame(width: 26, alignment: .trailing)
-            Button { cue.select(i); cue.go() } label: {
-                Image(systemName: "play.fill").font(.system(size: 11)).foregroundColor(live ? .white : Theme.preview)
-                    .frame(width: 26, height: 22).replayKey(ReplayKey.neutral, radius: 4)
+            // Play: start this cue; while it plays: Pause / Play
+            Button {
+                if live && c.kind != .still && cue.liveRunning { cue.togglePause() } else { cue.select(i); cue.go() }
+            } label: {
+                Image(systemName: live && c.kind != .still && cue.liveRunning ? (cue.livePaused ? "play.fill" : "pause.fill") : "play.fill")
+                    .font(.system(size: 11)).foregroundColor(live ? .white : Theme.preview)
+                    .frame(width: 26, height: 22).replayKey(live && cue.livePaused ? Theme.accent : ReplayKey.neutral, radius: 4)
             }
             .buttonStyle(.plain)
-            .help(L("이 큐 바로 시작"))
-            Button { cue.list.cues[i].endAction = c.endAction == .loop ? .hold : .loop } label: {
+            .help(live && c.kind != .still && cue.liveRunning ? (cue.livePaused ? L("계속 재생") : L("일시정지")) : L("이 큐 바로 시작"))
+            Button { setCue(c.id) { $0.endAction = $0.endAction == .loop ? .hold : .loop } } label: {
                 Image(systemName: "repeat").font(.system(size: 11, weight: .bold))
                     .foregroundColor(c.endAction == .loop ? .white : .secondary)
                     .frame(width: 26, height: 22)
@@ -194,23 +315,81 @@ struct VideoCueWindow: View {
             .buttonStyle(.plain)
             .help(L("이 큐 반복 재생 (끄면 마지막 화면 유지)"))
             CueThumb(path: c.path, symbol: c.kind == .video ? "film" : c.kind == .still ? "photo" : "music.note")
-            Text(c.displayName).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-            if c.fadeIn > 0 || c.fadeOut > 0 {
-                Text(String(format: "↗%.1f ↘%.1f", c.fadeIn, c.fadeOut)).font(.caption.monospacedDigit()).foregroundColor(.secondary)
+            if case .unusable(let why)? = cue.checks[c.path] {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(c.displayName).lineLimit(1).strikethrough()
+                    Label(why, systemImage: "exclamationmark.triangle.fill").font(.caption).lineLimit(1)
+                }
+                .foregroundColor(Color(red: 0.95, green: 0.33, blue: 0.30))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .help(Lf("이 파일은 HongMix에서 열지 않습니다: %@", why))
+            } else {
+                Text(c.displayName).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                    .help({ if case .usable(let s)? = cue.checks[c.path] { return s } else { return "" } }())
+            }
+            CueFadeChip(c: Binding(get: { cue.list.cues.first { $0.id == c.id } ?? c }, set: { v in setCue(c.id) { $0 = v } }))
+            // which outputs show this cue: one small key per output (only with more than one output)
+            let outs = engine.inputs.filter { $0 is VideoCueInput }
+            if outs.count > 1 {
+                HStack(spacing: 3) {
+                    ForEach(Array(outs.enumerated()), id: \.element.id) { k, o in
+                        let on = c.shows(on: o.id)
+                        Button {
+                            setCue(c.id) { x in
+                                x.hiddenOn.removeAll { $0 == o.id }
+                                if on { x.hiddenOn.append(o.id) }
+                            }
+                        } label: {
+                            Text("\(k + 1)").font(.system(size: 10, weight: .bold).monospacedDigit())
+                                .foregroundColor(on ? .white : .secondary)
+                                .frame(width: 20, height: 18)
+                                .replayKey(on ? Theme.accent : ReplayKey.neutral, radius: 3)
+                        }
+                        .buttonStyle(.plain)
+                        .help((on ? L("표시: ") : L("숨김: ")) + o.name)
+                    }
+                }
             }
             Text(c.endAction.label).font(.caption).foregroundColor(.secondary).frame(width: 110, alignment: .trailing)
         }
         .padding(.horizontal, 8).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 4).fill(live ? Theme.live.opacity(0.35) : editing == i ? Color.white.opacity(0.10) : Color.white.opacity(0.03)))
+        .background(RoundedRectangle(cornerRadius: 4).fill(live ? Theme.live.opacity(0.35) : editing == c.id ? Color.white.opacity(0.10) : Color.white.opacity(0.03)))
         .overlay(RoundedRectangle(cornerRadius: 4).stroke(next ? Theme.preview : .clear, lineWidth: 1.5))
         .contentShape(Rectangle())
-        .onTapGesture { editing = i; cue.select(i) }
-        .contextMenu {
-            Button(L("삭제")) {
-                if editing == i { editing = nil } else if let e = editing, e > i { editing = e - 1 }
-                cue.remove(at: i)
-            }.disabled(cue.deckCue != [nil, nil])
+        .onTapGesture { editing = c.id; cue.select(i) }
+        // drag to reorder (or into / out of a group); drop files or cues here = before this cue
+        .onDrag { NSItemProvider(object: c.id.uuidString as NSString) }
+        .overlay(alignment: dropAfter ? .bottom : .top) {
+            if dropOn == c.id { Rectangle().fill(Theme.accent).frame(height: 3).offset(y: dropAfter ? 2 : -2) }
         }
+        // upper half = before this cue, lower half = after it (both in its group)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { h in
+            if h > 0, abs(h - rowHeight) > 0.5 { rowHeight = h }
+        }
+        .onDrop(of: [.fileURL, .plainText], delegate: CueRowDrop(id: c.id, rowHeight: rowHeight,
+            mark: { id, after in dropOn = id; dropAfter = after },
+            perform: { providers, after in drop(providers, after ? .after(c.id) : .before(c.id)) }))
+        .contextMenu {
+            let groups = cue.list.groups ?? []
+            Button(L("이 큐로 새 그룹")) { cue.addGroup(name: Lf("그룹 %@", "\(groups.count + 1)"), cues: [c.id]) }
+            if !groups.isEmpty {
+                Menu(L("그룹으로 이동")) {
+                    ForEach(groups) { g in Button(g.name) { cue.move([c.id], before: nil, group: g.id) } }
+                }
+            }
+            if c.group != nil { Button(L("그룹에서 빼기")) { cue.move([c.id], before: nil, group: nil) } }
+            Divider()
+            Button(L("삭제")) {
+                if editing == c.id { editing = nil }
+                cue.remove(id: c.id)
+            }
+        }
+    }
+
+    /// Change one cue by id (the list may have been reordered since the view was drawn).
+    private func setCue(_ id: UUID, _ change: (inout VideoCue) -> Void) {
+        guard let k = cue.list.cues.firstIndex(where: { $0.id == id }) else { return }
+        change(&cue.list.cues[k])
     }
 
     private func addFiles() {
@@ -269,62 +448,95 @@ private struct CueInspector: View {
             Slider(value: Binding(get: { scrub }, set: { scrub = $0; frames.show(at: $0) }), in: 0...max(frames.duration, 0.001))
                 .controlSize(.small)
             HStack {
-                Button(L("시작 지점을 여기로")) { c.inPoint = scrub; if c.outPoint > 0 && c.outPoint <= scrub { c.outPoint = 0 } }
+                Button(L("시작 지점을 여기로")) { c.inPoint = scrub; if c.outPoint > 0 && c.outPoint <= scrub { c.outPoint = 0 } }.cueKey()
                 Spacer()
                 Text(VideoCueWindow.clock(scrub)).font(.system(size: 12, weight: .semibold).monospacedDigit())
                 Spacer()
-                Button(L("끝 지점을 여기로")) { if scrub > c.inPoint { c.outPoint = scrub } }
+                Button(L("끝 지점을 여기로")) { if scrub > c.inPoint { c.outPoint = scrub } }.cueKey()
             }
             .controlSize(.small)
         }
     }
 
     private var form: some View {
-        Form {
-            TextField(L("이름"), text: $c.name, prompt: Text(c.displayName))
-            if c.kind == .still {
-                DecimalField(L("표시 시간 (0 = 다음 GO까지)"), value: $c.stillSeconds, in: 0...3600, unit: L("초"), step: 1, digits: 1)
-            } else {
-                DecimalField(L("시작 지점"), value: $c.inPoint, in: 0...86400, unit: L("초"), step: 1, digits: 1)
-                DecimalField(L("끝 지점 (0 = 파일 끝)"), value: $c.outPoint, in: 0...86400, unit: L("초"), step: 1, digits: 1)
-            }
-            DecimalField(L("페이드 인"), value: $c.fadeIn, in: 0...30, unit: L("초"), step: 0.5, digits: 1)
-            DecimalField(L("페이드 아웃"), value: $c.fadeOut, in: 0...30, unit: L("초"), step: 0.5, digits: 1)
-            Picker(L("끝나면"), selection: $c.endAction) {
-                ForEach(VideoCue.EndAction.allCases, id: \.self) { Text($0.label).tag($0) }
-            }
-            if playing {
-                Text(L("재생 중인 큐의 시작·끝·페이드 변경은 다음 GO부터, 화면 설정은 바로 적용됩니다.")).font(.caption).foregroundColor(.secondary)
-            }
-            if c.kind != .audio {
-                Section(L("화면")) {
-                    Picker(L("화면 맞춤"), selection: $c.fit) {
-                        Text(L("맞추기")).tag(VideoCue.Fit.fit)
-                        Text(L("꽉 채우기 (잘림)")).tag(VideoCue.Fit.fill)
-                        Text(L("늘리기")).tag(VideoCue.Fit.stretch)
-                    }
-                    .pickerStyle(.segmented)
-                    DecimalField(L("줌"), value: $c.zoom, in: 0.1...5, step: 0.05, digits: 2)
-                    DecimalField(L("가로 이동 (Pan X)"), value: $c.panX, in: -2...2, step: 0.01, digits: 2)
-                    DecimalField(L("세로 이동 (Pan Y)"), value: $c.panY, in: -2...2, step: 0.01, digits: 2)
-                }
-                Section(L("크롭 (가장자리에서 잘라낼 비율)")) {
-                    DecimalField(L("왼쪽"), value: percent(\.cropL), in: 0...90, unit: "%", step: 1)
-                    DecimalField(L("오른쪽"), value: percent(\.cropR), in: 0...90, unit: "%", step: 1)
-                    DecimalField(L("위"), value: percent(\.cropT), in: 0...90, unit: "%", step: 1)
-                    DecimalField(L("아래"), value: percent(\.cropB), in: 0...90, unit: "%", step: 1)
-                }
-            }
-            if outputs.count > 1 {
-                Section(L("이 큐를 보여줄 출력")) {
-                    ForEach(outputs, id: \.id) { o in
-                        Toggle(o.name, isOn: Binding(get: { c.shows(on: o.id) },
-                                                     set: { on in c.hiddenOn.removeAll { $0 == o.id }; if !on { c.hiddenOn.append(o.id) } }))
+        // compact: small fields side by side instead of one tall row per setting
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                if outputs.count > 1 {
+                    group(L("이 큐를 보여줄 출력")) {
+                        HStack(spacing: 6) {
+                            ForEach(outputs, id: \.id) { o in
+                                let on = c.shows(on: o.id)
+                                Button { c.hiddenOn.removeAll { $0 == o.id }; if on { c.hiddenOn.append(o.id) } } label: {
+                                    Text(o.name).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                                        .foregroundColor(on ? .white : .secondary)
+                                        .padding(.horizontal, 10).frame(height: 24)
+                                        .replayKey(on ? Theme.accent : ReplayKey.neutral, radius: 4)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
                     }
                 }
+                group(L("이름")) {
+                    TextField("", text: $c.name, prompt: Text(c.displayName)).textFieldStyle(.roundedBorder)
+                }
+                group(L("재생")) {
+                    HStack(alignment: .bottom, spacing: 8) {
+                        if c.kind == .still {
+                            MiniNum(L("표시 (초, 0 = 다음 GO)"), value: Binding(get: { c.stillSeconds }, set: { c.setStillSeconds($0) }), range: 0...3600, digits: 1, width: 70)
+                        } else {
+                            MiniNum(L("시작 (초)"), value: $c.inPoint, range: 0...86400, digits: 1)
+                            MiniNum(L("끝 (초, 0 = 끝)"), value: $c.outPoint, range: 0...86400, digits: 1)
+                        }
+                        MiniNum(L("페이드 인"), value: $c.fadeIn, range: 0...30, digits: 1)
+                        MiniNum(L("페이드 아웃"), value: $c.fadeOut, range: 0...30, digits: 1)
+                    }
+                    Picker(L("끝나면"), selection: $c.endAction) {
+                        ForEach(VideoCue.EndAction.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
+                    Toggle(L("Video Cue 입력이 Program으로 가면 이 큐 시작"), isOn: $c.goOnAir)
+                    Picker(L("Program에서 빠지면"), selection: $c.offAction) {
+                        ForEach(VideoCue.OffAction.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
+                    if playing {
+                        Text(L("재생 중인 큐의 시작·끝·페이드 변경은 다음 GO부터, 화면 설정은 바로 적용됩니다.")).font(.caption).foregroundColor(.secondary)
+                    }
+                }
+                if c.kind != .audio {
+                    group(L("화면")) {
+                        Picker("", selection: $c.fit) {
+                            Text(L("맞추기")).tag(VideoCue.Fit.fit)
+                            Text(L("꽉 채우기 (잘림)")).tag(VideoCue.Fit.fill)
+                            Text(L("늘리기")).tag(VideoCue.Fit.stretch)
+                        }
+                        .pickerStyle(.segmented).labelsHidden()
+                        HStack(spacing: 8) {
+                            MiniNum(L("줌"), value: $c.zoom, range: 0.1...5, digits: 2)
+                            MiniNum("Pan X", value: $c.panX, range: -2...2, digits: 2)
+                            MiniNum("Pan Y", value: $c.panY, range: -2...2, digits: 2)
+                        }
+                    }
+                    group(L("크롭 %")) {
+                        HStack(spacing: 8) {
+                            MiniNum(L("왼쪽"), value: percent(\.cropL), range: 0...90)
+                            MiniNum(L("오른쪽"), value: percent(\.cropR), range: 0...90)
+                            MiniNum(L("위"), value: percent(\.cropT), range: 0...90)
+                            MiniNum(L("아래"), value: percent(\.cropB), range: 0...90)
+                        }
+                    }
+                }
             }
+            .padding(12)
         }
-        .formStyle(.grouped)
+    }
+
+    private func group<V: View>(_ title: String, @ViewBuilder _ content: () -> V) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.system(size: 11, weight: .bold)).foregroundColor(.secondary)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func percent(_ k: WritableKeyPath<VideoCue, Double>) -> Binding<Double> {
@@ -411,9 +623,10 @@ final class CueThumbs: ObservableObject {
 }
 
 /// A cue's thumbnail in the list, or its kind's symbol until (or unless) there is one.
-private struct CueThumb: View {
+struct CueThumb: View {
     let path: String
     let symbol: String
+    var height: CGFloat = 36
     @ObservedObject private var thumbs = CueThumbs.shared
 
     var body: some View {
@@ -425,7 +638,7 @@ private struct CueThumb: View {
                 Image(systemName: symbol).foregroundColor(.secondary)
             }
         }
-        .frame(width: 64, height: 36)
+        .frame(width: height * 16 / 9, height: height)
         .clipShape(RoundedRectangle(cornerRadius: 2))
     }
 }
@@ -581,8 +794,30 @@ private struct CueOutputsPanel: View {
                 Text(screen(of: o).map { title($0.number, $0.screen) } ?? L("화면 없음")).lineLimit(1)
             }
             .frame(maxWidth: .infinity)
+            Menu {
+                Button(L("프레임 선택… (투명 PNG)")) {
+                    let p = NSOpenPanel()
+                    p.allowedContentTypes = [.png, .image]
+                    if p.runModal() == .OK, let u = p.url { cue.list.setFrame(CueFrame.detect(u.path), for: o.id) }
+                }
+                if let f = cue.list.frame(for: o.id) {
+                    Divider()
+                    Button(L("영상을 프레임 구멍에 맞추기 (자동)")) { cue.list.setFrame(CueFrame.detect(f.path), for: o.id) }
+                    Button(L("영상이 화면 전체를 채움")) { cue.list.setFrame(CueFrame(path: f.path), for: o.id) }
+                    Divider()
+                    Button(L("프레임 없음")) { cue.list.setFrame(nil, for: o.id) }
+                }
+            } label: {
+                Image(systemName: cue.list.frame(for: o.id) != nil ? "square.dashed.inset.filled" : "square.dashed")
+            }
+            .menuStyle(.borderlessButton).fixedSize()
+            .help(cue.list.frame(for: o.id).map { L("프레임: ") + ($0.path as NSString).lastPathComponent } ?? L("이 출력에 프레임 (오버레이 그림) 넣기"))
             Toggle(L("테스트 화면"), isOn: Binding(get: { cue.testCard.contains(o.id) }, set: { cue.setTestCard($0, output: o.id) }))
                 .toggleStyle(.button).controlSize(.small)
+            Button { InputCloseConfirm.close(o, engine: engine) } label: { Image(systemName: "trash") }
+                .buttonStyle(.borderless)
+                .disabled(outputs.count < 2)
+                .help(outputs.count < 2 ? L("마지막 출력은 지울 수 없습니다") : L("이 출력 삭제"))
         }
         .contextMenu {
             Button(L("이 출력 삭제"), role: .destructive) { engine.removeInput(o) }.disabled(outputs.count < 2)
@@ -602,5 +837,310 @@ private struct CueOutputsPanel: View {
     private func put(_ o: InputSource, on s: NSScreen?) {
         if let old = screen(of: o) { map.set(source: nil, for: old.screen) }
         if let s { map.set(source: .input(o.id), for: s) }
+    }
+}
+
+/// Remote link for Video Cue (phone / laptop in the venue): GO, STOP, PANIC, next / previous and the list.
+private struct CueRemoteLink: View {
+    @Environment(SwitcherEngine.self) var engine
+    @ViewState private var token = VideoCueRemote.token
+    @ViewState private var remoteOn = APIAccess.enabled
+
+    private var link: String {
+        let host = APIAccess.mode == "local" ? "localhost" : (HTTPAPIServer.localIPAddress() ?? "localhost")
+        return "http://\(host):8088/videocue?key=\(token)"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(L("원격 링크 (브라우저)")).font(.system(size: 11, weight: .bold)).foregroundColor(.secondary)
+            if !remoteOn {
+                Text(L("원격 제어가 꺼져 있어 링크가 열리지 않습니다.")).font(.caption).foregroundColor(.orange)
+                Button(L("원격 제어 켜기")) {
+                    APIAccess.enableForLinks()
+                    engine.applyRemoteControl()
+                    remoteOn = APIAccess.enabled
+                }.cueKey()
+            } else {
+                Text(link).font(.system(.caption, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+                    .textSelection(.enabled)
+                HStack {
+                    Button(L("복사")) {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(link, forType: .string)
+                    }.cueKey()
+                    Button(L("새 링크")) { token = VideoCueRemote.newToken() }.cueKey()
+                        .help(L("새 링크를 만들면 예전 링크는 더 이상 작동하지 않습니다"))
+                }
+            }
+        }
+    }
+}
+
+/// A small number field with its label above it (compact inspectors). Drag on it left / right to change the
+/// value in steps; dragging higher up makes the steps bigger, lower makes them finer. Typing still works.
+struct MiniNum: View {
+    let title: String
+    @Binding var value: Double
+    var range: ClosedRange<Double>
+    var digits = 0
+    var width: CGFloat = 58
+    var step: Double
+    @ViewState private var dragStart: Double? = nil
+
+    init(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, digits: Int = 0, width: CGFloat = 58, step: Double? = nil) {
+        self.title = title; self._value = value; self.range = range; self.digits = digits; self.width = width
+        self.step = step ?? (digits == 0 ? 1 : digits == 1 ? 0.1 : 0.01)
+    }
+
+    private func clamp(_ v: Double) -> Double { min(max(v, range.lowerBound), range.upperBound) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.system(size: 10)).foregroundColor(.secondary).lineLimit(1).fixedSize()
+            TextField("", value: Binding(get: { value }, set: { value = clamp($0) }),
+                      format: .number.precision(.fractionLength(0...digits)))
+                .textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing)
+                .frame(width: width)
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 4)
+                        .onChanged { g in
+                            if dragStart == nil { dragStart = value }
+                            // 1 step per 4 points sideways; each 60 points up = steps ×10, down = ÷10
+                            let scale = pow(10, max(-2, min(2, -Double(g.translation.height) / 60)))
+                            let steps = (Double(g.translation.width) / 4).rounded()
+                            let raw = (dragStart ?? value) + steps * step * scale
+                            let q = step * scale
+                            value = clamp((raw / q).rounded() * q)
+                        }
+                        .onEnded { _ in dragStart = nil }
+                )
+                .onHover { inside in if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
+                .help(L("좌우로 끌어 값 바꾸기 · 위로 끌면 큰 단위, 아래로 끌면 작은 단위"))
+        }
+    }
+}
+
+extension VideoCue.OffAction {
+    var label: String {
+        switch self {
+        case .nothing: return L("아무것도 안 함")
+        case .pause: return L("일시정지 (돌아오면 계속)")
+        case .stop: return L("멈추고 다음 큐 준비")
+        }
+    }
+}
+
+/// Playlists as tabs: click = show (GO plays from it; what plays keeps playing), + = new, right-click = rename / delete.
+private struct CueListTabs: View {
+    @ObservedObject var cue = VideoCueEngine.shared
+    @ViewState private var renaming: Int? = nil
+    @ViewState private var name = ""
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 4) {
+                ForEach(cue.lists.indices, id: \.self) { k in
+                    if renaming == k {
+                        TextField("", text: $name).textFieldStyle(.roundedBorder).frame(width: 140)
+                            .onSubmit { cue.renameList(k, name); renaming = nil }
+                            .onExitCommand { renaming = nil }
+                    } else {
+                        Button { cue.showList(k) } label: {
+                            Text(cue.listName(k)).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                                .padding(.horizontal, 10).frame(height: 24)
+                                .foregroundColor(k == cue.shown ? .white : .secondary)
+                                .replayKey(k == cue.shown ? Theme.accent : ReplayKey.neutral, radius: 4)
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button(L("이름 바꾸기…")) { name = cue.listName(k); renaming = k }
+                            Button(L("파일로 저장…")) { save(k) }
+                            Button(L("목록 삭제"), role: .destructive) { cue.removeList(k) }.disabled(cue.lists.count < 2)
+                        }
+                        .help(L("큐 목록 — 클릭: 이 목록에서 GO · 우클릭: 이름 · 삭제 (재생 중인 큐는 계속 재생)"))
+                    }
+                }
+                Button { cue.addList(name: Lf("큐 목록 %@", "\(cue.lists.count + 1)")) } label: {
+                    Image(systemName: "plus").font(.system(size: 11, weight: .bold)).frame(width: 24, height: 24)
+                        .replayKey(ReplayKey.neutral, radius: 4)
+                }
+                .buttonStyle(.plain)
+                .help(L("새 큐 목록"))
+                Button { open() } label: {
+                    Image(systemName: "folder").font(.system(size: 11, weight: .bold)).frame(width: 24, height: 24)
+                        .replayKey(ReplayKey.neutral, radius: 4)
+                }
+                .buttonStyle(.plain)
+                .help(L("저장한 큐 목록 열기 (다른 프로덕션에서 만든 목록)"))
+            }
+            .padding(.horizontal, 10).padding(.top, 8)
+        }
+        .onChange(of: cue.lists.count) { _, _ in renaming = nil }
+    }
+}
+
+extension CueListTabs {
+    fileprivate func save(_ k: Int) {
+        let p = NSSavePanel()
+        p.allowedContentTypes = [UTType(filenameExtension: VideoCueList.fileExtension) ?? .json]
+        p.nameFieldStringValue = cue.listName(k) + "." + VideoCueList.fileExtension
+        guard p.runModal() == .OK, let url = p.url else { return }
+        do { try cue.saveList(k, to: url) } catch { NSAlert(error: error).runModal() }
+    }
+
+    fileprivate func open() {
+        let p = NSOpenPanel()
+        p.allowedContentTypes = [UTType(filenameExtension: VideoCueList.fileExtension) ?? .json, .json]
+        guard p.runModal() == .OK, let url = p.url else { return }
+        // reading the file and checking its media (maybe on a NAS) happen off the main thread
+        DispatchQueue.global(qos: .userInitiated).async {
+            let read = Result { try VideoCueEngine.readList(from: url) }
+            DispatchQueue.main.async {
+                switch read {
+                case .success(let (l, missing)):
+                    cue.addLoadedList(l, from: url)
+                    if missing > 0 {
+                        let a = NSAlert()
+                        a.messageText = Lf("미디어 파일 %@개를 이 맥에서 찾지 못했습니다.", "\(missing)")
+                        a.informativeText = L("목록은 열렸습니다. 해당 큐는 파일을 같은 위치에 두거나 큐를 다시 추가하면 재생됩니다.")
+                        a.runModal()
+                    }
+                case .failure:
+                    let a = NSAlert(); a.messageText = L("큐 목록 파일이 아닙니다."); a.runModal()
+                }
+            }
+        }
+    }
+}
+
+/// The list's switch settings: set every cue at once (a cue can still differ in its own settings).
+private struct CueSwitchSettings: View {
+    @ObservedObject var cue = VideoCueEngine.shared
+
+    var body: some View {
+        let cues = cue.list.cues
+        let allGo = !cues.isEmpty && cues.allSatisfy(\.goOnAir), someGo = cues.contains(where: \.goOnAir)
+        let offs = Set(cues.map(\.offAction))
+        HStack(spacing: 12) {
+            Toggle(isOn: Binding(get: { allGo }, set: { cue.applySwitchSettings(goOnAir: $0) })) {
+                Text(L("Program으로 가면 다음 큐 시작")).font(.system(size: 11))
+            }
+            .toggleStyle(.checkbox)
+            .help(someGo && !allGo ? L("일부 큐만 켜져 있습니다 — 누르면 모든 큐에 적용") : L("모든 큐에 적용 (큐마다 오른쪽 설정에서 예외 가능)"))
+            if someGo && !allGo { Text(L("(일부)")).font(.system(size: 10)).foregroundColor(.secondary) }
+            Spacer(minLength: 0)
+            Text(L("Program에서 빠지면")).font(.system(size: 11)).foregroundColor(.secondary)
+            Picker("", selection: Binding(get: { offs.count == 1 ? offs.first! : (cue.list.offActionDefault ?? .nothing) },
+                                          set: { cue.applySwitchSettings(offAction: $0) })) {
+                ForEach(VideoCue.OffAction.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+            .labelsHidden().frame(width: 190)
+            .help(offs.count > 1 ? L("큐마다 다릅니다 — 고르면 모든 큐에 적용") : L("모든 큐에 적용 (큐마다 예외 가능)"))
+            if offs.count > 1 { Text(L("(큐마다 다름)")).font(.system(size: 10)).foregroundColor(.secondary) }
+        }
+    }
+}
+
+/// A group's header row: collapse, colour, name, play-through, GO for the group; drop cues / files on it.
+private struct CueGroupHeader: View {
+    @ObservedObject var cue = VideoCueEngine.shared
+    let group: CueGroup
+    let count: Int
+    @ViewState private var renaming = false
+    @ViewState private var name = ""
+    @ViewState private var targeted = false
+
+    private static let colors = ["#5B8DEF", "#E5534B", "#F0A030", "#3FB950", "#A371F7", "#8B949E"]
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button { cue.updateGroup(group.id) { $0.collapsed.toggle() } } label: {
+                Image(systemName: group.collapsed ? "chevron.right" : "chevron.down").font(.system(size: 10, weight: .bold)).frame(width: 16)
+            }
+            .buttonStyle(.plain)
+            Button { cue.goGroup(group.id) } label: {
+                Image(systemName: "play.fill").font(.system(size: 11)).foregroundColor(Theme.preview)
+                    .frame(width: 26, height: 22).replayKey(ReplayKey.neutral, radius: 4)
+            }
+            .buttonStyle(.plain).disabled(count == 0)
+            .help(L("그룹의 첫 큐부터 시작"))
+            Circle().fill(Color(talentHex: group.color)).frame(width: 10, height: 10)
+            if renaming {
+                TextField("", text: $name).textFieldStyle(.roundedBorder).frame(width: 180)
+                    .onSubmit { let n = name; cue.updateGroup(group.id) { $0.name = n }; renaming = false }
+                    .onExitCommand { renaming = false }
+            } else {
+                Text(group.name).font(.system(size: 12, weight: .bold)).lineLimit(1)
+                    .onTapGesture(count: 2) { name = group.name; renaming = true }
+            }
+            Text(Lf("%@개", "\(count)")).font(.caption).foregroundColor(.secondary)
+            Spacer()
+            Toggle(isOn: Binding(get: { group.playThrough }, set: { v in cue.updateGroup(group.id) { $0.playThrough = v } })) {
+                Text(L("이어서 재생")).font(.system(size: 11))
+            }
+            .toggleStyle(.checkbox)
+            .help(L("켜면 GO 한 번에 그룹의 큐가 차례로 재생되고, 마지막 큐는 자기 끝 동작을 따릅니다."))
+        }
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .background(RoundedRectangle(cornerRadius: 4).fill(Color(talentHex: group.color).opacity(0.18)))
+        .overlay(alignment: .leading) { Rectangle().fill(Color(talentHex: group.color)).frame(width: 3) }
+        .contentShape(Rectangle())
+        .overlay(RoundedRectangle(cornerRadius: 4).stroke(Theme.accent, lineWidth: targeted ? 2 : 0))
+        .onDrop(of: [.fileURL, .plainText], isTargeted: Binding(get: { targeted }, set: { targeted = $0 })) { providers in
+            VideoCueWindow.dropCues(providers, .group(group.id), cue)
+        }
+        .contextMenu {
+            Button(L("이름 바꾸기…")) { name = group.name; renaming = true }
+            Menu(L("색")) {
+                ForEach(Self.colors, id: \.self) { c in Button(c == group.color ? "✓ " + c : c) { cue.updateGroup(group.id) { $0.color = c } } }
+            }
+            Divider()
+            Button(L("그룹 해제 (큐는 남김)")) { cue.removeGroup(group.id) }
+        }
+    }
+}
+
+/// Fade in / out of a cue, right in its row: click to change.
+private struct CueFadeChip: View {
+    @Binding var c: VideoCue
+    @ViewState private var open = false
+
+    var body: some View {
+        Button { open.toggle() } label: {
+            Text(String(format: "↗%.1f ↘%.1f", c.fadeIn, c.fadeOut)).font(.caption.monospacedDigit())
+                .foregroundColor(c.fadeIn > 0 || c.fadeOut > 0 ? .primary : .secondary.opacity(0.6))
+                .padding(.horizontal, 5).frame(height: 18)
+                .background(RoundedRectangle(cornerRadius: 3).fill(Color.white.opacity(0.06)))
+        }
+        .buttonStyle(.plain)
+        .help(L("페이드 인 / 아웃 (초) — 클릭해서 바꾸기"))
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 8) {
+                MiniNum(L("페이드 인"), value: $c.fadeIn, range: 0...30, digits: 1)
+                MiniNum(L("페이드 아웃"), value: $c.fadeOut, range: 0...30, digits: 1)
+                Text(L("시작할 때 검은 화면에서, 멈추거나 '검은 화면으로' 끝날 때 검은 화면으로. 다음 큐로 넘어갈 때는 다음 큐의 페이드 인으로 크로스페이드합니다."))
+                    .font(.caption).foregroundColor(.secondary).frame(width: 260, alignment: .leading)
+            }
+            .padding(12)
+        }
+    }
+}
+
+/// Drop on a cue row: the upper half puts it before the cue, the lower half after it; shows where (blue line).
+private struct CueRowDrop: DropDelegate {
+    let id: UUID
+    let rowHeight: CGFloat
+    let mark: (UUID?, Bool) -> Void
+    let perform: ([NSItemProvider], Bool) -> Bool
+
+    private func after(_ info: DropInfo) -> Bool { info.location.y > rowHeight / 2 }
+    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.fileURL, .plainText]) }
+    func dropUpdated(info: DropInfo) -> DropProposal? { mark(id, after(info)); return DropProposal(operation: .move) }
+    func dropExited(info: DropInfo) { mark(nil, false) }
+    func performDrop(info: DropInfo) -> Bool {
+        let a = after(info)
+        mark(nil, false)
+        return perform(info.itemProviders(for: [.fileURL, .plainText]), a)
     }
 }

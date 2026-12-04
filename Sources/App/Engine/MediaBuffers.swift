@@ -35,7 +35,18 @@ struct VideoFormat: Codable, Hashable, Identifiable {
     static let defaultFormat = presets[0]
 
     static func preset(id: String) -> VideoFormat {
-        presets.first(where: { $0.id == id }) ?? defaultFormat
+        if let p = presets.first(where: { $0.id == id }) { return p }
+        if let c = CanvasFormat.parse(id) { return make(width: c.w, height: c.h, fpsNum: c.num, fpsDen: c.den) }
+        return defaultFormat
+    }
+
+    /// Any canvas + frame rate (Settings › Video). A combination that is a classic preset keeps its id.
+    static func make(width: Int, height: Int, fpsNum: Int, fpsDen: Int) -> VideoFormat {
+        let (w, h) = CanvasFormat.fit(width, height)
+        if let p = presets.first(where: { $0.width == w && $0.height == h && $0.fpsNum == fpsNum && $0.fpsDen == fpsDen }) { return p }
+        return VideoFormat(id: CanvasFormat.id(width: w, height: h, num: fpsNum, den: fpsDen),
+                           name: CanvasFormat.name(width: w, height: h, num: fpsNum, den: fpsDen),
+                           width: w, height: h, fpsNum: fpsNum, fpsDen: fpsDen)
     }
 }
 
@@ -590,6 +601,9 @@ final class AudioRing {
     func write(_ src: UnsafePointer<Float>, frames: Int) {
         guard frames > 0 else { return }
         lock.lock()
+        let now = CACurrentMediaTime()
+        if lastWriteAt > 0 { maxWriteGapMs = max(maxWriteGapMs, (now - lastWriteAt) * 1000) }
+        lastWriteAt = now
         var n = frames
         var s = src
         if n > capacity {
@@ -688,6 +702,17 @@ final class AudioRing {
     func resetDiagnostics() {
         lock.lock(); shortReads = 0; minAvailableAtRead = nil; lock.unlock()
     }
+
+    /// Diagnostics: the longest time between two writes since the last call (how late a live source's sound
+    /// arrived at worst), then reset. A gap longer than the live cushion (120 ms) drains it: an underflow.
+    private var lastWriteAt: Double = 0
+    private var maxWriteGapMs: Double = 0
+    func takeMaxWriteGapMs() -> Double {
+        lock.lock(); defer { lock.unlock() }
+        let g = maxWriteGapMs
+        maxWriteGapMs = 0
+        return g
+    }
 }
 
 /// SPSC queue dedicated to CoreAudio render callbacks. Unlike AudioRing (which allows
@@ -724,6 +749,12 @@ final class RealtimeAudioRing {
     }
 
     func clear() { mc_audio_ring_clear(handle) }
+
+    /// Consumer thread: read at a slowly adapted rate that keeps `target` frames queued (device clock drift).
+    @discardableResult
+    func readDrift(_ drift: OpaquePointer, into dst: UnsafeMutablePointer<Float>, frames: Int, target: Int) -> Int {
+        Int(mc_audio_ring_read_drift(handle, drift, Int32(clamping: target), dst, Int32(clamping: frames)))
+    }
 
     var diagnostics: (shortReads: UInt64, shortFrames: UInt64, primingSilenceFrames: UInt64, availableFrames: Int) {
         (mc_audio_ring_short_reads(handle), mc_audio_ring_short_frames(handle),

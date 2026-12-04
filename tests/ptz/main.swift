@@ -183,7 +183,9 @@ let gaps = zip(burst.dropFirst(), burst).map { $0.0 - $1.0 }
 let rate = Double(burst.count) / (tEnd - t0 + 0.05)
 print(String(format: "      burst: 40 updates in %.0f ms → %d sent, min gap %.1f ms, rate %.1f msg/s",
              (tEnd - t0) * 1000, burst.count, (gaps.min() ?? 0) * 1000, rate))
-check(burst.count >= 3 && burst.count <= 7, "throttle: 40 updates at 5 ms intervals send 3…7 messages", "\(burst.count)")
+// at most one message per 50 ms of the burst's real length (a slow machine stretches the 5 ms sleeps)
+let maxSent = Int((tEnd - t0 + 0.08) / 0.045) + 1
+check(burst.count >= 3 && burst.count <= maxSent, "throttle: 40 updates at 5 ms intervals send 3…\(maxSent) messages", "\(burst.count)")
 check((gaps.min() ?? 1) >= 0.045, "throttle: ≥ 50 ms between messages (max ~20/s)")
 check(burst.last?.1 == lastV, "throttle: latest value wins", "\(String(describing: burst.last?.1)) vs \(lastV)")
 let lastBurstHex = hex(VISCA.panTilt(address: 1, pan: lastV.pan, tilt: lastV.tilt))

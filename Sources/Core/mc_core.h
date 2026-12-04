@@ -101,6 +101,12 @@ uint64_t mc_audio_ring_priming_silence_frames(const mc_audio_ring *ring);
 void mc_audio_ring_note_priming_silence(mc_audio_ring *ring, uint64_t frames);
 void mc_audio_ring_reset_diagnostics(mc_audio_ring *ring);
 
+/* Opens a media file and decodes its first picture (run in a separate process: HongMix --probe). One JSON
+   line in out. 0 = usable, -1 = not (reason in the JSON). */
+int mc_probe_file(const char *path, char *out, int outlen);
+/* FFmpeg errors (av_log level <= AV_LOG_ERROR) to `sink`, from any thread; NULL restores the default. */
+void mc_log_set_sink(void (*sink)(const char *line));
+
 /* Clock-drift compensating reader for live inputs (one per input, mixer thread only).
    Reads `frames` frames from a circular stereo buffer (`available` queued at `read_index`) at a
    slowly adapted ratio that keeps the queue near `target` frames. Returns frames produced
@@ -113,6 +119,8 @@ void mc_audio_drift_reset(mc_audio_drift *d, int keep_rate); /* keep_rate: keep 
 double mc_audio_drift_ratio(const mc_audio_drift *d);
 int mc_audio_drift_read(mc_audio_drift *d, const float *ring, int capacity, int read_index, int available,
                         int target, float *out, int frames, int *consumed);
+/* Lock-free ring (consumer thread) read through a drift reader; keeps the queue near `target` frames. */
+int mc_audio_ring_read_drift(mc_audio_ring *ring, mc_audio_drift *d, int target, float *dst, int frames);
 
 /* ------------------------------------------------------------------ */
 /* FFmpeg output: RTMP/RTMPS, SRT, UDP streaming and file recording    */
@@ -270,6 +278,8 @@ void mc_ndi_recv_set_tally(mc_ndi_recv *r, int program, int preview);
 void mc_ndi_recv_close(mc_ndi_recv *r);
 /* 1 = connected to the sender (frames may still be sparse: screen-capture senders send on change only). */
 int mc_ndi_recv_link(mc_ndi_recv *r);
+/* Diagnostics: longest video callback and longest gap between audio frames (ms) since the last call. */
+void mc_ndi_recv_diag(mc_ndi_recv *r, double *video_cb_ms, double *audio_gap_ms);
 /* NDI PTZ (receiver side). cmd = MC_NDI_PTZ_*; a/b as in the NDI SDK (speeds -1…1, positions, preset 0…99).
  * Returns 1 = sent, 0 = the sender has no PTZ control / call failed, -1 = no live receiver connection. */
 #define MC_NDI_PTZ_SUPPORTED       0   /* query only */
@@ -292,6 +302,18 @@ void mc_ndi_send_video(mc_ndi_send *s, const uint8_t *bgra, int width, int heigh
 void mc_ndi_send_audio(mc_ndi_send *s, const float *stereo, int frames);
 int mc_ndi_send_connections(mc_ndi_send *s);
 void mc_ndi_send_close(mc_ndi_send *s);
+
+/* ------------------------------------------------------------------ */
+/* OMT — Open Media Transport (runtime-loaded libomt, MIT)              */
+/* ------------------------------------------------------------------ */
+int mc_omt_available(void);                         // 1 if libomt could be loaded
+// Fills buf with newline-separated source names ("HOST (Source)"); returns the count.
+int mc_omt_list_sources(char *buf, int bufsize);
+typedef struct mc_omt_recv mc_omt_recv;
+mc_omt_recv *mc_omt_recv_open(const char *address, mc_callbacks cb);   // a discovered name or omt://host:port
+void mc_omt_recv_set_tally(mc_omt_recv *r, int program, int preview);
+int mc_omt_recv_link(mc_omt_recv *r);               // 1 = frames arrived in the last 1.5 s
+void mc_omt_recv_close(mc_omt_recv *r);
 
 /* ------------------------------------------------------------------ */
 /* Blackmagic DeckLink                                                  */

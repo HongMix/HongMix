@@ -125,4 +125,18 @@ check(dec.simpleLabels == false, "old MultiView decodes with the classic label s
 var sv = MultiViewConfig.standard(); sv.simpleLabels = true
 check(try! JSONDecoder().decode(MultiViewConfig.self, from: JSONEncoder().encode(sv)).simpleLabels, "label style round trip")
 
+// A cell can hide its label (right-click › Hide label); an older MultiView shows every label
+do {
+    var mv = MultiViewConfig(name: "Test")
+    check(mv.labelShown(2), "labels shown by default")
+    mv.toggleLabel(2)
+    check(!mv.labelShown(2) && mv.labelShown(1), "cell 3 hides its label, cell 2 keeps it")
+    let back = try! JSONDecoder().decode(MultiViewConfig.self, from: JSONEncoder().encode(mv))
+    check(!back.labelShown(2), "the hidden label survives saving")
+    mv.toggleLabel(2); check(mv.labelShown(2), "and comes back")
+    mv.showLabels = false; check(!mv.labelShown(1), "labels off for the whole MultiView hides every cell's")
+    let old = try! JSONDecoder().decode(MultiViewConfig.self, from: #"{"name":"Old"}"#.data(using: .utf8)!)
+    check(old.labelShown(0), "an older MultiView shows its labels")
+}
+
 if failures == 0 { print("multiview: all checks passed") } else { print("multiview: \(failures) failed"); exit(1) }

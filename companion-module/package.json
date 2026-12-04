@@ -1,0 +1,29 @@
+{
+	"name": "companion-module-hongmix-switcher",
+	"version": "0.2.0",
+	"description": "Bitfocus Companion module for HongMix, the Apple Silicon broadcast switcher",
+	"main": "src/main.js",
+	"type": "module",
+	"scripts": {
+		"test": "node --test test/*.test.js",
+		"format": "prettier -w .",
+		"package": "companion-module-build"
+	},
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/HongMix/HongMix.git",
+		"directory": "companion-module"
+	},
+	"engines": {
+		"node": "^22"
+	},
+	"dependencies": {
+		"@companion-module/base": "~2.2.2"
+	},
+	"devDependencies": {
+		"@companion-module/tools": "^3.2.1",
+		"prettier": "^3.3.3"
+	},
+	"prettier": "@companion-module/tools/.prettierrc.json"
+}

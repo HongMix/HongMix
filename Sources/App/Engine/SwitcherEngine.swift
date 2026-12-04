@@ -59,10 +59,24 @@ enum BusSource: Codable, Equatable, Hashable {
     case talent
     /// Overlay channels only on a transparent background (key & fill for NDI / DeckLink / downstream keyers)
     case overlaysAlpha, overlaysAlphaStraight
+    /// Program without some overlay channels (bit i = overlay i + 1 left off): a clean feed per output,
+    /// e.g. the logo on the stream but no lower third on the hall screen. Rendered once per distinct mask.
+    case programWithout(UInt8)
+
+    /// Overlays left off this source (only Program can leave some off).
+    var hiddenOverlays: UInt8 { if case .programWithout(let m) = self { return m }; return 0 }
+    var isProgram: Bool { self == .program || hiddenOverlays != 0 }
+    /// Program with exactly these overlays left off (0 = all on = plain Program).
+    static func program(hiding m: UInt8) -> BusSource { m == 0 ? .program : .programWithout(m) }
+    /// "2, 3" for the overlays left off
+    static func overlayList(_ m: UInt8) -> String {
+        (0..<8).filter { m & UInt8(1 << $0) != 0 }.map { String($0 + 1) }.joined(separator: ", ")
+    }
 
     var label: String {
         switch self {
         case .program: return L("Output (프로그램)")
+        case .programWithout(let m): return Lf("Output — 오버레이 %@ 없이", BusSource.overlayList(m))
         case .clean: return L("Clean (오버레이 없음)")
         case .overlaysAlpha: return L("Overlay 알파 (Premultiplied)")
         case .overlaysAlphaStraight: return L("Overlay 알파 (Straight)")
@@ -172,6 +186,9 @@ private struct RenderState {
     var fullscreenSource: BusSource? = nil                         // nil = fullscreen off
     /// Per-monitor display outputs (DisplayMap), slot index → source; nil = slot unused.
     var displaySources = [BusSource?](repeating: nil, count: SwitcherEngine.displaySlotCount)
+    /// Rotation / mirror per display slot and for the fullscreen output (monitors, output windows).
+    var displayOrientations = [OutputOrientation](repeating: OutputOrientation(), count: SwitcherEngine.displaySlotCount)
+    var fullscreenOrientation = OutputOrientation()
     var isoMasterAudio = false
     var multiViews: [MultiViewConfig] = [.standard()]
 }
@@ -208,7 +225,13 @@ final class SwitcherEngine {
     private var outputList: [OutputChannel] = [] { didSet { refreshVisibleBuses() } }
     private var inputChildRevision = 0
     private var outputChildRevision = 0
-    private(set) var programID: UUID? { didSet { if programID != oldValue { programBefore = oldValue; programIDSubject.send(programID) } } }
+    private(set) var programID: UUID? { didSet { if programID != oldValue { programBefore = oldValue; programIDSubject.send(programID); videoCueOnAir(oldValue) } } }
+    /// Video Cue: start the next cue when its input goes on air / ready the next one when it leaves (per cue).
+    private func videoCueOnAir(_ old: UUID?) {
+        let was = old.flatMap { input(withID: $0) } is VideoCueInput
+        let now = programID.flatMap { input(withID: $0) } is VideoCueInput
+        if was != now { VideoCueEngine.shared.programChanged(onAir: now) }
+    }
     /// What was on Program before (a MultiLayout going on air animates out of it).
     @ObservationIgnored private var programBefore: UUID?
     private(set) var previewID: UUID? { didSet { if previewID != oldValue { previewIDSubject.send(previewID) } } }
@@ -242,6 +265,13 @@ final class SwitcherEngine {
     var busSources: [BusSource] = [.preview, .multiview, .clean] {
         didSet { withState { $0.busSources = busSources } }
     }
+    /// Main window: module columns between the inputs and the mixer, and the mixer width (ModuleLayout.swift).
+    var bottomLayout = BottomLayout.standard {
+        // ContentView / BottomBar only need "is the mixer in the row": reading bottomLayout itself re-rendered the
+        // whole main window on every layout write (divider drag end, Move, PTZ picker, scoreboard steps)
+        didSet { let v = bottomLayout.mixer != nil; if layoutMixerVisible != v { layoutMixerVisible = v } }
+    }
+    private(set) var layoutMixerVisible = BottomLayout.standard.mixer != nil
     /// User-made MultiViews (layout + what each cell shows). Never empty: the first one is `.multiview`.
     var multiViews: [MultiViewConfig] = [.standard()] {
         didSet {
@@ -288,8 +318,11 @@ final class SwitcherEngine {
     /// Embedded audio mixer shown in the main window. Lives in `MixerDock` so popping the mixer out (or back)
     /// re-lays out only the main window instead of refreshing every view that observes the engine.
     var mixerVisible: Bool {
-        get { MixerDock.shared.visible }
-        set { MixerDock.shared.visible = newValue }
+        get { ModulesLayout.on ? bottomLayout.mixer != nil : MixerDock.shared.visible }
+        set {
+            guard ModulesLayout.on else { MixerDock.shared.visible = newValue; return }
+            if newValue != mixerVisible { bottomLayout.toggle(.audioMixer) }      // the mixer is a module column
+        }
     }
     var tbar: Double {
         get { TransitionUI.shared.tbar }
@@ -411,6 +444,25 @@ final class SwitcherEngine {
     /// Fired on the main thread whenever program/preview/overlay/output state changes (TCP subscriptions).
     let switchEvents = PassthroughSubject<Void, Never>()
 
+    /// Off: a change to an input that is on air (position, crop, colour …) shows in Preview first and goes
+    /// live with the next take or "Apply changes" (Wirecast-style). On (default): changes are live at once.
+    var changesDirectLive: Bool = UserDefaults.standard.object(forKey: "changesDirectLive") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(changesDirectLive, forKey: "changesDirectLive")
+            if changesDirectLive { applyHeldChanges() }
+        }
+    }
+    /// Inputs whose changes wait for a take (for the "Apply changes" key).
+    var heldChangeCount: Int { _ = heldTick; return inputs.filter { $0.heldAdjust != nil }.count }
+    /// Bumped when an input's waiting changes start or stop (inputs are ObservableObjects, the engine is @Observable).
+    private var heldTick = 0
+    func applyHeldChanges() { for i in inputs { i.applyHeld() } }
+    /// On air as Program itself or as an overlay that is on (not as a layer inside them).
+    func isAirRoot(_ id: UUID) -> Bool {
+        id == programID || (0..<SwitcherEngine.overlayCount).contains { overlayOn[$0] && overlayIDs[$0] == id }
+    }
+    @ObservationIgnored private var heldSub: AnyCancellable?
+
     private let stateLock = NSLock()
     @ObservationIgnored private var rs = RenderState()
     @ObservationIgnored private var renderInputs: [InputSource] = []      // stateLock
@@ -462,6 +514,7 @@ final class SwitcherEngine {
         tcpAPI.engine = self
         InputSource.eventSink = { [weak self] input, e in self?.fireTriggers(input, e) }
         MultiLayoutInput.cancelExit = { [weak self] in self?.cancelLayoutExit() }
+        VideoCueEngine.outputs = { [weak self] in self?.inputs.filter { $0 is VideoCueInput }.map(\.id) ?? [] }
     }
 
     private func watch(_ id: UUID, _ publisher: ObservableObjectPublisher, output: Bool = false) {
@@ -505,6 +558,27 @@ final class SwitcherEngine {
 
     func startEngine() {
         guard !running else { return }
+        InputSource.heldChanged = { [weak self] in self?.heldTick &+= 1 }
+        // Talent Display video strip: the live Video Cue first, else a media file playing on Program
+        TalentCue.nowPlaying = { [weak self] in
+            let vc = VideoCueEngine.shared
+            if let c = vc.liveCue, let r = vc.remaining { return (c.displayName, r) }
+            guard let self, let i = self.input(withID: self.programID), i.kind == .media, i.playing, i.duration > 0 else { return nil }
+            let end = i.markOut > 0 ? min(i.markOut, i.duration) : i.duration
+            guard i.rate > 0.01 else { return nil }          // paused, stopped or playing backwards: no time left to show
+            return (i.name, max(0, end - i.position) / i.rate)
+        }
+        InputSource.holdOnAir = { [weak self] i in
+            guard let self, !self.changesDirectLive else { return false }
+            // only Program and overlay roots: layer compositing reads the input's own look, so a layer child's
+            // change would go on air at once anyway (and its "Waiting" badge would be wrong)
+            return self.isAirRoot(i.id)
+        }
+        // an input no longer on air shows its new look the next time it goes live anyway
+        heldSub = switchEvents.receive(on: DispatchQueue.main).sink { [weak self] _ in
+            guard let self else { return }
+            for i in self.inputs where i.heldAdjust != nil && !self.isAirRoot(i.id) { i.applyHeld() }
+        }
         // Do not let the first watchdog sample after an engine restart compare against
         // the previous run's last tick; that interval is downtime, not a UI stall.
         uiLastTick = CACurrentMediaTime()
@@ -523,6 +597,7 @@ final class SwitcherEngine {
         startRenderThread()
         watchSystemSleep()
         dataSources.start(engine: self)
+        ScoreboardClocks.shared.engine = self
         captions.engine = self
         midi.start(engine: self)   // MIDI: CoreMIDI client, mappings, LED tally
         ShortcutManager.shared.install(engine: self)
@@ -628,7 +703,9 @@ final class SwitcherEngine {
         syncRenderLists()
         input.start()
         linkVirtualInputs()
-        if programID == nil {
+        if input.neverOnAir {
+            // a clock for the MultiView: never put on Program / Preview by itself
+        } else if programID == nil {
             withState { $0.programID = input.id }
             programID = input.id
         } else if previewID == nil {
@@ -654,6 +731,8 @@ final class SwitcherEngine {
             s.busSources = s.busSources.map { $0 == .input(input.id) ? .program : $0 }
         }
         busSources = busSources.map { $0 == .input(input.id) ? .program : $0 }
+        // an output that showed this input directly goes back to its bus (Program) instead of sending black
+        for o in outputs where o.config.source == .input(input.id) { o.config.source = nil }
         if programID == input.id { programID = nil }
         if previewID == input.id { previewID = nil }
         for i in 0..<overlayIDs.count where overlayIDs[i] == input.id {
@@ -706,10 +785,15 @@ final class SwitcherEngine {
         return (inputs.firstIndex { $0.id == id } ?? -1) + 1
     }
 
-    /// 0 = off, 1 = program (incl. visible overlays), 2 = preview.
+    /// 0 = off, 1 = program (incl. visible overlays and what they show through layers, MultiLayout
+    /// boxes and virtual inputs: the same rule as the render thread's onAirVideo), 2 = preview.
     func tally(of input: InputSource) -> Int {
-        if input.id == programID { return 1 }
-        for i in 0..<SwitcherEngine.overlayCount where overlayOn[i] && overlayIDs[i] == input.id { return 1 }
+        if TallyRule.unified {
+            if isOnAir(input.id) { return 1 }
+        } else {                                 // 2.6.0 rule (default): Program and overlays that are on
+            if input.id == programID { return 1 }
+            for i in 0..<SwitcherEngine.overlayCount where overlayOn[i] && overlayIDs[i] == input.id { return 1 }
+        }
         if input.id == previewID { return 2 }
         return 0
     }
@@ -898,7 +982,9 @@ final class SwitcherEngine {
         startTransportIfAuto(i)
         if let t = i as? TitleInput { t.setOffAir(false) }   // full rate before the first on-air frame
         // [MultiLayout] on Program: animate in from what was there (a transition calls this before the swap)
-        if !overlay, let ml = i as? MultiLayoutInput { ml.enterAir(from: programID == i.id ? programBefore : programID) }
+        if !overlay, let ml = i as? MultiLayoutInput {
+            ml.enterAir(from: programID == i.id ? programBefore : programID, seconds: layoutAutoSeconds)
+        }
         i.didGoLive()
         // vMix behaviour: media placed in a layer follows its parent onto Program/overlay.
         for child in layerSources(of: i.id) { layerEnteredAir(child) }
@@ -957,15 +1043,50 @@ final class SwitcherEngine {
 
     // MARK: Switching (main thread)
 
+    /// An input set to "never on air" (a clock for the MultiView): refused for Preview, Program and overlays.
+    func refusedOffAir(_ id: UUID?) -> Bool {
+        guard let i = input(withID: id), i.neverOnAir else { return false }
+        lastMessage = Lf("%@: 방송에 내보내지 않는 입력입니다 (MultiView·모니터 전용)", i.name)
+        return true
+    }
+
+    /// A transition swaps the old Program into Preview. A "never on air" input that was still on Program
+    /// (turned on while live) must not land in Preview, where the next take would put it back on air.
+    private func dropOffAirPreview(_ id: UUID?) -> Bool {
+        guard let i = input(withID: id), i.neverOnAir else { return false }
+        withState { if $0.previewID == id { $0.previewID = nil } }
+        return true
+    }
+
+    /// "Never on air" on / off. Turned on, the input leaves Preview; Program is left alone (that would cut away
+    /// live) — the next switch takes it off.
+    func setNeverOnAir(_ input: InputSource, _ on: Bool) {
+        input.neverOnAir = on
+        guard on, previewID == input.id else { return }
+        withState { $0.previewID = nil }
+        previewID = nil
+        switchEvents.send()
+    }
+
     func setPreview(_ id: UUID?) {
+        if refusedOffAir(id) { return }
         if let t = input(withID: id) as? TitleInput { t.setOffAir(false) }
         withState { $0.previewID = id }
         previewID = id
         switchEvents.send()
     }
 
+    /// On take: Preview shows an input whose changes wait and that is on air only as an overlay / layer,
+    /// not as Program. Then CUT / AUTO update that overlay and Program stays (nothing else to take).
+    private func overlayUpdateOnly(_ id: UUID?) -> InputSource? {
+        guard !changesDirectLive, let id, id != programID, let i = input(withID: id), i.heldAdjust != nil, isOnAir(id) else { return nil }
+        return i
+    }
+
     func cut() {
         let incoming = previewID
+        if let i = overlayUpdateOnly(incoming) { i.applyHeld(); return }
+        input(withID: incoming)?.applyHeld()
         afterLayoutExit(to: incoming) { [weak self] in
             self?.whenIncomingAudioIsReady(incoming) { [weak self] in self?.performCut(to: incoming) }
         }
@@ -975,8 +1096,22 @@ final class SwitcherEngine {
 
     /// [MultiLayout] Program is a MultiLayout and `incoming` shows in one of its boxes: that box grows to
     /// full screen first (the other boxes go), then `action` switches. A second switch during it goes at once.
-    private func afterLayoutExit(to incoming: UUID?, _ action: @escaping () -> Void) {
+    /// AUTO: the MultiLayout's box grows to full screen *during* the transition (same time), CUT: first, then the cut.
+    @ObservationIgnored private var layoutAutoSeconds: Double?
+
+    private func afterLayoutExit(to incoming: UUID?, seconds auto: Double? = nil, _ action: @escaping () -> Void) {
         if layoutExitToken != nil { cancelLayoutExit(); action(); return }
+        if let auto {
+            guard let ml = input(withID: programID) as? MultiLayoutInput, incoming != programID,
+                  ml.exitAir(to: incoming, seconds: auto) != nil else { action(); return }
+            action()
+            // the transition may not start after all: never leave the MultiLayout showing only the grown box
+            DispatchQueue.main.asyncAfter(deadline: .now() + auto + 0.5) { [weak self, weak ml] in
+                guard let self, let ml, self.programID == ml.id, !self.transitioning else { return }
+                ml.restoreLive()
+            }
+            return
+        }
         guard let ml = input(withID: programID) as? MultiLayoutInput, incoming != programID,
               let d = ml.exitAir(to: incoming), d > 0 else { action(); return }
         let token = UUID()
@@ -1012,6 +1147,7 @@ final class SwitcherEngine {
             newPgm = s.programID
             newPvw = s.previewID
         }
+        if dropOffAirPreview(newPvw) { newPvw = nil }
         let old = programID
         programID = newPgm
         previewID = newPvw
@@ -1023,6 +1159,7 @@ final class SwitcherEngine {
     }
 
     func cutDirect(_ id: UUID) {
+        if refusedOffAir(id) { return }
         afterLayoutExit(to: id) { [weak self] in
             self?.whenIncomingAudioIsReady(id) { [weak self] in self?.performCutDirect(id) }
         }
@@ -1046,10 +1183,12 @@ final class SwitcherEngine {
     func autoTransition(_ type: TransitionType, durationMs: Int) {
         let d = max(0.05, Double(durationMs) / 1000)
         guard stingerActive == nil, let incoming = previewID else { return }
+        if let i = overlayUpdateOnly(incoming) { i.animateHeld(seconds: d); return }
+        input(withID: incoming)?.applyHeld()
         var alreadyTransitioning = false
         withState { alreadyTransitioning = $0.transitionActive || $0.stinger != nil }
         guard !alreadyTransitioning else { return }
-        afterLayoutExit(to: incoming) { [weak self] in
+        afterLayoutExit(to: incoming, seconds: d) { [weak self] in
         self?.whenIncomingAudioIsReady(incoming) { [weak self] in
             guard let self, self.previewID == incoming else { return }
             var started = false
@@ -1063,7 +1202,9 @@ final class SwitcherEngine {
                 started = true
             }
             guard started else { return }
+            self.layoutAutoSeconds = d          // a MultiLayout coming in moves with the transition
             self.goLive(incoming)
+            self.layoutAutoSeconds = nil
             self.transitioning = true
         }
         }
@@ -1075,7 +1216,7 @@ final class SwitcherEngine {
     }
 
     func quickPlay(_ id: UUID) {
-        if id == programID { return }
+        if id == programID || refusedOffAir(id) { return }
         setPreview(id)
         transition(slot: 1)
     }
@@ -1125,6 +1266,7 @@ final class SwitcherEngine {
             lastMessage = Lf("Stinger %@: 미디어 입력이 지정되지 않음", "\(slot)")
             return
         }
+        input(withID: previewID)?.applyHeld()
         var ok = false
         withState { st in
             guard st.stinger == nil, !st.transitionActive else { return }
@@ -1173,8 +1315,10 @@ final class SwitcherEngine {
     }
 
     func overlayIn(_ channel: Int, _ id: UUID) {
+        if refusedOffAir(id) { return }
         let c = channel - 1
         guard (0..<SwitcherEngine.overlayCount).contains(c) else { return }
+        input(withID: id)?.applyHeld()
         let replaced = overlayOn[c] && overlayIDs[c] != id ? overlayIDs[c] : nil
         withState { s in
             if s.overlays[c].id != id { s.overlays[c].alpha = 0 }
@@ -1234,8 +1378,10 @@ final class SwitcherEngine {
 
     private func syncSwitchState() {
         stateLock.lock()
-        let p = rs.programID, v = rs.previewID
+        let p = rs.programID
+        var v = rs.previewID
         stateLock.unlock()
+        if dropOffAirPreview(v) { v = nil }
         programID = p
         previewID = v
         switchEvents.send()
@@ -1276,6 +1422,24 @@ final class SwitcherEngine {
     func releaseDisplaySlot(_ k: Int) {
         claimedDisplaySlots.remove(k)
         setDisplaySource(k, nil)
+    }
+
+    /// Rotation / mirror of a display slot (monitor or output window); -1 = the fullscreen output.
+    func setDisplayOrientation(_ index: Int, _ o: OutputOrientation) {
+        if index < 0 { withState { $0.fullscreenOrientation = o }; return }
+        guard (0..<SwitcherEngine.displaySlotCount).contains(index) else { return }
+        withState { $0.displayOrientations[index] = o }
+    }
+
+    /// Render thread: the frame turned for a display (the frame itself when not turned; nil = skip this frame).
+    @ObservationIgnored private var displayRotators: [Int: FrameRotator] = [:]
+    /// Render thread: some input used the advanced chroma key last frame (its caches still need clearing).
+    @ObservationIgnored private var advancedKeyCaches = false
+    private func oriented(_ f: CVPixelBuffer, _ o: OutputOrientation, key: Int) -> CVPixelBuffer? {
+        // not turned (the usual case): no dictionary write per frame
+        guard !o.isIdentity else { if !displayRotators.isEmpty { displayRotators[key] = nil }; return f }
+        if displayRotators[key]?.orientation != o { displayRotators[key] = FrameRotator(o) }
+        return displayRotators[key]?.apply(f)
     }
 
     func setDisplaySource(_ index: Int, _ src: BusSource?) {
@@ -1810,7 +1974,7 @@ final class SwitcherEngine {
         guard let i = input else { return LayerInput.empty }
         let c = i.composed
         return LayerInput(buffer: c ?? i.video.latest(),
-                          params: i.videoAdjust.layerParams(premultiplied: c != nil || i.alphaPremultiplied, mixAlpha: mixAlpha))
+                          params: i.airAdjust.layerParams(premultiplied: c != nil || i.alphaPremultiplied, mixAlpha: mixAlpha))
     }
 
     /// Overlay channel layer: Picture-in-Picture placement and the in/out effect.
@@ -1879,6 +2043,44 @@ final class SwitcherEngine {
                 lutOut[i.id] = o
             }
         }
+        // 1b2. Advanced chroma key: matte, edges and despill at source size; the layer shader's own key stays off.
+        // No input uses it (the usual case): skip both passes, no lock per input per frame. One more pass after the
+        // last input stops using it clears the caches.
+        let anyAdvancedKey = ins.contains { $0.usesAdvancedKey }
+        if anyAdvancedKey || advancedKeyCaches {
+        advancedKeyCaches = anyAdvancedKey
+        for i in ins {
+            // On take: a waiting change to the advanced key is keyed separately for Preview (the air look stays)
+            let pair = i.chromaPair
+            let edit = pair.edit, air = pair.air
+            if edit != air, let src = lutOut[i.id] ?? source(i) {
+                if let ek = edit {
+                    if !(i.chromaEditSettings == ek && i.chromaEditOut != nil && i.chromaEditSrc === src),
+                       let o = mixer.applyChromaKey(src, premultiplied: lutOut[i.id] != nil || i.alphaPremultiplied, settings: ek, wait: false) {
+                        i.chromaEditOut = o; i.chromaEditSettings = ek; i.chromaEditSrc = src
+                    }
+                    i.chromaEditPremul = true
+                } else {
+                    i.chromaEditOut = src; i.chromaEditSettings = nil      // edited look has no advanced key
+                    i.chromaEditPremul = lutOut[i.id] != nil || i.alphaPremultiplied
+                }
+            } else if i.chromaEditOut != nil {
+                i.chromaEditOut = nil; i.chromaEditSettings = nil; i.chromaEditSrc = nil
+            }
+        }
+        for i in ins {
+            guard let ck = i.chromaPair.air, let src = lutOut[i.id] ?? source(i) else {
+                if i.chromaCacheOut != nil { i.chromaCacheOut = nil; i.chromaCacheSrc = nil; i.chromaCacheSettings = nil }
+                continue
+            }
+            if let o = i.chromaCacheOut, i.chromaCacheSrc === src, i.chromaCacheSettings == ck { lutOut[i.id] = o; continue }
+            if let o = mixer.applyChromaKey(src, premultiplied: lutOut[i.id] != nil || i.alphaPremultiplied, settings: ck, wait: false) {
+                i.chromaCacheSrc = src; i.chromaCacheOut = o; i.chromaCacheSettings = ck
+                lutOut[i.id] = o
+            }
+        }
+        mixer.finishChromaKeys()     // once for all keyed inputs (AI background removal may read the result on the CPU)
+        }
         // 1c. AI background removal (Vision runs on its own queue; uses the newest finished frame)
         for i in ins {
             let bg = i.bgRemovalSnapshot
@@ -1938,16 +2140,11 @@ final class SwitcherEngine {
                     // vMix layer rectangle: the cropped part of the source is fitted (Fit) or fills (Fill) the
                     // box, centred — so cropping a camera or trimming a graphic makes it use the whole box.
                     // sampleLayer letterboxes the full source (fx × fy of the box), then zoom / pan.
-                    let sa = CGFloat(CVPixelBufferGetWidth(b)) / max(1, CGFloat(CVPixelBufferGetHeight(b)))
-                    let da = rect.width / max(1, rect.height)
-                    let fx = min(1, sa / da), fy = min(1, da / sa)
-                    let cw = max(0.01, CGFloat(1 - l.cropL - l.cropR)), ch = max(0.01, CGFloat(1 - l.cropT - l.cropB))
-                    let zx = 1 / (cw * fx), zy = 1 / (ch * fy)
-                    let z = l.fill ? max(zx, zy) : min(zx, zy)
-                    let cx = CGFloat(l.cropL + 1 - l.cropR) / 2, cy = CGFloat(l.cropT + 1 - l.cropB) / 2
-                    p.zoom = Float(z)
-                    p.panX = Float(-2 * (cx - 0.5) * fx * z)
-                    p.panY = Float(2 * (cy - 0.5) * fy * z)
+                    let f = LayerFit.place(sourceAspect: Double(CVPixelBufferGetWidth(b)) / Double(max(1, CVPixelBufferGetHeight(b))),
+                                           boxAspect: Double(rect.width / max(1, rect.height)),
+                                           cropL: Double(l.cropL), cropT: Double(l.cropT), cropR: Double(l.cropR), cropB: Double(l.cropB),
+                                           fill: l.fill, fillPanX: Double(l.fillPanX), fillPanY: Double(l.fillPanY))
+                    p.zoom = Float(f.zoom); p.panX = Float(f.panX); p.panY = Float(f.panY)
                 }
                 p.mixAlpha = max(0, min(1, l.opacity))
                 let bc = HexColor.parse(l.borderColor) ?? (1, 1, 1, 1)
@@ -2006,10 +2203,15 @@ final class SwitcherEngine {
         return l
     }
 
-    private func fullTile(_ input: InputSource?, rect: CGRect) -> TileSpec {
+    /// `air`: the look on air (an output showing this input); otherwise the newest (Preview, MultiView).
+    private func fullTile(_ input: InputSource?, rect: CGRect, air: Bool = false) -> TileSpec {
+        let a = air ? input?.airAdjust : input?.videoAdjust
+        if !air, let i = input, let e = i.chromaEditOut {      // On take: the waiting advanced key
+            return TileSpec(buffer: e, params: a?.layerParams(premultiplied: i.chromaEditPremul) ?? LayerParams(), rect: rect)
+        }
         let c = input?.composed
         return TileSpec(buffer: c ?? input?.video.latest(),
-                        params: input?.videoAdjust.layerParams(premultiplied: c != nil || (input?.alphaPremultiplied ?? false)) ?? LayerParams(),
+                        params: a?.layerParams(premultiplied: c != nil || (input?.alphaPremultiplied ?? false)) ?? LayerParams(),
                         rect: rect)
     }
 
@@ -2058,6 +2260,10 @@ final class SwitcherEngine {
         let outs = renderOutputs
         let isos = isoOutputs
         stateLock.unlock()
+        // option "one tally rule" (off by default): worked out outside the state lock, and only when a MultiView
+        // or the NDI tally (every 5th tick) needs it
+        let unifiedTally = TallyRule.unified
+        lazy var onAir: Set<UUID> = unifiedTally ? Self.onAirVideo(st, ins) : []
 
         if completed {
             DispatchQueue.main.async {
@@ -2104,7 +2310,8 @@ final class SwitcherEngine {
         tickMarks.append(("program", CACurrentMediaTime()))
         // 3. Output 2–4 (only when something uses them)
         let liveOuts = outs.filter { $0.hasHandle }
-        let neededBuses = Set(liveOuts.map { $0.routing.bus })
+        // outputs with a directly chosen source don't need their bus rendered
+        let neededBuses = Set(liveOuts.filter { $0.routing.source == nil }.map { $0.routing.bus })
         var busFrames: [Int: CVPixelBuffer] = [:]
         if let p = program { busFrames[1] = p }
         let full = CGRect(x: 0, y: 0, width: fmt.width, height: fmt.height)
@@ -2119,14 +2326,23 @@ final class SwitcherEngine {
                 var clean = layers
                 for i in 2..<MetalMixer.layerCount { clean[i] = LayerInput.empty }
                 f = mixer?.render(layers: clean, t: t, transition: code, ftb: 0)
+            case .programWithout(let m):
+                // Program with some overlay channels left off (stinger and transition kept)
+                var cl = layers
+                var hides = false     // a left-off overlay that is showing now: only then a composite of its own
+                for i in 0..<8 where m & UInt8(1 << i) != 0 {
+                    if cl[2 + i].buffer != nil { hides = true }
+                    cl[2 + i] = LayerInput.empty
+                }
+                f = (m == 0 || !hides) ? program : mixer?.render(layers: cl, t: t, transition: code, ftb: st.ftb)
             case .overlaysAlpha, .overlaysAlphaStraight:
                 var al = layers
-                al[0] = LayerInput.empty; al[1] = LayerInput.empty; al[6] = LayerInput.empty
+                al[0] = LayerInput.empty; al[1] = LayerInput.empty; al[10] = LayerInput.empty   // A, B and the stinger (10)
                 f = mixer?.render(layers: al, t: 0, transition: 0, ftb: st.ftb, alphaOut: src == .overlaysAlpha ? 1 : 2)
             case .preview:
                 f = mixer?.renderTiles([fullTile(pvw, rect: full)])
             case .input(let id):
-                f = mixer?.renderTiles([fullTile(find(id), rect: full)])
+                f = mixer?.renderTiles([fullTile(find(id), rect: full, air: true)])
             case .talent:
                 f = nil
             case .multiview, .multiviewID:
@@ -2139,7 +2355,7 @@ final class SwitcherEngine {
                 } else {
                     var mv = st.multiViews[0]
                     if case .multiviewID(let id) = src, let m = st.multiViews.first(where: { $0.id == id }) { mv = m }
-                    f = renderMultiView(mv, ins: ins, st: st, program: program, pvw: pvw, fmt: fmt)
+                    f = renderMultiView(mv, ins: ins, st: st, onAir: unifiedTally ? onAir : nil, program: program, pvw: pvw, fmt: fmt)
                     mvLastFrames[src] = f
                 }
             }
@@ -2175,19 +2391,24 @@ final class SwitcherEngine {
                 busSlots[b - 1].store(f)
             }
         }
-        if let fsrc = st.fullscreenSource, let f = frame(for: fsrc) {
-            fullscreenSlot.store(f)
+        if let fsrc = st.fullscreenSource, let f = frame(for: fsrc), let o = oriented(f, st.fullscreenOrientation, key: -1) {
+            fullscreenSlot.store(o)
         }
         for (k, dsrc) in st.displaySources.enumerated() {
-            if let dsrc = dsrc, let f = frame(for: dsrc) { displaySlots[k].store(f) }
+            if let dsrc = dsrc, let f = frame(for: dsrc), let o = oriented(f, st.displayOrientations[k], key: k) {
+                displaySlots[k].store(o)
+            }
         }
 
         tickMarks.append(("buses", CACurrentMediaTime()))
         // Tally (NDI sources)
         if tick % 5 == 0 {
             for i in ins {
-                let onOverlay = st.overlays.contains { $0.id == i.id && $0.alpha > 0 }
-                let onPgm = i.id == st.programID || (st.transitionActive && i.id == st.previewID) || onOverlay
+                let onPgm: Bool
+                if unifiedTally { onPgm = onAir.contains(i.id) } else {          // 2.6.0 rule
+                    let onOverlay = st.overlays.contains { $0.id == i.id && $0.alpha > 0 }
+                    onPgm = i.id == st.programID || (st.transitionActive && i.id == st.previewID) || onOverlay
+                }
                 i.setTally(program: onPgm, preview: i.id == st.previewID)
             }
         }
@@ -2200,6 +2421,13 @@ final class SwitcherEngine {
             if let id = o.id { weights[id] = max(weights[id] ?? 0, o.alpha) }
         }
         if let sg = st.stinger { weights[sg.id] = 1 }
+        // A MultiLayout on air brings in the sound of the inputs in its boxes, so an input that was on
+        // Program keeps its audio when the switch goes to a MultiLayout showing it (before virtual inputs:
+        // a box may show one).
+        for case let m as MultiLayoutInput in ins {
+            guard let w = weights[m.id], w > 0 else { continue }
+            for b in m.boxAudio { weights[b.input] = max(weights[b.input] ?? 0, w * b.amount) }
+        }
         // A virtual input has no sound of its own: on air, it brings in its original's audio
         // (Audio Auto / follow video), as if the original were on air.
         for case let v as VirtualInput in ins {
@@ -2235,7 +2463,8 @@ final class SwitcherEngine {
         // 5. Outputs
         for o in liveOuts {
             let r = o.routing
-            if let f = busFrames[r.bus] ?? program {
+            // a directly chosen source: rendered once per frame (cached by source) and shared between outputs
+            if let f = r.source.flatMap({ frame(for: $0) }) ?? busFrames[r.bus] ?? program {
                 push(frame: f, to: o, fmt: fmt, tick: tick)
             }
             if r.extra.isEmpty {
@@ -2267,7 +2496,24 @@ final class SwitcherEngine {
         o.pushVideo(f, width: fmt.width, height: fmt.height, tick: tick)
     }
 
-    private func renderMultiView(_ mv: MultiViewConfig, ins: [InputSource], st: RenderState, program: CVPixelBuffer?,
+    /// Render thread: inputs whose picture is on Program now — Program, the incoming side of a transition,
+    /// visible overlays, and what those show through layers, MultiLayout boxes and virtual inputs.
+    /// The same rule as the main thread's isOnAir, so NDI tally, MultiView borders and the API agree.
+    private static func onAirVideo(_ st: RenderState, _ ins: [InputSource]) -> Set<UUID> {
+        var stack: [UUID] = []
+        if let p = st.programID { stack.append(p) }
+        if st.transitionActive, let p = st.previewID { stack.append(p) }
+        for o in st.overlays where o.alpha > 0 { if let id = o.id { stack.append(id) } }
+        var seen = Set<UUID>()
+        while let id = stack.popLast() {
+            guard seen.insert(id).inserted, let i = ins.first(where: { $0.id == id }) else { continue }
+            if let v = i as? VirtualInput, let o = v.originalID { stack.append(o) }
+            for l in i.layersSnapshot where l.visible { if let c = l.inputID { stack.append(c) } }
+        }
+        return seen
+    }
+
+    private func renderMultiView(_ mv: MultiViewConfig, ins: [InputSource], st: RenderState, onAir: Set<UUID>?, program: CVPixelBuffer?,
                                  pvw: InputSource?, fmt: VideoFormat) -> CVPixelBuffer? {
         let rects = mv.layout.rects(width: CGFloat(fmt.width), height: CGFloat(fmt.height))
         let green: (Float, Float, Float) = (0.16, 0.72, 0.24)
@@ -2278,7 +2524,8 @@ final class SwitcherEngine {
         let targets = mv.cellTargets(inputIDs: ins.map(\.id))
         func tally(_ i: InputSource) -> (Float, Float, Float) {
             guard mv.showTally else { return gray }
-            let live = i.id == st.programID || st.overlays.contains { $0.id == i.id && $0.alpha > 0 }
+            let live = onAir.map { $0.contains(i.id) }        // nil = 2.6.0 rule: Program and visible overlays
+                ?? (i.id == st.programID || st.overlays.contains { $0.id == i.id && $0.alpha > 0 })
             return live ? red : (i.id == st.previewID ? green : gray)
         }
         let below = mv.showLabels && mv.labelsBelow
@@ -2300,7 +2547,7 @@ final class SwitcherEngine {
                 let i = ins[k]
                 t = fullTile(i, rect: r)
                 t.borderColor = tally(i)
-                t.label = MultiViewConfig.defaultLabel(.input(id), number: k + 1, name: i.name)
+                t.label = MultiViewConfig.defaultLabel(.input(id), number: k + 1, name: i.nameSnapshot)
             case .talent:
                 t = TileSpec(buffer: TalentFrames.shared.latest, params: LayerParams(), rect: r)
                 t.borderColor = gray
@@ -2309,13 +2556,14 @@ final class SwitcherEngine {
                 t.borderColor = gray
             }
             if t.label == nil {
-                let pvwName = targets[idx] == .preview ? pvw?.name : nil
+                let pvwName = targets[idx] == .preview ? pvw?.nameSnapshot : nil
                 t.label = MultiViewConfig.defaultLabel(targets[idx], number: nil, name: pvwName, simple: mv.simpleLabels)
             }
             if let own = mv.customLabel(idx) { t.label = own }
             t.labelBelow = below
+            t.labelCentered = mv.centerLabels
             t.borderWidth = bw
-            if !mv.showLabels { t.label = nil }
+            if !mv.labelShown(idx) { t.label = nil }
             tiles.append(t)
         }
         return mixer?.renderTiles(tiles)
@@ -2433,6 +2681,9 @@ final class SwitcherEngine {
         p.ducking = ducking
         p.replay = ReplayEngine.shared.settings
         p.videoCue = VideoCueEngine.shared.list
+        let vcLists = VideoCueEngine.shared.allLists
+        p.videoCueLists = vcLists.count > 1 ? vcLists : nil      // one list: as before (older builds read videoCue)
+        p.videoCueShown = vcLists.count > 1 ? VideoCueEngine.shared.shown : nil
         p.busSources = busSources
         p.multiViews = multiViews
         p.stingers = stingers
@@ -2442,10 +2693,18 @@ final class SwitcherEngine {
         p.dataBindings = dataSources.bindings
         p.schedule = scheduler.actions
         p.rundown = rundown.items
+        p.bottomLayout = bottomLayout.forSaving(mixerPoppedOut: ModulesLayout.on && AudioMixerWindow.open > 0)
         return p
     }
 
     func load(project: ProjectFile) {
+        // Load Chromium before ANYTHING of the project starts a decoder: dlopen runs CEF's static initialisers,
+        // which hook malloc, and a decoder thread freeing memory at that moment crashed in them (EXC_BREAKPOINT in
+        // CEF, ~1 launch in 12 with a browser input). The Video Cue lists below start their background / deck
+        // decoders, so this must come first (2.6.0 had it after them).
+        if Thread.isMainThread, project.inputs.contains(where: { $0.kind == .browser && !$0.browserUseWebKit }) {
+            _ = mc_web_init()
+        }
         for o in outputs { o.stop() }
         stopMultiCorder()
         outputs.removeAll()
@@ -2466,7 +2725,7 @@ final class SwitcherEngine {
         if let b = project.busSettings, b.count == AudioMixer.busCount { busSettings = b }
         ducking = project.ducking ?? DuckSettings()
         if let r = project.replay { ReplayEngine.shared.settings = r }
-        VideoCueEngine.shared.load(project.videoCue ?? VideoCueList())
+        VideoCueEngine.shared.load(project.videoCue ?? VideoCueList(), lists: project.videoCueLists, shown: project.videoCueShown ?? 0)
         masterVolume = project.masterVolume ?? masterVolume
         if let s = project.stingers, let first = s.first { stingers = [first] }
         else { stingers = [StingerConfig()] }
@@ -2482,11 +2741,7 @@ final class SwitcherEngine {
         dataSources.load(project.dataSources ?? [], project.dataBindings ?? [])
         scheduler.load(project.schedule ?? [])
         rundown.load(project.rundown ?? [])
-        // Load Chromium before any input starts: dlopen runs CEF's static initialisers (which hook
-        // malloc); camera/audio threads enumerating bundles at that moment can crash in them.
-        if Thread.isMainThread, project.inputs.contains(where: { $0.kind == .browser && !$0.browserUseWebKit }) {
-            _ = mc_web_init()
-        }
+        bottomLayout = project.bottomLayout ?? .standard      // before modules: just the mixer
         // Older sessions left every previously selected file decoding after it went off-air.
         // Migrate media sources to pause-on-leave so background clips do not consume decoder,
         // audio-mix, and memory bandwidth while the operator is working with another source.
@@ -2536,6 +2791,11 @@ struct ProjectFile: Codable {
     var ducking: DuckSettings? = nil
     var replay: ReplaySettings? = nil
     var videoCue: VideoCueList? = nil
+    /// Video Cue playlists (only with more than one; `videoCue` is the shown one, for older builds).
+    var videoCueLists: [VideoCueList]? = nil
+    var videoCueShown: Int? = nil
+    /// Module columns + mixer width (nil = none, automatic mixer).
+    var bottomLayout: BottomLayout? = nil
 
     static var autosaveURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -2555,4 +2815,14 @@ final class IsoStatusBox {
         self.name = name
         self.gen = gen
     }
+}
+
+/// PR #63 as an option (Settings › General › On-air safety), off by default: one "on air" rule for every tally —
+/// layers, MultiLayout boxes and virtual-input originals of what is on air light red too, and the MultiView
+/// border of the incoming source turns red during a transition. Off = the 2.6.0 rules.
+enum TallyRule {
+    static let key = "tallyOneRule"
+    /// Read by the render thread every tick: a plain flag, set at launch and by the setting.
+    nonisolated(unsafe) static var unified = UserDefaults.standard.bool(forKey: key)
+    static func set(_ on: Bool) { UserDefaults.standard.set(on, forKey: key); unified = on }
 }

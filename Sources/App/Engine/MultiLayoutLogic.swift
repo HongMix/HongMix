@@ -46,10 +46,13 @@ struct MLBox: Codable, Equatable {
     var zoom = 1.0                          // ≥ 1, inside the box
     var panX = 0.0, panY = 0.0              // -1…1: which part of the zoomed picture shows
     var cropL = 0.0, cropT = 0.0, cropR = 0.0, cropB = 0.0
+    /// Pan also slides a Fill picture inside its box (PR #81). New boxes: on. Boxes from a project saved before 2.6.3:
+    /// off until the "Move picture" grip is used, so a pan they already had keeps its old on-air look.
+    var panFill = true
 
     init() {}
 
-    private enum K: String, CodingKey { case inputID, fill, border, borderColor, radius, zoom, panX, panY, cropL, cropT, cropR, cropB }
+    private enum K: String, CodingKey { case inputID, fill, border, borderColor, radius, zoom, panX, panY, cropL, cropT, cropR, cropB, panFill }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: K.self)
         inputID = try? c.decode(UUID.self, forKey: .inputID)
@@ -64,6 +67,7 @@ struct MLBox: Codable, Equatable {
         cropT = (try? c.decode(Double.self, forKey: .cropT)) ?? 0
         cropR = (try? c.decode(Double.self, forKey: .cropR)) ?? 0
         cropB = (try? c.decode(Double.self, forKey: .cropB)) ?? 0
+        panFill = (try? c.decode(Bool.self, forKey: .panFill)) ?? false     // older project: as it was
     }
 }
 
@@ -110,6 +114,7 @@ struct MultiLayoutSettings: Codable, Equatable {
     var background = MLBackground()
     var foregroundPath = ""                  // a PNG with transparency drawn over the boxes (frame, logo, lower third)
     var animateOnAir = false                 // going on air plays the live scene's way in (enter(from:))
+    var boxAudio = false                     // on air: the sound of the inputs in the boxes (off = as before 2.5.0)
 
     init() {}
 
@@ -121,7 +126,7 @@ struct MultiLayoutSettings: Codable, Equatable {
         return s
     }
 
-    private enum K: String, CodingKey { case boxes, scenes, scene, inputFade, background, foregroundPath, animateOnAir }
+    private enum K: String, CodingKey { case boxes, scenes, scene, inputFade, background, foregroundPath, animateOnAir, boxAudio }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: K.self)
         var b = (try? c.decode([MLBox].self, forKey: .boxes)) ?? []
@@ -133,12 +138,15 @@ struct MultiLayoutSettings: Codable, Equatable {
         background = (try? c.decode(MLBackground.self, forKey: .background)) ?? MLBackground()
         foregroundPath = (try? c.decode(String.self, forKey: .foregroundPath)) ?? ""
         animateOnAir = (try? c.decode(Bool.self, forKey: .animateOnAir)) ?? false
+        boxAudio = (try? c.decode(Bool.self, forKey: .boxAudio)) ?? false
     }
 }
 
-/// Behind the boxes: a colour, a picture, or another input (a looping video, a camera, a title …).
+/// Behind the boxes: a colour, a picture, another input (a looping video, a camera, a title …), or nothing
+/// (transparent: the MultiLayout as an overlay or layer over another picture). An older build reading "none"
+/// falls back to the default background (MultiLayoutSettings decodes it with try?).
 struct MLBackground: Codable, Equatable {
-    enum Kind: String, Codable, CaseIterable { case color, image, input }
+    enum Kind: String, Codable, CaseIterable { case color, image, input, none }
     var kind = Kind.color
     var color = "#101014"
     var path = ""
@@ -178,6 +186,8 @@ struct MLPlayer {
     private var to: MLScene?
     private var start = 0.0
     private var instant = false
+    /// The current animation's time when a transition sets it (AUTO into / out of air); nil = the scene's.
+    private var override: Double?
     /// A box drawn above the others (the one growing to full screen when leaving air).
     private var top: Int?
     /// Per box: the input it showed before its input changed, and when (for the crossfade).
@@ -186,6 +196,7 @@ struct MLPlayer {
     init(settings: MultiLayoutSettings) { self.settings = settings }
 
     mutating func take(scene index: Int, at t: Double) {
+        override = nil
         guard settings.scenes.indices.contains(index) else { return }
         let now = boxes(at: t)
         from = (0..<MLScene.boxCount).map { k in now[k] }
@@ -207,9 +218,11 @@ struct MLPlayer {
 
     /// The MultiLayout goes on air after `input` (Cut / transition): the box showing that input starts full
     /// screen and moves to its place, the other boxes come in the live scene's way.
-    mutating func enter(from input: UUID?, at t: Double) {
+    /// `seconds`: the transition's time (AUTO), so the boxes move with it; nil = the scene's own time.
+    mutating func enter(from input: UUID?, at t: Double, seconds: Double? = nil) {
         if settings.scenes.indices.contains(settings.scene) { to = settings.scenes[settings.scene] }   // after an exit
         top = nil
+        override = seconds
         guard let to else { return }
         from = (0..<MLScene.boxCount).map { k in
             let b = to.boxes[k]
@@ -223,7 +236,7 @@ struct MLPlayer {
     /// The switcher leaves this MultiLayout for `input`: if a box of the live scene shows it, that box grows
     /// to full screen on top and the others go (the scene's way). Returns how long that takes (then the
     /// switcher cuts), or nil when no box shows the input.
-    mutating func exit(to input: UUID?, at t: Double) -> Double? {
+    mutating func exit(to input: UUID?, at t: Double, seconds: Double? = nil) -> Double? {
         guard let input, settings.scenes.indices.contains(settings.scene) else { return nil }
         let live = settings.scenes[settings.scene]
         guard let k = (0..<MLScene.boxCount).first(where: { live.boxes[$0].visible && (live.boxes[$0].input ?? settings.boxes[$0].inputID) == input })
@@ -236,11 +249,13 @@ struct MLPlayer {
         top = k
         instant = false
         start = t
-        return live.seconds
+        override = seconds
+        return seconds ?? live.seconds
     }
 
     /// Back to the live scene at once (an exit whose switch didn't happen, or the MultiLayout left Program).
     mutating func restoreLive(at t: Double) {
+        override = nil
         guard settings.scenes.indices.contains(settings.scene) else { return }
         to = settings.scenes[settings.scene]
         from = Array(repeating: nil, count: MLScene.boxCount)
@@ -291,7 +306,8 @@ struct MLPlayer {
 
     private func boxes(at t: Double) -> [MLBoxFrame?] {
         guard let to else { return Array(repeating: nil, count: MLScene.boxCount) }
-        let p = to.seconds > 0 && !instant ? mlEase((t - start) / to.seconds) : 1
+        let dur = override ?? to.seconds
+        let p = dur > 0 && !instant ? mlEase((t - start) / dur) : 1
         return (0..<MLScene.boxCount).map { k in
             let b = to.boxes[k], was = from[k]
             if b.visible {
@@ -382,5 +398,23 @@ enum MLPreset: String, CaseIterable, Identifiable {
         case .pipBL: return [.full, MLRect(x: 0.04, y: 0.66, w: 0.3, h: 0.3)]
         case .twoPip: return [.full, MLRect(x: 0.04, y: 0.62, w: 0.32, h: 0.32), MLRect(x: 0.64, y: 0.62, w: 0.32, h: 0.32)]
         }
+    }
+}
+
+/// A layer's picture in its box (vMix layer rectangle): the cropped part of the source is fitted (Fit) or fills
+/// (Fill) the box. With Fill, fillPan (-1…1, 0 = centred, + = right / bottom) picks which side of the part that
+/// sticks out shows. Returns the sampler's zoom and pan for fitMode 0 (letterbox the whole source, then zoom / pan).
+/// Used by the engine's compose and by the MultiLayout editor's preview, so both show the same. Aspects = w / h.
+enum LayerFit {
+    static func place(sourceAspect sa: Double, boxAspect da: Double, cropL: Double, cropT: Double, cropR: Double, cropB: Double,
+                      fill: Bool, fillPanX: Double = 0, fillPanY: Double = 0) -> (zoom: Double, panX: Double, panY: Double) {
+        let fx = min(1, sa / da), fy = min(1, da / sa)
+        let cw = max(0.01, 1 - cropL - cropR), ch = max(0.01, 1 - cropT - cropB)
+        let zx = 1 / (cw * fx), zy = 1 / (ch * fy)
+        let z = fill ? max(zx, zy) : min(zx, zy)
+        var cx = (cropL + 1 - cropR) / 2, cy = (cropT + 1 - cropB) / 2
+        cx += max(0, cw - 1 / (fx * z)) / 2 * min(1, max(-1, fillPanX))
+        cy += max(0, ch - 1 / (fy * z)) / 2 * min(1, max(-1, fillPanY))
+        return (z, -2 * (cx - 0.5) * fx * z, 2 * (cy - 0.5) * fy * z)
     }
 }

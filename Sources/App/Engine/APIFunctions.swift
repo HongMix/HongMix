@@ -40,7 +40,12 @@ enum APIProcessor {
         return out
     }
 
-    private static func float(_ s: String) -> Float? { Float(s.trimmingCharacters(in: .whitespaces)) }
+    // finite and bounded only: Int(nan) or Int(1e300) traps, and a non-finite value makes the project unsavable (JSON)
+    private static func dbl<S: StringProtocol>(_ s: S) -> Double? {
+        guard let d = Double(s.trimmingCharacters(in: .whitespaces)), d.isFinite, abs(d) < 1e9 else { return nil }
+        return d
+    }
+    private static func float<S: StringProtocol>(_ s: S) -> Float? { dbl(s).map { Float($0) } }
 
     /// "A", "BusA", "a" -> bus index 1…7; "M"/"Master" -> 0
     private static func busIndex(_ v: String) -> Int? {
@@ -66,6 +71,19 @@ enum APIProcessor {
         }
     }
 
+    /// What an output shows, for the XML state: "Output", "Output2"…, "Preview", "Clean", "MultiView", "MultiView2"…, "Input3".
+    private static func outputSourceName(_ c: OutputConfig, _ e: SwitcherEngine) -> String {
+        switch c.source {
+        case .preview?: return "Preview"
+        case .clean?: return "Clean"
+        case .programWithout(let m)?: return "Output-" + BusSource.overlayList(m).replacingOccurrences(of: " ", with: "")
+        case .multiview?: return "MultiView"
+        case .multiviewID(let id)?: return e.multiViews.firstIndex { $0.id == id }.map { "MultiView\($0 + 1)" } ?? "MultiView"
+        case .input(let id)?: return e.inputs.firstIndex { $0.id == id }.map { "Input\($0 + 1)" } ?? "Input"
+        default: return c.bus <= 1 ? "Output" : "Output\(c.bus)"
+        }
+    }
+
     /// "Output" -> 1, "Output2" -> 2 …
     private static func busNumber(_ v: String) -> Int? {
         let s = v.lowercased().replacingOccurrences(of: " ", with: "")
@@ -76,6 +94,39 @@ enum APIProcessor {
     }
 
     /// Returns nil on success, or an error message.
+    /// Test hooks and diagnostics: they click, read or write anywhere, so only from this Mac.
+    static let localOnly: Set<String> = ["browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
+                                         "snapshotview", "clickwindow", "dragwindow", "snapshotwindow",
+                                         "testscreenschanged", "showfocusapproval"]
+    /// Set while a call from another device runs (main thread): no local files, no test hooks.
+    private static var remoteCaller = false
+
+    /// HTTP / TCP entry point. `local` = the request came from this Mac.
+    static func performRemote(_ function: String, _ q: [String: String], _ e: SwitcherEngine, local: Bool) -> String? {
+        if !local && localOnly.contains(function.lowercased()) { return "Only from this Mac" }
+        remoteCaller = !local
+        defer { remoteCaller = false }
+        return perform(function, q, e)
+    }
+
+    /// From another device only web addresses: file:// would read the operator's files.
+    private static func remoteURLOK(_ s: String) -> Bool {
+        guard remoteCaller else { return true }
+        let l = s.lowercased()
+        return l.hasPrefix("http://") || l.hasPrefix("https://")
+    }
+
+    /// From another device a snapshot is a file name in ~/Pictures/HongMix (any folder in Value is dropped).
+    /// Pressing the same Snapshot key again replaces that file, as in vMix and 2.6.0.
+    private static func snapshotPath(_ value: String) -> String?? {
+        guard !value.isEmpty else { return .some(nil) }
+        guard remoteCaller else { return .some(value) }
+        var name = (value.replacingOccurrences(of: "\\", with: "/") as NSString).lastPathComponent
+        if name.isEmpty || name == "." || name == ".." { return nil }
+        if !name.lowercased().hasSuffix(".png") { name += ".png" }
+        return .some((("~/Pictures/HongMix" as NSString).expandingTildeInPath as NSString).appendingPathComponent(name))
+    }
+
     static func perform(_ function: String, _ q: [String: String], _ e: SwitcherEngine) -> String? {
         let fn = function.lowercased()
         let input = resolveInput(q["input"], e)
@@ -186,7 +237,7 @@ enum APIProcessor {
         case "overlayinputalloff":
             e.overlayAllOff()
         case "setfader":
-            e.setTBar((Double(value) ?? 0) / 255.0)
+            e.setTBar((dbl(value) ?? 0) / 255.0)
 
         // ===== Media transport / input properties
         case "play":
@@ -204,10 +255,10 @@ enum APIProcessor {
         case "loopoff":
             input?.looping = false
         case "setposition":
-            guard let i = input, let ms = Double(value) else { return "Input/Value required" }
+            guard let i = input, let ms = dbl(value) else { return "Input/Value required" }
             i.seek(seconds: ms / 1000)
         case "setrate", "setrateslowmotion":
-            guard let i = input, let r = Double(value) else { return "Input/Value required" }
+            guard let i = input, let r = dbl(value) else { return "Input/Value required" }
             i.rate = max(0.05, min(4, r))
         case "markin":
             guard let i = input else { return needInput() }
@@ -286,7 +337,7 @@ enum APIProcessor {
             }
         case "setcrop":
             guard let i = input else { return needInput() }
-            let v = value.split(separator: ",").compactMap { Float($0.trimmingCharacters(in: .whitespaces)) }
+            let v = value.split(separator: ",").compactMap { float($0) }
             guard v.count == 4 else { return "Value=X1,Y1,X2,Y2" }
             i.adjust.cropL = v[0]; i.adjust.cropT = v[1]; i.adjust.cropR = 1 - v[2]; i.adjust.cropB = 1 - v[3]
         case "colourcorrectionreset":
@@ -302,6 +353,21 @@ enum APIProcessor {
         case "setccsaturation":
             guard let i = input, let v = float(value) else { return "Input/Value required" }
             i.adjust.saturation = max(0, min(3, v))
+        case "setccexposure":     // HongMix: Input, Value=stops (-3…3)
+            guard let i = input, let v = float(value) else { return "Input/Value required" }
+            i.adjust.exposure = max(-3, min(3, v))
+        case "setcccontrast", "setcchighlights", "setccshadows", "setccblacks", "setcctemperature", "setcctint":
+            // HongMix: Input, Value=-100…100
+            guard let i = input, let v = float(value) else { return "Input/Value required" }
+            let x = max(-100, min(100, v))
+            switch fn {
+            case "setcccontrast": i.adjust.contrast = x
+            case "setcchighlights": i.adjust.highlights = x
+            case "setccshadows": i.adjust.shadows = x
+            case "setccblacks": i.adjust.blacks = x
+            case "setcctemperature": i.adjust.temperature = x
+            default: i.adjust.tint = x
+            }
         case "ndiselectsourcebyname":
             guard let i = input, i.kind == .ndi, !value.isEmpty else { return "NDI input/Value required" }
             var c = i.currentConfig()
@@ -317,9 +383,16 @@ enum APIProcessor {
             c.ndiSource = list[idx]
             e.replaceInput(i, with: c)
 
+        case "omtselectsourcebyname":         // HongMix: OMT input, Value=HOST (Source) or omt://host:port
+            guard let i = input, i.kind == .omt, !value.isEmpty else { return "OMT input/Value required" }
+            var c = i.currentConfig()
+            c.omtSource = value
+            e.replaceInput(i, with: c)
+
         // ===== Web Browser input
         case "browsernavigate":
             guard let b = input as? BrowserInput, !value.isEmpty else { return "Browser input/Value required" }
+            guard remoteURLOK(value) else { return "Value=http(s) address" }
             b.navigate(value)
         case "browserreload":
             guard let b = input as? BrowserInput else { return "Browser input required" }
@@ -340,7 +413,7 @@ enum APIProcessor {
             }
         case "browserclick":   // HongMix extension: Value="x,y" normalised 0…1 — same path as a click in Preview
             guard let b = input as? BrowserInput else { return "Browser input required" }
-            let p = value.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+            let p = value.split(separator: ",").compactMap { dbl($0) }
             guard p.count == 2 else { return "Value=x,y (0-1)" }
             b.forwardMouse(.leftMouseDown, at: CGPoint(x: p[0], y: p[1]))
             b.forwardMouse(.leftMouseUp, at: CGPoint(x: p[0], y: p[1]))
@@ -354,6 +427,24 @@ enum APIProcessor {
              "setimage", "setimagevisible", "setimagevisibleon", "setimagevisibleoff", "setcolor", "setcolour":
             guard let t = title else { return "Title input required" }
             return titleField(fn, t, q, value)
+        case "settablepage":      // HongMix extension: Input=title [SelectedName=table field] Value=N (1-based)|Next|Previous
+            guard let t = title else { return "Title input required" }
+            let name = q["selectedname"]
+            guard let idx = t.document.fields.indices.first(where: { i in
+                t.document.fields[i].kind == .table && (name == nil || name!.isEmpty
+                    || t.document.fields[i].id.caseInsensitiveCompare(name!) == .orderedSame
+                    || t.document.fields[i].id.split(separator: ".").first.map(String.init)?.caseInsensitiveCompare(name!) == .orderedSame)
+            }) else { return "Table field not found" }
+            var doc = t.document
+            switch value.lowercased() {
+            case "next", "": doc.fields[idx].tablePage += 1
+            case "previous", "prev": doc.fields[idx].tablePage -= 1
+            default:
+                guard let n = Int(value), n >= 1 else { return "Value=N|Next|Previous" }
+                doc.fields[idx].tablePage = n - 1
+            }
+            doc.fields[idx].tableFollow = false     // a chosen page wins over "follow the selected row"
+            t.document = doc
         case "setcountdown":
             guard let t = title, let s = TitleInput.parseTime(value) else { return "Title input/Value required" }
             t.setCountdown(s)
@@ -362,13 +453,13 @@ enum APIProcessor {
         case "pausecountdown": title?.pauseCountdown()
         case "suspendcountdown": title?.suspendCountdown()
         case "adjustcountdown":
-            guard let t = title, let s = Double(value) else { return "Title input/Value required" }
+            guard let t = title, let s = dbl(value) else { return "Title input/Value required" }
             t.adjustCountdown(by: s)
         case "changecountdown":
             guard let t = title, let s = TitleInput.parseTime(value) else { return "Title input/Value required" }
             t.changeCountdown(to: s)
         case "settickerspeed":
-            guard let t = title, let v = Double(value) else { return "Title input/Value required" }
+            guard let t = title, let v = dbl(value) else { return "Title input/Value required" }
             t.document.tickerSpeed = max(0, v / 100)
         case "pauserender": title?.renderPaused = true
         case "resumerender": title?.renderPaused = false
@@ -392,7 +483,7 @@ enum APIProcessor {
             i.volume = max(0, min(1, v / 100))
         case "setvolumefade":
             guard let i = input else { return needInput() }
-            let p = value.split(separator: ",").compactMap { Float($0.trimmingCharacters(in: .whitespaces)) }
+            let p = value.split(separator: ",").compactMap { float($0) }
             guard p.count == 2 else { return "Value=Volume,Milliseconds" }
             e.fadeVolume(i, to: p[0] / 100, ms: Int(p[1]))
         case "setvolumechannel1", "setvolumechannel2":
@@ -432,6 +523,55 @@ enum APIProcessor {
                 default: i.setBus(name, !i.onBus(name))
                 }
             }
+        case "setbusname", "setbuscolor", "setbuscolour":   // HongMix: Value=bus,name / bus,#RRGGBB ("" = default)
+            let p = value.split(separator: ",", maxSplits: 1).map { String($0).trimmingCharacters(in: .whitespaces) }
+            guard let b = p.first.flatMap(busIndex), b > 0 else { return "Value=bus (A…G),text" }
+            let v = p.count > 1 ? p[1] : ""
+            if fn == "setbusname" { e.busSettings[b].name = v } else {
+                guard v.isEmpty || HexColor.parse(v) != nil else { return "Colour as #RRGGBB" }
+                e.busSettings[b].color = v
+            }
+        case "pluginon", "pluginoff", "pluginonoff", "setplugin":
+            // HongMix plugins (Gate, EQ, Compressor). Input=… for an input, or Value starting with a bus (Master, A…G):
+            //   PluginOn Input=2 Value=eq · PluginOff Value=A,comp · SetPlugin Input=2 Value=eq,low,-3 · SetPlugin Value=Master,comp,ratio,4
+            var parts = value.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces).lowercased() }
+            var bus: Int? = nil
+            if let f = parts.first, f == "master" || f == "m" { bus = 0; parts.removeFirst() }
+            else if let f = parts.first, f.count == 1, let b = busIndex(f), b > 0 { bus = b; parts.removeFirst() }
+            guard bus != nil || input != nil else { return "Input=… or Value=bus,…" }
+            guard let plug = parts.first, ["denoise", "nr", "gate", "eq", "comp", "compressor"].contains(plug) else { return "Plugin: denoise, gate, eq or comp" }
+            var fx = bus.map { e.busSettings[$0].fx } ?? input!.audioFX
+            if fn == "setplugin" {
+                guard parts.count == 3, let v = float(parts[2]) else { return "Value=[bus,]plugin,parameter,value" }
+                switch (plug, parts[1]) {
+                case ("denoise", "amount"), ("nr", "amount"): fx.denoiseAmount = max(3, min(24, v))
+                case ("gate", "threshold"): fx.gateThreshold = max(-80, min(0, v))
+                case ("eq", "low"): fx.eqLow = max(-15, min(15, v))
+                case ("eq", "mid"): fx.eqMid = max(-15, min(15, v))
+                case ("eq", "high"): fx.eqHigh = max(-15, min(15, v))
+                case ("comp", "threshold"), ("compressor", "threshold"): fx.compThreshold = max(-60, min(0, v))
+                case ("comp", "ratio"), ("compressor", "ratio"): fx.compRatio = max(1, min(20, v))
+                default: return "Parameters: denoise amount · gate threshold · eq low/mid/high · comp threshold/ratio"
+                }
+            } else {
+                func set(_ on: inout Bool) { on = fn == "pluginon" ? true : fn == "pluginoff" ? false : !on }
+                switch plug {
+                case "denoise", "nr": set(&fx.denoiseOn)
+                case "gate": set(&fx.gateOn)
+                case "eq": set(&fx.eqOn)
+                default: set(&fx.compOn)
+                }
+            }
+            if let b = bus { e.busSettings[b].fx = fx } else { input!.audioFX = fx }
+        case "setbussend":          // HongMix: Input, Value=bus,level (0…100; 100 = as Master)
+            guard let i = input else { return needInput() }
+            let p = value.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
+            guard p.count == 2, let b = busIndex(p[0]), b > 0, let v = float(p[1]) else { return "Value=bus (A…G),level (0…100)" }
+            var snd = i.send(AudioBus.all[b]); snd.level = max(0, min(1, v / 100)); i.setSend(AudioBus.all[b], snd)
+        case "setbussendfollow", "setbussendown":   // HongMix: Input, Value=bus — follow the channel fader / own level
+            guard let i = input else { return needInput() }
+            guard let b = busIndex(value.trimmingCharacters(in: .whitespaces)), b > 0 else { return "Value=bus (A…G)" }
+            var snd = i.send(AudioBus.all[b]); snd.followsFader = fn == "setbussendfollow"; i.setSend(AudioBus.all[b], snd)
         case "solo":
             if let i = input { i.solo.toggle() }
         case "soloon": input?.solo = true
@@ -495,6 +635,25 @@ enum APIProcessor {
             e.stopMultiCorder()
         case "startstopmulticorder":
             if e.multiCorderOn { e.stopMultiCorder() } else { e.startMultiCorder() }
+        // Talent Cue (HongMix): timer and messages from Companion / Stream Deck, like the moderator link
+        case "talentstart": TalentCue.shared.startTimer()
+        case "talentpause": TalentCue.shared.pauseTimer()
+        case "talentstartpause":
+            if TalentCue.shared.timer.running { TalentCue.shared.pauseTimer() } else { TalentCue.shared.startTimer() }
+        case "talentreset": TalentCue.shared.resetTimer()
+        case "talentaddtime":                // Value = seconds (negative = less)
+            guard let v = float(value) else { return "Value=seconds" }
+            TalentCue.shared.timer.add(seconds: Double(v))
+        case "talentmessage":                // Value = message number (1-based), 0 = hide
+            let t = TalentCue.shared
+            guard let n = Int(value) else { return "Value=message number (0 = hide)" }
+            if n == 0 { t.hideMessage() } else if t.messages.indices.contains(n - 1) { t.show(t.messages[n - 1].id) } else { return "No message \(n)" }
+        case "talentblackout", "talentblackouton", "talentblackoutoff":
+            TalentCue.shared.blackout = fn == "talentblackouton" ? true : fn == "talentblackoutoff" ? false : !TalentCue.shared.blackout
+        case "changesliveon", "changesliveoff", "changesliveonoff":   // HongMix: changes to inputs on air live at once (on) or with the next take (off)
+            e.changesDirectLive = fn == "changesliveon" ? true : fn == "changesliveoff" ? false : !e.changesDirectLive
+        case "applychanges":                                          // HongMix: waiting changes on air now
+            e.applyHeldChanges()
         case "fullscreen":
             FullscreenOutput.shared.toggle(engine: e)
         case "fullscreenon":
@@ -509,16 +668,88 @@ enum APIProcessor {
             } else {
                 return "Value=Output|Preview|MultiView|Clean|Input|Output2…4"
             }
+        case "setoutputoverlays":   // HongMix: Value=output (name or number)[,overlays left off] — e.g. Stream,2,3 · Stream (all on)
+            let parts = value.split(separator: ",", omittingEmptySubsequences: false).map { String($0).trimmingCharacters(in: .whitespaces) }
+            guard let ref = parts.first, !ref.isEmpty,
+                  let o = e.outputs.first(where: { $0.config.name.caseInsensitiveCompare(ref) == .orderedSame })
+                    ?? Int(ref).flatMap({ e.outputs.indices.contains($0 - 1) ? e.outputs[$0 - 1] : nil }) else {
+                return "Output not found"
+            }
+            if let s = o.config.source, !s.isProgram { return "Output does not show Program" }
+            if o.config.source == nil && o.config.bus != 1 { return "Output does not show Program" }
+            var m: UInt8 = 0
+            for p in parts.dropFirst() where !p.isEmpty {
+                guard let n = Int(p), (1...8).contains(n) else { return "Overlays 1…8" }
+                m |= UInt8(1 << (n - 1))
+            }
+            o.config.source = m == 0 ? nil : .programWithout(m)
+        case "setoutputorientation":  // HongMix: Value=output (name or number),rotation[,h][,v] — e.g. Record,90 or NDI 1,0,h
+            let parts = value.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
+            guard parts.count >= 2, let rot = Int(parts[1]), OutputOrientation.rotations.contains(rot) else {
+                return "Value=output,0|90|180|270[,h][,v]"
+            }
+            guard let o = e.outputs.first(where: { $0.config.name.caseInsensitiveCompare(parts[0]) == .orderedSame })
+                    ?? Int(parts[0]).flatMap({ e.outputs.indices.contains($0 - 1) ? e.outputs[$0 - 1] : nil }) else {
+                return "Output not found: \(parts[0])"
+            }
+            let flags = Set(parts.dropFirst(2).map { $0.lowercased() })
+            DispatchQueue.main.async {
+                o.config.orientation = OutputOrientation(rotation: rot, flipH: flags.contains("h"), flipV: flags.contains("v"))
+            }
+        case "setcanvas":            // HongMix: Value=WxH[@num/den], e.g. 1080x1920 or 1920x1080@50/1 (outputs must be stopped)
+            let v = value.lowercased().replacingOccurrences(of: " ", with: "")
+            let parts = v.split(separator: "@")
+            let wh = parts.first.map { $0.split(separator: "x").compactMap { Int($0) } } ?? []
+            guard wh.count == 2 else { return "Value=WxH[@num/den]" }
+            var num = e.format.fpsNum, den = e.format.fpsDen
+            if parts.count == 2 {
+                let fr = parts[1].split(separator: "/").compactMap { Int($0) }
+                guard fr.count == 2, fr[0] > 0, fr[1] > 0 else { return "Value=WxH[@num/den]" }
+                num = fr[0]; den = fr[1]
+            }
+            guard (1.0...120.0).contains(Double(num) / Double(den)) else { return "Frame rate 1…120" }
+            let f = VideoFormat.make(width: wh[0], height: wh[1], fpsNum: num, fpsDen: den)
+            let ok = Thread.isMainThread ? e.setFormat(f) : DispatchQueue.main.sync { e.setFormat(f) }
+            if !ok { return "Stop all outputs first" }
+        case "setoutputsource":   // HongMix: Value=output (name or number),source — source: Output/Output2…4 (bus),
+                                  // Preview, Clean, MultiView, MultiView name/number (MultiView2…), or an input (name/number; or Input=)
+            let parts = value.split(separator: ",", maxSplits: 1).map { String($0).trimmingCharacters(in: .whitespaces) }
+            guard parts.count == 2 || (parts.count == 1 && input != nil) else { return "Value=output,source" }
+            let ref = parts[0]
+            guard let o = e.outputs.first(where: { $0.config.name.caseInsensitiveCompare(ref) == .orderedSame })
+                    ?? Int(ref).flatMap({ e.outputs.indices.contains($0 - 1) ? e.outputs[$0 - 1] : nil }) else {
+                return "Output not found: \(ref)"
+            }
+            let src = parts.count > 1 ? parts[1] : ""
+            let low = src.lowercased().replacingOccurrences(of: " ", with: "")
+            if low.hasPrefix("output"), let b = busNumber(src) { o.config.bus = b; o.config.source = nil; return nil }
+            switch low {
+            case "program": o.config.bus = 1; o.config.source = nil; return nil
+            case "preview": o.config.source = .preview; return nil
+            case "clean", "cleanfeed": o.config.source = .clean; return nil
+            case "multiview", "multiview1": o.config.source = .multiview; return nil
+            default: break
+            }
+            if low.hasPrefix("multiview"), let n = Int(low.dropFirst(9)), e.multiViews.indices.contains(n - 1) {
+                o.config.source = n == 1 ? .multiview : .multiviewID(e.multiViews[n - 1].id); return nil
+            }
+            if let k = e.multiViews.firstIndex(where: { $0.name.caseInsensitiveCompare(src) == .orderedSame }) {
+                o.config.source = k == 0 ? .multiview : .multiviewID(e.multiViews[k].id); return nil
+            }
+            guard let i = src.isEmpty ? input : resolveInput(src, e) else { return "Source not found: \(src)" }
+            o.config.source = .input(i.id)
         case "setoutputexternal2":
             guard let b = busNumber(value) else { return "Value=Output|Output2|Output3|Output4" }
             let ext = e.outputs.filter { $0.config.kind == .ndi || $0.config.kind == .decklink }
             guard ext.count >= 2 else { return "Second NDI/DeckLink output not configured" }
             ext[1].config.bus = b
         case "snapshot":
-            return e.snapshot(path: value.isEmpty ? nil : value) == nil ? "Snapshot failed" : nil
+            guard let path = snapshotPath(value) else { return "Value=file name" }
+            return e.snapshot(path: path) == nil ? "Snapshot failed" : nil
         // ===== Data Sources (vMix: DataSourceSelectRow Value=Name,Table,Index · Next/PreviousRow Value=Name,Table)
         case "datasourceselectrow", "datasourcenextrow", "datasourcepreviousrow", "datasourceautonexton",
-             "datasourceautonextoff", "datasourceautonextonoff":
+             "datasourceautonextoff", "datasourceautonextonoff", "datasourceloopon", "datasourceloopoff", "datasourcelooponoff",
+             "datasourcetransposeon", "datasourcetransposeoff":
             let parts = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
             guard let n = parts.first, let src = e.dataSources.source(named: n) else { return "Data source not found" }
             switch fn {
@@ -529,6 +760,13 @@ enum APIProcessor {
             case "datasourcepreviousrow": e.dataSources.step(src, by: -1)
             case "datasourceautonexton": src.config.autoNext = true
             case "datasourceautonextoff": src.config.autoNext = false
+            // HongMix: Loop (auto next back to the first row) and rows ↔ columns
+            case "datasourceloopon": src.config.loop = true
+            case "datasourceloopoff": src.config.loop = false
+            case "datasourcelooponoff": src.config.loop.toggle()
+            case "datasourcetransposeon", "datasourcetransposeoff":
+                src.config.transpose = fn == "datasourcetransposeon"
+                src.fetch { e.dataSources.select(src, row: src.config.row) }
             default: src.config.autoNext.toggle()
             }
         case "setlayer", "setmultiviewoverlay":   // vMix: Input=target Value="LayerNumber,InputRef" (empty ref clears)
@@ -536,6 +774,7 @@ enum APIProcessor {
             let parts = value.split(separator: ",", maxSplits: 1).map { String($0).trimmingCharacters(in: .whitespaces) }
             guard let n = Int(parts.first ?? ""), (1...10).contains(n) else { return "Value=LayerNumber,Input" }
             let ref = parts.count > 1 ? resolveInput(parts[1], e)?.id : nil
+            if let r = ref, e.input(withID: r)?.neverOnAir == true { return "Input is never on air (MultiView / monitor only)" }
             while i.layers.count < n { i.layers.append(InputLayer(x: 0.6, y: 0.6, w: 0.3, h: 0.3)) }
             i.layers[n - 1].inputID = ref
         case "multiviewoverlayon", "multiviewoverlayoff", "multiviewoverlay":   // Value=LayerNumber
@@ -591,12 +830,36 @@ enum APIProcessor {
         case "setrecordaudiotracks":   // HongMix multitrack: Value=buses for extra tracks, e.g. "AB" ("" = off)
             let v = AudioBus.all.filter { value.uppercased().contains($0) }.joined()
             for o in e.outputs where o.config.kind == .record { o.config.extraAudioBuses = v }
+        case "setrecordingformat":     // HongMix: Value=[recording name,]format — Project, 1080p, 720p50, 1080p25 …
+                                       // (only smaller than the project; frame rate = project or half). Applies from the next start.
+            let parts = value.split(separator: ",", maxSplits: 1).map { String($0).trimmingCharacters(in: .whitespaces) }
+            let recs = e.outputs.filter { $0.config.kind == .record }
+            let targets = parts.count == 2 ? recs.filter { $0.config.name.caseInsensitiveCompare(parts[0]) == .orderedSame } : recs
+            guard !targets.isEmpty else { return parts.count == 2 ? "Recording not found: \(parts[0])" : "No recording output" }
+            let f = (parts.last ?? "").lowercased().replacingOccurrences(of: " ", with: "")
+            var height = 0, div = 1
+            if f != "project" && !f.isEmpty {
+                let hp = f.split(separator: "p", maxSplits: 1, omittingEmptySubsequences: false)
+                guard let h = Int(hp[0]), h > 0 else { return "Value=[name,]Project|1080p|720p50 …" }
+                guard h <= e.format.height, [2160, 1440, 1080, 720, 540].contains(h) || h == e.format.height else {
+                    return "Height \(h) not possible (project is \(e.format.height)p; 2160/1440/1080/720/540, only smaller)"
+                }
+                height = h == e.format.height ? 0 : h
+                if hp.count > 1, !hp[1].isEmpty {
+                    guard let fps = dbl(hp[1]) else { return "Value=[name,]Project|1080p|720p50 …" }
+                    if abs(fps - e.format.fps) < 0.6 { div = 1 }
+                    else if e.format.fps >= 47.9, abs(fps - e.format.fps / 2) < 0.6 { div = 2 }
+                    else if e.format.fps >= 47.9 { return String(format: "Frame rate: %.2f or %.2f", e.format.fps, e.format.fps / 2) }
+                    else { return String(format: "Frame rate: %.2f (half only from 50p projects)", e.format.fps) }
+                }
+            }
+            for o in targets { o.config.outHeight = height; o.config.fpsDivisor = div }
         // LUT
         case "setlut":            // Input=…, Value=/path/file.cube ("" = off)
             guard let i = input else { return needInput() }
             i.lutPath = (value as NSString).expandingTildeInPath
         case "setlutstrength":    // Value=0…1
-            guard let i = input, let v = Float(value) else { return "Input + Value=0…1" }
+            guard let i = input, let v = float(value) else { return "Input + Value=0…1" }
             i.lutStrength = max(0, min(1, v))
         // Live captions (HongMix)
         case "startcaptions": e.captions.start()
@@ -611,7 +874,7 @@ enum APIProcessor {
         case "captionlabelon", "captionlabeloff", "captionlabelonoff":
             e.captions.settings.style.labelShow = fn == "captionlabelon" ? true : (fn == "captionlabeloff" ? false : !e.captions.settings.style.labelShow)
         case "setcaptionlines", "setcaptionsize", "setcaptionletterspacing", "setcaptionlinespacing", "setcaptionchars":
-            guard let v = Double(value) else { return "Value=number" }
+            guard let v = dbl(value) else { return "Value=number" }
             var st = e.captions.settings.style
             switch fn {
             case "setcaptionlines": st.lines = max(1, min(6, Int(v))); st.preset = "custom"
@@ -664,15 +927,85 @@ enum APIProcessor {
         case "setbackupinput":    // HongMix extension: Input=live input, Value=backup input ("" = none)
             guard let i = input else { return needInput() }
             i.backupInputID = value.isEmpty ? nil : resolveInput(value, e)?.id
+        // HongMix: module columns in the main window (ModuleLayout.swift). Value=videoCue|talentCue|scoreboard|replay|ptz
+        case "moduleadd", "moduleclose", "moduletoggle":
+            guard let k = ModuleKind.allCases.first(where: { $0.rawValue.caseInsensitiveCompare(value) == .orderedSame }) else {
+                return "Value=" + ModuleKind.allCases.map(\.rawValue).joined(separator: "|")
+            }
+            let open = e.bottomLayout.modules.last { $0.kind == k }
+            if fn == "moduleclose" || (fn == "moduletoggle" && open != nil) {
+                if let m = open { e.bottomLayout.remove(m.id) }
+            } else {
+                guard e.bottomLayout.canAdd(k) else { return "Already open" }
+                e.bottomLayout.add(k)
+            }
+        // HongMix: scoreboard titles (Scoreboard module). Input=title.
+        //   ScoreboardScore Value=A,+1 | B,-1 | A,7 (set) · ScoreboardPeriod Value=+1 | -1 | 3 · ScoreboardReset
+        //   ScoreboardClock Value=start | stop | startstop | reset | set,10:00 | up | down
+        case "scoreboardscore", "scoreboardperiod", "scoreboardclock", "scoreboardreset":
+            guard let t = input as? TitleInput else { return "Input=scoreboard title" }
+            let parts = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            func apply(_ field: String, _ v: String) -> String? {
+                if v.hasPrefix("+") || v.hasPrefix("-"), let d = Int(v) { ScoreboardClocks.add(t, field, d); return nil }
+                guard let n = Int(v), n >= 0 else { return "Value: +N, -N or N" }
+                ScoreboardClocks.setField(t, field, String(n)); return nil
+            }
+            switch fn {
+            case "scoreboardscore":
+                guard parts.count == 2, ["A", "B"].contains(parts[0].uppercased()) else { return "Value=A|B,+N|-N|N" }
+                return apply("Score\(parts[0].uppercased()).Text", parts[1])
+            case "scoreboardperiod": return apply("Period.Text", parts.first ?? "+1")
+            case "scoreboardreset": ScoreboardClocks.shared.resetAll(t)
+            default:
+                let c = ScoreboardClocks.shared
+                switch parts.first?.lowercased() ?? "" {
+                case "start": if !c.clock(t.id).running { c.startStop(t.id) }
+                case "stop": if c.clock(t.id).running { c.startStop(t.id) }
+                case "startstop": c.startStop(t.id)
+                case "reset": c.reset(t.id)
+                case "set":
+                    guard parts.count == 2, let sec = ScoreMath.seconds(parts[1]) else { return "Value=set,10:00" }
+                    c.set(t.id, seconds: sec)
+                case "up": c.setCountUp(t.id, true)
+                case "down": c.setCountUp(t.id, false)
+                default: return "Value=start|stop|startstop|reset|set,10:00|up|down"
+                }
+            }
+        case "setmixerwidth":     // HongMix: Value=width in points, empty / auto = automatic
+            guard let m = e.bottomLayout.mixer else { return "Audio mixer hidden" }
+            e.bottomLayout.update(m.id) { if let v = Double(value) { $0.width = max($0.kind.minWidth, v); $0.auto = false } else { $0.auto = true } }
         case "datasourceadd":     // HongMix extension: Value="Name,URL-or-path"
             let parts = value.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
             guard parts.count == 2 else { return "Value=Name,URL" }
+            guard remoteURLOK(parts[1]) else { return "Value=Name,http(s) address" }
             e.dataSources.add(DataSourceConfig(name: parts[0], url: parts[1]))
-        case "datasourcebind":    // HongMix extension: Input=title SelectedName=field Value="Name,ColumnIndex"
-            let parts = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-            guard let t = title, let f = q["selectedname"], parts.count == 2, let col = Int(parts[1]),
-                  let src = e.dataSources.source(named: parts[0]) else { return "Input, SelectedName, Value=Name,Column" }
-            e.dataSources.bindings.append(DataBinding(inputID: t.id, fieldID: f, sourceID: src.id, column: col))
+        case "datasourcebind":    // HongMix extension: Input=title SelectedName=field
+                                  // Value="Name,ColumnIndex-or-ColumnName[,text|image|color|visible|table[,+N|-N|N]]"
+                                  // Format="Naam: {0}" (text; {0} = the cell, {Column} = another column of the row)
+                                  // (row: +N / -N = selected row plus N, N = always row N (1-based); default: selected)
+            let parts = value.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+            guard let t = title, let f = q["selectedname"], (2...4).contains(parts.count), !parts[1].isEmpty,
+                  let src = e.dataSources.source(named: parts[0]) else {
+                return "Input, SelectedName, Value=Name,Column[,text|image|color|visible|table[,+N|N]]"
+            }
+            var b: DataBinding
+            if let col = Int(parts[1]) {
+                b = DataBinding(inputID: t.id, fieldID: f, sourceID: src.id, column: col)
+            } else {          // by column name: followed when the columns move
+                b = DataBinding(inputID: t.id, fieldID: f, sourceID: src.id, column: 0)
+                b.columnName = parts[1]
+                b.column = b.resolvedColumn(headers: src.headers)
+            }
+            if let fm = q["format"] { b.format = fm }
+            if parts.count > 2, !parts[2].isEmpty {
+                guard let target = DataTarget(rawValue: parts[2].lowercased()) else { return "Target: text|image|color|visible|table" }
+                b.target = target
+            }
+            if parts.count > 3 {
+                guard let row = DataBinding.row(parts[3]) else { return "Row: +N, -N or N (1-based)" }
+                (b.rowMode, b.rowOffset, b.fixedRow) = row
+            }
+            e.dataSources.bindings.append(b)
             e.dataSources.apply()
         // HongMix test extensions (window behaviour checks)
         case "mainwindowfullscreen":   // Value=on|off|toggle — macOS full screen of the switcher window
@@ -813,11 +1146,22 @@ enum APIProcessor {
         case "showinputproperties":   // HongMix extension: Input=… Value=tab (0 General … 3 Position … 6 Layers)
             guard let i = input else { return needInput() }
             ContentView.apiShowProperties?(i, Int(value) ?? 0)
+        case "testhittest":            // HongMix test hook: Value=title,x,y — the view under that point (class names, deepest first)
+            let p = value.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
+            guard p.count >= 3, let x = Double(p[1]), let y = Double(p[2]),
+                  let w = NSApp.windows.first(where: { $0.isVisible && $0.title.localizedCaseInsensitiveContains(p[0]) }),
+                  let frameView = w.contentView?.superview else { return "Value=title,x,y" }
+            let cv = w.contentView!
+            let pt = cv.convert(NSPoint(x: x, y: cv.isFlipped ? y : cv.bounds.height - y), to: nil)
+            var v = frameView.hitTest(frameView.convert(pt, from: nil))
+            var names: [String] = []
+            while let cur = v, names.count < 6 { names.append(String(describing: type(of: cur))); v = cur.superview }
+            return "HIT " + names.joined(separator: " < ")
         case "clickwindow", "dragwindow":
             // HongMix test hook: Value=title|sheet,x,y[,x2,y2] — a click (or a drag to x2,y2) sent to that window
             // from inside the app (points from the content's top-left). Never moves the real pointer.
             let p = value.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
-            guard p.count >= 3, let x = Double(p[1]), let y = Double(p[2]),
+            guard p.count >= 3, let x = dbl(p[1]), let y = dbl(p[2]),
                   let w = NSApp.windows.first(where: { $0.isVisible && (p[0] == "sheet" ? $0.isSheet : $0.title.localizedCaseInsensitiveContains(p[0])) }),
                   let cv = w.contentView else { return "Value=title,x,y[,x2,y2]" }
             func at(_ x: Double, _ y: Double) -> NSPoint { cv.convert(NSPoint(x: x, y: cv.isFlipped ? y : cv.bounds.height - y), to: nil) }
@@ -830,7 +1174,7 @@ enum APIProcessor {
             let start = at(x, y)
             var events: [NSEvent?] = [ev(.leftMouseDown, start)]
             var end = start
-            if fn == "dragwindow", p.count >= 5, let x2 = Double(p[3]), let y2 = Double(p[4]) {
+            if fn == "dragwindow", p.count >= 5, let x2 = dbl(p[3]), let y2 = dbl(p[4]) {
                 end = at(x2, y2)
                 for k in 1...10 {
                     let f = Double(k) / 10
@@ -847,13 +1191,14 @@ enum APIProcessor {
         case "snapshotwindow":   // HongMix extension: PNG of the main window (UI layout check)
             return snapshotWindow(value) ? nil : "Snapshot failed"
         case "resizewindow":     // HongMix extension: Value=width,height
-            let p = value.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+            let p = value.split(separator: ",").compactMap { dbl($0) }
             guard p.count == 2, let w = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil && $0.styleMask.contains(.titled) }) else { return "Value=width,height" }
             w.setContentSize(NSSize(width: p[0], height: p[1]))
             return nil
         case "snapshotinput":
             guard let i = input else { return needInput() }
-            return e.snapshot(input: i, path: value.isEmpty ? nil : value) == nil ? "Snapshot failed" : nil
+            guard let path = snapshotPath(value) else { return "Value=file name" }
+            return e.snapshot(input: i, path: path) == nil ? "Snapshot failed" : nil
 
         // ===== List input (vMix List): Input = the list, Value = 1-based index / file path
         case "nextitem", "previousitem", "selectindex", "listadd", "listremove", "listremoveall", "listshuffle":
@@ -896,6 +1241,7 @@ enum APIProcessor {
             else if let s = resolveInput(p[1], e) { src = s.id }
             else { return "Input not found: \(p[1])" }
             if src == i.id { return "An input can't be its own layer" }
+            if let r = src, e.input(withID: r)?.neverOnAir == true { return "Input is never on air (MultiView / monitor only)" }
             if i.layers.indices.contains(n - 1) {
                 i.layers[n - 1].inputID = src
             } else if n == i.layers.count + 1 {
@@ -961,6 +1307,31 @@ enum APIProcessor {
             guard let c = AlphaTrim.crop(ifUseful: src) else { return "No transparent edges" }
             i.layers[n - 1].cropL = c.0; i.layers[n - 1].cropT = c.1; i.layers[n - 1].cropR = c.2; i.layers[n - 1].cropB = c.3
 
+        case "clockstart", "clockstop", "clockstartstop", "clockreset":   // HongMix: Input = a Clock input (its timer)
+            guard let c = input as? ClockInput else { return "Clock input required" }
+            DispatchQueue.main.async {
+                switch fn {
+                case "clockstart": c.startTimer()
+                case "clockstop": c.stopTimer()
+                case "clockreset": c.resetTimer()
+                default: c.toggleTimer()
+                }
+            }
+        case "setclockcountdown":   // HongMix: Input = Clock, Value = mm:ss / seconds, or a time of day HH:mm with "to " (to 20:00)
+            guard let c = input as? ClockInput else { return "Clock input required" }
+            let v = value.trimmingCharacters(in: .whitespaces)
+            DispatchQueue.main.async {
+                var s = c.settings
+                s.mode = .countdown
+                if v.lowercased().hasPrefix("to ") { s.countdownTo = String(v.dropFirst(3)) }
+                else if let sec = ClockSettingsForm.seconds(v) { s.countdownSeconds = sec; s.countdownTo = "" }
+                c.settings = s
+                c.resetTimer()
+            }
+        case "setneveronair":       // HongMix: Input, Value = On / Off — never to Preview / Program / overlays / layers
+            guard let i = input else { return needInput() }
+            let on = ["on", "true", "1"].contains(value.lowercased())
+            DispatchQueue.main.async { e.setNeverOnAir(i, on) }
         case "upscaleon", "upscaleoff", "upscale":
             // HongMix extension: AI upscaling of a low-resolution input (Input Settings › Position)
             guard let i = input else { return needInput() }
@@ -1026,7 +1397,7 @@ enum APIProcessor {
         case .on: e.busSettings[b].muted = false
         case .off: e.busSettings[b].muted = true
         case .volume:
-            guard let v = Float(value) else { return "Value required" }
+            guard let v = float(value) else { return "Value required" }
             e.setBusVolume(b, v / 100)
         case .sendToggle: e.busSettings[b].sendToMaster.toggle()
         case .sendOn: e.busSettings[b].sendToMaster = true
@@ -1083,7 +1454,7 @@ enum APIProcessor {
         "yellow": "#FFD000", "orange": "#FF8000", "gray": "#808080", "grey": "#808080", "transparent": "#00000000",
     ]
 
-    private static func colorValue(_ v: String) -> String {
+    static func colorValue(_ v: String) -> String {
         let s = v.trimmingCharacters(in: .whitespaces)
         if let named = namedColors[s.lowercased()] { return named }
         return s.hasPrefix("#") ? s : "#" + s
@@ -1128,7 +1499,7 @@ enum APIProcessor {
     /// "Stream|srt://…", "Title|LowerThird", "VideoCue", "MultiLayout"
     private static func addInput(_ value: String, _ e: SwitcherEngine) -> String? {
         var parts = value.split(separator: "|", maxSplits: 1).map(String.init)
-        if parts.count == 1, ["videocue", "multilayout"].contains(parts[0].lowercased()) { parts.append("") }    // no path needed
+        if parts.count == 1, ["videocue", "multilayout", "clock"].contains(parts[0].lowercased()) { parts.append("") }    // no path needed
         guard parts.count == 2 else { return "Value=Type|Path" }
         let type = parts[0].lowercased(), arg = parts[1]
         var c: InputConfig
@@ -1143,6 +1514,11 @@ enum APIProcessor {
         case "pdf", "slides", "powerpoint":    // PDF Slides (vMix PowerPoint): a PDF, or a PowerPoint / Keynote deck (2.3.3)
             c = InputConfig(kind: .pdfSlides, name: ((arg as NSString).lastPathComponent as NSString).deletingPathExtension)
             c.slides.path = arg
+        case "clock":                          // Value=Clock|clock | countdown | countup | stopwatch (never on air by default)
+            c = InputConfig(kind: .clock, name: "Clock")
+            var cs = ClockSettings()
+            if let m = ClockSettings.Mode(rawValue: arg.lowercased()) { cs.mode = m }
+            c.clock = cs
         case "multilayout":                    // Value=MultiLayout|name (boxes and scenes: MultiLayouts window / MultiLayout… functions)
             c = InputConfig(kind: .multiLayout, name: arg.isEmpty ? "MultiLayout" : arg)
             c.multiLayout = MultiLayoutSettings.starter
@@ -1160,6 +1536,9 @@ enum APIProcessor {
         case "ndi":
             c = InputConfig(kind: .ndi, name: arg)
             c.ndiSource = arg
+        case "omt":                            // Value=OMT|HOST (Source)  or  OMT|omt://host:port
+            c = InputConfig(kind: .omt, name: arg)
+            c.omtSource = arg
         case "stream", "srt", "rtmp":
             c = InputConfig(kind: .stream, name: arg)
             c.url = arg
@@ -1256,6 +1635,7 @@ enum APIProcessor {
         case .media: return "Video"
         case .stream: return "Stream"
         case .ndi: return "NDI"
+        case .omt: return "OMT"
         case .color: return "Colour"
         case .image: return "Image"
         case .title: return "GT"
@@ -1268,6 +1648,7 @@ enum APIProcessor {
         case .pdfSlides: return "PowerPoint"
         case .virtualSet: return "VirtualSet"
         case .multiLayout: return "MultiLayout"
+        case .clock: return "Clock"
         }
     }
 
@@ -1286,10 +1667,16 @@ enum APIProcessor {
             x += "<input key=\"\(i.id.uuidString.lowercased())\" number=\"\(idx + 1)\" type=\"\(typeName(i.kind))\" "
             x += "title=\"\(esc(i.name))\" shortTitle=\"\(esc(i.name))\" state=\"\(state)\" "
             x += "position=\"\(Int(i.position * 1000))\" duration=\"\(Int(i.duration * 1000))\" "
+            if i.neverOnAir { x += "hmNeverOnAir=\"True\" " }
+            if let c = i as? ClockInput { x += "hmClock=\"\(c.settings.mode.rawValue)\" hmClockRunning=\"\(tf(c.running))\" " }
             if i.markIn >= 0 { x += "markIn=\"\(Int(i.markIn * 1000))\" " }
             if i.markOut > 0 { x += "markOut=\"\(Int(i.markOut * 1000))\" " }
             x += "loop=\"\(tf(i.looping))\" muted=\"\(tf(i.muted))\" volume=\"\(Int((i.volume * 100).rounded()))\" "
             x += "balance=\"\(i.balance)\" solo=\"\(tf(i.solo))\" soloPFL=\"\(tf(i.solo))\" audiobusses=\"\(busList)\" "
+            if !i.busSends.isEmpty {   // HongMix: own bus levels, e.g. "A:50:own,B:80" (level 0…100, own = not following the fader)
+                x += "hmBusSends=\"\(i.busSends.sorted { $0.key < $1.key }.map { "\($0.key):\(Int(($0.value.level * 100).rounded()))\($0.value.followsFader ? "" : ":own")" }.joined(separator: ","))\" "
+            }
+            if i.audioFX.anyPlugin { x += "hmPlugins=\"\(i.audioFX.pluginList)\" " }
             x += "gainDb=\"\(i.gainDB)\" audioauto=\"\(tf(i.audioFollowsVideo))\" "
             if let f = i as? FFmpegInput, f.isList { x += "selectedIndex=\"\(f.playlistIndex + 1)\" " }
             if let s = i as? SlideDeckInput, s.count > 0 { x += "selectedIndex=\"\(s.currentIndex + 1)\" hmSlideCount=\"\(s.count)\" " }
@@ -1312,6 +1699,8 @@ enum APIProcessor {
                         ii += 1
                     case .shape:
                         break
+                    case .table:        // HongMix: the table's CSV text
+                        x += "<table name=\"\(esc(f.id))\">\(esc(f.text))</table>"
                     }
                 }
             }
@@ -1353,6 +1742,31 @@ enum APIProcessor {
         let rp = ReplayEngine.shared
         x += "<hmReplay events=\"\(rp.events.count)\" recording=\"\(tf(rp.recording))\" exporting=\"\(rp.exports.count)\">\(esc(rp.exportMessage))</hmReplay>"
         x += "<fullscreen>\(tf(FullscreenOutput.shared.isShowing))</fullscreen>"
+        do {    // Video Cue: the list, the selected cue and the one on air (feedback for Companion / Stream Deck)
+            let vc = VideoCueEngine.shared
+            let liveCue = vc.liveIndex
+            x += "<hmVideoCue selected=\"\(vc.selected + 1)\" live=\"\(liveCue.map { String($0 + 1) } ?? "")\" "
+            x += "list=\"\(vc.shown + 1)\" listName=\"\(esc(vc.listName(vc.shown)))\" paused=\"\(tf(vc.livePaused))\" "
+            x += "remaining=\"\(vc.remaining.map { String(format: "%.1f", $0) } ?? "")\">"
+            for (k, c) in vc.list.cues.enumerated() {
+                x += "<cue number=\"\(k + 1)\" name=\"\(esc(c.displayName))\" kind=\"\(c.kind.rawValue)\" "
+                x += "selected=\"\(tf(k == vc.selected))\" live=\"\(tf(k == liveCue))\" group=\"\(esc(vc.list.groups?.first { $0.id == c.group }?.name ?? ""))\" />"
+            }
+            for k in vc.lists.indices { x += "<list number=\"\(k + 1)\" name=\"\(esc(vc.listName(k)))\" shown=\"\(tf(k == vc.shown))\" />" }
+            x += "</hmVideoCue>"
+        }
+        for (idx, i) in e.inputs.enumerated() {     // MultiLayouts: scene on air and visible boxes per MultiLayout input
+            guard let m = i as? MultiLayoutInput else { continue }
+            let s = m.multiLayout
+            let on = s.scenes.indices.contains(s.scene) ? s.scenes[s.scene] : nil
+            let boxes = on.map { sc in sc.boxes.indices.filter { sc.boxes[$0].visible }.map { String($0 + 1) }.joined(separator: ",") } ?? ""
+            x += "<hmMultiLayout input=\"\(idx + 1)\" key=\"\(i.id.uuidString.lowercased())\" scene=\"\(on == nil ? "" : String(s.scene + 1))\" "
+            x += "sceneName=\"\(esc(on?.name ?? ""))\" boxes=\"\(boxes)\">"
+            for (k, sc) in s.scenes.enumerated() {
+                x += "<scene number=\"\(k + 1)\" name=\"\(esc(sc.name))\" active=\"\(tf(k == s.scene))\" />"
+            }
+            x += "</hmMultiLayout>"
+        }
         x += "<audio>"
         for b in 0..<AudioMixer.busCount {
             let s = e.busSettings[b]
@@ -1363,7 +1777,7 @@ enum APIProcessor {
             if b == 0 {
                 x += "headphonesVolume=\"\(Int((e.headphonesVolume * 100).rounded()))\" />"
             } else {
-                x += "sendToMaster=\"\(tf(s.sendToMaster))\" solo=\"\(tf(s.solo))\" />"
+                x += "sendToMaster=\"\(tf(s.sendToMaster))\" solo=\"\(tf(s.solo))\" name=\"\(esc(s.title(b)))\" color=\"\(s.colorHex(b))\" plugins=\"\(s.fx.pluginList)\" />"
             }
         }
         x += "</audio><message>\(esc(e.lastMessage))</message>"
@@ -1383,6 +1797,14 @@ enum APIProcessor {
                         tf(i.signalLost), Double(ad.available) / 48.0, ad.written, ad.read, ad.shortReads,
                         mixAudio.primes, mixAudio.underflows, st.latestPTSUs, st.lastPTSStepMs,
                         st.repeatedProgramTicks, st.maxProgramFrameAgeMs)
+            // where a live source's sound arrives late: the longest gap between writes since the last read
+            if x.hasSuffix(" />") { x.removeLast(3) }
+            x += String(format: " audioWriteMaxGapMs=\"%.1f\"", i.audio.takeMaxWriteGapMs())
+            if let n = i as? NDIInput {
+                let d = n.receiveDiagnostics()
+                x += String(format: " ndiVideoCallbackMaxMs=\"%.1f\" ndiAudioGapMaxMs=\"%.1f\"", d.videoCallbackMs, d.audioGapMs)
+            }
+            x += " />"
             if let u = i.upscaler {
                 x += String(format: "<inputUpscaleStats number=\"%d\" state=\"%@\" factor=\"%.2f\" ms=\"%.2f\" srcW=\"%d\" srcH=\"%d\" />",
                             e.number(of: i), "\(u.state)", u.factor, u.averageMs, u.sourceSize.0, u.sourceSize.1)
@@ -1417,6 +1839,13 @@ enum APIProcessor {
                             esc(o.config.name), st.mode, st.peer, st.rttMs, st.rateMbps, st.lossPercent, st.lost, st.retransmitted, st.dropped, st.bufferMs, st.latencyMs)
             }
         }
+        // every output (also stopped ones) and what it shows, for Companion / Stream Deck feedback (SetOutputSource)
+        x += "<hmOutputs>"
+        for (k, o) in e.outputs.enumerated() {
+            x += "<output number=\"\(k + 1)\" name=\"\(esc(o.config.name))\" kind=\"\(o.config.kind.rawValue)\" "
+            x += "running=\"\(tf(o.running))\" source=\"\(esc(outputSourceName(o.config, e)))\" />"
+        }
+        x += "</hmOutputs>"
         for o in e.outputs where o.running {
             x += "<outputStats name=\"\(esc(o.config.name))\" kind=\"\(o.config.kind.rawValue)\" state=\"\(o.state)\" message=\"\(esc(o.message))\" stats=\"\(esc(o.statsText))\" delayMs=\"\(o.delayBufferedMs)\" dumped=\"\(tf(o.delayDumped))\" file=\"\(esc(o.lastFile))\" backupFile=\"\(esc(o.backupFile))\" backupState=\"\(o.backupState)\" mainDiskFailed=\"\(tf(o.mainDiskFailed))\" spills=\"\(o.spillCount)\" remaining=\"\(o.remainingSeconds.map { String(Int($0)) } ?? "")\" backupRemaining=\"\(o.backupRemainingSeconds.map { String(Int($0)) } ?? "")\" diskWarning=\"\(tf(e.recordingSafety.diskWarning))\" uptime=\"\(Int(o.uptime ?? 0))\" reconnects=\"\(o.reconnectCount)\" kbpsHistory=\"\(o.kbpsHistoryText())\" />"
         }
