@@ -8,13 +8,17 @@ import AppKit
 enum ToolKind: String, CaseIterable, Identifiable {
     case videoCue, talentCue, audioMixer, videoCall, multiLayouts, replay, scopes, ptz, rundown
     var id: String { rawValue }
+    /// The tools to pick from: Remote Guests only with its option on (Settings › General).
+    static var offered: [ToolKind] {
+        allCases.filter { $0 != .videoCall || UserDefaults.standard.bool(forKey: GuestCallEngine.enabledKey) }
+    }
 
     var title: String {
         switch self {
         case .videoCue: return "Video Cue"
         case .talentCue: return "Talent Cue"
         case .audioMixer: return "Audio Mixer"
-        case .videoCall: return "Video Call"
+        case .videoCall: return "Remote Guests"
         case .multiLayouts: return "MultiLayouts"
         case .replay: return "Replay"
         case .scopes: return "Scopes"
@@ -216,7 +220,7 @@ struct ToolViewer: View {
                 Spacer()
                 Menu {
                     Section(L("이 자리에 보여줄 도구")) {
-                        ForEach(ToolKind.allCases.filter { $0 == t || !tools.contains($0) }) { k in
+                        ForEach(ToolKind.offered.filter { $0 == t || !tools.contains($0) }) { k in
                             Button(k.title) { replace(t, with: k) }
                         }
                     }
@@ -245,14 +249,14 @@ struct ToolViewer: View {
 
     @ViewBuilder private var addMenuItems: some View {
         Menu(L("도구 추가")) {
-            ForEach(ToolKind.allCases.filter { !tools.contains($0) }) { k in
+            ForEach(ToolKind.offered.filter { !tools.contains($0) }) { k in
                 Button(k.title) { save(tools + [k]) }
             }
         }
     }
 
     private var addMenu: some View {
-        Menu { ForEach(ToolKind.allCases.filter { !tools.contains($0) }) { k in Button(k.title) { save(tools + [k]) } } }
+        Menu { ForEach(ToolKind.offered.filter { !tools.contains($0) }) { k in Button(k.title) { save(tools + [k]) } } }
             label: { Label(L("도구 추가"), systemImage: "plus") }
             .fixedSize()
     }
