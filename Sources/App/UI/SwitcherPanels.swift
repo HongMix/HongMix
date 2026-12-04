@@ -85,7 +85,7 @@ struct TransitionColumn: View {
     var body: some View {
         VStack(spacing: 8) {
             if showClock {
-                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                Ticker(every: 1) { ctx in
                     let c = Calendar.current.dateComponents([.hour, .minute, .second], from: ctx.date)
                     Text(String(format: "%02d:%02d:%02d", c.hour ?? 0, c.minute ?? 0, c.second ?? 0))   // always 24 h
                         .font(.system(size: 18, weight: .bold).monospacedDigit())
@@ -578,7 +578,7 @@ struct SignalLostBadge: View {
     var big = false
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { _ in
+        Ticker(every: 1) { _ in
             let secs = Int(Date().timeIntervalSince(input.lostSince ?? Date()))
             Text(String(format: "SIGNAL LOST %d:%02d", secs / 60, secs % 60))
                 .font(.system(size: big ? 13 : 10, weight: .heavy).monospacedDigit())
@@ -600,7 +600,7 @@ struct InputFormatLabel: View {
     var size: CGFloat = 9
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { _ in
+        Ticker(every: 1) { _ in
             let st = slot.stats
             // A paused file (e.g. waiting in Preview) delivers no frames, so the measured rate is 0;
             // fall back to the file's declared rate so the format is still shown.
