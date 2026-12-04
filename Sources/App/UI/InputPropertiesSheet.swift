@@ -314,8 +314,11 @@ struct InputPropertiesSheet: View {
                     guard let input, let f = input.monitorFrame() else { return nil }
                     // advanced key: keyed here with the look being edited (the layer shader only does the classic key)
                     guard let ck = input.videoAdjust.chromaKey else { return f }
+                    // from the frame before the on-air key (`composed` already has it: keyed twice otherwise)
+                    if let raw = input.chromaRaw { return ChromaKeyPreview.shared.key(raw.buf, premultiplied: raw.premul, settings: ck) ?? f }
                     return ChromaKeyPreview.shared.key(f, premultiplied: input.composed != nil || input.alphaPremultiplied, settings: ck) ?? f
                 }
+                .onDisappear { ChromaKeyPreview.shared.reset() }
                 .aspectRatio(16.0 / 9.0, contentMode: .fit)
                 .background(Color.black)
                 .overlay {

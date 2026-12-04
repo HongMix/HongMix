@@ -241,7 +241,8 @@ enum ScoreMath {
     /// "7" + 3 → "10"; never below 0; text that is not a number counts as 0.
     static func add(_ text: String, _ d: Int) -> String {
         let v = Int(text.trimmingCharacters(in: .whitespaces)) ?? 0
-        return String(max(0, v + d))
+        let (s, over) = v.addingReportingOverflow(d)       // a huge API value can't trap
+        return String(over ? (d > 0 ? Int.max : 0) : max(0, s))
     }
 
     /// "1,2,3" → [1, 2, 3]; empty or nonsense → [1]. At most 4 buttons.
@@ -253,7 +254,7 @@ enum ScoreMath {
     /// "10:00" / "10" (minutes) / "1:30:00" → seconds; nil when not a time.
     static func seconds(_ s: String) -> Double? {
         let p = s.split(separator: ":").map { Int($0.trimmingCharacters(in: .whitespaces)) }
-        guard !p.isEmpty, p.allSatisfy({ $0 != nil && $0! >= 0 }) else { return nil }
+        guard !p.isEmpty, p.allSatisfy({ $0 != nil && $0! >= 0 && $0! < 100_000 }) else { return nil }
         let n = p.map { $0! }
         switch n.count {
         case 1: return Double(n[0] * 60)

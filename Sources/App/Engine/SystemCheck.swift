@@ -175,12 +175,18 @@ final class SystemCheck: ObservableObject {
                 w.append(Warning(text: Lf("%@: USB 2.0에 연결됨 (480 Mb/s) — 1080p 영상은 프레임이 고르지 않습니다. USB 3 포트에 직접 연결하세요", i.name)))
             }
         }
+        let auStrips = engine.inputs.map { ($0.name, $0.audioFX.au) } + engine.busSettings.enumerated().map { ($0.element.title($0.offset), $0.element.fx.au) }
         if AUChainBox.enabled {
-            let strips = engine.inputs.map { ($0.name, $0.audioFX.au) } + engine.busSettings.enumerated().map { ($0.element.title($0.offset), $0.element.fx.au) }
-            for (name, slots) in strips {
+            for (name, slots) in auStrips {
                 for s in AUHost.missing(slots) {
                     w.append(Warning(text: Lf("%@: Audio Unit '%@'이(가) 이 맥에 없습니다 — 이 채널은 플러그인 없이 나갑니다", name, s.name)))
                 }
+            }
+        } else {
+            // the project has plugins but the option is off (another Mac, or switched off): they don't run
+            let names = auStrips.filter { !$0.1.isEmpty }.map(\.0)
+            if !names.isEmpty {
+                w.append(Warning(text: Lf("Audio Unit 플러그인이 꺼져 있습니다 (설정 › 일반) — %@ 채널이 플러그인 없이 나갑니다", names.joined(separator: ", "))))
             }
         }
         if NSScreen.screens.count > 1, !Self.separateSpaces {

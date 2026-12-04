@@ -258,7 +258,7 @@ struct TickerContext { let date: Date }
 struct Ticker<Content: View>: View {
     let seconds: Double
     private let content: (TickerContext) -> Content
-    @State private var now = Date()
+    @ViewState private var now = Date()
 
     init(every seconds: Double, @ViewBuilder content: @escaping (TickerContext) -> Content) {
         self.seconds = seconds
@@ -270,7 +270,10 @@ struct Ticker<Content: View>: View {
         content(TickerContext(date: now)).task(id: seconds) {
             now = Date()
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(seconds))
+                // on the period's boundary (a clock turns at the full second, like the wall clock) and without drift
+                let t = Date().timeIntervalSinceReferenceDate
+                let wait = (t / seconds).rounded(.down) * seconds + seconds - t
+                try? await Task.sleep(for: .seconds(max(0.01, wait)))
                 now = Date()
             }
         }

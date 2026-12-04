@@ -124,17 +124,17 @@ enum ClockFace {
             // counting down shows the second that is still running (4.2 s → 0:05); overtime the full seconds passed
             let shown = over ? -remaining : remaining
             let text = duration(shown, tenths: s.showTenths, roundUp: !over)
-            let sec = Int((over ? shown : shown.rounded(.up))) % 60
+            let sec = shown.isFinite && shown < 1e9 ? Int((over ? shown : shown.rounded(.up))) % 60 : 0
             return ClockReading(main: (over ? "+" : "") + text, over: over, date: date, ringSecond: sec)
         case .countup, .stopwatch:
             return ClockReading(main: duration(elapsed, tenths: s.showTenths, roundUp: false), date: date,
-                                ringSecond: Int(elapsed) % 60)
+                                ringSecond: elapsed.isFinite && elapsed < 1e9 ? Int(elapsed) % 60 : 0)
         }
     }
 
     /// 75 → "1:15", 3725 → "1:02:05", tenths: "1:15.3". Counting down rounds up to whole seconds.
     static func duration(_ seconds: Double, tenths: Bool, roundUp: Bool) -> String {
-        let t = max(0, seconds)
+        let t = seconds.isFinite ? min(max(0, seconds), 359_999) : 0   // a bad saved value never traps
         let whole = tenths ? Int(t) : Int(roundUp ? t.rounded(.up) : t)
         let h = whole / 3600, m = (whole % 3600) / 60, sec = whole % 60
         var out = h > 0 ? String(format: "%d:%02d:%02d", h, m, sec) : String(format: "%02d:%02d", m, sec)

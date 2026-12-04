@@ -269,6 +269,11 @@ struct AudioFX: Codable, Equatable {
     /// Audio Unit plugins after the built-in ones, in order (AUPlugins.swift).
     var au: [AUPluginSlot] = []
 
+    private enum CodingKeys: String, CodingKey {
+        case channelMode, delayMs, eqOn, eqLow, eqMid, eqHigh, compOn, compThreshold, compRatio, gateOn, gateThreshold
+        case denoiseOn, denoiseAmount, visibleInMixer, duckTrigger, ducked, au
+    }
+
     init() {}
 
     init(from decoder: Decoder) throws {
@@ -291,6 +296,28 @@ struct AudioFX: Codable, Equatable {
         duckTrigger = c.value(.duckTrigger, d.duckTrigger)
         ducked = c.value(.ducked, d.ducked)
         au = c.value(.au, d.au)
+    }
+
+    /// As the synthesized one, but `au` only when the strip has plugins: projects without any save as before.
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(channelMode, forKey: .channelMode)
+        try c.encode(delayMs, forKey: .delayMs)
+        try c.encode(eqOn, forKey: .eqOn)
+        try c.encode(eqLow, forKey: .eqLow)
+        try c.encode(eqMid, forKey: .eqMid)
+        try c.encode(eqHigh, forKey: .eqHigh)
+        try c.encode(compOn, forKey: .compOn)
+        try c.encode(compThreshold, forKey: .compThreshold)
+        try c.encode(compRatio, forKey: .compRatio)
+        try c.encode(gateOn, forKey: .gateOn)
+        try c.encode(gateThreshold, forKey: .gateThreshold)
+        try c.encode(denoiseOn, forKey: .denoiseOn)
+        try c.encode(denoiseAmount, forKey: .denoiseAmount)
+        try c.encode(visibleInMixer, forKey: .visibleInMixer)
+        try c.encode(duckTrigger, forKey: .duckTrigger)
+        try c.encode(ducked, forKey: .ducked)
+        if !au.isEmpty { try c.encode(au, forKey: .au) }
     }
 
     /// "gate,eq,comp" — the plugins switched on (API XML).
@@ -862,6 +889,13 @@ class InputSource: ObservableObject, Identifiable {
     var chromaCacheSrc: CVPixelBuffer?
     var chromaCacheOut: CVPixelBuffer?
     var chromaCacheSettings: ChromaKeySettings?
+    /// The frame before the advanced key (and whether it is premultiplied), for the Input Settings preview: it keys
+    /// the look being edited itself, and `composed` is already keyed with the on-air look (paramsLock).
+    private var chromaRawStore: (buf: CVPixelBuffer, premul: Bool)?
+    var chromaRaw: (buf: CVPixelBuffer, premul: Bool)? {
+        get { paramsLock.lock(); defer { paramsLock.unlock() }; return chromaRawStore }
+        set { paramsLock.lock(); chromaRawStore = newValue; paramsLock.unlock() }
+    }
     /// On take with a waiting change to the advanced key: the frame keyed with the edited look (Preview), set
     /// only while that look differs from the one on air; `chromaEditPremul` = it is a keyed (premultiplied) frame.
     var chromaEditOut: CVPixelBuffer?

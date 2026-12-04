@@ -654,8 +654,8 @@ final class BrowserInput: InputSource {
     private static let offAirFPS: Int32 = 5
     private static var onAirFPS: Int32 { Int32(max(24, min(60, VideoSlot.programFPS.rounded(.up)))) }
 
-    /// Main thread (syncTitleUse): a web page nobody sees paints at 5 fps instead of program rate
-    /// (each paint is a Chromium raster + a GPU copy).
+    /// Main thread (syncTitleUse, option "light unseen inputs"): a web page nobody sees paints at 5 fps instead of
+    /// program rate (each paint is a Chromium raster + a GPU copy). Back in use, it repaints at once.
     func setOffAir(_ off: Bool) {
         guard config.kind == .browser, off != offAir else { return }
         offAir = off

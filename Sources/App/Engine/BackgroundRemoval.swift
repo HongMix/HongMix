@@ -68,8 +68,8 @@ final class BackgroundRemover {
     var hasFailed: Bool { lock.lock(); defer { lock.unlock() }; return failed }
 
     /// Render thread. Returns the latest finished frame for these settings (nil until the first one is ready).
-    /// `live` false (not on Program/Preview/an overlay): segment only every 6th new frame, so a MultiView tile or a
-    /// direct output still moves while Vision no longer keeps the Neural Engine busy for an input nobody switches to.
+    /// `live` false (option "light unseen inputs", and the input is in no picture anyone sees): segment only every
+    /// 6th new frame, so its MultiView tile still moves while Vision no longer keeps the Neural Engine busy.
     func frame(for src: CVPixelBuffer, settings: BGRemovalSettings, live: Bool = true) -> CVPixelBuffer? {
         lock.lock()
         let out = lastSettings == settings ? lastOut : nil

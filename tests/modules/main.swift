@@ -100,6 +100,10 @@ check(ScoreMath.add("7", 3) == "10" && ScoreMath.add("0", -1) == "0" && ScoreMat
 check(ScoreMath.steps("1,2,3") == [1, 2, 3] && ScoreMath.steps(nil) == [1] && ScoreMath.steps("x,0,-2") == [1] && ScoreMath.steps("1,2,3,4,5").count == 4, "steps")
 check(ScoreMath.seconds("10:00") == 600 && ScoreMath.seconds("12") == 720 && ScoreMath.seconds("1:30:00") == 5400
       && ScoreMath.seconds("a:00") == nil && ScoreMath.seconds("") == nil, "clock time")
+// 2.6.4: huge API values don't overflow
+check(ScoreMath.add("5", Int.max) == String(Int.max) && ScoreMath.add(String(Int.max), 1) == String(Int.max)
+      && ScoreMath.add("3", Int.min) == "0", "score add without overflow")
+check(ScoreMath.seconds("999999999999999999") == nil && ScoreMath.seconds("99999:00") == 5_999_940, "clock time limits")
 var opt = ModuleConfig(kind: .scoreboard); opt.options["steps"] = "1,2,3"
 check(try! JSONDecoder().decode(ModuleConfig.self, from: JSONEncoder().encode(opt)).options["steps"] == "1,2,3", "module options saved")
 

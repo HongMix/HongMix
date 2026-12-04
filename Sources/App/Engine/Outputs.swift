@@ -473,9 +473,11 @@ final class OutputChannel: ObservableObject, Identifiable {
     /// late "중지됨" from a closing encoder can never overwrite the state of the one that replaced it.
     private var generation = 0
     private var ndiOut: OpaquePointer?
-    /// Receivers of the NDI output (lock; refreshed once a second). With none, the frame isn't copied into the
-    /// sender at all (~400 MB/s at 1080p50 for nobody). Starts at 1 so a new sender sends until it is counted.
+    /// Receivers of the NDI output (lock; refreshed once a second, and every 6th frame while there are none). With
+    /// none, neither the frame nor the audio is copied into the sender (~400 MB/s at 1080p50 for nobody). Starts at 1
+    /// so a new sender sends until it is counted.
     private var ndiReceivers: Int32 = 1
+    private var ndiIdleTicks = 0
     private var dlOut: OpaquePointer?
     private var format = VideoFormat.defaultFormat
     /// Own size / frame rate for the encoder (lock; set at start).
@@ -782,6 +784,10 @@ final class OutputChannel: ObservableObject, Identifiable {
                 mc_output_push_pixelbuffer(f, Unmanaged.passUnretained(frame).toOpaque(), tick / Int64(frameDivisor))
             }
         }
+        if let n = ndiOut, ndiReceivers <= 0 {   // a receiver that just connected gets pictures within ~0.1 s
+            ndiIdleTicks &+= 1
+            if ndiIdleTicks % 6 == 0 { ndiReceivers = mc_ndi_send_connections(n) }
+        }
         if (ndiOut != nil && ndiReceivers > 0) || dlOut != nil {
             CVPixelBufferLockBaseAddress(frame, .readOnly)
             if let raw = CVPixelBufferGetBaseAddress(frame) {
@@ -805,7 +811,8 @@ final class OutputChannel: ObservableObject, Identifiable {
                 }
             }
         }
-        if let n = ndiOut { mc_ndi_send_audio(n, samples, Int32(frames)) }
+        // no receiver: no audio either, or up to 1 s of old sound would go out with the first picture
+        if let n = ndiOut, ndiReceivers > 0 { mc_ndi_send_audio(n, samples, Int32(frames)) }
         if let d = dlOut { mc_decklink_out_audio(d, samples, Int32(frames)) }
         lock.unlock()
     }

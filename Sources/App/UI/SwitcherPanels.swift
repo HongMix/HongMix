@@ -1663,9 +1663,21 @@ struct PluginRow: View {
     @ObservedObject private var host = AUHost.shared
 
     private var active: [PluginKind] { PluginKind.allCases.filter { $0.isOn(fx) } }
-    private var label: String {
-        let names = active.map(\.short) + (fx.au.filter { !$0.bypass }.isEmpty ? [] : ["AU\(fx.au.filter { !$0.bypass }.count)"])
-        return names.isEmpty ? "FX" : names.joined(separator: "·")
+    private var auCount: Int { fx.au.filter { !$0.bypass }.count }
+    /// Something on this strip processes sound (built-in plugins, or Audio Units while the option is on).
+    private var lit: Bool { !active.isEmpty || (auCount > 0 && AUChainBox.enabled) }
+    /// "EQ·AU2"; the Audio Unit part greyed while the option is off (saved, but not running).
+    private var label: Text {
+        let builtIn = active.map(\.short).joined(separator: "·")
+        let au = auCount > 0 ? Text("AU\(auCount)").foregroundColor(AUChainBox.enabled ? .white : Color(white: 0.5)) : nil
+        if builtIn.isEmpty { return au ?? Text("FX").foregroundColor(Color(white: 0.6)) }
+        let b = Text(builtIn).foregroundColor(.white)
+        return au.map { b + Text("·").foregroundColor(.white) + $0 } ?? b
+    }
+    private var helpText: String {
+        if auProblem { return L("Audio Unit 문제 — 메뉴에서 확인하세요") }
+        if !AUChainBox.enabled && !fx.au.isEmpty { return L("Audio Unit 꺼짐 (설정 › 일반) — 이 채널은 플러그인 없이 나갑니다") }
+        return L("플러그인: Gate, EQ, 컴프레서 켜기·끄기와 설정")
     }
 
     var body: some View {
@@ -1713,14 +1725,13 @@ struct PluginRow: View {
                 }
                 .onAppear { if library.items.isEmpty { library.refresh() } } }
             } label: {
-                Text(label)
+                label
                     .font(.system(size: 9, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6)
-                    .foregroundColor(label == "FX" ? Color(white: 0.6) : .white)
             }
             .menuStyle(.borderlessButton)
             .frame(maxWidth: .infinity, minHeight: Self.height, maxHeight: Self.height)
             .background(buttonColor, in: RoundedRectangle(cornerRadius: 4))
-            .help(auProblem ? L("Audio Unit 문제 — 메뉴에서 확인하세요") : L("플러그인: Gate, EQ, 컴프레서 켜기·끄기와 설정"))
+            .help(helpText)
             Button { editing = active.first ?? .eq } label: {
                 Image(systemName: "slider.horizontal.3").font(.system(size: 9, weight: .bold))
                     .frame(width: 18, height: Self.height).contentShape(Rectangle())
@@ -1739,7 +1750,7 @@ struct PluginRow: View {
 
     private var buttonColor: Color {
         if auProblem { return Color.orange.opacity(0.9) }
-        return label == "FX" ? Color.black.opacity(0.35) : MixerLook.blue.opacity(0.85)
+        return lit ? MixerLook.blue.opacity(0.85) : Color.black.opacity(0.35)
     }
 
     private func slotTitle(_ s: AUPluginSlot) -> String {
@@ -1749,6 +1760,11 @@ struct PluginRow: View {
         else {
             if let l = host.loads[s.id], l >= 0.005 { t += String(format: "  %.0f%%", l * 100) }
             if let d = host.dryShare[s.id], d >= 0.01 { t += "  " + Lf("원음 %@%%", String(format: "%.0f", d * 100)) }
+            if let n = host.renderErrors[s.id], n > 0 { t += "  " + Lf("오류 %@블록/초", "\(n)") }
+            // the plugin's delay isn't compensated: a wet/dry switch (skip, bypass) shifts the sound by this much
+            if let u = host.unit(s.id), u.latency > 0.005 {
+                t += "  ⚠︎ " + Lf("지연 %@ ms (보정 안 됨)", String(format: "%.0f", u.latency * 1000))
+            }
         }
         return t
     }

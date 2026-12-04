@@ -19,6 +19,7 @@ struct GeneralSettings: View {
     @AppStorage(ModulesLayout.key) private var modulesLayout = false
     @AppStorage(ReplaceGuard.key) private var confirmReplaceLive = true
     @AppStorage("onAirShowsConnection") private var onAirShowsConnection = false
+    @AppStorage(SwitcherEngine.lightUnseenKey) private var lightUnseen = false
     @AppStorage(TallyRule.key) private var tallyOneRule = false
     @AppStorage(AudioDeviceClock.key) private var followDeviceClock = false
     @AppStorage("auPluginsExperimental") private var auPlugins = false
@@ -102,6 +103,9 @@ struct GeneralSettings: View {
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("새 영상 입력 기본 루프"), isOn: $newVideoLoop)
                 Text(L("새로 추가하는 영상(Add Input · Finder 드래그 · API)에 적용됩니다. 이미 있는 입력은 각 타일의 Loop 버튼으로 바꿉니다."))
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle(L("안 보이는 입력은 가볍게 (웹 페이지 5 fps, AI 배경 제거 6장에 1번)"), isOn: $lightUnseen)
+                Text(L("Program·Preview·오버레이·송출 버스·입력 모니터 창 어디에도 없는 입력만 해당합니다. 그 입력은 MultiView 타일에서 끊겨 보이고, Preview를 거치지 않고 바로 컷하면 첫 순간에 최대 0.2초 전 그림이 나갈 수 있습니다. MultiView를 송출하거나 MultiCorder가 켜져 있으면 쓰지 않습니다."))
                     .font(.caption).foregroundColor(.secondary)
             }
             Section(L("방송 안전")) {

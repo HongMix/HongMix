@@ -28,7 +28,10 @@ final class ScoreboardClocks: ObservableObject {
         write(input)
         let running = clocks.values.contains { $0.running }
         if running, tick == nil {
-            tick = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in self?.writeRunning() }
+            // .common: keeps running while a menu is open or a fader / divider is dragged
+            let t = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in self?.writeRunning() }
+            RunLoop.main.add(t, forMode: .common)
+            tick = t
         } else if !running {
             tick?.invalidate(); tick = nil
         }

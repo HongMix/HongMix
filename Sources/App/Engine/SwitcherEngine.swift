@@ -824,6 +824,7 @@ final class SwitcherEngine {
         c.name = Lf("%@ (가상)", root.name)
         c.virtualOf = root.id.uuidString
         c.muted = true                 // sound stays with the original
+        c.audioFX.au = []              // and its Audio Units: the same slot ids would share one plugin instance
         c.triggers = []                // the original's triggers would fire twice
         c.backupInputID = nil
         c.multiCorder = false
@@ -893,8 +894,20 @@ final class SwitcherEngine {
             used.insert(id); for c in layerSources(of: id) { used.insert(c.id) }
         }
         for case let t as TitleInput in inputs { t.setOffAir(!everything && !used.contains(t.id)) }
-        for case let b as BrowserInput in inputs { b.setOffAir(!everything && !used.contains(b.id)) }
+        // #82, option (off = 2.6.3): web pages and AI background removal that nobody sees run lighter
+        let light = !everything && UserDefaults.standard.bool(forKey: Self.lightUnseenKey)
+        for case let b as BrowserInput in inputs { b.setOffAir(light && !used.contains(b.id)) }
+        let unseen = light ? Set(inputs.lazy.filter { $0.bgRemovalSnapshot.enabled && !used.contains($0.id) }.map(\.id)) : []
+        if unseen != unseenBGInputs {
+            unseenBGInputs = unseen
+            stateLock.lock(); rsUnseenBG = unseen; stateLock.unlock()
+        }
     }
+    static let lightUnseenKey = "lightUnseenInputs"
+    /// Main thread copy of `rsUnseenBG` (to write the locked one only when it changes).
+    @ObservationIgnored private var unseenBGInputs: Set<UUID> = []
+    /// stateLock: inputs with AI background removal that are in no picture anyone sees (render thread reads).
+    @ObservationIgnored private var rsUnseenBG: Set<UUID> = []
 
     /// Main thread, every media tick: catches layers switched on or added while their parent is on air.
     private func syncOnAirLayers() {
@@ -2071,11 +2084,13 @@ final class SwitcherEngine {
         }
         for i in ins {
             guard let ck = i.chromaPair.air, let src = lutOut[i.id] ?? source(i) else {
-                if i.chromaCacheOut != nil { i.chromaCacheOut = nil; i.chromaCacheSrc = nil; i.chromaCacheSettings = nil }
+                if i.chromaCacheOut != nil { i.chromaCacheOut = nil; i.chromaCacheSrc = nil; i.chromaCacheSettings = nil; i.chromaRaw = nil }
                 continue
             }
             if let o = i.chromaCacheOut, i.chromaCacheSrc === src, i.chromaCacheSettings == ck { lutOut[i.id] = o; continue }
-            if let o = mixer.applyChromaKey(src, premultiplied: lutOut[i.id] != nil || i.alphaPremultiplied, settings: ck, wait: false) {
+            let premul = lutOut[i.id] != nil || i.alphaPremultiplied
+            if let o = mixer.applyChromaKey(src, premultiplied: premul, settings: ck, wait: false) {
+                if i.chromaCacheSrc !== src { i.chromaRaw = (src, premul) }
                 i.chromaCacheSrc = src; i.chromaCacheOut = o; i.chromaCacheSettings = ck
                 lutOut[i.id] = o
             }
@@ -2083,7 +2098,7 @@ final class SwitcherEngine {
         mixer.finishChromaKeys()     // once for all keyed inputs (AI background removal may read the result on the CPU)
         }
         // 1c. AI background removal (Vision runs on its own queue; uses the newest finished frame)
-        let bgLive = ins.contains { $0.bgRemovalSnapshot.enabled } ? liveInputIDs(ins) : []
+        stateLock.lock(); let bgUnseen = rsUnseenBG; stateLock.unlock()
         for i in ins {
             let bg = i.bgRemovalSnapshot
             guard bg.enabled, let src = lutOut[i.id] ?? source(i) else {
@@ -2092,7 +2107,7 @@ final class SwitcherEngine {
             }
             let r: BackgroundRemover
             if let existing = i.bgRemover { r = existing } else { r = BackgroundRemover(); i.bgRemover = r }
-            if let o = r.frame(for: src, settings: bg, live: bgLive.contains(i.id)) { lutOut[i.id] = o }
+            if let o = r.frame(for: src, settings: bg, live: !bgUnseen.contains(i.id)) { lutOut[i.id] = o }
         }
         // upscaled frames are opaque BGRA: they stand in for the source like a LUT result
         for (id, o) in upscaled where lutOut[id] == nil { lutOut[id] = o }
@@ -2208,7 +2223,10 @@ final class SwitcherEngine {
     /// `air`: the look on air (an output showing this input); otherwise the newest (Preview, MultiView).
     private func fullTile(_ input: InputSource?, rect: CGRect, air: Bool = false) -> TileSpec {
         let a = air ? input?.airAdjust : input?.videoAdjust
-        if !air, let i = input, let e = i.chromaEditOut {      // On take: the waiting advanced key
+        // On take: the waiting advanced key — only when the keyed camera is the whole picture (no layers, AI background
+        // removal or virtual-set foreground, which `chromaEditOut` doesn't have); otherwise Preview keeps them
+        if !air, let i = input, let e = i.chromaEditOut, !i.layersSnapshot.contains(where: { $0.visible && $0.inputID != nil }),
+           !i.bgRemovalSnapshot.enabled, i.topOverlayFrame == nil {
             return TileSpec(buffer: e, params: a?.layerParams(premultiplied: i.chromaEditPremul) ?? LayerParams(), rect: rect)
         }
         let c = input?.composed
@@ -2728,6 +2746,7 @@ final class SwitcherEngine {
         ftbOn = false
         stingerActive = nil
         DispatchQueue.global(qos: .userInitiated).async { old.forEach { $0.stop() } }
+        AUHost.shared.projectWillLoad()     // [Audio Units] the file's plugin settings, not the last session's
         _ = setFormat(VideoFormat.preset(id: project.formatID))
         if let t = project.transitions, t.count == 4 { transitionSlots = t }
         if let b = project.busSettings, b.count == AudioMixer.busCount { busSettings = b }

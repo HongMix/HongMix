@@ -20,7 +20,13 @@ final class ChromaKeyPreview {
     }
 
     /// Keyed, premultiplied BGRA copy of `src`; nil when it can't (the preview then shows the plain frame).
+    private let lock = NSLock()
+
+    /// Main thread, when the preview closes: let go of the last frames and the pool (~100 MB at 4K).
+    func reset() { lock.lock(); last = nil; pool = nil; poolSize = (0, 0); lock.unlock() }
+
     func key(_ src: CVPixelBuffer, premultiplied: Bool, settings: ChromaKeySettings) -> CVPixelBuffer? {
+        lock.lock(); defer { lock.unlock() }
         if let l = last, l.src === src, l.settings == settings { return l.out }
         guard let pass, let cache, let queue, let tex = MetalContext.sourceTextures(for: src, cache: cache) else { return nil }
         let w = tex.width, h = tex.height

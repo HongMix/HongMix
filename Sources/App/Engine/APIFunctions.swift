@@ -1170,8 +1170,13 @@ enum APIProcessor {
         case "openwindow":   // HongMix extension: Value=replay|scopes|audiomixer|talentcue|multiview|rundown|ptz
             guard let open = ContentView.apiOpenWindow, !value.isEmpty else { return "Value=window id" }
             open(value.lowercased())
-        case "closewindow":  // HongMix extension: Value=window title (e.g. Replay, Scopes, Audio Mixer) — closes it like ⌘W
-            guard !value.isEmpty, let w = NSApp.windows.first(where: { $0.isVisible && $0.title.lowercased() == value.lowercased() }) else {
+        case "closewindow":  // HongMix extension: Value=window title (e.g. Replay, Scopes, Audio Mixer) or the OpenWindow id
+            let v = value.lowercased()   // (videocue, multilayouts, audiomixer …) — closes it like ⌘W
+            guard !v.isEmpty, let w = NSApp.windows.first(where: { w in
+                guard w.isVisible else { return false }
+                let id = w.identifier?.rawValue.lowercased() ?? ""
+                return w.title.lowercased() == v || id == v || id.hasPrefix(v + "-")
+            }) else {
                 return "Window not open"
             }
             w.performClose(nil)

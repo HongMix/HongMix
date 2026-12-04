@@ -83,4 +83,16 @@ var tiny = [Float](repeating: 0, count: 4)
 tiny.withUnsafeMutableBufferPointer { AUFade.declick($0.baseAddress!, frames: 2, fromL: 1, fromR: 1) }
 check(tiny[0] == 1, "short block: still starts at the wet sample")
 
+// a plugin's NaN/Inf must never be copied back (it would stay in every bus, filter and Master after it)
+func finite(_ l: [Float], _ r: [Float]) -> Bool { AUFade.allFinite(l, r, l.count) }
+let clean = (0..<4096).map { Float($0) * 1e30 }      // large but finite
+check(finite(clean, clean), "finite block accepted")
+check(finite([], []), "empty block accepted")
+for bad: Float in [.nan, .infinity, -.infinity, .signalingNaN] {
+    var l = clean; l[4095] = bad
+    var r = clean; r[17] = bad
+    check(!finite(l, clean) && !finite(clean, r), "\(bad) in either channel refused")
+}
+check(finite([Float.greatestFiniteMagnitude, Float.greatestFiniteMagnitude], [0, 0]), "sum of large values doesn't count as Inf")
+
 if failures == 0 { print("audiounits test: PASS") } else { print("audiounits test: \(failures) FAILED"); exit(1) }

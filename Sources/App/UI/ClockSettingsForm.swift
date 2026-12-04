@@ -89,12 +89,16 @@ struct ClockSettingsForm: View {
     /// "5:00", "1:02:05" or "300" → seconds.
     static func seconds(_ s: String) -> Double? {
         let p = s.split(separator: ":").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+        let r: Double
         switch p.count {
-        case 1: return p[0]
-        case 2: return p[0] * 60 + p[1]
-        case 3: return p[0] * 3600 + p[1] * 60 + p[2]
+        case 1: r = p[0]
+        case 2: r = p[0] * 60 + p[1]
+        case 3: r = p[0] * 3600 + p[1] * 60 + p[2]
         default: return nil
         }
+        // inf / nan / 1e20 from the API would crash the clock's Int conversion on the next frame
+        guard r.isFinite, r >= 0, r < 360_000 else { return nil }
+        return r
     }
 
     static func sample(_ format: String) -> String {

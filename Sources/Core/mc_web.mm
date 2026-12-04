@@ -451,7 +451,13 @@ void mc_web_navigate(mc_web *w, const char *url) {
 void mc_web_reload(mc_web *w) { if (w && w->client->browser()) w->client->browser()->Reload(); }
 void mc_web_back(mc_web *w) { if (w && w->client->browser()) w->client->browser()->GoBack(); }
 void mc_web_forward(mc_web *w) { if (w && w->client->browser()) w->client->browser()->GoForward(); }
-void mc_web_set_fps(mc_web *w, int fps) { if (auto h = host(w)) h->SetWindowlessFrameRate(fps > 60 ? 60 : fps); }
+void mc_web_set_fps(mc_web *w, int fps) {
+    auto h = host(w);
+    if (!h) return;
+    int was = h->GetWindowlessFrameRate();
+    h->SetWindowlessFrameRate(fps > 60 ? 60 : fps);
+    if (fps > was) h->Invalidate(PET_VIEW);   // faster again: paint now instead of after the slow frame's wait
+}
 void mc_web_eval_js(mc_web *w, const char *js) {
     if (w && js && w->client->browser()) {
         CefRefPtr<CefFrame> f = w->client->browser()->GetMainFrame();

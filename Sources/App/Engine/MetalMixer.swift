@@ -489,11 +489,12 @@ final class MetalMixer {
         lp.srcW = Float(w); lp.srcH = Float(h)
         pass.encode(enc, luma: src.luma, chroma: src.chroma, layer: lp, out: outTex, settings: settings)
         enc.endEncoding()
+        let keep = src.keep                      // the CVMetalTexture must live until the GPU has read it
+        if !wait { cmd.addCompletedHandler { _ in _ = keep } }   // (handlers go on before commit)
         cmd.commit()
         // the engine keys several inputs in a row: one wait at the end (finishChromaKeys) instead of one per input,
         // so the GPU runs them back to back (4 keyed 4K inputs: 27 ms render ticks with a wait per input)
-        if wait { cmd.waitUntilCompleted() } else { pendingChroma = cmd }
-        _ = src.keep
+        if wait { cmd.waitUntilCompleted(); _ = keep } else { pendingChroma = cmd }
         return out
     }
 

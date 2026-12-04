@@ -69,5 +69,13 @@ check((try! JSONDecoder().decode(ClockSettings.self, from: JSONEncoder().encode(
 let def = ClockSettings()
 check(def.color == "#FF2A1F" && def.size == 0.75 && def.mode == .clock, "default: red clock at 75%")
 
+// 2.6.4: a bad value (inf / nan / huge, e.g. from an old file) never traps
+for bad in [Double.infinity, -Double.infinity, Double.nan, 1e20] {
+    var b = ClockSettings(); b.mode = .countdown; b.countdownSeconds = bad
+    _ = ClockFace.reading(b, now: t, elapsed: 0)
+    var u = ClockSettings(); u.mode = .countup
+    _ = ClockFace.reading(u, now: t, elapsed: bad)
+}
+check(ClockFace.duration(.nan, tenths: false, roundUp: true) == "00:00", "nan reads 00:00")
 if failures > 0 { print("clock: \(failures) failed"); exit(1) }
 print("clock: all checks passed")
