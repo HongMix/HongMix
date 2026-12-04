@@ -12,20 +12,20 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ HongMix 2.6.3 다운로드</b></a>
+  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ HongMix 2.6.4 다운로드</b></a>
   &nbsp;·&nbsp; <a href="README.md">English</a>
   &nbsp;·&nbsp; <a href="https://github.com/HongMix/HongMix/issues">의견 남기기</a>
 </p>
 
 > **처음 실행할 때 “열지 않음” 또는 “휴지통으로 이동”만 보이면:** **시스템 설정 › 개인정보 보호 및 보안**의 아래쪽에서 **그래도 열기**를 누르세요. 고급 사용자는 `xattr -dr com.apple.quarantine /Applications/HongMix.app`을 실행해도 됩니다. HongMix는 공개용 임시 서명이며 아직 Apple 공증 전입니다.
 
-### 최신 업데이트 · 2.6.3
-- 선택형 고급 크로마키, 메인 창 확대·축소, 간결한 모습, 실험적 모듈 열, 트랜지션 시계와 송출 끊김 표시를 추가했습니다.
-- Talent Cue에 방송 중 영상과 남은 시간을 표시하고, 입력 타일에 Replay CAM과 속성 조작을 추가했습니다.
-- MultiLayout의 Fill 상자 안에서 영상을 밀고 투명 배경을 쓸 수 있습니다.
-- 새 옵션은 모두 기본으로 꺼져 있거나 2.6.2 모습을 유지합니다. 빌드 219는 시험 23개, 실행 24회와 두 차례 무드롭 안정성 시험을 통과했습니다. [한국어 릴리스 노트](docs/RELEASE-NOTES-2.6.3.ko.md) · [English](docs/RELEASE-NOTES-2.6.3.md)
+### 최신 업데이트 · 2.6.4
+- 입력·버스·Master에 쓰는 실험적 Audio Unit 효과를 선택 기능으로 추가했습니다. HongMix 밖에서 실행되며 멈추면 원음으로 복구합니다.
+- 선택형 **안 보이는 입력은 가볍게**를 추가하고, 메인 창·멈춘 타이머·수신자 없는 NDI의 불필요한 작업을 줄였습니다.
+- 끝이 `?`인 API 요청, 잘못된 시계 값, 아주 큰 스코어보드 값으로 나던 크래시와 고급 키 미리보기·NDI 재연결 소리 문제를 고쳤습니다.
+- 빌드 221은 시험 24개, 실행 12회, API 크래시 회귀와 두 차례 무드롭 안정성 시험을 통과했습니다. [한국어 릴리스 노트](docs/RELEASE-NOTES-2.6.4.ko.md) · [English](docs/RELEASE-NOTES-2.6.4.md)
 
-이번 2.6.3도 9개 PR로 기여해 주신 [@otiumvisuals](https://github.com/otiumvisuals) 님께 감사드립니다! 이전 2.6.2 기능 대부분과 MultiView·Talent Cue·하드웨어 룩·스코프·Video Cue·MultiLayouts·입력 설정 미리보기, 2.5.1 기능 대부분도 기여해 주셨습니다. 렌더 스레드 개선 아이디어는 Reddit의 Hawk_Super 님께 받았습니다.
+이번 2.6.4도 4개 PR로 기여해 주신 [@otiumvisuals](https://github.com/otiumvisuals) 님께 감사드립니다! 이전 2.6.3과 2.6.2 기능 대부분, MultiView·Talent Cue·Video Cue·MultiLayouts, 2.5.1 기능 대부분도 기여해 주셨습니다. 렌더 스레드 개선 아이디어는 Reddit의 Hawk_Super 님께 받았습니다.
 
 <table>
   <tr>
@@ -115,7 +115,7 @@ HongMix는 그 답을 바꾸려고 만든 프로그램입니다. Apple Silicon�
 | **입력** | 카메라·캡처카드(FaceTime, 아이폰 연속성, USB HDMI), **SRT**, **RTMP** 수신, URL/UDP/HLS, **NDI®**, **Blackmagic DeckLink**, **OMT**(외부 libomt), 미디어·**List**, 이미지/PDF, 타이틀, **시계**, 화면·창 캡처, **웹 브라우저**(소리 포함), 오디오 장치, 입력별 **방송 금지** |
 | **스위칭** | Cut, 전환 4슬롯, T‑바, 스팅어, **오버레이 8채널**, FTB, **트리거**, **런다운(큐시트)**, 스케줄러, Quick Play, Video Cue 목록·그룹 |
 | **화면** | Metal GPU 합성, **레이어**(2·4·9·16분할, PIP), MultiLayouts, 색 보정, 크로마키, AI 배경 제거, **3D LUT(.cube)**, 출력 회전·반전, **스코프** |
-| **오디오** | Master + 버스 A~G, 입력별 버스 레벨, 버스 이름·색, 입력용 노이즈 감소, EQ·컴프·게이트·딜레이, **자동 더킹**, EBU R128 **LUFS**, 헤드폰 모니터 |
+| **오디오** | Master + 버스 A~G, 입력별 버스 레벨, 버스 이름·색, 입력용 노이즈 감소, EQ·컴프·게이트·딜레이, 실험적 **Audio Unit 효과**, **자동 더킹**, EBU R128 **LUFS**, 헤드폰 모니터 |
 | **출력** | 출력별 소스·오버레이 선택, RTMP·SRT(**이중 경로**, **리턴 피드**), 해상도·절반 fps·**멀티트랙 오디오** 녹화, **방송 딜레이 + DUMP**, MultiCorder, NDI/DeckLink, MultiView·Talent·디스플레이 창, 독립 캔버스 크기·프레임레이트 |
 | **운영 도구** | 송출 전 점검, USB 속도 경고, SRT 상황판, 사고 기록, 비밀값을 가리는 앱 로그, 세션 백업 3개, 실시간 자막·번역, Replay, 데이터 소스, Video Cue, Talent Cue |
 | **제어** | vMix 호환 HTTP 8088 / TCP 8099 API, Companion 모듈·`/companion.json`, 휴대폰 탤리, 웹 리모트, 보호된 Video Cue·Audio Mixer·Talent 링크, **접근 제어**(로컬/네트워크/링크만, IP 제한·비밀번호) |

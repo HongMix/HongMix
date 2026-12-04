@@ -1,0 +1,22 @@
+264-defaults start: RSS 693 MB
+264-defaults minute 1: drops total 0 | render max 5 ms | UI stall max 70 ms | RSS 719 MB | CPU 35.6%
+264-defaults minute 2: drops total 0 | render max 14 ms | UI stall max 82 ms | RSS 723 MB | CPU 38.9%
+264-defaults minute 3: drops total 0 | render max 16 ms | UI stall max 101 ms | RSS 723 MB | CPU 48.3%
+264-defaults minute 4: drops total 0 | render max 11 ms | UI stall max 102 ms | RSS 724 MB | CPU 48.1%
+264-defaults minute 5: drops total 0 | render max 10 ms | UI stall max 94 ms | RSS 724 MB | CPU 48.4%
+264-defaults minute 6: drops total 0 | render max 10 ms | UI stall max 98 ms | RSS 725 MB | CPU 46.1%
+264-defaults minute 7: drops total 0 | render max 12 ms | UI stall max 91 ms | RSS 725 MB | CPU 43.8%
+264-defaults minute 8: drops total 0 | render max 11 ms | UI stall max 98 ms | RSS 725 MB | CPU 49.0%
+264-defaults minute 9: drops total 0 | render max 8 ms | UI stall max 99 ms | RSS 724 MB | CPU 48.6%
+264-defaults minute 10: drops total 0 | render max 16 ms | UI stall max 82 ms | RSS 726 MB | CPU 50.1%
+264-defaults crash reports during soak: 0
+264-alloptions-AU start: RSS 687 MB
+264-alloptions-AU minute 1: drops total 0 | render max 4 ms | UI stall max 85 ms | RSS 712 MB | CPU 36.5%
+264-alloptions-AU minute 2: drops total 0 | render max 4 ms | UI stall max 64 ms | RSS 712 MB | CPU 34.0%
+264-alloptions-AU minute 3: drops total 0 | render max 7 ms | UI stall max 68 ms | RSS 713 MB | CPU 36.2%
+264-alloptions-AU minute 4: drops total 0 | render max 4 ms | UI stall max 65 ms | RSS 706 MB | CPU 35.8%
+264-alloptions-AU minute 5: drops total 0 | render max 4 ms | UI stall max 62 ms | RSS 706 MB | CPU 35.5%
+264-alloptions-AU crash reports during soak: 0
+plugin hosts left: 0
+2026-12-04 08:55:38.188 WARN  Mac sleep: ⚠︎ The Mac went to sleep and woke up (lid closed) — broadcast and recording stopped for 1130 s
+2026-12-04 08:55:53.290 WARN  Mac sleep: ⚠︎ The Mac went to sleep and woke up — broadcast and recording stopped for 0 s

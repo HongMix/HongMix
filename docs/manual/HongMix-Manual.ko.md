@@ -1,4 +1,4 @@
-# HongMix 2.6.3 사용 설명서
+# HongMix 2.6.4 사용 설명서
 
 HongMix는 Apple Silicon 맥용 라이브 프로덕션 스위처입니다. 화면 구성·단축키·원격 API가 vMix와 같아서 vMix 사용자, Bitfocus Companion, Stream Deck 환경을 그대로 쓸 수 있습니다.
 
@@ -31,13 +31,13 @@ HongMix는 Apple Silicon 맥용 라이브 프로덕션 스위처입니다. 화�
 
 ### 방법 A: PKG 설치 파일 (권장)
 
-1. **HongMix-2.6.3.pkg**를 더블클릭합니다.
+1. **HongMix-2.6.4.pkg**를 더블클릭합니다.
 2. "확인되지 않은 개발자" 경고가 뜨면 파일을 우클릭 → **열기** → **열기**를 누릅니다. (또는 **시스템 설정 › 개인정보 보호 및 보안**에서 **그래도 열기**)
 3. **계속** → **설치**를 누릅니다. **응용 프로그램** 폴더에 HongMix가 설치됩니다.
 
 ### 방법 B: DMG
 
-1. **HongMix-2.6.3.dmg**를 엽니다.
+1. **HongMix-2.6.4.dmg**를 엽니다.
 2. **HongMix**를 **Applications** 폴더로 드래그합니다.
 
 ### 처음 실행
@@ -793,6 +793,18 @@ HongMix 전용 함수: `SetFitMode`, `SetZoomX` / `SetZoomY`, `LayerLayout`, `Se
 ---
 
 ## 14. 일반 설정
+
+### 2.6.4 성능·Audio Unit 옵션
+
+- **설정 › 재생 설정 › 안 보이는 입력은 가볍게**는 기본 꺼짐입니다. 켜면 어디에도 안 보이는 웹 페이지는 5fps, AI 배경 제거는 6장에 한 번 처리합니다. MultiView 타일이 끊겨 보일 수 있고 Preview를 거치지 않고 바로 Cut하면 최대 0.2초 전 화면이 잠깐 보일 수 있습니다. MultiView를 출력으로 보내거나 MultiCorder가 켜져 있으면 적용하지 않습니다.
+- 수신자가 없는 NDI 출력은 영상·소리 작업을 건너뜁니다. 새 수신자가 붙으면 약 0.1초 안에 화면을 보냅니다.
+- **설정 › 방송 안전 › Audio Unit 플러그인(실험적)**은 기본 꺼짐입니다. 꺼져 있으면 플러그인을 전혀 불러오지 않고 2.6.3과 같이 동작합니다.
+- AUPeakLimiter·AUDelay·AULowpass 같은 Apple 기본 효과를 쓸 수 있습니다. 다른 효과는 사용자가 설치한 Audio Unit(AU) 효과여야 하며 보통 `/Library/Audio/Plug-Ins/Components` 또는 `~/Library/Audio/Plug-Ins/Components`에 있습니다. VST·VST3는 지원하지 않고 HongMix가 플러그인을 설치하거나 내려받지 않습니다.
+- 플러그인은 별도 macOS 프로세스에서 실행합니다. 앱 안에서만 실행되는 플러그인은 거부합니다. 느리거나 멈추거나 충돌하면 건너뛰고 해당 채널은 원음으로 계속 나갑니다. 슬롯 메뉴의 **다시 불러오기**로 재시도합니다.
+- 지연이 5ms를 넘으면 경고합니다. 원음으로 전환할 때 이 지연을 보상하지 않으므로 방송 전에 모든 플러그인, 특히 무거운 Master 체인을 시험하세요.
+- 옵션을 끈 채 플러그인이 든 프로젝트를 열면 설정은 보존하지만 쓰지 않습니다. **AU n**이 회색으로 보이고 송출 전 점검에 표시됩니다.
+
+API 함수는 `AudioPluginAdd`, `AudioPluginRemove`, `AudioPluginBypass`, `AudioPluginParam`, `AudioPluginShow`, `AudioPluginManager`이며 형식은 `docs/FUNCTIONS.md`에 있습니다.
 
 ### 2.6.3 화면·배치 옵션
 

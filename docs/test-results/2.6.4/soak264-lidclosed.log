@@ -1,0 +1,26 @@
+264-defaults start: RSS 663 MB
+264-defaults minute 1: drops total 0 | render max 6 ms | UI stall max 62 ms | RSS 692 MB | CPU 34.9%
+264-defaults minute 2: drops total 0 | render max 8 ms | UI stall max 61 ms | RSS 687 MB | CPU 38.7%
+264-defaults minute 3: drops total 0 | render max 7 ms | UI stall max 62 ms | RSS 687 MB | CPU 35.9%
+264-defaults minute 4: drops total 0 | render max 6 ms | UI stall max 60 ms | RSS 688 MB | CPU 33.6%
+264-defaults minute 5: drops total 0 | render max 6 ms | UI stall max 51 ms | RSS 689 MB | CPU 35.3%
+264-defaults minute 6: drops total 0 | render max 6 ms | UI stall max 59 ms | RSS 689 MB | CPU 39.5%
+264-defaults minute 7: drops total 0 | render max 5 ms | UI stall max 61 ms | RSS 689 MB | CPU 36.0%
+264-defaults minute 8: drops total 0 | render max 5 ms | UI stall max 72 ms | RSS 689 MB | CPU 29.5%
+264-defaults minute 9: drops total 0 | render max 5 ms | UI stall max 94 ms | RSS 689 MB | CPU 35.6%
+264-defaults minute 10: drops total 0 | render max 5 ms | UI stall max 59 ms | RSS 690 MB | CPU 32.7%
+264-defaults crash reports during soak: 0
+264-alloptions-AU start: RSS 664 MB
+264-alloptions-AU minute 1: drops total 0 | render max 6 ms | UI stall max 66 ms | RSS 695 MB | CPU 39.0%
+264-alloptions-AU minute 2: drops total 0 | render max 689 ms | UI stall max 419 ms | RSS 686 MB | CPU 26.0%
+264-alloptions-AU minute 3: drops total 0 | render max 630 ms | UI stall max 448 ms | RSS 690 MB | CPU 26.5%
+./soak.sh:20: bad math expression: operand expected at `> mx '
+./soak.sh:20: bad math expression: operand expected at `> ui '
+./soak.sh:20: bad math expression: operand expected at `> mx '
+./soak.sh:20: bad math expression: operand expected at `> ui '
+./soak.sh:20: bad math expression: operand expected at `> mx '
+./soak.sh:20: bad math expression: operand expected at `> ui '
+264-alloptions-AU minute 4: drops total 0 | render max 691 ms | UI stall max 431 ms | RSS 688 MB | CPU 42.1%
+264-alloptions-AU minute 5: drops total 0 | render max 9 ms | UI stall max 84 ms | RSS 688 MB | CPU 52.2%
+264-alloptions-AU crash reports during soak: 0
+plugin hosts left: 0

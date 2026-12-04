@@ -76,6 +76,19 @@ HongMix는 HTTP(`http://<IP>:8088/api/?Function=이름&Input=…&Value=…`)와 
 | `OpenWindow` | Value=replay\|scopes\|audiomixer\|talentcue\|multiview\|rundown\|ptz | 지정한 도구 창을 엽니다. |
 | `CloseWindow` | Value=창 제목 또는 OpenWindow id | 제목(또는 `videocue`, `multilayouts`, `audiomixer` 같은 id)이 일치하는 도구 창을 닫습니다. |
 
+## Audio Unit 플러그인
+
+`Input=…`은 입력 채널을 지정합니다. 버스나 Master는 `Value`의 첫 항목에 `Master`, `A`…`G`를 씁니다. 한 채널에는 최대 8개를 넣을 수 있습니다.
+
+| 함수 | 파라미터 | 동작 |
+|---|---|---|
+| `AudioPluginAdd` | Input=2 Value=`aufx:lmtr:appl` 또는 Value=`Master,AUPeakLimiter` | Audio Unit 효과를 채널 끝에 추가합니다. 컴포넌트 id나 플러그인 이름을 쓸 수 있습니다. |
+| `AudioPluginRemove` | Input 또는 Value=`Master,1` | 1부터 시작하는 슬롯 번호의 플러그인을 제거합니다. |
+| `AudioPluginBypass` | Input=2 Value=`1[,on\|off]` | 슬롯을 바이패스합니다. 상태를 생략하면 토글합니다. |
+| `AudioPluginParam` | Input=2 Value=`1,cutoff,200` | 슬롯 번호, 파라미터, 값을 지정합니다. |
+| `AudioPluginShow` | Input=2 Value=`1` | 플러그인 자체 창을 엽니다. |
+| `AudioPluginManager` | 없음 | 플러그인 관리자를 엽니다. |
+
 ## 입력 (Input)
 
 | 함수 | 파라미터 | 동작 |
@@ -252,6 +265,6 @@ XML 상태: `<hmVideoCue selected live remaining>`와 `<cue>`, MultiLayout 입�
 
 - **Output**: WriteDurationToRecordingLog
 - **Overlay**: MoveMultiViewOverlay, MultiViewOverlay, MultiViewOverlayOff, MultiViewOverlayOn, PreviewOverlayInput1, PreviewOverlayInput2, PreviewOverlayInput3, PreviewOverlayInput4, SetMultiViewOverlay
-- **Audio**: AudioChannelMatrixApplyPreset, AudioPluginOff, AudioPluginOn, AudioPluginOnOff, AudioPluginShow, BusAAudioPluginOff, BusAAudioPluginOn, BusAAudioPluginOnOff, BusAAudioPluginShow, BusBAudioPluginOff, BusBAudioPluginOn, BusBAudioPluginOnOff, BusBAudioPluginShow, BusXAudioPluginOff, BusXAudioPluginOn, BusXAudioPluginOnOff, BusXAudioPluginShow, MasterAudioPluginOff, MasterAudioPluginOn, MasterAudioPluginOnOff, MasterAudioPluginShow, SetVolumeChannelMixer
+- **Audio**: AudioChannelMatrixApplyPreset, AudioPluginOff, AudioPluginOn, AudioPluginOnOff, BusAAudioPluginOff, BusAAudioPluginOn, BusAAudioPluginOnOff, BusAAudioPluginShow, BusBAudioPluginOff, BusBAudioPluginOn, BusBAudioPluginOnOff, BusBAudioPluginShow, BusXAudioPluginOff, BusXAudioPluginOn, BusXAudioPluginOnOff, BusXAudioPluginShow, MasterAudioPluginOff, MasterAudioPluginOn, MasterAudioPluginOnOff, MasterAudioPluginShow, SetVolumeChannelMixer
 - **Input**: AutoPlayFirst, AutoPlayFirstOff, AutoPlayFirstOn, AutoPlayNext, AutoPlayNextOff, AutoPlayNextOn, ColourCorrectionAuto, InputPreviewHide, InputPreviewShow, InputPreviewShowHide, LayerOff, LayerOn, LayerOnOff, ListAdd, ListExport, ListPlayOut, ListRemove, ListRemoveAll, ListShowHide, ListShuffle, LivePlayPause, MoveLayer, NextItem, NextPicture, PreviousItem, PreviousPicture, SaveVideoDelay, SelectCategory, SelectIndex, SetDynamicInput1, SetDynamicInput2, SetDynamicInput3, SetDynamicInput4, SetLayer, SetPictureEffect, SetPictureEffectDuration, SetPictureTransition, VideoCallAudioSource, VideoCallVideoSource, VideoDelayStartRecording, VideoDelayStartStopRecording, VideoDelayStopRecording, WaitForCompletion
 - **NDI**: NDICommand, NDIStartRecording, NDIStopRecording

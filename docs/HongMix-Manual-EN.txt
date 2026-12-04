@@ -1,4 +1,4 @@
-HongMix 2.6.3 — User Manual (English)
+HongMix 2.6.4 — User Manual (English)
 ================================================================
 A live production switcher for Apple Silicon Macs, with a vMix-style layout, shortcuts and API.
 Made by Hong Seunghoon (홍승훈) · 2026-10-28 · Korea
@@ -9,14 +9,14 @@ Contact: github.com/HongMix/HongMix/issues (feedback & bug reports)
 Requirements: an Apple Silicon Mac (M1 and later), macOS 14 or later.
 FFmpeg, SRT, the NDI runtime and Chromium are bundled. Optional OMT input and DeckLink hardware need the extra installs below.
 
-[Option A — recommended] Double-click HongMix-2.6.3.pkg
+[Option A — recommended] Double-click HongMix-2.6.4.pkg
   1) If macOS says "unidentified developer": right-click the file → Open → Open
      (or System Settings → Privacy & Security → "Open Anyway").
   2) Continue → Install. HongMix is installed in Applications.
   3) First launch: if macOS warns, right-click HongMix in Applications → Open → Open (once).
      (HongMix is not notarized by Apple yet, so macOS asks once.)
 
-[Option B] Open HongMix-2.6.3.dmg → drag HongMix into Applications
+[Option B] Open HongMix-2.6.4.dmg → drag HongMix into Applications
   - If warned on first launch, right-click the app → Open (once).
 
 On first use macOS asks for permissions:
@@ -24,7 +24,7 @@ On first use macOS asks for permissions:
   - Screen Recording — only for Screen/Window capture inputs
   - Local Network — allow so NDI and SRT devices can be found
 
-Extra installs and setup (unchanged in 2.6.3)
+Extra installs and setup (unchanged in 2.6.4)
   - OMT input: install libomt.dylib and libvmx.dylib, then allow Local Network and restart HongMix.
     Run these four Terminal lines; the checksum must print "omt.zip: OK":
       cd ~/Downloads && curl -fL -o omt.zip https://github.com/openmediatransport/libomtnet/releases/download/v1.0.0.19/OpenMediaTransport.Binaries.Release.v1.0.0.19.zip
@@ -39,6 +39,17 @@ Extra installs and setup (unchanged in 2.6.3)
   - Protected Talent / Video Cue / Mixer links: enable Remote control; "Links only" permits these links and tally.
   - Desktop Capture: allow Screen & System Audio Recording, then restart HongMix.
   - Google Sheets data: share as "Anyone with the link" or HTTP 401/403 is returned.
+
+New in 2.6.4
+  - Experimental Audio Unit effects on inputs, buses and Master: enable in Settings > On-Air Safety.
+    Off by default; no plugin loads while off. AU effects only, not VST/VST3. HongMix does not install plugins.
+    Plugins run in a separate process; a slow, stopped or crashed plugin is skipped and audio goes dry.
+    Latency above 5 ms is warned and is not compensated on wet/dry. Test every plugin before a show.
+  - Lighten unseen inputs (Settings > Playback, off): unseen web pages run at 5 fps and AI background
+    removal processes 1 frame in 6. MultiView tiles may look choppy; a direct cut may briefly show a
+    picture up to 0.2 s old. It is disabled for MultiView output and MultiCorder.
+  - NDI output with no receiver skips audio and video; a new receiver gets pictures in about 0.1 s.
+  - Fixed crashes from a bare-? API request, bad clock countdown and huge scoreboard values.
 
 New in 2.6.3
   - Optional: advanced chroma key, main-window zoom, compact look, experimental Modules column,

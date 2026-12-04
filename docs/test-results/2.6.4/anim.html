@@ -1,0 +1,9 @@
+<!doctype html><html><body style="margin:0;background:#123;overflow:hidden">
+<div id=b style="position:absolute;width:300px;height:300px;background:linear-gradient(45deg,#f00,#0f0);border-radius:40px"></div>
+<canvas id=c width=1920 height=1080 style="position:absolute;left:0;top:0"></canvas>
+<script>
+const b=document.getElementById('b'),c=document.getElementById('c').getContext('2d');
+function f(t){b.style.transform=`translate(${800+600*Math.sin(t/700)}px,${400+300*Math.cos(t/500)}px) rotate(${t/10}deg)`;
+c.clearRect(0,0,1920,1080);for(let i=0;i<200;i++){c.fillStyle=`hsl(${(i*7+t/10)%360},80%,50%)`;c.fillRect((i*97+t/3)%1920,(i*53)%1080,40,40);}
+requestAnimationFrame(f)}requestAnimationFrame(f);
+</script></body></html>

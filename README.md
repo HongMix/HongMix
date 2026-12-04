@@ -12,20 +12,20 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ Download HongMix 2.6.3</b></a>
+  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ Download HongMix 2.6.4</b></a>
   &nbsp;·&nbsp; <a href="README.ko.md">한국어</a>
   &nbsp;·&nbsp; <a href="https://github.com/HongMix/HongMix/issues">Feedback</a>
 </p>
 
 > **If macOS shows “Move to Trash” or “Cancel” on first launch:** open **System Settings › Privacy & Security**, scroll down and click **Open Anyway**. Advanced users can instead run `xattr -dr com.apple.quarantine /Applications/HongMix.app`. HongMix is ad-hoc signed and not yet notarized.
 
-### Latest update · 2.6.3
-- Adds optional advanced chroma key, main-window zoom, compact look, an experimental Modules column, transition clock and stream-loss indication.
-- Talent Cue can show the on-air video and time left; input tiles add Replay CAM and properties controls.
-- MultiLayout can slide a picture inside a Fill box and use a transparent background.
-- All new options are off by default or preserve the 2.6.2 look. Build 219 passed 23 tests, 24 launch checks and two no-drop stability runs. See [English notes](docs/RELEASE-NOTES-2.6.3.md) or [한국어](docs/RELEASE-NOTES-2.6.3.ko.md).
+### Latest update · 2.6.4
+- Adds optional experimental Audio Unit effects on inputs, buses and Master, hosted outside HongMix with dry-sound recovery if a plugin stalls.
+- Adds an optional **Lighten unseen inputs** mode; main-window, timer and idle NDI work are reduced automatically.
+- Fixes crashes from a bare `?` API request, invalid clock values and huge scoreboard values, plus advanced-key preview and NDI reconnect-audio issues.
+- Build 221 passed 24 tests, 12 launch checks, API crash regression and two no-drop stability runs. See [English notes](docs/RELEASE-NOTES-2.6.4.md) or [한국어](docs/RELEASE-NOTES-2.6.4.ko.md).
 
-HongMix 2.6.3 was contributed by [@otiumvisuals](https://github.com/otiumvisuals) in 9 PRs — thank you! Their earlier work includes most of 2.6.2, MultiView, Talent Cue, the hardware look, Scopes, Video Cue, MultiLayouts, the Input Settings preview and most of 2.5.1. Render-thread improvement ideas came from Hawk_Super on Reddit.
+HongMix 2.6.4 was contributed by [@otiumvisuals](https://github.com/otiumvisuals) in 4 PRs — thank you! Their earlier work includes 2.6.3, most of 2.6.2, MultiView, Talent Cue, Video Cue, MultiLayouts and most of 2.5.1. Render-thread improvement ideas came from Hawk_Super on Reddit.
 
 <table>
   <tr>
@@ -115,7 +115,7 @@ I didn't build this to sell anything. I built it **for broadcast engineers aroun
 | **Inputs** | Cameras & capture cards (FaceTime, iPhone Continuity, USB HDMI), **SRT** listener/caller/rendezvous, **RTMP** server, URL/UDP/HLS, **NDI®**, **Blackmagic DeckLink**, **OMT** (external libomt), media and **List** inputs, images/PDF, titles, **Clock**, screen/window capture, **web browser** (Chromium, with audio), audio devices, per-input **Never on air** |
 | **Switching** | Cut, 4 transition slots, T‑bar, stingers, **8 overlay channels**, FTB, **triggers**, **rundown (cue sheet)**, scheduler, Quick Play, Video Cue lists/groups |
 | **Picture** | Metal GPU compositing, **layers** (2/4/9/16‑split, PIP), MultiLayouts, color correction, classic/advanced chroma key, AI background removal, **3D LUTs (.cube)**, output rotation/mirroring, **scopes** |
-| **Audio** | Master + buses A–G, per-input bus send levels, bus names/colors, input noise reduction, EQ / compressor / gate / delay, **auto ducking**, EBU R128 **LUFS** meter, headphone monitor |
+| **Audio** | Master + buses A–G, per-input bus send levels, bus names/colors, input noise reduction, EQ / compressor / gate / delay, experimental **Audio Unit effects**, **auto ducking**, EBU R128 **LUFS** meter, headphone monitor |
 | **Output** | Per-output source/overlay selection, RTMP / SRT with **dual path** and **return feed**, recording (H.264 / HEVC / ProRes) with resolution/half-fps and **multitrack audio**, **broadcast delay + DUMP**, MultiCorder, NDI/DeckLink, MultiView/Talent/display windows, independent canvas size and frame rate |
 | **Ops tools** | Pre‑flight check, USB speed warning, SRT dashboard, incident blackbox, redacted app log, three session backups, live captions/translation, Replay, data sources, Video Cue, Talent Cue |
 | **Control** | vMix‑compatible HTTP 8088 / TCP 8099 API, Companion module and `/companion.json`, phone tally, web remote, protected Video Cue/Audio Mixer/Talent links, **access control** (local/network/links-only, IP allow list, password) |

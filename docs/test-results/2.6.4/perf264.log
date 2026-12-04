@@ -1,0 +1,46 @@
+== #82 light (web pages off air + NDI no receiver)
+263-1 opt=0: CPU HongMix+helpers 66% | GPU 8.0% | drops 0
+   cut to a browser and back: drops 0
+264-1 opt=0: CPU HongMix+helpers 60% | GPU 8.4% | drops 0
+   cut to a browser and back: drops 0
+264on-1 opt=1: CPU HongMix+helpers 41% | GPU 7.7% | drops 0
+   cut to a browser and back: drops 0
+263-2 opt=0: CPU HongMix+helpers 60% | GPU 7.8% | drops 0
+   cut to a browser and back: drops 0
+264-2 opt=0: CPU HongMix+helpers 62% | GPU 9.9% | drops 0
+   cut to a browser and back: drops 0
+264on-2 opt=1: CPU HongMix+helpers 40% | GPU 7.9% | drops 0
+   cut to a browser and back: drops 0
+== regression, operator project
+263-1: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 9.0% | 20 fades drops 0 | 10 cuts drops 0
+264-1: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 8.9% | 20 fades drops 0 | 10 cuts drops 0
+263-2: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 8.9% | 20 fades drops 0 | 10 cuts drops 0
+264-2: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 9.0% | 20 fades drops 0 | 10 cuts drops 0
+== UI stall
+263 master mute (ms/fps): 13/60 7/60 9/60 22/59 11/60 12/60
+263 cut: 40/60 85/60 75/59 53/60
+263 preview change: 50/59 33/60 23/59 33/59 39/60 36/60
+263 fade (Transition1): 45/60 90/55 39/60
+263 overlay1 in/out: 44/60 27/60 35/59 33/60
+263 open audiomixer: 159/51
+263 open scopes: 34/59
+263 open replay: 135/59
+263 open talentcue: 285/59
+263 open multiview: 121/59
+264 master mute (ms/fps): 9/60 17/59 20/59 16/60 5/60 7/60
+264 cut: 37/59 37/59 54/60 55/57
+264 preview change: 59/60 43/60 58/59 17/59 47/58 53/58
+264 fade (Transition1): 43/60 45/60 45/59
+264 overlay1 in/out: 29/59 37/59 30/60 37/60
+264 open audiomixer: 189/59
+264 open scopes: 82/60
+264 open replay: 117/60
+264 open talentcue: 146/60
+264 open multiview: 142/60
+== advanced key 4 x 1080
+key adv4of1080: 30 s drops 0 | render max 11 ms | HongMix GPU 23.3%
+key adv4of1080: 30 s drops 0 | render max 11 ms | HongMix GPU 24.8%
+== launch
+264: 24 launches, crashes 0, gone before quit 0
+== add browser mid-show
+264: 10 rounds (add a browser while 4 clips decode), crashes 0

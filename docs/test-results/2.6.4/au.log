@@ -1,0 +1,15 @@
+ok   tone reaches the master meter
+ok   AULowpass at 100 Hz takes the tone down (0.057 → 0.003)
+ok   bypass brings it back
+ok   lowpass + limiter on Master still passes audio (0.001)
+ok   unknown plugin refused
+ok   remove the lowpass from [lowpass, limiter]: tone back (0.058)
+ok   last plugin removed: tone still there
+FAILURES: 0
+264 plugins on: level 0.113 min 0.109 | 20 s drops: 0
+plugin hosts:        1
+kill -9 hosts: level right after 0.066 min 0.057 | app alive | drops 0 | uiStallMs="3"
+SIGSTOP hosts: API answered in 25 ms | level 0.061 min 0.057
+   after autosave: app alive | drops 0 | uiStallMs="4" | add a plugin while stopped: Function completed successfully.
+   API after load-while-stopped: 38 ms
+option off, project with 4 plugins: hosts started 0 | level 0.057 min 0.057

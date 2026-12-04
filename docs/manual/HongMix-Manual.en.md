@@ -1,4 +1,4 @@
-# HongMix 2.6.3 User Manual
+# HongMix 2.6.4 User Manual
 
 HongMix is a live production switcher for Apple Silicon Macs. Its layout, keyboard shortcuts and remote API follow vMix, so vMix operators, Bitfocus Companion and Stream Deck setups feel at home.
 
@@ -31,13 +31,13 @@ Everything basic (FFmpeg, SRT, the NDI runtime and the Chromium web engine) is i
 
 ### Option A: PKG installer (recommended)
 
-1. Double-click **HongMix-2.6.3.pkg**.
+1. Double-click **HongMix-2.6.4.pkg**.
 2. If macOS says the file is from an **unidentified developer**, right-click the file and choose **Open**, then **Open** again. (Alternatively: **System Settings › Privacy & Security**, then **Open Anyway**.)
 3. Click **Continue**, then **Install**. HongMix is installed in **Applications**.
 
 ### Option B: DMG
 
-1. Open **HongMix-2.6.3.dmg**.
+1. Open **HongMix-2.6.4.dmg**.
 2. Drag **HongMix** into the **Applications** folder.
 
 ### First launch
@@ -793,6 +793,18 @@ The HongMix functions below are not separate buttons in the Companion vMix modul
 ---
 
 ## 14. General settings
+
+### 2.6.4 performance and Audio Unit options
+
+- **Settings › Playback › Lighten unseen inputs** is off by default. When on, a web page nobody sees runs at 5 fps and AI background removal processes one frame in six. MultiView tiles can look choppy, and cutting directly to an input without first putting it in Preview can briefly show a picture up to 0.2 seconds old. It is not used while MultiView is routed to an output or MultiCorder is running.
+- An NDI output with no receiver skips video and audio work. A receiver that connects gets pictures within about 0.1 seconds.
+- **Settings › On-Air Safety › Audio Unit plugins (experimental)** is off by default. With it off, no plugin loads and strips behave as in 2.6.3.
+- Apple's built-in effects such as AUPeakLimiter, AUDelay and AULowpass are available. Other effects must be Audio Unit (AU) effects installed by the user, normally in `/Library/Audio/Plug-Ins/Components` or `~/Library/Audio/Plug-Ins/Components`. VST and VST3 are not supported; HongMix does not install or download plugins.
+- Plugins run in a separate macOS process. In-process-only plugins are refused. If a plugin is slow, stops or crashes, it is skipped and the strip continues with dry sound; use **Reload** in its slot menu to try again.
+- More than 5 ms of plugin latency shows a warning because the delay is not compensated when switching to dry sound. Test every plugin before a show, especially a heavy Master chain.
+- If a project contains plugins while the option is off, they remain saved but are not used; **AU n** is greyed and the pre-show check lists them.
+
+The API functions are `AudioPluginAdd`, `AudioPluginRemove`, `AudioPluginBypass`, `AudioPluginParam`, `AudioPluginShow` and `AudioPluginManager`; see `docs/FUNCTIONS.md` for formats.
 
 ### 2.6.3 display and layout options
 
