@@ -1148,7 +1148,10 @@ final class AudioDeviceInput: InputSource {
         guard active, session == nil, !hubbed else { return }
         if let pick = config.audioChannels {
             // other channels than 1/2: the interface is opened once (CoreAudio) and shared by its strips
-            let err = AudioDeviceHub.shared.subscribe(id: id, uid: config.audioDeviceID, pick: pick) { [weak self] p, n in
+            let err = AudioDeviceHub.shared.subscribe(id: id, uid: config.audioDeviceID, pick: pick, failed: { [weak self] in
+                self?.postStatus(Int32(MC_STATE_ERROR), L("오디오 장치 오류 — 다시 여는 중"))
+                self?.reopen(after: 1)
+            }) { [weak self] p, n in
                 guard let self else { return }
                 self.noteAudioFrame()
                 self.audio.write(p, frames: n)

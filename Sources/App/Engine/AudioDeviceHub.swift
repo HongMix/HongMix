@@ -7,7 +7,8 @@ import os
 /// One CoreAudio capture per audio interface, shared by every audio input that uses channels of it
 /// (for example 3 strips for 1/2, 3/4 and 5/6 of a 6-channel interface, or only 13/14 of a USB mixer).
 /// The interface is opened once with all its input channels (AUHAL); each subscriber gets its pair or mono
-/// channel as 48 kHz interleaved stereo. Interfaces running at another rate are converted per subscriber.
+/// channel as 48 kHz interleaved stereo. Interfaces running at another rate are converted per subscriber
+/// (StereoResampler).
 /// Channel 1/2 without a pick keeps using AVCaptureSession in AudioDeviceInput (unchanged path).
 final class AudioDeviceHub {
     static let shared = AudioDeviceHub()
@@ -45,6 +46,14 @@ final class AudioDeviceHub {
         return uid as String
     }
 
+    static func nominalRate(_ id: AudioDeviceID) -> Double? {
+        var r = Float64(0)
+        var size = UInt32(MemoryLayout<Float64>.size)
+        var addr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyNominalSampleRate,
+                                              mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        return AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &r) == noErr && r > 0 ? r : nil
+    }
+
     /// Number of input channels of a device (0 = unknown / not connected).
     static func inputChannels(uid: String) -> Int {
         guard let id = deviceID(uid: uid.isEmpty ? (defaultInputUID() ?? "") : uid) else { return 0 }
@@ -62,21 +71,22 @@ final class AudioDeviceHub {
     // MARK: Subscribing
 
     /// Delivers `pick` of device `uid` ("" = default input) to `write` as 48 kHz interleaved stereo
-    /// (called on the CoreAudio I/O thread). Returns an error text, or nil when running.
-    func subscribe(id: UUID, uid: String, pick: AudioChannelPick,
+    /// (called on the CoreAudio I/O thread). Returns an error text, or nil when running. `failed` is called (not on
+    /// the I/O thread) when the capture stops delivering: render errors or a changed sample rate; subscribe again.
+    func subscribe(id: UUID, uid: String, pick: AudioChannelPick, failed: @escaping () -> Void,
                    write: @escaping (UnsafePointer<Float>, Int) -> Void) -> String? {
         let key = uid.isEmpty ? (Self.defaultInputUID() ?? "") : uid
         guard let dev = Self.deviceID(uid: key) else { return L("장치가 연결되지 않음") }
         lock.lock(); defer { lock.unlock() }
         unsubscribeLocked(id)
         var cap = captures[key]
-        if let c = cap, c.deviceID != dev || !c.alive {      // the interface was unplugged / replugged: open again
+        if let c = cap, c.deviceID != dev || !c.alive || c.broken {      // the interface was unplugged / replugged: open again
             let moved = c.takeSubscribers()
             c.close()
             cap = nil
             captures[key] = nil
             if let n = Capture(device: dev) {
-                for (sid, s) in moved { n.add(sid, pick: s.pick, write: s.write) }
+                for (sid, s) in moved { n.add(sid, pick: s.pick, failed: s.failed, write: s.write) }
                 captures[key] = n
                 cap = n
             }
@@ -86,7 +96,7 @@ final class AudioDeviceHub {
             captures[key] = n
             cap = n
         }
-        cap!.add(id, pick: pick.clamped(channels: cap!.channels), write: write)
+        cap!.add(id, pick: pick.clamped(channels: cap!.channels), failed: failed, write: write)
         owners[id] = key
         return nil
     }
@@ -109,10 +119,9 @@ final class AudioDeviceHub {
     final class Capture {
         struct Sub {
             let pick: AudioChannelPick
+            let failed: () -> Void
             let write: (UnsafePointer<Float>, Int) -> Void
-            let converter: AVAudioConverter?          // device rate → 48 kHz (nil: already 48 kHz)
-            let inBuf: AVAudioPCMBuffer?
-            let outBuf: AVAudioPCMBuffer?
+            let resampler: StereoResampler?           // device rate → 48 kHz (nil: already 48 kHz)
         }
 
         static let frameLimit = 16384
@@ -126,6 +135,13 @@ final class AudioDeviceHub {
         private let scratch: UnsafeMutablePointer<Float>     // one subscriber's stereo, 48 kHz path
         private var subs: [UUID: Sub] = [:]
         private var subLock = os_unfair_lock()
+        /// Render errors in a row (I/O thread writes, the health timer reads; a raw pointer, no Swift exclusivity).
+        private let errorRun = UnsafeMutablePointer<Int>.allocate(capacity: 1)
+        private var health: DispatchSourceTimer?
+        private var rateListener: AudioObjectPropertyListenerBlock?
+        private static let healthQueue = DispatchQueue(label: "audio.hub.health", qos: .utility)
+        /// Stopped delivering (render errors in a row, or the interface's rate changed): reopen, don't reuse.
+        private(set) var broken = false
 
         var alive: Bool {
             var v: UInt32 = 0
@@ -184,16 +200,60 @@ final class AudioDeviceHub {
             guard AudioUnitSetProperty(unit, kAudioOutputUnitProperty_SetInputCallback, kAudioUnitScope_Global, 0, &cb,
                                        UInt32(MemoryLayout<AURenderCallbackStruct>.size)) == noErr,
                   AudioUnitInitialize(unit) == noErr, AudioOutputUnitStart(unit) == noErr else { close(); return nil }
+            errorRun.pointee = 0
+            watchHealth()
+        }
+
+        /// Without this a strip stays RUNNING while silent: another app changing the interface's rate, or an
+        /// overloaded device, makes AudioUnitRender fail on every callback and nothing reopened it.
+        private func watchHealth() {
+            var addr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyNominalSampleRate,
+                                                  mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+            let opened = rate
+            let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+                guard let self, let now = AudioDeviceHub.nominalRate(self.deviceID), abs(now - opened) > 0.5 else { return }
+                self.fail()
+            }
+            if AudioObjectAddPropertyListenerBlock(deviceID, &addr, Self.healthQueue, block) == noErr { rateListener = block }
+            let t = DispatchSource.makeTimerSource(queue: Self.healthQueue)
+            t.schedule(deadline: .now() + 1, repeating: 1)
+            t.setEventHandler { [weak self] in
+                guard let self, self.errorRun.pointee > 20 else { return }      // ~0.2 s of failed callbacks
+                self.fail()
+            }
+            t.resume()
+            health = t
+        }
+
+        /// Health queue: tell every subscriber once; their reopen subscribes again and gets a fresh capture.
+        private func fail() {
+            os_unfair_lock_lock(&subLock)
+            let first = !broken
+            broken = true
+            let calls = subs.values.map(\.failed)
+            os_unfair_lock_unlock(&subLock)
+            guard first else { return }
+            AppLog.warn("Audio interface stopped delivering (render errors or a changed sample rate): reopening")
+            calls.forEach { $0() }
         }
 
         deinit {
             close()
+            errorRun.deallocate()
             scratch.deallocate()
             for p in channelPtrs { UnsafeMutablePointer(mutating: p).deallocate() }
             free(bufferList.unsafeMutablePointer)
         }
 
         func close() {
+            health?.cancel()
+            health = nil
+            if let b = rateListener {
+                var addr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyNominalSampleRate,
+                                                      mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+                AudioObjectRemovePropertyListenerBlock(deviceID, &addr, Self.healthQueue, b)
+                rateListener = nil
+            }
             guard let u = unit else { return }
             unit = nil
             AudioOutputUnitStop(u)
@@ -201,17 +261,11 @@ final class AudioDeviceHub {
             AudioComponentInstanceDispose(u)
         }
 
-        func add(_ id: UUID, pick: AudioChannelPick, write: @escaping (UnsafePointer<Float>, Int) -> Void) {
-            var conv: AVAudioConverter?, inBuf: AVAudioPCMBuffer?, outBuf: AVAudioPCMBuffer?
-            if abs(rate - 48000) > 0.5,
-               let fi = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 2, interleaved: true),
-               let fo = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48000, channels: 2, interleaved: true) {
-                conv = AVAudioConverter(from: fi, to: fo)
-                inBuf = AVAudioPCMBuffer(pcmFormat: fi, frameCapacity: AVAudioFrameCount(maxFrames))
-                outBuf = AVAudioPCMBuffer(pcmFormat: fo, frameCapacity: AVAudioFrameCount(Double(maxFrames) * 48000 / rate + 64))
-            }
+        func add(_ id: UUID, pick: AudioChannelPick, failed: @escaping () -> Void,
+                 write: @escaping (UnsafePointer<Float>, Int) -> Void) {
+            let rs = abs(rate - 48000) > 0.5 ? StereoResampler(from: rate, maxFrames: maxFrames) : nil
             os_unfair_lock_lock(&subLock)
-            subs[id] = Sub(pick: pick, write: write, converter: conv, inBuf: inBuf, outBuf: outBuf)
+            subs[id] = Sub(pick: pick, failed: failed, write: write, resampler: rs)
             os_unfair_lock_unlock(&subLock)
         }
 
@@ -239,21 +293,14 @@ final class AudioDeviceHub {
             let n = min(Int(frames), maxFrames)
             for c in 0..<channels { bufferList[c].mDataByteSize = UInt32(n * 4) }
             let st = AudioUnitRender(u, flags, ts, bus, UInt32(n), bufferList.unsafeMutablePointer)
-            guard st == noErr else { return st }
-            os_unfair_lock_lock(&subLock)
+            guard st == noErr else { errorRun.pointee += 1; return st }
+            errorRun.pointee = 0
+            // trylock: the I/O thread never waits on add/remove (a skipped callback is one dropout, not a stall)
+            guard os_unfair_lock_trylock(&subLock) else { return noErr }
             for s in subs.values {
-                if let conv = s.converter, let inBuf = s.inBuf, let outBuf = s.outBuf, let ip = inBuf.floatChannelData?[0] {
-                    s.pick.fill(ip, from: channelPtrs, frames: n)
-                    inBuf.frameLength = AVAudioFrameCount(n)
-                    outBuf.frameLength = 0
-                    var given = false
-                    _ = conv.convert(to: outBuf, error: nil) { _, status in
-                        if given { status.pointee = .noDataNow; return nil }
-                        given = true
-                        status.pointee = .haveData
-                        return inBuf
-                    }
-                    if outBuf.frameLength > 0, let op = outBuf.floatChannelData?[0] { s.write(op, Int(outBuf.frameLength)) }
+                if let rs = s.resampler {
+                    s.pick.fill(rs.input, from: channelPtrs, frames: n)
+                    rs.process(frames: n, write: s.write)
                 } else {
                     s.pick.fill(scratch, from: channelPtrs, frames: n)
                     s.write(scratch, n)
