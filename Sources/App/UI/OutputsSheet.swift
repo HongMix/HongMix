@@ -869,7 +869,8 @@ struct DiskTestRow: View {
         let needed = RecordDisk.neededBytesPerSecond(onVolumeOf: folder, configs: engine.outputs.map(\.config), format: engine.format)
         let fat32 = r.fileSystem == "msdos"
         let v = fat32 ? .unsafe : DiskSpeed.verdict(worst: r.worst, needed: needed, rotational: r.rotational)
-        let kind = [r.medium, r.interconnect.map { Lf("%@ 연결", $0) }, r.fileSystem].compactMap { $0 }.joined(separator: " · ")
+        let link = r.interconnect.map { $0 == "Apple Fabric" ? L("내장") : Lf("%@ 연결", $0) }   // Apple Fabric = the Mac's own SSD
+        let kind = [r.medium, link, r.fileSystem].compactMap { $0 }.joined(separator: " · ")
         Text("\(r.volumeName) — \(kind)").font(.caption)
         Text(Lf("측정: %@ (가장 느린 순간 %@) · 이 디스크의 녹화 필요량 약 %@", mb(r.average), mb(r.worst), mb(needed))).font(.caption)
         switch v {
@@ -880,6 +881,7 @@ struct DiskTestRow: View {
         if fat32 { Text(L("FAT32: 파일이 4GB에서 끊겨 녹화가 멈춥니다. APFS 또는 exFAT으로 포맷하세요.")).font(.caption).foregroundColor(.red) }
         if r.fileSystem == "exfat" { Text(L("exFAT는 저널이 없어 녹화 중 분리나 정전 시 디스크가 손상될 수 있습니다. Mac 전용이면 APFS가 더 안전합니다.")).font(.caption).foregroundColor(.secondary) }
         if r.medium == nil { Text(L("디스크 종류를 알 수 없음 (네트워크 디스크는 속도가 네트워크에 따라 달라집니다)")).font(.caption).foregroundColor(.secondary) }
-        Text(L("짧은 테스트입니다: 일부 SSD는 수십 GB를 쓴 뒤 느려집니다. MultiCorder ISO는 필요량에 포함되지 않습니다.")).font(.caption2).foregroundColor(.secondary)
+        Text(r.rotational ? L("짧은 테스트입니다: HDD는 찰수록 느려집니다 (그래서 3배 여유를 요구합니다). MultiCorder ISO는 필요량에 포함되지 않습니다.")
+                          : L("짧은 테스트입니다: 일부 SSD는 수십 GB를 쓴 뒤 느려집니다. MultiCorder ISO는 필요량에 포함되지 않습니다.")).font(.caption2).foregroundColor(.secondary)
     }
 }
