@@ -671,6 +671,7 @@ struct RemoteControlSection: View {
     @AppStorage(APIAccess.modeKey) private var apiMode = "lan"
     @AppStorage(APIAccess.passwordKey) private var apiPassword = ""
     @AppStorage(APIAccess.allowKey) private var apiAllowed = ""
+    @AppStorage(APIAccess.webPagesKey) private var webPages = false
     @ViewState private var apiEnabled = APIAccess.enabled
 
     var body: some View {
@@ -708,6 +709,27 @@ struct RemoteControlSection: View {
                     .id(tcpRuleTick)
                 Text(APIAccess.tcpNeedsList ? L("다른 웹사이트가 브라우저를 통해 명령을 보내는 것은 항상 차단됩니다. 비밀번호를 정하면 웹 리모트·HTTP API 접속 때 묻습니다(사용자 이름은 아무거나). 카메라 탈리(/tally)는 보기만 할 수 있어 비밀번호 없이 열립니다. TCP 8099(Companion vMix 모듈)는 비밀번호를 물을 수 없어서, 비밀번호를 정하면 이 맥과 허용한 IP에서만 열립니다. 바꾼 설정은 바로 적용됩니다.") : L("다른 웹사이트가 브라우저를 통해 명령을 보내는 것은 항상 차단됩니다. 비밀번호를 정하면 웹 리모트·HTTP API 접속 때 묻습니다(사용자 이름은 아무거나). 카메라 탈리(/tally)는 보기만 할 수 있어 비밀번호 없이 열립니다. TCP 8099(Companion vMix 모듈)는 IP 제한만 적용됩니다. 바꾼 설정은 바로 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
+                Toggle(L("웹페이지 연결 허용 (이 맥의 브라우저, 비밀번호 필요)"), isOn: $webPages)
+                if webPages {
+                    HStack {
+                        if apiPassword.isEmpty {
+                            Button(L("키 생성")) {
+                                // 32 characters from 62: plenty against guessing, and it survives copy/paste
+                                let c = Array("ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789")
+                                apiPassword = String((0..<32).map { _ in c.randomElement()! })
+                            }
+                        } else {
+                            Button(L("키 복사")) {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(apiPassword, forType: .string)
+                            }
+                        }
+                    }
+                    Text(apiPassword.isEmpty
+                         ? L("먼저 비밀번호를 정하거나 키를 생성하세요. 비밀번호가 없으면 웹페이지는 연결할 수 없습니다.")
+                         : L("이 맥의 브라우저에서 연 웹페이지(예: 웨비나 플랫폼)가 이 비밀번호로 HongMix를 조작할 수 있습니다. 다른 기기의 브라우저는 안 됩니다. 비밀번호가 5번 틀리면 1분 동안 막습니다."))
+                        .font(.caption).foregroundColor(apiPassword.isEmpty ? .orange : .secondary)
+                }
                 LabeledContent(L("상태"), value: engine.apiStatus)
             }
         }

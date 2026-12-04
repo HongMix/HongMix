@@ -25,6 +25,9 @@ enum APIAccess {
         return false
     }
     static var mode: String { UserDefaults.standard.string(forKey: modeKey) ?? "lan" }
+    /// Option (off): a web page in a browser on this Mac may use the API with the password (APIRules.webPageAllowed).
+    static let webPagesKey = "apiWebPages"
+    static var webPages: Bool { UserDefaults.standard.bool(forKey: webPagesKey) }
     static var password: String { UserDefaults.standard.string(forKey: passwordKey) ?? "" }
     static var allowed: [String] {
         (UserDefaults.standard.string(forKey: allowKey) ?? "").split(whereSeparator: { $0 == "," || $0 == " " || $0 == "\n" })
@@ -93,6 +96,7 @@ final class HTTPAPIServer {
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "HongMix.http")
     private let thumbQueue = DispatchQueue(label: "HongMix.http.thumbs", qos: .utility)   // JPEG work never delays commands
+    private var webGuard = APIRules.WebPageGuard()   // queue
 
     var isRunning: Bool { listener != nil }
 
@@ -125,7 +129,8 @@ final class HTTPAPIServer {
     private func handle(_ conn: NWConnection) {
         guard APIAccess.permits(conn) else { conn.cancel(); return }
         let full = APIAccess.fullAccess(conn)
-        let local = APIAccess.host(of: conn).map(APIRules.isLoopback) ?? false
+        let peer = APIAccess.host(of: conn) ?? ""
+        let local = APIRules.isLoopback(peer)
         conn.start(queue: queue)
         var got = false
         queue.asyncAfter(deadline: .now() + 10) { if !got { conn.cancel() } }   // never sent a request: close
@@ -150,7 +155,29 @@ final class HTTPAPIServer {
                            Data("only the remote links are open (Settings › Network › Remote control)".utf8))
                 return
             }
-            if let deny = HTTPAPIServer.reject(headers, path: path) {
+            var cors = ""
+            if let origin = headers["origin"], APIRules.webPageAllowed(option: APIAccess.webPages, password: APIAccess.password,
+                                                                       peer: peer, origin: origin, host: headers["host"]) {
+                // a web page on this Mac with the password (like an obs-websocket key); everything else cross-site stays blocked
+                cors = "Access-Control-Allow-Origin: \(origin)\r\nVary: Origin\r\n"
+                if parts.first == "OPTIONS" {   // preflight, incl. Chrome's local-network check
+                    self.reply(conn, "204 No Content", "text/plain", Data(), extra: cors
+                        + "Access-Control-Allow-Methods: GET\r\nAccess-Control-Allow-Headers: Authorization\r\n"
+                        + "Access-Control-Allow-Private-Network: true\r\nAccess-Control-Max-Age: 600\r\n")
+                    return
+                }
+                let now = ProcessInfo.processInfo.systemUptime
+                if self.webGuard.blocked(now: now) {
+                    self.reply(conn, "429 Too Many Requests", "text/plain; charset=utf-8", Data("too many wrong passwords, wait a minute".utf8), extra: cors)
+                    return
+                }
+                guard let pw = APIRules.basicPassword(headers["authorization"]), TalentAccess.keyMatches(pw, token: APIAccess.password) else {
+                    self.webGuard.failed(now: now)
+                    self.reply(conn, "401 Unauthorized", "text/plain; charset=utf-8", Data("password required".utf8), extra: cors)
+                    return
+                }
+                self.webGuard.succeeded()
+            } else if let deny = HTTPAPIServer.reject(headers, path: path) {
                 self.reply(conn, deny.0, "text/plain; charset=utf-8", Data(deny.1.utf8), extra: deny.2)
                 return
             }
@@ -181,7 +208,7 @@ final class HTTPAPIServer {
                     let pb = self.engine.flatMap { WebRemote.thumbBuffer(q, $0) }
                     self.thumbQueue.async {
                         if let pb = pb, let jpg = self.thumbnail(pb, width: Int(q["width"] ?? "") ?? 320) {
-                            self.reply(conn, "200 OK", "image/jpeg", jpg, extra: "Cache-Control: no-store\r\n")
+                            self.reply(conn, "200 OK", "image/jpeg", jpg, extra: "Cache-Control: no-store\r\n" + cors)
                         } else {
                             self.reply(conn, "404 Not Found", "text/plain", Data("no picture".utf8))
                         }
@@ -191,7 +218,7 @@ final class HTTPAPIServer {
             }
             DispatchQueue.main.async {
                 let (status, contentType, bodyData) = self.routeData(target, local: local)
-                self.reply(conn, status, contentType, bodyData)
+                self.reply(conn, status, contentType, bodyData, extra: cors)
             }
         }
     }
@@ -216,13 +243,7 @@ final class HTTPAPIServer {
         let pw = APIAccess.password
         // the tally is view-only: no password · Talent Cue paths check their own link key (TalentRemote)
         if !pw.isEmpty && !WebRemote.publicPaths.contains(path) && !TalentRemote.isTalentPath(path) && !VideoCueRemote.isPath(path) && !AudioMixerRemote.isPath(path) {
-            var ok = false
-            if let a = h["authorization"], a.lowercased().hasPrefix("basic "),
-               let d = Data(base64Encoded: String(a.dropFirst(6))), let s = String(data: d, encoding: .utf8),
-               let colon = s.firstIndex(of: ":") {
-                ok = TalentAccess.keyMatches(String(s[s.index(after: colon)...]), token: pw)
-            }
-            if !ok { return ("401 Unauthorized", "password required", "WWW-Authenticate: Basic realm=\"HongMix\"\r\n") }
+            if !(APIRules.basicPassword(h["authorization"]).map { TalentAccess.keyMatches($0, token: pw) } ?? false) { return ("401 Unauthorized", "password required", "WWW-Authenticate: Basic realm=\"HongMix\"\r\n") }
         }
         return nil
     }
