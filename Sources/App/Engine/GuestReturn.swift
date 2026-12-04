@@ -43,7 +43,9 @@ final class GuestReturnServer {
         l.stateUpdateHandler = { s in if case .ready = s { ready.signal() } else if case .failed = s { ready.signal() } }
         l.newConnectionHandler = { [weak self] c in self?.handle(c) }
         l.start(queue: queue)
-        _ = ready.wait(timeout: .now() + 2)
+        // shortcut: waits on the main thread; a loopback listener is ready in ~1 ms, so 0.25 s only bounds a
+        // listener stuck in .waiting (was 2 s of frozen UI). Make start() async if that ever shows up in the log.
+        _ = ready.wait(timeout: .now() + 0.25)
         guard let p = l.port?.rawValue, p != 0 else { l.cancel(); return nil }
         listener = l
         port = p
@@ -168,8 +170,13 @@ final class GuestReturnServer {
 
     // MARK: Sound
 
+    /// The one connection reading the return ring (queue). A reconnecting page opens a new one while the old one
+    /// still drains: both would get every other chunk, so the newest wins.
+    private var audioStream: (conn: NWConnection, timer: DispatchSourceTimer)?
+
     private func streamAudio(_ c: NWConnection) {
         guard let ring = engine?.audioMixer.returnRing else { c.cancel(); return }
+        if let old = audioStream { old.timer.cancel(); old.conn.cancel() }
         let head = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
         c.send(content: Data(head.utf8), completion: .contentProcessed { _ in })
         _ = ring.skip(frames: ring.available)        // start from now, not from old sound
@@ -189,6 +196,7 @@ final class GuestReturnServer {
         c.stateUpdateHandler = { s in
             switch s { case .failed, .cancelled: t.cancel(); default: break }
         }
+        audioStream = (c, t)
         t.resume()
     }
 
