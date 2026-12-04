@@ -244,6 +244,26 @@ The install steps were verified on the operator's Apple Silicon Mac. A real OMT 
 
 Both have their own windows and can also be added through the API with `AddInput Value=VideoCue` or `AddInput Value=MultiLayout`. Projects containing either input require HongMix 2.4.3 or newer and do not open in 2.4.1 or older.
 
+Open them with the **Video Cue** and **MultiLayouts** buttons in the bottom bar.
+
+#### Video Cue: cue settings, outputs and remote
+
+- **Add Input › Video Cue** makes the first Video Cue input; every Video Cue input is one output (**+** under **Outputs**, for example one for Program and one for a stage screen). Per output: **Screen** (full screen on a display, **Identify monitors**), **Test card** (colour bars on this output only), delete (asks first; the last output stays).
+- Click a cue to set it on the right: the outputs it shows on (keys **1**, **2**, … with more than one output), **Name**, **In** / **Out** (Out 0 = end of file), **Show for** for stills (0 = until the next GO), **Fade in** / **Fade out**, **At the end** (hold last frame, go to black, loop or start the next cue), the picture (**Fit**, **Fill (crop)**, **Stretch**, zoom, pan) and **Crop %**. Picture changes on a playing cue apply at once; in, out and fade changes from the next GO. Number fields can be dragged left or right (higher up = bigger steps).
+- **Frame per output**: the dotted square next to an output › **Choose frame… (transparent PNG)**. HongMix finds the transparent opening and scales the media into it; **Media fills the whole picture** lays the frame over it instead. PANIC and the test card hide the frame.
+- **Background** (above the list): what shows when no cue plays — nothing (the HongMix logo), a colour, a still or a silent looping video.
+- **Remote link (browser)**: a link for a phone or tablet on the same network with the playing cue, time left, the list and **GO**, **STOP**, **◀ / ▶** and **PANIC** (asks first). It has its own key (**New link** stops the old one) and needs **Settings › Network › Remote control**.
+- API: see [docs/FUNCTIONS.md](../FUNCTIONS.md); `VideoCueFrame` (Value = output,path or output,none) sets a frame.
+
+#### MultiLayouts: editing and going on air
+
+- **New MultiLayout** starts with four scenes (side by side, full, PIP, quad). Drag boxes to move, corners to resize; they snap to each other and the edges. The layout bar has ready-made layouts and your own (**Save as my layout**).
+- Per box: border, rounded corners, zoom, pan, crop and visible in this scene. **Apply this box's look to all boxes** copies the look, not the inputs. In a **Fill** box the **Move picture** grip slides the picture inside the box.
+- Per scene: **Fly in**, **Grow**, **Fade** or **Cut** with a duration, and the crossfade time when a box changes input.
+- Clicking a scene only prepares it (nothing changes on air); **▶** or **TAKE** (Enter) puts it on air. Keys **1–9** choose a scene, **← / →** the previous / next.
+- With **Animate when going on air**, the box with the camera that was on Program starts full screen and moves into the layout (and back when you switch away); with **AUTO** it takes the transition time.
+- Scene buttons also appear on the MultiLayout tile and under Preview / Program. **Background** can be a colour, still, input or **None (transparent)** (to use the MultiLayout as an overlay or layer); a **Foreground** PNG goes on top.
+
 ### Other categories
 
 **Virtual Set** (presenter in a set with a foreground image) and **Instant Replay** are also in Add Input.
@@ -437,6 +457,12 @@ The levels are saved with the input. API: `SetBusSend` (Input, Value=bus,0–100
 
 **Auto ducking** (input ⚙ › Audio Settings): on the presenter mic, enable "lower the others when this input speaks"; on music, enable "lower this input". Defaults: amount −15 dB, threshold −38 dB, release 0.9 s.
 
+### Share the mixer with a sound engineer
+
+In the separate Audio Mixer window, click **Share link**. The link opens on a phone, tablet or laptop on the same network and shows only the mixer: a fader, meter, **M** (mute), **S** (solo) and bus keys per input, and the Master and bus faders. The input on Program has a red outline.
+
+The link has its own secret key and controls the audio mixer only. **New link** makes a new key; the old link stops working. Remote control must be on (**Settings › Network › Remote control**).
+
 ---
 
 ## 8. Titles
@@ -480,6 +506,9 @@ Each output button in the bottom bar has two parts: the main part starts/stops i
 2. Choose the folder, container (MP4, MOV or MPEG-TS), codec (H.264, HEVC or ProRes 422), bitrate, recording resolution and optionally half frame rate. ProRes uses MOV.
 3. Optional: a new file every N minutes, **Backup recording (second disk)**, continue on another disk when the first is full, multitrack audio (buses as extra tracks).
 4. Click **REC** to start. The top bar shows the estimated recording time left.
+5. **Recording resolution** and **Recording frame rate**: record smaller than the project, for example 1080p from a 2160p project, or at half the frame rate (50p → 25p). Scaling happens on the GPU. Only sizes smaller than the project are offered.
+
+Clicking a running **REC** asks first: "The recording is running. Are you sure you want to stop it?" **Cancel** is the default, so Return or Esc never stops a recording by accident. A running **STREAM** asks the same ("The stream is live. Are you sure you want to stop it?"). `StopRecording` / `StopStreaming` from the API or Companion stop without asking. HEVC recordings in MP4 and MOV open in QuickTime, Finder and other Apple apps.
 
 ### Streaming (STREAM)
 
@@ -744,6 +773,20 @@ http://192.0.2.10:8088/api/?Function=ShowInputProperties&Input=2&Value=3
 HongMix-specific functions include `SetFitMode`, `SetZoomX` / `SetZoomY`, `LayerLayout`, `SetLayer`, `LayerPreset` / `LayerPresetSave`, `SetLUT`, `SetDelay` / `DelayDump`, `RundownNext`, `OpenWindow`, `CloseWindow`, `ShowInputProperties`, the Video Cue and MultiLayout functions, and the ducking functions. `ShowInputProperties` opens the selected input's settings at tab 0–9. Calling `/api/` without a function returns the vMix-style XML state, including `<inputSrtStats>` per SRT input.
 
 Full list: [docs/FUNCTIONS.md](../FUNCTIONS.md).
+
+### New tools from Companion
+
+The HongMix functions below are not separate buttons in the Companion vMix module. Use the action **Scripting - Run custom command** and type the function name, then the parameters joined with `&`, for example `VideoCueGo` or `SetOutputSource Value=NDI 2,Preview`. Any HTTP tool works too: `http://<Mac IP>:8088/api/?Function=VideoCueGo`. The HongMix Companion module has ready-made actions for Video Cue and MultiLayouts; see [Bitfocus Companion / Stream Deck](#bitfocus-companion--stream-deck).
+
+| Tool | Functions |
+|---|---|
+| Video Cue | `VideoCueGo`, `VideoCueStop`, `VideoCuePanic`, `VideoCueNext`, `VideoCuePrevious`, `VideoCueSelect` (Value=cue), `VideoCueAdd` (Value=file) |
+| MultiLayouts | `MultiLayoutScene` (Value=number or name), `MultiLayoutNext` / `MultiLayoutPrevious`, `MultiLayoutBoxInput` (Value=box,input), `MultiLayoutBoxOn` / `MultiLayoutBoxOff` (Value=box) |
+| Outputs | `SetOutputSource` (Value=output name or number,source). Source: `Program`, `Output2`–`Output4` (a bus), `Preview`, `Clean`, `MultiView`, `MultiView2` … or a MultiView name, or an input by name or number |
+| Recording | `SetRecordingFormat` (Value=`Project`, `1080p`, `720p`, `1080p25` …; optionally the recording's name first: `Record 2,720p`). Only smaller than the project; frame rate is the project's or half of it (from 50p). Applies from the next start |
+| Windows | `OpenWindow` / `CloseWindow` also take `videocue`, `multilayouts` and `audiomixer` |
+
+**Feedback.** The XML state (`/api/` without a function) reports what is on air, so a controller that reads it can light up buttons: `<hmVideoCue>` with the selected and live cue and one `<cue>` per cue, `<hmMultiLayout>` per MultiLayout input with the scene on air and the visible boxes, and `<hmOutputs>` with every output and its source. The Companion vMix module does not read these HongMix elements; a module that polls HTTP and reads XML (or your own script) can.
 
 **MIDI**: **Settings › MIDI** offers learn mode, controller templates and LED tally. Test every assigned control before air.
 

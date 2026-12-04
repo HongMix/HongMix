@@ -244,6 +244,26 @@ sudo rm /usr/local/lib/libomt.dylib /usr/local/lib/libvmx.dylib
 
 두 기능은 전용 창이 있고, API에서도 `AddInput Value=VideoCue` 또는 `AddInput Value=MultiLayout`으로 추가할 수 있습니다. 두 입력이 들어 있는 프로젝트는 HongMix 2.4.3 이상이 필요하며 2.4.1 이하에서는 열리지 않습니다.
 
+하단 바의 **Video Cue**, **MultiLayouts** 버튼으로 창을 엽니다.
+
+#### Video Cue: 큐 설정, 출력, 원격 링크
+
+- **Add Input › Video Cue**로 첫 Video Cue 입력을 만듭니다. Video Cue 입력 하나가 출력 하나입니다 (**출력** 아래 **+**, 예: Program용 하나와 무대 스크린용 하나). 출력마다 **화면** (디스플레이에 전체 화면, **모니터 번호 표시**), **테스트 화면** (이 출력에만 컬러바), 삭제 (먼저 묻고, 마지막 출력은 지울 수 없음).
+- 큐를 클릭하면 오른쪽에서 설정합니다: 보여줄 출력 (출력이 둘 이상이면 **1**, **2**, … 키), **이름**, **시작** / **끝** (끝 0 = 파일 끝), 이미지의 **표시** 시간 (0 = 다음 GO까지), **페이드 인** / **페이드 아웃**, **끝나면** (마지막 화면 유지, 검은 화면, 반복, 다음 큐 자동 시작), 화면 (**맞추기**, **꽉 채우기 (잘림)**, **늘리기**, 줌, 이동), **크롭 %**. 재생 중인 큐의 화면 설정은 바로, 시작·끝·페이드는 다음 GO부터 적용됩니다. 숫자 칸은 좌우로 끌어 바꿀 수 있습니다 (위로 끌면 큰 단위).
+- **출력별 프레임**: 출력 옆 점선 사각형 › **프레임 선택… (투명 PNG)**. HongMix가 투명한 구멍을 찾아 영상을 그 안에 맞춥니다. **영상이 화면 전체를 채움**을 고르면 프레임이 영상 위에 얹힙니다. PANIC과 테스트 화면에서는 프레임이 숨겨집니다.
+- **배경** (목록 위): 큐가 없을 때 보이는 화면 — 없음 (HongMix 로고), 색, 이미지, 소리 없이 반복하는 영상.
+- **원격 링크 (브라우저)**: 같은 네트워크의 휴대폰·태블릿용 링크로 재생 중인 큐, 남은 시간, 목록, **GO**, **STOP**, **◀ / ▶**, **PANIC** (먼저 확인)을 보여줍니다. 자체 키가 있고 (**새 링크**를 만들면 예전 링크는 작동하지 않음) **설정 › 네트워크 › 원격 제어**가 켜져 있어야 합니다.
+- API: [docs/FUNCTIONS.md](../FUNCTIONS.md) 참고. `VideoCueFrame` (Value = 출력,경로 또는 출력,none)으로 프레임을 정합니다.
+
+#### MultiLayouts: 편집과 방송
+
+- **새 MultiLayout**은 장면 네 개(나란히, 전체, PIP, 4분할)로 시작합니다. 상자를 끌어 옮기고 모서리를 끌어 크기를 바꿉니다. 상자끼리, 가장자리에 붙습니다. 레이아웃 바에 기본 레이아웃과 내 레이아웃(**내 레이아웃으로 저장**)이 있습니다.
+- 상자마다 테두리, 둥근 모서리, 줌, 이동, 크롭, 이 장면에서 보이기를 정합니다. **이 상자 모양을 모든 상자에 적용**은 모양만 복사하고 입력은 그대로 둡니다. **꽉 채우기** 상자에서는 **영상 이동** 손잡이로 상자 안의 그림을 옮깁니다.
+- 장면마다 **Fly in**, **Grow**, **Fade**, **Cut**과 시간, 상자의 입력이 바뀔 때 크로스페이드 시간을 정합니다.
+- 장면을 클릭하면 준비만 합니다 (방송은 그대로). **▶** 또는 **TAKE** (Enter)로 방송에 보냅니다. **1–9** 키로 장면을, **← / →**로 이전·다음 장면을 고릅니다.
+- **방송에 나갈 때 애니메이션**을 켜면 Program에 있던 카메라의 상자가 전체 화면에서 시작해 레이아웃으로 들어갑니다 (다른 입력으로 바꿀 때는 반대로). **AUTO**에서는 전환 시간을 따릅니다.
+- 장면 버튼은 MultiLayout 타일과 Preview / Program 아래에도 나옵니다. **배경**은 색, 이미지, 입력 또는 **없음 (투명)** (MultiLayout을 오버레이나 레이어로 쓸 때), **전경 (투명 PNG)**는 맨 위에 놓입니다.
+
 ### 그 밖의 종류
 
 **Virtual Set**(앞쪽 이미지와 진행자 위치를 정하는 가상 세트)과 **Instant Replay**도 입력 추가에 있습니다.
@@ -437,6 +457,12 @@ sudo rm /usr/local/lib/libomt.dylib /usr/local/lib/libvmx.dylib
 
 **자동 더킹**(입력 ⚙ › 오디오 설정): 진행자 마이크에는 "이 입력이 말하면 다른 소리를 줄임", 음악에는 "이 입력을 줄임"을 켭니다. 기본값: 줄이는 양 −15 dB, 감지 레벨 −38 dB, 복귀 시간 0.9초.
 
+### 음향 담당자와 믹서 공유
+
+별도의 오디오 믹서 창에서 **링크 공유**를 누릅니다. 링크는 같은 네트워크의 휴대폰, 태블릿, 노트북에서 열리고 믹서만 보여 줍니다: 입력마다 페이더, 미터, **M**(음소거), **S**(솔로), 버스 키, 그리고 Master와 버스 페이더. Program에 있는 입력은 빨간 테두리로 표시됩니다.
+
+링크에는 별도의 비밀 키가 있고 오디오 믹서만 제어합니다. **새 링크**를 누르면 새 키가 만들어지고 예전 링크는 더 이상 작동하지 않습니다. 원격 제어가 켜져 있어야 합니다(**설정 › 네트워크 › 원격 제어**).
+
 ---
 
 ## 8. 타이틀(자막)
@@ -480,6 +506,9 @@ API 예: `SetText Input=3 SelectedName=Headline.Text Value=안녕하세요`
 2. 폴더, 컨테이너(MP4, MOV 또는 MPEG-TS), 코덱(H.264, HEVC 또는 ProRes 422), 비트레이트, 녹화 해상도와 필요하면 절반 프레임레이트를 고릅니다. ProRes는 MOV를 사용합니다.
 3. 선택: N분마다 새 파일, **백업 녹화 (두 번째 디스크)**, 첫 디스크가 차면 다른 디스크로 이어서 녹화, 멀티트랙 오디오(버스를 추가 트랙으로).
 4. **REC**를 눌러 시작합니다. 위쪽에 예상 녹화 가능 시간이 표시됩니다.
+5. **녹화 해상도**와 **녹화 프레임레이트**: 프로젝트보다 작게 녹화합니다. 예: 2160p 프로젝트를 1080p로, 또는 절반 프레임레이트(50p → 25p)로. 크기 조절은 GPU에서 합니다. 프로젝트보다 작은 크기만 나옵니다.
+
+녹화 중인 **REC**를 누르면 먼저 묻습니다: "녹화가 진행 중입니다. 정말 멈출까요?" 기본 버튼이 **취소**라서 Return이나 Esc로 실수로 녹화가 멈추지 않습니다. 방송 중인 **STREAM**도 같은 방식으로 묻습니다("스트림이 방송 중입니다. 정말 멈출까요?"). API나 Companion의 `StopRecording` / `StopStreaming`은 묻지 않고 멈춥니다. MP4와 MOV의 HEVC 녹화 파일은 QuickTime, Finder 등 Apple 앱에서 열립니다.
 
 ### 송출 (STREAM)
 
@@ -744,6 +773,20 @@ http://192.0.2.10:8088/api/?Function=ShowInputProperties&Input=2&Value=3
 HongMix 전용 함수: `SetFitMode`, `SetZoomX` / `SetZoomY`, `LayerLayout`, `SetLayer`, `LayerPreset` / `LayerPresetSave`, `SetLUT`, `SetDelay` / `DelayDump`, `RundownNext`, `OpenWindow`, `CloseWindow`, `ShowInputProperties`, Video Cue·MultiLayout 함수, 더킹 함수 등. `ShowInputProperties`는 고른 입력의 설정을 탭 0~9 중 지정한 탭으로 엽니다. 함수 없이 `/api/`를 부르면 vMix 형식 XML 상태를 돌려주며, SRT 입력마다 `<inputSrtStats>`가 들어 있습니다.
 
 전체 목록: [docs/FUNCTIONS.md](../FUNCTIONS.md)
+
+### Companion에서 새 도구 쓰기
+
+아래 HongMix 함수는 Companion vMix 모듈에 따로 버튼이 없습니다. **Scripting - Run custom command** 액션에 함수 이름과 `&`로 이은 매개변수를 적습니다. 예: `VideoCueGo`, `SetOutputSource Value=NDI 2,Preview`. HTTP 도구라면 `http://<Mac IP>:8088/api/?Function=VideoCueGo`도 됩니다. HongMix Companion 모듈에는 Video Cue와 MultiLayouts 액션이 준비되어 있습니다. [Bitfocus Companion / Stream Deck](#bitfocus-companion--stream-deck)을 참고하세요.
+
+| 도구 | 함수 |
+|---|---|
+| Video Cue | `VideoCueGo`, `VideoCueStop`, `VideoCuePanic`, `VideoCueNext`, `VideoCuePrevious`, `VideoCueSelect` (Value=큐), `VideoCueAdd` (Value=파일) |
+| MultiLayouts | `MultiLayoutScene` (Value=번호 또는 이름), `MultiLayoutNext` / `MultiLayoutPrevious`, `MultiLayoutBoxInput` (Value=상자,입력), `MultiLayoutBoxOn` / `MultiLayoutBoxOff` (Value=상자) |
+| 출력 | `SetOutputSource` (Value=출력 이름 또는 번호,소스). 소스: `Program`, `Output2`–`Output4` (버스), `Preview`, `Clean`, `MultiView`, `MultiView2` … 또는 MultiView 이름, 입력 이름이나 번호 |
+| 녹화 | `SetRecordingFormat` (Value=`Project`, `1080p`, `720p`, `1080p25` …; 앞에 녹화 이름을 붙일 수 있음: `Record 2,720p`). 프로젝트보다 작게만, 프레임레이트는 프로젝트와 같거나 절반(50p부터). 다음 시작부터 적용 |
+| 창 | `OpenWindow` / `CloseWindow`에 `videocue`, `multilayouts`, `audiomixer`도 쓸 수 있음 |
+
+**피드백.** XML 상태(함수 없이 `/api/`)에 지금 상태가 나오므로, 이를 읽는 컨트롤러는 버튼에 불을 켤 수 있습니다: 선택·방송 중 큐와 큐별 `<cue>`가 있는 `<hmVideoCue>`, MultiLayout 입력마다 방송 중 장면과 보이는 상자를 담은 `<hmMultiLayout>`, 모든 출력과 그 소스를 담은 `<hmOutputs>`. Companion vMix 모듈은 이 HongMix 요소를 읽지 않습니다. HTTP를 폴링해 XML을 읽는 모듈이나 직접 만든 스크립트는 읽을 수 있습니다.
 
 **MIDI**: **설정 › MIDI**에서 학습 모드, 컨트롤러 템플릿, LED 탤리를 설정합니다. 방송 전에 모든 할당을 시험하세요.
 

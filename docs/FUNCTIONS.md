@@ -125,6 +125,16 @@ Input을 생략하면 Program의 MultiLayout, 없으면 Preview, 없으면 첫 �
 | `MultiLayoutBoxInput` | Input, Value=상자(1~8),입력 | 상자의 입력을 바꿉니다 (크로스페이드). 입력이 비었거나 0이면 비웁니다. |
 | `MultiLayoutBoxOn / MultiLayoutBoxOff` | Input, Value=상자(1~8) | 지금 장면에서 상자를 애니메이션으로 보이거나 숨깁니다. |
 
+
+## 출력 소스 · 녹화 형식
+
+| 함수 | 매개변수 | 설명 |
+|---|---|---|
+| `SetOutputSource` | Value=출력 이름·번호,소스 | 출력의 소스: Program, Output2–4 (버스), Preview, Clean, MultiView, MultiView2… 또는 이름, 입력 이름·번호. XML `<hmOutputs>`에 모든 출력과 소스가 나옵니다. |
+| `SetRecordingFormat` | Value=[녹화 이름,]Project·1080p·720p50… | 녹화별 해상도(프로젝트보다 작게)와 프레임레이트(같게·절반). 다음 녹화부터. |
+
+XML 상태: `<hmVideoCue selected live remaining>`와 `<cue>`, MultiLayout 입력별 `<hmMultiLayout input scene sceneName boxes>`와 `<scene>`, `<hmOutputs>`와 `<output number name kind running source>`.
+
 ## 리플레이·자막
 
 | 함수 | 파라미터 | 동작 |
