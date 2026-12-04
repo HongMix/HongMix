@@ -249,3 +249,30 @@ struct SlideControls: View {
         .help(help)
     }
 }
+
+/// Drop-in for `TimelineView(.periodic(from: .now, by: s))` in the main window: on macOS each TimelineView tick
+/// kept the hosting window updating at display rate for a while afterwards (60 full layout passes a second with
+/// a 0.25 s timer). A plain timer updates only the views that read the date.
+struct TickerContext { let date: Date }
+
+struct Ticker<Content: View>: View {
+    let seconds: Double
+    private let content: (TickerContext) -> Content
+    @State private var now = Date()
+
+    init(every seconds: Double, @ViewBuilder content: @escaping (TickerContext) -> Content) {
+        self.seconds = seconds
+        self.content = content
+    }
+
+    var body: some View {
+        // task(id:) restarts only when the period changes, not on every parent update
+        content(TickerContext(date: now)).task(id: seconds) {
+            now = Date()
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(seconds))
+                now = Date()
+            }
+        }
+    }
+}

@@ -80,7 +80,7 @@ struct TalentDisplayView: View {
     @AppStorage(TalentCue.showVideoKey) private var showVideo = false
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
+        Ticker(every: 0.25) { ctx in   // Ticker, not TimelineView: see Ticker
             GeometryReader { g in
                 content(now: ctx.date, u: g.size.height / 100)
                     .frame(width: g.size.width, height: g.size.height)

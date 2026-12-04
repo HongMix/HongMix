@@ -537,7 +537,7 @@ struct OnAirChip: View {
     @AppStorage("onAirShowsConnection") private var showsConnection = false   // off = red ON AIR as before
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+        Ticker(every: 1) { ctx in
             let streams = engine.outputs.filter { $0.config.kind == .stream && $0.running }
             let connected = !showsConnection || streams.contains { $0.state == Int32(MC_STATE_RUNNING) }
             let since = streams.compactMap { $0.liveSince }.min()
@@ -1002,7 +1002,7 @@ struct OutputBarButton: View {
                 .frame(height: 30)
                 .background(Color.white.opacity(0.07))
         } else {
-        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+        Ticker(every: 1) { ctx in
             HStack(spacing: 7) {
                 if on {
                     let diskWarn = kind == .record && engine.recordingSafety.diskWarning
@@ -1412,7 +1412,7 @@ struct BlinkingOrangeLabel: View {
     let mono: Bool
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
+        Ticker(every: 0.5) { ctx in
             let lit = Int(ctx.date.timeIntervalSinceReferenceDate * 2) % 2 == 0
             HStack(spacing: 6) {
                 Text(text)

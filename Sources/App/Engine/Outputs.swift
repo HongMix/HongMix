@@ -473,6 +473,9 @@ final class OutputChannel: ObservableObject, Identifiable {
     /// late "중지됨" from a closing encoder can never overwrite the state of the one that replaced it.
     private var generation = 0
     private var ndiOut: OpaquePointer?
+    /// Receivers of the NDI output (lock; refreshed once a second). With none, the frame isn't copied into the
+    /// sender at all (~400 MB/s at 1080p50 for nobody). Starts at 1 so a new sender sends until it is counted.
+    private var ndiReceivers: Int32 = 1
     private var dlOut: OpaquePointer?
     private var format = VideoFormat.defaultFormat
     /// Own size / frame rate for the encoder (lock; set at start).
@@ -635,6 +638,7 @@ final class OutputChannel: ObservableObject, Identifiable {
             }
             lock.lock()
             ndiOut = h
+            ndiReceivers = 1
             rotator = c.orientation.isIdentity ? nil : FrameRotator(c.orientation)
             lock.unlock()
             state = Int32(MC_STATE_RUNNING)
@@ -778,12 +782,12 @@ final class OutputChannel: ObservableObject, Identifiable {
                 mc_output_push_pixelbuffer(f, Unmanaged.passUnretained(frame).toOpaque(), tick / Int64(frameDivisor))
             }
         }
-        if ndiOut != nil || dlOut != nil {
+        if (ndiOut != nil && ndiReceivers > 0) || dlOut != nil {
             CVPixelBufferLockBaseAddress(frame, .readOnly)
             if let raw = CVPixelBufferGetBaseAddress(frame) {
                 let base = UnsafePointer(raw.assumingMemoryBound(to: UInt8.self))
                 let stride = CVPixelBufferGetBytesPerRow(frame)
-                if let n = ndiOut { mc_ndi_send_video(n, base, Int32(width), Int32(height), Int32(stride)) }
+                if let n = ndiOut, ndiReceivers > 0 { mc_ndi_send_video(n, base, Int32(width), Int32(height), Int32(stride)) }
                 if let d = dlOut { mc_decklink_out_video(d, base, Int32(stride)) }
             }
             CVPixelBufferUnlockBaseAddress(frame, .readOnly)
@@ -847,6 +851,7 @@ final class OutputChannel: ObservableObject, Identifiable {
             }
         }
         let conns = n.map { mc_ndi_send_connections($0) } ?? 0
+        if n != nil { ndiReceivers = conns }
         var dl = mc_dl_out_stats()
         let d = dlOut
         if let d = d { mc_decklink_out_stats(d, &dl) }

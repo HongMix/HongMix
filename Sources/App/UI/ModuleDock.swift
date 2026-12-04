@@ -340,7 +340,7 @@ struct VideoCueModule: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(cue.liveCue?.displayName ?? "—").font(.system(size: 12, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 4)
-                TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+                Ticker(every: cue.liveCue == nil ? 3600 : 0.1) { _ in   // still when nothing plays
                     Text(cue.remaining.map { "−" + VideoCueWindow.clock($0) } ?? VideoCueWindow.clock(0))
                         .font(.system(size: 22, weight: .bold, design: .monospaced))
                         .foregroundColor(cue.remaining.map { $0 < 10 ? Theme.live : .white } ?? Color.white.opacity(0.18))
@@ -514,15 +514,7 @@ struct TalentCueModule: View {
 
     private var timer: some View {
         VStack(spacing: 5) {
-            TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
-                let t = cue.timer
-                let phase = t.phase(at: ctx.date)
-                let c: String = phase == .normal ? cue.settings.colorNormal : phase == .warning ? cue.settings.colorWarning : cue.settings.colorCritical
-                Text(TalentTimer.format(t.displaySeconds(at: ctx.date)))
-                    .font(.system(size: 30, weight: .bold, design: .monospaced))
-                    .foregroundColor(t.running || t.elapsed(at: ctx.date) > 0 ? (Color(moduleHex: c) ?? .white) : Color.white.opacity(0.35))
-                    .frame(maxWidth: .infinity)
-            }
+            TalentTimerReadout(cue: cue)
             HStack(spacing: 5) {
                 ModuleKey(title: cue.timer.running ? L("일시정지") : L("시작"),
                           fill: cue.timer.running ? Theme.accent : Theme.quickPlay) {
@@ -537,6 +529,21 @@ struct TalentCueModule: View {
                     ModuleKey(title: "\(m)′", height: 22, size: 11) { cue.setTimer(seconds: Double(m * 60)) }
                 }
             }
+        }
+    }
+}
+
+private struct TalentTimerReadout: View {
+    @ObservedObject var cue: TalentCue
+    var body: some View {
+        Ticker(every: cue.timer.running ? 0.25 : 3600) { ctx in   // a stopped timer doesn't change
+            let t = cue.timer
+            let phase = t.phase(at: ctx.date)
+            let c: String = phase == .normal ? cue.settings.colorNormal : phase == .warning ? cue.settings.colorWarning : cue.settings.colorCritical
+            Text(TalentTimer.format(t.displaySeconds(at: ctx.date)))
+                .font(.system(size: 30, weight: .bold, design: .monospaced))
+                .foregroundColor(t.running || t.elapsed(at: ctx.date) > 0 ? (Color(moduleHex: c) ?? .white) : Color.white.opacity(0.35))
+                .frame(maxWidth: .infinity)
         }
     }
 }
@@ -646,7 +653,7 @@ private struct ScoreboardControls: View {
     private var clock: some View {
         let c = clocks.clock(title.id)
         return VStack(spacing: 5) {
-            TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
+            Ticker(every: 0.25) { ctx in
                 Text(clocks.text(title.id, at: ctx.date))
                     .font(.system(size: 26, weight: .bold, design: .monospaced))
                     .foregroundColor(c.running ? .white : Color.white.opacity(0.6))
