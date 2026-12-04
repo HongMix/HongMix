@@ -210,6 +210,8 @@ final class AUHostedUnit {
     var savedState: Data?
     /// Main: a state read is out (a stalled process doesn't pile up reads).
     var readingState = false
+    /// Calls into this plugin's process, one at a time: a stalled process parks one thread per unit, not one per call.
+    let calls: DispatchQueue
     /// The plugin's process went away (crash): the chain passes it by. Set on the worker, read on main.
     var dead = false
     /// Render time (worker): seconds and frames since the main thread last read them.
@@ -232,6 +234,7 @@ final class AUHostedUnit {
         latency = unit.latency
         tree = unit.parameterTree
         savedState = state
+        calls = DispatchQueue(label: "HongMix AU \(component)", qos: .utility)
         inBufs = (0..<2).map { _ in UnsafeMutablePointer<Float>.allocate(capacity: AUHostedUnit.maxFrames) }
         outBufs = (0..<2).map { _ in UnsafeMutablePointer<Float>.allocate(capacity: AUHostedUnit.maxFrames) }
         let inputs = inBufs
@@ -249,7 +252,7 @@ final class AUHostedUnit {
 
     deinit {
         let u = unit
-        AUHost.pluginQueue.async { u.deallocateRenderResources() }     // a call into its process: off main
+        calls.async { u.deallocateRenderResources() }     // a call into its process: off main
         (inBufs + outBufs).forEach { $0.deallocate() }
     }
 }
@@ -345,6 +348,8 @@ final class AUChainBox {
 
     // worker-owned
     private var chain: AUChain?
+    /// A swapped-out chain waiting for the lock to be handed to `retired` (the worker only ever tries the lock).
+    private var leaving: AUChain?
     private let fadeBuf = UnsafeMutablePointer<Float>.allocate(capacity: AUChainBox.maxFrames * 2)
 
     // shared with the worker through the semaphores (each side touches `job` only while it owns it)
@@ -355,7 +360,8 @@ final class AUChainBox {
     private let done = DispatchSemaphore(value: 0)
     private var worker: Thread?
     /// Worker → mixer: nothing to do (no chain, nothing pending), so the mixer can skip the hand-off. Written only
-    /// under `lock` (by main and worker), so a quick set(nil) + set(c) can't leave it true with a chain waiting.
+    /// under `lock` (by main and worker), so a quick set(nil) + set(c) can't leave it true with a chain waiting;
+    /// the mixer reads it without the lock (a stale value costs one block).
     private var idle = true
 
     // mixer thread
@@ -365,9 +371,16 @@ final class AUChainBox {
     private var lastWasDry = true
     /// Last output sample of the last processed block (to glide from when a block has to play dry).
     private var lastL: Float = 0, lastR: Float = 0
-    /// Mixer → main: blocks this strip played dry while it had plugins (late, hung, tripped or out of budget);
-    /// read and cleared about once a second.
-    var dryBlocks = 0, allBlocks = 0
+    /// Mixer → main: blocks this strip played dry while it had plugins (late, hung, tripped or out of budget).
+    /// Plain counters read and cleared on main: a lost increment only shifts one second's share.
+    private var dryBlocks = 0, allBlocks = 0
+
+    /// Main, about once a second: (dry blocks, all blocks) since the last call.
+    func takeDryCount() -> (dry: Int, all: Int) {
+        let r = (dryBlocks, allBlocks)
+        dryBlocks = 0; allBlocks = 0
+        return r
+    }
     /// Main → mixer: clear the watchdog (operator reloaded the strip's plugins).
     private var resetRequested = false
     /// Mixer → main: the strip's plugins were skipped for being too slow or hung.
@@ -394,12 +407,17 @@ final class AUChainBox {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.dropRetired() }
     }
 
-    /// Main thread: set `c` after `delay` unless another set came first (a removed plugin fades out meanwhile).
-    func set(_ c: AUChain?, after delay: Double) {
+    /// Main thread: set `c` after `delay` unless another set came first (plugins fade out meanwhile); `before`
+    /// runs just before the swap.
+    /// shortcut: assumes the bypass fade played within `delay` (a few blocks); if the strip was dry meanwhile the
+    /// swap is a plain cut, which is what a dry strip does anyway. Upgrade: let the worker report bypassApplied.
+    func set(_ c: AUChain?, after delay: Double, before: @escaping () -> Void) {
+        dispatchPrecondition(condition: .onQueue(.main))
         generation += 1
         let g = generation
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self, self.generation == g else { return }
+            before()
             self.set(c)
         }
     }
@@ -414,15 +432,16 @@ final class AUChainBox {
     func resetWatchdog() { resetRequested = true; tripped = false }
 
     private func dropRetired() {
+        var old: [AUChain] = []
+        old.reserveCapacity(16)
         os_unfair_lock_lock(&lock)
-        let old = retired
-        retired.removeAll(keepingCapacity: true)
+        swap(&old, &retired)        // no allocation while the worker may be trying the lock
         os_unfair_lock_unlock(&lock)
-        _ = old      // released here, on the main thread
+        old.removeAll()      // released here, on the main thread
     }
 
     private func startWorker() {
-        retired.reserveCapacity(16)
+        retired.reserveCapacity(16)     // before the worker exists; dropRetired hands back a reserved array
         let start = self.start, done = self.done
         weak var box = self
         // shortcut: a plugin that never returns keeps this thread forever (the strip is skipped); one thread per strip with plugins
@@ -444,49 +463,52 @@ final class AUChainBox {
         t.start()
     }
 
-    /// Worker: one block, `job` in place.
+    /// Worker: one block, `job` in place. Real-time: only ever tries the lock (main may hold it in set()).
     private func work() {
         let n = jobFrames
-        var swapped = false
         var old: AUChain?
+        var swapped = false
         if os_unfair_lock_trylock(&lock) {
-            if hasPending {
+            if leaving == nil, hasPending {
                 old = chain
                 chain = pending
                 pending = nil
                 hasPending = false
                 swapped = true
             }
+            // a busy lock leaves idle as main set it (false): one more hand-off, never a lost chain
+            idle = chain == nil && !hasPending
             os_unfair_lock_unlock(&lock)
         }
         if swapped, let o = old, let c = chain, o.shares(c) {
             // same units in both: a unit renders each block once, so only the new chain plays; plugins new in it fade
-            // in by themselves (they start bypassed), removed ones were bypassed before the swap (AUHost.rebuild)
+            // in by themselves (they start bypassed), removed or moved ones were bypassed before the swap (AUHost.rebuild)
             c.process(job, frames: n)
-            os_unfair_lock_lock(&lock); retired.append(o); os_unfair_lock_unlock(&lock)
         } else if swapped {
             // old and new chain on the same block, blended: no gap, no click (nil = dry)
             memcpy(fadeBuf, job, n * 2 * MemoryLayout<Float>.size)
             old?.process(fadeBuf, frames: n)
             chain?.process(job, frames: n)
             AUFade.crossfade(from: fadeBuf, into: job, frames: n)
-            if let old {
-                os_unfair_lock_lock(&lock); retired.append(old); os_unfair_lock_unlock(&lock)
-            }
         } else {
             chain?.process(job, frames: n)
         }
-        os_unfair_lock_lock(&lock)
-        idle = chain == nil && !hasPending
-        os_unfair_lock_unlock(&lock)
+        if swapped { leaving = old }
+        // released on main later, never here; the next swap waits until it is handed over
+        if leaving != nil, os_unfair_lock_trylock(&lock) {
+            retired.append(leaving!)       // capacity reserved in startWorker: no allocation
+            leaving = nil
+            os_unfair_lock_unlock(&lock)
+        }
     }
 
     /// Mixer thread: `buf` interleaved stereo, processed in place, never waiting longer than the deadline.
     func process(_ buf: UnsafeMutablePointer<Float>, frames: Int) {
         guard worker != nil, frames > 0, frames <= Self.maxFrames else { return }
-        // switched off: keep handing blocks over until the worker let its chain go (crossfaded to dry), so the
-        // units are released now instead of at the next launch
-        if !Self.enabled && idle { return }
+        // switched off: keep handing blocks over (tripped or not) until the worker let its chain go (crossfaded
+        // to dry), so the units are released now instead of at the next launch
+        let off = !Self.enabled
+        if off && idle { lastWasDry = true; return }
         if resetRequested { watchdog.reset(); resetRequested = false }
         if owesDone {
             // the worker is still on a block we gave up on: a hung plugin keeps this strip dry
@@ -500,7 +522,7 @@ final class AUChainBox {
         if idle { lastWasDry = true; return }
         allBlocks += 1
         let now = CACurrentMediaTime()
-        if watchdog.tripped {
+        if watchdog.tripped && !off {
             guard watchdog.retryIfCalm(now: now) else { playDry(buf, frames); return }
             tripped = false
         }
@@ -554,7 +576,7 @@ final class AUHost: ObservableObject {
     /// Load per slot (share of real time), refreshed once a second.
     @Published private(set) var loads: [UUID: Double] = [:]
     /// Share of the strip's blocks that played dry in the last second (late, hung, tripped, out of budget), per slot.
-    @Published private(set) var dry: [UUID: Double] = [:]
+    @Published private(set) var dryShare: [UUID: Double] = [:]
     private var meter: Timer?
     private var meterTicks = 0
     private var lastDryLog = -1e9
@@ -608,14 +630,17 @@ final class AUHost: ObservableObject {
     private func rebuild(_ box: AUChainBox, _ slots: [AUPluginSlot]) {
         let list = slots.compactMap { units[$0.id] }
         let next = list.isEmpty ? nil : AUChain(list)
-        let gone = (box.current?.units ?? []).filter { u in !list.contains { $0 === u } }
-        // a plugin leaves a chain that keeps others: the worker can't blend old and new (shared units), so bypass the
-        // leaving one first — crossfaded over one block — and swap once that has played
-        if let next, let cur = box.current, cur.shares(next), gone.contains(where: { !$0.bypassApplied && !$0.dead }) {
-            gone.forEach { $0.bypass = true }
-            box.set(next, after: 0.15)
-        } else {
-            box.set(next)
+        // the worker can't blend old and new when they share units: bypass the leaving plugins first (crossfaded
+        // over one block) and swap once that played; on a reorder that is the whole chain (a short dip to dry)
+        guard let next, let cur = box.current, cur.shares(next) else { box.set(next); return }
+        let kept = cur.units.filter { u in list.contains { $0 === u } }
+        let reordered = !kept.elementsEqual(list.filter { u in kept.contains { $0 === u } }, by: ===)
+        let fade = reordered ? cur.units : cur.units.filter { u in !list.contains { $0 === u } }
+        guard fade.contains(where: { !$0.bypassApplied && !$0.dead }) else { box.set(next); return }
+        fade.forEach { $0.bypass = true }
+        box.set(next, after: 0.15) { [weak self] in
+            // the kept ones come back in the new order, crossfaded from dry
+            for s in slots { self?.units[s.id]?.bypass = s.bypass }
         }
     }
 
@@ -690,7 +715,7 @@ final class AUHost: ObservableObject {
     func refreshState(_ slotID: UUID) {
         guard let u = units[slotID], !u.dead, !u.readingState, !trippedSlots.contains(slotID) else { return }
         u.readingState = true
-        Self.pluginQueue.async {
+        u.calls.async {
             let d = u.unit.fullState.flatMap { try? PropertyListSerialization.data(fromPropertyList: $0, format: .binary, options: 0) }
             DispatchQueue.main.async { u.readingState = false; if let d { u.savedState = d } }
         }
@@ -715,14 +740,18 @@ final class AUHost: ObservableObject {
             var d: [UUID: Double] = [:]
             for w in self.wanted.values {
                 guard let b = w.box else { continue }
-                let share = b.allBlocks > 0 ? Double(b.dryBlocks) / Double(b.allBlocks) : 0
-                if share > 0, share < 1, CACurrentMediaTime() - self.lastDryLog > 60 { self.lastDryLog = CACurrentMediaTime(); AppLog.warn("Audio Unit strip played \(b.dryBlocks) of \(b.allBlocks) blocks dry in the last second (plugins late or out of budget)") }
-                b.dryBlocks = 0; b.allBlocks = 0
+                let c = b.takeDryCount()
+                let share = c.all > 0 ? Double(c.dry) / Double(c.all) : 0
+                if share > 0, share < 1, CACurrentMediaTime() - self.lastDryLog > 60 {
+                    self.lastDryLog = CACurrentMediaTime()
+                    AppLog.warn("Audio Unit strip played \(c.dry) of \(c.all) blocks dry in the last second (plugins late or out of budget)")
+                }
                 for s in w.slots { d[s.id] = share }
             }
-            if d != self.dry { self.dry = d }
+            if d != self.dryShare { self.dryShare = d }
             self.meterTicks += 1
-            if self.meterTicks % 5 == 0 { self.units.keys.forEach(self.refreshState) }   // for the next save
+            // shortcut: a save can miss the last ≤5 s of changes in a plugin window still open; closing it reads at once
+            if self.meterTicks % 5 == 0 { self.units.keys.forEach(self.refreshState) }
             self.checkHealth()
             self.dropUnused()      // plugins of removed inputs
             if self.units.isEmpty { self.meter?.invalidate(); self.meter = nil }
@@ -779,7 +808,7 @@ final class AUHost: ObservableObject {
             $0.identifier.lowercased() == k || $0.displayName.lowercased() == k || String($0.address) == key
         }) else { return "Parameter not found: " + tree.allParameters.map(\.identifier).joined(separator: ", ") }
         let v = max(p.minValue, min(p.maxValue, value))
-        Self.pluginQueue.async {
+        u.calls.async {
             p.value = v
             DispatchQueue.main.async { self.refreshState(slotID) }
         }
@@ -798,11 +827,11 @@ enum AUEditorWindows {
     static func open(_ slotID: UUID, title: String) {
         if let w = windows[slotID] { w.makeKeyAndOrderFront(nil); return }
         guard let u = AUHost.shared.unit(slotID) else { return }
-        AUHost.pluginQueue.async {        // asks the plugin's process: off main
+        u.calls.async {        // asks the plugin's process: off main
             u.unit.requestViewController { vc in
                 DispatchQueue.main.async {
                     guard windows[slotID] == nil else { return }
-                    let content: NSViewController = vc ?? NSHostingController(rootView: AUGenericEditor(tree: u.tree))
+                    let content: NSViewController = vc ?? NSHostingController(rootView: AUGenericEditor(tree: u.tree, calls: u.calls))
                     let w = NSWindow(contentViewController: content)
                     w.title = title
                     w.styleMask.insert(.closable)
@@ -827,11 +856,12 @@ enum AUEditorWindows {
 /// Plugins without their own window: one slider per parameter.
 struct AUGenericEditor: View {
     let tree: AUParameterTree?
+    let calls: DispatchQueue
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach((tree?.allParameters ?? []), id: \.address) { p in
-                    AUParamRow(param: p)
+                    AUParamRow(param: p, calls: calls)
                 }
             }
             .padding(14)
@@ -841,13 +871,17 @@ struct AUGenericEditor: View {
 
 private struct AUParamRow: View {
     let param: AUParameter
+    let calls: DispatchQueue
     @ViewState private var value: Float = 0
-    init(param: AUParameter) { self.param = param }
+    init(param: AUParameter, calls: DispatchQueue) { self.param = param; self.calls = calls }
     var body: some View {
         HStack {
             Text(param.displayName).frame(width: 140, alignment: .leading).lineLimit(1)
-            Slider(value: Binding(get: { value }, set: { value = $0; param.value = $0 }), in: param.minValue...max(param.minValue + 0.0001, param.maxValue))
-            Text(param.string(fromValue: nil)).monospacedDigit().frame(width: 70, alignment: .trailing).lineLimit(1)
+            // the value goes to the plugin's process off main; shown from our own copy (no round trip per redraw)
+            Slider(value: Binding(get: { value }, set: { v in value = v; calls.async { param.value = v } }),
+                   in: param.minValue...max(param.minValue + 0.0001, param.maxValue))
+            Text(String(format: "%.2f", value) + (param.unitName.map { " " + $0 } ?? "")).monospacedDigit()
+                .frame(width: 70, alignment: .trailing).lineLimit(1)
         }
         .onAppear { value = param.value }
     }

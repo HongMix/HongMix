@@ -1719,8 +1719,7 @@ struct PluginRow: View {
             }
             .menuStyle(.borderlessButton)
             .frame(maxWidth: .infinity, minHeight: Self.height, maxHeight: Self.height)
-            .background(auProblem ? Color.orange.opacity(0.9) : label == "FX" ? Color.black.opacity(0.35) : MixerLook.blue.opacity(0.85),
-                        in: RoundedRectangle(cornerRadius: 4))
+            .background(buttonColor, in: RoundedRectangle(cornerRadius: 4))
             .help(auProblem ? L("Audio Unit 문제 — 메뉴에서 확인하세요") : L("플러그인: Gate, EQ, 컴프레서 켜기·끄기와 설정"))
             Button { editing = active.first ?? .eq } label: {
                 Image(systemName: "slider.horizontal.3").font(.system(size: 9, weight: .bold))
@@ -1738,13 +1737,18 @@ struct PluginRow: View {
     /// the strip (also for a project opened mid-session, not only in the pre-show check).
     private var auProblem: Bool { AUChainBox.enabled && fx.au.contains { host.errors[$0.id] != nil } }
 
+    private var buttonColor: Color {
+        if auProblem { return Color.orange.opacity(0.9) }
+        return label == "FX" ? Color.black.opacity(0.35) : MixerLook.blue.opacity(0.85)
+    }
+
     private func slotTitle(_ s: AUPluginSlot) -> String {
         var t = (s.bypass ? "◌ " : "● ") + s.name
         if !AUChainBox.enabled { t += " — " + L("꺼짐 (설정 › 일반)") }
         else if let e = host.errors[s.id] { t += " — " + e }
         else {
             if let l = host.loads[s.id], l >= 0.005 { t += String(format: "  %.0f%%", l * 100) }
-            if let d = host.dry[s.id], d >= 0.01 { t += "  " + Lf("원음 %@%%", String(format: "%.0f", d * 100)) }
+            if let d = host.dryShare[s.id], d >= 0.01 { t += "  " + Lf("원음 %@%%", String(format: "%.0f", d * 100)) }
         }
         return t
     }
