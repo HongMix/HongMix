@@ -119,6 +119,14 @@ rg.update(details: details("{}"), now: t0 + 1)
 rg.update(details: details(#"{"u2":{"streamID":"g2"}}"#), now: t0 + 2)
 check(rg.guests.count == 2, "a newcomer without a name doesn't take anyone's place")
 
+// A named invitation has a fixed stream ID: reopening the link (browser closed) is the same guest
+let ir = GuestRoom(room: "hmABCDEFGHJK", password: "p", moderatorKey: "m")
+let pushOf = { (u: URL) in URLComponents(url: u, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "push" }?.value }
+check(pushOf(ir.guestLink(named: "Niels")) == pushOf(ir.guestLink(named: " niels ")), "same name, same stream ID")
+check(pushOf(ir.guestLink(named: "Niels")) != pushOf(ir.guestLink(named: "Anna")), "other name, other stream ID")
+check(pushOf(ir.guestLink(named: "Niels"))?.allSatisfy { $0.isLetter || $0.isNumber } == true, "stream ID is alphanumeric")
+check(pushOf(ir.guestLink) == nil, "the open guest link has no fixed ID")
+
 // LIVE only on an input: refused in the green room
 var gl = GuestCall()
 gl.update(details: details(#"{"u1":{"streamID":"a","label":"A"}}"#), now: t0)

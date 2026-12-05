@@ -40,11 +40,20 @@ struct GuestRoom: Codable, Equatable {
     /// What guests open: they wait in the queue until admitted, can raise a hand ("ready") and type their name.
     /// minipreview: their own picture small in a corner, the others (the Program return) large.
     var guestLink: URL { guestLink(named: "") }
-    /// An invitation for one person: their name is filled in (label=…), so it shows on the input at once.
+    /// An invitation for one person: their name is filled in (label=…), so it shows on the input at once, and a
+    /// fixed stream ID (push=…), so a guest who closes the browser and opens the link again is the same guest.
     func guestLink(named name: String) -> URL {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return link([("room", room), ("password", password), ("queue", nil), ("hands", nil), ("label", n.isEmpty ? nil : n),
-                     ("minipreview", nil)])
+        let push: [(String, String?)] = n.isEmpty ? [] : [("push", inviteStreamID(n))]   // a bare "&push" would mean a random ID
+        return link([("room", room), ("password", password), ("queue", nil), ("hands", nil), ("label", n.isEmpty ? nil : n)]
+                    + push + [("minipreview", nil)])
+    }
+
+    /// Same room + same name = same stream ID (letters and digits, as VDO.Ninja wants). FNV-1a: stable across launches.
+    func inviteStreamID(_ name: String) -> String {
+        var h: UInt64 = 0xcbf29ce484222325
+        for b in (room + "|" + name.lowercased()).utf8 { h = (h ^ UInt64(b)) &* 0x100000001b3 }
+        return "g" + String(h, radix: 36)
     }
 
     /// Moderators: co-directors of the room, from their own browser (webcam works there).
