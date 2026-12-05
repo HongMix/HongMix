@@ -768,7 +768,6 @@ struct MultiLayoutPreviewBoxMenu: View {
                             .background(Color.yellow, in: RoundedRectangle(cornerRadius: 3))
                             .padding(6)
                             .allowsHitTesting(false)
-                            .help(L("다음 전환(CUT/AUTO)이나 '변경 사항 송출'로 방송에 나갑니다"))
                     }
                 }
                 .onContinuousHover { phase in

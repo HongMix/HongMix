@@ -444,3 +444,19 @@ struct MLHeldBoxes: Equatable {
         for k in p.keys.sorted() { setInput(k, p[k]!) }
     }
 }
+
+extension MultiLayoutSettings {
+    /// The input box `k` shows in the live scene (the scene's own input, else the shared one).
+    func shownInput(box k: Int) -> UUID? {
+        if scenes.indices.contains(scene), let own = scenes[scene].boxes[k].input { return own }
+        return boxes[k].inputID
+    }
+
+    /// Change what box `k` shows in the live scene: the scene's own input if it has one, else the shared input.
+    /// shortcut: emptying a box that has its own scene input falls back to the shared input (no "explicitly
+    /// empty" in MLSceneBox); add one if operators need an empty box there.
+    mutating func put(_ id: UUID?, box k: Int) {
+        if scenes.indices.contains(scene), scenes[scene].boxes[k].input != nil { scenes[scene].boxes[k].input = id }
+        else { boxes[k].inputID = id }
+    }
+}

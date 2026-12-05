@@ -831,7 +831,7 @@ class InputSource: ObservableObject, Identifiable {
                 return
             }
             let p = min(1, Date().timeIntervalSince(start) / max(0.05, seconds))
-            if p >= 1 { t.invalidate(); self.heldAnimation = nil; self.heldAdjust = nil; return }
+            if p >= 1 { t.invalidate(); self.heldAnimation = nil; self.applyHeld(); return }   // also what a subclass holds (MultiLayout boxes)
             let e = Float(p * p * (3 - 2 * p))     // smoothstep: starts and lands softly
             self.paramsLock.lock(); self.airAdjustStore = from.blend(to: self.adjust, e); self.refreshChromaLocked(); self.paramsLock.unlock()
         }

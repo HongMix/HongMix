@@ -148,20 +148,20 @@ final class MultiLayoutInput: InputSource {
     func chooseInput(_ input: UUID?, box k: Int) {
         guard multiLayout.boxes.indices.contains(k) else { return }
         if InputSource.holdOnAir?(self) == true {
-            heldBoxes.set(input, box: k, current: multiLayout.boxes[k].inputID)
+            heldBoxes.set(input, box: k, current: multiLayout.shownInput(box: k))
         } else {
-            setInput(input, box: k)
+            multiLayout.put(input, box: k)
         }
     }
 
     /// What box `k` shows after the next take.
-    func wantedInput(box k: Int) -> UUID? { heldBoxes.wanted(box: k, current: multiLayout.boxes[k].inputID) }
+    func wantedInput(box k: Int) -> UUID? { heldBoxes.wanted(box: k, current: multiLayout.shownInput(box: k)) }
 
     override func applyHeld() {
         super.applyHeld()
         guard !heldBoxes.isEmpty else { return }
         var h = heldBoxes
-        h.apply { k, id in setInput(id, box: k) }
+        h.apply { k, id in multiLayout.put(id, box: k) }
         heldBoxes = h
     }
 
