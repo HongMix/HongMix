@@ -172,6 +172,31 @@ struct GuestCall {
         }
     }
 
+    /// For the director page: installs the chat hook once, then returns the guests (slimmed) and the chats since the last poll.
+    static let pollJS = """
+    (function(){
+      if (typeof getDetailedState !== 'function') return '';
+      if (!window.__hmChat) {
+        window.__hmChat = [];
+        var orig = window.pokeAPI;
+        window.pokeAPI = function(a, d, s) {
+          if (a === 'chat' && d) window.__hmChat.push(d);
+          if (orig) { try { return orig.apply(this, arguments); } catch (e) {} }
+        };
+      }
+      var out = {}, all = {};
+      try { all = getDetailedState() || {}; } catch (e) {}
+      for (var k in all) {
+        var x = all[k] || {}, o = x.others || {};
+        out[k] = {streamID: x.streamID, label: x.label, director: !!x.director, muted: !!x.muted || String(o['mute-guest']) === '1',   // own mute or muted by a director
+                  group: Array.isArray(x.group) ? x.group : [],   // VDO.Ninja sub-groups (syncGroups diffs against them)
+                  others: {'remove-queue': o['remove-queue'] === true, 'hand-raised': o['hand-raised'] === true}};
+      }
+      var c = window.__hmChat; window.__hmChat = [];
+      return JSON.stringify({d: out, c: c});
+    })()
+    """
+
     /// Hung up by HongMix: not listed again while VDO.Ninja still reports them for a moment.
     private var hungUp: [String: Date] = [:]
 

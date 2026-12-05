@@ -382,30 +382,6 @@ final class GuestCallEngine: ObservableObject {
 
     // MARK: Director page
 
-    /// Installs the chat hook once, then returns the guests (slimmed) and the chats since the last poll.
-    private static let pollJS = """
-    (function(){
-      if (typeof getDetailedState !== 'function') return '';
-      if (!window.__hmChat) {
-        window.__hmChat = [];
-        var orig = window.pokeAPI;
-        window.pokeAPI = function(a, d, s) {
-          if (a === 'chat' && d) window.__hmChat.push(d);
-          if (orig) { try { return orig.apply(this, arguments); } catch (e) {} }
-        };
-      }
-      var out = {}, all = {};
-      try { all = getDetailedState() || {}; } catch (e) {}
-      for (var k in all) {
-        var x = all[k] || {}, o = x.others || {};
-        out[k] = {streamID: x.streamID, label: x.label, director: !!x.director, muted: !!x.muted || String(o['mute-guest']) === '1',   // own mute or muted by a director
-                  
-                  others: {'remove-queue': o['remove-queue'] === true, 'hand-raised': o['hand-raised'] === true}};
-      }
-      var c = window.__hmChat; window.__hmChat = [];
-      return JSON.stringify({d: out, c: c});
-    })()
-    """
 
     private func tick() {
         let now = Date()
@@ -436,7 +412,7 @@ final class GuestCallEngine: ObservableObject {
         } else if silentSince == nil { silentSince = now }
         if let t = pollSent, Date().timeIntervalSince(t) < 3 { return }
         pollSent = Date()
-        d.evalJS(Self.pollJS) { [weak self] text in
+        d.evalJS(GuestCall.pollJS) { [weak self] text in
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.pollSent = nil
