@@ -170,7 +170,18 @@ struct GuestCall {
             g.goneSince = since
             known.append(g)
         }
-        guests = known + seen.filter { s in !known.contains { $0.streamID == s.streamID } }
+        // A reload or network drop can bring the same person back under a new stream ID: a newcomer with the name of
+        // a dropped guest takes over their place (input, LIVE, ready) instead of being listed twice.
+        var fresh: [CallGuest] = []
+        for var s in seen where !known.contains(where: { $0.streamID == s.streamID }) {
+            if s.label != s.streamID, !s.queued,
+               let j = known.firstIndex(where: { $0.goneSince != nil && $0.label == s.label }) {
+                s.stage = known[j].stage; s.live = known[j].live; s.ready = s.ready || known[j].ready
+                known.remove(at: j)
+            }
+            fresh.append(s)
+        }
+        guests = known + fresh
     }
 
     /// Hung up: off the list at once (no grace time) and not listed again while VDO.Ninja still reports them.

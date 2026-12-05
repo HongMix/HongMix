@@ -104,6 +104,21 @@ call.update(details: details("{}"), now: t0 + 20)
 call.update(details: details("{}"), now: t0 + 20 + GuestCall.reconnectGrace)
 check(call.guests.isEmpty && call.streamID(onSlot: 3) == nil, "gone past the grace time: removed, slot free")
 
+// Back under a new stream ID (page reload): the same name takes over the dropped guest's input and LIVE, no double entry
+var rj = GuestCall()
+rj.update(details: details(#"{"u1":{"streamID":"old","label":"Niels"}}"#), now: t0)
+rj.assign("old", slot: 1); rj.setLive("old", true)
+rj.update(details: details("{}"), now: t0 + 1)
+rj.update(details: details(#"{"u9":{"streamID":"new","label":"Niels"}}"#), now: t0 + 5)
+check(rj.guests.count == 1 && rj.streamID(onSlot: 1) == "new" && rj.liveSlots == [1], "rejoin with a new ID: one entry, same input, still LIVE")
+rj.update(details: details(#"{"u9":{"streamID":"new","label":"Niels"},"u8":{"streamID":"x","label":"Niels"}}"#), now: t0 + 6)
+check(rj.guests.count == 2 && rj.streamID(onSlot: 1) == "new", "a second person with that name while the first is connected: a separate guest")
+var rg = GuestCall()
+rg.update(details: details(#"{"u1":{"streamID":"g","label":"Ann"}}"#), now: t0)
+rg.update(details: details("{}"), now: t0 + 1)
+rg.update(details: details(#"{"u2":{"streamID":"g2"}}"#), now: t0 + 2)
+check(rg.guests.count == 2, "a newcomer without a name doesn't take anyone's place")
+
 // A waiting guest who leaves is gone at once; a hung-up guest is gone at once and not listed again right away
 var hq = GuestCall()
 hq.update(details: details(#"{"u1":{"streamID":"w1","label":"W","others":{"remove-queue":true}},"u2":{"streamID":"g1","label":"G"}}"#), now: t0)
