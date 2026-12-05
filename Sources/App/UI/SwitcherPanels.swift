@@ -1073,7 +1073,7 @@ struct InputBox: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .help(input.name)
                 fillKeyBadge
-                if input.heldAdjust != nil {
+                if input.hasHeld {
                     Text(L("송출 대기")).font(.system(size: 9, weight: .heavy)).foregroundColor(.black)
                         .padding(.horizontal, 4).padding(.vertical, 1)
                         .background(Color.yellow, in: RoundedRectangle(cornerRadius: 3))
@@ -2705,9 +2705,9 @@ struct MultiLayoutBoxMenu: View {
            let m = engine.input(withID: id) as? MultiLayoutInput {
             Menu(Lf("%@ (Preview)의 상자에 놓기", m.config.name)) {
                 ForEach(0..<MLScene.boxCount, id: \.self) { k in
-                    let cur = m.multiLayout.boxes[k].inputID
+                    let cur = m.wantedInput(box: k)
                     let name = cur.flatMap { engine.input(withID: $0)?.config.name } ?? L("비어 있음")
-                    Button((cur == input.id ? "✓ " : "") + Lf("상자 %@ — %@", "\(k + 1)", name)) { m.setInput(input.id, box: k) }
+                    Button((cur == input.id ? "✓ " : "") + Lf("상자 %@ — %@", "\(k + 1)", name)) { m.chooseInput(input.id, box: k) }
                         .disabled(cur == input.id)
                 }
             }

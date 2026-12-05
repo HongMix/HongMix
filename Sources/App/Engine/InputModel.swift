@@ -805,6 +805,9 @@ class InputSource: ObservableObject, Identifiable {
     static var heldChanged: (() -> Void)?
     /// Engine hook: should a change to this input wait for the next take? (main thread)
     static var holdOnAir: ((InputSource) -> Bool)?
+    /// Something waits for the next take (look; a MultiLayout also its box changes).
+    var hasHeld: Bool { heldAdjust != nil }
+
     /// The waiting changes go on air (a take, the apply button, or "direct live" switched on).
     func applyHeld() {
         // a running AUTO slide must end too, or it keeps the half-blended look on air for good
@@ -818,7 +821,7 @@ class InputSource: ObservableObject, Identifiable {
     /// AUTO on an input that is on air as an overlay / layer: the on-air look slides to the new one in
     /// `seconds` (eased), then the change counts as applied. A CUT or new change during it just wins.
     func animateHeld(seconds: Double) {
-        guard let from = heldAdjust else { return }
+        guard let from = heldAdjust else { applyHeld(); return }   // nothing to slide (e.g. only MultiLayout boxes wait)
         heldAnimation?.invalidate()
         let start = Date()
         let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] t in

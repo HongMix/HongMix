@@ -760,6 +760,17 @@ struct MultiLayoutPreviewBoxMenu: View {
         GeometryReader { geo in
             Color.clear
                 .contentShape(Rectangle())
+                .overlay(alignment: .topLeading) {
+                    if !ml.heldBoxes.isEmpty {
+                        Text(Lf("대기: %@", ml.heldBoxes.boxes.map { Lf("상자 %@ → %@", "\($0 + 1)", name(ml.wantedInput(box: $0))) }.joined(separator: ", ")))
+                            .font(.system(size: 10, weight: .heavy)).foregroundColor(.black)
+                            .padding(.horizontal, 5).padding(.vertical, 2)
+                            .background(Color.yellow, in: RoundedRectangle(cornerRadius: 3))
+                            .padding(6)
+                            .allowsHitTesting(false)
+                            .help(L("다음 전환(CUT/AUTO)이나 '변경 사항 송출'로 방송에 나갑니다"))
+                    }
+                }
                 .onContinuousHover { phase in
                     guard case .active(let p) = phase, geo.size.width > 0, geo.size.height > 0 else { return }
                     let s = ml.multiLayout
@@ -773,7 +784,7 @@ struct MultiLayoutPreviewBoxMenu: View {
                         choices(k)
                     } else {
                         ForEach(0..<MLScene.boxCount, id: \.self) { k in
-                            Menu(Lf("상자 %@ — %@", "\(k + 1)", name(ml.multiLayout.boxes[k].inputID))) { choices(k) }
+                            Menu(Lf("상자 %@ — %@", "\(k + 1)", name(ml.wantedInput(box: k)))) { choices(k) }
                         }
                     }
                 }
@@ -783,11 +794,11 @@ struct MultiLayoutPreviewBoxMenu: View {
     private func name(_ id: UUID?) -> String { id.flatMap { engine.input(withID: $0)?.config.name } ?? L("비어 있음") }
 
     @ViewBuilder private func choices(_ k: Int) -> some View {
-        let cur = ml.multiLayout.boxes[k].inputID
-        Button((cur == nil ? "✓ " : "") + L("비어 있음")) { ml.setInput(nil, box: k) }
+        let cur = ml.wantedInput(box: k)
+        Button((cur == nil ? "✓ " : "") + L("비어 있음")) { ml.chooseInput(nil, box: k) }
         Divider()
         ForEach(engine.inputs.filter { $0.id != ml.id && $0.kind != .audio }, id: \.id) { i in
-            Button((cur == i.id ? "✓ " : "") + i.config.name) { ml.setInput(i.id, box: k) }
+            Button((cur == i.id ? "✓ " : "") + i.config.name) { ml.chooseInput(i.id, box: k) }
         }
     }
 }

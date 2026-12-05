@@ -418,3 +418,29 @@ enum LayerFit {
         return (z, -2 * (cx - 0.5) * fx * z, 2 * (cy - 0.5) * fy * z)
     }
 }
+
+/// "Changes on take" for a MultiLayout on air: box changes wait here until the next take (or Apply).
+struct MLHeldBoxes: Equatable {
+    private var pending: [Int: UUID?] = [:]
+
+    var isEmpty: Bool { pending.isEmpty }
+    var count: Int { pending.count }
+    var boxes: [Int] { pending.keys.sorted() }
+
+    /// Box `k` should show `id` after the take; `current` = what it shows on air now.
+    mutating func set(_ id: UUID?, box k: Int, current: UUID?) {
+        if id == current { pending[k] = nil } else { pending[k] = .some(id) }
+    }
+
+    /// What box `k` will show after the take.
+    func wanted(box k: Int, current: UUID?) -> UUID? {
+        if let p = pending[k] { return p }
+        return current
+    }
+
+    mutating func apply(_ setInput: (Int, UUID?) -> Void) {
+        let p = pending
+        pending = [:]
+        for k in p.keys.sorted() { setInput(k, p[k]!) }
+    }
+}

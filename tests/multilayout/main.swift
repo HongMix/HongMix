@@ -254,4 +254,23 @@ do {
     check(!back.panFill, "panFill is saved")
 }
 
+// On take: a box change of a MultiLayout on air waits for the next take
+do {
+    let cam = UUID(), gfx = UUID()
+    var h = MLHeldBoxes()
+    check(h.isEmpty, "nothing waiting at first")
+    h.set(cam, box: 1, current: nil)
+    check(!h.isEmpty && h.wanted(box: 1, current: nil) == cam, "box 2 waits for the camera")
+    check(h.wanted(box: 0, current: gfx) == gfx, "other boxes keep what they show")
+    h.set(gfx, box: 1, current: nil)
+    check(h.count == 1 && h.wanted(box: 1, current: nil) == gfx, "a second change to the same box replaces the first")
+    h.set(nil, box: 1, current: nil)
+    check(h.isEmpty, "choosing what the box already shows on air: nothing waits")
+    h.set(nil, box: 3, current: cam)
+    check(h.wanted(box: 3, current: cam) == nil && h.count == 1, "emptying a box can wait too")
+    var applied: [(Int, UUID?)] = []
+    h.apply { applied.append(($0, $1)) }
+    check(h.isEmpty && applied.count == 1 && applied[0].0 == 3 && applied[0].1 == nil, "apply hands every waiting box over, then nothing waits")
+}
+
 if failures == 0 { print("multilayout: all checks passed") } else { print("multilayout: \(failures) failed"); exit(1) }

@@ -453,7 +453,7 @@ final class SwitcherEngine {
         }
     }
     /// Inputs whose changes wait for a take (for the "Apply changes" key).
-    var heldChangeCount: Int { _ = heldTick; return inputs.filter { $0.heldAdjust != nil }.count }
+    var heldChangeCount: Int { _ = heldTick; return inputs.filter { $0.hasHeld }.count }
     /// Bumped when an input's waiting changes start or stop (inputs are ObservableObjects, the engine is @Observable).
     private var heldTick = 0
     func applyHeldChanges() { for i in inputs { i.applyHeld() } }
@@ -579,7 +579,7 @@ final class SwitcherEngine {
         // an input no longer on air shows its new look the next time it goes live anyway
         heldSub = switchEvents.receive(on: DispatchQueue.main).sink { [weak self] _ in
             guard let self else { return }
-            for i in self.inputs where i.heldAdjust != nil && !self.isAirRoot(i.id) { i.applyHeld() }
+            for i in self.inputs where i.hasHeld && !self.isAirRoot(i.id) { i.applyHeld() }
         }
         // Do not let the first watchdog sample after an engine restart compare against
         // the previous run's last tick; that interval is downtime, not a UI stall.
@@ -1095,7 +1095,7 @@ final class SwitcherEngine {
     /// On take: Preview shows an input whose changes wait and that is on air only as an overlay / layer,
     /// not as Program. Then CUT / AUTO update that overlay and Program stays (nothing else to take).
     private func overlayUpdateOnly(_ id: UUID?) -> InputSource? {
-        guard !changesDirectLive, let id, id != programID, let i = input(withID: id), i.heldAdjust != nil, isOnAir(id) else { return nil }
+        guard !changesDirectLive, let id, id != programID, let i = input(withID: id), i.hasHeld, isOnAir(id) else { return nil }
         return i
     }
 
