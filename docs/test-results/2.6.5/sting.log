@@ -1,0 +1,8 @@
+264 run 1 CUT during stinger: right after 5/6, after stinger 6/5 (want 5/6 both)
+264 run 2 CUT during stinger: right after 5/6, after stinger 5/6 (want 5/6 both)
+264 run 3 CUT during stinger: right after 5/6, after stinger 6/5 (want 5/6 both)
+264 plain stinger: 6/5 (want 5/6)
+222 run 1 CUT during stinger: right after 5/6, after stinger 5/6 (want 5/6 both)
+222 run 2 CUT during stinger: right after 5/6, after stinger 5/6 (want 5/6 both)
+222 run 3 CUT during stinger: right after 5/6, after stinger 5/6 (want 5/6 both)
+222 plain stinger: 5/6 (want 5/6)

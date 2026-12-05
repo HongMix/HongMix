@@ -1,4 +1,4 @@
-# HongMix 2.6.4 User Manual
+# HongMix 2.6.5 User Manual
 
 HongMix is a live production switcher for Apple Silicon Macs. Its layout, keyboard shortcuts and remote API follow vMix, so vMix operators, Bitfocus Companion and Stream Deck setups feel at home.
 
@@ -31,13 +31,13 @@ Everything basic (FFmpeg, SRT, the NDI runtime and the Chromium web engine) is i
 
 ### Option A: PKG installer (recommended)
 
-1. Double-click **HongMix-2.6.4.pkg**.
+1. Double-click **HongMix-2.6.5.pkg**.
 2. If macOS says the file is from an **unidentified developer**, right-click the file and choose **Open**, then **Open** again. (Alternatively: **System Settings › Privacy & Security**, then **Open Anyway**.)
 3. Click **Continue**, then **Install**. HongMix is installed in **Applications**.
 
 ### Option B: DMG
 
-1. Open **HongMix-2.6.4.dmg**.
+1. Open **HongMix-2.6.5.dmg**.
 2. Drag **HongMix** into the **Applications** folder.
 
 ### First launch
@@ -795,6 +795,13 @@ The HongMix functions below are not separate buttons in the Companion vMix modul
 ---
 
 ## 14. General settings
+
+### 2.6.5 recording, audio and guest options
+
+- **REC ⚙ › Test disk speed** writes up to 4 GB for at most 6 seconds to the recording folder's disk, never using the last 2 GB free, then deletes its test file. It does not run while recording, MultiCorder or Replay recording is active, and stops if one starts. It is a short test: HDDs can slow as they fill and some SSDs slow after tens of GB; MultiCorder ISO load is not included in the required-rate estimate.
+- In an audio input's settings, choose a mono channel or pair from a multichannel interface, or use **Add every channel** to create one strip per channel. Channels 1/2 work as before. A saved choice remains while unplugged and returns with the interface; sample-rate changes or a stopped device show an error and reopen automatically.
+- **Settings › General › Remote Guests** is off by default. It uses the external VDO.Ninja service and needs internet; guests open a browser link or QR and receive a return feed. With the option off nothing runs or appears. A brief disconnect keeps the input for 30 seconds. API: `AddInput VideoCall`, `OpenWindow videocall` (only while enabled).
+- **Settings › General › Window › Tools menu and ToolViewer** is off by default. When enabled it adds the Window › Tools submenu and ToolViewer (⇧⌘T); tool windows remain in the Window menu either way.
 
 ### 2.6.4 performance and Audio Unit options
 

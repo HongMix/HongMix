@@ -12,20 +12,20 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ HongMix 2.6.4 다운로드</b></a>
+  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ HongMix 2.6.5 다운로드</b></a>
   &nbsp;·&nbsp; <a href="README.md">English</a>
   &nbsp;·&nbsp; <a href="https://github.com/HongMix/HongMix/issues">의견 남기기</a>
 </p>
 
 > **처음 실행할 때 “열지 않음” 또는 “휴지통으로 이동”만 보이면:** **시스템 설정 › 개인정보 보호 및 보안**의 아래쪽에서 **그래도 열기**를 누르세요. 고급 사용자는 `xattr -dr com.apple.quarantine /Applications/HongMix.app`을 실행해도 됩니다. HongMix는 공개용 임시 서명이며 아직 Apple 공증 전입니다.
 
-### 최신 업데이트 · 2.6.4
-- 입력·버스·Master에 쓰는 실험적 Audio Unit 효과를 선택 기능으로 추가했습니다. HongMix 밖에서 실행되며 멈추면 원음으로 복구합니다.
-- 선택형 **안 보이는 입력은 가볍게**를 추가하고, 메인 창·멈춘 타이머·수신자 없는 NDI의 불필요한 작업을 줄였습니다.
-- 끝이 `?`인 API 요청, 잘못된 시계 값, 아주 큰 스코어보드 값으로 나던 크래시와 고급 키 미리보기·NDI 재연결 소리 문제를 고쳤습니다.
-- 빌드 221은 시험 24개, 실행 12회, API 크래시 회귀와 두 차례 무드롭 안정성 시험을 통과했습니다. [한국어 릴리스 노트](docs/RELEASE-NOTES-2.6.4.ko.md) · [English](docs/RELEASE-NOTES-2.6.4.md)
+### 최신 업데이트 · 2.6.5
+- 녹화 디스크 속도 시험과 멀티채널 오디오 인터페이스 채널 선택을 추가했습니다.
+- VDO.Ninja 원격 게스트와 윈도우 › 도구 하위 메뉴·ToolViewer를 선택 기능으로 추가했습니다. 둘 다 기본은 꺼짐입니다.
+- 스팅어 중 CUT이 컷 지점에서 되돌아가던 문제, 인터페이스 채널 변경 뒤 소리가 끊기고 다른 채널에 잡음이 나던 문제를 고쳤습니다.
+- 빌드 222는 시험 29개, 메모리·스레드 검사, 실행 12회와 두 차례 무드롭 안정성 시험을 통과했습니다. [한국어 릴리스 노트](docs/RELEASE-NOTES-2.6.5.ko.md) · [English](docs/RELEASE-NOTES-2.6.5.md)
 
-이번 2.6.4도 4개 PR로 기여해 주신 [@otiumvisuals](https://github.com/otiumvisuals) 님께 감사드립니다! 이전 2.6.3과 2.6.2 기능 대부분, MultiView·Talent Cue·Video Cue·MultiLayouts, 2.5.1 기능 대부분도 기여해 주셨습니다. 렌더 스레드 개선 아이디어는 Reddit의 Hawk_Super 님께 받았습니다.
+이번 2.6.5도 5개 PR로 기여해 주신 [@otiumvisuals](https://github.com/otiumvisuals) 님께 감사드립니다! 이전 2.6.4·2.6.3과 2.6.2 기능 대부분, MultiView·Talent Cue·Video Cue·MultiLayouts도 기여해 주셨습니다. 렌더 스레드 개선 아이디어는 Reddit의 Hawk_Super 님께 받았습니다.
 
 <table>
   <tr>
