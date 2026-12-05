@@ -183,9 +183,12 @@ struct GuestCall {
         // a dropped guest takes over their place (input, LIVE, ready) instead of being listed twice.
         var fresh: [CallGuest] = []
         for var s in seen where !known.contains(where: { $0.streamID == s.streamID }) {
-            if s.label != s.streamID, !s.queued,
-               let j = known.firstIndex(where: { $0.goneSince != nil && $0.label == s.label }) {
-                s.stage = known[j].stage; s.live = known[j].live; s.ready = s.ready || known[j].ready
+            // Same name as a guest who dropped within the grace time: their place back (the guest link has &queue,
+            // so a rejoin arrives queued; a stage other than .waiting makes needsAdmit let them in again).
+            // LIVE stays off: the operator decides when a returning guest is heard again.
+            if s.label != s.streamID,
+               let j = known.firstIndex(where: { $0.goneSince != nil && $0.label.caseInsensitiveCompare(s.label) == .orderedSame }) {
+                s.stage = known[j].stage; s.ready = s.ready || known[j].ready
                 known.remove(at: j)
             }
             fresh.append(s)
