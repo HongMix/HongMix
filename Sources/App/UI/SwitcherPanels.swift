@@ -2678,13 +2678,21 @@ struct OverlayAssignMenu: View {
     @Environment(SwitcherEngine.self) var engine
     let input: InputSource
 
+    // one string step at a time: a single long + chain times out the Swift 6.2 type checker
+    private func title(_ ch: Int, cur: UUID?, onAir: Bool) -> String {
+        var t = cur == input.id ? "✓ " : ""
+        t += "Overlay \(ch)"
+        if let name = cur.flatMap({ engine.input(withID: $0)?.config.name }) { t += " — " + name }
+        if onAir { t += L(" (출력 중)") }
+        return t
+    }
+
     var body: some View {
         Menu(L("오버레이에 지정 (출력 안 함)")) {
             ForEach(1...SwitcherEngine.overlayCount, id: \.self) { ch in
                 let cur = engine.overlayIDs[ch - 1]
                 let onAir = engine.overlayOn[ch - 1]
-                let now = cur.flatMap { engine.input(withID: $0)?.config.name }
-                Button((cur == input.id ? "✓ " : "") + "Overlay \(ch)" + (now.map { " — " + $0 } ?? "") + (onAir ? L(" (출력 중)") : "")) {
+                Button(title(ch, cur: cur, onAir: onAir)) {
                     engine.assignOverlay(ch, input.id)
                 }
                 .disabled(onAir || cur == input.id)
