@@ -59,7 +59,11 @@ struct GuestRoom: Codable, Equatable {
     }
 
     /// Moderators: co-directors of the room, from their own browser (webcam works there).
-    var moderatorLink: URL { link([("director", room), ("codirector", moderatorKey), ("password", password)]) }
+    /// In the green room's group: they prepare guests there; the guests on air don't hear it (their own group
+    /// buttons in VDO.Ninja join the stage too).
+    var moderatorLink: URL {
+        link([("director", room), ("codirector", moderatorKey), ("password", password), ("group", GuestCall.greenGroup)])
+    }
 
     /// The director page HongMix keeps open (hidden) to admit, mute, hang up and chat.
     var directorURL: URL {
@@ -123,6 +127,8 @@ struct CallGuest: Equatable {
     var confirmRejoin = false
     /// For `confirmRejoin`: the stream ID that guest had, so that guest coming back themselves gets the place back.
     var claimedFrom: String? = nil
+    /// VDO.Ninja sub-groups the director page reports for this guest (`GuestCall.stageGroup` / `greenGroup`).
+    var groups: [String] = []
 }
 
 struct CallMessage: Equatable {
@@ -142,6 +148,22 @@ struct GuestCall {
     /// A guest (not waiting) who drops out of the list keeps their place this long: VDO.Ninja's view link on
     /// the input picks the guest up again by itself when they come back with the same stream ID.
     static let reconnectGrace: TimeInterval = 30
+    /// VDO.Ninja sub-groups: a guest in a group only sees and hears others in that group (the receiver filters, so
+    /// HongMix's own pages, in no group, still see everyone). On an input: the stage, with the return feed. Green
+    /// room: with the moderators, so they can prepare a speaker without the guests on air hearing it.
+    static let stageGroup = "1", greenGroup = "2"
+
+    /// Group buttons the director page must toggle to put each admitted guest in its own group (VDO.Ninja's group
+    /// action toggles, so this follows what the director page reports). Waiting, queued and dropped guests: none.
+    var groupToggles: [(streamID: String, group: String)] {
+        guests.flatMap { g -> [(streamID: String, group: String)] in
+            guard g.stage != .waiting, !g.queued, g.goneSince == nil else { return [] }
+            let want: String
+            if case .onInput = g.stage { want = Self.stageGroup } else { want = Self.greenGroup }
+            return [Self.stageGroup, Self.greenGroup].filter { ($0 == want) != g.groups.contains($0) }.map { (g.streamID, $0) }
+        }
+    }
+
     /// Hung up by HongMix: not listed again while VDO.Ninja still reports them for a moment.
     private var hungUp: [String: Date] = [:]
 
@@ -183,6 +205,7 @@ struct GuestCall {
             g.queued = queued
             g.label = label
             g.muted = item["muted"] as? Bool == true
+            g.groups = (item["group"] as? [Any] ?? []).map { "\($0)" }
             g.goneSince = nil
             seen.append(g)
         }
@@ -291,6 +314,8 @@ enum GuestCommand {
     case chat(String, to: String?)
     /// Stays on the guest's screen until replaced (e.g. "Live in 1 minute").
     case pinned(String, to: String)
+    /// Toggle the guest's membership of a VDO.Ninja sub-group.
+    case group(String, String)
 
     /// The message for `processMessage()`; empty when the target can't be addressed safely.
     var message: [String: Any] {
@@ -302,6 +327,7 @@ enum GuestCommand {
         case .chat(let t, let s?): m = ["action": "sendChat", "target": s, "value": t]
         case .chat(let t, nil): return ["action": "sendChat", "value": t]
         case .pinned(let t, let s): m = ["action": "sendPinnedDirectorChat", "target": s, "value": t]
+        case .group(let s, let g): m = ["action": "group", "target": s, "value": g]
         }
         // VDO.Ninja reads a numeric target below 100 as a slot number, not a stream ID
         if let t = m["target"] as? String, let n = Int(t), n < 100 { return [:] }

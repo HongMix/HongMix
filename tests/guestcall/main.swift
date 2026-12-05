@@ -210,6 +210,20 @@ gl.assign("a", slot: 2)
 check(gl.setLive("a", true) && gl.liveSlots == [2], "on an input: LIVE allowed")
 gl.unassign("a"); check(gl.guest("a")?.live == false, "back to the green room: LIVE off")
 
+// Groups: on an input = stage (1), green room = 2; follows what the director page reports; waiting guests untouched
+var gp = GuestCall()
+gp.update(details: details(#"{"u1":{"streamID":"a","label":"A"},"u2":{"streamID":"w","label":"W","others":{"remove-queue":true}}}"#), now: t0)
+check(gp.groupToggles.map { "\($0.streamID)\($0.group)" } == ["a2"], "green room guest goes to group 2, waiting guest untouched")
+gp.update(details: details(#"{"u1":{"streamID":"a","label":"A","group":["2"]}}"#), now: t0)
+check(gp.groupToggles.isEmpty, "reported in group 2: nothing to do")
+gp.assign("a", slot: 1)
+check(gp.groupToggles.map { "\($0.streamID)\($0.group)" } == ["a1", "a2"], "on an input: join 1, leave 2")
+gp.update(details: details(#"{"u1":{"streamID":"a","label":"A","group":["1"]}}"#), now: t0)
+check(gp.groupToggles.isEmpty, "on stage: done")
+check(GuestCommand.group("abc123", "1").message["action"] as? String == "group", "group command")
+let ml = URLComponents(url: GuestRoom(room: "r", password: "p", moderatorKey: "m").moderatorLink, resolvingAgainstBaseURL: false)!
+check(ml.queryItems?.first { $0.name == "group" }?.value == "2", "moderators start in the green room's group")
+
 // A waiting guest who leaves is gone at once; a hung-up guest is gone at once and not listed again right away
 var hq = GuestCall()
 hq.update(details: details(#"{"u1":{"streamID":"w1","label":"W","others":{"remove-queue":true}},"u2":{"streamID":"g1","label":"G"}}"#), now: t0)

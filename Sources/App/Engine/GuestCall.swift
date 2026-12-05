@@ -446,8 +446,14 @@ final class GuestCallEngine: ObservableObject {
             lastAdmit[sid] = now
             admit(sid)
         }
+        // each admitted guest in its group (stage / green room); the action toggles, so wait for the report
+        for t in call.groupToggles where now.timeIntervalSince(lastGroup[t.streamID + "|" + t.group] ?? .distantPast) > 3 {
+            lastGroup[t.streamID + "|" + t.group] = now
+            send(.group(t.streamID, t.group))
+        }
     }
     private var lastAdmit: [String: Date] = [:]
+    private var lastGroup: [String: Date] = [:]
 
     /// MultiView label extra per Video Call input ("Anna · LIVE"); read on the render thread.
     private static var tileLabels: [UUID: (name: String, live: Bool)] = [:]
