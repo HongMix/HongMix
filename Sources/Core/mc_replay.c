@@ -506,6 +506,21 @@ void mc_replay_store_flush(mc_replay_store *st) {
     pthread_mutex_unlock(&st->q_lock);
 }
 
+void mc_replay_store_seal(mc_replay_store *st) {
+    if (!st) return;
+    pthread_mutex_lock(&st->q_lock);
+    st->stop = 1;                       // the writer drains the queue, then exits; writes are refused from here
+    pthread_cond_signal(&st->q_work);
+    pthread_cond_broadcast(&st->q_done);
+    pthread_mutex_unlock(&st->q_lock);
+    if (st->thread_ok) pthread_join(st->thread, NULL);
+    st->thread_ok = 0;
+    pthread_mutex_lock(&st->q_lock);    // queue is empty: readers never touch ring/pq while pend_n == 0
+    free(st->ring); st->ring = NULL;
+    free(st->pq); st->pq = NULL;
+    pthread_mutex_unlock(&st->q_lock);
+}
+
 void mc_replay_store_get_stats(mc_replay_store *st, mc_replay_store_stats *out) {
     if (!out) return;
     memset(out, 0, sizeof(*out));

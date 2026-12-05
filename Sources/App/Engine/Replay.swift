@@ -1093,7 +1093,7 @@ final class ReplayEngine: ObservableObject {
         }
         mc_output_close(out)                // flush the last frames into the clip store
         mc_replay_sink_free(sink)
-        mc_replay_store_flush(ast)          // on disk before playback (readers would also find it queued)
+        mc_replay_store_seal(ast)           // on disk, read-only: frees the 32 MB write queue (it piled up per clip)
         lock.lock()
         let stillValid = ok && aiEpoch == epoch && !aiCancelled.contains(e.id)
         if stillValid {
