@@ -1121,8 +1121,9 @@ final class ReplayEngine: ObservableObject {
         aiIndex.removeAll { $0.id == id }
         lock.unlock()
         aiClips[id] = nil
-        // close on the player queue: a tick may still hold the clip from its snapshot
-        queue.async { for c in clips { mc_replay_store_close(c.store, 1) } }
+        // close after the player queue (a tick may hold the clip from its snapshot) and the export queue
+        // (a running slow-motion export reads it until it ends)
+        queue.async { self.exportQueue.async { for c in clips { mc_replay_store_close(c.store, 1) } } }
     }
 
     // MARK: Transport (selected channels)
