@@ -340,6 +340,17 @@ do {
     e.reset(); e.sync(); usleep(200_000)
     lk.lock(); let zAfter = r.z.last; lk.unlock()
     check(zAfter == 7, "easer: reset (preset / home) sends nothing further")
+    // reset is synchronous: once it returns no tick can still emit (a move must not land after home / a preset)
+    for _ in 0..<20 {
+        e.setPanTilt(24, 0, time: 0.2, latched: true)
+        usleep(UInt32.random(in: 0...120_000))
+        e.reset()
+        lk.lock(); let n = r.pt.count; lk.unlock()
+        usleep(120_000)
+        lk.lock(); let m = r.pt.count; lk.unlock()
+        if n != m { check(false, "easer: no emit after reset() returns", "\(m - n) late"); break }
+    }
+    check(true, "easer: reset() returns only after the last tick (20 random runs)")
 }
 
 print("\nfake camera log: \(logPath)")

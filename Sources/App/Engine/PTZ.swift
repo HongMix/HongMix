@@ -746,8 +746,9 @@ final class PTZEaser {
     }
 
     /// Preset recall / home / disconnect: forget the speeds without sending anything (the camera takes over).
+    /// Synchronous: once it returns no tick can still hand a speed to the drivers.
     func reset() {
-        q.async { self.pan = Axis(); self.tilt = Axis(); self.zoom = Axis(); self.timer?.cancel(); self.timer = nil }
+        q.sync { self.pan = Axis(); self.tilt = Axis(); self.zoom = Axis(); self.timer?.cancel(); self.timer = nil }
     }
 
     func sync() { q.sync {} }
@@ -893,6 +894,11 @@ final class PTZController: ObservableObject {
                 || config.port != oldValue.port || config.address != oldValue.address
                 || config.presetSpeed != oldValue.presetSpeed
             if linkChanged && backend != nil { reconnect() }
+            if (config.smoothTime > 0) != (oldValue.smoothTime > 0) {   // smooth on/off mid-move: one path stops it all
+                easer.reset()
+                panTilt.invalidate(); panTilt.stop()
+                zoomDriver.invalidate(); zoomDriver.stop()
+            }
         }
     }
     /// Connection status (idle / connecting / connected / error message).
@@ -1038,6 +1044,7 @@ final class PTZController: ObservableObject {
     func home() {
         easer.reset()
         panTilt.invalidate()
+        panTilt.sync()          // a ramped speed already handed to the driver goes out before .home, not after
         send(.home)
     }
 
@@ -1053,6 +1060,7 @@ final class PTZController: ObservableObject {
         easer.reset()
         panTilt.invalidate()
         zoomDriver.invalidate()
+        panTilt.sync(); zoomDriver.sync()   // a ramped speed already handed over goes out before the recall
         activePreset = number
         send(.presetRecall(config.wireNumber(number)))
     }
