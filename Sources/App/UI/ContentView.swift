@@ -727,6 +727,8 @@ struct MonitorPane: View {
                 }
                 if engine.positionEdit {
                     PositionEditLayer(layers: editLayers())
+                } else if title == "Preview", let m = input as? MultiLayoutInput {
+                    MultiLayoutPreviewBoxMenu(ml: m)
                 } else if let b = browser {
                     BrowserInteractionLayer(browser: b, sourceSize: {
                         // both monitors draw the composed 16:9 frame
@@ -745,6 +747,48 @@ struct MonitorPane: View {
         .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
             .stroke(headerTally ? Color.white.opacity(0.12) : color, lineWidth: headerTally ? 1 : (mono ? 1.5 : 2)))
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// MultiLayout on Preview: right-click a box in the picture → another input for that box.
+struct MultiLayoutPreviewBoxMenu: View {
+    @Environment(SwitcherEngine.self) var engine
+    let ml: MultiLayoutInput
+    @ViewState private var box: Int? = nil
+
+    var body: some View {
+        GeometryReader { geo in
+            Color.clear
+                .contentShape(Rectangle())
+                .onContinuousHover { phase in
+                    guard case .active(let p) = phase, geo.size.width > 0, geo.size.height > 0 else { return }
+                    let s = ml.multiLayout
+                    let k = s.scenes.indices.contains(s.scene)
+                        ? s.scenes[s.scene].box(atX: Double(p.x / geo.size.width), y: Double(p.y / geo.size.height)) : nil
+                    if k != box { box = k }
+                }
+                .contextMenu {
+                    if let k = box {
+                        Text(Lf("상자 %@", "\(k + 1)"))
+                        choices(k)
+                    } else {
+                        ForEach(0..<MLScene.boxCount, id: \.self) { k in
+                            Menu(Lf("상자 %@ — %@", "\(k + 1)", name(ml.multiLayout.boxes[k].inputID))) { choices(k) }
+                        }
+                    }
+                }
+        }
+    }
+
+    private func name(_ id: UUID?) -> String { id.flatMap { engine.input(withID: $0)?.config.name } ?? L("비어 있음") }
+
+    @ViewBuilder private func choices(_ k: Int) -> some View {
+        let cur = ml.multiLayout.boxes[k].inputID
+        Button((cur == nil ? "✓ " : "") + L("비어 있음")) { ml.setInput(nil, box: k) }
+        Divider()
+        ForEach(engine.inputs.filter { $0.id != ml.id && $0.kind != .audio }, id: \.id) { i in
+            Button((cur == i.id ? "✓ " : "") + i.config.name) { ml.setInput(i.id, box: k) }
+        }
     }
 }
 
