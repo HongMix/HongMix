@@ -1353,6 +1353,15 @@ final class SwitcherEngine {
         switchEvents.send()
     }
 
+    /// Right-click on a tile's overlay key: remember `id` on the channel without putting it on air (the channel's own
+    /// key, a shortcut or Companion then takes it in). Not while the channel is on air: that would change the picture.
+    func assignOverlay(_ channel: Int, _ id: UUID) {
+        let c = channel - 1
+        guard (0..<SwitcherEngine.overlayCount).contains(c), !overlayOn[c], input(withID: id) != nil else { return }
+        overlayIDs[c] = id          // overlayIn puts it in the render state when the channel goes on
+        switchEvents.send()
+    }
+
     func overlayOut(_ channel: Int) {
         let c = channel - 1
         guard (0..<SwitcherEngine.overlayCount).contains(c) else { return }

@@ -1262,6 +1262,7 @@ struct InputBox: View {
             Button(L("미리보기로 선택")) { engine.setPreview(input.id) }
             Button(L("속성…")) { sheet = SheetRequest(kind: input.kind, editing: input, mode: .properties) }
             Button(L("크게 보기 (별도 창)")) { InputMonitorWindow.show(input, engine: engine) }
+            MultiLayoutBoxMenu(input: input)
             Divider()
             Button(L("가상 입력 복사")) { engine.createVirtualInput(of: input) }
                 .disabled(input.kind == .audio)
@@ -1374,6 +1375,7 @@ struct InputBox: View {
                                 OverlayChannelButton(channel: channel, active: onAir, linked: assigned, height: 16, fontSize: 8) {
                                     engine.toggleOverlay(channel, input.id)
                                 }
+                                .contextMenu { OverlayAssignMenu(input: input) }
                                 .help(Lf("Overlay %@ · %@", "\(channel)", onAir ? L("출력 중 · 클릭해 종료") : assigned ? L("지정됨 · 클릭해 출력") : L("이 입력을 지정하고 출력")))
                             }
                         }
@@ -2670,3 +2672,45 @@ struct BrushedMetal: View {
     }()
 }
 
+
+/// Right-click on a tile's overlay key: put this input on an overlay channel without taking it on air.
+struct OverlayAssignMenu: View {
+    @Environment(SwitcherEngine.self) var engine
+    let input: InputSource
+
+    var body: some View {
+        Menu(L("오버레이에 지정 (출력 안 함)")) {
+            ForEach(1...SwitcherEngine.overlayCount, id: \.self) { ch in
+                let cur = engine.overlayIDs[ch - 1]
+                let onAir = engine.overlayOn[ch - 1]
+                let now = cur.flatMap { engine.input(withID: $0)?.config.name }
+                Button((cur == input.id ? "✓ " : "") + "Overlay \(ch)" + (now.map { " — " + $0 } ?? "") + (onAir ? L(" (출력 중)") : "")) {
+                    engine.assignOverlay(ch, input.id)
+                }
+                .disabled(onAir || cur == input.id)
+            }
+        }
+        Divider()
+    }
+}
+
+/// Right-click on a tile while a MultiLayout is on Preview: put this input in one of its boxes. Preview only, so a
+/// stray right-click never changes Program.
+struct MultiLayoutBoxMenu: View {
+    @Environment(SwitcherEngine.self) var engine
+    let input: InputSource
+
+    var body: some View {
+        if let id = engine.previewID, id != input.id, input.kind != .audio,
+           let m = engine.input(withID: id) as? MultiLayoutInput {
+            Menu(Lf("%@ (Preview)의 상자에 놓기", m.config.name)) {
+                ForEach(0..<MLScene.boxCount, id: \.self) { k in
+                    let cur = m.multiLayout.boxes[k].inputID
+                    let name = cur.flatMap { engine.input(withID: $0)?.config.name } ?? L("비어 있음")
+                    Button((cur == input.id ? "✓ " : "") + Lf("상자 %@ — %@", "\(k + 1)", name)) { m.setInput(input.id, box: k) }
+                        .disabled(cur == input.id)
+                }
+            }
+        }
+    }
+}
