@@ -2043,7 +2043,7 @@ struct InputChannelStrip: View {
         ChannelStrip(title: faderBus > 0 ? "→\(busName)  \(number) \(input.name)" : "\(number) \(input.name)",
                      volume: faderValue, muted: $input.muted,
                      meter: { mixer.meter(for: id) }, highlight: hl, meterSupported: input.hasAudio,
-                     audioState: state, onAudioState: { press(state) },
+                     audioState: state, onAudioState: { press(state) }, setAudioState: { set($0) },
                      meterDim: { !mixer.reachesMaster(id) },
                      tint: faderBus > 0 ? BusLook.color(engine, faderBus) : nil, fx: $input.audioFX) {
             VStack(spacing: MixerLook.gap) {
@@ -2100,6 +2100,15 @@ struct InputChannelStrip: View {
     }
 
     /// vMix-style audio button: AUTO → manual ON (Follow off), ON / ON AIR → MUTE, MUTE → back.
+    /// Right-click on the audio button: pick the mode directly (the click cycle never leads back to AUTO).
+    private func set(_ state: InputAudioState) {
+        switch state {
+        case .auto, .onAir: input.audioFollowsVideo = true; input.muted = false
+        case .on: input.audioFollowsVideo = false; input.muted = false
+        case .mute: input.muted = true
+        }
+    }
+
     private func press(_ state: InputAudioState) {
         switch state {
         case .auto: input.audioFollowsVideo = false; input.muted = false
@@ -2228,6 +2237,8 @@ struct ChannelStrip<Accessory: View>: View {
     var meterSupported = true
     var audioState: InputAudioState? = nil
     var onAudioState: (() -> Void)? = nil
+    /// Right-click menu on the audio button: AUTO / ON / MUTE.
+    var setAudioState: ((InputAudioState) -> Void)? = nil
     var meterDim: (() -> Bool)? = nil
     /// small badge before the title (a renamed bus keeps showing its letter)
     var badge: String? = nil
@@ -2243,7 +2254,7 @@ struct ChannelStrip<Accessory: View>: View {
 
     init(title: String, volume: Binding<Float>, muted: Binding<Bool>, meter: @escaping () -> (Float, Float),
          highlight: Color?, meterSupported: Bool = true, audioState: InputAudioState? = nil,
-         onAudioState: (() -> Void)? = nil, meterDim: (() -> Bool)? = nil, badge: String? = nil, tint: Color? = nil,
+         onAudioState: (() -> Void)? = nil, setAudioState: ((InputAudioState) -> Void)? = nil, meterDim: (() -> Bool)? = nil, badge: String? = nil, tint: Color? = nil,
          fx: Binding<AudioFX>? = nil, onTitleTap: (() -> Void)? = nil, onTitleDoubleTap: (() -> Void)? = nil,
          @ViewBuilder accessory: () -> Accessory) {
         self.fx = fx
@@ -2259,6 +2270,7 @@ struct ChannelStrip<Accessory: View>: View {
         self.meterSupported = meterSupported
         self.audioState = audioState
         self.onAudioState = onAudioState
+        self.setAudioState = setAudioState
         self.meterDim = meterDim
         self.accessory = accessory()
     }
@@ -2427,6 +2439,13 @@ struct ChannelStrip<Accessory: View>: View {
         }
         .buttonStyle(.plain)
         .help(st?.help ?? L("음소거"))
+        .contextMenu {
+            if let set = setAudioState, let st {
+                Button((st == .auto || st == .onAir ? "✓ " : "") + "AUTO") { set(.auto) }
+                Button((st == .on ? "✓ " : "") + "ON") { set(.on) }
+                Button((st == .mute ? "✓ " : "") + "MUTE") { set(.mute) }
+            }
+        }
     }
 }
 
