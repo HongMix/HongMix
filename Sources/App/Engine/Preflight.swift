@@ -108,8 +108,11 @@ enum DiskSpace {
         let fm = FileManager.default
         while !fm.fileExists(atPath: p) && p != "/" { p = (p as NSString).deletingLastPathComponent }
         let url = URL(fileURLWithPath: p)
-        if let v = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]),
-           let c = v.volumeAvailableCapacityForImportantUsage { return c }
+        if let v = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey]) {
+            // exFAT / FAT / some network volumes report 0 for "important usage" while they have room: use plain free space
+            if let c = v.volumeAvailableCapacityForImportantUsage, c > 0 { return c }
+            if let c = v.volumeAvailableCapacity { return Int64(c) }
+        }
         return (try? fm.attributesOfFileSystem(forPath: p)[.systemFreeSize] as? NSNumber)?.int64Value
     }
 }

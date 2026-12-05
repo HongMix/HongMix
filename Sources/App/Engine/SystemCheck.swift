@@ -280,8 +280,8 @@ final class SystemCheck: ObservableObject {
         u.memUsed = memoryUsed()
         var url = URL(fileURLWithPath: (recordFolder as NSString).expandingTildeInPath)
         while !FileManager.default.fileExists(atPath: url.path) && url.path != "/" { url.deleteLastPathComponent() }
-        if let v = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey, .volumeLocalizedNameKey]) {
-            u.diskFree = Double(v.volumeAvailableCapacityForImportantUsage ?? 0)
+        if let v = try? url.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeLocalizedNameKey]) {
+            u.diskFree = Double(DiskSpace.freeBytes(at: url.path) ?? 0)
             u.diskTotal = Double(v.volumeTotalCapacity ?? 1)
             u.diskName = v.volumeLocalizedName ?? ""
         }
