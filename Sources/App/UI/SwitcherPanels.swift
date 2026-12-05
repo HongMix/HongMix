@@ -1674,7 +1674,7 @@ struct PluginRow: View {
     /// "EQ·AU2"; the Audio Unit part greyed while the option is off (saved, but not running).
     private var label: Text {
         var parts = active.map(\.short)
-        if let g = gain?.wrappedValue, g >= 0.5 { parts.insert(String(format: "+%.0fdB", g), at: 0) }
+        if let g = gain?.wrappedValue, g >= 0.5 { parts.insert(String(format: "+%gdB", g), at: 0) }
         let builtIn = parts.joined(separator: "·")
         let au = auCount > 0 ? Text("AU\(auCount)").foregroundColor(AUChainBox.enabled ? .white : Color(white: 0.5)) : nil
         if builtIn.isEmpty { return au ?? Text("FX").foregroundColor(Color(white: 0.6)) }
@@ -1698,7 +1698,7 @@ struct PluginRow: View {
                 ForEach(PluginKind.allCases) { k in Button(k.title + " …") { editing = k } }
                 if let g = gain {
                     Divider()
-                    Button(String(format: "Gain (+%.1f dB) …", g.wrappedValue)) { editingGain = true }
+                    Button(Lf("게인 +%@ dB …", String(format: "%g", g.wrappedValue))) { editingGain = true }
                 }
                 if AUChainBox.enabled || !fx.au.isEmpty { Divider() }
                 // Audio Units (experimental, Settings › General): the strip's plugins (open / bypass / move / remove), then add one
@@ -1799,7 +1799,6 @@ enum PluginKind: String, CaseIterable, Identifiable {
     }
 }
 
-/// Settings of the plugins, one tab each (opened from a strip's plugin row).
 /// Gain of an input from its strip's FX menu (the same value as Properties › Audio › Gain).
 struct GainEditor: View {
     @Binding var gain: Float
@@ -1807,7 +1806,7 @@ struct GainEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Gain").bold()
+                Text(L("게인 (dB)")).bold()
                 Spacer()
                 Text(String(format: "+%.1f dB", gain)).monospacedDigit()
                 Button { gain = 0 } label: { Image(systemName: "arrow.counterclockwise") }
@@ -1821,6 +1820,7 @@ struct GainEditor: View {
     }
 }
 
+/// Settings of the plugins, one tab each (opened from a strip's plugin row).
 struct PluginEditor: View {
     @ViewState var kind: PluginKind   // @State is a macro Command Line Tools builds cannot expand (ViewState.swift)
     @Binding var fx: AudioFX
