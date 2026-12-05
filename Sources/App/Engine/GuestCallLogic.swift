@@ -195,8 +195,13 @@ struct GuestCall {
         guests.compactMap { g in if g.live, case .onInput(let s) = g.stage { return s } else { return nil } }.sorted()
     }
 
-    mutating func setLive(_ streamID: String, _ on: Bool) {
-        if let i = index(streamID) { guests[i].live = on }
+    /// LIVE only on an input: a guest in the green room or the queue is never on air. False = refused.
+    @discardableResult
+    mutating func setLive(_ streamID: String, _ on: Bool) -> Bool {
+        guard let i = index(streamID) else { return false }
+        if on, case .onInput = guests[i].stage {} else if on { return false }
+        guests[i].live = on
+        return true
     }
 
     mutating func setReady(_ streamID: String, _ ready: Bool) {

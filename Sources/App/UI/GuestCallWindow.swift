@@ -207,6 +207,8 @@ struct GuestCallWindow: View {
         }
     }
 
+    private func onInput(_ g: CallGuest) -> Bool { if case .onInput = g.stage { true } else { false } }
+
     private func row(_ g: CallGuest) -> some View {
         HStack(spacing: 10) {
             Button { gc.setReady(g.streamID, !g.ready) } label: {
@@ -241,7 +243,9 @@ struct GuestCallWindow: View {
                     .foregroundColor(g.live ? .white : .secondary)
             }
             .cueKey(g.live ? Theme.live : nil, prominent: true, cleanTint: g.live ? Theme.live : nil)
-            .help(L("LIVE: 화면이 다른 곳으로 가도 이 게스트의 소리는 계속 나갑니다 (게스트 화면에도 표시)"))
+            .disabled(!onInput(g))
+            .help(onInput(g) ? L("LIVE: 화면이 다른 곳으로 가도 이 게스트의 소리는 계속 나갑니다 (게스트 화면에도 표시)")
+                             : L("LIVE는 입력에 올린 게스트만 가능합니다"))
             Button { gc.mute(g.streamID, !g.muted) } label: {
                 Image(systemName: g.muted ? "mic.slash.fill" : "mic.fill")
                     .foregroundColor(g.muted ? Theme.live : .primary)

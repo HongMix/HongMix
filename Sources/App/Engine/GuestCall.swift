@@ -258,7 +258,7 @@ final class GuestCallEngine: ObservableObject {
     func setReady(_ sid: String, _ on: Bool) { call.setReady(sid, on) }
     /// LIVE: the guest's sound stays open whatever the picture shows; the guest sees it on screen.
     func setLive(_ sid: String, _ on: Bool) {
-        call.setLive(sid, on)
+        guard call.setLive(sid, on) else { return }      // green room / waiting: never LIVE
         syncInputs()
         send(.pinned(on ? "🔴 LIVE" : "Off air", to: sid))
     }
@@ -313,6 +313,7 @@ final class GuestCallEngine: ObservableObject {
             assign(g.streamID, slot: s)
         case "guestcalllive", "guestcalloffair":       // Value = guest
             guard let g = guestArg() else { return "Guest not found: \(value)" }
+            if fn == "guestcalllive", case .onInput = g.stage {} else if fn == "guestcalllive" { return "Guest is not on an input" }
             setLive(g.streamID, fn == "guestcalllive")
         case "guestcallready", "guestcallnotready":    // Value = guest
             guard let g = guestArg() else { return "Guest not found: \(value)" }

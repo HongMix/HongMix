@@ -119,6 +119,14 @@ rg.update(details: details("{}"), now: t0 + 1)
 rg.update(details: details(#"{"u2":{"streamID":"g2"}}"#), now: t0 + 2)
 check(rg.guests.count == 2, "a newcomer without a name doesn't take anyone's place")
 
+// LIVE only on an input: refused in the green room
+var gl = GuestCall()
+gl.update(details: details(#"{"u1":{"streamID":"a","label":"A"}}"#), now: t0)
+check(!gl.setLive("a", true) && gl.guest("a")?.live == false, "green room: LIVE refused")
+gl.assign("a", slot: 2)
+check(gl.setLive("a", true) && gl.liveSlots == [2], "on an input: LIVE allowed")
+gl.unassign("a"); check(gl.guest("a")?.live == false, "back to the green room: LIVE off")
+
 // A waiting guest who leaves is gone at once; a hung-up guest is gone at once and not listed again right away
 var hq = GuestCall()
 hq.update(details: details(#"{"u1":{"streamID":"w1","label":"W","others":{"remove-queue":true}},"u2":{"streamID":"g1","label":"G"}}"#), now: t0)
@@ -203,10 +211,10 @@ check(withReturn.guests.map(\.streamID) == ["s1"], "return feed left out of the 
 var live = GuestCall()
 live.update(details: details(#"{"u1":{"streamID":"s1","label":"Anna"},"u2":{"streamID":"s2","label":"Ben"}}"#))
 check(live.guest("s1")?.live == false, "not live by default")
+live.assign("s1", slot: 2)
 live.setLive("s1", true)
 live.update(details: details(#"{"u1":{"streamID":"s1","label":"Anna"},"u2":{"streamID":"s2","label":"Ben"}}"#))
 check(live.guest("s1")?.live == true && live.guest("s2")?.live == false, "live kept across updates, only that guest")
-live.assign("s1", slot: 2)
 check(live.liveSlots == [2], "the slot of a live guest is live (\(live.liveSlots))")
 live.assign("s1", slot: 1)
 check(live.liveSlots == [1], "live moves with the guest")
