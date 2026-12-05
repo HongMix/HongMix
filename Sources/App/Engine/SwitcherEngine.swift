@@ -1160,7 +1160,9 @@ final class SwitcherEngine {
             s.previewID = old
             newPgm = s.programID
             newPvw = s.previewID
+            s.stinger?.cutDone = true          // a playing stinger must not swap this cut back at its own cut point
         }
+        if stingerActive != nil { programChangeHandled = true }
         if dropOffAirPreview(newPvw) { newPvw = nil }
         let old = programID
         programID = newPgm
@@ -1184,7 +1186,9 @@ final class SwitcherEngine {
             s.transitionActive = false
             s.manualT = nil
             s.programID = id
+            s.stinger?.cutDone = true
         }
+        if stingerActive != nil { programChangeHandled = true }
         let old = programID
         programID = id
         goLive(id)
