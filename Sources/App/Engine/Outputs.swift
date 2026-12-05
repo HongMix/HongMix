@@ -331,6 +331,22 @@ enum RecordDisk {
         return p.isEmpty ? "/" : p
     }
 
+    /// What the record outputs writing to `folder`'s volume need together (main file and a backup on that volume).
+    /// shortcut: MultiCorder ISOs aren't counted (DiskTestRow says so); add them when ISO rates are estimated.
+    static func neededBytesPerSecond(onVolumeOf folder: String, configs: [OutputConfig], format: VideoFormat) -> Double {
+        func volume(_ p: String) -> NSObject? {
+            let u = URL(fileURLWithPath: existingFolder((p as NSString).expandingTildeInPath))
+            return (try? u.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier as? NSObject
+        }
+        guard let target = volume(folder) else { return 0 }
+        var total = 0.0
+        for c in configs where c.kind == .record {
+            let rate = c.estimatedRecordBytesPerSecond(format: format)
+            for f in [c.recordFolder, c.backupFolder] where !f.isEmpty && volume(f) == target { total += rate }
+        }
+        return total
+    }
+
     static func freeBytes(_ path: String) -> Int64? {
         var st = statfs()
         guard statfs(existingFolder(path), &st) == 0 else { return nil }
