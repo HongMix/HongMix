@@ -753,7 +753,7 @@ struct MonitorPane: View {
 /// MultiLayout on Preview: right-click a box in the picture → another input for that box.
 struct MultiLayoutPreviewBoxMenu: View {
     @Environment(SwitcherEngine.self) var engine
-    let ml: MultiLayoutInput
+    @ObservedObject var ml: MultiLayoutInput   // held boxes and box inputs change without the Preview input changing
     @ViewState private var box: Int? = nil
 
     var body: some View {
