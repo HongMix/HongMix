@@ -1118,6 +1118,8 @@ final class AudioDeviceInput: InputSource {
     private var active = false
     private var reopenPending = false                  // queue
     private var deviceLabel = ""
+    /// running through AudioDeviceHub (other channels than 1/2)
+    private var hubbed = false                         // queue
 
     private func reopen(after delay: Double) {
         queue.async {
@@ -1130,6 +1132,7 @@ final class AudioDeviceInput: InputSource {
                     s.stopRunning()
                     self.session = nil
                 }
+                if self.hubbed { AudioDeviceHub.shared.unsubscribe(id: self.id); self.hubbed = false }
                 self.configure()
             }
         }
@@ -1153,7 +1156,26 @@ final class AudioDeviceInput: InputSource {
     }
 
     private func configure() {
-        guard active, session == nil else { return }
+        guard active, session == nil, !hubbed else { return }
+        if let pick = config.audioChannels {
+            // other channels than 1/2: the interface is opened once (CoreAudio) and shared by its strips
+            let err = AudioDeviceHub.shared.subscribe(id: id, uid: config.audioDeviceID, pick: pick, failed: { [weak self] in
+                self?.postStatus(Int32(MC_STATE_ERROR), L("오디오 장치 오류 — 다시 여는 중"))
+                self?.reopen(after: 1)
+            }) { [weak self] p, n in
+                guard let self else { return }
+                self.noteAudioFrame()
+                self.audio.write(p, frames: n)
+            }
+            if let err {
+                postStatus(Int32(MC_STATE_ERROR), Lf("장치가 연결되지 않음: %@ — 연결되면 자동으로 다시 엽니다", deviceLabel) + " (\(err))")
+                reopen(after: 3)
+                return
+            }
+            hubbed = true
+            postStatus(Int32(MC_STATE_RUNNING), "\(deviceLabel) · \(pick.label)")
+            return
+        }
         delegate.owner = self
         let s = AVCaptureSession()
         s.beginConfiguration()
@@ -1201,6 +1223,7 @@ final class AudioDeviceInput: InputSource {
         queue.sync {
             session?.stopRunning()
             session = nil
+            if hubbed { AudioDeviceHub.shared.unsubscribe(id: id); hubbed = false }
         }
         audio.clear()
     }

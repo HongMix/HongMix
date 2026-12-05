@@ -216,6 +216,7 @@ XML 상태: `<hmVideoCue selected live remaining>`와 `<cue>`, MultiLayout 입�
 | `Audio / AudioOn / AudioOff` | Input | 입력 음소거를 바꿉니다. |
 | `AudioAuto / AudioAutoOn / AudioAutoOff` | Input | Audio Auto(오디오가 비디오를 따라감)를 설정합니다. |
 | `AudioBus / AudioBusOn / AudioBusOff` | Input, Value=M,A,B… | 입력의 버스 라우팅을 바꿉니다. |
+| `SetAudioChannels` | Input(오디오 입력), Value=13/14 · 5 · 1/2 | HongMix: 인터페이스의 채널 — 스테레오 쌍 또는 채널 하나(모노). |
 | `SetBusSend` | Input, Value=버스(A–G),레벨(0–100) | HongMix: 입력이 그 버스로 보내는 레벨 (100 = Master와 같음). Master는 그대로. XML `hmBusSends`. |
 | `SetBusSendFollow / SetBusSendOwn` | Input, Value=버스 | HongMix: 그 버스 레벨이 채널 페이더를 따라감 / 자체 레벨. |
 | `SetBusName / SetBusColor` | Value=버스,이름 / 버스,#RRGGBB | HongMix: 버스 이름과 색 (빈 값 = 기본). XML `<busA name color>`. |

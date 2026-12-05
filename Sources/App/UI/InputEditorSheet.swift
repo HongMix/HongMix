@@ -137,6 +137,8 @@ struct InputEditorSheet: View {
     @ViewState private var category: Category
     @ViewState private var cfg: InputConfig
     @ViewState private var nameEdited = false
+    @ViewState private var chanSelected: Set<Int> = []     // Audio Input: hand-picked channels (zero-based)
+    @ViewState private var chanAllMono = false
     @ViewState private var confirmChrome = false
     @ViewState private var chromeMessage = ""
 
@@ -753,14 +755,93 @@ struct InputEditorSheet: View {
                     if !nameEdited { cfg.name = d.localizedName }
                 }
             }
-            Picker(L("채널 구성"), selection: $cfg.audioFX.channelMode) {
-                Text(L("스테레오 (1+2)")).tag(0)
-                Text(L("모노 (1)")).tag(1)
-                Text(L("모노 (2)")).tag(2)
+            let chans = AudioDeviceHub.inputChannels(uid: cfg.audioDeviceID)
+            let choices = AudioChannelPick.choices(channels: max(chans, 2))
+            Picker(L("채널"), selection: channelChoice) {
+                Section(L("스테레오")) {
+                    ForEach(choices.stereo, id: \.self) { p in Text(p.label).tag("s\(p.first)") }
+                }
+                Section(L("모노")) {
+                    ForEach(choices.mono, id: \.self) { p in Text(p.label).tag("m\(p.first)") }
+                }
+            }
+            if chans > 0 {
+                Text(Lf("이 장치의 입력 채널: %@", "\(chans)")).font(.caption).foregroundColor(.secondary)
+            }
+            if chans > 2 {
+                // a multichannel interface: every pair (or channel) as its own strip, the device opened once
+                HStack {
+                    Text(L("모든 채널을 각각의 입력으로:"))
+                    Spacer()
+                    Button(Lf("%@ × 스테레오", "\(AudioChannelPick.all(channels: chans, stereo: true).count)")) { addAllChannels(chans, stereo: true) }
+                    Button(Lf("%@ × 모노", "\(chans)")) { addAllChannels(chans, stereo: false) }
+                }
+                // hand-picked channels: neighbours 1/2, 3/4 … become one stereo strip, the rest mono
+                Text(L("또는 채널을 골라서 (1/2, 3/4 … 처럼 이웃한 채널은 스테레오로 묶임):"))
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(46), alignment: .leading), count: 8), alignment: .leading) {
+                    ForEach(0..<chans, id: \.self) { c in
+                        Toggle("\(c + 1)", isOn: Binding(get: { chanSelected.contains(c) },
+                                                         set: { on in if on { chanSelected.insert(c) } else { chanSelected.remove(c) } }))
+                            .toggleStyle(.checkbox)
+                    }
+                }
+                let picked = AudioChannelPick.picks(selected: chanSelected, mono: chanAllMono)
+                HStack {
+                    Toggle(L("모두 모노로"), isOn: $chanAllMono).toggleStyle(.checkbox)
+                    Spacer()
+                    Text(picked.map(\.label).joined(separator: " · ")).foregroundColor(.secondary)
+                    Button(Lf("선택한 채널 추가 (%@)", "\(picked.count)")) { addChannels(picked) }
+                        .disabled(picked.isEmpty)
+                }
             }
             Text(L("마이크, USB 오디오 인터페이스, Dante/AVB 가상 사운드카드 등 macOS에 보이는 장치."))
                 .font(.caption).foregroundColor(.secondary)
         }
+    }
+
+    /// The channel picker: "s<first>" = stereo pair, "m<first>" = one channel. 1/2 and mono 1 / 2 keep the
+    /// proven AVCapture path (channel mode); other channels go through AudioDeviceHub.
+    private var channelChoice: Binding<String> {
+        Binding(get: {
+            if let p = cfg.audioChannels { return (p.mono ? "m" : "s") + "\(p.first)" }
+            switch cfg.audioFX.channelMode { case 1: return "m0"; case 2: return "m1"; default: return "s0" }
+        }, set: { v in
+            guard let first = Int(v.dropFirst()) else { return }
+            let mono = v.hasPrefix("m")
+            if !mono && first == 0 { cfg.audioChannels = nil; cfg.audioFX.channelMode = 0 }
+            else if mono && first <= 1 { cfg.audioChannels = nil; cfg.audioFX.channelMode = first + 1 }
+            else { cfg.audioChannels = AudioChannelPick(first: first, mono: mono); cfg.audioFX.channelMode = 0 }
+            if !nameEdited, let d = CameraInput.audioDevices().first(where: { $0.uniqueID == cfg.audioDeviceID }) {
+                cfg.name = AudioDeviceHub.inputChannels(uid: cfg.audioDeviceID) > 2
+                    ? "\(d.localizedName) \(AudioChannelPick(first: first, mono: mono).label)" : d.localizedName
+            }
+        })
+    }
+
+    /// Adds one audio input per pair (or channel) of the chosen device, named "<device> 3/4".
+    private func addAllChannels(_ chans: Int, stereo: Bool) {
+        addChannels(AudioChannelPick.all(channels: chans, stereo: stereo))
+    }
+
+    /// Adds one audio input per pick of the chosen device, named "<device> 3/4".
+    private func addChannels(_ picks: [AudioChannelPick]) {
+        let devName = CameraInput.audioDevices().first(where: { $0.uniqueID == cfg.audioDeviceID })?.localizedName ?? cfg.name
+        for (k, p) in picks.enumerated() {
+            var c = cfg
+            c.kind = .audio      // cfg.kind is only set in commit(); without this the strips start as media inputs
+            c.name = "\(devName) \(p.label)"
+            c.audioFX.channelMode = 0
+            c.audioChannels = (p == AudioChannelPick(first: 0, mono: false)) ? nil : p
+            c.audioFollowsVideo = false
+            if k == 0, let e = editing {
+                engine.replaceInput(e, with: c)          // editing: this input becomes the first pair, the rest are added
+            } else {
+                c.id = UUID()
+                c.category = editing?.config.category ?? InputCategory.current
+                engine.addInput(c)
+            }
+        }
+        dismiss()
     }
 
     // MARK: Logic
