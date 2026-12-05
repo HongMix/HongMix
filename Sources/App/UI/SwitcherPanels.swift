@@ -2099,7 +2099,6 @@ struct InputChannelStrip: View {
         }
     }
 
-    /// vMix-style audio button: AUTO → manual ON (Follow off), ON / ON AIR → MUTE, MUTE → back.
     /// Right-click on the audio button: pick the mode directly (the click cycle never leads back to AUTO).
     private func set(_ state: InputAudioState) {
         switch state {
@@ -2109,6 +2108,7 @@ struct InputChannelStrip: View {
         }
     }
 
+    /// vMix-style audio button: AUTO → manual ON (Follow off), ON / ON AIR → MUTE, MUTE → back.
     private func press(_ state: InputAudioState) {
         switch state {
         case .auto: input.audioFollowsVideo = false; input.muted = false
