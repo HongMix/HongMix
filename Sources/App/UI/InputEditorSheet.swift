@@ -782,6 +782,8 @@ struct InputEditorSheet: View {
                     ForEach(choices.mono, id: \.self) { p in Text(p.label).tag("m\(p.first)") }
                 }
             }
+            Toggle(L("입력 목록에 표시 안 함"), isOn: $cfg.hiddenInInputs)
+                .help(L("오디오 입력은 믹서에만 보입니다. 속성 › 오디오에서 다시 켤 수 있습니다."))
             if chans > 0 {
                 Text(Lf("이 장치의 입력 채널: %@", "\(chans)")).font(.caption).foregroundColor(.secondary)
             }
@@ -1114,6 +1116,7 @@ struct InputEditorSheet: View {
     private func commit() {
         var c = cfg
         c.kind = kind
+        if kind != .audio { c.hiddenInInputs = false }
         switch kind {
         case .stream:
             c.url = buildStreamURL()
