@@ -651,15 +651,28 @@ final class BrowserInput: InputSource {
     /// Handle of the embedded Chromium browser (nil = WebKit fallback).
     private var engine: OpaquePointer?
     private var offAir = false                       // main thread
+    private var fixedFPS: Int32?                     // main thread; set by setFrameRate (Video Call director page)
     private static let offAirFPS: Int32 = 5
     private static var onAirFPS: Int32 { Int32(max(24, min(60, VideoSlot.programFPS.rounded(.up)))) }
+    private var paintFPS: Int32 { fixedFPS ?? (offAir ? Self.offAirFPS : Self.onAirFPS) }
+
+    /// A page nobody looks at (Video Call director / return feed): frames and sound are not copied anywhere.
+    var headless = false
+    /// Paint rate of the embedded engine (fps); the director page is only read through JS. Wins over the
+    /// "light unseen inputs" rate, which would otherwise put it back to program rate when it is cut to.
+    func setFrameRate(_ fps: Int) {
+        DispatchQueue.main.async {
+            self.fixedFPS = Int32(fps)
+            if let e = self.engine { mc_web_set_fps(e, self.paintFPS) }
+        }
+    }
 
     /// Main thread (syncTitleUse, option "light unseen inputs"): a web page nobody sees paints at 5 fps instead of
     /// program rate (each paint is a Chromium raster + a GPU copy). Back in use, it repaints at once.
     func setOffAir(_ off: Bool) {
         guard config.kind == .browser, off != offAir else { return }
         offAir = off
-        if let e = engine { mc_web_set_fps(e, off ? Self.offAirFPS : Self.onAirFPS) }
+        if let e = engine { mc_web_set_fps(e, paintFPS) }
     }
     var usesEngine: Bool { engine != nil }
     private var enginePool: CVPixelBufferPool?
@@ -711,8 +724,8 @@ final class BrowserInput: InputSource {
             }
         }
         var url = config.browserURL.trimmingCharacters(in: .whitespaces)
-        if url.isEmpty { url = "about:blank" } else if !url.contains("://") && !url.hasPrefix("about:") { url = "https://" + url }
-        let fps = offAir ? Self.offAirFPS : Self.onAirFPS
+        if url.isEmpty { url = "about:blank" } else if !url.contains("://") && !url.hasPrefix("about:") && !url.hasPrefix("data:") { url = "https://" + url }
+        let fps = paintFPS
         guard let h0 = mc_web_open(url, w, h, fps, config.browserTransparent ? 1 : 0, cb) else { return false }
         engine = h0
         captureMode = "engine"
@@ -722,7 +735,7 @@ final class BrowserInput: InputSource {
 
     /// GPU copy of Chromium's pooled IOSurface into our own buffer (must finish inside the callback).
     private func engineFrame(_ surfPtr: UnsafeMutableRawPointer, _ w: Int, _ h: Int) {
-        guard w > 0, h > 0 else { return }
+        guard w > 0, h > 0, !headless else { return }
         let ctx = MetalContext.shared
         let surf = Unmanaged<IOSurface>.fromOpaque(surfPtr).takeUnretainedValue()
         if enginePool == nil || enginePoolSize != (w, h) {
@@ -747,6 +760,7 @@ final class BrowserInput: InputSource {
 
     /// Chromium audio thread: planar float → interleaved stereo → mixer.
     private func engineAudio(_ planes: UnsafePointer<UnsafePointer<Float>?>, _ channels: Int, _ frames: Int, _ rate: Int) {
+        if headless { return }
         guard let l = planes[0] else { return }
         let r = channels > 1 ? (planes[1] ?? l) : l
         if audioScratch.count < frames * 2 { audioScratch = [Float](repeating: 0, count: frames * 2) }
@@ -772,6 +786,13 @@ final class BrowserInput: InputSource {
             web.evaluateJavaScript(code) { r, err in
                 result(r.map { "\($0)" } ?? err?.localizedDescription ?? "nil")
             }
+        }
+    }
+
+    /// Runs JS on the page without a result (Guest Call: commands for the VDO.Ninja director page).
+    func runJS(_ code: String) {
+        DispatchQueue.main.async {
+            if let e = self.engine { mc_web_eval_js(e, code) } else { self.webView?.evaluateJavaScript(code) }
         }
     }
 
@@ -902,7 +923,7 @@ final class BrowserInput: InputSource {
     func navigate(_ urlString: String) {
         DispatchQueue.main.async {
             var s = urlString.trimmingCharacters(in: .whitespaces)
-            if !s.contains("://") && !s.hasPrefix("about:") { s = "https://" + s }
+            if !s.contains("://") && !s.hasPrefix("about:") && !s.hasPrefix("data:") { s = "https://" + s }
             if let e = self.engine {
                 mc_web_navigate(e, s)
                 self.config.browserURL = s

@@ -144,6 +144,8 @@ enum APIProcessor {
         if fn.hasPrefix("replay") { return ReplayEngine.shared.api(fn, value, q) }
         if fn.hasPrefix("videocue") { return VideoCueEngine.shared.api(fn, value) }
         if fn.hasPrefix("multilayout") { return MultiLayoutInput.api(fn, value, input, e) }
+        if fn.hasPrefix("guestcall") { return GuestCallEngine.shared.api(fn, value) }
+        if fn.hasPrefix("toolviewer") { return ToolViewerAPI.api(fn, value) }
 
         // --- Transitions by effect name: Fade, Merge, Wipe, Slide, Fly, CrossZoom, Zoom
         if let t = TransitionType.named(function), t != .dip {
@@ -1554,7 +1556,7 @@ enum APIProcessor {
     /// "Stream|srt://…", "Title|LowerThird", "VideoCue", "MultiLayout"
     private static func addInput(_ value: String, _ e: SwitcherEngine) -> String? {
         var parts = value.split(separator: "|", maxSplits: 1).map(String.init)
-        if parts.count == 1, ["videocue", "multilayout", "clock"].contains(parts[0].lowercased()) { parts.append("") }    // no path needed
+        if parts.count == 1, ["videocue", "multilayout", "clock", "videocall", "guest"].contains(parts[0].lowercased()) { parts.append("") }    // no path needed
         guard parts.count == 2 else { return "Value=Type|Path" }
         let type = parts[0].lowercased(), arg = parts[1]
         var c: InputConfig
@@ -1577,6 +1579,11 @@ enum APIProcessor {
         case "multilayout":                    // Value=MultiLayout|name (boxes and scenes: MultiLayouts window / MultiLayout… functions)
             c = InputConfig(kind: .multiLayout, name: arg.isEmpty ? "MultiLayout" : arg)
             c.multiLayout = MultiLayoutSettings.starter
+        case "videocall", "guest":             // Value=VideoCall|slot (guests: Video Call window / GuestCall… functions)
+            let slot = max(1, Int(arg) ?? 1)
+            c = InputConfig(kind: .videoCall, name: "Guest \(slot)")
+            c.guestSlot = slot
+            c.browserURL = GuestCallEngine.blankPage
         case "virtualset":                     // Value=VirtualSet|background picture (presenter: VirtualSetPresenter)
             c = InputConfig(kind: .virtualSet, name: arg.isEmpty ? "Virtual Set" : ((arg as NSString).lastPathComponent as NSString).deletingPathExtension)
             c.virtualSet.backgroundPath = arg
@@ -1703,6 +1710,7 @@ enum APIProcessor {
         case .pdfSlides: return "PowerPoint"
         case .virtualSet: return "VirtualSet"
         case .multiLayout: return "MultiLayout"
+        case .videoCall: return "VideoCall"
         case .clock: return "Clock"
         }
     }
@@ -1836,6 +1844,20 @@ enum APIProcessor {
             }
         }
         x += "</audio><message>\(esc(e.lastMessage))</message>"
+        do {    // Guest Call (VDO.Ninja): the call and its guests
+            let gc = GuestCallEngine.shared
+            x += "<guestCall active=\"\(tf(gc.active))\" connected=\"\(tf(gc.connected))\">"
+            for g in gc.call.guests {
+                let stage: String
+                switch g.stage {
+                case .waiting: stage = "waiting"
+                case .greenRoom: stage = "greenroom"
+                case .onInput(let s): stage = "input\(s)"
+                }
+                x += "<guest id=\"\(esc(g.streamID))\" name=\"\(esc(g.label))\" stage=\"\(stage)\" ready=\"\(tf(g.ready))\" live=\"\(tf(g.live))\" muted=\"\(tf(g.muted))\" />"
+            }
+            x += "</guestCall>"
+        }
         x += "<dataSources>"
         for d in e.dataSources.sources {
             x += "<dataSource name=\"\(esc(d.config.name))\" rows=\"\(d.rows.count)\" row=\"\(d.config.row + 1)\" status=\"\(esc(d.status))\" />"

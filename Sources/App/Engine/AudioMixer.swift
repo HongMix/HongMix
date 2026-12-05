@@ -188,6 +188,12 @@ final class AudioMixer: ObservableObject {
     private var monitorFirstChannel = 0    // outputQueue
     private(set) var monitorError: String?
     private let routeRings = (0..<8).map { _ in RealtimeAudioRing(seconds: 3) }
+    /// Video Call return feed (what the guests hear): -1 = off, 0…busCount-1 = that bus, busCount = mix-minus
+    /// (inputs on master except the Video Call inputs, at the master fader). Under `lock`.
+    private var returnMode = -1
+    let returnRing = RealtimeAudioRing(seconds: 2)
+    private let minusBuf = UnsafeMutablePointer<Float>.allocate(capacity: 48000 * 2)   // maxFrames stereo
+    func setReturnAudio(_ mode: Int) { lock.lock(); returnMode = mode; lock.unlock() }
     private var routeActive = [Bool](repeating: false, count: 8)   // lock; render thread writes these rings
 
     // Output devices (8 bus routes + headphone monitor). AVAudioEngine stops for good on a device
@@ -374,7 +380,9 @@ final class AudioMixer: ObservableObject {
         AUChainBox.beginTick(blockSeconds: Double(n) / AUHost.sampleRate)
         for b in busBufs { b.initialize(repeating: 0, count: n * 2) }
         soloBuf.initialize(repeating: 0, count: n * 2)
+        minusBuf.initialize(repeating: 0, count: n * 2)
         lock.lock()
+        let retMode = returnMode
         let busSet = buses
         let hpGain = headphonesGain
         let dk = duck
@@ -605,6 +613,9 @@ final class AudioMixer: ObservableObject {
             if params.solo {
                 for i in 0..<(n * 2) { soloBuf[i] += tmpBuf[i] }
             }
+            if retMode == AudioMixer.busCount && mask & 1 != 0 && input.kind != .videoCall {
+                for i in 0..<(n * 2) { minusBuf[i] += tmpBuf[i] }
+            }
             _ = (peakL, peakR)
             meterScratch[input.id] = (inPeak.0 * params.gain, inPeak.1 * params.gain)
             var fl: UInt8 = 0
@@ -672,6 +683,12 @@ final class AudioMixer: ObservableObject {
             monitorRing.write(tmpBuf, frames: n)
         }
         for b in 0..<8 where activeRoutes[b] { routeRings[b].write(busBufs[b], frames: n) }
+        if retMode == AudioMixer.busCount {
+            for i in 0..<(n * 2) { minusBuf[i] = max(-1, min(1, minusBuf[i] * mTarget)) }
+            returnRing.write(minusBuf, frames: n)
+        } else if retMode >= 0 && retMode < AudioMixer.busCount {
+            returnRing.write(busBufs[retMode], frames: n)
+        }
         return n
     }
 
@@ -679,7 +696,7 @@ final class AudioMixer: ObservableObject {
     /// Files and replay are paced by the engine itself and keep the plain read path.
     private static func isLiveClocked(_ kind: InputKind) -> Bool {
         switch kind {
-        case .camera, .stream, .ndi, .omt, .decklink, .screen, .browser, .audio: return true
+        case .camera, .stream, .ndi, .omt, .decklink, .screen, .browser, .videoCall, .audio: return true
         case .media, .replay, .videoCue, .color, .image, .title, .photos, .pdfSlides, .virtualSet, .multiLayout, .clock: return false
         }
     }

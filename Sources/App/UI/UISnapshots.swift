@@ -47,6 +47,11 @@ enum UISnapshots {
         case "multilayouts":
             return view(MultiLayoutWindow().environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 1400, height: 820), to: path)
+        case "toolviewer":
+            return view(ToolViewer().environment(engine), size: NSSize(width: 1920, height: 1080), to: path)
+        case "videocall":
+            return view(GuestCallWindow().environment(engine).background(Color(white: 0.12)),
+                        size: NSSize(width: 1180, height: 720), to: path)
         case "addinput":        // Add Input, its category list (Camera selected)
             return view(InputEditorSheet(kind: .camera, editing: nil).environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 900, height: 760), to: path)

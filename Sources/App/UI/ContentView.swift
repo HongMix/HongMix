@@ -805,6 +805,7 @@ struct BrowserBadge: View {
 // MARK: - Bottom bar
 
 struct BottomBar: View {
+    @AppStorage(GuestCallEngine.enabledKey) private var remoteGuests = false   // Settings › Remote Guests
     @ObservedObject private var mixerDock = MixerDock.shared
     @AppStorage(ModulesLayout.key) private var modulesOn = false
     @Environment(SwitcherEngine.self) var engine
@@ -853,6 +854,10 @@ struct BottomBar: View {
                                 help: L("Video Cue — 큐 목록 재생: GO · STOP · 페이드"))
             ToolBarWindowButton(title: "MultiLayouts", symbol: "rectangle.3.group", windowID: "multilayouts",
                                 help: L("MultiLayouts — 상자 8개 레이아웃 · 장면 · 애니메이션 (SuperSource)"))
+            if remoteGuests {
+                ToolBarWindowButton(title: "Remote Guests", symbol: "phone.connection", windowID: "videocall",
+                                    help: L("Remote Guests — VDO.Ninja 게스트: 링크 · 대기실 · 준비 상태 · 채팅"))
+            }
             ToolBarWindowButton(title: "MultiView", symbol: "rectangle.split.3x3", windowID: "multiview",
                                 help: L("MultiView — 레이아웃 · 칸마다 화면 선택 · 여러 개 만들어 모니터에 보내기"))
             Button {

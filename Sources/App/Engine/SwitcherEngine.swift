@@ -514,6 +514,8 @@ final class SwitcherEngine {
         tcpAPI.engine = self
         InputSource.eventSink = { [weak self] input, e in self?.fireTriggers(input, e) }
         MultiLayoutInput.cancelExit = { [weak self] in self?.cancelLayoutExit() }
+        GuestCallEngine.shared.inputs = { [weak self] in self?.inputs ?? [] }
+        GuestCallEngine.shared.engine = self
         VideoCueEngine.outputs = { [weak self] in self?.inputs.filter { $0 is VideoCueInput }.map(\.id) ?? [] }
     }
 
@@ -2584,6 +2586,11 @@ final class SwitcherEngine {
                 t.label = MultiViewConfig.defaultLabel(targets[idx], number: nil, name: pvwName, simple: mv.simpleLabels)
             }
             if let own = mv.customLabel(idx) { t.label = own }
+            // Video Call input: the guest on it, and LIVE while their sound stays open
+            if case .input(let gid) = targets[idx], let extra = GuestCallEngine.tileLabel(gid) {
+                t.label = (t.label.map { $0 + " · " } ?? "") + extra.name
+                t.labelLive = extra.live
+            }
             t.labelBelow = below
             t.labelCentered = mv.centerLabels
             t.borderWidth = bw
@@ -2711,6 +2718,7 @@ final class SwitcherEngine {
         p.ducking = ducking
         p.replay = ReplayEngine.shared.settings
         p.videoCue = VideoCueEngine.shared.list
+        p.guestRoom = GuestCallEngine.shared.room
         let vcLists = VideoCueEngine.shared.allLists
         p.videoCueLists = vcLists.count > 1 ? vcLists : nil      // one list: as before (older builds read videoCue)
         p.videoCueShown = vcLists.count > 1 ? VideoCueEngine.shared.shown : nil
@@ -2757,6 +2765,7 @@ final class SwitcherEngine {
         ducking = project.ducking ?? DuckSettings()
         if let r = project.replay { ReplayEngine.shared.settings = r }
         VideoCueEngine.shared.load(project.videoCue ?? VideoCueList(), lists: project.videoCueLists, shown: project.videoCueShown ?? 0)
+        GuestCallEngine.shared.load(project.guestRoom)
         masterVolume = project.masterVolume ?? masterVolume
         if let s = project.stingers, let first = s.first { stingers = [first] }
         else { stingers = [StingerConfig()] }
@@ -2822,6 +2831,7 @@ struct ProjectFile: Codable {
     var ducking: DuckSettings? = nil
     var replay: ReplaySettings? = nil
     var videoCue: VideoCueList? = nil
+    var guestRoom: GuestRoom? = nil
     /// Video Cue playlists (only with more than one; `videoCue` is the shown one, for older builds).
     var videoCueLists: [VideoCueList]? = nil
     var videoCueShown: Int? = nil

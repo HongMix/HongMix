@@ -50,6 +50,8 @@ final class ShortcutManager: ObservableObject {
     static let windowKeys: [String: Set<String>] = [
         "Video Cue": ["Space", "Esc"],
         "MultiLayouts": Set((1...9).map(String.init) + ["Left", "Right", "Return", "Enter"]),
+        // the tools inside keep their own keys (Video Cue Space / Esc, MultiLayouts 1–9, ← →, Enter)
+        "ToolViewer": Set((1...9).map(String.init) + ["Space", "Esc", "Left", "Right", "Return", "Enter"]),
     ]
 
     private static let specialKeys: [UInt16: String] = [
