@@ -146,6 +146,9 @@ private struct PTZControlBody: View {
                     row(L("속도"), hint: "\(Int(ptz.config.panTiltSpeed * 100))%") {
                         Slider(value: $ptz.config.panTiltSpeed, in: 0.05...1).labelsHidden().frame(width: 260)
                     }
+                    row(L("부드럽게 시작·정지"), hint: ptz.config.smoothTime > 0 ? String(format: "%.1f s", ptz.config.smoothTime) : L("끔")) {
+                        Slider(value: $ptz.config.smoothTime, in: 0...2, step: 0.1).labelsHidden().frame(width: 260)
+                    }
                     Button(L("홈")) { ptz.home() }
                 }
             }

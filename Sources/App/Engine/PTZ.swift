@@ -63,6 +63,8 @@ struct PTZCameraConfig: Codable, Equatable {
     var panTiltSpeed: Double = 0.5
     /// Zoom speed slider 0…1 (vMix PTZZoomIn/Out default speed).
     var zoomSpeed: Double = 0.5
+    /// Smooth start / stop: seconds from the slowest speed to full speed and back (0 = off, moves start and stop at once).
+    var smoothTime: Double = 0
     /// NDI preset recall speed 0…1 (VISCA recalls at the camera's own preset speed).
     var presetSpeed: Double = 1
     /// true: preset 1 is sent as VISCA pp 00 / NDI 0 (Sony numbering). false: preset N → pp N (PTZOptics …).
@@ -104,6 +106,7 @@ struct PTZCameraConfig: Codable, Equatable {
         address = v(.address, d.address)
         panTiltSpeed = v(.panTiltSpeed, d.panTiltSpeed)
         zoomSpeed = v(.zoomSpeed, d.zoomSpeed)
+        smoothTime = v(.smoothTime, d.smoothTime)
         presetSpeed = v(.presetSpeed, d.presetSpeed)
         presetZeroBased = v(.presetZeroBased, d.presetZeroBased)
         presets = v(.presets, d.presets)
@@ -677,6 +680,106 @@ final class PTZAxisDriver<V: Equatable> {
     }
 }
 
+/// Smooth start / stop: speeds (in VISCA steps) build up exponentially from the slowest step to the target and
+/// ease down the same way, so a move never jumps between "all" and "nothing". Pure; called every `dt` seconds.
+enum PTZRamp {
+    /// One tick towards `target`. `time`: seconds from the slowest step to `max` (0 = instant, no ramp).
+    static func next(current c: Double, target t: Double, dt: Double, time: Double, max m: Double) -> Double {
+        guard time > 0, m > 1, c != t else { return t }
+        let g = pow(m, dt / time)                            // growth per tick: 1 → max in `time`
+        if c != 0 && (t == 0 || (t > 0) != (c > 0) || abs(t) < abs(c)) {
+            let mag = abs(c) / g                              // ease down; reversing goes through a stop
+            if t == 0 || (t > 0) != (c > 0) { return mag < 1 ? 0 : (c > 0 ? mag : -mag) }
+            return c > 0 ? max(t, mag) : min(t, -mag)
+        }
+        let mag = c == 0 ? 1 : abs(c) * g                     // build up from the slowest step
+        return t > 0 ? min(t, mag) : max(t, -mag)
+    }
+}
+
+/// Ramps pan/tilt and zoom speeds (PTZRamp) every 50 ms while anything moves and hands them to the throttled
+/// drivers. Joystick/rocker targets ("fed") ease to a stop when not refreshed for 500 ms; latched ones (API
+/// PTZMove…/PTZZoom…) run until stopped.
+final class PTZEaser {
+    struct Axis { var cur = 0.0, target = 0.0, latched = false, fed: UInt64 = 0, time = 0.0 }
+    private let q = DispatchQueue(label: "hongmix.ptz.easer")
+    private let emitPanTilt: (Int, Int) -> Void
+    private let emitZoom: (Int) -> Void
+    private let hardStopPanTilt: () -> Void
+    private let hardStopZoom: () -> Void
+    private var pan = Axis(), tilt = Axis(), zoom = Axis()
+    private var timer: DispatchSourceTimer?
+    let tick = 0.05, deadman = 0.5
+
+    init(emitPanTilt: @escaping (Int, Int) -> Void, emitZoom: @escaping (Int) -> Void,
+         hardStopPanTilt: @escaping () -> Void, hardStopZoom: @escaping () -> Void) {
+        self.emitPanTilt = emitPanTilt
+        self.emitZoom = emitZoom
+        self.hardStopPanTilt = hardStopPanTilt
+        self.hardStopZoom = hardStopZoom
+    }
+
+    private static func now() -> UInt64 { DispatchTime.now().uptimeNanoseconds }
+
+    /// Target speeds in VISCA steps; `time` = ramp seconds. A stop while nothing moves is sent at once (it may
+    /// stop a move started outside the easer).
+    func setPanTilt(_ p: Int, _ t: Int, time: Double, latched: Bool) {
+        q.async {
+            let now = Self.now()
+            if p == 0 && t == 0 && self.pan.cur == 0 && self.tilt.cur == 0 {
+                self.pan.target = 0; self.tilt.target = 0; self.hardStopPanTilt(); return
+            }
+            self.pan.latched = latched; self.pan.fed = now; self.pan.time = time
+            self.tilt.latched = latched; self.tilt.fed = now; self.tilt.time = time
+            self.pan.target = Double(p); self.tilt.target = Double(t)
+            self.run()
+        }
+    }
+
+    func setZoom(_ z: Int, time: Double, latched: Bool) {
+        q.async {
+            if z == 0 && self.zoom.cur == 0 { self.zoom.target = 0; self.hardStopZoom(); return }
+            self.zoom.latched = latched; self.zoom.fed = Self.now(); self.zoom.time = time
+            self.zoom.target = Double(z)
+            self.run()
+        }
+    }
+
+    /// Preset recall / home / disconnect: forget the speeds without sending anything (the camera takes over).
+    func reset() {
+        q.async { self.pan = Axis(); self.tilt = Axis(); self.zoom = Axis(); self.timer?.cancel(); self.timer = nil }
+    }
+
+    func sync() { q.sync {} }
+
+    private func run() {
+        guard timer == nil else { return }
+        step()
+        guard timer == nil, !settled else { return }
+        let t = DispatchSource.makeTimerSource(queue: q)
+        t.schedule(deadline: .now() + tick, repeating: tick)
+        t.setEventHandler { [weak self] in self?.step() }
+        timer = t
+        t.resume()
+    }
+
+    private var settled: Bool { [pan, tilt, zoom].allSatisfy { $0.cur == $0.target && $0.target == 0 } }
+
+    private func step() {
+        let now = Self.now()
+        func advance(_ a: inout Axis, max m: Int) -> Bool {
+            if !a.latched && a.target != 0 && Double(now &- a.fed) / 1e9 >= deadman { a.target = 0 }   // joystick gone
+            let before = a.cur
+            a.cur = PTZRamp.next(current: a.cur, target: a.target, dt: tick, time: a.time, max: Double(m))
+            return before != 0 || a.cur != 0
+        }
+        let p = advance(&pan, max: VISCA.maxPanSpeed), t = advance(&tilt, max: VISCA.maxTiltSpeed)
+        if p || t { emitPanTilt(Int(pan.cur.rounded()), Int(tilt.cur.rounded())) }
+        if advance(&zoom, max: VISCA.maxZoomSpeed) { emitZoom(Int(zoom.cur.rounded())) }
+        if settled { timer?.cancel(); timer = nil }
+    }
+}
+
 /// Joystick value → VISCA pan/tilt steps.
 struct PTZVelocity: Equatable {
     var pan: Int
@@ -809,6 +912,13 @@ final class PTZController: ObservableObject {
     private lazy var zoomDriver = PTZAxisDriver<Int>(zero: 0) { [weak self] z in
         self?.backend?.send(.zoom(z))
     }
+    /// Smooth start / stop (config.smoothTime > 0): speeds ramp before they reach the drivers.
+    private lazy var easer = PTZEaser(
+        emitPanTilt: { [weak self] p, t in self?.panTilt.set(PTZVelocity(pan: p, tilt: t)) },
+        emitZoom: { [weak self] z in self?.zoomDriver.set(z) },
+        hardStopPanTilt: { [weak self] in self?.panTilt.invalidate(); self?.panTilt.stop() },
+        hardStopZoom: { [weak self] in self?.zoomDriver.invalidate(); self?.zoomDriver.stop() })
+    private var smooth: Bool { config.smoothTime > 0 }
 
     init(input: InputSource, engine: SwitcherEngine?) {
         inputID = input.id
@@ -853,6 +963,8 @@ final class PTZController: ObservableObject {
     }
 
     func disconnect() {
+        easer.reset()
+        easer.sync()
         panTilt.stop()
         zoomDriver.stop()
         panTilt.sync()
@@ -880,10 +992,12 @@ final class PTZController: ObservableObject {
     /// no call arrives for 500 ms.
     func move(panSpeed: Double, tiltSpeed: Double) {
         connect()
-        panTilt.set(PTZVelocity(pan: panSpeed, tilt: tiltSpeed, scale: config.panTiltSpeed))
+        let v = PTZVelocity(pan: panSpeed, tilt: tiltSpeed, scale: config.panTiltSpeed)
+        if smooth { easer.setPanTilt(v.pan, v.tilt, time: config.smoothTime, latched: false) } else { panTilt.set(v) }
     }
 
     func stopMove() {
+        if smooth { easer.setPanTilt(0, 0, time: config.smoothTime, latched: false); return }
         panTilt.invalidate()
         panTilt.stop()
     }
@@ -891,10 +1005,12 @@ final class PTZController: ObservableObject {
     /// Zoom rocker: -1 (wide) … +1 (tele), scaled by `config.zoomSpeed`; same throttle / dead-man rules.
     func zoom(_ speed: Double) {
         connect()
-        zoomDriver.set(VISCA.step(speed, scale: config.zoomSpeed, max: VISCA.maxZoomSpeed))
+        let z = VISCA.step(speed, scale: config.zoomSpeed, max: VISCA.maxZoomSpeed)
+        if smooth { easer.setZoom(z, time: config.smoothTime, latched: false) } else { zoomDriver.set(z) }
     }
 
     func zoomStop() {
+        if smooth { easer.setZoom(0, time: config.smoothTime, latched: false); return }
         zoomDriver.invalidate()
         zoomDriver.stop()
     }
@@ -903,19 +1019,24 @@ final class PTZController: ObservableObject {
 
     /// Starts moving until `stopMove()` (vMix PTZMove…). pan/tilt direction -1, 0, 1; speed 0…1.
     func startMove(pan: Int, tilt: Int, speed: Double) {
-        panTilt.invalidate()
         let s = max(0.01, min(1, speed))
-        send(.panTilt(pan: pan.signum() * max(1, Int((s * Double(VISCA.maxPanSpeed)).rounded())),
-                      tilt: tilt.signum() * max(1, Int((s * Double(VISCA.maxTiltSpeed)).rounded()))))
+        let p = pan.signum() * max(1, Int((s * Double(VISCA.maxPanSpeed)).rounded()))
+        let t = tilt.signum() * max(1, Int((s * Double(VISCA.maxTiltSpeed)).rounded()))
+        if smooth { connect(); easer.setPanTilt(p, t, time: config.smoothTime, latched: true); return }
+        panTilt.invalidate()
+        send(.panTilt(pan: p, tilt: t))
     }
 
     /// Starts zooming until `zoomStop()`: direction + = in (tele), - = out; speed 0…1.
     func startZoom(direction: Int, speed: Double) {
+        let z = direction.signum() * max(1, Int((max(0, min(1, speed)) * Double(VISCA.maxZoomSpeed)).rounded()))
+        if smooth { connect(); easer.setZoom(z, time: config.smoothTime, latched: true); return }
         zoomDriver.invalidate()
-        send(.zoom(direction.signum() * max(1, Int((max(0, min(1, speed)) * Double(VISCA.maxZoomSpeed)).rounded()))))
+        send(.zoom(z))
     }
 
     func home() {
+        easer.reset()
         panTilt.invalidate()
         send(.home)
     }
@@ -929,6 +1050,7 @@ final class PTZController: ObservableObject {
     // MARK: presets
 
     func recallPreset(_ number: Int) {
+        easer.reset()
         panTilt.invalidate()
         zoomDriver.invalidate()
         activePreset = number
