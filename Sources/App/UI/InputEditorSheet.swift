@@ -140,6 +140,9 @@ struct InputEditorSheet: View {
     @ViewState private var nameEdited = false
     @ViewState private var chanSelected: Set<Int> = []     // Audio Input: hand-picked channels (zero-based)
     @ViewState private var chanAllMono = false
+    /// Input channels of the chosen audio device (0 = unknown): read when the device changes, not in the body
+    /// (a CoreAudio query per redraw)
+    @ViewState private var audioChans = 0
     @ViewState private var confirmChrome = false
     @ViewState private var chromeMessage = ""
 
@@ -764,10 +767,13 @@ struct InputEditorSheet: View {
                 sourceRow(d.localizedName, selected: cfg.audioDeviceID == d.uniqueID) {
                     cfg.audioDeviceID = d.uniqueID
                     if !nameEdited { cfg.name = d.localizedName }
+                    audioChans = AudioDeviceHub.inputChannels(uid: d.uniqueID)
                 }
             }
-            let chans = AudioDeviceHub.inputChannels(uid: cfg.audioDeviceID)
-            let choices = AudioChannelPick.choices(channels: max(chans, 2))
+            let chans = audioChans
+            // the saved pick stays listed while its interface is unplugged (or has fewer channels now)
+            let saved = cfg.audioChannels.map { $0.first + ($0.mono ? 1 : 2) } ?? 0
+            let choices = AudioChannelPick.choices(channels: max(chans, 2, saved))
             Picker(L("채널"), selection: channelChoice) {
                 Section(L("스테레오")) {
                     ForEach(choices.stereo, id: \.self) { p in Text(p.label).tag("s\(p.first)") }
@@ -823,7 +829,7 @@ struct InputEditorSheet: View {
             else if mono && first <= 1 { cfg.audioChannels = nil; cfg.audioFX.channelMode = first + 1 }
             else { cfg.audioChannels = AudioChannelPick(first: first, mono: mono); cfg.audioFX.channelMode = 0 }
             if !nameEdited, let d = CameraInput.audioDevices().first(where: { $0.uniqueID == cfg.audioDeviceID }) {
-                cfg.name = AudioDeviceHub.inputChannels(uid: cfg.audioDeviceID) > 2
+                cfg.name = audioChans > 2
                     ? "\(d.localizedName) \(AudioChannelPick(first: first, mono: mono).label)" : d.localizedName
             }
         })
@@ -891,6 +897,8 @@ struct InputEditorSheet: View {
 
     private func prepareCategory() {
         switch category {
+        case .audio:
+            audioChans = AudioDeviceHub.inputChannels(uid: cfg.audioDeviceID)
         case .omt:
             refreshOMT()
         case .ndiDesktop, .desktop:

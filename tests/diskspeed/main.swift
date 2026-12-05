@@ -22,6 +22,11 @@ if let r = DiskSpeed.measure(folder: dir, seconds: 1, maxBytes: 300_000_000) {
     print("  temp disk: \(Int(r.average / MB)) MB/s avg, \(Int(r.worst / MB)) worst, \(r.medium ?? "?") over \(r.interconnect ?? "?"), \(r.fileSystem)")
 } else { check(false, "measure returned nil") }
 check(((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? ["x"]).isEmpty, "test file removed")
+var polls = 0
+let t0 = Date()
+check(DiskSpeed.measure(folder: dir, seconds: 5, maxBytes: 300_000_000, stop: { polls += 1; return polls > 3 }) == nil
+      && Date().timeIntervalSince(t0) < 2, "stop (a recording started) ends the test at once")
+check(((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? ["x"]).isEmpty, "test file removed after stop")
 check(DiskSpeed.measure(folder: dir + "/does-not-exist", seconds: 1, maxBytes: 1_000_000) == nil, "missing folder: nil, not a crash")
 try? FileManager.default.removeItem(atPath: dir)
 

@@ -13,6 +13,7 @@ struct GeneralSettings: View {
     @AppStorage(AppLook.compactKey) private var compactLook = false
     @AppStorage(TransitionColumn.clockKey) private var transitionClock = false
     @AppStorage(GuestCallEngine.enabledKey) private var remoteGuests = false
+    @AppStorage(ToolsMenu.key) private var toolsMenu = false
     @AppStorage(InputConfig.newVideoLoopKey) private var newVideoLoop = false
     @AppStorage(InputTileRate.key) private var tileFPS = 6
     @AppStorage(InputCloseConfirm.key) private var confirmClose = true
@@ -64,8 +65,16 @@ struct GeneralSettings: View {
                 Text(L("입력과 오디오 믹서 사이에 빠른 조작 열을 둡니다 (Video Cue · Talent Cue · 스코어보드 · Replay · PTZ), 보기 › 모듈에서 추가합니다. 끄면(기본) 메인 창은 예전 그대로입니다."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("트랜지션 열 위에 시계 표시"), isOn: $transitionClock)
-                Toggle(L("Remote Guests (VDO.Ninja)"), isOn: $remoteGuests)
+                Toggle(L("Remote Guests (VDO.Ninja)"), isOn: Binding(
+                    get: { remoteGuests },
+                    set: { on in
+                        remoteGuests = on
+                        if !on { GuestCallEngine.shared.stop() }      // off ends a running call (nothing left hidden)
+                    }))
                 Text(L("원격 게스트를 브라우저 링크로 받습니다 (VDO.Ninja, 무료, 앱·계정 필요 없음): 아래쪽 버튼, 입력 추가 › Remote Guest. 끄면(기본) 아무것도 보이지 않습니다."))
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle(L("윈도우 › Tools 메뉴와 ToolViewer"), isOn: $toolsMenu)
+                Text(L("윈도우 메뉴에 도구 창을 모은 Tools 하위 메뉴를 둡니다. ToolViewer (⇧⌘T)는 도구 4개까지 한 화면에 보여 줍니다 (두 번째 모니터용). 끄면(기본) 메뉴는 예전 그대로입니다."))
                     .font(.caption).foregroundColor(.secondary)
             }
             Section(L("충돌 안전망")) {

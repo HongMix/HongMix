@@ -100,6 +100,7 @@ enum ToolViewerAPI {
             guard let r = remote else { return "ToolViewer not open (OpenWindow Value=toolviewer)" }
             if v.isEmpty { r(.large(nil)); return nil }
             let shown = (UserDefaults.standard.string(forKey: toolsKey) ?? "").split(separator: ",").compactMap { ToolKind(rawValue: String($0)) }
+                .filter(ToolKind.offered.contains)
             guard let t = Int(v).flatMap({ shown.indices.contains($0 - 1) ? shown[$0 - 1] : nil }) ?? tool(v), shown.contains(t) else {
                 return "Tool not in the ToolViewer: \(v)"
             }
@@ -121,8 +122,10 @@ struct ToolViewer: View {
     @AppStorage(ToolViewerAPI.toolsKey) private var stored = "videoCue,talentCue,audioMixer,videoCall"
     @ViewState private var focus: ToolKind? = nil
 
+    /// Remote Guests only with its option on (the default list has it: off, the other tools fill the screen).
     private var tools: [ToolKind] {
-        Array(stored.split(separator: ",").compactMap { ToolKind(rawValue: String($0)) }.prefix(4))
+        let offered = ToolKind.offered
+        return Array(stored.split(separator: ",").compactMap { ToolKind(rawValue: String($0)) }.filter(offered.contains).prefix(4))
     }
     private func save(_ t: [ToolKind]) { stored = t.map(\.rawValue).joined(separator: ",") }
 

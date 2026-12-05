@@ -215,6 +215,10 @@ struct GuestCallWindow: View {
             .buttonStyle(.plain)
             .help(g.ready ? L("준비됨 (클릭하면 준비 안 됨)") : L("준비 안 됨 (클릭하면 준비됨)"))
             Text(g.label).fontWeight(.medium).lineLimit(1)
+            if g.goneSince != nil {
+                Text(L("연결 끊김 — 기다리는 중")).font(.caption).foregroundColor(.orange)
+                    .help(L("VDO.Ninja 목록에서 사라졌습니다. 30초 동안 입력에 그대로 두고, 다시 들어오면 이어집니다."))
+            }
             if g.handRaised {
                 Image(systemName: "hand.raised.fill").foregroundColor(.yellow).help(L("손을 들었습니다"))
             }

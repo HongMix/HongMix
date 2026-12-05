@@ -1267,7 +1267,12 @@ class InputSource: ObservableObject, Identifiable {
         case .pdfSlides: return PDFSlidesInput(config: config)
         case .virtualSet: return VirtualSetInput(config: config)
         case .multiLayout: return MultiLayoutInput(config: config)
-        case .videoCall: return BrowserInput(config: config)
+        case .videoCall:
+            // always opens black: a guest's view link saved during a call must not reconnect to VDO.Ninja when the
+            // project opens (the call is off then; starting it puts the guests back)
+            var c = config
+            c.browserURL = GuestCallEngine.blankPage
+            return BrowserInput(config: c)
         case .clock: return ClockInput(config: config)
         }
     }

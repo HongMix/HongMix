@@ -89,7 +89,7 @@ struct HongMixApp: App {
                     else { NSWorkspace.shared.open(AppLog.folder) }
                 }
             }
-            CommandMenu("Tools") { ToolsMenuItems() }
+            ToolsCommands()
             CommandGroup(replacing: .appTermination) {
                 Button(L("HongMix 종료")) { ProjectIO.requestQuit() }
                     .keyboardShortcut("q")
@@ -103,7 +103,6 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 1120, height: 680)
-        .commandsRemoved()       // in the Tools menu instead of the Window menu
         Window("Replay", id: "replay") {
             ReplayView()
                 .id(language + skin + look)
@@ -111,7 +110,6 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 1200, height: 860)
-        .commandsRemoved()       // in the Tools menu instead of the Window menu
         Window("Scopes", id: "scopes") {
             ScopesView()
                 .id(language + skin + look)
@@ -119,7 +117,6 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 960, height: 560)
-        .commandsRemoved()       // in the Tools menu instead of the Window menu
         // extra Scopes windows (the "+" in a Scopes window), each with its own source — several cameras at once
         WindowGroup("Scopes", id: "scopes-extra") {
             ScopesView(extra: true)
@@ -128,7 +125,6 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 960, height: 560)
-        .commandsRemoved()       // in the Tools menu instead of the Window menu
         Window("Audio Mixer", id: "audiomixer") {
             AudioMixerWindow()
                 .id(language + skin + look)
@@ -136,7 +132,6 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 520, height: 640)
-        .commandsRemoved()       // in the Tools menu instead of the Window menu
         Window("Talent Cue", id: "talentcue") {
             TalentCueWindow()
                 .id(language + skin + look)
@@ -144,7 +139,6 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 1100, height: 720)
-        .commandsRemoved()       // in the Tools menu instead of the Window menu
         Window("Video Cue", id: "videocue") {
             VideoCueWindow()
                 .id(language + skin + look)
@@ -152,7 +146,6 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 1100, height: 700)
-        .commandsRemoved()       // in the Tools menu instead of the Window menu
         Window("MultiLayouts", id: "multilayouts") {
             MultiLayoutWindow()
                 .id(language + skin + look)
@@ -160,7 +153,6 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 1400, height: 820)
-        .commandsRemoved()       // in the Tools menu instead of the Window menu
         Window("ToolViewer", id: "toolviewer") {
             ToolViewer()
                 .id(language + skin + look)
@@ -168,7 +160,7 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 1920, height: 1080)
-        .commandsRemoved()       // in the Tools menu instead of the Window menu
+        .commandsRemoved()       // only in Window › Tools (option, off by default): the Window menu stays as it was
         Window("Remote Guests", id: "videocall") {
             GuestCallWindow()
                 .id(language + skin + look)
@@ -184,7 +176,6 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 980, height: 720)
-        .commandsRemoved()       // in the Tools menu instead of the Window menu
         Window("PTZ Control", id: "ptz") {
             PTZControlWindow()
                 .id(language + skin + look)
@@ -192,14 +183,12 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 680, height: 520)
-        .commandsRemoved()       // in the Tools menu instead of the Window menu
         Window(L("통계 및 모니터링"), id: "statistics") {
             StatisticsSheet(engine: engine)
                 .id(language + skin + look)
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 1440, height: 900)
-        .commandsRemoved()       // in the Tools menu instead of the Window menu
 
         Settings {
             SettingsView()
@@ -617,7 +606,27 @@ struct InterfaceZoomCommands: Commands {
     }
 }
 
-/// Menu bar › Tools: the tool windows (also on the buttons below the switcher).
+/// PR #28 as an option (Settings › General, off by default): Window › Tools, the tool windows and the ToolViewer
+/// in one submenu. SwiftUI can't add or drop a whole menu-bar menu at run time, so it is a submenu of the
+/// Window menu; off, the menus are exactly as before (the tool windows stay in the Window menu either way).
+enum ToolsMenu {
+    static let key = "toolsMenu"
+}
+
+struct ToolsCommands: Commands {
+    @AppStorage(ToolsMenu.key) private var on = false
+
+    var body: some Commands {
+        CommandGroup(before: .windowList) {
+            if on {
+                Menu("Tools") { ToolsMenuItems() }
+                Divider()
+            }
+        }
+    }
+}
+
+/// Window › Tools: the tool windows (also on the buttons below the switcher).
 private struct ToolsMenuItems: View {
     @Environment(\.openWindow) private var openWindow
     @AppStorage(GuestCallEngine.enabledKey) private var remoteGuests = false

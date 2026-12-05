@@ -1139,8 +1139,11 @@ final class AudioDeviceInput: InputSource {
     private var active = false
     private var reopenPending = false                  // queue
     private var deviceLabel = ""
-    /// running through AudioDeviceHub (other channels than 1/2)
-    private var hubbed = false                         // queue
+    /// The AudioDeviceHub subscription while running through it (other channels than 1/2). A fresh ID per
+    /// subscribe, not the input's: editing an input (other channels, a new name …) makes a new source with the
+    /// same input ID that subscribes before the old one stops, and the old one's unsubscribe(id) used to remove
+    /// the new subscription: the strip stayed RUNNING and silent.
+    private var hubSub: UUID?                          // queue
 
     private func reopen(after delay: Double) {
         queue.async {
@@ -1153,7 +1156,7 @@ final class AudioDeviceInput: InputSource {
                     s.stopRunning()
                     self.session = nil
                 }
-                if self.hubbed { AudioDeviceHub.shared.unsubscribe(id: self.id); self.hubbed = false }
+                if let h = self.hubSub { AudioDeviceHub.shared.unsubscribe(id: h); self.hubSub = nil }
                 self.configure()
             }
         }
@@ -1177,10 +1180,11 @@ final class AudioDeviceInput: InputSource {
     }
 
     private func configure() {
-        guard active, session == nil, !hubbed else { return }
+        guard active, session == nil, hubSub == nil else { return }
         if let pick = config.audioChannels {
             // other channels than 1/2: the interface is opened once (CoreAudio) and shared by its strips
-            let err = AudioDeviceHub.shared.subscribe(id: id, uid: config.audioDeviceID, pick: pick, failed: { [weak self] in
+            let sub = UUID()
+            let err = AudioDeviceHub.shared.subscribe(id: sub, uid: config.audioDeviceID, pick: pick, failed: { [weak self] in
                 self?.postStatus(Int32(MC_STATE_ERROR), L("오디오 장치 오류 — 다시 여는 중"))
                 self?.reopen(after: 1)
             }) { [weak self] p, n in
@@ -1193,7 +1197,7 @@ final class AudioDeviceInput: InputSource {
                 reopen(after: 3)
                 return
             }
-            hubbed = true
+            hubSub = sub
             postStatus(Int32(MC_STATE_RUNNING), "\(deviceLabel) · \(pick.label)")
             return
         }
@@ -1244,7 +1248,7 @@ final class AudioDeviceInput: InputSource {
         queue.sync {
             session?.stopRunning()
             session = nil
-            if hubbed { AudioDeviceHub.shared.unsubscribe(id: id); hubbed = false }
+            if let h = hubSub { AudioDeviceHub.shared.unsubscribe(id: h); hubSub = nil }
         }
         audio.clear()
     }

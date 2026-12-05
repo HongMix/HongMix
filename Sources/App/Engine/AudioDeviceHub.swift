@@ -72,7 +72,11 @@ final class AudioDeviceHub {
 
     /// Delivers `pick` of device `uid` ("" = default input) to `write` as 48 kHz interleaved stereo
     /// (called on the CoreAudio I/O thread). Returns an error text, or nil when running. `failed` is called (not on
-    /// the I/O thread) when the capture stops delivering: render errors or a changed sample rate; subscribe again.
+    /// the I/O thread) when the capture stops delivering: render errors, no callbacks, or a changed sample rate;
+    /// subscribe again.
+    /// `id` names this one subscription, not the input: use a new one per subscribe. A replaced input (the same
+    /// input ID, e.g. other channels picked) subscribes before the old one has stopped, and the old one's
+    /// unsubscribe must not take the new subscription with it.
     func subscribe(id: UUID, uid: String, pick: AudioChannelPick, failed: @escaping () -> Void,
                    write: @escaping (UnsafePointer<Float>, Int) -> Void) -> String? {
         let key = uid.isEmpty ? (Self.defaultInputUID() ?? "") : uid
@@ -83,20 +87,23 @@ final class AudioDeviceHub {
         if let c = cap, c.deviceID != dev || !c.alive || c.broken {      // the interface was unplugged / replugged: open again
             let moved = c.takeSubscribers()
             c.close()
-            cap = nil
             captures[key] = nil
-            if let n = Capture(device: dev) {
-                for (sid, s) in moved { n.add(sid, pick: s.pick, failed: s.failed, write: s.write) }
+            cap = Capture(device: dev)
+            if let n = cap {
                 captures[key] = n
-                cap = n
+                for (sid, s) in moved { n.add(sid, pick: s.pick.clamped(channels: n.channels), failed: s.failed, write: s.write) }
+            } else if !moved.isEmpty {
+                // they were still subscribed to the closed capture: without this they'd stay RUNNING and silent
+                for (sid, _) in moved { owners[sid] = nil }
+                let calls = moved.values.map(\.failed)
+                DispatchQueue.global(qos: .userInitiated).async { calls.forEach { $0() } }
             }
+        } else if cap == nil {
+            cap = Capture(device: dev)
+            if let n = cap { captures[key] = n }
         }
-        if cap == nil {
-            guard let n = Capture(device: dev) else { return L("오디오 장치를 열 수 없음 — 다시 시도 중") }
-            captures[key] = n
-            cap = n
-        }
-        cap!.add(id, pick: pick.clamped(channels: cap!.channels), failed: failed, write: write)
+        guard let c = cap else { return L("오디오 장치를 열 수 없음 — 다시 시도 중") }
+        c.add(id, pick: pick.clamped(channels: c.channels), failed: failed, write: write)
         owners[id] = key
         return nil
     }
@@ -114,15 +121,16 @@ final class AudioDeviceHub {
         }
     }
 
+    /// Open interfaces and their subscriber counts (tests, diagnostics).
+    var openCaptures: [String: Int] {
+        lock.lock(); defer { lock.unlock() }
+        return captures.mapValues(\.subscribers)
+    }
+
     // MARK: One open interface
 
     final class Capture {
-        struct Sub {
-            let pick: AudioChannelPick
-            let failed: () -> Void
-            let write: (UnsafePointer<Float>, Int) -> Void
-            let resampler: StereoResampler?           // device rate → 48 kHz (nil: already 48 kHz)
-        }
+        typealias Sub = AudioHubRoute
 
         static let frameLimit = 16384
         let deviceID: AudioDeviceID
@@ -133,15 +141,23 @@ final class AudioDeviceHub {
         private var bufferList: UnsafeMutableAudioBufferListPointer
         private var channelPtrs: [UnsafePointer<Float>] = []
         private let scratch: UnsafeMutablePointer<Float>     // one subscriber's stereo, 48 kHz path
-        private var subs: [UUID: Sub] = [:]
-        private var subLock = os_unfair_lock()
-        /// Render errors in a row (I/O thread writes, the health timer reads; a raw pointer, no Swift exclusivity).
+        private let routes = AudioHubRoutes()
+        /// Render errors in a row / callbacks so far (I/O thread writes, the health timer reads; raw pointers,
+        /// no Swift exclusivity).
         private let errorRun = UnsafeMutablePointer<Int>.allocate(capacity: 1)
+        private let ticks = UnsafeMutablePointer<Int>.allocate(capacity: 1)
+        private var lastTicks = -1, quietSeconds = 0       // health queue
         private var health: DispatchSourceTimer?
         private var rateListener: AudioObjectPropertyListenerBlock?
         private static let healthQueue = DispatchQueue(label: "audio.hub.health", qos: .utility)
-        /// Stopped delivering (render errors in a row, or the interface's rate changed): reopen, don't reuse.
-        private(set) var broken = false
+        private let brokenLock = NSLock()
+        private var isBroken = false                       // brokenLock
+        /// Stopped delivering (render errors in a row, no callbacks, or the interface's rate changed): reopen, don't reuse.
+        var broken: Bool {
+            brokenLock.lock(); defer { brokenLock.unlock() }
+            return isBroken
+        }
+        var subscribers: Int { routes.count }
 
         var alive: Bool {
             var v: UInt32 = 0
@@ -153,6 +169,8 @@ final class AudioDeviceHub {
 
         init?(device: AudioDeviceID) {
             deviceID = device
+            errorRun.pointee = 0
+            ticks.pointee = 0
             scratch = UnsafeMutablePointer<Float>.allocate(capacity: Capture.frameLimit * 2)
             bufferList = AudioBufferList.allocate(maximumBuffers: 1)
             var desc = AudioComponentDescription(componentType: kAudioUnitType_Output, componentSubType: kAudioUnitSubType_HALOutput,
@@ -187,10 +205,23 @@ final class AudioDeviceHub {
             if AudioUnitGetProperty(unit, kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, 0, &mf, &ms) == noErr, mf > 0 {
                 maxFrames = min(Int(mf), Capture.frameLimit)
             }
+            // An interface set to a bigger I/O buffer than the unit's slice (e.g. 8192 frames) asks for more frames
+            // per callback than the buffers below hold: every render would fail. Size them for the device.
+            var bf: UInt32 = 0
+            var bs = u32
+            var ba = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyBufferFrameSize,
+                                                mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+            if AudioObjectGetPropertyData(device, &ba, 0, nil, &bs, &bf) == noErr, Int(bf) > maxFrames {
+                var want = UInt32(min(Int(bf), Capture.frameLimit))
+                if AudioUnitSetProperty(unit, kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, 0, &want, u32) == noErr {
+                    maxFrames = Int(want)
+                }
+            }
             free(bufferList.unsafeMutablePointer)
             bufferList = AudioBufferList.allocate(maximumBuffers: channels)
             for c in 0..<channels {
                 let p = UnsafeMutablePointer<Float>.allocate(capacity: maxFrames)
+                p.initialize(repeating: 0, count: maxFrames)
                 bufferList[c] = AudioBuffer(mNumberChannels: 1, mDataByteSize: UInt32(maxFrames * 4), mData: p)
                 channelPtrs.append(UnsafePointer(p))
             }
@@ -200,12 +231,12 @@ final class AudioDeviceHub {
             guard AudioUnitSetProperty(unit, kAudioOutputUnitProperty_SetInputCallback, kAudioUnitScope_Global, 0, &cb,
                                        UInt32(MemoryLayout<AURenderCallbackStruct>.size)) == noErr,
                   AudioUnitInitialize(unit) == noErr, AudioOutputUnitStart(unit) == noErr else { close(); return nil }
-            errorRun.pointee = 0
             watchHealth()
         }
 
-        /// Without this a strip stays RUNNING while silent: another app changing the interface's rate, or an
-        /// overloaded device, makes AudioUnitRender fail on every callback and nothing reopened it.
+        /// Without this a strip stays RUNNING while silent: another app changing the interface's rate, an
+        /// overloaded device (AudioUnitRender fails on every callback), or a device that stopped calling back
+        /// (replugged under the same ID, taken over in hog mode) and nothing reopened it.
         private func watchHealth() {
             var addr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyNominalSampleRate,
                                                   mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
@@ -218,8 +249,12 @@ final class AudioDeviceHub {
             let t = DispatchSource.makeTimerSource(queue: Self.healthQueue)
             t.schedule(deadline: .now() + 1, repeating: 1)
             t.setEventHandler { [weak self] in
-                guard let self, self.errorRun.pointee > 20 else { return }      // ~0.2 s of failed callbacks
-                self.fail()
+                guard let self else { return }
+                self.routes.prune()
+                let n = self.ticks.pointee
+                if n == self.lastTicks { self.quietSeconds += 1 } else { self.quietSeconds = 0; self.lastTicks = n }
+                // ~0.2 s of failed callbacks, or none at all for 3 s (an input unit calls back while it runs)
+                if self.errorRun.pointee > 20 || self.quietSeconds >= 3 { self.fail() }
             }
             t.resume()
             health = t
@@ -227,19 +262,19 @@ final class AudioDeviceHub {
 
         /// Health queue: tell every subscriber once; their reopen subscribes again and gets a fresh capture.
         private func fail() {
-            os_unfair_lock_lock(&subLock)
-            let first = !broken
-            broken = true
-            let calls = subs.values.map(\.failed)
-            os_unfair_lock_unlock(&subLock)
+            brokenLock.lock()
+            let first = !isBroken
+            isBroken = true
+            brokenLock.unlock()
             guard first else { return }
-            AppLog.warn("Audio interface stopped delivering (render errors or a changed sample rate): reopening")
-            calls.forEach { $0() }
+            AppLog.warn("Audio interface stopped delivering (render errors, no callbacks or a changed sample rate): reopening")
+            routes.failedCalls.forEach { $0() }
         }
 
         deinit {
             close()
             errorRun.deallocate()
+            ticks.deallocate()
             scratch.deallocate()
             for p in channelPtrs { UnsafeMutablePointer(mutating: p).deallocate() }
             free(bufferList.unsafeMutablePointer)
@@ -264,49 +299,27 @@ final class AudioDeviceHub {
         func add(_ id: UUID, pick: AudioChannelPick, failed: @escaping () -> Void,
                  write: @escaping (UnsafePointer<Float>, Int) -> Void) {
             let rs = abs(rate - 48000) > 0.5 ? StereoResampler(from: rate, maxFrames: maxFrames) : nil
-            os_unfair_lock_lock(&subLock)
-            subs[id] = Sub(pick: pick, failed: failed, write: write, resampler: rs)
-            os_unfair_lock_unlock(&subLock)
+            routes.set(id, Sub(pick: pick, failed: failed, write: write, resampler: rs))
         }
 
         /// Returns how many subscribers are left.
-        func remove(_ id: UUID) -> Int {
-            os_unfair_lock_lock(&subLock)
-            subs[id] = nil
-            let n = subs.count
-            os_unfair_lock_unlock(&subLock)
-            return n
-        }
+        func remove(_ id: UUID) -> Int { routes.remove(id) }
 
-        func takeSubscribers() -> [UUID: Sub] {
-            os_unfair_lock_lock(&subLock)
-            let s = subs
-            subs = [:]
-            os_unfair_lock_unlock(&subLock)
-            return s
-        }
+        func takeSubscribers() -> [UUID: Sub] { routes.takeAll() }
 
-        /// CoreAudio I/O thread.
+        /// CoreAudio I/O thread: no allocation, no waiting lock, no logging.
         private func render(_ flags: UnsafeMutablePointer<AudioUnitRenderActionFlags>, _ ts: UnsafePointer<AudioTimeStamp>,
                             _ bus: UInt32, _ frames: UInt32) -> OSStatus {
+            ticks.pointee &+= 1
             guard let u = unit else { return noErr }
-            let n = min(Int(frames), maxFrames)
+            let n = Int(frames)
+            // more than the buffers hold: count it as a failure so the health timer reopens with bigger buffers
+            guard n <= maxFrames else { errorRun.pointee += 1; return noErr }
             for c in 0..<channels { bufferList[c].mDataByteSize = UInt32(n * 4) }
             let st = AudioUnitRender(u, flags, ts, bus, UInt32(n), bufferList.unsafeMutablePointer)
             guard st == noErr else { errorRun.pointee += 1; return st }
             errorRun.pointee = 0
-            // trylock: the I/O thread never waits on add/remove (a skipped callback is one dropout, not a stall)
-            guard os_unfair_lock_trylock(&subLock) else { return noErr }
-            for s in subs.values {
-                if let rs = s.resampler {
-                    s.pick.fill(rs.input, from: channelPtrs, frames: n)
-                    rs.process(frames: n, write: s.write)
-                } else {
-                    s.pick.fill(scratch, from: channelPtrs, frames: n)
-                    s.write(scratch, n)
-                }
-            }
-            os_unfair_lock_unlock(&subLock)
+            routes.deliver(channelPtrs, frames: n, scratch: scratch)
             return noErr
         }
     }

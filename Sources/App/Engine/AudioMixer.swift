@@ -380,9 +380,9 @@ final class AudioMixer: ObservableObject {
         AUChainBox.beginTick(blockSeconds: Double(n) / AUHost.sampleRate)
         for b in busBufs { b.initialize(repeating: 0, count: n * 2) }
         soloBuf.initialize(repeating: 0, count: n * 2)
-        minusBuf.initialize(repeating: 0, count: n * 2)
         lock.lock()
         let retMode = returnMode
+        if retMode == AudioMixer.busCount { minusBuf.initialize(repeating: 0, count: n * 2) }   // Remote Guests only
         let busSet = buses
         let hpGain = headphonesGain
         let dk = duck

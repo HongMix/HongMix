@@ -104,6 +104,9 @@ struct CallGuest: Equatable {
     var live = false
     /// Still in VDO.Ninja's queue: only directors see the guest; the input and the return feed stay empty.
     var queued = false
+    /// No longer listed by the director page since then (network drop, page reload): kept on their input for
+    /// `GuestCall.reconnectGrace` so a short drop doesn't take them off air.
+    var goneSince: Date? = nil
 }
 
 struct CallMessage: Equatable {
@@ -120,20 +123,27 @@ struct GuestCall {
     private(set) var guests: [CallGuest] = []
     private(set) var messages: [CallMessage] = []
     static let maxMessages = 500
+    /// A guest (not waiting) who drops out of the list keeps their place this long: VDO.Ninja's view link on
+    /// the input picks the guest up again by itself when they come back with the same stream ID.
+    static let reconnectGrace: TimeInterval = 30
+    /// Hung up by HongMix: not listed again while VDO.Ninja still reports them for a moment.
+    private var hungUp: [String: Date] = [:]
 
     func guest(_ streamID: String) -> CallGuest? { guests.first { $0.streamID == streamID } }
     /// Guests HongMix let in (green room or an input) that VDO.Ninja still keeps in its queue: admit them (again).
-    var needsAdmit: [String] { guests.filter { $0.queued && $0.stage != .waiting }.map(\.streamID) }
+    var needsAdmit: [String] { guests.filter { $0.queued && $0.stage != .waiting && $0.goneSince == nil }.map(\.streamID) }
     func streamID(onSlot slot: Int) -> String? { guests.first { $0.stage == .onInput(slot) }?.streamID }
 
     /// Follow the director page (`getDetailedState()`: UUID → stream details). Directors (moderators) are not
     /// guests. Unreadable data changes nothing.
-    mutating func update(details data: Data, ignoring: Set<String> = []) {
+    mutating func update(details data: Data, ignoring: Set<String> = [], now: Date = Date()) {
         guard let list = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
+        hungUp = hungUp.filter { now.timeIntervalSince($0.value) < 15 }
         var seen: [CallGuest] = []
         for (_, v) in list.sorted(by: { $0.key < $1.key }) {
             guard let item = v as? [String: Any], let sid = item["streamID"] as? String, !sid.isEmpty,
-                  item["director"] as? Bool != true, !ignoring.contains(sid) else { continue }
+                  item["director"] as? Bool != true, !ignoring.contains(sid), hungUp[sid] == nil,
+                  !seen.contains(where: { $0.streamID == sid }) else { continue }
             let others = item["others"] as? [String: Any] ?? [:]
             let queued = others["remove-queue"] as? Bool == true
             let hand = others["hand-raised"] as? Bool == true
@@ -145,11 +155,28 @@ struct GuestCall {
             g.queued = queued
             g.label = label
             g.muted = item["muted"] as? Bool == true
+            g.goneSince = nil
             seen.append(g)
         }
-        // Keep arrival order: known guests first in their old order, then newcomers
-        let known = guests.compactMap { old in seen.first { $0.streamID == old.streamID } }
+        // Keep arrival order: known guests first in their old order, then newcomers. A known guest missing from
+        // the list (not one still waiting) stays for the grace time, on their input.
+        var known: [CallGuest] = []
+        for old in guests {
+            if let s = seen.first(where: { $0.streamID == old.streamID }) { known.append(s); continue }
+            guard old.stage != .waiting, hungUp[old.streamID] == nil else { continue }
+            let since = old.goneSince ?? now
+            guard now.timeIntervalSince(since) < Self.reconnectGrace else { continue }
+            var g = old
+            g.goneSince = since
+            known.append(g)
+        }
         guests = known + seen.filter { s in !known.contains { $0.streamID == s.streamID } }
+    }
+
+    /// Hung up: off the list at once (no grace time) and not listed again while VDO.Ninja still reports them.
+    mutating func forget(_ streamID: String, now: Date = Date()) {
+        hungUp[streamID] = now
+        guests.removeAll { $0.streamID == streamID }
     }
 
     /// Slots whose guest is LIVE.
@@ -230,5 +257,37 @@ enum GuestCommand {
         guard !m.isEmpty, let d = try? JSONSerialization.data(withJSONObject: m, options: [.sortedKeys]),
               let s = String(data: d, encoding: .utf8) else { return "" }
         return "processMessage(\(s));"
+    }
+}
+
+
+/// The local return server's requests (GuestReturn.swift), parsed without the network so malformed requests can
+/// be tested (tests/guestcall). Only `GET /<token>/<file>` is answered.
+enum GuestReturnRoute: Equatable {
+    case page, video, audio, status, notFound
+    /// The request line isn't complete yet: read more.
+    case incomplete
+
+    /// A request line longer than this is refused (the server reads at most this much).
+    static let maxRequest = 8192
+
+    static func parse(_ data: Data, token: String) -> GuestReturnRoute {
+        guard let end = data.range(of: Data("\r\n".utf8)) else {
+            return data.count >= maxRequest ? .notFound : .incomplete
+        }
+        guard end.lowerBound - data.startIndex <= maxRequest,
+              let line = String(data: data[data.startIndex..<end.lowerBound], encoding: .utf8) else { return .notFound }
+        let parts = line.split(separator: " ")
+        guard parts.count == 3, parts[0] == "GET", parts[2].hasPrefix("HTTP/") else { return .notFound }
+        let path = parts[1].split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
+        let prefix = "/" + token + "/"
+        guard token.count >= 16, path.hasPrefix(prefix) else { return .notFound }
+        switch path.dropFirst(prefix.count) {
+        case "return.html": return .page
+        case "video.mjpg": return .video
+        case "audio.pcm": return .audio
+        case "status.json": return .status
+        default: return .notFound
+        }
     }
 }

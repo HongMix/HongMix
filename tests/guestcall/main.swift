@@ -88,12 +88,38 @@ call.assign("s9", slot: 1); check(call.streamID(onSlot: 1) == nil, "an unknown g
 call.update(details: details(#"{"u1":{"streamID":"s1","label":"Anna","others":{"remove-queue":true}}}"#))
 check(call.guest("s1")?.stage == .greenRoom, "an admitted guest never drops back to waiting")
 
-// A guest on an input keeps that slot while connected; leaving removes them and frees the slot
+// A guest on an input keeps that slot while connected; a short drop (network, page reload) keeps them on it
+// for the grace time; gone longer, they are removed and the slot is free
+let t0 = Date()     // (s2 dropped out above, at the real time: it goes too)
 call.assign("s1", slot: 3)
-call.update(details: details(#"{"u1":{"streamID":"s1","label":"Anna B."}}"#))
+call.update(details: details(#"{"u1":{"streamID":"s1","label":"Anna B."}}"#), now: t0)
 check(call.guest("s1")?.stage == .onInput(3) && call.guest("s1")?.label == "Anna B.", "stays on input, name change followed")
-call.update(details: details("{}"))
-check(call.guests.isEmpty && call.streamID(onSlot: 3) == nil, "guest left: gone, slot free")
+call.update(details: details("{}"), now: t0)
+check(call.streamID(onSlot: 3) == "s1" && call.guest("s1")?.goneSince == t0, "dropped out: still on the input, marked gone")
+call.update(details: details("{}"), now: t0 + 10)
+check(call.streamID(onSlot: 3) == "s1" && call.guest("s1")?.goneSince == t0, "gone time kept from the first miss")
+call.update(details: details(#"{"u1":{"streamID":"s1","label":"Anna B."}}"#), now: t0 + 12)
+check(call.streamID(onSlot: 3) == "s1" && call.guest("s1")?.goneSince == nil, "back within the grace time: same input, not gone")
+call.update(details: details("{}"), now: t0 + 20)
+call.update(details: details("{}"), now: t0 + 20 + GuestCall.reconnectGrace)
+check(call.guests.isEmpty && call.streamID(onSlot: 3) == nil, "gone past the grace time: removed, slot free")
+
+// A waiting guest who leaves is gone at once; a hung-up guest is gone at once and not listed again right away
+var hq = GuestCall()
+hq.update(details: details(#"{"u1":{"streamID":"w1","label":"W","others":{"remove-queue":true}},"u2":{"streamID":"g1","label":"G"}}"#), now: t0)
+hq.update(details: details(#"{"u2":{"streamID":"g1","label":"G"}}"#), now: t0 + 1)
+check(hq.guest("w1") == nil, "waiting guest who leaves: gone at once")
+hq.assign("g1", slot: 1)
+hq.forget("g1", now: t0 + 2)
+check(hq.guests.isEmpty && hq.streamID(onSlot: 1) == nil, "hung up: off the list and the input at once")
+hq.update(details: details(#"{"u2":{"streamID":"g1","label":"G"}}"#), now: t0 + 3)
+check(hq.guest("g1") == nil, "hung up: still reported by VDO.Ninja for a moment, not listed again")
+hq.update(details: details(#"{"u2":{"streamID":"g1","label":"G"}}"#), now: t0 + 30)
+check(hq.guest("g1")?.stage == .greenRoom, "the same stream id joining again later is a guest again")
+// The same stream id twice in the page's list (two UUIDs) is one guest
+var dup = GuestCall()
+dup.update(details: details(#"{"u1":{"streamID":"d","label":"A"},"u2":{"streamID":"d","label":"A"}}"#))
+check(dup.guests.count == 1, "duplicate stream id listed once")
 
 // Junk from the page changes nothing
 call.update(details: details(#"{"u1":{"streamID":"s1"}}"#))
@@ -188,5 +214,44 @@ check(lv.guest("a")?.live == false, "slot taken over: the guest who leaves is no
 let inv = URLComponents(url: room.guestLink(named: " Anna de Vries "), resolvingAgainstBaseURL: false)!
 check(inv.queryItems?.first { $0.name == "label" }?.value == "Anna de Vries", "invite: name filled in (\(inv))")
 check(room.guestLink(named: "") == room.guestLink, "invite without a name = the plain guest link")
+
+// The local return server (GuestReturn.swift): only GET /<token>/<file>; malformed requests never crash it
+let tok = "abcdefghijkmnpqrstuvwxyz"
+func route(_ s: String) -> GuestReturnRoute { GuestReturnRoute.parse(Data(s.utf8), token: tok) }
+check(route("GET /\(tok)/return.html?room=x&password=y HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n") == .page, "page with its query")
+check(route("GET /\(tok)/video.mjpg?t=1 HTTP/1.1\r\n") == .video, "video")
+check(route("GET /\(tok)/audio.pcm HTTP/1.1\r\n") == .audio, "audio")
+check(route("GET /\(tok)/status.json?t=5 HTTP/1.1\r\n") == .status, "status")
+check(route("GET /\(tok)/return.html") == .incomplete, "request line not finished: read more")
+check(route("") == .incomplete, "nothing yet: read more")
+check(route("GET /wrongtoken/return.html HTTP/1.1\r\n") == .notFound, "wrong token")
+check(route("GET /return.html HTTP/1.1\r\n") == .notFound, "no token")
+check(route("GET /\(tok) HTTP/1.1\r\n") == .notFound, "token without a file")
+check(route("GET /\(tok)/../etc/passwd HTTP/1.1\r\n") == .notFound, "path traversal")
+check(route("GET /\(tok)/%2e%2e/return.html HTTP/1.1\r\n") == .notFound, "encoded traversal")
+check(route("POST /\(tok)/return.html HTTP/1.1\r\n") == .notFound, "only GET")
+check(route("GET\r\n") == .notFound, "method only")
+check(route("\r\n") == .notFound, "empty request line")
+check(route(" \r\n") == .notFound, "blank request line")
+check(route("GET  HTTP/1.1\r\n") == .notFound, "empty target")
+check(route("GET ? HTTP/1.1\r\n") == .notFound, "target is only ?")
+check(route("GET /\(tok)/return.html?\r\n") == .notFound, "no version")
+check(route("GET /\(tok)/return.html HTTP/1.1 extra\r\n") == .notFound, "too many parts")
+check(GuestReturnRoute.parse(Data([0x47, 0x45, 0x54, 0x20, 0xff, 0xfe, 0x0d, 0x0a]), token: tok) == .notFound, "invalid UTF-8")
+check(GuestReturnRoute.parse(Data(repeating: 0x41, count: GuestReturnRoute.maxRequest), token: tok) == .notFound, "no line end in 8 KB: refused")
+check(GuestReturnRoute.parse(Data(("GET /" + String(repeating: "a", count: 9000) + " HTTP/1.1\r\n").utf8), token: tok) == .notFound, "huge request line refused")
+check(GuestReturnRoute.parse(Data("GET /\(tok)/return.html HTTP/1.1\r\n".utf8).dropFirst(0), token: tok) == .page, "data slice")
+let sliced = Data("xxGET /\(tok)/audio.pcm HTTP/1.1\r\n".utf8).dropFirst(2)
+check(GuestReturnRoute.parse(sliced, token: tok) == .audio, "a Data slice with a non-zero start index")
+check(GuestReturnRoute.parse(Data("GET /x/return.html HTTP/1.1\r\n".utf8), token: "") == .notFound, "empty token never matches")
+check(GuestReturnRoute.parse(Data("GET //return.html HTTP/1.1\r\n".utf8), token: "") == .notFound, "empty token: // refused")
+// random garbage never crashes
+var rng = SystemRandomNumberGenerator()
+for _ in 0..<20000 {
+    let n = Int.random(in: 0..<64, using: &rng)
+    let bytes = (0..<n).map { _ in [UInt8(0x20), 0x0d, 0x0a, 0x2f, 0x3f, 0x47, 0x45, 0x54, 0x61, UInt8.random(in: 0...255, using: &rng)].randomElement(using: &rng)! }
+    _ = GuestReturnRoute.parse(Data(bytes), token: tok)
+}
+check(GuestRoom.random(24).count == 24, "token length")
 
 if failures == 0 { print("guestcall: all checks passed") } else { print("guestcall: \(failures) failed"); exit(1) }

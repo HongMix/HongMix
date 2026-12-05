@@ -13,9 +13,12 @@ final class GuestReturnServer {
     static let shared = GuestReturnServer()
     weak var engine: SwitcherEngine?
 
-    private var listener: NWListener?
+    private var listener: NWListener?                                                // main
     private let queue = DispatchQueue(label: "HongMix.guestreturn", qos: .userInitiated)
-    private(set) var port: UInt16 = 0
+    private(set) var port: UInt16 = 0                                                // main
+    private var waiting: [(UInt16?) -> Void] = []                                    // main
+    /// The listener failed after it was ready (e.g. the network stack reset after sleep): main thread.
+    var onFailure: (() -> Void)?
     /// Secret first path part: other programs on this Mac (or a web page via DNS rebinding) can't guess the
     /// URLs of Program's picture and sound. New per run.
     let token = GuestRoom.random(24)
@@ -26,7 +29,11 @@ final class GuestReturnServer {
     }
     private var _frameSource: (() -> CVPixelBuffer?)?
     private let srcLock = NSLock()
-    var hd = false
+    var hd: Bool {
+        get { srcLock.lock(); defer { srcLock.unlock() }; return _hd }
+        set { srcLock.lock(); _hd = newValue; srcLock.unlock() }
+    }
+    private var _hd = false
     /// Names of the guests who are on air now (picture on Program or sound open): the return page draws a bar.
     var onAir: [String] {
         get { srcLock.lock(); defer { srcLock.unlock() }; return _onAir }
@@ -34,55 +41,122 @@ final class GuestReturnServer {
     }
     private var _onAir: [String] = []
 
-    func start() -> UInt16? {
-        if let l = listener, let p = l.port?.rawValue { return p }
+    /// Opens the server on 127.0.0.1 (a free port) without blocking: `done` gets the port, or nil, on the main
+    /// thread. Main thread.
+    func start(_ done: @escaping (UInt16?) -> Void) {
+        if listener != nil {
+            if port != 0 { done(port) } else { waiting.append(done) }
+            return
+        }
         let params = NWParameters.tcp
         params.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
-        guard let l = try? NWListener(using: params) else { return nil }
-        let ready = DispatchSemaphore(value: 0)
-        l.stateUpdateHandler = { s in if case .ready = s { ready.signal() } else if case .failed = s { ready.signal() } }
+        guard let l = try? NWListener(using: params) else { done(nil); return }
+        listener = l
+        waiting = [done]
+        l.stateUpdateHandler = { [weak self, weak l] s in
+            DispatchQueue.main.async {
+                guard let self, let l, self.listener === l else { return }
+                switch s {
+                case .ready:
+                    self.port = l.port?.rawValue ?? 0
+                    let w = self.waiting; self.waiting = []
+                    for f in w { f(self.port == 0 ? nil : self.port) }
+                case .failed(let e):
+                    AppLog.info("Remote Guests: return server failed: \(e)")
+                    let wasReady = self.port != 0
+                    self.stop()
+                    let w = self.waiting; self.waiting = []
+                    for f in w { f(nil) }
+                    if wasReady { self.onFailure?() }
+                default: break
+                }
+            }
+        }
         l.newConnectionHandler = { [weak self] c in self?.handle(c) }
         l.start(queue: queue)
-        // shortcut: waits on the main thread; a loopback listener is ready in ~1 ms, so 0.25 s only bounds a
-        // listener stuck in .waiting (was 2 s of frozen UI). Make start() async if that ever shows up in the log.
-        _ = ready.wait(timeout: .now() + 0.25)
-        guard let p = l.port?.rawValue, p != 0 else { l.cancel(); return nil }
-        listener = l
-        port = p
-        return p
     }
 
+    /// Closes the server and every connection (main thread).
     func stop() {
         listener?.cancel()
         listener = nil
         port = 0
+        let w = waiting; waiting = []
+        for f in w { f(nil) }
+        queue.async {
+            for c in self.conns.values { c.cancel() }
+            self.conns = [:]
+            self.viewers = [:]
+            self.videoTimer?.cancel(); self.videoTimer = nil
+            self.lastPart = nil
+        }
     }
 
+    // MARK: Requests
+
+    private var conns: [ObjectIdentifier: NWConnection] = [:]                         // queue
+    private var cleanups: [ObjectIdentifier: () -> Void] = [:]                        // queue
+    private static let maxConnections = 32
+
     private func handle(_ c: NWConnection) {
-        c.start(queue: queue)
-        c.receive(minimumIncompleteLength: 1, maximumLength: 16384) { [weak self] data, _, _, _ in
-            guard let self, let d = data, let text = String(data: d, encoding: .utf8) else { c.cancel(); return }
-            let target = text.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
-            let full = target.split(separator: "?").first.map(String.init) ?? "/"
-            let prefix = "/" + self.token
-            guard full.hasPrefix(prefix + "/") else {
-                self.reply(c, "text/plain", Data("not found".utf8), status: "404 Not Found"); return
+        let key = ObjectIdentifier(c)
+        // only this Mac (the listener is bound to 127.0.0.1; checked again), and never an unbounded number
+        if case .hostPort(let host, _) = c.endpoint, !Self.isLoopback(host) { c.cancel(); return }
+        guard conns.count < Self.maxConnections else { c.cancel(); return }
+        conns[key] = c
+        c.stateUpdateHandler = { [weak self] s in
+            switch s {
+            case .failed, .cancelled:
+                guard let self else { return }
+                self.conns[key] = nil
+                self.viewers[key] = nil
+                self.cleanups.removeValue(forKey: key)?()
+            default: break
             }
-            let path = String(full.dropFirst(prefix.count))
-            switch path {
-            case "/return.html": self.reply(c, "text/html; charset=utf-8", Data(Self.page.utf8))
-            case "/video.mjpg": self.streamVideo(c)
-            case "/audio.pcm": self.streamAudio(c)
-            case "/status.json":
+        }
+        c.start(queue: queue)
+        // a request that never completes is closed (no idle sockets piling up)
+        queue.asyncAfter(deadline: .now() + 10) { [weak c] in
+            if let c, self.conns[key] != nil, self.cleanups[key] == nil, self.viewers[key] == nil { c.cancel() }
+        }
+        receive(c, key, Data())
+    }
+
+    private static func isLoopback(_ h: NWEndpoint.Host) -> Bool {
+        switch h {
+        case .ipv4(let a): return a == .loopback
+        case .ipv6(let a): return a == .loopback || a.asIPv4 == .loopback
+        case .name(let n, _): return n == "localhost" || n == "127.0.0.1" || n == "::1"
+        @unknown default: return false
+        }
+    }
+
+    /// Reads until the request line is complete (at most `GuestReturnRoute.maxRequest` bytes).
+    private func receive(_ c: NWConnection, _ key: ObjectIdentifier, _ have: Data) {
+        c.receive(minimumIncompleteLength: 1, maximumLength: GuestReturnRoute.maxRequest) { [weak self] data, _, complete, err in
+            guard let self else { c.cancel(); return }
+            var buf = have
+            if let d = data { buf.append(d) }
+            let route = GuestReturnRoute.parse(buf, token: self.token)
+            if route == .incomplete {
+                if complete || err != nil { c.cancel() } else { self.receive(c, key, buf) }
+                return
+            }
+            switch route {
+            case .page: self.reply(c, "text/html; charset=utf-8", Data(Self.page.utf8))
+            case .video: self.streamVideo(c, key)
+            case .audio: self.streamAudio(c, key)
+            case .status:
                 let d = (try? JSONSerialization.data(withJSONObject: ["onAir": self.onAir])) ?? Data("{}".utf8)
                 self.reply(c, "application/json", d)
-            default: self.reply(c, "text/plain", Data("not found".utf8), status: "404 Not Found")
+            case .notFound, .incomplete:
+                self.reply(c, "text/plain", Data("not found".utf8), status: "404 Not Found")
             }
         }
     }
 
     private func reply(_ c: NWConnection, _ type: String, _ body: Data, status: String = "200 OK") {
-        var r = Data("HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\nContent-Length: \(body.count)\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n".utf8)
+        var r = Data("HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\nContent-Length: \(body.count)\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n".utf8)
         r.append(body)
         c.send(content: r, completion: .contentProcessed { _ in c.cancel() })
     }
@@ -99,20 +173,13 @@ final class GuestReturnServer {
     private var lastBuffer: CVPixelBuffer?                                           // encodeQueue
     private var lastPart: Data?                                                      // queue: last frame sent
 
-    private func streamVideo(_ c: NWConnection) {
+    private func streamVideo(_ c: NWConnection, _ key: ObjectIdentifier) {
         let head = "HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=hmret\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
         // a reconnecting viewer gets the last frame at once: on a still Program no new frame may ever come
         var first = Data(head.utf8)
         if let p = lastPart { first.append(p) }
         c.send(content: first, completion: .contentProcessed { _ in })
-        let key = ObjectIdentifier(c)
         viewers[key] = (c, false)
-        c.stateUpdateHandler = { [weak self] s in
-            switch s {
-            case .failed, .cancelled: self?.queue.async { self?.viewers[key] = nil }
-            default: break
-            }
-        }
         if videoTimer == nil {
             let t = DispatchSource.makeTimerSource(queue: queue)
             t.schedule(deadline: .now(), repeating: 1.0 / 30, leeway: .milliseconds(2))
@@ -170,33 +237,35 @@ final class GuestReturnServer {
 
     // MARK: Sound
 
-    /// The one connection reading the return ring (queue). A reconnecting page opens a new one while the old one
-    /// still drains: both would get every other chunk, so the newest wins.
-    private var audioStream: (conn: NWConnection, timer: DispatchSourceTimer)?
-
-    private func streamAudio(_ c: NWConnection) {
+    private func streamAudio(_ c: NWConnection, _ key: ObjectIdentifier) {
         guard let ring = engine?.audioMixer.returnRing else { c.cancel(); return }
-        if let old = audioStream { old.timer.cancel(); old.conn.cancel() }
+        // one listener at a time: a reconnecting page replaces the old stream (two would split the sound)
+        for (k, f) in cleanups where k != key { cleanups[k] = nil; f(); conns[k]?.cancel() }
         let head = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
         c.send(content: Data(head.utf8), completion: .contentProcessed { _ in })
         _ = ring.skip(frames: ring.available)        // start from now, not from old sound
         let buf = UnsafeMutablePointer<Float>.allocate(capacity: 48000 * 2)
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now(), repeating: 0.01)
+        // bytes handed to the connection and not yet sent (queue): a page that stops reading must not make
+        // them pile up for the rest of the show; past ~1 s the sound is dropped instead (the page then catches up)
+        var pending = 0
+        let maxPending = 48000 * 2 * MemoryLayout<Float>.size
         t.setEventHandler {
             let n = min(ring.available, 48000)
             guard n > 0 else { return }
             let got = ring.read(into: buf, frames: n)
             guard got > 0 else { return }
-            c.send(content: Data(bytes: buf, count: got * 2 * MemoryLayout<Float>.size), completion: .contentProcessed { err in
+            let bytes = got * 2 * MemoryLayout<Float>.size
+            guard pending + bytes <= maxPending else { return }
+            pending += bytes
+            c.send(content: Data(bytes: buf, count: bytes), completion: .contentProcessed { err in
+                pending -= bytes
                 if err != nil { t.cancel(); c.cancel() }
             })
         }
         t.setCancelHandler { buf.deallocate() }
-        c.stateUpdateHandler = { s in
-            switch s { case .failed, .cancelled: t.cancel(); default: break }
-        }
-        audioStream = (c, t)
+        cleanups[key] = { t.cancel() }
         t.resume()
     }
 
@@ -205,7 +274,7 @@ final class GuestReturnServer {
     /// Query: room, password, sid (stream ID), label, w, h, audio (1/0), wss (signaling host, optional).
     /// Reports its state in document.title: "hm:connecting", "hm:live", "hm:error <message>".
     static let page = #"""
-    <!doctype html><html><head><meta charset="utf-8"><title>hm:loading</title>
+    <!doctype html><html><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>hm:loading</title>
     <style>html,body{margin:0;background:#000}</style>
     <script src="https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.2/vdoninja-sdk.min.js" integrity="sha384-iXIABSAjT3iB+DUdaYjt8O02v1Qnggw0AevOH7rex+pKdKkhGEpgK18V796ri4Tf" crossorigin="anonymous"></script></head>
     <body><canvas id="c" style="display:none"></canvas><img id="v" style="display:none">

@@ -37,3 +37,22 @@ jobs:
 
       - name: Tests
         run: bash scripts/test-all.sh
+
+  # C core under AddressSanitizer + UndefinedBehaviorSanitizer, then ThreadSanitizer
+  sanitizers:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 26
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$X" ] || { echo "no Xcode 26 on this runner"; ls /Applications | grep Xcode; exit 1; }
+          sudo xcode-select -s "$X"; xcodebuild -version
+
+      - name: Install dependencies
+        run: brew install ffmpeg srt pkgconf
+
+      - name: C core tests under ASan + UBSan and TSan
+        run: bash scripts/test-sanitizers.sh

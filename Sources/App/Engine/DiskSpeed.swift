@@ -27,7 +27,9 @@ enum DiskSpeed {
 
     /// Blocking (run it off the main thread). nil: the folder doesn't exist, isn't writable or has no room.
     /// Writes at most `maxBytes` (and never into the last 2 GB free); the test file is removed afterwards.
-    static func measure(folder: String, seconds: Double = 6, maxBytes: Int64 = 4_000_000_000) -> Result? {
+    /// `stop`: polled after every chunk; true (a recording started meanwhile) ends the test at once with nil.
+    static func measure(folder: String, seconds: Double = 6, maxBytes: Int64 = 4_000_000_000,
+                        stop: () -> Bool = { false }) -> Result? {
         let dir = (folder as NSString).expandingTildeInPath
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: dir, isDirectory: &isDir), isDir.boolValue else { return nil }
@@ -52,7 +54,7 @@ enum DiskSpeed {
         let t0 = uptime()
         var windowStart = t0
         while uptime() - t0 < seconds, written + Int64(chunk) <= limit {
-            guard write(fd, buf, chunk) == chunk else { return nil }
+            guard !stop(), write(fd, buf, chunk) == chunk else { return nil }
             written += Int64(chunk)
             windowBytes += Int64(chunk)
             let now = uptime()

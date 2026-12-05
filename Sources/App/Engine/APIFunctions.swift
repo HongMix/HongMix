@@ -144,7 +144,7 @@ enum APIProcessor {
         if fn.hasPrefix("replay") { return ReplayEngine.shared.api(fn, value, q) }
         if fn.hasPrefix("videocue") { return VideoCueEngine.shared.api(fn, value) }
         if fn.hasPrefix("multilayout") { return MultiLayoutInput.api(fn, value, input, e) }
-        if fn.hasPrefix("guestcall") { return GuestCallEngine.shared.api(fn, value) }
+        if fn.hasPrefix("guestcall") { return GuestCallEngine.shared.api(fn, value) }   // refused with the option off
         if fn.hasPrefix("toolviewer") { return ToolViewerAPI.api(fn, value) }
 
         // --- Transitions by effect name: Fade, Merge, Wipe, Slide, Fly, CrossZoom, Zoom
@@ -1183,6 +1183,7 @@ enum APIProcessor {
             w.endSheet(sh, returnCode: value == "2" ? .alertSecondButtonReturn : .alertFirstButtonReturn)
         case "openwindow":   // HongMix extension: Value=replay|scopes|audiomixer|talentcue|multiview|rundown|ptz
             guard let open = ContentView.apiOpenWindow, !value.isEmpty else { return "Value=window id" }
+            if value.lowercased() == "videocall" && !GuestCallEngine.enabled { return "Remote Guests is off (Settings)" }
             open(value.lowercased())
         case "closewindow":  // HongMix extension: Value=window title (e.g. Replay, Scopes, Audio Mixer) or the OpenWindow id
             let v = value.lowercased()   // (videocue, multilayouts, audiomixer …) — closes it like ⌘W
@@ -1580,6 +1581,7 @@ enum APIProcessor {
             c = InputConfig(kind: .multiLayout, name: arg.isEmpty ? "MultiLayout" : arg)
             c.multiLayout = MultiLayoutSettings.starter
         case "videocall", "guest":             // Value=VideoCall|slot (guests: Video Call window / GuestCall… functions)
+            guard GuestCallEngine.enabled else { return "Remote Guests is off (Settings)" }
             let slot = max(1, Int(arg) ?? 1)
             c = InputConfig(kind: .videoCall, name: "Guest \(slot)")
             c.guestSlot = slot
@@ -1844,7 +1846,7 @@ enum APIProcessor {
             }
         }
         x += "</audio><message>\(esc(e.lastMessage))</message>"
-        do {    // Guest Call (VDO.Ninja): the call and its guests
+        if GuestCallEngine.enabled || GuestCallEngine.shared.active {    // Guest Call (VDO.Ninja): the call and its guests (option off: XML as before)
             let gc = GuestCallEngine.shared
             x += "<guestCall active=\"\(tf(gc.active))\" connected=\"\(tf(gc.connected))\">"
             for g in gc.call.guests {

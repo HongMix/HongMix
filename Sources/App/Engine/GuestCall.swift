@@ -34,12 +34,37 @@ final class GuestCallEngine: ObservableObject {
     weak var engine: SwitcherEngine? { didSet { GuestReturnServer.shared.engine = engine } }
     private var timer: Timer?
     private var pollSent: Date?     // a poll whose answer hasn't come (lost when the page wasn't ready yet)
+    /// Since when the director page hasn't answered (unreachable server, network down): reloaded now and then.
+    private var silentSince: Date?
+    /// Since when the return feed reports an error (SDK not loaded, room not joined): restarted now and then.
+    private var returnErrorSince: Date?
+    /// Bumped by every start / stop of the return feed: an answer from the server for an older one is dropped.
+    private var returnGeneration = 0
 
+    /// Nothing runs until a call starts: the timers only exist during a call (option off = never).
     private init() {
+        GuestReturnServer.shared.onFailure = { [weak self] in
+            guard let self, self.active else { return }
+            AppLog.info("Remote Guests: return feed restarted (local server failed)")
+            self.stopReturn(); self.startReturn()
+        }
+    }
+    private var onAirTimer: Timer?
+
+    private func startTimers() {
+        guard timer == nil else { return }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.tick() }
         onAirTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.updateOnAir() }
     }
-    private var onAirTimer: Timer?
+
+    private func stopTimers() {
+        timer?.invalidate(); timer = nil
+        onAirTimer?.invalidate(); onAirTimer = nil
+        pollSent = nil
+        silentSince = nil
+        returnErrorSince = nil
+        if !GuestReturnServer.shared.onAir.isEmpty { GuestReturnServer.shared.onAir = [] }
+    }
 
     /// The guests in the broadcast right now: their input is on air (Program, an overlay …) or their sound is
     /// open (LIVE). Shown to the guests as a bar on the return picture.
@@ -58,10 +83,10 @@ final class GuestCallEngine: ObservableObject {
 
     /// Opening a project: its room (the call itself stays off until started).
     func load(_ r: GuestRoom?) {
-        stop()
+        if active || director != nil { stop() }
         room = r
         call = GuestCall()
-        syncInputs()
+        if inputs().contains(where: { $0.config.kind == .videoCall }) { syncInputs() }
     }
 
     /// Room, server and name only change while no call runs: changing them restarts the room and would drop
@@ -84,6 +109,7 @@ final class GuestCallEngine: ObservableObject {
 
     /// Open the director page: guests can now be admitted.
     func start() {
+        guard Self.enabled else { return }
         if room == nil { room = GuestRoom.make() }
         guard let r = room, director == nil else { return }
         var c = InputConfig(kind: .browser, name: "Video Call director")
@@ -96,17 +122,21 @@ final class GuestCallEngine: ObservableObject {
         director = d
         // (its paint rate stays: at 1 fps VDO.Ninja itself stalls — it was tried; headless already skips the copies)
         active = true
+        silentSince = Date()
+        startTimers()
         startReturn()
     }
 
     /// Close the director page and take every guest off the inputs.
     func stop() {
         stopReturn()
+        stopTimers()
         director?.stop()
         director = nil
         active = false
         connected = false
         call = GuestCall()
+        lastAdmit = [:]
         syncInputs()
     }
 
@@ -158,8 +188,22 @@ final class GuestCallEngine: ObservableObject {
 
     private func applyReturnAudio() { engine?.audioMixer.setReturnAudio(returnAudioMode) }
 
+    /// Opens the local server (without blocking the main thread), then the hidden page that publishes the feed.
     private func startReturn() {
-        guard let r = room, returnPage == nil, let port = GuestReturnServer.shared.start() else { return }
+        guard room != nil, returnPage == nil else { return }
+        returnGeneration += 1
+        let gen = returnGeneration
+        returnState = "connecting"
+        returnErrorSince = nil
+        GuestReturnServer.shared.start { [weak self] port in
+            guard let self, self.active, gen == self.returnGeneration, self.returnPage == nil else { return }
+            guard let port else { self.returnState = L("로컬 서버를 열 수 없음"); self.returnErrorSince = Date(); return }
+            self.openReturnPage(port)
+        }
+    }
+
+    private func openReturnPage(_ port: UInt16) {
+        guard let r = room else { return }
         applyReturnVideo()
         GuestReturnServer.shared.hd = r.returnHD
         applyReturnAudio()
@@ -177,10 +221,11 @@ final class GuestCallEngine: ObservableObject {
         p.headless = true          // its picture goes out through WebRTC, not into HongMix
         p.start()
         returnPage = p
-        returnState = "connecting"
     }
 
     private func stopReturn() {
+        returnGeneration += 1
+        returnErrorSince = nil
         returnPage?.stop()
         returnPage = nil
         returnState = ""
@@ -193,7 +238,7 @@ final class GuestCallEngine: ObservableObject {
     func admit(_ sid: String) { send(.admit(sid)) }
     func mute(_ sid: String, _ on: Bool) { send(.mute(sid, on)) }
     func hangUp(_ sid: String) {
-        call.unassign(sid)
+        call.forget(sid)
         syncInputs()
         send(.hangUp(sid))
     }
@@ -330,12 +375,32 @@ final class GuestCallEngine: ObservableObject {
     """
 
     private func tick() {
+        let now = Date()
         if let p = returnPage {
             let t = p.pageTitle
             let st = t == "hm:live" ? "live" : t.hasPrefix("hm:error") ? String(t.dropFirst(9)) : "connecting"
             if st != returnState { returnState = st }
+            // an error (SDK not loaded, server unreachable, network down): try again every 20 s
+            if st == "live" || st == "connecting" { returnErrorSince = nil }
+            else if let since = returnErrorSince {
+                if now.timeIntervalSince(since) > 20 {
+                    AppLog.info("Remote Guests: return feed error (\(st)), restarting")
+                    stopReturn(); startReturn()
+                }
+            } else { returnErrorSince = now }
+        } else if active, room != nil, let since = returnErrorSince, now.timeIntervalSince(since) > 20 {
+            stopReturn(); startReturn()      // the local server failed to open: try again
         }
         guard let d = director else { return }
+        // the director page hasn't answered for 30 s (server unreachable when it loaded, network drop): reload it.
+        // The guests' own links and the inputs' view links don't depend on it.
+        if connected { silentSince = nil }
+        else if let since = silentSince, now.timeIntervalSince(since) > 30, let r = room {
+            AppLog.info("Remote Guests: director page not answering, reloading")
+            silentSince = now
+            pollSent = nil
+            d.navigate(r.directorURL.absoluteString)
+        } else if silentSince == nil { silentSince = now }
         if let t = pollSent, Date().timeIntervalSince(t) < 3 { return }
         pollSent = Date()
         d.evalJS(Self.pollJS) { [weak self] text in
@@ -363,6 +428,7 @@ final class GuestCallEngine: ObservableObject {
             if let cd = try? JSONSerialization.data(withJSONObject: c) { next.received(chat: cd) }
         }
         if next.guests != call.guests || next.messages != call.messages { call = next }
+        for sid in lastAdmit.keys where call.guest(sid) == nil { lastAdmit[sid] = nil }
         syncInputs()
         // let in, but VDO.Ninja still queues them (admit sent before the director page listed the guest): retry
         let now = Date()

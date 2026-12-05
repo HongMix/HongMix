@@ -830,12 +830,18 @@ struct CanvasPicker: View {
 /// RecordDisk adds up what the record outputs on that volume need.
 struct DiskTestRow: View {
     @Environment(SwitcherEngine.self) var engine
+    @ObservedObject private var replay = ReplayEngine.shared
     let folder: String
-    @State private var running = false
-    @State private var result: DiskSpeed.Result?
-    @State private var failedFolder: String?
+    @ViewState private var running = false
+    @ViewState private var result: (folder: String, r: DiskSpeed.Result, needed: Double)?
+    @ViewState private var failedFolder: String?
+    @ViewState private var stopFlag = DiskTestStop()
 
-    private var busy: Bool { engine.multiCorderOn || engine.outputs.contains { $0.running && $0.config.kind == .record } }
+    /// Program/backup recording, MultiCorder ISO and Replay recording all write to disk: the test would steal
+    /// their bandwidth, so it neither starts nor keeps running while one of them is on.
+    private var busy: Bool {
+        engine.multiCorderOn || replay.recording || engine.outputs.contains { $0.running && $0.config.kind == .record }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -845,28 +851,34 @@ struct DiskTestRow: View {
                 if busy { Text(L("녹화 중에는 테스트하지 않습니다")).font(.caption).foregroundColor(.secondary) }
             }
             if failedFolder == folder { Text(L("테스트할 수 없음: 폴더가 없거나, 쓸 수 없거나, 여유 공간이 부족합니다")).foregroundColor(.orange) }
-            if let r = result { report(r) }
+            if let r = result, r.folder == folder { report(r.r, needed: r.needed) }   // a result is for its own folder only
         }
+        .onChange(of: busy) { _, b in if b { stopFlag.set() } }
+        .onDisappear { stopFlag.set() }
     }
 
     private func test() {
         running = true
         result = nil
         failedFolder = nil
+        let flag = DiskTestStop()
+        stopFlag = flag
         let f = folder
+        let configs = engine.outputs.map(\.config)
+        let format = engine.format
         DispatchQueue.global(qos: .userInitiated).async {
-            let r = DiskSpeed.measure(folder: f)
+            let r = DiskSpeed.measure(folder: f, stop: { flag.isSet })
+            // volume lookups (slow on a network disk) stay off the main thread and out of the view body
+            let needed = r == nil ? 0 : RecordDisk.neededBytesPerSecond(onVolumeOf: f, configs: configs, format: format)
             DispatchQueue.main.async {
                 running = false
-                result = r
-                if r == nil { failedFolder = f }
+                if let r { result = (f, r, needed) } else if !flag.isSet { failedFolder = f }
             }
         }
     }
 
-    @ViewBuilder private func report(_ r: DiskSpeed.Result) -> some View {
+    @ViewBuilder private func report(_ r: DiskSpeed.Result, needed: Double) -> some View {
         let mb = { (b: Double) in String(format: "%.0f MB/s", b / 1e6) }
-        let needed = RecordDisk.neededBytesPerSecond(onVolumeOf: folder, configs: engine.outputs.map(\.config), format: engine.format)
         let fat32 = r.fileSystem == "msdos"
         let v = fat32 ? .unsafe : DiskSpeed.verdict(worst: r.worst, needed: needed, rotational: r.rotational)
         let link = r.interconnect.map { $0 == "Apple Fabric" ? L("내장") : Lf("%@ 연결", $0) }   // Apple Fabric = the Mac's own SSD
@@ -884,4 +896,12 @@ struct DiskTestRow: View {
         Text(r.rotational ? L("짧은 테스트입니다: HDD는 찰수록 느려집니다 (그래서 3배 여유를 요구합니다). MultiCorder ISO는 필요량에 포함되지 않습니다.")
                           : L("짧은 테스트입니다: 일부 SSD는 수십 GB를 쓴 뒤 느려집니다. MultiCorder ISO는 필요량에 포함되지 않습니다.")).font(.caption2).foregroundColor(.secondary)
     }
+}
+
+/// Set from the main thread (a recording started, the sheet closed), read by the disk test between chunks.
+final class DiskTestStop: @unchecked Sendable {
+    private let lock = NSLock()
+    private var flag = false
+    func set() { lock.lock(); flag = true; lock.unlock() }
+    var isSet: Bool { lock.lock(); defer { lock.unlock() }; return flag }
 }
