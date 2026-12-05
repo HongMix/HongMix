@@ -124,6 +124,7 @@ check(rq.guests.count == 1 && rq.streamID(onSlot: 2) == nil && rq.needsAdmit.isE
       "rejoin under a new stream ID: keeps the input but waits for the operator (anyone with a guest link could type the name)")
 rq.update(details: details(#"{"u9":{"streamID":"new","label":"niels","others":{"remove-queue":true}}}"#), now: t0 + 5.5)
 check(rq.needsAdmit.isEmpty, "still waiting for the operator on the next poll")
+check(!rq.setLive("new", true) && rq.liveSlots.isEmpty, "no LIVE before the operator confirms the returning guest")
 rq.confirmRejoin("new")
 check(rq.needsAdmit == ["new"] && rq.streamID(onSlot: 2) == "new" && rq.guest("new")?.confirmRejoin == false, "operator lets the returning guest in: admitted onto the same input")
 rq.update(details: details("{}"), now: t0 + 6)

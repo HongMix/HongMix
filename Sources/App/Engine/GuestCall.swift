@@ -315,13 +315,14 @@ final class GuestCallEngine: ObservableObject {
         case "guestcallstop": stop()
         case "guestcalladmit":                 // Value = guest
             guard let g = guestArg() else { return "Guest not found: \(value)" }
-            admit(g.streamID)
+            if g.confirmRejoin { confirmRejoin(g.streamID) } else { admit(g.streamID) }
         case "guestcallassign":                // Value = guest,slot (0 = off the inputs)
             guard let g = guestArg(), let s = Int(rest) else { return "Value=guest,slot" }
             assign(g.streamID, slot: s)
         case "guestcalllive", "guestcalloffair":       // Value = guest
             guard let g = guestArg() else { return "Guest not found: \(value)" }
             if fn == "guestcalllive", case .onInput = g.stage {} else if fn == "guestcalllive" { return "Guest is not on an input" }
+            if fn == "guestcalllive" && g.confirmRejoin { return "Guest rejoined: admit first (GuestCallAdmit)" }
             setLive(g.streamID, fn == "guestcalllive")
         case "guestcallready", "guestcallnotready":    // Value = guest
             guard let g = guestArg() else { return "Guest not found: \(value)" }

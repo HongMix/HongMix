@@ -250,7 +250,7 @@ struct GuestCallWindow: View {
                     .foregroundColor(g.live ? .white : .secondary)
             }
             .cueKey(g.live ? Theme.live : nil, prominent: true, cleanTint: g.live ? Theme.live : nil)
-            .disabled(!onInput(g))
+            .disabled(!onInput(g) || g.confirmRejoin)
             .help(onInput(g) ? L("LIVE: 화면이 다른 곳으로 가도 이 게스트의 소리는 계속 나갑니다 (게스트 화면에도 표시)")
                              : L("LIVE는 입력에 올린 게스트만 가능합니다"))
             Button { gc.mute(g.streamID, !g.muted) } label: {

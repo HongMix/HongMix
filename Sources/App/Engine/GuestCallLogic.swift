@@ -219,7 +219,7 @@ struct GuestCall {
     @discardableResult
     mutating func setLive(_ streamID: String, _ on: Bool) -> Bool {
         guard let i = index(streamID) else { return false }
-        if on, case .onInput = guests[i].stage {} else if on { return false }
+        if on, case .onInput = guests[i].stage, !guests[i].confirmRejoin {} else if on { return false }
         guests[i].live = on
         return true
     }
