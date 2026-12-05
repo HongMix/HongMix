@@ -45,6 +45,8 @@ for mode in "${MODES[@]}"; do
         || { echo "FAIL  $mode $name (build)"; cat "$OUT/$mode-$name.build.log"; FAILED+=("$mode-$name-build"); return 1; }; }
 
   b audio_ring tests/audio_ring_test.c Sources/Core/mc_audio_ring.c -lpthread && t audio_ring "$OUT/$mode-audio_ring"
+  b replay_seal tests/replay_seal_test.c Sources/Core/mc_replay.c $(pkg-config --cflags --libs libavcodec libswscale libavutil) \
+      -Wl,-rpath,"$FFP/lib" -framework CoreVideo -framework CoreFoundation && t replay_seal "$OUT/$mode-replay_seal"
   b audio_drift tests/audio_drift_test.c Sources/Core/mc_audio_ring.c -lm && t audio_drift "$OUT/$mode-audio_drift"
   # core_test: file decode -> record, SRT loopback (input/output/pixel threads). Compiled together with the sanitizer.
   b core_test tests/core_test.c Sources/Core/mc_input.c Sources/Core/mc_output.c Sources/Core/mc_pixel.c Sources/Core/mc_srt.c \
