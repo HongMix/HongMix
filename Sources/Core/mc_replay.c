@@ -340,6 +340,7 @@ int mc_replay_store_write(mc_replay_store *st, int stream, int64_t frame, const 
     if (st->stop) goto out;
     if (frame <= st->last_enq[stream]) { r = 0; goto out; }   // out of order: ignore
     for (;;) {
+        if (st->stop) goto out;              // sealed/closed while a blocking producer waited
         uint64_t pos = st->ring_w % st->ring_cap;
         uint64_t pad = pos + (uint64_t)size > st->ring_cap ? st->ring_cap - pos : 0;   // keep packets contiguous
         if ((uint64_t)size <= st->ring_cap && st->pq_count < st->pq_cap &&
