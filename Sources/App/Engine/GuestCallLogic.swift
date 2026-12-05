@@ -20,6 +20,9 @@ struct GuestRoom: Codable, Equatable {
     var returnAudio = "minus"
     /// 1080p instead of 720p.
     var returnHD = false
+    /// Guests on an input who aren't in the broadcast yet (not on Program, not LIVE): false = they stay with the
+    /// moderators and the other standby guests (prepare, chat); true = they already hear the guests on air.
+    var standbyHearsStage = false
 
     /// The return feed's stream ID in the room (alphanumeric, one per room).
     var returnStreamID: String { "hm" + room.filter { $0.isLetter || $0.isNumber }.dropFirst(2) + "out" }
@@ -87,7 +90,7 @@ struct GuestRoom: Codable, Equatable {
         return c.url!
     }
 
-    private enum K: String, CodingKey { case server, room, password, moderatorKey, name, returnVideo, returnAudio, returnHD }
+    private enum K: String, CodingKey { case server, room, password, moderatorKey, name, returnVideo, returnAudio, returnHD, standbyHearsStage }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         let fresh = GuestRoom.make()
@@ -99,6 +102,7 @@ struct GuestRoom: Codable, Equatable {
         returnVideo = try c.decodeIfPresent(String.self, forKey: .returnVideo) ?? "program"
         returnAudio = try c.decodeIfPresent(String.self, forKey: .returnAudio) ?? "minus"
         returnHD = try c.decodeIfPresent(Bool.self, forKey: .returnHD) ?? false
+        standbyHearsStage = try c.decodeIfPresent(Bool.self, forKey: .standbyHearsStage) ?? false
     }
 }
 
@@ -149,18 +153,22 @@ struct GuestCall {
     /// the input picks the guest up again by itself when they come back with the same stream ID.
     static let reconnectGrace: TimeInterval = 30
     /// VDO.Ninja sub-groups: a guest in a group only sees and hears others in that group (the receiver filters, so
-    /// HongMix's own pages, in no group, still see everyone). On an input: the stage, with the return feed. Green
-    /// room: with the moderators, so they can prepare a speaker without the guests on air hearing it.
+    /// HongMix's own pages, in no group, still see everyone). Stage: guests in the broadcast (on Program or LIVE),
+    /// with the return feed; they aren't disturbed. Green room: the moderators and everyone not on air yet, so a
+    /// speaker can be prepared without the guests on air hearing it. The return feed is in both.
     static let stageGroup = "1", greenGroup = "2"
 
-    /// Group buttons the director page must toggle to put each admitted guest in its own group (VDO.Ninja's group
-    /// action toggles, so this follows what the director page reports). Waiting, queued and dropped guests: none.
-    var groupToggles: [(streamID: String, group: String)] {
-        guests.flatMap { g -> [(streamID: String, group: String)] in
+    /// Group buttons the director page must toggle to put each admitted guest in its group (VDO.Ninja's group action
+    /// toggles, so this follows what the director page reports). `onAir`: stream IDs in the broadcast. Waiting,
+    /// queued and dropped guests: none.
+    func groupToggles(onAir: Set<String>, standbyHearsStage: Bool = false) -> [(streamID: String, group: String, join: Bool)] {
+        guests.flatMap { g -> [(streamID: String, group: String, join: Bool)] in
             guard g.stage != .waiting, !g.queued, g.goneSince == nil else { return [] }
-            let want: String
-            if case .onInput = g.stage { want = Self.stageGroup } else { want = Self.greenGroup }
-            return [Self.stageGroup, Self.greenGroup].filter { ($0 == want) != g.groups.contains($0) }.map { (g.streamID, $0) }
+            var stage = onAir.contains(g.streamID)
+            if standbyHearsStage, case .onInput = g.stage { stage = true }
+            let want = stage ? Self.stageGroup : Self.greenGroup
+            return [Self.stageGroup, Self.greenGroup].filter { ($0 == want) != g.groups.contains($0) }
+                .map { (g.streamID, $0, $0 == want) }
         }
     }
 

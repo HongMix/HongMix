@@ -10,6 +10,8 @@
   "대기: %@": "Waiting: %@",
   "상자 %@ → %@": "Box %@ → %@",
   "상자 %@": "Box %@",
+  "입력에 있지만 방송 중이 아닌 게스트도 방송 중인 게스트를 듣기": "Guests on an input who aren't on air yet already hear the guests on air",
+  "방송 중 = Program에 있거나 LIVE. 끄면(기본) 대기 게스트는 진행자와 다른 대기 게스트를 듣고, 방송 중인 게스트는 방송 중인 게스트와 믹스 마이너스만 듣습니다.": "On air = on Program or LIVE. Off (default): guests not on air hear the moderators and each other; guests on air only hear the other guests on air and the mix-minus.",
   "오버레이에 지정 (출력 안 함)": "Assign to overlay (not on air)",
   " (출력 중)": " (on air)",
   "%@ (Preview)의 상자에 놓기": "Put in a box of %@ (Preview)",

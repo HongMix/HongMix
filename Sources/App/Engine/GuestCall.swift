@@ -70,13 +70,36 @@ final class GuestCallEngine: ObservableObject {
     /// open (LIVE). Shown to the guests as a bar on the return picture.
     private func updateOnAir() {
         var names: [String] = []
+        var ids: Set<String> = []
         if active, let e = engine {
             for i in inputs() where i.config.kind == .videoCall {
                 guard let sid = call.streamID(onSlot: i.config.guestSlot), let g = call.guest(sid) else { continue }
-                if e.tally(of: i) == 1 || g.live { names.append(g.label) }
+                if e.tally(of: i) == 1 || g.live { names.append(g.label); ids.insert(sid) }
             }
         }
         if GuestReturnServer.shared.onAir != names { GuestReturnServer.shared.onAir = names }
+        if ids != onAirIDs { onAirIDs = ids; syncGroups() }      // cut to / away from a guest: regroup at once
+    }
+    /// Guests in the broadcast (their input on Program, or LIVE).
+    private var onAirIDs: Set<String> = []
+
+    /// Each admitted guest in its group (stage / green room). The action toggles, so a toggle is sent once and then
+    /// waits for the director page's report (or 3 s).
+    private func syncGroups() {
+        let now = Date()
+        for t in call.groupToggles(onAir: onAirIDs, standbyHearsStage: room?.standbyHearsStage ?? false) {
+            let key = "\(t.streamID)|\(t.group)|\(t.join)"
+            guard now.timeIntervalSince(lastGroup[key] ?? .distantPast) > 3 else { continue }
+            lastGroup[key] = now
+            send(.group(t.streamID, t.group))
+        }
+    }
+
+    func setStandbyHearsStage(_ on: Bool) {
+        guard var r = room, r.standbyHearsStage != on else { return }
+        r.standbyHearsStage = on
+        room = r
+        syncGroups()
     }
 
     // MARK: Room and call
@@ -446,11 +469,7 @@ final class GuestCallEngine: ObservableObject {
             lastAdmit[sid] = now
             admit(sid)
         }
-        // each admitted guest in its group (stage / green room); the action toggles, so wait for the report
-        for t in call.groupToggles where now.timeIntervalSince(lastGroup[t.streamID + "|" + t.group] ?? .distantPast) > 3 {
-            lastGroup[t.streamID + "|" + t.group] = now
-            send(.group(t.streamID, t.group))
-        }
+        syncGroups()
     }
     private var lastAdmit: [String: Date] = [:]
     private var lastGroup: [String: Date] = [:]

@@ -147,6 +147,9 @@ struct GuestCallWindow: View {
                     .frame(width: 260)
                     Toggle("1080p", isOn: Binding(get: { r.returnHD }, set: { gc.setReturn(hd: $0) }))
                 }
+                Toggle(L("입력에 있지만 방송 중이 아닌 게스트도 방송 중인 게스트를 듣기"),
+                       isOn: Binding(get: { r.standbyHearsStage }, set: { gc.setStandbyHearsStage($0) }))
+                    .help(L("방송 중 = Program에 있거나 LIVE. 끄면(기본) 대기 게스트는 진행자와 다른 대기 게스트를 듣고, 방송 중인 게스트는 방송 중인 게스트와 믹스 마이너스만 듣습니다."))
             }
         }
     }
