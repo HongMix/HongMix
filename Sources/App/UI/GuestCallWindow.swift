@@ -224,7 +224,14 @@ struct GuestCallWindow: View {
             if g.handRaised {
                 Image(systemName: "hand.raised.fill").foregroundColor(.yellow).help(L("손을 들었습니다"))
             }
+            if g.confirmRejoin {
+                Text(L("다시 들어옴 — 같은 사람인가요?")).font(.caption).foregroundColor(.orange)
+                    .help(L("끊긴 게스트와 같은 이름으로 새로 들어왔습니다. 확인하기 전까지 입력에 나오지 않습니다."))
+            }
             Spacer()
+            if g.confirmRejoin {
+                Button(L("들여보내기")) { gc.confirmRejoin(g.streamID) }.cueKey(Theme.accent, prominent: true)
+            }
             if g.stage == .waiting {
                 Button(L("들여보내기")) { gc.admit(g.streamID) }.cueKey(Theme.accent, prominent: true)
             } else {

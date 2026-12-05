@@ -263,8 +263,16 @@ final class GuestCallEngine: ObservableObject {
         send(.pinned(on ? "🔴 LIVE" : "Off air", to: sid))
     }
 
+    /// A guest back under a new stream ID with a dropped guest's name: the operator confirms it is them.
+    func confirmRejoin(_ sid: String) {
+        call.confirmRejoin(sid)
+        syncInputs()
+        if call.needsAdmit.contains(sid) { admit(sid) }
+    }
+
     /// Put a guest on Video Call input `slot` (0 = off the inputs).
     func assign(_ sid: String, slot: Int) {
+        call.confirmRejoin(sid)                           // placing a guest by hand is the operator's confirmation
         if slot <= 0 { call.unassign(sid) } else { call.assign(sid, slot: slot) }
         syncInputs()
         if call.needsAdmit.contains(sid) { admit(sid) }   // put on an input straight from the queue

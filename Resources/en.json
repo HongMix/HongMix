@@ -1,4 +1,6 @@
 {
+  "다시 들어옴 — 같은 사람인가요?": "Back again — same person?",
+  "끊긴 게스트와 같은 이름으로 새로 들어왔습니다. 확인하기 전까지 입력에 나오지 않습니다.": "Joined again with the name of a guest who dropped. Not on the input until you let them in.",
   "LIVE는 입력에 올린 게스트만 가능합니다": "LIVE only for a guest on an input",
   "로컬 서버를 열 수 없음": "Local server could not open",
   "연결 끊김 — 기다리는 중": "Disconnected — waiting",
