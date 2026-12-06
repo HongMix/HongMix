@@ -132,7 +132,9 @@ final class HTTPAPIServer {
         queue.asyncAfter(deadline: .now() + 10) { if !got { conn.cancel() } }   // never sent a request: close
         readRequest(conn, Data()) { [weak self] data in
             got = true
-            guard let self = self, let data = data, let text = String(data: data, encoding: .utf8) else {
+            // only the headers are text: an upload's body (binary) may follow them in the same read
+            let head = data.flatMap { d in d.range(of: Data("\r\n\r\n".utf8)).map { d[..<$0.lowerBound] } ?? d }
+            guard let self = self, let data = data, let head, let text = String(data: head, encoding: .utf8) else {
                 conn.cancel()
                 return
             }
