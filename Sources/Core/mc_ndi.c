@@ -10,7 +10,6 @@
 #include <time.h>
 #include <dns_sd.h>
 #include <ifaddrs.h>
-#include <netdb.h>
 #include <arpa/inet.h>
 #include <sys/select.h>
 
@@ -215,7 +214,7 @@ static int ndi_ip_local(struct in_addr a) {
     return local;
 }
 
-struct ndi_resolved { char host[256]; uint16_t port; };
+struct ndi_resolved { char host[256]; uint16_t port; char local[INET_ADDRSTRLEN]; };
 
 static void ndi_resolve_cb(DNSServiceRef sd, DNSServiceFlags fl, uint32_t ifi, DNSServiceErrorType err,
                            const char *full, const char *host, uint16_t port, uint16_t tl, const unsigned char *t,
@@ -225,10 +224,27 @@ static void ndi_resolve_cb(DNSServiceRef sd, DNSServiceFlags fl, uint32_t ifi, D
     if (err == kDNSServiceErr_NoError) { snprintf(r->host, sizeof(r->host), "%s", host); r->port = ntohs(port); }
 }
 
+static void ndi_addr_cb(DNSServiceRef sd, DNSServiceFlags fl, uint32_t ifi, DNSServiceErrorType err,
+                        const char *host, const struct sockaddr *addr, uint32_t ttl, void *ctx) {
+    (void)sd; (void)fl; (void)ifi; (void)host; (void)ttl;
+    struct ndi_resolved *r = ctx;
+    if (err != kDNSServiceErr_NoError || !addr || addr->sa_family != AF_INET || r->local[0]) return;
+    struct in_addr a = ((const struct sockaddr_in *)addr)->sin_addr;
+    if (ndi_ip_local(a)) inet_ntop(AF_INET, &a, r->local, sizeof(r->local));
+}
+
+/// Handles the Bonjour answers that arrive within 100 ms; 0 on a broken query.
+static int ndi_dns_step(DNSServiceRef sd) {
+    int fd = DNSServiceRefSockFD(sd);
+    fd_set rf; FD_ZERO(&rf); FD_SET(fd, &rf);
+    struct timeval tv = { 0, 100000 };
+    return select(fd + 1, &rf, NULL, NULL, &tv) <= 0 || DNSServiceProcessResult(sd) == kDNSServiceErr_NoError;
+}
+
 /// A sender with two networks (camera on cable + its own Wi-Fi) announces both addresses and NDI may pick the
 /// one this Mac can't reach (connects only after minutes, by chance). If the finder's address isn't on one of
 /// our networks (or the finder doesn't know it yet: right after launch), look the sender up by name (Bonjour,
-/// ≤ 1 s) and take an address that is. Returns a new "ip:port" or NULL to keep the original.
+/// ≤ 2 s) and take an address that is. Returns a new "ip:port" or NULL to keep the original.
 static char *ndi_local_url(const char *name, const char *url) {
     if (url) {
         char ip[64]; const char *colon = strrchr(url, ':');
@@ -237,30 +253,23 @@ static char *ndi_local_url(const char *name, const char *url) {
         struct in_addr a;
         if (inet_pton(AF_INET, ip, &a) != 1 || ndi_ip_local(a)) return NULL;
     }
-    struct ndi_resolved rs = { "", 0 };
+    struct ndi_resolved rs;
+    memset(&rs, 0, sizeof(rs));
     DNSServiceRef sd = NULL;
     if (DNSServiceResolve(&sd, 0, 0, name, "_ndi._tcp", "local.", ndi_resolve_cb, &rs) != kDNSServiceErr_NoError)
         return NULL;
-    int fd = DNSServiceRefSockFD(sd);
-    fd_set rf; FD_ZERO(&rf); FD_SET(fd, &rf);
-    struct timeval tv = { 1, 0 };
-    if (select(fd + 1, &rf, NULL, NULL, &tv) > 0) DNSServiceProcessResult(sd);
+    for (int64_t end = mc_now_us() + 1000000; !rs.port && mc_now_us() < end && ndi_dns_step(sd);) {}
     DNSServiceRefDeallocate(sd);
     if (!rs.host[0] || !rs.port) return NULL;
-    struct addrinfo hints, *res = NULL;
-    memset(&hints, 0, sizeof(hints));
-    hints.ai_family = AF_INET;
-    if (getaddrinfo(rs.host, NULL, &hints, &res) != 0) return NULL;
-    char *out = NULL;
-    for (struct addrinfo *i = res; i && !out; i = i->ai_next) {
-        struct in_addr b = ((struct sockaddr_in *)i->ai_addr)->sin_addr;
-        if (!ndi_ip_local(b)) continue;
-        char bs[INET_ADDRSTRLEN]; inet_ntop(AF_INET, &b, bs, sizeof(bs));
-        size_t len = strlen(bs) + 8;
-        out = malloc(len);
-        if (out) snprintf(out, len, "%s:%u", bs, rs.port);
-    }
-    freeaddrinfo(res);
+    // every address of that host, until one is on our network (a sender answers with each of its networks)
+    if (DNSServiceGetAddrInfo(&sd, 0, 0, kDNSServiceProtocol_IPv4, rs.host, ndi_addr_cb, &rs) != kDNSServiceErr_NoError)
+        return NULL;
+    for (int64_t end = mc_now_us() + 1000000; !rs.local[0] && mc_now_us() < end && ndi_dns_step(sd);) {}
+    DNSServiceRefDeallocate(sd);
+    if (!rs.local[0]) return NULL;
+    size_t len = strlen(rs.local) + 8;
+    char *out = malloc(len);
+    if (out) snprintf(out, len, "%s:%u", rs.local, rs.port);
     return out;
 }
 
@@ -284,7 +293,8 @@ static NDIlib_recv_instance_t ndi_recv_make(mc_ndi_recv *r) {
     }
     pthread_mutex_unlock(&g_find_lock);
     char *better = ndi_local_url(r->name, url);
-    if (better) { free(url); url = better; }
+    // our address only: with the name NDI may still try the sender's other announced address first
+    if (better) { free(url); url = better; src.p_ndi_name = NULL; }
     src.p_url_address = url;
     NDIlib_recv_create_v3_t rc;
     memset(&rc, 0, sizeof(rc));
