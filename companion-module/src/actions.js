@@ -53,6 +53,15 @@ export function actionDefinitions(state, send) {
 			callback: (a) => send(`OverlayInput${a.options.channel}`, { input: a.options.input }),
 		},
 		overlays_off: simple('All overlays off', 'OverlayInputAllOff'),
+		ptz_track: {
+			name: 'PTZ: track a person (start / stop / toggle)',
+			options: [
+				input(c),
+				{ type: 'dropdown', id: 'mode', label: 'Do', default: 'Toggle',
+					choices: [{ id: 'Toggle', label: 'Toggle' }, { id: 'Start', label: 'Start' }, { id: 'Stop', label: 'Stop' }] },
+			],
+			callback: (a) => send(`PTZTrack${a.options.mode}`, { input: a.options.input }),
+		},
 		mute: {
 			name: 'Audio on / off (input)',
 			options: [input(c)],

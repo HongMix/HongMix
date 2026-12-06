@@ -1218,6 +1218,9 @@ final class PTZManager {
         return c
     }
 
+    /// Is this input's camera following someone? (Main thread; no controller is created for it.)
+    func isTracking(_ id: UUID) -> Bool { controllers[id]?.tracking != nil }
+
     /// True when the input has a PTZ configuration, or is an NDI input (NDI PTZ is tried automatically).
     func isPTZCapable(_ input: InputSource) -> Bool {
         input.config.ptz != nil || input.kind == .ndi
@@ -1267,6 +1270,7 @@ final class PTZManager {
         case "ptzmovestop": c.stopTracking(); c.stopMove()
         case "ptztrackstart": return c.startTracking()                // HongMix: follow the person nearest the middle
         case "ptztrackstop": c.stopTracking()
+        case "ptztracktoggle": if c.tracking != nil { c.stopTracking() } else { return c.startTracking() }
         case "ptzhome": c.home()
         case "ptzzoomin": c.startZoom(direction: 1, speed: speed ?? c.config.zoomSpeed)
         case "ptzzoomout": c.startZoom(direction: -1, speed: speed ?? c.config.zoomSpeed)
