@@ -1,5 +1,6 @@
 import Foundation
 import CoreGraphics
+import CoreImage
 import CoreVideo
 import Vision
 
@@ -21,6 +22,10 @@ final class PTZTracker {
     private weak var input: InputSource?
     private let output: Output
     private let request = VNDetectHumanBodyPoseRequest()
+    /// Analysed small (640 wide): cheap, and the previous frame is kept without holding a camera buffer.
+    private let ci = CIContext(options: [.cacheIntermediates: false])
+    private var previous: CGImage?
+    static let width: CGFloat = 640
     private let start = DispatchTime.now().uptimeNanoseconds
 
     init(input: InputSource, pick: CGPoint?, output: @escaping Output) {
@@ -43,19 +48,37 @@ final class PTZTracker {
     private func tick() {
         let now = Double(DispatchTime.now().uptimeNanoseconds &- start) / 1e9
         var people: [PTZTrackPerson] = []
+        var scene: CGVector?
         // no picture (signal lost, stale): nobody seen, the framer holds and then reports lost
-        if let input, input.video.age < 0.5, let pb = input.video.latest() {
-            let h = VNImageRequestHandler(cvPixelBuffer: pb, orientation: .up, options: [:])
-            if (try? h.perform([request])) != nil {
+        if let input, input.video.age < 0.5, let pb = input.video.latest(), let small = Self.small(pb, ci) {
+            // how far the background slid since the last frame: the camera's own motion as the picture shows it
+            var reqs: [VNRequest] = [request]
+            let reg = previous.map { VNTranslationalImageRegistrationRequest(targetedCGImage: $0) }
+            if let reg { reqs.append(reg) }
+            if (try? VNImageRequestHandler(cgImage: small, orientation: .up).perform(reqs)) != nil {
                 people = (request.results ?? []).compactMap(Self.person)
+                if let t = (reg?.results?.first as? VNImageTranslationAlignmentObservation)?.alignmentTransform {
+                    // content moved right → tx > 0; moved down (screen) → ty < 0 (Vision's y is up)
+                    scene = CGVector(dx: t.tx / CGFloat(small.width), dy: -t.ty / CGFloat(small.height))
+                }
             }
-        }
-        let cmd = framer.step(people, now: now)
+            previous = small
+        } else { previous = nil }
+        let cmd = framer.step(people, scene: scene, now: now)
         let box = framer.target?.box, lost = framer.lost
         DispatchQueue.main.async { [weak self] in
             guard self?.timer != nil else { return }
             self?.output(cmd, box, lost)
         }
+    }
+
+    /// The camera frame scaled down to `width` (aspect kept), as a CGImage.
+    private static func small(_ pb: CVPixelBuffer, _ ci: CIContext) -> CGImage? {
+        let img = CIImage(cvPixelBuffer: pb)
+        guard img.extent.width > 0 else { return nil }
+        let s = min(1, width / img.extent.width)
+        let scaled = img.transformed(by: CGAffineTransform(scaleX: s, y: s))
+        return ci.createCGImage(scaled, from: scaled.extent)
     }
 
     /// Vision's body points (origin bottom-left) → picture coordinates (origin top-left), confident points only.

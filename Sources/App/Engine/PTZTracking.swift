@@ -2,8 +2,8 @@ import Foundation
 import CoreGraphics
 
 // PTZ person tracking, the pure part: which person to follow and how the camera should move to keep them
-// framed. No Vision, no network: body points in, pan/tilt speeds (-1…1, + = right / up) out. PTZTracker
-// (app only) feeds it from the camera's own picture and hands the speeds to the PTZ controller.
+// framed. No Vision, no network: body points and the background's slide in, pan/tilt speeds (-1…1, + = right /
+// up) out. PTZTracker (app only) feeds it from the camera's own picture and hands the speeds to the controller.
 
 /// Body points of one person in the picture: 0…1, origin top-left, y down. Missing points are nil.
 struct PTZTrackPerson: Equatable {
@@ -20,6 +20,92 @@ struct PTZTrackPerson: Equatable {
     }
 }
 
+/// One axis (pan or tilt) of the operator, for a camera it knows nothing about. Like a camera operator it reads
+/// the camera's own motion from the background sliding by, so it can tell the person's movement from the
+/// camera's. From that it learns how fast this camera moves the picture per command at this zoom (`k`) and how
+/// far the picture runs behind (`delay`), and acts on the gap as it is *now*: what the picture shows, plus what
+/// the person did since, minus the move already sent but not visible yet. So it neither overshoots when zoomed
+/// in nor lags when wide.
+/// `e`: how far the framing is off, share of the picture (+ = right of / below where they belong). The command
+/// (+ = pan right / tilt down) reduces it.
+struct PTZAxisLoop {
+    /// The camera reaches an asked speed about this long later (PTZEaser ramp).
+    static let camLag = 0.3
+    /// Calm: close the gap over about this long.
+    static let closeTime = 1.2
+    /// Below this (share per second) the person counts as standing.
+    static let still = 0.04
+    static let delays = stride(from: 0.1, through: 1.2, by: 0.05).map { $0 }
+
+    /// Picture shares per second at command 1, learned. Starts cautious (as if zoomed in on a fast camera).
+    private(set) var k = 6.0
+    /// Picture delay in seconds, learned (starts at a typical network delay).
+    private(set) var delay = 0.4
+    private(set) var following = false
+    private var u = 0.0, actual = 0.0, lastT: Double?
+    /// Modelled camera speed (command units) and the camera's picture speed read from the background (nil when
+    /// the background couldn't be read).
+    private var hist: [(t: Double, a: Double, cam: Double?)] = []
+    private var seen: (t: Double, e: Double)?
+    private var vWorld = 0.0
+    private var lastFit = -1.0
+
+    /// The modelled camera speed at time `t` (command units).
+    private func actualAt(_ t: Double) -> Double {
+        guard let i = hist.lastIndex(where: { $0.t <= t }) else { return 0 }
+        return hist[i].a
+    }
+
+    /// One frame. `scene`: how far the picture content slid along this axis since the last frame (share of the
+    /// picture; nil = unknown). Returns the command.
+    mutating func step(e: Double?, scene: Double?, zone: Double, settle: Double, now: Double) -> Double {
+        let dt = lastT.map { now - $0 } ?? 0
+        if dt > 0 { actual += (u - actual) * (1 - exp(-dt / Self.camLag)) }
+        lastT = now
+        let cam = dt > 0 ? scene.map { -$0 / dt } : nil                 // the content slides the other way
+        hist.append((now, actual, cam))
+        hist.removeAll { $0.t < now - 4 }
+        if now - lastFit >= 0.5 { lastFit = now; fit() }
+        guard let e else { reset(); return 0 }
+        // the person's own speed: how they slide in the picture plus how the camera slid it
+        if let p = seen, now - p.t > 0, now - p.t < 0.35 {
+            let camSeen = cam ?? k * actualAt(now - delay)
+            vWorld = vWorld * 0.5 + ((e - p.e) / (now - p.t) + camSeen) * 0.5
+        } else { vWorld = 0 }
+        seen = (now, e)
+        var flight = 0.0                                                // move sent, not in the picture yet
+        for (a, b) in zip(hist, hist.dropFirst()) where b.t > now - delay { flight += a.a * (b.t - max(a.t, now - delay)) }
+        let gap = e + vWorld * delay - k * flight
+        if following { following = abs(gap) > zone * settle || abs(vWorld) > Self.still }
+        else { following = abs(e) > zone && abs(gap) > zone }
+        u = following ? max(-1, min(1, (vWorld + gap / Self.closeTime) / k)) : 0
+        return u
+    }
+
+    /// Learns `k` and `delay`: the delay at which the camera speed asked best explains the background's slide,
+    /// and the picture speed per command at that delay (least squares over the last few seconds).
+    private mutating func fit() {
+        let pts = hist.compactMap { h in h.cam.map { (h.t, $0) } }
+        guard pts.count >= 10 else { return }
+        var best: (err: Double, k: Double, d: Double)?
+        for d in Self.delays {
+            var sxy = 0.0, sxx = 0.0, syy = 0.0
+            for (t, c) in pts { let a = actualAt(t - d); sxy += a * c; sxx += a * a; syy += c * c }
+            guard sxx > 0.02 else { continue }                           // not enough camera motion to learn from
+            let kk = sxy / sxx, err = syy - kk * sxy
+            if kk > 0, best == nil || err < best!.err { best = (err, kk, d) }
+        }
+        guard let b = best else { return }
+        // a faster camera than thought is taken at once (gentler commands); a slower one only step by step, since
+        // an early fit on little motion can underestimate it and stronger commands overshoot
+        k = min(40, max(0.05, max(b.k, k * 0.7)))
+        delay = b.d
+    }
+
+    /// Person lost / turned away: stop and forget their motion (what was learned about the camera stays).
+    mutating func reset() { u = 0; following = false; seen = nil; vWorld = 0 }
+}
+
 /// The operator: keeps one person framed (waist shot: eyes on the upper eye line, torso centred), lets them
 /// move freely inside the shot, follows calmly when they really leave it, and stops as soon as the framing is
 /// good again (not when they are exactly centred).
@@ -30,8 +116,6 @@ struct PTZFramer {
     static let freeX = 0.12, freeY = 0.08
     /// Once following, stop when the framing is back within this share of the free zone.
     static let settle = 0.35
-    /// Speed per share of the picture off: 0.4 off = full speed.
-    static let gain = 2.5
     /// Unseen this long: lost (the camera holds still and waits for them).
     static let lostAfter = 0.6
 
@@ -40,37 +124,46 @@ struct PTZFramer {
     private var pick: CGPoint?
     private var last: CGPoint?
     private var lastSeen = 0.0
-    private var followX = false, followY = false
+    /// How fast they move in the picture (share per second), smoothed: where to look for them after a blink.
+    private var vel = (x: 0.0, y: 0.0)
+    private var panLoop = PTZAxisLoop(), tiltLoop = PTZAxisLoop()
     private var command = (pan: 0.0, tilt: 0.0)
+
+    /// Learned picture speed per pan command and picture delay (tests / diagnostics).
+    var panRate: Double { panLoop.k }
+    var panDelay: Double { panLoop.delay }
 
     /// `pick`: a point clicked on the picture (that person is followed); nil = the person nearest the middle.
     init(pick: CGPoint? = nil) { self.pick = pick }
 
-    mutating func step(_ people: [PTZTrackPerson], now: Double) -> (pan: Double, tilt: Double) {
+    /// One analysed frame: the people found and how far the background slid since the last frame (share of the
+    /// picture, + = right / down; nil when it couldn't be read).
+    mutating func step(_ people: [PTZTrackPerson], scene: CGVector? = nil, now: Double) -> (pan: Double, tilt: Double) {
+        let sx = scene.map { Double($0.dx) }, sy = scene.map { Double($0.dy) }
         guard let p = choose(people, now: now) else {
             if last != nil && now - lastSeen >= Self.lostAfter { lost = true }
-            if lost || last == nil { command = (0, 0); followX = false; followY = false }
+            if lost || last == nil {
+                command = (0, 0)
+                _ = panLoop.step(e: nil, scene: sx, zone: Self.freeX, settle: Self.settle, now: now)
+                _ = tiltLoop.step(e: nil, scene: sy, zone: Self.freeY, settle: Self.settle, now: now)
+            }
             return command                                  // a missed frame or two: keep going as before
         }
+        if let prev = last, now - lastSeen > 0, now - lastSeen < 0.35 {
+            let dt = now - lastSeen
+            vel = (vel.x * 0.6 + (p.anchor.x - prev.x) / dt * 0.4, vel.y * 0.6 + (p.anchor.y - prev.y) / dt * 0.4)
+        } else { vel = (0, 0) }
         target = p; last = p.anchor; lastSeen = now; lost = false
-        let ex = p.anchor.x - 0.5
-        let eye = p.eyes?.y ?? p.shoulders.map { $0.y - 0.14 }      // no eyes (turned away): from the shoulders
-        let ey = eye.map { $0 - Self.eyeLine } ?? 0
-        followX = Self.follow(followX, ex, Self.freeX)
-        followY = eye != nil && Self.follow(followY, ey, Self.freeY)
-        command = (followX ? Self.speed(ex) : 0, followY ? -Self.speed(ey) : 0)   // eyes too low → tilt down
+        let pan = panLoop.step(e: p.anchor.x - 0.5, scene: sx, zone: Self.freeX, settle: Self.settle, now: now)
+        let down = tiltLoop.step(e: p.eyes.map { $0.y - Self.eyeLine }, scene: sy,
+                                 zone: Self.freeY, settle: Self.settle, now: now)
+        command = (pan, -down)                                       // eyes too low → tilt down; no eyes → holds
         return command
     }
 
-    /// Start following past the free zone; keep following until back within `settle` of it.
-    private static func follow(_ on: Bool, _ e: Double, _ zone: Double) -> Bool {
-        on ? abs(e) > zone * settle : abs(e) > zone
-    }
-
-    private static func speed(_ e: Double) -> Double { max(-1, min(1, e * gain)) }
-
-    /// First frame: the clicked person or the one nearest the middle. Then: whoever is nearest to where they
-    /// were, within a distance that grows slowly while they are unseen (someone far away is not picked up).
+    /// First frame: the clicked person or the one nearest the middle. Then: whoever is nearest to where they'd
+    /// be now, within a reach that starts small (a neighbour is never "them" after a blink) and grows while they
+    /// are unseen (someone far away is not picked up).  shortcut: position only, step 3 adds what they look like.
     private mutating func choose(_ people: [PTZTrackPerson], now: Double) -> PTZTrackPerson? {
         func dist(_ a: CGPoint, _ b: CGPoint) -> Double { hypot(a.x - b.x, a.y - b.y) }
         guard let last else {
@@ -78,7 +171,10 @@ struct PTZFramer {
             pick = nil
             return people.first { $0.box.contains(at) } ?? people.min { dist($0.anchor, at) < dist($1.anchor, at) }
         }
-        let reach = min(0.35, 0.25 + 0.1 * (now - lastSeen))
-        return people.filter { dist($0.anchor, last) <= reach }.min { dist($0.anchor, last) < dist($1.anchor, last) }
+        let gone = now - lastSeen
+        let ahead = gone < Self.lostAfter ? gone : 0                     // after a blink: where they were heading
+        let at = CGPoint(x: last.x + vel.x * ahead, y: last.y + vel.y * ahead)
+        let reach = min(0.35, 0.08 + 0.3 * gone)
+        return people.filter { dist($0.anchor, at) <= reach }.min { dist($0.anchor, at) < dist($1.anchor, at) }
     }
 }

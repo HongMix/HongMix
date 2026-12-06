@@ -1023,7 +1023,7 @@ final class PTZController: ObservableObject {
     /// change and every ~200 ms while held still; (0, 0) or `stopMove()` on release. Stops by itself if
     /// no call arrives for 500 ms.
     func move(panSpeed: Double, tiltSpeed: Double) {
-        if panSpeed != 0 || tiltSpeed != 0 { stopTracking() }   // the operator takes over
+        if panSpeed != 0 || tiltSpeed != 0 { stopTracking(handOver: true) }   // the operator takes over
         connect()
         let v = PTZVelocity(pan: panSpeed, tilt: tiltSpeed, scale: config.panTiltSpeed)
         if smooth { easer.setPanTilt(v.pan, v.tilt, time: config.smoothTime, latched: false) } else { panTilt.set(v) }
@@ -1072,11 +1072,14 @@ final class PTZController: ObservableObject {
         return nil
     }
 
-    func stopTracking() {
+    /// `handOver`: the operator's own move follows at once. With smooth start/stop on it ramps on from the
+    /// tracking speed; off, the tracking ramp is dropped so it can't fight the operator's direct commands.
+    func stopTracking(handOver: Bool = false) {
         guard tracker != nil else { return }
         tracker?.stop()
         tracker = nil
         tracking = nil
+        if handOver && !smooth { easer.reset(); panTilt.invalidate(); return }
         easer.setPanTilt(0, 0, time: max(0.6, config.smoothTime), latched: false)   // ease to a stop
     }
 
@@ -1084,7 +1087,7 @@ final class PTZController: ObservableObject {
 
     /// Starts moving until `stopMove()` (vMix PTZMove…). pan/tilt direction -1, 0, 1; speed 0…1.
     func startMove(pan: Int, tilt: Int, speed: Double) {
-        stopTracking()
+        stopTracking(handOver: true)
         let s = max(0.01, min(1, speed))
         let p = pan.signum() * max(1, Int((s * Double(VISCA.maxPanSpeed)).rounded()))
         let t = tilt.signum() * max(1, Int((s * Double(VISCA.maxTiltSpeed)).rounded()))
@@ -1165,6 +1168,9 @@ final class PTZManager {
     static let shared = PTZManager()
     private weak var engine: SwitcherEngine?
     private var controllers: [UUID: PTZController] = [:]
+
+    /// App quit: stop every camera (VISCA has no dead-man of its own, a moving camera would keep going).
+    func stopAll() { for c in controllers.values { c.disconnect() } }
     private var subs = Set<AnyCancellable>()
 
     /// Installs the Preview hook ("Move to preset when put in Preview") and input-removal cleanup. Idempotent.

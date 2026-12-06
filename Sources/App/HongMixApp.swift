@@ -275,6 +275,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Backstage keeps the Talent screen up and starts HongMix again.
         if !ProjectIO.terminatingFromSignal { BackstageLink.stop() }
         AppLog.info("HongMix quits")
+        PTZManager.shared.stopAll()
         guard let engine = engine else { return }
         ProjectIO.autosave(engine)
         DisplayMap.shared.closeAll()

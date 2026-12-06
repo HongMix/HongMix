@@ -412,7 +412,7 @@ struct PTZTrackOverlay: View {
                         .frame(width: b.width * g.size.width, height: b.height * g.size.height)
                         .position(x: b.midX * g.size.width, y: b.midY * g.size.height)
                 }
-                Text(t.lost ? L("사람을 놓침, 기다리는 중...") : L("추적 중"))
+                Text(t.lost ? L("사람을 놓침, 기다리는 중...") : t.box == nil ? L("사람 찾는 중...") : L("추적 중"))
                     .font(.system(size: 11, weight: .semibold)).foregroundColor(.black)
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(RoundedRectangle(cornerRadius: 3).fill(t.lost ? Color.orange : Color.yellow))

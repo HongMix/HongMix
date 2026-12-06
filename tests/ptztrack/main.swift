@@ -20,24 +20,35 @@ do {
     var moved = false
     for k in 0..<30 { let c = f.step([person(0.58, eyeY: 0.34)], now: Double(k) * 0.1); if c.pan != 0 || c.tilt != 0 { moved = true } }
     check(!moved, "a person moving a little inside the shot: the camera stays still (free zone)")
-    let c = f.step([person(0.80)], now: 3.1)
-    check(c.pan > 0 && c.tilt == 0, "person well to the right: pans right, no tilt", "\(c)")
+    var c = (pan: 0.0, tilt: 0.0)
+    for (k, x) in [0.63, 0.68, 0.73, 0.78, 0.80].enumerated() { c = f.step([person(x)], now: 3.1 + Double(k) * 0.1) }
+    check(c.pan > 0 && c.tilt == 0, "person walks well to the right: pans right, no tilt", "\(c)")
     var t = PTZFramer()
     let d = t.step([person(0.5, eyeY: 0.52)], now: 0)
     check(d.tilt < 0 && d.pan == 0, "eyes far below the eye line: tilts down", "\(d)")
     var h = PTZFramer()
-    _ = h.step([person(0.75)], now: 0)
-    let mid = h.step([person(0.56)], now: 0.1)
+    for k in 0..<5 { _ = h.step([person(0.75)], now: Double(k) * 0.1) }
+    let mid = h.step([person(0.58)], now: 0.6)
     check(mid.pan > 0, "once following, keeps going inside the free zone until the framing is good (no stop at the zone edge)", "\(mid)")
-    let done = h.step([person(0.52)], now: 0.2)
+    for k in 0..<4 { _ = h.step([person(0.52)], now: 0.7 + Double(k) * 0.1) }
+    let done = h.step([person(0.52)], now: 1.1)
     check(done.pan == 0, "framing good again (not exactly centred): stops", "\(done)")
+    var turned = PTZFramer()
+    var back = person(0.5, eyeY: 0.30); back.eyes = nil
+    _ = turned.step([person(0.5)], now: 0)
+    let tb = turned.step([back], now: 0.1)
+    check(tb.tilt == 0, "turned away (no eyes): tilt holds", "\(tb)")
 }
 
 // MARK: simulated camera with preview delay
 struct Sim {
+    init(hfov: Double = 60, vfov: Double = 34, maxSpeed: Double = 60, delay: Double = 0.25) {
+        self.hfov = hfov; self.vfov = vfov; self.maxSpeed = maxSpeed; self.delay = delay
+    }
+    var reversals = 0, lastDir = 0.0
     var camPan = 0.0, camTilt = 0.0           // degrees
     var speedPan = 0.0, speedTilt = 0.0       // deg/s actually moving (ramps like the easer)
-    let hfov = 60.0, vfov = 34.0, maxSpeed = 60.0, delay = 0.25, dt = 0.1
+    let hfov: Double, vfov: Double, maxSpeed: Double, delay: Double, dt = 0.1
     var history: [(Double, Double, Double)] = []   // time, pan, tilt
     var f = PTZFramer()
     var t = 0.0
@@ -49,9 +60,14 @@ struct Sim {
         let seen = history.last { $0.0 <= t - delay } ?? history[0]       // the picture is `delay` old
         let px = 0.5 + (x - seen.1) / hfov
         let py = 0.30 + (seen.2 - y) / vfov
-        let c = f.step(px > 0 && px < 1 ? [person(px, eyeY: py)] : [], now: t)
+        // the background slides by the camera's (delayed) move since the last frame
+        let prevSeen = history.count > 1 ? (history.dropLast().last { $0.0 <= t - dt - delay } ?? history[0]) : seen
+        let scene = CGVector(dx: -(seen.1 - prevSeen.1) / hfov, dy: (seen.2 - prevSeen.2) / vfov)
+        let c = f.step(px > 0 && px < 1 ? [person(px, eyeY: py)] : [], scene: scene, now: t)
+        if ProcessInfo.processInfo.environment["TRACE"] != nil { print(String(format: "t=%.1f seen=%.3f cmd=%.2f spd=%.1f cam=%.2f k=%.2f true=%.2f d=%.2f", t, px, c.pan, speedPan, camPan, f.panRate, maxSpeed / hfov, f.panDelay)) }
         let moving = c.pan != 0 || c.tilt != 0
         if moving && !wasMoving { starts += 1 }
+        if c.pan != 0 { if lastDir != 0 && (c.pan > 0) != (lastDir > 0) { reversals += 1 }; lastDir = c.pan }
         wasMoving = moving
         // the camera eases towards the commanded speed (~0.4 s), like PTZEaser
         speedPan += (c.pan * maxSpeed - speedPan) * 0.25
@@ -87,6 +103,23 @@ do {
     check(s.starts == 0, "swaying in place: the camera doesn't chase it", "\(s.starts) starts")
 }
 
+// Any camera: wide or zoomed in, slow or fast pan, short or long picture delay (the framer knows none of
+// these). Someone steps a third of the frame aside: follow without losing them, settle, no back-and-forth.
+for (hfov, maxSpeed, delay) in [(60.0, 60.0, 0.25), (60.0, 120.0, 0.5), (30.0, 60.0, 0.4), (20.0, 30.0, 0.5),
+                                (12.0, 20.0, 0.4), (12.0, 40.0, 0.5), (12.0, 40.0, 0.8), (6.0, 60.0, 0.6)] {
+    var s = Sim(hfov: hfov, vfov: hfov * 0.5625, maxSpeed: maxSpeed, delay: delay)
+    let step = hfov / 3
+    for _ in 0..<10 { _ = s.frame(x: 0) }
+    for k in 0..<10 { _ = s.frame(x: step * Double(k + 1) / 10) }     // walks a third of the frame in 1 s
+    var last = 0.0
+    for _ in 0..<120 { last = s.frame(x: step) }
+    let name = "fov \(Int(hfov))°, \(Int(maxSpeed))°/s, \(delay) s delay"
+    // 20× zoom on a 60°/s camera: the first move, before it has learned the camera, may reach the edge
+    check(s.worstX < (hfov < 10 ? 0.5 : 0.45), "\(name): never loses them", "worst \(s.worstX)")
+    check(abs(last - 0.5) < PTZFramer.freeX, "\(name): settles in the free zone", "x=\(last)")
+    check(s.reversals <= 1, "\(name): no back-and-forth", "\(s.reversals) reversals, \(s.starts) starts")
+}
+
 // MARK: picking, other people, lost
 do {
     var f = PTZFramer()
@@ -98,6 +131,12 @@ do {
     var p = PTZFramer(pick: CGPoint(x: 0.16, y: 0.5))
     _ = p.step([person(0.15), person(0.55)], now: 0)
     check(p.target?.eyes?.x == 0.15, "clicked person is followed")
+    var n = PTZFramer()
+    _ = n.step([person(0.50), person(0.70)], now: 0)
+    _ = n.step([person(0.70)], now: 0.1)                                 // the followed one hidden for a frame
+    _ = n.step([person(0.70)], now: 0.2)
+    _ = n.step([person(0.50), person(0.70)], now: 0.3)
+    check(n.target?.eyes?.x == 0.50, "hidden for a moment: doesn't jump to the neighbour", "\(String(describing: n.target?.eyes?.x))")
     var l = PTZFramer()
     _ = l.step([person(0.5)], now: 0)
     _ = l.step([], now: 0.3)
