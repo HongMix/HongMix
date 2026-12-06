@@ -207,6 +207,8 @@ struct GuestCallWindow: View {
         }
     }
 
+    private func onInput(_ g: CallGuest) -> Bool { if case .onInput = g.stage { true } else { false } }
+
     private func row(_ g: CallGuest) -> some View {
         HStack(spacing: 10) {
             Button { gc.setReady(g.streamID, !g.ready) } label: {
@@ -222,7 +224,14 @@ struct GuestCallWindow: View {
             if g.handRaised {
                 Image(systemName: "hand.raised.fill").foregroundColor(.yellow).help(L("손을 들었습니다"))
             }
+            if g.confirmRejoin {
+                Text(L("다시 들어옴 — 같은 사람인가요?")).font(.caption).foregroundColor(.orange)
+                    .help(L("끊긴 게스트와 같은 이름으로 새로 들어왔습니다. 확인하기 전까지 입력에 나오지 않습니다."))
+            }
             Spacer()
+            if g.confirmRejoin {
+                Button(L("들여보내기")) { gc.confirmRejoin(g.streamID) }.cueKey(Theme.accent, prominent: true)
+            }
             if g.stage == .waiting {
                 Button(L("들여보내기")) { gc.admit(g.streamID) }.cueKey(Theme.accent, prominent: true)
             } else {
@@ -241,7 +250,9 @@ struct GuestCallWindow: View {
                     .foregroundColor(g.live ? .white : .secondary)
             }
             .cueKey(g.live ? Theme.live : nil, prominent: true, cleanTint: g.live ? Theme.live : nil)
-            .help(L("LIVE: 화면이 다른 곳으로 가도 이 게스트의 소리는 계속 나갑니다 (게스트 화면에도 표시)"))
+            .disabled(!onInput(g) || g.confirmRejoin)
+            .help(onInput(g) ? L("LIVE: 화면이 다른 곳으로 가도 이 게스트의 소리는 계속 나갑니다 (게스트 화면에도 표시)")
+                             : L("LIVE는 입력에 올린 게스트만 가능합니다"))
             Button { gc.mute(g.streamID, !g.muted) } label: {
                 Image(systemName: g.muted ? "mic.slash.fill" : "mic.fill")
                     .foregroundColor(g.muted ? Theme.live : .primary)

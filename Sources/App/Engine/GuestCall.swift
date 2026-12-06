@@ -258,13 +258,21 @@ final class GuestCallEngine: ObservableObject {
     func setReady(_ sid: String, _ on: Bool) { call.setReady(sid, on) }
     /// LIVE: the guest's sound stays open whatever the picture shows; the guest sees it on screen.
     func setLive(_ sid: String, _ on: Bool) {
-        call.setLive(sid, on)
+        guard call.setLive(sid, on) else { return }      // green room / waiting: never LIVE
         syncInputs()
         send(.pinned(on ? "🔴 LIVE" : "Off air", to: sid))
     }
 
+    /// A guest back under a new stream ID with a dropped guest's name: the operator confirms it is them.
+    func confirmRejoin(_ sid: String) {
+        call.confirmRejoin(sid)
+        syncInputs()
+        if call.needsAdmit.contains(sid) { admit(sid) }
+    }
+
     /// Put a guest on Video Call input `slot` (0 = off the inputs).
     func assign(_ sid: String, slot: Int) {
+        call.confirmRejoin(sid)                           // placing a guest by hand is the operator's confirmation
         if slot <= 0 { call.unassign(sid) } else { call.assign(sid, slot: slot) }
         syncInputs()
         if call.needsAdmit.contains(sid) { admit(sid) }   // put on an input straight from the queue
@@ -307,12 +315,14 @@ final class GuestCallEngine: ObservableObject {
         case "guestcallstop": stop()
         case "guestcalladmit":                 // Value = guest
             guard let g = guestArg() else { return "Guest not found: \(value)" }
-            admit(g.streamID)
+            if g.confirmRejoin { confirmRejoin(g.streamID) } else { admit(g.streamID) }
         case "guestcallassign":                // Value = guest,slot (0 = off the inputs)
             guard let g = guestArg(), let s = Int(rest) else { return "Value=guest,slot" }
             assign(g.streamID, slot: s)
         case "guestcalllive", "guestcalloffair":       // Value = guest
             guard let g = guestArg() else { return "Guest not found: \(value)" }
+            if fn == "guestcalllive", case .onInput = g.stage {} else if fn == "guestcalllive" { return "Guest is not on an input" }
+            if fn == "guestcalllive" && g.confirmRejoin { return "Guest rejoined: admit first (GuestCallAdmit)" }
             setLive(g.streamID, fn == "guestcalllive")
         case "guestcallready", "guestcallnotready":    // Value = guest
             guard let g = guestArg() else { return "Guest not found: \(value)" }
