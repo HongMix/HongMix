@@ -101,8 +101,9 @@ final class PTZTracker {
         guard found.count >= 3 else { return nil }
         let xs = found.map(\.x), ys = found.map(\.y)
         let box = CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
-        return PTZTrackPerson(eyes: mid(p(.leftEye), p(.rightEye)) ?? p(.nose),
+        let eyes = mid(p(.leftEye), p(.rightEye))
+        return PTZTrackPerson(eyes: eyes ?? p(.nose),
                               shoulders: mid(p(.leftShoulder), p(.rightShoulder)),
-                              hips: mid(p(.leftHip), p(.rightHip)), box: box)
+                              hips: mid(p(.leftHip), p(.rightHip)), eyesGuessed: eyes == nil, box: box)
     }
 }

@@ -41,6 +41,13 @@ do {
 }
 
 // MARK: simulated camera with preview delay
+struct Jitter {
+    var state: UInt64 = 42
+    mutating func next() -> Double {
+        state = state &* 6364136223846793005 &+ 1442695040888963407
+        return (Double(state >> 33) / Double(1 << 31) - 0.5) * 0.008
+    }
+}
 struct Sim {
     init(hfov: Double = 60, vfov: Double = 34, maxSpeed: Double = 60, delay: Double = 0.25, sceneScale: Double = 1,
          shot: PTZShot = .none, distance: Double = 4, zoomRate: Double = 0.6) {
@@ -52,6 +59,10 @@ struct Sim {
     var lnZoom = 0.0, zoomSpeed = 0.0, zoomStarts = 0, zoomReversals = 0, lastZoomDir = 0.0, zoomInOffCentre = 0
     let wideH: Double, wideV: Double, zoomRate: Double
     var distance: Double
+    /// looking down at notes: the eyes come this much closer to the shoulders (1 = looking ahead)
+    var headDown = 1.0
+    /// body-point jitter like Vision's (±0.004 ≈ ±3 px at 640 wide)
+    var noise = Jitter()
     var hfov: Double { wideH / exp(lnZoom) }
     var vfov: Double { wideV / exp(lnZoom) }
     /// eyes → shoulders, share of the picture height, as the picture shows it now
@@ -72,10 +83,13 @@ struct Sim {
         history.append((t, camPan, camTilt, lnZoom))
         let seen = history.last { $0.0 <= t - delay } ?? history[0]       // the picture is `delay` old
         let sh = wideH / exp(seen.3), sv = wideV / exp(seen.3)
-        let px = 0.5 + (x - seen.1) / sh
-        let py = 0.30 + (seen.2 - y) / sv
+        // zoom pivots on the picture's centre; at the widest the eyes sit at 0.30 with the camera level
+        var rng = noise
+        let px = 0.5 + (x - seen.1) / sh + rng.next()
+        let py = 0.5 + (seen.2 - y - 0.2 * wideV) / sv + rng.next()
         let deg = 180 / Double.pi
-        let shoulders = atan(0.25 / distance) * deg / sv, hips = atan(0.75 / distance) * deg / sv
+        let shoulders = atan(0.25 / distance) * deg / sv * headDown + rng.next(), hips = atan(0.75 / distance) * deg / sv
+        noise = rng
         // the background slides by the camera's (delayed) move since the last frame
         let prevSeen = history.count > 1 ? (history.dropLast().last { $0.0 <= t - dt - delay } ?? history[0]) : seen
         let scene = CGVector(dx: -(seen.1 - prevSeen.1) / sh * sceneScale, dy: (seen.2 - prevSeen.2) / sv * sceneScale)
@@ -195,6 +209,24 @@ do {
     var n = Sim(distance: 12)
     for _ in 0..<100 { _ = n.frame(x: 0) }
     check(n.zoomStarts == 0, "no shot size: never zooms")
+}
+do {
+    // at a close shot, reading notes for 3 s (eyes drop towards the shoulders): no zooming in
+    var s = Sim(shot: .close, distance: 5)
+    for _ in 0..<300 { _ = s.frame(x: 0) }                                  // framed first
+    let starts = s.zoomStarts, z = s.lnZoom
+    s.headDown = 0.6
+    for _ in 0..<30 { _ = s.frame(x: 0) }
+    s.headDown = 1
+    for _ in 0..<30 { _ = s.frame(x: 0) }
+    check(s.zoomStarts == starts && abs(s.lnZoom - z) < 0.05, "Close, looking down at notes for 3 s: no zooming", "\(s.zoomStarts - starts) starts, zoom \(s.lnZoom - z)")
+}
+do {
+    // waist shot from far, they walk towards the camera from 10 m to 4 m while it zooms: no overshoot or hunting
+    var s = Sim(shot: .waist, distance: 10)
+    for k in 0..<300 { s.distance = max(4, 10 - Double(k) * 0.1 * 0.8); _ = s.frame(x: 0) }
+    check(abs(log(s.size / PTZShot.waist.size!)) < 0.2, "Waist, walking towards the camera: still a waist shot", "size \(s.size)")
+    check(s.zoomReversals <= 1, "Waist, walking towards the camera: no in-and-out", "\(s.zoomReversals) reversals, \(s.zoomStarts) starts")
 }
 // any zoom: slow or fast lens, short or long picture delay
 for (rate, delay) in [(0.2, 0.25), (0.6, 0.6), (1.5, 0.4), (1.5, 0.8)] {
