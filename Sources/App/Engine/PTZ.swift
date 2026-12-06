@@ -117,13 +117,14 @@ struct PTZCameraConfig: Codable, Equatable {
 
 // MARK: - Commands
 
-/// Transport-independent PTZ command. Speeds are in VISCA steps so every backend gets the same quantisation.
+/// Transport-independent PTZ command. Speeds are in VISCA steps, fractional where a smooth ramp passes between
+/// them: VISCA rounds to whole steps when encoding, NDI takes the fine value (smooth starts and stops).
 enum PTZCommand: Equatable {
     /// pan: -24…24 (+ = right), tilt: -20…20 (+ = up); 0 stops that axis. (0, 0) = stop.
-    case panTilt(pan: Int, tilt: Int)
+    case panTilt(pan: Double, tilt: Double)
     case home
     /// -8…8, + = tele (zoom in), - = wide, 0 = stop
-    case zoom(Int)
+    case zoom(Double)
     case focusAuto
     case focusManual
     /// -8…8, + = far, - = near, 0 = stop
@@ -144,9 +145,9 @@ enum PTZCommand: Equatable {
 
     func visca(address: Int) -> [UInt8] {
         switch self {
-        case let .panTilt(p, t): return VISCA.panTilt(address: address, pan: p, tilt: t)
+        case let .panTilt(p, t): return VISCA.panTilt(address: address, pan: VISCA.whole(p), tilt: VISCA.whole(t))
         case .home: return VISCA.home(address: address)
-        case let .zoom(s): return VISCA.zoom(address: address, speed: s)
+        case let .zoom(s): return VISCA.zoom(address: address, speed: VISCA.whole(s))
         case .focusAuto: return VISCA.focusAuto(address: address)
         case .focusManual: return VISCA.focusManual(address: address)
         case let .focus(s): return VISCA.focus(address: address, speed: s)
@@ -222,6 +223,22 @@ enum VISCA {
     static func powerInquiry(address: Int) -> [UInt8] { [header(address), 0x09, 0x04, 0x00, 0xFF] }
 
     /// Speed 1…max for a joystick value (sign kept; |x| below the dead zone → 0).
+    /// A fine speed to whole VISCA steps; anything moving is at least step 1.
+    static func whole(_ x: Double) -> Int {
+        guard x.isFinite, x != 0 else { return 0 }
+        let v = Swift.max(1, Int(abs(x).rounded()))
+        return x < 0 ? -v : v
+    }
+
+    /// Like `step`, unrounded (NDI and the smooth ramp use the fine value).
+    static func speed(_ x: Double, scale: Double, max m: Int, deadZone: Double = 0.04) -> Double {
+        let a = abs(x)
+        guard a.isFinite, a > deadZone else { return 0 }
+        let s = Swift.max(0.05, Swift.min(1, scale))
+        let v = Swift.max(1, Swift.min(Double(m), Swift.min(1, a) * s * Double(m)))
+        return x < 0 ? -v : v
+    }
+
     static func step(_ x: Double, scale: Double, max m: Int, deadZone: Double = 0.04) -> Int {
         let a = abs(x)
         guard a.isFinite, a > deadZone else { return 0 }
@@ -683,16 +700,18 @@ final class PTZAxisDriver<V: Equatable> {
 /// Smooth start / stop: speeds (in VISCA steps) build up exponentially from the slowest step to the target and
 /// ease down the same way, so a move never jumps between "all" and "nothing". Pure; called every `dt` seconds.
 enum PTZRamp {
-    /// One tick towards `target`. `time`: seconds from the slowest step to `max` (0 = instant, no ramp).
-    static func next(current c: Double, target t: Double, dt: Double, time: Double, max m: Double) -> Double {
-        guard time > 0, m > 1, c != t else { return t }
-        let g = pow(m, dt / time)                            // growth per tick: 1 → max in `time`
+    /// One tick towards `target`. `time`: seconds from `floor` to `max` (0 = instant, no ramp); a move starts at
+    /// `floor` and a stop eases down to it.
+    static func next(current c: Double, target t: Double, dt: Double, time: Double, max m: Double,
+                     floor f: Double = 1) -> Double {
+        guard time > 0, m > f, f > 0, c != t else { return t }
+        let g = pow(m / f, dt / time)                        // growth per tick: floor → max in `time`
         if c != 0 && (t == 0 || (t > 0) != (c > 0) || abs(t) < abs(c)) {
             let mag = abs(c) / g                              // ease down; reversing goes through a stop
-            if t == 0 || (t > 0) != (c > 0) { return mag < 1 ? 0 : (c > 0 ? mag : -mag) }
+            if t == 0 || (t > 0) != (c > 0) { return mag < f ? 0 : (c > 0 ? mag : -mag) }
             return c > 0 ? max(t, mag) : min(t, -mag)
         }
-        let mag = c == 0 ? 1 : abs(c) * g                     // build up from the slowest step
+        let mag = c == 0 ? f : abs(c) * g                     // build up from the floor
         return t > 0 ? min(t, mag) : max(t, -mag)
     }
 }
@@ -701,17 +720,21 @@ enum PTZRamp {
 /// drivers. Joystick/rocker targets ("fed") ease to a stop when not refreshed for 500 ms; latched ones (API
 /// PTZMove…/PTZZoom…) run until stopped.
 final class PTZEaser {
+    /// Speeds are ramped on this scale for every axis (zoom has only 8 VISCA steps): fine starts and stops.
+    static let scale = 24.0
+    /// Moves start at and stop from 1 % of full speed (NDI takes it as is; VISCA's slowest step is 1 of 24).
+    static let floor = 0.24
     struct Axis { var cur = 0.0, target = 0.0, latched = false, fed: UInt64 = 0, time = 0.0 }
     private let q = DispatchQueue(label: "hongmix.ptz.easer")
-    private let emitPanTilt: (Int, Int) -> Void
-    private let emitZoom: (Int) -> Void
+    private let emitPanTilt: (Double, Double) -> Void
+    private let emitZoom: (Double) -> Void
     private let hardStopPanTilt: () -> Void
     private let hardStopZoom: () -> Void
     private var pan = Axis(), tilt = Axis(), zoom = Axis()
     private var timer: DispatchSourceTimer?
     let tick = 0.05, deadman = 0.5
 
-    init(emitPanTilt: @escaping (Int, Int) -> Void, emitZoom: @escaping (Int) -> Void,
+    init(emitPanTilt: @escaping (Double, Double) -> Void, emitZoom: @escaping (Double) -> Void,
          hardStopPanTilt: @escaping () -> Void, hardStopZoom: @escaping () -> Void) {
         self.emitPanTilt = emitPanTilt
         self.emitZoom = emitZoom
@@ -720,10 +743,12 @@ final class PTZEaser {
     }
 
     private static func now() -> UInt64 { DispatchTime.now().uptimeNanoseconds }
+    private static func toRamp(_ v: Double, _ m: Int) -> Double { v / Double(m) * scale }
+    private static func fromRamp(_ v: Double, _ m: Int) -> Double { v / scale * Double(m) }
 
-    /// Target speeds in VISCA steps; `time` = ramp seconds. A stop while nothing moves is sent at once (it may
-    /// stop a move started outside the easer).
-    func setPanTilt(_ p: Int, _ t: Int, time: Double, latched: Bool) {
+    /// Target speeds in VISCA steps (fractional allowed); `time` = ramp seconds. A stop while nothing moves is
+    /// sent at once (it may stop a move started outside the easer).
+    func setPanTilt(_ p: Double, _ t: Double, time: Double, latched: Bool) {
         q.async {
             let now = Self.now()
             if p == 0 && t == 0 && self.pan.cur == 0 && self.tilt.cur == 0 {
@@ -731,16 +756,16 @@ final class PTZEaser {
             }
             self.pan.latched = latched; self.pan.fed = now; self.pan.time = time
             self.tilt.latched = latched; self.tilt.fed = now; self.tilt.time = time
-            self.pan.target = Double(p); self.tilt.target = Double(t)
+            self.pan.target = Self.toRamp(p, VISCA.maxPanSpeed); self.tilt.target = Self.toRamp(t, VISCA.maxTiltSpeed)
             self.run()
         }
     }
 
-    func setZoom(_ z: Int, time: Double, latched: Bool) {
+    func setZoom(_ z: Double, time: Double, latched: Bool) {
         q.async {
             if z == 0 && self.zoom.cur == 0 { self.zoom.target = 0; self.hardStopZoom(); return }
             self.zoom.latched = latched; self.zoom.fed = Self.now(); self.zoom.time = time
-            self.zoom.target = Double(z)
+            self.zoom.target = Self.toRamp(z, VISCA.maxZoomSpeed)
             self.run()
         }
     }
@@ -768,32 +793,32 @@ final class PTZEaser {
 
     private func step() {
         let now = Self.now()
-        func advance(_ a: inout Axis, max m: Int) -> Bool {
+        func advance(_ a: inout Axis) -> Bool {
             if !a.latched && a.target != 0 && Double(now &- a.fed) / 1e9 >= deadman { a.target = 0 }   // joystick gone
             let before = a.cur
-            a.cur = PTZRamp.next(current: a.cur, target: a.target, dt: tick, time: a.time, max: Double(m))
+            a.cur = PTZRamp.next(current: a.cur, target: a.target, dt: tick, time: a.time, max: Self.scale, floor: Self.floor)
             return before != 0 || a.cur != 0
         }
-        let p = advance(&pan, max: VISCA.maxPanSpeed), t = advance(&tilt, max: VISCA.maxTiltSpeed)
-        if p || t { emitPanTilt(Int(pan.cur.rounded()), Int(tilt.cur.rounded())) }
-        if advance(&zoom, max: VISCA.maxZoomSpeed) { emitZoom(Int(zoom.cur.rounded())) }
+        let p = advance(&pan), t = advance(&tilt)
+        if p || t { emitPanTilt(Self.fromRamp(pan.cur, VISCA.maxPanSpeed), Self.fromRamp(tilt.cur, VISCA.maxTiltSpeed)) }
+        if advance(&zoom) { emitZoom(Self.fromRamp(zoom.cur, VISCA.maxZoomSpeed)) }
         if settled { timer?.cancel(); timer = nil }
     }
 }
 
 /// Joystick value → VISCA pan/tilt steps.
 struct PTZVelocity: Equatable {
-    var pan: Int
-    var tilt: Int
+    var pan: Double
+    var tilt: Double
     static let zero = PTZVelocity(pan: 0, tilt: 0)
 
     /// pan/tilt -1…1 (+ = right / up), scaled by the "Speed" slider 0…1.
     init(pan: Double, tilt: Double, scale: Double) {
-        self.pan = VISCA.step(pan, scale: scale, max: VISCA.maxPanSpeed)
-        self.tilt = VISCA.step(tilt, scale: scale, max: VISCA.maxTiltSpeed)
+        self.pan = VISCA.speed(pan, scale: scale, max: VISCA.maxPanSpeed)
+        self.tilt = VISCA.speed(tilt, scale: scale, max: VISCA.maxTiltSpeed)
     }
 
-    init(pan: Int, tilt: Int) {
+    init(pan: Double, tilt: Double) {
         self.pan = pan
         self.tilt = tilt
     }
@@ -915,7 +940,7 @@ final class PTZController: ObservableObject {
     private lazy var panTilt = PTZAxisDriver<PTZVelocity>(zero: .zero) { [weak self] v in
         self?.backend?.send(.panTilt(pan: v.pan, tilt: v.tilt))
     }
-    private lazy var zoomDriver = PTZAxisDriver<Int>(zero: 0) { [weak self] z in
+    private lazy var zoomDriver = PTZAxisDriver<Double>(zero: 0) { [weak self] z in
         self?.backend?.send(.zoom(z))
     }
     /// Smooth start / stop (config.smoothTime > 0): speeds ramp before they reach the drivers.
@@ -1011,7 +1036,7 @@ final class PTZController: ObservableObject {
     /// Zoom rocker: -1 (wide) … +1 (tele), scaled by `config.zoomSpeed`; same throttle / dead-man rules.
     func zoom(_ speed: Double) {
         connect()
-        let z = VISCA.step(speed, scale: config.zoomSpeed, max: VISCA.maxZoomSpeed)
+        let z = VISCA.speed(speed, scale: config.zoomSpeed, max: VISCA.maxZoomSpeed)
         if smooth { easer.setZoom(z, time: config.smoothTime, latched: false) } else { zoomDriver.set(z) }
     }
 
@@ -1028,17 +1053,17 @@ final class PTZController: ObservableObject {
         let s = max(0.01, min(1, speed))
         let p = pan.signum() * max(1, Int((s * Double(VISCA.maxPanSpeed)).rounded()))
         let t = tilt.signum() * max(1, Int((s * Double(VISCA.maxTiltSpeed)).rounded()))
-        if smooth { connect(); easer.setPanTilt(p, t, time: config.smoothTime, latched: true); return }
+        if smooth { connect(); easer.setPanTilt(Double(p), Double(t), time: config.smoothTime, latched: true); return }
         panTilt.invalidate()
-        send(.panTilt(pan: p, tilt: t))
+        send(.panTilt(pan: Double(p), tilt: Double(t)))
     }
 
     /// Starts zooming until `zoomStop()`: direction + = in (tele), - = out; speed 0…1.
     func startZoom(direction: Int, speed: Double) {
         let z = direction.signum() * max(1, Int((max(0, min(1, speed)) * Double(VISCA.maxZoomSpeed)).rounded()))
-        if smooth { connect(); easer.setZoom(z, time: config.smoothTime, latched: true); return }
+        if smooth { connect(); easer.setZoom(Double(z), time: config.smoothTime, latched: true); return }
         zoomDriver.invalidate()
-        send(.zoom(z))
+        send(.zoom(Double(z)))
     }
 
     func home() {

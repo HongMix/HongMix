@@ -188,7 +188,7 @@ let maxSent = Int((tEnd - t0 + 0.08) / 0.045) + 1
 check(burst.count >= 3 && burst.count <= maxSent, "throttle: 40 updates at 5 ms intervals send 3…\(maxSent) messages", "\(burst.count)")
 check((gaps.min() ?? 1) >= 0.045, "throttle: ≥ 50 ms between messages (max ~20/s)")
 check(burst.last?.1 == lastV, "throttle: latest value wins", "\(String(describing: burst.last?.1)) vs \(lastV)")
-let lastBurstHex = hex(VISCA.panTilt(address: 1, pan: lastV.pan, tilt: lastV.tilt))
+let lastBurstHex = hex(VISCA.panTilt(address: 1, pan: VISCA.whole(lastV.pan), tilt: VISCA.whole(lastV.tilt)))
 _ = wait(1) { logLines().dropFirst(logMark).filter { $0.0 == "SONY" }.count >= burst.count }
 let sonyNew = logLines().dropFirst(logMark).filter { $0.0 == "SONY" }.map { $0.1 }
 check(sonyNew.count == burst.count && sonyNew.last?.hasSuffix(lastBurstHex) == true,
@@ -311,23 +311,25 @@ do {
 
 // MARK: PTZEaser (ramped speeds to the drivers)
 do {
-    final class Rec { var pt: [(Int, Int)] = []; var z: [Int] = []; var hard = 0 }
+    final class Rec { var pt: [(Double, Double)] = []; var z: [Double] = []; var hard = 0 }
     let r = Rec(), lk = NSLock()
     let e = PTZEaser(emitPanTilt: { p, t in lk.lock(); r.pt.append((p, t)); lk.unlock() },
                      emitZoom: { z in lk.lock(); r.z.append(z); lk.unlock() },
                      hardStopPanTilt: { lk.lock(); r.hard += 1; lk.unlock() }, hardStopZoom: {})
-    func pans() -> [Int] { lk.lock(); defer { lk.unlock() }; return r.pt.map(\.0) }
+    func pans() -> [Double] { lk.lock(); defer { lk.unlock() }; return r.pt.map(\.0) }
     e.setPanTilt(24, 0, time: 0.5, latched: true)
     _ = wait(2) { pans().last == 24 }
     let up = pans()
-    check(up.first == 1 && up.last == 24 && zip(up, up.dropFirst()).allSatisfy { $1 >= $0 } && up.count >= 8,
-          "easer: latched move builds up from 1 to full speed", "\(up)")
+    check(up.first! < 0.5 && up.last == 24 && zip(up, up.dropFirst()).allSatisfy { $1 >= $0 } && up.count >= 8,
+          "easer: latched move builds up from almost nothing to full speed", "\(up.prefix(4))")
     usleep(700_000)
     check(pans().last == 24, "easer: latched move keeps going (no dead-man)")
     e.setPanTilt(0, 0, time: 0.5, latched: false)
     _ = wait(2) { pans().last == 0 }
     let down = Array(pans().drop { $0 != 24 }.dropFirst(0))
     check(down.last == 0 && down.filter { $0 > 1 && $0 < 24 }.count >= 4, "easer: stop eases down to 0", "\(down.suffix(14))")
+    let tail = down.filter { $0 > 0 }.suffix(3)
+    check(tail.allSatisfy { $0 < 1 }, "easer: the last moments of a stop are finer than VISCA's slowest step (smooth on NDI)", "\(Array(tail))")
     e.sync(); let hardBefore = r.hard
     e.setPanTilt(0, 0, time: 0.5, latched: false); e.sync()
     check(r.hard == hardBefore + 1, "easer: stop while still sends a hard stop (ends moves started elsewhere)")
@@ -335,6 +337,22 @@ do {
     e.setPanTilt(-24, 0, time: 0.3, latched: false)
     _ = wait(2) { pans().last == -24 }
     check(wait(2) { pans().last == 0 }, "easer: joystick not refreshed for 500 ms → eases to a stop", "\(pans().suffix(8))")
+    // a slow camera (Speed ~11 % → 2.7 of 24): the start passes through many fine speeds, not 1 → 2 → 3
+    lk.lock(); r.pt = []; lk.unlock()
+    e.setPanTilt(2.7, 0, time: 1, latched: true)
+    _ = wait(2) { pans().last == 2.7 }
+    let slow = pans()
+    check(Set(slow.map { ($0 * 100).rounded() }).count >= 8 && slow.first! < 0.5, "easer: a slow move ramps in fine steps", "\(slow.prefix(10))")
+    e.reset()
+    // zoom rocker held (fed every 0.2 s), like PTZZoomRocker: builds up, keeps zooming, eases off on release
+    lk.lock(); r.z = []; lk.unlock()
+    for _ in 0..<10 { e.setZoom(4, time: 0.5, latched: false); usleep(200_000) }
+    lk.lock(); let held = r.z; lk.unlock()
+    check(held.first! < 0.2 && held.contains(4) && held.last == 4, "easer: zoom rocker held builds up finely and keeps zooming", "\(held.prefix(6))")
+    e.setZoom(0, time: 0.5, latched: false)
+    _ = wait(2) { lk.lock(); defer { lk.unlock() }; return r.z.last == 0 }
+    lk.lock(); let rel = r.z; lk.unlock()
+    check(rel.last == 0, "easer: zoom rocker released eases to a stop", "\(rel.suffix(8))")
     e.setZoom(7, time: 0.3, latched: true)
     _ = wait(2) { lk.lock(); defer { lk.unlock() }; return r.z.last == 7 }
     e.reset(); e.sync(); usleep(200_000)
