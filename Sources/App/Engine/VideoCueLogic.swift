@@ -529,3 +529,16 @@ extension VideoCueList {
     /// Cues whose media file is missing on this Mac.
     var missingFiles: [VideoCue] { cues.filter { !FileManager.default.fileExists(atPath: $0.path) } }
 }
+
+/// A Video Cue player beyond the first, as saved in a project: its playlists and the one shown.
+struct VideoCuePlayerFile: Codable, Equatable {
+    var lists: [VideoCueList]
+    var shown: Int
+
+    /// Players 2, 3, … to save (`lists`, `shown`, has an input): up to the last one that has cues or an input,
+    /// so an empty player in between keeps its number; nil when none.
+    static func save(_ players: [(lists: [VideoCueList], shown: Int, hasInput: Bool)]) -> [VideoCuePlayerFile]? {
+        guard let last = players.lastIndex(where: { $0.hasInput || $0.lists.contains { !$0.cues.isEmpty } }) else { return nil }
+        return players[...last].map { VideoCuePlayerFile(lists: $0.lists, shown: $0.shown) }
+    }
+}

@@ -23,6 +23,9 @@ const input = (c) => ({
 export function actionDefinitions(state, send) {
 	const c = choices(state)
 	const simple = (name, fn, value) => ({ name, options: [], callback: () => send(fn, value ? { value } : {}) })
+	// Video Cue: which player (1 = the first; buttons made before players existed play player 1)
+	const cuePlayer = { type: 'number', id: 'player', label: 'Video Cue player', default: 1, min: 1, max: 8 }
+	const cue = (name, fn) => ({ name, options: [cuePlayer], callback: (a) => send(fn, { player: a.options.player || 1 }) })
 	return {
 		cut: simple('Cut (Preview → Program)', 'Cut'),
 		transition: {
@@ -66,15 +69,15 @@ export function actionDefinitions(state, send) {
 		recording: simple('Recording start / stop', 'StartStopRecording'),
 		streaming: simple('Streaming start / stop', 'StartStopStreaming'),
 		// Video Cue
-		vc_go: simple('Video Cue: GO (next cue)', 'VideoCueGo'),
-		vc_stop: simple('Video Cue: STOP (fade out)', 'VideoCueStop'),
-		vc_next: simple('Video Cue: select next cue', 'VideoCueNext'),
-		vc_previous: simple('Video Cue: select previous cue', 'VideoCuePrevious'),
-		vc_panic: simple('Video Cue: PANIC (black, silent)', 'VideoCuePanic'),
+		vc_go: cue('Video Cue: GO (next cue)', 'VideoCueGo'),
+		vc_stop: cue('Video Cue: STOP (fade out)', 'VideoCueStop'),
+		vc_next: cue('Video Cue: select next cue', 'VideoCueNext'),
+		vc_previous: cue('Video Cue: select previous cue', 'VideoCuePrevious'),
+		vc_panic: cue('Video Cue: PANIC (black, silent)', 'VideoCuePanic'),
 		vc_select: {
 			name: 'Video Cue: select cue',
-			options: [{ type: 'dropdown', id: 'cue', label: 'Cue', choices: c.cues, default: c.cues[0]?.id ?? '1', allowCustom: true }],
-			callback: (a) => send('VideoCueSelect', { value: a.options.cue }),
+			options: [{ type: 'dropdown', id: 'cue', label: 'Cue (names: player 1; a number works for any player)', choices: c.cues, default: c.cues[0]?.id ?? '1', allowCustom: true }, cuePlayer],
+			callback: (a) => send('VideoCueSelect', { value: a.options.cue, player: a.options.player || 1 }),
 		},
 		// MultiLayouts
 		ml_scene: {

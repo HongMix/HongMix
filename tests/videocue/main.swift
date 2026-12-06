@@ -293,6 +293,16 @@ do {
     try? fm.removeItem(at: root)
 }
 
+// Players 2, 3, … in the project: kept up to the last one in use, an empty one in between keeps its place
+do {
+    let used = [VideoCueList(cues: [cue("A")])], empty = [VideoCueList()]
+    check(VideoCuePlayerFile.save([]) == nil, "only player 1: nothing extra saved")
+    check(VideoCuePlayerFile.save([(empty, 0, false), (empty, 0, false)]) == nil, "unused players: nothing saved")
+    let s = VideoCuePlayerFile.save([(empty, 0, false), (used, 0, false), (empty, 0, false)])
+    check(s?.count == 2 && s?[1].lists.first?.cues.count == 1, "player 3 in use: players 2 and 3 saved, 4 dropped")
+    check(VideoCuePlayerFile.save([(empty, 0, true)])?.count == 1, "a player with an input but no cues is kept")
+}
+
 // Dropping on the lower half of a cue: after it, in its group
 do {
     var l = pl; l.moveCues([pl[0].id], after: pl[2].id)

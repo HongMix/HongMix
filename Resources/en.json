@@ -164,6 +164,7 @@
  "모든 큐에 적용 (큐마다 오른쪽 설정에서 예외 가능)": "Applies to every cue (a cue can differ in its settings on the right)",
  "모든 큐에 적용 (큐마다 예외 가능)": "Applies to every cue (a cue can differ)",
  "새 큐 목록": "New cue list",
+ "새 Video Cue 플레이어 (자체 목록과 자체 입력)": "New Video Cue player (its own playlists and its own input)",
  "아무것도 안 함": "Do nothing",
  "그룹 해제 (큐는 남김)": "Ungroup (keep the cues)",
  "페이드 인 / 아웃 (초) — 클릭해서 바꾸기": "Fade in / out (seconds). Click to change",

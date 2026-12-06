@@ -294,7 +294,20 @@ struct ModuleMenuItems: View {
 /// Compact Video Cue control: playlist tabs, now / remaining / next, big cue rows with play-pause, GO, ◀ ▶, STOP.
 /// Adding, grouping, reordering and settings stay in the Video Cue window (nothing moves by accident live).
 struct VideoCueModule: View {
-    @ObservedObject private var cue = VideoCueEngine.shared
+    @Environment(SwitcherEngine.self) var engine
+    @ViewState private var player = 1
+
+    var body: some View {
+        let n = min(player, CuePlayerPicker.count(engine))
+        VStack(spacing: 0) {
+            CuePlayerPicker(player: $player).padding(.horizontal, 6).padding(.top, 6)
+            VideoCueModuleBody(cue: VideoCueEngine.player(n)).id(n)
+        }
+    }
+}
+
+private struct VideoCueModuleBody: View {
+    @ObservedObject var cue: VideoCueEngine
 
     var body: some View {
         VStack(spacing: 6) {
@@ -341,7 +354,7 @@ struct VideoCueModule: View {
                 Text(cue.liveCue?.displayName ?? "—").font(.system(size: 12, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 4)
                 Ticker(every: cue.liveCue == nil ? 3600 : 0.1) { _ in   // still when nothing plays
-                    Text(cue.remaining.map { "−" + VideoCueWindow.clock($0) } ?? VideoCueWindow.clock(0))
+                    Text(cue.remaining.map { "−" + VideoCuePlayerWindow.clock($0) } ?? VideoCuePlayerWindow.clock(0))
                         .font(.system(size: 22, weight: .bold, design: .monospaced))
                         .foregroundColor(cue.remaining.map { $0 < 10 ? Theme.live : .white } ?? Color.white.opacity(0.18))
                 }

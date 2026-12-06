@@ -581,6 +581,8 @@ struct InputConfig: Codable, Identifiable, Equatable {
     var multiLayout = MultiLayoutSettings()
     /// Remote Guest input: which guest slot it shows (Remote Guests window assigns guests to slots)
     var guestSlot = 1
+    /// Video Cue input: which cue player it shows (1 = the first; each player has its own playlists)
+    var cuePlayer = 1
     /// PTZ camera control (PTZ.swift); nil = not configured
     var ptz: PTZCameraConfig? = nil
     /// Virtual input (vMix Virtual Input, VirtualInput.swift): id of the input whose picture it shares; "" = normal input
@@ -669,6 +671,7 @@ struct InputConfig: Codable, Identifiable, Equatable {
         virtualSet = c.value(.virtualSet, d.virtualSet)
         multiLayout = c.value(.multiLayout, d.multiLayout)
         guestSlot = c.value(.guestSlot, d.guestSlot)
+        cuePlayer = min(max(1, c.value(.cuePlayer, d.cuePlayer)), VideoCueEngine.maxPlayers)
         ptz = c.value(.ptz, d.ptz)
         virtualOf = c.value(.virtualOf, d.virtualOf)
         busSends = c.value(.busSends, d.busSends)
