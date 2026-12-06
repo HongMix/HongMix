@@ -8,6 +8,10 @@
 #include <string.h>
 #include <stdatomic.h>
 #include <time.h>
+#include <dns_sd.h>
+#include <ifaddrs.h>
+#include <arpa/inet.h>
+#include <sys/select.h>
 
 #if __has_include(<Processing.NDI.Lib.h>)
 #define MC_HAVE_NDI 1
@@ -195,6 +199,80 @@ static void deliver_ndi_audio(mc_ndi_recv *r, const NDIlib_audio_frame_v3_t *a) 
     r->cb.on_audio(r->cb.user, r->abuf, out_n);
 }
 
+/// Is this IPv4 address on one of this Mac's own networks?
+static int ndi_ip_local(struct in_addr a) {
+    struct ifaddrs *ifs = NULL;
+    if (getifaddrs(&ifs) != 0) return 0;
+    int local = 0;
+    for (struct ifaddrs *i = ifs; i && !local; i = i->ifa_next) {
+        if (!i->ifa_addr || !i->ifa_netmask || i->ifa_addr->sa_family != AF_INET) continue;
+        uint32_t ip = ((struct sockaddr_in *)i->ifa_addr)->sin_addr.s_addr;
+        uint32_t mask = ((struct sockaddr_in *)i->ifa_netmask)->sin_addr.s_addr;
+        local = (ip & mask) == (a.s_addr & mask);
+    }
+    freeifaddrs(ifs);
+    return local;
+}
+
+struct ndi_resolved { char host[256]; uint16_t port; char local[INET_ADDRSTRLEN]; };
+
+static void ndi_resolve_cb(DNSServiceRef sd, DNSServiceFlags fl, uint32_t ifi, DNSServiceErrorType err,
+                           const char *full, const char *host, uint16_t port, uint16_t tl, const unsigned char *t,
+                           void *ctx) {
+    (void)sd; (void)fl; (void)ifi; (void)full; (void)tl; (void)t;
+    struct ndi_resolved *r = ctx;
+    if (err == kDNSServiceErr_NoError) { snprintf(r->host, sizeof(r->host), "%s", host); r->port = ntohs(port); }
+}
+
+static void ndi_addr_cb(DNSServiceRef sd, DNSServiceFlags fl, uint32_t ifi, DNSServiceErrorType err,
+                        const char *host, const struct sockaddr *addr, uint32_t ttl, void *ctx) {
+    (void)sd; (void)fl; (void)ifi; (void)host; (void)ttl;
+    struct ndi_resolved *r = ctx;
+    if (err != kDNSServiceErr_NoError || !addr || addr->sa_family != AF_INET || r->local[0]) return;
+    struct in_addr a = ((const struct sockaddr_in *)addr)->sin_addr;
+    if (ndi_ip_local(a)) inet_ntop(AF_INET, &a, r->local, sizeof(r->local));
+}
+
+/// Handles the Bonjour answers that arrive within 100 ms; 0 on a broken query.
+static int ndi_dns_step(DNSServiceRef sd) {
+    int fd = DNSServiceRefSockFD(sd);
+    fd_set rf; FD_ZERO(&rf); FD_SET(fd, &rf);
+    struct timeval tv = { 0, 100000 };
+    return select(fd + 1, &rf, NULL, NULL, &tv) <= 0 || DNSServiceProcessResult(sd) == kDNSServiceErr_NoError;
+}
+
+/// A sender with two networks (camera on cable + its own Wi-Fi) announces both addresses and NDI may pick the
+/// one this Mac can't reach (connects only after minutes, by chance). If the finder's address isn't on one of
+/// our networks (or the finder doesn't know it yet: right after launch), look the sender up by name (Bonjour,
+/// ≤ 2 s) and take an address that is. Returns a new "ip:port" or NULL to keep the original.
+static char *ndi_local_url(const char *name, const char *url) {
+    if (url) {
+        char ip[64]; const char *colon = strrchr(url, ':');
+        if (!colon || colon - url >= (long)sizeof(ip)) return NULL;
+        memcpy(ip, url, colon - url); ip[colon - url] = 0;
+        struct in_addr a;
+        if (inet_pton(AF_INET, ip, &a) != 1 || ndi_ip_local(a)) return NULL;
+    }
+    struct ndi_resolved rs;
+    memset(&rs, 0, sizeof(rs));
+    DNSServiceRef sd = NULL;
+    if (DNSServiceResolve(&sd, 0, 0, name, "_ndi._tcp", "local.", ndi_resolve_cb, &rs) != kDNSServiceErr_NoError)
+        return NULL;
+    for (int64_t end = mc_now_us() + 1000000; !rs.port && mc_now_us() < end && ndi_dns_step(sd);) {}
+    DNSServiceRefDeallocate(sd);
+    if (!rs.host[0] || !rs.port) return NULL;
+    // every address of that host, until one is on our network (a sender answers with each of its networks)
+    if (DNSServiceGetAddrInfo(&sd, 0, 0, kDNSServiceProtocol_IPv4, rs.host, ndi_addr_cb, &rs) != kDNSServiceErr_NoError)
+        return NULL;
+    for (int64_t end = mc_now_us() + 1000000; !rs.local[0] && mc_now_us() < end && ndi_dns_step(sd);) {}
+    DNSServiceRefDeallocate(sd);
+    if (!rs.local[0]) return NULL;
+    size_t len = strlen(rs.local) + 8;
+    char *out = malloc(len);
+    if (out) snprintf(out, len, "%s:%u", rs.local, rs.port);
+    return out;
+}
+
 /// Receiver for r->name at the address the finder knows *now* (works without mDNS / across subnets);
 /// looked up again on every reconnect, because a restarted sender usually comes back on another port.
 static NDIlib_recv_instance_t ndi_recv_make(mc_ndi_recv *r) {
@@ -214,6 +292,9 @@ static NDIlib_recv_instance_t ndi_recv_make(mc_ndi_recv *r) {
         }
     }
     pthread_mutex_unlock(&g_find_lock);
+    char *better = ndi_local_url(r->name, url);
+    // our address only: with the name NDI may still try the sender's other announced address first
+    if (better) { free(url); url = better; src.p_ndi_name = NULL; }
     src.p_url_address = url;
     NDIlib_recv_create_v3_t rc;
     memset(&rc, 0, sizeof(rc));
