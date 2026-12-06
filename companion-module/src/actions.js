@@ -69,6 +69,11 @@ export function actionDefinitions(state, send) {
 		recording: simple('Recording start / stop', 'StartStopRecording'),
 		streaming: simple('Streaming start / stop', 'StartStopStreaming'),
 		// Video Cue
+		replay_to_vc: {
+			name: 'Replay: clip to Video Cue (playlist "Replays")',
+			options: [{ type: 'textinput', id: 'clip', label: 'Clip number (empty = last clip)', default: '' }],
+			callback: (a) => send('ReplayToVideoCue', a.options.clip ? { value: a.options.clip } : {}),
+		},
 		vc_go: cue('Video Cue: GO (next cue)', 'VideoCueGo'),
 		vc_stop: cue('Video Cue: STOP (fade out)', 'VideoCueStop'),
 		vc_next: cue('Video Cue: select next cue', 'VideoCueNext'),
