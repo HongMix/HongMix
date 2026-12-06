@@ -18,6 +18,11 @@ final class PrompterEngine: ObservableObject {
     @Published private(set) var pin: String
     private var pairing = PrompterPairing()
 
+    /// The profile the operator preview shows (exactly as that output, WYSIWYG), and whether mirrored too.
+    /// Per session, not saved. Read by the preview on the main thread.
+    @Published var previewProfile: UUID?
+    @Published var previewMirrored = false
+
     /// Characters on a line of the operator preview: "one line back" from a browser uses it.
     var lineChars: Double = 40
 
