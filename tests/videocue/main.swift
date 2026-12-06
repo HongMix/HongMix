@@ -239,6 +239,60 @@ do {
     check(loaded.missingFiles.count == 2, "missing media files are found")
 }
 
+// Relinking: missing media found by file name in a folder the operator points at
+do {
+    var l = VideoCueList(cues: [cue("A"), cue("B"), cue("C")])
+    l.cues[0].path = "/Old/Ads/spot.mp4"
+    l.cues[1].path = "/Old/Intro/open.MOV"
+    l.cues[2].path = "/Old/Ads/gone.mp4"
+    let found = ["/New/x/spot.mp4", "/New/Ads/spot.mp4", "/New/open.mov"]
+    let n = l.relink(using: found, exists: { _ in false })
+    check(n == 2, "two of three relinked (\(n))")
+    check(l.cues[0].path == "/New/Ads/spot.mp4", "same name twice: the one in a folder named like the old one")
+    check(l.cues[1].path == "/New/open.mov", "file names match whatever the case")
+    check(l.cues[2].path == "/Old/Ads/gone.mp4", "not found: the old path stays")
+    var here = VideoCueList(cues: [cue("A")]); here.cues[0].path = "/Here/spot.mp4"
+    check(here.relink(using: found, exists: { _ in true }) == 0 && here.cues[0].path == "/Here/spot.mp4", "a file that exists is never relinked")
+}
+
+// A package: every media file once in Media/, two different files with the same name both kept
+do {
+    var l = VideoCueList(cues: [cue("A"), cue("B"), cue("C"), cue("D")])
+    l.cues[0].path = "/a/spot.mp4"; l.cues[1].path = "/b/spot.mp4"; l.cues[2].path = "/a/spot.mp4"; l.cues[3].path = "/c/Spot 2.mp4"
+    let names = l.packageNames()
+    check(names.count == 3, "three files (the same file used twice is copied once)")
+    check(names["/a/spot.mp4"] == "spot.mp4" && names["/b/spot.mp4"] == "spot 2.mp4", "same name: the second gets a number (\(names))")
+    check(Set(names.values.map { $0.lowercased() }).count == 3, "no two files end up with the same name, whatever the case (\(names))")
+}
+
+// A package sent to another Mac: made, originals gone, folder moved, loaded → every cue plays from the package
+do {
+    let fm = FileManager.default
+    let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("vc-pkg-\(UUID().uuidString)")
+    let src = root.appendingPathComponent("src")
+    try! fm.createDirectory(at: src.appendingPathComponent("b"), withIntermediateDirectories: true)
+    try! Data("one".utf8).write(to: src.appendingPathComponent("spot.mp4"))
+    try! Data("two".utf8).write(to: src.appendingPathComponent("b/spot.mp4"))
+    var l = VideoCueList(cues: [cue("A"), cue("B"), cue("C")]); l.name = "Ads"
+    l.cues[0].path = src.appendingPathComponent("spot.mp4").path
+    l.cues[1].path = src.appendingPathComponent("b/spot.mp4").path
+    l.cues[2].path = "/nowhere/gone.mp4"
+    let made = root.appendingPathComponent("Made/Ads")
+    let missing = try! l.package(name: "Ads", into: made)
+    check(missing == 1, "package: the missing file is counted (\(missing))")
+    do { _ = try l.package(name: "src", into: src); check(false, "package over the media's own folder must be refused") }
+    catch { check(fm.fileExists(atPath: src.appendingPathComponent("spot.mp4").path), "package over the media's own folder: refused, media untouched") }
+    try! fm.removeItem(at: src)
+    let moved = root.appendingPathComponent("Other Mac/Downloads/Ads")
+    try! fm.createDirectory(at: moved.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try! fm.moveItem(at: made, to: moved)
+    let back = try! VideoCueList.read(from: moved.appendingPathComponent("Ads.hmcues"))
+    let text = back.cues.prefix(2).map { (try? String(contentsOfFile: $0.path, encoding: .utf8)) ?? "?" }
+    check(text == ["one", "two"], "loaded package: both same-named files found, each its own (\(text))")
+    check(back.missingFiles.count == 1 && back.name == "Ads", "loaded package: only the file that was never there is missing")
+    try? fm.removeItem(at: root)
+}
+
 // Dropping on the lower half of a cue: after it, in its group
 do {
     var l = pl; l.moveCues([pl[0].id], after: pl[2].id)

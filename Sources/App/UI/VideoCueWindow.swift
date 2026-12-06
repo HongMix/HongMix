@@ -936,6 +936,7 @@ private struct CueListTabs: View {
     @ObservedObject var cue = VideoCueEngine.shared
     @ViewState private var renaming: Int? = nil
     @ViewState private var name = ""
+    @ViewState private var packaging = false
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -956,6 +957,8 @@ private struct CueListTabs: View {
                         .contextMenu {
                             Button(L("이름 바꾸기…")) { name = cue.listName(k); renaming = k }
                             Button(L("파일로 저장…")) { save(k) }
+                            Button(L("패키지 만들기 (목록 + 미디어)…")) { package(k) }.disabled(packaging)
+                            Button(L("미디어 다시 연결…")) { relink() }
                             Button(L("목록 삭제"), role: .destructive) { cue.removeList(k) }.disabled(cue.lists.count < 2)
                         }
                         .help(L("큐 목록 — 클릭: 이 목록에서 GO · 우클릭: 이름 · 삭제 (재생 중인 큐는 계속 재생)"))
@@ -967,6 +970,10 @@ private struct CueListTabs: View {
                 }
                 .buttonStyle(.plain)
                 .help(L("새 큐 목록"))
+                if packaging {
+                    ProgressView().controlSize(.small)
+                    Text(L("패키지 만드는 중…")).font(.system(size: 11)).foregroundColor(.secondary)
+                }
                 Button { open() } label: {
                     Image(systemName: "folder").font(.system(size: 11, weight: .bold)).frame(width: 24, height: 24)
                         .replayKey(ReplayKey.neutral, radius: 4)
@@ -989,6 +996,52 @@ extension CueListTabs {
         do { try cue.saveList(k, to: url) } catch { NSAlert(error: error).runModal() }
     }
 
+    /// Choose a folder: missing media in every playlist are found there by file name (also in subfolders).
+    fileprivate func relink() {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true; p.canChooseFiles = false
+        p.message = L("미디어가 있는 폴더를 고르세요 (하위 폴더도 찾습니다)")
+        guard p.runModal() == .OK, let url = p.url else { return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let files = VideoCueList.files(in: url)
+            DispatchQueue.main.async {
+                let (found, missing) = cue.relink(using: files)
+                let a = NSAlert()
+                a.messageText = Lf("미디어 %@개를 다시 연결했습니다.", "\(found)")
+                if missing > 0 { a.informativeText = Lf("아직 찾지 못한 파일: %@개", "\(missing)") }
+                a.runModal()
+            }
+        }
+    }
+
+    /// A folder with the list and a copy of its media, to send to another Mac (it relinks itself on loading).
+    fileprivate func package(_ k: Int) {
+        let p = NSSavePanel()
+        p.nameFieldStringValue = cue.listName(k)
+        p.message = L("이 이름의 폴더에 목록과 미디어 복사본을 넣습니다")
+        guard p.runModal() == .OK, let url = p.url else { return }
+        let l = cue.allLists.indices.contains(k) ? cue.allLists[k] : cue.list
+        let name = url.lastPathComponent
+        packaging = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = Result { try VideoCueEngine.package(l, name: name, into: url) }
+            DispatchQueue.main.async {
+                packaging = false
+                switch result {
+                case .success(let missing):
+                    let a = NSAlert()
+                    a.messageText = L("패키지를 만들었습니다.")
+                    a.informativeText = missing > 0 ? Lf("찾지 못해 빠진 미디어 파일: %@개", "\(missing)") : url.path
+                    a.runModal()
+                    NSWorkspace.shared.activateFileViewerSelecting([url])
+                case .failure(VideoCueList.PackageError.holdsMedia):
+                    let a = NSAlert(); a.messageText = L("이 폴더에 목록의 미디어가 있습니다. 다른 이름이나 위치를 고르세요."); a.runModal()
+                case .failure(let e): NSAlert(error: e).runModal()
+                }
+            }
+        }
+    }
+
     fileprivate func open() {
         let p = NSOpenPanel()
         p.allowedContentTypes = [UTType(filenameExtension: VideoCueList.fileExtension) ?? .json, .json]
@@ -1003,8 +1056,10 @@ extension CueListTabs {
                     if missing > 0 {
                         let a = NSAlert()
                         a.messageText = Lf("미디어 파일 %@개를 이 맥에서 찾지 못했습니다.", "\(missing)")
-                        a.informativeText = L("목록은 열렸습니다. 해당 큐는 파일을 같은 위치에 두거나 큐를 다시 추가하면 재생됩니다.")
-                        a.runModal()
+                        a.informativeText = L("목록은 열렸습니다. 미디어가 있는 폴더를 고르면 파일 이름으로 찾아 연결합니다.")
+                        a.addButton(withTitle: L("폴더 선택…"))
+                        a.addButton(withTitle: L("나중에"))
+                        if a.runModal() == .alertFirstButtonReturn { relink() }
                     }
                 case .failure:
                     let a = NSAlert(); a.messageText = L("큐 목록 파일이 아닙니다."); a.runModal()

@@ -450,6 +450,82 @@ extension VideoCueList {
         return l
     }
 
+    /// Point missing media at files with the same name among `files` (a folder's contents, any depth).
+    /// Same name more than once: the one whose folder is named like the old one, else the first.
+    /// Returns how many cues were relinked.
+    @discardableResult
+    mutating func relink(using files: [String], exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Int {
+        let byName = Dictionary(grouping: files) { ($0 as NSString).lastPathComponent.lowercased() }
+        var n = 0
+        for i in cues.indices where !exists(cues[i].path) {
+            let old = cues[i].path as NSString
+            guard let found = byName[old.lastPathComponent.lowercased()] else { continue }
+            let folder = (old.deletingLastPathComponent as NSString).lastPathComponent.lowercased()
+            cues[i].path = found.first { (($0 as NSString).deletingLastPathComponent as NSString).lastPathComponent.lowercased() == folder } ?? found[0]
+            n += 1
+        }
+        return n
+    }
+
+    /// Every file in `folder` and its subfolders (for `relink`).
+    static func files(in folder: URL) -> [String] {
+        let e = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
+        return (e?.allObjects as? [URL] ?? []).map(\.path)
+    }
+
+    /// A package's file name in Media/ for each media path (each file once; same name → "name 2.ext").
+    func packageNames() -> [String: String] {
+        var out: [String: String] = [:], used = Set<String>()
+        for path in cues.map(\.path) where out[path] == nil {
+            let base = ((path as NSString).lastPathComponent as NSString)
+            let stem = base.deletingPathExtension, ext = base.pathExtension
+            var name = base as String, k = 2
+            while used.contains(name.lowercased()) {
+                name = "\(stem) \(k)" + (ext.isEmpty ? "" : ".\(ext)"); k += 1
+            }
+            used.insert(name.lowercased()); out[path] = name
+        }
+        return out
+    }
+
+    enum PackageError: Error { case holdsMedia }
+
+    /// This playlist as a package in `folder` (made here): `<name>.hmcues` + a Media folder with a copy
+    /// of each file, so it can be sent on and loaded on another Mac. Returns how many media files were missing.
+    func package(name: String, into folder: URL) throws -> Int {
+        let fm = FileManager.default
+        let inside = folder.standardizedFileURL.path + "/"
+        if cues.contains(where: { URL(fileURLWithPath: $0.path).standardizedFileURL.path.hasPrefix(inside) }) { throw PackageError.holdsMedia }
+        // the save panel already asked before replacing: the old folder goes to the Trash
+        if fm.fileExists(atPath: folder.path) { try fm.trashItem(at: folder, resultingItemURL: nil) }
+        let media = folder.appendingPathComponent("Media")
+        try fm.createDirectory(at: media, withIntermediateDirectories: true)
+        let names = packageNames()
+        var out = forFile, missing = 0, copied = Set<String>()
+        for (path, file) in names {
+            let to = media.appendingPathComponent(file)
+            guard fm.fileExists(atPath: path) else { missing += 1; continue }
+            try fm.copyItem(at: URL(fileURLWithPath: path), to: to)   // APFS: a clone, instant
+            copied.insert(path)
+        }
+        // a missing file keeps its old path (it may still turn up by relinking)
+        for i in out.cues.indices where copied.contains(out.cues[i].path) {
+            out.cues[i].path = media.appendingPathComponent(names[out.cues[i].path]!).path
+        }
+        if (out.name ?? "").isEmpty { out.name = name }
+        let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try enc.encode(out).write(to: folder.appendingPathComponent(name + "." + Self.fileExtension))
+        return missing
+    }
+
+    /// A saved list as a fresh copy (new ids); missing media are looked for in the Media folder next to it
+    /// (a package). Only there: a loose list in Downloads must not search, or link, the whole folder.
+    static func read(from url: URL) throws -> VideoCueList {
+        var l = try JSONDecoder().decode(VideoCueList.self, from: Data(contentsOf: url)).freshCopy
+        if !l.missingFiles.isEmpty { l.relink(using: files(in: url.deletingLastPathComponent().appendingPathComponent("Media"))) }
+        return l
+    }
+
     /// Cues whose media file is missing on this Mac.
     var missingFiles: [VideoCue] { cues.filter { !FileManager.default.fileExists(atPath: $0.path) } }
 }
