@@ -12,6 +12,8 @@ struct PTZTrackPerson: Equatable {
     var hips: CGPoint?
     /// `eyes` is the nose (eyes not found): fine for framing, not for measuring the size.
     var eyesGuessed = false
+    /// Clothing colours (PTZTracker measures them; nil = unknown, then only the position tells people apart).
+    var look: PTZLook?
     /// Around every point found (for picking by click and the outline on the monitor).
     var box: CGRect
 
@@ -19,6 +21,68 @@ struct PTZTrackPerson: Equatable {
     var anchor: CGPoint {
         if let s = shoulders, let h = hips { return CGPoint(x: (s.x + h.x) / 2, y: (s.y + h.y) / 2) }
         return shoulders ?? eyes ?? hips ?? CGPoint(x: box.midX, y: box.midY)
+    }
+}
+
+/// What someone looks like, for telling people apart: the colours of the torso and of what's below the hips
+/// (shirt, trousers / skirt). Only in memory while tracking: no face, nothing stored.
+struct PTZLook: Equatable {
+    /// Colour shares per region: 8 hues + dark / mid / light for greys (blacks, whites, greys and dim colours).
+    var torso: [Double]
+    var legs: [Double]?
+    static let bins = 11
+
+    init(torso: [Double], legs: [Double]?) { self.torso = torso; self.legs = legs }
+
+    /// Measures from an RGBA picture (8 bits per channel, row-major) at the person's body points.
+    init?(rgba p: UnsafePointer<UInt8>, width w: Int, height h: Int, rowBytes: Int, of person: PTZTrackPerson) {
+        guard let sh = person.shoulders else { return nil }
+        let half = max(person.box.width * 0.25, 0.01)
+        let x = person.hips.map { ($0.x + sh.x) / 2 } ?? sh.x
+        let torsoEnd = person.hips?.y ?? sh.y + person.box.height * 0.3
+        func histogram(_ y0: Double, _ y1: Double) -> [Double]? {
+            let xa = max(0, Int((x - half) * Double(w))), xb = min(w, Int((x + half) * Double(w)))
+            let ya = max(0, Int(y0 * Double(h))), yb = min(h, Int(y1 * Double(h)))
+            guard xb - xa >= 2, yb - ya >= 2 else { return nil }
+            var bins = [Double](repeating: 0, count: Self.bins)
+            let step = max(1, min(xb - xa, yb - ya) / 24)                 // ~24×24 samples is plenty
+            for y in stride(from: ya, to: yb, by: step) {
+                for x in stride(from: xa, to: xb, by: step) {
+                    let i = y * rowBytes + x * 4
+                    bins[Self.bin(Double(p[i]), Double(p[i + 1]), Double(p[i + 2]))] += 1
+                }
+            }
+            let n = bins.reduce(0, +)
+            return n > 0 ? bins.map { $0 / n } : nil
+        }
+        guard let t = histogram(sh.y, torsoEnd) else { return nil }
+        torso = t
+        legs = person.hips.flatMap { histogram($0.y, $0.y + max(0.02, ($0.y - sh.y) * 0.8)) }
+    }
+
+    /// 0…7 hue, 8…10 dark / mid / light grey.
+    static func bin(_ r: Double, _ g: Double, _ b: Double) -> Int {
+        let mx = max(r, g, b), mn = min(r, g, b), v = mx / 255
+        if v < 0.2 || (mx - mn) / mx < 0.3 { return v < 0.3 ? 8 : v < 0.65 ? 9 : 10 }
+        var hue: Double
+        if mx == r { hue = (g - b) / (mx - mn) } else if mx == g { hue = 2 + (b - r) / (mx - mn) } else { hue = 4 + (r - g) / (mx - mn) }
+        if hue < 0 { hue += 6 }
+        return min(7, Int(hue / 6 * 8))
+    }
+
+    /// Mostly the old look, a little of the new (slow light changes follow, one odd frame doesn't).
+    func blended(with n: PTZLook) -> PTZLook {
+        func mix(_ a: [Double], _ b: [Double]) -> [Double] { zip(a, b).map { $0 * 0.8 + $1 * 0.2 } }
+        return PTZLook(torso: mix(torso, n.torso), legs: legs.flatMap { l in n.legs.map { mix(l, $0) } } ?? n.legs ?? legs)
+    }
+
+    /// 0 (nothing in common) … 1 (the same colours), over the regions both have; the torso counts most (dark
+    /// trousers are common, shirts tell people apart).
+    func similarity(_ o: PTZLook) -> Double {
+        func overlap(_ a: [Double], _ b: [Double]) -> Double { zip(a, b).reduce(0) { $0 + min($1.0, $1.1) } }
+        let t = overlap(torso, o.torso)
+        guard let l = legs, let ol = o.legs else { return t }
+        return t * 0.6 + overlap(l, ol) * 0.4
     }
 }
 
@@ -157,6 +221,8 @@ struct PTZFramer {
     static let settle = 0.35
     /// Unseen this long: lost (the camera holds still and waits for them).
     static let lostAfter = 0.6
+    /// Looks: below this they're someone else; at least this to recognise them again once lost.
+    static let sameLook = 0.5, recognise = 0.7
     /// Zoom free zone: the size may be this far off (ln, ±22 %) before the camera zooms.
     static let freeZoom = 0.2
     /// Too small this long before zooming in (looking down at notes makes them look smaller for a while).
@@ -165,6 +231,8 @@ struct PTZFramer {
     private(set) var target: PTZTrackPerson?
     private(set) var lost = false
     private var pick: CGPoint?
+    /// How the person followed looks (kept up to date while they're clearly alone).
+    private var look: PTZLook?
     private var last: CGPoint?
     private var lastSeen = 0.0
     /// How fast they move in the picture (share per second), smoothed: where to look for them after a blink.
@@ -186,6 +254,9 @@ struct PTZFramer {
 
     /// One analysed frame: the people found and how far the background slid since the last frame (share of the
     /// picture, + = right / down; nil when it couldn't be read).
+    /// Follow whoever is at `at` from the next frame on (a click on the picture). The camera's learned speed stays.
+    mutating func repick(_ at: CGPoint) { pick = at; last = nil; look = nil; lost = false; target = nil }
+
     /// Returns pan / tilt (+ = right / up) and zoom (+ = in).
     mutating func step(_ people: [PTZTrackPerson], scene: CGVector? = nil, now: Double)
         -> (pan: Double, tilt: Double, zoom: Double) {
@@ -232,20 +303,36 @@ struct PTZFramer {
         return -zoomLoop.step(e: e, scene: slide, zone: Self.freeZoom, settle: Self.settle, now: now)
     }
 
-    /// First frame: the clicked person or the one nearest the middle. Then: whoever is nearest to where they'd
-    /// be now, within a reach that starts small (a neighbour is never "them" after a blink) and grows while they
-    /// are unseen (someone far away is not picked up).  shortcut: position only, step 3 adds what they look like.
+    /// First frame: the clicked person or the one nearest the middle. Then: the person who looks like them (their
+    /// clothes), near where they'd be now. Someone who looks different is never "them", also not in their spot:
+    /// then they're unseen, and after a while lost. Once lost, whoever looks like them is picked up anywhere.
+    /// Without looks (not measured): the nearest within a reach that starts small and grows while unseen.
     private mutating func choose(_ people: [PTZTrackPerson], now: Double) -> PTZTrackPerson? {
         func dist(_ a: CGPoint, _ b: CGPoint) -> Double { hypot(a.x - b.x, a.y - b.y) }
         guard let last else {
             let at = pick ?? CGPoint(x: 0.5, y: 0.5)
             pick = nil
-            return people.first { $0.box.contains(at) } ?? people.min { dist($0.anchor, at) < dist($1.anchor, at) }
+            let p = people.first { $0.box.contains(at) } ?? people.min { dist($0.anchor, at) < dist($1.anchor, at) }
+            look = p?.look
+            return p
         }
         let gone = now - lastSeen
         let ahead = gone < Self.lostAfter ? gone : 0                     // after a blink: where they were heading
         let at = CGPoint(x: last.x + vel.x * ahead, y: last.y + vel.y * ahead)
         let reach = min(0.35, 0.08 + 0.3 * gone)
-        return people.filter { dist($0.anchor, at) <= reach }.min { dist($0.anchor, at) < dist($1.anchor, at) }
+        func alike(_ p: PTZTrackPerson) -> Double? { look.flatMap { l in p.look.map { l.similarity($0) } } }
+        let chosen: PTZTrackPerson?
+        if lost && look != nil {
+            chosen = people.filter { (alike($0) ?? 0) >= Self.recognise }.max { alike($0)! < alike($1)! }
+        } else {
+            chosen = people.filter { dist($0.anchor, at) <= reach && (alike($0) ?? 1) >= Self.sameLook }
+                .min { dist($0.anchor, at) - (alike($0) ?? 0) < dist($1.anchor, at) - (alike($1) ?? 0) }
+        }
+        // learn how they look now (light changes), only when nobody stands close enough to mix in
+        if let c = chosen, let l = c.look, !people.contains(where: { $0 != c && dist($0.anchor, c.anchor) < 0.15 }) {
+            look = look.map { $0.blended(with: l) } ?? l
+        }
+        return chosen
     }
+
 }

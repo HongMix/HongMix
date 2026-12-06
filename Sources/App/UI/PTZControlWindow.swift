@@ -417,24 +417,33 @@ struct PTZTrackButton: View {
     }
 }
 
-/// On the camera's picture (never on air): the outline of the person followed, and a badge while lost.
+/// On the camera's picture (never on air): the outline of the person followed, and a badge while lost. While
+/// tracking, a click on someone follows them instead.
 struct PTZTrackOverlay: View {
     @ObservedObject var ptz: PTZController
     var body: some View {
         GeometryReader { g in
+            if ptz.tracking != nil {
+                Color.clear.contentShape(Rectangle())
+                    .gesture(SpatialTapGesture().onEnded { v in
+                        ptz.trackPerson(at: CGPoint(x: v.location.x / g.size.width, y: v.location.y / g.size.height))
+                    })
+                    .help(L("추적 중: 따라갈 사람을 클릭하세요"))
+            }
             if let t = ptz.tracking {
                 if let b = t.box, !t.lost {
                     Rectangle().stroke(Color.yellow, lineWidth: 2)
                         .frame(width: b.width * g.size.width, height: b.height * g.size.height)
                         .position(x: b.midX * g.size.width, y: b.midY * g.size.height)
+                        .allowsHitTesting(false)
                 }
                 Text(t.lost ? L("사람을 놓침, 기다리는 중...") : t.box == nil ? L("사람 찾는 중...") : L("추적 중"))
                     .font(.system(size: 11, weight: .semibold)).foregroundColor(.black)
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(RoundedRectangle(cornerRadius: 3).fill(t.lost ? Color.orange : Color.yellow))
                     .position(x: g.size.width / 2, y: g.size.height - 14)
+                    .allowsHitTesting(false)
             }
         }
-        .allowsHitTesting(false)
     }
 }

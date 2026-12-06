@@ -14,6 +14,36 @@ func person(_ x: Double, eyeY: Double = 0.30) -> PTZTrackPerson {
                    box: CGRect(x: x - 0.12, y: eyeY - 0.08, width: 0.24, height: 0.7))
 }
 
+// MARK: appearance (clothing colours)
+/// A 64×64 RGBA picture: background grey, a person-sized block with `shirt` above `trousers`, brightness × `light`.
+func picture(shirt: (UInt8, UInt8, UInt8), trousers: (UInt8, UInt8, UInt8), light: Double = 1) -> [UInt8] {
+    var px = [UInt8](repeating: 0, count: 64 * 64 * 4)
+    for y in 0..<64 { for x in 0..<64 {
+        var c: (UInt8, UInt8, UInt8) = (120, 120, 120)
+        if x >= 24 && x < 40 { if y >= 16 && y < 36 { c = shirt } else if y >= 36 && y < 56 { c = trousers } }
+        let i = (y * 64 + x) * 4
+        px[i] = UInt8(min(255, Double(c.0) * light)); px[i + 1] = UInt8(min(255, Double(c.1) * light))
+        px[i + 2] = UInt8(min(255, Double(c.2) * light)); px[i + 3] = 255
+    } }
+    return px
+}
+do {
+    // shoulders at y 16/64, hips at 36/64, centred: the torso is the shirt, below the hips the trousers
+    let body = PTZTrackPerson(eyes: CGPoint(x: 0.5, y: 0.15), shoulders: CGPoint(x: 0.5, y: 0.25), hips: CGPoint(x: 0.5, y: 0.5625),
+                              box: CGRect(x: 0.33, y: 0.1, width: 0.34, height: 0.8))
+    func look(_ p: [UInt8]) -> PTZLook? { p.withUnsafeBufferPointer { PTZLook(rgba: $0.baseAddress!, width: 64, height: 64, rowBytes: 256, of: body) } }
+    let red = look(picture(shirt: (200, 30, 30), trousers: (30, 30, 40)))
+    let redDim = look(picture(shirt: (200, 30, 30), trousers: (30, 30, 40), light: 0.6))
+    let blue = look(picture(shirt: (30, 60, 200), trousers: (30, 30, 40)))
+    let redLight = look(picture(shirt: (200, 30, 30), trousers: (200, 190, 160)))
+    check(red != nil, "appearance: measured from the torso and below")
+    if let red, let redDim, let blue, let redLight {
+        check(red.similarity(redDim) > 0.75, "appearance: same clothes in dimmer light look alike", "\(red.similarity(redDim))")
+        check(red.similarity(blue) < 0.6, "appearance: red shirt vs blue shirt differ", "\(red.similarity(blue))")
+        check(red.similarity(redLight) < 0.8, "appearance: same shirt, other trousers differ", "\(red.similarity(redLight))")
+    }
+}
+
 // MARK: free zone, direction, settling (no camera model)
 do {
     var f = PTZFramer()
@@ -235,6 +265,35 @@ for (rate, delay) in [(0.2, 0.25), (0.6, 0.6), (1.5, 0.4), (1.5, 0.8)] {
     let name = "zoom \(rate) ln/s, \(delay) s delay"
     check(abs(log(s.size / PTZShot.close.size!)) < 0.2, "\(name): reaches a close shot", "size \(s.size)")
     check(s.zoomReversals <= 1 && s.zoomSpeed == 0, "\(name): no in-and-out, at rest", "\(s.zoomReversals) reversals, \(s.zoomStarts) starts")
+}
+
+// MARK: telling people apart by appearance
+let redShirt = PTZLook(torso: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], legs: [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0])
+let blueShirt = PTZLook(torso: [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0], legs: [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0])
+func dressed(_ x: Double, _ look: PTZLook) -> PTZTrackPerson { var p = person(x); p.look = look; return p }
+do {
+    // A (red) stands at 0.45; B (blue) walks right to left in front of A, hiding A while they overlap
+    var f = PTZFramer()
+    _ = f.step([dressed(0.45, redShirt), dressed(0.8, blueShirt)], now: 0)
+    var t = 0.1
+    for k in 0..<14 {
+        let b = 0.8 - Double(k) * 0.05
+        let seen = abs(b - 0.45) < 0.08 ? [dressed(b, blueShirt)] : [dressed(0.45, redShirt), dressed(b, blueShirt)]
+        _ = f.step(seen, now: t); t += 0.1
+    }
+    for _ in 0..<5 { _ = f.step([dressed(0.45, redShirt), dressed(0.1, blueShirt)], now: t); t += 0.1 }
+    check(f.target?.look == redShirt && !f.lost, "someone walks past in front: still follows the same person", "x \(String(describing: f.target?.anchor.x))")
+}
+do {
+    // A walks out of the picture, B steps into A's spot: B is not "them"
+    var f = PTZFramer()
+    _ = f.step([dressed(0.5, redShirt)], now: 0)
+    _ = f.step([], now: 0.1)
+    for k in 0..<10 { _ = f.step([dressed(0.5, blueShirt)], now: 0.2 + Double(k) * 0.1) }
+    check(f.lost, "they're gone and someone else stands in their spot: waits, doesn't follow them")
+    // A comes back somewhere else entirely: picked up again by their looks
+    _ = f.step([dressed(0.5, blueShirt), dressed(0.1, redShirt)], now: 1.5)
+    check(!f.lost && f.target?.look == redShirt, "lost, then back at the other side: recognised and followed again")
 }
 
 // MARK: picking, other people, lost

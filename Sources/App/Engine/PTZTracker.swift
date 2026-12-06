@@ -39,6 +39,9 @@ final class PTZTracker {
         t.resume()
     }
 
+    /// Follow whoever is at this point of the picture (0…1, top-left) instead.
+    func pick(_ at: CGPoint) { q.async { self.framer.repick(at) } }
+
     /// Another shot size while following the same person.
     func setShot(_ s: PTZShot) { q.async { self.framer.shot = s } }
 
@@ -60,6 +63,13 @@ final class PTZTracker {
             if let reg { reqs.append(reg) }
             if (try? VNImageRequestHandler(cgImage: small, orientation: .up).perform(reqs)) != nil {
                 people = (request.results ?? []).compactMap(Self.person)
+                if let data = small.dataProvider?.data, let px = CFDataGetBytePtr(data),
+                   small.bitsPerPixel == 32, CFDataGetLength(data) >= small.bytesPerRow * small.height {
+                    for k in people.indices {
+                        people[k].look = PTZLook(rgba: px, width: small.width, height: small.height,
+                                                 rowBytes: small.bytesPerRow, of: people[k])
+                    }
+                }
                 if let t = (reg?.results?.first as? VNImageTranslationAlignmentObservation)?.alignmentTransform {
                     // content moved right → tx > 0; moved down (screen) → ty < 0 (Vision's y is up)
                     scene = CGVector(dx: t.tx / CGFloat(small.width), dy: -t.ty / CGFloat(small.height))
@@ -81,7 +91,8 @@ final class PTZTracker {
         guard img.extent.width > 0 else { return nil }
         let s = min(1, width / img.extent.width)
         let scaled = img.transformed(by: CGAffineTransform(scaleX: s, y: s))
-        return ci.createCGImage(scaled, from: scaled.extent)
+        // RGBA8 sRGB: PTZLook reads the clothing colours straight from these bytes
+        return ci.createCGImage(scaled, from: scaled.extent, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
     }
 
     /// Vision's body points (origin bottom-left) → picture coordinates (origin top-left), confident points only.
