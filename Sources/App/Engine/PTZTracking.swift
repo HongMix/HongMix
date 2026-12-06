@@ -20,7 +20,31 @@ struct PTZTrackPerson: Equatable {
     }
 }
 
-/// One axis (pan or tilt) of the operator, for a camera it knows nothing about. Like a camera operator it reads
+/// How much of the person the shot shows. `none`: no zooming (the operator only pans and tilts).
+enum PTZShot: String, CaseIterable {
+    case none, close, waist, full
+
+    /// Eyes to shoulders, share of the picture height (about 25 cm of a person): what the zoom aims for.
+    var size: Double? {
+        switch self {
+        case .none: return nil
+        case .close: return 0.36      // head and shoulders, cut at the chest
+        case .waist: return 0.20      // down to the hips
+        case .full: return 0.12       // head to feet
+        }
+    }
+
+    /// Eyes this far from the top.
+    var eyeLine: Double {
+        switch self {
+        case .close: return 0.35
+        case .full: return 0.15
+        case .none, .waist: return 0.30
+        }
+    }
+}
+
+/// One axis (pan, tilt or zoom) of the operator, for a camera it knows nothing about. Like a camera operator it reads
 /// the camera's own motion from the background sliding by, so it can tell the person's movement from the
 /// camera's. From that it learns how fast this camera moves the picture per command at this zoom (`k`) and how
 /// far the picture runs behind (`delay`), and acts on the gap as it is *now*: what the picture shows, plus what
@@ -38,7 +62,10 @@ struct PTZAxisLoop {
     static let delays = stride(from: 0.1, through: 1.2, by: 0.05).map { $0 }
 
     /// Picture shares per second at command 1, learned. Starts cautious (as if zoomed in on a fast camera).
-    private(set) var k = 6.0
+    private(set) var k: Double
+    private let k0: Double
+    /// `k`: the first guess, on the fast side (gentle commands); learning stays within k/20 … 6.7·k.
+    init(k: Double = 6) { self.k = k; k0 = k }
     /// Picture delay in seconds, learned (starts at a typical network delay).
     private(set) var delay = 0.4
     private(set) var following = false
@@ -110,7 +137,7 @@ struct PTZAxisLoop {
         guard let b = best, b.err < 0.4 * pts.reduce(0, { $0 + $1.1 * $1.1 }) else { return }
         // step by step either way (one odd fit can't swing it); slower than thought more cautiously, since
         // stronger commands overshoot
-        k = min(40, max(0.3, min(k * 2, max(b.k, k * 0.8))))
+        k = min(k0 * 6.7, max(k0 / 20, min(k * 2, max(b.k, k * 0.8))))
         delay = b.d
     }
 
@@ -122,14 +149,14 @@ struct PTZAxisLoop {
 /// move freely inside the shot, follows calmly when they really leave it, and stops as soon as the framing is
 /// good again (not when they are exactly centred).
 struct PTZFramer {
-    /// Waist shot: eyes this far from the top.
-    static let eyeLine = 0.30
     /// Free zone: how far (share of the picture, either side) the framing may drift before the camera moves.
     static let freeX = 0.12, freeY = 0.08
     /// Once following, stop when the framing is back within this share of the free zone.
     static let settle = 0.35
     /// Unseen this long: lost (the camera holds still and waits for them).
     static let lostAfter = 0.6
+    /// Zoom free zone: the size may be this far off (ln, ±22 %) before the camera zooms.
+    static let freeZoom = 0.2
 
     private(set) var target: PTZTrackPerson?
     private(set) var lost = false
@@ -138,26 +165,34 @@ struct PTZFramer {
     private var lastSeen = 0.0
     /// How fast they move in the picture (share per second), smoothed: where to look for them after a blink.
     private var vel = (x: 0.0, y: 0.0)
+    var shot: PTZShot { didSet { if shot != oldValue { zoomLoop.reset(); lastSize = nil } } }
     private var panLoop = PTZAxisLoop(), tiltLoop = PTZAxisLoop()
-    private var command = (pan: 0.0, tilt: 0.0)
+    /// ln of the size per second at zoom command 1 (about 20× over 5 s)
+    private var zoomLoop = PTZAxisLoop(k: 1)
+    private var lastSize: (t: Double, e: Double)?
+    private var command = (pan: 0.0, tilt: 0.0, zoom: 0.0)
 
     /// Learned picture speed per pan command and picture delay (tests / diagnostics).
     var panRate: Double { panLoop.k }
     var panDelay: Double { panLoop.delay }
 
     /// `pick`: a point clicked on the picture (that person is followed); nil = the person nearest the middle.
-    init(pick: CGPoint? = nil) { self.pick = pick }
+    init(pick: CGPoint? = nil, shot: PTZShot = .none) { self.pick = pick; self.shot = shot }
 
     /// One analysed frame: the people found and how far the background slid since the last frame (share of the
     /// picture, + = right / down; nil when it couldn't be read).
-    mutating func step(_ people: [PTZTrackPerson], scene: CGVector? = nil, now: Double) -> (pan: Double, tilt: Double) {
+    /// Returns pan / tilt (+ = right / up) and zoom (+ = in).
+    mutating func step(_ people: [PTZTrackPerson], scene: CGVector? = nil, now: Double)
+        -> (pan: Double, tilt: Double, zoom: Double) {
         let sx = scene.map { Double($0.dx) }, sy = scene.map { Double($0.dy) }
         guard let p = choose(people, now: now) else {
             if last != nil && now - lastSeen >= Self.lostAfter { lost = true }
             if lost || last == nil {
-                command = (0, 0)
+                command = (0, 0, 0)
                 _ = panLoop.step(e: nil, scene: sx, zone: Self.freeX, settle: Self.settle, now: now)
                 _ = tiltLoop.step(e: nil, scene: sy, zone: Self.freeY, settle: Self.settle, now: now)
+                _ = zoomLoop.step(e: nil, scene: nil, zone: Self.freeZoom, settle: Self.settle, now: now)
+                lastSize = nil
             }
             return command                                  // a missed frame or two: keep going as before
         }
@@ -167,10 +202,26 @@ struct PTZFramer {
         } else { vel = (0, 0) }
         target = p; last = p.anchor; lastSeen = now; lost = false
         let pan = panLoop.step(e: p.anchor.x - 0.5, scene: sx, zone: Self.freeX, settle: Self.settle, now: now)
-        let down = tiltLoop.step(e: p.eyes.map { $0.y - Self.eyeLine }, scene: sy,
+        let down = tiltLoop.step(e: p.eyes.map { $0.y - shot.eyeLine }, scene: sy,
                                  zone: Self.freeY, settle: Self.settle, now: now)
-        command = (pan, -down)                                       // eyes too low → tilt down; no eyes → holds
+        command = (pan, -down, zoom(p, now: now))                    // eyes too low → tilt down; no eyes → holds
         return command
+    }
+
+    /// Zoom towards the shot's size (ln scale: the same calm zoom at any focal length). The size's own change is
+    /// the zoom's "background slide" (a person walking closer is slow next to a zoom). Holds without eyes and
+    /// shoulders, and never zooms in while the framing is off (that would push them out of the picture).
+    private mutating func zoom(_ p: PTZTrackPerson, now: Double) -> Double {
+        guard let target = shot.size, let eyes = p.eyes, let sh = p.shoulders, sh.y - eyes.y > 0.01 else {
+            lastSize = nil
+            return -zoomLoop.step(e: nil, scene: nil, zone: Self.freeZoom, settle: Self.settle, now: now)
+        }
+        let e = log((sh.y - eyes.y) / target)                     // + = too big
+        let slide = lastSize.map { e - $0.e }
+        lastSize = (now, e)
+        let off = panLoop.following || tiltLoop.following || abs(p.anchor.x - 0.5) > Self.freeX
+        if e < 0 && off { return -zoomLoop.step(e: nil, scene: nil, zone: Self.freeZoom, settle: Self.settle, now: now) }
+        return -zoomLoop.step(e: e, scene: slide, zone: Self.freeZoom, settle: Self.settle, now: now)
     }
 
     /// First frame: the clicked person or the one nearest the middle. Then: whoever is nearest to where they'd

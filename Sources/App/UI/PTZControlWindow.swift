@@ -398,6 +398,22 @@ struct PTZTrackButton: View {
         .buttonStyle(.bordered)
         .help(on ? L("추적 중: 다시 누르거나 조이스틱·프리셋·홈으로 멈춥니다")
                  : L("가운데에 가장 가까운 사람을 따라갑니다 (화면 안에서는 자유롭게 움직여도 됩니다)"))
+        Picker("", selection: $ptz.config.trackShot) {
+            ForEach(PTZShot.allCases, id: \.rawValue) { Text(Self.name($0)).tag($0.rawValue) }
+        }
+        .labelsHidden()
+        .pickerStyle(.menu)
+        .fixedSize()
+        .help(L("추적할 때 줌: 이 크기로 사람을 맞춥니다 (줌 없음 = 줌은 직접)"))
+    }
+
+    static func name(_ s: PTZShot) -> String {
+        switch s {
+        case .none: return L("줌 없음")
+        case .close: return L("클로즈업")
+        case .waist: return L("허리까지")
+        case .full: return L("전신")
+        }
     }
 }
 

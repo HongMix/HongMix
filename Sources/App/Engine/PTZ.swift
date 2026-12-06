@@ -65,6 +65,8 @@ struct PTZCameraConfig: Codable, Equatable {
     var zoomSpeed: Double = 0.5
     /// Smooth start / stop: seconds from the slowest speed to full speed and back (0 = off, moves start and stop at once).
     var smoothTime: Double = 0
+    /// Track: shot size the zoom keeps ("none" = Track doesn't zoom, "close", "waist", "full"; PTZShot).
+    var trackShot: String = "none"
     /// NDI preset recall speed 0…1 (VISCA recalls at the camera's own preset speed).
     var presetSpeed: Double = 1
     /// true: preset 1 is sent as VISCA pp 00 / NDI 0 (Sony numbering). false: preset N → pp N (PTZOptics …).
@@ -107,6 +109,7 @@ struct PTZCameraConfig: Codable, Equatable {
         panTiltSpeed = v(.panTiltSpeed, d.panTiltSpeed)
         zoomSpeed = v(.zoomSpeed, d.zoomSpeed)
         smoothTime = v(.smoothTime, d.smoothTime)
+        trackShot = v(.trackShot, d.trackShot)
         presetSpeed = v(.presetSpeed, d.presetSpeed)
         presetZeroBased = v(.presetZeroBased, d.presetZeroBased)
         presets = v(.presets, d.presets)
@@ -919,6 +922,10 @@ final class PTZController: ObservableObject {
                 || config.port != oldValue.port || config.address != oldValue.address
                 || config.presetSpeed != oldValue.presetSpeed
             if linkChanged && backend != nil { reconnect() }
+            if config.trackShot != oldValue.trackShot, let tracker {
+                tracker.setShot(trackShot)
+                if trackShot == .none { easer.setZoom(0, time: max(0.6, config.smoothTime), latched: false) }
+            }
             if (config.smoothTime > 0) != (oldValue.smoothTime > 0) {   // smooth on/off mid-move: one path stops it all
                 easer.reset()
                 panTilt.invalidate(); panTilt.stop()
@@ -1042,6 +1049,7 @@ final class PTZController: ObservableObject {
 
     /// Zoom rocker: -1 (wide) … +1 (tele), scaled by `config.zoomSpeed`; same throttle / dead-man rules.
     func zoom(_ speed: Double) {
+        if speed != 0 && trackShot != .none { stopTracking(handOver: true) }   // the operator takes the zoom over
         connect()
         let z = VISCA.speed(speed, scale: config.zoomSpeed, max: VISCA.maxZoomSpeed)
         if smooth { easer.setZoom(z, time: config.smoothTime, latched: false) } else { zoomDriver.set(z) }
@@ -1058,6 +1066,7 @@ final class PTZController: ObservableObject {
     /// Following a person: their outline (picture 0…1, top-left) and whether they are lost; nil = not tracking.
     @Published private(set) var tracking: PTZTrackStatus?
     private var tracker: PTZTracker?
+    var trackShot: PTZShot { PTZShot(rawValue: config.trackShot) ?? .none }
 
     /// Starts following the person nearest the middle, or the one at `pick` (a point on the camera's picture).
     /// Returns an error text when the camera's input is gone.
@@ -1067,12 +1076,18 @@ final class PTZController: ObservableObject {
         guard let input = engine?.input(withID: inputID) else { return "Input not found" }
         connect()
         tracking = PTZTrackStatus(box: nil, lost: false)
-        tracker = PTZTracker(input: input, pick: pick) { [weak self] cmd, box, lost in
+        tracker = PTZTracker(input: input, pick: pick, shot: trackShot) { [weak self] cmd, box, lost in
             guard let self, self.tracker != nil else { return }
             self.tracking = PTZTrackStatus(box: box, lost: lost)
             let v = PTZVelocity(pan: cmd.pan, tilt: cmd.tilt, scale: self.config.panTiltSpeed)
             // always ramped (a tracking camera never jerks), at least 0.6 s; refreshed every frame (fed)
-            self.easer.setPanTilt(v.pan, v.tilt, time: max(0.6, self.config.smoothTime), latched: false)
+            let time = max(0.6, self.config.smoothTime)
+            self.easer.setPanTilt(v.pan, v.tilt, time: time, latched: false)
+            // without a shot size the zoom stays the operator's
+            if self.trackShot != .none {
+                self.easer.setZoom(VISCA.speed(cmd.zoom, scale: self.config.zoomSpeed, max: VISCA.maxZoomSpeed),
+                                   time: time, latched: false)
+            }
         }
         return nil
     }
@@ -1084,8 +1099,9 @@ final class PTZController: ObservableObject {
         tracker?.stop()
         tracker = nil
         tracking = nil
-        if handOver && !smooth { easer.reset(); panTilt.invalidate(); return }
+        if handOver && !smooth { easer.reset(); panTilt.invalidate(); zoomDriver.invalidate(); return }
         easer.setPanTilt(0, 0, time: max(0.6, config.smoothTime), latched: false)   // ease to a stop
+        if trackShot != .none { easer.setZoom(0, time: max(0.6, config.smoothTime), latched: false) }
     }
 
     // MARK: latched commands (buttons / API) — no dead-man
@@ -1103,6 +1119,7 @@ final class PTZController: ObservableObject {
 
     /// Starts zooming until `zoomStop()`: direction + = in (tele), - = out; speed 0…1.
     func startZoom(direction: Int, speed: Double) {
+        if direction != 0 && trackShot != .none { stopTracking(handOver: true) }
         let z = direction.signum() * max(1, Int((max(0, min(1, speed)) * Double(VISCA.maxZoomSpeed)).rounded()))
         if smooth { connect(); easer.setZoom(Double(z), time: config.smoothTime, latched: true); return }
         zoomDriver.invalidate()
@@ -1268,9 +1285,16 @@ final class PTZManager {
         case "ptzmovedownleft": c.startMove(pan: -1, tilt: -1, speed: pt)
         case "ptzmovedownright": c.startMove(pan: 1, tilt: -1, speed: pt)
         case "ptzmovestop": c.stopTracking(); c.stopMove()
-        case "ptztrackstart": return c.startTracking()                // HongMix: follow the person nearest the middle
+        // HongMix: follow the person nearest the middle; Value = None / Close / Waist / Full sets the shot (zoom)
+        case "ptztrackstart", "ptztracktoggle", "ptztrackshot":
+            if !v.isEmpty {
+                guard let shot = PTZShot(rawValue: v.lowercased()) else { return "Value: None, Close, Waist or Full" }
+                c.config.trackShot = shot.rawValue
+            }
+            if fn == "ptztrackshot" { return nil }
+            if fn == "ptztracktoggle" && c.tracking != nil { c.stopTracking(); return nil }
+            if c.tracking == nil { return c.startTracking() }
         case "ptztrackstop": c.stopTracking()
-        case "ptztracktoggle": if c.tracking != nil { c.stopTracking() } else { return c.startTracking() }
         case "ptzhome": c.home()
         case "ptzzoomin": c.startZoom(direction: 1, speed: speed ?? c.config.zoomSpeed)
         case "ptzzoomout": c.startZoom(direction: -1, speed: speed ?? c.config.zoomSpeed)

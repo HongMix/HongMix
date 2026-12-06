@@ -59,8 +59,12 @@ export function actionDefinitions(state, send) {
 				input(c),
 				{ type: 'dropdown', id: 'mode', label: 'Do', default: 'Toggle',
 					choices: [{ id: 'Toggle', label: 'Toggle' }, { id: 'Start', label: 'Start' }, { id: 'Stop', label: 'Stop' }] },
+				{ type: 'dropdown', id: 'shot', label: 'Zoom to', default: '',
+					choices: [{ id: '', label: 'As set in HongMix' }, { id: 'None', label: 'No zoom' }, { id: 'Close', label: 'Close' },
+						{ id: 'Waist', label: 'Waist' }, { id: 'Full', label: 'Full' }] },
 			],
-			callback: (a) => send(`PTZTrack${a.options.mode}`, { input: a.options.input }),
+			callback: (a) => send(`PTZTrack${a.options.mode}`, a.options.mode !== 'Stop' && a.options.shot
+				? { input: a.options.input, value: a.options.shot } : { input: a.options.input }),
 		},
 		mute: {
 			name: 'Audio on / off (input)',

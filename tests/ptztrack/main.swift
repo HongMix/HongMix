@@ -20,7 +20,7 @@ do {
     var moved = false
     for k in 0..<30 { let c = f.step([person(0.58, eyeY: 0.34)], now: Double(k) * 0.1); if c.pan != 0 || c.tilt != 0 { moved = true } }
     check(!moved, "a person moving a little inside the shot: the camera stays still (free zone)")
-    var c = (pan: 0.0, tilt: 0.0)
+    var c = (pan: 0.0, tilt: 0.0, zoom: 0.0)
     for (k, x) in [0.63, 0.68, 0.73, 0.78, 0.80].enumerated() { c = f.step([person(x)], now: 3.1 + Double(k) * 0.1) }
     check(c.pan > 0 && c.tilt == 0, "person walks well to the right: pans right, no tilt", "\(c)")
     var t = PTZFramer()
@@ -42,36 +42,59 @@ do {
 
 // MARK: simulated camera with preview delay
 struct Sim {
-    init(hfov: Double = 60, vfov: Double = 34, maxSpeed: Double = 60, delay: Double = 0.25, sceneScale: Double = 1) {
-        self.hfov = hfov; self.vfov = vfov; self.maxSpeed = maxSpeed; self.delay = delay; self.sceneScale = sceneScale
+    init(hfov: Double = 60, vfov: Double = 34, maxSpeed: Double = 60, delay: Double = 0.25, sceneScale: Double = 1,
+         shot: PTZShot = .none, distance: Double = 4, zoomRate: Double = 0.6) {
+        self.wideH = hfov; self.wideV = vfov; self.maxSpeed = maxSpeed; self.delay = delay; self.sceneScale = sceneScale
+        self.distance = distance; self.zoomRate = zoomRate
+        f = PTZFramer(shot: shot)
     }
+    /// zoom: ln of the zoom factor (0 = as wide as `hfov`); `zoomRate` = ln-zoom per second at full zoom speed
+    var lnZoom = 0.0, zoomSpeed = 0.0, zoomStarts = 0, zoomReversals = 0, lastZoomDir = 0.0, zoomInOffCentre = 0
+    let wideH: Double, wideV: Double, zoomRate: Double
+    var distance: Double
+    var hfov: Double { wideH / exp(lnZoom) }
+    var vfov: Double { wideV / exp(lnZoom) }
+    /// eyes → shoulders, share of the picture height, as the picture shows it now
+    var size: Double { atan(0.25 / distance) * 180 / .pi / vfov }
     /// 0: the background reading follows the person (fills the frame), not the camera
     let sceneScale: Double
     var reversals = 0, lastDir = 0.0
     var camPan = 0.0, camTilt = 0.0           // degrees
     var speedPan = 0.0, speedTilt = 0.0       // deg/s actually moving (ramps like the easer)
-    let hfov: Double, vfov: Double, maxSpeed: Double, delay: Double, dt = 0.1
-    var history: [(Double, Double, Double)] = []   // time, pan, tilt
-    var f = PTZFramer()
+    let maxSpeed: Double, delay: Double, dt = 0.1
+    var history: [(Double, Double, Double, Double)] = []   // time, pan, tilt, lnZoom
+    var f: PTZFramer
     var t = 0.0
     var starts = 0, wasMoving = false
     var worstX = 0.0
     /// One frame: person at world angle `x`, eye height angle `y`; returns the person's x in the picture.
     mutating func frame(x: Double, y: Double = 0) -> Double {
-        history.append((t, camPan, camTilt))
+        history.append((t, camPan, camTilt, lnZoom))
         let seen = history.last { $0.0 <= t - delay } ?? history[0]       // the picture is `delay` old
-        let px = 0.5 + (x - seen.1) / hfov
-        let py = 0.30 + (seen.2 - y) / vfov
+        let sh = wideH / exp(seen.3), sv = wideV / exp(seen.3)
+        let px = 0.5 + (x - seen.1) / sh
+        let py = 0.30 + (seen.2 - y) / sv
+        let deg = 180 / Double.pi
+        let shoulders = atan(0.25 / distance) * deg / sv, hips = atan(0.75 / distance) * deg / sv
         // the background slides by the camera's (delayed) move since the last frame
         let prevSeen = history.count > 1 ? (history.dropLast().last { $0.0 <= t - dt - delay } ?? history[0]) : seen
-        let scene = CGVector(dx: -(seen.1 - prevSeen.1) / hfov * sceneScale, dy: (seen.2 - prevSeen.2) / vfov * sceneScale)
-        let c = f.step(px > 0 && px < 1 ? [person(px, eyeY: py)] : [], scene: scene, now: t)
+        let scene = CGVector(dx: -(seen.1 - prevSeen.1) / sh * sceneScale, dy: (seen.2 - prevSeen.2) / sv * sceneScale)
+        let body = PTZTrackPerson(eyes: CGPoint(x: px, y: py), shoulders: CGPoint(x: px, y: py + shoulders),
+                                  hips: CGPoint(x: px, y: py + hips),
+                                  box: CGRect(x: px - shoulders, y: py - shoulders * 0.6, width: shoulders * 2, height: hips * 1.2))
+        let c = f.step(px > 0 && px < 1 ? [body] : [], scene: scene, now: t)
         if ProcessInfo.processInfo.environment["TRACE"] != nil { print(String(format: "t=%.1f seen=%.3f cmd=%.2f spd=%.1f cam=%.2f k=%.2f true=%.2f d=%.2f", t, px, c.pan, speedPan, camPan, f.panRate, maxSpeed / hfov, f.panDelay)) }
         let moving = c.pan != 0 || c.tilt != 0
         if moving && !wasMoving { starts += 1 }
         if c.pan != 0 { if lastDir != 0 && (c.pan > 0) != (lastDir > 0) { reversals += 1 }; lastDir = c.pan }
         wasMoving = moving
         // the camera eases towards the commanded speed (~0.4 s), like PTZEaser
+        if c.zoom > 0 && abs(px - 0.5) > PTZFramer.freeX { zoomInOffCentre += 1 }
+        if c.zoom != 0 && zoomSpeed == 0 { zoomStarts += 1 }
+        if c.zoom != 0 { if lastZoomDir != 0 && (c.zoom > 0) != (lastZoomDir > 0) { zoomReversals += 1 }; lastZoomDir = c.zoom }
+        zoomSpeed += (c.zoom * zoomRate - zoomSpeed) * 0.25
+        if c.zoom == 0 && abs(zoomSpeed) < 0.002 { zoomSpeed = 0 }
+        lnZoom = max(0, min(log(20), lnZoom + zoomSpeed * dt))
         speedPan += (c.pan * maxSpeed - speedPan) * 0.25
         speedTilt += (c.tilt * maxSpeed - speedTilt) * 0.25
         camPan += speedPan * dt; camTilt += speedTilt * dt
@@ -127,6 +150,59 @@ for (hfov, maxSpeed, delay) in [(60.0, 60.0, 0.25), (60.0, 120.0, 0.5), (30.0, 6
     check(s.worstX < (hfov < 10 ? 0.5 : 0.45), "\(name): never loses them", "worst \(s.worstX)")
     check(abs(last - 0.5) < PTZFramer.freeX, "\(name): settles in the free zone", "x=\(last)")
     check(s.reversals <= 1, "\(name): no back-and-forth", "\(s.reversals) reversals, \(s.starts) starts")
+}
+
+// MARK: shot size (zoom)
+do {
+    // far away on a wide camera, Waist asked: zooms in until the eyes-to-shoulders distance fits a waist shot
+    var s = Sim(shot: .waist, distance: 6)
+    let before = s.size
+    for _ in 0..<200 { _ = s.frame(x: 0) }
+    let target = PTZShot.waist.size!
+    check(before < target * 0.7, "zoom test starts too small", "\(before) vs \(target)")
+    check(abs(log(s.size / target)) < 0.2, "Waist, person far away: zooms in to a waist shot", "size \(s.size) target \(target)")
+    check(s.zoomStarts <= 2 && s.zoomReversals == 0, "Waist: one calm zoom, no in-and-out", "\(s.zoomStarts) starts, \(s.zoomReversals) reversals")
+    check(s.zoomSpeed == 0, "Waist: zoom at rest at the end", "\(s.zoomSpeed)")
+}
+
+do {
+    // zoomed in 4× on someone, Full asked: zooms out until head to feet fits
+    var s = Sim(shot: .full, distance: 4)
+    s.lnZoom = log(4)
+    for _ in 0..<200 { _ = s.frame(x: 0) }
+    let target = PTZShot.full.size!
+    check(abs(log(s.size / target)) < 0.2, "Full, zoomed in on them: zooms out to a full shot", "size \(s.size) target \(target)")
+    check(s.zoomReversals == 0 && s.zoomSpeed == 0, "Full: no in-and-out, at rest", "\(s.zoomReversals) reversals, speed \(s.zoomSpeed)")
+}
+
+do {
+    // far away and off to the side, Waist asked: first pans them into the shot, then zooms in
+    var s = Sim(shot: .waist, distance: 6)
+    var worst = 0.0
+    for _ in 0..<250 { let x = s.frame(x: 22); worst = max(worst, abs(x - 0.5)) }
+    check(s.zoomInOffCentre == 0, "Waist, off to the side: never zooms in while they're off centre", "\(s.zoomInOffCentre) frames")
+    check(abs(log(s.size / PTZShot.waist.size!)) < 0.2, "Waist, off to the side: ends at a waist shot", "size \(s.size)")
+    check(worst < 0.45, "Waist, off to the side: never pushed out of the picture", "worst \(worst)")
+}
+
+do {
+    // at a waist shot, they step half a metre forward and back: the camera doesn't chase it
+    var s = Sim(shot: .waist, distance: 6)
+    s.lnZoom = log(PTZShot.waist.size! / s.size)                       // already framed
+    for k in 0..<150 { s.distance = 6 + sin(Double(k) * 0.08) * 0.5; _ = s.frame(x: 0) }
+    check(s.zoomStarts == 0, "Waist, stepping back and forth a little: no zooming", "\(s.zoomStarts) starts")
+    // no shot size chosen: never zooms, also when far away
+    var n = Sim(distance: 12)
+    for _ in 0..<100 { _ = n.frame(x: 0) }
+    check(n.zoomStarts == 0, "no shot size: never zooms")
+}
+// any zoom: slow or fast lens, short or long picture delay
+for (rate, delay) in [(0.2, 0.25), (0.6, 0.6), (1.5, 0.4), (1.5, 0.8)] {
+    var s = Sim(delay: delay, shot: .close, distance: 5, zoomRate: rate)
+    for _ in 0..<400 { _ = s.frame(x: 0) }
+    let name = "zoom \(rate) ln/s, \(delay) s delay"
+    check(abs(log(s.size / PTZShot.close.size!)) < 0.2, "\(name): reaches a close shot", "size \(s.size)")
+    check(s.zoomReversals <= 1 && s.zoomSpeed == 0, "\(name): no in-and-out, at rest", "\(s.zoomReversals) reversals, \(s.zoomStarts) starts")
 }
 
 // MARK: picking, other people, lost

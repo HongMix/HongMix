@@ -15,7 +15,7 @@ struct PTZTrackStatus: Equatable {
 /// Finds people in a PTZ camera's own picture with Vision (body pose, ~10 per second on a utility queue: never
 /// the render or audio thread, main only receives the result) and lets `PTZFramer` decide how to move.
 final class PTZTracker {
-    typealias Output = (_ cmd: (pan: Double, tilt: Double), _ box: CGRect?, _ lost: Bool) -> Void
+    typealias Output = (_ cmd: (pan: Double, tilt: Double, zoom: Double), _ box: CGRect?, _ lost: Bool) -> Void
     private let q = DispatchQueue(label: "hongmix.ptz.tracker", qos: .utility)
     private var timer: DispatchSourceTimer?
     private var framer: PTZFramer
@@ -28,9 +28,9 @@ final class PTZTracker {
     static let width: CGFloat = 640
     private let start = DispatchTime.now().uptimeNanoseconds
 
-    init(input: InputSource, pick: CGPoint?, output: @escaping Output) {
+    init(input: InputSource, pick: CGPoint?, shot: PTZShot, output: @escaping Output) {
         self.input = input
-        self.framer = PTZFramer(pick: pick)
+        self.framer = PTZFramer(pick: pick, shot: shot)
         self.output = output
         let t = DispatchSource.makeTimerSource(queue: q)
         t.schedule(deadline: .now(), repeating: 0.1, leeway: .milliseconds(20))
@@ -38,6 +38,9 @@ final class PTZTracker {
         timer = t
         t.resume()
     }
+
+    /// Another shot size while following the same person.
+    func setShot(_ s: PTZShot) { q.async { self.framer.shot = s } }
 
     /// Stops the timer; a frame being analysed is dropped (its result never reaches main).
     func stop() {
