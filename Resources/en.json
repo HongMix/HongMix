@@ -2,6 +2,8 @@
   "다시 들어옴 — 같은 사람인가요?": "Back again — same person?",
   "끊긴 게스트와 같은 이름으로 새로 들어왔습니다. 확인하기 전까지 입력에 나오지 않습니다.": "Joined again with the name of a guest who dropped. Not on the input until you let them in.",
   "LIVE는 입력에 올린 게스트만 가능합니다": "LIVE only for a guest on an input",
+  "게인 +%@ dB …": "Gain +%@ dB …",
+  "페이더를 끝까지 올려도 너무 작은 소스용. +6 dB ≈ 두 배. 평소 말소리가 미터에서 -18~-12 dB 정도가 되게 맞추세요.": "For a source that is too quiet even with the fader all the way up. +6 dB ≈ twice as loud. Aim for normal speech around -18 to -12 dB on the meter.",
   "로컬 서버를 열 수 없음": "Local server could not open",
   "연결 끊김 — 기다리는 중": "Disconnected — waiting",
   "VDO.Ninja 목록에서 사라졌습니다. 30초 동안 입력에 그대로 두고, 다시 들어오면 이어집니다.": "Gone from the VDO.Ninja list. Stays on the input for 30 seconds and continues if the guest comes back.",

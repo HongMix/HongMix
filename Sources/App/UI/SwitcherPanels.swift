@@ -1660,17 +1660,22 @@ struct TitleTaps: ViewModifier {
 struct PluginRow: View {
     static let height: CGFloat = 20
     @Binding var fx: AudioFX
+    /// Input strips only: gain before the fader, for a source that is too quiet even with the fader all the way up.
+    var gain: Binding<Float>? = nil
     @ViewState private var editing: PluginKind? = nil
+    @ViewState private var editingGain = false
     @ObservedObject private var library = AUPluginLibrary.shared
     @ObservedObject private var host = AUHost.shared
 
     private var active: [PluginKind] { PluginKind.allCases.filter { $0.isOn(fx) } }
     private var auCount: Int { fx.au.filter { !$0.bypass }.count }
     /// Something on this strip processes sound (built-in plugins, or Audio Units while the option is on).
-    private var lit: Bool { !active.isEmpty || (auCount > 0 && AUChainBox.enabled) }
+    private var lit: Bool { !active.isEmpty || (auCount > 0 && AUChainBox.enabled) || (gain?.wrappedValue ?? 0) >= 0.5 }
     /// "EQ·AU2"; the Audio Unit part greyed while the option is off (saved, but not running).
     private var label: Text {
-        let builtIn = active.map(\.short).joined(separator: "·")
+        var parts = active.map(\.short)
+        if let g = gain?.wrappedValue, g >= 0.5 { parts.insert(String(format: "+%gdB", g), at: 0) }
+        let builtIn = parts.joined(separator: "·")
         let au = auCount > 0 ? Text("AU\(auCount)").foregroundColor(AUChainBox.enabled ? .white : Color(white: 0.5)) : nil
         if builtIn.isEmpty { return au ?? Text("FX").foregroundColor(Color(white: 0.6)) }
         let b = Text(builtIn).foregroundColor(.white)
@@ -1691,6 +1696,10 @@ struct PluginRow: View {
                 Toggle(L("컴프레서"), isOn: $fx.compOn)
                 Divider()
                 ForEach(PluginKind.allCases) { k in Button(k.title + " …") { editing = k } }
+                if let g = gain {
+                    Divider()
+                    Button(Lf("게인 +%@ dB …", String(format: "%g", g.wrappedValue))) { editingGain = true }
+                }
                 if AUChainBox.enabled || !fx.au.isEmpty { Divider() }
                 // Audio Units (experimental, Settings › General): the strip's plugins (open / bypass / move / remove), then add one
                 ForEach(fx.au) { slot in
@@ -1732,6 +1741,7 @@ struct PluginRow: View {
             }
             .menuStyle(.borderlessButton)
             .frame(maxWidth: .infinity, minHeight: Self.height, maxHeight: Self.height)
+            .popover(isPresented: $editingGain) { if let gain { GainEditor(gain: gain) } }
             .background(buttonColor, in: RoundedRectangle(cornerRadius: 4))
             .help(helpText)
             Button { editing = active.first ?? .eq } label: {
@@ -1786,6 +1796,27 @@ enum PluginKind: String, CaseIterable, Identifiable {
     var short: String { switch self { case .denoise: return "NR"; case .gate: return "GATE"; case .eq: return "EQ"; case .comp: return "COMP" } }
     func isOn(_ f: AudioFX) -> Bool {
         switch self { case .denoise: return f.denoiseOn; case .gate: return f.gateOn; case .eq: return f.eqOn; case .comp: return f.compOn }
+    }
+}
+
+/// Gain of an input from its strip's FX menu (the same value as Properties › Audio › Gain).
+struct GainEditor: View {
+    @Binding var gain: Float
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(L("게인 (dB)")).bold()
+                Spacer()
+                Text(String(format: "+%.1f dB", gain)).monospacedDigit()
+                Button { gain = 0 } label: { Image(systemName: "arrow.counterclockwise") }
+                    .buttonStyle(.borderless).help(L("초기값")).disabled(gain == 0)
+            }
+            Slider(value: $gain, in: 0...24, step: 0.5)
+            Text(L("페이더를 끝까지 올려도 너무 작은 소스용. +6 dB ≈ 두 배. 평소 말소리가 미터에서 -18~-12 dB 정도가 되게 맞추세요."))
+                .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14).frame(width: 280)
     }
 }
 
@@ -2045,7 +2076,7 @@ struct InputChannelStrip: View {
                      meter: { mixer.meter(for: id) }, highlight: hl, meterSupported: input.hasAudio,
                      audioState: state, onAudioState: { press(state) }, setAudioState: { set($0) },
                      meterDim: { !mixer.reachesMaster(id) },
-                     tint: faderBus > 0 ? BusLook.color(engine, faderBus) : nil, fx: $input.audioFX) {
+                     tint: faderBus > 0 ? BusLook.color(engine, faderBus) : nil, fx: $input.audioFX, gain: $input.gainDB) {
             VStack(spacing: MixerLook.gap) {
                 if faderBus > 0 {
                     // this bus follows the channel fader, or has its own level (Master is not touched)
@@ -2246,6 +2277,8 @@ struct ChannelStrip<Accessory: View>: View {
     var tint: Color? = nil
     /// plugins of this strip (gate, EQ, compressor); nil = none (an empty row keeps the faders lined up)
     var fx: Binding<AudioFX>? = nil
+    /// Input strips: the input's gain (dB, 0–24), set from the FX menu.
+    var gain: Binding<Float>? = nil
     /// click / double-click on the name plate
     var onTitleTap: (() -> Void)? = nil
     var onTitleDoubleTap: (() -> Void)? = nil
@@ -2255,9 +2288,10 @@ struct ChannelStrip<Accessory: View>: View {
     init(title: String, volume: Binding<Float>, muted: Binding<Bool>, meter: @escaping () -> (Float, Float),
          highlight: Color?, meterSupported: Bool = true, audioState: InputAudioState? = nil,
          onAudioState: (() -> Void)? = nil, setAudioState: ((InputAudioState) -> Void)? = nil, meterDim: (() -> Bool)? = nil, badge: String? = nil, tint: Color? = nil,
-         fx: Binding<AudioFX>? = nil, onTitleTap: (() -> Void)? = nil, onTitleDoubleTap: (() -> Void)? = nil,
-         @ViewBuilder accessory: () -> Accessory) {
+         fx: Binding<AudioFX>? = nil, gain: Binding<Float>? = nil, onTitleTap: (() -> Void)? = nil,
+         onTitleDoubleTap: (() -> Void)? = nil, @ViewBuilder accessory: () -> Accessory) {
         self.fx = fx
+        self.gain = gain
         self.onTitleTap = onTitleTap
         self.onTitleDoubleTap = onTitleDoubleTap
         self.badge = badge
@@ -2389,7 +2423,7 @@ struct ChannelStrip<Accessory: View>: View {
     }
 
     @ViewBuilder private var pluginRow: some View {
-        if let fx { PluginRow(fx: fx) } else { Color.clear.frame(height: PluginRow.height) }
+        if let fx { PluginRow(fx: fx, gain: gain) } else { Color.clear.frame(height: PluginRow.height) }
     }
 
     private var namePlate: some View {
