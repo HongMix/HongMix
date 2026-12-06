@@ -524,6 +524,7 @@ final class SwitcherEngine {
         GuestCallEngine.shared.inputs = { [weak self] in self?.inputs ?? [] }
         GuestCallEngine.shared.engine = self
         VideoCueEngine.inputs = { [weak self] in self?.inputs.compactMap { $0 as? VideoCueInput } ?? [] }
+        VideoCueInbox.outputsLive = { [weak self] in self?.outputs.contains { $0.running } ?? false }
     }
 
     private func watch(_ id: UUID, _ publisher: ObservableObjectPublisher, output: Bool = false) {
