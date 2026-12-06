@@ -77,7 +77,7 @@ struct PTZControlWindow: View {
             MonitorView(fps: 15) { i.monitorFrame() }
                 .aspectRatio(16 / 9, contentMode: .fit)
                 .background(Color.black)
-                .overlay(PTZTrackOverlay(ptz: PTZManager.shared.controller(for: i)))
+                .overlay(PTZTrackOverlay(ptz: PTZManager.shared.controller(for: i), clickable: selected))
             HStack(spacing: 4) {
                 Text("\(number)").font(.system(size: 11, weight: .bold)).padding(.horizontal, 5)
                     .background(RoundedRectangle(cornerRadius: 3).fill(selected ? Color.accentColor : Color.black.opacity(0.7)))
@@ -418,12 +418,14 @@ struct PTZTrackButton: View {
 }
 
 /// On the camera's picture (never on air): the outline of the person followed, and a badge while lost. While
-/// tracking, a click on someone follows them instead.
+/// tracking, a click on someone in the selected camera's picture follows them instead (other tiles: the click
+/// selects the camera, as always).
 struct PTZTrackOverlay: View {
     @ObservedObject var ptz: PTZController
+    var clickable: Bool
     var body: some View {
         GeometryReader { g in
-            if ptz.tracking != nil {
+            if ptz.tracking != nil && clickable {
                 Color.clear.contentShape(Rectangle())
                     .gesture(SpatialTapGesture().onEnded { v in
                         ptz.trackPerson(at: CGPoint(x: v.location.x / g.size.width, y: v.location.y / g.size.height))

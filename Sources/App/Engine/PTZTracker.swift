@@ -63,7 +63,7 @@ final class PTZTracker {
             if let reg { reqs.append(reg) }
             if (try? VNImageRequestHandler(cgImage: small, orientation: .up).perform(reqs)) != nil {
                 people = (request.results ?? []).compactMap(Self.person)
-                if let data = small.dataProvider?.data, let px = CFDataGetBytePtr(data),
+                if !people.isEmpty, let data = small.dataProvider?.data, let px = CFDataGetBytePtr(data),
                    small.bitsPerPixel == 32, CFDataGetLength(data) >= small.bytesPerRow * small.height {
                     for k in people.indices {
                         people[k].look = PTZLook(rgba: px, width: small.width, height: small.height,

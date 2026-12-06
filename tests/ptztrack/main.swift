@@ -296,6 +296,35 @@ do {
     check(!f.lost && f.target?.look == redShirt, "lost, then back at the other side: recognised and followed again")
 }
 
+do {
+    // a red shirt with a touch of blue noise looks like the same red shirt
+    func one(_ r: UInt8, _ g: UInt8, _ b: UInt8) -> PTZLook {
+        let body = PTZTrackPerson(eyes: CGPoint(x: 0.5, y: 0.15), shoulders: CGPoint(x: 0.5, y: 0.25), hips: nil,
+                                  box: CGRect(x: 0.33, y: 0.1, width: 0.34, height: 0.8))
+        let p = picture(shirt: (r, g, b), trousers: (r, g, b))
+        return p.withUnsafeBufferPointer { PTZLook(rgba: $0.baseAddress!, width: 64, height: 64, rowBytes: 256, of: body)! }
+    }
+    check(one(200, 30, 30).similarity(one(200, 30, 36)) > 0.8, "appearance: red with a little noise is still the same red",
+          "\(one(200, 30, 30).similarity(one(200, 30, 36)))")
+    // lost, then two people who both look like them (a panel in dark suits): no guessing
+    var f = PTZFramer()
+    _ = f.step([dressed(0.5, redShirt)], now: 0)
+    _ = f.step([], now: 1)
+    _ = f.step([dressed(0.1, redShirt), dressed(0.9, redShirt)], now: 1.1)
+    check(f.lost, "lost, two lookalikes far apart: waits instead of guessing")
+    // clicking where nobody stands keeps the person followed
+    var c = PTZFramer()
+    _ = c.step([dressed(0.4, redShirt), dressed(0.7, blueShirt)], now: 0)                  // red: nearest the middle
+    c.repick(CGPoint(x: 0.5, y: 0.9))
+    for k in 1...5 { _ = c.step([dressed(0.4, redShirt), dressed(0.7, blueShirt)], now: Double(k) * 0.1) }
+    check(c.target?.look == redShirt, "a click next to everyone changes nothing", "\(String(describing: c.target?.anchor.x))")
+    // a click on someone switches, also when Vision missed everyone in the frame right after the click
+    c.repick(CGPoint(x: 0.7, y: 0.5))
+    _ = c.step([], now: 0.6)
+    _ = c.step([dressed(0.4, redShirt), dressed(0.7, blueShirt)], now: 0.7)
+    check(c.target?.look == blueShirt, "a click on someone follows them (also after a missed frame)")
+}
+
 // MARK: picking, other people, lost
 do {
     var f = PTZFramer()

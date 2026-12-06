@@ -1096,10 +1096,8 @@ final class PTZController: ObservableObject {
         return nil
     }
 
-    /// A click on the camera's picture (0…1, top-left): follow that person (starts tracking if it was off).
-    func trackPerson(at p: CGPoint) {
-        if let tracker { tracker.pick(p) } else { _ = startTracking(pick: p) }
-    }
+    /// A click on the camera's picture while tracking (0…1, top-left): follow the person standing there.
+    func trackPerson(at p: CGPoint) { tracker?.pick(p) }
 
     /// `handOver`: the operator's own move follows at once. With smooth start/stop on it ramps on from the
     /// tracking speed; off, the tracking ramp is dropped so it can't fight the operator's direct commands.

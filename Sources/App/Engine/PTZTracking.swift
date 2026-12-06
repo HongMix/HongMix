@@ -49,7 +49,7 @@ struct PTZLook: Equatable {
             for y in stride(from: ya, to: yb, by: step) {
                 for x in stride(from: xa, to: xb, by: step) {
                     let i = y * rowBytes + x * 4
-                    bins[Self.bin(Double(p[i]), Double(p[i + 1]), Double(p[i + 2]))] += 1
+                    for (b, w) in Self.votes(Double(p[i]), Double(p[i + 1]), Double(p[i + 2])) { bins[b] += w }
                 }
             }
             let n = bins.reduce(0, +)
@@ -60,14 +60,16 @@ struct PTZLook: Equatable {
         legs = person.hips.flatMap { histogram($0.y, $0.y + max(0.02, ($0.y - sh.y) * 0.8)) }
     }
 
-    /// 0…7 hue, 8…10 dark / mid / light grey.
-    static func bin(_ r: Double, _ g: Double, _ b: Double) -> Int {
+    /// Bins 0…7 hue, 8…10 dark / mid / light grey. A colour votes for its two nearest hues (soft: video noise
+    /// on a colour that sits between two bins doesn't flip it from one to the other).
+    static func votes(_ r: Double, _ g: Double, _ b: Double) -> [(Int, Double)] {
         let mx = max(r, g, b), mn = min(r, g, b), v = mx / 255
-        if v < 0.2 || (mx - mn) / mx < 0.3 { return v < 0.3 ? 8 : v < 0.65 ? 9 : 10 }
+        if v < 0.2 || (mx - mn) / mx < 0.3 { return [(v < 0.3 ? 8 : v < 0.65 ? 9 : 10, 1)] }
         var hue: Double
         if mx == r { hue = (g - b) / (mx - mn) } else if mx == g { hue = 2 + (b - r) / (mx - mn) } else { hue = 4 + (r - g) / (mx - mn) }
-        if hue < 0 { hue += 6 }
-        return min(7, Int(hue / 6 * 8))
+        let h = (hue / 6 * 8 + 8.5).truncatingRemainder(dividingBy: 8)   // bin centres at whole numbers
+        let lo = Int(h) % 8, w = h - Double(Int(h))
+        return [(lo, 1 - w), ((lo + 1) % 8, w)]
     }
 
     /// Mostly the old look, a little of the new (slow light changes follow, one odd frame doesn't).
@@ -231,6 +233,7 @@ struct PTZFramer {
     private(set) var target: PTZTrackPerson?
     private(set) var lost = false
     private var pick: CGPoint?
+    private var clicked: (at: CGPoint, since: Double?)?
     /// How the person followed looks (kept up to date while they're clearly alone).
     private var look: PTZLook?
     private var last: CGPoint?
@@ -252,15 +255,21 @@ struct PTZFramer {
     /// `pick`: a point clicked on the picture (that person is followed); nil = the person nearest the middle.
     init(pick: CGPoint? = nil, shot: PTZShot = .none) { self.pick = pick; self.shot = shot }
 
-    /// One analysed frame: the people found and how far the background slid since the last frame (share of the
-    /// picture, + = right / down; nil when it couldn't be read).
-    /// Follow whoever is at `at` from the next frame on (a click on the picture). The camera's learned speed stays.
-    mutating func repick(_ at: CGPoint) { pick = at; last = nil; look = nil; lost = false; target = nil }
+    /// A click on the picture: follow whoever stands there (their outline contains the point) once a frame shows
+    /// them, within a second; a click next to everyone changes nothing. The camera's learned speed stays.
+    mutating func repick(_ at: CGPoint) { clicked = (at, nil) }
 
-    /// Returns pan / tilt (+ = right / up) and zoom (+ = in).
+    /// One analysed frame: the people found and how far the background slid since the last frame (share of the
+    /// picture, + = right / down; nil when it couldn't be read). Returns pan / tilt (+ = right / up) and zoom (+ = in).
     mutating func step(_ people: [PTZTrackPerson], scene: CGVector? = nil, now: Double)
         -> (pan: Double, tilt: Double, zoom: Double) {
         let sx = scene.map { Double($0.dx) }, sy = scene.map { Double($0.dy) }
+        if let c = clicked {
+            if let p = people.first(where: { $0.box.contains(c.at) }) {
+                clicked = nil
+                last = p.anchor; look = p.look; lastSeen = now; lost = false; vel = (0, 0)
+            } else if now - (c.since ?? now) > 1 { clicked = nil } else { clicked?.since = c.since ?? now }
+        }
         guard let p = choose(people, now: now) else {
             if last != nil && now - lastSeen >= Self.lostAfter { lost = true }
             if lost || last == nil {
@@ -323,13 +332,22 @@ struct PTZFramer {
         func alike(_ p: PTZTrackPerson) -> Double? { look.flatMap { l in p.look.map { l.similarity($0) } } }
         let chosen: PTZTrackPerson?
         if lost && look != nil {
-            chosen = people.filter { (alike($0) ?? 0) >= Self.recognise }.max { alike($0)! < alike($1)! }
+            // only someone who clearly looks like them: two lookalikes (a panel in dark suits) is a guess
+            let ranked = people.compactMap { p in alike(p).map { (p, $0) } }.sorted { $0.1 > $1.1 }
+            if let best = ranked.first, best.1 >= Self.recognise, ranked.count < 2 || best.1 - ranked[1].1 >= 0.15 {
+                chosen = best.0
+            } else { chosen = nil }
         } else {
-            chosen = people.filter { dist($0.anchor, at) <= reach && (alike($0) ?? 1) >= Self.sameLook }
-                .min { dist($0.anchor, at) - (alike($0) ?? 0) < dist($1.anchor, at) - (alike($1) ?? 0) }
+            // no look measured (shoulders hidden): only right where they were
+            chosen = people.filter { p in
+                let d = dist(p.anchor, at)
+                return d <= reach && (alike(p).map { $0 >= Self.sameLook } ?? (d <= 0.08))
+            }
+            .min { dist($0.anchor, at) - (alike($0) ?? 0) < dist($1.anchor, at) - (alike($1) ?? 0) }
         }
-        // learn how they look now (light changes), only when nobody stands close enough to mix in
-        if let c = chosen, let l = c.look, !people.contains(where: { $0 != c && dist($0.anchor, c.anchor) < 0.15 }) {
+        // learn how they look now (light changes): only a sure match with nobody close enough to mix in
+        if let c = chosen, let l = c.look, (alike(c) ?? 1) >= Self.recognise,
+           !people.contains(where: { $0 != c && dist($0.anchor, c.anchor) < 0.15 }) {
             look = look.map { $0.blended(with: l) } ?? l
         }
         return chosen
