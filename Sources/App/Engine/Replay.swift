@@ -1093,7 +1093,7 @@ final class ReplayEngine: ObservableObject {
         }
         mc_output_close(out)                // flush the last frames into the clip store
         mc_replay_sink_free(sink)
-        mc_replay_store_flush(ast)          // on disk before playback (readers would also find it queued)
+        mc_replay_store_seal(ast)           // on disk, read-only: frees the 32 MB write queue (it piled up per clip)
         lock.lock()
         let stillValid = ok && aiEpoch == epoch && !aiCancelled.contains(e.id)
         if stillValid {
@@ -1121,8 +1121,9 @@ final class ReplayEngine: ObservableObject {
         aiIndex.removeAll { $0.id == id }
         lock.unlock()
         aiClips[id] = nil
-        // close on the player queue: a tick may still hold the clip from its snapshot
-        queue.async { for c in clips { mc_replay_store_close(c.store, 1) } }
+        // close after the player queue (a tick may hold the clip from its snapshot) and the export queue
+        // (a running slow-motion export reads it until it ends)
+        queue.async { self.exportQueue.async { for c in clips { mc_replay_store_close(c.store, 1) } } }
     }
 
     // MARK: Transport (selected channels)

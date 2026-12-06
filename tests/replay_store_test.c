@@ -237,6 +237,17 @@ int main(void) {
     mc_replay_store_close(st, 1);
     free(p);
 
+    // 6) sealed (finished AI clip): queue memory freed, reads still work, writes refused
+    printf("6) seal\n");
+    st = mc_replay_store_open2(dir, STREAMS, 120, 2LL << 20, 1);
+    p = run(st, 60, 0);
+    mc_replay_store_seal(st);
+    readback(st, p, 0, "sealed");
+    uint8_t one[16] = {0};
+    CHECK(mc_replay_store_write(st, 0, 1000, one, sizeof(one)) == -1, "sealed store accepted a write");
+    mc_replay_store_close(st, 1);
+    free(p);
+
     int f = atomic_load(&failures);
     printf(f ? "FAILED (%d)\n" : "OK\n", f);
     return f ? 1 : 0;

@@ -340,6 +340,7 @@ int mc_replay_store_write(mc_replay_store *st, int stream, int64_t frame, const 
     if (st->stop) goto out;
     if (frame <= st->last_enq[stream]) { r = 0; goto out; }   // out of order: ignore
     for (;;) {
+        if (st->stop) goto out;              // sealed/closed while a blocking producer waited
         uint64_t pos = st->ring_w % st->ring_cap;
         uint64_t pad = pos + (uint64_t)size > st->ring_cap ? st->ring_cap - pos : 0;   // keep packets contiguous
         if ((uint64_t)size <= st->ring_cap && st->pq_count < st->pq_cap &&
@@ -503,6 +504,21 @@ void mc_replay_store_flush(mc_replay_store *st) {
     if (!st) return;
     pthread_mutex_lock(&st->q_lock);
     while (st->pq_count > 0 && st->thread_ok) pthread_cond_wait(&st->q_done, &st->q_lock);
+    pthread_mutex_unlock(&st->q_lock);
+}
+
+void mc_replay_store_seal(mc_replay_store *st) {
+    if (!st) return;
+    pthread_mutex_lock(&st->q_lock);
+    st->stop = 1;                       // the writer drains the queue, then exits; writes are refused from here
+    pthread_cond_signal(&st->q_work);
+    pthread_cond_broadcast(&st->q_done);
+    pthread_mutex_unlock(&st->q_lock);
+    if (st->thread_ok) pthread_join(st->thread, NULL);
+    st->thread_ok = 0;
+    pthread_mutex_lock(&st->q_lock);    // queue is empty: readers never touch ring/pq while pend_n == 0
+    free(st->ring); st->ring = NULL;
+    free(st->pq); st->pq = NULL;
     pthread_mutex_unlock(&st->q_lock);
 }
 
