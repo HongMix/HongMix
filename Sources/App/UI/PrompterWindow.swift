@@ -27,6 +27,8 @@ struct PrompterWindow: View {
             }
             .frame(minWidth: 320, idealWidth: 420)
             VStack(spacing: 8) {
+              HStack(alignment: .top, spacing: 10) {
+               VStack(spacing: 6) {
                 PrompterPreview()
                     .aspectRatio(16.0 / 9.0, contentMode: .fit)
                     .overlay(alignment: .topTrailing) {
@@ -40,7 +42,12 @@ struct PrompterWindow: View {
                     Toggle(L("반전해서 보기"), isOn: $pr.previewMirrored).font(.caption).controlSize(.small)
                         .help(L("출력과 똑같이 반전된 모습으로 봅니다 (유리 정렬용)"))
                 }
+                PrompterScrubber()
                 PrompterTransport(big: true)
+               }
+                PrompterSpeedLever().frame(width: 116)
+              }
+              .frame(maxHeight: 560)
                 Picker("", selection: $tab) {
                     Text(L("표시 프로필")).tag(0)
                     Text(L("네트워크")).tag(1)
@@ -178,22 +185,75 @@ struct PrompterTransport: View {
                     .tint(pr.playback.black ? .red : nil).buttonStyle(.bordered).help(L("출력 화면을 검게 하고 일시정지 (B)"))
             }
             .controlSize(big ? .large : .regular)
-            speed
-            PrompterScrubber()
         }
     }
+}
 
-    private var speed: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "speedometer").foregroundColor(.secondary).help(L("속도"))
-            Button { pr.slower() } label: { Image(systemName: "minus") }.buttonStyle(.borderless).help(L("느리게 (←)"))
-            Slider(value: Binding(get: { pr.playback.wpm }, set: { pr.setWPM(($0 / 5).rounded() * 5) }),
-                   in: PrompterPlayback.wpmRange)
-                .help(L("끌면 읽는 중에도 속도가 바로 바뀝니다"))
-            Button { pr.faster() } label: { Image(systemName: "plus") }.buttonStyle(.borderless).help(L("빠르게 (→)"))
-            Text("\(Int(pr.playback.wpm)) wpm").font(.system(size: big ? 17 : 12, weight: .semibold, design: .monospaced))
-                .frame(minWidth: big ? 92 : 64, alignment: .trailing).help(L("예상 속도 (분당 단어 수)"))
+/// Live speed: a wide vertical lever in the hardware look of the faders. Up = faster; drag the cap (it moves
+/// from where it is, no jump), double-click = 140 wpm. The words per minute show above it.
+struct PrompterSpeedLever: View {
+    @ObservedObject private var pr = PrompterEngine.shared
+    var compact = false
+    @ViewState private var start: Double? = nil
+    private static let marks: [Double] = [60, 100, 140, 200, 260, 330, 400]
+
+    var body: some View {
+        let r = PrompterPlayback.wpmRange, span = r.upperBound - r.lowerBound
+        VStack(spacing: compact ? 3 : 6) {
+            Text("\(Int(pr.playback.wpm))")
+                .font(.system(size: compact ? 15 : 26, weight: .bold, design: .monospaced))
+                .foregroundColor(Color(red: 1, green: 0.66, blue: 0.22))
+                .frame(maxWidth: .infinity).padding(.vertical, compact ? 2 : 5)
+                .background(RoundedRectangle(cornerRadius: 5).fill(Color.black)
+                    .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.white.opacity(0.08))))
+                .help(L("예상 속도 (분당 단어 수)"))
+            Text("WPM").font(.system(size: 9, weight: .bold)).foregroundColor(Color(white: 0.6))
+            Image(systemName: "hare.fill").font(.system(size: compact ? 10 : 13)).foregroundColor(Color(white: 0.6))
+            GeometryReader { g in
+                let capH: CGFloat = compact ? 30 : 46
+                let travel = max(1, g.size.height - capH)
+                let f = (pr.playback.wpm - r.lowerBound) / span
+                let y = travel * CGFloat(1 - f)
+                let capW = g.size.width * (compact ? 0.86 : 0.6)
+                let mid = g.size.width / 2
+                ZStack(alignment: .top) {
+                    Canvas { ctx, size in
+                        let slot = CGRect(x: mid - 5, y: capH / 2 - 6, width: 10, height: travel + 12)
+                        ctx.fill(Path(roundedRect: slot, cornerRadius: 5), with: .color(.black))
+                        // the part below the cap lights up: how fast it runs
+                        let lit = CGRect(x: mid - 3, y: y + capH / 2, width: 6, height: max(0, travel - y + 4))
+                        ctx.fill(Path(roundedRect: lit, cornerRadius: 3), with: .color(Color(red: 1, green: 0.62, blue: 0.2).opacity(0.75)))
+                        ctx.stroke(Path(roundedRect: slot.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 5), with: .color(.white.opacity(0.08)), lineWidth: 1)
+                        for m in Self.marks {
+                            let my = (capH / 2 + travel * CGFloat(1 - (m - r.lowerBound) / span)).rounded()
+                            ctx.fill(Path(CGRect(x: 4, y: my, width: compact ? 4 : 7, height: 1)), with: .color(.white.opacity(0.45)))
+                            ctx.fill(Path(CGRect(x: size.width - (compact ? 8 : 11), y: my, width: compact ? 4 : 7, height: 1)), with: .color(.white.opacity(0.45)))
+                            if !compact {
+                                ctx.draw(Text("\(Int(m))").font(.system(size: 8.5, weight: .medium)).foregroundColor(Color(white: 0.7)),
+                                         at: CGPoint(x: 13, y: my + 0.5), anchor: .leading)
+                            }
+                        }
+                    }
+                    FaderCap().frame(width: capW, height: capH).offset(y: y)
+                }
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { v in
+                        let s0 = start ?? pr.playback.wpm
+                        start = s0
+                        let w = s0 - Double(v.translation.height / travel) * span
+                        pr.setWPM((min(r.upperBound, max(r.lowerBound, w)) / 5).rounded() * 5)
+                    }
+                    .onEnded { _ in start = nil })
+                .simultaneousGesture(TapGesture(count: 2).onEnded { pr.setWPM(140) })
+            }
+            Image(systemName: "tortoise.fill").font(.system(size: compact ? 10 : 13)).foregroundColor(Color(white: 0.6))
         }
+        .padding(compact ? 5 : 9)
+        .background(RoundedRectangle(cornerRadius: 10)
+            .fill(LinearGradient(colors: [Color(white: 0.19), Color(white: 0.11)], startPoint: .top, endPoint: .bottom)))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.07)))
+        .help(L("끌면 읽는 중에도 속도가 바로 바뀝니다"))
     }
 }
 
@@ -213,19 +273,24 @@ struct PrompterScrubber: View {
                         let x = Double(s.start(of: k)) / total * w
                         let bw = max(2, Double(b.text.utf16.count) / total * w - 2)
                         RoundedRectangle(cornerRadius: 3).fill(Color.white.opacity(k % 2 == 0 ? 0.16 : 0.24))
-                            .frame(width: bw, height: 14).offset(x: x)
+                            .frame(width: bw, height: 22)
+                            .overlay(alignment: .leading) {
+                                if bw > 50 { Text(b.name).font(.system(size: 10, weight: .semibold)).lineLimit(1).padding(.leading, 5).frame(width: bw, alignment: .leading) }
+                            }
+                            .offset(x: x)
                             .help(b.name)
                     }
-                    Rectangle().fill(Color.accentColor.opacity(0.5)).frame(width: max(0, at / total * w), height: 14)
-                    Capsule().fill(Color.accentColor).frame(width: 6, height: 24).offset(x: at / total * w - 3)
+                    Rectangle().fill(Color.accentColor.opacity(0.45)).frame(width: max(0, at / total * w), height: 22).allowsHitTesting(false)
+                    Capsule().fill(Color.white).overlay(Capsule().stroke(Color.black.opacity(0.6), lineWidth: 1))
+                        .frame(width: 5, height: 30).offset(x: at / total * w - 2.5)
                 }
-                .frame(height: 24)
+                .frame(height: 30)
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0).onChanged { v in
                     if let p = s.pos(global: max(0, min(1, v.location.x / max(1, w))) * total) { pr.move(to: p) }
                 })
             }
-            .frame(height: 24)
+            .frame(height: 30)
         }
         .help(L("대본 전체: 끌어서 위치를 옮깁니다"))
     }
@@ -522,15 +587,14 @@ struct PrompterModule: View {
     @ObservedObject private var pr = PrompterEngine.shared
 
     var body: some View {
+        HStack(alignment: .top, spacing: 6) {
         VStack(spacing: 6) {
             PrompterPreview().aspectRatio(16.0 / 9.0, contentMode: .fit).frame(maxHeight: 130)
                 .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.white.opacity(0.2)))
+            PrompterScrubber()
             HStack(spacing: 4) {
                 Button { pr.toggle() } label: { Image(systemName: pr.playback.playing ? "pause.fill" : "play.fill") }
                     .tint(pr.playback.playing ? .red : .accentColor).buttonStyle(.borderedProminent)
-                Button { pr.slower() } label: { Image(systemName: "tortoise") }
-                Text("\(Int(pr.playback.wpm))").font(.system(.caption, design: .monospaced)).frame(minWidth: 28)
-                Button { pr.faster() } label: { Image(systemName: "hare") }
                 Button { pr.lineBack() } label: { Image(systemName: "arrow.up.to.line") }
                 Button { pr.toggleBlack() } label: { Text(L("출력 블랙")) }.tint(pr.playback.black ? .red : nil).buttonStyle(.bordered)
             }
@@ -548,6 +612,8 @@ struct PrompterModule: View {
                 }
               }
             }
+        }
+        PrompterSpeedLever(compact: true).frame(width: 52)
         }
         .padding(6)
     }
