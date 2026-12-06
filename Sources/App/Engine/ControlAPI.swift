@@ -74,6 +74,7 @@ enum APIAccess {
     /// Paths that check their own link key, plus the view-only tally.
     static func isLinkPath(_ p: String) -> Bool {
         WebRemote.publicPaths.contains(p) || TalentRemote.isTalentPath(p) || VideoCueRemote.isPath(p) || AudioMixerRemote.isPath(p)
+            || PrompterRemote.isPath(p)
     }
 
     /// true = this connection may talk to the API.
@@ -231,7 +232,8 @@ final class HTTPAPIServer {
         // only this page itself (same-origin) or a typed address / Companion (none or no header) may send
         if let site = h["sec-fetch-site"], site != "same-origin", site != "none",
            !TalentAccess.allowsCrossSiteNavigation(path: path, fetchMode: h["sec-fetch-mode"]),
-           !((path == "/videocue" || path == "/videocue/" || path == "/mixer" || path == "/mixer/") && h["sec-fetch-mode"] == "navigate") {
+           !((path == "/videocue" || path == "/videocue/" || path == "/mixer" || path == "/mixer/" || path == "/prompter/control"
+              || path.hasPrefix("/prompter/view/")) && h["sec-fetch-mode"] == "navigate") {
             return ("403 Forbidden", "cross-site request blocked", "")
         }
         // a browser naming this Mac by some other host name: DNS rebinding (the key links check their own key)
@@ -244,7 +246,8 @@ final class HTTPAPIServer {
         }
         let pw = APIAccess.password
         // the tally is view-only: no password · Talent Cue paths check their own link key (TalentRemote)
-        if !pw.isEmpty && !WebRemote.publicPaths.contains(path) && !TalentRemote.isTalentPath(path) && !VideoCueRemote.isPath(path) && !AudioMixerRemote.isPath(path) {
+        if !pw.isEmpty && !WebRemote.publicPaths.contains(path) && !TalentRemote.isTalentPath(path) && !VideoCueRemote.isPath(path) && !AudioMixerRemote.isPath(path)
+            && !PrompterRemote.isPath(path) {
             if !(APIRules.basicPassword(h["authorization"]).map { TalentAccess.keyMatches($0, token: pw) } ?? false) { return ("401 Unauthorized", "password required", "WWW-Authenticate: Basic realm=\"HongMix\"\r\n") }
         }
         return nil
@@ -291,6 +294,7 @@ final class HTTPAPIServer {
         let q = APIProcessor.parseQuery(queryPart)
         if let r = TalentRemote.route(path, q) { return r }     // also served by Backstage, which has no engine
         if let r = VideoCueRemote.route(path, q) { return r }   // Video Cue remote link (its own key)
+        if let r = PrompterRemote.route(path, q) { return r }   // teleprompter views (own key) and control (PIN)
         guard let engine = engine else { return ("500 Internal Server Error", "text/plain", "engine unavailable") }
         if let r = AudioMixerRemote.route(path, q, engine) { return r }   // Audio Mixer link (its own key)
         if path == "/" || path == "/index.html" {

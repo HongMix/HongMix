@@ -1716,6 +1716,7 @@ enum APIProcessor {
         case .multiLayout: return "MultiLayout"
         case .videoCall: return "VideoCall"
         case .clock: return "Clock"
+        case .prompter: return "Teleprompter"
         }
     }
 
