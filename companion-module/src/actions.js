@@ -74,6 +74,17 @@ export function actionDefinitions(state, send) {
 				await send(`PTZTrack${o.mode}`, o.mode !== 'Stop' && shot ? { input: o.input, value: shot } : { input: o.input })
 			},
 		},
+		ptz_track_lock: {
+			name: 'PTZ: tracking pan lock / tilt lock',
+			options: [
+				input(c),
+				{ type: 'dropdown', id: 'axis', label: 'Lock', default: 'Tilt',
+					choices: [{ id: 'Pan', label: 'Pan lock (only tilts)' }, { id: 'Tilt', label: 'Tilt lock (only pans)' }] },
+				{ type: 'dropdown', id: 'value', label: 'Do', default: 'Toggle',
+					choices: [{ id: 'Toggle', label: 'Toggle' }, { id: 'On', label: 'On' }, { id: 'Off', label: 'Off' }] },
+			],
+			callback: (a) => send(`PTZTrack${a.options.axis}Lock`, { input: a.options.input, value: a.options.value }),
+		},
 		mute: {
 			name: 'Audio on / off (input)',
 			options: [input(c)],
