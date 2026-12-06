@@ -69,11 +69,11 @@ struct HongMixApp: App {
                     .keyboardShortcut("n")
                 Button(L("프로젝트 열기…")) { ProjectIO.open(into: engine) }
                     .keyboardShortcut("o")
-            }
-            CommandGroup(replacing: .saveItem) {
+                // here, not in .saveItem: on macOS 26 the replaced .saveItem group isn't shown (only the system Close)
                 Button(L("프로젝트 저장…")) { ProjectIO.save(engine) }
                     .keyboardShortcut("s")
-                Divider()
+            }
+            CommandGroup(replacing: .saveItem) {
                 // ⌘W itself is handled in AppDelegate's key monitor (also reaches sheets with a focused text field).
                 Button(L("창 닫기")) { WindowCloser.closeFront() }
                     .keyboardShortcut("w")
