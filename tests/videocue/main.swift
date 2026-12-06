@@ -378,6 +378,19 @@ do {
     check(CueInbox.wait(bytes: 1_000, elapsed: 0, limit: 25_000_000) < 0.001, "the start is never held up")
 }
 
+// Replay clips go to the end of the playlist "Replays", made when there is none
+do {
+    var show = VideoCueList(cues: [cue("A")]); show.name = "Show"; show.goOnAirDefault = true
+    var (all, k) = VideoCueList.adding([cue("R1")], toListNamed: "Replays", in: [show])
+    check(all.count == 2 && k == 1 && all[1].name == "Replays" && all[1].cues.map(\.displayName) == ["R1"], "first clip: a new Replays playlist")
+    check(all[0] == show, "the show's playlist is untouched")
+    (all, k) = VideoCueList.adding([cue("R2")], toListNamed: "replays", in: all)
+    check(all.count == 2 && k == 1 && all[1].cues.map(\.displayName) == ["R1", "R2"], "next clip: at the end of the same playlist (name in any case)")
+    var r = VideoCueList(); r.name = "Replays"; r.goOnAirDefault = true; r.offActionDefault = .stop
+    (all, _) = VideoCueList.adding([cue("R3")], toListNamed: "Replays", in: [r])
+    check(all[0].cues[0].goOnAir && all[0].cues[0].offAction == .stop, "a clip takes the playlist's switch settings")
+}
+
 // Dropping on the lower half of a cue: after it, in its group
 do {
     var l = pl; l.moveCues([pl[0].id], after: pl[2].id)
