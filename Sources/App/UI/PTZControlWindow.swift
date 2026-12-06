@@ -62,6 +62,7 @@ struct PTZControlWindow: View {
         // content sits at the top (no empty band above the title when the window is taller than the content)
         .frame(minWidth: 680, maxWidth: .infinity, minHeight: ptzCameras.isEmpty ? 420 : 560, maxHeight: .infinity,
                alignment: .topLeading)
+        .background(BrushedMetal(base: AppLook.hardware ? Theme.window : .clear))
         .onAppear { PTZManager.shared.attach(engine: engine) }
         .onChange(of: engine.previewID) { _, id in
             guard followPreview, let id, let i = engine.input(withID: id), i.isLiveSource else { return }
@@ -119,6 +120,121 @@ private struct PTZControlBody: View {
     @StateObject private var keys = PTZKeyboard()
 
     var body: some View {
+        Group {
+            if AppLook.hardware { hardware } else { plain }
+        }
+        .background(PTZKeyCatcher(keys: keys))
+        .contentShape(Rectangle())
+        .onTapGesture { NSApp.keyWindow?.makeFirstResponder(nil) }
+        .onAppear { keys.bind(ptz: ptz, nextCamera: nextCamera, selectCamera: selectCamera) }
+        .onDisappear { keys.stopAll() }
+    }
+
+    /// Hardware look: a control surface — joystick + Home, zoom fader, speed / smooth / focus knobs, preset keys.
+    private var hardware: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            status
+            HStack(alignment: .top, spacing: 0) {
+                VStack(spacing: 8) {
+                    PTZJoystick(ptz: ptz).frame(width: 210, height: 210)
+                    PTZHWLabel(L("팬 / 틸트"))
+                }
+                .frame(maxWidth: .infinity)
+                divider
+                VStack(spacing: 8) {
+                    PTZHWLabel(L("줌"))
+                    PTZZoomFader(ptz: ptz).frame(width: 60, height: 200)
+                }
+                .padding(.horizontal, 22)
+                divider
+                VStack(spacing: 10) {
+                    HStack(alignment: .top, spacing: 18) {
+                        knob(L("속도"), "\(Int(ptz.config.panTiltSpeed * 100))%") {
+                            PTZValueKnob(value: $ptz.config.panTiltSpeed, range: 0.05...1)
+                        }
+                        knob(L("부드럽게"), ptz.config.smoothTime > 0 ? String(format: "%.1f s", ptz.config.smoothTime) : L("끔")) {
+                            PTZValueKnob(value: Binding(get: { ptz.config.smoothTime },
+                                                        set: { ptz.config.smoothTime = ($0 * 10).rounded() / 10 }), range: 0...2)
+                        }
+                    }
+                    HStack(alignment: .center, spacing: 18) {
+                        knob(L("포커스"), L("돌린 채 유지")) { PTZFocusKnob(ptz: ptz) }
+                        Button(L("자동")) { ptz.focusAuto() }.buttonStyle(HWKeyStyle()).frame(width: 64)
+                    }
+                }
+                .padding(.leading, 22)
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.18)))
+            HStack(spacing: 8) {
+                Button(L("홈")) { ptz.home() }.buttonStyle(HWKeyStyle())
+                PTZTrackButton(ptz: ptz)
+                Spacer()
+            }
+            HStack(spacing: 8) {
+                PTZHWLabel(L("프리셋")).frame(width: 80, alignment: .leading)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(ptz.config.presets) { p in
+                            Button { ptz.recallPreset(p.number) } label: {
+                                VStack(spacing: 1) {
+                                    Text("\(p.number)").font(.system(size: 18, weight: .bold))
+                                    if !p.name.isEmpty { Text(p.name).font(.system(size: 9)).lineLimit(1) }
+                                }
+                                .frame(width: 58, height: 40)
+                            }
+                            .buttonStyle(HWKeyStyle(fill: ptz.activePreset == p.number ? Theme.quickPlay : ReplayKey.neutral))
+                            .help(PTZKeyboard.presetKeyLabel(p.number).map { Lf("%@ 키", $0) } ?? "")
+                            .contextMenu {
+                                Button(L("현재 위치로 다시 저장")) { ptz.storePreset(p.number, name: p.name) }
+                                Button(L("삭제"), role: .destructive) { ptz.deletePreset(p.number) }
+                            }
+                        }
+                    }
+                }
+                Divider().frame(height: 36)
+                TextField("", text: $newName, prompt: Text(L("이름 (선택)"))).labelsHidden().frame(width: 110)
+                Button {
+                    _ = ptz.saveNewPreset(name: newName.isEmpty ? nil : newName)
+                    newName = ""
+                } label: {
+                    Text(L("저장").uppercased()).font(.system(size: 13, weight: .bold)).foregroundColor(.orange)
+                        .frame(width: 74, height: 40)
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.orange, lineWidth: 1.5))
+                }
+                .buttonStyle(.plain)
+                .help(L("현재 위치를 새 프리셋으로 저장 · 프리셋 우클릭 = 다시 저장·삭제"))
+            }
+            Text(L("이 창이 앞에 있을 때만 키가 동작합니다 · 키를 떼면 멈춤 · 창을 벗어나면 모든 움직임 정지"))
+                .font(.caption).foregroundColor(.secondary)
+        }
+    }
+
+    private var divider: some View { Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1, height: 230) }
+
+    private func knob<C: View>(_ title: String, _ value: String, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(spacing: 6) {
+            PTZHWLabel(title)
+            content()
+            Text(value).font(.caption2.monospacedDigit()).foregroundColor(.secondary)
+        }
+        .frame(width: 84)
+    }
+
+    private var status: some View {
+        HStack(spacing: 6) {
+            Circle().fill(ptz.isConnected ? Color.green : (ptz.cameraError != nil ? Color.orange : Color.secondary))
+                .frame(width: 8, height: 8)
+            Text(ptz.statusText).font(.caption)
+            if ptz.config.transport != .ndi && ptz.config.host.isEmpty {
+                Text(L("· 입력 ⚙ › PTZ에서 카메라 IP를 넣으세요")).font(.caption).foregroundColor(.orange)
+            }
+            Spacer()
+            Button(L("연결하기")) { ptz.reconnect() }
+        }
+    }
+
+    private var plain: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 6) {
                 Circle().fill(ptz.isConnected ? Color.green : (ptz.cameraError != nil ? Color.orange : Color.secondary))
@@ -186,11 +302,6 @@ private struct PTZControlBody: View {
             Text(L("이 창이 앞에 있을 때만 키가 동작합니다 · 키를 떼면 멈춤 · 창을 벗어나면 모든 움직임 정지"))
                 .font(.caption).foregroundColor(.secondary)
         }
-        .background(PTZKeyCatcher(keys: keys))
-        .contentShape(Rectangle())
-        .onTapGesture { NSApp.keyWindow?.makeFirstResponder(nil) }
-        .onAppear { keys.bind(ptz: ptz, nextCamera: nextCamera, selectCamera: selectCamera) }
-        .onDisappear { keys.stopAll() }
     }
 
     private func row<C: View>(_ title: String, hint: String, @ViewBuilder _ content: () -> C) -> some View {
