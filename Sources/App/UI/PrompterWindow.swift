@@ -33,6 +33,13 @@ struct PrompterWindow: View {
                         if pr.playback.black { Text(L("출력 블랙")).font(.caption.bold()).padding(4).background(Color.red).padding(6) }
                     }
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.2)))
+                HStack(spacing: 8) {
+                    Text(L("미리보기 = 출력 그대로:")).font(.caption).foregroundColor(.secondary)
+                    Text(pr.profile(pr.previewProfile).name).font(.caption.bold())
+                    Spacer()
+                    Toggle(L("반전해서 보기"), isOn: $pr.previewMirrored).font(.caption).controlSize(.small)
+                        .help(L("출력과 똑같이 반전된 모습으로 봅니다 (유리 정렬용)"))
+                }
                 PrompterTransport(big: true)
                 Picker("", selection: $tab) {
                     Text(L("표시 프로필")).tag(0)
@@ -235,11 +242,8 @@ struct PrompterPreview: NSViewRepresentable {
         private var layout: PrompterLayout?
         private var layoutKey = ""
         private var lastKey = ""
-        static let look: PrompterProfile = {
-            var p = PrompterProfile(name: "operator")
-            p.fontSize = 0.06; p.width = 0.9; p.margin = 0.02; p.showLine = true; p.showMarks = true
-            return p
-        }()
+        /// Drawn at the outputs' own size and scaled down: the same line breaks, size and place as the output.
+        private static let W: CGFloat = 1920, H: CGFloat = 1080
 
         override var acceptsFirstResponder: Bool { true }
         override func mouseDown(with event: NSEvent) { window?.makeFirstResponder(self) }
@@ -254,10 +258,18 @@ struct PrompterPreview: NSViewRepresentable {
         }
         override func removeFromSuperview() { timer?.invalidate(); timer = nil; super.removeFromSuperview() }
 
-        private func currentLayout(_ s: PrompterEngine.Snapshot) -> PrompterLayout {
-            let k = "\(s.version)|\(Int(bounds.width))x\(Int(bounds.height))"
+        /// The chosen profile as the output draws it; mirroring only when asked (the operator reads along).
+        private func look() -> PrompterProfile {
+            let e = PrompterEngine.shared
+            var p = e.profile(e.previewProfile)
+            if !e.previewMirrored { p.mirrorH = false; p.mirrorV = false }
+            return p
+        }
+
+        private func currentLayout(_ s: PrompterEngine.Snapshot, _ p: PrompterProfile) -> PrompterLayout {
+            let k = "\(s.version)|\(s.looks)|\(p.id)"
             if k != layoutKey || layout == nil {
-                layout = PrompterPainter.layout(s.script, Self.look, W: bounds.width, H: bounds.height, names: true)
+                layout = PrompterPainter.layout(s.script, p, W: Self.W, H: Self.H, names: false)
                 layoutKey = k
             }
             return layout!
@@ -265,25 +277,32 @@ struct PrompterPreview: NSViewRepresentable {
 
         private func refresh() {
             let s = PrompterEngine.shared.snapshot()
-            let l = currentLayout(s)
-            let p = s.playback.pos(s.script, at: CACurrentMediaTime())
-            let key = "\(layoutKey)|\(Int(l.y(p) * 2))|\(s.playback.black)"
+            let p = look()
+            let l = currentLayout(s, p)
+            let pos = s.playback.pos(s.script, at: CACurrentMediaTime())
+            let key = "\(layoutKey)|\(Int(l.y(pos) * 2))|\(s.playback.black)|\(p.mirrorH)\(p.mirrorV)|\(Int(bounds.width))"
             if key != lastKey { lastKey = key; needsDisplay = true }
-            PrompterEngine.shared.lineChars = l.lineChars(at: p)
+            PrompterEngine.shared.lineChars = l.lineChars(at: pos)
         }
 
         override func draw(_ dirtyRect: NSRect) {
             guard let ctx = NSGraphicsContext.current?.cgContext, bounds.width > 10 else { return }
             let s = PrompterEngine.shared.snapshot()
-            let l = currentLayout(s)
-            PrompterPainter.paint(ctx, W: bounds.width, H: bounds.height, profile: Self.look, layout: l,
-                                  at: s.playback.pos(s.script, at: CACurrentMediaTime()), black: s.playback.black, operatorView: true)
+            let p = look()
+            let l = currentLayout(s, p)
+            ctx.saveGState()
+            ctx.scaleBy(x: bounds.width / Self.W, y: bounds.height / Self.H)
+            PrompterPainter.paint(ctx, W: Self.W, H: Self.H, profile: p, layout: l,
+                                  at: s.playback.pos(s.script, at: CACurrentMediaTime()), black: s.playback.black, operatorView: true,
+                                  labels: (L("왼쪽"), L("오른쪽")))
+            ctx.restoreGState()
         }
 
         override func scrollWheel(with e: NSEvent) {
             let s = PrompterEngine.shared.snapshot()
-            let l = currentLayout(s)
-            let dy = e.hasPreciseScrollingDeltas ? e.scrollingDeltaY : e.scrollingDeltaY * l.advance
+            let l = currentLayout(s, look())
+            let k = Self.H / max(1, bounds.height)          // view points → output pixels
+            let dy = (e.hasPreciseScrollingDeltas ? e.scrollingDeltaY * k : e.scrollingDeltaY * l.advance) * (look().mirrorV ? -1 : 1)
             let e2 = PrompterEngine.shared
             if let to = l.pos(atY: l.y(e2.pos()) - dy) { e2.move(to: to) }
         }
@@ -337,20 +356,20 @@ private struct PrompterKeys: NSViewRepresentable {
 private struct PrompterProfiles: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject private var pr = PrompterEngine.shared
-    @ViewState private var chosen: UUID? = nil
     @ViewState private var fine = false
+    private var chosen: UUID? { pr.previewProfile }
 
     var body: some View {
         let p = pr.profile(chosen)
         let b = Binding(get: { pr.profile(p.id) }, set: { pr.update($0) })
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Picker("", selection: Binding(get: { p.id }, set: { chosen = $0 })) {
+                Picker("", selection: Binding(get: { p.id }, set: { pr.previewProfile = $0 })) {
                     ForEach(pr.doc.profiles) { Text($0.name).tag($0.id) }
                 }.labelsHidden().frame(width: 170)
                 TextField(L("이름"), text: b.name).textFieldStyle(.roundedBorder).frame(width: 150)
-                Button { chosen = pr.addProfile().id } label: { Image(systemName: "plus") }.help(L("프로필 추가"))
-                Button { pr.removeProfile(p.id); chosen = nil } label: { Image(systemName: "trash") }
+                Button { pr.previewProfile = pr.addProfile().id } label: { Image(systemName: "plus") }.help(L("프로필 추가"))
+                Button { pr.removeProfile(p.id); pr.previewProfile = nil } label: { Image(systemName: "trash") }
                     .disabled(pr.doc.profiles.count < 2).help(L("프로필 삭제"))
                 Spacer()
                 Button(L("입력으로 추가")) { addInput(p) }
