@@ -418,3 +418,45 @@ enum LayerFit {
         return (z, -2 * (cx - 0.5) * fx * z, 2 * (cy - 0.5) * fy * z)
     }
 }
+
+/// "Changes on take" for a MultiLayout on air: box changes wait here until the next take (or Apply).
+struct MLHeldBoxes: Equatable {
+    private var pending: [Int: UUID?] = [:]
+
+    var isEmpty: Bool { pending.isEmpty }
+    var count: Int { pending.count }
+    var boxes: [Int] { pending.keys.sorted() }
+
+    /// Box `k` should show `id` after the take; `current` = what it shows on air now.
+    mutating func set(_ id: UUID?, box k: Int, current: UUID?) {
+        if id == current { pending[k] = nil } else { pending[k] = .some(id) }
+    }
+
+    /// What box `k` will show after the take.
+    func wanted(box k: Int, current: UUID?) -> UUID? {
+        if let p = pending[k] { return p }
+        return current
+    }
+
+    mutating func apply(_ setInput: (Int, UUID?) -> Void) {
+        let p = pending
+        pending = [:]
+        for k in p.keys.sorted() { setInput(k, p[k]!) }
+    }
+}
+
+extension MultiLayoutSettings {
+    /// The input box `k` shows in the live scene (the scene's own input, else the shared one).
+    func shownInput(box k: Int) -> UUID? {
+        if scenes.indices.contains(scene), let own = scenes[scene].boxes[k].input { return own }
+        return boxes[k].inputID
+    }
+
+    /// Change what box `k` shows in the live scene: the scene's own input if it has one, else the shared input.
+    /// shortcut: emptying a box that has its own scene input falls back to the shared input (no "explicitly
+    /// empty" in MLSceneBox); add one if operators need an empty box there.
+    mutating func put(_ id: UUID?, box k: Int) {
+        if scenes.indices.contains(scene), scenes[scene].boxes[k].input != nil { scenes[scene].boxes[k].input = id }
+        else { boxes[k].inputID = id }
+    }
+}

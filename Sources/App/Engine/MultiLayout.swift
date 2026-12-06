@@ -140,6 +140,31 @@ final class MultiLayoutInput: InputSource {
     func next() { take(scene: min(multiLayout.scenes.count - 1, multiLayout.scene + 1)) }
     func previous() { take(scene: max(0, multiLayout.scene - 1)) }
 
+    /// Box changes waiting for the next take ("changes on take" while this MultiLayout is on air).
+    @Published private(set) var heldBoxes = MLHeldBoxes() { didSet { if heldBoxes != oldValue { InputSource.heldChanged?() } } }
+    override var hasHeld: Bool { super.hasHeld || !heldBoxes.isEmpty }
+
+    /// The operator picks an input for box `k`: on air with "changes on take" it waits, else it goes in at once.
+    func chooseInput(_ input: UUID?, box k: Int) {
+        guard multiLayout.boxes.indices.contains(k) else { return }
+        if InputSource.holdOnAir?(self) == true {
+            heldBoxes.set(input, box: k, current: multiLayout.shownInput(box: k))
+        } else {
+            multiLayout.put(input, box: k)
+        }
+    }
+
+    /// What box `k` shows after the next take.
+    func wantedInput(box k: Int) -> UUID? { heldBoxes.wanted(box: k, current: multiLayout.shownInput(box: k)) }
+
+    override func applyHeld() {
+        super.applyHeld()
+        guard !heldBoxes.isEmpty else { return }
+        var h = heldBoxes
+        h.apply { k, id in multiLayout.put(id, box: k) }
+        heldBoxes = h
+    }
+
     /// Give box `k` another input (crossfades).
     func setInput(_ input: UUID?, box k: Int) {
         guard multiLayout.boxes.indices.contains(k) else { return }

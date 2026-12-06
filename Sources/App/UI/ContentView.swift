@@ -727,6 +727,8 @@ struct MonitorPane: View {
                 }
                 if engine.positionEdit {
                     PositionEditLayer(layers: editLayers())
+                } else if title == "Preview", let m = input as? MultiLayoutInput {
+                    MultiLayoutPreviewBoxMenu(ml: m)
                 } else if let b = browser {
                     BrowserInteractionLayer(browser: b, sourceSize: {
                         // both monitors draw the composed 16:9 frame
@@ -745,6 +747,58 @@ struct MonitorPane: View {
         .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
             .stroke(headerTally ? Color.white.opacity(0.12) : color, lineWidth: headerTally ? 1 : (mono ? 1.5 : 2)))
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// MultiLayout on Preview: right-click a box in the picture → another input for that box.
+struct MultiLayoutPreviewBoxMenu: View {
+    @Environment(SwitcherEngine.self) var engine
+    @ObservedObject var ml: MultiLayoutInput   // held boxes and box inputs change without the Preview input changing
+    @ViewState private var box: Int? = nil
+
+    var body: some View {
+        GeometryReader { geo in
+            Color.clear
+                .contentShape(Rectangle())
+                .overlay(alignment: .topLeading) {
+                    if !ml.heldBoxes.isEmpty {
+                        Text(Lf("대기: %@", ml.heldBoxes.boxes.map { Lf("상자 %@ → %@", "\($0 + 1)", name(ml.wantedInput(box: $0))) }.joined(separator: ", ")))
+                            .font(.system(size: 10, weight: .heavy)).foregroundColor(.black)
+                            .padding(.horizontal, 5).padding(.vertical, 2)
+                            .background(Color.yellow, in: RoundedRectangle(cornerRadius: 3))
+                            .padding(6)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .onContinuousHover { phase in
+                    guard case .active(let p) = phase, geo.size.width > 0, geo.size.height > 0 else { return }
+                    let s = ml.multiLayout
+                    let k = s.scenes.indices.contains(s.scene)
+                        ? s.scenes[s.scene].box(atX: Double(p.x / geo.size.width), y: Double(p.y / geo.size.height)) : nil
+                    if k != box { box = k }
+                }
+                .contextMenu {
+                    if let k = box {
+                        Text(Lf("상자 %@", "\(k + 1)"))
+                        choices(k)
+                    } else {
+                        ForEach(0..<MLScene.boxCount, id: \.self) { k in
+                            Menu(Lf("상자 %@ — %@", "\(k + 1)", name(ml.wantedInput(box: k)))) { choices(k) }
+                        }
+                    }
+                }
+        }
+    }
+
+    private func name(_ id: UUID?) -> String { id.flatMap { engine.input(withID: $0)?.config.name } ?? L("비어 있음") }
+
+    @ViewBuilder private func choices(_ k: Int) -> some View {
+        let cur = ml.wantedInput(box: k)
+        Button((cur == nil ? "✓ " : "") + L("비어 있음")) { ml.chooseInput(nil, box: k) }
+        Divider()
+        ForEach(engine.inputs.filter { $0.id != ml.id && $0.kind != .audio }, id: \.id) { i in
+            Button((cur == i.id ? "✓ " : "") + i.config.name) { ml.chooseInput(i.id, box: k) }
+        }
     }
 }
 

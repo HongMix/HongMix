@@ -254,4 +254,40 @@ do {
     check(!back.panFill, "panFill is saved")
 }
 
+// On take: a box change of a MultiLayout on air waits for the next take
+do {
+    let cam = UUID(), gfx = UUID()
+    var h = MLHeldBoxes()
+    check(h.isEmpty, "nothing waiting at first")
+    h.set(cam, box: 1, current: nil)
+    check(!h.isEmpty && h.wanted(box: 1, current: nil) == cam, "box 2 waits for the camera")
+    check(h.wanted(box: 0, current: gfx) == gfx, "other boxes keep what they show")
+    h.set(gfx, box: 1, current: nil)
+    check(h.count == 1 && h.wanted(box: 1, current: nil) == gfx, "a second change to the same box replaces the first")
+    h.set(nil, box: 1, current: nil)
+    check(h.isEmpty, "choosing what the box already shows on air: nothing waits")
+    h.set(nil, box: 3, current: cam)
+    check(h.wanted(box: 3, current: cam) == nil && h.count == 1, "emptying a box can wait too")
+    var applied: [(Int, UUID?)] = []
+    h.apply { applied.append(($0, $1)) }
+    check(h.isEmpty && applied.count == 1 && applied[0].0 == 3 && applied[0].1 == nil, "apply hands every waiting box over, then nothing waits")
+}
+
+// A scene can pick its own input for a box: the menus must show and change that one
+do {
+    let shared = UUID(), own = UUID(), other = UUID()
+    var m = MultiLayoutSettings()
+    m.scenes = [MLScene(name: "A"), MLScene(name: "B")]
+    m.scene = 1
+    m.boxes[0].inputID = shared
+    m.scenes[1].boxes[0].input = own
+    check(m.shownInput(box: 0) == own, "live scene's own input is what box 1 shows")
+    m.put(other, box: 0)
+    check(m.scenes[1].boxes[0].input == other && m.boxes[0].inputID == shared, "changing it changes the scene's own input, not the shared one")
+    m.put(other, box: 1)
+    check(m.boxes[1].inputID == other && m.scenes[1].boxes[1].input == nil, "a box without its own scene input: the shared input changes")
+    m.scene = 5
+    check(m.shownInput(box: 1) == other, "scene index out of range: the shared input")
+}
+
 if failures == 0 { print("multilayout: all checks passed") } else { print("multilayout: \(failures) failed"); exit(1) }
