@@ -1672,11 +1672,11 @@ struct PluginRow: View {
     private var active: [PluginKind] { PluginKind.allCases.filter { $0.isOn(fx) } }
     private var auCount: Int { fx.au.filter { !$0.bypass }.count }
     /// Something on this strip processes sound (built-in plugins, or Audio Units while the option is on).
-    private var lit: Bool { !active.isEmpty || (auCount > 0 && AUChainBox.enabled) || (gain?.wrappedValue ?? 0) >= 0.5 }
+    private var lit: Bool { !active.isEmpty || (auCount > 0 && AUChainBox.enabled) || GainText.shows(gain?.wrappedValue ?? 0) }
     /// "EQ·AU2"; the Audio Unit part greyed while the option is off (saved, but not running).
     private var label: Text {
         var parts = active.map(\.short)
-        if let g = gain?.wrappedValue, g >= 0.5 { parts.insert(String(format: "+%gdB", g), at: 0) }
+        if let g = gain?.wrappedValue, GainText.shows(g) { parts.insert(GainText.short(g) + "dB", at: 0) }
         let builtIn = parts.joined(separator: "·")
         let au = auCount > 0 ? Text("AU\(auCount)").foregroundColor(AUChainBox.enabled ? .white : Color(white: 0.5)) : nil
         if builtIn.isEmpty { return au ?? Text("FX").foregroundColor(Color(white: 0.6)) }
@@ -1700,7 +1700,7 @@ struct PluginRow: View {
                 ForEach(PluginKind.allCases) { k in Button(k.title + " …") { editing = k } }
                 if let g = gain {
                     Divider()
-                    Button(Lf("게인 +%@ dB …", String(format: "%g", g.wrappedValue))) { editingGain = true }
+                    Button(Lf("게인 %@ dB …", GainText.short(g.wrappedValue))) { editingGain = true }
                 }
                 if AUChainBox.enabled || !fx.au.isEmpty { Divider() }
                 // Audio Units (experimental, Settings › General): the strip's plugins (open / bypass / move / remove), then add one
@@ -1801,6 +1801,17 @@ enum PluginKind: String, CaseIterable, Identifiable {
     }
 }
 
+/// Gain as the strip shows it: "+6", "+13.4", "-3" (Properties' slider is not stepped; a stray value like
+/// 13.4219 must not fill the narrow FX row). Shown when it rounds to something other than 0.
+enum GainText {
+    static func shows(_ g: Float) -> Bool { g.isFinite && abs(g) >= 0.05 }
+    static func short(_ g: Float) -> String {
+        let r = (g * 10).rounded() / 10
+        let t = r == r.rounded() ? String(format: "%+.0f", r) : String(format: "%+.1f", r)
+        return t == "-0" || t == "+0" ? "0" : t
+    }
+}
+
 /// Gain of an input from its strip's FX menu (the same value as Properties › Audio › Gain).
 struct GainEditor: View {
     @Binding var gain: Float
@@ -1810,7 +1821,7 @@ struct GainEditor: View {
             HStack {
                 Text(L("게인 (dB)")).bold()
                 Spacer()
-                Text(String(format: "+%.1f dB", gain)).monospacedDigit()
+                Text(String(format: "%+.1f dB", gain)).monospacedDigit()
                 Button { gain = 0 } label: { Image(systemName: "arrow.counterclockwise") }
                     .buttonStyle(.borderless).help(L("초기값")).disabled(gain == 0)
             }
@@ -2735,7 +2746,7 @@ struct OverlayAssignMenu: View {
     private func title(_ ch: Int, cur: UUID?, onAir: Bool) -> String {
         var t = cur == input.id ? "✓ " : ""
         t += "Overlay \(ch)"
-        if let name = cur.flatMap({ engine.input(withID: $0)?.config.name }) { t += " — " + name }
+        if let name = cur.flatMap({ engine.input(withID: $0)?.name }) { t += " — " + name }
         if onAir { t += L(" (출력 중)") }
         return t
     }
@@ -2756,7 +2767,7 @@ struct OverlayAssignMenu: View {
 }
 
 /// Right-click on a tile while a MultiLayout is on Preview: put this input in one of its boxes. Preview only, so a
-/// stray right-click never changes Program.
+/// stray right-click never changes Program (the pick is refused if a take moved the MultiLayout while the menu was open).
 struct MultiLayoutBoxMenu: View {
     @Environment(SwitcherEngine.self) var engine
     let input: InputSource
@@ -2764,13 +2775,26 @@ struct MultiLayoutBoxMenu: View {
     var body: some View {
         if let id = engine.previewID, id != input.id, input.kind != .audio,
            let m = engine.input(withID: id) as? MultiLayoutInput {
-            Menu(Lf("%@ (Preview)의 상자에 놓기", m.config.name)) {
-                ForEach(0..<MLScene.boxCount, id: \.self) { k in
-                    let cur = m.wantedInput(box: k)
-                    let name = cur.flatMap { engine.input(withID: $0)?.config.name } ?? L("비어 있음")
-                    Button((cur == input.id ? "✓ " : "") + Lf("상자 %@ — %@", "\(k + 1)", name)) { m.chooseInput(input.id, box: k) }
-                        .disabled(cur == input.id)
+            MultiLayoutBoxMenuItems(ml: m, input: input, shownOnAir: engine.multiLayoutBoxMenuOnAir(m.id))
+        }
+    }
+}
+
+private struct MultiLayoutBoxMenuItems: View {
+    @Environment(SwitcherEngine.self) var engine
+    @ObservedObject var ml: MultiLayoutInput     // box inputs and waiting boxes change without Preview changing
+    let input: InputSource
+    let shownOnAir: Bool
+
+    var body: some View {
+        Menu(Lf("%@ (Preview)의 상자에 놓기", ml.name)) {
+            ForEach(0..<MLScene.boxCount, id: \.self) { k in
+                let cur = ml.wantedInput(box: k)
+                let name = cur.flatMap { engine.input(withID: $0)?.name } ?? L("비어 있음")
+                Button((cur == input.id ? "✓ " : "") + Lf("상자 %@ — %@", "\(k + 1)", name)) {
+                    engine.chooseMultiLayoutBox(ml, input.id, box: k, shownOnAir: shownOnAir)
                 }
+                .disabled(cur == input.id)
             }
         }
     }

@@ -754,10 +754,29 @@ struct MonitorPane: View {
 struct MultiLayoutPreviewBoxMenu: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var ml: MultiLayoutInput   // held boxes and box inputs change without the Preview input changing
-    @ViewState private var box: Int? = nil
+    /// The box under the pointer: only changes when the pointer crosses into another box (re-renders the menu then).
+    @ViewState private var hoverBox: Int? = nil
+    /// The pointer itself, written on every move without re-rendering; the menu re-picks from it when the
+    /// MultiLayout changes (a scene take under a still pointer must not leave the old box in the menu).
+    @ViewState private var pointer = PointerRef()
+
+    final class PointerRef { var at: CGPoint?; var size: CGSize = .zero }
+
+    /// The box under `pointer` now. nil when the MultiLayout itself is moved / cropped / mirrored on Preview (its
+    /// boxes are not where the scene says): then the menu lists every box by number instead of guessing.
+    private func pick() -> Int? {
+        guard let p = pointer.at, ml.adjust.isIdentityPlacement else { return nil }
+        let s = ml.multiLayout
+        return MLPick.box(s.scenes.indices.contains(s.scene) ? s.scenes[s.scene] : nil,
+                          x: Double(p.x), y: Double(p.y), viewW: Double(pointer.size.width), viewH: Double(pointer.size.height),
+                          frameW: Double(engine.format.width), frameH: Double(engine.format.height))
+    }
 
     var body: some View {
-        GeometryReader { geo in
+        _ = hoverBox                      // re-render when the pointer moves into another box
+        let k = pick()
+        let shownOnAir = engine.multiLayoutBoxMenuOnAir(ml.id)
+        return GeometryReader { geo in
             Color.clear
                 .contentShape(Rectangle())
                 .overlay(alignment: .topLeading) {
@@ -771,33 +790,32 @@ struct MultiLayoutPreviewBoxMenu: View {
                     }
                 }
                 .onContinuousHover { phase in
-                    guard case .active(let p) = phase, geo.size.width > 0, geo.size.height > 0 else { return }
-                    let s = ml.multiLayout
-                    let k = s.scenes.indices.contains(s.scene)
-                        ? s.scenes[s.scene].box(atX: Double(p.x / geo.size.width), y: Double(p.y / geo.size.height)) : nil
-                    if k != box { box = k }
+                    if case .active(let p) = phase { pointer.at = p; pointer.size = geo.size } else { pointer.at = nil }
+                    let now = pick()
+                    if now != hoverBox { hoverBox = now }
                 }
                 .contextMenu {
-                    if let k = box {
+                    if let k {
                         Text(Lf("상자 %@", "\(k + 1)"))
-                        choices(k)
+                        choices(k, shownOnAir)
                     } else {
                         ForEach(0..<MLScene.boxCount, id: \.self) { k in
-                            Menu(Lf("상자 %@ — %@", "\(k + 1)", name(ml.wantedInput(box: k)))) { choices(k) }
+                            Menu(Lf("상자 %@ — %@", "\(k + 1)", name(ml.wantedInput(box: k)))) { choices(k, shownOnAir) }
                         }
                     }
                 }
         }
     }
 
-    private func name(_ id: UUID?) -> String { id.flatMap { engine.input(withID: $0)?.config.name } ?? L("비어 있음") }
+    private func name(_ id: UUID?) -> String { id.flatMap { engine.input(withID: $0)?.name } ?? L("비어 있음") }
 
-    @ViewBuilder private func choices(_ k: Int) -> some View {
+    @ViewBuilder private func choices(_ k: Int, _ shownOnAir: Bool) -> some View {
         let cur = ml.wantedInput(box: k)
-        Button((cur == nil ? "✓ " : "") + L("비어 있음")) { ml.chooseInput(nil, box: k) }
+        Button((cur == nil ? "✓ " : "") + L("비어 있음")) { engine.chooseMultiLayoutBox(ml, nil, box: k, shownOnAir: shownOnAir) }
+            .disabled(cur != nil && !ml.multiLayout.canEmpty(box: k))
         Divider()
         ForEach(engine.inputs.filter { $0.id != ml.id && $0.kind != .audio }, id: \.id) { i in
-            Button((cur == i.id ? "✓ " : "") + i.config.name) { ml.chooseInput(i.id, box: k) }
+            Button((cur == i.id ? "✓ " : "") + i.name) { engine.chooseMultiLayoutBox(ml, i.id, box: k, shownOnAir: shownOnAir) }
         }
     }
 }
@@ -1314,6 +1332,7 @@ struct MultiCorderSheet: View {
                     }
                     .disabled(engine.multiCorderSettings.videoCodec == "prores")
                     NumberField(L("비트레이트"), value: Bindable(engine).multiCorderSettings.videoKbps, in: 2000...150000, unit: "kbps", step: 2000)
+                    DiskTestRow(folder: engine.multiCorderSettings.folder)
                 }
                 Section(L("녹화할 입력")) {
                     ForEach(engine.inputs) { i in
@@ -1325,8 +1344,8 @@ struct MultiCorderSheet: View {
             .textFieldStyle(.roundedBorder)
             .disabled(engine.multiCorderOn)
             HStack {
-                Text(engine.multiCorderOn ? L("녹화 중에는 설정을 바꿀 수 없습니다") : "")
-                    .font(.caption).foregroundColor(.orange)
+                Text(engine.multiCorderOn ? L("녹화 중에는 설정을 바꿀 수 없습니다") : L("시작·중지: 아래 바의 도구(⋯) 메뉴 › MultiCorder 시작"))
+                    .font(.caption).foregroundColor(engine.multiCorderOn ? .orange : .secondary)
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Button(L("닫기")) { dismiss() }.keyboardShortcut(.defaultAction)

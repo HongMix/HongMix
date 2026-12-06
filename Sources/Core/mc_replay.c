@@ -515,11 +515,19 @@ void mc_replay_store_seal(mc_replay_store *st) {
     pthread_cond_broadcast(&st->q_done);
     pthread_mutex_unlock(&st->q_lock);
     if (st->thread_ok) pthread_join(st->thread, NULL);
+    // Queue is empty and stays so (stop refuses writes before they touch ring/pq). Readers never touch
+    // ring/pq while pend_n == 0 / pq_count == 0. thread_ok is cleared under q_lock: flush reads it there.
+    pthread_mutex_lock(&st->q_lock);
     st->thread_ok = 0;
-    pthread_mutex_lock(&st->q_lock);    // queue is empty: readers never touch ring/pq while pend_n == 0
     free(st->ring); st->ring = NULL;
     free(st->pq); st->pq = NULL;
     pthread_mutex_unlock(&st->q_lock);
+    // No writer any more: close the write fds (a sealed clip kept one open per stream; many marked events
+    // would pile up open files). w_seg stays, so droppable_segment_locked still sees the newest segment.
+    pthread_mutex_lock(&st->w_lock);
+    for (int i = 0; i < st->n; i++)
+        if (st->s[i].w_fd >= 0) { close(st->s[i].w_fd); st->s[i].w_fd = -1; }
+    pthread_mutex_unlock(&st->w_lock);
 }
 
 void mc_replay_store_get_stats(mc_replay_store *st, mc_replay_store_stats *out) {

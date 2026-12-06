@@ -865,11 +865,14 @@ struct DiskTestRow: View {
         stopFlag = flag
         let f = folder
         let configs = engine.outputs.map(\.config)
+        let iso = engine.multiCorderSettings
+        let isoRate = iso.bytesPerSecond(files: engine.inputs.filter(\.multiCorder).count, format: engine.format)
         let format = engine.format
         DispatchQueue.global(qos: .userInitiated).async {
             let r = DiskSpeed.measure(folder: f, stop: { flag.isSet })
             // volume lookups (slow on a network disk) stay off the main thread and out of the view body
-            let needed = r == nil ? 0 : RecordDisk.neededBytesPerSecond(onVolumeOf: f, configs: configs, format: format)
+            let needed = r == nil ? 0 : RecordDisk.neededBytesPerSecond(onVolumeOf: f, configs: configs, format: format,
+                                                                             extra: [(iso.folder, isoRate)])
             DispatchQueue.main.async {
                 running = false
                 if let r { result = (f, r, needed) } else if !flag.isSet { failedFolder = f }
@@ -893,8 +896,8 @@ struct DiskTestRow: View {
         if fat32 { Text(L("FAT32: 파일이 4GB에서 끊겨 녹화가 멈춥니다. APFS 또는 exFAT으로 포맷하세요.")).font(.caption).foregroundColor(.red) }
         if r.fileSystem == "exfat" { Text(L("exFAT는 저널이 없어 녹화 중 분리나 정전 시 디스크가 손상될 수 있습니다. Mac 전용이면 APFS가 더 안전합니다.")).font(.caption).foregroundColor(.secondary) }
         if r.medium == nil { Text(L("디스크 종류를 알 수 없음 (네트워크 디스크는 속도가 네트워크에 따라 달라집니다)")).font(.caption).foregroundColor(.secondary) }
-        Text(r.rotational ? L("짧은 테스트입니다: HDD는 찰수록 느려집니다 (그래서 3배 여유를 요구합니다). MultiCorder ISO는 필요량에 포함되지 않습니다.")
-                          : L("짧은 테스트입니다: 일부 SSD는 수십 GB를 쓴 뒤 느려집니다. MultiCorder ISO는 필요량에 포함되지 않습니다.")).font(.caption2).foregroundColor(.secondary)
+        Text(r.rotational ? L("짧은 테스트입니다: HDD는 찰수록 느려집니다 (그래서 3배 여유를 요구합니다). 필요량에는 이 디스크로 가는 녹화·백업과 체크된 MultiCorder 입력이 모두 들어갑니다.")
+                          : L("짧은 테스트입니다: 일부 SSD는 수십 GB를 쓴 뒤 느려집니다. 필요량에는 이 디스크로 가는 녹화·백업과 체크된 MultiCorder 입력이 모두 들어갑니다.")).font(.caption2).foregroundColor(.secondary)
     }
 }
 

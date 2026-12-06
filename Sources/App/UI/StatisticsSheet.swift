@@ -124,7 +124,7 @@ struct StatisticsSheet: View {
             : (srt.contains(where: { $0.lossPercent > 0.3 || ($0.latencyMs > 0 && $0.rttMs * 4 > Double($0.latencyMs)) }) ? .warn : .ok)
         let output: PreflightItem.Level = engine.outputs.contains(where: { $0.state == Int32(MC_STATE_ERROR) }) ? .fail : .ok
         let diskGB = freeDiskGB
-        let storage: PreflightItem.Level = diskGB < 5 ? .fail : (diskGB < 50 ? .warn : .ok)
+        let storage: PreflightItem.Level = diskGB.map { $0 < 5 ? .fail : ($0 < 50 ? .warn : .ok) } ?? .ok
         return GroupBox(L("방송 시스템")) {
             HStack(spacing: 8) {
                 healthCard(L("렌더러"), renderer, renderer == .ok ? L("정상") : L("확인 필요"))
@@ -132,7 +132,7 @@ struct StatisticsSheet: View {
                 healthCard(L("입력"), inputs, inputs == .ok ? Lf("%@개 정상", "\(engine.inputs.count)") : L("신호 끊김"))
                 healthCard(L("네트워크"), network, srt.isEmpty ? L("SRT 연결 없음") : (network == .ok ? L("정상") : L("확인 필요")))
                 healthCard(L("출력"), output, engine.outputs.contains(where: { $0.running }) ? L("실행 중") : L("대기"))
-                healthCard(L("저장 공간"), storage, String(format: L("%.0f GB 남음"), diskGB))
+                healthCard(L("저장 공간"), storage, diskGB.map { String(format: L("%.0f GB 남음"), $0) } ?? "—")
             }
             .padding(4)
         }
@@ -212,7 +212,7 @@ struct StatisticsSheet: View {
                 resourceRow("GPU", MetalContext.shared.device.name)
                 resourceRow(L("CPU 코어"), "\(info.processorCount)")
                 resourceRow(L("메모리"), String(format: "%.1f GB", memoryGB))
-                resourceRow(L("SSD 여유"), String(format: "%.0f GB", freeDiskGB))
+                resourceRow(L("SSD 여유"), freeDiskGB.map { String(format: "%.0f GB", $0) } ?? "—")
                 GridRow {
                     Text(L("온도 상태")).foregroundColor(.secondary)
                     HStack(spacing: 5) { Circle().fill(thermalColor).frame(width: 8, height: 8); Text(thermal) }
@@ -228,10 +228,15 @@ struct StatisticsSheet: View {
         GridRow { Text(label).foregroundColor(.secondary); Text(value).lineLimit(1) }
     }
 
-    private var freeDiskGB: Double {
+    private var freeDiskPath: String {
         let configured = engine.outputs.first(where: { $0.config.kind == .record })?.config.recordFolder ?? "~/Movies"
-        let path = (configured as NSString).expandingTildeInPath
-        return Double(DiskSpace.freeBytes(at: path) ?? 0) / 1e9
+        return (configured as NSString).expandingTildeInPath
+    }
+
+    /// Read in the view body: cached, measured in the background (the volume query can block the main thread
+    /// for hundreds of ms on a busy disk). nil until the first measurement is in.
+    private var freeDiskGB: Double? {
+        DiskSpace.cachedFreeBytes(at: freeDiskPath).map { Double($0) / 1e9 }
     }
 
     private var overviewActions: some View {
@@ -312,7 +317,7 @@ struct StatisticsSheet: View {
         SRT links: \(allSRTStats.count)
         DeckLink available: \(mc_decklink_available() != 0 ? "yes" : "no")
         NDI runtime: \(mc_ndi_available() != 0 ? "loaded" : "not installed")
-        Free disk: \(String(format: "%.1f", freeDiskGB)) GB
+        Free disk: \(String(format: "%.1f", Double(DiskSpace.freeBytes(at: freeDiskPath) ?? 0) / 1e9)) GB
         Thermal: \(String(describing: ProcessInfo.processInfo.thermalState))
 
         Preflight

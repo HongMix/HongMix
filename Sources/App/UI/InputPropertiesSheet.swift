@@ -607,7 +607,7 @@ struct InputPropertiesSheet: View {
         Form {
             Section(L("MultiCorder (입력별 ISO 녹화)")) {
                 Toggle(L("이 입력을 MultiCorder로 녹화"), isOn: $input.multiCorder)
-                Text(L("하단 MultiCorder 버튼으로 시작하면 체크된 입력이 각각 별도 파일로 녹화됩니다. 오디오는 이 입력의 프리페이더 신호입니다."))
+                Text(L("아래 바의 도구(⋯) 메뉴 › MultiCorder 시작으로 녹화하면 체크된 입력이 각각 별도 파일로 녹화됩니다. 오디오는 이 입력의 프리페이더 신호입니다."))
                     .font(.caption)
                     .foregroundColor(.secondary)
             }

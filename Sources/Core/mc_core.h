@@ -227,7 +227,8 @@ int mc_replay_store_write(mc_replay_store *st, int stream, int64_t frame, const 
 /* Waits until everything queued so far is on disk (or failed). */
 void mc_replay_store_flush(mc_replay_store *st);
 /* Read-only from now on: writes what is queued, stops the writer and frees the write queue (a finished
-   clip keeps its index and files, not the queue's memory). Later writes are refused; reads keep working. */
+   clip keeps its index and files, not the queue's memory or write fds). Later writes are refused (-1); reads,
+   flush, clear and close keep working. Call it at most once at a time and not concurrently with close. */
 void mc_replay_store_seal(mc_replay_store *st);
 typedef struct {
     int queued_packets;

@@ -246,15 +246,8 @@ extension OutputConfig {
     }
 
     /// Free space on the volume holding `path` (walks up to the nearest existing folder).
-    static func freeSpace(at path: String) -> Int64? {
-        var p = path
-        let fm = FileManager.default
-        while !fm.fileExists(atPath: p), p != "/" { p = (p as NSString).deletingLastPathComponent }
-        let v = try? URL(fileURLWithPath: p).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey,
-                                                                      .volumeAvailableCapacityKey])
-        if let x = v?.volumeAvailableCapacityForImportantUsage, x > 0 { return x }
-        return v?.volumeAvailableCapacity.map(Int64.init)
-    }
+    /// Same measure as DiskSpace.freeBytes (one implementation; blocking, see there).
+    static func freeSpace(at path: String) -> Int64? { DiskSpace.freeBytes(at: path) }
 
     static func bytesText(_ b: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: b, countStyle: .file)
@@ -317,6 +310,19 @@ extension OutputConfig {
     }
 }
 
+extension MultiCorderSettings {
+    /// Bytes/s of all MultiCorder ISO files together (each file: this codec / bitrate + one 192 kbps audio track).
+    func bytesPerSecond(files: Int, format: VideoFormat) -> Double {
+        guard files > 0 else { return 0 }
+        var c = OutputConfig(kind: .record, name: "MultiCorder")
+        c.videoCodec = videoCodec
+        c.videoKbps = videoKbps
+        c.audioKbps = 192
+        c.extraAudioBuses = ""
+        return c.estimatedRecordBytesPerSecond(format: format) * Double(files)
+    }
+}
+
 /// Disk helpers for the recording-safety estimate (real free space, not "purgeable" space: a recording
 /// fails when the volume is really full).
 enum RecordDisk {
@@ -333,7 +339,9 @@ enum RecordDisk {
 
     /// What the record outputs writing to `folder`'s volume need together (main file and a backup on that volume).
     /// shortcut: MultiCorder ISOs aren't counted (DiskTestRow says so); add them when ISO rates are estimated.
-    static func neededBytesPerSecond(onVolumeOf folder: String, configs: [OutputConfig], format: VideoFormat) -> Double {
+    /// `extra`: other writers to count when they go to the same volume (MultiCorder ISO files: folder, bytes/s).
+    static func neededBytesPerSecond(onVolumeOf folder: String, configs: [OutputConfig], format: VideoFormat,
+                                     extra: [(folder: String, bytesPerSecond: Double)] = []) -> Double {
         func volume(_ p: String) -> NSObject? {
             let u = URL(fileURLWithPath: existingFolder((p as NSString).expandingTildeInPath))
             return (try? u.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier as? NSObject
@@ -344,6 +352,7 @@ enum RecordDisk {
             let rate = c.estimatedRecordBytesPerSecond(format: format)
             for f in [c.recordFolder, c.backupFolder] where !f.isEmpty && volume(f) == target { total += rate }
         }
+        for x in extra where x.bytesPerSecond > 0 && !x.folder.isEmpty && volume(x.folder) == target { total += x.bytesPerSecond }
         return total
     }
 
@@ -712,6 +721,9 @@ final class OutputChannel: ObservableObject, Identifiable {
 
     struct RecordFileError: Error { let message: String }
 
+    private static let reservedLock = NSLock()
+    private static var reservedPaths = Set<String>()       // names handed out this session (see nextRecordFile)
+
     /// Path + muxer for a new recording file ("HongMix_<date>_<time>.<ext>" in the record folder).
     private func nextRecordFile() -> Result<(path: String, container: String), RecordFileError> {
         let c = config
@@ -725,12 +737,19 @@ final class OutputChannel: ObservableObject, Identifiable {
         df.dateFormat = "yyyyMMdd_HHmmss"
         var ext = c.recordContainer
         if c.videoCodec == "prores" { ext = "mov" }
-        var path = (folder as NSString).appendingPathComponent("HongMix_\(df.string(from: Date())).\(ext)")
+        let stamp = df.string(from: Date())
+        var path = (folder as NSString).appendingPathComponent("HongMix_\(stamp).\(ext)")
         var n = 2
-        while FileManager.default.fileExists(atPath: path) {   // never overwrite (split within the same second)
-            path = (folder as NSString).appendingPathComponent("HongMix_\(df.string(from: Date()))_\(n).\(ext)")
+        // Never overwrite: a split within the same second, or two recordings (Record, Record 2 …) started together
+        // into one folder. The file doesn't exist yet when the second one asks, so names handed out are remembered.
+        Self.reservedLock.lock()
+        while FileManager.default.fileExists(atPath: path) || Self.reservedPaths.contains(path) {
+            path = (folder as NSString).appendingPathComponent("HongMix_\(stamp)_\(n).\(ext)")
             n += 1
         }
+        Self.reservedPaths.insert(path)
+        if Self.reservedPaths.count > 512 { Self.reservedPaths.removeAll(); Self.reservedPaths.insert(path) }
+        Self.reservedLock.unlock()
         return .success((path, ext == "ts" ? "mpegts" : (ext == "mp4" ? "mp4" : "mov")))
     }
 

@@ -247,7 +247,10 @@ final class ReplayEngine: ObservableObject {
     private var clockAnchors: [(tick: Int64, time: Double)] = []
     private var needAnchor = true
     private var aiIndex: [AIClipRef] = []
-    private var aiCancelled: Set<UUID> = []
+    /// lock. Bumped by every scheduleAI/dropAI of an event: a render whose generation is no longer current is
+    /// cancelled. (A set of cancelled ids lost the cancel when the camera changed mid-render: dropAI inserted,
+    /// scheduleAI removed it at once, and the stale render published a clip that was then never closed.)
+    private var aiGeneration: [UUID: Int] = [:]
     private var aiEpoch = 0
     private var playerSmooth = true
     private var playerAI = true
@@ -987,22 +990,23 @@ final class ReplayEngine: ObservableObject {
         lock.lock()
         let st = store, epoch = aiEpoch
         let kind = ReplaySettings.codecKind(recCodec)
-        aiCancelled.remove(e.id)
+        aiGeneration[e.id, default: 0] += 1
+        let gen = aiGeneration[e.id] ?? 0
         lock.unlock()
         guard let st = st, e.outFrame > e.inFrame else { return }
         aiClips[e.id] = ReplayAIClipState(camera: e.camera)
         let fmt = format, quality = settings.quality
         let dir = (settings.folderPath as NSString).appendingPathComponent("session-ai/\(e.id.uuidString)")
         aiQueue.async { [weak self] in
-            self?.renderAIClip(e, store: st, kind: kind, epoch: epoch, fmt: fmt, quality: quality, dir: dir)
+            self?.renderAIClip(e, store: st, kind: kind, epoch: epoch, gen: gen, fmt: fmt, quality: quality, dir: dir)
         }
     }
 
-    private func renderAIClip(_ e: ReplayEvent, store st: OpaquePointer, kind: Int, epoch: Int, fmt: VideoFormat,
+    private func renderAIClip(_ e: ReplayEvent, store st: OpaquePointer, kind: Int, epoch: Int, gen: Int, fmt: VideoFormat,
                               quality: Int, dir: String) {
         func cancelled() -> Bool {
             lock.lock(); defer { lock.unlock() }
-            return aiEpoch != epoch || aiCancelled.contains(e.id)
+            return aiEpoch != epoch || aiGeneration[e.id] != gen
         }
         func finish(failed: Bool) {
             DispatchQueue.main.async {
@@ -1095,7 +1099,7 @@ final class ReplayEngine: ObservableObject {
         mc_replay_sink_free(sink)
         mc_replay_store_seal(ast)           // on disk, read-only: frees the 32 MB write queue (it piled up per clip)
         lock.lock()
-        let stillValid = ok && aiEpoch == epoch && !aiCancelled.contains(e.id)
+        let stillValid = ok && aiEpoch == epoch && aiGeneration[e.id] == gen
         if stillValid {
             aiIndex.removeAll { $0.id == e.id }
             aiIndex.append(AIClipRef(id: e.id, inFrame: e.inFrame, outFrame: e.outFrame, camera: e.camera, store: ast))
@@ -1116,7 +1120,7 @@ final class ReplayEngine: ObservableObject {
     /// Drops an event's AI clip (deleted, or its angle changed).
     private func dropAI(_ id: UUID) {
         lock.lock()
-        aiCancelled.insert(id)
+        aiGeneration[id, default: 0] += 1
         let clips = aiIndex.filter { $0.id == id }
         aiIndex.removeAll { $0.id == id }
         lock.unlock()

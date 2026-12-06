@@ -448,15 +448,44 @@ struct MLHeldBoxes: Equatable {
 extension MultiLayoutSettings {
     /// The input box `k` shows in the live scene (the scene's own input, else the shared one).
     func shownInput(box k: Int) -> UUID? {
-        if scenes.indices.contains(scene), let own = scenes[scene].boxes[k].input { return own }
+        guard boxes.indices.contains(k) else { return nil }
+        if scenes.indices.contains(scene), scenes[scene].boxes.indices.contains(k), let own = scenes[scene].boxes[k].input { return own }
         return boxes[k].inputID
     }
 
+    /// Can box `k` of the live scene be emptied? Not when the scene has its own input there and the box also has a
+    /// shared input: clearing the scene's own input would show the shared one ("Empty" picked, another source on air).
+    /// MLSceneBox has no "explicitly empty"; add one if operators need an empty box there.
+    func canEmpty(box k: Int) -> Bool {
+        guard boxes.indices.contains(k) else { return false }
+        guard scenes.indices.contains(scene), scenes[scene].boxes.indices.contains(k), scenes[scene].boxes[k].input != nil else { return true }
+        return boxes[k].inputID == nil
+    }
+
     /// Change what box `k` shows in the live scene: the scene's own input if it has one, else the shared input.
-    /// shortcut: emptying a box that has its own scene input falls back to the shared input (no "explicitly
-    /// empty" in MLSceneBox); add one if operators need an empty box there.
-    mutating func put(_ id: UUID?, box k: Int) {
-        if scenes.indices.contains(scene), scenes[scene].boxes[k].input != nil { scenes[scene].boxes[k].input = id }
-        else { boxes[k].inputID = id }
+    /// Returns false (and changes nothing) for an empty that `canEmpty` refuses.
+    @discardableResult
+    mutating func put(_ id: UUID?, box k: Int) -> Bool {
+        guard boxes.indices.contains(k) else { return false }
+        if id == nil && !canEmpty(box: k) { return false }
+        if scenes.indices.contains(scene), scenes[scene].boxes.indices.contains(k), scenes[scene].boxes[k].input != nil {
+            scenes[scene].boxes[k].input = id
+        } else { boxes[k].inputID = id }
+        return true
+    }
+}
+
+/// Right-click on the Preview picture: which MultiLayout box is under the pointer.
+enum MLPick {
+    /// `x`, `y`: the pointer in the monitor view (points, from the top-left), `viewW`×`viewH`: the view, `frameW`×`frameH`:
+    /// the picture it shows (aspect-fit and centred, as the monitor draws it: a 9:16 or 4:3 canvas is pillarboxed in the
+    /// 16:9 monitor). nil = on the black bars, no scene, or no visible box there.
+    static func box(_ scene: MLScene?, x: Double, y: Double, viewW: Double, viewH: Double, frameW: Double, frameH: Double) -> Int? {
+        guard let scene, viewW > 0, viewH > 0, frameW > 0, frameH > 0 else { return nil }
+        let k = min(viewW / frameW, viewH / frameH)
+        let w = frameW * k, h = frameH * k
+        let u = (x - (viewW - w) / 2) / w, v = (y - (viewH - h) / 2) / h
+        guard u >= 0, u <= 1, v >= 0, v <= 1 else { return nil }
+        return scene.box(atX: u, y: v)
     }
 }

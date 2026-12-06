@@ -1362,6 +1362,20 @@ final class SwitcherEngine {
         switchEvents.send()
     }
 
+    /// Right-click box menus: is this MultiLayout on air (directly or inside something on air) right now?
+    func multiLayoutBoxMenuOnAir(_ id: UUID) -> Bool { isOnAir(id) }
+
+    /// A right-click box menu picked an input. The menu was shown for the MultiLayout on Preview, `shownOnAir` = its
+    /// on-air state then. A CUT / AUTO / overlay key while the menu was open (now on Program, or no longer on Preview)
+    /// refuses the pick, so a box the operator meant for Preview never changes on air by surprise.
+    func chooseMultiLayoutBox(_ m: MultiLayoutInput, _ id: UUID?, box k: Int, shownOnAir: Bool) {
+        guard previewID == m.id, isOnAir(m.id) == shownOnAir else {
+            lastMessage = L("MultiLayout 상태가 바뀌어 상자를 바꾸지 않았습니다. 다시 선택하세요")
+            return
+        }
+        m.chooseInput(id, box: k)
+    }
+
     func overlayOut(_ channel: Int) {
         let c = channel - 1
         guard (0..<SwitcherEngine.overlayCount).contains(c) else { return }
@@ -2693,7 +2707,7 @@ final class SwitcherEngine {
             let folder = ((recs.first?.config.recordFolder ?? multiCorderSettings.folder) as NSString).expandingTildeInPath
             let kbps = recs.reduce(0) { $0 + $1.config.videoKbps + $1.config.audioKbps }
                 + (multiCorderOn ? inputs.filter { $0.multiCorder }.count * (multiCorderSettings.videoKbps + 192) : 0)
-            if let free = DiskSpace.freeBytes(at: folder), kbps > 0 {
+            if let free = DiskSpace.cachedFreeBytes(at: folder), kbps > 0 {   // main thread, every second: never block on the disk
                 let secs = Double(free) * 8 / 1000 / Double(kbps)
                 let t = secs >= 3600 ? String(format: L("녹화 %.1f시간 남음"), secs / 3600) : String(format: L("녹화 %.0f분 남음"), secs / 60)
                 if t != recordRemaining { recordRemaining = t }

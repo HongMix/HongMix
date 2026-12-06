@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 // Guest Call: guests call in through VDO.Ninja (docs/research/vdo-ninja.md). This file is the logic only
 // (Foundation, no browser): links, the guest list and the commands for the director page. Tested by
@@ -49,11 +50,12 @@ struct GuestRoom: Codable, Equatable {
                     + push + [("minipreview", nil)])
     }
 
-    /// Same room + same name = same stream ID (letters and digits, as VDO.Ninja wants). FNV-1a: stable across launches.
+    /// Same room + same name = same stream ID (letters and digits, as VDO.Ninja wants). Keyed with the moderator key,
+    /// which no guest link contains: knowing room + name is not enough to compute (and pre-claim or hijack) the ID.
     func inviteStreamID(_ name: String) -> String {
-        var h: UInt64 = 0xcbf29ce484222325
-        for b in (room + "|" + name.lowercased()).utf8 { h = (h ^ UInt64(b)) &* 0x100000001b3 }
-        return "g" + String(h, radix: 36)
+        let mac = HMAC<SHA256>.authenticationCode(for: Data((room + "|" + GuestCall.nameKey(name)).utf8),
+                                                  using: SymmetricKey(data: Data(moderatorKey.utf8)))
+        return "g" + mac.prefix(10).map { String(format: "%02x", $0) }.joined()
     }
 
     /// Moderators: co-directors of the room, from their own browser (webcam works there).
@@ -119,6 +121,8 @@ struct CallGuest: Equatable {
     /// Took a dropped guest's place by name under a new stream ID: anyone with a guest link can type a name, so they
     /// keep the place but stay off the input (and in the queue) until the operator confirms it is the same person.
     var confirmRejoin = false
+    /// For `confirmRejoin`: the stream ID that guest had, so that guest coming back themselves gets the place back.
+    var claimedFrom: String? = nil
 }
 
 struct CallMessage: Equatable {
@@ -140,6 +144,14 @@ struct GuestCall {
     static let reconnectGrace: TimeInterval = 30
     /// Hung up by HongMix: not listed again while VDO.Ninja still reports them for a moment.
     private var hungUp: [String: Date] = [:]
+
+    /// A name compared the same way however it was typed: Unicode-normalized, case, width and spacing ignored.
+    /// Empty = no name.
+    static func nameKey(_ name: String) -> String {
+        name.precomposedStringWithCompatibilityMapping
+            .folding(options: [.caseInsensitive, .widthInsensitive], locale: nil)
+            .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+    }
 
     func guest(_ streamID: String) -> CallGuest? { guests.first { $0.streamID == streamID } }
     /// Guests HongMix let in (green room or an input) that VDO.Ninja still keeps in its queue: admit them (again).
@@ -187,16 +199,24 @@ struct GuestCall {
             known.append(g)
         }
         // A reload or network drop can bring the same person back under a new stream ID: a newcomer with the name of
-        // a dropped guest takes over their place (input, LIVE, ready) instead of being listed twice.
+        // a dropped guest takes over their place instead of being listed twice. Anyone with the guest link can type
+        // a name, so the newcomer stays off the input and in the queue until the operator confirms (confirmRejoin).
         var fresh: [CallGuest] = []
         for var s in seen where !known.contains(where: { $0.streamID == s.streamID }) {
-            // Same name as a guest who dropped within the grace time: their place back (the guest link has &queue,
-            // so a rejoin arrives queued; a stage other than .waiting makes needsAdmit let them in again).
-            // LIVE stays off: the operator decides when a returning guest is heard again.
-            if s.label != s.streamID,
-               let j = known.firstIndex(where: { $0.goneSince != nil && $0.label.caseInsensitiveCompare(s.label) == .orderedSame }) {
-                s.stage = known[j].stage; s.ready = s.ready || known[j].ready
-                s.confirmRejoin = s.stage != .greenRoom   // on an input: the operator confirms before picture and sound return
+            // The original guest is back under their own stream ID while a claimant holds the place: give it back.
+            if let c = known.firstIndex(where: { $0.confirmRejoin && $0.claimedFrom == s.streamID }) {
+                s.stage = known[c].stage; s.ready = known[c].ready
+                known[c].stage = known[c].queued ? .waiting : .greenRoom
+                known[c].confirmRejoin = false; known[c].claimedFrom = nil
+                fresh.append(s); continue
+            }
+            let key = Self.nameKey(s.label)
+            let match = known.indices.filter { known[$0].goneSince != nil && Self.nameKey(known[$0].label) == key }
+            // Only a clear case: a real name, and exactly one dropped guest with it.
+            if s.label != s.streamID, !key.isEmpty, match.count == 1, let j = match.first {
+                s.stage = known[j].stage       // LIVE and ready are not inherited: the operator decides
+                s.confirmRejoin = true
+                s.claimedFrom = known[j].streamID
                 known.remove(at: j)
             }
             fresh.append(s)

@@ -290,4 +290,54 @@ do {
     check(m.shownInput(box: 1) == other, "scene index out of range: the shared input")
 }
 
+// "Empty" on a box whose live scene has its own input: clearing it would show the shared input instead (another
+// source on air), so it is refused; with no shared input it empties
+do {
+    let shared = UUID(), own = UUID()
+    var m = MultiLayoutSettings()
+    m.scenes = [MLScene(name: "A")]
+    m.scene = 0
+    m.boxes[2].inputID = shared
+    m.scenes[0].boxes[2].input = own
+    check(!m.canEmpty(box: 2), "own scene input over a shared input: cannot empty")
+    let before = m
+    check(!m.put(nil, box: 2) && m == before, "a refused empty changes nothing")
+    check(m.put(shared, box: 2) && m.scenes[0].boxes[2].input == shared, "another input is fine")
+    m.boxes[3].inputID = nil
+    m.scenes[0].boxes[3].input = own
+    check(m.canEmpty(box: 3) && m.put(nil, box: 3) && m.shownInput(box: 3) == nil, "own input, no shared input: empties")
+    m.boxes[4].inputID = shared
+    check(m.canEmpty(box: 4) && m.put(nil, box: 4) && m.boxes[4].inputID == nil, "shared input only: empties")
+    check(!m.put(own, box: 8) && !m.canEmpty(box: -1) && m.shownInput(box: 9) == nil, "box out of range: nothing")
+}
+
+// Right-click on the Preview picture: the box under the pointer, letterboxing undone
+do {
+    var sc = MLScene(name: "quad")
+    sc.boxes[0] = MLSceneBox(visible: true, rect: MLRect(x: 0, y: 0, w: 0.5, h: 0.5))
+    sc.boxes[1] = MLSceneBox(visible: true, rect: MLRect(x: 0.5, y: 0, w: 0.5, h: 0.5))
+    sc.boxes[2] = MLSceneBox(visible: true, rect: MLRect(x: 0, y: 0.5, w: 0.5, h: 0.5))
+    sc.boxes[3] = MLSceneBox(visible: true, rect: MLRect(x: 0.5, y: 0.5, w: 0.5, h: 0.5))
+    sc.boxes[4] = MLSceneBox(visible: true, rect: MLRect(x: 0.4, y: 0.4, w: 0.2, h: 0.2))   // on top in the middle
+    // 16:9 canvas in a 16:9 monitor (320×180 points)
+    check(MLPick.box(sc, x: 40, y: 40, viewW: 320, viewH: 180, frameW: 1920, frameH: 1080) == 0, "16:9: top-left box")
+    check(MLPick.box(sc, x: 300, y: 170, viewW: 320, viewH: 180, frameW: 1920, frameH: 1080) == 3, "16:9: bottom-right box")
+    check(MLPick.box(sc, x: 160, y: 90, viewW: 320, viewH: 180, frameW: 1920, frameH: 1080) == 4, "overlapping boxes: the top one")
+    // 9:16 canvas pillarboxed in the 16:9 monitor: the picture is 101.25 points wide in the middle
+    check(MLPick.box(sc, x: 40, y: 40, viewW: 320, viewH: 180, frameW: 1080, frameH: 1920) == nil, "9:16: the black bar is no box")
+    check(MLPick.box(sc, x: 200, y: 20, viewW: 320, viewH: 180, frameW: 1080, frameH: 1920) == 1, "9:16: right half of the picture = box 2")
+    check(MLPick.box(sc, x: 120, y: 170, viewW: 320, viewH: 180, frameW: 1080, frameH: 1920) == 2, "9:16: bottom-left of the picture = box 3")
+    // x=175 is 0.55 of the view (inside the middle box 5) but 0.65 of the picture (box 4): the bars must be undone
+    check(MLPick.box(sc, x: 175, y: 90, viewW: 320, viewH: 180, frameW: 1080, frameH: 1920) == 3, "9:16: pointer maps into the picture, not the view")
+    // 4:3 canvas pillarboxed
+    check(MLPick.box(sc, x: 290, y: 90, viewW: 320, viewH: 180, frameW: 640, frameH: 480) == nil, "4:3: right bar")
+    check(MLPick.box(sc, x: 279, y: 170, viewW: 320, viewH: 180, frameW: 640, frameH: 480) == 3, "4:3: inside the picture's right edge")
+    // a wider-than-monitor view (letterbox top / bottom)
+    check(MLPick.box(sc, x: 200, y: 10, viewW: 320, viewH: 240, frameW: 1920, frameH: 1080) == nil && MLPick.box(sc, x: 40, y: 40, viewW: 320, viewH: 240, frameW: 1920, frameH: 1080) == 0, "letterbox: top bar, then the picture")
+    check(MLPick.box(nil, x: 1, y: 1, viewW: 320, viewH: 180, frameW: 1920, frameH: 1080) == nil, "no scene: no box")
+    check(MLPick.box(sc, x: 1, y: 1, viewW: 0, viewH: 0, frameW: 1920, frameH: 1080) == nil, "zero-size view: no box")
+    var hidden = sc; hidden.boxes[0].visible = false
+    check(MLPick.box(hidden, x: 40, y: 40, viewW: 320, viewH: 180, frameW: 1920, frameH: 1080) == nil, "hidden box: not picked")
+}
+
 if failures == 0 { print("multilayout: all checks passed") } else { print("multilayout: \(failures) failed"); exit(1) }

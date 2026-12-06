@@ -540,13 +540,22 @@ final class AudioMixer: ObservableObject {
             input.auChain.process(tmpBuf, frames: n)     // Audio Unit plugins (returns at once without any)
             diagDSP += CACurrentMediaTime() - td
             // trim + balance / channel volume (pre-fader)
+            // ramped across the block when it changed (dragging Gain / Balance on air stepped per block: zipper clicks)
             let tl = params.trim * params.leftGain, tr = params.trim * params.rightGain
-            if tl != 1 || tr != 1 {
+            let (l0, r0) = input.mixLastTrim ?? (tl, tr)
+            if l0 != tl || r0 != tr {
+                let sl = (tl - l0) / Float(n), sr = (tr - r0) / Float(n)
+                for i in 0..<n {
+                    tmpBuf[i * 2] *= l0 + sl * Float(i + 1)
+                    tmpBuf[i * 2 + 1] *= r0 + sr * Float(i + 1)
+                }
+            } else if tl != 1 || tr != 1 {
                 for i in 0..<n {
                     tmpBuf[i * 2] *= tl
                     tmpBuf[i * 2 + 1] *= tr
                 }
             }
+            input.mixLastTrim = (tl, tr)
             if isoIDs.contains(input.id) {
                 let iso: UnsafeMutablePointer<Float>
                 if let p = isoBufs[input.id] {

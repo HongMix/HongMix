@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <fcntl.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -20,6 +21,12 @@ enum { STREAMS = 3, AUDIO = 2, FRAMES = 1200 };
 
 static atomic_int failures;
 #define CHECK(c, ...) do { if (!(c)) { fprintf(stderr, "FAIL %s:%d: ", __FILE__, __LINE__); fprintf(stderr, __VA_ARGS__); fputc('\n', stderr); atomic_fetch_add(&failures, 1); } } while (0)
+
+static int open_fds(void) {
+    int n = 0;
+    for (int fd = 0; fd < 4096; fd++) if (fcntl(fd, F_GETFD) != -1) n++;
+    return n;
+}
 
 static double now_ms(void) {
     struct timespec ts;
@@ -241,7 +248,10 @@ int main(void) {
     printf("6) seal\n");
     st = mc_replay_store_open2(dir, STREAMS, 120, 2LL << 20, 1);
     p = run(st, 60, 0);
+    mc_replay_store_flush(st);
+    int fds_before = open_fds();
     mc_replay_store_seal(st);
+    CHECK(open_fds() < fds_before, "seal kept the write fds open (%d -> %d)", fds_before, open_fds());
     readback(st, p, 0, "sealed");
     uint8_t one[16] = {0};
     CHECK(mc_replay_store_write(st, 0, 1000, one, sizeof(one)) == -1, "sealed store accepted a write");

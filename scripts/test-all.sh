@@ -50,6 +50,8 @@ run audio_drift cc_run audio_drift tests/audio_drift_test.c Sources/Core/mc_audi
 [ $TIMED = 1 ] && run replay_store cc_plain replay_store $(pkg-config --cflags libavcodec) tests/replay_store_test.c Sources/Core/mc_replay.c \
   $(pkg-config --libs libavcodec libswscale libavutil) -framework CoreVideo -framework CoreFoundation
 [ $TIMED = 0 ] && skip replay_store
+run replay_seal cc_run replay_seal $(pkg-config --cflags libavcodec) tests/replay_seal_test.c Sources/Core/mc_replay.c \
+  $(pkg-config --libs libavcodec libswscale libavutil) -Wl,-rpath,"$FFP/lib" -framework CoreVideo -framework CoreFoundation
 for f in tests/*/run.sh; do
   d="$(basename "$(dirname "$f")")"
   # ptz drives a fake camera over real UDP/TCP with millisecond sleeps (throttle, dead-man)

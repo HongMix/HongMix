@@ -49,6 +49,14 @@ static void *produce(void *arg) {
     return NULL;
 }
 
+// flush racing the seal: it reads thread_ok/pq_count under q_lock while the seal joins and clears them
+static atomic_int stop_flusher;
+static void *flush_loop(void *arg) {
+    (void)arg;
+    while (!atomic_load(&stop_flusher)) { mc_replay_store_flush(st); usleep(500); }
+    return NULL;
+}
+
 static void *read_loop(void *arg) {
     unsigned seed = (unsigned)(uintptr_t)arg;
     uint8_t *ref = malloc(SIZE);
@@ -74,8 +82,9 @@ int main(void) {
     if (!mkdtemp(dir)) return 1;
     mc_replay_debug_write_hook = slow_disk;
     st = mc_replay_store_open2(dir, 1, 4 * 3600, 1 << 20, 1);      // 1 MB: three packets fill it
-    pthread_t prod, rd[READERS];
+    pthread_t prod, rd[READERS], fl;
     pthread_create(&prod, NULL, produce, NULL);
+    pthread_create(&fl, NULL, flush_loop, NULL);
     for (int i = 0; i < READERS; i++) pthread_create(&rd[i], NULL, read_loop, (void *)(uintptr_t)(i + 1));
 
     // let the queue fill and the producer block on it, readers hitting queue and disk meanwhile
@@ -92,6 +101,8 @@ int main(void) {
     long before = atomic_load(&reads_ok);
     usleep(200000);                                  // readers keep going on the sealed store
     CHECK(atomic_load(&reads_ok) > before, "no reads after seal");
+    atomic_store(&stop_flusher, 1);
+    pthread_join(fl, NULL);
     atomic_store(&stop_readers, 1);
     for (int i = 0; i < READERS; i++) pthread_join(rd[i], NULL);
 

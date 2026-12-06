@@ -1,4 +1,5 @@
 import Foundation
+import QuartzCore
 
 /// Pre-flight check before going on air (stream / record): signal, backups, SRT, destinations,
 /// disk, audio, renderer. Each item is OK / warning / problem with a one-line explanation.
@@ -103,6 +104,8 @@ extension SwitcherEngine {
 }
 
 enum DiskSpace {
+    /// Blocking: the volume query (`volumeAvailableCapacityForImportantUsage`) can take hundreds of ms on a busy,
+    /// slow or network disk. Never call it per frame or in a SwiftUI body; use `cachedFreeBytes` there.
     static func freeBytes(at path: String) -> Int64? {
         var p = path
         let fm = FileManager.default
@@ -114,5 +117,38 @@ enum DiskSpace {
             if let c = v.volumeAvailableCapacity { return Int64(c) }
         }
         return (try? fm.attributesOfFileSystem(forPath: p)[.systemFreeSize] as? NSNumber)?.int64Value
+    }
+
+    /// Non-blocking: the last `freeBytes` measured for `path` (nil until the first one is in), refreshed in the
+    /// background at most every 3 s. For the main thread: the 1 s stats timer (recording time left) and the
+    /// Statistics window body used to run the volume query on the main thread while recording.
+    static func cachedFreeBytes(at path: String) -> Int64? { Cache.shared.value(path) }
+
+    private final class Cache: @unchecked Sendable {
+        static let shared = Cache()
+        private let lock = NSLock()
+        private var values: [String: (bytes: Int64?, at: CFTimeInterval)] = [:]
+        private var querying: Set<String> = []
+        private let queue = DispatchQueue(label: "HongMix.diskspace", qos: .utility)
+
+        func value(_ path: String) -> Int64? {
+            lock.lock()
+            let hit = values[path]
+            let stale = hit.map { CACurrentMediaTime() - $0.at > 3 } ?? true
+            let start = stale && !querying.contains(path)
+            if start { querying.insert(path) }
+            lock.unlock()
+            if start {
+                queue.async {
+                    let bytes = DiskSpace.freeBytes(at: path)
+                    self.lock.lock()
+                    if self.values.count > 32 { self.values.removeAll() }   // paths come from settings: few
+                    self.values[path] = (bytes, CACurrentMediaTime())
+                    self.querying.remove(path)
+                    self.lock.unlock()
+                }
+            }
+            return hit?.bytes
+        }
     }
 }

@@ -1041,6 +1041,8 @@ class InputSource: ObservableObject, Identifiable {
         (self as? FFmpegInput)?.resetAudioQueueDiagnostics()
         mixDiagnosticsLock.lock(); _mixPrimeTransitions = 0; _mixUnderflows = 0; mixDiagnosticsLock.unlock()
     }
+    /// Render thread: trim × balance (left, right) used in the last mixed block (nil = not mixed yet), so a change ramps.
+    var mixLastTrim: (Float, Float)? = nil
     var mixLastGains = [Float](repeating: 0, count: 8) + [Float](repeating: 1, count: 8)   // 0 fader, 1 own-level sends, 8+b send level per bus
     let dsp = InputDSPState()
     /// Audio Unit plugins of this input (render thread runs it after `dsp`).

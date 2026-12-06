@@ -147,6 +147,61 @@ check(pushOf(ir.guestLink(named: "Niels")) != pushOf(ir.guestLink(named: "Anna")
 check(pushOf(ir.guestLink(named: "Niels"))?.allSatisfy { $0.isLetter || $0.isNumber } == true, "stream ID is alphanumeric")
 check(pushOf(ir.guestLink) == nil, "the open guest link has no fixed ID")
 
+// Invite IDs: keyed with the moderator key, so room + name alone don't give the ID
+let ir2 = GuestRoom(room: "hmABCDEFGHJK", password: "p", moderatorKey: "other")
+check(pushOf(ir.guestLink(named: "Niels")) != pushOf(ir2.guestLink(named: "Niels")), "invite ID depends on the secret moderator key")
+check(pushOf(ir.guestLink(named: "Ni\u{0065}\u{0301}ls")) == pushOf(ir.guestLink(named: "Ni\u{00E9}ls")), "composed / decomposed names: same ID")
+
+// Name matching: Unicode, spacing, empty
+var rn = GuestCall()
+rn.update(details: details(#"{"u1":{"streamID":"o","label":"Ren\u00e9  Lee"}}"#), now: t0)
+rn.update(details: details("{}"), now: t0 + 1)
+rn.update(details: details(#"{"u2":{"streamID":"n","label":" RENE\u0301 lee "}}"#), now: t0 + 2)
+check(rn.guests.count == 1 && rn.guest("n")?.confirmRejoin == true, "same name typed differently (accents, spacing, case) is the same name")
+var re = GuestCall()
+re.update(details: details(#"{"u1":{"streamID":"o","label":" "}}"#), now: t0)
+re.update(details: details("{}"), now: t0 + 1)
+re.update(details: details(#"{"u2":{"streamID":"n","label":"  "}}"#), now: t0 + 2)
+check(re.guests.count == 2 && re.guest("n")?.confirmRejoin == false, "blank names never take a place")
+
+// Green room takeover also waits for the operator, and is not admitted by itself
+var rgr = GuestCall()
+rgr.update(details: details(#"{"u1":{"streamID":"o","label":"Ann","others":{"remove-queue":false}}}"#), now: t0)
+rgr.setReady("o", true)
+rgr.update(details: details("{}"), now: t0 + 1)
+rgr.update(details: details(#"{"u2":{"streamID":"n","label":"ann","others":{"remove-queue":true}}}"#), now: t0 + 2)
+check(rgr.guest("n")?.confirmRejoin == true && rgr.needsAdmit.isEmpty && rgr.guest("n")?.ready == false, "green room takeover: not admitted, not ready, until confirmed")
+
+// Two dropped guests with one name: ambiguous, nobody takes a place
+var rd = GuestCall()
+rd.update(details: details(#"{"u1":{"streamID":"a1","label":"Sam"},"u2":{"streamID":"a2","label":"sam"}}"#), now: t0)
+rd.update(details: details("{}"), now: t0 + 1)
+rd.update(details: details(#"{"u3":{"streamID":"n","label":"Sam"}}"#), now: t0 + 2)
+check(rd.guest("n")?.confirmRejoin == false && rd.guests.count == 3, "ambiguous name: no takeover")
+
+// The real guest comes back under the old ID while a claimant holds the place: place goes back to them
+var ro = GuestCall()
+ro.update(details: details(#"{"u1":{"streamID":"old","label":"Niels"}}"#), now: t0)
+ro.assign("old", slot: 1)
+ro.update(details: details("{}"), now: t0 + 1)
+ro.update(details: details(#"{"u9":{"streamID":"imp","label":"Niels"}}"#), now: t0 + 5)
+ro.update(details: details(#"{"u9":{"streamID":"imp","label":"Niels"},"u1":{"streamID":"old","label":"Niels"}}"#), now: t0 + 8)
+check(ro.guest("old")?.stage == .onInput(1) && ro.guest("old")?.confirmRejoin == false && ro.guest("imp")?.stage == .greenRoom
+      && ro.guest("imp")?.confirmRejoin == false && ro.guests.count == 2, "original guest back: gets the place, claimant goes to the green room")
+// grace edges
+var rgE = GuestCall()
+rgE.update(details: details(#"{"u1":{"streamID":"o","label":"Zed"}}"#), now: t0)
+rgE.assign("o", slot: 1)
+rgE.update(details: details("{}"), now: t0 + 1)
+rgE.update(details: details(#"{"u2":{"streamID":"n","label":"Zed"}}"#), now: t0 + 1 + GuestCall.reconnectGrace - 0.1)
+check(rgE.guest("n")?.confirmRejoin == true, "rejoin just inside the grace time: place claimed (needs confirmation)")
+var rgL = GuestCall()
+rgL.update(details: details(#"{"u1":{"streamID":"o","label":"Zed"}}"#), now: t0)
+rgL.assign("o", slot: 1)
+rgL.update(details: details("{}"), now: t0 + 1)
+rgL.update(details: details(#"{"u2":{"streamID":"n","label":"Zed"}}"#), now: t0 + 1 + GuestCall.reconnectGrace + 0.1)
+check(rgL.guest("n")?.confirmRejoin == false && rgL.guest("n")?.stage == .greenRoom && rgL.guests.count == 1, "rejoin just after the grace time: ordinary newcomer")
+
 // LIVE only on an input: refused in the green room
 var gl = GuestCall()
 gl.update(details: details(#"{"u1":{"streamID":"a","label":"A"}}"#), now: t0)

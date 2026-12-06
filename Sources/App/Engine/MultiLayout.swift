@@ -147,6 +147,7 @@ final class MultiLayoutInput: InputSource {
     /// The operator picks an input for box `k`: on air with "changes on take" it waits, else it goes in at once.
     func chooseInput(_ input: UUID?, box k: Int) {
         guard multiLayout.boxes.indices.contains(k) else { return }
+        if input == nil && !multiLayout.canEmpty(box: k) { return }   // would show the shared input, not an empty box
         if InputSource.holdOnAir?(self) == true {
             heldBoxes.set(input, box: k, current: multiLayout.shownInput(box: k))
         } else {
