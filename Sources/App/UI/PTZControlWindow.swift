@@ -60,7 +60,7 @@ struct PTZControlWindow: View {
         }
         .padding(16)
         // content sits at the top (no empty band above the title when the window is taller than the content)
-        .frame(minWidth: 680, maxWidth: .infinity, minHeight: ptzCameras.isEmpty ? 420 : 560, maxHeight: .infinity,
+        .frame(minWidth: 680, maxWidth: .infinity, minHeight: (ptzCameras.isEmpty ? 420 : 560) + (AppLook.hardware ? 200 : 0), maxHeight: .infinity,
                alignment: .topLeading)
         .background(BrushedMetal(base: AppLook.hardware ? Theme.window : .clear))
         .onAppear { PTZManager.shared.attach(engine: engine) }
@@ -190,8 +190,10 @@ private struct PTZControlBody: View {
                                 Button(L("삭제"), role: .destructive) { ptz.deletePreset(p.number) }
                             }
                         }
+                        .padding(.vertical, 3)
                     }
                 }
+                .frame(height: 52)   // a horizontal ScrollView doesn't take its content's height
                 Divider().frame(height: 36)
                 TextField("", text: $newName, prompt: Text(L("이름 (선택)"))).labelsHidden().frame(width: 110)
                 Button {
