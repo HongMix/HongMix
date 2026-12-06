@@ -650,6 +650,7 @@ struct InputGrid: View {
 
     private var shown: [InputSource] {
         engine.inputs.filter { i in
+            !i.hiddenInInputs &&
             (category == 0 || i.category == category) &&
             (search.isEmpty || i.name.localizedCaseInsensitiveContains(search) || "\(engine.number(of: i))" == search)
         }

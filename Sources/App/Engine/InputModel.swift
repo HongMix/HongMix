@@ -548,6 +548,8 @@ struct InputConfig: Codable, Identifiable, Equatable {
     var collapsed: Bool = false
     /// Fully fold an input card to its title bar while leaving the switcher input available.
     var folded: Bool = false
+    /// Not listed among the input tiles (audio inputs: they live in the mixer; off by default)
+    var hiddenInInputs: Bool = false
     /// Signal loss (live inputs): 0 keep last frame, 1 black, 2 colour bars "NO SIGNAL"
     var lossMode: Int = 2
     var backupInputID: UUID? = nil      // failover: cut to this input when this one is live and loses signal
@@ -650,6 +652,7 @@ struct InputConfig: Codable, Identifiable, Equatable {
         clock = c.value(.clock, d.clock)
         collapsed = c.value(.collapsed, d.collapsed)
         folded = c.value(.folded, d.folded)
+        hiddenInInputs = c.value(.hiddenInInputs, d.hiddenInInputs)
         lossMode = c.value(.lossMode, d.lossMode)
         backupInputID = c.value(.backupInputID, d.backupInputID)
         autoReturn = c.value(.autoReturn, d.autoReturn)
@@ -844,6 +847,7 @@ class InputSource: ObservableObject, Identifiable {
     @Published var neverOnAir: Bool
     @Published var collapsed: Bool = false
     @Published var folded: Bool = false
+    @Published var hiddenInInputs: Bool = false
     @Published var lossMode: Int = 2 { didSet { applyLossSubstitute() } }
     @Published var backupInputID: UUID?
     @Published var autoReturn = true
@@ -1083,6 +1087,7 @@ class InputSource: ObservableObject, Identifiable {
         self.neverOnAir = config.neverOnAir
         self.collapsed = config.collapsed
         self.folded = config.folded
+        self.hiddenInInputs = config.hiddenInInputs
         self.lossMode = config.lossMode
         self.backupInputID = config.backupInputID
         self.autoReturn = config.autoReturn
@@ -1217,6 +1222,7 @@ class InputSource: ObservableObject, Identifiable {
         c.neverOnAir = neverOnAir
         c.collapsed = collapsed
         c.folded = folded
+        c.hiddenInInputs = hiddenInInputs
         c.lossMode = lossMode
         c.backupInputID = backupInputID
         c.autoReturn = autoReturn
