@@ -54,6 +54,7 @@ struct PTZPanel: View {
                         Slider(value: $ptz.config.smoothTime, in: 0...2, step: 0.1).labelsHidden().frame(width: 220)
                         HStack {
                             Button(L("홈")) { ptz.home() }
+                            PTZTrackButton(ptz: ptz)
                             Button(L("자동 초점")) { ptz.focusAuto() }
                         }
                     }

@@ -994,6 +994,7 @@ final class PTZController: ObservableObject {
     }
 
     func disconnect() {
+        stopTracking()
         easer.reset()
         easer.sync()
         panTilt.stop()
@@ -1022,6 +1023,7 @@ final class PTZController: ObservableObject {
     /// change and every ~200 ms while held still; (0, 0) or `stopMove()` on release. Stops by itself if
     /// no call arrives for 500 ms.
     func move(panSpeed: Double, tiltSpeed: Double) {
+        if panSpeed != 0 || tiltSpeed != 0 { stopTracking() }   // the operator takes over
         connect()
         let v = PTZVelocity(pan: panSpeed, tilt: tiltSpeed, scale: config.panTiltSpeed)
         if smooth { easer.setPanTilt(v.pan, v.tilt, time: config.smoothTime, latched: false) } else { panTilt.set(v) }
@@ -1046,10 +1048,43 @@ final class PTZController: ObservableObject {
         zoomDriver.stop()
     }
 
+    // MARK: person tracking (PTZTracker)
+
+    /// Following a person: their outline (picture 0…1, top-left) and whether they are lost; nil = not tracking.
+    @Published private(set) var tracking: PTZTrackStatus?
+    private var tracker: PTZTracker?
+
+    /// Starts following the person nearest the middle, or the one at `pick` (a point on the camera's picture).
+    /// Returns an error text when the camera's input is gone.
+    @discardableResult
+    func startTracking(pick: CGPoint? = nil) -> String? {
+        stopTracking()
+        guard let input = engine?.input(withID: inputID) else { return "Input not found" }
+        connect()
+        tracking = PTZTrackStatus(box: nil, lost: false)
+        tracker = PTZTracker(input: input, pick: pick) { [weak self] cmd, box, lost in
+            guard let self, self.tracker != nil else { return }
+            self.tracking = PTZTrackStatus(box: box, lost: lost)
+            let v = PTZVelocity(pan: cmd.pan, tilt: cmd.tilt, scale: self.config.panTiltSpeed)
+            // always ramped (a tracking camera never jerks), at least 0.6 s; refreshed every frame (fed)
+            self.easer.setPanTilt(v.pan, v.tilt, time: max(0.6, self.config.smoothTime), latched: false)
+        }
+        return nil
+    }
+
+    func stopTracking() {
+        guard tracker != nil else { return }
+        tracker?.stop()
+        tracker = nil
+        tracking = nil
+        easer.setPanTilt(0, 0, time: max(0.6, config.smoothTime), latched: false)   // ease to a stop
+    }
+
     // MARK: latched commands (buttons / API) — no dead-man
 
     /// Starts moving until `stopMove()` (vMix PTZMove…). pan/tilt direction -1, 0, 1; speed 0…1.
     func startMove(pan: Int, tilt: Int, speed: Double) {
+        stopTracking()
         let s = max(0.01, min(1, speed))
         let p = pan.signum() * max(1, Int((s * Double(VISCA.maxPanSpeed)).rounded()))
         let t = tilt.signum() * max(1, Int((s * Double(VISCA.maxTiltSpeed)).rounded()))
@@ -1067,6 +1102,7 @@ final class PTZController: ObservableObject {
     }
 
     func home() {
+        stopTracking()
         easer.reset()
         panTilt.invalidate()
         panTilt.sync()          // a ramped speed already handed to the driver goes out before .home, not after
@@ -1082,6 +1118,7 @@ final class PTZController: ObservableObject {
     // MARK: presets
 
     func recallPreset(_ number: Int) {
+        stopTracking()
         easer.reset()
         panTilt.invalidate()
         zoomDriver.invalidate()
@@ -1210,7 +1247,9 @@ final class PTZManager {
         case "ptzmoveupright": c.startMove(pan: 1, tilt: 1, speed: pt)
         case "ptzmovedownleft": c.startMove(pan: -1, tilt: -1, speed: pt)
         case "ptzmovedownright": c.startMove(pan: 1, tilt: -1, speed: pt)
-        case "ptzmovestop": c.stopMove()
+        case "ptzmovestop": c.stopTracking(); c.stopMove()
+        case "ptztrackstart": return c.startTracking()                // HongMix: follow the person nearest the middle
+        case "ptztrackstop": c.stopTracking()
         case "ptzhome": c.home()
         case "ptzzoomin": c.startZoom(direction: 1, speed: speed ?? c.config.zoomSpeed)
         case "ptzzoomout": c.startZoom(direction: -1, speed: speed ?? c.config.zoomSpeed)

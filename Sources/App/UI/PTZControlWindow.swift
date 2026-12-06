@@ -77,6 +77,7 @@ struct PTZControlWindow: View {
             MonitorView(fps: 15) { i.monitorFrame() }
                 .aspectRatio(16 / 9, contentMode: .fit)
                 .background(Color.black)
+                .overlay(PTZTrackOverlay(ptz: PTZManager.shared.controller(for: i)))
             HStack(spacing: 4) {
                 Text("\(number)").font(.system(size: 11, weight: .bold)).padding(.horizontal, 5)
                     .background(RoundedRectangle(cornerRadius: 3).fill(selected ? Color.accentColor : Color.black.opacity(0.7)))
@@ -149,7 +150,10 @@ private struct PTZControlBody: View {
                     row(L("부드럽게 시작·정지"), hint: ptz.config.smoothTime > 0 ? String(format: "%.1f s", ptz.config.smoothTime) : L("끔")) {
                         Slider(value: $ptz.config.smoothTime, in: 0...2, step: 0.1).labelsHidden().frame(width: 260)
                     }
-                    Button(L("홈")) { ptz.home() }
+                    HStack {
+                        Button(L("홈")) { ptz.home() }
+                        PTZTrackButton(ptz: ptz)
+                    }
                 }
             }
             VStack(alignment: .leading, spacing: 6) {
@@ -379,5 +383,42 @@ private struct PTZKeyCatcher: NSViewRepresentable {
         }
 
         deinit { teardown() }
+    }
+}
+
+/// Track: the camera follows the person nearest the middle; pressed again (or joystick / preset / Home) stops it.
+struct PTZTrackButton: View {
+    @ObservedObject var ptz: PTZController
+    var body: some View {
+        let on = ptz.tracking != nil
+        Button { if on { ptz.stopTracking() } else { ptz.startTracking() } } label: {
+            Label(L("추적"), systemImage: on ? "person.fill.viewfinder" : "person.crop.rectangle")
+        }
+        .tint(on ? .accentColor : nil)
+        .buttonStyle(.bordered)
+        .help(on ? L("추적 중: 다시 누르거나 조이스틱·프리셋·홈으로 멈춥니다")
+                 : L("가운데에 가장 가까운 사람을 따라갑니다 (화면 안에서는 자유롭게 움직여도 됩니다)"))
+    }
+}
+
+/// On the camera's picture (never on air): the outline of the person followed, and a badge while lost.
+struct PTZTrackOverlay: View {
+    @ObservedObject var ptz: PTZController
+    var body: some View {
+        GeometryReader { g in
+            if let t = ptz.tracking {
+                if let b = t.box, !t.lost {
+                    Rectangle().stroke(Color.yellow, lineWidth: 2)
+                        .frame(width: b.width * g.size.width, height: b.height * g.size.height)
+                        .position(x: b.midX * g.size.width, y: b.midY * g.size.height)
+                }
+                Text(t.lost ? L("사람을 놓침, 기다리는 중...") : L("추적 중"))
+                    .font(.system(size: 11, weight: .semibold)).foregroundColor(.black)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(RoundedRectangle(cornerRadius: 3).fill(t.lost ? Color.orange : Color.yellow))
+                    .position(x: g.size.width / 2, y: g.size.height - 14)
+            }
+        }
+        .allowsHitTesting(false)
     }
 }

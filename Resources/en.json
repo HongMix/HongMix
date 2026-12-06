@@ -1,5 +1,10 @@
 {
   "시작·중지: 아래 바의 도구(⋯) 메뉴 › MultiCorder 시작": "Start / stop: Tools (⋯) menu in the bottom bar › Start MultiCorder",
+  "추적": "Track",
+  "추적 중": "Tracking",
+  "사람을 놓침, 기다리는 중...": "Person lost, waiting...",
+  "추적 중: 다시 누르거나 조이스틱·프리셋·홈으로 멈춥니다": "Tracking: press again, or use the joystick, a preset or Home to stop",
+  "가운데에 가장 가까운 사람을 따라갑니다 (화면 안에서는 자유롭게 움직여도 됩니다)": "Follows the person nearest the middle (they can move freely inside the shot)",
   "부드럽게 시작·정지": "Smooth start / stop",
   "다시 들어옴 — 같은 사람인가요?": "Back again — same person?",
   "끊긴 게스트와 같은 이름으로 새로 들어왔습니다. 확인하기 전까지 입력에 나오지 않습니다.": "Joined again with the name of a guest who dropped. Not on the input until you let them in.",
