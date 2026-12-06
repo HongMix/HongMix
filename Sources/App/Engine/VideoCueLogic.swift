@@ -569,6 +569,13 @@ enum CueInbox {
 
     static func listName(editor: String) -> String { editor.isEmpty ? "Inbox" : "Inbox – \(editor)" }
 
+    /// Bytes per second an upload may take: 200 Mbit/s leaves a gigabit network ~800 Mbit/s for NDI;
+    /// half while a stream / recording / other output runs (the network and the recording disk are the show's).
+    static func limit(live: Bool) -> Double { live ? 12_500_000 : 25_000_000 }
+
+    /// Seconds to wait before reading more, after `bytes` in `elapsed` seconds, to stay at `limit` on average.
+    static func wait(bytes: Int, elapsed: Double, limit: Double) -> Double { max(0, Double(bytes) / limit - elapsed) }
+
     /// `name` in `folder`, or "name 2.ext", "name 3.ext" … when taken: an upload never overwrites a file.
     static func freePath(_ name: String, in folder: String, exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> String {
         let stem = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension

@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import QuartzCore
 
 /// Video Cue inbox for editors: `/videocue/inbox?key=TOKEN[&p=player]` is a page where an editor drops media
 /// files (laptop or phone); `/videocue/upload?key=&p=&name=&file=` takes one file as the request body.
@@ -24,6 +25,16 @@ enum VideoCueInbox {
     static var folder: String { ("~/Movies/HongMix/Inbox" as NSString).expandingTildeInPath }
     /// Space kept free on the disk: an upload never fills it up (recordings run from the same disk).
     static let reserve = 5_000_000_000
+
+    /// true while a stream / recording / other output runs (set by SwitcherEngine; main thread).
+    static var outputsLive: () -> Bool = { false }
+    /// Its last value, for the HTTP queue (refreshed about once a second while an upload runs).
+    private static var live = false
+    private static let liveLock = NSLock()
+    private static func refreshLive() {
+        DispatchQueue.main.async { let v = outputsLive(); liveLock.lock(); live = v; liveLock.unlock() }
+    }
+    private static var isLive: Bool { liveLock.lock(); defer { liveLock.unlock() }; return live }
 
     /// The page (GET /videocue/inbox).
     static func route(_ path: String, _ q: [String: String]) -> (String, String, String)? {
@@ -59,12 +70,23 @@ enum VideoCueInbox {
             reply("200 OK", "ok")
         }
         // shortcut: a sender that stalls without closing keeps its .part file until the connection drops
+        let start = CACurrentMediaTime()
+        var checked = start
+        refreshLive()
         func next(_ d: Data) {
             do {
                 if !d.isEmpty, try file.write(d) { return done() }
             } catch {
                 file.cancel(); return reply("500 Internal Server Error", "can't write the file")
             }
+            // speed limit: not reading makes TCP slow the sender down, so the show keeps its network
+            let now = CACurrentMediaTime()
+            if now - checked > 1 { checked = now; refreshLive() }
+            let w = CueInbox.wait(bytes: file.written, elapsed: now - start, limit: CueInbox.limit(live: isLive))
+            if w > 0.005 { return DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + w) { receiveMore() } }
+            receiveMore()
+        }
+        func receiveMore() {
             conn.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { data, _, isComplete, error in
                 if let data, !data.isEmpty { return next(data) }
                 if isComplete || error != nil {

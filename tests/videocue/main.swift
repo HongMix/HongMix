@@ -328,6 +328,14 @@ do {
     try? FileManager.default.removeItem(atPath: dir)
 }
 
+// Inbox speed limit: the upload never takes the network or the disk from the show
+do {
+    check(CueInbox.limit(live: false) == 25_000_000 && CueInbox.limit(live: true) == 12_500_000, "25 MB/s, 12.5 MB/s while outputs run")
+    check(CueInbox.wait(bytes: 25_000_000, elapsed: 1, limit: 25_000_000) == 0, "on pace: no wait")
+    check(abs(CueInbox.wait(bytes: 50_000_000, elapsed: 1, limit: 25_000_000) - 1) < 0.001, "twice too fast after 1 s: wait 1 s")
+    check(CueInbox.wait(bytes: 1_000, elapsed: 0, limit: 25_000_000) < 0.001, "the start is never held up")
+}
+
 // Dropping on the lower half of a cue: after it, in its group
 do {
     var l = pl; l.moveCues([pl[0].id], after: pl[2].id)
