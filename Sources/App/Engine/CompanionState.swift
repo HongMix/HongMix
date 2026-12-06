@@ -30,12 +30,6 @@ enum CompanionState {
         d["overlays"] = (0..<SwitcherEngine.overlayCount).map { c -> [String: Any] in
             ["channel": c + 1, "input": e.number(ofID: e.overlayIDs[c]), "on": e.overlayOn[c]]
         }
-        let vc = VideoCueEngine.shared
-        let cues = vc.list.cues
-        let names: [String] = cues.map(\.displayName)
-        let liveName: String = vc.liveCue?.displayName ?? ""          // 2.6.x: decks hold cues, not list indices
-        let nextName: String = names.indices.contains(vc.selected) ? names[vc.selected] : ""
-        let remaining: Double = fin(vc.remaining ?? -1, or: -1)
         // Aux 1–3 = Output 2–4: what each carries (input number when it's an input, else 0)
         d["aux"] = (2...4).map { b -> [String: Any] in
             let s = e.busSources[b - 2]
@@ -51,8 +45,16 @@ enum CompanionState {
             }
             return ["aux": b - 1, "output": b, "input": 0, "source": token]
         }
-        d["videoCue"] = ["selected": vc.selected + 1, "live": (vc.liveIndex ?? -1) + 1, "liveName": liveName,
-                         "nextName": nextName, "remaining": remaining, "length": fin(vc.liveLength ?? 0), "cues": names] as [String: Any]
+        func cueState(_ vc: VideoCueEngine) -> [String: Any] {
+            let names: [String] = vc.list.cues.map(\.displayName)
+            let liveName: String = vc.liveCue?.displayName ?? ""          // 2.6.x: decks hold cues, not list indices
+            let nextName: String = names.indices.contains(vc.selected) ? names[vc.selected] : ""
+            let remaining: Double = fin(vc.remaining ?? -1, or: -1)
+            return ["player": vc.number, "selected": vc.selected + 1, "live": (vc.liveIndex ?? -1) + 1, "liveName": liveName,
+                    "nextName": nextName, "remaining": remaining, "length": fin(vc.liveLength ?? 0), "cues": names]
+        }
+        d["videoCue"] = cueState(.shared)
+        d["videoCuePlayers"] = VideoCueEngine.players.map(cueState)
         d["multiLayouts"] = e.inputs.enumerated().compactMap { k, i -> [String: Any]? in
             guard let m = i as? MultiLayoutInput else { return nil }
             let s = m.multiLayout

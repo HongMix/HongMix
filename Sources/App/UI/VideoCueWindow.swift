@@ -4,11 +4,71 @@ import UniformTypeIdentifiers
 import QuickLookThumbnailing
 import AVFoundation
 
-/// Window "Video Cue": the cue list (drop files), GO / STOP / PANIC, what plays and what's next, and the
-/// selected cue's settings. Space = GO and Esc = STOP while this window is in front.
+/// Window "Video Cue": with more than one cue player, a choice of player on top; then that player's window.
 struct VideoCueWindow: View {
     @Environment(SwitcherEngine.self) var engine
-    @ObservedObject var cue = VideoCueEngine.shared
+    @ViewState private var player = 1
+
+    var body: some View {
+        let n = min(player, CuePlayerPicker.count(engine))
+        VStack(spacing: 0) {
+            CuePlayerPicker(player: $player, canAdd: true).padding(.horizontal, 14).padding(.top, 10)
+            VideoCuePlayerWindow(cue: VideoCueEngine.player(n)).id(n)
+        }
+        .background(BrushedMetal(base: AppLook.hardware ? Theme.window : Color(white: 0.08)))
+    }
+}
+
+/// "Video Cue 1 | Video Cue 2 | +": which cue player a window or module shows. Each player has its own
+/// playlists and its own Video Cue input(s); + (window) makes the next player with its input.
+struct CuePlayerPicker: View {
+    @Environment(SwitcherEngine.self) var engine
+    @Binding var player: Int
+    var canAdd = false
+
+    /// Players there are: every one made so far, and every one an input shows.
+    static func count(_ e: SwitcherEngine) -> Int {
+        max(VideoCueEngine.players.count, e.inputs.compactMap { ($0 as? VideoCueInput)?.player.number }.max() ?? 1)
+    }
+
+    var body: some View {
+        let n = Self.count(engine)
+        if n > 1 || canAdd {
+            HStack(spacing: 4) {
+                ForEach(1...n, id: \.self) { k in
+                    Button { player = k } label: {
+                        Text("Video Cue \(k)").font(.system(size: 11, weight: .bold)).lineLimit(1)
+                            .padding(.horizontal, 10).frame(height: 24)
+                            .foregroundColor(k == min(player, n) ? .white : .secondary)
+                            .replayKey(k == min(player, n) ? Theme.accent : ReplayKey.neutral, radius: 4)
+                    }
+                    .buttonStyle(.plain)
+                }
+                if canAdd && n < VideoCueEngine.maxPlayers {
+                    Button {
+                        var c = InputConfig(kind: .videoCue, name: "Video Cue \(n + 1)")
+                        c.cuePlayer = n + 1
+                        VideoCueEngine.player(n + 1).load(VideoCueList())   // its backdrop, as after opening a project
+                        engine.addInput(c)
+                        player = n + 1
+                    } label: {
+                        Image(systemName: "plus").font(.system(size: 11, weight: .bold)).frame(width: 24, height: 24)
+                            .replayKey(ReplayKey.neutral, radius: 4)
+                    }
+                    .buttonStyle(.plain)
+                    .help(L("새 Video Cue 플레이어 (자체 목록과 자체 입력)"))
+                }
+                Spacer(minLength: 0)
+            }
+        }
+    }
+}
+
+/// One cue player: the cue list (drop files), GO / STOP / PANIC, what plays and what's next, and the
+/// selected cue's settings. Space = GO and Esc = STOP while this window is in front.
+struct VideoCuePlayerWindow: View {
+    @Environment(SwitcherEngine.self) var engine
+    @ObservedObject var cue: VideoCueEngine
     @ViewState private var editing: UUID? = nil
     /// Where a drag over the list would land: before / after this cue (blue line).
     @ViewState private var dropOn: UUID? = nil
@@ -17,7 +77,9 @@ struct VideoCueWindow: View {
     /// Measured height of a cue row (the drop delegate's upper / lower half); a row is ~48 pt, not 34.
     @ViewState private var rowHeight: CGFloat = 48
 
-    private var input: InputSource? { engine.inputs.first { $0 is VideoCueInput } }
+    /// This player's outputs (read through the engine so the window follows inputs being added / removed).
+    private var outputs: [InputSource] { engine.inputs.filter { ($0 as? VideoCueInput)?.player === cue } }
+    private var input: InputSource? { outputs.first }
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
@@ -25,8 +87,8 @@ struct VideoCueWindow: View {
                 preview
                 nowNext
                 keys
-                CueOutputsPanel()
-                CueRemoteLink()
+                CueOutputsPanel(cue: cue)
+                CueRemoteLink(player: cue.number)
                 Spacer(minLength: 0)
                 // last thing in the column, away from GO
                 key("PANIC – BLACK SCREENS", fill: Theme.live, help: L("모두 즉시 검은 화면 · 무음")) { cue.panic() }
@@ -43,7 +105,7 @@ struct VideoCueWindow: View {
                     CueInspector(c: Binding(get: { cue.list.cues.first { $0.id == id } ?? snapshot },
                                             set: { v in if let k = cue.list.cues.firstIndex(where: { $0.id == id }) { cue.list.cues[k] = v } }),
                                  playing: cue.deckCue.contains(id),
-                                 outputs: engine.inputs.filter { $0 is VideoCueInput }.map { ($0.id, $0.name) },
+                                 outputs: outputs.map { ($0.id, $0.name) },
                                  outSize: CGSize(width: engine.format.width, height: engine.format.height))
                         .id(cue.list.cues[i].id)          // a fresh preview per cue
                 } else {
@@ -56,7 +118,6 @@ struct VideoCueWindow: View {
         }
         .frame(minWidth: 1300, minHeight: 640)
         .onChange(of: cue.shown) { _, _ in editing = nil }      // another playlist: its cues, not the old selection
-        .background(BrushedMetal(base: AppLook.hardware ? Theme.window : Color(white: 0.08)))
     }
 
     // MARK: Left: picture, now / next, keys
@@ -70,7 +131,9 @@ struct VideoCueWindow: View {
             VStack(spacing: 8) {
                 Text(L("스위처에 Video Cue 입력이 아직 없습니다.")).foregroundColor(.secondary)
                 Button(L("Video Cue 입력 추가")) {
-                    engine.addInput(InputConfig(kind: .videoCue, name: "Video Cue"))
+                    var c = InputConfig(kind: .videoCue, name: cue.number == 1 ? "Video Cue" : "Video Cue \(cue.number)")
+                    c.cuePlayer = cue.number
+                    engine.addInput(c)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -156,7 +219,7 @@ struct VideoCueWindow: View {
 
     private var cueList: some View {
         VStack(spacing: 0) {
-            CueListTabs()
+            CueListTabs(cue: cue)
             HStack {
                 Text(L("큐 목록")).font(.system(size: 11, weight: .bold)).foregroundColor(.secondary)
                 Spacer()
@@ -166,13 +229,13 @@ struct VideoCueWindow: View {
                 Button(L("파일 추가…")) { addFiles() }.cueKey()
             }
             .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 4)
-            CueSwitchSettings()
+            CueSwitchSettings(cue: cue)
                 .padding(.horizontal, 10).padding(.bottom, 6)
             ScrollView {
                 LazyVStack(spacing: 2) {
                     ForEach(sections, id: \.id) { sec in
                         if let g = sec.group {
-                            CueGroupHeader(group: g, count: sec.items.count)
+                            CueGroupHeader(cue: cue, group: g, count: sec.items.count)
                             if !g.collapsed {
                                 ForEach(sec.items, id: \.1.id) { i, c in row(i, c).padding(.leading, 14) }
                             }
@@ -227,7 +290,7 @@ struct VideoCueWindow: View {
 
     /// Files from Finder (in their order), or cues dragged inside the list (their id as text), dropped at `place`.
     private func drop(_ providers: [NSItemProvider], _ place: DropPlace) -> Bool {
-        VideoCueWindow.dropCues(providers, place, cue)
+        VideoCuePlayerWindow.dropCues(providers, place, cue)
     }
 
     static func dropCues(_ providers: [NSItemProvider], _ place: DropPlace, _ cue: VideoCueEngine) -> Bool {
@@ -275,7 +338,7 @@ struct VideoCueWindow: View {
         }
         // a dropped folder is listed off the main thread (a NAS folder could stall the UI)
         wait.notify(queue: .global(qos: .userInitiated)) {
-            let paths = urls.compactMap { $0 }.flatMap { VideoCueWindow.media(in: $0) }
+            let paths = urls.compactMap { $0 }.flatMap { VideoCuePlayerWindow.media(in: $0) }
             DispatchQueue.main.async { done(paths) }
         }
     }
@@ -329,7 +392,7 @@ struct VideoCueWindow: View {
             }
             CueFadeChip(c: Binding(get: { cue.list.cues.first { $0.id == c.id } ?? c }, set: { v in setCue(c.id) { $0 = v } }))
             // which outputs show this cue: one small key per output (only with more than one output)
-            let outs = engine.inputs.filter { $0 is VideoCueInput }
+            let outs = outputs
             if outs.count > 1 {
                 HStack(spacing: 3) {
                     ForEach(Array(outs.enumerated()), id: \.element.id) { k, o in
@@ -450,7 +513,7 @@ private struct CueInspector: View {
             HStack {
                 Button(L("시작 지점을 여기로")) { c.inPoint = scrub; if c.outPoint > 0 && c.outPoint <= scrub { c.outPoint = 0 } }.cueKey()
                 Spacer()
-                Text(VideoCueWindow.clock(scrub)).font(.system(size: 12, weight: .semibold).monospacedDigit())
+                Text(VideoCuePlayerWindow.clock(scrub)).font(.system(size: 12, weight: .semibold).monospacedDigit())
                 Spacer()
                 Button(L("끝 지점을 여기로")) { if scrub > c.inPoint { c.outPoint = scrub } }.cueKey()
             }
@@ -753,9 +816,9 @@ private struct CuePreview: View {
 private struct CueOutputsPanel: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject private var map = DisplayMap.shared
-    @ObservedObject private var cue = VideoCueEngine.shared
+    @ObservedObject var cue: VideoCueEngine
 
-    private var outputs: [InputSource] { engine.inputs.filter { $0 is VideoCueInput } }
+    private var outputs: [InputSource] { engine.inputs.filter { ($0 as? VideoCueInput)?.player === cue } }
     private var screens: [(number: Int, screen: NSScreen)] {
         let switcher = FullscreenOutput.switcherWindow?.screen
         return NSScreen.screens.enumerated().filter { $0.element != switcher }.map { ($0.offset + 1, $0.element) }
@@ -769,7 +832,9 @@ private struct CueOutputsPanel: View {
                 Button(L("모니터 번호 표시")) { map.identify() }.controlSize(.small)
                 Button {
                     // the sound already comes from the first output: a second one on Master would double it
-                    var c = InputConfig(kind: .videoCue, name: "Video Cue \(outputs.count + 1)")
+                    let base = cue.number == 1 ? "Video Cue" : "Video Cue \(cue.number) –"
+                    var c = InputConfig(kind: .videoCue, name: "\(base) \(outputs.count + 1)")
+                    c.cuePlayer = cue.number
                     if !outputs.isEmpty { c.buses = "" }
                     engine.addInput(c)
                 } label: {
@@ -843,12 +908,13 @@ private struct CueOutputsPanel: View {
 /// Remote link for Video Cue (phone / laptop in the venue): GO, STOP, PANIC, next / previous and the list.
 private struct CueRemoteLink: View {
     @Environment(SwitcherEngine.self) var engine
+    let player: Int
     @ViewState private var token = VideoCueRemote.token
     @ViewState private var remoteOn = APIAccess.enabled
 
     private var link: String {
         let host = APIAccess.mode == "local" ? "localhost" : (HTTPAPIServer.localIPAddress() ?? "localhost")
-        return "http://\(host):8088/videocue?key=\(token)"
+        return "http://\(host):8088/videocue?key=\(token)" + (player > 1 ? "&p=\(player)" : "")
     }
 
     var body: some View {
@@ -933,7 +999,7 @@ extension VideoCue.OffAction {
 
 /// Playlists as tabs: click = show (GO plays from it; what plays keeps playing), + = new, right-click = rename / delete.
 private struct CueListTabs: View {
-    @ObservedObject var cue = VideoCueEngine.shared
+    @ObservedObject var cue: VideoCueEngine
     @ViewState private var renaming: Int? = nil
     @ViewState private var name = ""
     @ViewState private var packaging = false
@@ -1071,7 +1137,7 @@ extension CueListTabs {
 
 /// The list's switch settings: set every cue at once (a cue can still differ in its own settings).
 private struct CueSwitchSettings: View {
-    @ObservedObject var cue = VideoCueEngine.shared
+    @ObservedObject var cue: VideoCueEngine
 
     var body: some View {
         let cues = cue.list.cues
@@ -1099,7 +1165,7 @@ private struct CueSwitchSettings: View {
 
 /// A group's header row: collapse, colour, name, play-through, GO for the group; drop cues / files on it.
 private struct CueGroupHeader: View {
-    @ObservedObject var cue = VideoCueEngine.shared
+    @ObservedObject var cue: VideoCueEngine
     let group: CueGroup
     let count: Int
     @ViewState private var renaming = false
@@ -1143,7 +1209,7 @@ private struct CueGroupHeader: View {
         .contentShape(Rectangle())
         .overlay(RoundedRectangle(cornerRadius: 4).stroke(Theme.accent, lineWidth: targeted ? 2 : 0))
         .onDrop(of: [.fileURL, .plainText], isTargeted: Binding(get: { targeted }, set: { targeted = $0 })) { providers in
-            VideoCueWindow.dropCues(providers, .group(group.id), cue)
+            VideoCuePlayerWindow.dropCues(providers, .group(group.id), cue)
         }
         .contextMenu {
             Button(L("이름 바꾸기…")) { name = group.name; renaming = true }

@@ -142,7 +142,13 @@ enum APIProcessor {
             return nil
         }
         if fn.hasPrefix("replay") { return ReplayEngine.shared.api(fn, value, q) }
-        if fn.hasPrefix("videocue") { return VideoCueEngine.shared.api(fn, value) }
+        if fn.hasPrefix("videocue") {   // HongMix: Player = 1, 2, … or Input = a Video Cue input picks the player (else 1)
+            if let p = q["player"], !p.isEmpty {
+                guard let vc = VideoCueEngine.players.first(where: { $0.number == Int(p) }) else { return "No Video Cue player \(p)" }
+                return vc.api(fn, value)
+            }
+            return ((input as? VideoCueInput)?.player ?? .shared).api(fn, value)
+        }
         if fn.hasPrefix("multilayout") { return MultiLayoutInput.api(fn, value, input, e) }
         if fn.hasPrefix("guestcall") { return GuestCallEngine.shared.api(fn, value) }   // refused with the option off
         if fn.hasPrefix("toolviewer") { return ToolViewerAPI.api(fn, value) }
@@ -1809,10 +1815,9 @@ enum APIProcessor {
         let rp = ReplayEngine.shared
         x += "<hmReplay events=\"\(rp.events.count)\" recording=\"\(tf(rp.recording))\" exporting=\"\(rp.exports.count)\">\(esc(rp.exportMessage))</hmReplay>"
         x += "<fullscreen>\(tf(FullscreenOutput.shared.isShowing))</fullscreen>"
-        do {    // Video Cue: the list, the selected cue and the one on air (feedback for Companion / Stream Deck)
-            let vc = VideoCueEngine.shared
+        for vc in VideoCueEngine.players {    // Video Cue (player 1 first): the list, the selected cue and the one on air (feedback for Companion / Stream Deck)
             let liveCue = vc.liveIndex
-            x += "<hmVideoCue selected=\"\(vc.selected + 1)\" live=\"\(liveCue.map { String($0 + 1) } ?? "")\" "
+            x += "<hmVideoCue player=\"\(vc.number)\" selected=\"\(vc.selected + 1)\" live=\"\(liveCue.map { String($0 + 1) } ?? "")\" "
             x += "list=\"\(vc.shown + 1)\" listName=\"\(esc(vc.listName(vc.shown)))\" paused=\"\(tf(vc.livePaused))\" "
             x += "remaining=\"\(vc.remaining.map { String(format: "%.1f", $0) } ?? "")\">"
             for (k, c) in vc.list.cues.enumerated() {

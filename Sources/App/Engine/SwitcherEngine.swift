@@ -234,9 +234,10 @@ final class SwitcherEngine {
     private(set) var programID: UUID? { didSet { if programID != oldValue { programBefore = oldValue; programIDSubject.send(programID); videoCueOnAir(oldValue) } } }
     /// Video Cue: start the next cue when its input goes on air / ready the next one when it leaves (per cue).
     private func videoCueOnAir(_ old: UUID?) {
-        let was = old.flatMap { input(withID: $0) } is VideoCueInput
-        let now = programID.flatMap { input(withID: $0) } is VideoCueInput
-        if was != now { VideoCueEngine.shared.programChanged(onAir: now) }
+        // per player: a cut from one player's input to another's is one leaving and the other going on air
+        let was = (old.flatMap { input(withID: $0) } as? VideoCueInput)?.player
+        let now = (programID.flatMap { input(withID: $0) } as? VideoCueInput)?.player
+        if was !== now { was?.programChanged(onAir: false); now?.programChanged(onAir: true) }
     }
     /// What was on Program before (a MultiLayout going on air animates out of it).
     @ObservationIgnored private var programBefore: UUID?
@@ -522,7 +523,7 @@ final class SwitcherEngine {
         MultiLayoutInput.cancelExit = { [weak self] in self?.cancelLayoutExit() }
         GuestCallEngine.shared.inputs = { [weak self] in self?.inputs ?? [] }
         GuestCallEngine.shared.engine = self
-        VideoCueEngine.outputs = { [weak self] in self?.inputs.filter { $0 is VideoCueInput }.map(\.id) ?? [] }
+        VideoCueEngine.inputs = { [weak self] in self?.inputs.compactMap { $0 as? VideoCueInput } ?? [] }
     }
 
     private func watch(_ id: UUID, _ publisher: ObservableObjectPublisher, output: Bool = false) {
@@ -569,8 +570,7 @@ final class SwitcherEngine {
         InputSource.heldChanged = { [weak self] in self?.heldTick &+= 1 }
         // Talent Display video strip: the live Video Cue first, else a media file playing on Program
         TalentCue.nowPlaying = { [weak self] in
-            let vc = VideoCueEngine.shared
-            if let c = vc.liveCue, let r = vc.remaining { return (c.displayName, r) }
+            for vc in VideoCueEngine.players { if let c = vc.liveCue, let r = vc.remaining { return (c.displayName, r) } }
             guard let self, let i = self.input(withID: self.programID), i.kind == .media, i.playing, i.duration > 0 else { return nil }
             let end = i.markOut > 0 ? min(i.markOut, i.duration) : i.duration
             guard i.rate > 0.01 else { return nil }          // paused, stopped or playing backwards: no time left to show
@@ -2158,8 +2158,8 @@ final class SwitcherEngine {
             jobs.removeAll()
         }
         for i in ins {
-            if i is VideoCueInput {              // [Video Cue] its two decks, each at its fade level
-                let parts = VideoCueEngine.shared.layers(width: W, height: H, output: i.id)
+            if let vci = i as? VideoCueInput {   // [Video Cue] its player's two decks, each at its fade level
+                let parts = vci.player.layers(width: W, height: H, output: i.id)
                 if let k = i.composeKey, i.composed != nil, k.count == parts.count, zip(k, parts).allSatisfy({ $0.same(as: $1) }) { continue }
                 jobs.append((i, parts))
                 continue
@@ -2500,8 +2500,10 @@ final class SwitcherEngine {
         audioAccumulator -= frames * fmt.fpsNum
         tickMarks.append(("tally", CACurrentMediaTime()))
         let replayAudioIDs = ReplayEngine.shared.sourceAudioIDs
-        let cueRings = ins.compactMap { i in (i as? VideoCueInput).map { (output: $0.id, ring: $0.audio) } }
-        VideoCueEngine.shared.pumpAudio(into: cueRings, frames: frames)   // also with no output: the decks never back up
+        let cueIns = ins.compactMap { $0 as? VideoCueInput }
+        for p in VideoCueEngine.players {   // also with no output: the decks never back up
+            p.pumpAudio(into: cueIns.filter { $0.player === p }.map { (output: $0.id, ring: $0.audio) }, frames: frames)
+        }
         let n = audioMixer.mix(inputs: ins, weights: weights, frames: frames, isoIDs: Set(isos.keys).union(replayAudioIDs))
         tickMarks.append(("audio", CACurrentMediaTime()))
         captions.feed(UnsafePointer(audioMixer.bus(captions.feedBus)), frames: n)
@@ -2758,6 +2760,7 @@ final class SwitcherEngine {
         let vcLists = VideoCueEngine.shared.allLists
         p.videoCueLists = vcLists.count > 1 ? vcLists : nil      // one list: as before (older builds read videoCue)
         p.videoCueShown = vcLists.count > 1 ? VideoCueEngine.shared.shown : nil
+        p.videoCuePlayers = VideoCuePlayerFile.save(VideoCueEngine.players.dropFirst().map { ($0.allLists, $0.shown, !$0.outputs.isEmpty) })
         p.busSources = busSources
         p.multiViews = multiViews
         p.stingers = stingers
@@ -2801,6 +2804,15 @@ final class SwitcherEngine {
         ducking = project.ducking ?? DuckSettings()
         if let r = project.replay { ReplayEngine.shared.settings = r }
         VideoCueEngine.shared.load(project.videoCue ?? VideoCueList(), lists: project.videoCueLists, shown: project.videoCueShown ?? 0)
+        let more = project.videoCuePlayers ?? []
+        // players the file doesn't have (made in the last project) start empty
+        // … and so do players only an input names (each player gets its backdrop from load)
+        let named = project.inputs.filter { $0.kind == .videoCue }.map(\.cuePlayer).max() ?? 1
+        for n in stride(from: 2, through: max(VideoCueEngine.players.count, more.count + 1, named), by: 1) {
+            let f = more.indices.contains(n - 2) ? more[n - 2] : VideoCuePlayerFile(lists: [VideoCueList()], shown: 0)
+            let k = min(max(0, f.shown), max(0, f.lists.count - 1))
+            VideoCueEngine.player(n).load(f.lists.indices.contains(k) ? f.lists[k] : VideoCueList(), lists: f.lists, shown: k)
+        }
         GuestCallEngine.shared.load(project.guestRoom)
         masterVolume = project.masterVolume ?? masterVolume
         if let s = project.stingers, let first = s.first { stingers = [first] }
@@ -2871,6 +2883,8 @@ struct ProjectFile: Codable {
     /// Video Cue playlists (only with more than one; `videoCue` is the shown one, for older builds).
     var videoCueLists: [VideoCueList]? = nil
     var videoCueShown: Int? = nil
+    /// Video Cue players 2, 3, … (player 1 is `videoCue` / `videoCueLists`); nil = only player 1.
+    var videoCuePlayers: [VideoCuePlayerFile]? = nil
     /// Module columns + mixer width (nil = none, automatic mixer).
     var bottomLayout: BottomLayout? = nil
 
