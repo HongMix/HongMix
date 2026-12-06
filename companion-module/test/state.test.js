@@ -79,3 +79,26 @@ test('stream_disconnected: orange only when on and not connected', () => {
 	assert.equal(feedbackState({ streaming: true }, 'stream_disconnected'), false) // older HongMix
 	assert.equal(feedbackState({ streaming: false, streamConnected: false }, 'stream_disconnected'), false)
 })
+
+// HongMix with two Video Cue players: player 1 stays in `videoCue` (older buttons), every player in `videoCuePlayers`
+const P2 = { selected: 1, live: 2, liveName: 'Ad 2', nextName: 'Ad 1', remaining: 10, length: 20, cues: ['Ad 1', 'Ad 2'] }
+const S2 = { ...S, videoCuePlayers: [{ player: 1, ...S.videoCue }, { player: 2, ...P2 }] }
+
+test('Video Cue player 2: feedbacks follow its own cues', () => {
+	assert.equal(feedbackState(S2, 'vc_cue_live', { cue: 2, player: 2 }), true)
+	assert.equal(feedbackState(S2, 'vc_cue_live', { cue: 2 }), false, 'no player option: player 1, as before')
+	assert.equal(feedbackState(S2, 'vc_cue_next', { cue: 1, player: 2 }), true)
+	assert.equal(feedbackState({ ...S2, videoCuePlayers: [{ player: 2, ...P2, live: 0 }] }, 'vc_live', { player: 2 }), false)
+	assert.equal(feedbackState(S, 'vc_live', { player: 2 }), false, 'a player that is not there never lights up')
+})
+
+test('Video Cue player 2: its own variables, player 1 keeps the old names', () => {
+	const v = variableValues(S2)
+	assert.equal(v.vc_live_name, 'Opener')
+	assert.equal(v.vc2_live_name, 'Ad 2')
+	assert.equal(v.vc2_next_number, 1)
+	assert.equal(v.vc2_remaining, '0:10')
+	assert.equal(v.vc2_progress, 50)
+	assert.equal(v.vc2_cue_2_name, 'Ad 2')
+	assert.equal(v.vc1_live_name, undefined, 'player 1 has no second set of names')
+})
