@@ -404,15 +404,45 @@ struct PTZTrackButton: View {
         .labelsHidden()
         .pickerStyle(.menu)
         .fixedSize()
-        .help(L("추적할 때 줌: 이 크기로 사람을 맞춥니다 (줌 없음 = 줌은 직접)"))
+        .help(L("추적할 때 이 크기로 사람을 잡습니다"))
+        Toggle(L("줌 따라가기"), isOn: $ptz.config.trackZoom)
+            .toggleStyle(.checkbox)
+            .help(L("켜면 사람이 가까이 오거나 멀어질 때 줌으로 크기를 맞춥니다. 끄면 추적은 줌을 건드리지 않습니다."))
+        Button { sizes = true } label: { Image(systemName: "slider.horizontal.3") }
+            .buttonStyle(.borderless)
+            .help(L("세 가지 크기 조정"))
+            .popover(isPresented: $sizes, arrowEdge: .bottom) { PTZShotSizes(ptz: ptz).padding(14) }
     }
+
+    @ViewState private var sizes = false
 
     static func name(_ s: PTZShot) -> String {
         switch s {
-        case .none: return L("줌 없음")
         case .close: return L("클로즈업")
         case .waist: return L("허리까지")
         case .full: return L("전신")
+        }
+    }
+}
+
+/// How tight each of the three shots is: wider … tighter (× the standard size, 0.6…1.6).
+struct PTZShotSizes: View {
+    @ObservedObject var ptz: PTZController
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L("크기 조정")).font(.headline)
+            ForEach(PTZShot.allCases, id: \.rawValue) { shot in
+                HStack {
+                    Text(PTZTrackButton.name(shot)).frame(width: 80, alignment: .leading)
+                    Text(L("넓게")).font(.caption).foregroundColor(.secondary)
+                    Slider(value: Binding(get: { ptz.config.trackTightness[shot.rawValue] ?? 1 },
+                                          set: { ptz.config.trackTightness[shot.rawValue] = abs($0 - 1) < 0.03 ? nil : $0 }),
+                           in: 0.6...1.6).frame(width: 180)
+                    Text(L("좁게")).font(.caption).foregroundColor(.secondary)
+                }
+            }
+            Button(L("기본값")) { ptz.config.trackTightness = [:] }
+                .disabled(ptz.config.trackTightness.isEmpty)
         }
     }
 }

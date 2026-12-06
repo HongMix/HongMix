@@ -28,9 +28,9 @@ final class PTZTracker {
     static let width: CGFloat = 640
     private let start = DispatchTime.now().uptimeNanoseconds
 
-    init(input: InputSource, pick: CGPoint?, shot: PTZShot, output: @escaping Output) {
+    init(input: InputSource, pick: CGPoint?, framing: PTZFraming, output: @escaping Output) {
         self.input = input
-        self.framer = PTZFramer(pick: pick, shot: shot)
+        self.framer = PTZFramer(pick: pick, framing: framing)
         self.output = output
         let t = DispatchSource.makeTimerSource(queue: q)
         t.schedule(deadline: .now(), repeating: 0.1, leeway: .milliseconds(20))
@@ -42,8 +42,8 @@ final class PTZTracker {
     /// Follow whoever is at this point of the picture (0…1, top-left) instead.
     func pick(_ at: CGPoint) { q.async { self.framer.repick(at) } }
 
-    /// Another shot size while following the same person.
-    func setShot(_ s: PTZShot) { q.async { self.framer.shot = s } }
+    /// Another shot / zoom setting while following the same person.
+    func setFraming(_ f: PTZFraming) { q.async { self.framer.framing = f } }
 
     /// Stops the timer; a frame being analysed is dropped (its result never reaches main).
     func stop() {

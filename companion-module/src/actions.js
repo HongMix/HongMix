@@ -59,12 +59,20 @@ export function actionDefinitions(state, send) {
 				input(c),
 				{ type: 'dropdown', id: 'mode', label: 'Do', default: 'Toggle',
 					choices: [{ id: 'Toggle', label: 'Toggle' }, { id: 'Start', label: 'Start' }, { id: 'Stop', label: 'Stop' }] },
-				{ type: 'dropdown', id: 'shot', label: 'Zoom to', default: '',
-					choices: [{ id: '', label: 'As set in HongMix' }, { id: 'None', label: 'No zoom' }, { id: 'Close', label: 'Close' },
+				{ type: 'dropdown', id: 'shot', label: 'Shot', default: '',
+					choices: [{ id: '', label: 'As set in HongMix' }, { id: 'Close', label: 'Close' },
 						{ id: 'Waist', label: 'Waist' }, { id: 'Full', label: 'Full' }] },
+				{ type: 'dropdown', id: 'zoom', label: 'Zoom along (closer / further away)', default: '',
+					choices: [{ id: '', label: 'As set in HongMix' }, { id: 'On', label: 'On' }, { id: 'Off', label: 'Off' }] },
 			],
-			callback: (a) => send(`PTZTrack${a.options.mode}`, a.options.mode !== 'Stop' && a.options.shot
-				? { input: a.options.input, value: a.options.shot } : { input: a.options.input }),
+			callback: async (a) => {
+				const o = a.options
+				if (o.mode !== 'Stop' && o.zoom) await send('PTZTrackZoom', { input: o.input, value: o.zoom })
+				// 'None' from before the zoom switch: zoom off
+				const shot = o.shot === 'None' ? '' : o.shot
+				if (o.shot === 'None' && o.mode !== 'Stop') await send('PTZTrackZoom', { input: o.input, value: 'Off' })
+				await send(`PTZTrack${o.mode}`, o.mode !== 'Stop' && shot ? { input: o.input, value: shot } : { input: o.input })
+			},
 		},
 		mute: {
 			name: 'Audio on / off (input)',

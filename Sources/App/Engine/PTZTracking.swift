@@ -88,14 +88,13 @@ struct PTZLook: Equatable {
     }
 }
 
-/// How much of the person the shot shows. `none`: no zooming (the operator only pans and tilts).
+/// How much of the person the shot shows.
 enum PTZShot: String, CaseIterable {
-    case none, close, waist, full
+    case close, waist, full
 
     /// Eyes to shoulders, share of the picture height (about 25 cm of a person): what the zoom aims for.
-    var size: Double? {
+    var size: Double {
         switch self {
-        case .none: return nil
         case .close: return 0.36      // head and shoulders, cut at the chest
         case .waist: return 0.20      // down to the hips
         case .full: return 0.12       // head to feet
@@ -106,10 +105,19 @@ enum PTZShot: String, CaseIterable {
     var eyeLine: Double {
         switch self {
         case .close: return 0.35
+        case .waist: return 0.30
         case .full: return 0.15
-        case .none, .waist: return 0.30
         }
     }
+}
+
+/// How the operator frames: the shot (eye line, and the size the zoom aims for), whether it zooms along when the
+/// person walks closer or further away (off: the zoom stays the operator's), and how tight (× the shot's size).
+struct PTZFraming: Equatable {
+    var shot: PTZShot = .waist
+    var zoom = false
+    var tightness = 1.0
+    var size: Double { shot.size * max(0.3, min(3, tightness)) }
 }
 
 /// One axis (pan, tilt or zoom) of the operator, for a camera it knows nothing about. Like a camera operator it reads
@@ -240,7 +248,7 @@ struct PTZFramer {
     private var lastSeen = 0.0
     /// How fast they move in the picture (share per second), smoothed: where to look for them after a blink.
     private var vel = (x: 0.0, y: 0.0)
-    var shot: PTZShot { didSet { if shot != oldValue { zoomLoop.reset(); smallSince = nil; lastSize = nil } } }
+    var framing: PTZFraming { didSet { if framing != oldValue { zoomLoop.reset(); smallSince = nil; lastSize = nil } } }
     private var panLoop = PTZAxisLoop(), tiltLoop = PTZAxisLoop()
     /// ln of the size per second at zoom command 1 (about 20× over 5 s)
     private var zoomLoop = PTZAxisLoop(k: 1)
@@ -253,7 +261,7 @@ struct PTZFramer {
     var panDelay: Double { panLoop.delay }
 
     /// `pick`: a point clicked on the picture (that person is followed); nil = the person nearest the middle.
-    init(pick: CGPoint? = nil, shot: PTZShot = .none) { self.pick = pick; self.shot = shot }
+    init(pick: CGPoint? = nil, framing: PTZFraming = PTZFraming()) { self.pick = pick; self.framing = framing }
 
     /// A click on the picture: follow whoever stands there (their outline contains the point) once a frame shows
     /// them, within a second; a click next to everyone changes nothing. The camera's learned speed stays.
@@ -287,7 +295,7 @@ struct PTZFramer {
         } else { vel = (0, 0) }
         target = p; last = p.anchor; lastSeen = now; lost = false
         let pan = panLoop.step(e: p.anchor.x - 0.5, scene: sx, zone: Self.freeX, settle: Self.settle, now: now)
-        let down = tiltLoop.step(e: p.eyes.map { $0.y - shot.eyeLine }, scene: sy,
+        let down = tiltLoop.step(e: p.eyes.map { $0.y - framing.shot.eyeLine }, scene: sy,
                                  zone: Self.freeY, settle: Self.settle, now: now)
         command = (pan, -down, zoom(p, now: now))                    // eyes too low → tilt down; no eyes → holds
         return command
@@ -299,14 +307,13 @@ struct PTZFramer {
     /// and the framing is right (zooming in on someone off centre pushes them out of the picture).
     private mutating func zoom(_ p: PTZTrackPerson, now: Double) -> Double {
         func hold() -> Double { -zoomLoop.step(e: nil, scene: nil, zone: Self.freeZoom, settle: Self.settle, now: now) }
-        guard let target = shot.size, let eyes = p.eyes, !p.eyesGuessed, let sh = p.shoulders, sh.y - eyes.y > 0.01
-        else { smallSince = nil; lastSize = nil; return hold() }
-        let e = log((sh.y - eyes.y) / target)                     // + = too big
+        guard framing.zoom, let eyes = p.eyes, !p.eyesGuessed, let sh = p.shoulders, sh.y - eyes.y > 0.01 else { smallSince = nil; lastSize = nil; return hold() }
+        let e = log((sh.y - eyes.y) / framing.size)              // + = too big
         let slide = lastSize.map { e - $0 }
         lastSize = e
         if e < -Self.freeZoom { smallSince = smallSince ?? now } else { smallSince = nil }
         // tilting along while zooming in is fine (zooming moves the eyes off their line), as long as they stay near it
-        let off = panLoop.following || abs(p.anchor.x - 0.5) > Self.freeX || abs(eyes.y - shot.eyeLine) > 2 * Self.freeY
+        let off = panLoop.following || abs(p.anchor.x - 0.5) > Self.freeX || abs(eyes.y - framing.shot.eyeLine) > 2 * Self.freeY
         let waiting = !zoomLoop.following && now - (smallSince ?? now) < Self.zoomInAfter
         if e < 0 && (off || waiting) { return hold() }
         return -zoomLoop.step(e: e, scene: slide, zone: Self.freeZoom, settle: Self.settle, now: now)

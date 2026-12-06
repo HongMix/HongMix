@@ -888,6 +888,20 @@ private struct PTZModuleBody: View {
                 Slider(value: $ptz.config.panTiltSpeed, in: 0.05...1).controlSize(.small)
                 Image(systemName: "hare").font(.system(size: 10)).foregroundColor(.secondary)
             }
+            // Track: lit while following; own joystick / zoom / preset / Home stops it
+            HStack(spacing: 6) {
+                ModuleKey(title: ptz.tracking == nil ? L("추적") : (ptz.tracking?.lost == true ? L("놓침") : L("추적 중")),
+                          fill: ptz.tracking == nil ? ReplayKey.neutral : (ptz.tracking?.lost == true ? .orange : Color(red: 0.75, green: 0.55, blue: 0)),   // amber: white text stays readable
+                          height: 26, size: 11) {
+                    if ptz.tracking != nil { ptz.stopTracking() } else { ptz.startTracking() }
+                }
+                Picker("", selection: $ptz.config.trackShot) {
+                    ForEach(PTZShot.allCases, id: \.rawValue) { Text(PTZTrackButton.name($0)).tag($0.rawValue) }
+                }
+                .labelsHidden().controlSize(.small).fixedSize()
+                Toggle(L("줌"), isOn: $ptz.config.trackZoom).toggleStyle(.checkbox).controlSize(.small)
+                    .help(L("켜면 사람이 가까이 오거나 멀어질 때 줌으로 크기를 맞춥니다. 끄면 추적은 줌을 건드리지 않습니다."))
+            }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 60), spacing: 4)], spacing: 4) {
                 ModuleKey(title: L("홈"), height: 26, size: 11) { ptz.home() }
                 ForEach(ptz.config.presets) { p in

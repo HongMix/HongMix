@@ -372,6 +372,15 @@ do {
 }
 
 print("\nfake camera log: \(logPath)")
+// Track settings from before the zoom switch: "none" = no zooming, a shot = zooming to it
+func trackCfg(_ json: String) -> PTZCameraConfig { try! JSONDecoder().decode(PTZCameraConfig.self, from: Data(json.utf8)) }
+let tNone = trackCfg(#"{"trackShot":"none"}"#), tClose = trackCfg(#"{"trackShot":"close"}"#)
+let tNew = trackCfg(#"{"trackShot":"full","trackZoom":false}"#), tEmpty = trackCfg("{}")
+check(tNone.trackShot == "waist" && !tNone.trackZoom, "old 'No zoom': Waist, zoom off")
+check(tClose.trackShot == "close" && tClose.trackZoom, "old Close: Close, zooming along")
+check(tNew.trackShot == "full" && !tNew.trackZoom, "new settings kept as saved")
+check(tEmpty.trackShot == "waist" && !tEmpty.trackZoom && tEmpty.trackTightness.isEmpty, "no Track settings: Waist, zoom off")
+
 print("RESULT: \(passes) passed, \(failures) failed")
 cam.terminate()
 exit(failures == 0 ? 0 : 1)

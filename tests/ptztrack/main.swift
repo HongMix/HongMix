@@ -80,10 +80,10 @@ struct Jitter {
 }
 struct Sim {
     init(hfov: Double = 60, vfov: Double = 34, maxSpeed: Double = 60, delay: Double = 0.25, sceneScale: Double = 1,
-         shot: PTZShot = .none, distance: Double = 4, zoomRate: Double = 0.6) {
+         shot: PTZShot = .waist, zoom: Bool = false, tightness: Double = 1, distance: Double = 4, zoomRate: Double = 0.6) {
         self.wideH = hfov; self.wideV = vfov; self.maxSpeed = maxSpeed; self.delay = delay; self.sceneScale = sceneScale
         self.distance = distance; self.zoomRate = zoomRate
-        f = PTZFramer(shot: shot)
+        f = PTZFramer(framing: PTZFraming(shot: shot, zoom: zoom, tightness: tightness))
     }
     /// zoom: ln of the zoom factor (0 = as wide as `hfov`); `zoomRate` = ln-zoom per second at full zoom speed
     var lnZoom = 0.0, zoomSpeed = 0.0, zoomStarts = 0, zoomReversals = 0, lastZoomDir = 0.0, zoomInOffCentre = 0
@@ -199,10 +199,10 @@ for (hfov, maxSpeed, delay) in [(60.0, 60.0, 0.25), (60.0, 120.0, 0.5), (30.0, 6
 // MARK: shot size (zoom)
 do {
     // far away on a wide camera, Waist asked: zooms in until the eyes-to-shoulders distance fits a waist shot
-    var s = Sim(shot: .waist, distance: 6)
+    var s = Sim(shot: .waist, zoom: true, distance: 6)
     let before = s.size
     for _ in 0..<200 { _ = s.frame(x: 0) }
-    let target = PTZShot.waist.size!
+    let target = PTZShot.waist.size
     check(before < target * 0.7, "zoom test starts too small", "\(before) vs \(target)")
     check(abs(log(s.size / target)) < 0.2, "Waist, person far away: zooms in to a waist shot", "size \(s.size) target \(target)")
     check(s.zoomStarts <= 2 && s.zoomReversals == 0, "Waist: one calm zoom, no in-and-out", "\(s.zoomStarts) starts, \(s.zoomReversals) reversals")
@@ -211,28 +211,28 @@ do {
 
 do {
     // zoomed in 4× on someone, Full asked: zooms out until head to feet fits
-    var s = Sim(shot: .full, distance: 4)
+    var s = Sim(shot: .full, zoom: true, distance: 4)
     s.lnZoom = log(4)
     for _ in 0..<200 { _ = s.frame(x: 0) }
-    let target = PTZShot.full.size!
+    let target = PTZShot.full.size
     check(abs(log(s.size / target)) < 0.2, "Full, zoomed in on them: zooms out to a full shot", "size \(s.size) target \(target)")
     check(s.zoomReversals == 0 && s.zoomSpeed == 0, "Full: no in-and-out, at rest", "\(s.zoomReversals) reversals, speed \(s.zoomSpeed)")
 }
 
 do {
     // far away and off to the side, Waist asked: first pans them into the shot, then zooms in
-    var s = Sim(shot: .waist, distance: 6)
+    var s = Sim(shot: .waist, zoom: true, distance: 6)
     var worst = 0.0
     for _ in 0..<250 { let x = s.frame(x: 22); worst = max(worst, abs(x - 0.5)) }
     check(s.zoomInOffCentre == 0, "Waist, off to the side: never zooms in while they're off centre", "\(s.zoomInOffCentre) frames")
-    check(abs(log(s.size / PTZShot.waist.size!)) < 0.2, "Waist, off to the side: ends at a waist shot", "size \(s.size)")
+    check(abs(log(s.size / PTZShot.waist.size)) < 0.2, "Waist, off to the side: ends at a waist shot", "size \(s.size)")
     check(worst < 0.45, "Waist, off to the side: never pushed out of the picture", "worst \(worst)")
 }
 
 do {
     // at a waist shot, they step half a metre forward and back: the camera doesn't chase it
-    var s = Sim(shot: .waist, distance: 6)
-    s.lnZoom = log(PTZShot.waist.size! / s.size)                       // already framed
+    var s = Sim(shot: .waist, zoom: true, distance: 6)
+    s.lnZoom = log(PTZShot.waist.size / s.size)                       // already framed
     for k in 0..<150 { s.distance = 6 + sin(Double(k) * 0.08) * 0.5; _ = s.frame(x: 0) }
     check(s.zoomStarts == 0, "Waist, stepping back and forth a little: no zooming", "\(s.zoomStarts) starts")
     // no shot size chosen: never zooms, also when far away
@@ -242,7 +242,7 @@ do {
 }
 do {
     // at a close shot, reading notes for 3 s (eyes drop towards the shoulders): no zooming in
-    var s = Sim(shot: .close, distance: 5)
+    var s = Sim(shot: .close, zoom: true, distance: 5)
     for _ in 0..<300 { _ = s.frame(x: 0) }                                  // framed first
     let starts = s.zoomStarts, z = s.lnZoom
     s.headDown = 0.6
@@ -253,17 +253,29 @@ do {
 }
 do {
     // waist shot from far, they walk towards the camera from 10 m to 4 m while it zooms: no overshoot or hunting
-    var s = Sim(shot: .waist, distance: 10)
+    var s = Sim(shot: .waist, zoom: true, distance: 10)
     for k in 0..<300 { s.distance = max(4, 10 - Double(k) * 0.1 * 0.8); _ = s.frame(x: 0) }
-    check(abs(log(s.size / PTZShot.waist.size!)) < 0.2, "Waist, walking towards the camera: still a waist shot", "size \(s.size)")
+    check(abs(log(s.size / PTZShot.waist.size)) < 0.2, "Waist, walking towards the camera: still a waist shot", "size \(s.size)")
     check(s.zoomReversals <= 1, "Waist, walking towards the camera: no in-and-out", "\(s.zoomReversals) reversals, \(s.zoomStarts) starts")
+}
+do {
+    // Close chosen, zoom off: frames them close (eyes lower) but never zooms, also when they're far away
+    var s = Sim(shot: .close, distance: 8)
+    var eyes = 0.0
+    for _ in 0..<150 { _ = s.frame(x: 0, y: 3) ; eyes = Double(s.f.target?.eyes?.y ?? 0) }
+    check(s.zoomStarts == 0, "shot chosen, zoom off: never zooms")
+    check(abs(eyes - PTZShot.close.eyeLine) < PTZFramer.freeY, "shot chosen, zoom off: the eyes go to that shot's eye line", "eyes \(eyes)")
+    // the sizes can be set: a tighter waist shot
+    var t = Sim(shot: .waist, zoom: true, tightness: 1.3, distance: 6)
+    for _ in 0..<200 { _ = t.frame(x: 0) }
+    check(abs(log(t.size / (PTZShot.waist.size * 1.3))) < 0.2, "a tighter waist shot (×1.3): zooms to that size", "size \(t.size)")
 }
 // any zoom: slow or fast lens, short or long picture delay
 for (rate, delay) in [(0.2, 0.25), (0.6, 0.6), (1.5, 0.4), (1.5, 0.8)] {
-    var s = Sim(delay: delay, shot: .close, distance: 5, zoomRate: rate)
+    var s = Sim(delay: delay, shot: .close, zoom: true, distance: 5, zoomRate: rate)
     for _ in 0..<400 { _ = s.frame(x: 0) }
     let name = "zoom \(rate) ln/s, \(delay) s delay"
-    check(abs(log(s.size / PTZShot.close.size!)) < 0.2, "\(name): reaches a close shot", "size \(s.size)")
+    check(abs(log(s.size / PTZShot.close.size)) < 0.2, "\(name): reaches a close shot", "size \(s.size)")
     check(s.zoomReversals <= 1 && s.zoomSpeed == 0, "\(name): no in-and-out, at rest", "\(s.zoomReversals) reversals, \(s.zoomStarts) starts")
 }
 
