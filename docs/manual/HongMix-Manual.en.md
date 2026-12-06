@@ -1,4 +1,4 @@
-# HongMix 2.6.5 User Manual
+# HongMix 2.6.6 User Manual
 
 HongMix is a live production switcher for Apple Silicon Macs. Its layout, keyboard shortcuts and remote API follow vMix, so vMix operators, Bitfocus Companion and Stream Deck setups feel at home.
 
@@ -31,13 +31,13 @@ Everything basic (FFmpeg, SRT, the NDI runtime and the Chromium web engine) is i
 
 ### Option A: PKG installer (recommended)
 
-1. Double-click **HongMix-2.6.5.pkg**.
+1. Double-click **HongMix-2.6.6.pkg**.
 2. If macOS says the file is from an **unidentified developer**, right-click the file and choose **Open**, then **Open** again. (Alternatively: **System Settings › Privacy & Security**, then **Open Anyway**.)
 3. Click **Continue**, then **Install**. HongMix is installed in **Applications**.
 
 ### Option B: DMG
 
-1. Open **HongMix-2.6.5.dmg**.
+1. Open **HongMix-2.6.6.dmg**.
 2. Drag **HongMix** into the **Applications** folder.
 
 ### First launch
@@ -795,6 +795,15 @@ The HongMix functions below are not separate buttons in the Companion vMix modul
 ---
 
 ## 14. General settings
+
+### 2.6.6 live controls and recording safety
+
+- The audio button still cycles as before when clicked; right-click it to choose **AUTO**, **ON** or **MUTE** directly.
+- The strip FX menu has **Gain** from 0 to 24 dB, matching Properties › Audio › Gain. +6 dB is about twice the level; the FX button shows **+N dB** whenever gain is not zero.
+- Right-click an overlay key (1–8) to assign an input; assignment is refused while that overlay is on air. Right-click an input tile, or the Preview picture while a MultiLayout is on Preview, to put inputs into boxes. With **changes on take**, box changes wait for the take like look changes.
+- Start/stop MultiCorder from Tools (⋯) › Start MultiCorder. Its settings also have **Test disk speed**. Required disk speed includes recordings, backups and checked MultiCorder inputs that use that disk.
+- If two recordings start into the same folder in the same second, the later file gets `_2` instead of replacing a file.
+- A Remote Guest who drops and rejoins with the same name is always held for the operator's **same person?** confirmation before taking the place back. LIVE is available only while the guest is on an input.
 
 ### 2.6.5 recording, audio and guest options
 

@@ -1,0 +1,53 @@
+== regression (2.6.5 vs 223)
+265-1: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 6.8% | 20 fades drops 0 | 10 cuts drops 0
+223-1: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 6.7% | 20 fades drops 0 | 10 cuts drops 0
+223-2: launch speaker opens 0 | steady 30s drops 0 HongMix GPU 7.0% | 20 fades drops 0 | 10 cuts drops 0
+== stinger
+223 run 1 CUT during stinger: right after 5/6, after stinger 5/6 (want 5/6 both)
+223 run 2 CUT during stinger: right after 5/6, after stinger 5/6 (want 5/6 both)
+223 run 3 CUT during stinger: right after 5/6, after stinger 5/6 (want 5/6 both)
+223 plain stinger: 5/6 (want 5/6)
+== two recordings, one folder
+223: 3 x StartRecording with 2 record outputs → 6 files (want 6): HongMix_20261205_215547.mov HongMix_20261205_215547_2.mov HongMix_20261205_215552.mov HongMix_20261205_215552_2.mov HongMix_20261205_215557.mov HongMix_20261205_215557_2.mov
+== #82 option
+223off opt=0: CPU HongMix+helpers 66% | GPU 9.5% | drops 0
+   cut to a browser and back: drops 0
+223on opt=1: CPU HongMix+helpers 51% | GPU 7.1% | drops 0
+   cut to a browser and back: drops 0
+== launch
+223: 12 launches, crashes 0, gone before quit 0
+== audio units
+ok   tone reaches the master meter
+ok   AULowpass at 100 Hz takes the tone down (0.057 → 0.001)
+ok   bypass brings it back
+ok   lowpass + limiter on Master still passes audio (0.001)
+ok   unknown plugin refused
+ok   remove the lowpass from [lowpass, limiter]: tone back (0.058)
+ok   last plugin removed: tone still there
+FAILURES: 0
+223 plugins on: level 0.113 min 0.109 | 20 s drops: 0
+plugin hosts:        1
+kill -9 hosts: level right after 0.065 min 0.057 | app alive | drops 0 | uiStallMs="3"
+SIGSTOP hosts: API answered in 22 ms | level 0.061 min 0.057
+   after autosave: app alive | drops 0 | uiStallMs="4" | add a plugin while stopped: Function completed successfully.
+   API after load-while-stopped: 38 ms
+option off, project with 4 plugins: hosts started 0 | level 0.057 min 0.057
+== bare ?
+223: /api/?=200 /api?=200 /?=200 /thumb?=404 /stream.mjpg?=200 /videocue/thumb?=404 /api/?Function==200 /api/?&&=&=200
+223 crash reports: 0
+== soak
+223-defaults start: RSS 282 MB
+223-defaults minute 1: drops total 0 | render max 11 ms | UI stall max 54 ms | RSS 282 MB | CPU 36.3%
+223-defaults minute 2: drops total 0 | render max 14 ms | UI stall max 60 ms | RSS 283 MB | CPU 22.3%
+223-defaults minute 3: drops total 0 | render max 5 ms | UI stall max 66 ms | RSS 283 MB | CPU 28.4%
+223-defaults minute 4: drops total 0 | render max 5 ms | UI stall max 59 ms | RSS 283 MB | CPU 23.4%
+223-defaults minute 5: drops total 0 | render max 5 ms | UI stall max 59 ms | RSS 283 MB | CPU 18.8%
+223-defaults crash reports during soak: 0
+223-alloptions start: RSS 297 MB
+223-alloptions minute 1: drops total 0 | render max 7 ms | UI stall max 60 ms | RSS 289 MB | CPU 24.8%
+223-alloptions minute 2: drops total 0 | render max 7 ms | UI stall max 59 ms | RSS 290 MB | CPU 23.6%
+223-alloptions minute 3: drops total 0 | render max 7 ms | UI stall max 66 ms | RSS 290 MB | CPU 38.1%
+223-alloptions minute 4: drops total 0 | render max 8 ms | UI stall max 63 ms | RSS 290 MB | CPU 24.8%
+223-alloptions minute 5: drops total 0 | render max 7 ms | UI stall max 57 ms | RSS 290 MB | CPU 23.9%
+223-alloptions crash reports during soak: 0
+2026-12-05 15:13:48.781 WARN  Mac sleep: ⚠︎ The Mac went to sleep and woke up (lid closed) — broadcast and recording stopped for 26 s

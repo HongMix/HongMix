@@ -12,20 +12,20 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ Download HongMix 2.6.5</b></a>
+  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ Download HongMix 2.6.6</b></a>
   &nbsp;·&nbsp; <a href="README.ko.md">한국어</a>
   &nbsp;·&nbsp; <a href="https://github.com/HongMix/HongMix/issues">Feedback</a>
 </p>
 
 > **If macOS shows “Move to Trash” or “Cancel” on first launch:** open **System Settings › Privacy & Security**, scroll down and click **Open Anyway**. Advanced users can instead run `xattr -dr com.apple.quarantine /Applications/HongMix.app`. HongMix is ad-hoc signed and not yet notarized.
 
-### Latest update · 2.6.5
-- Adds a recording-disk speed test and multichannel audio-interface channel selection.
-- Adds optional Remote Guests through VDO.Ninja and an optional Window › Tools submenu/ToolViewer; both are off by default.
-- Fixes CUT during a stinger reverting at the cut point, audio cutting out after changing interface channels, and clicks on other channels while re-picking.
-- Build 222 passed 29 tests, sanitizer checks, 12 launch checks and two no-drop stability runs. See [English notes](docs/RELEASE-NOTES-2.6.5.md) or [한국어](docs/RELEASE-NOTES-2.6.5.ko.md).
+### Latest update · 2.6.6
+- Adds audio-button right-click AUTO/ON/MUTE, strip Gain in the FX menu, and right-click overlay/MultiLayout assignment.
+- Adds the disk speed test to MultiCorder settings and includes MultiCorder in the required-rate estimate.
+- Fixes exFAT free-space reporting, replay AI slow-motion memory growth, Remote Guest identity takeover, simultaneous recording filename collisions and several live MultiLayout menu hazards.
+- Build 223 passed 30 tests, sanitizer checks, 12 launch checks and two no-drop stability runs. See [English notes](docs/RELEASE-NOTES-2.6.6.md) or [한국어](docs/RELEASE-NOTES-2.6.6.ko.md).
 
-HongMix 2.6.5 was contributed by [@otiumvisuals](https://github.com/otiumvisuals) in 5 PRs — thank you! Their earlier work includes 2.6.4, 2.6.3, most of 2.6.2, MultiView, Talent Cue, Video Cue and MultiLayouts. Render-thread improvement ideas came from Hawk_Super on Reddit.
+HongMix 2.6.6 was contributed by [@otiumvisuals](https://github.com/otiumvisuals) in 6 PRs — thank you! Their earlier work includes 2.6.5, 2.6.4, 2.6.3, most of 2.6.2, MultiView, Talent Cue, Video Cue and MultiLayouts. Render-thread improvement ideas came from Hawk_Super on Reddit.
 
 <table>
   <tr>

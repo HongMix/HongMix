@@ -12,20 +12,20 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ HongMix 2.6.5 다운로드</b></a>
+  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ HongMix 2.6.6 다운로드</b></a>
   &nbsp;·&nbsp; <a href="README.md">English</a>
   &nbsp;·&nbsp; <a href="https://github.com/HongMix/HongMix/issues">의견 남기기</a>
 </p>
 
 > **처음 실행할 때 “열지 않음” 또는 “휴지통으로 이동”만 보이면:** **시스템 설정 › 개인정보 보호 및 보안**의 아래쪽에서 **그래도 열기**를 누르세요. 고급 사용자는 `xattr -dr com.apple.quarantine /Applications/HongMix.app`을 실행해도 됩니다. HongMix는 공개용 임시 서명이며 아직 Apple 공증 전입니다.
 
-### 최신 업데이트 · 2.6.5
-- 녹화 디스크 속도 시험과 멀티채널 오디오 인터페이스 채널 선택을 추가했습니다.
-- VDO.Ninja 원격 게스트와 윈도우 › 도구 하위 메뉴·ToolViewer를 선택 기능으로 추가했습니다. 둘 다 기본은 꺼짐입니다.
-- 스팅어 중 CUT이 컷 지점에서 되돌아가던 문제, 인터페이스 채널 변경 뒤 소리가 끊기고 다른 채널에 잡음이 나던 문제를 고쳤습니다.
-- 빌드 222는 시험 29개, 메모리·스레드 검사, 실행 12회와 두 차례 무드롭 안정성 시험을 통과했습니다. [한국어 릴리스 노트](docs/RELEASE-NOTES-2.6.5.ko.md) · [English](docs/RELEASE-NOTES-2.6.5.md)
+### 최신 업데이트 · 2.6.6
+- 오디오 버튼 우클릭 AUTO/ON/MUTE, FX 메뉴 Gain, 우클릭 오버레이·MultiLayout 지정을 추가했습니다.
+- MultiCorder 설정에도 디스크 속도 시험을 넣고 필요한 속도 계산에 MultiCorder를 포함했습니다.
+- exFAT 여유 공간 표시, 리플레이 AI 슬로모션 메모리 증가, 원격 게스트 자리 가로채기, 동시 녹화 파일 이름 충돌과 방송 중 MultiLayout 메뉴 문제를 고쳤습니다.
+- 빌드 223은 시험 30개, 메모리·스레드 검사, 실행 12회와 두 차례 무드롭 안정성 시험을 통과했습니다. [한국어 릴리스 노트](docs/RELEASE-NOTES-2.6.6.ko.md) · [English](docs/RELEASE-NOTES-2.6.6.md)
 
-이번 2.6.5도 5개 PR로 기여해 주신 [@otiumvisuals](https://github.com/otiumvisuals) 님께 감사드립니다! 이전 2.6.4·2.6.3과 2.6.2 기능 대부분, MultiView·Talent Cue·Video Cue·MultiLayouts도 기여해 주셨습니다. 렌더 스레드 개선 아이디어는 Reddit의 Hawk_Super 님께 받았습니다.
+이번 2.6.6도 6개 PR로 기여해 주신 [@otiumvisuals](https://github.com/otiumvisuals) 님께 감사드립니다! 이전 2.6.5·2.6.4·2.6.3과 2.6.2 기능 대부분, MultiView·Talent Cue·Video Cue·MultiLayouts도 기여해 주셨습니다. 렌더 스레드 개선 아이디어는 Reddit의 Hawk_Super 님께 받았습니다.
 
 <table>
   <tr>

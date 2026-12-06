@@ -1,0 +1,9 @@
+ok    asan audio_ring
+ok    asan replay_seal
+ok    asan audio_drift
+ok    asan core_test
+ok    tsan audio_ring
+ok    tsan replay_seal
+ok    tsan audio_drift
+ok    tsan core_test
+all sanitizer tests passed
