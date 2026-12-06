@@ -42,9 +42,11 @@ do {
 
 // MARK: simulated camera with preview delay
 struct Sim {
-    init(hfov: Double = 60, vfov: Double = 34, maxSpeed: Double = 60, delay: Double = 0.25) {
-        self.hfov = hfov; self.vfov = vfov; self.maxSpeed = maxSpeed; self.delay = delay
+    init(hfov: Double = 60, vfov: Double = 34, maxSpeed: Double = 60, delay: Double = 0.25, sceneScale: Double = 1) {
+        self.hfov = hfov; self.vfov = vfov; self.maxSpeed = maxSpeed; self.delay = delay; self.sceneScale = sceneScale
     }
+    /// 0: the background reading follows the person (fills the frame), not the camera
+    let sceneScale: Double
     var reversals = 0, lastDir = 0.0
     var camPan = 0.0, camTilt = 0.0           // degrees
     var speedPan = 0.0, speedTilt = 0.0       // deg/s actually moving (ramps like the easer)
@@ -62,7 +64,7 @@ struct Sim {
         let py = 0.30 + (seen.2 - y) / vfov
         // the background slides by the camera's (delayed) move since the last frame
         let prevSeen = history.count > 1 ? (history.dropLast().last { $0.0 <= t - dt - delay } ?? history[0]) : seen
-        let scene = CGVector(dx: -(seen.1 - prevSeen.1) / hfov, dy: (seen.2 - prevSeen.2) / vfov)
+        let scene = CGVector(dx: -(seen.1 - prevSeen.1) / hfov * sceneScale, dy: (seen.2 - prevSeen.2) / vfov * sceneScale)
         let c = f.step(px > 0 && px < 1 ? [person(px, eyeY: py)] : [], scene: scene, now: t)
         if ProcessInfo.processInfo.environment["TRACE"] != nil { print(String(format: "t=%.1f seen=%.3f cmd=%.2f spd=%.1f cam=%.2f k=%.2f true=%.2f d=%.2f", t, px, c.pan, speedPan, camPan, f.panRate, maxSpeed / hfov, f.panDelay)) }
         let moving = c.pan != 0 || c.tilt != 0
@@ -96,6 +98,13 @@ do {
     for k in 0..<120 { _ = s.frame(x: Double(k) * 0.6) }               // a steady walk across the stage, 6°/s
     check(s.worstX < 0.3, "steady walk: stays in the shot", "worst \(s.worstX)")
     check(s.starts <= 4, "steady walk: follows without constant start/stop", "\(s.starts) starts")
+}
+do {
+    // the background reading is useless (a person filling the frame): what it learned must not run away
+    var s = Sim(sceneScale: 0)
+    for k in 0..<200 { _ = s.frame(x: Double(k) * 0.6) }               // 20 s steady walk
+    check(s.f.panRate >= 3, "background unreadable: the camera's speed isn't 'learned' down to nothing", "k=\(s.f.panRate)")
+    check(s.worstX < 0.4, "background unreadable: still follows", "worst \(s.worstX)")
 }
 do {
     var s = Sim()

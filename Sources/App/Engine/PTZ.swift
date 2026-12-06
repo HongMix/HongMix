@@ -993,7 +993,8 @@ final class PTZController: ObservableObject {
         b.start()
     }
 
-    func disconnect() {
+    /// Stop all motion now (no ramp), keeping the connection.
+    func halt() {
         stopTracking()
         easer.reset()
         easer.sync()
@@ -1001,6 +1002,10 @@ final class PTZController: ObservableObject {
         zoomDriver.stop()
         panTilt.sync()
         zoomDriver.sync()
+    }
+
+    func disconnect() {
+        halt()
         backend?.stop()
         backend = nil
         link = .idle
@@ -1170,7 +1175,13 @@ final class PTZManager {
     private var controllers: [UUID: PTZController] = [:]
 
     /// App quit: stop every camera (VISCA has no dead-man of its own, a moving camera would keep going).
-    func stopAll() { for c in controllers.values { c.disconnect() } }
+    /// The stops are only queued; the wait lets them reach the cameras before the connections close.
+    func stopAll() {
+        guard !controllers.isEmpty else { return }
+        for c in controllers.values { c.halt() }
+        usleep(250_000)
+        for c in controllers.values { c.disconnect() }
+    }
     private var subs = Set<AnyCancellable>()
 
     /// Installs the Preview hook ("Move to preset when put in Preview") and input-removal cleanup. Idempotent.

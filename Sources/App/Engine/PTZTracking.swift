@@ -62,7 +62,17 @@ struct PTZAxisLoop {
         let dt = lastT.map { now - $0 } ?? 0
         if dt > 0 { actual += (u - actual) * (1 - exp(-dt / Self.camLag)) }
         lastT = now
-        let cam = dt > 0 ? scene.map { -$0 / dt } : nil                 // the content slides the other way
+        // the content slides the other way; only between consecutive frames (a slide over a skipped frame divided
+        // by one frame's time would under-read it). The camera standing still (nothing asked for long enough to
+        // show): a moving background (LED wall, crowd) is not camera motion.
+        let idle = abs(actual) < 0.02 && abs(actualAt(now - delay - Self.camLag)) < 0.02
+        var cam = dt > 0 && dt < 0.15 ? scene.map { idle ? 0 : -$0 / dt } : nil
+        // the camera surely moves but the background hardly slides: the reading follows something else (a person
+        // filling the frame, an end stop): unknown, the model stands in
+        // (moving since before the longest delay, so it can't just be a longer delay than learned)
+        let a1 = actualAt(now - delay), a2 = actualAt(now - Self.delays.last!)
+        let expected = (a1 > 0) == (a2 > 0) ? k * min(abs(a1), abs(a2)) : 0
+        if let c = cam, !idle, expected > 0.05, abs(c) < 0.25 * expected { cam = nil }
         hist.append((now, actual, cam))
         hist.removeAll { $0.t < now - 4 }
         if now - lastFit >= 0.5 { lastFit = now; fit() }
@@ -95,10 +105,12 @@ struct PTZAxisLoop {
             let kk = sxy / sxx, err = syy - kk * sxy
             if kk > 0, best == nil || err < best!.err { best = (err, kk, d) }
         }
-        guard let b = best else { return }
-        // a faster camera than thought is taken at once (gentler commands); a slower one only step by step, since
-        // an early fit on little motion can underestimate it and stronger commands overshoot
-        k = min(40, max(0.05, max(b.k, k * 0.7)))
+        // only a fit the background clearly follows: a person filling the frame, an end stop or a busy
+        // background make the slide disagree with the commands, and learning from that would run away
+        guard let b = best, b.err < 0.4 * pts.reduce(0, { $0 + $1.1 * $1.1 }) else { return }
+        // step by step either way (one odd fit can't swing it); slower than thought more cautiously, since
+        // stronger commands overshoot
+        k = min(40, max(0.3, min(k * 2, max(b.k, k * 0.8))))
         delay = b.d
     }
 
