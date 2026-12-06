@@ -56,6 +56,19 @@ export function presetDefinitions(state) {
 		],
 	})
 
+	// PTZ: follow the person nearest the middle; yellow while tracking
+	p.ptz_track = simple('PTZ Track (toggle)', `TRACK\n${inputName}`, 'ptz_track', { input: byInput, mode: 'Toggle' }, [
+		{ feedbackId: 'ptz_tracking', options: { input: byInput }, style: { bgcolor: YELLOW, color: BLACK } },
+	], 'auto', [local('input', 1)])
+	S.push({
+		id: 'ptz',
+		name: 'PTZ',
+		description: 'Track a person with a PTZ camera; yellow = tracking',
+		definitions: [
+			{ id: 'ptz_track_t', type: 'template', name: 'Track', presetId: 'ptz_track', templateVariableName: 'input', templateValues: perInput },
+		],
+	})
+
 	for (let ch = 1; ch <= 4; ch++) {
 		p[`ovl${ch}`] = simple(`Overlay ${ch} out (red = on)`, `OVL ${ch}\nOUT`, 'function', { fn: `OverlayInput${ch}Out`, input: '', value: '' },
 			[{ feedbackId: 'overlay', options: { channel: String(ch) }, style: { bgcolor: RED } }])

@@ -53,6 +53,27 @@ export function actionDefinitions(state, send) {
 			callback: (a) => send(`OverlayInput${a.options.channel}`, { input: a.options.input }),
 		},
 		overlays_off: simple('All overlays off', 'OverlayInputAllOff'),
+		ptz_track: {
+			name: 'PTZ: track a person (start / stop / toggle)',
+			options: [
+				input(c),
+				{ type: 'dropdown', id: 'mode', label: 'Do', default: 'Toggle',
+					choices: [{ id: 'Toggle', label: 'Toggle' }, { id: 'Start', label: 'Start' }, { id: 'Stop', label: 'Stop' }] },
+				{ type: 'dropdown', id: 'shot', label: 'Shot', default: '',
+					choices: [{ id: '', label: 'As set in HongMix' }, { id: 'Close', label: 'Close' },
+						{ id: 'Waist', label: 'Waist' }, { id: 'Full', label: 'Full' }] },
+				{ type: 'dropdown', id: 'zoom', label: 'Zoom along (closer / further away)', default: '',
+					choices: [{ id: '', label: 'As set in HongMix' }, { id: 'On', label: 'On' }, { id: 'Off', label: 'Off' }] },
+			],
+			callback: async (a) => {
+				const o = a.options
+				if (o.mode !== 'Stop' && o.zoom) await send('PTZTrackZoom', { input: o.input, value: o.zoom })
+				// 'None' from before the zoom switch: zoom off
+				const shot = o.shot === 'None' ? '' : o.shot
+				if (o.shot === 'None' && o.mode !== 'Stop') await send('PTZTrackZoom', { input: o.input, value: 'Off' })
+				await send(`PTZTrack${o.mode}`, o.mode !== 'Stop' && shot ? { input: o.input, value: shot } : { input: o.input })
+			},
+		},
 		mute: {
 			name: 'Audio on / off (input)',
 			options: [input(c)],

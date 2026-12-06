@@ -47,6 +47,8 @@ test('percentUsed: unknown or nothing on air is 0, never outside 0–100', () =>
 
 test('feedbacks: options arrive as strings from dropdowns', () => {
 	assert.equal(feedbackState(S, 'program', { input: '3' }), true)
+	assert.equal(feedbackState({ inputs: [{ number: 1, ptzTracking: true }, { number: 2 }] }, 'ptz_tracking', { input: '1' }), true)
+	assert.equal(feedbackState({ inputs: [{ number: 1, ptzTracking: true }, { number: 2 }] }, 'ptz_tracking', { input: '2' }), false)
 	assert.equal(feedbackState(S, 'program', { input: '1' }), false)
 	assert.equal(feedbackState(S, 'tally', { input: '2' }), true)
 	assert.equal(feedbackState(S, 'overlay', { channel: '1' }), true)
