@@ -89,6 +89,7 @@ struct VideoCuePlayerWindow: View {
                 keys
                 CueOutputsPanel(cue: cue)
                 CueRemoteLink(player: cue.number)
+                CueRemoteLink(player: cue.number, inbox: true)
                 Spacer(minLength: 0)
                 // last thing in the column, away from GO
                 key("PANIC – BLACK SCREENS", fill: Theme.live, help: L("모두 즉시 검은 화면 · 무음")) { cue.panic() }
@@ -906,20 +907,24 @@ private struct CueOutputsPanel: View {
 }
 
 /// Remote link for Video Cue (phone / laptop in the venue): GO, STOP, PANIC, next / previous and the list.
+/// A browser link with its own key: the Video Cue remote, or the inbox where editors drop files.
 private struct CueRemoteLink: View {
     @Environment(SwitcherEngine.self) var engine
     let player: Int
-    @ViewState private var token = VideoCueRemote.token
+    var inbox = false
+    @ViewState private var token = ""
     @ViewState private var remoteOn = APIAccess.enabled
 
+    private var key: String { token.isEmpty ? (inbox ? VideoCueInbox.token : VideoCueRemote.token) : token }
     private var link: String {
         let host = APIAccess.mode == "local" ? "localhost" : (HTTPAPIServer.localIPAddress() ?? "localhost")
-        return "http://\(host):8088/videocue?key=\(token)" + (player > 1 ? "&p=\(player)" : "")
+        return "http://\(host):8088/videocue\(inbox ? "/inbox" : "")?key=\(key)" + (player > 1 ? "&p=\(player)" : "")
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(L("원격 링크 (브라우저)")).font(.system(size: 11, weight: .bold)).foregroundColor(.secondary)
+            Text(inbox ? L("받은함 링크 (편집자가 파일 보내기)") : L("원격 링크 (브라우저)")).font(.system(size: 11, weight: .bold)).foregroundColor(.secondary)
+                .help(inbox ? L("편집자가 브라우저로 파일을 보내면 이 맥에 저장되고 'Inbox – 이름' 목록 끝에 추가됩니다. 자동으로 송출되지는 않습니다.") : "")
             if !remoteOn {
                 Text(L("원격 제어가 꺼져 있어 링크가 열리지 않습니다.")).font(.caption).foregroundColor(.orange)
                 Button(L("원격 제어 켜기")) {
@@ -935,7 +940,7 @@ private struct CueRemoteLink: View {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(link, forType: .string)
                     }.cueKey()
-                    Button(L("새 링크")) { token = VideoCueRemote.newToken() }.cueKey()
+                    Button(L("새 링크")) { token = inbox ? VideoCueInbox.newToken() : VideoCueRemote.newToken() }.cueKey()
                         .help(L("새 링크를 만들면 예전 링크는 더 이상 작동하지 않습니다"))
                 }
             }

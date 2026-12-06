@@ -71,6 +71,7 @@ enum APIAccess {
     /// Paths that check their own link key, plus the view-only tally.
     static func isLinkPath(_ p: String) -> Bool {
         WebRemote.publicPaths.contains(p) || TalentRemote.isTalentPath(p) || VideoCueRemote.isPath(p) || AudioMixerRemote.isPath(p)
+            || VideoCueInbox.isPath(p)
     }
 
     /// true = this connection may talk to the API.
@@ -154,6 +155,17 @@ final class HTTPAPIServer {
                 self.reply(conn, deny.0, "text/plain; charset=utf-8", Data(deny.1.utf8), extra: deny.2)
                 return
             }
+            if path == "/videocue/upload" {
+                // an editor's file (its own link key): the body goes to disk in pieces, never into memory whole
+                guard parts.first == "POST", let end = data.range(of: Data("\r\n\r\n".utf8)) else {
+                    self.reply(conn, "405 Method Not Allowed", "text/plain; charset=utf-8", Data("POST a file".utf8)); return
+                }
+                let q = APIProcessor.parseQuery(HTTPAPIServer.queryPart(target))
+                VideoCueInbox.upload(conn, first: Data(data[end.upperBound...]), headers: headers, query: q) { st, msg in
+                    self.reply(conn, st, "text/plain; charset=utf-8", Data(msg.utf8))
+                }
+                return
+            }
             if path == "/stream.mjpg" {
                 // live PREVIEW / PROGRAM for the web remote (WebStream.swift) — the connection stays open
                 let queryPart = HTTPAPIServer.queryPart(target)
@@ -215,7 +227,8 @@ final class HTTPAPIServer {
         }
         let pw = APIAccess.password
         // the tally is view-only: no password · Talent Cue paths check their own link key (TalentRemote)
-        if !pw.isEmpty && !WebRemote.publicPaths.contains(path) && !TalentRemote.isTalentPath(path) && !VideoCueRemote.isPath(path) && !AudioMixerRemote.isPath(path) {
+        if !pw.isEmpty && !WebRemote.publicPaths.contains(path) && !TalentRemote.isTalentPath(path) && !VideoCueRemote.isPath(path) && !AudioMixerRemote.isPath(path)
+            && !VideoCueInbox.isPath(path) {
             var ok = false
             if let a = h["authorization"], a.lowercased().hasPrefix("basic "),
                let d = Data(base64Encoded: String(a.dropFirst(6))), let s = String(data: d, encoding: .utf8),
@@ -268,6 +281,7 @@ final class HTTPAPIServer {
         let q = APIProcessor.parseQuery(queryPart)
         if let r = TalentRemote.route(path, q) { return r }     // also served by Backstage, which has no engine
         if let r = VideoCueRemote.route(path, q) { return r }   // Video Cue remote link (its own key)
+        if let r = VideoCueInbox.route(path, q) { return r }    // Video Cue inbox link for editors (its own key)
         guard let engine = engine else { return ("500 Internal Server Error", "text/plain", "engine unavailable") }
         if let r = AudioMixerRemote.route(path, q, engine) { return r }   // Audio Mixer link (its own key)
         if path == "/" || path == "/index.html" {

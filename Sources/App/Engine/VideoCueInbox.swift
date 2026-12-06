@@ -1,0 +1,130 @@
+import Foundation
+import Network
+
+/// Video Cue inbox for editors: `/videocue/inbox?key=TOKEN[&p=player]` is a page where an editor drops media
+/// files (laptop or phone); `/videocue/upload?key=&p=&name=&file=` takes one file as the request body.
+/// Each file lands in ~/Movies/HongMix/Inbox/<editor>/ and at the end of the playlist "Inbox – <editor>" of
+/// that player. Nothing ever goes on air by itself. Its own key: an editor can add files, not run the show.
+enum VideoCueInbox {
+    static let tokenKey = "videoCueInboxToken"
+
+    static var token: String {
+        if let t = UserDefaults.standard.string(forKey: tokenKey), !t.isEmpty { return t }
+        return newToken()
+    }
+
+    @discardableResult static func newToken() -> String {
+        let t = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        UserDefaults.standard.set(t, forKey: tokenKey)
+        return t
+    }
+
+    static func isPath(_ path: String) -> Bool { path == "/videocue/inbox" || path == "/videocue/upload" }
+
+    static var folder: String { ("~/Movies/HongMix/Inbox" as NSString).expandingTildeInPath }
+    /// Space kept free on the disk: an upload never fills it up (recordings run from the same disk).
+    static let reserve = 5_000_000_000
+
+    /// The page (GET /videocue/inbox).
+    static func route(_ path: String, _ q: [String: String]) -> (String, String, String)? {
+        guard path == "/videocue/inbox" else { return nil }
+        guard TalentAccess.keyMatches(q["key"], token: token) else { return ("403 Forbidden", "text/plain; charset=utf-8", "invalid or expired link") }
+        return ("200 OK", "text/html; charset=utf-8", page())
+    }
+
+    /// POST /videocue/upload: reads the body (`first` = the part that came with the headers) to disk and answers
+    /// through `reply`. Runs on the HTTP queue; the playlist is changed on the main thread.
+    static func upload(_ conn: NWConnection, first: Data, headers: [String: String], query q: [String: String],
+                       reply: @escaping (String, String) -> Void) {
+        guard TalentAccess.keyMatches(q["key"], token: token) else { return reply("403 Forbidden", "invalid or expired link") }
+        let n = Int(q["p"] ?? "") ?? 1
+        guard let player = VideoCueEngine.players.first(where: { $0.number == n }) else { return reply("404 Not Found", "no such Video Cue player") }
+        guard let name = CueInbox.fileName(q["file"] ?? "") else { return reply("415 Unsupported Media Type", "only video, picture and audio files") }
+        guard let size = Int(headers["content-length"] ?? ""), size > 0 else { return reply("411 Length Required", "empty upload") }
+        let editor = CueInbox.editorName(q["name"] ?? "")
+        let dir = (folder as NSString).appendingPathComponent(editor.isEmpty ? "Inbox" : editor)
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let free = (try? URL(fileURLWithPath: dir).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+            .volumeAvailableCapacityForImportantUsage ?? 0
+        guard Int64(size) + Int64(reserve) < free else { return reply("507 Insufficient Storage", "not enough free space on the HongMix Mac") }
+        var file: InboxFile
+        do { file = try InboxFile(path: CueInbox.freePath(name, in: dir), size: size) }
+        catch { return reply("500 Internal Server Error", "can't write the file") }
+        AppLog.info("Video Cue inbox: \(editor.isEmpty ? "?" : editor) sends \(name) (\(size / 1_000_000) MB)")
+
+        func done() {
+            let path = file.path
+            DispatchQueue.main.async { player.addClips([path], toList: CueInbox.listName(editor: editor)) }
+            AppLog.info("Video Cue inbox: \((path as NSString).lastPathComponent) arrived")
+            reply("200 OK", "ok")
+        }
+        // shortcut: a sender that stalls without closing keeps its .part file until the connection drops
+        func next(_ d: Data) {
+            do {
+                if !d.isEmpty, try file.write(d) { return done() }
+            } catch {
+                file.cancel(); return reply("500 Internal Server Error", "can't write the file")
+            }
+            conn.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { data, _, isComplete, error in
+                if let data, !data.isEmpty { return next(data) }
+                if isComplete || error != nil {
+                    file.cancel()
+                    AppLog.warn("Video Cue inbox: \(name) cut off at \(file.written / 1_000_000) of \(size / 1_000_000) MB")
+                    conn.cancel()
+                    return
+                }
+                next(Data())
+            }
+        }
+        next(first)
+    }
+
+    private static func page() -> String {
+        let WL = WebRemote.WL
+        return WebRemote.fill(html, [
+            "title": WL("Video Cue 받은함"), "you": WL("이름 (받은함 목록 이름이 됩니다)"),
+            "drop": WL("여기에 영상·사진·오디오 파일을 놓거나 눌러서 고르세요"),
+            "sent": WL("도착함 — 연출 쪽 Video Cue 목록에 있습니다"), "failed": WL("실패"),
+            "needName": WL("먼저 이름을 적어 주세요"),
+        ])
+    }
+
+    private static let html = #"""
+<!doctype html><html lang="__LANG__"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Video Cue Inbox</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#151517;color:#eee;font:15px -apple-system,system-ui,sans-serif;padding:16px;max-width:700px;margin:auto}
+h1{font-size:18px}label{color:#aaa;font-size:13px}
+input[type=text]{width:100%;font:inherit;padding:10px;border-radius:8px;border:1px solid #333;background:#1f1f23;color:#fff;margin:4px 0 14px}
+#drop{border:2px dashed #444;border-radius:12px;padding:40px 16px;text-align:center;color:#aaa;cursor:pointer}
+#drop.over{border-color:#2f6fe0;color:#fff}
+.f{background:#1f1f23;border-radius:8px;padding:10px;margin:8px 0}.f b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar{height:6px;background:#333;border-radius:3px;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#2f6fe0}
+.ok i{background:#1f9d4c}.bad{color:#ff6b6b}
+</style></head><body>
+<h1 id="h"></h1>
+<label id="lyou" for="name"></label><input type="text" id="name" maxlength="40" autocomplete="name">
+<div id="drop"></div><input type="file" id="pick" multiple accept="video/*,image/*,audio/*" style="display:none">
+<div id="list"></div>
+<script>
+const T=__T__,$=id=>document.getElementById(id),Q=new URLSearchParams(location.search),K=Q.get('key')||'',P=Q.get('p')||'1';
+const lang=document.documentElement.lang,t=k=>T[k][lang=='en'?1:0];
+$('h').textContent=t('title')+(P!='1'?' · Video Cue '+P:'');$('lyou').textContent=t('you');$('drop').textContent=t('drop');
+$('name').value=localStorage.getItem('hmInboxName')||'';$('name').oninput=()=>localStorage.setItem('hmInboxName',$('name').value);
+let queue=Promise.resolve();
+function send(f){const row=document.createElement('div');row.className='f';row.innerHTML='<b></b><span></span><div class="bar"><i></i></div>';
+ row.querySelector('b').textContent=f.name;$('list').prepend(row);
+ queue=queue.then(()=>new Promise(res=>{const x=new XMLHttpRequest();
+  const u='/videocue/upload?'+new URLSearchParams({key:K,p:P,name:$('name').value,file:f.name});
+  x.open('POST',u);x.upload.onprogress=e=>{if(e.lengthComputable)row.querySelector('i').style.width=(e.loaded/e.total*100)+'%'};
+  x.onload=()=>{if(x.status==200){row.classList.add('ok');row.querySelector('i').style.width='100%';row.querySelector('span').textContent=t('sent')}
+   else{row.querySelector('span').className='bad';row.querySelector('span').textContent=t('failed')+': '+x.responseText}res()};
+  x.onerror=()=>{row.querySelector('span').className='bad';row.querySelector('span').textContent=t('failed');res()};x.send(f)}))}
+function take(files){if(!$('name').value.trim()){alert(t('needName'));$('name').focus();return}[...files].forEach(send)}
+$('drop').onclick=()=>$('pick').click();$('pick').onchange=e=>{take(e.target.files);e.target.value=''};
+$('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('over')};$('drop').ondragleave=()=>$('drop').classList.remove('over');
+$('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');take(e.dataTransfer.files)};
+</script></body></html>
+"""#
+}

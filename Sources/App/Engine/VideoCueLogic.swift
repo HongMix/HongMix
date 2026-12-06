@@ -542,3 +542,72 @@ struct VideoCuePlayerFile: Codable, Equatable {
         return players[...last].map { VideoCuePlayerFile(lists: $0.lists, shown: $0.shown) }
     }
 }
+
+/// Editors' uploads (the Video Cue inbox link): safe names, only media files, the inbox playlist per editor.
+enum CueInbox {
+    static let mediaExtensions: Set<String> = ["mov", "mp4", "m4v", "mxf", "mkv", "webm", "avi", "mts", "m2ts",
+                                               "jpg", "jpeg", "png", "heic", "tif", "tiff", "gif",
+                                               "wav", "mp3", "m4a", "aif", "aiff", "aac"]
+
+    /// A file name from the browser made safe: its last part, no path characters, no leading dots;
+    /// nil when it isn't a media file.
+    static func fileName(_ raw: String) -> String? {
+        var n = (raw as NSString).lastPathComponent.replacingOccurrences(of: ":", with: "_")
+        n = String(n.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }.map(Character.init))
+        while n.hasPrefix(".") { n.removeFirst() }
+        let ext = (n as NSString).pathExtension.lowercased()
+        return mediaExtensions.contains(ext) && n.count > ext.count + 1 ? n : nil
+    }
+
+    /// The editor's name as typed on the page: no path or control characters, trimmed, at most 40 characters.
+    static func editorName(_ raw: String) -> String {
+        let bad = CharacterSet.controlCharacters.union(CharacterSet(charactersIn: "/\\:"))
+        var n = String(raw.unicodeScalars.filter { !bad.contains($0) }.map(Character.init))
+        n = n.replacingOccurrences(of: "..", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return String(n.prefix(40))
+    }
+
+    static func listName(editor: String) -> String { editor.isEmpty ? "Inbox" : "Inbox – \(editor)" }
+
+    /// `name` in `folder`, or "name 2.ext", "name 3.ext" … when taken: an upload never overwrites a file.
+    static func freePath(_ name: String, in folder: String, exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> String {
+        let stem = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
+        var path = (folder as NSString).appendingPathComponent(name), k = 2
+        while exists(path) || exists(path + ".part") {
+            path = (folder as NSString).appendingPathComponent("\(stem) \(k)" + (ext.isEmpty ? "" : ".\(ext)")); k += 1
+        }
+        return path
+    }
+}
+
+/// One upload arriving in pieces: written to `<path>.part`, renamed to `path` when all `size` bytes are there.
+struct InboxFile {
+    let path: String
+    let size: Int
+    private(set) var written = 0
+    private let handle: FileHandle
+
+    init(path: String, size: Int) throws {
+        self.path = path; self.size = size
+        try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        guard FileManager.default.createFile(atPath: path + ".part", contents: nil) else { throw CocoaError(.fileWriteUnknown) }
+        handle = try FileHandle(forWritingTo: URL(fileURLWithPath: path + ".part"))
+    }
+
+    /// Returns true when the file is complete (and in place). Bytes past `size` are dropped.
+    mutating func write(_ d: Data) throws -> Bool {
+        let take = d.prefix(size - written)
+        try handle.write(contentsOf: take)
+        written += take.count
+        guard written >= size else { return false }
+        try handle.close()
+        try FileManager.default.moveItem(atPath: path + ".part", toPath: path)
+        return true
+    }
+
+    /// The upload was cut off: nothing stays behind.
+    func cancel() {
+        try? handle.close()
+        try? FileManager.default.removeItem(atPath: path + ".part")
+    }
+}
