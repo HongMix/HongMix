@@ -303,6 +303,31 @@ do {
     check(VideoCuePlayerFile.save([(empty, 0, true)])?.count == 1, "a player with an input but no cues is kept")
 }
 
+// Editors' uploads: safe names, only media, never overwriting, one inbox playlist per editor
+do {
+    check(CueInbox.fileName("../../etc/clip.MP4") == "clip.MP4", "a path in the name: only its last part")
+    check(CueInbox.fileName("..hidden.mov") == "hidden.mov", "no hidden files")
+    check(CueInbox.fileName("script.sh") == nil && CueInbox.fileName("noext") == nil, "only media files")
+    check(CueInbox.fileName("a/b:c.mov") == "b_c.mov", "no path characters (\(CueInbox.fileName("a/b:c.mov") ?? "nil"))")
+    check(CueInbox.editorName("  Sanne\n/../ ") == "Sanne", "editor name: trimmed, no path or control characters (\(CueInbox.editorName("  Sanne\n/../ ")))")
+    check(CueInbox.editorName(String(repeating: "x", count: 99)).count == 40, "editor name: at most 40 characters")
+    check(CueInbox.listName(editor: "Sanne") == "Inbox – Sanne" && CueInbox.listName(editor: "") == "Inbox", "one inbox playlist per editor")
+    let taken: Set<String> = ["/in/clip.mp4", "/in/clip 2.mp4"]
+    check(CueInbox.freePath("clip.mp4", in: "/in", exists: { taken.contains($0) }) == "/in/clip 3.mp4", "never overwrites a file")
+
+    // a file arriving in pieces: written as .part, renamed only when every byte is there
+    let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("vc-inbox-\(UUID().uuidString)").path
+    var w = try! InboxFile(path: dir + "/clip.mp4", size: 10)
+    check(!FileManager.default.fileExists(atPath: dir + "/clip.mp4"), "nothing under the real name while it arrives")
+    check(try! w.write(Data("hello".utf8)) == false, "5 of 10 bytes: more to come")
+    check(try! w.write(Data("world!!".utf8)) == true, "the rest (extra bytes dropped): complete")
+    check((try? String(contentsOfFile: dir + "/clip.mp4", encoding: .utf8)) == "helloworld", "the file has exactly its size")
+    var cut = try! InboxFile(path: dir + "/cut.mp4", size: 10)
+    _ = try! cut.write(Data("half".utf8)); cut.cancel()
+    check(!FileManager.default.fileExists(atPath: dir + "/cut.mp4") && !FileManager.default.fileExists(atPath: dir + "/cut.mp4.part"), "a cut-off upload leaves nothing")
+    try? FileManager.default.removeItem(atPath: dir)
+}
+
 // Dropping on the lower half of a cue: after it, in its group
 do {
     var l = pl; l.moveCues([pl[0].id], after: pl[2].id)
