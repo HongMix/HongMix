@@ -76,6 +76,7 @@ struct VideoCuePlayerWindow: View {
     @ViewState private var dropAtEnd = false
     /// Measured height of a cue row (the drop delegate's upper / lower half); a row is ~48 pt, not 34.
     @ViewState private var rowHeight: CGFloat = 48
+    @AppStorage(VideoCueInbox.enabledKey) private var inboxOn = false
 
     /// This player's outputs (read through the engine so the window follows inputs being added / removed).
     private var outputs: [InputSource] { engine.inputs.filter { ($0 as? VideoCueInput)?.player === cue } }
@@ -89,7 +90,9 @@ struct VideoCuePlayerWindow: View {
                 keys
                 CueOutputsPanel(cue: cue)
                 CueRemoteLink(player: cue.number)
-                CueRemoteLink(player: cue.number, inbox: true)
+                Toggle(L("편집자 받은함 (브라우저로 파일 받기)"), isOn: $inboxOn).toggleStyle(.checkbox).font(.system(size: 11))
+                    .help(L("편집자가 브라우저로 파일을 보내면 이 맥에 저장되고 'Inbox – 이름' 목록 끝에 추가됩니다. 자동으로 송출되지는 않습니다."))
+                if inboxOn { CueRemoteLink(player: cue.number, inbox: true) }
                 Spacer(minLength: 0)
                 // last thing in the column, away from GO
                 key("PANIC – BLACK SCREENS", fill: Theme.live, help: L("모두 즉시 검은 화면 · 무음")) { cue.panic() }

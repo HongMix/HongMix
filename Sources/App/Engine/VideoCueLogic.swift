@@ -587,6 +587,12 @@ enum CueInbox {
         return String(n.prefix(40))
     }
 
+    /// Room for an upload: the file plus the uploads already running must leave `floor` bytes free (no overflow
+    /// with a silly Content-Length).
+    static func fits(size: Int, free: Int64, reserved: Int64, floor: Int64) -> Bool {
+        size >= 0 && Int64(size) <= free - floor - reserved
+    }
+
     /// An editor's note for the director: control characters out (new lines kept), at most 500 characters.
     static func note(_ s: String) -> String {
         let kept = s.unicodeScalars.filter { $0 == "\n" || !CharacterSet.controlCharacters.contains($0) }
