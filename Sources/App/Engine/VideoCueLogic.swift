@@ -33,6 +33,8 @@ struct VideoCue: Codable, Identifiable, Equatable {
     /// back on Program), or stop it so the next cue is ready.
     enum OffAction: String, Codable, CaseIterable { case nothing, pause, stop }
     var offAction = OffAction.nothing
+    /// Internal note for the director (e.g. from an editor's upload); never on air.
+    var note = ""
     /// Older name of `offAction == .stop` (still read from and written to projects).
     var nextOnLeave: Bool {
         get { offAction == .stop }
@@ -50,7 +52,7 @@ struct VideoCue: Codable, Identifiable, Equatable {
 
     private enum K: String, CodingKey { case id, path, name, kind, inPoint, outPoint, fadeIn, fadeOut, endAction, stillSeconds,
                                         fit, zoom, panX, panY, cropL, cropT, cropR, cropB, hiddenOn,
-                                        goOnAir, nextOnLeave, offAction, group }
+                                        goOnAir, nextOnLeave, offAction, group, note }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: K.self)
@@ -77,6 +79,7 @@ struct VideoCue: Codable, Identifiable, Equatable {
         offAction = (try? c.decode(OffAction.self, forKey: .offAction))
             ?? (((try? c.decode(Bool.self, forKey: .nextOnLeave)) ?? false) ? .stop : .nothing)
         group = try? c.decode(UUID.self, forKey: .group)
+        note = (try? c.decode(String.self, forKey: .note)) ?? ""
     }
 
     func encode(to encoder: Encoder) throws {
@@ -91,6 +94,7 @@ struct VideoCue: Codable, Identifiable, Equatable {
         try c.encode(nextOnLeave, forKey: .nextOnLeave)     // older builds read this
         try c.encode(offAction, forKey: .offAction)
         try c.encodeIfPresent(group, forKey: .group)
+        if !note.isEmpty { try c.encode(note, forKey: .note) }
     }
 
     /// Show a still for `s` seconds; a set time with "hold last frame" makes no sense, so that end becomes "to black".
@@ -526,6 +530,22 @@ extension VideoCueList {
         return l
     }
 
+    /// `new` at the end of the playlist called `name` (any case), made at the end when there is none.
+    /// The cues take that playlist's switch settings. Returns the playlists and the index of the one used.
+    static func adding(_ new: [VideoCue], toListNamed name: String, in lists: [VideoCueList]) -> ([VideoCueList], Int) {
+        var all = lists
+        let k = all.firstIndex { ($0.name ?? "").caseInsensitiveCompare(name) == .orderedSame } ?? {
+            var l = VideoCueList(); l.name = name; all.append(l); return all.count - 1
+        }()
+        all[k].cues += new.map { c in
+            var c = c
+            c.goOnAir = all[k].goOnAirDefault ?? false
+            c.offAction = all[k].offActionDefault ?? .nothing
+            return c
+        }
+        return (all, k)
+    }
+
     /// Cues whose media file is missing on this Mac.
     var missingFiles: [VideoCue] { cues.filter { !FileManager.default.fileExists(atPath: $0.path) } }
 }
@@ -565,6 +585,12 @@ enum CueInbox {
         var n = String(raw.unicodeScalars.filter { !bad.contains($0) }.map(Character.init))
         n = n.replacingOccurrences(of: "..", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
         return String(n.prefix(40))
+    }
+
+    /// An editor's note for the director: control characters out (new lines kept), at most 500 characters.
+    static func note(_ s: String) -> String {
+        let kept = s.unicodeScalars.filter { $0 == "\n" || !CharacterSet.controlCharacters.contains($0) }
+        return String(String(String.UnicodeScalarView(kept)).trimmingCharacters(in: .whitespacesAndNewlines).prefix(500))
     }
 
     static func listName(editor: String) -> String { editor.isEmpty ? "Inbox" : "Inbox – \(editor)" }
