@@ -109,6 +109,7 @@ enum VideoCueInbox {
             "drop": WL("여기에 영상·사진·오디오 파일을 놓거나 눌러서 고르세요"),
             "sent": WL("도착함 — 연출 쪽 Video Cue 목록에 있습니다"), "failed": WL("실패"),
             "ready": WL("업로드 대기 중"), "go": WL("업로드"),
+            "done": WL("이미 업로드함"), "clear": WL("목록 지우기"),
             "note": WL("연출에게 남길 메모 (선택, 방송에는 나가지 않음)"),
         ])
     }
@@ -125,7 +126,7 @@ input[type=text]{width:100%;font:inherit;padding:10px;border-radius:8px;border:1
 #drop.over{border-color:#2f6fe0;color:#fff}
 .f{background:#1f1f23;border-radius:8px;padding:10px;margin:8px 0}.f b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bar{height:6px;background:#333;border-radius:3px;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#2f6fe0}
-.ok i{background:#1f9d4c}.bad{color:#ff6b6b}.f .x{float:right;border:0;background:#333;color:#fff;border-radius:6px;padding:2px 8px;cursor:pointer}
+.ok i{background:#1f9d4c}.bad{color:#ff6b6b}.f small{color:#999;display:block;white-space:pre-wrap}h2{font-size:14px;color:#aaa;margin:24px 0 4px}h2 button{float:right;font:inherit;font-size:12px;border:0;background:#333;color:#ccc;border-radius:6px;padding:2px 8px;cursor:pointer}.f .x{float:right;border:0;background:#333;color:#fff;border-radius:6px;padding:2px 8px;cursor:pointer}
 </style></head><body>
 <h1 id="h"></h1>
 <label id="lyou" for="name"></label><input type="text" id="name" maxlength="40" autocomplete="name">
@@ -133,6 +134,7 @@ input[type=text]{width:100%;font:inherit;padding:10px;border-radius:8px;border:1
 <div id="drop"></div><input type="file" id="pick" multiple accept="video/*,image/*,audio/*" style="display:none">
 <button id="go" style="display:none;width:100%;font:600 17px -apple-system,system-ui,sans-serif;border:0;border-radius:10px;padding:14px;background:#2f6fe0;color:#fff;margin:12px 0 4px;cursor:pointer"></button>
 <div id="list"></div>
+<div id="donebox" style="display:none"><h2><span id="hdone"></span><button id="clr"></button></h2><div id="done"></div></div>
 <script>
 const T=__T__,$=id=>document.getElementById(id),Q=new URLSearchParams(location.search),K=Q.get('key')||'',P=Q.get('p')||'1';
 const lang=document.documentElement.lang,t=k=>T[k][lang=='en'?1:0];
@@ -141,11 +143,18 @@ $('name').value=localStorage.getItem('hmInboxName')||'';$('name').oninput=()=>lo
 let queue=Promise.resolve(),pending=[];
 function rowFor(f){const row=document.createElement('div');row.className='f';row.innerHTML='<b></b><span></span><div class="bar"><i></i></div>';
  row.querySelector('b').textContent=f.name;$('list').prepend(row);return row}
-function send(f,row){
+// uploaded files, kept in this browser (newest first, at most 100)
+let done=JSON.parse(localStorage.getItem('hmInboxDone')||'[]');
+function showDone(){$('donebox').style.display=done.length?'block':'none';$('done').innerHTML='';
+ done.forEach(d=>{const r=document.createElement('div');r.className='f ok';r.innerHTML='<b></b><small></small>';r.querySelector('b').textContent=d.file;
+  r.querySelector('small').textContent=d.when+' · '+d.name+(d.note?'\n'+d.note:'');$('done').append(r)})}
+function send(f,row,name,note){
  queue=queue.then(()=>new Promise(res=>{const x=new XMLHttpRequest();
-  const u='/videocue/upload?'+new URLSearchParams({key:K,p:P,name:$('name').value,file:f.name,note:$('note').value});
+  const u='/videocue/upload?'+new URLSearchParams({key:K,p:P,name,file:f.name,note});
   x.open('POST',u);x.upload.onprogress=e=>{if(e.lengthComputable)row.querySelector('i').style.width=(e.loaded/e.total*100)+'%'};
-  x.onload=()=>{if(x.status==200){row.classList.add('ok');row.querySelector('i').style.width='100%';row.querySelector('span').textContent=t('sent')}
+  x.onload=()=>{if(x.status==200){row.remove();
+    done.unshift({file:f.name,name,note,when:new Date().toLocaleString([],{dateStyle:'short',timeStyle:'short'})});done=done.slice(0,100);
+    localStorage.setItem('hmInboxDone',JSON.stringify(done));showDone()}
    else{row.querySelector('span').className='bad';row.querySelector('span').textContent=t('failed')+': '+x.responseText}res()};
   x.onerror=()=>{row.querySelector('span').className='bad';row.querySelector('span').textContent=t('failed');res()};x.send(f)}))}
 // choose files first, name and note in any order; nothing is sent until Upload is clicked
@@ -154,8 +163,11 @@ function take(files){[...files].forEach(f=>{const r=rowFor(f);r.querySelector('s
  r.prepend(x);pending.push([f,r])});upd()}
 function upd(){$('go').style.display=pending.length?'block':'none';$('go').textContent=t('go')+(pending.length>1?' ('+pending.length+')':'')}
 function flush(){if(!pending.length)return;if(!$('name').value.trim()){$('name').style.borderColor='#ff6b6b';$('name').focus();return}
- const p=pending;pending=[];upd();p.forEach(([f,r])=>{const x=r.querySelector('.x');if(x)x.remove();r.querySelector('span').textContent='';send(f,r)})}
-$('go').onclick=flush;$('lnote').textContent=t('note');
+ // name and note go with these files; the form is cleared at once for the next upload (the name is remembered)
+ const p=pending,name=$('name').value,note=$('note').value;pending=[];$('note').value='';upd();
+ p.forEach(([f,r])=>{const x=r.querySelector('.x');if(x)x.remove();r.querySelector('span').textContent='';send(f,r,name,note)})}
+$('go').onclick=flush;$('lnote').textContent=t('note');$('hdone').textContent=t('done');$('clr').textContent=t('clear');
+$('clr').onclick=()=>{done=[];localStorage.removeItem('hmInboxDone');showDone()};showDone();
 $('name').oninput=()=>{$('name').style.borderColor='';localStorage.setItem('hmInboxName',$('name').value)};
 $('drop').onclick=()=>$('pick').click();$('pick').onchange=e=>{take(e.target.files);e.target.value=''};
 $('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('over')};$('drop').ondragleave=()=>$('drop').classList.remove('over');
