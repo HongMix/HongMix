@@ -2,6 +2,7 @@ import Foundation
 import AppKit
 import CoreVideo
 import QuartzCore
+import Network
 
 /// Teleprompter: the script and the ONE playback state on this Mac (PrompterLogic.swift). Every view follows it:
 /// the native inputs (PrompterInput, any number, each with a display profile), the operator preview in the
@@ -234,11 +235,11 @@ enum PrompterRemote {
             return ("200 OK", json, "{\"s\":\"\(s)\"}")
         case "/prompter/state":
             guard viewer || controller else { return ("403 Forbidden", text, q["s"] != nil ? "control taken over" : "invalid or expired link") }
-            return ("200 OK", json, state(e, since: Int(q["v"] ?? "") ?? -1, profile: q["pr"]))
+            return ("200 OK", json, state(e, since: Int(q["v"] ?? "") ?? -1, profile: q["pr"], controller: controller))
         case "/prompter/cmd":
             guard controller else { return ("403 Forbidden", text, "control taken over") }      // a view key never controls
             if let err = perform(e, q) { return ("400 Bad Request", text, err) }
-            return ("200 OK", json, state(e, since: Int(q["v"] ?? "") ?? -1, profile: nil))
+            return ("200 OK", json, state(e, since: Int(q["v"] ?? "") ?? -1, profile: q["pr"], controller: true))
         default:
             if path.hasPrefix("/prompter/view/") {
                 guard viewer else { return ("403 Forbidden", text, "invalid or expired link") }
@@ -252,8 +253,42 @@ enum PrompterRemote {
         }
     }
 
+    /// POST /prompter/edit?s=&b=&name=  body = the block's new text (UTF-8, at most 1 MB). Applied like the
+    /// operator's Apply: the line being read stays where it is. HTTP queue; the script changes on the main thread.
+    static func edit(_ conn: NWConnection, first: Data, headers: [String: String], query q: [String: String],
+                     reply: @escaping (String, String) -> Void) {
+        guard let size = Int(headers["content-length"] ?? ""), size >= 0, size <= 1_000_000 else { return reply("413 Payload Too Large", "at most 1 MB") }
+        var body = first
+        func done() {
+            DispatchQueue.main.async {
+                let e = PrompterEngine.shared
+                guard enabled else { return reply("404 Not Found", "teleprompter network access is off") }
+                guard e.allows(q["s"]) else { return reply("403 Forbidden", "control taken over") }
+                guard let id = UUID(uuidString: q["b"] ?? ""), let i = e.script.index(of: id) else { return reply("404 Not Found", "no such block") }
+                guard let text = String(data: body.prefix(size), encoding: .utf8) else { return reply("400 Bad Request", "text must be UTF-8") }
+                var s = e.script
+                s.blocks[i].text = text
+                if let n = q["name"]?.trimmingCharacters(in: .whitespaces), !n.isEmpty { s.blocks[i].name = String(n.prefix(80)) }
+                e.apply(s)
+                reply("200 OK", "ok")
+            }
+        }
+        func more() {
+            if body.count >= size { return done() }
+            conn.receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) { d, _, complete, err in
+                if let d, !d.isEmpty { body.append(d); return more() }
+                if complete || err != nil { conn.cancel(); return }
+                more()
+            }
+        }
+        more()
+    }
+
     private static func perform(_ e: PrompterEngine, _ q: [String: String]) -> String? {
         switch q["a"] ?? "" {
+        case "wpm":
+            guard let w = Double(q["w"] ?? ""), w.isFinite else { return "w = words per minute" }
+            e.setWPM((w / 5).rounded() * 5)
         case "toggle": e.toggle()
         case "play": e.play()
         case "pause": e.pause()
@@ -276,7 +311,8 @@ enum PrompterRemote {
     }
 
     /// The state as JSON: playback (PrompterWire), the script when the browser's version is older, the profile.
-    private static func state(_ e: PrompterEngine, since v: Int, profile: String?) -> String {
+    /// The control page gets the profile list and shows the chosen one (else the first) exactly as that output.
+    private static func state(_ e: PrompterEngine, since v: Int, profile: String?, controller: Bool) -> String {
         var d: [String: Any] = [:]
         let w = e.playback.wire(e.script, version: e.version, now: e.now)
         d["w"] = ["v": w.v, "b": w.b, "c": w.c, "cps": w.cps, "p": w.p, "k": w.k, "wpm": w.wpm]
@@ -284,7 +320,9 @@ enum PrompterRemote {
         if v != e.version {
             d["script"] = e.script.blocks.map { ["id": $0.id.uuidString, "name": $0.name, "text": $0.text] }
         }
-        if let profile, let p = e.doc.profiles.first(where: { $0.id.uuidString.lowercased() == profile.lowercased() }),
+        let chosen = e.doc.profiles.first { $0.id.uuidString.lowercased() == profile?.lowercased() }
+        if controller { d["profiles"] = e.doc.profiles.map { ["id": $0.id.uuidString, "name": $0.name] } }
+        if let p = chosen ?? (controller ? e.doc.profiles.first : nil),
            let data = try? JSONEncoder().encode(p), let o = try? JSONSerialization.jsonObject(with: data) {
             d["profile"] = o
         }
@@ -299,7 +337,8 @@ enum PrompterRemote {
             "wrong": WL("PIN이 틀렸습니다"), "taken": WL("HongMix에서 제어를 가져갔습니다. 다시 연결하려면 새 PIN을 입력하세요."),
             "play": WL("시작"), "pause": WL("일시정지"), "black": WL("블랙"), "line": WL("한 줄 뒤로"),
             "prev": WL("이전 블록"), "next": WL("다음 블록"), "slower": WL("느리게"), "faster": WL("빠르게"),
-            "left": WL("왼쪽"), "right": WL("오른쪽"),
+            "left": WL("왼쪽"), "right": WL("오른쪽"), "apply": WL("적용"), "cancel": WL("취소"),
+            "edhint": WL("[ ] 안의 줄은 색이 있는 제목이 됩니다 (예: [Instart Video (2:31)])."),
         ]).replacingOccurrences(of: "__MODE__", with: control ? "control" : "view")
           .replacingOccurrences(of: "__PROFILE__", with: profile?.id.uuidString ?? "")
     }
@@ -316,13 +355,27 @@ enum PrompterRemote {
 #stage{position:fixed;inset:0;overflow:hidden}#rot{position:absolute;inset:0}
 #clip{position:absolute;left:0;right:0;overflow:hidden}
 #txt{position:absolute;left:0;right:0;margin:auto;will-change:transform;font-weight:700;white-space:pre-wrap;overflow-wrap:break-word}
-.blk{display:block}.nm{display:block;font-size:.45em;opacity:.5;letter-spacing:.06em;text-transform:uppercase}
+.blk{display:block}.cue{color:var(--cue,#FFD60A)}.nm{display:block;font-size:.45em;opacity:.5;letter-spacing:.06em;text-transform:uppercase}
 #line{position:absolute;left:0;right:0;height:3px;display:none}.mk{position:absolute;width:0;height:0;border:3vh solid transparent;display:none}
 #lost{position:fixed;top:8px;right:10px;font-size:13px;color:#ff6b6b;display:none;z-index:9;background:#000a;padding:3px 8px;border-radius:6px}
 #blackv{position:absolute;inset:0;background:#000;display:none}
 #tp{position:absolute;inset:8px;border:4px solid;display:none;font-size:12vh;font-weight:700}
 #tp span{position:absolute;top:50%;transform:translateY(-50%)}
-body.control #stage{right:280px}
+body.control{background:#0c0c0e!important}body.control #stage{right:auto;bottom:auto;outline:1px solid #333}
+#side{width:340px!important}#cols{display:flex;gap:8px}#cols>div:first-child{flex:1;min-width:0}
+#lever{width:74px;flex:none;background:linear-gradient(#303034,#1b1b1e);border-radius:10px;padding:6px;display:flex;flex-direction:column;align-items:center;gap:4px;border:1px solid #ffffff12;user-select:none;touch-action:none}
+#wpmv{width:100%;text-align:center;background:#000;color:#ffa838;font:700 20px ui-monospace,monospace;border-radius:5px;padding:3px 0}
+#track{position:relative;flex:1;width:100%;min-height:260px;cursor:ns-resize}
+#slot{position:absolute;left:50%;top:22px;bottom:22px;width:10px;margin-left:-5px;background:#000;border-radius:5px}
+#lit{position:absolute;left:50%;bottom:22px;width:6px;margin-left:-3px;background:#ff9e33c0;border-radius:3px}
+#cap{position:absolute;left:8%;width:84%;height:44px;border-radius:5px;border:1px solid #0009;
+ background:linear-gradient(#eee 0,#bdbdbd 42%,#4d4d4d 47%,#333 53%,#9e9e9e 58%,#d6d6d6 100%);box-shadow:0 3px 5px #000a}
+.tick{position:absolute;left:0;right:0;height:1px;background:#ffffff40}.tick span{position:absolute;left:2px;top:-6px;font-size:9px;color:#aaa}
+#ed{position:fixed;inset:0;background:#000c;display:none;align-items:center;justify-content:center;z-index:11}
+#edbox{background:#1d1d21;border-radius:12px;padding:14px;width:min(760px,94vw);display:flex;flex-direction:column;gap:8px}
+#edbox input,#edbox textarea{font:16px -apple-system,system-ui,sans-serif;background:#111;color:#fff;border:1px solid #444;border-radius:8px;padding:8px}
+#edbox textarea{height:55vh;resize:vertical}#edbox .row button{padding:10px}
+.brow{display:flex;gap:4px}.brow .b{flex:1}.brow .e{flex:none;width:40px}
 #side{display:none;position:fixed;top:0;right:0;bottom:0;width:280px;background:#151517;padding:10px;overflow:auto;font-size:14px}
 body.control #side{display:block}
 #side button{font:inherit;border:0;border-radius:8px;padding:10px;background:#2c2c31;color:#fff;cursor:pointer;margin:3px 0}
@@ -336,10 +389,15 @@ body.control #side{display:block}
 <div id="stage"><div id="rot"><div id="clip"><div id="txt"></div></div><div id="line"></div><div class="mk" id="mkl"></div><div class="mk" id="mkr"></div>
 <div id="tp"><span id="tpl"></span><span id="tpr"></span></div><div id="blackv"></div></div></div>
 <div id="lost"></div>
-<div id="side"><div class="row"><button id="play" class="go"></button><button id="blk"></button></div>
+<div id="side"><select id="prof" style="width:100%;font:inherit;padding:7px;border-radius:8px;background:#2c2c31;color:#fff;border:0;margin-bottom:6px"></select><div class="row"><button id="play" class="go"></button><button id="blk"></button></div>
+<div id="cols"><div>
 <div class="row"><button id="slower"></button><button id="faster"></button></div><div id="wpm"></div>
 <div class="row"><button id="prev"></button><button id="next"></button></div><button id="line1" class="b"></button>
 <div id="blocks"></div></div>
+<div id="lever"><div id="wpmv">140</div><div style="font:700 9px sans-serif;color:#999">WPM</div><div id="track"><div id="slot"></div><div id="lit"></div><div id="cap"></div></div></div>
+</div></div>
+<div id="ed"><div id="edbox"><input id="edname"><textarea id="edtext"></textarea><div id="edhint" style="font-size:12px;color:#999"></div>
+<div class="row"><button id="edno"></button><button id="edok" class="go"></button></div></div></div>
 <div id="pairbox"><div id="pinmsg"></div><input id="pin" inputmode="numeric" maxlength="6" autocomplete="off"><button id="pairb"></button></div>
 <script>
 const T=__T__,$=id=>document.getElementById(id),Q=new URLSearchParams(location.search),MODE='__MODE__',PR='__PROFILE__';
@@ -351,13 +409,40 @@ let P={mirrorH:false,mirrorV:false,x:0,y:0,scale:1,rotation:0,fontSize:.06,lineS
 let blocks=[],ver=-1,W=null,recv=0,lost=false,lines=null,lastLook='';
 function texts(){$('lost').textContent=t('lost');$('play').textContent=t('play');$('blk').textContent=t('black');$('slower').textContent=t('slower');
  $('faster').textContent=t('faster');$('prev').textContent=t('prev');$('next').textContent=t('next');$('line1').textContent=t('line');
- $('pinmsg').textContent=t('pin');$('pairb').textContent=t('pair');$('tpl').textContent='← '+t('left');$('tpr').textContent=t('right')+' →'}
+ $('pinmsg').textContent=t('pin');$('edok').textContent=t('apply');$('edno').textContent=t('cancel');$('edhint').textContent=t('edhint');$('pairb').textContent=t('pair');$('tpl').textContent='← '+t('left');$('tpr').textContent=t('right')+' →'}
 function buildText(){const x=$('txt');x.innerHTML='';blocks.forEach((b,i)=>{const d=document.createElement('div');d.className='blk';
- if(i>0)d.style.marginTop='0.6em';if(MODE=='control'){const n=document.createElement('span');n.className='nm';n.textContent=b.name;d.appendChild(n)}
- const s=document.createElement('span');s.textContent=b.text;d.appendChild(s);b.node=s.firstChild||s.appendChild(document.createTextNode(''));x.appendChild(d)});
- lines=null;const bl=$('blocks');bl.innerHTML='';blocks.forEach(b=>{const e=document.createElement('button');e.className='b';e.textContent=b.name;e.onclick=()=>cmd('jump',{b:b.id});b.btn=e;bl.appendChild(e)})}
-function look(){const st=$('stage'),H=st.clientHeight,Wd=st.clientWidth;document.body.style.background=P.bg;st.style.background=P.bg;
- const x=$('txt');x.style.color=P.fg;x.style.fontSize=(P.fontSize*H)+'px';x.style.lineHeight=P.lineSpacing;x.style.width=(P.width*100)+'%';
+ if(i>0)d.style.marginTop='0.6em';
+ b.len=b.text.length;b.segs=[];b.el=d;let at=0,cur=null;
+ // a line that is only "[…]" is a title (own colour), shown as "▶… " with the same length (sync is by character)
+ b.text.split('\n').forEach((ln,k,all)=>{const t=ln+(k<all.length-1?'\n':''),cue=/^\s*\[.*\]\s*$/.test(ln);
+  if(cue){const sp=document.createElement('span');sp.className='cue';const o=ln.indexOf('['),c=ln.lastIndexOf(']');
+   sp.textContent=ln.slice(0,o)+'▶'+ln.slice(o+1,c)+' '+ln.slice(c+1)+t.slice(ln.length);d.appendChild(sp);b.segs.push({node:sp.firstChild,start:at});cur=null}
+  else if(t.length){if(!cur){cur=document.createElement('span');cur.appendChild(document.createTextNode(''));d.appendChild(cur);b.segs.push({node:cur.firstChild,start:at})}cur.firstChild.appendData(t)}
+  at+=t.length});
+ x.appendChild(d)});
+ lines=null;const bl=$('blocks');bl.innerHTML='';blocks.forEach(b=>{const r=document.createElement('div');r.className='brow';
+ const e=document.createElement('button');e.className='b';e.textContent=b.name;e.onclick=()=>cmd('jump',{b:b.id});b.btn=e;r.appendChild(e);
+ const w=document.createElement('button');w.className='e';w.textContent='✎';w.onclick=()=>openEdit(b);r.appendChild(w);bl.appendChild(r)})}
+// editing a block from the control page: applied like HongMix's Apply (the line being read stays in place)
+let editing=null;function openEdit(b){editing=b.id;$('edname').value=b.name;$('edtext').value=b.text;$('ed').style.display='flex';$('edtext').focus()}
+$('edno').onclick=()=>{$('ed').style.display='none';editing=null};
+$('edok').onclick=()=>{if(!editing)return;fetch('/prompter/edit?'+new URLSearchParams({s:S,b:editing,name:$('edname').value}),{method:'POST',body:$('edtext').value,cache:'no-store'})
+ .then(r=>{if(r.status==403){needPin(t('taken'));return}$('ed').style.display='none';editing=null;ver=-1;poll()}).catch(()=>{})};
+// the speed lever: drag the cap up = faster (moves from where it is), shown at once, sent ~10× a second
+const R=[40,400];let lw=null,lstart=null,ly=0,lsent=0,ltimer=null;
+function lever(){const tr=$('track'),h=tr.clientHeight-44,w=lw!=null?lw:(W?W.wpm:140),f=(w-R[0])/(R[1]-R[0]),y=(1-f)*h;
+ $('cap').style.top=y+'px';$('lit').style.height=Math.max(0,h-y)+'px';$('wpmv').textContent=Math.round(w)}
+function ticks(){const tr=$('track');tr.querySelectorAll('.tick').forEach(x=>x.remove());const h=tr.clientHeight-44;
+ [60,100,140,200,260,330,400].forEach(m=>{const d=document.createElement('div');d.className='tick';d.style.top=(22+(1-(m-R[0])/(R[1]-R[0]))*h)+'px';d.innerHTML='<span>'+m+'</span>';tr.appendChild(d)})}
+function sendW(){ltimer=null;if(lw!=null){cmd('wpm',{w:lw});lsent=performance.now()}}
+$('track').addEventListener('pointerdown',e=>{$('track').setPointerCapture(e.pointerId);lstart=W?W.wpm:140;ly=e.clientY;lw=lstart;lever()});
+$('track').addEventListener('pointermove',e=>{if(lstart==null)return;const h=$('track').clientHeight-44;
+ lw=Math.round(Math.min(R[1],Math.max(R[0],lstart-(e.clientY-ly)/h*(R[1]-R[0])))/5)*5;lever();if(!ltimer)ltimer=setTimeout(sendW,100)});
+const lend=()=>{if(lstart==null)return;lstart=null;sendW();setTimeout(()=>{lw=null;lever()},400)};
+$('track').addEventListener('pointerup',lend);$('track').addEventListener('pointercancel',lend);
+$('track').addEventListener('dblclick',()=>cmd('wpm',{w:140}));
+function look(){fit();const st=$('stage'),H=st.clientHeight,Wd=st.clientWidth;document.body.style.background=MODE=='control'?'#0c0c0e':'#000';st.style.background=P.bg;
+ const x=$('txt');x.style.color=P.fg;x.style.setProperty('--cue',P.cueColor||'#FFD60A');x.style.fontSize=(P.fontSize*H)+'px';x.style.lineHeight=P.lineSpacing;x.style.width=(P.width*100)+'%';
  const m=P.margin*H;$('clip').style.top=m+'px';$('clip').style.bottom=m+'px';
  $('rot').style.transform=`translate(${P.x*100}%,${P.y*100}%) rotate(${P.rotation}deg) scale(${P.scale*(P.mirrorH?-1:1)},${P.scale*(P.mirrorV?-1:1)})`;
  const ry=P.readLine*H;$('line').style.top=(ry-1.5)+'px';$('line').style.background=P.fg;$('line').style.opacity=.3;$('line').style.display=P.showLine?'block':'none';
@@ -367,27 +452,43 @@ function look(){const st=$('stage'),H=st.clientHeight,Wd=st.clientWidth;document
  $('clip').style.display=P.testPattern?'none':'block';lines=null}
 // per block: the starts of its lines (found once per layout, binary search on the text's rectangles)
 function topOf(node,i){const r=document.createRange();r.setStart(node,i);r.setEnd(node,Math.min(i+1,node.length));const q=r.getClientRects();return q.length?q[0].top:null}
-function measure(){const rot=$('rot'),tf=rot.style.transform;rot.style.transform='';const base=$('txt').getBoundingClientRect().top;blocks.forEach(b=>{const n=b.node,L=n.length,starts=[0],ys=[];
- if(!L){const r=b.node.parentNode.getBoundingClientRect();b.ys=[r.top-base];b.starts=[0];b.lh=r.height||1;return}
- let s=0;while(s<L){const y=topOf(n,s);ys.push(y-base);let lo=s,hi=L-1;while(lo<hi){const m=(lo+hi+1)>>1;if(topOf(n,m)<=y+1)lo=m;else hi=m-1}s=lo+1;if(s<L)starts.push(s)}
+function measure(){const rot=$('rot'),tf=rot.style.transform;rot.style.transform='';const base=$('txt').getBoundingClientRect().top;blocks.forEach(b=>{const starts=[],ys=[];
+ b.segs.forEach(g=>{const n=g.node,L=n.length;let s=0;
+  while(s<L){const y=topOf(n,s);if(y==null)break;const prev=ys.length?ys[ys.length-1]:null;
+   if(prev==null||Math.abs(y-base-prev)>1){ys.push(y-base);starts.push(g.start+s)}
+   let lo=s,hi=L-1;while(lo<hi){const m=(lo+hi+1)>>1;if(topOf(n,m)<=y+1)lo=m;else hi=m-1}s=lo+1}});
+ if(!starts.length){const r=b.el.getBoundingClientRect();starts.push(0);ys.push(r.top-base)}
  b.starts=starts;b.ys=ys;b.lh=parseFloat(getComputedStyle($('txt')).fontSize)*P.lineSpacing});rot.style.transform=tf;lines=1}
 function yOf(bid,c){const b=blocks.find(x=>x.id==bid)||blocks[0];if(!b)return 0;if(!lines)measure();
- let k=0;while(k+1<b.starts.length&&b.starts[k+1]<=c)k++;const s=b.starts[k],e=k+1<b.starts.length?b.starts[k+1]:b.node.length;
+ let k=0;while(k+1<b.starts.length&&b.starts[k+1]<=c)k++;const s=b.starts[k],e=k+1<b.starts.length?b.starts[k+1]:b.len;
  return b.ys[k]+(e>s?Math.min(1,(c-s)/(e-s)):0)*b.lh}
 // the place now: the last state, moved on while playing (frozen when the connection is lost)
 function place(){if(!W)return null;let c=W.c,bi=blocks.findIndex(b=>b.id==W.b);if(bi<0)return null;
  if(W.p&&!lost)c+=W.cps*(performance.now()-recv)/1000;
- while(bi<blocks.length-1&&c>=blocks[bi].node.length){c-=blocks[bi].node.length;bi++}c=Math.min(c,blocks[bi].node.length)
+ while(bi<blocks.length-1&&c>=blocks[bi].len){c-=blocks[bi].len;bi++}c=Math.min(c,blocks[bi].len)
  return[blocks[bi].id,c]}
 let shown=null;function frame(){const p=place();if(p){const H=$('stage').clientHeight,target=P.readLine*H-P.margin*H-yOf(p[0],p[1]);
  shown=(shown==null||Math.abs(target-shown)>H*.5)?target:shown+(target-shown)*.35;$('txt').style.transform=`translateY(${shown}px)`}
  requestAnimationFrame(frame)}
-function apply(d){if(d.script){blocks=d.script;buildText();ver=d.w.v}if(d.profile){const k=JSON.stringify(d.profile);if(k!=lastLook){lastLook=k;P=d.profile;look()}}
+function apply(d){if(d.script){blocks=d.script;buildText();ver=d.w.v}
+ if(d.profiles){const sel=$('prof'),k=d.profiles.map(p=>p.id+p.name).join();if(sel.dataset.k!=k){sel.dataset.k=k;sel.innerHTML='';d.profiles.forEach(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.name;sel.appendChild(o)})}
+  if(d.profile)sel.value=d.profile.id}
+ if(d.profile){if(MODE=='control'){d.profile.mirrorH=false;d.profile.mirrorV=false;d.profile.testPattern=false}   // the operator reads along: straight
+  const k=JSON.stringify(d.profile);if(k!=lastLook){lastLook=k;P=d.profile;look()}}
  W=d.w;recv=performance.now();lost=false;$('lost').style.display='none';
  $('blackv').style.display=(W.k&&MODE!='control')?'block':'none';$('txt').style.opacity=(W.k&&MODE=='control')?.35:1;
- $('play').textContent=W.p?t('pause'):t('play');$('play').className=W.p?'on':'go';$('blk').className=W.k?'on':'';$('wpm').textContent=Math.round(W.wpm)+' wpm';
+ $('play').textContent=W.p?t('pause'):t('play');$('play').className=W.p?'on':'go';$('blk').className=W.k?'on':'';$('wpm').textContent=Math.round(W.wpm)+' wpm';lever();
  blocks.forEach(b=>b.btn&&b.btn.classList.toggle('cur',b.id==W.b))}
-function q(extra){const p=new URLSearchParams(Object.assign({v:ver},extra));if(MODE=='control')p.set('s',S);else{p.set('key',K);p.set('pr',PR)}return p}
+let PRC=localStorage.getItem('hmPrompterProfile')||'';
+function q(extra){const p=new URLSearchParams(Object.assign({v:ver},extra));if(MODE=='control'){p.set('s',S);if(PRC)p.set('pr',PRC)}else{p.set('key',K);p.set('pr',PR)}return p}
+// control page: the picture as a 16:9 box next to the side panel (same proportions as the output: WYSIWYG)
+// the picture as a box of the profile's proportions (default 16:9, letterboxed), so a browser shows exactly the
+// lines the screens show; aspect 0 = fill the window. The control page puts it next to its side panel.
+function fit(){const st=$('stage'),c=MODE=='control',pad=c?5:0,aw=innerWidth-(c?350:0)-2*pad,ah=innerHeight-2*pad,a=P.aspect;
+ if(!a&&!c){st.style.left=st.style.top=st.style.right=st.style.bottom='0';st.style.width=st.style.height='';return}
+ const ar=a||16/9;let w=aw,h=w/ar;if(h>ah){h=ah;w=h*ar}
+ st.style.right=st.style.bottom='auto';st.style.left=(pad+(aw-w)/2)+'px';st.style.top=(pad+(ah-h)/2)+'px';st.style.width=w+'px';st.style.height=h+'px'}
+$('prof').onchange=e=>{PRC=e.target.value;localStorage.setItem('hmPrompterProfile',PRC);lastLook='';poll()};
 function needPin(msg){if($('pairbox').style.display=='flex')return;$('pairbox').style.display='flex';if(msg)$('pinmsg').textContent=msg;$('pin').focus()}
 function cmd(a,extra){if(MODE!='control')return;fetch('/prompter/cmd?'+q(Object.assign({a:a},extra||{})),{cache:'no-store'}).then(r=>{if(r.status==403){needPin(t('taken'));return null}return r.ok?r.json():null}).then(d=>{if(d)apply(d)}).catch(()=>{})}
 let busy=false;function poll(){if(busy)return;busy=true;const c=new AbortController(),tm=setTimeout(()=>c.abort(),2000);
@@ -399,16 +500,16 @@ $('pin').onkeydown=e=>{if(e.key=='Enter')$('pairb').click()};
 $('play').onclick=()=>cmd(W&&W.p?'pause':'play');$('blk').onclick=()=>cmd('black',{on:W&&W.k?0:1});$('slower').onclick=()=>cmd('slower');$('faster').onclick=()=>cmd('faster');
 $('prev').onclick=()=>cmd('prev');$('next').onclick=()=>cmd('next');$('line1').onclick=()=>cmd('line');
 // manual scrolling (control page): wheel / touch drag, in characters at the current line's density
-function cpl(){const p=place();if(!p||!lines)return 40;const b=blocks.find(x=>x.id==p[0]);return b&&b.starts.length>1?b.node.length/b.starts.length:40}
+function cpl(){const p=place();if(!p||!lines)return 40;const b=blocks.find(x=>x.id==p[0]);return b&&b.starts.length>1?b.len/b.starts.length:40}
 let acc=0,accT=null;function scrollBy(px){if(MODE!='control')return;const lh=parseFloat(getComputedStyle($('txt')).fontSize)*P.lineSpacing;acc+=px/lh*cpl();
  if(!accT)accT=setTimeout(()=>{const c=Math.round(acc);acc=0;accT=null;if(c)cmd('scroll',{c:c})},80)}
 $('stage').addEventListener('wheel',e=>{e.preventDefault();scrollBy(e.deltaY)},{passive:false});
 let ty=null;$('stage').addEventListener('touchstart',e=>{ty=e.touches[0].clientY});$('stage').addEventListener('touchmove',e=>{e.preventDefault();const y=e.touches[0].clientY;scrollBy(ty-y);ty=y},{passive:false});
-document.addEventListener('keydown',e=>{if(MODE!='control'||e.target.tagName=='INPUT')return;const k={' ':'toggle','ArrowLeft':'slower','ArrowRight':'faster','ArrowUp':'line','ArrowDown':'linefwd','PageUp':'prev','PageDown':'next','b':'black'}[e.key];
+document.addEventListener('keydown',e=>{if(MODE!='control'||['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return;const k={' ':'toggle','ArrowLeft':'slower','ArrowRight':'faster','ArrowUp':'line','ArrowDown':'linefwd','PageUp':'prev','PageDown':'next','b':'black'}[e.key];
  if(!k)return;e.preventDefault();if(k=='toggle')cmd(W&&W.p?'pause':'play');else if(k=='black')cmd('black',{on:W&&W.k?0:1});else cmd(k)});
-window.addEventListener('resize',()=>{look()});
+window.addEventListener('resize',()=>{if(MODE=='control'){ticks();lever()}look()});
 document.addEventListener('dblclick',()=>{if(MODE=='view'&&document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{})});
-texts();look();if(MODE=='control'&&!S)needPin('');poll();setInterval(poll,250);requestAnimationFrame(frame);
+texts();look();if(MODE=='control'){ticks();lever()}if(MODE=='control'&&!S)needPin('');poll();setInterval(poll,250);requestAnimationFrame(frame);
 </script></body></html>
 """#
 }

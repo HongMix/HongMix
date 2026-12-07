@@ -21,7 +21,8 @@ struct PrompterLayout {
     let script: PrompterScript
 
     /// `fontPx` text size in pixels, `width` text column width, `names` = show each block's name above it.
-    init(_ script: PrompterScript, width: CGFloat, fontPx: CGFloat, lineSpacing: Double, color: CGColor, names: Bool) {
+    init(_ script: PrompterScript, width: CGFloat, fontPx: CGFloat, lineSpacing: Double, color: CGColor, names: Bool,
+         cue: CGColor = CGColor(srgbRed: 1, green: 0.84, blue: 0.04, alpha: 1)) {
         self.script = script
         let font = CTFontCreateUIFontForLanguage(.system, fontPx, nil) ?? CTFontCreateWithName("Helvetica" as CFString, fontPx, nil)
         let bold = CTFontCreateCopyWithSymbolicTraits(font, fontPx, nil, .traitBold, .traitBold) ?? font
@@ -39,8 +40,11 @@ struct PrompterLayout {
                 y += fontPx * 0.7
             }
             let text = b.text as NSString
-            let attr = NSAttributedString(string: b.text, attributes: [kCTFontAttributeName as NSAttributedString.Key: bold,
+            let attr = NSMutableAttributedString(string: PrompterCue.display(b.text), attributes: [kCTFontAttributeName as NSAttributedString.Key: bold,
                                                                        kCTForegroundColorAttributeName as NSAttributedString.Key: color])
+            for r in PrompterCue.ranges(b.text) {
+                attr.addAttribute(kCTForegroundColorAttributeName as NSAttributedString.Key, value: cue, range: NSRange(location: r.lowerBound, length: r.count))
+            }
             let ts = CTTypesetterCreateWithAttributedString(attr)
             var start = 0
             if text.length == 0 {
@@ -106,7 +110,8 @@ enum PrompterPainter {
     /// The layout a profile needs for a picture of W×H (the caller caches it per script version and size).
     static func layout(_ s: PrompterScript, _ p: PrompterProfile, W: CGFloat, H: CGFloat, names: Bool) -> PrompterLayout {
         PrompterLayout(s, width: W * CGFloat(min(1, max(0.2, p.width))), fontPx: H * CGFloat(min(0.4, max(0.02, p.fontSize))),
-                       lineSpacing: p.lineSpacing, color: color(p.fg, CGColor(gray: 1, alpha: 1)), names: names)
+                       lineSpacing: p.lineSpacing, color: color(p.fg, CGColor(gray: 1, alpha: 1)), names: names,
+                       cue: color(p.cueColor, CGColor(srgbRed: 1, green: 0.84, blue: 0.04, alpha: 1)))
     }
 
     /// Draws one frame into a bitmap context (origin bottom-left, W×H). `black` empties the picture unless

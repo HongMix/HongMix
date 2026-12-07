@@ -216,6 +216,31 @@ struct PrompterWire: Codable, Equatable {
     var wpm: Double
 }
 
+/// Titles between the lines: a line that is only "[…]" (e.g. "[Instart Video (2:31)]") is a cue for the
+/// presenter, drawn in the profile's title colour. Shown as "▶…" with the brackets replaced one for one, so
+/// every view keeps the same character positions (sync is by character). Offsets are UTF-16.
+enum PrompterCue {
+    static func ranges(_ text: String) -> [Range<Int>] {
+        var out: [Range<Int>] = [], start = 0
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let n = line.utf16.count
+            let t = line.trimmingCharacters(in: .whitespaces)
+            if t.count >= 2, t.hasPrefix("["), t.hasSuffix("]") { out.append(start..<(start + n)) }
+            start += n + 1
+        }
+        return out
+    }
+
+    static func display(_ text: String) -> String {
+        var u = Array(text.utf16)
+        for r in ranges(text) {
+            guard let o = r.first(where: { u[$0] == 0x5B }), let c = r.last(where: { u[$0] == 0x5D }) else { continue }
+            u[o] = 0x25B6; u[c] = 0x20          // "[" → "▶", "]" → " "
+        }
+        return String(utf16CodeUnits: u, count: u.count)
+    }
+}
+
 /// How one view shows the script (the glass, the control preview, a tablet). Saved with the production.
 struct PrompterProfile: Codable, Equatable, Identifiable {
     var id = UUID()
@@ -235,6 +260,11 @@ struct PrompterProfile: Codable, Equatable, Identifiable {
     var margin = 0.05
     var fg = "#FFFFFF"
     var bg = "#000000"
+    /// Title lines "[…]" (PrompterCue)
+    var cueColor = "#FFD60A"
+    /// Browser views: the picture's width / height (letterboxed, so a browser shows the same lines as the
+    /// screens); 0 = fill the browser window.
+    var aspect = 16.0 / 9.0
     /// Where the reading line is (fraction of the height from the top), and whether it shows as a line / side marks.
     var readLine = 0.33
     var showLine = false
@@ -252,7 +282,7 @@ struct PrompterProfile: Codable, Equatable, Identifiable {
         x = c.pv(.x, d.x); y = c.pv(.y, d.y); scale = c.pv(.scale, d.scale); rotation = c.pv(.rotation, d.rotation)
         fontSize = c.pv(.fontSize, d.fontSize); lineSpacing = c.pv(.lineSpacing, d.lineSpacing)
         width = c.pv(.width, d.width); margin = c.pv(.margin, d.margin)
-        fg = c.pv(.fg, d.fg); bg = c.pv(.bg, d.bg)
+        fg = c.pv(.fg, d.fg); bg = c.pv(.bg, d.bg); cueColor = c.pv(.cueColor, d.cueColor); aspect = c.pv(.aspect, d.aspect)
         readLine = c.pv(.readLine, d.readLine); showLine = c.pv(.showLine, d.showLine); showMarks = c.pv(.showMarks, d.showMarks)
         testPattern = c.pv(.testPattern, d.testPattern)
     }
