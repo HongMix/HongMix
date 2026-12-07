@@ -119,7 +119,8 @@ enum PrompterPainter {
     static func paint(_ ctx: CGContext, W: CGFloat, H: CGFloat, profile p: PrompterProfile, layout: PrompterLayout?,
                       at pos: PrompterPos?, black: Bool, operatorView: Bool = false, labels: (left: String, right: String) = ("LEFT", "RIGHT")) {
         let fg = color(p.fg, CGColor(gray: 1, alpha: 1))
-        ctx.setFillColor(color(p.bg, CGColor(gray: 0, alpha: 1)))
+        // Black is black on the glass too (as in the browser views), whatever the profile's background
+        ctx.setFillColor(black && !operatorView ? CGColor(gray: 0, alpha: 1) : color(p.bg, CGColor(gray: 0, alpha: 1)))
         ctx.fill(CGRect(x: 0, y: 0, width: W, height: H))
         if black && !operatorView { return }
         ctx.saveGState()

@@ -61,8 +61,8 @@ struct PrompterWindow: View {
         .onAppear { draft = pr.script; base = pr.script; selected = selected ?? pr.script.blocks.first?.id }
         .onChange(of: pr.version) { _, _ in
             // a project opened or the script was applied elsewhere: follow it unless there are unapplied edits
-            if draft == base { draft = pr.script }
-            base = pr.script
+            // (then `base` stays where the draft started, so Apply can merge the other change in)
+            if draft == base { draft = pr.script; base = pr.script }
             if selected == nil || draft.index(of: selected!) == nil { selected = draft.blocks.first?.id }
         }
         .sheet(isPresented: $pasting) { pasteSheet }
@@ -144,8 +144,12 @@ struct PrompterWindow: View {
                     Label(L("적용하지 않은 변경"), systemImage: "pencil.circle").foregroundColor(.orange).font(.caption)
                 }
                 Spacer()
-                Button(L("되돌리기")) { draft = pr.script }.disabled(!dirty)
-                Button(L("적용")) { pr.apply(draft); base = draft }
+                Button(L("되돌리기")) { draft = pr.script; base = pr.script }.disabled(!dirty)
+                Button(L("적용")) {
+                    // merged: a block fixed from the browser meanwhile is kept
+                    let m = PrompterScript.merge(draft: draft, base: base, current: pr.script)
+                    pr.apply(m); draft = m; base = m
+                }
                     .keyboardShortcut(.return, modifiers: .command).disabled(!dirty)
                     .help(L("변경을 프롬프터에 적용합니다 (⌘↩). 지금 읽는 줄은 제자리에 있습니다."))
             }

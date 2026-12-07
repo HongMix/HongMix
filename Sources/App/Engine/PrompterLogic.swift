@@ -14,14 +14,42 @@ struct PrompterBlock: Codable, Equatable, Identifiable {
 }
 
 struct PrompterScript: Codable, Equatable {
-    var blocks: [PrompterBlock] = []
+    var blocks: [PrompterBlock] = [] { didSet { charsPerWord = Self.average(blocks) } }
+    /// Average characters per word (with its space): turns words per minute into characters per second. Kept
+    /// here, not counted on each read: playback reads it 60 times a second per view.
+    private(set) var charsPerWord = 6.0
+    /// The block for text before the first heading of a paste (translated by the app).
+    static var openingName = "Opening"
+
+    init(blocks: [PrompterBlock] = []) { self.blocks = blocks; charsPerWord = Self.average(blocks) }
+    private enum CodingKeys: String, CodingKey { case blocks }
+    init(from decoder: Decoder) throws {
+        blocks = (try? decoder.container(keyedBy: CodingKeys.self).decode([PrompterBlock].self, forKey: .blocks)) ?? []
+        charsPerWord = Self.average(blocks)
+    }
+    private static func average(_ blocks: [PrompterBlock]) -> Double {
+        let chars = blocks.reduce(0) { $0 + $1.text.utf16.count }
+        let words = blocks.reduce(0) { $0 + $1.text.split(whereSeparator: { $0.isWhitespace }).count }
+        return words == 0 ? 6 : Double(chars) / Double(words)
+    }
+
+    /// The operator's draft applied on a script that may have changed elsewhere (the browser) since the draft
+    /// started from `base`: blocks the operator changed, added or deleted win; the others keep their current
+    /// version (a block deleted elsewhere stays deleted); blocks added elsewhere stay, at the end.
+    static func merge(draft: PrompterScript, base: PrompterScript, current: PrompterScript) -> PrompterScript {
+        let was = Dictionary(base.blocks.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let now = Dictionary(current.blocks.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var out: [PrompterBlock] = []
+        for d in draft.blocks {
+            if was[d.id] == d { if let c = now[d.id] { out.append(c) } }   // untouched here: the current version
+            else { out.append(d) }                                          // changed or new here
+        }
+        let have = Set(out.map(\.id))
+        out += current.blocks.filter { was[$0.id] == nil && !have.contains($0.id) }
+        return PrompterScript(blocks: out)
+    }
 
     var totalChars: Int { blocks.reduce(0) { $0 + $1.text.utf16.count } }
-    /// Average characters per word (with its space): turns words per minute into characters per second.
-    var charsPerWord: Double {
-        let words = blocks.reduce(0) { $0 + $1.text.split(whereSeparator: { $0.isWhitespace }).count }
-        return words == 0 ? 6 : Double(totalChars) / Double(words)
-    }
 
     func index(of id: UUID) -> Int? { blocks.firstIndex { $0.id == id } }
 
@@ -53,7 +81,7 @@ struct PrompterScript: Codable, Equatable {
         var name: String? = nil, lines: [String] = []
         func flush() {
             let t = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-            if name != nil || !t.isEmpty { blocks.append(PrompterBlock(name: name ?? "Opening", text: t)) }
+            if name != nil || !t.isEmpty { blocks.append(PrompterBlock(name: name ?? Self.openingName, text: t)) }
             lines = []
         }
         for l in text.components(separatedBy: .newlines) {
@@ -288,7 +316,9 @@ struct PrompterProfile: Codable, Equatable, Identifiable {
     }
 
     /// A new production's profiles: the mirrored glass and the straight control view.
-    static var standard: [PrompterProfile] { [PrompterProfile(name: "Glas", mirrorH: true), PrompterProfile(name: "Regie")] }
+    /// Names of the two standard profiles (translated by the app; this file has no L()).
+    static var names = (glass: "Glass", control: "Control")
+    static var standard: [PrompterProfile] { [PrompterProfile(name: names.glass, mirrorH: true), PrompterProfile(name: names.control)] }
 }
 
 /// The teleprompter part of a production file. Opening it: paused at the start.
@@ -322,14 +352,17 @@ struct PrompterPairing {
     /// The session key for the browser, or nil (wrong PIN, or too many wrong ones in the last minute).
     mutating func pair(pin tried: String, now: Double) -> String? {
         fails = fails.filter { now - $0 < 60 }
+        // five wrong in the last minute: no PIN is tried for the rest of it (a 6-digit PIN can't be guessed at
+        // 5 a minute); the operator in HongMix keeps control all along
+        if fails.count >= 5 { return nil }
         guard TalentAccess.keyMatches(tried, token: pin) else {
             fails.append(now)
-            // five wrong a minute: a new PIN (shown in HongMix), so guessing restarts and nobody can lock the operator out
-            if fails.count >= 5 { fails = []; rotate() }
+            if fails.count >= 5 { rotate() }        // and a new PIN, shown in HongMix
             return nil
         }
         let s = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
         session = s
+        rotate()        // used up: nobody takes the control over with the PIN that was on screen
         return s
     }
 

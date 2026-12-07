@@ -249,8 +249,10 @@ final class HTTPAPIServer {
               || path.hasPrefix("/prompter/view/")) && h["sec-fetch-mode"] == "navigate") {
             return ("403 Forbidden", "cross-site request blocked", "")
         }
-        // a browser naming this Mac by some other host name: DNS rebinding (the key links check their own key)
-        if h["sec-fetch-site"] != nil, let host = h["host"], !APIRules.safeHostHeader(host), !APIAccess.isLinkPath(path) {
+        // a browser naming this Mac by some other host name: DNS rebinding (the key links check their own key;
+        // the teleprompter's PIN/session routes have no key in the URL, so they need a safe host too)
+        if h["sec-fetch-site"] != nil, let host = h["host"], !APIRules.safeHostHeader(host),
+           !APIAccess.isLinkPath(path) || PrompterRemote.needsSafeHost(path) {
             return ("403 Forbidden", "use this Mac's IP address", "")
         }
         if let origin = h["origin"], let host = h["host"] {
