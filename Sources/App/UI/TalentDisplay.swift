@@ -187,10 +187,12 @@ struct TalentDisplayView: View {
         .padding(.bottom, 3 * u)
     }
 
+    /// Made once: a new DateFormatter per redraw rebuilt its ICU formatter every time (main thread).
+    private static let clock24: DateFormatter = { let f = DateFormatter(); f.dateFormat = "HH:mm:ss"; return f }()
+    private static let clock12: DateFormatter = { let f = DateFormatter(); f.dateFormat = "h:mm:ss a"; return f }()
+
     private func clock(_ now: Date, size: CGFloat) -> some View {
-        let f = DateFormatter()
-        f.dateFormat = cue.settings.clock24h ? "HH:mm:ss" : "h:mm:ss a"
-        return Text(f.string(from: now))
+        Text((cue.settings.clock24h ? Self.clock24 : Self.clock12).string(from: now))
             .font(.system(size: size, weight: .semibold, design: .rounded).monospacedDigit())
             .foregroundColor(.white.opacity(0.85))
             .lineLimit(1).minimumScaleFactor(0.2)
