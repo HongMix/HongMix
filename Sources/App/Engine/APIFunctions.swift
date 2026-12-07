@@ -1157,10 +1157,12 @@ enum APIProcessor {
         // ===== Monitor outputs (HongMix): Value = monitor number[,source]; source Output|Preview|Clean|MultiView|Off|input
         case "setmonitoroutput", "monitoroutput":
             let p = value.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-            guard let n = p.first.flatMap({ Int($0) }) else { return "Value=monitor[,Output|Preview|Clean|MultiView|Off|input]" }
+            guard let n = p.first.flatMap({ Int($0) }) else { return "Value=monitor[,Output|Preview|Clean|MultiView|Aux1–3|Off|input]" }
             var src: BusSource?
             if p.count > 1 {
                 if p[1].lowercased() == "off" { src = nil }
+                // HongMix: Aux1–3 = follow Output 2–4 (OutputN copies its source once, as before)
+                else if p[1].lowercased().hasPrefix("aux"), let k = Int(p[1].dropFirst(3)), (1...3).contains(k) { src = .output(k + 1) }
                 else if let b = busNumber(p[1]), b >= 2 { src = e.busSources[b - 2] }
                 else if let s = busSource(p[1], input: resolveInput(p[1], e)) { src = s }
                 else { return "Unknown source \(p[1])" }

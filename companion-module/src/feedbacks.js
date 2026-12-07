@@ -24,6 +24,10 @@ export function feedbackDefinitions(self) {
 		vc_live: fb('Video Cue: a cue is on air', RED),
 		vc_cue_live: fb('Video Cue: this cue is on air', RED, [{ type: 'dropdown', id: 'cue', label: 'Cue', choices: c.cues, default: '1', allowCustom: true }]),
 		vc_cue_next: fb('Video Cue: this cue is next', GREEN, [{ type: 'dropdown', id: 'cue', label: 'Cue', choices: c.cues, default: '1', allowCustom: true }]),
+		aux_source: fb('Aux carries this source', RED, [
+			{ type: 'dropdown', id: 'aux', label: 'Aux', choices: c.auxes, default: '1' },
+			{ type: 'dropdown', id: 'source', label: 'Source', choices: c.auxSources, default: 'Program', allowCustom: true },
+		]),
 		ml_scene: fb('MultiLayout: scene is on air', RED, [
 			{ type: 'dropdown', id: 'input', label: 'MultiLayout input', choices: c.mls, default: c.mls[0]?.id ?? '1', allowCustom: true },
 			{ type: 'number', id: 'scene', label: 'Scene number', default: 1, min: 1, max: 99 },
