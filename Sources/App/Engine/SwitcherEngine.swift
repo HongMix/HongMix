@@ -2746,7 +2746,7 @@ final class SwitcherEngine {
         p.videoCueLists = vcLists.count > 1 ? vcLists : nil      // one list: as before (older builds read videoCue)
         p.videoCueShown = vcLists.count > 1 ? VideoCueEngine.shared.shown : nil
         let pr = PrompterEngine.shared.doc
-        p.prompter = pr.script.blocks.isEmpty && !inputs.contains { $0.config.kind == .prompter } ? nil : pr
+        p.prompter = pr          // always: profile settings (and the view links' ids) survive with an empty script
         p.busSources = busSources
         p.multiViews = multiViews
         p.stingers = stingers

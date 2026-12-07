@@ -39,6 +39,8 @@ final class PrompterEngine: ObservableObject {
     private var looks = 0
 
     private init() {
+        PrompterProfile.names = (L("글라스"), L("연출"))
+        PrompterScript.openingName = L("오프닝")
         pin = pairing.pin
         snap = Snapshot(script: PrompterScript(), playback: PrompterPlayback(script: PrompterScript()), profiles: PrompterProfile.standard, version: 1, looks: 0)
         publish()
@@ -210,10 +212,17 @@ enum PrompterRemote {
     }
 
     static func isPath(_ p: String) -> Bool { p == "/prompter" || p.hasPrefix("/prompter/") }
+    /// Routes guarded only by the PIN or session (no key in the URL): a DNS-rebound page must not reach them.
+    static func needsSafeHost(_ p: String) -> Bool { ["/prompter/pair", "/prompter/cmd", "/prompter/edit", "/prompter/state"].contains(p) }
 
+    /// The links are built in SwiftUI bodies (every slider tick): the interface lookup is cached for a few seconds.
+    private static var host: (name: String, at: Double) = ("", -10)
     static func link(_ path: String) -> String {
-        let host = APIAccess.mode == "local" ? "localhost" : (HTTPAPIServer.localIPAddress() ?? "localhost")
-        return "http://\(host):8088\(path)"
+        let now = CACurrentMediaTime()
+        if now - host.at > 5 {
+            host = (APIAccess.mode == "local" ? "localhost" : (HTTPAPIServer.localIPAddress() ?? "localhost"), now)
+        }
+        return "http://\(host.name):8088\(path)"
     }
     static func viewLink(_ p: PrompterProfile) -> String { link("/prompter/view/\(p.id.uuidString.lowercased())?key=\(token)") }
     static var controlLink: String { link("/prompter/control") }

@@ -96,8 +96,9 @@ check(pair.pair(pin: "000000", now: 0) == nil, "wrong PIN: no session")
 let s1 = pair.pair(pin: "123456", now: 1)
 check(s1 != nil && pair.allows(s1), "right PIN: a session that may control")
 check(!pair.allows(nil) && !pair.allows("guess"), "no / wrong session: may not control")
-let s2 = pair.pair(pin: "123456", now: 2)
-check(s2 != nil && pair.allows(s2) && !pair.allows(s1), "a second controller replaces the first (one at a time)")
+check(pair.pin != "123456" && pair.pair(pin: "123456", now: 2) == nil, "a used PIN is gone: nobody takes over with the PIN that was shown")
+let s2 = pair.pair(pin: pair.pin, now: 3)
+check(s2 != nil && pair.allows(s2) && !pair.allows(s1), "a second controller (with the new PIN) replaces the first (one at a time)")
 pair.takeOver()
 check(!pair.allows(s2) && pair.pin != "123456" && pair.pin.count == 6, "the operator takes over: session gone, new PIN")
 var slow = PrompterPairing(pin: "111111")
@@ -172,7 +173,30 @@ do {
 do {
     var pair = PrompterPairing(pin: "222222")
     for k in 0..<5 { _ = pair.pair(pin: "999999", now: Double(k)) }
-    check(pair.pin != "222222" && pair.pair(pin: pair.pin, now: 6) != nil, "after a lockout: a new PIN that works at once")
+    check(pair.pin != "222222", "five wrong PINs: a new PIN (shown in HongMix)")
+    check(pair.pair(pin: pair.pin, now: 30) == nil, "locked for the rest of the minute: no PIN is tried, so guessing gets nowhere")
+    check(pair.pair(pin: pair.pin, now: 70) != nil, "after the minute: the new PIN works")
+}
+// Apply in the window merges: a block fixed from the browser meanwhile is kept
+do {
+    let a = PrompterBlock(name: "A", text: "aaa"), b = PrompterBlock(name: "B", text: "bbb"), c = PrompterBlock(name: "C", text: "ccc")
+    let base = PrompterScript(blocks: [a, b, c])
+    var draft = base; draft.blocks[0].text = "AAA operator"; draft.blocks.remove(at: 2)        // operator edits A, deletes C
+    var current = base; current.blocks[1].text = "bbb browser fix"                              // browser fixes B
+    let extra = PrompterBlock(name: "D", text: "ddd"); current.blocks.append(extra)               // and adds D
+    let m = PrompterScript.merge(draft: draft, base: base, current: current)
+    check(m.blocks.map(\.text) == ["AAA operator", "bbb browser fix", "ddd"], "merge: operator's A, browser's B, C deleted, D kept (\(m.blocks.map(\.text)))")
+    var gone = base; gone.blocks.remove(at: 1)                                                      // B deleted elsewhere, untouched here
+    check(PrompterScript.merge(draft: base, base: base, current: gone).blocks.map(\.name) == ["A", "C"], "merge: a block deleted elsewhere stays deleted")
+}
+// Characters per word: kept with the script (read 60×/s while playing), follows edits
+do {
+    var s = PrompterScript(blocks: [PrompterBlock(name: "A", text: "abcd efgh")])
+    check(abs(s.charsPerWord - 4.5) < 0.001, "chars per word from the text")
+    s.blocks[0].text = "ab cd ef gh"
+    check(abs(s.charsPerWord - 2.75) < 0.001, "chars per word follows an edit")
+    let back = try! JSONDecoder().decode(PrompterScript.self, from: JSONEncoder().encode(s))
+    check(back == s && abs(back.charsPerWord - 2.75) < 0.001, "chars per word after load")
 }
 
 // Titles between the lines: a line "[…]" is a cue (own colour); shown as "▶…" with the same length (sync)
