@@ -328,6 +328,16 @@ do {
     try? FileManager.default.removeItem(atPath: dir)
 }
 
+// Inbox: an internal note for the director, kept with the cue (saved only when there is one)
+do {
+    check(CueInbox.note("  Let op: \u{07}geluid pas na 0:05\n2e regel  ") == "Let op: geluid pas na 0:05\n2e regel", "note: trimmed, control characters out, lines kept")
+    check(CueInbox.note(String(repeating: "x", count: 900)).count == 500, "note: at most 500 characters")
+    var c = VideoCue(path: "/a.mp4"); c.note = "Pas na de intro"
+    let back = try! JSONDecoder().decode(VideoCue.self, from: JSONEncoder().encode(c))
+    check(back.note == "Pas na de intro", "note saved with the cue")
+    check(!String(decoding: try! JSONEncoder().encode(VideoCue(path: "/b.mp4")), as: UTF8.self).contains("note"), "no note: not written")
+}
+
 // Inbox speed limit: the upload never takes the network or the disk from the show
 do {
     check(CueInbox.limit(live: false) == 25_000_000 && CueInbox.limit(live: true) == 12_500_000, "25 MB/s, 12.5 MB/s while outputs run")

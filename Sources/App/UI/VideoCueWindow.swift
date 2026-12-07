@@ -388,8 +388,15 @@ struct VideoCuePlayerWindow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .help(Lf("이 파일은 HongMix에서 열지 않습니다: %@", why))
             } else {
-                Text(c.displayName).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                    .help({ if case .usable(let s)? = cue.checks[c.path] { return s } else { return "" } }())
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(c.displayName).lineLimit(1)
+                    if !c.note.isEmpty {
+                        Label(c.note, systemImage: "note.text").font(.caption).foregroundColor(Color(red: 1, green: 0.84, blue: 0.3))
+                            .lineLimit(1).help(c.note)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .help({ if case .usable(let s)? = cue.checks[c.path] { return s } else { return "" } }())
             }
             CueFadeChip(c: Binding(get: { cue.list.cues.first { $0.id == c.id } ?? c }, set: { v in setCue(c.id) { $0 = v } }))
             // which outputs show this cue: one small key per output (only with more than one output)
@@ -544,6 +551,9 @@ private struct CueInspector: View {
                 }
                 group(L("이름")) {
                     TextField("", text: $c.name, prompt: Text(c.displayName)).textFieldStyle(.roundedBorder)
+                }
+                group(L("메모 (방송에 나가지 않음)")) {
+                    TextField("", text: $c.note, axis: .vertical).lineLimit(1...4).textFieldStyle(.roundedBorder)
                 }
                 group(L("재생")) {
                     HStack(alignment: .bottom, spacing: 8) {

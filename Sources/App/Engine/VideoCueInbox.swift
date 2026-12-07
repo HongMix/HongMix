@@ -53,6 +53,7 @@ enum VideoCueInbox {
         guard let name = CueInbox.fileName(q["file"] ?? "") else { return reply("415 Unsupported Media Type", "only video, picture and audio files") }
         guard let size = Int(headers["content-length"] ?? ""), size > 0 else { return reply("411 Length Required", "empty upload") }
         let editor = CueInbox.editorName(q["name"] ?? "")
+        let note = CueInbox.note(q["note"] ?? "")
         let dir = (folder as NSString).appendingPathComponent(editor.isEmpty ? "Inbox" : editor)
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         let free = (try? URL(fileURLWithPath: dir).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
@@ -65,7 +66,7 @@ enum VideoCueInbox {
 
         func done() {
             let path = file.path
-            DispatchQueue.main.async { player.addClips([path], toList: CueInbox.listName(editor: editor)) }
+            DispatchQueue.main.async { player.addClips([path], toList: CueInbox.listName(editor: editor), note: note) }
             AppLog.info("Video Cue inbox: \((path as NSString).lastPathComponent) arrived")
             reply("200 OK", "ok")
         }
@@ -107,7 +108,8 @@ enum VideoCueInbox {
             "title": WL("Video Cue 받은함"), "you": WL("이름 (받은함 목록 이름이 됩니다)"),
             "drop": WL("여기에 영상·사진·오디오 파일을 놓거나 눌러서 고르세요"),
             "sent": WL("도착함 — 연출 쪽 Video Cue 목록에 있습니다"), "failed": WL("실패"),
-            "needName": WL("먼저 이름을 적어 주세요"),
+            "ready": WL("업로드 대기 중"), "go": WL("업로드"),
+            "note": WL("연출에게 남길 메모 (선택, 방송에는 나가지 않음)"),
         ])
     }
 
@@ -123,27 +125,38 @@ input[type=text]{width:100%;font:inherit;padding:10px;border-radius:8px;border:1
 #drop.over{border-color:#2f6fe0;color:#fff}
 .f{background:#1f1f23;border-radius:8px;padding:10px;margin:8px 0}.f b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bar{height:6px;background:#333;border-radius:3px;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#2f6fe0}
-.ok i{background:#1f9d4c}.bad{color:#ff6b6b}
+.ok i{background:#1f9d4c}.bad{color:#ff6b6b}.f .x{float:right;border:0;background:#333;color:#fff;border-radius:6px;padding:2px 8px;cursor:pointer}
 </style></head><body>
 <h1 id="h"></h1>
 <label id="lyou" for="name"></label><input type="text" id="name" maxlength="40" autocomplete="name">
+<label id="lnote" for="note"></label><textarea id="note" maxlength="500" rows="2" style="width:100%;font:inherit;padding:10px;border-radius:8px;border:1px solid #333;background:#1f1f23;color:#fff;margin:4px 0 14px;resize:vertical"></textarea>
 <div id="drop"></div><input type="file" id="pick" multiple accept="video/*,image/*,audio/*" style="display:none">
+<button id="go" style="display:none;width:100%;font:600 17px -apple-system,system-ui,sans-serif;border:0;border-radius:10px;padding:14px;background:#2f6fe0;color:#fff;margin:12px 0 4px;cursor:pointer"></button>
 <div id="list"></div>
 <script>
 const T=__T__,$=id=>document.getElementById(id),Q=new URLSearchParams(location.search),K=Q.get('key')||'',P=Q.get('p')||'1';
 const lang=document.documentElement.lang,t=k=>T[k][lang=='en'?1:0];
 $('h').textContent=t('title')+(P!='1'?' · Video Cue '+P:'');$('lyou').textContent=t('you');$('drop').textContent=t('drop');
 $('name').value=localStorage.getItem('hmInboxName')||'';$('name').oninput=()=>localStorage.setItem('hmInboxName',$('name').value);
-let queue=Promise.resolve();
-function send(f){const row=document.createElement('div');row.className='f';row.innerHTML='<b></b><span></span><div class="bar"><i></i></div>';
- row.querySelector('b').textContent=f.name;$('list').prepend(row);
+let queue=Promise.resolve(),pending=[];
+function rowFor(f){const row=document.createElement('div');row.className='f';row.innerHTML='<b></b><span></span><div class="bar"><i></i></div>';
+ row.querySelector('b').textContent=f.name;$('list').prepend(row);return row}
+function send(f,row){
  queue=queue.then(()=>new Promise(res=>{const x=new XMLHttpRequest();
-  const u='/videocue/upload?'+new URLSearchParams({key:K,p:P,name:$('name').value,file:f.name});
+  const u='/videocue/upload?'+new URLSearchParams({key:K,p:P,name:$('name').value,file:f.name,note:$('note').value});
   x.open('POST',u);x.upload.onprogress=e=>{if(e.lengthComputable)row.querySelector('i').style.width=(e.loaded/e.total*100)+'%'};
   x.onload=()=>{if(x.status==200){row.classList.add('ok');row.querySelector('i').style.width='100%';row.querySelector('span').textContent=t('sent')}
    else{row.querySelector('span').className='bad';row.querySelector('span').textContent=t('failed')+': '+x.responseText}res()};
   x.onerror=()=>{row.querySelector('span').className='bad';row.querySelector('span').textContent=t('failed');res()};x.send(f)}))}
-function take(files){if(!$('name').value.trim()){alert(t('needName'));$('name').focus();return}[...files].forEach(send)}
+// choose files first, name and note in any order; nothing is sent until Upload is clicked
+function take(files){[...files].forEach(f=>{const r=rowFor(f);r.querySelector('span').textContent=t('ready');
+ const x=document.createElement('button');x.className='x';x.textContent='×';x.onclick=()=>{pending=pending.filter(p=>p[0]!==f);r.remove();upd()};
+ r.prepend(x);pending.push([f,r])});upd()}
+function upd(){$('go').style.display=pending.length?'block':'none';$('go').textContent=t('go')+(pending.length>1?' ('+pending.length+')':'')}
+function flush(){if(!pending.length)return;if(!$('name').value.trim()){$('name').style.borderColor='#ff6b6b';$('name').focus();return}
+ const p=pending;pending=[];upd();p.forEach(([f,r])=>{const x=r.querySelector('.x');if(x)x.remove();r.querySelector('span').textContent='';send(f,r)})}
+$('go').onclick=flush;$('lnote').textContent=t('note');
+$('name').oninput=()=>{$('name').style.borderColor='';localStorage.setItem('hmInboxName',$('name').value)};
 $('drop').onclick=()=>$('pick').click();$('pick').onchange=e=>{take(e.target.files);e.target.value=''};
 $('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('over')};$('drop').ondragleave=()=>$('drop').classList.remove('over');
 $('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');take(e.dataTransfer.files)};
