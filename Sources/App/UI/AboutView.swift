@@ -73,8 +73,8 @@ struct GeneralSettings: View {
                     }))
                 Text(L("원격 게스트를 브라우저 링크로 받습니다 (VDO.Ninja, 무료, 앱·계정 필요 없음): 아래쪽 버튼, 입력 추가 › Remote Guest. 끄면(기본) 아무것도 보이지 않습니다."))
                     .font(.caption).foregroundColor(.secondary)
-                Toggle(L("윈도우 › Tools 메뉴와 ToolViewer"), isOn: $toolsMenu)
-                Text(L("윈도우 메뉴에 도구 창을 모은 Tools 하위 메뉴를 둡니다. ToolViewer (⇧⌘T)는 도구 4개까지 한 화면에 보여 줍니다 (두 번째 모니터용). 끄면(기본) 메뉴는 예전 그대로입니다."))
+                Toggle(L("Tools 메뉴와 ToolViewer"), isOn: $toolsMenu)
+                Text(L("메뉴 막대의 윈도우 옆에 도구 창을 모은 Tools 메뉴를 둡니다. ToolViewer (⇧⌘T)는 도구 4개까지 한 화면에 보여 줍니다 (두 번째 모니터용). 끄면(기본) 메뉴는 예전 그대로입니다."))
                     .font(.caption).foregroundColor(.secondary)
             }
             Section(L("충돌 안전망")) {
