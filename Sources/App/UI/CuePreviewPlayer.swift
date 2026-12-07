@@ -11,8 +11,8 @@ import os
     @Published private(set) var playing = false
     @Published private(set) var time = 0.0
     @Published private(set) var image: CGImage?
-    /// Heard on the Headphones device (off = silent, the meter still moves).
-    @Published var listen = false { didSet { player?.isMuted = !listen } }
+    /// Heard on the Headphones device (on by default; off = silent, the meter still moves).
+    @Published var listen = true { didSet { player?.isMuted = !listen } }
 
     private var player: AVPlayer?
     private var output: AVPlayerItemVideoOutput?

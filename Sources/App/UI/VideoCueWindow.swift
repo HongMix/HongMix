@@ -526,6 +526,11 @@ private struct CueInspector: View {
     /// Play the cue here (never on air), listen on the headphones, and set its gain while watching the meter.
     private var listenRow: some View {
         HStack(spacing: 8) {
+            Button { preview.stop(); scrub = c.inPoint; frames.show(at: c.inPoint) } label: {
+                Image(systemName: "backward.end.fill").frame(width: 22)
+            }
+            .cueKey()
+            .help(L("처음으로 (시작 지점)"))
             Button {
                 if preview.playing { preview.stop() }
                 else { preview.play(c.path, from: scrub < (c.outPoint > 0 ? c.outPoint : .infinity) ? scrub : c.inPoint,
@@ -616,13 +621,25 @@ private struct CueInspector: View {
                         MiniNum(L("페이드 인"), value: $c.fadeIn, range: 0...30, digits: 1)
                         MiniNum(L("페이드 아웃"), value: $c.fadeOut, range: 0...30, digits: 1)
                     }
-                    Picker(L("끝나면"), selection: $c.endAction) {
-                        ForEach(VideoCue.EndAction.allCases, id: \.self) { Text($0.label).tag($0) }
+                    // one label column, the controls full width beside it (the long explanations are in the help)
+                    Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
+                        row(L("끝나면")) {
+                            Picker("", selection: $c.endAction) {
+                                ForEach(VideoCue.EndAction.allCases, id: \.self) { Text($0.label).tag($0) }
+                            }
+                        }
+                        row(L("Program으로 가면")) {
+                            Toggle(L("이 큐 자동 시작"), isOn: $c.goOnAir)
+                                .help(L("Video Cue 입력이 Program으로 가면 이 큐 시작"))
+                        }
+                        row(L("Program에서 빠질 때")) {
+                            Picker("", selection: $c.offAction) {
+                                ForEach(VideoCue.OffAction.allCases, id: \.self) { Text($0.label).tag($0) }
+                            }
+                            .help(L("Program에서 빠지면"))
+                        }
                     }
-                    Toggle(L("Video Cue 입력이 Program으로 가면 이 큐 시작"), isOn: $c.goOnAir)
-                    Picker(L("Program에서 빠지면"), selection: $c.offAction) {
-                        ForEach(VideoCue.OffAction.allCases, id: \.self) { Text($0.label).tag($0) }
-                    }
+                    .controlSize(.small)
                     if playing {
                         Text(L("재생 중인 큐의 시작·끝·페이드 변경은 다음 GO부터, 화면 설정은 바로 적용됩니다.")).font(.caption).foregroundColor(.secondary)
                     }
@@ -655,12 +672,24 @@ private struct CueInspector: View {
         }
     }
 
+    /// A section in its own quiet panel: small caps title, then the controls.
     private func group<V: View>(_ title: String, @ViewBuilder _ content: () -> V) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.system(size: 11, weight: .bold)).foregroundColor(.secondary)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title.uppercased()).font(.system(size: 10, weight: .bold)).tracking(0.6).foregroundColor(.secondary)
             content()
         }
+        .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.035)))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.06), lineWidth: 1))
+    }
+
+    /// A label (right-aligned, secondary) and its control filling the rest of the row.
+    private func row<V: View>(_ label: String, @ViewBuilder _ control: () -> V) -> some View {
+        GridRow {
+            Text(label).font(.system(size: 11)).foregroundColor(.secondary).lineLimit(1).gridColumnAlignment(.trailing)
+            control().labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     private func percent(_ k: WritableKeyPath<VideoCue, Double>) -> Binding<Double> {
