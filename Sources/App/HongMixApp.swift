@@ -583,7 +583,63 @@ struct InterfaceZoomed<Content: View>: View {
                 .frame(width: g.size.width / zoom, height: g.size.height / zoom)
                 .scaleEffect(zoom, anchor: .topLeading)
         }
+        .overlay { if zoom != 1 { ZoomDropRouter() } }
         .frame(minWidth: 1280 * zoom, minHeight: 780 * zoom)   // the layout itself never gets below 1280×780
+    }
+}
+
+/// Zoomed (≠ 100 %), SwiftUI draws the window through a scaled layer whose subviews keep unscaled frames that
+/// fall outside it, so AppKit's search for a drop target never reaches SwiftUI's drop views: nothing could be
+/// dropped (category tabs, tiles, files from Finder). This view on top takes every drag (clicks pass through)
+/// and hands it to the drop view really under the pointer (found by its real, scaled place in the window).
+private struct ZoomDropRouter: NSViewRepresentable {
+    func makeNSView(context: Context) -> Router { Router() }
+    func updateNSView(_ v: Router, context: Context) {}
+
+    final class Router: NSView {
+        private var current: NSView?
+        private var targets: [NSView] = []
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            registerForDraggedTypes([.fileURL, .URL, .string, .init("public.data"), .init("public.item")])
+        }
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }      // never in the way of a click
+
+        /// The drop view under the pointer; the last one found is the one drawn on top.
+        private func target(_ info: NSDraggingInfo) -> NSView? {
+            let p = info.draggingLocation
+            return targets.last { $0.window != nil && !$0.isHiddenOrHasHiddenAncestor && $0.convert($0.bounds, to: nil).contains(p) }
+        }
+        private func collect() {
+            guard let root = window?.contentView?.superview else { targets = []; return }
+            func walk(_ v: NSView) -> [NSView] {
+                (v !== self && !v.registeredDraggedTypes.isEmpty ? [v] : []) + v.subviews.flatMap(walk)
+            }
+            targets = walk(root)
+        }
+
+        override func draggingEntered(_ info: NSDraggingInfo) -> NSDragOperation {
+            collect()
+            current = target(info)
+            return current?.draggingEntered(info) ?? []
+        }
+        override func draggingUpdated(_ info: NSDraggingInfo) -> NSDragOperation {
+            let t = target(info)
+            if t !== current {
+                current?.draggingExited(info)
+                current = t
+                return t?.draggingEntered(info) ?? []
+            }
+            return t?.draggingUpdated(info) ?? []
+        }
+        override func draggingExited(_ info: NSDraggingInfo?) { current?.draggingExited(info); current = nil }
+        override func prepareForDragOperation(_ info: NSDraggingInfo) -> Bool { current?.prepareForDragOperation(info) ?? false }
+        override func performDragOperation(_ info: NSDraggingInfo) -> Bool { current?.performDragOperation(info) ?? false }
+        override func concludeDragOperation(_ info: NSDraggingInfo?) { current?.concludeDragOperation(info); current = nil; targets = [] }
+        override func draggingEnded(_ info: NSDraggingInfo) { current?.draggingEnded(info); current = nil; targets = [] }
     }
 }
 
@@ -649,3 +705,4 @@ private struct ToolsMenuItems: View {
         Button(L("통계 및 모니터링")) { openWindow(id: "statistics") }
     }
 }
+
