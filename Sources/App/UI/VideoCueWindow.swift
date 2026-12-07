@@ -110,7 +110,8 @@ struct VideoCuePlayerWindow: View {
                                             set: { v in if let k = cue.list.cues.firstIndex(where: { $0.id == id }) { cue.list.cues[k] = v } }),
                                  playing: cue.deckCue.contains(id),
                                  outputs: outputs.map { ($0.id, $0.name) },
-                                 outSize: CGSize(width: engine.format.width, height: engine.format.height))
+                                 outSize: CGSize(width: engine.format.width, height: engine.format.height),
+                                 phones: engine.audioOutputRoutes[8].deviceUID)
                         .id(cue.list.cues[i].id)          // a fresh preview per cue
                 } else {
                     Text(L("큐를 클릭하면 여기서 미리 보고 설정합니다."))
@@ -491,17 +492,63 @@ private struct CueInspector: View {
     let playing: Bool
     let outputs: [(id: UUID, name: String)]
     let outSize: CGSize
+    /// The mixer's Headphones device ("" = the Mac's default output): where the preview is heard.
+    let phones: String
     @StateObject private var frames = CueFrames()
+    @StateObject private var preview = CuePreviewPlayer()
     @ViewState private var scrub = 0.0
 
     var body: some View {
         VStack(spacing: 0) {
-            CuePreview(image: frames.image, cue: c, outSize: outSize)
-                .padding([.horizontal, .top], 12)
+            HStack(alignment: .top, spacing: 6) {
+                CuePreview(image: preview.playing ? (preview.image ?? frames.image) : frames.image, cue: c, outSize: outSize)
+                if c.kind != .still {
+                    // the same LED meter as the audio mixer, after the cue's gain
+                    LayerMeter(meter: { [weak preview] in preview?.levels ?? (0, 0) }, segment: MeterSegments.pitch)
+                        .frame(width: 11)
+                        .overlay(MeterSegments().allowsHitTesting(false))
+                        .frame(maxHeight: .infinity)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding([.horizontal, .top], 12)
             if c.kind != .still && frames.duration > 0 { timing.padding(.horizontal, 12).padding(.top, 8) }
+            if c.kind != .still { listenRow.padding(.horizontal, 12).padding(.top, 8) }
             form
         }
         .onAppear { frames.open(c); scrub = c.inPoint; frames.show(at: c.inPoint) }
+        .onDisappear { preview.stop() }
+        .onChange(of: c.gainDB) { _ in preview.setGain(c.gain) }
+        .onChange(of: preview.time) { t in if preview.playing { scrub = t } }
+        .onChange(of: preview.playing) { on in if !on { frames.show(at: scrub) } }
+    }
+
+    /// Play the cue here (never on air), listen on the headphones, and set its gain while watching the meter.
+    private var listenRow: some View {
+        HStack(spacing: 8) {
+            Button {
+                if preview.playing { preview.stop() }
+                else { preview.play(c.path, from: scrub < (c.outPoint > 0 ? c.outPoint : .infinity) ? scrub : c.inPoint,
+                                    to: c.outPoint, gain: c.gain, deviceUID: phones) }
+            } label: {
+                Label(preview.playing ? L("정지") : L("미리 재생"), systemImage: preview.playing ? "stop.fill" : "play.fill")
+                    .frame(minWidth: 70)
+            }
+            .cueKey()
+            .help(L("미리보기에서만 재생합니다 (방송에는 나가지 않음)"))
+            Toggle(isOn: $preview.listen) { Image(systemName: "headphones") }
+                .toggleStyle(.button)
+                .tint(Theme.accent)
+                .help(L("헤드폰 출력으로 듣기"))
+            Text(L("게인")).font(.system(size: 11, weight: .semibold)).foregroundColor(.secondary)
+            Slider(value: $c.gainDB, in: VideoCue.gainRange, step: 0.5)
+                .controlSize(.small)
+            Text(String(format: c.gainDB > 0 ? "+%.1f dB" : "%.1f dB", c.gainDB))
+                .font(.system(size: 11, weight: .semibold).monospacedDigit()).frame(width: 56, alignment: .trailing)
+                .onTapGesture(count: 2) { c.gainDB = 0 }
+                .help(L("두 번 클릭하면 0 dB"))
+        }
+        .controlSize(.small)
     }
 
     /// In / out on the file's timeline: drag to look, then set the start or the end there.

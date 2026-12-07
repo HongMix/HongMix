@@ -345,6 +345,18 @@ do {
     check(!CueInbox.fits(size: Int(4 * G), free: 10 * G, reserved: 2 * G, floor: 5 * G), "fits: uploads running count")
     check(!CueInbox.fits(size: Int.max, free: 10 * G, reserved: 0, floor: 5 * G), "fits: Int.max doesn't overflow")
     check(!CueInbox.fits(size: -1, free: 10 * G, reserved: 0, floor: 5 * G), "fits: negative size")
+// Per-cue gain: dB → level, kept in range, saved only when set
+do {
+    var c = VideoCue(path: "/a.mp4")
+    check(c.gain == 1, "no gain: level 1")
+    c.gainDB = 6
+    check(abs(c.gain - 1.9953) < 0.001, "+6 dB ≈ ×2")
+    c.gainDB = 40
+    check(abs(c.gain - Float(pow(10, 18.0 / 20))) < 0.001, "at most +18 dB")
+    c.gainDB = 6
+    let back = try! JSONDecoder().decode(VideoCue.self, from: JSONEncoder().encode(c))
+    check(back.gainDB == 6, "gain saved with the cue")
+    check(!String(decoding: try! JSONEncoder().encode(VideoCue(path: "/b.mp4")), as: UTF8.self).contains("gainDB"), "no gain: not written")
 }
 
 // Inbox speed limit: the upload never takes the network or the disk from the show

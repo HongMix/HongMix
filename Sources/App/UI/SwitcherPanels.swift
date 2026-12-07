@@ -2497,7 +2497,7 @@ struct ChannelStrip<Accessory: View>: View {
 }
 
 /// Dark lines across the level meter so it reads as LED segments.
-private struct MeterSegments: View {
+struct MeterSegments: View {
     static let pitch: CGFloat = 4
     var body: some View {
         Canvas { ctx, size in
