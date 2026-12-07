@@ -5,20 +5,12 @@ import AppKit
 struct GeneralSettings: View {
     @AppStorage(AppLanguage.defaultsKey) private var language = AppLanguage.current.rawValue
     @AppStorage(FFmpegInput.rateConformKey) private var rateConform = true
-    @AppStorage(AppSkin.defaultsKey) private var appSkin = AppSkin.current.rawValue
-    @AppStorage(AppLook.key) private var hardwareLook = true
-    @AppStorage(AppLook.textureKey) private var metalTexture = false
-    @AppStorage(AppLook.tallyHeaderKey) private var tallyHeader = false
-    @AppStorage(ReplaySlotChip.tidyKey) private var tidyTiles = false
-    @AppStorage(AppLook.compactKey) private var compactLook = false
-    @AppStorage(TransitionColumn.clockKey) private var transitionClock = false
     @AppStorage(GuestCallEngine.enabledKey) private var remoteGuests = false
     @AppStorage(ToolsMenu.key) private var toolsMenu = false
     @AppStorage(InputConfig.newVideoLoopKey) private var newVideoLoop = false
     @AppStorage(InputTileRate.key) private var tileFPS = 6
     @AppStorage(InputCloseConfirm.key) private var confirmClose = true
     @AppStorage(FirstClick.key) private var firstClickActs = false
-    @AppStorage(ModulesLayout.key) private var modulesLayout = false
     @AppStorage(ReplaceGuard.key) private var confirmReplaceLive = true
     @AppStorage("onAirShowsConnection") private var onAirShowsConnection = false
     @AppStorage(SwitcherEngine.lightUnseenKey) private var lightUnseen = false
@@ -39,32 +31,7 @@ struct GeneralSettings: View {
             .pickerStyle(.radioGroup)
             Text(L("바꾸면 화면이 바로 새 언어로 바뀝니다. 송출·녹화는 그대로 계속됩니다."))
                 .font(.caption).foregroundColor(.secondary)
-            Section(L("화면 모양")) {
-                Picker(L("스킨"), selection: $appSkin) {
-                    ForEach(AppSkin.allCases) { skin in Text(skin.title).tag(skin.rawValue) }
-                }
-                .pickerStyle(.radioGroup)
-                .onChange(of: appSkin) { _, _ in AppSkin.reload() }
-                Text(L("Monochrome: 흑백 화면에 색은 의미에만 (Program 빨강 · Preview 초록), 상단·하단 바는 유리 재질. 기본: 기존 HongMix 화면 (Output 초록 · Preview 주황)."))
-                    .font(.caption).foregroundColor(.secondary)
-                Toggle(L("하드웨어 모양 (입체 버튼 · 믹서 채널 · 트랜지션 패널)"), isOn: $hardwareLook)
-                Text(L("끄면 예전처럼 평평하고 깔끔한 화면입니다."))
-                    .font(.caption).foregroundColor(.secondary)
-                Toggle(L("배경에 금속 질감 (브러시드 메탈)"), isOn: $metalTexture)
-                    .disabled(!hardwareLook)
-                    .padding(.leading, 18)
-                Toggle(L("Program · Preview 색은 제목 줄에만 (테두리는 차분한 회색)"), isOn: $tallyHeader)
-                    .disabled(appSkin != AppSkin.mono.rawValue)
-                Text(L("Black & White 스킨: 모니터 전체를 빨강/초록으로 두르는 대신 제목 줄만 물들이고 아래에 색 선을 긋습니다."))
-                    .font(.caption).foregroundColor(.secondary)
-                Toggle(L("입력 타일: R 칩은 리플레이 CAM으로 지정된 입력에만, 속성 버튼 표시"), isOn: $tidyTiles)
-                Text(L("R 칩은 리플레이 CAM으로 지정된 입력에만 보이고 (지정은 ⚙ 메뉴 › 리플레이 소스), 타일 머리에 속성을 바로 여는 버튼이 생깁니다."))
-                Toggle(L("컴팩트 모양"), isOn: $compactLook)
-                Text(L("위쪽 상태 줄을 별도 띠 없이 창 배경에 두고, 하드웨어 모양의 오디오 채널을 기본 모양의 크기로 줄이고, 트랜지션 탭을 한 줄로 붙입니다."))
-                Toggle(L("모듈 열 (실험적)"), isOn: $modulesLayout)
-                Text(L("입력과 오디오 믹서 사이에 빠른 조작 열을 둡니다 (Video Cue · Talent Cue · 스코어보드 · Replay · PTZ), 보기 › 모듈에서 추가합니다. 끄면(기본) 메인 창은 예전 그대로입니다."))
-                    .font(.caption).foregroundColor(.secondary)
-                Toggle(L("트랜지션 열 위에 시계 표시"), isOn: $transitionClock)
+            Section(L("추가 기능")) {
                 Toggle(L("Remote Guests (VDO.Ninja)"), isOn: Binding(
                     get: { remoteGuests },
                     set: { on in
@@ -76,7 +43,7 @@ struct GeneralSettings: View {
                 Toggle(L("윈도우 › Tools 메뉴와 ToolViewer"), isOn: $toolsMenu)
                 Text(L("윈도우 메뉴에 도구 창을 모은 Tools 하위 메뉴를 둡니다. ToolViewer (⇧⌘T)는 도구 4개까지 한 화면에 보여 줍니다 (두 번째 모니터용). 끄면(기본) 메뉴는 예전 그대로입니다."))
                     .font(.caption).foregroundColor(.secondary)
-            }
+                        }
             Section(L("충돌 안전망")) {
                 Toggle(L("Backstage: HongMix가 멈춰도 Talent Display·사회자 링크 유지, 자동 재시작"), isOn: Binding(
                     get: { Backstage.enabled },
@@ -154,6 +121,51 @@ struct GeneralSettings: View {
 }
 
 /// Settings › About: credits, contact — and a little secret (click the icon 7 times).
+/// Settings › Appearance: skin, hardware look, tiles, compact look, the module column (was in General).
+struct AppearanceSettings: View {
+    @AppStorage(AppSkin.defaultsKey) private var appSkin = AppSkin.current.rawValue
+    @AppStorage(AppLook.key) private var hardwareLook = true
+    @AppStorage(AppLook.textureKey) private var metalTexture = false
+    @AppStorage(AppLook.tallyHeaderKey) private var tallyHeader = false
+    @AppStorage(ReplaySlotChip.tidyKey) private var tidyTiles = false
+    @AppStorage(AppLook.compactKey) private var compactLook = false
+    @AppStorage(TransitionColumn.clockKey) private var transitionClock = false
+    @AppStorage(ModulesLayout.key) private var modulesLayout = false
+
+    var body: some View {
+        Form {
+            Section(L("화면 모양")) {
+                Picker(L("스킨"), selection: $appSkin) {
+                    ForEach(AppSkin.allCases) { skin in Text(skin.title).tag(skin.rawValue) }
+                }
+                .pickerStyle(.radioGroup)
+                .onChange(of: appSkin) { _, _ in AppSkin.reload() }
+                Text(L("Monochrome: 흑백 화면에 색은 의미에만 (Program 빨강 · Preview 초록), 상단·하단 바는 유리 재질. 기본: 기존 HongMix 화면 (Output 초록 · Preview 주황)."))
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle(L("하드웨어 모양 (입체 버튼 · 믹서 채널 · 트랜지션 패널)"), isOn: $hardwareLook)
+                Text(L("끄면 예전처럼 평평하고 깔끔한 화면입니다."))
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle(L("배경에 금속 질감 (브러시드 메탈)"), isOn: $metalTexture)
+                    .disabled(!hardwareLook)
+                    .padding(.leading, 18)
+                Toggle(L("Program · Preview 색은 제목 줄에만 (테두리는 차분한 회색)"), isOn: $tallyHeader)
+                    .disabled(appSkin != AppSkin.mono.rawValue)
+                Text(L("Black & White 스킨: 모니터 전체를 빨강/초록으로 두르는 대신 제목 줄만 물들이고 아래에 색 선을 긋습니다."))
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle(L("입력 타일: R 칩은 리플레이 CAM으로 지정된 입력에만, 속성 버튼 표시"), isOn: $tidyTiles)
+                Text(L("R 칩은 리플레이 CAM으로 지정된 입력에만 보이고 (지정은 ⚙ 메뉴 › 리플레이 소스), 타일 머리에 속성을 바로 여는 버튼이 생깁니다."))
+                Toggle(L("컴팩트 모양"), isOn: $compactLook)
+                Text(L("위쪽 상태 줄을 별도 띠 없이 창 배경에 두고, 하드웨어 모양의 오디오 채널을 기본 모양의 크기로 줄이고, 트랜지션 탭을 한 줄로 붙입니다."))
+                Toggle(L("모듈 열 (실험적)"), isOn: $modulesLayout)
+                Text(L("입력과 오디오 믹서 사이에 빠른 조작 열을 둡니다 (Video Cue · Talent Cue · 스코어보드 · Replay · PTZ), 보기 › 모듈에서 추가합니다. 끄면(기본) 메인 창은 예전 그대로입니다."))
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle(L("트랜지션 열 위에 시계 표시"), isOn: $transitionClock)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
 struct AboutView: View {
     @ViewState private var taps = 0
     @ViewState private var showSecret = false
