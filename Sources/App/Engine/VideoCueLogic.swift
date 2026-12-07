@@ -3,6 +3,14 @@ import CoreGraphics
 
 /// Video Cue (cue-list playback, VideoCue.swift): the parts without AppKit/engine, so tests/videocue can run them.
 
+/// Listening to the inspector's preview: only on the mixer's Headphones output, when it is on, has a device and
+/// uses its first pair (AVPlayer plays on channels 1/2). Never the Mac's default output: often the hall or stream.
+enum CueListen {
+    static func device(enabled: Bool, uid: String, firstChannel: Int) -> String? {
+        enabled && !uid.isEmpty && firstChannel == 0 ? uid : nil
+    }
+}
+
 /// One line of the cue list.
 struct VideoCue: Codable, Identifiable, Equatable {
     enum Kind: String, Codable { case video, still, audio }

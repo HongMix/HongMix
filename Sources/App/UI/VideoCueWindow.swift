@@ -111,7 +111,8 @@ struct VideoCuePlayerWindow: View {
                                  playing: cue.deckCue.contains(id),
                                  outputs: outputs.map { ($0.id, $0.name) },
                                  outSize: CGSize(width: engine.format.width, height: engine.format.height),
-                                 phones: engine.audioOutputRoutes[8].deviceUID)
+                                 phones: { let r = engine.audioOutputRoutes[8]
+                                     return CueListen.device(enabled: r.enabled, uid: r.deviceUID, firstChannel: r.firstChannel) }())
                         .id(cue.list.cues[i].id)          // a fresh preview per cue
                 } else {
                     Text(L("큐를 클릭하면 여기서 미리 보고 설정합니다."))
@@ -492,8 +493,8 @@ private struct CueInspector: View {
     let playing: Bool
     let outputs: [(id: UUID, name: String)]
     let outSize: CGSize
-    /// The mixer's Headphones device ("" = the Mac's default output): where the preview is heard.
-    let phones: String
+    /// The mixer's Headphones device, nil = none usable: then the preview is never heard (never the default output).
+    let phones: String?
     @StateObject private var frames = CueFrames()
     @StateObject private var preview = CuePreviewPlayer()
     @ViewState private var scrub = 0.0
@@ -542,6 +543,7 @@ private struct CueInspector: View {
             .cueKey()
             .help(L("미리보기에서만 재생합니다 (방송에는 나가지 않음)"))
             Toggle(isOn: $preview.listen) { Image(systemName: "headphones") }
+                .disabled(phones == nil)
                 .toggleStyle(.button)
                 .tint(Theme.accent)
                 .help(L("헤드폰 출력으로 듣기"))

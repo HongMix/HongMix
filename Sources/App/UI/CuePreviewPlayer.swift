@@ -11,8 +11,8 @@ import os
     @Published private(set) var playing = false
     @Published private(set) var time = 0.0
     @Published private(set) var image: CGImage?
-    /// Heard on the Headphones device (on by default; off = silent, the meter still moves).
-    @Published var listen = true { didSet { player?.isMuted = !listen } }
+    /// Heard on the Headphones device: only after the operator's own click (off = silent, the meter still moves).
+    @Published var listen = false { didSet { player?.isMuted = !listen || device == nil } }
 
     private var player: AVPlayer?
     private var output: AVPlayerItemVideoOutput?
@@ -38,17 +38,23 @@ import os
     var levels: (Float, Float) { tapState.levels }
     func setGain(_ g: Float) { tapState.gain = g }
 
-    /// Plays `path` from `from` to `to` (0 = the file's end) on `deviceUID` ("" = the Mac's default output).
-    func play(_ path: String, from: Double, to: Double, gain: Float, deviceUID: String) {
+    /// Where it may be heard: the Headphones device (CueListen), nil = nowhere (the meter still moves).
+    private var device: String?
+
+    /// Plays `path` from `from` to `to` (0 = the file's end); heard only on `deviceUID` (nil = silent).
+    func play(_ path: String, from: Double, to: Double, gain: Float, deviceUID: String?) {
         stop()
         let item = AVPlayerItem(url: URL(fileURLWithPath: path))
-        let out = AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+        // a small picture is enough for the inspector: a 4K frame read back 30×/s would stall the main thread
+        let out = AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                                                                  kCVPixelBufferWidthKey as String: 640, kCVPixelBufferHeightKey as String: 360])
         item.add(out)
         output = out
         tapState.gain = gain
         let p = AVPlayer(playerItem: item)
-        p.isMuted = !listen
-        if !deviceUID.isEmpty { p.audioOutputDeviceUniqueID = deviceUID }
+        device = deviceUID
+        p.isMuted = !listen || deviceUID == nil
+        if let deviceUID { p.audioOutputDeviceUniqueID = deviceUID }
         player = p
         end = to
         Task { [weak self] in
@@ -108,7 +114,7 @@ import os
                 guard MTAudioProcessingTapGetSourceAudio(tap, frames, buffers, flagsOut, nil, framesOut) == noErr else { return }
                 let st = Unmanaged<TapState>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
                 let g = st.gain
-                var peaks: [Float] = [0, 0]
+                var pl: Float = 0, pr: Float = 0         // no allocation on the audio thread
                 let list = UnsafeMutableAudioBufferListPointer(buffers)
                 // AVFoundation hands taps non-interleaved 32-bit float, one buffer per channel
                 for (k, b) in list.enumerated() {
@@ -116,10 +122,10 @@ import os
                     let n = Int(b.mDataByteSize) / MemoryLayout<Float>.size
                     var pk: Float = 0
                     for i in 0..<n { let v = d[i] * g; d[i] = v; pk = max(pk, abs(v)) }
-                    peaks[min(k, 1)] = max(peaks[min(k, 1)], pk)
+                    if k == 0 { pl = max(pl, pk) } else { pr = max(pr, pk) }
                 }
-                if list.count == 1 { peaks[1] = peaks[0] }
-                st.store(peaks[0], peaks[1])
+                if list.count == 1 { pr = pl }
+                st.store(pl, pr)
             })
         var tap: MTAudioProcessingTap?
         guard MTAudioProcessingTapCreate(kCFAllocatorDefault, &cb, kMTAudioProcessingTapCreationFlag_PostEffects, &tap) == noErr else {
