@@ -175,5 +175,20 @@ do {
     check(pair.pin != "222222" && pair.pair(pin: pair.pin, now: 6) != nil, "after a lockout: a new PIN that works at once")
 }
 
+// Titles between the lines: a line "[…]" is a cue (own colour); shown as "▶…" with the same length (sync)
+do {
+    let t = "Welkom.\n[Instart Video (2:31)]\nDaarna verder.\n  [ Muziek ]  "
+    let r = PrompterCue.ranges(t)
+    let u = Array(t.utf16)
+    check(r.count == 2, "two title lines (\(r.count))")
+    check(r.first.map { String(utf16CodeUnits: Array(u[$0]), count: $0.count) } == "[Instart Video (2:31)]", "first title range")
+    let shown = PrompterCue.display(t)
+    check(shown.utf16.count == t.utf16.count, "same length (the place in the text stays the same)")
+    check(shown.contains("▶Instart Video (2:31) ") && !shown.contains("["), "brackets become ▶ …")
+    check(PrompterCue.ranges("a [not a title] b").isEmpty, "brackets inside a sentence: normal text")
+    check(PrompterProfile(name: "x").cueColor == "#FFD60A", "titles yellow by default")
+    check(abs(PrompterProfile(name: "x").aspect - 16.0 / 9.0) < 0.0001, "browser views 16:9 by default")
+}
+
 print(failures == 0 ? "prompter: all checks passed" : "prompter: \(failures) failed")
 exit(failures == 0 ? 0 : 1)

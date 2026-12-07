@@ -131,6 +131,14 @@ struct PrompterWindow: View {
                 Text(L("블록을 추가하거나 대본을 붙여넣으세요.")).foregroundColor(.secondary)
                 Spacer()
             }
+            HStack(spacing: 6) {
+                if let s = selected, let i = draft.index(of: s) {
+                    Button { draft.blocks[i].text += (draft.blocks[i].text.isEmpty || draft.blocks[i].text.hasSuffix("\n") ? "" : "\n") + "[" + L("제목") + "]\n" } label: {
+                        Label(L("제목 넣기"), systemImage: "text.badge.plus")
+                    }
+                    .help(L("[ ] 안의 줄은 색이 있는 제목이 됩니다 (예: [Instart Video (2:31)]). 블록 끝에 추가됩니다."))
+                }
+            }
             HStack {
                 if dirty {
                     Label(L("적용하지 않은 변경"), systemImage: "pencil.circle").foregroundColor(.orange).font(.caption)
@@ -488,10 +496,23 @@ private struct PrompterProfiles: View {
                 HStack(spacing: 14) {
                     ColorPicker(L("글자"), selection: color(b.fg), supportsOpacity: false)
                     ColorPicker(L("배경"), selection: color(b.bg), supportsOpacity: false)
+                    ColorPicker(L("제목"), selection: color(b.cueColor), supportsOpacity: false)
+                        .help(L("[ ] 안의 줄 (예: [Instart Video (2:31)])"))
                     Toggle(L("읽기 줄"), isOn: b.showLine)
                     Toggle(L("옆 표시"), isOn: b.showMarks)
                     Spacer()
                 }.padding(4)
+            }
+            HStack {
+                Picker(L("브라우저 화면 비율"), selection: b.aspect) {
+                    Text("16:9").tag(16.0 / 9.0)
+                    Text("16:10").tag(16.0 / 10.0)
+                    Text("4:3").tag(4.0 / 3.0)
+                    Text("9:16").tag(9.0 / 16.0)
+                    Text(L("창 채우기")).tag(0.0)
+                }.frame(maxWidth: 300)
+                .help(L("브라우저 보기는 이 비율의 화면으로 표시됩니다 (나머지는 검게). 그래서 브라우저에도 화면과 같은 줄이 보입니다."))
+                Spacer()
             }
             PrompterLinkRow(title: L("보기 링크 (읽기 전용)"), link: PrompterRemote.viewLink(p))
         }

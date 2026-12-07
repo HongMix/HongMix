@@ -155,6 +155,17 @@ final class HTTPAPIServer {
                 self.reply(conn, deny.0, "text/plain; charset=utf-8", Data(deny.1.utf8), extra: deny.2)
                 return
             }
+            if path == "/prompter/edit" {
+                // teleprompter control page: a block's new text (the paired session only), as the request body
+                guard parts.first == "POST", let end = data.range(of: Data("\r\n\r\n".utf8)) else {
+                    self.reply(conn, "405 Method Not Allowed", "text/plain; charset=utf-8", Data("POST the text".utf8)); return
+                }
+                let q = APIProcessor.parseQuery(HTTPAPIServer.queryPart(target))
+                PrompterRemote.edit(conn, first: Data(data[end.upperBound...]), headers: headers, query: q) { st, msg in
+                    self.reply(conn, st, "text/plain; charset=utf-8", Data(msg.utf8))
+                }
+                return
+            }
             if path == "/stream.mjpg" {
                 // live PREVIEW / PROGRAM for the web remote (WebStream.swift) — the connection stays open
                 let queryPart = HTTPAPIServer.queryPart(target)
