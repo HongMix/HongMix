@@ -728,7 +728,8 @@ final class VideoCueEngine: ObservableObject {
         for (output, ring) in rings {
             for k in 0..<(frames * 2) { mixBuf[k] = 0 }
             for d in 0..<2 where got[d] > 0 && ls[d]?.shows(on: output) == true {
-                let a = Float(fs[d]?.level(at: now) ?? 0), b = Float(fs[d]?.level(at: now + dt) ?? 0)
+                let gk = ls[d]?.gain ?? 1          // the cue's own gain (+dB for a quiet clip)
+                let a = Float(fs[d]?.level(at: now) ?? 0) * gk, b = Float(fs[d]?.level(at: now + dt) ?? 0) * gk
                 guard a > 0 || b > 0 else { continue }
                 for k in 0..<got[d] {
                     let g = a + (b - a) * Float(k) / Float(frames)

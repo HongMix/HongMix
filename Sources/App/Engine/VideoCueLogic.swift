@@ -35,6 +35,10 @@ struct VideoCue: Codable, Identifiable, Equatable {
     var offAction = OffAction.nothing
     /// Internal note for the director (e.g. from an editor's upload); never on air.
     var note = ""
+    /// Sound level of this cue in dB (−24…+18): boosts a quiet clip, on air and in the preview.
+    var gainDB = 0.0
+    static let gainRange = -24.0...18.0
+    var gain: Float { Float(pow(10, min(max(gainDB, Self.gainRange.lowerBound), Self.gainRange.upperBound) / 20)) }
     /// Older name of `offAction == .stop` (still read from and written to projects).
     var nextOnLeave: Bool {
         get { offAction == .stop }
@@ -52,7 +56,7 @@ struct VideoCue: Codable, Identifiable, Equatable {
 
     private enum K: String, CodingKey { case id, path, name, kind, inPoint, outPoint, fadeIn, fadeOut, endAction, stillSeconds,
                                         fit, zoom, panX, panY, cropL, cropT, cropR, cropB, hiddenOn,
-                                        goOnAir, nextOnLeave, offAction, group, note }
+                                        goOnAir, nextOnLeave, offAction, group, note, gainDB }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: K.self)
@@ -80,6 +84,7 @@ struct VideoCue: Codable, Identifiable, Equatable {
             ?? (((try? c.decode(Bool.self, forKey: .nextOnLeave)) ?? false) ? .stop : .nothing)
         group = try? c.decode(UUID.self, forKey: .group)
         note = (try? c.decode(String.self, forKey: .note)) ?? ""
+        gainDB = (try? c.decode(Double.self, forKey: .gainDB)) ?? 0
     }
 
     func encode(to encoder: Encoder) throws {
@@ -95,6 +100,7 @@ struct VideoCue: Codable, Identifiable, Equatable {
         try c.encode(offAction, forKey: .offAction)
         try c.encodeIfPresent(group, forKey: .group)
         if !note.isEmpty { try c.encode(note, forKey: .note) }
+        if gainDB != 0 { try c.encode(gainDB, forKey: .gainDB) }
     }
 
     /// Show a still for `s` seconds; a set time with "hold last frame" makes no sense, so that end becomes "to black".
