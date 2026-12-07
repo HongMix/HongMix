@@ -8,6 +8,9 @@ import QuartzCore
 /// that player. Nothing ever goes on air by itself. Its own key: an editor can add files, not run the show.
 enum VideoCueInbox {
     static let tokenKey = "videoCueInboxToken"
+    /// Off by default: with it off the inbox link answers 404 and no file can be sent to this Mac.
+    static let enabledKey = "videoCueInboxEnabled"
+    static var enabled: Bool { UserDefaults.standard.bool(forKey: enabledKey) }
 
     static var token: String {
         if let t = UserDefaults.standard.string(forKey: tokenKey), !t.isEmpty { return t }
@@ -35,10 +38,19 @@ enum VideoCueInbox {
         DispatchQueue.main.async { let v = outputsLive(); liveLock.lock(); live = v; liveLock.unlock() }
     }
     private static var isLive: Bool { liveLock.lock(); defer { liveLock.unlock() }; return live }
+    /// Bytes promised to uploads still running: several at once must not eat the free-space floor together.
+    private static var reserved: Int64 = 0
+    private static func claim(_ n: Int64, free: Int64) -> Bool {
+        liveLock.lock(); defer { liveLock.unlock() }
+        guard CueInbox.fits(size: Int(n), free: free, reserved: reserved, floor: Int64(Self.reserve)) else { return false }
+        reserved += n; return true
+    }
+    private static func release(_ n: Int64) { liveLock.lock(); reserved -= n; liveLock.unlock() }
 
     /// The page (GET /videocue/inbox).
     static func route(_ path: String, _ q: [String: String]) -> (String, String, String)? {
         guard path == "/videocue/inbox" else { return nil }
+        guard enabled else { return ("404 Not Found", "text/plain; charset=utf-8", "the Video Cue inbox is off") }
         guard TalentAccess.keyMatches(q["key"], token: token) else { return ("403 Forbidden", "text/plain; charset=utf-8", "invalid or expired link") }
         return ("200 OK", "text/html; charset=utf-8", page())
     }
@@ -47,6 +59,7 @@ enum VideoCueInbox {
     /// through `reply`. Runs on the HTTP queue; the playlist is changed on the main thread.
     static func upload(_ conn: NWConnection, first: Data, headers: [String: String], query q: [String: String],
                        reply: @escaping (String, String) -> Void) {
+        guard enabled else { return reply("404 Not Found", "the Video Cue inbox is off") }
         guard TalentAccess.keyMatches(q["key"], token: token) else { return reply("403 Forbidden", "invalid or expired link") }
         let n = Int(q["p"] ?? "") ?? 1
         guard let player = VideoCueEngine.players.first(where: { $0.number == n }) else { return reply("404 Not Found", "no such Video Cue player") }
@@ -58,13 +71,16 @@ enum VideoCueInbox {
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         let free = (try? URL(fileURLWithPath: dir).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
             .volumeAvailableCapacityForImportantUsage ?? 0
-        guard Int64(size) + Int64(reserve) < free else { return reply("507 Insufficient Storage", "not enough free space on the HongMix Mac") }
+        guard claim(Int64(size), free: free) else { return reply("507 Insufficient Storage", "not enough free space on the HongMix Mac") }
         var file: InboxFile
         do { file = try InboxFile(path: CueInbox.freePath(name, in: dir), size: size) }
-        catch { return reply("500 Internal Server Error", "can't write the file") }
+        catch { release(Int64(size)); return reply("500 Internal Server Error", "can't write the file") }
+        var claimed = true
+        func unclaim() { if claimed { claimed = false; release(Int64(size)) } }
         AppLog.info("Video Cue inbox: \(editor.isEmpty ? "?" : editor) sends \(name) (\(size / 1_000_000) MB)")
 
         func done() {
+            unclaim()
             let path = file.path
             DispatchQueue.main.async { player.addClips([path], toList: CueInbox.listName(editor: editor), note: note) }
             AppLog.info("Video Cue inbox: \((path as NSString).lastPathComponent) arrived")
@@ -78,7 +94,7 @@ enum VideoCueInbox {
             do {
                 if !d.isEmpty, try file.write(d) { return done() }
             } catch {
-                file.cancel(); return reply("500 Internal Server Error", "can't write the file")
+                file.cancel(); unclaim(); return reply("500 Internal Server Error", "can't write the file")
             }
             // speed limit: not reading makes TCP slow the sender down, so the show keeps its network
             let now = CACurrentMediaTime()
@@ -91,7 +107,7 @@ enum VideoCueInbox {
             conn.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { data, _, isComplete, error in
                 if let data, !data.isEmpty { return next(data) }
                 if isComplete || error != nil {
-                    file.cancel()
+                    file.cancel(); unclaim()
                     AppLog.warn("Video Cue inbox: \(name) cut off at \(file.written / 1_000_000) of \(size / 1_000_000) MB")
                     conn.cancel()
                     return
