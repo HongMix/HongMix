@@ -662,9 +662,8 @@ struct InterfaceZoomCommands: Commands {
     }
 }
 
-/// PR #28 as an option (Settings › General, off by default): Window › Tools, the tool windows and the ToolViewer
-/// in one submenu. SwiftUI can't add or drop a whole menu-bar menu at run time, so it is a submenu of the
-/// Window menu; off, the menus are exactly as before (the tool windows stay in the Window menu either way).
+/// PR #28 as an option (Settings › General, off by default): a Tools menu next to Window with the tool windows and
+/// the ToolViewer; off, the menus are exactly as before (the tool windows stay in the Window menu either way).
 enum ToolsMenu {
     static let key = "toolsMenu"
 }
@@ -673,11 +672,9 @@ struct ToolsCommands: Commands {
     @AppStorage(ToolsMenu.key) private var on = false
 
     var body: some Commands {
-        CommandGroup(before: .windowList) {
-            if on {
-                Menu("Tools") { ToolsMenuItems() }
-                Divider()
-            }
+        // its own menu next to Window (only with the option on)
+        if on {
+            CommandMenu("Tools") { ToolsMenuItems() }
         }
     }
 }
