@@ -155,6 +155,7 @@ final class AudioMixer: ObservableObject {
     private var isoBufs: [UUID: UnsafeMutablePointer<Float>] = [:]   // render thread
     /// Master without one input (the return to a remote studio, so it does not hear itself). Render thread.
     private var minusBufs: [UUID: UnsafeMutablePointer<Float>] = [:]
+    private var minusMeters: [UUID: (Float, Float)] = [:]   // lock
     private let liveInputCushion = 5760 // 120 ms for capture/HDMI/aggregate clock jitter
     private let fileInputCushion = 2400 // 50 ms; file audio feeder schedules 100 ms ahead
     private let maxLatency = 14400   // files: cap excess source latency at 300 ms; trim back to the cushion
@@ -361,6 +362,13 @@ final class AudioMixer: ObservableObject {
         lock.lock()
         defer { lock.unlock() }
         return meters[id] ?? (0, 0)
+    }
+
+    /// Level of "Master without that input" (Remote Studio send meter).
+    func minusMeter(_ id: UUID) -> (Float, Float) {
+        lock.lock()
+        defer { lock.unlock() }
+        return minusMeters[id] ?? (0, 0)
     }
 
     func busMeter(_ index: Int) -> (Float, Float) {
@@ -709,8 +717,16 @@ final class AudioMixer: ObservableObject {
             monitorRing.write(tmpBuf, frames: n)
         }
         for b in 0..<8 where activeRoutes[b] { routeRings[b].write(busBufs[b], frames: n) }
-        for p in minusBufs.values {   // at the Master fader, like Master itself
-            for i in 0..<(n * 2) { p[i] = max(-1, min(1, p[i] * mTarget)) }
+        if !minusBufs.isEmpty || !minusMeters.isEmpty {
+            var mm: [UUID: (Float, Float)] = [:]
+            for (id, p) in minusBufs {   // at the Master fader, like Master itself
+                for i in 0..<(n * 2) { p[i] = max(-1, min(1, p[i] * mTarget)) }
+                mm[id] = peaks(p, n)
+            }
+            lock.lock()
+            for (id, pk) in mm { mm[id] = smoothMeter(minusMeters[id] ?? (0, 0), toward: pk, frames: n) }
+            minusMeters = mm
+            lock.unlock()
         }
         if retMode == AudioMixer.busCount {
             for i in 0..<(n * 2) { minusBuf[i] = max(-1, min(1, minusBuf[i] * mTarget)) }
