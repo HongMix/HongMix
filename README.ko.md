@@ -12,31 +12,31 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HongMix/HongMix/releases/tag/v2.7.0"><b>⬇️ HongMix 2.7.0 다운로드</b></a>
+  <a href="https://github.com/HongMix/HongMix/releases/tag/v2.8.1"><b>⬇️ HongMix 2.8.1 다운로드</b></a>
   &nbsp;·&nbsp; <a href="README.md">English</a>
   &nbsp;·&nbsp; <a href="https://github.com/HongMix/HongMix/issues">의견 남기기</a>
 </p>
 
 > **처음 실행할 때 “열지 않음” 또는 “휴지통으로 이동”만 보이면:** **시스템 설정 › 개인정보 보호 및 보안**의 아래쪽에서 **그래도 열기**를 누르세요. 고급 사용자는 `xattr -dr com.apple.quarantine /Applications/HongMix.app`을 실행해도 됩니다. HongMix는 공개용 임시 서명이며 아직 Apple 공증 전입니다.
 
-### 최신 업데이트 · 2.7.0
-- macOS 26의 파일 메뉴에 **프로젝트 저장…(⌘S)**을 되돌리고, 선택해서 켜는 독립 **Tools** 메뉴를 추가했습니다.
-- 화면 관련 설정을 모은 새 **화면 모양** 탭과 오디오 입력을 믹서에만 두는 옵션을 추가했습니다.
-- **MultiLayout 인스펙터**를 상자 / 전체 레이아웃으로 나누고, 정사각형 상자를 완전한 원으로 만들 수 있게 했습니다.
-- Output 2–4용 **Aux 모니터 라우팅**을 넣고, 창 배율이 100%가 아닐 때의 드래그 앤 드롭을 고쳤습니다.
-- 더 안전한 **`X-HongMix-Key`** 방식의 로컬 웹페이지 제어 옵션과, 네트워크가 2개인 NDI 송신기의 빠른 연결을 추가했습니다.
-- 빌드 225는 시험 30개, ASan/TSan, 운영 프로젝트 A/B와 무드롭 소크를 통과했습니다. [2.7.0 전체 설명 보기](https://github.com/HongMix/HongMix/releases/tag/v2.7.0)
+### 최신 업데이트 · 2.8.1
+- 기본으로 꺼진 **Videohub 라우팅**과 **HyperDeck 재생 데크 제어**를 추가했습니다.
+- vMix식 **Scripts**, 완전한 **텔레프롬프터**, 믹스마이너스를 보내는 SRT **Remote Studio**를 추가했습니다.
+- **Video Cue**에 여러 플레이어, 편집자 받은함, 미리보기·헤드폰, 큐별 게인, 리플레이 클립과 선택형 클릭 준비를 넣었습니다.
+- **PTZ 사람 추적**, 부드러운 이동, 축 잠금과 선택형 하드웨어 컨트롤 화면을 추가했습니다.
+- 선택형 VDO.Ninja **Remote Guests 그룹**, Tools의 Data Sources, 티커용 모든 행 연결을 추가했습니다.
+- 빌드 229는 시험 35개, ASan/TSan, Companion 시험 10개, 운영 프로젝트 A/B와 무드롭 소크를 통과했습니다. [2.8.1 전체 설명 보기](https://github.com/HongMix/HongMix/releases/tag/v2.8.1)
 
-HongMix 2.7.0에 11개 PR을 기여해 주신 [@otiumvisuals](https://github.com/otiumvisuals) 님께 감사드립니다! 이전 2.6.x와 MultiView·Talent Cue·Video Cue·MultiLayouts에도 많은 기능을 기여해 주셨습니다. 렌더 스레드 개선 아이디어는 Reddit의 Hawk_Super 님께 받았습니다.
+HongMix 2.8.1에 18개 커뮤니티 PR을 기여해 주신 [@otiumvisuals](https://github.com/otiumvisuals) 님께 감사드립니다! 여기에 리뷰와 방송 안전 수정을 더했습니다. 렌더 스레드 개선 아이디어는 Reddit의 Hawk_Super 님께 받았습니다.
 
 <table>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/04-설정-화면모양탭-PR100-ko.png" alt="HongMix 2.7.0 화면 모양 설정" width="100%"><br><sub>새 화면 모양 설정 탭</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/06-MultiLayout-인스펙터-PR114-ko.png" alt="HongMix 2.7.0 MultiLayout 인스펙터" width="100%"><br><sub>상자 / 전체 레이아웃 인스펙터</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/02-Videohub-라우터-PR117-ko.png" alt="HongMix 2.8.1 Videohub 라우터" width="100%"><br><sub>Videohub 라우팅 · 가짜 40×40 장비</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/03-HyperDeck-PR118-ko.png" alt="HongMix 2.8.1 HyperDeck 제어" width="100%"><br><sub>HyperDeck 재생 데크 · 가짜 장비</sub></td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/03-설정-일반-PR100-PR99-ko.png" alt="HongMix 2.7.0 추가 기능 설정" width="100%"><br><sub>기본으로 꺼진 추가 기능</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/07-원격제어-웹페이지허용-PR109-ko.png" alt="HongMix 2.7.0 웹페이지 원격 제어 설정" width="100%"><br><sub>선택해서 켜는 로컬 웹페이지 제어</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/05-텔레프롬프터-PR106-ko.png" alt="HongMix 2.8.1 텔레프롬프터" width="100%"><br><sub>디스플레이 프로필이 있는 텔레프롬프터</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/07-VideoCue-받은함-클릭준비-PR102-103-120-ko.png" alt="HongMix 2.8.1 Video Cue" width="100%"><br><sub>Video Cue 플레이어·받은함·클릭 준비</sub></td>
   </tr>
 </table>
 
@@ -44,6 +44,13 @@ HongMix 2.7.0에 11개 PR을 기여해 주신 [@otiumvisuals](https://github.com
 <summary>HongMix의 다른 화면 캡처 보기</summary>
 
 <table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/01-설정-추가기능-Videohub-HyperDeck-ko.png" alt="HongMix 2.8.1 추가 기능" width="100%"><br><sub>기본으로 꺼진 Videohub·HyperDeck 옵션</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/04-Scripts-PR116-ko.png" alt="HongMix 2.8.1 Scripts" width="100%"><br><sub>API와 Sleep으로 만드는 짧은 자동 순서</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/screenshots/2.8.1/06-RemoteStudio-PR119-ko.png" alt="HongMix 2.8.1 Remote Studio" width="75%"><br><sub>믹스마이너스가 포함된 Remote Studio SRT 연결</sub></td>
+  </tr>
   <tr>
     <td width="50%" align="center"><img src="docs/screenshots/2.7.0/01-파일메뉴-프로젝트저장-PR95-ko.png" alt="HongMix 2.7.0 프로젝트 저장 메뉴" width="100%"><br><sub>macOS 26에 돌아온 프로젝트 저장…</sub></td>
     <td width="50%" align="center"><img src="docs/screenshots/2.7.0/02-Tools메뉴-PR99-ko.png" alt="HongMix 2.7.0 Tools 메뉴" width="100%"><br><sub>선택해서 켜는 독립 Tools 메뉴</sub></td>

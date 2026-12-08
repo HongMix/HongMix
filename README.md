@@ -12,31 +12,31 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HongMix/HongMix/releases/tag/v2.7.0"><b>⬇️ Download HongMix 2.7.0</b></a>
+  <a href="https://github.com/HongMix/HongMix/releases/tag/v2.8.1"><b>⬇️ Download HongMix 2.8.1</b></a>
   &nbsp;·&nbsp; <a href="README.ko.md">한국어</a>
   &nbsp;·&nbsp; <a href="https://github.com/HongMix/HongMix/issues">Feedback</a>
 </p>
 
 > **If macOS shows “Move to Trash” or “Cancel” on first launch:** open **System Settings › Privacy & Security**, scroll down and click **Open Anyway**. Advanced users can instead run `xattr -dr com.apple.quarantine /Applications/HongMix.app`. HongMix is ad-hoc signed and not yet notarized.
 
-### Latest update · 2.7.0
-- Restores **Save Project… (⌘S)** on macOS 26 and adds an optional standalone **Tools** menu.
-- Adds a dedicated **Appearance** settings tab and an option to keep audio inputs only in the mixer.
-- Reworks the **MultiLayout inspector** into Box / Whole layout tabs, with fully circular boxes now possible.
-- Adds **Aux monitor routing** for Output 2–4 and fixes drag and drop when window zoom is not 100%.
-- Adds opt-in local web-page control using the safer **`X-HongMix-Key`** header, plus faster NDI connection for senders visible on two networks.
-- Build 225 passed 30 tests, ASan/TSan checks, live-project A/B and a no-drop soak. See the [full 2.7.0 notes](https://github.com/HongMix/HongMix/releases/tag/v2.7.0).
+### Latest update · 2.8.1
+- Adds **Videohub routing** and **HyperDeck playback-deck control**, both optional and off by default.
+- Adds vMix-style **Scripts**, a full **Teleprompter**, and **Remote Studio** SRT links with mix-minus.
+- Expands **Video Cue** with several players, editor inbox, preview/headphones, per-cue gain, replay clips and optional click-to-ready.
+- Adds **PTZ person tracking**, smooth movement, axis locks and an optional hardware-style control surface.
+- Adds optional VDO.Ninja **Remote Guest groups**, Data Sources access from Tools, and ticker binding to every row.
+- Build 229 passed 35 tests, ASan/TSan, 10 Companion tests, live-project A/B and a no-drop soak. See the [full 2.8.1 notes](https://github.com/HongMix/HongMix/releases/tag/v2.8.1).
 
-HongMix 2.7.0 includes 11 PRs contributed by [@otiumvisuals](https://github.com/otiumvisuals) — thank you! HongMix also includes their earlier work across 2.6.x, MultiView, Talent Cue, Video Cue and MultiLayouts. Render-thread improvement ideas came from Hawk_Super on Reddit.
+HongMix 2.8.1 brings together work from 18 community PRs by [@otiumvisuals](https://github.com/otiumvisuals), plus review and live-safety fixes — thank you! Render-thread improvement ideas came from Hawk_Super on Reddit.
 
 <table>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/04-설정-화면모양탭-PR100-en.png" alt="HongMix 2.7.0 Appearance settings" width="100%"><br><sub>New Appearance settings tab</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/06-MultiLayout-인스펙터-PR114-en.png" alt="HongMix 2.7.0 MultiLayout inspector" width="100%"><br><sub>Box / Whole layout MultiLayout inspector</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/02-Videohub-라우터-PR117-en.png" alt="HongMix 2.8.1 Videohub router" width="100%"><br><sub>Videohub routing · simulated 40×40 device</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/03-HyperDeck-PR118-en.png" alt="HongMix 2.8.1 HyperDeck control" width="100%"><br><sub>HyperDeck playback deck · simulated device</sub></td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/03-설정-일반-PR100-PR99-en.png" alt="HongMix 2.7.0 Extra features settings" width="100%"><br><sub>Extra features, off by default</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/07-원격제어-웹페이지허용-PR109-en.png" alt="HongMix 2.7.0 web-page remote-control setting" width="100%"><br><sub>Opt-in local web-page control</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/05-텔레프롬프터-PR106-en.png" alt="HongMix 2.8.1 Teleprompter" width="100%"><br><sub>Teleprompter with display profiles</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/07-VideoCue-받은함-클릭준비-PR102-103-120-en.png" alt="HongMix 2.8.1 Video Cue" width="100%"><br><sub>Video Cue players, editor inbox and click-to-ready</sub></td>
   </tr>
 </table>
 
@@ -44,6 +44,13 @@ HongMix 2.7.0 includes 11 PRs contributed by [@otiumvisuals](https://github.com/
 <summary>More HongMix interface screenshots</summary>
 
 <table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/01-설정-추가기능-Videohub-HyperDeck-en.png" alt="HongMix 2.8.1 extra features" width="100%"><br><sub>Videohub and HyperDeck options, off by default</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/04-Scripts-PR116-en.png" alt="HongMix 2.8.1 Scripts" width="100%"><br><sub>Short API sequences with Sleep</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/screenshots/2.8.1/06-RemoteStudio-PR119-en.png" alt="HongMix 2.8.1 Remote Studio" width="75%"><br><sub>Remote Studio SRT link with mix-minus</sub></td>
+  </tr>
   <tr>
     <td width="50%" align="center"><img src="docs/screenshots/2.7.0/01-파일메뉴-프로젝트저장-PR95-en.png" alt="HongMix 2.7.0 Save Project menu" width="100%"><br><sub>Save Project… is back on macOS 26</sub></td>
     <td width="50%" align="center"><img src="docs/screenshots/2.7.0/02-Tools메뉴-PR99-en.png" alt="HongMix 2.7.0 Tools menu" width="100%"><br><sub>Optional standalone Tools menu</sub></td>
