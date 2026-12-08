@@ -2067,6 +2067,7 @@ struct InputChannelStrip: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var input: InputSource
     @ViewState private var renaming = false
+    @AppStorage("mixerShowsNumbers") private var showsNumbers = true
     let number: Int
     /// 0: the fader is the channel fader; 1…7: the fader is this input's level into that bus
     var faderBus = 0
@@ -2086,7 +2087,8 @@ struct InputChannelStrip: View {
         let hl: Color? = engine.programID == id ? Theme.program : (engine.previewID == id ? Theme.preview : nil)
         let onAir = engine.programID == id || !engine.overlayChannels(of: id).isEmpty
         let state: InputAudioState = input.muted ? .mute : (!input.audioFollowsVideo ? .on : (onAir ? .onAir : .auto))
-        ChannelStrip(title: faderBus > 0 ? "→\(busName)  \(number) \(input.name)" : "\(number) \(input.name)",
+        let label = showsNumbers ? "\(number) \(input.name)" : input.name
+        ChannelStrip(title: faderBus > 0 ? "→\(busName)  \(label)" : label,
                      volume: faderValue, muted: $input.muted,
                      meter: { mixer.meter(for: id) }, highlight: hl, meterSupported: input.hasAudio,
                      audioState: state, onAudioState: { press(state) }, setAudioState: { set($0) },
@@ -2152,6 +2154,7 @@ struct InputChannelStrip: View {
                     .onSubmit { renaming = false }
                 Text(L("입력 이름이 바뀝니다 (입력 목록, API, Companion에도 보임)"))
                     .font(.caption).foregroundColor(.secondary)
+                Toggle(L("입력 번호 표시 (모든 채널)"), isOn: $showsNumbers)
             }
             .padding(12)
         }
