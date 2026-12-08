@@ -765,7 +765,8 @@ final class VideoCueInput: InputSource {
         player = VideoCueEngine.player(config.cuePlayer)
         super.init(config: config)
     }
-    override func start() { postStatus(Int32(MC_STATE_RUNNING), "Video Cue") }
+    // always a mixer strip: its sound comes from whichever cue plays, often nothing until the first GO
+    override func start() { postStatus(Int32(MC_STATE_RUNNING), "Video Cue"); noteAudioTrack(true) }
     override func stop() {
         video.clear()
         audio.clear()
