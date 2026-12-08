@@ -70,13 +70,36 @@ final class GuestCallEngine: ObservableObject {
     /// open (LIVE). Shown to the guests as a bar on the return picture.
     private func updateOnAir() {
         var names: [String] = []
+        var ids: Set<String> = []
         if active, let e = engine {
             for i in inputs() where i.config.kind == .videoCall {
                 guard let sid = call.streamID(onSlot: i.config.guestSlot), let g = call.guest(sid) else { continue }
-                if e.tally(of: i) == 1 || g.live { names.append(g.label) }
+                if e.tally(of: i) == 1 || g.live { names.append(g.label); ids.insert(sid) }
             }
         }
         if GuestReturnServer.shared.onAir != names { GuestReturnServer.shared.onAir = names }
+        if ids != onAirIDs { onAirIDs = ids; syncGroups() }      // cut to / away from a guest: regroup at once
+    }
+    /// Guests in the broadcast (their input on Program, or LIVE).
+    private var onAirIDs: Set<String> = []
+
+    /// Each admitted guest in its group (stage / green room). The action toggles, so a toggle is sent once and then
+    /// waits for the director page's report (or 3 s).
+    private func syncGroups() {
+        let now = Date()
+        for t in call.groupToggles(onAir: onAirIDs, standbyHearsStage: room?.standbyHearsStage ?? false) {
+            let key = "\(t.streamID)|\(t.group)|\(t.join)"
+            guard now.timeIntervalSince(lastGroup[key] ?? .distantPast) > 3 else { continue }
+            lastGroup[key] = now
+            send(.group(t.streamID, t.group))
+        }
+    }
+
+    func setStandbyHearsStage(_ on: Bool) {
+        guard var r = room, r.standbyHearsStage != on else { return }
+        r.standbyHearsStage = on
+        room = r
+        syncGroups()
     }
 
     // MARK: Room and call
@@ -359,30 +382,6 @@ final class GuestCallEngine: ObservableObject {
 
     // MARK: Director page
 
-    /// Installs the chat hook once, then returns the guests (slimmed) and the chats since the last poll.
-    private static let pollJS = """
-    (function(){
-      if (typeof getDetailedState !== 'function') return '';
-      if (!window.__hmChat) {
-        window.__hmChat = [];
-        var orig = window.pokeAPI;
-        window.pokeAPI = function(a, d, s) {
-          if (a === 'chat' && d) window.__hmChat.push(d);
-          if (orig) { try { return orig.apply(this, arguments); } catch (e) {} }
-        };
-      }
-      var out = {}, all = {};
-      try { all = getDetailedState() || {}; } catch (e) {}
-      for (var k in all) {
-        var x = all[k] || {}, o = x.others || {};
-        out[k] = {streamID: x.streamID, label: x.label, director: !!x.director, muted: !!x.muted || String(o['mute-guest']) === '1',   // own mute or muted by a director
-                  
-                  others: {'remove-queue': o['remove-queue'] === true, 'hand-raised': o['hand-raised'] === true}};
-      }
-      var c = window.__hmChat; window.__hmChat = [];
-      return JSON.stringify({d: out, c: c});
-    })()
-    """
 
     private func tick() {
         let now = Date()
@@ -413,7 +412,7 @@ final class GuestCallEngine: ObservableObject {
         } else if silentSince == nil { silentSince = now }
         if let t = pollSent, Date().timeIntervalSince(t) < 3 { return }
         pollSent = Date()
-        d.evalJS(Self.pollJS) { [weak self] text in
+        d.evalJS(GuestCall.pollJS) { [weak self] text in
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.pollSent = nil
@@ -446,8 +445,10 @@ final class GuestCallEngine: ObservableObject {
             lastAdmit[sid] = now
             admit(sid)
         }
+        syncGroups()
     }
     private var lastAdmit: [String: Date] = [:]
+    private var lastGroup: [String: Date] = [:]
 
     /// MultiView label extra per Video Call input ("Anna · LIVE"); read on the render thread.
     private static var tileLabels: [UUID: (name: String, live: Bool)] = [:]

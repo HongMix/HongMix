@@ -1,5 +1,6 @@
 // Standalone check of the Guest Call logic (bash tests/guestcall/run.sh).
 import Foundation
+import JavaScriptCore
 
 var failures = 0
 func check(_ ok: Bool, _ msg: String) { if !ok { failures += 1; print("FAIL: \(msg)") } }
@@ -209,6 +210,36 @@ check(!gl.setLive("a", true) && gl.guest("a")?.live == false, "green room: LIVE 
 gl.assign("a", slot: 2)
 check(gl.setLive("a", true) && gl.liveSlots == [2], "on an input: LIVE allowed")
 gl.unassign("a"); check(gl.guest("a")?.live == false, "back to the green room: LIVE off")
+
+// Groups: in the broadcast (on Program or LIVE) = stage (1), everyone else admitted = green room (2);
+// follows what the director page reports; waiting guests untouched
+var gp = GuestCall()
+let tg = { (on: Set<String>, sh: Bool) in gp.groupToggles(onAir: on, standbyHearsStage: sh).map { "\($0.streamID)\($0.group)\($0.join ? "+" : "-")" } }
+gp.update(details: details(#"{"u1":{"streamID":"a","label":"A"},"u2":{"streamID":"w","label":"W","others":{"remove-queue":true}}}"#), now: t0)
+check(tg([], false) == ["a2+"], "green room guest goes to group 2, waiting guest untouched")
+gp.update(details: details(#"{"u1":{"streamID":"a","label":"A","group":["2"]}}"#), now: t0)
+check(tg([], false).isEmpty, "reported in group 2: nothing to do")
+gp.assign("a", slot: 1)
+check(tg([], false).isEmpty, "on an input but not on air: stays with the moderators")
+check(tg([], true) == ["a1+", "a2-"], "option: standby guests on an input already hear the stage")
+check(tg(["a"], false) == ["a1+", "a2-"], "on Program / LIVE: join the stage, leave the green room")
+gp.update(details: details(#"{"u1":{"streamID":"a","label":"A","group":["1"]}}"#), now: t0)
+check(tg(["a"], false).isEmpty, "on stage: done")
+check(tg([], false) == ["a1-", "a2+"], "off air again: back with the moderators")
+check(GuestCommand.group("abc123", "1").message["action"] as? String == "group", "group command")
+let ml = URLComponents(url: GuestRoom(room: "r", password: "p", moderatorKey: "m").moderatorLink, resolvingAgainstBaseURL: false)!
+check(ml.queryItems?.first { $0.name == "group" }?.value == "2", "moderators start in the green room's group")
+
+// The poll that runs on the director page must pass VDO.Ninja's groups on (getDetailedState().group, lib.js):
+// without them every guest looks ungrouped and the toggling group action is sent again every 3 s (flip-flop).
+let jsc = JSContext()!
+jsc.evaluateScript(#"var window = this; function getDetailedState(){ return {u1:{streamID:"a",label:"A",group:["2"]}}; }"#)
+let polled = jsc.evaluateScript(GuestCall.pollJS)?.toString() ?? ""
+let pd = (try? JSONSerialization.jsonObject(with: Data(polled.utf8))) as? [String: Any]
+var gpoll = GuestCall()
+gpoll.update(details: (pd?["d"]).flatMap { try? JSONSerialization.data(withJSONObject: $0) } ?? Data(), now: t0)
+check(gpoll.guest("a")?.groups == ["2"], "poll reports the guest's groups (\(polled))")
+check(gpoll.guest("a") != nil && gpoll.groupToggles(onAir: []).isEmpty, "guest already in group 2 per the director page: no toggle sent again")
 
 // A waiting guest who leaves is gone at once; a hung-up guest is gone at once and not listed again right away
 var hq = GuestCall()
