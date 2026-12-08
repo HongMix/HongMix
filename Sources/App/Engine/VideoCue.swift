@@ -294,10 +294,27 @@ final class VideoCueEngine: ObservableObject {
         return missing
     }
 
-    /// Any thread: read a saved cue list and count its media files missing on this Mac.
+    /// Any thread: read a saved cue list and count its media files missing on this Mac. Missing media are
+    /// looked for next to the file first (a package: the list and its Media folder).
     static func readList(from url: URL) throws -> (VideoCueList, Int) {
-        let l = try JSONDecoder().decode(VideoCueList.self, from: Data(contentsOf: url)).freshCopy
+        let l = try VideoCueList.read(from: url)
         return (l, l.missingFiles.count)
+    }
+
+    /// Main thread: point missing media in every playlist at same-named files in `files` (see `relink`).
+    /// Returns (relinked, still missing).
+    func relink(using files: [String]) -> (Int, Int) {
+        storeShown()
+        var all = lists, n = 0
+        for i in all.indices { n += all[i].relink(using: files) }
+        lists = all
+        if lists.indices.contains(shown) { list = lists[shown] }
+        return (n, lists.reduce(0) { $0 + $1.missingFiles.count })
+    }
+
+    /// Any thread: playlist `l` as a package (see `VideoCueList.package`).
+    static func package(_ l: VideoCueList, name: String, into folder: URL) throws -> Int {
+        try l.package(name: name, into: folder)
     }
 
     /// Main thread: add a list read by `readList` as a new playlist (shown).
