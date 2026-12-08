@@ -17,6 +17,34 @@ enum APIRules {
 
     /// A browser request must name this Mac by IP address, localhost or a .local (Bonjour) name. Any other
     /// host name in a browser request is a DNS-rebinding page that only looks same-origin.
+    /// Web pages (Settings › Network › "Web pages may connect"): a page from another site, in a browser on this
+    /// Mac, may use the API with the password — like obs-websocket's key. Never from another device, never
+    /// without a password, never with a foreign Host header (DNS rebinding).
+    static func webPageAllowed(option: Bool, password: String, peer: String, origin: String?, host: String?) -> Bool {
+        guard option, !password.isEmpty, isLoopback(peer), let origin, !origin.isEmpty, let host, safeHostHeader(host) else { return false }
+        let o = origin.replacingOccurrences(of: "http://", with: "").replacingOccurrences(of: "https://", with: "")
+        return o != host                                   // same origin = the built-in pages, handled as before
+    }
+
+    /// Password guessing by a web page: after 5 wrong passwords within a minute, web pages wait a minute.
+    struct WebPageGuard {
+        private var failures: [Double] = []
+        private var blockedUntil = 0.0
+        func blocked(now: Double) -> Bool { now < blockedUntil }
+        mutating func failed(now: Double) {
+            failures = failures.filter { now - $0 < 60 } + [now]
+            if failures.count >= 5 { blockedUntil = now + 60; failures = [] }
+        }
+        mutating func succeeded() { failures = [] }
+    }
+
+    /// The password from an "Authorization: Basic …" header (any user name).
+    static func basicPassword(_ header: String?) -> String? {
+        guard let a = header, a.lowercased().hasPrefix("basic "), let d = Data(base64Encoded: String(a.dropFirst(6))),
+              let s = String(data: d, encoding: .utf8), let colon = s.firstIndex(of: ":") else { return nil }
+        return String(s[s.index(after: colon)...])
+    }
+
     static func safeHostHeader(_ host: String) -> Bool {
         var h = host.lowercased()
         if h.hasPrefix("[") { return h.contains("]") }                      // [IPv6]:port
