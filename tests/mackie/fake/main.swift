@@ -10,7 +10,7 @@ var faders = [Int: Int](), leds = [Int: Int](), sysexBuf: [UInt8] = [], colors: 
 let lock = NSLock()
 
 MIDIClientCreateWithBlock("fake-xtouch" as CFString, &client, nil)
-MIDISourceCreateWithProtocol(client, "X-Touch INT" as CFString, ._1_0, &src)
+MIDISourceCreateWithProtocol(client, (ProcessInfo.processInfo.environment["PORT"] ?? "X-Touch INT") as CFString, ._1_0, &src)
 func take(_ b: [UInt8]) {
     var i = 0
     while i < b.count {
@@ -32,7 +32,7 @@ func take(_ b: [UInt8]) {
     }
 }
 // UMP in: type 2 = MIDI 1.0 channel voice, type 3 = SysEx (6 bytes per packet)
-MIDIDestinationCreateWithProtocol(client, "X-Touch INT" as CFString, ._1_0, &dst) { list, _ in
+MIDIDestinationCreateWithProtocol(client, (ProcessInfo.processInfo.environment["PORT"] ?? "X-Touch INT") as CFString, ._1_0, &dst) { list, _ in
     lock.lock(); defer { lock.unlock() }
     for pp in list.unsafeSequence() {
         let words = Array(MIDIEventPacket.WordCollection(pp))

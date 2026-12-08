@@ -9,6 +9,13 @@ final class MackieControl: ObservableObject {
     @Published var enabled = UserDefaults.standard.object(forKey: "mackieEnabled") as? Bool ?? true {
         didSet { UserDefaults.standard.set(enabled, forKey: "mackieEnabled"); sent.removeAll() }
     }
+    /// MIDI port of the surface; "" = find an X-Touch / Mackie by name. Network MIDI (RTP-MIDI,
+    /// macOS "MIDI Network Setup") shows up as a session port with its own name: pick it here.
+    @Published var port = UserDefaults.standard.string(forKey: "mackiePort") ?? "" {
+        didSet { UserDefaults.standard.set(port, forKey: "mackiePort") }
+    }
+    /// All MIDI inputs, for the port picker.
+    @Published private(set) var ports: [String] = []
     /// The connected surface (nil = none found).
     @Published private(set) var deviceName: String?
     @Published private(set) var bankStart = 0
@@ -79,7 +86,9 @@ final class MackieControl: ObservableObject {
 
     private func findSurface() {
         guard let t = router?.transport else { return }
-        let s = t.sources.first { Self.isSurface($0.name) }
+        let s = t.sources.first { port.isEmpty ? Self.isSurface($0.name) : $0.name == port }
+        let names = t.sources.map(\.name)
+        if ports != names { ports = names }
         let d = s.flatMap { t.destination(for: $0.info) }?.ref ?? 0
         if s?.uniqueID != source || d != dest { sent.removeAll(); touched.removeAll() }   // (re)plugged: send everything
         source = s?.uniqueID
