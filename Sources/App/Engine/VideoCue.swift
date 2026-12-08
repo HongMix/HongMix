@@ -12,6 +12,10 @@ final class VideoCueEngine: ObservableObject {
     /// Player 1: what the API, the module and Companion use when no player is named.
     static var shared: VideoCueEngine { player(1) }
 
+    /// Option (off by default, the old behaviour): a click on a cue also readies it and puts its input on Preview.
+    static let clickReadiesKey = "videoCueClickReadies"
+    static var clickReadies: Bool { UserDefaults.standard.bool(forKey: clickReadiesKey) }
+
     /// Cue player `n` (1…), made when first asked for. Each has its own playlists, decks, background and frames;
     /// a Video Cue input shows one player (InputConfig.cuePlayer). Any thread (the render and audio threads ask).
     static func player(_ n: Int) -> VideoCueEngine {
@@ -805,11 +809,17 @@ extension CueFrame {
 }
 
 extension SwitcherEngine {
-    /// A click on a cue: it becomes next and, while its Video Cue input is not on air and nothing plays, it is
-    /// readied (still on its first frame) and that input goes to Preview. On air only the selection changes.
+    /// A click on a cue: it becomes next. With the "click readies" option, while none of the player's inputs is on
+    /// air, no transition runs and nothing plays, it is also readied (still on its first frame) and that input goes
+    /// to Preview. Otherwise only the selection changes.
     func readyVideoCue(_ player: VideoCueEngine, _ index: Int) {
         player.select(index)
-        guard let input = inputs.first(where: { ($0 as? VideoCueInput)?.player === player }), tally(of: input) != 1 else { return }
+        guard VideoCueEngine.clickReadies else { return }
+        let outs = inputs.filter { ($0 as? VideoCueInput)?.player === player }
+        // any output of this player on air (Program, overlays, MultiLayout box, virtual input): the deck it would
+        // load is what the audience sees; mid-transition / T-bar the Preview swap would cut into the mix
+        guard let input = outs.first, !outs.contains(where: { isOnAir($0.id) }), !transitioning, stingerActive == nil,
+              tbar <= 0 || tbar >= 1 else { return }
         player.arm()
         if previewID != input.id { setPreview(input.id) }
     }

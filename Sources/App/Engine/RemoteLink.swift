@@ -96,6 +96,8 @@ extension SwitcherEngine {
                 if k == 1 { d.source = .multiview; d.outHeight = 720 }
                 return d
             }()
+            // the mix-minus leaves out both of their returns (the second input may have come or gone since)
+            if c.audioMinusInput != nil { c.audioMinusInput = link.inputID; c.audioMinusInput2 = link.inputID2 }
             let s = link.send(k)
             c.name = link.name + (k == 1 ? " 2" : "")
             c.proto = .srt

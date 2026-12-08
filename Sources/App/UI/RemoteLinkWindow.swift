@@ -376,8 +376,8 @@ private struct SendSettings: View {
     private var audio: Binding<String> {
         Binding(get: { output.config.audioMinusInput != nil ? "minus" : output.config.audioBus },
                 set: { v in
-                    if v == "minus" { output.config.audioMinusInput = link.inputID }
-                    else { output.config.audioMinusInput = nil; output.config.audioBus = v }
+                    if v == "minus" { output.config.audioMinusInput = link.inputID; output.config.audioMinusInput2 = link.inputID2 }
+                    else { output.config.audioMinusInput = nil; output.config.audioMinusInput2 = nil; output.config.audioBus = v }
                     save()
                 })
     }
@@ -411,10 +411,17 @@ private struct SendSettings: View {
             }
             GridRow {
                 label(L("오디오"))
-                Picker("", selection: audio) {
-                    Text(L("Master, 상대 스튜디오 제외 (믹스마이너스)")).tag("minus")
-                    ForEach(AudioBus.all, id: \.self) { b in Text(b == "M" ? "Master" : "Bus \(b)").tag(b) }
-                }.labelsHidden()
+                VStack(alignment: .leading, spacing: 3) {
+                    Picker("", selection: audio) {
+                        Text(L("Master, 상대 스튜디오 제외 (믹스마이너스)")).tag("minus")
+                        ForEach(AudioBus.all, id: \.self) { b in Text(b == "M" ? "Master" : "Bus \(b)").tag(b) }
+                    }.labelsHidden()
+                    if output.config.audioMinusInput != nil {
+                        // the mixer cannot take one voice back out of a processed bus
+                        Text(L("Master로 보내는 버스에 상대 스튜디오 입력이 있으면 그 버스 전체가 빠집니다"))
+                            .font(.caption2).foregroundColor(.secondary)
+                    }
+                }
             }
             GridRow {
                 label(L("비트레이트"))

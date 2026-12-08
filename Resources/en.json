@@ -3021,5 +3021,9 @@
   "두 번째 스트림": "Second stream",
   "해상도": "Resolution",
   "UDP 포트 %@ 를 이 맥으로 포워딩하세요. 상대 스튜디오: '직접 · 상대에 접속', 이 스튜디오의 주소, 포트 %@.": "Forward UDP ports %@ to this Mac. Other studio: 'Direct · call the other studio', this studio's address, port %@.",
-  "상대 스튜디오: '직접 · 이 스튜디오가 대기', 포트 %@ (UDP %@ 개방).": "Other studio: 'Direct · this studio listens', port %@ (UDP %@ open)."
+  "상대 스튜디오: '직접 · 이 스튜디오가 대기', 포트 %@ (UDP %@ 개방).": "Other studio: 'Direct · this studio listens', port %@ (UDP %@ open).",
+  "원격 스튜디오 송출을 다시 시작하지 못했습니다. 원격 스튜디오 창에서 다시 연결하세요": "Couldn't restart sending to the remote studio. Reconnect it in the Remote Studio window.",
+  "Master로 보내는 버스에 상대 스튜디오 입력이 있으면 그 버스 전체가 빠집니다": "A bus sent to Master that carries the other studio's input is left out completely.",
+  "클릭하면 큐 준비": "Click readies the cue",
+  "큐를 클릭하면 첫 프레임으로 준비하고 이 입력을 Preview에 올립니다. 송출 중이거나 전환 중에는 선택만 합니다.": "Clicking a cue readies it on its first frame and puts this input on Preview. While on air or during a transition, a click only selects."
 }

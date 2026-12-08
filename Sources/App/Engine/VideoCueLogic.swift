@@ -254,7 +254,9 @@ struct CueMachine {
         var out = disarm(keeping: cues.indices.contains(selected) ? cues[selected] : nil)
         if let d = armed {          // the readied cue: already loaded and shown, it only has to play
             armed = nil; live = d; deckSource[d] = (listToken, cues, playThrough); selected += 1
-            return [.play(deck: d)]
+            // …with its fade-in, as an unreadied GO (readying showed it at full level)
+            guard let f = deckCue[d]?.fadeIn, f > 0 else { return [.play(deck: d)] }
+            return [.fade(deck: d, to: 0, seconds: 0), .play(deck: d), .fade(deck: d, to: 1, seconds: f)]
         }
         guard cues.indices.contains(selected) else { return out }
         out += start(cues[selected], source: (listToken, cues, playThrough))

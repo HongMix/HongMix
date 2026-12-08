@@ -87,6 +87,8 @@ struct OutputConfig: Codable, Identifiable, Equatable {
     var audioBus: String = "M"           // audio: M or A…G
     /// Mix-minus: Master without this input instead of `audioBus` (the return to a remote studio). nil = off.
     var audioMinusInput: UUID? = nil
+    /// Mix-minus: a second input left out too (Remote Studio's second return), nil = only the one above.
+    var audioMinusInput2: UUID? = nil
     var rtmpUsername: String = ""
     var rtmpPassword: String = ""
     /// Broadcast delay (stream/record): seconds the encoded output is held back (0 = live)
@@ -203,6 +205,7 @@ extension OutputConfig {
         d.cbr = c.value(.cbr, d.cbr)
         d.source = try? c.decodeIfPresent(BusSource.self, forKey: .source)
         d.audioMinusInput = try? c.decodeIfPresent(UUID.self, forKey: .audioMinusInput)
+        d.audioMinusInput2 = try? c.decodeIfPresent(UUID.self, forKey: .audioMinusInput2)
         self = d
     }
 }
@@ -550,8 +553,8 @@ final class OutputChannel: ObservableObject, Identifiable {
     }
 
     /// Render-thread copy of the routing (updated from the main thread).
-    private var routingStore: (bus: Int, audioBus: Int, extra: [Int], source: BusSource?, minus: UUID?) = (1, 0, [], nil, nil)
-    var routing: (bus: Int, audioBus: Int, extra: [Int], source: BusSource?, minus: UUID?) {
+    private var routingStore: (bus: Int, audioBus: Int, extra: [Int], source: BusSource?, minus: UUID?, minus2: UUID?) = (1, 0, [], nil, nil, nil)
+    var routing: (bus: Int, audioBus: Int, extra: [Int], source: BusSource?, minus: UUID?, minus2: UUID?) {
         lock.lock()
         defer { lock.unlock() }
         return routingStore
@@ -559,7 +562,10 @@ final class OutputChannel: ObservableObject, Identifiable {
 
     func syncRouting() {
         let r = (max(1, min(4, config.bus)), AudioBus.index(config.audioBus) ?? 0,
-                 config.kind == .record ? config.extraBusIndices : [], config.source, config.audioMinusInput)
+                 config.kind == .record ? config.extraBusIndices : [], config.source,
+                 // mix-minus is a stream-output feature: a record/NDI/SDI output keeps its bus even with a stale value
+                 config.kind == .stream ? config.audioMinusInput : nil,
+                 config.kind == .stream ? config.audioMinusInput2 : nil)
         lock.lock()
         routingStore = r
         lock.unlock()
