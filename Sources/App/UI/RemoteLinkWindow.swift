@@ -21,7 +21,7 @@ struct RemoteLinkWindow: View {
                 HStack {
                     Button { var l = RemoteLink(); l.name = L("원격 스튜디오"); store.links.append(l); selected = l.id } label: { Image(systemName: "plus") }
                     Button {
-                        if let k = index { engine.disconnectRemote(store.links[k]); store.links.remove(at: k); selected = nil }
+                        if let k = index { engine.deleteRemote(store.links[k]); store.links.remove(at: k); selected = nil }
                     } label: { Image(systemName: "minus") }.disabled(index == nil)
                     Spacer()
                 }.buttonStyle(.borderless).padding(6)
@@ -71,7 +71,7 @@ struct RemoteLinkWindow: View {
                         .sheet(isPresented: $editingOutput) {
                             VStack(spacing: 0) {
                                 OutputEditor(output: o)
-                                HStack { Spacer(); Button(L("닫기")) { editingOutput = false }.keyboardShortcut(.defaultAction) }.padding(10)
+                                HStack { Spacer(); Button(L("닫기")) { store.saveOutput(o.config, for: l.id); editingOutput = false }.keyboardShortcut(.defaultAction) }.padding(10)
                             }.frame(width: 560, height: 620)
                         }
                 }
