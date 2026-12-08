@@ -4,7 +4,7 @@
 
 <h1 align="center">HongMix</h1>
 
-<p align="center"><sub>✈️ HongMix 2.5.1 was updated at Vancouver International Airport (YVR).</sub></p>
+<!-- HongMix 2.5.1 was updated at Vancouver International Airport (YVR). -->
 
 <p align="center">
   <b>A free live streaming &amp; broadcast switcher for Mac. Native on every Apple Silicon Mac (M1 and later). No Windows box required.</b><br>

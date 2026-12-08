@@ -83,6 +83,9 @@ fi
 if ls "$APP/Contents/Frameworks/" | grep -qiE "x264|x265|xvid|fdk"; then
   echo "배포 중단: GPL/nonfree 코덱 라이브러리가 포함되어 있습니다."; exit 1
 fi
+if strings "$APP/Contents/Frameworks/"libav*.dylib "$APP/Contents/Frameworks/"libsw*.dylib 2>/dev/null | grep -q '/Users/'; then
+  echo "배포 중단: FFmpeg 라이브러리에 빌드 Mac의 사용자 경로가 남아 있습니다."; exit 1
+fi
 echo "  FFmpeg 라이선스 확인: LGPL (GPL/nonfree 부품 없음)"
 
 NDI_LIB="/Library/NDI SDK for Apple/lib/macOS/libndi.dylib"

@@ -8,7 +8,7 @@ for p in "$HOME/.homebrew/bin/brew" /opt/homebrew/bin/brew /usr/local/bin/brew; 
   [ -x "$p" ] && eval "$("$p" shellenv)" && break
 done
 BREW="$(brew --prefix)"
-PREFIX="$PWD/build/ffmpeg-lgpl"
+PREFIX="${FFMPEG_PREFIX:-$PWD/build/ffmpeg-lgpl}"
 SRC="$PWD/build/ffmpeg-src"
 VER="${FFMPEG_VERSION:-$(brew list --versions ffmpeg-full 2>/dev/null | awk '{print $2}' | cut -d_ -f1)}"
 VER="${VER:-8.0}"

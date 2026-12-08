@@ -737,7 +737,7 @@ struct RemoteControlSection: View {
                     }
                     Text(apiPassword.isEmpty
                          ? L("먼저 비밀번호를 정하거나 키를 생성하세요. 비밀번호가 없으면 웹페이지는 연결할 수 없습니다.")
-                         : L("이 맥의 브라우저에서 연 웹페이지(예: 웨비나 플랫폼)가 이 비밀번호로 HongMix를 조작할 수 있습니다. 다른 기기의 브라우저는 안 됩니다. 비밀번호가 5번 틀리면 1분 동안 막습니다."))
+                         : L("이 맥의 브라우저에서 연 웹페이지(예: 웨비나 플랫폼)가 이 비밀번호를 X-HongMix-Key 헤더로 보내면 HongMix를 조작할 수 있습니다. 다른 기기의 브라우저는 안 됩니다. 비밀번호가 5번 틀리면 1분 동안 막습니다."))
                         .font(.caption).foregroundColor(apiPassword.isEmpty ? .orange : .secondary)
                 }
                 LabeledContent(L("상태"), value: engine.apiStatus)

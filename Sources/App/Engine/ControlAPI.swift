@@ -162,7 +162,7 @@ final class HTTPAPIServer {
                 cors = "Access-Control-Allow-Origin: \(origin)\r\nVary: Origin\r\n"
                 if parts.first == "OPTIONS" {   // preflight, incl. Chrome's local-network check
                     self.reply(conn, "204 No Content", "text/plain", Data(), extra: cors
-                        + "Access-Control-Allow-Methods: GET\r\nAccess-Control-Allow-Headers: Authorization\r\n"
+                        + "Access-Control-Allow-Methods: GET\r\nAccess-Control-Allow-Headers: X-HongMix-Key\r\n"
                         + "Access-Control-Allow-Private-Network: true\r\nAccess-Control-Max-Age: 600\r\n")
                     return
                 }
@@ -171,7 +171,9 @@ final class HTTPAPIServer {
                     self.reply(conn, "429 Too Many Requests", "text/plain; charset=utf-8", Data("too many wrong passwords, wait a minute".utf8), extra: cors)
                     return
                 }
-                guard let pw = APIRules.basicPassword(headers["authorization"]), TalentAccess.keyMatches(pw, token: APIAccess.password) else {
+                // the key only from the page's own header: a browser adds cached Basic credentials (from the web remote)
+                // to a cross-site fetch by itself, so Authorization here would let any site send commands
+                guard let pw = headers["x-hongmix-key"], TalentAccess.keyMatches(pw, token: APIAccess.password) else {
                     self.webGuard.failed(now: now)
                     self.reply(conn, "401 Unauthorized", "text/plain; charset=utf-8", Data("password required".utf8), extra: cors)
                     return

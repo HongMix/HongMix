@@ -4,7 +4,7 @@
 
 <h1 align="center">HongMix</h1>
 
-<p align="center"><sub>✈️ HongMix 2.5.1은 밴쿠버 국제공항(YVR)에서 업데이트했습니다.</sub></p>
+<!-- HongMix 2.5.1은 밴쿠버 국제공항(YVR)에서 업데이트했습니다. -->
 
 <p align="center">
   <b>맥용 무료 라이브 방송·송출 스위처. M1 이후 모든 맥북 하나로 충분합니다. 윈도우 PC는 이제 필요 없습니다.</b><br>

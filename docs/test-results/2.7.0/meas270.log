@@ -1,0 +1,12 @@
+r266a: steady 30s drops 0 HongMix GPU 5.2% | 20 fades drops 0 | 10 cuts drops 0
+r270a: steady 30s drops 0 HongMix GPU 5.7% | 20 fades drops 0 | 10 cuts drops 0
+r266b: steady 30s drops 0 HongMix GPU 5.5% | 20 fades drops 0 | 10 cuts drops 0
+r270b: steady 30s drops 0 HongMix GPU 5.6% | 20 fades drops 0 | 10 cuts drops 0
+soak270 start: RSS 231 MB
+soak270 minute 1: drops total 0 | render max 4 ms | UI stall max 9 ms | RSS 222 MB | CPU 21.2%
+soak270 minute 2: drops total 0 | render max 4 ms | UI stall max 9 ms | RSS 222 MB | CPU 17.3%
+soak270 minute 3: drops total 0 | render max 6 ms | UI stall max 35 ms | RSS 222 MB | CPU 23.8%
+soak270 minute 4: drops total 0 | render max 6 ms | UI stall max 22 ms | RSS 222 MB | CPU 25.6%
+soak270 minute 5: drops total 0 | render max 5 ms | UI stall max 21 ms | RSS 222 MB | CPU 18.1%
+soak270 crash reports during soak: 0
+done
