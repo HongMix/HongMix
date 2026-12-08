@@ -311,6 +311,7 @@ struct VideoCueModule: View {
 }
 
 private struct VideoCueModuleBody: View {
+    @Environment(SwitcherEngine.self) var engine
     @ObservedObject var cue: VideoCueEngine
 
     var body: some View {
@@ -415,7 +416,7 @@ private struct VideoCueModuleBody: View {
         .padding(.horizontal, 4).padding(.vertical, 2)
         .background(RoundedRectangle(cornerRadius: Theme.radius).fill(live ? Theme.live.opacity(0.55) : (next ? Theme.preview.opacity(0.22) : Color.white.opacity(0.04))))
         .contentShape(Rectangle())
-        .onTapGesture { cue.select(i) }
+        .onTapGesture { engine.readyVideoCue(cue, i) }
     }
 
     private var keys: some View {

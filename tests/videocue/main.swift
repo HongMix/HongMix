@@ -477,4 +477,29 @@ do {
     check(e.go().isEmpty && e.go(auto: true).isEmpty && e.live == 0, "only unusable cues left: GO does nothing, A stays on")
 }
 
+// Ready a cue (a click with nothing live): loaded, shown still on its first frame, not playing; GO plays that deck
+do {
+    var r = CueMachine(cues: [cue("A", fadeIn: 1), cue("B")])
+    r.select(1)
+    var c = r.arm()
+    check(c == [.load(deck: 0, cue: r.cues[1]), .fade(deck: 0, to: 1, seconds: 0)] && r.armed == 0 && r.live == nil, "arm: loaded and shown, not playing (\(c))")
+    check(r.arm().isEmpty, "arming the same cue again does nothing")
+    check(r.fadeFinished(deck: 0).isEmpty && r.armed == 0, "its (instant) fade-in ending leaves the readied cue in place")
+    r.select(0)
+    c = r.arm()
+    check(c == [.stop(deck: 0), .load(deck: 0, cue: r.cues[0]), .fade(deck: 0, to: 1, seconds: 0)], "another cue: the readied one is replaced (\(c))")
+    c = r.go()
+    check(c == [.play(deck: 0)] && r.live == 0 && r.armed == nil && r.selected == 1, "GO plays the readied deck, no new load (\(c))")
+    check(r.arm().isEmpty, "nothing is readied while a cue is live")
+    _ = r.panic()
+    r.select(0); _ = r.arm(); r.select(1)
+    c = r.go()
+    check(c == [.stop(deck: 0), .load(deck: 0, cue: r.cues[1]), .play(deck: 0), .fade(deck: 0, to: 1, seconds: 0)], "GO on another cue than the readied one: that one goes, the readied one away (\(c))")
+    var s = CueMachine(cues: [cue("A")]); _ = s.arm()
+    c = s.stop()
+    check(c == [.stop(deck: 0)] && s.armed == nil && s.deckCue == [nil, nil], "STOP takes a readied cue away (\(c))")
+    var p = CueMachine(cues: [cue("A")]); _ = p.arm(); _ = p.panic()
+    check(p.armed == nil, "PANIC too")
+}
+
 if failures == 0 { print("videocue: all checks passed") } else { print("videocue: \(failures) failed"); exit(1) }

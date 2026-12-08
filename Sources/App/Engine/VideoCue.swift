@@ -166,6 +166,8 @@ final class VideoCueEngine: ObservableObject {
     func next() { machine.next(); publish() }
     func previous() { machine.previous(); publish() }
     func select(_ index: Int) { machine.select(index); publish() }
+    /// Readies the selected cue (shown still on its first frame) while nothing is live; see CueMachine.arm.
+    func arm() { run(machine.arm()) }
 
     func add(paths: [String]) { insert(paths: paths, before: nil, group: nil) }
 
@@ -798,5 +800,16 @@ extension CueFrame {
         f.x = Double(l) / Double(W); f.w = Double(r - l + 1) / Double(W)
         f.y = Double(t) / Double(H); f.h = Double(b - t + 1) / Double(H)
         return f
+    }
+}
+
+extension SwitcherEngine {
+    /// A click on a cue: it becomes next and, while its Video Cue input is not on air and nothing plays, it is
+    /// readied (still on its first frame) and that input goes to Preview. On air only the selection changes.
+    func readyVideoCue(_ player: VideoCueEngine, _ index: Int) {
+        player.select(index)
+        guard let input = inputs.first(where: { ($0 as? VideoCueInput)?.player === player }), tally(of: input) != 1 else { return }
+        player.arm()
+        if previewID != input.id { setPreview(input.id) }
     }
 }

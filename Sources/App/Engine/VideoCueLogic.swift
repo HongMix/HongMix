@@ -234,6 +234,8 @@ struct CueMachine {
     private(set) var live: Int?
     /// Which cue each deck holds.
     private(set) var deckCue: [VideoCue?] = [nil, nil]
+    /// The deck holding a readied cue: loaded and shown on its first frame, not playing (nil = none).
+    private(set) var armed: Int?
     /// Groups whose cues play one after another.
     var playThrough: Set<UUID> = []
     /// The playlist a deck's cue came from (to play its group on after a switch to another playlist).
@@ -249,10 +251,37 @@ struct CueMachine {
     mutating func go(auto: Bool = false) -> [DeckCommand] {
         if !auto, cues.indices.contains(selected), skip(cues[selected]) { return [] }
         while cues.indices.contains(selected), skip(cues[selected]) { selected += 1 }
-        guard cues.indices.contains(selected) else { return [] }
-        let out = start(cues[selected], source: (listToken, cues, playThrough))
+        var out = disarm(keeping: cues.indices.contains(selected) ? cues[selected] : nil)
+        if let d = armed {          // the readied cue: already loaded and shown, it only has to play
+            armed = nil; live = d; deckSource[d] = (listToken, cues, playThrough); selected += 1
+            return [.play(deck: d)]
+        }
+        guard cues.indices.contains(selected) else { return out }
+        out += start(cues[selected], source: (listToken, cues, playThrough))
         selected += 1
         return out
+    }
+
+    /// Readies the selected cue while nothing is live: loaded on a free deck, shown still on its first frame.
+    /// (The operator clicked it; GO then only has to press play.) Nothing while a cue is live.
+    mutating func arm() -> [DeckCommand] {
+        guard live == nil, cues.indices.contains(selected), !skip(cues[selected]) else { return [] }
+        let c = cues[selected]
+        if let d = armed, deckCue[d]?.id == c.id { return [] }
+        var out = disarm(keeping: nil)
+        let deck = deckCue[0] == nil ? 0 : 1
+        if deckCue[deck] != nil { out.append(.stop(deck: deck)) }
+        out += [.load(deck: deck, cue: c), .fade(deck: deck, to: 1, seconds: 0)]
+        deckCue[deck] = c
+        armed = deck
+        return out
+    }
+
+    /// Takes the readied cue away unless it is `keeping`.
+    private mutating func disarm(keeping c: VideoCue?) -> [DeckCommand] {
+        guard let d = armed, deckCue[d]?.id != c?.id else { return [] }
+        armed = nil; deckCue[d] = nil; deckSource[d] = nil
+        return [.stop(deck: d)]
     }
 
     /// Put `c` on the free deck and crossfade into it (from `source`, the playlist it belongs to).
@@ -268,6 +297,7 @@ struct CueMachine {
     }
 
     mutating func stop() -> [DeckCommand] {
+        if live == nil { return disarm(keeping: nil) }
         guard let d = live, let c = deckCue[d] else { return [] }
         live = nil
         return [.fade(deck: d, to: 0, seconds: c.fadeOut)]
@@ -278,7 +308,7 @@ struct CueMachine {
         let out = (0..<2).filter { deckCue[$0] != nil }.map { DeckCommand.stop(deck: $0) }
         deckCue = [nil, nil]
         deckSource = [nil, nil]
-        live = nil
+        live = nil; armed = nil
         return out
     }
 
@@ -372,7 +402,7 @@ struct CueMachine {
 
     /// The engine finished a fade on `deck`. A deck that faded out (not the live one) is closed.
     mutating func fadeFinished(deck: Int) -> [DeckCommand] {
-        guard deck != live, deckCue[deck] != nil else { return [] }
+        guard deck != live, deck != armed, deckCue[deck] != nil else { return [] }
         deckCue[deck] = nil
         return [.stop(deck: deck)]
     }
