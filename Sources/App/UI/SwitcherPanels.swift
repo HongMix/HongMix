@@ -2498,7 +2498,7 @@ struct ChannelStrip<Accessory: View>: View {
 }
 
 /// Dark lines across the level meter so it reads as LED segments.
-private struct MeterSegments: View {
+struct MeterSegments: View {
     static let pitch: CGFloat = 4
     var body: some View {
         Canvas { ctx, size in
@@ -2601,7 +2601,7 @@ struct VerticalFader: View {
 }
 
 /// The fader knob: silver, lit from above, a dark groove across the middle.
-private struct FaderCap: View {
+struct FaderCap: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
         shape

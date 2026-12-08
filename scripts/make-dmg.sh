@@ -88,7 +88,18 @@ if strings "$APP/Contents/Frameworks/"libav*.dylib "$APP/Contents/Frameworks/"li
 fi
 echo "  FFmpeg 라이선스 확인: LGPL (GPL/nonfree 부품 없음)"
 
-NDI_LIB="/Library/NDI SDK for Apple/lib/macOS/libndi.dylib"
+NDI_LIB="${HONGMIX_NDI_LIB:-/Library/NDI SDK for Apple/lib/macOS/libndi.dylib}"
+NDI_MIN="6.4.0"
+# 배포 안전장치: 빌드 Mac의 NDI SDK가 그대로 DMG에 들어가므로 오래된 버전이면 중단
+if [ ! -f "$NDI_LIB" ]; then
+  echo "  경고: NDI SDK 없음 ($NDI_LIB) — 이 DMG에는 NDI가 포함되지 않습니다. 공개 배포 전 NDI SDK for Apple $NDI_MIN 이상을 설치하세요 (https://ndi.video)."
+else
+  NDI_VER="$(strings "$NDI_LIB" | awk '/^NDI SDK APPLE .* [0-9]+\.[0-9]+\.[0-9]+/{print $NF; exit}' || true)"
+  if [ -z "$NDI_VER" ] || [ "$(printf '%s\n%s\n' "$NDI_MIN" "$NDI_VER" | sort -t. -k1,1n -k2,2n -k3,3n | head -1)" != "$NDI_MIN" ]; then
+    echo "배포 중단: NDI SDK ${NDI_VER:-버전 알 수 없음} 발견, $NDI_MIN 이상이 필요합니다. https://ndi.video 에서 NDI SDK for Apple을 업데이트하세요."; exit 1
+  fi
+  echo "  NDI SDK $NDI_VER"
+fi
 if [ -f "$NDI_LIB" ]; then
   echo "==> NDI 런타임 포함 (NDI® is a registered trademark of Vizrt NDI AB)"
   cp "$NDI_LIB" "$APP/Contents/Frameworks/libndi.dylib"

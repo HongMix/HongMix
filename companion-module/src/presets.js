@@ -56,6 +56,19 @@ export function presetDefinitions(state) {
 		],
 	})
 
+	// PTZ: follow the person nearest the middle; yellow while tracking
+	p.ptz_track = simple('PTZ Track (toggle)', `TRACK\n${inputName}`, 'ptz_track', { input: byInput, mode: 'Toggle' }, [
+		{ feedbackId: 'ptz_tracking', options: { input: byInput }, style: { bgcolor: YELLOW, color: BLACK } },
+	], 'auto', [local('input', 1)])
+	S.push({
+		id: 'ptz',
+		name: 'PTZ',
+		description: 'Track a person with a PTZ camera; yellow = tracking',
+		definitions: [
+			{ id: 'ptz_track_t', type: 'template', name: 'Track', presetId: 'ptz_track', templateVariableName: 'input', templateValues: perInput },
+		],
+	})
+
 	for (let ch = 1; ch <= 4; ch++) {
 		p[`ovl${ch}`] = simple(`Overlay ${ch} out (red = on)`, `OVL ${ch}\nOUT`, 'function', { fn: `OverlayInput${ch}Out`, input: '', value: '' },
 			[{ feedbackId: 'overlay', options: { channel: String(ch) }, style: { bgcolor: RED } }])
@@ -69,42 +82,49 @@ export function presetDefinitions(state) {
 	])
 	S.push({ id: 'outputs', name: 'Outputs', definitions: ['rec', 'stream'] })
 
-	// Video Cue: GO shows the next cue, with a bar that runs down while a cue plays
-	p.vc_go = {
-		type: 'layered',
-		name: 'GO (next cue + progress bar)',
-		elements: [
-			{ type: 'box', id: 'bg', color: DARK },
-			{ type: 'text', id: 'go', text: 'GO', y: 4, height: 34, weight: 'bold', color: WHITE },
-			{ type: 'text', id: 'next', text: '$(hongmix:vc_next_name)', y: 36, height: 44, color: WHITE },
-			{
-				type: 'gauge', id: 'progress', x: 6, y: 84, width: 88, height: 9,
-				value: expr('$(hongmix:vc_progress)'), min: 0, max: 100, orientation: 'horizontal',
-				enabled: expr('$(hongmix:vc_progress) > 0'),
-			},
-		],
-		feedbacks: [{ feedbackId: 'vc_live', options: {}, styleOverrides: [{ elementId: 'bg', elementProperty: 'color', override: RED }] }],
-		steps: [{ down: [{ actionId: 'vc_go', options: {} }], up: [] }],
+	// Video Cue: GO shows the next cue, with a bar that runs down while a cue plays. Player 1 keeps its ids and
+	// variable names (placed buttons stay linked); players 2, 3, … get their own group (vc2_go, $(hongmix:vc2_…)).
+	const videoCue = (n, cueNames) => {
+		const id = n === 1 ? 'vc' : `vc${n}`, v = (name) => `$(hongmix:${id}_${name})`
+		const o = n === 1 ? {} : { player: n }
+		p[`${id}_go`] = {
+			type: 'layered',
+			name: 'GO (next cue + progress bar)',
+			elements: [
+				{ type: 'box', id: 'bg', color: DARK },
+				{ type: 'text', id: 'go', text: 'GO', y: 4, height: 34, weight: 'bold', color: WHITE },
+				{ type: 'text', id: 'next', text: v('next_name'), y: 36, height: 44, color: WHITE },
+				{
+					type: 'gauge', id: 'progress', x: 6, y: 84, width: 88, height: 9,
+					value: expr(v('progress')), min: 0, max: 100, orientation: 'horizontal',
+					enabled: expr(`${v('progress')} > 0`),
+				},
+			],
+			feedbacks: [{ feedbackId: 'vc_live', options: o, styleOverrides: [{ elementId: 'bg', elementProperty: 'color', override: RED }] }],
+			steps: [{ down: [{ actionId: 'vc_go', options: o }], up: [] }],
+		}
+		p[`${id}_live`] = simple('On air + time left (press = STOP)', `${v('live_name')}\n${v('remaining')}`, 'vc_stop', o,
+			[{ feedbackId: 'vc_live', options: o, style: { bgcolor: RED } }], 'auto')
+		p[`${id}_prev`] = simple('Previous cue', '◀ CUE', 'vc_previous', o)
+		p[`${id}_next`] = simple('Next cue', 'CUE ▶', 'vc_next', o)
+		p[`${id}_panic`] = simple('Panic', 'PANIC', 'vc_panic', o)
+		const byCue = expr('$(local:cue)')
+		p[`${id}_cue`] = simple('Select cue', `$(hongmix:${id}_cue_$(local:cue)_name)`, 'vc_select', { cue: byCue, ...o }, [
+			{ feedbackId: 'vc_cue_live', options: { cue: byCue, ...o }, style: { bgcolor: RED } },
+			{ feedbackId: 'vc_cue_next', options: { cue: byCue, ...o }, style: { bgcolor: GREEN } },
+		], 'auto', [local('cue', 1)])
+		S.push({
+			id: n === 1 ? 'videocue' : `videocue${n}`,
+			name: n === 1 ? 'Video Cue' : `Video Cue ${n}`,
+			definitions: [
+				{ id: `${id}_transport`, type: 'simple', name: 'Transport', presets: ['go', 'live', 'prev', 'next', 'panic'].map((k) => `${id}_${k}`) },
+				{ id: `${id}_cues`, type: 'template', name: 'Cues', presetId: `${id}_cue`, templateVariableName: 'cue',
+					templateValues: cueNames.map((name, k) => ({ name, value: k + 1 })) },
+			],
+		})
 	}
-	p.vc_live = simple('On air + time left (press = STOP)', '$(hongmix:vc_live_name)\n$(hongmix:vc_remaining)', 'vc_stop', {},
-		[{ feedbackId: 'vc_live', options: {}, style: { bgcolor: RED } }], 'auto')
-	p.vc_prev = simple('Previous cue', '◀ CUE', 'vc_previous')
-	p.vc_next = simple('Next cue', 'CUE ▶', 'vc_next')
-	p.vc_panic = simple('Panic', 'PANIC', 'vc_panic')
-	const byCue = expr('$(local:cue)')
-	p.vc_cue = simple('Select cue', '$(hongmix:vc_cue_$(local:cue)_name)', 'vc_select', { cue: byCue }, [
-		{ feedbackId: 'vc_cue_live', options: { cue: byCue }, style: { bgcolor: RED } },
-		{ feedbackId: 'vc_cue_next', options: { cue: byCue }, style: { bgcolor: GREEN } },
-	], 'auto', [local('cue', 1)])
-	const cues = (state?.videoCue?.cues ?? []).map((name, k) => ({ name, value: k + 1 }))
-	S.push({
-		id: 'videocue',
-		name: 'Video Cue',
-		definitions: [
-			{ id: 'vc_transport', type: 'simple', name: 'Transport', presets: ['vc_go', 'vc_live', 'vc_prev', 'vc_next', 'vc_panic'] },
-			{ id: 'vc_cues', type: 'template', name: 'Cues', presetId: 'vc_cue', templateVariableName: 'cue', templateValues: cues },
-		],
-	})
+	videoCue(1, state?.videoCue?.cues ?? [])
+	for (const pl of (state?.videoCuePlayers ?? []).filter((x) => x.player > 1)) videoCue(pl.player, pl.cues ?? [])
 
 	// MultiLayouts: one template, a group per MultiLayout input
 	const mls = state?.multiLayouts ?? []

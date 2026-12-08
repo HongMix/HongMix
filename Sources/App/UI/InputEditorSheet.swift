@@ -30,6 +30,7 @@ struct InputEditorSheet: View {
         case videoCue = "Video Cue"
         case multiLayout = "MultiLayout"
         case clock = "Clock"
+        case prompter = "Teleprompter"
 
         var id: String { rawValue }
 
@@ -54,7 +55,7 @@ struct InputEditorSheet: View {
             case .video, .list, .image, .photos, .powerpoint: return .media
             case .ndiDesktop, .omt, .stream, .browser, .videoCall: return .network
             case .title, .colour, .virtualSet, .multiLayout: return .content
-            case .replay, .videoCue, .clock: return .production
+            case .replay, .videoCue, .clock, .prompter: return .production
             }
         }
         /// Order inside a group.
@@ -90,6 +91,7 @@ struct InputEditorSheet: View {
             case .videoCue: return "play.rectangle.on.rectangle"
             case .multiLayout: return "rectangle.3.group"
             case .clock: return "clock"
+            case .prompter: return "text.alignleft"
             }
         }
         static func of(_ k: InputKind) -> Category {
@@ -113,6 +115,7 @@ struct InputEditorSheet: View {
             case .multiLayout: return .multiLayout
             case .videoCall: return .videoCall
             case .clock: return .clock
+            case .prompter: return .prompter
             }
         }
     }
@@ -203,6 +206,7 @@ struct InputEditorSheet: View {
         case .multiLayout: return "MultiLayout"
         case .videoCall: return "Guest"
         case .clock: return "Clock"
+        case .prompter: return "Teleprompter"
         }
     }
 
@@ -228,6 +232,7 @@ struct InputEditorSheet: View {
         case .multiLayout: return .multiLayout
         case .videoCall: return .videoCall
         case .clock: return .clock
+        case .prompter: return .prompter
         default: return .media
         }
     }
@@ -312,7 +317,26 @@ struct InputEditorSheet: View {
         case .replay: replaySection
         case .videoCue:
             Section("Video Cue") {
+                // every player made so far, and one new (each has its own cue lists and decks)
+                Picker(L("플레이어"), selection: Binding(get: { cfg.cuePlayer }, set: { k in
+                    if k > VideoCueEngine.players.count { VideoCueEngine.player(k).load(VideoCueList()) }  // its backdrop
+                    cfg.cuePlayer = k
+                    if !nameEdited { cfg.name = k == 1 ? "Video Cue" : "Video Cue \(k)" }
+                })) {
+                    ForEach(1...min(VideoCueEngine.players.count + 1, VideoCueEngine.maxPlayers), id: \.self) { k in
+                        Text(k > VideoCueEngine.players.count ? Lf("Video Cue %@ (새로)", "\(k)") : "Video Cue \(k)").tag(k)
+                    }
+                }
                 Text(L("큐 목록 재생 입력입니다. 큐 목록, GO/STOP, 페이드는 Video Cue 창(아래쪽 버튼)에서 다룹니다. 소리는 오디오 믹서의 채널로 나오니 버스로 보내 별도 출력에 연결할 수 있습니다."))
+                    .font(.caption).foregroundColor(.secondary)
+            }
+        case .prompter:
+            Section(L("텔레프롬프터")) {
+                Picker(L("표시 프로필"), selection: Binding(get: { cfg.prompterProfile ?? PrompterEngine.shared.doc.profiles[0].id },
+                                                         set: { cfg.prompterProfile = $0 })) {
+                    ForEach(PrompterEngine.shared.doc.profiles) { Text($0.name).tag($0.id) }
+                }
+                Text(L("대본, 재생, 프로필 설정은 텔레프롬프터 창에서 다룹니다. 같은 대본을 프로필마다 다르게 (예: 반전된 유리, 반전 없는 연출용) 보여 줄 수 있습니다."))
                     .font(.caption).foregroundColor(.secondary)
             }
         case .clock:

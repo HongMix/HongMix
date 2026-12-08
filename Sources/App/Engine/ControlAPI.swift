@@ -74,6 +74,8 @@ enum APIAccess {
     /// Paths that check their own link key, plus the view-only tally.
     static func isLinkPath(_ p: String) -> Bool {
         WebRemote.publicPaths.contains(p) || TalentRemote.isTalentPath(p) || VideoCueRemote.isPath(p) || AudioMixerRemote.isPath(p)
+            || VideoCueInbox.isPath(p)
+            || PrompterRemote.isPath(p)
     }
 
     /// true = this connection may talk to the API.
@@ -136,7 +138,9 @@ final class HTTPAPIServer {
         queue.asyncAfter(deadline: .now() + 10) { if !got { conn.cancel() } }   // never sent a request: close
         readRequest(conn, Data()) { [weak self] data in
             got = true
-            guard let self = self, let data = data, let text = String(data: data, encoding: .utf8) else {
+            // only the headers are text: an upload's body (binary) may follow them in the same read
+            let head = data.flatMap { d in d.range(of: Data("\r\n\r\n".utf8)).map { d[..<$0.lowerBound] } ?? d }
+            guard let self = self, let data = data, let head, let text = String(data: head, encoding: .utf8) else {
                 conn.cancel()
                 return
             }
@@ -183,6 +187,28 @@ final class HTTPAPIServer {
                 self.reply(conn, deny.0, "text/plain; charset=utf-8", Data(deny.1.utf8), extra: deny.2)
                 return
             }
+            if path == "/videocue/upload" {
+                // an editor's file (its own link key): the body goes to disk in pieces, never into memory whole
+                guard parts.first == "POST", let end = data.range(of: Data("\r\n\r\n".utf8)) else {
+                    self.reply(conn, "405 Method Not Allowed", "text/plain; charset=utf-8", Data("POST a file".utf8)); return
+                }
+                let q = APIProcessor.parseQuery(HTTPAPIServer.queryPart(target))
+                VideoCueInbox.upload(conn, first: Data(data[end.upperBound...]), headers: headers, query: q) { st, msg in
+                    self.reply(conn, st, "text/plain; charset=utf-8", Data(msg.utf8))
+                }
+                return
+            }
+            if path == "/prompter/edit" {
+                // teleprompter control page: a block's new text (the paired session only), as the request body
+                guard parts.first == "POST", let end = data.range(of: Data("\r\n\r\n".utf8)) else {
+                    self.reply(conn, "405 Method Not Allowed", "text/plain; charset=utf-8", Data("POST the text".utf8)); return
+                }
+                let q = APIProcessor.parseQuery(HTTPAPIServer.queryPart(target))
+                PrompterRemote.edit(conn, first: Data(data[end.upperBound...]), headers: headers, query: q) { st, msg in
+                    self.reply(conn, st, "text/plain; charset=utf-8", Data(msg.utf8))
+                }
+                return
+            }
             if path == "/stream.mjpg" {
                 // live PREVIEW / PROGRAM for the web remote (WebStream.swift) — the connection stays open
                 let queryPart = HTTPAPIServer.queryPart(target)
@@ -219,7 +245,7 @@ final class HTTPAPIServer {
                 return
             }
             DispatchQueue.main.async {
-                let (status, contentType, bodyData) = self.routeData(target, local: local)
+                let (status, contentType, bodyData) = self.routeData(target, local: local, peer: peer)
                 self.reply(conn, status, contentType, bodyData, extra: cors)
             }
         }
@@ -231,11 +257,14 @@ final class HTTPAPIServer {
         // only this page itself (same-origin) or a typed address / Companion (none or no header) may send
         if let site = h["sec-fetch-site"], site != "same-origin", site != "none",
            !TalentAccess.allowsCrossSiteNavigation(path: path, fetchMode: h["sec-fetch-mode"]),
-           !((path == "/videocue" || path == "/videocue/" || path == "/mixer" || path == "/mixer/") && h["sec-fetch-mode"] == "navigate") {
+           !((path == "/videocue" || path == "/videocue/" || path == "/mixer" || path == "/mixer/" || path == "/prompter/control"
+              || path.hasPrefix("/prompter/view/")) && h["sec-fetch-mode"] == "navigate") {
             return ("403 Forbidden", "cross-site request blocked", "")
         }
-        // a browser naming this Mac by some other host name: DNS rebinding (the key links check their own key)
-        if h["sec-fetch-site"] != nil, let host = h["host"], !APIRules.safeHostHeader(host), !APIAccess.isLinkPath(path) {
+        // a browser naming this Mac by some other host name: DNS rebinding (the key links check their own key;
+        // the teleprompter's PIN/session routes have no key in the URL, so they need a safe host too)
+        if h["sec-fetch-site"] != nil, let host = h["host"], !APIRules.safeHostHeader(host),
+           !APIAccess.isLinkPath(path) || PrompterRemote.needsSafeHost(path) {
             return ("403 Forbidden", "use this Mac's IP address", "")
         }
         if let origin = h["origin"], let host = h["host"] {
@@ -244,7 +273,9 @@ final class HTTPAPIServer {
         }
         let pw = APIAccess.password
         // the tally is view-only: no password · Talent Cue paths check their own link key (TalentRemote)
-        if !pw.isEmpty && !WebRemote.publicPaths.contains(path) && !TalentRemote.isTalentPath(path) && !VideoCueRemote.isPath(path) && !AudioMixerRemote.isPath(path) {
+        if !pw.isEmpty && !WebRemote.publicPaths.contains(path) && !TalentRemote.isTalentPath(path) && !VideoCueRemote.isPath(path) && !AudioMixerRemote.isPath(path)
+            && !VideoCueInbox.isPath(path)
+            && !PrompterRemote.isPath(path) {
             if !(APIRules.basicPassword(h["authorization"]).map { TalentAccess.keyMatches($0, token: pw) } ?? false) { return ("401 Unauthorized", "password required", "WWW-Authenticate: Basic realm=\"HongMix\"\r\n") }
         }
         return nil
@@ -263,8 +294,8 @@ final class HTTPAPIServer {
 
     private let ciContext = CIContext(options: [.cacheIntermediates: false])
 
-    private func routeData(_ target: String, local: Bool) -> (String, String, Data) {
-        let (st, ct, body) = route(target, local: local)
+    private func routeData(_ target: String, local: Bool, peer: String) -> (String, String, Data) {
+        let (st, ct, body) = route(target, local: local, peer: peer)
         return (st, ct, Data(body.utf8))
     }
 
@@ -284,13 +315,15 @@ final class HTTPAPIServer {
         target.firstIndex(of: "?").map { String(target[target.index(after: $0)...]) } ?? ""
     }
 
-    private func route(_ target: String, local: Bool) -> (String, String, String) {
+    private func route(_ target: String, local: Bool, peer: String) -> (String, String, String) {
         let pathPart = target.split(separator: "?", maxSplits: 1).first.map(String.init) ?? "/"
         let queryPart = HTTPAPIServer.queryPart(target)
         let path = pathPart.lowercased()
         let q = APIProcessor.parseQuery(queryPart)
         if let r = TalentRemote.route(path, q) { return r }     // also served by Backstage, which has no engine
         if let r = VideoCueRemote.route(path, q) { return r }   // Video Cue remote link (its own key)
+        if let r = VideoCueInbox.route(path, q) { return r }    // Video Cue inbox link for editors (its own key)
+        if let r = PrompterRemote.route(path, q, client: peer) { return r }   // teleprompter views (own key) and control (PIN)
         guard let engine = engine else { return ("500 Internal Server Error", "text/plain", "engine unavailable") }
         if let r = AudioMixerRemote.route(path, q, engine) { return r }   // Audio Mixer link (its own key)
         if path == "/" || path == "/index.html" {

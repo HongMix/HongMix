@@ -147,6 +147,20 @@ struct GuestCallWindow: View {
                     .frame(width: 260)
                     Toggle("1080p", isOn: Binding(get: { r.returnHD }, set: { gc.setReturn(hd: $0) }))
                 }
+                Toggle(L("그룹으로 무대와 대기실 나누기"),
+                       isOn: Binding(get: { r.useGroups }, set: { gc.setUseGroups($0) }))
+                    .disabled(gc.active)
+                    .help(L("통화 중에는 바꿀 수 없음"))
+                Text(L("켜면 방송 중인 게스트는 진행자와 대기 게스트의 소리를 듣지 않습니다. 끄면(기본) 모두가 서로 듣습니다. 진행자 링크가 바뀌니 다시 보내세요."))
+                    .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                if r.useGroups {
+                    Toggle(L("입력에 있지만 방송 중이 아닌 게스트도 방송 중인 게스트를 듣기"),
+                           isOn: Binding(get: { r.standbyHearsStage }, set: { gc.setStandbyHearsStage($0) }))
+                        .help(L("방송 중 = Program에 있거나 LIVE. 끄면(기본) 대기 게스트는 진행자와 다른 대기 게스트를 듣고, 방송 중인 게스트는 방송 중인 게스트와 믹스 마이너스만 듣습니다."))
+                }
+                if !gc.groupNote.isEmpty {
+                    Text(gc.groupNote).font(.caption).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
     }

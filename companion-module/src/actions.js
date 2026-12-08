@@ -25,6 +25,9 @@ const input = (c) => ({
 export function actionDefinitions(state, send) {
 	const c = choices(state)
 	const simple = (name, fn, value) => ({ name, options: [], callback: () => send(fn, value ? { value } : {}) })
+	// Video Cue: which player (1 = the first; buttons made before players existed play player 1)
+	const cuePlayer = { type: 'number', id: 'player', label: 'Video Cue player', default: 1, min: 1, max: 8 }
+	const cue = (name, fn) => ({ name, options: [cuePlayer], callback: (a) => send(fn, { player: a.options.player || 1 }) })
 	return {
 		cut: simple('Cut (Preview → Program)', 'Cut'),
 		transition: {
@@ -55,6 +58,38 @@ export function actionDefinitions(state, send) {
 			callback: (a) => send(`OverlayInput${a.options.channel}`, { input: a.options.input }),
 		},
 		overlays_off: simple('All overlays off', 'OverlayInputAllOff'),
+		ptz_track: {
+			name: 'PTZ: track a person (start / stop / toggle)',
+			options: [
+				input(c),
+				{ type: 'dropdown', id: 'mode', label: 'Do', default: 'Toggle',
+					choices: [{ id: 'Toggle', label: 'Toggle' }, { id: 'Start', label: 'Start' }, { id: 'Stop', label: 'Stop' }] },
+				{ type: 'dropdown', id: 'shot', label: 'Shot', default: '',
+					choices: [{ id: '', label: 'As set in HongMix' }, { id: 'Close', label: 'Close' },
+						{ id: 'Waist', label: 'Waist' }, { id: 'Full', label: 'Full' }] },
+				{ type: 'dropdown', id: 'zoom', label: 'Zoom along (closer / further away)', default: '',
+					choices: [{ id: '', label: 'As set in HongMix' }, { id: 'On', label: 'On' }, { id: 'Off', label: 'Off' }] },
+			],
+			callback: async (a) => {
+				const o = a.options
+				if (o.mode !== 'Stop' && o.zoom) await send('PTZTrackZoom', { input: o.input, value: o.zoom })
+				// 'None' from before the zoom switch: zoom off
+				const shot = o.shot === 'None' ? '' : o.shot
+				if (o.shot === 'None' && o.mode !== 'Stop') await send('PTZTrackZoom', { input: o.input, value: 'Off' })
+				await send(`PTZTrack${o.mode}`, o.mode !== 'Stop' && shot ? { input: o.input, value: shot } : { input: o.input })
+			},
+		},
+		ptz_track_lock: {
+			name: 'PTZ: tracking pan lock / tilt lock',
+			options: [
+				input(c),
+				{ type: 'dropdown', id: 'axis', label: 'Lock', default: 'Tilt',
+					choices: [{ id: 'Pan', label: 'Pan lock (only tilts)' }, { id: 'Tilt', label: 'Tilt lock (only pans)' }] },
+				{ type: 'dropdown', id: 'value', label: 'Do', default: 'Toggle',
+					choices: [{ id: 'Toggle', label: 'Toggle' }, { id: 'On', label: 'On' }, { id: 'Off', label: 'Off' }] },
+			],
+			callback: (a) => send(`PTZTrack${a.options.axis}Lock`, { input: a.options.input, value: a.options.value }),
+		},
 		mute: {
 			name: 'Audio on / off (input)',
 			options: [input(c)],
@@ -80,15 +115,20 @@ export function actionDefinitions(state, send) {
 				return /^\d+$/.test(String(source)) ? send(fn, { input: source, value: 'Input' }) : send(fn, { value: source })
 			},
 		},
-		vc_go: simple('Video Cue: GO (next cue)', 'VideoCueGo'),
-		vc_stop: simple('Video Cue: STOP (fade out)', 'VideoCueStop'),
-		vc_next: simple('Video Cue: select next cue', 'VideoCueNext'),
-		vc_previous: simple('Video Cue: select previous cue', 'VideoCuePrevious'),
-		vc_panic: simple('Video Cue: PANIC (black, silent)', 'VideoCuePanic'),
+		replay_to_vc: {
+			name: 'Replay: clip to Video Cue (playlist "Replays")',
+			options: [{ type: 'textinput', id: 'clip', label: 'Clip number (empty = last clip)', default: '' }],
+			callback: (a) => send('ReplayToVideoCue', a.options.clip ? { value: a.options.clip } : {}),
+		},
+		vc_go: cue('Video Cue: GO (next cue)', 'VideoCueGo'),
+		vc_stop: cue('Video Cue: STOP (fade out)', 'VideoCueStop'),
+		vc_next: cue('Video Cue: select next cue', 'VideoCueNext'),
+		vc_previous: cue('Video Cue: select previous cue', 'VideoCuePrevious'),
+		vc_panic: cue('Video Cue: PANIC (black, silent)', 'VideoCuePanic'),
 		vc_select: {
 			name: 'Video Cue: select cue',
-			options: [{ type: 'dropdown', id: 'cue', label: 'Cue', choices: c.cues, default: c.cues[0]?.id ?? '1', allowCustom: true }],
-			callback: (a) => send('VideoCueSelect', { value: a.options.cue }),
+			options: [{ type: 'dropdown', id: 'cue', label: 'Cue (names: player 1; a number works for any player)', choices: c.cues, default: c.cues[0]?.id ?? '1', allowCustom: true }, cuePlayer],
+			callback: (a) => send('VideoCueSelect', { value: a.options.cue, player: a.options.player || 1 }),
 		},
 		// MultiLayouts
 		ml_scene: {

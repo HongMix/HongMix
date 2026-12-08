@@ -6,7 +6,7 @@ import AppKit
 /// tool's title bar to show it large, with the other tools in a strip below and a 2×2 key to go back.
 /// The choice is kept on this Mac (it belongs to the workstation, not to a project).
 enum ToolKind: String, CaseIterable, Identifiable {
-    case videoCue, talentCue, audioMixer, videoCall, multiLayouts, replay, scopes, ptz, rundown
+    case videoCue, talentCue, audioMixer, videoCall, multiLayouts, replay, scopes, ptz, rundown, prompter
     var id: String { rawValue }
     /// The tools to pick from: Remote Guests only with its option on (Settings › General).
     static var offered: [ToolKind] {
@@ -24,6 +24,7 @@ enum ToolKind: String, CaseIterable, Identifiable {
         case .scopes: return "Scopes"
         case .ptz: return "PTZ"
         case .rundown: return "Rundown"
+        case .prompter: return "Teleprompter"
         }
     }
 
@@ -38,6 +39,7 @@ enum ToolKind: String, CaseIterable, Identifiable {
         case .scopes: return "waveform.path.ecg"
         case .ptz: return "camera.metering.center.weighted"
         case .rundown: return "list.bullet.rectangle"
+        case .prompter: return "text.alignleft"
         }
     }
 
@@ -53,6 +55,7 @@ enum ToolKind: String, CaseIterable, Identifiable {
         case .scopes: return CGSize(width: 900, height: 460)
         case .ptz: return CGSize(width: 680, height: 560)
         case .rundown: return CGSize(width: 920, height: 520)
+        case .prompter: return CGSize(width: 1200, height: 760)
         }
     }
 
@@ -67,6 +70,7 @@ enum ToolKind: String, CaseIterable, Identifiable {
         case .scopes: ScopesView(extra: true)
         case .ptz: PTZControlWindow()
         case .rundown: RundownView(rundown: engine.rundown)
+        case .prompter: PrompterWindow()
         }
     }
 }

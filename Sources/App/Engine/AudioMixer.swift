@@ -153,6 +153,12 @@ final class AudioMixer: ObservableObject {
     /// Audio Unit plugins per bus (0 = Master).
     let busAU = (0..<AudioMixer.busCount).map { _ in AUChainBox() }
     private var isoBufs: [UUID: UnsafeMutablePointer<Float>] = [:]   // render thread
+    /// Master without one input (the return to a remote studio, so it does not hear itself). Render thread.
+    private var minusBufs: [UUID: UnsafeMutablePointer<Float>] = [:]
+    private var minusMeters: [UUID: (Float, Float)] = [:]   // lock
+    /// Per minus: aux buses its excluded inputs feed (those buses stay out of it, even when sent to Master). Render thread.
+    private var minusBusMask: [UUID: UInt8] = [:]
+    private var minusPeakScratch: [UUID: (Float, Float)] = [:]   // render thread, reused every tick
     private let liveInputCushion = 5760 // 120 ms for capture/HDMI/aggregate clock jitter
     private let fileInputCushion = 2400 // 50 ms; file audio feeder schedules 100 ms ahead
     private let maxLatency = 14400   // files: cap excess source latency at 300 ms; trim back to the cushion
@@ -279,6 +285,7 @@ final class AudioMixer: ObservableObject {
         }
         busBufs.forEach { $0.deallocate() }
         isoBufs.values.forEach { $0.deallocate() }
+        minusBufs.values.forEach { $0.deallocate() }
         tmpBuf.deallocate()
         soloBuf.deallocate()
         ownBuf.deallocate()
@@ -360,6 +367,13 @@ final class AudioMixer: ObservableObject {
         return meters[id] ?? (0, 0)
     }
 
+    /// Level of "Master without that input" (Remote Studio send meter).
+    func minusMeter(_ id: UUID) -> (Float, Float) {
+        lock.lock()
+        defer { lock.unlock() }
+        return minusMeters[id] ?? (0, 0)
+    }
+
     func busMeter(_ index: Int) -> (Float, Float) {
         lock.lock()
         defer { lock.unlock() }
@@ -372,8 +386,9 @@ final class AudioMixer: ObservableObject {
 
     /// Mixes `frames` samples into all buses. `weights` = program contribution per input for audio-follow-video.
     /// Returns the number of frames produced; read buses with `bus(_:)` and ISO feeds with `iso(_:)`.
+    /// `minus`: key = mix-minus id (its main excluded input), value = a second input excluded too (or the key itself).
     @discardableResult
-    func mix(inputs: [InputSource], weights: [UUID: Float], frames requested: Int, isoIDs: Set<UUID>) -> Int {
+    func mix(inputs: [InputSource], weights: [UUID: Float], frames requested: Int, isoIDs: Set<UUID>, minus: [UUID: UUID] = [:]) -> Int {
         let n = min(requested, maxFrames)
         diagDSP = 0
         let tm0 = CACurrentMediaTime()
@@ -412,10 +427,24 @@ final class AudioMixer: ObservableObject {
             p.deallocate()
             isoBufs.removeValue(forKey: id)
         }
+        for (id, p) in minusBufs where minus[id] == nil {
+            p.deallocate()
+            minusBufs.removeValue(forKey: id)
+            minusBusMask.removeValue(forKey: id)
+        }
+        for id in minus.keys {
+            let p = minusBufs[id] ?? UnsafeMutablePointer<Float>.allocate(capacity: maxFrames * 2)
+            minusBufs[id] = p
+            p.initialize(repeating: 0, count: n * 2)
+            minusBusMask[id] = 0
+        }
 
         for input in inputs {
             let ring = input.audio
             let params = input.audioParams
+            if !minus.isEmpty {   // aux buses an excluded input is routed to (whether or not it sounds this tick: no flapping)
+                for (id, also) in minus where id == input.id || also == input.id { minusBusMask[id, default: 0] |= params.busMask & 0xFE }
+            }
             // A file input being cued for a transition must be allowed to fill its PCM
             // ring before it becomes audible. Keep the queued samples instead of draining
             // them into zero-gain preview blocks.
@@ -625,6 +654,11 @@ final class AudioMixer: ObservableObject {
             if retMode == AudioMixer.busCount && mask & 1 != 0 && input.kind != .videoCall {
                 for i in 0..<(n * 2) { minusBuf[i] += tmpBuf[i] }
             }
+            if mask & 1 != 0 {
+                for (id, p) in minusBufs where id != input.id && minus[id] != input.id {
+                    for i in 0..<(n * 2) { p[i] += tmpBuf[i] }
+                }
+            }
             _ = (peakL, peakR)
             meterScratch[input.id] = (inPeak.0 * params.gain, inPeak.1 * params.gain)
             var fl: UInt8 = 0
@@ -649,6 +683,11 @@ final class AudioMixer: ObservableObject {
             if s.sendToMaster {
                 let src = busBufs[b], dst = busBufs[0]
                 for i in 0..<(n * 2) { dst[i] += src[i] }
+                // subgroups reach the mix-minus too, unless an excluded input is on that bus
+                // (the bus is processed as a whole, so its voice cannot be taken back out)
+                for (id, p) in minusBufs where (minusBusMask[id] ?? 0) & UInt8(1 << b) == 0 {
+                    for i in 0..<(n * 2) { p[i] += src[i] }
+                }
             }
             if s.solo {
                 let src = busBufs[b]
@@ -692,6 +731,19 @@ final class AudioMixer: ObservableObject {
             monitorRing.write(tmpBuf, frames: n)
         }
         for b in 0..<8 where activeRoutes[b] { routeRings[b].write(busBufs[b], frames: n) }
+        if !minusBufs.isEmpty || !minusMeters.isEmpty {
+            minusPeakScratch.removeAll(keepingCapacity: true)   // no dictionary allocated per tick
+            for (id, p) in minusBufs {   // at the Master fader, like Master itself
+                for i in 0..<(n * 2) { p[i] = max(-1, min(1, p[i] * mTarget)) }
+                minusPeakScratch[id] = peaks(p, n)
+            }
+            lock.lock()
+            for (id, pk) in minusPeakScratch { minusMeters[id] = smoothMeter(minusMeters[id] ?? (0, 0), toward: pk, frames: n) }
+            if minusMeters.count > minusPeakScratch.count {
+                for key in Array(minusMeters.keys) where minusPeakScratch[key] == nil { minusMeters.removeValue(forKey: key) }
+            }
+            lock.unlock()
+        }
         if retMode == AudioMixer.busCount {
             for i in 0..<(n * 2) { minusBuf[i] = max(-1, min(1, minusBuf[i] * mTarget)) }
             returnRing.write(minusBuf, frames: n)
@@ -706,7 +758,7 @@ final class AudioMixer: ObservableObject {
     private static func isLiveClocked(_ kind: InputKind) -> Bool {
         switch kind {
         case .camera, .stream, .ndi, .omt, .decklink, .screen, .browser, .videoCall, .audio: return true
-        case .media, .replay, .videoCue, .color, .image, .title, .photos, .pdfSlides, .virtualSet, .multiLayout, .clock: return false
+        case .media, .replay, .videoCue, .color, .image, .title, .photos, .pdfSlides, .virtualSet, .multiLayout, .clock, .prompter: return false
         }
     }
 
@@ -730,6 +782,9 @@ final class AudioMixer: ObservableObject {
     func bus(_ index: Int) -> UnsafeMutablePointer<Float> {
         busBufs[max(0, min(AudioMixer.busCount - 1, index))]
     }
+
+    /// Master without that input for the last mix, if requested via `minusIDs`. Render thread.
+    func minus(_ id: UUID) -> UnsafeMutablePointer<Float>? { minusBufs[id] }
 
     /// Pre-fader feed of one input for the last mix (MultiCorder), if requested.
     func iso(_ id: UUID) -> UnsafePointer<Float>? {

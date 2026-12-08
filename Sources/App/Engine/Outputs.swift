@@ -85,6 +85,10 @@ struct OutputConfig: Codable, Identifiable, Equatable {
     /// Each distinct source is rendered once per frame and shared by every output that uses it.
     var source: BusSource? = nil
     var audioBus: String = "M"           // audio: M or A…G
+    /// Mix-minus: Master without this input instead of `audioBus` (the return to a remote studio). nil = off.
+    var audioMinusInput: UUID? = nil
+    /// Mix-minus: a second input left out too (Remote Studio's second return), nil = only the one above.
+    var audioMinusInput2: UUID? = nil
     var rtmpUsername: String = ""
     var rtmpPassword: String = ""
     /// Broadcast delay (stream/record): seconds the encoded output is held back (0 = live)
@@ -200,6 +204,8 @@ extension OutputConfig {
         d.fpsDivisor = c.value(.fpsDivisor, d.fpsDivisor)
         d.cbr = c.value(.cbr, d.cbr)
         d.source = try? c.decodeIfPresent(BusSource.self, forKey: .source)
+        d.audioMinusInput = try? c.decodeIfPresent(UUID.self, forKey: .audioMinusInput)
+        d.audioMinusInput2 = try? c.decodeIfPresent(UUID.self, forKey: .audioMinusInput2)
         self = d
     }
 }
@@ -537,9 +543,18 @@ final class OutputChannel: ObservableObject, Identifiable {
         return ffOut != nil || ndiOut != nil || dlOut != nil
     }
 
+    /// Remote Studio: keep the last frame sent, for the window's preview (one pooled buffer held). Set before start.
+    var keepsPreview = false
+    private var previewStore: CVPixelBuffer?   // lock
+    func previewFrame() -> CVPixelBuffer? {
+        lock.lock()
+        defer { lock.unlock() }
+        return running ? previewStore : nil
+    }
+
     /// Render-thread copy of the routing (updated from the main thread).
-    private var routingStore: (bus: Int, audioBus: Int, extra: [Int], source: BusSource?) = (1, 0, [], nil)
-    var routing: (bus: Int, audioBus: Int, extra: [Int], source: BusSource?) {
+    private var routingStore: (bus: Int, audioBus: Int, extra: [Int], source: BusSource?, minus: UUID?, minus2: UUID?) = (1, 0, [], nil, nil, nil)
+    var routing: (bus: Int, audioBus: Int, extra: [Int], source: BusSource?, minus: UUID?, minus2: UUID?) {
         lock.lock()
         defer { lock.unlock() }
         return routingStore
@@ -547,7 +562,10 @@ final class OutputChannel: ObservableObject, Identifiable {
 
     func syncRouting() {
         let r = (max(1, min(4, config.bus)), AudioBus.index(config.audioBus) ?? 0,
-                 config.kind == .record ? config.extraBusIndices : [], config.source)
+                 config.kind == .record ? config.extraBusIndices : [], config.source,
+                 // mix-minus is a stream-output feature: a record/NDI/SDI output keeps its bus even with a stale value
+                 config.kind == .stream ? config.audioMinusInput : nil,
+                 config.kind == .stream ? config.audioMinusInput2 : nil)
         lock.lock()
         routingStore = r
         lock.unlock()
@@ -764,6 +782,7 @@ final class OutputChannel: ObservableObject, Identifiable {
         let f = ffOut, n = ndiOut, d = dlOut, box = ffBox
         ffOut = nil
         scaler = nil          // its buffer pool goes with it
+        previewStore = nil
         rotator = nil
         fitter = nil
         frameDivisor = 1
@@ -800,6 +819,7 @@ final class OutputChannel: ObservableObject, Identifiable {
     /// only NDI / DeckLink read the pixels on the CPU.
     func pushVideo(_ source: CVPixelBuffer, width sw: Int, height sh: Int, tick: Int64) {
         lock.lock()
+        if keepsPreview { previewStore = source }
         // turned picture (rotation / mirror); a frame whose turn failed is skipped, never sent unturned
         var frame = source, width = sw, height = sh
         if let r = rotator {

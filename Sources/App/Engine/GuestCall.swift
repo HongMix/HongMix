@@ -70,13 +70,58 @@ final class GuestCallEngine: ObservableObject {
     /// open (LIVE). Shown to the guests as a bar on the return picture.
     private func updateOnAir() {
         var names: [String] = []
+        var ids: Set<String> = []
         if active, let e = engine {
             for i in inputs() where i.config.kind == .videoCall {
                 guard let sid = call.streamID(onSlot: i.config.guestSlot), let g = call.guest(sid) else { continue }
-                if e.tally(of: i) == 1 || g.live { names.append(g.label) }
+                if e.tally(of: i) == 1 || g.live { names.append(g.label); ids.insert(sid) }
             }
         }
         if GuestReturnServer.shared.onAir != names { GuestReturnServer.shared.onAir = names }
+        if ids != onAirIDs { onAirIDs = ids; syncGroups() }      // cut to / away from a guest: regroup at once
+    }
+    /// Guests in the broadcast (their input on Program, or LIVE).
+    private var onAirIDs: Set<String> = []
+
+    /// With the option "groups" only: each admitted guest in its group (stage / green room). The action toggles,
+    /// so `GroupSync` waits for the director page to confirm each toggle (one retry). Option off: nothing is sent.
+    private func syncGroups() {
+        guard active, let r = room, r.useGroups, !groupsOff else { return }
+        if call.groupsUnreported {
+            // VDO.Ninja no longer reports getDetailedState().group: toggling blind would flip guests in and out
+            groupsOff = true
+            AppLog.info("Remote Guests: the director page reports no guest groups; groups off for this call")
+            groupNote = L("VDO.Ninja가 게스트 그룹을 알려 주지 않아 이번 통화에서는 그룹을 쓰지 않습니다")
+            return
+        }
+        let s = groupSync.step(call, onAir: onAirIDs, standbyHearsStage: r.standbyHearsStage, now: Date())
+        for t in s.send { send(.group(t.streamID, t.group)) }
+        for sid in s.gaveUp {
+            let name = call.guest(sid)?.label ?? sid
+            AppLog.info("Remote Guests: group change for \(name) not confirmed by VDO.Ninja; left as it is")
+            groupNote = L("VDO.Ninja에서 그룹 변경이 확인되지 않아 그대로 둡니다:") + " " + name
+        }
+    }
+    private var groupSync = GroupSync()
+    /// The director page doesn't report groups: no group toggles for the rest of this call.
+    private var groupsOff = false
+    /// Why grouping isn't working right now ("" = fine); shown in the window.
+    @Published private(set) var groupNote = ""
+
+    /// Groups on or off; only while no call runs (links already sent out and the return feed depend on it).
+    @discardableResult func setUseGroups(_ on: Bool) -> String? {
+        guard var r = room, r.useGroups != on else { return nil }
+        guard !active else { return Self.busy }
+        r.useGroups = on
+        room = r
+        return nil
+    }
+
+    func setStandbyHearsStage(_ on: Bool) {
+        guard var r = room, r.standbyHearsStage != on else { return }
+        r.standbyHearsStage = on
+        room = r
+        syncGroups()
     }
 
     // MARK: Room and call
@@ -137,6 +182,9 @@ final class GuestCallEngine: ObservableObject {
         connected = false
         call = GuestCall()
         lastAdmit = [:]
+        groupSync = GroupSync()
+        groupsOff = false
+        groupNote = ""
         syncInputs()
     }
 
@@ -213,6 +261,7 @@ final class GuestCallEngine: ObservableObject {
                         URLQueryItem(name: "w", value: r.returnHD ? "1920" : "1280"),
                         URLQueryItem(name: "h", value: r.returnHD ? "1080" : "720"),
                         URLQueryItem(name: "audio", value: r.returnAudio == "off" ? "0" : "1")]
+        if r.useGroups { q.queryItems?.append(URLQueryItem(name: "groups", value: "1")) }   // off: no group message at all
         var c = InputConfig(kind: .browser, name: "Video Call return")
         c.browserURL = q.url!.absoluteString
         c.browserWidth = 640
@@ -359,30 +408,6 @@ final class GuestCallEngine: ObservableObject {
 
     // MARK: Director page
 
-    /// Installs the chat hook once, then returns the guests (slimmed) and the chats since the last poll.
-    private static let pollJS = """
-    (function(){
-      if (typeof getDetailedState !== 'function') return '';
-      if (!window.__hmChat) {
-        window.__hmChat = [];
-        var orig = window.pokeAPI;
-        window.pokeAPI = function(a, d, s) {
-          if (a === 'chat' && d) window.__hmChat.push(d);
-          if (orig) { try { return orig.apply(this, arguments); } catch (e) {} }
-        };
-      }
-      var out = {}, all = {};
-      try { all = getDetailedState() || {}; } catch (e) {}
-      for (var k in all) {
-        var x = all[k] || {}, o = x.others || {};
-        out[k] = {streamID: x.streamID, label: x.label, director: !!x.director, muted: !!x.muted || String(o['mute-guest']) === '1',   // own mute or muted by a director
-                  
-                  others: {'remove-queue': o['remove-queue'] === true, 'hand-raised': o['hand-raised'] === true}};
-      }
-      var c = window.__hmChat; window.__hmChat = [];
-      return JSON.stringify({d: out, c: c});
-    })()
-    """
 
     private func tick() {
         let now = Date()
@@ -413,7 +438,7 @@ final class GuestCallEngine: ObservableObject {
         } else if silentSince == nil { silentSince = now }
         if let t = pollSent, Date().timeIntervalSince(t) < 3 { return }
         pollSent = Date()
-        d.evalJS(Self.pollJS) { [weak self] text in
+        d.evalJS(GuestCall.pollJS) { [weak self] text in
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.pollSent = nil
@@ -446,6 +471,7 @@ final class GuestCallEngine: ObservableObject {
             lastAdmit[sid] = now
             admit(sid)
         }
+        syncGroups()
     }
     private var lastAdmit: [String: Date] = [:]
 

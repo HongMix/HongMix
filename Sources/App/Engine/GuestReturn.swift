@@ -350,6 +350,13 @@ final class GuestReturnServer {
         await vdo.connect();
         await vdo.joinRoom({ room: P.get('room'), password: P.get('password') || undefined });
         await vdo.publish(stream, { streamID: P.get('sid'), label: P.get('label') || 'HongMix' });
+        // Only with the Remote Guests option "groups" on (groups=1): in both guest groups (stage + green room), or
+        // guests in a group would filter it out. The SDK has no group option, so the VDO.Ninja "group" message goes
+        // out raw (private SDK call) to every viewer, again for viewers who join later. Option off: no group message.
+        if (P.get('groups') === '1') {
+          const groups = () => { try { vdo._sendDataInternal({ group: '1,2' }, null, 'publisher', 'publisher'); } catch (e) {} };
+          groups(); setInterval(groups, 2000);
+        }
         document.title = 'hm:live';
       } catch (e) { document.title = 'hm:error ' + (e && e.message ? e.message : e); }
     })();

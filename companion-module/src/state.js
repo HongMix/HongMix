@@ -9,6 +9,17 @@ export function clock(seconds, { unknownBelowZero = false } = {}) {
 	return `${seconds < 0 ? '-' : ''}${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
+/** Video Cue player `p` (1, 2, …; empty = 1). Player 1 is `videoCue` (also from HongMix without players);
+ *  another player only when HongMix lists it, else null. */
+export function cuePlayer(state, p) {
+	const n = Number(p) || 1
+	if (n === 1) return state?.videoCue ?? {}
+	return state?.videoCuePlayers?.find((x) => x.player === n) ?? null
+}
+
+/** Players 2, 3, … as HongMix lists them. */
+const morePlayers = (state) => (state?.videoCuePlayers ?? []).filter((x) => x.player > 1)
+
 export function inputName(state, number) {
 	return state?.inputs?.find((i) => i.number === number)?.name ?? ''
 }
@@ -35,6 +46,15 @@ export function variableDefinitions(state) {
 	}
 	for (const i of state?.inputs ?? []) defs[`input_${i.number}_name`] = { name: `Input ${i.number}: name` }
 	;(state?.videoCue?.cues ?? []).forEach((_, k) => (defs[`vc_cue_${k + 1}_name`] = { name: `Video Cue: cue ${k + 1} name` }))
+	for (const p of morePlayers(state)) {
+		const n = p.player, vc = `Video Cue ${n}`
+		defs[`vc${n}_live_name`] = { name: `${vc}: cue on air` }
+		defs[`vc${n}_next_name`] = { name: `${vc}: next cue (GO starts it)` }
+		defs[`vc${n}_next_number`] = { name: `${vc}: next cue number` }
+		defs[`vc${n}_remaining`] = { name: `${vc}: time left of the cue on air (m:ss)` }
+		defs[`vc${n}_progress`] = { name: `${vc}: how far the cue on air is (0–100, for a gauge)` }
+		;(p.cues ?? []).forEach((_, k) => (defs[`vc${n}_cue_${k + 1}_name`] = { name: `${vc}: cue ${k + 1} name` }))
+	}
 	;(state?.talent?.messages ?? []).forEach((_, k) => (defs[`talent_msg_${k + 1}`] = { name: `Talent Cue: message ${k + 1}` }))
 	for (const m of state?.multiLayouts ?? []) {
 		m.scenes.forEach((_, k) => (defs[`ml${m.input}_scene_${k + 1}_name`] = { name: `MultiLayout ${m.input}: scene ${k + 1} name` }))
@@ -75,6 +95,15 @@ export function variableValues(state) {
 	}
 	for (const i of state.inputs ?? []) v[`input_${i.number}_name`] = i.name
 	;(vc.cues ?? []).forEach((n, k) => (v[`vc_cue_${k + 1}_name`] = n))
+	for (const p of morePlayers(state)) {
+		const n = p.player
+		v[`vc${n}_live_name`] = p.liveName ?? ''
+		v[`vc${n}_next_name`] = p.nextName ?? ''
+		v[`vc${n}_next_number`] = p.selected ?? 0
+		v[`vc${n}_remaining`] = clock(p.remaining, { unknownBelowZero: true })
+		v[`vc${n}_progress`] = percentUsed(p.remaining, p.length)
+		;(p.cues ?? []).forEach((name, k) => (v[`vc${n}_cue_${k + 1}_name`] = name))
+	}
 	;(t.messages ?? []).forEach((n, k) => (v[`talent_msg_${k + 1}`] = n))
 	for (const m of state.multiLayouts ?? []) m.scenes.forEach((n, k) => (v[`ml${m.input}_scene_${k + 1}_name`] = n))
 	for (const m of state.multiLayouts ?? []) v[`ml${m.input}_scene_name`] = m.sceneName ?? ''
@@ -103,12 +132,14 @@ export function feedbackState(state, id, o = {}) {
 			return !!state.ftb
 		case 'muted':
 			return !!state.inputs?.find((i) => i.number === Number(o.input))?.muted
+		case 'ptz_tracking':
+			return !!state.inputs?.find((i) => i.number === Number(o.input))?.ptzTracking
 		case 'vc_live':
-			return (state.videoCue?.live ?? 0) > 0
+			return (cuePlayer(state, o.player)?.live ?? 0) > 0
 		case 'vc_cue_live':
-			return state.videoCue?.live === Number(o.cue)
+			return cuePlayer(state, o.player)?.live === Number(o.cue)
 		case 'vc_cue_next':
-			return state.videoCue?.selected === Number(o.cue)
+			return cuePlayer(state, o.player)?.selected === Number(o.cue)
 		case 'aux_source': {
 			// source: an input number, or Program / Preview / Clean / MultiView / Alpha
 			const a = state.aux?.find((x) => x.aux === Number(o.aux))
@@ -139,6 +170,7 @@ export function shapeKey(state) {
 	return JSON.stringify([
 		(state.inputs ?? []).map((i) => i.name),
 		state.videoCue?.cues ?? [],
+		morePlayers(state).map((p) => [p.player, p.cues ?? []]),
 		(state.multiLayouts ?? []).map((m) => [m.input, m.scenes]),
 		state.talent?.messages ?? [],
 	])

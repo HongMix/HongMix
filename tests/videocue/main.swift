@@ -239,6 +239,158 @@ do {
     check(loaded.missingFiles.count == 2, "missing media files are found")
 }
 
+// Relinking: missing media found by file name in a folder the operator points at
+do {
+    var l = VideoCueList(cues: [cue("A"), cue("B"), cue("C")])
+    l.cues[0].path = "/Old/Ads/spot.mp4"
+    l.cues[1].path = "/Old/Intro/open.MOV"
+    l.cues[2].path = "/Old/Ads/gone.mp4"
+    let found = ["/New/x/spot.mp4", "/New/Ads/spot.mp4", "/New/open.mov"]
+    let n = l.relink(using: found, exists: { _ in false })
+    check(n == 2, "two of three relinked (\(n))")
+    check(l.cues[0].path == "/New/Ads/spot.mp4", "same name twice: the one in a folder named like the old one")
+    check(l.cues[1].path == "/New/open.mov", "file names match whatever the case")
+    check(l.cues[2].path == "/Old/Ads/gone.mp4", "not found: the old path stays")
+    var here = VideoCueList(cues: [cue("A")]); here.cues[0].path = "/Here/spot.mp4"
+    check(here.relink(using: found, exists: { _ in true }) == 0 && here.cues[0].path == "/Here/spot.mp4", "a file that exists is never relinked")
+}
+
+// A package: every media file once in Media/, two different files with the same name both kept
+do {
+    var l = VideoCueList(cues: [cue("A"), cue("B"), cue("C"), cue("D")])
+    l.cues[0].path = "/a/spot.mp4"; l.cues[1].path = "/b/spot.mp4"; l.cues[2].path = "/a/spot.mp4"; l.cues[3].path = "/c/Spot 2.mp4"
+    let names = l.packageNames()
+    check(names.count == 3, "three files (the same file used twice is copied once)")
+    check(names["/a/spot.mp4"] == "spot.mp4" && names["/b/spot.mp4"] == "spot 2.mp4", "same name: the second gets a number (\(names))")
+    check(Set(names.values.map { $0.lowercased() }).count == 3, "no two files end up with the same name, whatever the case (\(names))")
+}
+
+// A package sent to another Mac: made, originals gone, folder moved, loaded → every cue plays from the package
+do {
+    let fm = FileManager.default
+    let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("vc-pkg-\(UUID().uuidString)")
+    let src = root.appendingPathComponent("src")
+    try! fm.createDirectory(at: src.appendingPathComponent("b"), withIntermediateDirectories: true)
+    try! Data("one".utf8).write(to: src.appendingPathComponent("spot.mp4"))
+    try! Data("two".utf8).write(to: src.appendingPathComponent("b/spot.mp4"))
+    var l = VideoCueList(cues: [cue("A"), cue("B"), cue("C")]); l.name = "Ads"
+    l.cues[0].path = src.appendingPathComponent("spot.mp4").path
+    l.cues[1].path = src.appendingPathComponent("b/spot.mp4").path
+    l.cues[2].path = "/nowhere/gone.mp4"
+    let made = root.appendingPathComponent("Made/Ads")
+    let missing = try! l.package(name: "Ads", into: made)
+    check(missing == 1, "package: the missing file is counted (\(missing))")
+    do { _ = try l.package(name: "src", into: src); check(false, "package over the media's own folder must be refused") }
+    catch { check(fm.fileExists(atPath: src.appendingPathComponent("spot.mp4").path), "package over the media's own folder: refused, media untouched") }
+    try! fm.removeItem(at: src)
+    let moved = root.appendingPathComponent("Other Mac/Downloads/Ads")
+    try! fm.createDirectory(at: moved.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try! fm.moveItem(at: made, to: moved)
+    let back = try! VideoCueList.read(from: moved.appendingPathComponent("Ads.hmcues"))
+    let text = back.cues.prefix(2).map { (try? String(contentsOfFile: $0.path, encoding: .utf8)) ?? "?" }
+    check(text == ["one", "two"], "loaded package: both same-named files found, each its own (\(text))")
+    check(back.missingFiles.count == 1 && back.name == "Ads", "loaded package: only the file that was never there is missing")
+    try? fm.removeItem(at: root)
+}
+
+// Players 2, 3, … in the project: kept up to the last one in use, an empty one in between keeps its place
+do {
+    let used = [VideoCueList(cues: [cue("A")])], empty = [VideoCueList()]
+    check(VideoCuePlayerFile.save([]) == nil, "only player 1: nothing extra saved")
+    check(VideoCuePlayerFile.save([(empty, 0, false), (empty, 0, false)]) == nil, "unused players: nothing saved")
+    let s = VideoCuePlayerFile.save([(empty, 0, false), (used, 0, false), (empty, 0, false)])
+    check(s?.count == 2 && s?[1].lists.first?.cues.count == 1, "player 3 in use: players 2 and 3 saved, 4 dropped")
+    check(VideoCuePlayerFile.save([(empty, 0, true)])?.count == 1, "a player with an input but no cues is kept")
+}
+
+// Editors' uploads: safe names, only media, never overwriting, one inbox playlist per editor
+do {
+    check(CueInbox.fileName("../../etc/clip.MP4") == "clip.MP4", "a path in the name: only its last part")
+    check(CueInbox.fileName("..hidden.mov") == "hidden.mov", "no hidden files")
+    check(CueInbox.fileName("script.sh") == nil && CueInbox.fileName("noext") == nil, "only media files")
+    check(CueInbox.fileName("a/b:c.mov") == "b_c.mov", "no path characters (\(CueInbox.fileName("a/b:c.mov") ?? "nil"))")
+    check(CueInbox.editorName("  Sanne\n/../ ") == "Sanne", "editor name: trimmed, no path or control characters (\(CueInbox.editorName("  Sanne\n/../ ")))")
+    check(CueInbox.editorName(String(repeating: "x", count: 99)).count == 40, "editor name: at most 40 characters")
+    check(CueInbox.listName(editor: "Sanne") == "Inbox – Sanne" && CueInbox.listName(editor: "") == "Inbox", "one inbox playlist per editor")
+    let taken: Set<String> = ["/in/clip.mp4", "/in/clip 2.mp4"]
+    check(CueInbox.freePath("clip.mp4", in: "/in", exists: { taken.contains($0) }) == "/in/clip 3.mp4", "never overwrites a file")
+
+    // a file arriving in pieces: written as .part, renamed only when every byte is there
+    let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("vc-inbox-\(UUID().uuidString)").path
+    var w = try! InboxFile(path: dir + "/clip.mp4", size: 10)
+    check(!FileManager.default.fileExists(atPath: dir + "/clip.mp4"), "nothing under the real name while it arrives")
+    check(try! w.write(Data("hello".utf8)) == false, "5 of 10 bytes: more to come")
+    check(try! w.write(Data("world!!".utf8)) == true, "the rest (extra bytes dropped): complete")
+    check((try? String(contentsOfFile: dir + "/clip.mp4", encoding: .utf8)) == "helloworld", "the file has exactly its size")
+    var cut = try! InboxFile(path: dir + "/cut.mp4", size: 10)
+    _ = try! cut.write(Data("half".utf8)); cut.cancel()
+    check(!FileManager.default.fileExists(atPath: dir + "/cut.mp4") && !FileManager.default.fileExists(atPath: dir + "/cut.mp4.part"), "a cut-off upload leaves nothing")
+    try? FileManager.default.removeItem(atPath: dir)
+}
+
+// Inbox: an internal note for the director, kept with the cue (saved only when there is one)
+do {
+    check(CueInbox.note("  Let op: \u{07}geluid pas na 0:05\n2e regel  ") == "Let op: geluid pas na 0:05\n2e regel", "note: trimmed, control characters out, lines kept")
+    check(CueInbox.note(String(repeating: "x", count: 900)).count == 500, "note: at most 500 characters")
+    var c = VideoCue(path: "/a.mp4"); c.note = "Pas na de intro"
+    let back = try! JSONDecoder().decode(VideoCue.self, from: JSONEncoder().encode(c))
+    check(back.note == "Pas na de intro", "note saved with the cue")
+    check(!String(decoding: try! JSONEncoder().encode(VideoCue(path: "/b.mp4")), as: UTF8.self).contains("note"), "no note: not written")
+}
+
+// Inbox free space: the floor holds with several uploads at once, a silly Content-Length can't overflow
+do {
+    let G: Int64 = 1_000_000_000
+    check(CueInbox.fits(size: 1_000_000, free: 10 * G, reserved: 0, floor: 5 * G), "fits: small file")
+    check(!CueInbox.fits(size: Int(4 * G), free: 10 * G, reserved: 2 * G, floor: 5 * G), "fits: uploads running count")
+    check(!CueInbox.fits(size: Int.max, free: 10 * G, reserved: 0, floor: 5 * G), "fits: Int.max doesn't overflow")
+    check(!CueInbox.fits(size: -1, free: 10 * G, reserved: 0, floor: 5 * G), "fits: negative size")
+}
+
+// Per-cue gain: dB → level, kept in range, saved only when set
+do {
+    var c = VideoCue(path: "/a.mp4")
+    check(c.gain == 1, "no gain: level 1")
+    c.gainDB = 6
+    check(abs(c.gain - 1.9953) < 0.001, "+6 dB ≈ ×2")
+    c.gainDB = 40
+    check(abs(c.gain - Float(pow(10, 18.0 / 20))) < 0.001, "at most +18 dB")
+    c.gainDB = 6
+    let back = try! JSONDecoder().decode(VideoCue.self, from: JSONEncoder().encode(c))
+    check(back.gainDB == 6, "gain saved with the cue")
+    check(!String(decoding: try! JSONEncoder().encode(VideoCue(path: "/b.mp4")), as: UTF8.self).contains("gainDB"), "no gain: not written")
+}
+
+// Preview listening: only on a set Headphones output on its first pair (AVPlayer can't pick channels 3/4),
+// never the Mac's default output (often the hall or the stream)
+do {
+    check(CueListen.device(enabled: true, uid: "phones", firstChannel: 0) == "phones", "listen: the Headphones device")
+    check(CueListen.device(enabled: true, uid: "", firstChannel: 0) == nil, "listen: no device set → not the default output")
+    check(CueListen.device(enabled: false, uid: "phones", firstChannel: 0) == nil, "listen: Headphones output off")
+    check(CueListen.device(enabled: true, uid: "iface", firstChannel: 2) == nil, "listen: headphones on channels 3/4 → no")
+}
+
+// Inbox speed limit: the upload never takes the network or the disk from the show
+do {
+    check(CueInbox.limit(live: false) == 25_000_000 && CueInbox.limit(live: true) == 12_500_000, "25 MB/s, 12.5 MB/s while outputs run")
+    check(CueInbox.wait(bytes: 25_000_000, elapsed: 1, limit: 25_000_000) == 0, "on pace: no wait")
+    check(abs(CueInbox.wait(bytes: 50_000_000, elapsed: 1, limit: 25_000_000) - 1) < 0.001, "twice too fast after 1 s: wait 1 s")
+    check(CueInbox.wait(bytes: 1_000, elapsed: 0, limit: 25_000_000) < 0.001, "the start is never held up")
+}
+
+// Replay clips go to the end of the playlist "Replays", made when there is none
+do {
+    var show = VideoCueList(cues: [cue("A")]); show.name = "Show"; show.goOnAirDefault = true
+    var (all, k) = VideoCueList.adding([cue("R1")], toListNamed: "Replays", in: [show])
+    check(all.count == 2 && k == 1 && all[1].name == "Replays" && all[1].cues.map(\.displayName) == ["R1"], "first clip: a new Replays playlist")
+    check(all[0] == show, "the show's playlist is untouched")
+    (all, k) = VideoCueList.adding([cue("R2")], toListNamed: "replays", in: all)
+    check(all.count == 2 && k == 1 && all[1].cues.map(\.displayName) == ["R1", "R2"], "next clip: at the end of the same playlist (name in any case)")
+    var r = VideoCueList(); r.name = "Replays"; r.goOnAirDefault = true; r.offActionDefault = .stop
+    (all, _) = VideoCueList.adding([cue("R3")], toListNamed: "Replays", in: [r])
+    check(all[0].cues[0].goOnAir && all[0].cues[0].offAction == .stop, "a clip takes the playlist's switch settings")
+}
+
 // Dropping on the lower half of a cue: after it, in its group
 do {
     var l = pl; l.moveCues([pl[0].id], after: pl[2].id)
@@ -323,6 +475,35 @@ do {
     var e = CueMachine(cues: [cue("A"), cue("B")]); e.skip = { $0.displayName == "B" }
     _ = e.go()
     check(e.go().isEmpty && e.go(auto: true).isEmpty && e.live == 0, "only unusable cues left: GO does nothing, A stays on")
+}
+
+// Ready a cue (a click with nothing live): loaded, shown still on its first frame, not playing; GO plays that deck
+do {
+    var r = CueMachine(cues: [cue("A", fadeIn: 1), cue("B")])
+    r.select(1)
+    var c = r.arm()
+    check(c == [.load(deck: 0, cue: r.cues[1]), .fade(deck: 0, to: 1, seconds: 0)] && r.armed == 0 && r.live == nil, "arm: loaded and shown, not playing (\(c))")
+    check(r.arm().isEmpty, "arming the same cue again does nothing")
+    check(r.fadeFinished(deck: 0).isEmpty && r.armed == 0, "its (instant) fade-in ending leaves the readied cue in place")
+    r.select(0)
+    c = r.arm()
+    check(c == [.stop(deck: 0), .load(deck: 0, cue: r.cues[0]), .fade(deck: 0, to: 1, seconds: 0)], "another cue: the readied one is replaced (\(c))")
+    c = r.go()
+    check(c == [.fade(deck: 0, to: 0, seconds: 0), .play(deck: 0), .fade(deck: 0, to: 1, seconds: 1)] && r.live == 0 && r.armed == nil && r.selected == 1,
+          "GO plays the readied deck with the cue's fade-in, no new load (\(c))")
+    check(r.arm().isEmpty, "nothing is readied while a cue is live")
+    _ = r.panic()
+    r.select(0); _ = r.arm(); r.select(1)
+    c = r.go()
+    check(c == [.stop(deck: 0), .load(deck: 0, cue: r.cues[1]), .play(deck: 0), .fade(deck: 0, to: 1, seconds: 0)], "GO on another cue than the readied one: that one goes, the readied one away (\(c))")
+    var q = CueMachine(cues: [cue("A")]); _ = q.arm()
+    c = q.go()
+    check(c == [.play(deck: 0)], "GO on a readied cue without fade-in: only play (\(c))")
+    var s = CueMachine(cues: [cue("A")]); _ = s.arm()
+    c = s.stop()
+    check(c == [.stop(deck: 0)] && s.armed == nil && s.deckCue == [nil, nil], "STOP takes a readied cue away (\(c))")
+    var p = CueMachine(cues: [cue("A")]); _ = p.arm(); _ = p.panic()
+    check(p.armed == nil, "PANIC too")
 }
 
 if failures == 0 { print("videocue: all checks passed") } else { print("videocue: \(failures) failed"); exit(1) }

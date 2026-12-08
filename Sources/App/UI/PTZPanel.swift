@@ -49,8 +49,12 @@ struct PTZPanel: View {
                         PTZZoomRocker(ptz: ptz).frame(width: 220, height: 28)
                         Text(L("속도")).font(.caption).foregroundColor(.secondary)
                         Slider(value: $ptz.config.panTiltSpeed, in: 0.05...1).labelsHidden().frame(width: 220)
+                        Text(L("부드럽게 시작·정지") + (ptz.config.smoothTime > 0 ? String(format: " %.1f s", ptz.config.smoothTime) : " — " + L("끔")))
+                            .font(.caption).foregroundColor(.secondary)
+                        Slider(value: $ptz.config.smoothTime, in: 0...2, step: 0.1).labelsHidden().frame(width: 220)
                         HStack {
                             Button(L("홈")) { ptz.home() }
+                            PTZTrackButton(ptz: ptz)
                             Button(L("자동 초점")) { ptz.focusAuto() }
                         }
                     }
@@ -112,10 +116,7 @@ struct PTZJoystick: View {
     var body: some View {
         GeometryReader { g in
             let r = min(g.size.width, g.size.height) / 2
-            ZStack {
-                Circle().stroke(Color.secondary.opacity(0.5), lineWidth: 1)
-                Circle().fill(Color.primary.opacity(0.85)).frame(width: r * 0.42, height: r * 0.42).offset(offset)
-            }
+            PTZJoystickFace(r: r, offset: offset)
             .contentShape(Circle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { v in

@@ -125,6 +125,41 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 960, height: 560)
+        Window("Remote Studio", id: "remotestudio") {
+            RemoteLinkWindow()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 1120, height: 800)
+        Window("Videohub", id: "videohub") {
+            VideohubWindow()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 1100, height: 700)
+        Window("HyperDeck", id: "hyperdeck") {
+            HyperDeckWindow()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 560, height: 600)
+        Window("Data Sources", id: "datasources") {
+            DataSourcesSheet(manager: engine.dataSources)
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 900, height: 600)
+        Window("Scripts", id: "scripts") {
+            ScriptsWindow()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 860, height: 560)
         Window("Audio Mixer", id: "audiomixer") {
             AudioMixerWindow()
                 .id(language + skin + look)
@@ -132,6 +167,13 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 520, height: 640)
+        Window("Teleprompter", id: "prompter") {
+            PrompterWindow()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 1200, height: 760)
         Window("Talent Cue", id: "talentcue") {
             TalentCueWindow()
                 .id(language + skin + look)
@@ -275,6 +317,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Backstage keeps the Talent screen up and starts HongMix again.
         if !ProjectIO.terminatingFromSignal { BackstageLink.stop() }
         AppLog.info("HongMix quits")
+        PTZManager.shared.stopAll()
         guard let engine = engine else { return }
         ProjectIO.autosave(engine)
         DisplayMap.shared.closeAll()
@@ -291,6 +334,8 @@ enum AfterLaunch {
     static func run(_ engine: SwitcherEngine) {
         DisplayMap.shared.start(engine: engine)
         OutputWindows.shared.start(engine: engine)
+        VideohubEngine.shared.start()
+        HyperDeckEngine.shared.start()
         FocusGuard.shared.launch {
             if SystemCheck.showAtLaunch { StartupCheckWindow.show(engine: engine) }
         }
@@ -683,11 +728,14 @@ struct ToolsCommands: Commands {
 private struct ToolsMenuItems: View {
     @Environment(\.openWindow) private var openWindow
     @AppStorage(GuestCallEngine.enabledKey) private var remoteGuests = false
+    @AppStorage(VideohubEngine.enabledKey) private var videohub = false
+    @AppStorage(HyperDeckEngine.enabledKey) private var hyperdeck = false
     var body: some View {
         Button("ToolViewer") { openWindow(id: "toolviewer") }
             .keyboardShortcut("t", modifiers: [.command, .shift])
         Divider()
         Button("Rundown") { openWindow(id: "rundown") }
+        Button("Data Sources") { openWindow(id: "datasources") }
         Button("Audio Mixer") { openWindow(id: "audiomixer") }
         Button("Replay") { openWindow(id: "replay") }
         Button("Scopes") { openWindow(id: "scopes") }
@@ -696,6 +744,11 @@ private struct ToolsMenuItems: View {
         Divider()
         if remoteGuests { Button("Remote Guests") { openWindow(id: "videocall") } }
         Button("Talent Cue") { openWindow(id: "talentcue") }
+        Button("Remote Studio") { openWindow(id: "remotestudio") }
+        Button("Teleprompter") { openWindow(id: "prompter") }
+        if videohub { Button("Videohub") { openWindow(id: "videohub") } }
+        if hyperdeck { Button("HyperDeck") { openWindow(id: "hyperdeck") } }
+        Button("Scripts") { openWindow(id: "scripts") }
         Button("Video Cue") { openWindow(id: "videocue") }
         Button("MultiLayouts") { openWindow(id: "multilayouts") }
         Divider()

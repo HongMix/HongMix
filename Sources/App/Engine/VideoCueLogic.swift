@@ -3,6 +3,14 @@ import CoreGraphics
 
 /// Video Cue (cue-list playback, VideoCue.swift): the parts without AppKit/engine, so tests/videocue can run them.
 
+/// Listening to the inspector's preview: only on the mixer's Headphones output, when it is on, has a device and
+/// uses its first pair (AVPlayer plays on channels 1/2). Never the Mac's default output: often the hall or stream.
+enum CueListen {
+    static func device(enabled: Bool, uid: String, firstChannel: Int) -> String? {
+        enabled && !uid.isEmpty && firstChannel == 0 ? uid : nil
+    }
+}
+
 /// One line of the cue list.
 struct VideoCue: Codable, Identifiable, Equatable {
     enum Kind: String, Codable { case video, still, audio }
@@ -33,6 +41,12 @@ struct VideoCue: Codable, Identifiable, Equatable {
     /// back on Program), or stop it so the next cue is ready.
     enum OffAction: String, Codable, CaseIterable { case nothing, pause, stop }
     var offAction = OffAction.nothing
+    /// Internal note for the director (e.g. from an editor's upload); never on air.
+    var note = ""
+    /// Sound level of this cue in dB (−24…+18): boosts a quiet clip, on air and in the preview.
+    var gainDB = 0.0
+    static let gainRange = -24.0...18.0
+    var gain: Float { Float(pow(10, min(max(gainDB, Self.gainRange.lowerBound), Self.gainRange.upperBound) / 20)) }
     /// Older name of `offAction == .stop` (still read from and written to projects).
     var nextOnLeave: Bool {
         get { offAction == .stop }
@@ -50,7 +64,7 @@ struct VideoCue: Codable, Identifiable, Equatable {
 
     private enum K: String, CodingKey { case id, path, name, kind, inPoint, outPoint, fadeIn, fadeOut, endAction, stillSeconds,
                                         fit, zoom, panX, panY, cropL, cropT, cropR, cropB, hiddenOn,
-                                        goOnAir, nextOnLeave, offAction, group }
+                                        goOnAir, nextOnLeave, offAction, group, note, gainDB }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: K.self)
@@ -77,6 +91,8 @@ struct VideoCue: Codable, Identifiable, Equatable {
         offAction = (try? c.decode(OffAction.self, forKey: .offAction))
             ?? (((try? c.decode(Bool.self, forKey: .nextOnLeave)) ?? false) ? .stop : .nothing)
         group = try? c.decode(UUID.self, forKey: .group)
+        note = (try? c.decode(String.self, forKey: .note)) ?? ""
+        gainDB = (try? c.decode(Double.self, forKey: .gainDB)) ?? 0
     }
 
     func encode(to encoder: Encoder) throws {
@@ -91,6 +107,8 @@ struct VideoCue: Codable, Identifiable, Equatable {
         try c.encode(nextOnLeave, forKey: .nextOnLeave)     // older builds read this
         try c.encode(offAction, forKey: .offAction)
         try c.encodeIfPresent(group, forKey: .group)
+        if !note.isEmpty { try c.encode(note, forKey: .note) }
+        if gainDB != 0 { try c.encode(gainDB, forKey: .gainDB) }
     }
 
     /// Show a still for `s` seconds; a set time with "hold last frame" makes no sense, so that end becomes "to black".
@@ -216,6 +234,8 @@ struct CueMachine {
     private(set) var live: Int?
     /// Which cue each deck holds.
     private(set) var deckCue: [VideoCue?] = [nil, nil]
+    /// The deck holding a readied cue: loaded and shown on its first frame, not playing (nil = none).
+    private(set) var armed: Int?
     /// Groups whose cues play one after another.
     var playThrough: Set<UUID> = []
     /// The playlist a deck's cue came from (to play its group on after a switch to another playlist).
@@ -231,10 +251,39 @@ struct CueMachine {
     mutating func go(auto: Bool = false) -> [DeckCommand] {
         if !auto, cues.indices.contains(selected), skip(cues[selected]) { return [] }
         while cues.indices.contains(selected), skip(cues[selected]) { selected += 1 }
-        guard cues.indices.contains(selected) else { return [] }
-        let out = start(cues[selected], source: (listToken, cues, playThrough))
+        var out = disarm(keeping: cues.indices.contains(selected) ? cues[selected] : nil)
+        if let d = armed {          // the readied cue: already loaded and shown, it only has to play
+            armed = nil; live = d; deckSource[d] = (listToken, cues, playThrough); selected += 1
+            // …with its fade-in, as an unreadied GO (readying showed it at full level)
+            guard let f = deckCue[d]?.fadeIn, f > 0 else { return [.play(deck: d)] }
+            return [.fade(deck: d, to: 0, seconds: 0), .play(deck: d), .fade(deck: d, to: 1, seconds: f)]
+        }
+        guard cues.indices.contains(selected) else { return out }
+        out += start(cues[selected], source: (listToken, cues, playThrough))
         selected += 1
         return out
+    }
+
+    /// Readies the selected cue while nothing is live: loaded on a free deck, shown still on its first frame.
+    /// (The operator clicked it; GO then only has to press play.) Nothing while a cue is live.
+    mutating func arm() -> [DeckCommand] {
+        guard live == nil, cues.indices.contains(selected), !skip(cues[selected]) else { return [] }
+        let c = cues[selected]
+        if let d = armed, deckCue[d]?.id == c.id { return [] }
+        var out = disarm(keeping: nil)
+        let deck = deckCue[0] == nil ? 0 : 1
+        if deckCue[deck] != nil { out.append(.stop(deck: deck)) }
+        out += [.load(deck: deck, cue: c), .fade(deck: deck, to: 1, seconds: 0)]
+        deckCue[deck] = c
+        armed = deck
+        return out
+    }
+
+    /// Takes the readied cue away unless it is `keeping`.
+    private mutating func disarm(keeping c: VideoCue?) -> [DeckCommand] {
+        guard let d = armed, deckCue[d]?.id != c?.id else { return [] }
+        armed = nil; deckCue[d] = nil; deckSource[d] = nil
+        return [.stop(deck: d)]
     }
 
     /// Put `c` on the free deck and crossfade into it (from `source`, the playlist it belongs to).
@@ -250,6 +299,7 @@ struct CueMachine {
     }
 
     mutating func stop() -> [DeckCommand] {
+        if live == nil { return disarm(keeping: nil) }
         guard let d = live, let c = deckCue[d] else { return [] }
         live = nil
         return [.fade(deck: d, to: 0, seconds: c.fadeOut)]
@@ -260,7 +310,7 @@ struct CueMachine {
         let out = (0..<2).filter { deckCue[$0] != nil }.map { DeckCommand.stop(deck: $0) }
         deckCue = [nil, nil]
         deckSource = [nil, nil]
-        live = nil
+        live = nil; armed = nil
         return out
     }
 
@@ -354,7 +404,7 @@ struct CueMachine {
 
     /// The engine finished a fade on `deck`. A deck that faded out (not the live one) is closed.
     mutating func fadeFinished(deck: Int) -> [DeckCommand] {
-        guard deck != live, deckCue[deck] != nil else { return [] }
+        guard deck != live, deck != armed, deckCue[deck] != nil else { return [] }
         deckCue[deck] = nil
         return [.stop(deck: deck)]
     }
@@ -450,6 +500,209 @@ extension VideoCueList {
         return l
     }
 
+    /// Point missing media at files with the same name among `files` (a folder's contents, any depth).
+    /// Same name more than once: the one whose folder is named like the old one, else the first.
+    /// Returns how many cues were relinked.
+    @discardableResult
+    mutating func relink(using files: [String], exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Int {
+        let byName = Dictionary(grouping: files) { ($0 as NSString).lastPathComponent.lowercased() }
+        var n = 0
+        for i in cues.indices where !exists(cues[i].path) {
+            let old = cues[i].path as NSString
+            guard let found = byName[old.lastPathComponent.lowercased()] else { continue }
+            let folder = (old.deletingLastPathComponent as NSString).lastPathComponent.lowercased()
+            cues[i].path = found.first { (($0 as NSString).deletingLastPathComponent as NSString).lastPathComponent.lowercased() == folder } ?? found[0]
+            n += 1
+        }
+        return n
+    }
+
+    /// Every file in `folder` and its subfolders (for `relink`).
+    static func files(in folder: URL) -> [String] {
+        let e = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
+        return (e?.allObjects as? [URL] ?? []).map(\.path)
+    }
+
+    /// A package's file name in Media/ for each media path (each file once; same name → "name 2.ext").
+    func packageNames() -> [String: String] {
+        var out: [String: String] = [:], used = Set<String>()
+        for path in cues.map(\.path) where out[path] == nil {
+            let base = ((path as NSString).lastPathComponent as NSString)
+            let stem = base.deletingPathExtension, ext = base.pathExtension
+            var name = base as String, k = 2
+            while used.contains(name.lowercased()) {
+                name = "\(stem) \(k)" + (ext.isEmpty ? "" : ".\(ext)"); k += 1
+            }
+            used.insert(name.lowercased()); out[path] = name
+        }
+        return out
+    }
+
+    enum PackageError: Error { case holdsMedia, notPackage }
+
+    /// This playlist as a package in `folder` (made here): `<name>.hmcues` + a Media folder with a copy
+    /// of each file, so it can be sent on and loaded on another Mac. Returns how many media files were missing.
+    func package(name: String, into folder: URL) throws -> Int {
+        let fm = FileManager.default
+        let inside = folder.standardizedFileURL.path + "/"
+        if cues.contains(where: { URL(fileURLWithPath: $0.path).standardizedFileURL.path.hasPrefix(inside) }) { throw PackageError.holdsMedia }
+        // the save panel already asked before replacing: the old folder goes to the Trash, but only an older
+        // package (an .hmcues inside) or an empty folder: "replace" on a folder of other work must not bin it
+        var isDir: ObjCBool = false
+        if fm.fileExists(atPath: folder.path, isDirectory: &isDir) {
+            if isDir.boolValue {
+                let inner = try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
+                if !inner.isEmpty && !inner.contains(where: { $0.pathExtension.lowercased() == Self.fileExtension }) {
+                    throw PackageError.notPackage
+                }
+            }
+            try fm.trashItem(at: folder, resultingItemURL: nil)
+        }
+        let media = folder.appendingPathComponent("Media")
+        try fm.createDirectory(at: media, withIntermediateDirectories: true)
+        let names = packageNames()
+        var out = forFile, missing = 0, copied = Set<String>()
+        for (path, file) in names {
+            let to = media.appendingPathComponent(file)
+            guard fm.fileExists(atPath: path) else { missing += 1; continue }
+            try fm.copyItem(at: URL(fileURLWithPath: path), to: to)   // APFS: a clone, instant
+            copied.insert(path)
+        }
+        // a missing file keeps its old path (it may still turn up by relinking)
+        for i in out.cues.indices where copied.contains(out.cues[i].path) {
+            out.cues[i].path = media.appendingPathComponent(names[out.cues[i].path]!).path
+        }
+        if (out.name ?? "").isEmpty { out.name = name }
+        let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try enc.encode(out).write(to: folder.appendingPathComponent(name + "." + Self.fileExtension))
+        return missing
+    }
+
+    /// A saved list as a fresh copy (new ids); missing media are looked for in the Media folder next to it
+    /// (a package). Only there: a loose list in Downloads must not search, or link, the whole folder.
+    static func read(from url: URL) throws -> VideoCueList {
+        var l = try JSONDecoder().decode(VideoCueList.self, from: Data(contentsOf: url)).freshCopy
+        if !l.missingFiles.isEmpty { l.relink(using: files(in: url.deletingLastPathComponent().appendingPathComponent("Media"))) }
+        return l
+    }
+
+    /// `new` at the end of the playlist called `name` (any case), made at the end when there is none.
+    /// The cues take that playlist's switch settings. Returns the playlists and the index of the one used.
+    static func adding(_ new: [VideoCue], toListNamed name: String, in lists: [VideoCueList]) -> ([VideoCueList], Int) {
+        var all = lists
+        let k = all.firstIndex { ($0.name ?? "").caseInsensitiveCompare(name) == .orderedSame } ?? {
+            var l = VideoCueList(); l.name = name; all.append(l); return all.count - 1
+        }()
+        all[k].cues += new.map { c in
+            var c = c
+            c.goOnAir = all[k].goOnAirDefault ?? false
+            c.offAction = all[k].offActionDefault ?? .nothing
+            return c
+        }
+        return (all, k)
+    }
+
     /// Cues whose media file is missing on this Mac.
     var missingFiles: [VideoCue] { cues.filter { !FileManager.default.fileExists(atPath: $0.path) } }
+}
+
+/// A Video Cue player beyond the first, as saved in a project: its playlists and the one shown.
+struct VideoCuePlayerFile: Codable, Equatable {
+    var lists: [VideoCueList]
+    var shown: Int
+
+    /// Players 2, 3, … to save (`lists`, `shown`, has an input): up to the last one that has cues or an input,
+    /// so an empty player in between keeps its number; nil when none.
+    static func save(_ players: [(lists: [VideoCueList], shown: Int, hasInput: Bool)]) -> [VideoCuePlayerFile]? {
+        guard let last = players.lastIndex(where: { $0.hasInput || $0.lists.contains { !$0.cues.isEmpty } }) else { return nil }
+        return players[...last].map { VideoCuePlayerFile(lists: $0.lists, shown: $0.shown) }
+    }
+}
+
+/// Editors' uploads (the Video Cue inbox link): safe names, only media files, the inbox playlist per editor.
+enum CueInbox {
+    static let mediaExtensions: Set<String> = ["mov", "mp4", "m4v", "mxf", "mkv", "webm", "avi", "mts", "m2ts",
+                                               "jpg", "jpeg", "png", "heic", "tif", "tiff", "gif",
+                                               "wav", "mp3", "m4a", "aif", "aiff", "aac"]
+
+    /// A file name from the browser made safe: its last part, no path characters, no leading dots;
+    /// nil when it isn't a media file.
+    static func fileName(_ raw: String) -> String? {
+        var n = (raw as NSString).lastPathComponent.replacingOccurrences(of: ":", with: "_")
+        n = String(n.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }.map(Character.init))
+        while n.hasPrefix(".") { n.removeFirst() }
+        let ext = (n as NSString).pathExtension.lowercased()
+        return mediaExtensions.contains(ext) && n.count > ext.count + 1 ? n : nil
+    }
+
+    /// The editor's name as typed on the page: no path or control characters, trimmed, at most 40 characters.
+    static func editorName(_ raw: String) -> String {
+        let bad = CharacterSet.controlCharacters.union(CharacterSet(charactersIn: "/\\:"))
+        var n = String(raw.unicodeScalars.filter { !bad.contains($0) }.map(Character.init))
+        n = n.replacingOccurrences(of: "..", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return String(n.prefix(40))
+    }
+
+    /// Room for an upload: the file plus the uploads already running must leave `floor` bytes free (no overflow
+    /// with a silly Content-Length).
+    static func fits(size: Int, free: Int64, reserved: Int64, floor: Int64) -> Bool {
+        size >= 0 && Int64(size) <= free - floor - reserved
+    }
+
+    /// An editor's note for the director: control characters out (new lines kept), at most 500 characters.
+    static func note(_ s: String) -> String {
+        let kept = s.unicodeScalars.filter { $0 == "\n" || !CharacterSet.controlCharacters.contains($0) }
+        return String(String(String.UnicodeScalarView(kept)).trimmingCharacters(in: .whitespacesAndNewlines).prefix(500))
+    }
+
+    static func listName(editor: String) -> String { editor.isEmpty ? "Inbox" : "Inbox – \(editor)" }
+
+    /// Bytes per second an upload may take: 200 Mbit/s leaves a gigabit network ~800 Mbit/s for NDI;
+    /// half while a stream / recording / other output runs (the network and the recording disk are the show's).
+    static func limit(live: Bool) -> Double { live ? 12_500_000 : 25_000_000 }
+
+    /// Seconds to wait before reading more, after `bytes` in `elapsed` seconds, to stay at `limit` on average.
+    static func wait(bytes: Int, elapsed: Double, limit: Double) -> Double { max(0, Double(bytes) / limit - elapsed) }
+
+    /// `name` in `folder`, or "name 2.ext", "name 3.ext" … when taken: an upload never overwrites a file.
+    static func freePath(_ name: String, in folder: String, exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> String {
+        let stem = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
+        var path = (folder as NSString).appendingPathComponent(name), k = 2
+        while exists(path) || exists(path + ".part") {
+            path = (folder as NSString).appendingPathComponent("\(stem) \(k)" + (ext.isEmpty ? "" : ".\(ext)")); k += 1
+        }
+        return path
+    }
+}
+
+/// One upload arriving in pieces: written to `<path>.part`, renamed to `path` when all `size` bytes are there.
+struct InboxFile {
+    let path: String
+    let size: Int
+    private(set) var written = 0
+    private let handle: FileHandle
+
+    init(path: String, size: Int) throws {
+        self.path = path; self.size = size
+        try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        guard FileManager.default.createFile(atPath: path + ".part", contents: nil) else { throw CocoaError(.fileWriteUnknown) }
+        handle = try FileHandle(forWritingTo: URL(fileURLWithPath: path + ".part"))
+    }
+
+    /// Returns true when the file is complete (and in place). Bytes past `size` are dropped.
+    mutating func write(_ d: Data) throws -> Bool {
+        let take = d.prefix(size - written)
+        try handle.write(contentsOf: take)
+        written += take.count
+        guard written >= size else { return false }
+        try handle.close()
+        try FileManager.default.moveItem(atPath: path + ".part", toPath: path)
+        return true
+    }
+
+    /// The upload was cut off: nothing stays behind.
+    func cancel() {
+        try? handle.close()
+        try? FileManager.default.removeItem(atPath: path + ".part")
+    }
 }

@@ -44,6 +44,9 @@ final class ShortcutManager: ObservableObject {
         "DataSourceNextRow", "DataSourcePreviousRow", "DataSourceSelectRow", "SetTablePage",
         "VideoCueGo", "VideoCueStop", "VideoCuePanic", "VideoCueNext", "VideoCuePrevious", "VideoCueSelect",
         "MultiLayoutScene", "MultiLayoutNext", "MultiLayoutPrevious", "MultiLayoutBoxInput", "MultiLayoutBoxOn", "MultiLayoutBoxOff",
+        "ScriptStart", "ScriptStop", "ScriptStopAll",
+        "PrompterPlayPause", "PrompterFaster", "PrompterSlower",
+        "RemoteStudioConnect", "RemoteStudioDisconnect", "RemoteStudioToggle",
     ]
 
     /// Plain keys a window uses itself (by window title); user shortcuts don't take them there.

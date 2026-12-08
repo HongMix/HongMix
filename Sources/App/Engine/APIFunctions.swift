@@ -142,10 +142,21 @@ enum APIProcessor {
             return nil
         }
         if fn.hasPrefix("replay") { return ReplayEngine.shared.api(fn, value, q) }
-        if fn.hasPrefix("videocue") { return VideoCueEngine.shared.api(fn, value) }
+        if fn.hasPrefix("videocue") {   // HongMix: Player = 1, 2, … or Input = a Video Cue input picks the player (else 1)
+            if let p = q["player"], !p.isEmpty {
+                guard let vc = VideoCueEngine.players.first(where: { $0.number == Int(p) }) else { return "No Video Cue player \(p)" }
+                return vc.api(fn, value)
+            }
+            return ((input as? VideoCueInput)?.player ?? .shared).api(fn, value)
+        }
         if fn.hasPrefix("multilayout") { return MultiLayoutInput.api(fn, value, input, e) }
         if fn.hasPrefix("guestcall") { return GuestCallEngine.shared.api(fn, value) }   // refused with the option off
         if fn.hasPrefix("toolviewer") { return ToolViewerAPI.api(fn, value) }
+        if fn.hasPrefix("script") { return ScriptManager.shared.api(fn, value, e) }
+        if fn.hasPrefix("videohub") { return VideohubEngine.shared.api(fn, value) }
+        if fn.hasPrefix("hyperdeck") { return HyperDeckEngine.shared.api(fn, value) }
+        if fn.hasPrefix("prompter") { return PrompterEngine.shared.api(fn, value) }
+        if fn.hasPrefix("remotestudio") { return e.remoteStudioAPI(fn, value) }
 
         // --- Transitions by effect name: Fade, Merge, Wipe, Slide, Fly, CrossZoom, Zoom
         if let t = TransitionType.named(function), t != .dip {
@@ -1049,8 +1060,9 @@ enum APIProcessor {
                 b.column = b.resolvedColumn(headers: src.headers)
             }
             if let fm = q["format"] { b.format = fm }
+            if let sep = q["separator"] { b.separator = sep }
             if parts.count > 2, !parts[2].isEmpty {
-                guard let target = DataTarget(rawValue: parts[2].lowercased()) else { return "Target: text|image|color|visible|table" }
+                guard let target = DataTarget(rawValue: parts[2].lowercased()) else { return "Target: text|image|color|visible|table|allrows" }
                 b.target = target
             }
             if parts.count > 3 {
@@ -1716,6 +1728,7 @@ enum APIProcessor {
         case .multiLayout: return "MultiLayout"
         case .videoCall: return "VideoCall"
         case .clock: return "Clock"
+        case .prompter: return "Teleprompter"
         }
     }
 
@@ -1809,10 +1822,9 @@ enum APIProcessor {
         let rp = ReplayEngine.shared
         x += "<hmReplay events=\"\(rp.events.count)\" recording=\"\(tf(rp.recording))\" exporting=\"\(rp.exports.count)\">\(esc(rp.exportMessage))</hmReplay>"
         x += "<fullscreen>\(tf(FullscreenOutput.shared.isShowing))</fullscreen>"
-        do {    // Video Cue: the list, the selected cue and the one on air (feedback for Companion / Stream Deck)
-            let vc = VideoCueEngine.shared
+        for vc in VideoCueEngine.players {    // Video Cue (player 1 first): the list, the selected cue and the one on air (feedback for Companion / Stream Deck)
             let liveCue = vc.liveIndex
-            x += "<hmVideoCue selected=\"\(vc.selected + 1)\" live=\"\(liveCue.map { String($0 + 1) } ?? "")\" "
+            x += "<hmVideoCue player=\"\(vc.number)\" selected=\"\(vc.selected + 1)\" live=\"\(liveCue.map { String($0 + 1) } ?? "")\" "
             x += "list=\"\(vc.shown + 1)\" listName=\"\(esc(vc.listName(vc.shown)))\" paused=\"\(tf(vc.livePaused))\" "
             x += "remaining=\"\(vc.remaining.map { String(format: "%.1f", $0) } ?? "")\">"
             for (k, c) in vc.list.cues.enumerated() {

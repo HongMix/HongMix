@@ -229,14 +229,18 @@ final class SwitcherEngine {
     }
     private var inputList: [InputSource] = [] { didSet { inputsSubject.send(inputList); refreshVisibleBuses() } }
     private var outputList: [OutputChannel] = [] { didSet { refreshVisibleBuses() } }
+    /// Remote Studio (Hongmix2Hongmix) outputs: rendered like outputs, but not part of the broadcast (Stream button,
+    /// ON AIR, Outputs list, API, Companion, project file). Kept across projects; settings in RemoteLinkStore.
+    private(set) var remoteOutputs: [OutputChannel] = []
     private var inputChildRevision = 0
     private var outputChildRevision = 0
-    private(set) var programID: UUID? { didSet { if programID != oldValue { programBefore = oldValue; programIDSubject.send(programID); videoCueOnAir(oldValue) } } }
+    private(set) var programID: UUID? { didSet { if programID != oldValue { programBefore = oldValue; programIDSubject.send(programID); videoCueOnAir(oldValue); HyperDeckEngine.shared.programChanged(from: oldValue, to: programID) } } }
     /// Video Cue: start the next cue when its input goes on air / ready the next one when it leaves (per cue).
     private func videoCueOnAir(_ old: UUID?) {
-        let was = old.flatMap { input(withID: $0) } is VideoCueInput
-        let now = programID.flatMap { input(withID: $0) } is VideoCueInput
-        if was != now { VideoCueEngine.shared.programChanged(onAir: now) }
+        // per player: a cut from one player's input to another's is one leaving and the other going on air
+        let was = (old.flatMap { input(withID: $0) } as? VideoCueInput)?.player
+        let now = (programID.flatMap { input(withID: $0) } as? VideoCueInput)?.player
+        if was !== now { was?.programChanged(onAir: false); now?.programChanged(onAir: true) }
     }
     /// What was on Program before (a MultiLayout going on air animates out of it).
     @ObservationIgnored private var programBefore: UUID?
@@ -480,6 +484,8 @@ final class SwitcherEngine {
     @ObservationIgnored private var running = false
     @ObservationIgnored private var renderFormat: VideoFormat
     @ObservationIgnored private var audioAccumulator: Int = 0
+    /// Mix-minus requests for this tick (render thread), reused so a running Remote Studio link allocates nothing per tick.
+    @ObservationIgnored private var minusScratch: [UUID: UUID] = [:]
     @ObservationIgnored private var statsTimer: Timer?
     @ObservationIgnored private var mediaTimer: Timer?
     private let childChangeSubject = PassthroughSubject<UUID, Never>()
@@ -522,7 +528,8 @@ final class SwitcherEngine {
         MultiLayoutInput.cancelExit = { [weak self] in self?.cancelLayoutExit() }
         GuestCallEngine.shared.inputs = { [weak self] in self?.inputs ?? [] }
         GuestCallEngine.shared.engine = self
-        VideoCueEngine.outputs = { [weak self] in self?.inputs.filter { $0 is VideoCueInput }.map(\.id) ?? [] }
+        VideoCueEngine.inputs = { [weak self] in self?.inputs.compactMap { $0 as? VideoCueInput } ?? [] }
+        VideoCueInbox.outputsLive = { [weak self] in self?.outputs.contains { $0.running } ?? false }
     }
 
     private func watch(_ id: UUID, _ publisher: ObservableObjectPublisher, output: Bool = false) {
@@ -569,8 +576,7 @@ final class SwitcherEngine {
         InputSource.heldChanged = { [weak self] in self?.heldTick &+= 1 }
         // Talent Display video strip: the live Video Cue first, else a media file playing on Program
         TalentCue.nowPlaying = { [weak self] in
-            let vc = VideoCueEngine.shared
-            if let c = vc.liveCue, let r = vc.remaining { return (c.displayName, r) }
+            for vc in VideoCueEngine.players { if let c = vc.liveCue, let r = vc.remaining { return (c.displayName, r) } }
             guard let self, let i = self.input(withID: self.programID), i.kind == .media, i.playing, i.duration > 0 else { return nil }
             let end = i.markOut > 0 ? min(i.markOut, i.duration) : i.duration
             guard i.rate > 0.01 else { return nil }          // paused, stopped or playing backwards: no time left to show
@@ -669,7 +675,7 @@ final class SwitcherEngine {
     }
 
     func shutdown() {
-        for o in outputs where o.running { o.stop(waitForClose: true) }
+        for o in outputs + remoteOutputs where o.running { o.stop(waitForClose: true) }
         stopMultiCorder(wait: true)
         stopRenderLoop()
         for i in inputs { i.stop() }
@@ -689,7 +695,7 @@ final class SwitcherEngine {
     @discardableResult
     func setFormat(_ f: VideoFormat) -> Bool {
         if f == format { return true }
-        if outputs.contains(where: { $0.running }) || multiCorderOn { return false }
+        if (outputs + remoteOutputs).contains(where: { $0.running }) || multiCorderOn { return false }
         stopRenderLoop()
         format = f
         startRenderThread()
@@ -762,6 +768,12 @@ final class SwitcherEngine {
         watch(fresh.id, fresh.objectWillChange)
         syncRenderLists()
         fresh.start()
+        // the input on Program now shows another Video Cue player (same id, so programID's didSet won't see it):
+        // the old player leaves the air, the new one goes on
+        if input.id == programID {
+            let was = (input as? VideoCueInput)?.player, now = (fresh as? VideoCueInput)?.player
+            if was !== now { was?.programChanged(onAir: false); now?.programChanged(onAir: true) }
+        }
     }
 
     func moveInput(from: Int, to: Int) {
@@ -775,7 +787,7 @@ final class SwitcherEngine {
     private func syncRenderLists() {
         stateLock.lock()
         renderInputs = inputs
-        renderOutputs = outputs
+        renderOutputs = outputs + remoteOutputs
         stateLock.unlock()
     }
 
@@ -857,8 +869,8 @@ final class SwitcherEngine {
         return out
     }
 
-    /// Live directly, or visible inside a layer of something that is live.
-    private func isOnAir(_ id: UUID) -> Bool {
+    /// Live directly, or visible inside a layer of something that is live. (Internal: Video Cue's click-to-ready asks.)
+    func isOnAir(_ id: UUID) -> Bool {
         if isLive(id) { return true }
         var roots: [UUID?] = [programID]
         for i in 0..<SwitcherEngine.overlayCount where overlayOn[i] { roots.append(overlayIDs[i]) }
@@ -1003,6 +1015,7 @@ final class SwitcherEngine {
         fireTriggers(i, overlay ? .overlayIn : .transitionIn)
         startTransportIfAuto(i)
         if let t = i as? TitleInput { t.setOffAir(false) }   // full rate before the first on-air frame
+        if !overlay, HyperDeckEngine.enabled { HyperDeckEngine.shared.goingLive(i.id) }   // linked deck rolls during the mix
         // [MultiLayout] on Program: animate in from what was there (a transition calls this before the swap)
         if !overlay, let ml = i as? MultiLayoutInput {
             ml.enterAir(from: programID == i.id ? programBefore : programID, seconds: layoutAutoSeconds)
@@ -1507,6 +1520,20 @@ final class SwitcherEngine {
         let o = OutputChannel(config: config)
         outputs.append(o)
         watch(o.id, o.objectWillChange, output: true)
+        syncRenderLists()
+    }
+
+    func addRemoteOutput(_ config: OutputConfig) -> OutputChannel {
+        let o = OutputChannel(config: config)
+        o.keepsPreview = true
+        remoteOutputs.append(o)
+        syncRenderLists()
+        return o
+    }
+
+    func removeRemoteOutput(_ o: OutputChannel) {
+        o.stop()
+        remoteOutputs.removeAll { $0.id == o.id }
         syncRenderLists()
     }
 
@@ -2158,8 +2185,8 @@ final class SwitcherEngine {
             jobs.removeAll()
         }
         for i in ins {
-            if i is VideoCueInput {              // [Video Cue] its two decks, each at its fade level
-                let parts = VideoCueEngine.shared.layers(width: W, height: H, output: i.id)
+            if let vci = i as? VideoCueInput {   // [Video Cue] its player's two decks, each at its fade level
+                let parts = vci.player.layers(width: W, height: H, output: i.id)
                 if let k = i.composeKey, i.composed != nil, k.count == parts.count, zip(k, parts).allSatisfy({ $0.same(as: $1) }) { continue }
                 jobs.append((i, parts))
                 continue
@@ -2500,9 +2527,17 @@ final class SwitcherEngine {
         audioAccumulator -= frames * fmt.fpsNum
         tickMarks.append(("tally", CACurrentMediaTime()))
         let replayAudioIDs = ReplayEngine.shared.sourceAudioIDs
-        let cueRings = ins.compactMap { i in (i as? VideoCueInput).map { (output: $0.id, ring: $0.audio) } }
-        VideoCueEngine.shared.pumpAudio(into: cueRings, frames: frames)   // also with no output: the decks never back up
-        let n = audioMixer.mix(inputs: ins, weights: weights, frames: frames, isoIDs: Set(isos.keys).union(replayAudioIDs))
+        let cueIns = ins.compactMap { $0 as? VideoCueInput }
+        for p in VideoCueEngine.players {   // also with no output: the decks never back up
+            p.pumpAudio(into: cueIns.filter { $0.player === p }.map { (output: $0.id, ring: $0.audio) }, frames: frames)
+        }
+        minusScratch.removeAll(keepingCapacity: true)
+        for o in liveOuts {
+            let r = o.routing
+            if let id = r.minus { minusScratch[id] = r.minus2 ?? id }
+        }
+        let n = audioMixer.mix(inputs: ins, weights: weights, frames: frames, isoIDs: Set(isos.keys).union(replayAudioIDs),
+                                minus: minusScratch)
         tickMarks.append(("audio", CACurrentMediaTime()))
         captions.feed(UnsafePointer(audioMixer.bus(captions.feedBus)), frames: n)
         // Instant replay: record the selected cameras (program format) + master audio, feed live angles
@@ -2529,7 +2564,9 @@ final class SwitcherEngine {
             if let f = r.source.flatMap({ frame(for: $0) }) ?? busFrames[r.bus] ?? program {
                 push(frame: f, to: o, fmt: fmt, tick: tick)
             }
-            if r.extra.isEmpty {
+            if let id = r.minus, let p = audioMixer.minus(id) {
+                o.pushAudio(UnsafePointer(p), frames: n)
+            } else if r.extra.isEmpty {
                 o.pushAudio(UnsafePointer(audioMixer.bus(r.audioBus)), frames: n)
             } else {
                 o.pushAudio(UnsafePointer(audioMixer.bus(r.audioBus)),
@@ -2659,7 +2696,7 @@ final class SwitcherEngine {
             dropTimes.removeAll { $0.t < Date().addingTimeInterval(-600) }
         }
         droppedTicks = dropped
-        for o in outputs { o.refreshStats() }
+        for o in outputs + remoteOutputs { o.refreshStats() }   // Remote Studio's SEND bitrate too
         recordingSafety.update(self)   // [Recording safety hook]
         // 2-minute health history for the Statistics graphs
         var rtt = 0.0, loss = 0.0
@@ -2758,6 +2795,9 @@ final class SwitcherEngine {
         let vcLists = VideoCueEngine.shared.allLists
         p.videoCueLists = vcLists.count > 1 ? vcLists : nil      // one list: as before (older builds read videoCue)
         p.videoCueShown = vcLists.count > 1 ? VideoCueEngine.shared.shown : nil
+        p.videoCuePlayers = VideoCuePlayerFile.save(VideoCueEngine.players.dropFirst().map { ($0.allLists, $0.shown, !$0.outputs.isEmpty) })
+        let pr = PrompterEngine.shared.doc
+        p.prompter = pr          // always: profile settings (and the view links' ids) survive with an empty script
         p.busSources = busSources
         p.multiViews = multiViews
         p.stingers = stingers
@@ -2795,13 +2835,31 @@ final class SwitcherEngine {
         stingerActive = nil
         DispatchQueue.global(qos: .userInitiated).async { old.forEach { $0.stop() } }
         AUHost.shared.projectWillLoad()     // [Audio Units] the file's plugin settings, not the last session's
-        _ = setFormat(VideoFormat.preset(id: project.formatID))
+        // Remote Studio outputs survive a project load; a running one would block the format change,
+        // so stop them around it and send again in the new format.
+        let newFormat = VideoFormat.preset(id: project.formatID)
+        let resend = newFormat == format ? [OutputChannel]() : remoteOutputs.filter { $0.running }
+        resend.forEach { stopOutput($0) }
+        _ = setFormat(newFormat)
+        if resend.map({ startOutput($0) }).contains(where: { $0 != nil }) {   // start every one, then report
+            lastMessage = L("원격 스튜디오 송출을 다시 시작하지 못했습니다. 원격 스튜디오 창에서 다시 연결하세요")
+        }
         if let t = project.transitions, t.count == 4 { transitionSlots = t }
         if let b = project.busSettings, b.count == AudioMixer.busCount { busSettings = b }
         ducking = project.ducking ?? DuckSettings()
         if let r = project.replay { ReplayEngine.shared.settings = r }
         VideoCueEngine.shared.load(project.videoCue ?? VideoCueList(), lists: project.videoCueLists, shown: project.videoCueShown ?? 0)
+        let more = project.videoCuePlayers ?? []
+        // players the file doesn't have (made in the last project) start empty
+        // … and so do players only an input names (each player gets its backdrop from load)
+        let named = project.inputs.filter { $0.kind == .videoCue }.map(\.cuePlayer).max() ?? 1
+        for n in stride(from: 2, through: max(VideoCueEngine.players.count, more.count + 1, named), by: 1) {
+            let f = more.indices.contains(n - 2) ? more[n - 2] : VideoCuePlayerFile(lists: [VideoCueList()], shown: 0)
+            let k = min(max(0, f.shown), max(0, f.lists.count - 1))
+            VideoCueEngine.player(n).load(f.lists.indices.contains(k) ? f.lists[k] : VideoCueList(), lists: f.lists, shown: k)
+        }
         GuestCallEngine.shared.load(project.guestRoom)
+        PrompterEngine.shared.load(project.prompter)        // opens paused at the start
         masterVolume = project.masterVolume ?? masterVolume
         if let s = project.stingers, let first = s.first { stingers = [first] }
         else { stingers = [StingerConfig()] }
@@ -2871,6 +2929,10 @@ struct ProjectFile: Codable {
     /// Video Cue playlists (only with more than one; `videoCue` is the shown one, for older builds).
     var videoCueLists: [VideoCueList]? = nil
     var videoCueShown: Int? = nil
+    /// Video Cue players 2, 3, … (player 1 is `videoCue` / `videoCueLists`); nil = only player 1.
+    var videoCuePlayers: [VideoCuePlayerFile]? = nil
+    /// Teleprompter script, speed and display profiles (PrompterLogic.swift); nil = not used.
+    var prompter: PrompterDoc? = nil
     /// Module columns + mixer width (nil = none, automatic mixer).
     var bottomLayout: BottomLayout? = nil
 

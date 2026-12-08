@@ -255,6 +255,7 @@ struct ModuleColumn: View {
         case .scoreboard: ScoreboardModule(module: module)
         case .replay: ReplayModule()
         case .ptz: PTZModule(module: module)
+        case .prompter: PrompterModule()
         default:
             Text(L("곧 제공됩니다")).font(.caption).foregroundColor(.secondary).padding()
         }
@@ -266,6 +267,7 @@ struct ModuleColumn: View {
         case .talentCue: openWindow(id: "talentcue")
         case .replay: openWindow(id: "replay")
         case .ptz: openWindow(id: "ptz")
+        case .prompter: openWindow(id: "prompter")
         case .scoreboard, .audioMixer: break
         }
     }
@@ -296,7 +298,21 @@ struct ModuleMenuItems: View {
 /// Compact Video Cue control: playlist tabs, now / remaining / next, big cue rows with play-pause, GO, ◀ ▶, STOP.
 /// Adding, grouping, reordering and settings stay in the Video Cue window (nothing moves by accident live).
 struct VideoCueModule: View {
-    @ObservedObject private var cue = VideoCueEngine.shared
+    @Environment(SwitcherEngine.self) var engine
+    @ViewState private var player = 1
+
+    var body: some View {
+        let n = min(player, CuePlayerPicker.count(engine))
+        VStack(spacing: 0) {
+            CuePlayerPicker(player: $player).padding(.horizontal, 6).padding(.top, 6)
+            VideoCueModuleBody(cue: VideoCueEngine.player(n)).id(n)
+        }
+    }
+}
+
+private struct VideoCueModuleBody: View {
+    @Environment(SwitcherEngine.self) var engine
+    @ObservedObject var cue: VideoCueEngine
 
     var body: some View {
         VStack(spacing: 6) {
@@ -343,7 +359,7 @@ struct VideoCueModule: View {
                 Text(cue.liveCue?.displayName ?? "—").font(.system(size: 12, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 4)
                 Ticker(every: cue.liveCue == nil ? 3600 : 0.1) { _ in   // still when nothing plays
-                    Text(cue.remaining.map { "−" + VideoCueWindow.clock($0) } ?? VideoCueWindow.clock(0))
+                    Text(cue.remaining.map { "−" + VideoCuePlayerWindow.clock($0) } ?? VideoCuePlayerWindow.clock(0))
                         .font(.system(size: 22, weight: .bold, design: .monospaced))
                         .foregroundColor(cue.remaining.map { $0 < 10 ? Theme.live : .white } ?? Color.white.opacity(0.18))
                 }
@@ -400,7 +416,7 @@ struct VideoCueModule: View {
         .padding(.horizontal, 4).padding(.vertical, 2)
         .background(RoundedRectangle(cornerRadius: Theme.radius).fill(live ? Theme.live.opacity(0.55) : (next ? Theme.preview.opacity(0.22) : Color.white.opacity(0.04))))
         .contentShape(Rectangle())
-        .onTapGesture { cue.select(i) }
+        .onTapGesture { engine.readyVideoCue(cue, i) }
     }
 
     private var keys: some View {
@@ -889,6 +905,31 @@ private struct PTZModuleBody: View {
                 Image(systemName: "tortoise").font(.system(size: 10)).foregroundColor(.secondary)
                 Slider(value: $ptz.config.panTiltSpeed, in: 0.05...1).controlSize(.small)
                 Image(systemName: "hare").font(.system(size: 10)).foregroundColor(.secondary)
+            }
+            // Track: lit while following; own joystick / zoom / preset / Home stops it
+            // (the controller publishes tracking only when it starts / stops / finds / loses someone: no 10×/s redraw)
+            HStack(spacing: 6) {
+                let unavailable = ptz.tracking == nil ? ptz.trackUnavailable : nil
+                ModuleKey(title: ptz.tracking == nil ? L("추적") : (ptz.tracking?.lost == true ? L("놓침") : L("추적 중")),
+                          fill: ptz.tracking == nil ? ReplayKey.neutral : (ptz.tracking?.lost == true ? .orange : Color(red: 0.75, green: 0.55, blue: 0)),   // amber: white text stays readable
+                          height: 26, size: 11) {
+                    if ptz.tracking != nil { ptz.stopTracking() } else { ptz.startTracking() }
+                }
+                .disabled(unavailable != nil)
+                .opacity(unavailable != nil ? 0.5 : 1)
+                .help(unavailable ?? "")
+                Picker("", selection: $ptz.config.trackShot) {
+                    ForEach(PTZShot.allCases, id: \.rawValue) { Text(PTZTrackButton.name($0)).tag($0.rawValue) }
+                }
+                .labelsHidden().controlSize(.small).fixedSize()
+                Toggle(L("줌"), isOn: $ptz.config.trackZoom).toggleStyle(.checkbox).controlSize(.small)
+                    .help(L("켜면 사람이 가까이 오거나 멀어질 때 줌으로 크기를 맞춥니다. 끄면 추적은 줌을 건드리지 않습니다."))
+            }
+            HStack(spacing: 6) {
+                Toggle(L("팬 고정"), isOn: $ptz.config.trackPanLock).toggleStyle(.checkbox).controlSize(.small)
+                    .help(L("추적이 좌우로 움직이지 않고 위아래로만 따라갑니다"))
+                Toggle(L("틸트 고정"), isOn: $ptz.config.trackTiltLock).toggleStyle(.checkbox).controlSize(.small)
+                    .help(L("추적이 위아래로 움직이지 않고 좌우로만 따라갑니다"))
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 60), spacing: 4)], spacing: 4) {
                 ModuleKey(title: L("홈"), height: 26, size: 11) { ptz.home() }

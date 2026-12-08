@@ -1,5 +1,6 @@
 // Standalone check of the Guest Call logic (bash tests/guestcall/run.sh).
 import Foundation
+import JavaScriptCore
 
 var failures = 0
 func check(_ ok: Bool, _ msg: String) { if !ok { failures += 1; print("FAIL: \(msg)") } }
@@ -209,6 +210,85 @@ check(!gl.setLive("a", true) && gl.guest("a")?.live == false, "green room: LIVE 
 gl.assign("a", slot: 2)
 check(gl.setLive("a", true) && gl.liveSlots == [2], "on an input: LIVE allowed")
 gl.unassign("a"); check(gl.guest("a")?.live == false, "back to the green room: LIVE off")
+
+// Groups: in the broadcast (on Program or LIVE) = stage (1), everyone else admitted = green room (2);
+// follows what the director page reports; waiting guests untouched
+var gp = GuestCall()
+let tg = { (on: Set<String>, sh: Bool) in gp.groupToggles(onAir: on, standbyHearsStage: sh).map { "\($0.streamID)\($0.group)\($0.join ? "+" : "-")" } }
+gp.update(details: details(#"{"u1":{"streamID":"a","label":"A"},"u2":{"streamID":"w","label":"W","others":{"remove-queue":true}}}"#), now: t0)
+check(tg([], false) == ["a2+"], "green room guest goes to group 2, waiting guest untouched")
+gp.update(details: details(#"{"u1":{"streamID":"a","label":"A","group":["2"]}}"#), now: t0)
+check(tg([], false).isEmpty, "reported in group 2: nothing to do")
+gp.assign("a", slot: 1)
+check(tg([], false).isEmpty, "on an input but not on air: stays with the moderators")
+check(tg([], true) == ["a1+", "a2-"], "option: standby guests on an input already hear the stage")
+check(tg(["a"], false) == ["a1+", "a2-"], "on Program / LIVE: join the stage, leave the green room")
+gp.update(details: details(#"{"u1":{"streamID":"a","label":"A","group":["1"]}}"#), now: t0)
+check(tg(["a"], false).isEmpty, "on stage: done")
+check(tg([], false) == ["a1-", "a2+"], "off air again: back with the moderators")
+check(GuestCommand.group("abc123", "1").message["action"] as? String == "group", "group command")
+var grRoom = GuestRoom(room: "r", password: "p", moderatorKey: "m")
+check(!grRoom.useGroups, "groups option off by default")
+check(query(grRoom.moderatorLink)["group"] == nil && query(grRoom.guestLink)["group"] == nil
+      && query(grRoom.viewURL(streamID: "abc123"))["group"] == nil, "option off: no &group= on any link (as before)")
+grRoom.useGroups = true
+check(query(grRoom.moderatorLink)["group"] == "2", "option on: moderators start in the green room's group")
+check(query(grRoom.guestLink)["group"] == nil, "option on: guests start in no group (HongMix places them)")
+// saved with the project; old projects (no key) load with the option off
+let grData = try! JSONEncoder().encode(grRoom)
+check((try? JSONDecoder().decode(GuestRoom.self, from: grData))?.useGroups == true, "option saved with the project")
+check((try? JSONDecoder().decode(GuestRoom.self, from: Data(#"{"room":"r","password":"p","moderatorKey":"m"}"#.utf8)))?.useGroups == false,
+      "older project: option off")
+
+// GroupSync: a toggle waits for the director page to confirm it; one retry; then given up (no flip-flop)
+func sendsOf(_ r: (send: [(streamID: String, group: String)], gaveUp: [String])) -> [String] { r.send.map { $0.streamID + $0.group } }
+var gs = GroupSync()
+var gsc = GuestCall()
+gsc.update(details: details(#"{"u1":{"streamID":"a","label":"A","group":[]}}"#), now: t0)
+check(!gsc.groupsUnreported, "group field reported (empty list)")
+check(sendsOf(gs.step(gsc, onAir: [], standbyHearsStage: false, now: t0)) == ["a2"], "green room guest: one toggle")
+check(sendsOf(gs.step(gsc, onAir: [], standbyHearsStage: false, now: t0 + 1)).isEmpty, "not confirmed yet: nothing sent again")
+check(sendsOf(gs.step(gsc, onAir: [], standbyHearsStage: false, now: t0 + 5)).isEmpty, "still waiting (old poll every 3 s would resend here)")
+let gsRetry = gs.step(gsc, onAir: [], standbyHearsStage: false, now: t0 + GroupSync.confirmTime)
+check(sendsOf(gsRetry) == ["a2"] && gsRetry.gaveUp.isEmpty, "no change reported in time: one retry")
+check(sendsOf(gs.step(gsc, onAir: [], standbyHearsStage: false, now: t0 + GroupSync.confirmTime + 1)).isEmpty, "retry waits too")
+let gsGive = gs.step(gsc, onAir: [], standbyHearsStage: false, now: t0 + 2 * GroupSync.confirmTime)
+check(gsGive.send.isEmpty && gsGive.gaveUp == ["a"], "still no change: given up, reported once")
+check(sendsOf(gs.step(gsc, onAir: [], standbyHearsStage: false, now: t0 + 60)).isEmpty, "given up: never toggled again")
+// confirmed toggles: the next change goes out at once
+var gs2 = GroupSync()
+var gsc2 = GuestCall()
+gsc2.update(details: details(#"{"u1":{"streamID":"b","label":"B","group":[]}}"#), now: t0)
+gsc2.assign("b", slot: 1)
+check(sendsOf(gs2.step(gsc2, onAir: [], standbyHearsStage: false, now: t0)) == ["b2"], "to the green room")
+gsc2.update(details: details(#"{"u1":{"streamID":"b","label":"B","group":["2"]}}"#), now: t0)
+check(sendsOf(gs2.step(gsc2, onAir: [], standbyHearsStage: false, now: t0 + 1)).isEmpty, "confirmed: done")
+check(sendsOf(gs2.step(gsc2, onAir: ["b"], standbyHearsStage: false, now: t0 + 2)) == ["b1", "b2"], "cut to the guest: join stage, leave green room at once")
+check(sendsOf(gs2.step(gsc2, onAir: ["b"], standbyHearsStage: false, now: t0 + 3)).isEmpty, "waits for the report")
+// the director page reports no group field (VDO.Ninja changed): flagged, so the engine turns groups off for the call
+var gsc3 = GuestCall()
+gsc3.update(details: details(#"{"u1":{"streamID":"c","label":"C","group":null}}"#), now: t0)
+check(gsc3.groupsUnreported, "group field missing: grouping can't be confirmed")
+
+// The poll that runs on the director page must pass VDO.Ninja's groups on (getDetailedState().group, lib.js):
+// without them every guest looks ungrouped and the toggling group action is sent again every 3 s (flip-flop).
+let jsc = JSContext()!
+jsc.evaluateScript(#"var window = this; function getDetailedState(){ return {u1:{streamID:"a",label:"A",group:["2"]}}; }"#)
+let polled = jsc.evaluateScript(GuestCall.pollJS)?.toString() ?? ""
+let pd = (try? JSONSerialization.jsonObject(with: Data(polled.utf8))) as? [String: Any]
+var gpoll = GuestCall()
+gpoll.update(details: (pd?["d"]).flatMap { try? JSONSerialization.data(withJSONObject: $0) } ?? Data(), now: t0)
+check(gpoll.guest("a")?.groups == ["2"], "poll reports the guest's groups (\(polled))")
+check(gpoll.guest("a") != nil && gpoll.groupToggles(onAir: []).isEmpty, "guest already in group 2 per the director page: no toggle sent again")
+check(!gpoll.groupsUnreported, "poll with groups: grouping can run")
+// a VDO.Ninja without the group field: the poll passes null, so grouping is switched off instead of toggling blind
+let jsc2 = JSContext()!
+jsc2.evaluateScript(#"var window = this; function getDetailedState(){ return {u1:{streamID:"a",label:"A"}}; }"#)
+let polled2 = jsc2.evaluateScript(GuestCall.pollJS)?.toString() ?? ""
+let pd2 = (try? JSONSerialization.jsonObject(with: Data(polled2.utf8))) as? [String: Any]
+var gpoll2 = GuestCall()
+gpoll2.update(details: (pd2?["d"]).flatMap { try? JSONSerialization.data(withJSONObject: $0) } ?? Data(), now: t0)
+check(gpoll2.guest("a") != nil && gpoll2.groupsUnreported, "poll without groups: reported as missing (\(polled2))")
 
 // A waiting guest who leaves is gone at once; a hung-up guest is gone at once and not listed again right away
 var hq = GuestCall()

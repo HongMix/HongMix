@@ -32,6 +32,8 @@ struct ReplaySettings: Codable, Equatable {
     var autoDelete = true                 // delete the oldest footage when the limit is reached
     var autoReturn = true                 // "Replay → Program" cuts back when the event ends
     var preRoll: Double = 0               // seconds added before Mark In when playing events
+    var toVideoCue = false                // every new clip (Mark Out) also goes to Video Cue › "Replays"
+    var videoCuePlayer = 1                // … of this Video Cue player
 
     static let maxCameras = 4
 
@@ -102,6 +104,8 @@ struct ReplaySettings: Codable, Equatable {
         autoDelete = c.value(.autoDelete, d.autoDelete)
         autoReturn = c.value(.autoReturn, d.autoReturn)
         preRoll = c.value(.preRoll, d.preRoll)
+        toVideoCue = c.value(.toVideoCue, d.toVideoCue)
+        videoCuePlayer = c.value(.videoCuePlayer, d.videoCuePlayer)
     }
 }
 struct ReplayEvent: Identifiable, Equatable {
@@ -1205,6 +1209,28 @@ final class ReplayEngine: ObservableObject {
         let e = ReplayEvent(number: n, inFrame: inFrame, outFrame: outFrame, camera: cam)
         events.append(e)
         scheduleAI(e)
+        // after the export's run-out after OUT has been recorded, so the clip ends like a manual export
+        if settings.toVideoCue {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(ReplayExportOptions.saved.pad) + 0.5) { [weak self] in
+                guard let self, self.events.contains(where: { $0.id == e.id }) else { return }   // deleted meanwhile
+                self.sendToVideoCue([e])
+            }
+        }
+    }
+
+    /// Clips as files (16:9, the clip's angle, normal speed; the export folder and codec) at the end of the
+    /// Video Cue playlist "Replays" of the player set in the replay settings.
+    func sendToVideoCue(_ evs: [ReplayEvent]) {
+        // a clip still exporting isn't exported a second time (double click, API GO twice): no duplicate cue
+        let evs = evs.filter { exports[$0.id] == nil }
+        guard !evs.isEmpty else { return }
+        var o = ReplayExportOptions.saved
+        o.aspect = 0; o.allAngles = false; o.speed = 0
+        let player = settings.videoCuePlayer
+        export(evs, options: o) { paths in
+            // a player that isn't there (set to 3 with two players): player 1, never a new empty player
+            (VideoCueEngine.players.first { $0.number == player } ?? .shared).addClips(paths, toList: "Replays")
+        }
     }
 
     func deleteEvent(_ id: UUID) {
@@ -1389,6 +1415,10 @@ final class ReplayEngine: ObservableObject {
             }
             guard let ev = e else { return "No replay clip" }
             export([ev], options: o)
+        case "replaytovideocue":   // HongMix: Value = clip number (empty = the last clip) → Video Cue › "Replays"
+            guard let ev = value.isEmpty ? events.last : events.first(where: { $0.number == Int(value) }) else { return "No replay clip" }
+            guard exports[ev.id] == nil else { return "Replay clip is already being exported" }
+            sendToVideoCue([ev])
         case "replaysetspeed": if let v = v { setSpeed(v > 4 ? v / 100 : v) }
         case "replaychangespeed": if let v = v { changeSpeed(by: v) }
         case "replayjumpframes": jump(frames: Int(v ?? 0))
@@ -1450,7 +1480,8 @@ extension ReplayEngine {
     }()
 
     /// Exports clips in the background (never touches the live programme or the player).
-    func export(_ evs: [ReplayEvent], options o: ReplayExportOptions) {
+    /// `done` (main thread): the files written.
+    func export(_ evs: [ReplayEvent], options o: ReplayExportOptions, done: (([String]) -> Void)? = nil) {
         lock.lock()
         let st = store, kind = ReplaySettings.codecKind(recCodec), fmt = format, rate = fps
         let recorded = (0..<Self.cams).map { recCameras[$0] != nil }
@@ -1484,6 +1515,7 @@ extension ReplayEngine {
                     self.exportMessage = Lf("클립 %@개 저장: %@", "\(written.count)", (o.folder as NSString).abbreviatingWithTildeInPath)
                         + (failed > 0 ? Lf(" · 실패 %@", "\(failed)") : "")
                 }
+                done?(written)
             }
         }
     }

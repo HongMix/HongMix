@@ -148,4 +148,14 @@ check(DataSourceConfig.nextRow(0, by: -1, count: 3, wrap: true) == 2, "loop back
 let oldCfg = try! JSONDecoder().decode(DataSourceConfig.self, from: d(#"{"name":"x","url":"y"}"#))
 check(oldCfg.loop && !oldCfg.transpose, "older projects: loop on, no transpose")
 
+// A ticker: every row of a column one after another (empty cells skipped), format per row, own separator
+let news = [["Storm op komst", "NOS"], ["", "x"], ["Ajax wint", "Sport"]]
+var tick = DataBinding(inputID: UUID(), fieldID: "Ticker.Text", sourceID: UUID(), column: 0, target: .allRows)
+check(tick.value(rows: news, headers: ["Kop", "Bron"], selected: 2) == "Storm op komst  •  Ajax wint", "all rows joined (\(tick.value(rows: news, selected: 0) ?? "nil"))")
+tick.format = "{0} ({Bron})"; tick.separator = " | "
+check(tick.value(rows: news, headers: ["Kop", "Bron"], selected: 0) == "Storm op komst (NOS) | Ajax wint (Sport)", "format per row, own separator")
+check(tick.value(rows: [], selected: 0) == nil, "no rows yet: keep what the ticker shows")
+let oldBind = try! JSONDecoder().decode(DataBinding.self, from: d(#"{"inputID":"\#(UUID().uuidString)","fieldID":"f","sourceID":"\#(UUID().uuidString)","column":0}"#))
+check(oldBind.separator == "  •  ", "older projects: the default separator")
+
 if failures == 0 { print("datasources test: PASS") } else { print("datasources test: \(failures) FAILED"); exit(1) }
