@@ -35,34 +35,49 @@ struct RemoteLink: Codable, Equatable, Identifiable {
     var theirName = "studioB"
     var customSendID = ""
     var customReceiveID = ""
-    /// The output and input this link made (nil until connected once).
+    /// A second stream per direction (e.g. MultiView next to Program); each side chooses its own.
+    var extraSend = false
+    var extraReceive = false
+    var customSendID2 = ""
+    var customReceiveID2 = ""
+    /// The outputs and inputs this link made (nil until connected once); 2 = the second stream.
     var outputID: UUID?
     var inputID: UUID?
+    var outputID2: UUID?
+    var inputID2: UUID?
 
     init() {}
 
-    var send: SRTEndpoint {
+    var send: SRTEndpoint { send(0) }
+    var receive: SRTEndpoint { receive(0) }
+    var inputURL: String { inputURL(0) }
+
+    /// Stream k (0 or 1). Direct: pair k uses P+2k (into the listening studio) and P+2k+1 (out of it).
+    /// Bridge: one port, the second stream's name gets "-2".
+    func send(_ k: Int) -> SRTEndpoint {
         switch mode {
         case .bridge: return SRTEndpoint(mode: "caller", host: trimmedHost, port: port,
-                                         streamID: bridge == .mediamtx ? "publish:" + ourName : customSendID)
-        case .listen: return SRTEndpoint(mode: "listener", host: "", port: port + 1, streamID: "")
-        case .call: return SRTEndpoint(mode: "caller", host: trimmedHost, port: port, streamID: "")
+                                         streamID: bridge == .mediamtx ? "publish:" + ourName + (k == 1 ? "-2" : "")
+                                                                       : (k == 1 ? customSendID2 : customSendID))
+        case .listen: return SRTEndpoint(mode: "listener", host: "", port: port + 2 * k + 1, streamID: "")
+        case .call: return SRTEndpoint(mode: "caller", host: trimmedHost, port: port + 2 * k, streamID: "")
         }
     }
 
-    var receive: SRTEndpoint {
+    func receive(_ k: Int) -> SRTEndpoint {
         switch mode {
         case .bridge: return SRTEndpoint(mode: "caller", host: trimmedHost, port: port,
-                                         streamID: bridge == .mediamtx ? "read:" + theirName : customReceiveID)
-        case .listen: return SRTEndpoint(mode: "listener", host: "", port: port, streamID: "")
-        case .call: return SRTEndpoint(mode: "caller", host: trimmedHost, port: port + 1, streamID: "")
+                                         streamID: bridge == .mediamtx ? "read:" + theirName + (k == 1 ? "-2" : "")
+                                                                       : (k == 1 ? customReceiveID2 : customReceiveID))
+        case .listen: return SRTEndpoint(mode: "listener", host: "", port: port + 2 * k, streamID: "")
+        case .call: return SRTEndpoint(mode: "caller", host: trimmedHost, port: port + 2 * k + 1, streamID: "")
         }
     }
 
     /// What is wrong, as a Korean source text for L() (nil = ready to connect).
     var problem: String? {
         if mode != .listen && trimmedHost.isEmpty { return "주소(호스트)를 입력하세요" }
-        let lastPort = mode == .bridge ? port : port + 1
+        let lastPort = mode == .bridge ? port : port + (extraSend || extraReceive ? 3 : 1)
         if port < 1 || lastPort > 65535 { return "포트가 올바르지 않습니다" }
         if !(20...8000).contains(latencyMs) { return "지연은 20–8000 ms 사이여야 합니다" }
         if !passphrase.isEmpty && !(10...79).contains(passphrase.count) { return "SRT 암호는 10–79자여야 합니다" }
@@ -71,16 +86,17 @@ struct RemoteLink: Codable, Equatable, Identifiable {
                 let ok = { (s: String) in !s.isEmpty && s.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-_./".contains($0)) } }
                 if !ok(ourName) || !ok(theirName) { return "이름은 영문, 숫자, - _ . / 만 사용하세요" }
                 if ourName == theirName { return "내 이름과 상대 이름이 같습니다" }
-            } else if customSendID.isEmpty || customReceiveID.isEmpty {
+            } else if customSendID.isEmpty || customReceiveID.isEmpty
+                        || (extraSend && customSendID2.isEmpty) || (extraReceive && customReceiveID2.isEmpty) {
                 return "보내기·받기 스트림 ID를 모두 입력하세요"
             }
         }
         return nil
     }
 
-    /// The URL of the SRT input (what the other studio sends), as the input editor writes it.
-    var inputURL: String {
-        let r = receive
+    /// The URL of SRT input k (what the other studio sends), as the input editor writes it.
+    func inputURL(_ k: Int) -> String {
+        let r = receive(k)
         func enc(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? s }
         var u = "srt://\(r.mode == "listener" ? "0.0.0.0" : r.host):\(r.port)?mode=\(r.mode)&latency=\(latencyMs * 1000)"
         if !passphrase.isEmpty { u += "&passphrase=" + enc(passphrase) }
@@ -108,5 +124,11 @@ struct RemoteLink: Codable, Equatable, Identifiable {
         customReceiveID = (try? c.decodeIfPresent(String.self, forKey: .customReceiveID)) ?? d.customReceiveID
         outputID = try? c.decodeIfPresent(UUID.self, forKey: .outputID)
         inputID = try? c.decodeIfPresent(UUID.self, forKey: .inputID)
+        extraSend = (try? c.decodeIfPresent(Bool.self, forKey: .extraSend)) ?? false
+        extraReceive = (try? c.decodeIfPresent(Bool.self, forKey: .extraReceive)) ?? false
+        customSendID2 = (try? c.decodeIfPresent(String.self, forKey: .customSendID2)) ?? ""
+        customReceiveID2 = (try? c.decodeIfPresent(String.self, forKey: .customReceiveID2)) ?? ""
+        outputID2 = try? c.decodeIfPresent(UUID.self, forKey: .outputID2)
+        inputID2 = try? c.decodeIfPresent(UUID.self, forKey: .inputID2)
     }
 }

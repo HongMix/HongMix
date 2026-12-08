@@ -540,6 +540,15 @@ final class OutputChannel: ObservableObject, Identifiable {
         return ffOut != nil || ndiOut != nil || dlOut != nil
     }
 
+    /// Remote Studio: keep the last frame sent, for the window's preview (one pooled buffer held). Set before start.
+    var keepsPreview = false
+    private var previewStore: CVPixelBuffer?   // lock
+    func previewFrame() -> CVPixelBuffer? {
+        lock.lock()
+        defer { lock.unlock() }
+        return running ? previewStore : nil
+    }
+
     /// Render-thread copy of the routing (updated from the main thread).
     private var routingStore: (bus: Int, audioBus: Int, extra: [Int], source: BusSource?, minus: UUID?) = (1, 0, [], nil, nil)
     var routing: (bus: Int, audioBus: Int, extra: [Int], source: BusSource?, minus: UUID?) {
@@ -767,6 +776,7 @@ final class OutputChannel: ObservableObject, Identifiable {
         let f = ffOut, n = ndiOut, d = dlOut, box = ffBox
         ffOut = nil
         scaler = nil          // its buffer pool goes with it
+        previewStore = nil
         rotator = nil
         fitter = nil
         frameDivisor = 1
@@ -803,6 +813,7 @@ final class OutputChannel: ObservableObject, Identifiable {
     /// only NDI / DeckLink read the pixels on the CPU.
     func pushVideo(_ source: CVPixelBuffer, width sw: Int, height sh: Int, tick: Int64) {
         lock.lock()
+        if keepsPreview { previewStore = source }
         // turned picture (rotation / mirror); a frame whose turn failed is skipped, never sent unturned
         var frame = source, width = sw, height = sh
         if let r = rotator {

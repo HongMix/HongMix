@@ -2,100 +2,137 @@ import Foundation
 import Combine
 
 /// Hongmix2Hongmix links (Tools › Remote Studio). App-wide like the saved SRT endpoints: the links in
-/// UserDefaults "remoteLinks", the settings of their outputs (picture, audio, bitrate) in "remoteLinkOutputs".
-/// The output is not part of the broadcast (see SwitcherEngine.remoteOutputs); the input is a normal input
-/// of the project. Main thread.
+/// UserDefaults "remoteLinks", the settings of their outputs (picture, audio, bitrate, size) in
+/// "remoteLinkOutputs2" (key "<link id>" / "<link id>-2"). The outputs are not part of the broadcast
+/// (see SwitcherEngine.remoteOutputs); the inputs are normal inputs of the project. Main thread.
 final class RemoteLinkStore: ObservableObject {
     static let shared = RemoteLinkStore()
     static let key = "remoteLinks"
-    static let outputsKey = "remoteLinkOutputs"
+    static let outputsKey = "remoteLinkOutputs2"
     @Published var links: [RemoteLink] = [] {
         didSet { if let d = try? JSONEncoder().encode(links) { UserDefaults.standard.set(d, forKey: Self.key) } }
     }
-    /// Output settings per link id.
-    private(set) var outputConfigs: [UUID: OutputConfig] = [:]
+    private(set) var outputConfigs: [String: OutputConfig] = [:]
 
     private init() {
         if let d = UserDefaults.standard.data(forKey: Self.key),
            let l = try? JSONDecoder().decode([RemoteLink].self, from: d) { links = l }
         if let d = UserDefaults.standard.data(forKey: Self.outputsKey),
-           let o = try? JSONDecoder().decode([UUID: OutputConfig].self, from: d) { outputConfigs = o }
+           let o = try? JSONDecoder().decode([String: OutputConfig].self, from: d) { outputConfigs = o }
     }
 
-    func saveOutput(_ c: OutputConfig?, for link: UUID) {
-        outputConfigs[link] = c
+    static func slot(_ link: UUID, _ k: Int) -> String { k == 0 ? link.uuidString : link.uuidString + "-2" }
+
+    func outputConfig(_ link: UUID, _ k: Int) -> OutputConfig? { outputConfigs[Self.slot(link, k)] }
+
+    func saveOutput(_ c: OutputConfig?, for link: UUID, _ k: Int) {
+        outputConfigs[Self.slot(link, k)] = c
         if let d = try? JSONEncoder().encode(outputConfigs) { UserDefaults.standard.set(d, forKey: Self.outputsKey) }
     }
 }
 
-extension SwitcherEngine {
-    func remoteOutput(_ link: RemoteLink) -> OutputChannel? { remoteOutputs.first { $0.id == link.outputID } }
-    func remoteInput(_ link: RemoteLink) -> InputSource? { inputs.first { $0.id == link.inputID } }
+extension RemoteLink {
+    func outputID(_ k: Int) -> UUID? { k == 0 ? outputID : outputID2 }
+    func inputID(_ k: Int) -> UUID? { k == 0 ? inputID : inputID2 }
+    mutating func setOutputID(_ k: Int, _ id: UUID?) { if k == 0 { outputID = id } else { outputID2 = id } }
+    mutating func setInputID(_ k: Int, _ id: UUID?) { if k == 0 { inputID = id } else { inputID2 = id } }
+    func sends(_ k: Int) -> Bool { k == 0 || extraSend }
+    func receives(_ k: Int) -> Bool { k == 0 || extraReceive }
+}
 
-    /// Makes (or updates) the SRT input and output of a link and starts the output. A new output sends
-    /// Program with Master minus the remote input (so the other studio does not hear itself); picture,
-    /// audio and bitrate can be changed with "Picture and audio…". Returns an error text, nil when connected.
-    func connectRemote(_ link: inout RemoteLink) -> String? {
-        if let p = link.problem { return L(p) }
-        // what they send: an SRT input
-        if let i = remoteInput(link) {
-            if i.config.url != link.inputURL {
-                var c = i.config
-                c.url = link.inputURL
-                replaceInput(i, with: c)
-            }
-        } else {
-            var c = InputConfig(kind: .stream, name: link.name)
-            c.id = link.inputID ?? c.id     // same id after a disconnect: the output's mix-minus keeps pointing at it
-            c.url = link.inputURL
-            addInput(c)
-            link.inputID = c.id
-        }
-        // what we send: an SRT output outside the broadcast (the first version put it in the project's outputs)
-        if let old = outputs.first(where: { $0.id == link.outputID }) { removeOutput(old) }
-        let store = RemoteLinkStore.shared
-        var c = remoteOutput(link)?.config ?? store.outputConfigs[link.id] ?? {
-            var d = OutputConfig.defaultConfig(kind: .stream)
-            d.videoKbps = 8000
-            d.audioKbps = 256
-            d.keyintSeconds = 1          // a receiver that connects late has picture within a second
-            d.cbr = true
-            d.audioMinusInput = link.inputID
-            return d
-        }()
-        let s = link.send
-        c.name = link.name
-        c.proto = .srt
-        c.srtMode = s.mode
-        c.srtHost = s.host
-        c.srtPort = s.port
-        c.srtLatencyMs = link.latencyMs
-        c.srtPassphrase = link.passphrase
-        c.srtStreamID = s.streamID
-        let o: OutputChannel
-        if let old = remoteOutput(link) {
-            if c != old.config {
-                if old.running { stopOutput(old) }
-                old.config = c
-            }
-            o = old
-        } else {
-            o = addRemoteOutput(c)
-            link.outputID = o.id
-        }
-        store.saveOutput(o.config, for: link.id)
-        return o.running ? nil : startOutput(o)
+extension SwitcherEngine {
+    func remoteOutput(_ link: RemoteLink, _ k: Int = 0) -> OutputChannel? {
+        guard let id = link.outputID(k) else { return nil }
+        return remoteOutputs.first { $0.id == id }
+    }
+    func remoteInput(_ link: RemoteLink, _ k: Int = 0) -> InputSource? {
+        guard let id = link.inputID(k) else { return nil }
+        return inputs.first { $0.id == id }
+    }
+    func remoteConnected(_ link: RemoteLink) -> Bool {
+        (0...1).contains { remoteOutput(link, $0) != nil || remoteInput(link, $0) != nil }
     }
 
-    /// Stops sending and removes the input; the output keeps its settings for the next connect.
+    /// Makes (or updates) the SRT inputs and outputs of a link and starts the outputs. A new output sends
+    /// with Master minus the remote input (so the other studio does not hear itself): stream 1 Program at
+    /// 8 Mbit/s, stream 2 the MultiView at 720p / 2 Mbit/s. Returns an error text, nil when connected.
+    func connectRemote(_ link: inout RemoteLink) -> String? {
+        if let p = link.problem { return L(p) }
+        // the first version put the output in the project's outputs
+        if let id = link.outputID, let old = outputs.first(where: { $0.id == id }) { removeOutput(old) }
+        for k in 0...1 {
+            // what they send: an SRT input
+            if !link.receives(k) {
+                if let i = remoteInput(link, k) { removeInput(i) }
+            } else if let i = remoteInput(link, k) {
+                if i.config.url != link.inputURL(k) {
+                    var c = i.config
+                    c.url = link.inputURL(k)
+                    replaceInput(i, with: c)
+                }
+            } else {
+                var c = InputConfig(kind: .stream, name: link.name + (k == 1 ? " 2" : ""))
+                c.id = link.inputID(k) ?? c.id     // same id after a disconnect: the mix-minus keeps pointing at it
+                c.url = link.inputURL(k)
+                addInput(c)
+                link.setInputID(k, c.id)
+            }
+        }
+        var firstError: String?
+        for k in 0...1 {
+            // what we send: SRT outputs outside the broadcast
+            guard link.sends(k) else {
+                if let o = remoteOutput(link, k) { removeRemoteOutput(o) }
+                continue
+            }
+            let store = RemoteLinkStore.shared
+            var c = remoteOutput(link, k)?.config ?? store.outputConfig(link.id, k) ?? {
+                var d = OutputConfig.defaultConfig(kind: .stream)
+                d.videoKbps = k == 0 ? 8000 : 2000
+                d.audioKbps = 256
+                d.keyintSeconds = 1          // a receiver that connects late has picture within a second
+                d.cbr = true
+                d.audioMinusInput = link.inputID
+                if k == 1 { d.source = .multiview; d.outHeight = 720 }
+                return d
+            }()
+            let s = link.send(k)
+            c.name = link.name + (k == 1 ? " 2" : "")
+            c.proto = .srt
+            c.srtMode = s.mode
+            c.srtHost = s.host
+            c.srtPort = s.port
+            c.srtLatencyMs = link.latencyMs
+            c.srtPassphrase = link.passphrase
+            c.srtStreamID = s.streamID
+            let o: OutputChannel
+            if let old = remoteOutput(link, k) {
+                if c != old.config {
+                    if old.running { stopOutput(old) }
+                    old.config = c
+                }
+                o = old
+            } else {
+                o = addRemoteOutput(c)
+                link.setOutputID(k, o.id)
+            }
+            store.saveOutput(o.config, for: link.id, k)
+            if !o.running, let e = startOutput(o) { firstError = firstError ?? e }
+        }
+        return firstError
+    }
+
+    /// Stops sending and removes the inputs; the outputs keep their settings for the next connect.
     func disconnectRemote(_ link: RemoteLink) {
-        if let o = remoteOutput(link) { RemoteLinkStore.shared.saveOutput(o.config, for: link.id); removeRemoteOutput(o) }
-        if let i = remoteInput(link) { removeInput(i) }
+        for k in 0...1 {
+            if let o = remoteOutput(link, k) { RemoteLinkStore.shared.saveOutput(o.config, for: link.id, k); removeRemoteOutput(o) }
+            if let i = remoteInput(link, k) { removeInput(i) }
+        }
     }
 
     /// The link is deleted: everything it made goes.
     func deleteRemote(_ link: RemoteLink) {
         disconnectRemote(link)
-        RemoteLinkStore.shared.saveOutput(nil, for: link.id)
+        for k in 0...1 { RemoteLinkStore.shared.saveOutput(nil, for: link.id, k) }
     }
 }

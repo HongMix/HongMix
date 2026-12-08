@@ -1515,6 +1515,7 @@ final class SwitcherEngine {
 
     func addRemoteOutput(_ config: OutputConfig) -> OutputChannel {
         let o = OutputChannel(config: config)
+        o.keepsPreview = true
         remoteOutputs.append(o)
         syncRenderLists()
         return o

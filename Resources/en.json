@@ -2796,5 +2796,9 @@
  "변경은 다음 연결부터 적용됩니다": "Changes apply on the next connect",
  "SRT 암호 (선택)": "SRT passphrase (optional)",
  "UDP 포트 %@ 와 %@ 를 이 맥으로 포워딩하세요. 상대 스튜디오: '직접 · 상대에 접속', 이 스튜디오의 주소, 포트 %@.": "Forward UDP ports %@ and %@ to this Mac. Other studio: 'Direct · call the other studio', this studio's address, port %@.",
- "상대 스튜디오: '직접 · 이 스튜디오가 대기', 포트 %@ (UDP %@ 와 %@ 개방).": "Other studio: 'Direct · this studio listens', port %@ (UDP %@ and %@ open)."
+ "상대 스튜디오: '직접 · 이 스튜디오가 대기', 포트 %@ (UDP %@ 와 %@ 개방).": "Other studio: 'Direct · this studio listens', port %@ (UDP %@ and %@ open).",
+ "두 번째 스트림": "Second stream",
+ "해상도": "Resolution",
+ "UDP 포트 %@ 를 이 맥으로 포워딩하세요. 상대 스튜디오: '직접 · 상대에 접속', 이 스튜디오의 주소, 포트 %@.": "Forward UDP ports %@ to this Mac. Other studio: 'Direct · call the other studio', this studio's address, port %@.",
+ "상대 스튜디오: '직접 · 이 스튜디오가 대기', 포트 %@ (UDP %@ 개방).": "Other studio: 'Direct · this studio listens', port %@ (UDP %@ open)."
 }

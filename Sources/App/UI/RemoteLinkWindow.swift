@@ -14,13 +14,21 @@ struct RemoteLinkWindow: View {
         store.links.firstIndex { $0.id == selected } ?? (store.links.isEmpty ? nil : 0)
     }
 
+    /// A second stream switched on or off while connected: make or remove it now.
+    private func reconnect(_ k: Int) {
+        guard engine.remoteConnected(store.links[k]) else { return }
+        var c = store.links[k]
+        error = engine.connectRemote(&c)
+        store.links[k] = c
+    }
+
     var body: some View {
         VStack(spacing: 10) {
             if let k = index {
                 RemoteTopBar(link: $store.links[k], selected: $selected, error: $error)
                 HStack(alignment: .top, spacing: 10) {
-                    RemoteSendPanel(link: store.links[k])
-                    RemoteReceivePanel(link: store.links[k])
+                    RemoteSendPanel(link: $store.links[k], reconnect: { reconnect(k) })
+                    RemoteReceivePanel(link: $store.links[k], reconnect: { reconnect(k) })
                 }
                 RemoteConnectionStrip(link: $store.links[k])
                 if let e = error { Text(e).font(.caption).foregroundColor(.orange).frame(maxWidth: .infinity, alignment: .leading) }
@@ -70,30 +78,33 @@ enum RemoteState {
 }
 
 extension SwitcherEngine {
-    func remoteSendState(_ l: RemoteLink) -> RemoteState {
-        guard let o = remoteOutput(l), o.running else { return .offline }
+    func remoteSendState(_ l: RemoteLink, _ k: Int) -> RemoteState {
+        guard let o = remoteOutput(l, k), o.running else { return .offline }
         if o.state == Int32(MC_STATE_ERROR) { return .trouble }
         guard o.state == Int32(MC_STATE_RUNNING) else { return .connecting }
         return (o.srtStats()?.health ?? 0) >= 2 ? .trouble : .live
     }
-    func remoteReceiveState(_ l: RemoteLink) -> RemoteState {
-        guard let i = remoteInput(l) else { return .offline }
+    func remoteReceiveState(_ l: RemoteLink, _ k: Int) -> RemoteState {
+        guard let i = remoteInput(l, k) else { return .offline }
         if i.state == Int32(MC_STATE_ERROR) { return .trouble }
         guard i.state == Int32(MC_STATE_RUNNING) else { return .connecting }
         return ((i as? FFmpegInput)?.srtStats()?.health ?? 0) >= 2 ? .trouble : .live
     }
-    func remoteState(_ l: RemoteLink) -> RemoteState {
-        let s = remoteSendState(l), r = remoteReceiveState(l)
-        if s == .offline && r == .offline { return .offline }
-        if s == .trouble || r == .trouble { return .trouble }
-        if s == .live && r == .live { return .live }
+    /// Worst of the streams that are on (offline only when nothing is).
+    static func combine(_ list: [RemoteState]) -> RemoteState {
+        if list.allSatisfy({ $0 == .offline }) { return .offline }
+        if list.contains(.trouble) { return .trouble }
+        if list.allSatisfy({ $0 == .live }) { return .live }
         return .connecting
     }
-
-    /// What a Remote Studio output sends, for its preview (Program / Output n / an input; Clean shows Program).
-    func remotePreviewFrame(_ c: OutputConfig) -> CVPixelBuffer? {
-        if case .input(let id)? = c.source { return inputs.first { $0.id == id }?.monitorFrame() }
-        return c.source == nil && c.bus > 1 ? busSlot(c.bus).latest() : programSlot.latest()
+    func remoteSendState(_ l: RemoteLink) -> RemoteState {
+        Self.combine((0...1).filter(l.sends).map { remoteSendState(l, $0) })
+    }
+    func remoteReceiveState(_ l: RemoteLink) -> RemoteState {
+        Self.combine((0...1).filter(l.receives).map { remoteReceiveState(l, $0) })
+    }
+    func remoteState(_ l: RemoteLink) -> RemoteState {
+        Self.combine([remoteSendState(l), remoteReceiveState(l)])
     }
 }
 
@@ -199,7 +210,7 @@ private struct RemoteTopBar: View {
     @Binding var error: String?
 
     var body: some View {
-        let on = engine.remoteOutput(link) != nil || engine.remoteInput(link) != nil
+        let on = engine.remoteConnected(link)
         HStack(spacing: 10) {
             ForEach(store.links) { l in chip(l) }
             Button {
@@ -269,16 +280,43 @@ private struct RemoteTopBar: View {
 
 // MARK: - Send
 
+/// "1  2" tabs above a column when it has a second stream, and the switch that adds or removes it.
+private struct StreamTabs: View {
+    @Binding var tab: Int
+    @Binding var extra: Bool
+    let names: [String]
+    let apply: () -> Void
+    var body: some View {
+        HStack(spacing: 8) {
+            if extra {
+                Picker("", selection: $tab) {
+                    ForEach(0..<2, id: \.self) { k in Text("\(k + 1) · \(names[k])").tag(k) }
+                }.pickerStyle(.segmented).labelsHidden()
+            }
+            Spacer(minLength: 0)
+            Toggle(L("두 번째 스트림"), isOn: Binding(get: { extra }, set: { extra = $0; if !$0 { tab = 0 }; apply() }))
+                .toggleStyle(.switch).controlSize(.mini).font(.caption)
+        }
+    }
+}
+
 private struct RemoteSendPanel: View {
     @Environment(SwitcherEngine.self) var engine
-    let link: RemoteLink
+    @Binding var link: RemoteLink
+    let reconnect: () -> Void
+    @ViewState private var tab = 0
 
     var body: some View {
-        let o = engine.remoteOutput(link)
+        let k = link.extraSend ? tab : 0
+        let o = engine.remoteOutput(link, k)
         Ticker(every: 1) { _ in
             RemotePanel(title: L("송신") + "  →", state: engine.remoteSendState(link)) {
-                PictureWithMeter(badge: sourceName(o?.config), state: o?.running == true ? .live : .offline,
-                                 frame: { [weak engine] in o.flatMap { engine?.remotePreviewFrame($0.config) } },
+                StreamTabs(tab: $tab, extra: $link.extraSend,
+                           names: (0..<2).map { sourceName(engine.remoteOutput(link, $0)?.config) ?? (($0 == 0) ? "Program" : "MultiView") },
+                           apply: reconnect)
+                PictureWithMeter(badge: sourceName(o?.config).map { o?.config.outHeight ?? 0 > 0 ? "\($0) · \(o!.config.outHeight)p" : $0 },
+                                 state: engine.remoteSendState(link, k),
+                                 frame: { o?.previewFrame() },
                                  level: { [weak engine] in
                                      guard let e = engine, let c = o?.config else { return (0, 0) }
                                      if let m = c.audioMinusInput { return e.audioMixer.minusMeter(m) }
@@ -286,7 +324,7 @@ private struct RemoteSendPanel: View {
                                  })
                 HealthTiles(stats: { o?.srtStats() }, kbps: { o.map { $0.lastKbps } })
                 if let o {
-                    SendSettings(output: o, link: link)
+                    SendSettings(output: o, link: link, k: k)
                     if !o.message.isEmpty {
                         Text(o.message).font(.caption).foregroundColor(.secondary).lineLimit(2)
                     }
@@ -302,6 +340,8 @@ private struct RemoteSendPanel: View {
         guard let c else { return nil }
         switch c.source {
         case .clean?: return "Clean feed"
+        case .multiview?: return engine.multiViews.first?.name.isEmpty == false ? engine.multiViews[0].name : "MultiView"
+        case .multiviewID(let id)?: return engine.multiViews.first { $0.id == id }.map { $0.name.isEmpty ? "MultiView" : $0.name } ?? "MultiView"
         case .input(let id)?: return engine.inputs.first { $0.id == id }?.name ?? "Input"
         default: return c.bus == 1 ? "Program" : "Output \(c.bus)"
         }
@@ -312,16 +352,21 @@ private struct SendSettings: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var output: OutputChannel
     let link: RemoteLink
+    let k: Int
 
     private var picture: Binding<String> {
         Binding(get: {
             switch output.config.source {
             case .clean?: return "clean"
+            case .multiview?: return "mv:0"
+            case .multiviewID(let id)?: return "mv:" + id.uuidString
             case .input(let id)?: return "in:" + id.uuidString
             default: return "bus:\(output.config.bus)"
             }
         }, set: { v in
             if v == "clean" { output.config.source = .clean; output.config.bus = 1 }
+            else if v == "mv:0" { output.config.source = .multiview }
+            else if v.hasPrefix("mv:"), let id = UUID(uuidString: String(v.dropFirst(3))) { output.config.source = .multiviewID(id) }
             else if v.hasPrefix("in:"), let id = UUID(uuidString: String(v.dropFirst(3))) { output.config.source = .input(id) }
             else if v.hasPrefix("bus:"), let b = Int(v.dropFirst(4)) { output.config.source = nil; output.config.bus = b }
             save()
@@ -337,11 +382,12 @@ private struct SendSettings: View {
                 })
     }
 
-    private var quality: Binding<Int> {
-        Binding(get: { output.config.videoKbps }, set: { v in
-            output.config.videoKbps = v
+    /// Bitrate, size and frame rate are encoder settings: the output restarts (about a second) to take them.
+    private func encoder<T>(_ path: WritableKeyPath<OutputConfig, T>) -> Binding<T> {
+        Binding(get: { output.config[keyPath: path] }, set: { v in
+            output.config[keyPath: path] = v
             save()
-            if output.running { engine.stopOutput(output); _ = engine.startOutput(output) }   // the encoder takes it on a restart
+            if output.running { engine.stopOutput(output); _ = engine.startOutput(output) }
         })
     }
 
@@ -354,7 +400,11 @@ private struct SendSettings: View {
                     Text("Clean feed").tag("clean")
                     ForEach(2...4, id: \.self) { b in Text("Output \(b)").tag("bus:\(b)") }
                     Divider()
-                    ForEach(engine.inputs.filter { $0.id != link.inputID }, id: \.id) { i in
+                    ForEach(Array(engine.multiViews.enumerated()), id: \.element.id) { n, mv in
+                        Text(mv.name.isEmpty ? "MultiView \(n + 1)" : mv.name).tag(n == 0 ? "mv:0" : "mv:" + mv.id.uuidString)
+                    }
+                    Divider()
+                    ForEach(engine.inputs.filter { $0.id != link.inputID && $0.id != link.inputID2 }, id: \.id) { i in
                         Text("\(engine.number(of: i)). \(i.name)").tag("in:" + i.id.uuidString)
                     }
                 }.labelsHidden()
@@ -367,36 +417,55 @@ private struct SendSettings: View {
                 }.labelsHidden()
             }
             GridRow {
-                label(L("품질"))
-                Picker("", selection: quality) {
-                    Text("4").tag(4000)
-                    Text("8").tag(8000)
-                    Text("12").tag(12000)
-                    Text("20 Mbit/s").tag(20000)
+                label(L("비트레이트"))
+                Picker("", selection: encoder(\.videoKbps)) {
+                    ForEach([1000, 2000, 4000, 8000, 12000, 20000], id: \.self) { v in
+                        Text(v == 20000 ? "20 Mbit/s" : "\(v / 1000)").tag(v)
+                    }
                 }.pickerStyle(.segmented).labelsHidden()
+            }
+            GridRow {
+                label(L("해상도"))
+                HStack(spacing: 8) {
+                    Picker("", selection: encoder(\.outHeight)) {
+                        Text("\(engine.format.height)p").tag(0)
+                        ForEach([1080, 720, 540, 360].filter { $0 < engine.format.height }, id: \.self) { h in Text("\(h)p").tag(h) }
+                    }.pickerStyle(.segmented).labelsHidden()
+                    if engine.format.fps >= 47.9 {
+                        Picker("", selection: encoder(\.fpsDivisor)) {
+                            Text(String(format: "%.0f fps", engine.format.fps)).tag(1)
+                            Text(String(format: "%.0f fps", engine.format.fps / 2)).tag(2)
+                        }.pickerStyle(.segmented).labelsHidden().frame(width: 130)
+                    }
+                }
             }
         }
     }
 
     private func label(_ s: String) -> some View {
-        Text(s).font(.system(size: 11, weight: .semibold)).foregroundColor(.secondary).frame(width: 52, alignment: .leading)
+        Text(s).font(.system(size: 11, weight: .semibold)).foregroundColor(.secondary).frame(width: 64, alignment: .leading)
     }
-    private func save() { RemoteLinkStore.shared.saveOutput(output.config, for: link.id) }
+    private func save() { RemoteLinkStore.shared.saveOutput(output.config, for: link.id, k) }
 }
 
 // MARK: - Receive
 
 private struct RemoteReceivePanel: View {
     @Environment(SwitcherEngine.self) var engine
-    let link: RemoteLink
+    @Binding var link: RemoteLink
+    let reconnect: () -> Void
+    @ViewState private var tab = 0
 
     var body: some View {
-        let i = engine.remoteInput(link)
+        let k = link.extraReceive ? tab : 0
+        let i = engine.remoteInput(link, k)
         Ticker(every: 1) { _ in
-            let state = engine.remoteReceiveState(link)
             let s = (i as? FFmpegInput)?.srtStats()
-            RemotePanel(title: "←  " + L("수신"), state: state) {
-                PictureWithMeter(badge: i.map { "\(engine.number(of: $0)). \($0.name)" }, state: state,
+            RemotePanel(title: "←  " + L("수신"), state: engine.remoteReceiveState(link)) {
+                StreamTabs(tab: $tab, extra: $link.extraReceive,
+                           names: (0..<2).map { engine.remoteInput(link, $0).map { "\(engine.number(of: $0)). \($0.name)" } ?? L("입력") },
+                           apply: reconnect)
+                PictureWithMeter(badge: i.map { "\(engine.number(of: $0)). \($0.name)" }, state: engine.remoteReceiveState(link, k),
                                  frame: { i?.monitorFrame() },
                                  level: { [weak engine] in i.flatMap { inp in engine?.audioMixer.meter(for: inp.id) } ?? (0, 0) })
                 HealthTiles(stats: { (i as? FFmpegInput)?.srtStats() }, kbps: { nil })
@@ -411,7 +480,7 @@ private struct RemoteReceivePanel: View {
 
     private func row(_ t: String, _ v: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(t).font(.system(size: 11, weight: .semibold)).foregroundColor(.secondary).frame(width: 52, alignment: .leading)
+            Text(t).font(.system(size: 11, weight: .semibold)).foregroundColor(.secondary).frame(width: 64, alignment: .leading)
             Text(v).font(.system(size: 12)).lineLimit(2)
             Spacer(minLength: 0)
         }
@@ -453,6 +522,8 @@ private struct RemoteConnectionStrip: View {
                     } else {
                         field(L("보내기 스트림 ID"), width: 130) { TextField("", text: $link.customSendID) }
                         field(L("받기 스트림 ID"), width: 130) { TextField("", text: $link.customReceiveID) }
+                        if link.extraSend { field(L("보내기 스트림 ID") + " 2", width: 130) { TextField("", text: $link.customSendID2) } }
+                        if link.extraReceive { field(L("받기 스트림 ID") + " 2", width: 130) { TextField("", text: $link.customReceiveID2) } }
                     }
                 }
                 Spacer(minLength: 0)
@@ -481,17 +552,18 @@ private struct RemoteConnectionStrip: View {
     /// What the other studio fills in, and which ports must be open.
     private var hint: String {
         let l = link
+        let ports = "\(l.port)–\(l.port + (l.extraSend || l.extraReceive ? 3 : 1))"
         switch l.mode {
         case .bridge:
             return l.bridge == .mediamtx
                 ? String(format: L("상대 스튜디오: 같은 브리지·포트, 내 이름 = %@, 상대 이름 = %@."), l.theirName, l.ourName)
                 : L("상대 스튜디오: 같은 브리지, 스트림 ID는 반대로.")
         case .listen:
-            return String(format: L("UDP 포트 %@ 와 %@ 를 이 맥으로 포워딩하세요. 상대 스튜디오: '직접 · 상대에 접속', 이 스튜디오의 주소, 포트 %@."),
-                          "\(l.port)", "\(l.port + 1)", "\(l.port)")
+            return String(format: L("UDP 포트 %@ 를 이 맥으로 포워딩하세요. 상대 스튜디오: '직접 · 상대에 접속', 이 스튜디오의 주소, 포트 %@."),
+                          ports, "\(l.port)")
         case .call:
-            return String(format: L("상대 스튜디오: '직접 · 이 스튜디오가 대기', 포트 %@ (UDP %@ 와 %@ 개방)."),
-                          "\(l.port)", "\(l.port)", "\(l.port + 1)")
+            return String(format: L("상대 스튜디오: '직접 · 이 스튜디오가 대기', 포트 %@ (UDP %@ 개방)."),
+                          "\(l.port)", ports)
         }
     }
 }

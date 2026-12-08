@@ -57,4 +57,21 @@ let old = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"Kerk","mode":"c
 let dec = try? JSONDecoder().decode(RemoteLink.self, from: Data(old.utf8))
 check(dec?.name == "Kerk" && dec?.mode == .call && dec?.port == 2000 && dec?.latencyMs == RemoteLink().latencyMs, "lenient decoding (\(String(describing: dec)))")
 
+// A second stream (e.g. MultiView next to Program): each direction can have one on its own
+var two = a; two.extraSend = true; two.extraReceive = true
+check(two.send(1).streamID == "publish:studioA-2" && two.receive(1).streamID == "read:studioB-2", "bridge: second stream IDs (\(two.send(1)), \(two.receive(1)))")
+check(two.send(1).port == 8890 && two.send(0) == a.send, "bridge: same port; first stream unchanged")
+var l2 = l; l2.extraSend = true; l2.extraReceive = true
+check(l2.receive(1).port == 9002 && l2.send(1).port == 9003, "listen: second pair on P+2 (in) / P+3 (out)")
+var k2 = k; k2.extraSend = true; k2.extraReceive = true
+check(k2.send(1).port == 9002 && k2.receive(1).port == 9003, "call: mirror of listen (\(k2.send(1)), \(k2.receive(1)))")
+check(k2.inputURL(1) == "srt://studio.example.com:9003?mode=caller&latency=300000", "second input URL (\(k2.inputURL(1)))")
+check(k2.problem == nil, "second pair fits (\(k2.problem ?? ""))")
+var bad2 = l2; bad2.port = 65533
+check(bad2.problem != nil, "P+3 must still be a port")
+var c2 = c; c2.extraSend = true
+check(c2.problem != nil, "custom bridge: second send stream needs its own ID")
+c2.customSendID2 = "cam2"
+check(c2.problem == nil && c2.send(1).streamID == "cam2", "custom second send ID (\(c2.problem ?? ""))")
+
 if failures == 0 { print("remotelink: all checks passed") } else { print("remotelink: \(failures) failed"); exit(1) }
