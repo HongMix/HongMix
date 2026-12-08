@@ -17,6 +17,9 @@ import stresslib as sl
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 API = "http://127.0.0.1:8088/api/"
+# HongMix's HTTP password (Basic auth, any user name), only from the environment: never stored or logged
+_pw = os.environ.get("HONGMIX_API_PASSWORD", "")
+AUTH = ("Basic " + __import__("base64").b64encode((":" + _pw).encode()).decode()) if _pw else ""
 BUNDLE = "com.hongseunghoon.HongMix"
 SESSION = os.path.expanduser("~/Library/Application Support/HongMix/last-session.bmix")
 SRT_PORT = 9119
@@ -98,8 +101,11 @@ def api(fn=None, timeout=8, **params):
         q["Function"] = fn
     q.update({k.capitalize() if k in ("input", "value", "duration") else k: v for k, v in params.items()})
     url = API + ("?" + urllib.parse.urlencode(q) if q else "")
+    req = urllib.request.Request(url)
+    if AUTH:
+        req.add_header("Authorization", AUTH)
     try:
-        with urllib.request.urlopen(url, timeout=timeout) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.status == 200, r.read().decode("utf-8", "replace")
     except Exception as e:
         return False, str(e)
