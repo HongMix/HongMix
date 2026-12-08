@@ -9,7 +9,7 @@ swiftc -O -module-cache-path "$OUT/mcache" -o "$OUT/videohub_test" \
   Sources/App/Engine/VideohubLogic.swift tests/videohub/main.swift
 "$OUT/videohub_test"
 swiftc -O -module-cache-path "$OUT/mcache" -o "$OUT/videohub_client_test" \
-  Sources/App/Engine/VideohubLogic.swift Sources/App/Engine/VideohubClient.swift tests/videohub/client/main.swift
+  Sources/App/Engine/TextLink.swift Sources/App/Engine/VideohubLogic.swift Sources/App/Engine/VideohubClient.swift tests/videohub/client/main.swift
 PORT=$((20000 + RANDOM % 20000))
 python3 -I tests/videohub/fake_hub.py $PORT > "$OUT/hub.log" 2>&1 & HUB=$!
 trap 'kill $HUB 2>/dev/null' EXIT
