@@ -233,7 +233,8 @@ certificate, set it to *Always Trust for code signing* in Keychain Access and bu
 Don't use a self-signed certificate for public releases: Macs that don't trust it won't apply Screen Recording permission.
 
 Optional SDKs (not included in this repository):
-- [NDI SDK for Apple](https://ndi.video/for-developers/ndi-sdk/): accept its license yourself
+- [NDI SDK for Apple](https://ndi.video/for-developers/ndi-sdk/): accept its license yourself. `make-dmg.sh` bundles
+  the installed runtime and stops if it is older than 6.4.
 - Blackmagic DeckLink SDK: see `ThirdParty/DeckLinkSDK/README.md`
 - CEF for the web browser input: `scripts/fetch-cef.sh`
 
