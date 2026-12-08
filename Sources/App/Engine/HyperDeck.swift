@@ -38,8 +38,18 @@ final class HyperDeckEngine: ObservableObject {
     /// SwitcherEngine: Program changed from `old` to `new`.
     func programChanged(from old: UUID?, to new: UUID?) {
         guard Self.enabled, status == .connected, let l = linkedInput, old != new, old == l || new == l else { return }
+        if new == l, startedEarly { startedEarly = false; return }   // already rolling since the transition began
+        startedEarly = false
         for c in HyperDeckLogic.commands(onAir: new == l, off: offAction) { client.send(c) }
     }
+
+    /// SwitcherEngine: a transition (or cut) to `id` begins. Play now, so the mix shows the deck moving, not a still.
+    func goingLive(_ id: UUID?) {
+        guard Self.enabled, status == .connected, let l = linkedInput, id == l else { return }
+        startedEarly = true
+        for c in HyperDeckLogic.commands(onAir: true, off: offAction) { client.send(c) }
+    }
+    private var startedEarly = false
 
     /// HyperDeckPlay / HyperDeckStop / HyperDeckRecord / HyperDeckRewind; HyperDeckCue Value=clip number.
     func api(_ fn: String, _ value: String) -> String? {

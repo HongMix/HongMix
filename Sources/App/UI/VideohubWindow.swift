@@ -318,8 +318,9 @@ struct VideohubWindow: View {
     // MARK: Renaming (on the hub: every panel sees the new name)
 
     private func startRename(_ input: Bool, _ n: Int) {
-        guard live else { return }
-        draft = input ? s.inputLabels[n] : s.outputLabels[n]
+        let labels = input ? s.inputLabels : s.outputLabels
+        guard live, labels.indices.contains(n) else { return }   // a smaller hub may have answered while the menu was open
+        draft = labels[n]
         renaming = VHName(input: input, n: n)
     }
 

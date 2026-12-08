@@ -2951,5 +2951,10 @@
  "세부 조정": "Fine-tune",
  "그림": "Picture",
  "이 장면에서만": "This scene only",
- "전체 레이아웃": "Whole layout"
+ "전체 레이아웃": "Whole layout",
+  "Videohub가 연결되어 있지 않습니다": "Videohub not connected",
+  "그런 출력이나 입력이 없습니다": "No such output or input",
+  "%@ 출력은 다른 패널이 잠갔습니다": "%@ is locked by another panel",
+  "그런 입력이 없습니다": "No such input",
+  "그런 출력이 없습니다": "No such output"
 }

@@ -38,6 +38,7 @@ final class VideohubEngine: ObservableObject {
         client.onChange = { [weak self] st, s in
             guard let self else { return }
             self.state = st; self.status = s
+            if !st.ready { self.pending = [:] }   // link lost: nothing is waiting for a confirmation any more
             for (o, i) in self.pending where st.routing.indices.contains(o) && st.routing[o] == i { self.pending[o] = nil }
         }
     }
@@ -50,9 +51,9 @@ final class VideohubEngine: ObservableObject {
     /// Main thread. Output ← input (0-based); nil, or why it can't.
     @discardableResult
     func route(output o: Int, input i: Int) -> String? {
-        guard status == .connected else { return "Videohub not connected" }
-        guard state.routing.indices.contains(o), state.inputLabels.indices.contains(i) else { return "No such output or input" }
-        guard state.locks[o] != .lockedByOther else { return "\(state.outputLabels[o]) is locked by another panel" }
+        guard status == .connected else { return L("Videohub가 연결되어 있지 않습니다") }
+        guard state.routing.indices.contains(o), state.inputLabels.indices.contains(i) else { return L("그런 출력이나 입력이 없습니다") }
+        guard state.locks[o] != .lockedByOther else { return Lf("%@ 출력은 다른 패널이 잠갔습니다", state.outputLabels[o]) }
         if state.routing[o] == i { return nil }
         lastRoute = (o, state.routing[o])
         pending[o] = i
@@ -60,7 +61,9 @@ final class VideohubEngine: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
             guard let self, self.pending[o] == i else { return }
             self.pending[o] = nil
-            self.message = Lf("Videohub가 %@ ← %@ 전환을 확인하지 않았습니다", self.state.outputLabels[o], self.state.inputLabels[i])
+            let out = self.state.outputLabels.indices.contains(o) ? self.state.outputLabels[o] : "\(o + 1)"   // the hub may have dropped meanwhile
+            let inp = self.state.inputLabels.indices.contains(i) ? self.state.inputLabels[i] : "\(i + 1)"
+            self.message = Lf("Videohub가 %@ ← %@ 전환을 확인하지 않았습니다", out, inp)
         }
         return nil
     }
@@ -68,9 +71,9 @@ final class VideohubEngine: ObservableObject {
     /// Main thread. A new name for input / output `n` (0-based), on the hub itself; nil, or why it can't.
     @discardableResult
     func rename(input: Bool, _ n: Int, _ name: String) -> String? {
-        guard status == .connected else { return "Videohub not connected" }
+        guard status == .connected else { return L("Videohub가 연결되어 있지 않습니다") }
         let labels = input ? state.inputLabels : state.outputLabels
-        guard labels.indices.contains(n) else { return "No such \(input ? "input" : "output")" }
+        guard labels.indices.contains(n) else { return input ? L("그런 입력이 없습니다") : L("그런 출력이 없습니다") }
         let t = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, t != labels[n] else { return nil }
         client.rename(input: input, n, t)

@@ -91,7 +91,7 @@ enum HyperDeckLogic {
             if text.hasSuffix(":") {
                 guard let end = buffer.range(of: "\n\n", range: nl..<buffer.endIndex) else { break }   // wait for the rest
                 text.removeLast()
-                let body = buffer[buffer.index(after: nl)..<end.lowerBound]
+                let body = end.lowerBound > nl ? buffer[buffer.index(after: nl)..<end.lowerBound] : ""   // empty block: no lines
                 out.append(HyperDeckMessage(code: code, text: text, lines: body.split(separator: "\n").map(String.init)))
                 buffer.removeSubrange(..<end.upperBound)
             } else {

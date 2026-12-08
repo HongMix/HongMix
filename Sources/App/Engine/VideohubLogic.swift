@@ -37,7 +37,8 @@ struct VideohubState: Equatable {
                 case "Model name": model = p[1]
                 case "Video inputs": if let n = Int(p[1]) { inputLabels = Self.sized(inputLabels, n, "Input") }
                 case "Video outputs":
-                    if let n = Int(p[1]) {
+                    if let n0 = Int(p[1]) {
+                        let n = min(max(n0, 0), 1024)   // same cap as the labels: a bad header can't crash or size the arrays apart
                         outputLabels = Self.sized(outputLabels, n, "Output")
                         routing = Array((routing + Array(repeating: 0, count: n)).prefix(n))
                         locks = Array((locks + Array(repeating: .unlocked, count: n)).prefix(n))

@@ -19,6 +19,7 @@ final class TextLink {
     private var wanted = false
     private var ready = false
     private var lastData = Date()
+    private var partial = Data()   // a UTF-8 character split across two TCP reads waits here
     private var timer: DispatchSourceTimer?
 
     /// `hello` is sent on every (re)connect.
@@ -55,6 +56,7 @@ final class TextLink {
     // MARK: queue
 
     private func restart() {
+        partial = Data()
         conn?.cancel(); conn = nil; ready = false
         guard wanted, let p = NWEndpoint.Port(rawValue: port) else { onStatus?(.off); return }
         onStatus?(.connecting)
@@ -82,10 +84,25 @@ final class TextLink {
     private func receive(_ c: NWConnection) {
         c.receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) { [weak self, weak c] data, _, done, err in
             guard let self, let c, c === self.conn else { return }
-            if let data, !data.isEmpty { self.lastData = Date(); self.onText?(String(decoding: data, as: UTF8.self)) }
+            if let data, !data.isEmpty { self.lastData = Date(); self.onText?(self.decode(data)) }
             if done || err != nil { self.fail(err?.localizedDescription ?? "closed"); return }
             self.receive(c)
         }
+    }
+
+    /// Text of everything up to the last complete UTF-8 character; an unfinished one is kept for the next read.
+    private func decode(_ data: Data) -> String {
+        var d = partial + data
+        partial = Data()
+        // walk back over continuation bytes (10xxxxxx) to the start of the last character
+        var k = d.count - 1, back = 0
+        while k >= 0, back < 3, d[d.startIndex + k] & 0xC0 == 0x80 { k -= 1; back += 1 }
+        if k >= 0 {
+            let lead = d[d.startIndex + k]
+            let need = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 1
+            if need > d.count - k { partial = d.suffix(from: d.startIndex + k); d = d.prefix(k) }
+        }
+        return String(decoding: d, as: UTF8.self)
     }
 
     private func tick() {

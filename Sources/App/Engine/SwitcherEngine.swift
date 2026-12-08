@@ -1004,6 +1004,7 @@ final class SwitcherEngine {
         fireTriggers(i, overlay ? .overlayIn : .transitionIn)
         startTransportIfAuto(i)
         if let t = i as? TitleInput { t.setOffAir(false) }   // full rate before the first on-air frame
+        if !overlay, HyperDeckEngine.enabled { HyperDeckEngine.shared.goingLive(i.id) }   // linked deck rolls during the mix
         // [MultiLayout] on Program: animate in from what was there (a transition calls this before the swap)
         if !overlay, let ml = i as? MultiLayoutInput {
             ml.enterAir(from: programID == i.id ? programBefore : programID, seconds: layoutAutoSeconds)
