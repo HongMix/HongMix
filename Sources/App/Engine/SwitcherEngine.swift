@@ -229,6 +229,9 @@ final class SwitcherEngine {
     }
     private var inputList: [InputSource] = [] { didSet { inputsSubject.send(inputList); refreshVisibleBuses() } }
     private var outputList: [OutputChannel] = [] { didSet { refreshVisibleBuses() } }
+    /// Remote Studio (Hongmix2Hongmix) outputs: rendered like outputs, but not part of the broadcast (Stream button,
+    /// ON AIR, Outputs list, API, Companion, project file). Kept across projects; settings in RemoteLinkStore.
+    private(set) var remoteOutputs: [OutputChannel] = []
     private var inputChildRevision = 0
     private var outputChildRevision = 0
     private(set) var programID: UUID? { didSet { if programID != oldValue { programBefore = oldValue; programIDSubject.send(programID); videoCueOnAir(oldValue); HyperDeckEngine.shared.programChanged(from: oldValue, to: programID) } } }
@@ -670,7 +673,7 @@ final class SwitcherEngine {
     }
 
     func shutdown() {
-        for o in outputs where o.running { o.stop(waitForClose: true) }
+        for o in outputs + remoteOutputs where o.running { o.stop(waitForClose: true) }
         stopMultiCorder(wait: true)
         stopRenderLoop()
         for i in inputs { i.stop() }
@@ -690,7 +693,7 @@ final class SwitcherEngine {
     @discardableResult
     func setFormat(_ f: VideoFormat) -> Bool {
         if f == format { return true }
-        if outputs.contains(where: { $0.running }) || multiCorderOn { return false }
+        if (outputs + remoteOutputs).contains(where: { $0.running }) || multiCorderOn { return false }
         stopRenderLoop()
         format = f
         startRenderThread()
@@ -782,7 +785,7 @@ final class SwitcherEngine {
     private func syncRenderLists() {
         stateLock.lock()
         renderInputs = inputs
-        renderOutputs = outputs
+        renderOutputs = outputs + remoteOutputs
         stateLock.unlock()
     }
 
@@ -1515,6 +1518,20 @@ final class SwitcherEngine {
         let o = OutputChannel(config: config)
         outputs.append(o)
         watch(o.id, o.objectWillChange, output: true)
+        syncRenderLists()
+    }
+
+    func addRemoteOutput(_ config: OutputConfig) -> OutputChannel {
+        let o = OutputChannel(config: config)
+        o.keepsPreview = true
+        remoteOutputs.append(o)
+        syncRenderLists()
+        return o
+    }
+
+    func removeRemoteOutput(_ o: OutputChannel) {
+        o.stop()
+        remoteOutputs.removeAll { $0.id == o.id }
         syncRenderLists()
     }
 
@@ -2512,7 +2529,8 @@ final class SwitcherEngine {
         for p in VideoCueEngine.players {   // also with no output: the decks never back up
             p.pumpAudio(into: cueIns.filter { $0.player === p }.map { (output: $0.id, ring: $0.audio) }, frames: frames)
         }
-        let n = audioMixer.mix(inputs: ins, weights: weights, frames: frames, isoIDs: Set(isos.keys).union(replayAudioIDs))
+        let n = audioMixer.mix(inputs: ins, weights: weights, frames: frames, isoIDs: Set(isos.keys).union(replayAudioIDs),
+                                minusIDs: Set(liveOuts.compactMap { $0.routing.minus }))
         tickMarks.append(("audio", CACurrentMediaTime()))
         captions.feed(UnsafePointer(audioMixer.bus(captions.feedBus)), frames: n)
         // Instant replay: record the selected cameras (program format) + master audio, feed live angles
@@ -2539,7 +2557,9 @@ final class SwitcherEngine {
             if let f = r.source.flatMap({ frame(for: $0) }) ?? busFrames[r.bus] ?? program {
                 push(frame: f, to: o, fmt: fmt, tick: tick)
             }
-            if r.extra.isEmpty {
+            if let id = r.minus, let p = audioMixer.minus(id) {
+                o.pushAudio(UnsafePointer(p), frames: n)
+            } else if r.extra.isEmpty {
                 o.pushAudio(UnsafePointer(audioMixer.bus(r.audioBus)), frames: n)
             } else {
                 o.pushAudio(UnsafePointer(audioMixer.bus(r.audioBus)),

@@ -125,6 +125,13 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 960, height: 560)
+        Window("Remote Studio", id: "remotestudio") {
+            RemoteLinkWindow()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 1120, height: 800)
         Window("Videohub", id: "videohub") {
             VideohubWindow()
                 .id(language + skin + look)
@@ -737,6 +744,7 @@ private struct ToolsMenuItems: View {
         Divider()
         if remoteGuests { Button("Remote Guests") { openWindow(id: "videocall") } }
         Button("Talent Cue") { openWindow(id: "talentcue") }
+        Button("Remote Studio") { openWindow(id: "remotestudio") }
         Button("Teleprompter") { openWindow(id: "prompter") }
         if videohub { Button("Videohub") { openWindow(id: "videohub") } }
         if hyperdeck { Button("HyperDeck") { openWindow(id: "hyperdeck") } }

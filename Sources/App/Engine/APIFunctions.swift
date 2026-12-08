@@ -156,6 +156,7 @@ enum APIProcessor {
         if fn.hasPrefix("videohub") { return VideohubEngine.shared.api(fn, value) }
         if fn.hasPrefix("hyperdeck") { return HyperDeckEngine.shared.api(fn, value) }
         if fn.hasPrefix("prompter") { return PrompterEngine.shared.api(fn, value) }
+        if fn.hasPrefix("remotestudio") { return e.remoteStudioAPI(fn, value) }
 
         // --- Transitions by effect name: Fade, Merge, Wipe, Slide, Fly, CrossZoom, Zoom
         if let t = TransitionType.named(function), t != .dip {
