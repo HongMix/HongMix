@@ -17,6 +17,7 @@ export function feedbackDefinitions(self) {
 		tally: fb('Input is on air (Program, overlay, layer or box)', RED, [input]),
 		overlay: fb('Overlay channel is on', RED, [{ type: 'dropdown', id: 'channel', label: 'Channel', choices: c.overlays, default: '1' }]),
 		muted: fb('Input audio is off', RED, [input]),
+		ptz_tracking: fb('PTZ camera is tracking a person', YELLOW, [input]),
 		recording: fb('Recording', RED),
 		streaming: fb('Streaming', RED),
 		stream_disconnected: fb('Stream on but not connected (reconnecting)', ORANGE),

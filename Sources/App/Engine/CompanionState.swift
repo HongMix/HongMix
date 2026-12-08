@@ -25,7 +25,8 @@ enum CompanionState {
         d["inputs"] = e.inputs.enumerated().map { k, i -> [String: Any] in
             ["number": k + 1, "name": i.name, "type": APIProcessor.typeName(i.kind), "tally": e.tally(of: i),
              "muted": i.muted, "volume": Int((fin(Double(i.volume)) * 100).rounded()), "playing": i.playing,
-             "position": fin(i.position), "duration": fin(i.duration), "state": Int(i.state)]
+             "position": fin(i.position), "duration": fin(i.duration), "state": Int(i.state),
+             "ptzTracking": PTZManager.shared.isTracking(i.id)]
         }
         d["overlays"] = (0..<SwitcherEngine.overlayCount).map { c -> [String: Any] in
             ["channel": c + 1, "input": e.number(ofID: e.overlayIDs[c]), "on": e.overlayOn[c]]

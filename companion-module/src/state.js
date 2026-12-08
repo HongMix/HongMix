@@ -103,6 +103,8 @@ export function feedbackState(state, id, o = {}) {
 			return !!state.ftb
 		case 'muted':
 			return !!state.inputs?.find((i) => i.number === Number(o.input))?.muted
+		case 'ptz_tracking':
+			return !!state.inputs?.find((i) => i.number === Number(o.input))?.ptzTracking
 		case 'vc_live':
 			return (state.videoCue?.live ?? 0) > 0
 		case 'vc_cue_live':
