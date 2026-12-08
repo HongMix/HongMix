@@ -64,6 +64,9 @@ struct MultiLayoutEditor: View {
 
     /// The scene in preview (being set up, not on air); nil = the live scene.
     @ViewState private var editing: Int? = nil
+    @ViewState private var wholeLayout = false
+    @ViewState private var showFraming = false
+    @ViewState private var showPosition = false
     private var live: Int { ml.multiLayout.scene }
     /// The scene the canvas and settings show: the preview scene, else the live one.
     private var edited: Int { editing.flatMap { ml.multiLayout.scenes.indices.contains($0) && $0 != live ? $0 : nil } ?? live }
@@ -88,13 +91,20 @@ struct MultiLayoutEditor: View {
             }
             .padding(12)
             Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    if hasScene { boxInspector }
-                    Divider()
-                    layoutSettings
+            VStack(spacing: 0) {
+                // two scopes, never mixed: the selected box, or the whole MultiLayout
+                Picker("", selection: $wholeLayout) {
+                    Text(L("상자")).tag(false)
+                    Text(L("전체 레이아웃")).tag(true)
                 }
-                .padding(12)
+                .pickerStyle(.segmented).labelsHidden().padding(12)
+                Divider()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        if wholeLayout { layoutSettings } else if hasScene { boxInspector }
+                    }
+                    .padding(12)
+                }
             }
             .frame(width: 320)
         }
@@ -248,95 +258,121 @@ struct MultiLayoutEditor: View {
     private var boxInspector: some View {
         let sb = $ml.multiLayout.scenes[edited].boxes[box]
         let b = $ml.multiLayout.boxes[box]
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(L("상자")).font(.headline).lineLimit(1).fixedSize()   // "Box" never wraps
+        return VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 8) {
                 Picker("", selection: $box) { ForEach(0..<MLScene.boxCount, id: \.self) { Text("\($0 + 1)").tag($0) } }
                     .pickerStyle(.segmented).labelsHidden()
+                Toggle(L("이 장면에서 보이기"), isOn: sb.visible)
             }
-            Toggle(L("이 장면에서 보이기"), isOn: sb.visible)
-            if edited == live {
-                inputPicker(L("입력"), b.inputID)
-                inputPicker(L("이 장면에서만 다른 입력"), sb.input, none: L("상자 입력 그대로"))
-            } else {
-                // preview: an input chosen here is this scene's own (the box's input is on air)
-                inputPicker(L("이 장면의 입력"), sb.input, none: L("상자 입력 그대로"))
-            }
-            Group {
-                Text(L("위치 · 크기 (%)")).font(.system(size: 11, weight: .bold)).foregroundColor(.secondary)
-                HStack {
-                    number("X", sb.rect.x); number("Y", sb.rect.y)
-                    number(L("너비"), sb.rect.w); number(L("높이"), sb.rect.h)
+            section(L("입력")) {
+                if edited == live {
+                    inputPicker("", b.inputID).labelsHidden()
+                    inputPicker(L("이 장면에서만"), sb.input, none: L("상자 입력 그대로"))
+                } else {
+                    // preview: an input chosen here is this scene's own (the box's input is on air)
+                    inputPicker(L("이 장면의 입력"), sb.input, none: L("상자 입력 그대로"))
                 }
             }
             if edited != live {
                 Text(L("아래 모양 설정은 모든 장면의 이 상자에 적용됩니다 (방송 중인 장면 포함)."))
                     .font(.caption).foregroundColor(Theme.preview).fixedSize(horizontal: false, vertical: true)
             }
-            Picker(L("맞추기"), selection: b.fill) {
-                Text(L("채우기 (잘라서)")).tag(true)
-                Text(L("맞추기 (전체)")).tag(false)
-            }
-            .pickerStyle(.segmented)
-            slider(L("확대"), b.zoom, 1...4, "%.2f×")
-            slider(L("좌우 이동"), b.panX, -1...1, "%.2f")
-            slider(L("상하 이동"), b.panY, -1...1, "%.2f")
-            Group {
-                Text(L("자르기 (%)")).font(.system(size: 11, weight: .bold)).foregroundColor(.secondary)
-                HStack { number(L("왼쪽"), b.cropL); number(L("위"), b.cropT); number(L("오른쪽"), b.cropR); number(L("아래"), b.cropB) }
-            }
-            slider(L("모서리 둥글게"), b.radius, 0...200, "%.0f px")
-            HStack {
-                slider(L("테두리"), b.border, 0...40, "%.0f px")
-                ColorPicker("", selection: Binding(get: { MLColor.color(b.wrappedValue.borderColor) },
-                                                   set: { b.wrappedValue.borderColor = MLColor.hex($0) }), supportsOpacity: false)
-                    .labelsHidden()
-            }
-            Button(L("이 상자 모양을 모든 상자에 적용")) {
-                let s = ml.multiLayout.boxes[box]
-                var m = ml.multiLayout
-                for k in m.boxes.indices where k != box {
-                    let input = m.boxes[k].inputID
-                    m.boxes[k] = s; m.boxes[k].inputID = input
+            section(L("그림")) {
+                Picker("", selection: b.fill) {
+                    Text(L("채우기 (잘라서)")).tag(true)
+                    Text(L("맞추기 (전체)")).tag(false)
                 }
-                ml.multiLayout = m
+                .pickerStyle(.segmented).labelsHidden()
+                slider(L("확대"), b.zoom, 1...4, "%.2f×")
+                DisclosureGroup(L("세부 조정"), isExpanded: $showFraming) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        slider(L("좌우 이동"), b.panX, -1...1, "%.2f")
+                        slider(L("상하 이동"), b.panY, -1...1, "%.2f")
+                        Text(L("자르기 (%)")).font(.system(size: 10)).foregroundColor(.secondary)
+                        HStack { number(L("왼쪽"), b.cropL); number(L("위"), b.cropT); number(L("오른쪽"), b.cropR); number(L("아래"), b.cropB) }
+                    }
+                    .padding(.top, 6)
+                }
+                .font(.system(size: 11))
             }
-            .cueKey().help(L("테두리, 둥근 모서리, 맞추기를 복사 (입력은 그대로)"))
+            section(L("모양")) {
+                // up to half the output height: the renderer clamps to half the box side, so the end turns a square box into a circle
+                slider(L("모서리 둥글게"), b.radius, 0...Double(min(engine.format.width, engine.format.height)) / 2, "%.0f px")
+                HStack(alignment: .bottom) {
+                    slider(L("테두리"), b.border, 0...40, "%.0f px")
+                    ColorPicker("", selection: Binding(get: { MLColor.color(b.wrappedValue.borderColor) },
+                                                       set: { b.wrappedValue.borderColor = MLColor.hex($0) }), supportsOpacity: false)
+                        .labelsHidden()
+                }
+                Button(L("이 상자 모양을 모든 상자에 적용")) {
+                    let s = ml.multiLayout.boxes[box]
+                    var m = ml.multiLayout
+                    for k in m.boxes.indices where k != box {
+                        let input = m.boxes[k].inputID
+                        m.boxes[k] = s; m.boxes[k].inputID = input
+                    }
+                    ml.multiLayout = m
+                }
+                .cueKey().help(L("테두리, 둥근 모서리, 맞추기를 복사 (입력은 그대로)"))
+            }
+            DisclosureGroup(isExpanded: $showPosition) {
+                HStack {
+                    number("X", sb.rect.x); number("Y", sb.rect.y)
+                    number(L("너비"), sb.rect.w); number(L("높이"), sb.rect.h)
+                }
+                .padding(.top, 6)
+            } label: { sectionTitle(L("위치 · 크기 (%)")) }
+            .help(L("캔버스에서 상자를 끌어 옮기고 모서리로 크기를 바꿀 수도 있습니다"))
         }
     }
 
     private var layoutSettings: some View {
         let bg = $ml.multiLayout.background
-        return VStack(alignment: .leading, spacing: 10) {
-            Text(L("배경")).font(.headline)
-            Picker("", selection: bg.kind) {
-                Text(L("색")).tag(MLBackground.Kind.color)
-                Text(L("이미지")).tag(MLBackground.Kind.image)
-                Text(L("입력")).tag(MLBackground.Kind.input)
-                Text(L("없음 (투명)")).tag(MLBackground.Kind.none)
+        return VStack(alignment: .leading, spacing: 16) {
+            section(L("배경")) {
+                Picker("", selection: bg.kind) {
+                    Text(L("색")).tag(MLBackground.Kind.color)
+                    Text(L("이미지")).tag(MLBackground.Kind.image)
+                    Text(L("입력")).tag(MLBackground.Kind.input)
+                    Text(L("없음 (투명)")).tag(MLBackground.Kind.none)
+                }
+                .pickerStyle(.segmented).labelsHidden()
+                switch ml.multiLayout.background.kind {
+                case .color:
+                    ColorPicker(L("배경색"), selection: Binding(get: { MLColor.color(bg.wrappedValue.color) },
+                                                              set: { bg.wrappedValue.color = MLColor.hex($0) }), supportsOpacity: false)
+                case .image:
+                    fileRow(bg.wrappedValue.path, pick: { bg.wrappedValue.path = $0 })
+                case .input:
+                    inputPicker("", bg.inputID).labelsHidden()
+                        .help(L("반복 재생 영상, 카메라, 타이틀 등 어떤 입력이든 됩니다."))
+                case .none:
+                    Text(L("배경 없이 투명합니다: 이 MultiLayout을 오버레이나 레이어로 다른 화면 위에 올릴 수 있습니다.")).font(.caption).foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
-            .pickerStyle(.segmented).labelsHidden()
-            switch ml.multiLayout.background.kind {
-            case .color:
-                ColorPicker(L("배경색"), selection: Binding(get: { MLColor.color(bg.wrappedValue.color) },
-                                                          set: { bg.wrappedValue.color = MLColor.hex($0) }), supportsOpacity: false)
-            case .image:
-                fileRow(bg.wrappedValue.path, pick: { bg.wrappedValue.path = $0 })
-            case .input:
-                inputPicker(L("배경 입력"), bg.inputID)
-                Text(L("반복 재생 영상, 카메라, 타이틀 등 어떤 입력이든 됩니다.")).font(.caption).foregroundColor(.secondary)
-            case .none:
-                Text(L("배경 없이 투명합니다: 이 MultiLayout을 오버레이나 레이어로 다른 화면 위에 올릴 수 있습니다.")).font(.caption).foregroundColor(.secondary)
+            section(L("전경 (투명 PNG)")) {
+                fileRow(ml.multiLayout.foregroundPath, pick: { ml.multiLayout.foregroundPath = $0 })
+                    .help(L("상자 위에 그려집니다: 프레임, 로고, 자막 바."))
             }
-            Text(L("전경 (투명 PNG)")).font(.headline).padding(.top, 6)
-            fileRow(ml.multiLayout.foregroundPath, pick: { ml.multiLayout.foregroundPath = $0 })
-            Text(L("상자 위에 그려집니다: 프레임, 로고, 자막 바.")).font(.caption).foregroundColor(.secondary)
-            slider(L("입력 바꿀 때 크로스페이드"), $ml.multiLayout.inputFade, 0...2, "%.1f s")
-            Toggle(L("방송에 나갈 때 애니메이션"), isOn: $ml.multiLayout.animateOnAir)
-            Toggle(L("방송 중 상자 입력의 소리 내보내기"), isOn: $ml.multiLayout.boxAudio)
-                .help(L("켜면 이 MultiLayout이 방송에 있는 동안 상자에 보이는 입력의 소리가 나갑니다 (Audio Auto 입력). 끄면 이전처럼 상자 입력의 소리는 나가지 않습니다."))
-            Text(L("Program에 나갈 때: 방금 나가던 입력의 상자가 전체 화면에서 제자리로 줄어들고 다른 상자들이 들어옵니다. 상자에 있는 입력으로 돌아갈 때: 그 상자가 전체 화면으로 커진 다음 전환됩니다."))
-                .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+            section(L("동작")) {
+                slider(L("입력 바꿀 때 크로스페이드"), $ml.multiLayout.inputFade, 0...2, "%.1f s")
+                Toggle(L("방송에 나갈 때 애니메이션"), isOn: $ml.multiLayout.animateOnAir)
+                    .help(L("Program에 나갈 때: 방금 나가던 입력의 상자가 전체 화면에서 제자리로 줄어들고 다른 상자들이 들어옵니다. 상자에 있는 입력으로 돌아갈 때: 그 상자가 전체 화면으로 커진 다음 전환됩니다."))
+                Toggle(L("방송 중 상자 입력의 소리 내보내기"), isOn: $ml.multiLayout.boxAudio)
+                    .help(L("켜면 이 MultiLayout이 방송에 있는 동안 상자에 보이는 입력의 소리가 나갑니다 (Audio Auto 입력). 끄면 이전처럼 상자 입력의 소리는 나가지 않습니다."))
+            }
+        }
+    }
+
+    private func sectionTitle(_ t: String) -> some View {
+        Text(t).font(.system(size: 11, weight: .bold)).textCase(.uppercase).foregroundColor(.secondary)
+    }
+
+    private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionTitle(title)
+            content()
         }
     }
 
