@@ -136,3 +136,27 @@ extension SwitcherEngine {
         for k in 0...1 { RemoteLinkStore.shared.saveOutput(nil, for: link.id, k) }
     }
 }
+
+extension SwitcherEngine {
+    /// RemoteStudioConnect / RemoteStudioDisconnect / RemoteStudioToggle, Value = the link's name (empty = the first link).
+    func remoteStudioAPI(_ fn: String, _ value: String) -> String? {
+        let store = RemoteLinkStore.shared
+        let v = value.trimmingCharacters(in: .whitespaces)
+        guard let i = v.isEmpty ? store.links.indices.first
+                : store.links.firstIndex(where: { $0.name.caseInsensitiveCompare(v) == .orderedSame }) else {
+            return v.isEmpty ? "No Remote Studio link" : "No Remote Studio link named \"\(v)\""
+        }
+        var link = store.links[i]
+        let connect: Bool
+        switch fn {
+        case "remotestudioconnect": connect = true
+        case "remotestudiodisconnect": connect = false
+        case "remotestudiotoggle": connect = !remoteConnected(link)
+        default: return "Unknown Remote Studio function"
+        }
+        guard connect else { disconnectRemote(link); return nil }
+        let err = connectRemote(&link)
+        store.links[i] = link
+        return err
+    }
+}

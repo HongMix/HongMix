@@ -146,6 +146,7 @@ enum APIProcessor {
         if fn.hasPrefix("multilayout") { return MultiLayoutInput.api(fn, value, input, e) }
         if fn.hasPrefix("guestcall") { return GuestCallEngine.shared.api(fn, value) }   // refused with the option off
         if fn.hasPrefix("toolviewer") { return ToolViewerAPI.api(fn, value) }
+        if fn.hasPrefix("remotestudio") { return e.remoteStudioAPI(fn, value) }
 
         // --- Transitions by effect name: Fade, Merge, Wipe, Slide, Fly, CrossZoom, Zoom
         if let t = TransitionType.named(function), t != .dip {
