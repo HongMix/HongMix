@@ -317,6 +317,15 @@ struct OutputEditor: View {
                         Text(b == "M" ? "Master" : "Bus \(b)").tag(b)
                     }
                 }
+                if output.config.kind == .stream {
+                    // the return to a remote studio: everything on Master except what that studio sends
+                    Picker(L("믹스마이너스"), selection: $output.config.audioMinusInput) {
+                        Text(L("끔")).tag(UUID?.none)
+                        ForEach(engine.inputs, id: \.id) { i in
+                            Text(String(format: L("Master, %@ 제외"), "\(engine.number(of: i)). \(i.name)")).tag(UUID?.some(i.id))
+                        }
+                    }
+                }
                 OrientationControls(orientation: $output.config.orientation)
                 if !output.config.orientation.isIdentity {
                     Text(output.config.kind == .decklink && output.config.orientation.swapsSize

@@ -153,6 +153,8 @@ final class AudioMixer: ObservableObject {
     /// Audio Unit plugins per bus (0 = Master).
     let busAU = (0..<AudioMixer.busCount).map { _ in AUChainBox() }
     private var isoBufs: [UUID: UnsafeMutablePointer<Float>] = [:]   // render thread
+    /// Master without one input (the return to a remote studio, so it does not hear itself). Render thread.
+    private var minusBufs: [UUID: UnsafeMutablePointer<Float>] = [:]
     private let liveInputCushion = 5760 // 120 ms for capture/HDMI/aggregate clock jitter
     private let fileInputCushion = 2400 // 50 ms; file audio feeder schedules 100 ms ahead
     private let maxLatency = 14400   // files: cap excess source latency at 300 ms; trim back to the cushion
@@ -279,6 +281,7 @@ final class AudioMixer: ObservableObject {
         }
         busBufs.forEach { $0.deallocate() }
         isoBufs.values.forEach { $0.deallocate() }
+        minusBufs.values.forEach { $0.deallocate() }
         tmpBuf.deallocate()
         soloBuf.deallocate()
         ownBuf.deallocate()
@@ -373,7 +376,7 @@ final class AudioMixer: ObservableObject {
     /// Mixes `frames` samples into all buses. `weights` = program contribution per input for audio-follow-video.
     /// Returns the number of frames produced; read buses with `bus(_:)` and ISO feeds with `iso(_:)`.
     @discardableResult
-    func mix(inputs: [InputSource], weights: [UUID: Float], frames requested: Int, isoIDs: Set<UUID>) -> Int {
+    func mix(inputs: [InputSource], weights: [UUID: Float], frames requested: Int, isoIDs: Set<UUID>, minusIDs: Set<UUID> = []) -> Int {
         let n = min(requested, maxFrames)
         diagDSP = 0
         let tm0 = CACurrentMediaTime()
@@ -411,6 +414,15 @@ final class AudioMixer: ObservableObject {
         for (id, p) in isoBufs where !isoIDs.contains(id) {
             p.deallocate()
             isoBufs.removeValue(forKey: id)
+        }
+        for (id, p) in minusBufs where !minusIDs.contains(id) {
+            p.deallocate()
+            minusBufs.removeValue(forKey: id)
+        }
+        for id in minusIDs {
+            let p = minusBufs[id] ?? UnsafeMutablePointer<Float>.allocate(capacity: maxFrames * 2)
+            minusBufs[id] = p
+            p.initialize(repeating: 0, count: n * 2)
         }
 
         for input in inputs {
@@ -625,6 +637,11 @@ final class AudioMixer: ObservableObject {
             if retMode == AudioMixer.busCount && mask & 1 != 0 && input.kind != .videoCall {
                 for i in 0..<(n * 2) { minusBuf[i] += tmpBuf[i] }
             }
+            if mask & 1 != 0 {
+                for (id, p) in minusBufs where id != input.id {
+                    for i in 0..<(n * 2) { p[i] += tmpBuf[i] }
+                }
+            }
             _ = (peakL, peakR)
             meterScratch[input.id] = (inPeak.0 * params.gain, inPeak.1 * params.gain)
             var fl: UInt8 = 0
@@ -692,6 +709,9 @@ final class AudioMixer: ObservableObject {
             monitorRing.write(tmpBuf, frames: n)
         }
         for b in 0..<8 where activeRoutes[b] { routeRings[b].write(busBufs[b], frames: n) }
+        for p in minusBufs.values {   // at the Master fader, like Master itself
+            for i in 0..<(n * 2) { p[i] = max(-1, min(1, p[i] * mTarget)) }
+        }
         if retMode == AudioMixer.busCount {
             for i in 0..<(n * 2) { minusBuf[i] = max(-1, min(1, minusBuf[i] * mTarget)) }
             returnRing.write(minusBuf, frames: n)
@@ -730,6 +750,9 @@ final class AudioMixer: ObservableObject {
     func bus(_ index: Int) -> UnsafeMutablePointer<Float> {
         busBufs[max(0, min(AudioMixer.busCount - 1, index))]
     }
+
+    /// Master without that input for the last mix, if requested via `minusIDs`. Render thread.
+    func minus(_ id: UUID) -> UnsafeMutablePointer<Float>? { minusBufs[id] }
 
     /// Pre-fader feed of one input for the last mix (MultiCorder), if requested.
     func iso(_ id: UUID) -> UnsafePointer<Float>? {

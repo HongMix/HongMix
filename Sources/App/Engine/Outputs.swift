@@ -85,6 +85,8 @@ struct OutputConfig: Codable, Identifiable, Equatable {
     /// Each distinct source is rendered once per frame and shared by every output that uses it.
     var source: BusSource? = nil
     var audioBus: String = "M"           // audio: M or A…G
+    /// Mix-minus: Master without this input instead of `audioBus` (the return to a remote studio). nil = off.
+    var audioMinusInput: UUID? = nil
     var rtmpUsername: String = ""
     var rtmpPassword: String = ""
     /// Broadcast delay (stream/record): seconds the encoded output is held back (0 = live)
@@ -200,6 +202,7 @@ extension OutputConfig {
         d.fpsDivisor = c.value(.fpsDivisor, d.fpsDivisor)
         d.cbr = c.value(.cbr, d.cbr)
         d.source = try? c.decodeIfPresent(BusSource.self, forKey: .source)
+        d.audioMinusInput = try? c.decodeIfPresent(UUID.self, forKey: .audioMinusInput)
         self = d
     }
 }
@@ -538,8 +541,8 @@ final class OutputChannel: ObservableObject, Identifiable {
     }
 
     /// Render-thread copy of the routing (updated from the main thread).
-    private var routingStore: (bus: Int, audioBus: Int, extra: [Int], source: BusSource?) = (1, 0, [], nil)
-    var routing: (bus: Int, audioBus: Int, extra: [Int], source: BusSource?) {
+    private var routingStore: (bus: Int, audioBus: Int, extra: [Int], source: BusSource?, minus: UUID?) = (1, 0, [], nil, nil)
+    var routing: (bus: Int, audioBus: Int, extra: [Int], source: BusSource?, minus: UUID?) {
         lock.lock()
         defer { lock.unlock() }
         return routingStore
@@ -547,7 +550,7 @@ final class OutputChannel: ObservableObject, Identifiable {
 
     func syncRouting() {
         let r = (max(1, min(4, config.bus)), AudioBus.index(config.audioBus) ?? 0,
-                 config.kind == .record ? config.extraBusIndices : [], config.source)
+                 config.kind == .record ? config.extraBusIndices : [], config.source, config.audioMinusInput)
         lock.lock()
         routingStore = r
         lock.unlock()
