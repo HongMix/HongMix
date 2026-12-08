@@ -47,6 +47,8 @@ final class VideohubClient {
 
     /// Output ← input (0-based). Ignored while not connected.
     func route(output: Int, input: Int) { send(VideohubLogic.route(output: output, input: input)) }
+    /// Renames input or output `n` (0-based) on the hub; every panel sees the new name.
+    func rename(input: Bool, _ n: Int, _ name: String) { send(VideohubLogic.label(input: input, n, name)) }
 
     private func send(_ s: String) {
         queue.async { self.conn?.send(content: Data(s.utf8), completion: .contentProcessed { _ in }) }

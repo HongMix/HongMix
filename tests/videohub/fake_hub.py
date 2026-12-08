@@ -31,6 +31,12 @@ def serve(c):
                 c.sendall(b"ACK\n\n"); routing[o] = i
                 with lock:
                     for x in clients: x.sendall(block("VIDEO OUTPUT ROUTING:", ["%d %d" % (o, i)]).encode())
+            elif lines[0] in ("INPUT LABELS:", "OUTPUT LABELS:"):
+                n, name = lines[1].split(" ", 1); n = int(n)
+                (inputs if lines[0][0] == "I" else outputs)[n] = name
+                c.sendall(b"ACK\n\n")
+                with lock:
+                    for x in clients: x.sendall(block(lines[0], ["%d %s" % (n, name)]).encode())
             else: c.sendall(b"NAK\n\n")
     with lock: clients.remove(c)
 s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

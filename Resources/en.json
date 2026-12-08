@@ -40,6 +40,7 @@
  "Videohub 확인 대기 중": "Waiting for the Videohub",
  "Videohub에 연결하는 중…": "Connecting to the Videohub…",
  "Videohub 주소 (IP)": "Videohub address (IP)",
+ "Enter = 저장 (Videohub의 모든 패널에 보임) · Esc = 취소": "Enter = save (every panel on the Videohub sees it) · Esc = cancel",
  "Videohub가 %@ ← %@ 전환을 확인하지 않았습니다": "The Videohub did not confirm %@ ← %@",
  "Videohub의 IP 주소를 입력하고 연결하세요": "Enter the Videohub's IP address and connect",
   "Audio Unit 꺼짐 (설정 › 일반) — 이 채널은 플러그인 없이 나갑니다": "Audio Units off (Settings › General) — this strip plays without its plugins",

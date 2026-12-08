@@ -65,6 +65,8 @@ check(hub.inputLabels[1] == "Presenter" && hub.inputLabels.count == 4, "label ch
 // Commands HongMix sends
 check(VideohubLogic.route(output: 2, input: 0) == "VIDEO OUTPUT ROUTING:\n2 0\n\n", "route command")
 check(VideohubLogic.ping == "PING:\n\n", "ping")
+check(VideohubLogic.label(input: true, 3, "Presenter") == "INPUT LABELS:\n3 Presenter\n\n", "input label command")
+check(VideohubLogic.label(input: false, 0, "  Rec\n1\r ") == "OUTPUT LABELS:\n0 Rec 1\n\n", "output label: one line, trimmed")
 
 // API values: "output,input", 1-based numbers or labels (any case)
 func r(_ v: String) -> [Int]? { hub.resolve(v).map { [$0.output, $0.input] } }

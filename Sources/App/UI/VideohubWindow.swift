@@ -7,6 +7,9 @@ struct VideohubWindow: View {
     @ViewState private var output = 0
     @ViewState private var matrix = false
     @ViewState private var search = ""
+    @ViewState private var renaming: VHName? = nil      // which label is being typed
+    @ViewState private var draft = ""
+    @FocusState private var nameFocus: Bool
 
     private var s: VideohubState { hub.state }
     private var live: Bool { hub.status == .connected }
@@ -113,7 +116,11 @@ struct VideohubWindow: View {
             Text("\(o + 1)").font(.system(size: 11, weight: .bold, design: .monospaced))
                 .frame(width: 26).foregroundColor(chosen ? .white : .secondary)
             VStack(alignment: .leading, spacing: 1) {
-                Text(s.outputLabels[o]).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                if renaming == VHName(input: false, n: o) {
+                    nameField
+                } else {
+                    Text(s.outputLabels[o]).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                }
                 HStack(spacing: 4) {
                     Image(systemName: "arrow.left").font(.system(size: 9))
                     Text(s.inputLabels.indices.contains(src) ? s.inputLabels[src] : "—").lineLimit(1)
@@ -127,7 +134,9 @@ struct VideohubWindow: View {
         .background(RoundedRectangle(cornerRadius: 6).fill(chosen ? Color.accentColor.opacity(0.35) : Color.white.opacity(0.04)))
         .overlay(RoundedRectangle(cornerRadius: 6).stroke(chosen ? Color.accentColor : .clear, lineWidth: 1))
         .contentShape(Rectangle())
-        .onTapGesture { output = o }
+        .onTapGesture(count: 2) { startRename(false, o) }
+        .simultaneousGesture(TapGesture().onEnded { output = o })
+        .contextMenu { Button(L("이름 바꾸기…")) { startRename(false, o) } }
     }
 
     @ViewBuilder private func lockIcon(_ o: Int) -> some View {
@@ -163,7 +172,22 @@ struct VideohubWindow: View {
         }
     }
 
-    private func sourceKey(_ i: Int, output o: Int, feeds: Int) -> some View {
+    @ViewBuilder private func sourceKey(_ i: Int, output o: Int, feeds: Int) -> some View {
+        if renaming == VHName(input: true, n: i) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("\(i + 1)").font(.system(size: 10, weight: .bold, design: .monospaced)).opacity(0.7)
+                nameField
+                Spacer(minLength: 0)
+            }
+            .padding(8).frame(height: 64)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Theme.button))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.accentColor, lineWidth: 1.5))
+        } else {
+            sourceButton(i, output: o, feeds: feeds)
+        }
+    }
+
+    private func sourceButton(_ i: Int, output o: Int, feeds: Int) -> some View {
         let on = s.routing.indices.contains(o) && s.routing[o] == i && hub.pending[o] == nil
         let waiting = hub.pending[o] == i
         return Button {
@@ -191,7 +215,29 @@ struct VideohubWindow: View {
             .animation(.easeOut(duration: 0.15), value: on)
         }
         .buttonStyle(.plain)
+        .contextMenu { Button(L("이름 바꾸기…")) { startRename(true, i) } }
         .help(waiting ? L("Videohub 확인 대기 중") : on ? L("지금 연결됨") : L("클릭 = 이 소스로 전환"))
+    }
+
+    // MARK: Renaming (on the hub: every panel sees the new name)
+
+    private func startRename(_ input: Bool, _ n: Int) {
+        guard live else { return }
+        draft = input ? s.inputLabels[n] : s.outputLabels[n]
+        renaming = VHName(input: input, n: n)
+    }
+
+    private var nameField: some View {
+        TextField("", text: $draft)
+            .textFieldStyle(.roundedBorder).font(.system(size: 12, weight: .semibold))
+            .onSubmit {
+                if let r = renaming, let e = hub.rename(input: r.input, r.n, draft) { hub.message = e }
+                renaming = nil
+            }
+            .onExitCommand { renaming = nil }
+            .focused($nameFocus)
+            .onAppear { nameFocus = true }
+            .help(L("Enter = 저장 (Videohub의 모든 패널에 보임) · Esc = 취소"))
     }
 
     // MARK: States
@@ -222,6 +268,8 @@ struct VideohubWindow: View {
         }
     }
 }
+
+private struct VHName: Equatable { var input: Bool; var n: Int }
 
 /// Every crosspoint at once: outputs as rows, inputs as columns, one Canvas (1600 cells stay light).
 private struct VideohubMatrix: View {

@@ -80,6 +80,12 @@ enum VideohubLogic {
     static let port: UInt16 = 9990
     static let ping = "PING:\n\n"
     static func route(output: Int, input: Int) -> String { "VIDEO OUTPUT ROUTING:\n\(output) \(input)\n\n" }
+    /// A new name for input or output `n` (0-based); one line, the protocol has no escaping.
+    static func label(input: Bool, _ n: Int, _ name: String) -> String {
+        let one = name.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }.joined(separator: " ")
+        return (input ? "INPUT LABELS:\n" : "OUTPUT LABELS:\n") + "\(n) \(one)\n\n"
+    }
 
     /// Takes every complete block (ended by an empty line) out of `buffer`; a partial block stays.
     static func blocks(from buffer: inout String) -> [String] {

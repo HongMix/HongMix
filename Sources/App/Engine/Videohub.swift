@@ -48,14 +48,32 @@ final class VideohubEngine: ObservableObject {
         return nil
     }
 
+    /// Main thread. A new name for input / output `n` (0-based), on the hub itself; nil, or why it can't.
+    @discardableResult
+    func rename(input: Bool, _ n: Int, _ name: String) -> String? {
+        guard status == .connected else { return "Videohub not connected" }
+        let labels = input ? state.inputLabels : state.outputLabels
+        guard labels.indices.contains(n) else { return "No such \(input ? "input" : "output")" }
+        let t = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, t != labels[n] else { return nil }
+        client.rename(input: input, n, t)
+        return nil
+    }
+
     func undo() {
         guard let l = lastRoute else { return }
         route(output: l.output, input: l.from)
         lastRoute = nil
     }
 
-    /// VideohubRoute Value=output,input (1-based numbers or labels).
+    /// VideohubRoute Value=output,input (1-based numbers or labels);
+    /// VideohubSetInputLabel / VideohubSetOutputLabel Value=number,new name.
     func api(_ fn: String, _ value: String) -> String? {
+        if fn == "videohubsetinputlabel" || fn == "videohubsetoutputlabel" {
+            let p = value.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            guard p.count == 2, let n = Int(p[0]), n >= 1 else { return "Value=number,name" }
+            return rename(input: fn == "videohubsetinputlabel", n - 1, p[1])
+        }
         guard fn == "videohubroute" else { return "Unknown Videohub function" }
         guard let r = state.resolve(value) else { return "Value=output,input (number or label)" }
         return route(output: r.output, input: r.input)
