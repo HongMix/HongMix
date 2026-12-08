@@ -62,6 +62,11 @@ enum BusSource: Codable, Equatable, Hashable {
     /// Program without some overlay channels (bit i = overlay i + 1 left off): a clean feed per output,
     /// e.g. the logo on the stream but no lower third on the hall screen. Rendered once per distinct mask.
     case programWithout(UInt8)
+    /// Follow Output 2–4 (an aux): whatever that output carries, so changing the output changes every
+    /// monitor / display on it at once. Monitors and Displays only (an output can't follow an output).
+    case output(Int)
+
+    var isOutput: Bool { if case .output = self { return true }; return false }
 
     /// Overlays left off this source (only Program can leave some off).
     var hiddenOverlays: UInt8 { if case .programWithout(let m) = self { return m }; return 0 }
@@ -84,6 +89,7 @@ enum BusSource: Codable, Equatable, Hashable {
         case .multiview, .multiviewID: return "MultiView"
         case .input: return L("입력")
         case .talent: return "Talent Display"
+        case .output(let n): return "Output \(n)"
         }
     }
 }
@@ -2366,6 +2372,11 @@ final class SwitcherEngine {
         let full = CGRect(x: 0, y: 0, width: fmt.width, height: fmt.height)
         var sourceCache: [BusSource: CVPixelBuffer] = [:]
         func frame(for src: BusSource) -> CVPixelBuffer? {
+            // an aux: that output's source (one level: an output never follows an output)
+            if case .output(let n) = src {
+                guard (2...4).contains(n), case let s = st.busSources[n - 2], s != src, !s.isOutput else { return nil }
+                return frame(for: s)
+            }
             if let f = sourceCache[src] { return f }
             var f: CVPixelBuffer?
             switch src {
@@ -2388,6 +2399,8 @@ final class SwitcherEngine {
                 var al = layers
                 al[0] = LayerInput.empty; al[1] = LayerInput.empty; al[10] = LayerInput.empty   // A, B and the stinger (10)
                 f = mixer?.render(layers: al, t: 0, transition: 0, ftb: st.ftb, alphaOut: src == .overlaysAlpha ? 1 : 2)
+            case .output:
+                f = nil      // resolved above
             case .preview:
                 f = mixer?.renderTiles([fullTile(pvw, rect: full)])
             case .input(let id):

@@ -79,3 +79,12 @@ test('stream_disconnected: orange only when on and not connected', () => {
 	assert.equal(feedbackState({ streaming: true }, 'stream_disconnected'), false) // older HongMix
 	assert.equal(feedbackState({ streaming: false, streamConnected: false }, 'stream_disconnected'), false)
 })
+
+// Aux 1–3 (= Output 2–4): a key lights up when its aux carries that source
+test('aux: lights for the input or source it carries', () => {
+	const A = { ...S, aux: [{ aux: 1, output: 2, input: 3, source: 'Input' }, { aux: 2, output: 3, input: 0, source: 'Preview' }] }
+	assert.equal(feedbackState(A, 'aux_source', { aux: 1, source: '3' }), true)
+	assert.equal(feedbackState(A, 'aux_source', { aux: 1, source: '2' }), false)
+	assert.equal(feedbackState(A, 'aux_source', { aux: 2, source: 'Preview' }), true)
+	assert.equal(feedbackState(S, 'aux_source', { aux: 1, source: '3' }), false, 'older HongMix without aux: never lit')
+})

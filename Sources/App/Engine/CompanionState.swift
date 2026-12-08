@@ -36,6 +36,21 @@ enum CompanionState {
         let liveName: String = vc.liveCue?.displayName ?? ""          // 2.6.x: decks hold cues, not list indices
         let nextName: String = names.indices.contains(vc.selected) ? names[vc.selected] : ""
         let remaining: Double = fin(vc.remaining ?? -1, or: -1)
+        // Aux 1–3 = Output 2–4: what each carries (input number when it's an input, else 0)
+        d["aux"] = (2...4).map { b -> [String: Any] in
+            let s = e.busSources[b - 2]
+            if case .input(let id) = s { return ["aux": b - 1, "output": b, "input": e.number(ofID: id), "source": "Input"] }
+            let token: String
+            switch s {
+            case .program, .programWithout: token = "Program"
+            case .preview: token = "Preview"
+            case .clean: token = "Clean"
+            case .multiview, .multiviewID: token = "MultiView"
+            case .overlaysAlpha, .overlaysAlphaStraight: token = "Alpha"
+            default: token = ""
+            }
+            return ["aux": b - 1, "output": b, "input": 0, "source": token]
+        }
         d["videoCue"] = ["selected": vc.selected + 1, "live": (vc.liveIndex ?? -1) + 1, "liveName": liveName,
                          "nextName": nextName, "remaining": remaining, "length": fin(vc.liveLength ?? 0), "cues": names] as [String: Any]
         d["multiLayouts"] = e.inputs.enumerated().compactMap { k, i -> [String: Any]? in

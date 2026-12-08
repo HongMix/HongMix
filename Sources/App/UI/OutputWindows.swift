@@ -198,11 +198,14 @@ struct DisplaySettingsPanel: View {
     @ObservedObject private var windows = OutputWindows.shared
 
     private var sources: [BusSource] {
-        [.program, .clean, .preview] + engine.multiViewSources + [.talent] + engine.inputs.map { .input($0.id) }
+        [.program, .clean, .preview] + (2...4).map { .output($0) } + engine.multiViewSources + [.talent]
+            + engine.inputs.map { .input($0.id) }
     }
 
     private func sourceTitle(_ src: BusSource) -> String {
         if case .input(let id) = src, let i = engine.input(withID: id) { return "\(engine.number(of: i)). \(i.name)" }
+        // an aux: what it carries now (changes with the output)
+        if case .output(let n) = src { return "Output \(n) (Aux) → " + sourceTitle(engine.busSources[n - 2]) }
         if let n = engine.multiViewName(src) { return n }
         return src.label
     }

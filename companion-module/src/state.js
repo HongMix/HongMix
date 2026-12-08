@@ -109,6 +109,13 @@ export function feedbackState(state, id, o = {}) {
 			return state.videoCue?.live === Number(o.cue)
 		case 'vc_cue_next':
 			return state.videoCue?.selected === Number(o.cue)
+		case 'aux_source': {
+			// source: an input number, or Program / Preview / Clean / MultiView / Alpha
+			const a = state.aux?.find((x) => x.aux === Number(o.aux))
+			if (!a) return false
+			const s = String(o.source ?? '')
+			return /^\d+$/.test(s) ? a.input === Number(s) : a.source.toLowerCase() === s.toLowerCase()
+		}
 		case 'ml_scene':
 			return state.multiLayouts?.find((m) => m.input === Number(o.input))?.scene === Number(o.scene)
 		case 'talent_running':

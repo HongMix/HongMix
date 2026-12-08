@@ -133,6 +133,7 @@ struct OutputsSheet: View {
 /// Output 2–4 source selection (SetOutput2/3/4).
 struct BusSourcesBar: View {
     @Environment(SwitcherEngine.self) var engine
+    @ObservedObject private var map = DisplayMap.shared
 
     var body: some View {
         // Fallback to horizontal scrolling instead of overflowing (and clipping) both sheet edges.
@@ -173,6 +174,12 @@ struct BusSourcesBar: View {
                     }
                     .fixedSize()
                     .help(sourceName(engine.busSources[b - 2]))
+                    // monitors that follow this output (an aux): they all change with it
+                    let follow = map.assignments.values.filter { $0.source == .output(b) }.count
+                    if follow > 0 {
+                        Text(Lf("모니터 %@대", "\(follow)")).font(.caption).foregroundColor(.secondary).fixedSize()
+                            .help(L("이 Output을 따라가는 모니터: Output의 소스를 바꾸면 모두 함께 바뀝니다"))
+                    }
                 }
             }
             Spacer()

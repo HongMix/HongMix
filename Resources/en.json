@@ -389,6 +389,8 @@
  "Output (프로그램)": "Output (Program)",
  "Output 1 (프로그램)": "Output 1 (Program)",
  "Output — 오버레이 %@ 없이": "Output — without overlay %@",
+ "모니터 %@대": "%@ monitors",
+ "이 Output을 따라가는 모니터: Output의 소스를 바꾸면 모두 함께 바뀝니다": "Monitors following this output: change the output's source and they all change with it",
  "오버레이 %@: 이 출력에서 꺼짐 (누르면 켜기)": "Overlay %@: off on this output (click to show)",
  "오버레이 %@: 이 출력에 보임 (누르면 끄기)": "Overlay %@: shown on this output (click to leave off)",
  "오버레이 %@": "Overlay %@",

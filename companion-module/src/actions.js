@@ -7,7 +7,9 @@ export function choices(state) {
 	const messages = (state?.talent?.messages ?? []).map((t, k) => ({ id: String(k + 1), label: `${k + 1}. ${t}` }))
 	const overlays = Array.from({ length: 8 }, (_, k) => ({ id: String(k + 1), label: `Overlay ${k + 1}` }))
 	const transitions = Array.from({ length: 4 }, (_, k) => ({ id: String(k + 1), label: `Transition ${k + 1}` }))
-	return { inputs, cues, mls, messages, overlays, transitions }
+	const auxSources = ['Program', 'Preview', 'Clean', 'MultiView'].map((id) => ({ id, label: id })).concat(inputs)
+	const auxes = [1, 2, 3].map((k) => ({ id: String(k), label: `Aux ${k} (Output ${k + 1})` }))
+	return { inputs, cues, mls, messages, overlays, transitions, auxSources, auxes }
 }
 
 const input = (c) => ({
@@ -66,6 +68,18 @@ export function actionDefinitions(state, send) {
 		recording: simple('Recording start / stop', 'StartStopRecording'),
 		streaming: simple('Streaming start / stop', 'StartStopStreaming'),
 		// Video Cue
+		aux_source: {
+			name: 'Aux: set source (Output 2–4; every monitor on that aux follows)',
+			options: [
+				{ type: 'dropdown', id: 'aux', label: 'Aux', choices: c.auxes, default: '1' },
+				{ type: 'dropdown', id: 'source', label: 'Source', choices: c.auxSources, default: 'Program', allowCustom: true },
+			],
+			callback: (a) => {
+				const { aux, source } = a.options
+				const fn = `SetOutput${Number(aux) + 1}`
+				return /^\d+$/.test(String(source)) ? send(fn, { input: source, value: 'Input' }) : send(fn, { value: source })
+			},
+		},
 		vc_go: simple('Video Cue: GO (next cue)', 'VideoCueGo'),
 		vc_stop: simple('Video Cue: STOP (fade out)', 'VideoCueStop'),
 		vc_next: simple('Video Cue: select next cue', 'VideoCueNext'),
