@@ -526,6 +526,9 @@ struct InputPropertiesSheet: View {
                 }
                 NumberField("Delay", value: $input.audioFX.delayMs, in: 0...1000, unit: "ms", step: 10)
                 Toggle(L("믹서에 표시"), isOn: $input.audioFX.visibleInMixer)
+                if input.kind == .audio {
+                    Toggle(L("입력 목록에 표시 안 함"), isOn: $input.hiddenInInputs)
+                }
             }
             Section("EQ") {
                 Toggle(L("EQ 사용"), isOn: $input.audioFX.eqOn)
