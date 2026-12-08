@@ -2337,7 +2337,10 @@ struct ChannelStrip<Accessory: View>: View {
     }
 
     var body: some View {
-        if AppLook.hardware { hardwareBody } else { classicBody }
+        Group { if AppLook.hardware { hardwareBody } else { classicBody } }
+            // Master / bus strips: a click on the strip itself (not on a fader or key) does what the name plate does
+            .contentShape(Rectangle())
+            .onTapGesture { onTitleTap?() }       // faders, keys and the name plate keep their own gestures first
     }
 
     // the clean look HongMix had before (Settings › General › Hardware look off)
