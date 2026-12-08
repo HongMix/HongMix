@@ -103,7 +103,7 @@ pair.takeOver()
 check(!pair.allows(s2) && pair.pin != "123456" && pair.pin.count == 6, "the operator takes over: session gone, new PIN")
 var slow = PrompterPairing(pin: "111111")
 for k in 0..<5 { _ = slow.pair(pin: "999999", now: Double(k)) }
-check(slow.pair(pin: "111111", now: 10) == nil, "five wrong PINs: the old PIN no longer works")
+check(slow.pair(pin: "111111", now: 10) == nil, "five wrong PINs: locked for the rest of the minute")
 
 // Pasting a whole script: "# Name" lines start a block; text before the first heading is a block too
 let pasted = PrompterScript.parse("Welkom allemaal.\n# Intro gast\nOnze gast vandaag…\n\n# Afsluiting\nTot ziens!\n")
@@ -169,13 +169,15 @@ do {
     let new = PrompterScript.parse("# Note\nn\n# A\na\n# C\nc2").keepingIDs(of: old)
     check(new.blocks[1].id == old.blocks[0].id && new.blocks[2].id == old.blocks[1].id, "pasted blocks keep their ids by name")
 }
-// The PIN lockout can't lock the operator out: after five wrong PINs the PIN changes (shown in HongMix)
+// The PIN lockout is per device: another device on the LAN can't lock the operator out or keep changing the PIN
 do {
     var pair = PrompterPairing(pin: "222222")
-    for k in 0..<5 { _ = pair.pair(pin: "999999", now: Double(k)) }
-    check(pair.pin != "222222", "five wrong PINs: a new PIN (shown in HongMix)")
-    check(pair.pair(pin: pair.pin, now: 30) == nil, "locked for the rest of the minute: no PIN is tried, so guessing gets nowhere")
-    check(pair.pair(pin: pair.pin, now: 70) != nil, "after the minute: the new PIN works")
+    for k in 0..<5 { _ = pair.pair(pin: "999999", now: Double(k), client: "10.0.0.66") }
+    check(pair.pin == "222222", "five wrong PINs from one device: the PIN on screen stays (no endless rotating)")
+    check(pair.pair(pin: "222222", now: 30, client: "10.0.0.66") == nil, "that device is locked for the rest of the minute")
+    check(pair.pair(pin: "222222", now: 31, client: "10.0.0.5") != nil, "another device (the operator's tablet) still pairs")
+    for k in 0..<5 { _ = pair.pair(pin: "999999", now: Double(40 + k), client: "10.0.0.66") }
+    check(pair.pair(pin: pair.pin, now: 110, client: "10.0.0.66") != nil, "after the minute: the device may try again")
 }
 // Apply in the window merges: a block fixed from the browser meanwhile is kept
 do {

@@ -53,6 +53,16 @@ final class PrompterEngine: ObservableObject {
     }
     var now: Double { CACurrentMediaTime() }
     var script: PrompterScript { doc.script }
+
+    /// Characters before each block, worked out once per script version (the scrubber reads it 10 times a second).
+    private var startsCache: (version: Int, starts: [Int]) = (0, [])
+    func blockStarts() -> [Int] {
+        if startsCache.version != version {
+            var n = 0
+            startsCache = (version, doc.script.blocks.map { b in defer { n += b.text.utf16.count }; return n })
+        }
+        return startsCache.starts
+    }
     func pos() -> PrompterPos { playback.pos(doc.script, at: now) }
 
     // MARK: Transport (operator, browser)
@@ -121,10 +131,10 @@ final class PrompterEngine: ObservableObject {
 
     /// The operator takes the control back: the browser's session ends, the PIN changes.
     func takeOver() { pairing.takeOver(); pin = pairing.pin; remoteControl = false }
-    fileprivate func pair(_ tried: String) -> String? {
-        let s = pairing.pair(pin: tried, now: now)
+    fileprivate func pair(_ tried: String, client: String) -> String? {
+        let s = pairing.pair(pin: tried, now: now, client: client)
         if s != nil { remoteControl = true }
-        if pin != pairing.pin { pin = pairing.pin }         // five wrong tries: a new PIN
+        if pin != pairing.pin { pin = pairing.pin }         // paired: the used PIN is replaced
         return s
     }
     fileprivate func allows(_ s: String?) -> Bool { pairing.allows(s) }
@@ -229,9 +239,10 @@ enum PrompterRemote {
 
     private static let json = "application/json; charset=utf-8", htmlType = "text/html; charset=utf-8", text = "text/plain; charset=utf-8"
 
-    static func route(_ path: String, _ q: [String: String]) -> (String, String, String)? {
+    /// `client`: the requester's IP (wrong PINs are counted per device).
+    static func route(_ path: String, _ q: [String: String], client: String = "") -> (String, String, String)? {
         guard isPath(path) else { return nil }
-        guard Thread.isMainThread else { return DispatchQueue.main.sync { route(path, q) } }
+        guard Thread.isMainThread else { return DispatchQueue.main.sync { route(path, q, client: client) } }
         guard enabled else { return ("404 Not Found", text, "teleprompter network access is off (HongMix › Teleprompter)") }
         let e = PrompterEngine.shared
         let viewer = TalentAccess.keyMatches(q["key"], token: token)
@@ -240,7 +251,7 @@ enum PrompterRemote {
         case "/prompter/control", "/prompter/control/":
             return ("200 OK", htmlType, page(control: true, profile: nil))
         case "/prompter/pair":
-            guard let s = e.pair(q["pin"] ?? "") else { return ("403 Forbidden", text, "wrong PIN (5 tries a minute)") }
+            guard let s = e.pair(q["pin"] ?? "", client: client) else { return ("403 Forbidden", text, "wrong PIN (5 tries a minute)") }
             return ("200 OK", json, "{\"s\":\"\(s)\"}")
         case "/prompter/state":
             guard viewer || controller else { return ("403 Forbidden", text, q["s"] != nil ? "control taken over" : "invalid or expired link") }
@@ -262,15 +273,20 @@ enum PrompterRemote {
         }
     }
 
-    /// POST /prompter/edit?s=&b=&name=  body = the block's new text (UTF-8, at most 1 MB). Applied like the
+    /// POST /prompter/edit?s=&b=&name=  body = the block's new text (UTF-8, at most 64 KB). Applied like the
     /// operator's Apply: the line being read stays where it is. HTTP queue; the script changes on the main thread.
+    /// The option and the session are checked before any body is read; a body not complete in 10 s drops the connection.
     static func edit(_ conn: NWConnection, first: Data, headers: [String: String], query q: [String: String],
                      reply: @escaping (String, String) -> Void) {
-        guard let size = Int(headers["content-length"] ?? ""), size >= 0, size <= 1_000_000 else { return reply("413 Payload Too Large", "at most 1 MB") }
+        guard let size = Int(headers["content-length"] ?? ""), size >= 0, size <= 65_536 else { return reply("413 Payload Too Large", "at most 64 KB") }
         var body = first
+        var over = false        // main thread: answered or timed out
         func done() {
             DispatchQueue.main.async {
+                guard !over else { return }
+                over = true
                 let e = PrompterEngine.shared
+                // again: the operator may have taken over while the body came in
                 guard enabled else { return reply("404 Not Found", "teleprompter network access is off") }
                 guard e.allows(q["s"]) else { return reply("403 Forbidden", "control taken over") }
                 guard let id = UUID(uuidString: q["b"] ?? ""), let i = e.script.index(of: id) else { return reply("404 Not Found", "no such block") }
@@ -290,7 +306,13 @@ enum PrompterRemote {
                 more()
             }
         }
-        more()
+        DispatchQueue.main.async {
+            // a stranger (no session) or the option off: answered at once, no body read into memory
+            guard enabled else { over = true; return reply("404 Not Found", "teleprompter network access is off") }
+            guard PrompterEngine.shared.allows(q["s"]) else { over = true; return reply("403 Forbidden", "control taken over") }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { if !over { over = true; conn.cancel() } }
+            more()
+        }
     }
 
     private static func perform(_ e: PrompterEngine, _ q: [String: String]) -> String? {

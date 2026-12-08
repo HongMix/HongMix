@@ -1005,11 +1005,16 @@ private struct CueRemoteLink: View {
     var inbox = false
     @ViewState private var token = ""
     @ViewState private var remoteOn = APIAccess.enabled
+    /// This Mac's address, read in .onAppear / on a new link: getifaddrs (and a first token write) stay out of body.
+    @ViewState private var ip: String?
 
-    private var key: String { token.isEmpty ? (inbox ? VideoCueInbox.token : VideoCueRemote.token) : token }
     private var link: String {
-        let host = APIAccess.mode == "local" ? "localhost" : (HTTPAPIServer.localIPAddress() ?? "localhost")
-        return "http://\(host):8088/videocue\(inbox ? "/inbox" : "")?key=\(key)" + (player > 1 ? "&p=\(player)" : "")
+        let host = APIAccess.mode == "local" ? "localhost" : (ip ?? "localhost")
+        return "http://\(host):8088/videocue\(inbox ? "/inbox" : "")?key=\(token)" + (player > 1 ? "&p=\(player)" : "")
+    }
+    private func refresh() {
+        if token.isEmpty { token = inbox ? VideoCueInbox.token : VideoCueRemote.token }
+        ip = HTTPAPIServer.localIPAddress()
     }
 
     var body: some View {
@@ -1031,11 +1036,12 @@ private struct CueRemoteLink: View {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(link, forType: .string)
                     }.cueKey()
-                    Button(L("새 링크")) { token = inbox ? VideoCueInbox.newToken() : VideoCueRemote.newToken() }.cueKey()
+                    Button(L("새 링크")) { token = inbox ? VideoCueInbox.newToken() : VideoCueRemote.newToken(); refresh() }.cueKey()
                         .help(L("새 링크를 만들면 예전 링크는 더 이상 작동하지 않습니다"))
                 }
             }
         }
+        .onAppear { refresh() }
     }
 }
 
@@ -1198,6 +1204,8 @@ extension CueListTabs {
                     NSWorkspace.shared.activateFileViewerSelecting([url])
                 case .failure(VideoCueList.PackageError.holdsMedia):
                     let a = NSAlert(); a.messageText = L("이 폴더에 목록의 미디어가 있습니다. 다른 이름이나 위치를 고르세요."); a.runModal()
+                case .failure(VideoCueList.PackageError.notPackage):
+                    let a = NSAlert(); a.messageText = L("이 폴더에는 패키지가 아닌 파일이 있어 바꾸지 않았습니다. 다른 이름이나 위치를 고르세요."); a.runModal()
                 case .failure(let e): NSAlert(error: e).runModal()
                 }
             }

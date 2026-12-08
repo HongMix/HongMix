@@ -339,29 +339,30 @@ struct PrompterDoc: Codable, Equatable {
 }
 
 /// Control from a browser: a 6-digit PIN shown in HongMix pairs one browser; one controller at a time
-/// (a new pairing replaces it); the operator in HongMix takes over at once. Wrong PINs: 5 a minute.
+/// (a new pairing replaces it); the operator in HongMix takes over at once. Wrong PINs: 5 a minute per device.
 struct PrompterPairing {
     private(set) var pin: String
     private(set) var session: String?
-    private var fails: [Double] = []
+    /// Wrong tries per client (its IP): another device on the LAN must not lock the operator's tablet out.
+    private var fails: [String: [Double]] = [:]
 
     init(pin: String = PrompterPairing.newPin()) { self.pin = pin }
 
     static func newPin() -> String { String(format: "%06d", Int.random(in: 0...999_999)) }
 
-    /// The session key for the browser, or nil (wrong PIN, or too many wrong ones in the last minute).
-    mutating func pair(pin tried: String, now: Double) -> String? {
-        fails = fails.filter { now - $0 < 60 }
-        // five wrong in the last minute: no PIN is tried for the rest of it (a 6-digit PIN can't be guessed at
-        // 5 a minute); the operator in HongMix keeps control all along
-        if fails.count >= 5 { return nil }
+    /// The session key for the browser, or nil (wrong PIN, or too many wrong ones from `client` in the last minute).
+    mutating func pair(pin tried: String, now: Double, client: String = "") -> String? {
+        fails = fails.compactMapValues { t in let r = t.filter { now - $0 < 60 }; return r.isEmpty ? nil : r }
+        // five wrong in the last minute from this client: no PIN is tried for the rest of it (a 6-digit PIN can't be
+        // guessed at 5 a minute). The PIN is not changed on wrong tries: one device could keep changing it forever.
+        if fails[client, default: []].count >= 5 { return nil }
         guard TalentAccess.keyMatches(tried, token: pin) else {
-            fails.append(now)
-            if fails.count >= 5 { rotate() }        // and a new PIN, shown in HongMix
+            fails[client, default: []].append(now)
             return nil
         }
         let s = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
         session = s
+        fails[client] = nil
         rotate()        // used up: nobody takes the control over with the PIN that was on screen
         return s
     }

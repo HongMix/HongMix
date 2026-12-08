@@ -2,12 +2,20 @@ import SwiftUI
 
 /// Hardware look of the PTZ controls: a joystick with a rim, a spring-back zoom fader, rotary knobs.
 
-/// Joystick rim with arrows and a domed knob (hardware look); the plain ring otherwise.
+/// PTZ Control › "Control surface look": its own option, off by default (the PTZ window and the PTZ module's
+/// joystick keep the look they had), independent of Settings › Hardware look.
+enum PTZSurfaceLook {
+    static let key = "ptzLookHardware"
+}
+
+/// Joystick rim with arrows and a domed knob (PTZ hardware look, also in the main window's PTZ module); the
+/// plain ring otherwise.
 struct PTZJoystickFace: View {
     let r: CGFloat
     let offset: CGSize
+    @AppStorage(PTZSurfaceLook.key) private var hardware = false
     var body: some View {
-        if AppLook.hardware {
+        if hardware {
             ZStack {
                 Circle().fill(LinearGradient(colors: [Color(white: 0.11), Color(white: 0.17)], startPoint: .top, endPoint: .bottom))
                     .overlay(Circle().stroke(Color.black.opacity(0.7), lineWidth: 2))
@@ -38,7 +46,9 @@ struct PTZJoystickFace: View {
 struct PTZZoomFader: View {
     @ObservedObject var ptz: PTZController
     @ViewState private var y: CGFloat = 0
-    @ViewState private var dragging = false
+    /// Resets by itself when the drag ends or is cancelled (window lost focus, sheet, …): the keep-alive can never
+    /// go on zooming after a drag that never reported its end.
+    @GestureState private var dragging = false
     private let keepAlive = Timer.publish(every: 0.2, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -60,16 +70,17 @@ struct PTZZoomFader: View {
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
+                    .updating($dragging) { _, d, _ in d = true }
                     .onChanged { v in
-                        dragging = true
                         y = max(-half + cap / 2, min(half - cap / 2, v.location.y - half))
                         ptz.zoom(Double(-y / (half - cap / 2)))
-                    }
-                    .onEnded { _ in
-                        dragging = false
-                        withAnimation(.easeOut(duration: 0.15)) { y = 0 }
-                        ptz.zoomStop()
                     })
+                // ended or cancelled: spring back and stop
+                .onChange(of: dragging) { _, on in
+                    guard !on else { return }
+                    withAnimation(.easeOut(duration: 0.15)) { y = 0 }
+                    ptz.zoomStop()
+                }
                 .onReceive(keepAlive) { _ in if dragging { ptz.zoom(Double(-y / (half - cap / 2))) } }
             }
             Text("W").font(.system(size: 13, weight: .bold)).foregroundColor(Color(white: 0.75))
@@ -118,11 +129,15 @@ struct PTZFocusKnob: View {
     @ObservedObject var ptz: PTZController
     @ViewState private var turn = 0.0
     @ViewState private var sent = 0
+    /// Resets by itself when the drag ends or is cancelled: VISCA focus has no dead-man, so a drag that never
+    /// reports its end must still stop it.
+    @GestureState private var held = false
 
     var body: some View {
         PTZKnobFace(turn: turn)
             .contentShape(Circle())
             .gesture(DragGesture(minimumDistance: 0)
+                .updating($held) { _, h, _ in h = true }
                 .onChanged { v in
                     turn = max(-1, min(1, -Double(v.translation.height) / 60))
                     // only on a new direction or a clear speed step: no command spam
@@ -130,12 +145,14 @@ struct PTZFocusKnob: View {
                     guard step != sent else { return }
                     sent = step
                     if step > 0 { ptz.focusFar(speed: abs(turn)) } else if step < 0 { ptz.focusNear(speed: abs(turn)) } else { ptz.focusStop() }
-                }
-                .onEnded { _ in
-                    withAnimation(.easeOut(duration: 0.15)) { turn = 0 }
-                    if sent != 0 { ptz.focusStop() }
-                    sent = 0
                 })
+            // ended or cancelled: spring back and stop
+            .onChange(of: held) { _, on in
+                guard !on else { return }
+                withAnimation(.easeOut(duration: 0.15)) { turn = 0 }
+                if sent != 0 { ptz.focusStop() }
+                sent = 0
+            }
     }
 }
 

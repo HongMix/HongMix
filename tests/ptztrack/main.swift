@@ -70,6 +70,30 @@ do {
     check(tb.tilt == 0, "turned away (no eyes): tilt holds", "\(tb)")
 }
 
+// MARK: pan / tilt lock
+do {
+    var p = PTZFramer(framing: PTZFraming(panLock: true))
+    var c = (pan: 0.0, tilt: 0.0, zoom: 0.0)
+    for (k, x) in [0.7, 0.75, 0.8, 0.85, 0.9].enumerated() { c = p.step([person(x, eyeY: 0.55)], now: Double(k) * 0.1) }
+    check(c.pan == 0 && c.tilt < 0, "pan lock: walks off to the right, only tilts", "\(c)")
+    var t = PTZFramer(framing: PTZFraming(tiltLock: true))
+    for (k, x) in [0.7, 0.75, 0.8, 0.85, 0.9].enumerated() { c = t.step([person(x, eyeY: 0.55)], now: Double(k) * 0.1) }
+    check(c.pan > 0 && c.tilt == 0, "tilt lock: eyes far too low, only pans", "\(c)")
+    // zoom along with the tilt locked and the eyes off their line: still zooms in (the lock can't fix the eye line)
+    var z = PTZFramer(framing: PTZFraming(shot: .waist, zoom: true, tiltLock: true))
+    func small(_ eyeY: Double) -> PTZTrackPerson {
+        PTZTrackPerson(eyes: CGPoint(x: 0.5, y: eyeY), shoulders: CGPoint(x: 0.5, y: eyeY + 0.05), hips: CGPoint(x: 0.5, y: eyeY + 0.2),
+                       box: CGRect(x: 0.45, y: eyeY - 0.03, width: 0.1, height: 0.3))
+    }
+    var zoomed = false
+    for k in 0..<80 { if z.step([small(0.6)], now: Double(k) * 0.1).zoom > 0 { zoomed = true } }
+    check(zoomed, "tilt lock + zoom along: zooms in although the eyes are off their line")
+    var u = PTZFramer(framing: PTZFraming(shot: .waist, zoom: true))
+    zoomed = false
+    for k in 0..<80 { if u.step([small(0.6)], now: Double(k) * 0.1).zoom > 0 { zoomed = true } }
+    check(!zoomed, "no lock: waits to zoom in while the eyes are off their line (the tilt fixes it first)")
+}
+
 // MARK: simulated camera with preview delay
 struct Jitter {
     var state: UInt64 = 42

@@ -20,8 +20,12 @@ struct GuestRoom: Codable, Equatable {
     var returnAudio = "minus"
     /// 1080p instead of 720p.
     var returnHD = false
-    /// Guests on an input who aren't in the broadcast yet (not on Program, not LIVE): false = they stay with the
-    /// moderators and the other standby guests (prepare, chat); true = they already hear the guests on air.
+    /// VDO.Ninja groups (stage / green room, see `GuestCall.stageGroup`): off (default) = no group anywhere — no
+    /// group toggles, no `&group=` on links, no group message from the return feed: everyone hears everyone, as
+    /// before. Only changed while no call runs.
+    var useGroups = false
+    /// With `useGroups`: guests on an input who aren't in the broadcast yet (not on Program, not LIVE): false = they
+    /// stay with the moderators and the other standby guests (prepare, chat); true = they already hear the guests on air.
     var standbyHearsStage = false
 
     /// The return feed's stream ID in the room (alphanumeric, one per room).
@@ -62,10 +66,11 @@ struct GuestRoom: Codable, Equatable {
     }
 
     /// Moderators: co-directors of the room, from their own browser (webcam works there).
-    /// In the green room's group: they prepare guests there; the guests on air don't hear it (their own group
-    /// buttons in VDO.Ninja join the stage too).
+    /// With `useGroups`: in the green room's group — they prepare guests there; the guests on air don't hear it
+    /// (their own group buttons in VDO.Ninja join the stage too). Without: no group, as before.
     var moderatorLink: URL {
-        link([("director", room), ("codirector", moderatorKey), ("password", password), ("group", GuestCall.greenGroup)])
+        let group: [(String, String?)] = useGroups ? [("group", GuestCall.greenGroup)] : []
+        return link([("director", room), ("codirector", moderatorKey), ("password", password)] + group)
     }
 
     /// The director page HongMix keeps open (hidden) to admit, mute, hang up and chat.
@@ -90,7 +95,7 @@ struct GuestRoom: Codable, Equatable {
         return c.url!
     }
 
-    private enum K: String, CodingKey { case server, room, password, moderatorKey, name, returnVideo, returnAudio, returnHD, standbyHearsStage }
+    private enum K: String, CodingKey { case server, room, password, moderatorKey, name, returnVideo, returnAudio, returnHD, useGroups, standbyHearsStage }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         let fresh = GuestRoom.make()
@@ -102,6 +107,7 @@ struct GuestRoom: Codable, Equatable {
         returnVideo = try c.decodeIfPresent(String.self, forKey: .returnVideo) ?? "program"
         returnAudio = try c.decodeIfPresent(String.self, forKey: .returnAudio) ?? "minus"
         returnHD = try c.decodeIfPresent(Bool.self, forKey: .returnHD) ?? false
+        useGroups = try c.decodeIfPresent(Bool.self, forKey: .useGroups) ?? false
         standbyHearsStage = try c.decodeIfPresent(Bool.self, forKey: .standbyHearsStage) ?? false
     }
 }
@@ -133,6 +139,9 @@ struct CallGuest: Equatable {
     var claimedFrom: String? = nil
     /// VDO.Ninja sub-groups the director page reports for this guest (`GuestCall.stageGroup` / `greenGroup`).
     var groups: [String] = []
+    /// The director page's report had a `group` list for this guest. Missing (VDO.Ninja changed): grouping can't be
+    /// confirmed, so it is switched off for the session instead of toggling blind.
+    var groupsReported = false
 }
 
 struct CallMessage: Equatable {
@@ -172,6 +181,9 @@ struct GuestCall {
         }
     }
 
+    /// A present guest whose `group` field the director page didn't report (see `CallGuest.groupsReported`).
+    var groupsUnreported: Bool { guests.contains { $0.goneSince == nil && !$0.groupsReported } }
+
     /// For the director page: installs the chat hook once, then returns the guests (slimmed) and the chats since the last poll.
     static let pollJS = """
     (function(){
@@ -189,7 +201,7 @@ struct GuestCall {
       for (var k in all) {
         var x = all[k] || {}, o = x.others || {};
         out[k] = {streamID: x.streamID, label: x.label, director: !!x.director, muted: !!x.muted || String(o['mute-guest']) === '1',   // own mute or muted by a director
-                  group: Array.isArray(x.group) ? x.group : [],   // VDO.Ninja sub-groups (syncGroups diffs against them)
+                  group: Array.isArray(x.group) ? x.group : null,   // VDO.Ninja sub-groups; null = field missing (grouping off)
                   others: {'remove-queue': o['remove-queue'] === true, 'hand-raised': o['hand-raised'] === true}};
       }
       var c = window.__hmChat; window.__hmChat = [];
@@ -238,6 +250,7 @@ struct GuestCall {
             g.queued = queued
             g.label = label
             g.muted = item["muted"] as? Bool == true
+            g.groupsReported = item["group"] is [Any]
             g.groups = (item["group"] as? [Any] ?? []).map { "\($0)" }
             g.goneSince = nil
             seen.append(g)
@@ -340,6 +353,55 @@ struct GuestCall {
 
 /// What HongMix asks the director page to do. VDO.Ninja's own `processMessage()` runs it (the same entry point
 /// its remote API uses), so no API server is needed.
+/// Sends the group toggles of `GuestCall.groupToggles` safely (only with `GuestRoom.useGroups`). VDO.Ninja's group
+/// action toggles, so a toggle sent blind on a stale or missing report flips the guest in and out of the stage (sound
+/// on air comes and goes). After a toggle for a guest and group, nothing more goes out for it until the director page
+/// reports that membership changed; no change within `confirmTime`: sent once more (once per guest and group per
+/// call); again no change: given up for that guest and group until they leave the call.
+struct GroupSync {
+    static let confirmTime: TimeInterval = 8
+    private struct Key: Hashable { let streamID: String, group: String }
+    private struct Pending { var member: Bool; var sent: Date }
+    /// Toggles sent and not confirmed yet, with the membership reported when sent.
+    private var pending: [Key: Pending] = [:]
+    /// The one retry has been used.
+    private var retried: Set<Key> = []
+    private var stuck: Set<Key> = []
+
+    /// What to send now, and the guests given up on in this step.
+    mutating func step(_ call: GuestCall, onAir: Set<String>, standbyHearsStage: Bool, now: Date)
+        -> (send: [(streamID: String, group: String)], gaveUp: [String]) {
+        func present(_ k: Key) -> CallGuest? { call.guest(k.streamID).flatMap { $0.goneSince == nil ? $0 : nil } }
+        for (k, p) in pending {
+            guard let g = present(k) else { pending[k] = nil; continue }
+            if g.groups.contains(k.group) != p.member { pending[k] = nil }          // confirmed by the report
+        }
+        retried = retried.filter { call.guest($0.streamID) != nil }
+        stuck = stuck.filter { present($0) != nil }
+        var out: [(streamID: String, group: String)] = [], gaveUp: [String] = []
+        let toggles = call.groupToggles(onAir: onAir, standbyHearsStage: standbyHearsStage)
+        for t in toggles {
+            let k = Key(streamID: t.streamID, group: t.group)
+            guard !stuck.contains(k) else { continue }
+            if let p = pending[k] {
+                guard now.timeIntervalSince(p.sent) >= Self.confirmTime else { continue }   // still waiting
+                if retried.contains(k) {
+                    pending[k] = nil; stuck.insert(k)
+                    if !gaveUp.contains(t.streamID) { gaveUp.append(t.streamID) }
+                    continue
+                }
+                retried.insert(k)
+            }
+            pending[k] = Pending(member: !t.join, sent: now)       // a toggle is needed: reported now = the opposite
+            out.append((t.streamID, t.group))
+        }
+        // no longer needed (cut back before it was confirmed) and never confirmed: forget it after the wait
+        let wanted = Set(toggles.map { Key(streamID: $0.streamID, group: $0.group) })
+        for (k, p) in pending where !wanted.contains(k) && now.timeIntervalSince(p.sent) >= Self.confirmTime { pending[k] = nil }
+        return (out, gaveUp)
+    }
+}
+
 enum GuestCommand {
     case admit(String)
     case mute(String, Bool)

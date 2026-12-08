@@ -227,6 +227,24 @@ let seqHB = 0x0f + burst.count + 2
 expectNext("SONY", ["01 00 00 09 00 00 00 \(String(format: "%02x", seqHB)) 81 01 06 01 0c 14 01 02 ff",
                     "01 00 00 09 00 00 00 \(String(format: "%02x", seqHB + 1)) 81 01 06 01 01 01 03 03 ff"],
            "camera received left-down 0C/14 then stop")
+
+// identical whole VISCA steps are sent once (a ramp's fine speeds often round to the same step); stops always go
+// out; anything else sent (home, preset) clears it
+func sonyMsg(_ seq: Int, _ p: [UInt8]) -> String {
+    "01 00 00 \(String(format: "%02x", p.count)) 00 00 00 \(String(format: "%02x", seq)) " + hex(p)
+}
+let p3 = VISCA.panTilt(address: 1, pan: 3, tilt: 0), p4 = VISCA.panTilt(address: 1, pan: 4, tilt: 0)
+let stopP = VISCA.stop(address: 1), homeP = VISCA.home(address: 1)
+sony.send(.panTilt(pan: 3.2, tilt: 0)); sony.send(.panTilt(pan: 3.4, tilt: 0)); sony.send(.panTilt(pan: 2.6, tilt: 0))
+sony.send(.panTilt(pan: 4, tilt: 0))
+sony.send(.stop); sony.send(.stop)
+sony.send(.panTilt(pan: 4, tilt: 0)); sony.send(.home); sony.send(.panTilt(pan: 4, tilt: 0)); sony.send(.panTilt(pan: 4.1, tilt: 0))
+sony.send(.zoom(2.2)); sony.send(.zoom(1.8)); sony.send(.zoom(0))
+let z2 = VISCA.zoom(address: 1, speed: 2), z0 = VISCA.zoom(address: 1, speed: 0)
+let s0 = seqHB + 2
+expectNext("SONY", [sonyMsg(s0, p3), sonyMsg(s0 + 1, p4), sonyMsg(s0 + 2, stopP), sonyMsg(s0 + 3, stopP),
+                    sonyMsg(s0 + 4, p4), sonyMsg(s0 + 5, homeP), sonyMsg(s0 + 6, p4), sonyMsg(s0 + 7, z2), sonyMsg(s0 + 8, z0)],
+           "VISCA: the same whole step is sent once; stops always; home clears it")
 sony.stop()
 
 // MARK: 4. Raw VISCA over TCP (5678) incl. reconnect

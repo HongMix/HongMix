@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 
 /// Named scripts (vMix Web Scripting format, see ScriptLogic) started by ScriptStart from a shortcut, MIDI,
 /// Companion, a trigger, the rundown, the API or the Scripts window. Global like the shortcuts (not per project).
@@ -10,16 +11,32 @@ struct UserScript: Codable, Identifiable, Equatable {
 
 final class ScriptManager: ObservableObject {
     static let shared = ScriptManager()
-    @Published var items: [UserScript] = [] { didSet { save() } }
+    /// Saved 0.5 s after the last change (the editor changes it on every keystroke), and when HongMix quits.
+    @Published var items: [UserScript] = [] { didSet { scheduleSave() } }
     /// Running scripts: id → the line now running (main thread).
     @Published private(set) var running: [UUID: Int] = [:]
     private var tasks: [UUID: Task<Void, Never>] = [:]
+    /// Starts in the last second (uptime): runaway chains (A starts B starts A, a trigger on Cut starting a
+    /// script that cuts, Sleep 1 loops) are stopped instead of hammering the switcher.
+    private var recent: [(id: UUID, at: Double)] = []
+    private var pendingSave: DispatchWorkItem?
 
     private init() {
         if let d = UserDefaults.standard.data(forKey: "userScripts"),
            let s = try? JSONDecoder().decode([UserScript].self, from: d) { items = s }
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.flushSave()
+        }
     }
-    private func save() {
+    private func scheduleSave() {
+        pendingSave?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.flushSave() }
+        pendingSave = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: w)
+    }
+    func flushSave() {
+        guard let w = pendingSave else { return }
+        w.cancel(); pendingSave = nil
         if let d = try? JSONEncoder().encode(items) { UserDefaults.standard.set(d, forKey: "userScripts") }
     }
 
@@ -38,6 +55,15 @@ final class ScriptManager: ObservableObject {
         }
         let sleeps = p.steps.contains { if case .sleep(let ms, _) = $0 { return ms > 0 }; return false }
         if loops && !sleeps { return "starts itself without a Sleep (would never stop)" }
+        let now = ProcessInfo.processInfo.systemUptime
+        recent.removeAll { now - $0.at > 1 }
+        if recent.count >= 20 || recent.filter({ $0.id == s.id }).count >= 10 {
+            stop(s.id)
+            let msg = Lf("스크립트 %@: 1초에 너무 자주 시작되어 멈췄습니다 (반복 실행 방지)", s.name)
+            e.lastMessage = msg
+            return msg
+        }
+        recent.append((s.id, now))
         stop(s.id)
         let id = s.id, name = s.name
         tasks[id] = Task { @MainActor [weak self] in

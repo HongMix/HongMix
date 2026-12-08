@@ -83,16 +83,38 @@ final class GuestCallEngine: ObservableObject {
     /// Guests in the broadcast (their input on Program, or LIVE).
     private var onAirIDs: Set<String> = []
 
-    /// Each admitted guest in its group (stage / green room). The action toggles, so a toggle is sent once and then
-    /// waits for the director page's report (or 3 s).
+    /// With the option "groups" only: each admitted guest in its group (stage / green room). The action toggles,
+    /// so `GroupSync` waits for the director page to confirm each toggle (one retry). Option off: nothing is sent.
     private func syncGroups() {
-        let now = Date()
-        for t in call.groupToggles(onAir: onAirIDs, standbyHearsStage: room?.standbyHearsStage ?? false) {
-            let key = "\(t.streamID)|\(t.group)|\(t.join)"
-            guard now.timeIntervalSince(lastGroup[key] ?? .distantPast) > 3 else { continue }
-            lastGroup[key] = now
-            send(.group(t.streamID, t.group))
+        guard active, let r = room, r.useGroups, !groupsOff else { return }
+        if call.groupsUnreported {
+            // VDO.Ninja no longer reports getDetailedState().group: toggling blind would flip guests in and out
+            groupsOff = true
+            AppLog.info("Remote Guests: the director page reports no guest groups; groups off for this call")
+            groupNote = L("VDO.Ninja가 게스트 그룹을 알려 주지 않아 이번 통화에서는 그룹을 쓰지 않습니다")
+            return
         }
+        let s = groupSync.step(call, onAir: onAirIDs, standbyHearsStage: r.standbyHearsStage, now: Date())
+        for t in s.send { send(.group(t.streamID, t.group)) }
+        for sid in s.gaveUp {
+            let name = call.guest(sid)?.label ?? sid
+            AppLog.info("Remote Guests: group change for \(name) not confirmed by VDO.Ninja; left as it is")
+            groupNote = L("VDO.Ninja에서 그룹 변경이 확인되지 않아 그대로 둡니다:") + " " + name
+        }
+    }
+    private var groupSync = GroupSync()
+    /// The director page doesn't report groups: no group toggles for the rest of this call.
+    private var groupsOff = false
+    /// Why grouping isn't working right now ("" = fine); shown in the window.
+    @Published private(set) var groupNote = ""
+
+    /// Groups on or off; only while no call runs (links already sent out and the return feed depend on it).
+    @discardableResult func setUseGroups(_ on: Bool) -> String? {
+        guard var r = room, r.useGroups != on else { return nil }
+        guard !active else { return Self.busy }
+        r.useGroups = on
+        room = r
+        return nil
     }
 
     func setStandbyHearsStage(_ on: Bool) {
@@ -160,6 +182,9 @@ final class GuestCallEngine: ObservableObject {
         connected = false
         call = GuestCall()
         lastAdmit = [:]
+        groupSync = GroupSync()
+        groupsOff = false
+        groupNote = ""
         syncInputs()
     }
 
@@ -236,6 +261,7 @@ final class GuestCallEngine: ObservableObject {
                         URLQueryItem(name: "w", value: r.returnHD ? "1920" : "1280"),
                         URLQueryItem(name: "h", value: r.returnHD ? "1080" : "720"),
                         URLQueryItem(name: "audio", value: r.returnAudio == "off" ? "0" : "1")]
+        if r.useGroups { q.queryItems?.append(URLQueryItem(name: "groups", value: "1")) }   // off: no group message at all
         var c = InputConfig(kind: .browser, name: "Video Call return")
         c.browserURL = q.url!.absoluteString
         c.browserWidth = 640
@@ -448,7 +474,6 @@ final class GuestCallEngine: ObservableObject {
         syncGroups()
     }
     private var lastAdmit: [String: Date] = [:]
-    private var lastGroup: [String: Date] = [:]
 
     /// MultiView label extra per Video Call input ("Anna · LIVE"); read on the render thread.
     private static var tileLabels: [UUID: (name: String, live: Bool)] = [:]

@@ -398,6 +398,10 @@ final class VISCAClient: PTZBackend {
     private var lastSend: UInt64 = 0
     private var lastRx: UInt64 = 0
     private var hadError = false
+    /// Last motion message written per kind (pan/tilt, zoom, focus): a ramp hands over fine speeds that often
+    /// round to the same whole VISCA step, and an identical packet up to 20× a second only fills the camera's
+    /// command buffer ("command buffer full" on some models). Cleared by anything else sent and on (re)connect.
+    private var lastMotion: [Int: [UInt8]] = [:]
 
     init(host: String, port: Int, framing: Framing, address: Int = 1) {
         self.host = host.trimmingCharacters(in: .whitespaces)
@@ -426,18 +430,54 @@ final class VISCAClient: PTZBackend {
             self.conn = nil
             self.ready = false
             self.pending.removeAll()
+            self.lastMotion.removeAll()
             self.setState(.idle)
         }
     }
 
     func send(_ cmd: PTZCommand) {
         let payload = cmd.visca(address: address)
-        let motion = cmd.isMotion
-        q.async { self.sendPayload(payload, queueIfNotReady: !motion) }
+        let kind = Self.motionKind(cmd)
+        q.async {
+            guard let kind else {
+                self.lastMotion.removeAll()   // home / preset / focus mode: the camera's motion changed under us
+                self.sendPayload(payload, queueIfNotReady: true)
+                return
+            }
+            // the same whole step again: nothing new for the camera. A stop always goes out.
+            if !Self.isStop(cmd), self.ready, self.conn != nil, self.lastMotion[kind] == payload { return }
+            let live = self.ready && self.conn != nil
+            self.sendPayload(payload, queueIfNotReady: false)
+            self.lastMotion[kind] = live ? payload : nil
+        }
     }
 
     /// Sends a raw VISCA message (e.g. `VISCA.absolutePanTilt`). Inquiries (8x 09 …) use the inquiry type.
-    func sendRaw(_ payload: [UInt8]) { q.async { self.sendPayload(payload, queueIfNotReady: true) } }
+    func sendRaw(_ payload: [UInt8]) {
+        q.async {
+            if payload.count < 2 || payload[1] != 0x09 { self.lastMotion.removeAll() }   // a command, not an inquiry
+            self.sendPayload(payload, queueIfNotReady: true)
+        }
+    }
+
+    /// Motion commands deduplicated per kind; nil = not a continuous motion.
+    private static func motionKind(_ c: PTZCommand) -> Int? {
+        switch c {
+        case .panTilt: return 0
+        case .zoom: return 1
+        case .focus: return 2
+        default: return nil
+        }
+    }
+
+    private static func isStop(_ c: PTZCommand) -> Bool {
+        switch c {
+        case let .panTilt(p, t): return VISCA.whole(p) == 0 && VISCA.whole(t) == 0
+        case let .zoom(z): return VISCA.whole(z) == 0
+        case let .focus(f): return f == 0
+        default: return false
+        }
+    }
 
     /// Blocks until queued work on the client queue has run (tests).
     func sync() { q.sync {} }
@@ -481,6 +521,7 @@ final class VISCAClient: PTZBackend {
         switch st {
         case .ready:
             ready = true
+            lastMotion.removeAll()
             reconnectDelay = 1
             if framing == .rawTCP { setState(.connected) }   // UDP: connected once the camera answers
             receive(c)
@@ -508,6 +549,7 @@ final class VISCAClient: PTZBackend {
         conn?.cancel()
         conn = nil
         ready = false
+        lastMotion.removeAll()
         setState(.error(message))
         guard running, !reconnectScheduled else { return }
         reconnectScheduled = true
@@ -1057,13 +1099,23 @@ final class PTZController: ObservableObject {
         if panSpeed != 0 || tiltSpeed != 0 { stopTracking(handOver: true) }   // the operator takes over
         connect()
         let v = PTZVelocity(pan: panSpeed, tilt: tiltSpeed, scale: config.panTiltSpeed)
-        if smooth { easer.setPanTilt(v.pan, v.tilt, time: config.smoothTime, latched: false) } else { panTilt.set(v) }
+        if smooth { easer.setPanTilt(v.pan, v.tilt, time: config.smoothTime, latched: false); return }
+        dropTrackingRamp()
+        panTilt.set(v)
     }
 
     func stopMove() {
         if smooth { easer.setPanTilt(0, 0, time: config.smoothTime, latched: false); return }
+        dropTrackingRamp()
         panTilt.invalidate()
         panTilt.stop()
+    }
+
+    /// Direct (unsmoothed) control: a tracking slow-down still easing in the easer would keep handing its speeds
+    /// to the drivers and fight the operator's commands — drop it first. Not while tracking still runs (a stop
+    /// with nothing held, e.g. a tap on the joystick, leaves tracking alone).
+    private func dropTrackingRamp() {
+        if tracker == nil { easer.reset() }
     }
 
     /// Zoom rocker: -1 (wide) … +1 (tele), scaled by `config.zoomSpeed`; same throttle / dead-man rules.
@@ -1071,38 +1123,57 @@ final class PTZController: ObservableObject {
         if speed != 0 { stopTracking(handOver: true) }   // the operator takes over
         connect()
         let z = VISCA.speed(speed, scale: config.zoomSpeed, max: VISCA.maxZoomSpeed)
-        if smooth { easer.setZoom(z, time: config.smoothTime, latched: false) } else { zoomDriver.set(z) }
+        if smooth { easer.setZoom(z, time: config.smoothTime, latched: false); return }
+        dropTrackingRamp()
+        zoomDriver.set(z)
     }
 
     func zoomStop() {
         if smooth { easer.setZoom(0, time: config.smoothTime, latched: false); return }
+        dropTrackingRamp()
         zoomDriver.invalidate()
         zoomDriver.stop()
     }
 
     // MARK: person tracking (PTZTracker)
 
-    /// Following a person: their outline (picture 0…1, top-left) and whether they are lost; nil = not tracking.
+    /// Following a person: found yet / lost; nil = not tracking. Published only when it changes (not per frame).
     @Published private(set) var tracking: PTZTrackStatus?
+    /// The outline of the person followed, per analysed frame: observed only by the camera tile's overlay.
+    let trackOutline = PTZTrackOutline()
     private var tracker: PTZTracker?
     var trackFraming: PTZFraming { Self.framing(config) }
     static func framing(_ c: PTZCameraConfig) -> PTZFraming {
-        PTZFraming(shot: PTZShot(rawValue: c.trackShot) ?? .waist, zoom: c.trackZoom, tightness: c.trackTightness[c.trackShot] ?? 1)
+        PTZFraming(shot: PTZShot(rawValue: c.trackShot) ?? .waist, zoom: c.trackZoom, tightness: c.trackTightness[c.trackShot] ?? 1,
+                   panLock: c.trackPanLock, tiltLock: c.trackTiltLock)
+    }
+
+    /// Why tracking can't start on this camera (no IP / no NDI source: nothing could move it); nil = it can.
+    var trackUnavailable: String? {
+        if config.transport == .ndi {
+            return (engine?.input(withID: inputID)?.config.ndiSource ?? "").isEmpty ? L("NDI 입력이 연결되어 있지 않음") : nil
+        }
+        return config.host.trimmingCharacters(in: .whitespaces).isEmpty ? L("카메라 IP 주소를 입력하세요") : nil
     }
     private var trackStill = (panTilt: false, zoom: false)
 
     /// Starts following the person nearest the middle, or the one at `pick` (a point on the camera's picture).
-    /// Returns an error text when the camera's input is gone.
+    /// Returns an error text when the camera's input is gone or the camera isn't set up (no IP / NDI source).
     @discardableResult
     func startTracking(pick: CGPoint? = nil) -> String? {
         stopTracking()
         guard let input = engine?.input(withID: inputID) else { return "Input not found" }
+        if let why = trackUnavailable { return why }
         connect()
-        tracking = PTZTrackStatus(box: nil, lost: false)
+        guard backend != nil else { return L("카메라 IP 주소를 입력하세요") }
+        tracking = PTZTrackStatus(found: false, lost: false)
+        trackOutline.box = nil
         trackStill = (false, false)
         tracker = PTZTracker(input: input, pick: pick, framing: trackFraming) { [weak self] cmd, box, lost in
             guard let self, self.tracker != nil else { return }
-            self.tracking = PTZTrackStatus(box: box, lost: lost)
+            let status = PTZTrackStatus(found: box != nil, lost: lost)
+            if self.tracking != status { self.tracking = status }        // the module redraws only on a change
+            if self.trackOutline.box != box { self.trackOutline.box = box }
             let v = self.config.trackVelocity(pan: cmd.pan, tilt: cmd.tilt)
             // always ramped (a tracking camera never jerks), at least 0.6 s; refreshed every frame (fed)
             let time = max(0.6, self.config.smoothTime)
@@ -1127,6 +1198,7 @@ final class PTZController: ObservableObject {
         tracker?.stop()
         tracker = nil
         tracking = nil
+        trackOutline.box = nil
         if handOver && !smooth {
             easer.reset(); panTilt.invalidate()
             // a tracking zoom must stop here (VISCA zoom keeps going); the operator's own zoom follows right after
@@ -1135,6 +1207,17 @@ final class PTZController: ObservableObject {
         }
         easer.setPanTilt(0, 0, time: max(0.6, config.smoothTime), latched: false)   // ease to a stop
         if config.trackZoom { easer.setZoom(0, time: max(0.6, config.smoothTime), latched: false) }
+    }
+
+    /// vMix PTZMoveStop: stops now. Tracking ends without its 0.6 s ease (a leftover ramp would start the camera
+    /// again after the stop); an own move with smooth start / stop on eases down as set.
+    func stopNow() {
+        let wasTracking = tracker != nil
+        stopTracking(handOver: true)
+        if smooth && !wasTracking { stopMove(); return }
+        easer.reset()
+        panTilt.invalidate(); panTilt.stop()
+        if wasTracking && config.trackZoom { zoomDriver.invalidate(); zoomDriver.stop() }
     }
 
     // MARK: latched commands (buttons / API) — no dead-man
@@ -1146,6 +1229,7 @@ final class PTZController: ObservableObject {
         let p = pan.signum() * max(1, Int((s * Double(VISCA.maxPanSpeed)).rounded()))
         let t = tilt.signum() * max(1, Int((s * Double(VISCA.maxTiltSpeed)).rounded()))
         if smooth { connect(); easer.setPanTilt(Double(p), Double(t), time: config.smoothTime, latched: true); return }
+        dropTrackingRamp()
         panTilt.invalidate()
         send(.panTilt(pan: Double(p), tilt: Double(t)))
     }
@@ -1155,6 +1239,7 @@ final class PTZController: ObservableObject {
         if direction != 0 { stopTracking(handOver: true) }
         let z = direction.signum() * max(1, Int((max(0, min(1, speed)) * Double(VISCA.maxZoomSpeed)).rounded()))
         if smooth { connect(); easer.setZoom(Double(z), time: config.smoothTime, latched: true); return }
+        dropTrackingRamp()
         zoomDriver.invalidate()
         send(.zoom(Double(z)))
     }
@@ -1317,7 +1402,7 @@ final class PTZManager {
         case "ptzmoveupright": c.startMove(pan: 1, tilt: 1, speed: pt)
         case "ptzmovedownleft": c.startMove(pan: -1, tilt: -1, speed: pt)
         case "ptzmovedownright": c.startMove(pan: 1, tilt: -1, speed: pt)
-        case "ptzmovestop": c.stopTracking(); c.stopMove()
+        case "ptzmovestop": c.stopNow()
         // HongMix: follow the person nearest the middle; Value = Close / Waist / Full sets the shot (None: zoom off)
         case "ptztrackstart", "ptztracktoggle", "ptztrackshot":
             if !v.isEmpty || fn == "ptztrackshot" {

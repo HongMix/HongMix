@@ -763,6 +763,12 @@ final class SwitcherEngine {
         watch(fresh.id, fresh.objectWillChange)
         syncRenderLists()
         fresh.start()
+        // the input on Program now shows another Video Cue player (same id, so programID's didSet won't see it):
+        // the old player leaves the air, the new one goes on
+        if input.id == programID {
+            let was = (input as? VideoCueInput)?.player, now = (fresh as? VideoCueInput)?.player
+            if was !== now { was?.programChanged(onAir: false); now?.programChanged(onAir: true) }
+        }
     }
 
     func moveInput(from: Int, to: Int) {

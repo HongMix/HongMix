@@ -906,12 +906,17 @@ private struct PTZModuleBody: View {
                 Image(systemName: "hare").font(.system(size: 10)).foregroundColor(.secondary)
             }
             // Track: lit while following; own joystick / zoom / preset / Home stops it
+            // (the controller publishes tracking only when it starts / stops / finds / loses someone: no 10×/s redraw)
             HStack(spacing: 6) {
+                let unavailable = ptz.tracking == nil ? ptz.trackUnavailable : nil
                 ModuleKey(title: ptz.tracking == nil ? L("추적") : (ptz.tracking?.lost == true ? L("놓침") : L("추적 중")),
                           fill: ptz.tracking == nil ? ReplayKey.neutral : (ptz.tracking?.lost == true ? .orange : Color(red: 0.75, green: 0.55, blue: 0)),   // amber: white text stays readable
                           height: 26, size: 11) {
                     if ptz.tracking != nil { ptz.stopTracking() } else { ptz.startTracking() }
                 }
+                .disabled(unavailable != nil)
+                .opacity(unavailable != nil ? 0.5 : 1)
+                .help(unavailable ?? "")
                 Picker("", selection: $ptz.config.trackShot) {
                     ForEach(PTZShot.allCases, id: \.rawValue) { Text(PTZTrackButton.name($0)).tag($0.rawValue) }
                 }

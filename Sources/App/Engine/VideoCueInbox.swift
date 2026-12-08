@@ -37,15 +37,27 @@ enum VideoCueInbox {
     private static func refreshLive() {
         DispatchQueue.main.async { let v = outputsLive(); liveLock.lock(); live = v; liveLock.unlock() }
     }
-    private static var isLive: Bool { liveLock.lock(); defer { liveLock.unlock() }; return live }
     /// Bytes promised to uploads still running: several at once must not eat the free-space floor together.
     private static var reserved: Int64 = 0
     private static func claim(_ n: Int64, free: Int64) -> Bool {
         liveLock.lock(); defer { liveLock.unlock() }
         guard CueInbox.fits(size: Int(n), free: free, reserved: reserved, floor: Int64(Self.reserve)) else { return false }
-        reserved += n; return true
+        reserved += n; active += 1; return true
     }
-    private static func release(_ n: Int64) { liveLock.lock(); reserved -= n; liveLock.unlock() }
+    private static func release(_ n: Int64) { liveLock.lock(); reserved -= n; active -= 1; liveLock.unlock() }
+    /// Uploads running now (claimed, not yet released): the speed limit is the total for all of them.
+    private static var active = 0
+    /// Bytes per second for one upload: the limit split between the uploads running now.
+    private static var share: Double {
+        liveLock.lock(); defer { liveLock.unlock() }
+        return CueInbox.limit(live: live) / Double(max(1, active))
+    }
+    /// An upload with nothing arriving for this long is dropped (a sender that stalls without closing).
+    static let idleTimeout: Double = 30
+    private static func freeSpace(_ dir: String) -> Int64 {
+        (try? URL(fileURLWithPath: dir).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+            .volumeAvailableCapacityForImportantUsage ?? 0
+    }
 
     /// The page (GET /videocue/inbox).
     static func route(_ path: String, _ q: [String: String]) -> (String, String, String)? {
@@ -56,7 +68,8 @@ enum VideoCueInbox {
     }
 
     /// POST /videocue/upload: reads the body (`first` = the part that came with the headers) to disk and answers
-    /// through `reply`. Runs on the HTTP queue; the playlist is changed on the main thread.
+    /// through `reply`. Checks run on the HTTP queue, the file is written on the upload's own queue; the playlist
+    /// is changed on the main thread.
     static func upload(_ conn: NWConnection, first: Data, headers: [String: String], query q: [String: String],
                        reply: @escaping (String, String) -> Void) {
         guard enabled else { return reply("404 Not Found", "the Video Cue inbox is off") }
@@ -67,55 +80,84 @@ enum VideoCueInbox {
         guard let size = Int(headers["content-length"] ?? ""), size > 0 else { return reply("411 Length Required", "empty upload") }
         let editor = CueInbox.editorName(q["name"] ?? "")
         let note = CueInbox.note(q["note"] ?? "")
-        let dir = (folder as NSString).appendingPathComponent(editor.isEmpty ? "Inbox" : editor)
-        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-        let free = (try? URL(fileURLWithPath: dir).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
-            .volumeAvailableCapacityForImportantUsage ?? 0
-        guard claim(Int64(size), free: free) else { return reply("507 Insufficient Storage", "not enough free space on the HongMix Mac") }
-        var file: InboxFile
-        do { file = try InboxFile(path: CueInbox.freePath(name, in: dir), size: size) }
-        catch { release(Int64(size)); return reply("500 Internal Server Error", "can't write the file") }
-        var claimed = true
-        func unclaim() { if claimed { claimed = false; release(Int64(size)) } }
-        AppLog.info("Video Cue inbox: \(editor.isEmpty ? "?" : editor) sends \(name) (\(size / 1_000_000) MB)")
+        // its own serial queue: disk writes and the final move never hold up the HTTP queue (Companion / API GO)
+        let wq = DispatchQueue(label: "hongmix.inbox.upload", qos: .utility)
+        wq.async {
+            let dir = (folder as NSString).appendingPathComponent(editor.isEmpty ? "Inbox" : editor)
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            guard claim(Int64(size), free: freeSpace(dir)) else { return reply("507 Insufficient Storage", "not enough free space on the HongMix Mac") }
+            var file: InboxFile
+            do { file = try InboxFile(path: CueInbox.freePath(name, in: dir), size: size) }
+            catch { release(Int64(size)); return reply("500 Internal Server Error", "can't write the file") }
+            AppLog.info("Video Cue inbox: \(editor.isEmpty ? "?" : editor) sends \(name) (\(size / 1_000_000) MB)")
 
-        func done() {
-            unclaim()
-            let path = file.path
-            DispatchQueue.main.async { player.addClips([path], toList: CueInbox.listName(editor: editor), note: note) }
-            AppLog.info("Video Cue inbox: \((path as NSString).lastPathComponent) arrived")
-            reply("200 OK", "ok")
-        }
-        // shortcut: a sender that stalls without closing keeps its .part file until the connection drops
-        let start = CACurrentMediaTime()
-        var checked = start
-        refreshLive()
-        func next(_ d: Data) {
-            do {
-                if !d.isEmpty, try file.write(d) { return done() }
-            } catch {
-                file.cancel(); unclaim(); return reply("500 Internal Server Error", "can't write the file")
+            // everything below runs on wq; `over` makes the end (done or abort) happen exactly once
+            var over = false
+            let timer = DispatchSource.makeTimerSource(queue: wq)
+            func finish() -> Bool {
+                if over { return false }
+                over = true; timer.cancel(); release(Int64(size)); return true
             }
-            // speed limit: not reading makes TCP slow the sender down, so the show keeps its network
-            let now = CACurrentMediaTime()
-            if now - checked > 1 { checked = now; refreshLive() }
-            let w = CueInbox.wait(bytes: file.written, elapsed: now - start, limit: CueInbox.limit(live: isLive))
-            if w > 0.005 { return DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + w) { receiveMore() } }
-            receiveMore()
-        }
-        func receiveMore() {
-            conn.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { data, _, isComplete, error in
-                if let data, !data.isEmpty { return next(data) }
-                if isComplete || error != nil {
-                    file.cancel(); unclaim()
-                    AppLog.warn("Video Cue inbox: \(name) cut off at \(file.written / 1_000_000) of \(size / 1_000_000) MB")
-                    conn.cancel()
-                    return
+            /// Drops the upload: no .part file stays, its reserved bytes and speed share go back.
+            func abort(_ why: String, _ status: String? = nil) {
+                guard finish() else { return }
+                file.cancel()
+                AppLog.warn("Video Cue inbox: \(name) \(why) at \(file.written / 1_000_000) of \(size / 1_000_000) MB")
+                if let status { reply(status, why) } else { conn.cancel() }
+            }
+            func done() {
+                guard finish() else { return }
+                let path = file.path
+                DispatchQueue.main.async { player.addClips([path], toList: CueInbox.listName(editor: editor), note: note) }
+                AppLog.info("Video Cue inbox: \((path as NSString).lastPathComponent) arrived")
+                reply("200 OK", "ok")
+            }
+            var waitingSince: Double?    // a receive is out and nothing came back yet
+            // about once a second: idle timeout, inbox still on, disk still above the floor (a recording may fill it)
+            timer.setEventHandler {
+                if over { return }
+                refreshLive()
+                if let w = waitingSince, CACurrentMediaTime() - w > idleTimeout { return abort("stalled") }
+                guard enabled else { return abort("the Video Cue inbox was turned off", "503 Service Unavailable") }
+                if !CueInbox.fits(size: size - file.written, free: freeSpace(dir), reserved: 0, floor: Int64(reserve)) {
+                    abort("not enough free space on the HongMix Mac", "507 Insufficient Storage")
                 }
-                next(Data())
             }
+            timer.schedule(deadline: .now() + 1, repeating: 1)
+            timer.resume()
+            refreshLive()
+            var start = CACurrentMediaTime(), base = 0, rate = share
+            func next(_ d: Data) {
+                if over { return }
+                do {
+                    if !d.isEmpty, try file.write(d) { return done() }
+                } catch {
+                    return abort("can't write the file", "500 Internal Server Error")
+                }
+                // speed limit, the total for all running uploads: not reading makes TCP slow the sender down,
+                // so the show keeps its network. A new share (uploads come and go, live on/off) counts from now.
+                let now = CACurrentMediaTime(), r = share
+                if r != rate { rate = r; start = now; base = file.written }
+                let w = CueInbox.wait(bytes: file.written - base, elapsed: now - start, limit: rate)
+                if w > 0.005 { return wq.asyncAfter(deadline: .now() + w) { receiveMore() } }
+                receiveMore()
+            }
+            func receiveMore() {
+                if over { return }
+                waitingSince = CACurrentMediaTime()
+                conn.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { data, _, isComplete, error in
+                    // the HTTP queue only hands the bytes over; writing happens on this upload's queue
+                    wq.async {
+                        if over { return }
+                        waitingSince = nil
+                        if let data, !data.isEmpty { return next(data) }
+                        if isComplete || error != nil { return abort("cut off") }
+                        next(Data())
+                    }
+                }
+            }
+            next(first)
         }
-        next(first)
     }
 
     private static func page() -> String {

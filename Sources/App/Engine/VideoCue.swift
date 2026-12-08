@@ -709,6 +709,10 @@ final class VideoCueEngine: ObservableObject {
     // sized up front (1 s of stereo) so the audio thread doesn't allocate; grows only for a larger block
     private var deckBuf = [[Float]](repeating: [Float](repeating: 0, count: AudioMixer.rate * 2), count: 2)
     private var mixBuf = [Float](repeating: 0, count: AudioMixer.rate * 2)
+    // the cue gain each deck is heard at (audio thread only): a gain changed on air glides there in ~50 ms
+    // like a fade instead of stepping (a click); a new cue on the deck starts at its own gain
+    private var heardGain: [Float] = [1, 1]
+    private var heardCue: [UUID?] = [nil, nil]
 
     /// Each Video Cue output's sound: the decks shown there, each ramped across the block by its fade level.
     /// Always exactly `frames` per ring, silence when idle, so the mixer channels never starve.
@@ -725,14 +729,23 @@ final class VideoCueEngine: ObservableObject {
             guard let deck = ds[d] else { continue }
             got[d] = deckBuf[d].withUnsafeMutableBufferPointer { deck.audio.read(into: $0.baseAddress!, frames: frames, diagnose: false) }
         }
+        var g0: [Float] = [1, 1], g1: [Float] = [1, 1]
+        for d in 0..<2 {
+            let target = ls[d]?.gain ?? 1          // the cue's own gain (+dB for a quiet clip)
+            if ls[d]?.id != heardCue[d] { heardCue[d] = ls[d]?.id; heardGain[d] = target }
+            g0[d] = heardGain[d]
+            let step = (target - g0[d]) * Float(min(1, dt / 0.05))
+            g1[d] = abs(target - g0[d] - step) < 0.0005 ? target : g0[d] + step
+            heardGain[d] = g1[d]
+        }
         for (output, ring) in rings {
             for k in 0..<(frames * 2) { mixBuf[k] = 0 }
             for d in 0..<2 where got[d] > 0 && ls[d]?.shows(on: output) == true {
-                let gk = ls[d]?.gain ?? 1          // the cue's own gain (+dB for a quiet clip)
-                let a = Float(fs[d]?.level(at: now) ?? 0) * gk, b = Float(fs[d]?.level(at: now + dt) ?? 0) * gk
+                let a = Float(fs[d]?.level(at: now) ?? 0), b = Float(fs[d]?.level(at: now + dt) ?? 0)
                 guard a > 0 || b > 0 else { continue }
                 for k in 0..<got[d] {
-                    let g = a + (b - a) * Float(k) / Float(frames)
+                    let t = Float(k) / Float(frames)
+                    let g = (a + (b - a) * t) * (g0[d] + (g1[d] - g0[d]) * t)
                     mixBuf[2 * k] += deckBuf[d][2 * k] * g
                     mixBuf[2 * k + 1] += deckBuf[d][2 * k + 1] * g
                 }

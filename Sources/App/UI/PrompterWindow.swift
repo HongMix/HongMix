@@ -275,35 +275,41 @@ struct PrompterScrubber: View {
 
     var body: some View {
         let s = pr.script
+        let starts = pr.blockStarts()      // once per script version, not summed again per block
         let total = max(1, Double(s.totalChars))
-        TimelineView(.periodic(from: .now, by: 0.1)) { _ in
-            let at = s.global(pr.pos())
-            GeometryReader { g in
-                let w = g.size.width
-                ZStack(alignment: .leading) {
-                    ForEach(Array(s.blocks.enumerated()), id: \.element.id) { k, b in
-                        let x = Double(s.start(of: k)) / total * w
-                        let bw = max(2, Double(b.text.utf16.count) / total * w - 2)
-                        RoundedRectangle(cornerRadius: 3).fill(Color.white.opacity(k % 2 == 0 ? 0.16 : 0.24))
-                            .frame(width: bw, height: 22)
-                            .overlay(alignment: .leading) {
-                                if bw > 50 { Text(b.name).font(.system(size: 10, weight: .semibold)).lineLimit(1).padding(.leading, 5).frame(width: bw, alignment: .leading) }
-                            }
-                            .offset(x: x)
-                            .help(b.name)
-                    }
-                    Rectangle().fill(Color.accentColor.opacity(0.45)).frame(width: max(0, at / total * w), height: 22).allowsHitTesting(false)
-                    Capsule().fill(Color.white).overlay(Capsule().stroke(Color.black.opacity(0.6), lineWidth: 1))
-                        .frame(width: 5, height: 30).offset(x: at / total * w - 2.5)
+        GeometryReader { g in
+            let w = g.size.width
+            ZStack(alignment: .leading) {
+                // the blocks only change with the script: outside the 10 Hz timeline
+                ForEach(Array(s.blocks.enumerated()), id: \.element.id) { k, b in
+                    let x = Double(k < starts.count ? starts[k] : 0) / total * w
+                    let bw = max(2, Double(b.text.utf16.count) / total * w - 2)
+                    RoundedRectangle(cornerRadius: 3).fill(Color.white.opacity(k % 2 == 0 ? 0.16 : 0.24))
+                        .frame(width: bw, height: 22)
+                        .overlay(alignment: .leading) {
+                            if bw > 50 { Text(b.name).font(.system(size: 10, weight: .semibold)).lineLimit(1).padding(.leading, 5).frame(width: bw, alignment: .leading) }
+                        }
+                        .offset(x: x)
+                        .help(b.name)
                 }
-                .frame(height: 30)
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { v in
-                    if let p = s.pos(global: max(0, min(1, v.location.x / max(1, w))) * total) { pr.move(to: p) }
-                })
+                TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+                    let at = s.global(pr.pos())
+                    ZStack(alignment: .leading) {
+                        Rectangle().fill(Color.accentColor.opacity(0.45)).frame(width: max(0, at / total * w), height: 22)
+                        Capsule().fill(Color.white).overlay(Capsule().stroke(Color.black.opacity(0.6), lineWidth: 1))
+                            .frame(width: 5, height: 30).offset(x: at / total * w - 2.5)
+                    }
+                    .frame(width: w, height: 30, alignment: .leading)
+                    .allowsHitTesting(false)
+                }
             }
             .frame(height: 30)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                if let p = s.pos(global: max(0, min(1, v.location.x / max(1, w))) * total) { pr.move(to: p) }
+            })
         }
+        .frame(height: 30)
         .help(L("대본 전체: 끌어서 위치를 옮깁니다"))
     }
 }

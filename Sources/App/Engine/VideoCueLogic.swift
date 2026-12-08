@@ -506,7 +506,7 @@ extension VideoCueList {
         return out
     }
 
-    enum PackageError: Error { case holdsMedia }
+    enum PackageError: Error { case holdsMedia, notPackage }
 
     /// This playlist as a package in `folder` (made here): `<name>.hmcues` + a Media folder with a copy
     /// of each file, so it can be sent on and loaded on another Mac. Returns how many media files were missing.
@@ -514,8 +514,18 @@ extension VideoCueList {
         let fm = FileManager.default
         let inside = folder.standardizedFileURL.path + "/"
         if cues.contains(where: { URL(fileURLWithPath: $0.path).standardizedFileURL.path.hasPrefix(inside) }) { throw PackageError.holdsMedia }
-        // the save panel already asked before replacing: the old folder goes to the Trash
-        if fm.fileExists(atPath: folder.path) { try fm.trashItem(at: folder, resultingItemURL: nil) }
+        // the save panel already asked before replacing: the old folder goes to the Trash, but only an older
+        // package (an .hmcues inside) or an empty folder: "replace" on a folder of other work must not bin it
+        var isDir: ObjCBool = false
+        if fm.fileExists(atPath: folder.path, isDirectory: &isDir) {
+            if isDir.boolValue {
+                let inner = try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
+                if !inner.isEmpty && !inner.contains(where: { $0.pathExtension.lowercased() == Self.fileExtension }) {
+                    throw PackageError.notPackage
+                }
+            }
+            try fm.trashItem(at: folder, resultingItemURL: nil)
+        }
         let media = folder.appendingPathComponent("Media")
         try fm.createDirectory(at: media, withIntermediateDirectories: true)
         let names = packageNames()

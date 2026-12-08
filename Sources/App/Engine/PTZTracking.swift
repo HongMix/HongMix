@@ -113,10 +113,13 @@ enum PTZShot: String, CaseIterable {
 
 /// How the operator frames: the shot (eye line, and the size the zoom aims for), whether it zooms along when the
 /// person walks closer or further away (off: the zoom stays the operator's), and how tight (× the shot's size).
+/// `panLock` / `tiltLock`: that axis is held still (its loop commands 0, and zooming along doesn't wait for it).
 struct PTZFraming: Equatable {
     var shot: PTZShot = .waist
     var zoom = false
     var tightness = 1.0
+    var panLock = false
+    var tiltLock = false
     var size: Double { shot.size * max(0.3, min(3, tightness)) }
 }
 
@@ -294,8 +297,9 @@ struct PTZFramer {
             vel = (vel.x * 0.6 + (p.anchor.x - prev.x) / dt * 0.4, vel.y * 0.6 + (p.anchor.y - prev.y) / dt * 0.4)
         } else { vel = (0, 0) }
         target = p; last = p.anchor; lastSeen = now; lost = false
-        let pan = panLoop.step(e: p.anchor.x - 0.5, scene: sx, zone: Self.freeX, settle: Self.settle, now: now)
-        let down = tiltLoop.step(e: p.eyes.map { $0.y - framing.shot.eyeLine }, scene: sy,
+        // a locked axis: no framing error, so its loop stands still (and keeps learning the camera from the scene)
+        let pan = panLoop.step(e: framing.panLock ? nil : p.anchor.x - 0.5, scene: sx, zone: Self.freeX, settle: Self.settle, now: now)
+        let down = tiltLoop.step(e: framing.tiltLock ? nil : p.eyes.map { $0.y - framing.shot.eyeLine }, scene: sy,
                                  zone: Self.freeY, settle: Self.settle, now: now)
         command = (pan, -down, zoom(p, now: now))                    // eyes too low → tilt down; no eyes → holds
         return command
@@ -313,7 +317,10 @@ struct PTZFramer {
         lastSize = e
         if e < -Self.freeZoom { smallSince = smallSince ?? now } else { smallSince = nil }
         // tilting along while zooming in is fine (zooming moves the eyes off their line), as long as they stay near it
-        let off = panLoop.following || abs(p.anchor.x - 0.5) > Self.freeX || abs(eyes.y - framing.shot.eyeLine) > 2 * Self.freeY
+        // a locked axis can't fix its framing: zooming in must not wait for it
+        let offX = !framing.panLock && (panLoop.following || abs(p.anchor.x - 0.5) > Self.freeX)
+        let offY = !framing.tiltLock && abs(eyes.y - framing.shot.eyeLine) > 2 * Self.freeY
+        let off = offX || offY
         let waiting = !zoomLoop.following && now - (smallSince ?? now) < Self.zoomInAfter
         if e < 0 && (off || waiting) { return hold() }
         return -zoomLoop.step(e: e, scene: slide, zone: Self.freeZoom, settle: Self.settle, now: now)

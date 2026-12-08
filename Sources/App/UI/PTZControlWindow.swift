@@ -9,6 +9,8 @@ struct PTZControlWindow: View {
     @Environment(SwitcherEngine.self) var engine
     @AppStorage("ptzControlInput") private var selectedID = ""
     @AppStorage("ptzControlFollowPreview") private var followPreview = true
+    /// Control surface look (joystick rim, zoom fader, knobs): an option, off = the look PTZ Control had before.
+    @AppStorage(PTZSurfaceLook.key) private var hardwareLook = false
 
     /// Live inputs (where a PTZ camera can be), configured ones first.
     private var cameras: [InputSource] {
@@ -40,6 +42,8 @@ struct PTZControlWindow: View {
                 .labelsHidden()
                 .frame(width: 240)
                 Toggle(L("Preview 따라가기"), isOn: $followPreview)
+                Toggle(L("컨트롤 서피스 모양"), isOn: $hardwareLook)
+                    .help(L("조이스틱 테두리·줌 페이더·노브로 보여 줍니다 (메인 창 PTZ 모듈의 조이스틱도 같은 모양)"))
             }
             if !ptzCameras.isEmpty {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 240), spacing: 8)], spacing: 8) {
@@ -49,9 +53,13 @@ struct PTZControlWindow: View {
                 }
             }
             if let input = current {
-                PTZControlBody(ptz: PTZManager.shared.controller(for: input), inputName: input.name,
-                               nextCamera: { nextCamera() }, selectCamera: { selectCamera($0) })
-                    .id(input.id)
+                // scrolls when the window is shorter than the controls (a 1280×800 screen fits the window)
+                ScrollView(.vertical) {
+                    PTZControlBody(ptz: PTZManager.shared.controller(for: input), inputName: input.name,
+                                   nextCamera: { nextCamera() }, selectCamera: { selectCamera($0) })
+                        .id(input.id)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                }
             } else {
                 Text(L("Camera·NDI·SRT·캡처카드 입력을 추가한 뒤, 입력 ⚙ › PTZ에서 카메라를 연결하세요."))
                     .foregroundColor(.secondary)
@@ -60,9 +68,9 @@ struct PTZControlWindow: View {
         }
         .padding(16)
         // content sits at the top (no empty band above the title when the window is taller than the content)
-        .frame(minWidth: 680, maxWidth: .infinity, minHeight: (ptzCameras.isEmpty ? 420 : 560) + (AppLook.hardware ? 200 : 0), maxHeight: .infinity,
+        .frame(minWidth: 680, maxWidth: .infinity, minHeight: ptzCameras.isEmpty ? 420 : 560, maxHeight: .infinity,
                alignment: .topLeading)
-        .background(BrushedMetal(base: AppLook.hardware ? Theme.window : .clear))
+        .background { if hardwareLook { BrushedMetal(base: Theme.window) } }   // off: no background, as before
         .onAppear { PTZManager.shared.attach(engine: engine) }
         .onChange(of: engine.previewID) { _, id in
             guard followPreview, let id, let i = engine.input(withID: id), i.isLiveSource else { return }
@@ -118,10 +126,11 @@ private struct PTZControlBody: View {
     let selectCamera: (Int) -> Void
     @ViewState private var newName = ""
     @StateObject private var keys = PTZKeyboard()
+    @AppStorage(PTZSurfaceLook.key) private var hardwareLook = false
 
     var body: some View {
         Group {
-            if AppLook.hardware { hardware } else { plain }
+            if hardwareLook { hardware } else { plain }
         }
         .background(PTZKeyCatcher(keys: keys))
         .contentShape(Rectangle())
@@ -504,13 +513,15 @@ struct PTZTrackButton: View {
     @ObservedObject var ptz: PTZController
     var body: some View {
         let on = ptz.tracking != nil
+        let unavailable = on ? nil : ptz.trackUnavailable
         Button { if on { ptz.stopTracking() } else { ptz.startTracking() } } label: {
             Label(L("추적"), systemImage: on ? "person.fill.viewfinder" : "person.crop.rectangle")
         }
         .tint(on ? .accentColor : nil)
         .buttonStyle(.bordered)
+        .disabled(unavailable != nil)
         .help(on ? L("추적 중: 다시 누르거나 조이스틱·프리셋·홈으로 멈춥니다")
-                 : L("가운데에 가장 가까운 사람을 따라갑니다 (화면 안에서는 자유롭게 움직여도 됩니다)"))
+                 : unavailable ?? L("가운데에 가장 가까운 사람을 따라갑니다 (화면 안에서는 자유롭게 움직여도 됩니다)"))
         Picker("", selection: $ptz.config.trackShot) {
             ForEach(PTZShot.allCases, id: \.rawValue) { Text(Self.name($0)).tag($0.rawValue) }
         }
@@ -582,19 +593,28 @@ struct PTZTrackOverlay: View {
                     .help(L("추적 중: 따라갈 사람을 클릭하세요"))
             }
             if let t = ptz.tracking {
-                if let b = t.box, !t.lost {
-                    Rectangle().stroke(Color.yellow, lineWidth: 2)
-                        .frame(width: b.width * g.size.width, height: b.height * g.size.height)
-                        .position(x: b.midX * g.size.width, y: b.midY * g.size.height)
-                        .allowsHitTesting(false)
-                }
-                Text(t.lost ? L("사람을 놓침, 기다리는 중...") : t.box == nil ? L("사람 찾는 중...") : L("추적 중"))
+                if !t.lost { PTZTrackOutlineBox(outline: ptz.trackOutline, size: g.size) }
+                Text(t.lost ? L("사람을 놓침, 기다리는 중...") : !t.found ? L("사람 찾는 중...") : L("추적 중"))
                     .font(.system(size: 11, weight: .semibold)).foregroundColor(.black)
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(RoundedRectangle(cornerRadius: 3).fill(t.lost ? Color.orange : Color.yellow))
                     .position(x: g.size.width / 2, y: g.size.height - 14)
                     .allowsHitTesting(false)
             }
+        }
+    }
+}
+
+/// The yellow outline, the only view redrawn per analysed frame (~10× a second).
+private struct PTZTrackOutlineBox: View {
+    @ObservedObject var outline: PTZTrackOutline
+    let size: CGSize
+    var body: some View {
+        if let b = outline.box {
+            Rectangle().stroke(Color.yellow, lineWidth: 2)
+                .frame(width: b.width * size.width, height: b.height * size.height)
+                .position(x: b.midX * size.width, y: b.midY * size.height)
+                .allowsHitTesting(false)
         }
     }
 }

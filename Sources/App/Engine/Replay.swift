@@ -1221,6 +1221,9 @@ final class ReplayEngine: ObservableObject {
     /// Clips as files (16:9, the clip's angle, normal speed; the export folder and codec) at the end of the
     /// Video Cue playlist "Replays" of the player set in the replay settings.
     func sendToVideoCue(_ evs: [ReplayEvent]) {
+        // a clip still exporting isn't exported a second time (double click, API GO twice): no duplicate cue
+        let evs = evs.filter { exports[$0.id] == nil }
+        guard !evs.isEmpty else { return }
         var o = ReplayExportOptions.saved
         o.aspect = 0; o.allAngles = false; o.speed = 0
         let player = settings.videoCuePlayer
@@ -1414,6 +1417,7 @@ final class ReplayEngine: ObservableObject {
             export([ev], options: o)
         case "replaytovideocue":   // HongMix: Value = clip number (empty = the last clip) → Video Cue › "Replays"
             guard let ev = value.isEmpty ? events.last : events.first(where: { $0.number == Int(value) }) else { return "No replay clip" }
+            guard exports[ev.id] == nil else { return "Replay clip is already being exported" }
             sendToVideoCue([ev])
         case "replaysetspeed": if let v = v { setSpeed(v > 4 ? v / 100 : v) }
         case "replaychangespeed": if let v = v { changeSpeed(by: v) }

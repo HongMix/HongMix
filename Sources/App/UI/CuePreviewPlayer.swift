@@ -12,7 +12,7 @@ import os
     @Published private(set) var time = 0.0
     @Published private(set) var image: CGImage?
     /// Heard on the Headphones device: only after the operator's own click (off = silent, the meter still moves).
-    @Published var listen = false { didSet { player?.isMuted = !listen || device == nil } }
+    @Published var listen = false { didSet { route() } }
 
     private var player: AVPlayer?
     private var output: AVPlayerItemVideoOutput?
@@ -53,9 +53,9 @@ import os
         tapState.gain = gain
         let p = AVPlayer(playerItem: item)
         device = deviceUID
-        p.isMuted = !listen || deviceUID == nil
-        if let deviceUID { p.audioOutputDeviceUniqueID = deviceUID }
+        p.isMuted = true
         player = p
+        route()
         end = to
         Task { [weak self] in
             // the tap (gain + meter) needs the audio track, which loads asynchronously
@@ -76,6 +76,19 @@ import os
         }
     }
 
+    /// Un-mutes only while the Headphones device is plugged in: AVPlayer with a missing device plays on the
+    /// system default output, which may be the PA. Checked on play and on the headphones key, not per buffer.
+    private func route() {
+        guard let p = player else { return }
+        if listen, let device, CoreAudioOutputs.devices().contains(where: { $0.uid == device }) {
+            p.audioOutputDeviceUniqueID = device
+            p.isMuted = false
+        } else {
+            p.isMuted = true
+        }
+    }
+    private var ticks = 0
+
     func stop() {
         timer?.invalidate(); timer = nil
         player?.pause()
@@ -87,6 +100,9 @@ import os
 
     private func tick() {
         guard let p = player else { return }
+        // about once a second: headphones unplugged while heard → mute at once (a single Core Audio lookup)
+        ticks += 1
+        if ticks % 30 == 0, !p.isMuted, let device, AudioDeviceHub.deviceID(uid: device) == nil { p.isMuted = true }
         time = p.currentTime().seconds
         if let out = output {
             let t = out.itemTime(forHostTime: CACurrentMediaTime())

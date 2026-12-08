@@ -1,29 +1,37 @@
 import Foundation
 import CoreGraphics
+import Combine
 import CoreImage
 import CoreVideo
 import Vision
 
-/// What the monitors show while a PTZ camera follows someone.
+/// Tracking on a PTZ camera: changes only when it's found / lost (the controller publishes it, so the PTZ
+/// module and buttons redraw only then, not on every analysed frame).
 struct PTZTrackStatus: Equatable {
-    /// Outline of the person followed (picture 0…1, origin top-left); nil until found.
-    var box: CGRect?
+    /// Someone has been found (the outline is in `PTZTrackOutline`).
+    var found: Bool
     /// Unseen for a while: the camera holds still and waits for them ("Person lost, waiting...").
     var lost: Bool
+}
+
+/// Outline of the person followed (picture 0…1, origin top-left; nil until found). Updated up to 10× a second:
+/// only the camera tile's overlay observes it.
+final class PTZTrackOutline: ObservableObject {
+    @Published var box: CGRect?
 }
 
 /// Finds people in a PTZ camera's own picture with Vision (body pose, ~10 per second on a utility queue: never
 /// the render or audio thread, main only receives the result) and lets `PTZFramer` decide how to move.
 final class PTZTracker {
     typealias Output = (_ cmd: (pan: Double, tilt: Double, zoom: Double), _ box: CGRect?, _ lost: Bool) -> Void
-    private let q = DispatchQueue(label: "hongmix.ptz.tracker", qos: .utility)
+    private let q = DispatchQueue(label: "hongmix.ptz.tracker", qos: .utility, autoreleaseFrequency: .workItem)
     private var timer: DispatchSourceTimer?
     private var framer: PTZFramer
     private weak var input: InputSource?
     private let output: Output
     private let request = VNDetectHumanBodyPoseRequest()
     /// Analysed small (640 wide): cheap, and the previous frame is kept without holding a camera buffer.
-    private let ci = CIContext(options: [.cacheIntermediates: false])
+    private let ci = CIContext(options: [.cacheIntermediates: false, .priorityRequestLow: true])
     private var previous: CGImage?
     static let width: CGFloat = 640
     private let start = DispatchTime.now().uptimeNanoseconds

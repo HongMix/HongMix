@@ -2956,5 +2956,14 @@
   "그런 출력이나 입력이 없습니다": "No such output or input",
   "%@ 출력은 다른 패널이 잠갔습니다": "%@ is locked by another panel",
   "그런 입력이 없습니다": "No such input",
-  "그런 출력이 없습니다": "No such output"
+  "그런 출력이 없습니다": "No such output",
+  "스크립트 %@: 1초에 너무 자주 시작되어 멈췄습니다 (반복 실행 방지)": "Script %@: started too often within a second, stopped (loop protection)",
+  "그룹으로 무대와 대기실 나누기": "Use groups to separate the stage and the green room",
+  "통화 중에는 바꿀 수 없음": "Can't be changed during a call",
+  "켜면 방송 중인 게스트는 진행자와 대기 게스트의 소리를 듣지 않습니다. 끄면(기본) 모두가 서로 듣습니다. 진행자 링크가 바뀌니 다시 보내세요.": "On: guests on air don't hear the moderators or standby guests. Off (default): everyone hears everyone. The moderator link changes, so send it again.",
+  "VDO.Ninja가 게스트 그룹을 알려 주지 않아 이번 통화에서는 그룹을 쓰지 않습니다": "VDO.Ninja doesn't report guest groups, so groups are off for this call",
+  "VDO.Ninja에서 그룹 변경이 확인되지 않아 그대로 둡니다:": "VDO.Ninja didn't confirm the group change, so it was left as is:",
+  "이 폴더에는 패키지가 아닌 파일이 있어 바꾸지 않았습니다. 다른 이름이나 위치를 고르세요.": "This folder holds files that aren't a package, so it wasn't replaced. Choose another name or location.",
+  "컨트롤 서피스 모양": "Control surface look",
+  "조이스틱 테두리·줌 페이더·노브로 보여 줍니다 (메인 창 PTZ 모듈의 조이스틱도 같은 모양)": "Shows a joystick rim, a zoom fader and knobs (the joystick in the main window's PTZ module uses the same look)"
 }
