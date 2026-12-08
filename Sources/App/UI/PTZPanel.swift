@@ -116,10 +116,7 @@ struct PTZJoystick: View {
     var body: some View {
         GeometryReader { g in
             let r = min(g.size.width, g.size.height) / 2
-            ZStack {
-                Circle().stroke(Color.secondary.opacity(0.5), lineWidth: 1)
-                Circle().fill(Color.primary.opacity(0.85)).frame(width: r * 0.42, height: r * 0.42).offset(offset)
-            }
+            PTZJoystickFace(r: r, offset: offset)
             .contentShape(Circle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { v in
