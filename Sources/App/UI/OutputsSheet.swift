@@ -651,6 +651,9 @@ struct SettingsView: View {
             GeneralSettings()
                 .tabItem { Label(L("일반"), systemImage: "gearshape") }
 
+            AppearanceSettings()
+                .tabItem { Label(L("화면 모양"), systemImage: "paintbrush") }
+
             AboutView()
                 .tabItem { Label(L("정보"), systemImage: "info.circle") }
 
