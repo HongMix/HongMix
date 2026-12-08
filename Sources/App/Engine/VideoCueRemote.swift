@@ -29,9 +29,12 @@ enum VideoCueRemote {
         guard TalentAccess.keyMatches(q["key"], token: token) else {
             return ("403 Forbidden", "text/plain; charset=utf-8", "invalid or expired link")
         }
+        if path != "/videocue" && path != "/videocue/" && player(q) == nil {
+            return ("404 Not Found", "text/plain; charset=utf-8", "no such Video Cue player")
+        }
         switch path {
         case "/videocue", "/videocue/": return ("200 OK", "text/html; charset=utf-8", page())
-        case "/videocue.json": return ("200 OK", "application/json; charset=utf-8", state())
+        case "/videocue.json": return ("200 OK", "application/json; charset=utf-8", state(q))
         case "/videocue/thumb": return nil      // binary: see thumb(_:)
         case "/videocue/cmd":
             let fn: String
@@ -44,8 +47,8 @@ enum VideoCueRemote {
             case "select": fn = "videocueselect"
             default: return ("400 Bad Request", "text/plain; charset=utf-8", "unknown action")
             }
-            if let err = VideoCueEngine.shared.api(fn, q["i"] ?? "") { return ("400 Bad Request", "text/plain; charset=utf-8", err) }
-            return ("200 OK", "application/json; charset=utf-8", state())
+            if let err = player(q)!.api(fn, q["i"] ?? "") { return ("400 Bad Request", "text/plain; charset=utf-8", err) }
+            return ("200 OK", "application/json; charset=utf-8", state(q))
         default: return ("404 Not Found", "text/plain", "not found")
         }
     }
@@ -54,7 +57,7 @@ enum VideoCueRemote {
     static func thumb(_ q: [String: String]) -> Data? {
         guard TalentAccess.keyMatches(q["key"], token: token), let i = Int(q["i"] ?? "") else { return nil }
         let path: String? = DispatchQueue.main.sync {
-            let cues = VideoCueEngine.shared.list.cues
+            guard let cues = player(q)?.list.cues else { return nil }
             return cues.indices.contains(i - 1) ? cues[i - 1].path : nil
         }
         guard let path else { return nil }
@@ -77,9 +80,16 @@ enum VideoCueRemote {
     private static var thumbs: [String: Data] = [:]
     private static let thumbLock = NSLock()
 
-    private static func state() -> String {
-        guard Thread.isMainThread else { return DispatchQueue.main.sync { state() } }
-        let v = VideoCueEngine.shared
+    /// `p=` (1-based) picks the cue player; no `p` = player 1. A `p` that doesn't exist here is nil: a phone
+    /// with a player 2 link must never drive player 1 (and a link must not make new players).
+    private static func player(_ q: [String: String]) -> VideoCueEngine? {
+        guard let p = q["p"], !p.isEmpty else { return .shared }
+        return VideoCueEngine.players.first { $0.number == Int(p) }
+    }
+
+    private static func state(_ q: [String: String]) -> String {
+        guard Thread.isMainThread else { return DispatchQueue.main.sync { state(q) } }
+        guard let v = player(q) else { return "{}" }
         let liveCue = v.liveIndex
         let s: [String: Any] = [
             "cues": v.list.cues.map { ["name": $0.displayName, "kind": $0.kind.rawValue] },
@@ -123,10 +133,10 @@ button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:16px 10p
 <button id="panic" style="grid-column:span 3">PANIC</button></div>
 <div id="list"></div>
 <script>
-const T=__T__,$=id=>document.getElementById(id),K=new URLSearchParams(location.search).get('key')||'';
+const T=__T__,$=id=>document.getElementById(id),K=new URLSearchParams(location.search).get('key')||'',P=new URLSearchParams(location.search).get('p')||'1';
 const lang=document.documentElement.lang,t=k=>T[k][lang=='en'?1:0];
 let S=null,sig='';
-function cmd(a,extra){const p=new URLSearchParams(Object.assign({key:K,a:a},extra||{}));
+function cmd(a,extra){const p=new URLSearchParams(Object.assign({key:K,p:P,a:a},extra||{}));
  return fetch('/videocue/cmd?'+p.toString(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(s=>{if(s)draw(s)}).catch(()=>{})}
 function fmt(s){return s<0?'':Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 function draw(s){S=s;$('lost').style.display='none';
@@ -136,7 +146,7 @@ function draw(s){S=s;$('lost').style.display='none';
  const l=$('list');l.innerHTML='';
  s.cues.forEach((c,i)=>{const r=document.createElement('div');r.className='cue'+(i==s.selected?' sel':'')+(i==s.live?' live':'');
   const n=document.createElement('span');n.className='n';n.textContent=i+1;r.appendChild(n);
-  const im=document.createElement('img');im.className='th';im.src='/videocue/thumb?key='+encodeURIComponent(K)+'&i='+(i+1)+'&n='+encodeURIComponent(c.name);
+  const im=document.createElement('img');im.className='th';im.src='/videocue/thumb?key='+encodeURIComponent(K)+'&p='+P+'&i='+(i+1)+'&n='+encodeURIComponent(c.name);
   im.onerror=()=>{im.style.visibility='hidden'};r.appendChild(im);
   const x=document.createElement('span');x.textContent=c.name;r.appendChild(x);
   r.onclick=()=>cmd('select',{i:i+1});l.appendChild(r)})}
@@ -145,7 +155,7 @@ $('prev').textContent='◀ '+t('prev');$('nextb').textContent=t('next')+' ▶';
 $('go').onclick=()=>cmd('go');$('stop').onclick=()=>cmd('stop');$('prev').onclick=()=>cmd('previous');$('nextb').onclick=()=>cmd('next');
 $('panic').onclick=()=>{if(confirm(t('panicAsk')))cmd('panic')};
 let busy=false;function poll(){if(busy)return;busy=true;const c=new AbortController(),tm=setTimeout(()=>c.abort(),2000);
- fetch('/videocue.json?key='+encodeURIComponent(K),{cache:'no-store',signal:c.signal}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(draw)
+ fetch('/videocue.json?key='+encodeURIComponent(K)+'&p='+P,{cache:'no-store',signal:c.signal}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(draw)
  .catch(()=>{$('lost').style.display='inline'}).finally(()=>{clearTimeout(tm);busy=false})}
 poll();setInterval(poll,500);
 </script></body></html>

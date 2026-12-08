@@ -11,6 +11,9 @@ export function feedbackDefinitions(self) {
 	const c = choices(self.state)
 	const input = { type: 'dropdown', id: 'input', label: 'Input', choices: c.inputs, default: c.inputs[0]?.id ?? '1', allowCustom: true }
 	const fb = (name, defaultStyle, options = []) => ({ type: 'boolean', name, defaultStyle, options })
+	// Video Cue: which player (buttons made before players existed: player 1)
+	const cuePlayer = { type: 'number', id: 'player', label: 'Video Cue player', default: 1, min: 1, max: 8 }
+	const vcCue = { type: 'dropdown', id: 'cue', label: 'Cue (names: player 1; a number works for any player)', choices: c.cues, default: '1', allowCustom: true }
 	const defs = {
 		program: fb('Input is on Program', RED, [input]),
 		preview: fb('Input is on Preview', GREEN, [input]),
@@ -22,9 +25,9 @@ export function feedbackDefinitions(self) {
 		streaming: fb('Streaming', RED),
 		stream_disconnected: fb('Stream on but not connected (reconnecting)', ORANGE),
 		ftb: fb('Fade to black is on', RED),
-		vc_live: fb('Video Cue: a cue is on air', RED),
-		vc_cue_live: fb('Video Cue: this cue is on air', RED, [{ type: 'dropdown', id: 'cue', label: 'Cue', choices: c.cues, default: '1', allowCustom: true }]),
-		vc_cue_next: fb('Video Cue: this cue is next', GREEN, [{ type: 'dropdown', id: 'cue', label: 'Cue', choices: c.cues, default: '1', allowCustom: true }]),
+		vc_live: fb('Video Cue: a cue is on air', RED, [cuePlayer]),
+		vc_cue_live: fb('Video Cue: this cue is on air', RED, [vcCue, cuePlayer]),
+		vc_cue_next: fb('Video Cue: this cue is next', GREEN, [vcCue, cuePlayer]),
 		aux_source: fb('Aux carries this source', RED, [
 			{ type: 'dropdown', id: 'aux', label: 'Aux', choices: c.auxes, default: '1' },
 			{ type: 'dropdown', id: 'source', label: 'Source', choices: c.auxSources, default: 'Program', allowCustom: true },

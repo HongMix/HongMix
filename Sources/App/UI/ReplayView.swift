@@ -550,6 +550,10 @@ struct ReplayView: View {
                             .buttonStyle(.borderless)
                             .help(L("이 클립 내보내기 (MP4 · 가로/세로)"))
                             .disabled(replay.exports[e.id] != nil)
+                        Button { replay.sendToVideoCue([e]) } label: { Image(systemName: "play.rectangle.on.rectangle") }
+                            .buttonStyle(.borderless)
+                            .help(Lf("Video Cue %@의 'Replays' 목록 끝에 추가", "\(replay.settings.videoCuePlayer)"))
+                            .disabled(replay.exports[e.id] != nil)
                         Button(role: .destructive) { replay.deleteEvent(e.id) } label: { Image(systemName: "trash") }
                             .buttonStyle(.borderless)
                     }
@@ -715,6 +719,10 @@ struct ReplaySettingsSheet: View {
                 }
                 Section(L("재생 설정")) {
                     Toggle(L("REPLAY → 프로그램: 이벤트가 끝나면 원래 화면으로 돌아가기"), isOn: $replay.settings.autoReturn)
+                    Toggle(L("새 클립을 자동으로 Video Cue 'Replays' 목록에 추가"), isOn: $replay.settings.toVideoCue)
+                    Stepper(value: $replay.settings.videoCuePlayer, in: 1...VideoCueEngine.maxPlayers) {
+                        Text(Lf("Video Cue 플레이어 %@", "\(replay.settings.videoCuePlayer)"))
+                    }
                     HStack {
                         Text(L("프리롤"))
                         Slider(value: $replay.settings.preRoll, in: 0...5, step: 0.5).frame(width: 160)

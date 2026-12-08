@@ -9,7 +9,26 @@ import CoreVideo
 /// composes the decks (each faded by its level) on the GPU and sums their sound into one mixer channel.
 /// Main thread, except `layers` and `pumpAudio` (render thread, under `lock`).
 final class VideoCueEngine: ObservableObject {
-    static let shared = VideoCueEngine()
+    /// Player 1: what the API, the module and Companion use when no player is named.
+    static var shared: VideoCueEngine { player(1) }
+
+    /// Cue player `n` (1…), made when first asked for. Each has its own playlists, decks, background and frames;
+    /// a Video Cue input shows one player (InputConfig.cuePlayer). Any thread (the render and audio threads ask).
+    static func player(_ n: Int) -> VideoCueEngine {
+        let n = min(max(1, n), maxPlayers)
+        playersLock.lock(); defer { playersLock.unlock() }
+        while playerList.count < n { playerList.append(VideoCueEngine(number: playerList.count + 1)) }
+        return playerList[n - 1]
+    }
+    static let maxPlayers = 8
+    /// Every player made so far (player 1 first). Any thread.
+    static var players: [VideoCueEngine] { playersLock.lock(); defer { playersLock.unlock() }; return playerList }
+    private static var playerList: [VideoCueEngine] = []
+    private static let playersLock = NSLock()
+
+    /// 1, 2, …: shown as "Video Cue 2" etc.
+    let number: Int
+    private init(number: Int) { self.number = number }
 
     /// Media check per file (MediaProbe, a separate process): an unusable file is never opened in HongMix.
     @Published private(set) var checks: [String: MediaProbe.Verdict] = [:]
@@ -317,6 +336,17 @@ final class VideoCueEngine: ObservableObject {
         try l.package(name: name, into: folder)
     }
 
+    /// Main thread: files (replay clips) at the end of the playlist `name`, made when there is none.
+    /// The shown playlist stays shown; nothing plays by itself.
+    func addClips(_ paths: [String], toList name: String, note: String = "") {
+        guard !paths.isEmpty else { return }
+        storeShown()
+        let (all, k) = VideoCueList.adding(paths.map { var c = VideoCue(path: $0); c.note = note; return c }, toListNamed: name, in: lists)
+        while listSelection.count < all.count { listSelection.append(0) }
+        lists = all
+        if k == shown { list = lists[k] }
+    }
+
     /// Main thread: add a list read by `readList` as a new playlist (shown).
     func addLoadedList(_ l: VideoCueList, from url: URL) {
         storeShown()
@@ -353,8 +383,10 @@ final class VideoCueEngine: ObservableObject {
 
     /// API: VideoCueGo, VideoCueStop, VideoCuePanic, VideoCuePause, VideoCueNext, VideoCuePrevious, VideoCueSelect (Value = cue
     /// number), VideoCueList (Value = playlist), VideoCueGroupGo (Value = group), VideoCueAdd (Value = file path), VideoCueBackground. Returns an error text, nil = done.
-    /// Ids of the Video Cue inputs (outputs), in input order (set by SwitcherEngine).
-    static var outputs: () -> [UUID] = { [] }
+    /// The Video Cue inputs (outputs), in input order (set by SwitcherEngine).
+    static var inputs: () -> [VideoCueInput] = { [] }
+    /// This player's outputs, in input order.
+    var outputs: [VideoCueInput] { Self.inputs().filter { $0.player === self } }
 
     func api(_ fn: String, _ value: String) -> String? {
         // the HTTP/TCP API calls in on its own queues; the machine and the decks belong to the main thread
@@ -381,7 +413,7 @@ final class VideoCueEngine: ObservableObject {
             list.background = b
         case "videocueframe":          // Value = output number (1 = first Video Cue input),path | output,none
             let parts = value.split(separator: ",", maxSplits: 1).map { String($0).trimmingCharacters(in: .whitespaces) }
-            let outs = VideoCueEngine.outputs()
+            let outs = outputs.map(\.id)
             guard parts.count == 2, let n = Int(parts[0]), outs.indices.contains(n - 1) else { return "Value=output,path|none" }
             if parts[1].lowercased() == "none" { list.setFrame(nil, for: outs[n - 1]); return nil }
             guard FileManager.default.fileExists(atPath: parts[1]) else { return "File not found" }
@@ -696,7 +728,8 @@ final class VideoCueEngine: ObservableObject {
         for (output, ring) in rings {
             for k in 0..<(frames * 2) { mixBuf[k] = 0 }
             for d in 0..<2 where got[d] > 0 && ls[d]?.shows(on: output) == true {
-                let a = Float(fs[d]?.level(at: now) ?? 0), b = Float(fs[d]?.level(at: now + dt) ?? 0)
+                let gk = ls[d]?.gain ?? 1          // the cue's own gain (+dB for a quiet clip)
+                let a = Float(fs[d]?.level(at: now) ?? 0) * gk, b = Float(fs[d]?.level(at: now + dt) ?? 0) * gk
                 guard a > 0 || b > 0 else { continue }
                 for k in 0..<got[d] {
                     let g = a + (b - a) * Float(k) / Float(frames)
@@ -711,6 +744,12 @@ final class VideoCueEngine: ObservableObject {
 
 /// The switcher input "Video Cue": shows and sounds whatever the cue list plays.
 final class VideoCueInput: InputSource {
+    /// The cue player this input shows (fixed for the input's life: a new player = a new input).
+    let player: VideoCueEngine
+    override init(config: InputConfig) {
+        player = VideoCueEngine.player(config.cuePlayer)
+        super.init(config: config)
+    }
     override func start() { postStatus(Int32(MC_STATE_RUNNING), "Video Cue") }
     override func stop() {
         video.clear()

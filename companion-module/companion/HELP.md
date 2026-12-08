@@ -10,4 +10,6 @@ Control HongMix from Companion, with live feedback.
 
 **Variables:** program / preview name and number, the next and the live Video Cue with time left, the Talent Cue timer and message, and a name per input, cue, scene and message.
 
+**More Video Cue players:** Video Cue actions and feedbacks have a *Video Cue player* number (empty = 1). Player 2 and up get their own preset group ("Video Cue 2") and variables named `vc2_next_name`, `vc2_remaining`, `vc2_cue_1_name` and so on; player 1 keeps `vc_…`.
+
 Anything else in the HongMix API: the action "Any API function".

@@ -3,6 +3,14 @@ import CoreGraphics
 
 /// Video Cue (cue-list playback, VideoCue.swift): the parts without AppKit/engine, so tests/videocue can run them.
 
+/// Listening to the inspector's preview: only on the mixer's Headphones output, when it is on, has a device and
+/// uses its first pair (AVPlayer plays on channels 1/2). Never the Mac's default output: often the hall or stream.
+enum CueListen {
+    static func device(enabled: Bool, uid: String, firstChannel: Int) -> String? {
+        enabled && !uid.isEmpty && firstChannel == 0 ? uid : nil
+    }
+}
+
 /// One line of the cue list.
 struct VideoCue: Codable, Identifiable, Equatable {
     enum Kind: String, Codable { case video, still, audio }
@@ -33,6 +41,12 @@ struct VideoCue: Codable, Identifiable, Equatable {
     /// back on Program), or stop it so the next cue is ready.
     enum OffAction: String, Codable, CaseIterable { case nothing, pause, stop }
     var offAction = OffAction.nothing
+    /// Internal note for the director (e.g. from an editor's upload); never on air.
+    var note = ""
+    /// Sound level of this cue in dB (−24…+18): boosts a quiet clip, on air and in the preview.
+    var gainDB = 0.0
+    static let gainRange = -24.0...18.0
+    var gain: Float { Float(pow(10, min(max(gainDB, Self.gainRange.lowerBound), Self.gainRange.upperBound) / 20)) }
     /// Older name of `offAction == .stop` (still read from and written to projects).
     var nextOnLeave: Bool {
         get { offAction == .stop }
@@ -50,7 +64,7 @@ struct VideoCue: Codable, Identifiable, Equatable {
 
     private enum K: String, CodingKey { case id, path, name, kind, inPoint, outPoint, fadeIn, fadeOut, endAction, stillSeconds,
                                         fit, zoom, panX, panY, cropL, cropT, cropR, cropB, hiddenOn,
-                                        goOnAir, nextOnLeave, offAction, group }
+                                        goOnAir, nextOnLeave, offAction, group, note, gainDB }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: K.self)
@@ -77,6 +91,8 @@ struct VideoCue: Codable, Identifiable, Equatable {
         offAction = (try? c.decode(OffAction.self, forKey: .offAction))
             ?? (((try? c.decode(Bool.self, forKey: .nextOnLeave)) ?? false) ? .stop : .nothing)
         group = try? c.decode(UUID.self, forKey: .group)
+        note = (try? c.decode(String.self, forKey: .note)) ?? ""
+        gainDB = (try? c.decode(Double.self, forKey: .gainDB)) ?? 0
     }
 
     func encode(to encoder: Encoder) throws {
@@ -91,6 +107,8 @@ struct VideoCue: Codable, Identifiable, Equatable {
         try c.encode(nextOnLeave, forKey: .nextOnLeave)     // older builds read this
         try c.encode(offAction, forKey: .offAction)
         try c.encodeIfPresent(group, forKey: .group)
+        if !note.isEmpty { try c.encode(note, forKey: .note) }
+        if gainDB != 0 { try c.encode(gainDB, forKey: .gainDB) }
     }
 
     /// Show a still for `s` seconds; a set time with "hold last frame" makes no sense, so that end becomes "to black".
@@ -526,6 +544,123 @@ extension VideoCueList {
         return l
     }
 
+    /// `new` at the end of the playlist called `name` (any case), made at the end when there is none.
+    /// The cues take that playlist's switch settings. Returns the playlists and the index of the one used.
+    static func adding(_ new: [VideoCue], toListNamed name: String, in lists: [VideoCueList]) -> ([VideoCueList], Int) {
+        var all = lists
+        let k = all.firstIndex { ($0.name ?? "").caseInsensitiveCompare(name) == .orderedSame } ?? {
+            var l = VideoCueList(); l.name = name; all.append(l); return all.count - 1
+        }()
+        all[k].cues += new.map { c in
+            var c = c
+            c.goOnAir = all[k].goOnAirDefault ?? false
+            c.offAction = all[k].offActionDefault ?? .nothing
+            return c
+        }
+        return (all, k)
+    }
+
     /// Cues whose media file is missing on this Mac.
     var missingFiles: [VideoCue] { cues.filter { !FileManager.default.fileExists(atPath: $0.path) } }
+}
+
+/// A Video Cue player beyond the first, as saved in a project: its playlists and the one shown.
+struct VideoCuePlayerFile: Codable, Equatable {
+    var lists: [VideoCueList]
+    var shown: Int
+
+    /// Players 2, 3, … to save (`lists`, `shown`, has an input): up to the last one that has cues or an input,
+    /// so an empty player in between keeps its number; nil when none.
+    static func save(_ players: [(lists: [VideoCueList], shown: Int, hasInput: Bool)]) -> [VideoCuePlayerFile]? {
+        guard let last = players.lastIndex(where: { $0.hasInput || $0.lists.contains { !$0.cues.isEmpty } }) else { return nil }
+        return players[...last].map { VideoCuePlayerFile(lists: $0.lists, shown: $0.shown) }
+    }
+}
+
+/// Editors' uploads (the Video Cue inbox link): safe names, only media files, the inbox playlist per editor.
+enum CueInbox {
+    static let mediaExtensions: Set<String> = ["mov", "mp4", "m4v", "mxf", "mkv", "webm", "avi", "mts", "m2ts",
+                                               "jpg", "jpeg", "png", "heic", "tif", "tiff", "gif",
+                                               "wav", "mp3", "m4a", "aif", "aiff", "aac"]
+
+    /// A file name from the browser made safe: its last part, no path characters, no leading dots;
+    /// nil when it isn't a media file.
+    static func fileName(_ raw: String) -> String? {
+        var n = (raw as NSString).lastPathComponent.replacingOccurrences(of: ":", with: "_")
+        n = String(n.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }.map(Character.init))
+        while n.hasPrefix(".") { n.removeFirst() }
+        let ext = (n as NSString).pathExtension.lowercased()
+        return mediaExtensions.contains(ext) && n.count > ext.count + 1 ? n : nil
+    }
+
+    /// The editor's name as typed on the page: no path or control characters, trimmed, at most 40 characters.
+    static func editorName(_ raw: String) -> String {
+        let bad = CharacterSet.controlCharacters.union(CharacterSet(charactersIn: "/\\:"))
+        var n = String(raw.unicodeScalars.filter { !bad.contains($0) }.map(Character.init))
+        n = n.replacingOccurrences(of: "..", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return String(n.prefix(40))
+    }
+
+    /// Room for an upload: the file plus the uploads already running must leave `floor` bytes free (no overflow
+    /// with a silly Content-Length).
+    static func fits(size: Int, free: Int64, reserved: Int64, floor: Int64) -> Bool {
+        size >= 0 && Int64(size) <= free - floor - reserved
+    }
+
+    /// An editor's note for the director: control characters out (new lines kept), at most 500 characters.
+    static func note(_ s: String) -> String {
+        let kept = s.unicodeScalars.filter { $0 == "\n" || !CharacterSet.controlCharacters.contains($0) }
+        return String(String(String.UnicodeScalarView(kept)).trimmingCharacters(in: .whitespacesAndNewlines).prefix(500))
+    }
+
+    static func listName(editor: String) -> String { editor.isEmpty ? "Inbox" : "Inbox – \(editor)" }
+
+    /// Bytes per second an upload may take: 200 Mbit/s leaves a gigabit network ~800 Mbit/s for NDI;
+    /// half while a stream / recording / other output runs (the network and the recording disk are the show's).
+    static func limit(live: Bool) -> Double { live ? 12_500_000 : 25_000_000 }
+
+    /// Seconds to wait before reading more, after `bytes` in `elapsed` seconds, to stay at `limit` on average.
+    static func wait(bytes: Int, elapsed: Double, limit: Double) -> Double { max(0, Double(bytes) / limit - elapsed) }
+
+    /// `name` in `folder`, or "name 2.ext", "name 3.ext" … when taken: an upload never overwrites a file.
+    static func freePath(_ name: String, in folder: String, exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> String {
+        let stem = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
+        var path = (folder as NSString).appendingPathComponent(name), k = 2
+        while exists(path) || exists(path + ".part") {
+            path = (folder as NSString).appendingPathComponent("\(stem) \(k)" + (ext.isEmpty ? "" : ".\(ext)")); k += 1
+        }
+        return path
+    }
+}
+
+/// One upload arriving in pieces: written to `<path>.part`, renamed to `path` when all `size` bytes are there.
+struct InboxFile {
+    let path: String
+    let size: Int
+    private(set) var written = 0
+    private let handle: FileHandle
+
+    init(path: String, size: Int) throws {
+        self.path = path; self.size = size
+        try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        guard FileManager.default.createFile(atPath: path + ".part", contents: nil) else { throw CocoaError(.fileWriteUnknown) }
+        handle = try FileHandle(forWritingTo: URL(fileURLWithPath: path + ".part"))
+    }
+
+    /// Returns true when the file is complete (and in place). Bytes past `size` are dropped.
+    mutating func write(_ d: Data) throws -> Bool {
+        let take = d.prefix(size - written)
+        try handle.write(contentsOf: take)
+        written += take.count
+        guard written >= size else { return false }
+        try handle.close()
+        try FileManager.default.moveItem(atPath: path + ".part", toPath: path)
+        return true
+    }
+
+    /// The upload was cut off: nothing stays behind.
+    func cancel() {
+        try? handle.close()
+        try? FileManager.default.removeItem(atPath: path + ".part")
+    }
 }
