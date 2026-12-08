@@ -2066,6 +2066,7 @@ private struct BusManagerRow: View {
 struct InputChannelStrip: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var input: InputSource
+    @ViewState private var renaming = false
     let number: Int
     /// 0: the fader is the channel fader; 1…7: the fader is this input's level into that bus
     var faderBus = 0
@@ -2090,7 +2091,8 @@ struct InputChannelStrip: View {
                      meter: { mixer.meter(for: id) }, highlight: hl, meterSupported: input.hasAudio,
                      audioState: state, onAudioState: { press(state) }, setAudioState: { set($0) },
                      meterDim: { !mixer.reachesMaster(id) },
-                     tint: faderBus > 0 ? BusLook.color(engine, faderBus) : nil, fx: $input.audioFX, gain: $input.gainDB) {
+                     tint: faderBus > 0 ? BusLook.color(engine, faderBus) : nil, fx: $input.audioFX, gain: $input.gainDB,
+                     onTitleDoubleTap: { renaming = true }) {
             VStack(spacing: MixerLook.gap) {
                 if faderBus > 0 {
                     // this bus follows the channel fader, or has its own level (Master is not touched)
@@ -2141,6 +2143,17 @@ struct InputChannelStrip: View {
                     .help(extraBuses.isEmpty ? L("버스 A~G 보내기, Audio Settings") : Lf("버스 %@ · Audio Settings", "\(extraBuses)"))
                 }
             }
+        }
+        .popover(isPresented: $renaming) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(L("채널 이름")).font(.headline)
+                TextField(L("채널 이름"), text: $input.name)
+                    .textFieldStyle(.roundedBorder).frame(width: 220)
+                    .onSubmit { renaming = false }
+                Text(L("입력 이름이 바뀝니다 (입력 목록, API, Companion에도 보임)"))
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            .padding(12)
         }
     }
 

@@ -1138,6 +1138,11 @@ struct InputEditorSheet: View {
     }
 
     private func commit() {
+        // channels ticked in the grid: Add makes one strip per pick (as the grid's own button does)
+        if kind == .audio, audioChans > 2, !chanSelected.isEmpty {
+            addChannels(AudioChannelPick.picks(selected: chanSelected, mono: chanAllMono))
+            return
+        }
         var c = cfg
         c.kind = kind
         if kind != .audio { c.hiddenInInputs = false }
