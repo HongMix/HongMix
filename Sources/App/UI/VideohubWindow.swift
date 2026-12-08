@@ -7,6 +7,7 @@ struct VideohubWindow: View {
     @ViewState private var output = 0
     @ViewState private var matrix = false
     @ViewState private var search = ""
+    @ViewState private var arranging = false     // groups, order, hidden (routing is off meanwhile)
     @ViewState private var renaming: VHName? = nil      // which label is being typed
     @ViewState private var draft = ""
     @FocusState private var nameFocus: Bool
@@ -63,6 +64,9 @@ struct VideohubWindow: View {
                 Label(L("매트릭스"), systemImage: "grid").tag(true)
             }
             .pickerStyle(.segmented).labelsHidden().frame(width: 190)
+            Toggle(isOn: $arranging) { Label(L("정리"), systemImage: "square.and.pencil") }
+                .toggleStyle(.button)
+                .help(L("그룹 만들기, 타일 끌어 옮기기, 숨기기 · 정리 중에는 전환되지 않습니다"))
             TextField(L("검색"), text: $search).textFieldStyle(.roundedBorder).frame(width: 150)
             Button { hub.undo() } label: { Label(L("되돌리기"), systemImage: "arrow.uturn.backward") }
                 .disabled(hub.lastRoute == nil || !live)
@@ -96,11 +100,14 @@ struct VideohubWindow: View {
 
     private var destinations: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header(L("대상 (출력)"))
+            columnHeader(L("대상 (출력)"), input: false)
             ScrollView {
-                LazyVStack(spacing: 2) {
-                    ForEach(s.outputLabels.indices.filter { matches(s.outputLabels[$0], $0) }, id: \.self) { o in
-                        destinationRow(o)
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(sections(input: false), id: \.key) { sec in
+                        sectionHeader(sec.group, input: false)
+                        ForEach(sec.items.filter { matches(s.outputLabels[$0], $0) }, id: \.self) { o in
+                            tile(input: false, o, group: sec.group?.id) { destinationRow(o) }
+                        }
                     }
                 }
                 .padding(6)
@@ -154,21 +161,26 @@ struct VideohubWindow: View {
         let locked = s.locks.indices.contains(o) && s.locks[o] == .lockedByOther
         let feeds = Dictionary(grouping: s.routing, by: { $0 }).mapValues(\.count)
         return VStack(alignment: .leading, spacing: 0) {
-            header(Lf("소스 → %@", s.outputLabels.indices.contains(o) ? s.outputLabels[o] : ""))
+            columnHeader(Lf("소스 → %@", s.outputLabels.indices.contains(o) ? s.outputLabels[o] : ""), input: true)
             if locked {
                 Label(L("이 대상은 다른 패널이 잠가서 바꿀 수 없습니다"), systemImage: "lock.fill")
                     .font(.callout).foregroundColor(.red).padding(.horizontal, 12).padding(.bottom, 6)
             }
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 118), spacing: 8)], spacing: 8) {
-                    ForEach(s.inputLabels.indices.filter { matches(s.inputLabels[$0], $0) }, id: \.self) { i in
-                        sourceKey(i, output: o, feeds: feeds[i] ?? 0)
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(sections(input: true), id: \.key) { sec in
+                        sectionHeader(sec.group, input: true)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 118), spacing: 8)], spacing: 8) {
+                            ForEach(sec.items.filter { matches(s.inputLabels[$0], $0) }, id: \.self) { i in
+                                tile(input: true, i, group: sec.group?.id) { sourceKey(i, output: o, feeds: feeds[i] ?? 0) }
+                            }
+                        }
                     }
                 }
                 .padding(10)
             }
-            .disabled(locked || !live)
-            .opacity(locked ? 0.5 : 1)
+            .disabled((locked || !live) && !arranging)
+            .opacity(locked && !arranging ? 0.5 : 1)
         }
     }
 
@@ -191,6 +203,7 @@ struct VideohubWindow: View {
         let on = s.routing.indices.contains(o) && s.routing[o] == i && hub.pending[o] == nil
         let waiting = hub.pending[o] == i
         return Button {
+            guard !arranging else { return }
             if let e = hub.route(output: o, input: i) { hub.message = e }
         } label: {
             VStack(alignment: .leading, spacing: 3) {
@@ -217,6 +230,89 @@ struct VideohubWindow: View {
         .buttonStyle(.plain)
         .contextMenu { Button(L("이름 바꾸기…")) { startRename(true, i) } }
         .help(waiting ? L("Videohub 확인 대기 중") : on ? L("지금 연결됨") : L("클릭 = 이 소스로 전환"))
+    }
+
+    // MARK: Arranging: groups, order, hidden (this Mac only, per hub)
+
+    private struct Sec { var key: String; var group: VideohubLayout.Group? ; var items: [Int] }
+
+    private func layout(_ input: Bool) -> Binding<VideohubLayout> { input ? $hub.inputLayout : $hub.outputLayout }
+
+    private func sections(input: Bool) -> [Sec] {
+        let l = input ? hub.inputLayout : hub.outputLayout
+        return l.sections(count: input ? s.inputLabels.count : s.outputLabels.count, showHidden: arranging)
+            .map { Sec(key: $0.group?.id.uuidString ?? "rest", group: $0.group, items: $0.items) }
+    }
+
+    private func columnHeader(_ title: String, input: Bool) -> some View {
+        HStack {
+            header(title)
+            Spacer()
+            if arranging {
+                Button { layout(input).wrappedValue.addGroup(L("새 그룹")) } label: { Label(L("그룹"), systemImage: "plus") }
+                    .buttonStyle(.borderless).padding(.trailing, 10).padding(.top, 6)
+            }
+        }
+    }
+
+    /// A group's title (named and deletable while arranging); the rest gets one only when there are groups.
+    @ViewBuilder private func sectionHeader(_ g: VideohubLayout.Group?, input: Bool) -> some View {
+        let l = layout(input)
+        if let g {
+            HStack(spacing: 6) {
+                if arranging {
+                    Image(systemName: "folder").foregroundColor(.secondary)
+                    TextField(L("그룹 이름"), text: Binding(get: { g.name }, set: { l.wrappedValue.renameGroup(g.id, $0) }))
+                        .textFieldStyle(.roundedBorder).frame(maxWidth: 220)
+                    Button { l.wrappedValue.deleteGroup(g.id) } label: { Image(systemName: "trash") }
+                        .buttonStyle(.borderless).help(L("그룹 삭제 (타일은 기타로)"))
+                } else {
+                    Text(g.name.isEmpty ? L("그룹") : g.name).font(.system(size: 12, weight: .bold)).foregroundColor(.white.opacity(0.85))
+                }
+                Spacer()
+            }
+            .padding(.top, 8).padding(.horizontal, 4)
+            .contentShape(Rectangle())
+            .dropDestination(for: String.self) { items, _ in drop(items, input: input, group: g.id, before: nil) }
+        } else if !l.wrappedValue.groups.isEmpty {
+            Text(L("기타")).font(.system(size: 12, weight: .bold)).foregroundColor(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 8).padding(.horizontal, 4)
+                .contentShape(Rectangle())
+                .dropDestination(for: String.self) { items, _ in drop(items, input: input, group: nil, before: nil) }
+        }
+    }
+
+    /// A tile; while arranging: an eye to hide / show, drag to move, drop another tile here to put it before.
+    @ViewBuilder private func tile<C: View>(input: Bool, _ n: Int, group: UUID?, @ViewBuilder _ content: () -> C) -> some View {
+        if arranging {
+            let hidden = (input ? hub.inputLayout : hub.outputLayout).hidden.contains(n)
+            content()
+                .opacity(hidden ? 0.35 : 1)
+                .overlay(alignment: .topTrailing) {
+                    Button { layout(input).wrappedValue.setHidden(n, !hidden) } label: {
+                        Image(systemName: hidden ? "eye.slash.fill" : "eye.fill")
+                            .font(.system(size: 11)).padding(4)
+                            .background(Circle().fill(Color.black.opacity(0.55)))
+                    }
+                    .buttonStyle(.plain).padding(3)
+                    .help(hidden ? L("다시 보이기") : L("숨기기"))
+                }
+                .draggable("\(input ? "i" : "o"):\(n)")
+                .dropDestination(for: String.self) { items, _ in drop(items, input: input, group: group, before: n) }
+        } else {
+            content()
+        }
+    }
+
+    private func drop(_ items: [String], input: Bool, group: UUID?, before: Int?) -> Bool {
+        let want = input ? "i:" : "o:"
+        let ns = items.compactMap { $0.hasPrefix(want) ? Int($0.dropFirst(2)) : nil }
+        guard !ns.isEmpty else { return false }
+        var l = layout(input).wrappedValue
+        for n in ns { l.move(n, toGroup: group, before: before) }
+        layout(input).wrappedValue = l
+        return true
     }
 
     // MARK: Renaming (on the hub: every panel sees the new name)
@@ -281,7 +377,8 @@ private struct VideohubMatrix: View {
 
     var body: some View {
         let s = hub.state
-        let w = labelW + cell * CGFloat(s.inputLabels.count), h = labelH + cell * CGFloat(s.outputLabels.count)
+        let (outs, ins) = axes(s)
+        let w = labelW + cell * CGFloat(ins.count), h = labelH + cell * CGFloat(outs.count)
         ScrollView([.horizontal, .vertical]) {
             Canvas { g, _ in draw(g, s) }
                 .frame(width: w, height: h)
@@ -298,41 +395,50 @@ private struct VideohubMatrix: View {
         }
     }
 
+    /// Rows and columns in the arranged order, hidden ones left out (real hub numbers).
+    private func axes(_ s: VideohubState) -> (outs: [Int], ins: [Int]) {
+        (hub.outputLayout.order(count: s.outputLabels.count), hub.inputLayout.order(count: s.inputLabels.count))
+    }
+
     private func point(_ p: CGPoint, _ s: VideohubState) -> (Int, Int)? {
-        let i = Int((p.x - labelW) / cell), o = Int((p.y - labelH) / cell)
-        guard p.x >= labelW, p.y >= labelH, s.inputLabels.indices.contains(i), s.outputLabels.indices.contains(o) else { return nil }
-        return (o, i)
+        let (outs, ins) = axes(s)
+        let c = Int((p.x - labelW) / cell), r = Int((p.y - labelH) / cell)
+        guard p.x >= labelW, p.y >= labelH, ins.indices.contains(c), outs.indices.contains(r) else { return nil }
+        return (outs[r], ins[c])
     }
 
     private func draw(_ g: GraphicsContext, _ s: VideohubState) {
-        let rows = s.outputLabels.count, cols = s.inputLabels.count
-        for o in 0..<rows {      // zebra rows, hovered row and column
-            let r = CGRect(x: labelW, y: labelH + CGFloat(o) * cell, width: CGFloat(cols) * cell, height: cell)
-            if o % 2 == 0 { g.fill(Path(r), with: .color(.white.opacity(0.03))) }
-            if hover?.0 == o || o == output { g.fill(Path(r), with: .color(.accentColor.opacity(o == output ? 0.18 : 0.10))) }
+        let (outs, ins) = axes(s)
+        let rows = outs.count, cols = ins.count
+        let col = Dictionary(uniqueKeysWithValues: ins.enumerated().map { ($1, $0) })
+        for (r, o) in outs.enumerated() {      // zebra rows, hovered / chosen row
+            let rect = CGRect(x: labelW, y: labelH + CGFloat(r) * cell, width: CGFloat(cols) * cell, height: cell)
+            if r % 2 == 0 { g.fill(Path(rect), with: .color(.white.opacity(0.03))) }
+            if hover?.0 == o || o == output { g.fill(Path(rect), with: .color(.accentColor.opacity(o == output ? 0.18 : 0.10))) }
         }
-        if let (_, i) = hover {
-            g.fill(Path(CGRect(x: labelW + CGFloat(i) * cell, y: labelH, width: cell, height: CGFloat(rows) * cell)), with: .color(.accentColor.opacity(0.10)))
+        if let (_, i) = hover, let c = col[i] {
+            g.fill(Path(CGRect(x: labelW + CGFloat(c) * cell, y: labelH, width: cell, height: CGFloat(rows) * cell)), with: .color(.accentColor.opacity(0.10)))
         }
         var grid = Path()
         for c in 0...cols where c % 4 == 0 { let x = labelW + CGFloat(c) * cell; grid.move(to: CGPoint(x: x, y: labelH)); grid.addLine(to: CGPoint(x: x, y: labelH + CGFloat(rows) * cell)) }
         for r in 0...rows where r % 4 == 0 { let y = labelH + CGFloat(r) * cell; grid.move(to: CGPoint(x: labelW, y: y)); grid.addLine(to: CGPoint(x: labelW + CGFloat(cols) * cell, y: y)) }
         g.stroke(grid, with: .color(.white.opacity(0.12)), lineWidth: 0.5)
-        for o in 0..<rows {
-            let y = labelH + CGFloat(o) * cell
+        for (r, o) in outs.enumerated() {
+            let y = labelH + CGFloat(r) * cell
             let bold = hover?.0 == o || o == output
             g.draw(Text("\(o + 1) \(s.outputLabels[o])").font(.system(size: 10, weight: bold ? .bold : .regular)).foregroundColor(bold ? .white : .secondary),
                    at: CGPoint(x: labelW - 6, y: y + cell / 2), anchor: .trailing)
-            let i = s.routing[o]
             let pend = hub.pending[o]
-            let dot = CGRect(x: labelW + CGFloat(pend ?? i) * cell + 3, y: y + 3, width: cell - 6, height: cell - 6)
-            g.fill(Path(ellipseIn: dot), with: .color(pend != nil ? .orange : .green))
+            if let c = col[pend ?? s.routing[o]] {     // a hidden source: no dot in this view
+                let dot = CGRect(x: labelW + CGFloat(c) * cell + 3, y: y + 3, width: cell - 6, height: cell - 6)
+                g.fill(Path(ellipseIn: dot), with: .color(pend != nil ? .orange : .green))
+            }
             if s.locks.indices.contains(o), s.locks[o] == .lockedByOther {
                 g.draw(Text(Image(systemName: "lock.fill")).font(.system(size: 8)).foregroundColor(.red), at: CGPoint(x: 8, y: y + cell / 2))
             }
         }
-        for i in 0..<cols {
-            let x = labelW + CGFloat(i) * cell + cell / 2
+        for (c, i) in ins.enumerated() {
+            let x = labelW + CGFloat(c) * cell + cell / 2
             let bold = hover?.1 == i
             var t = g
             t.translateBy(x: x, y: labelH - 6)

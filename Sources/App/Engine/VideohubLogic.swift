@@ -100,3 +100,58 @@ enum VideohubLogic {
         return out
     }
 }
+
+/// How one side (inputs or outputs) of a hub is arranged on this Mac: named groups with their own order,
+/// hidden tiles; tiles in no group come after the groups, by number. Nothing here changes the hub.
+struct VideohubLayout: Codable, Equatable {
+    struct Group: Codable, Equatable, Identifiable {
+        var id = UUID()
+        var name = ""
+        var members: [Int] = []
+    }
+    struct Section: Equatable { var group: Group?; var items: [Int] }
+
+    var groups: [Group] = []
+    var hidden: Set<Int> = []
+
+    init() {}
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        groups = (try? c.decodeIfPresent([Group].self, forKey: .groups)) ?? []
+        hidden = (try? c.decodeIfPresent(Set<Int>.self, forKey: .hidden)) ?? []
+    }
+
+    /// The groups (in their order) and then the rest, for a hub with `count` tiles. Hidden tiles are left out
+    /// unless `showHidden` (while arranging). An empty group still shows (a place to drop tiles).
+    func sections(count: Int, showHidden: Bool) -> [Section] {
+        let ok = { (n: Int) in n >= 0 && n < count && (showHidden || !hidden.contains(n)) }
+        var out = groups.map { Section(group: $0, items: $0.members.filter(ok)) }
+        let grouped = Set(groups.flatMap(\.members))
+        let rest = (0..<max(0, count)).filter { !grouped.contains($0) && ok($0) }
+        if !rest.isEmpty || groups.isEmpty { out.append(Section(group: nil, items: rest)) }
+        return out
+    }
+
+    /// All visible tiles in layout order (the matrix uses this).
+    func order(count: Int) -> [Int] { sections(count: count, showHidden: false).flatMap(\.items) }
+
+    @discardableResult
+    mutating func addGroup(_ name: String) -> UUID {
+        let g = Group(name: name); groups.append(g); return g.id
+    }
+    mutating func renameGroup(_ id: UUID, _ name: String) {
+        if let i = groups.firstIndex(where: { $0.id == id }) { groups[i].name = name }
+    }
+    mutating func deleteGroup(_ id: UUID) { groups.removeAll { $0.id == id } }
+
+    /// Tile `n` into group `group` (nil = the rest), before tile `before` when it is there, else at the end.
+    mutating func move(_ n: Int, toGroup group: UUID?, before: Int? = nil) {
+        guard before != n else { return }
+        for i in groups.indices { groups[i].members.removeAll { $0 == n } }
+        guard let group, let g = groups.firstIndex(where: { $0.id == group }) else { return }
+        if let b = before, let at = groups[g].members.firstIndex(of: b) { groups[g].members.insert(n, at: at) }
+        else { groups[g].members.append(n) }
+    }
+
+    mutating func setHidden(_ n: Int, _ on: Bool) { if on { hidden.insert(n) } else { hidden.remove(n) } }
+}

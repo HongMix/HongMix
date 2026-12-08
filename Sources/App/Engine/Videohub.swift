@@ -13,11 +13,28 @@ final class VideohubEngine: ObservableObject {
     @Published private(set) var lastRoute: (output: Int, from: Int)? = nil
     @Published var message: String? = nil
     @Published var host = UserDefaults.standard.string(forKey: "videohubHost") ?? "" {
-        didSet { UserDefaults.standard.set(host, forKey: "videohubHost") }
+        didSet { UserDefaults.standard.set(host, forKey: "videohubHost"); loadLayouts() }
+    }
+    /// How inputs / outputs are arranged on this Mac (groups, order, hidden), saved per hub address.
+    @Published var inputLayout = VideohubLayout() { didSet { saveLayout(inputLayout, "in") } }
+    @Published var outputLayout = VideohubLayout() { didSet { saveLayout(outputLayout, "out") } }
+
+    private func layoutKey(_ side: String) -> String { "videohubLayout.\(side).\(host.trimmingCharacters(in: .whitespaces))" }
+    private func saveLayout(_ l: VideohubLayout, _ side: String) {
+        if let d = try? JSONEncoder().encode(l) { UserDefaults.standard.set(d, forKey: layoutKey(side)) }
+    }
+    private func loadLayouts() {
+        func read(_ side: String) -> VideohubLayout {
+            UserDefaults.standard.data(forKey: layoutKey(side)).flatMap { try? JSONDecoder().decode(VideohubLayout.self, from: $0) } ?? VideohubLayout()
+        }
+        let i = read("in"), o = read("out")
+        if inputLayout != i { inputLayout = i }
+        if outputLayout != o { outputLayout = o }
     }
     private let client = VideohubClient()
 
     private init() {
+        loadLayouts()
         client.onChange = { [weak self] st, s in
             guard let self else { return }
             self.state = st; self.status = s
