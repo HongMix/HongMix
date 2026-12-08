@@ -1,6 +1,4 @@
 {
- "모니터 %@대": "%@ monitors",
- "이 Output을 따라가는 모니터: Output의 소스를 바꾸면 모두 함께 바뀝니다": "Monitors following this output: change the output's source and they all change with it",
   "시작·중지: 아래 바의 도구(⋯) 메뉴 › MultiCorder 시작": "Start / stop: Tools (⋯) menu in the bottom bar › Start MultiCorder",
   "다시 들어옴 — 같은 사람인가요?": "Back again — same person?",
   "끊긴 게스트와 같은 이름으로 새로 들어왔습니다. 확인하기 전까지 입력에 나오지 않습니다.": "Joined again with the name of a guest who dropped. Not on the input until you let them in.",
@@ -388,6 +386,8 @@
  "Output (프로그램)": "Output (Program)",
  "Output 1 (프로그램)": "Output 1 (Program)",
  "Output — 오버레이 %@ 없이": "Output — without overlay %@",
+ "모니터 %@대": "%@ monitors",
+ "이 Output을 따라가는 모니터: Output의 소스를 바꾸면 모두 함께 바뀝니다": "Monitors following this output: change the output's source and they all change with it",
  "오버레이 %@: 이 출력에서 꺼짐 (누르면 켜기)": "Overlay %@: off on this output (click to show)",
  "오버레이 %@: 이 출력에 보임 (누르면 끄기)": "Overlay %@: shown on this output (click to leave off)",
  "오버레이 %@": "Overlay %@",
