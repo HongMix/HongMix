@@ -432,7 +432,7 @@ struct VideoCuePlayerWindow: View {
         .background(RoundedRectangle(cornerRadius: 4).fill(live ? Theme.live.opacity(0.35) : editing == c.id ? Color.white.opacity(0.10) : Color.white.opacity(0.03)))
         .overlay(RoundedRectangle(cornerRadius: 4).stroke(next ? Theme.preview : .clear, lineWidth: 1.5))
         .contentShape(Rectangle())
-        .onTapGesture { editing = c.id; cue.select(i) }
+        .onTapGesture { editing = c.id; engine.readyVideoCue(cue, i) }
         // drag to reorder (or into / out of a group); drop files or cues here = before this cue
         .onDrag { NSItemProvider(object: c.id.uuidString as NSString) }
         .overlay(alignment: dropAfter ? .bottom : .top) {
