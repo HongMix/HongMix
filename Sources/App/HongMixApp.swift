@@ -132,6 +132,13 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 1100, height: 700)
+        Window("HyperDeck", id: "hyperdeck") {
+            HyperDeckWindow()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 560, height: 600)
         Window("Audio Mixer", id: "audiomixer") {
             AudioMixerWindow()
                 .id(language + skin + look)
@@ -299,6 +306,7 @@ enum AfterLaunch {
         DisplayMap.shared.start(engine: engine)
         OutputWindows.shared.start(engine: engine)
         VideohubEngine.shared.start()
+        HyperDeckEngine.shared.start()
         FocusGuard.shared.launch {
             if SystemCheck.showAtLaunch { StartupCheckWindow.show(engine: engine) }
         }
@@ -692,6 +700,7 @@ private struct ToolsMenuItems: View {
     @Environment(\.openWindow) private var openWindow
     @AppStorage(GuestCallEngine.enabledKey) private var remoteGuests = false
     @AppStorage(VideohubEngine.enabledKey) private var videohub = false
+    @AppStorage(HyperDeckEngine.enabledKey) private var hyperdeck = false
     var body: some View {
         Button("ToolViewer") { openWindow(id: "toolviewer") }
             .keyboardShortcut("t", modifiers: [.command, .shift])
@@ -706,6 +715,7 @@ private struct ToolsMenuItems: View {
         if remoteGuests { Button("Remote Guests") { openWindow(id: "videocall") } }
         Button("Talent Cue") { openWindow(id: "talentcue") }
         if videohub { Button("Videohub") { openWindow(id: "videohub") } }
+        if hyperdeck { Button("HyperDeck") { openWindow(id: "hyperdeck") } }
         Button("Video Cue") { openWindow(id: "videocue") }
         Button("MultiLayouts") { openWindow(id: "multilayouts") }
         Divider()
