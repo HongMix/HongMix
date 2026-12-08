@@ -6,6 +6,7 @@ struct GeneralSettings: View {
     @AppStorage(AppLanguage.defaultsKey) private var language = AppLanguage.current.rawValue
     @AppStorage(FFmpegInput.rateConformKey) private var rateConform = true
     @AppStorage(GuestCallEngine.enabledKey) private var remoteGuests = false
+    @AppStorage(VideohubEngine.enabledKey) private var videohub = false
     @AppStorage(ToolsMenu.key) private var toolsMenu = false
     @AppStorage(InputConfig.newVideoLoopKey) private var newVideoLoop = false
     @AppStorage(InputTileRate.key) private var tileFPS = 6
@@ -39,6 +40,14 @@ struct GeneralSettings: View {
                         if !on { GuestCallEngine.shared.stop() }      // off ends a running call (nothing left hidden)
                     }))
                 Text(L("원격 게스트를 브라우저 링크로 받습니다 (VDO.Ninja, 무료, 앱·계정 필요 없음): 아래쪽 버튼, 입력 추가 › Remote Guest. 끄면(기본) 아무것도 보이지 않습니다."))
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle(L("Blackmagic Videohub"), isOn: Binding(
+                    get: { videohub },
+                    set: { on in
+                        videohub = on
+                        if on { VideohubEngine.shared.start() } else { VideohubEngine.shared.disconnect() }
+                    }))
+                Text(L("네트워크의 Videohub 라우터를 Tools › Videohub 창과 API (VideohubRoute Value=출력,입력)로 전환합니다. 끄면(기본) 아무것도 보이지 않습니다."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("Tools 메뉴와 ToolViewer"), isOn: $toolsMenu)
                 Text(L("메뉴 막대의 윈도우 옆에 도구 창을 모은 Tools 메뉴를 둡니다. ToolViewer (⇧⌘T)는 도구 4개까지 한 화면에 보여 줍니다 (두 번째 모니터용). 끄면(기본) 메뉴는 예전 그대로입니다."))

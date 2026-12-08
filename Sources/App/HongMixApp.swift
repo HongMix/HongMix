@@ -125,6 +125,13 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 960, height: 560)
+        Window("Videohub", id: "videohub") {
+            VideohubWindow()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 1100, height: 700)
         Window("Data Sources", id: "datasources") {
             DataSourcesSheet(manager: engine.dataSources)
                 .id(language + skin + look)
@@ -305,6 +312,7 @@ enum AfterLaunch {
     static func run(_ engine: SwitcherEngine) {
         DisplayMap.shared.start(engine: engine)
         OutputWindows.shared.start(engine: engine)
+        VideohubEngine.shared.start()
         FocusGuard.shared.launch {
             if SystemCheck.showAtLaunch { StartupCheckWindow.show(engine: engine) }
         }
@@ -697,6 +705,7 @@ struct ToolsCommands: Commands {
 private struct ToolsMenuItems: View {
     @Environment(\.openWindow) private var openWindow
     @AppStorage(GuestCallEngine.enabledKey) private var remoteGuests = false
+    @AppStorage(VideohubEngine.enabledKey) private var videohub = false
     var body: some View {
         Button("ToolViewer") { openWindow(id: "toolviewer") }
             .keyboardShortcut("t", modifiers: [.command, .shift])
@@ -711,6 +720,7 @@ private struct ToolsMenuItems: View {
         Divider()
         if remoteGuests { Button("Remote Guests") { openWindow(id: "videocall") } }
         Button("Talent Cue") { openWindow(id: "talentcue") }
+        if videohub { Button("Videohub") { openWindow(id: "videohub") } }
         Button("Scripts") { openWindow(id: "scripts") }
         Button("Video Cue") { openWindow(id: "videocue") }
         Button("MultiLayouts") { openWindow(id: "multilayouts") }
