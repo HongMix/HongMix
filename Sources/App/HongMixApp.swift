@@ -125,6 +125,13 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 960, height: 560)
+        Window("Data Sources", id: "datasources") {
+            DataSourcesSheet(manager: engine.dataSources)
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 900, height: 600)
         Window("Audio Mixer", id: "audiomixer") {
             AudioMixerWindow()
                 .id(language + skin + look)
@@ -688,6 +695,7 @@ private struct ToolsMenuItems: View {
             .keyboardShortcut("t", modifiers: [.command, .shift])
         Divider()
         Button("Rundown") { openWindow(id: "rundown") }
+        Button("Data Sources") { openWindow(id: "datasources") }
         Button("Audio Mixer") { openWindow(id: "audiomixer") }
         Button("Replay") { openWindow(id: "replay") }
         Button("Scopes") { openWindow(id: "scopes") }

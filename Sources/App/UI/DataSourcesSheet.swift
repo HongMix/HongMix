@@ -3,27 +3,6 @@ import UniformTypeIdentifiers
 
 /// vMix-style Data Sources manager: Google Sheets / CSV / Excel / JSON / XML / RSS / text → title fields
 /// (text, image, colour, visibility, whole tables), row selection, auto next.
-struct DataSourcesButton: View {
-    @Environment(SwitcherEngine.self) var engine
-    @ViewState private var show = false
-
-    var body: some View {
-        Button { show = true } label: {
-            Text(L("데이터"))
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(.white)
-                .padding(.horizontal, 12)
-                .frame(height: 30)
-                .background(Theme.button)
-                .clipShape(RoundedRectangle(cornerRadius: 3))
-                .hmBevel(cornerRadius: 3)
-        }
-        .buttonStyle(.plain)
-        .help(L("데이터 소스 — Google Sheets · CSV · Excel · JSON · XML/RSS를 자막과 표에 연결"))
-        .sheet(isPresented: $show) { DataSourcesSheet(manager: engine.dataSources).environment(engine) }
-    }
-}
-
 struct DataSourcesSheet: View {
     @Environment(SwitcherEngine.self) var engine
     @Environment(\.dismiss) private var dismiss
