@@ -1,7 +1,4 @@
 {
- "글라스": "Glass",
- "연출": "Control",
- "오프닝": "Opening",
   "시작·중지: 아래 바의 도구(⋯) 메뉴 › MultiCorder 시작": "Start / stop: Tools (⋯) menu in the bottom bar › Start MultiCorder",
   "다시 들어옴 — 같은 사람인가요?": "Back again — same person?",
   "끊긴 게스트와 같은 이름으로 새로 들어왔습니다. 확인하기 전까지 입력에 나오지 않습니다.": "Joined again with the name of a guest who dropped. Not on the input until you let them in.",
@@ -742,6 +739,9 @@
  "시간이 되면 자동으로 다음 항목": "Advance automatically when time is up",
  "시계": "Clock",
  "텔레프롬프터": "Teleprompter",
+ "글라스": "Glass",
+ "연출": "Control",
+ "오프닝": "Opening",
  "표시 프로필": "Display profile",
  "대본, 재생, 프로필 설정은 텔레프롬프터 창에서 다룹니다. 같은 대본을 프로필마다 다르게 (예: 반전된 유리, 반전 없는 연출용) 보여 줄 수 있습니다.": "Script, playback and profiles are in the Teleprompter window. Each profile shows the same script its own way (e.g. a mirrored glass and a straight control view).",
  "블록": "Block",
