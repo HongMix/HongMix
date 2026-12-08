@@ -172,8 +172,8 @@ struct LaunchScreen: View {
         ZStack {
             LinearGradient(colors: [Color(red: 0.05, green: 0.06, blue: 0.09), Color(red: 0.02, green: 0.02, blue: 0.04)],
                            startPoint: .top, endPoint: .bottom)
-            RadialGradient(colors: [Theme.accent.opacity(0.28), .clear], center: .center, startRadius: 10, endRadius: 520)
-                .offset(y: -60)
+            // the glow's centre moves up, not the whole layer (that left an unlit band at the bottom)
+            RadialGradient(colors: [Theme.accent.opacity(0.28), .clear], center: UnitPoint(x: 0.5, y: 0.44), startRadius: 10, endRadius: 520)
             // faint tally colours, as on a switcher panel
             HStack(spacing: 0) {
                 Theme.preview.opacity(0.10).frame(maxWidth: .infinity)
@@ -367,13 +367,13 @@ enum VideoCueBackdrop {
     @MainActor static func path() -> String? {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("HongMix", isDirectory: true)
-        let url = dir.appendingPathComponent("videocue-backdrop-v1.png")
+        let url = dir.appendingPathComponent("videocue-backdrop-v2.png")
         if FileManager.default.fileExists(atPath: url.path) { return url.path }
         let view = ZStack {
             LinearGradient(colors: [Color(red: 0.05, green: 0.06, blue: 0.09), Color(red: 0.02, green: 0.02, blue: 0.04)],
                            startPoint: .top, endPoint: .bottom)
-            RadialGradient(colors: [Theme.accent.opacity(0.28), .clear], center: .center, startRadius: 20, endRadius: 900)
-                .offset(y: -80)
+            // the glow's centre 80 px up (moving the whole layer left an unlit band at the bottom)
+            RadialGradient(colors: [Theme.accent.opacity(0.28), .clear], center: UnitPoint(x: 0.5, y: 0.5 - 80.0 / 1080), startRadius: 20, endRadius: 900)
             HStack(spacing: 0) {
                 Theme.preview.opacity(0.10).frame(maxWidth: .infinity)
                 Color.clear.frame(maxWidth: .infinity)

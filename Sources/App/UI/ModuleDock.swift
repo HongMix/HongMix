@@ -176,6 +176,8 @@ struct ColumnDivider: NSViewRepresentable {
         override func mouseUp(with e: NSEvent) {
             if startX != nil { ended() }
             startX = nil
+            // mouseExited is ignored while dragging: let go off the bar → back to the arrow
+            if !bounds.contains(convert(e.locationInWindow, from: nil)) { NSCursor.arrow.set() }
         }
 
         override func menu(for event: NSEvent) -> NSMenu? {
