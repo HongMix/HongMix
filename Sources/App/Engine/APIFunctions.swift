@@ -1049,8 +1049,9 @@ enum APIProcessor {
                 b.column = b.resolvedColumn(headers: src.headers)
             }
             if let fm = q["format"] { b.format = fm }
+            if let sep = q["separator"] { b.separator = sep }
             if parts.count > 2, !parts[2].isEmpty {
-                guard let target = DataTarget(rawValue: parts[2].lowercased()) else { return "Target: text|image|color|visible|table" }
+                guard let target = DataTarget(rawValue: parts[2].lowercased()) else { return "Target: text|image|color|visible|table|allrows" }
                 b.target = target
             }
             if parts.count > 3 {

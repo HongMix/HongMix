@@ -1,25 +1,29 @@
 # Data source extras in the running app: column by name, format, columns moved, rows <-> columns, loop.
-import sys, time, urllib.request, urllib.parse, xml.etree.ElementTree as ET
+# Works on any session: the title it adds is the last input. HONGMIX_API_PASSWORD when the API has one.
+import os, base64, sys, time, urllib.request, urllib.parse, xml.etree.ElementTree as ET
 D = sys.argv[1]; A = "http://127.0.0.1:8088/api/"
+_pw = os.environ.get("HONGMIX_API_PASSWORD", "")
+H = {"Authorization": "Basic " + base64.b64encode((":" + _pw).encode()).decode()} if _pw else {}
 fails = 0
+def get(url): return urllib.request.urlopen(urllib.request.Request(url, headers=H), timeout=10).read()
 def api(fn, **kw):
     q = urllib.parse.urlencode(dict(Function=fn, **kw))
-    return urllib.request.urlopen(A + "?" + q, timeout=10).read().decode()
+    return get(A + "?" + q).decode()
+def last():
+    return ET.fromstring(get(A)).find("inputs")[-1]
 def texts():
-    r = ET.fromstring(urllib.request.urlopen(A, timeout=10).read())
-    i = r.find("inputs")[0]
-    return {t.get("name"): (t.text or "") for t in i.findall("text")}
+    return {t.get("name"): (t.text or "") for t in last().findall("text")}
 def check(ok, msg):
     global fails
     print(("ok   " if ok else "FAIL ") + msg); fails += 0 if ok else 1
 csv = D + "/riders.csv"
 open(csv, "w").write("Naam,Club,Punten\nAnna,HV,72\nBram,RV,65\nCor,ZV,80\n")
 api("AddInput", Value="Title|ltTwoLine"); time.sleep(1)
-fields = list(texts().keys()); print("fields", fields)
+N = last().get("number"); fields = list(texts().keys()); print("input", N, "fields", fields)
 f1, f2 = fields[0], fields[1]
 api("DataSourceAdd", Value="Ruiters," + csv); time.sleep(2)
-print(api("DataSourceBind", Input="1", SelectedName=f1, Value="Ruiters,Naam", Format="Ruiter: {0} ({Club})"))
-print(api("DataSourceBind", Input="1", SelectedName=f2, Value="Ruiters,Punten,text"))
+print(api("DataSourceBind", Input=N, SelectedName=f1, Value="Ruiters,Naam", Format="Ruiter: {0} ({Club})"))
+print(api("DataSourceBind", Input=N, SelectedName=f2, Value="Ruiters,Punten,text"))
 time.sleep(1.5)
 t = texts(); check(t[f1] == "Ruiter: Anna (HV)" and t[f2] == "72", "name + format: %r" % t)
 api("DataSourceSelectRow", Value="Ruiters,Tabel,2"); time.sleep(1)
@@ -38,4 +42,5 @@ api("DataSourceAutoNextOff", Value="Ruiters")
 open(csv, "w").write("Veld,Waarde\nNaam,Dina\nClub,KV\nPunten,91\n")
 api("DataSourceTransposeOn", Value="Ruiters"); api("DataSourceSelectRow", Value="Ruiters,Tabel,0"); time.sleep(7)
 t = texts(); check(t[f1] == "Ruiter: Dina (KV)" and t[f2] == "91", "rows <-> columns: %r" % t)
+api("RemoveInput", Input=N)
 print("FAILURES:", fails); sys.exit(1 if fails else 0)

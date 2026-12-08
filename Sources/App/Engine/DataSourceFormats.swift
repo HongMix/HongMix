@@ -60,6 +60,7 @@ struct DataSourceConfig: Codable, Identifiable, Equatable {
 /// Which title-field property a column drives.
 enum DataTarget: String, Codable, CaseIterable, Identifiable {
     case text, image, color, visible, table
+    case allRows = "allrows"      // every row of the column one after another (a ticker)
     var id: String { rawValue }
 }
 
@@ -84,6 +85,8 @@ struct DataBinding: Codable, Equatable, Hashable, Identifiable {
     var columnName = ""
     /// Text: "Naam: {0}". {0} = the cell, {Column name} = another column of the same row. "" = the cell as is.
     var format = ""
+    /// .allRows: between two rows.
+    var separator = "  •  "
 
     init(inputID: UUID, fieldID: String, sourceID: UUID, column: Int, target: DataTarget = .text,
          rowMode: DataRowMode = .selected, rowOffset: Int = 0, fixedRow: Int = 0) {
@@ -111,6 +114,7 @@ struct DataBinding: Codable, Equatable, Hashable, Identifiable {
         fixedRow = v(.fixedRow, 0)
         columnName = v(.columnName, "")
         format = v(.format, "")
+        separator = v(.separator, "  •  ")
     }
 
     /// The column to read: the one named `columnName` (case and spaces ignored) when it exists, else `column`.
@@ -159,6 +163,14 @@ struct DataBinding: Codable, Equatable, Hashable, Identifiable {
     /// Text bindings apply `format` (also when the cell is missing, so "Naam: {0}" keeps its label).
     func value(rows: [[String]], headers: [String] = [], selected: Int) -> String? {
         guard !rows.isEmpty else { return nil }
+        if target == .allRows {
+            let col = resolvedColumn(headers: headers)
+            return rows.compactMap { row -> String? in
+                let cell = row.indices.contains(col) ? row[col] : ""
+                guard !cell.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+                return DataBinding.applyFormat(format, value: cell, row: row, headers: headers)
+            }.joined(separator: separator)
+        }
         let r = rowIndex(selected: selected)
         let col = resolvedColumn(headers: headers)
         let row = rows.indices.contains(r) ? rows[r] : []

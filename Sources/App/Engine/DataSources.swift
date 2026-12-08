@@ -168,7 +168,7 @@ final class DataSourceManager: ObservableObject {
             } else {
                 guard let v = b.value(rows: src.rows, headers: src.headers, selected: src.config.row) else { continue }
                 switch b.target {
-                case .text: doc.fields[idx].text = v
+                case .text, .allRows: doc.fields[idx].text = v
                 case .image: doc.fields[idx].imagePath = src.resolvePath(v)
                 case .color:
                     let c = APIProcessor.colorValue(v)

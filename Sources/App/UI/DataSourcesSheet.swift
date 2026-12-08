@@ -111,6 +111,7 @@ private struct SourceDetail: View {
     @ViewState private var bindOffset = 0
     @ViewState private var bindFormat = ""
     @ViewState private var bindFixed = 1
+    @ViewState private var bindSeparator = "  •  "
 
     private var titles: [TitleInput] { engine.inputs.compactMap { $0 as? TitleInput } }
 
@@ -243,12 +244,14 @@ private struct SourceDetail: View {
                             }
                             .frame(minWidth: 120, idealWidth: 180, maxWidth: 180)
                         }
+                        if bindTarget != .allRows {
                         Picker(L("행"), selection: $bindRowMode) {
                             Text(bindTarget == .table ? L("선택 행 강조") : L("선택 행")).tag(DataRowMode.selected)
                             Text(bindTarget == .table ? L("강조 없음") : L("고정 행")).tag(DataRowMode.fixed)
                         }
                         .frame(minWidth: 120, idealWidth: 160, maxWidth: 170)
-                        if bindTarget != .table {
+                        }
+                        if bindTarget != .table && bindTarget != .allRows {
                             if bindRowMode == .selected {
                                 Stepper(value: $bindOffset, in: -50...50) {
                                     Text(bindOffset == 0 ? L("그대로") : Lf("%@행", bindOffset > 0 ? "+\(bindOffset)" : "\(bindOffset)"))
@@ -260,7 +263,11 @@ private struct SourceDetail: View {
                                 NumberField(L("행 번호"), value: $bindFixed, in: 1...100_000, width: 60).fixedSize()
                             }
                         }
-                        if bindTarget == .text {
+                        if bindTarget == .allRows {
+                            TextField(L("구분 기호"), text: $bindSeparator).textFieldStyle(.roundedBorder).frame(width: 60)
+                                .help(L("행과 행 사이"))
+                        }
+                        if bindTarget == .text || bindTarget == .allRows {
                             TextField(L("형식"), text: $bindFormat, prompt: Text(L("예: 이름: {0}")))
                                 .textFieldStyle(.roundedBorder).frame(minWidth: 110, maxWidth: 180)
                                 .help(L("{0} = 이 열의 값, {열 이름} = 같은 행의 다른 열. 비우면 값 그대로"))
@@ -274,7 +281,8 @@ private struct SourceDetail: View {
                             // follows the column by name when the sheet's columns move (only when real names)
                             if bindTarget != .table, source.config.hasHeader,
                                source.headers.indices.contains(bindColumn) { b.columnName = source.headers[bindColumn] }
-                            if bindTarget == .text { b.format = bindFormat.trimmingCharacters(in: .whitespaces) }
+                            if bindTarget == .text || bindTarget == .allRows { b.format = bindFormat.trimmingCharacters(in: .whitespaces) }
+                            if bindTarget == .allRows { b.separator = bindSeparator }
                             manager.bindings.append(b)
                             manager.apply()
                         }
@@ -285,7 +293,7 @@ private struct SourceDetail: View {
                     if titles.isEmpty {
                         Text(L("먼저 Add Input → Title로 타이틀 입력을 추가하세요.")).font(.caption).foregroundColor(.secondary)
                     } else {
-                        Text(L("텍스트 · 이미지(경로/URL, 파일 이름은 소스 파일 옆에서 찾음) · 색 (#RRGGBB) · 보이기 (비어 있음/0/nee/false = 숨김) · 표 (소스 전체를 표 필드에)"))
+                        Text(L("텍스트 · 이미지(경로/URL, 파일 이름은 소스 파일 옆에서 찾음) · 색 (#RRGGBB) · 보이기 (비어 있음/0/nee/false = 숨김) · 표 (소스 전체를 표 필드에) · 모든 행 (열의 모든 행을 이어서, 티커용)"))
                             .font(.caption).foregroundColor(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -326,10 +334,12 @@ enum DataSourceDetailText {
         case .color: return L("색")
         case .visible: return L("보이기")
         case .table: return L("표")
+        case .allRows: return L("모든 행 (티커)")
         }
     }
 
     static func row(_ b: DataBinding) -> String {
+        if b.target == .allRows { return L("모든 행") }
         if b.target == .table { return b.rowMode == .selected ? L("선택 행 강조") : "" }
         if b.rowMode == .fixed { return Lf("%@행 고정", "\(b.fixedRow + 1)") }
         return b.rowOffset == 0 ? L("선택 행") : Lf("선택 행 %@", b.rowOffset > 0 ? "+\(b.rowOffset)" : "\(b.rowOffset)")
@@ -339,7 +349,7 @@ enum DataSourceDetailText {
     /// colour / visibility → any field.
     static func fits(_ f: TitleField, _ t: DataTarget) -> Bool {
         switch t {
-        case .text: return f.kind == .text
+        case .text, .allRows: return f.kind == .text
         case .image: return f.kind == .image
         case .table: return f.kind == .table
         case .color, .visible: return true
