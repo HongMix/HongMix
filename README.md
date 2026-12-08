@@ -12,25 +12,31 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ Download HongMix 2.6.6</b></a>
+  <a href="https://github.com/HongMix/HongMix/releases/tag/v2.7.0"><b>⬇️ Download HongMix 2.7.0</b></a>
   &nbsp;·&nbsp; <a href="README.ko.md">한국어</a>
   &nbsp;·&nbsp; <a href="https://github.com/HongMix/HongMix/issues">Feedback</a>
 </p>
 
 > **If macOS shows “Move to Trash” or “Cancel” on first launch:** open **System Settings › Privacy & Security**, scroll down and click **Open Anyway**. Advanced users can instead run `xattr -dr com.apple.quarantine /Applications/HongMix.app`. HongMix is ad-hoc signed and not yet notarized.
 
-### Latest update · 2.6.6
-- Adds audio-button right-click AUTO/ON/MUTE, strip Gain in the FX menu, and right-click overlay/MultiLayout assignment.
-- Adds the disk speed test to MultiCorder settings and includes MultiCorder in the required-rate estimate.
-- Fixes exFAT free-space reporting, replay AI slow-motion memory growth, Remote Guest identity takeover, simultaneous recording filename collisions and several live MultiLayout menu hazards.
-- Build 223 passed 30 tests, sanitizer checks, 12 launch checks and two no-drop stability runs. See [English notes](docs/RELEASE-NOTES-2.6.6.md) or [한국어](docs/RELEASE-NOTES-2.6.6.ko.md).
+### Latest update · 2.7.0
+- Restores **Save Project… (⌘S)** on macOS 26 and adds an optional standalone **Tools** menu.
+- Adds a dedicated **Appearance** settings tab and an option to keep audio inputs only in the mixer.
+- Reworks the **MultiLayout inspector** into Box / Whole layout tabs, with fully circular boxes now possible.
+- Adds **Aux monitor routing** for Output 2–4 and fixes drag and drop when window zoom is not 100%.
+- Adds opt-in local web-page control using the safer **`X-HongMix-Key`** header, plus faster NDI connection for senders visible on two networks.
+- Build 225 passed 30 tests, ASan/TSan checks, live-project A/B and a no-drop soak. See the [full 2.7.0 notes](https://github.com/HongMix/HongMix/releases/tag/v2.7.0).
 
-HongMix 2.6.6 was contributed by [@otiumvisuals](https://github.com/otiumvisuals) in 6 PRs — thank you! Their earlier work includes 2.6.5, 2.6.4, 2.6.3, most of 2.6.2, MultiView, Talent Cue, Video Cue and MultiLayouts. Render-thread improvement ideas came from Hawk_Super on Reddit.
+HongMix 2.7.0 includes 11 PRs contributed by [@otiumvisuals](https://github.com/otiumvisuals) — thank you! HongMix also includes their earlier work across 2.6.x, MultiView, Talent Cue, Video Cue and MultiLayouts. Render-thread improvement ideas came from Hawk_Super on Reddit.
 
 <table>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.5.1/en-main.png" alt="HongMix 2.5.1 main switcher" width="100%"><br><sub>Main switcher</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.5.1/en-audio-mixer.png" alt="HongMix 2.5.1 Audio Mixer" width="100%"><br><sub>Bus mixes and audio plugins</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/04-설정-화면모양탭-PR100-en.png" alt="HongMix 2.7.0 Appearance settings" width="100%"><br><sub>New Appearance settings tab</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/06-MultiLayout-인스펙터-PR114-en.png" alt="HongMix 2.7.0 MultiLayout inspector" width="100%"><br><sub>Box / Whole layout MultiLayout inspector</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/03-설정-일반-PR100-PR99-en.png" alt="HongMix 2.7.0 Extra features settings" width="100%"><br><sub>Extra features, off by default</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/07-원격제어-웹페이지허용-PR109-en.png" alt="HongMix 2.7.0 web-page remote-control setting" width="100%"><br><sub>Opt-in local web-page control</sub></td>
   </tr>
 </table>
 
@@ -38,6 +44,14 @@ HongMix 2.6.6 was contributed by [@otiumvisuals](https://github.com/otiumvisuals
 <summary>More HongMix interface screenshots</summary>
 
 <table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/01-파일메뉴-프로젝트저장-PR95-en.png" alt="HongMix 2.7.0 Save Project menu" width="100%"><br><sub>Save Project… is back on macOS 26</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/02-Tools메뉴-PR99-en.png" alt="HongMix 2.7.0 Tools menu" width="100%"><br><sub>Optional standalone Tools menu</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/05-오디오입력-목록숨김-PR96-en.png" alt="HongMix 2.7.0 audio input list option" width="100%"><br><sub>Keep an audio input only in the mixer</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/07-원격제어-웹페이지허용-PR109-en.png" alt="HongMix 2.7.0 X-HongMix-Key guidance" width="100%"><br><sub>X-HongMix-Key guidance and protection</sub></td>
+  </tr>
   <tr>
     <td width="50%" align="center"><img src="docs/screenshots/2.0.5/2.0.5-main-switcher-test-patterns.png" alt="HongMix 2.0.5 main switcher with generated test patterns" width="100%"><br><sub>Main switcher · generated test patterns</sub></td>
     <td width="50%" align="center"><img src="docs/screenshots/2.0.5/2.0.5-ptz-control-test-patterns.png" alt="HongMix 2.0.5 PTZ control window" width="100%"><br><sub>Independent multi-camera PTZ control</sub></td>

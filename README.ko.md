@@ -12,25 +12,31 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ HongMix 2.6.6 다운로드</b></a>
+  <a href="https://github.com/HongMix/HongMix/releases/tag/v2.7.0"><b>⬇️ HongMix 2.7.0 다운로드</b></a>
   &nbsp;·&nbsp; <a href="README.md">English</a>
   &nbsp;·&nbsp; <a href="https://github.com/HongMix/HongMix/issues">의견 남기기</a>
 </p>
 
 > **처음 실행할 때 “열지 않음” 또는 “휴지통으로 이동”만 보이면:** **시스템 설정 › 개인정보 보호 및 보안**의 아래쪽에서 **그래도 열기**를 누르세요. 고급 사용자는 `xattr -dr com.apple.quarantine /Applications/HongMix.app`을 실행해도 됩니다. HongMix는 공개용 임시 서명이며 아직 Apple 공증 전입니다.
 
-### 최신 업데이트 · 2.6.6
-- 오디오 버튼 우클릭 AUTO/ON/MUTE, FX 메뉴 Gain, 우클릭 오버레이·MultiLayout 지정을 추가했습니다.
-- MultiCorder 설정에도 디스크 속도 시험을 넣고 필요한 속도 계산에 MultiCorder를 포함했습니다.
-- exFAT 여유 공간 표시, 리플레이 AI 슬로모션 메모리 증가, 원격 게스트 자리 가로채기, 동시 녹화 파일 이름 충돌과 방송 중 MultiLayout 메뉴 문제를 고쳤습니다.
-- 빌드 223은 시험 30개, 메모리·스레드 검사, 실행 12회와 두 차례 무드롭 안정성 시험을 통과했습니다. [한국어 릴리스 노트](docs/RELEASE-NOTES-2.6.6.ko.md) · [English](docs/RELEASE-NOTES-2.6.6.md)
+### 최신 업데이트 · 2.7.0
+- macOS 26의 파일 메뉴에 **프로젝트 저장…(⌘S)**을 되돌리고, 선택해서 켜는 독립 **Tools** 메뉴를 추가했습니다.
+- 화면 관련 설정을 모은 새 **화면 모양** 탭과 오디오 입력을 믹서에만 두는 옵션을 추가했습니다.
+- **MultiLayout 인스펙터**를 상자 / 전체 레이아웃으로 나누고, 정사각형 상자를 완전한 원으로 만들 수 있게 했습니다.
+- Output 2–4용 **Aux 모니터 라우팅**을 넣고, 창 배율이 100%가 아닐 때의 드래그 앤 드롭을 고쳤습니다.
+- 더 안전한 **`X-HongMix-Key`** 방식의 로컬 웹페이지 제어 옵션과, 네트워크가 2개인 NDI 송신기의 빠른 연결을 추가했습니다.
+- 빌드 225는 시험 30개, ASan/TSan, 운영 프로젝트 A/B와 무드롭 소크를 통과했습니다. [2.7.0 전체 설명 보기](https://github.com/HongMix/HongMix/releases/tag/v2.7.0)
 
-이번 2.6.6도 6개 PR로 기여해 주신 [@otiumvisuals](https://github.com/otiumvisuals) 님께 감사드립니다! 이전 2.6.5·2.6.4·2.6.3과 2.6.2 기능 대부분, MultiView·Talent Cue·Video Cue·MultiLayouts도 기여해 주셨습니다. 렌더 스레드 개선 아이디어는 Reddit의 Hawk_Super 님께 받았습니다.
+HongMix 2.7.0에 11개 PR을 기여해 주신 [@otiumvisuals](https://github.com/otiumvisuals) 님께 감사드립니다! 이전 2.6.x와 MultiView·Talent Cue·Video Cue·MultiLayouts에도 많은 기능을 기여해 주셨습니다. 렌더 스레드 개선 아이디어는 Reddit의 Hawk_Super 님께 받았습니다.
 
 <table>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.5.1/ko-main.png" alt="HongMix 2.5.1 메인 스위처" width="100%"><br><sub>메인 스위처</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.5.1/ko-audio-mixer.png" alt="HongMix 2.5.1 오디오 믹서" width="100%"><br><sub>버스 믹스와 오디오 플러그인</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/04-설정-화면모양탭-PR100-ko.png" alt="HongMix 2.7.0 화면 모양 설정" width="100%"><br><sub>새 화면 모양 설정 탭</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/06-MultiLayout-인스펙터-PR114-ko.png" alt="HongMix 2.7.0 MultiLayout 인스펙터" width="100%"><br><sub>상자 / 전체 레이아웃 인스펙터</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/03-설정-일반-PR100-PR99-ko.png" alt="HongMix 2.7.0 추가 기능 설정" width="100%"><br><sub>기본으로 꺼진 추가 기능</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/07-원격제어-웹페이지허용-PR109-ko.png" alt="HongMix 2.7.0 웹페이지 원격 제어 설정" width="100%"><br><sub>선택해서 켜는 로컬 웹페이지 제어</sub></td>
   </tr>
 </table>
 
@@ -38,6 +44,14 @@
 <summary>HongMix의 다른 화면 캡처 보기</summary>
 
 <table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/01-파일메뉴-프로젝트저장-PR95-ko.png" alt="HongMix 2.7.0 프로젝트 저장 메뉴" width="100%"><br><sub>macOS 26에 돌아온 프로젝트 저장…</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/02-Tools메뉴-PR99-ko.png" alt="HongMix 2.7.0 Tools 메뉴" width="100%"><br><sub>선택해서 켜는 독립 Tools 메뉴</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/05-오디오입력-목록숨김-PR96-ko.png" alt="HongMix 2.7.0 오디오 입력 목록 옵션" width="100%"><br><sub>오디오 입력을 믹서에만 표시</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/07-원격제어-웹페이지허용-PR109-ko.png" alt="HongMix 2.7.0 X-HongMix-Key 안내" width="100%"><br><sub>X-HongMix-Key 안내와 보호</sub></td>
+  </tr>
   <tr>
     <td width="50%" align="center"><img src="docs/screenshots/2.0.5/2.0.5-main-switcher-test-patterns.png" alt="생성한 테스트 패턴을 사용한 HongMix 2.0.5 메인 스위처" width="100%"><br><sub>메인 스위처 · 생성한 테스트 패턴</sub></td>
     <td width="50%" align="center"><img src="docs/screenshots/2.0.5/2.0.5-ptz-control-test-patterns.png" alt="HongMix 2.0.5 PTZ 제어 창" width="100%"><br><sub>독립된 다중 카메라 PTZ 제어</sub></td>
