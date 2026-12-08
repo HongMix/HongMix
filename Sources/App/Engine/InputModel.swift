@@ -8,6 +8,7 @@ enum InputKind: String, Codable, CaseIterable {
     case multiLayout                        // MultiLayout.swift
     case videoCall                          // GuestCall.swift (a browser input showing one VDO.Ninja guest)
     case clock                              // ClockInput.swift
+    case prompter                           // Prompter.swift (teleprompter text)
     case omt                                // OMT (Open Media Transport), Inputs.swift
 
     var label: String {
@@ -32,6 +33,7 @@ enum InputKind: String, Codable, CaseIterable {
         case .multiLayout: return "MultiLayout"
         case .videoCall: return "Remote Guest"
         case .clock: return L("시계")
+        case .prompter: return L("텔레프롬프터")
         }
     }
 
@@ -57,6 +59,7 @@ enum InputKind: String, Codable, CaseIterable {
         case .multiLayout: return "rectangle.3.group"
         case .videoCall: return "phone.connection"
         case .clock: return "clock"
+        case .prompter: return "text.alignleft"
         }
     }
 }
@@ -585,6 +588,8 @@ struct InputConfig: Codable, Identifiable, Equatable {
     var guestSlot = 1
     /// Video Cue input: which cue player it shows (1 = the first; each player has its own playlists)
     var cuePlayer = 1
+    /// Teleprompter input: which display profile it draws with (PrompterLogic.swift); nil = the first
+    var prompterProfile: UUID? = nil
     /// PTZ camera control (PTZ.swift); nil = not configured
     var ptz: PTZCameraConfig? = nil
     /// Virtual input (vMix Virtual Input, VirtualInput.swift): id of the input whose picture it shares; "" = normal input
@@ -675,6 +680,7 @@ struct InputConfig: Codable, Identifiable, Equatable {
         multiLayout = c.value(.multiLayout, d.multiLayout)
         guestSlot = c.value(.guestSlot, d.guestSlot)
         cuePlayer = min(max(1, c.value(.cuePlayer, d.cuePlayer)), VideoCueEngine.maxPlayers)
+        prompterProfile = c.value(.prompterProfile, d.prompterProfile)
         ptz = c.value(.ptz, d.ptz)
         virtualOf = c.value(.virtualOf, d.virtualOf)
         busSends = c.value(.busSends, d.busSends)
@@ -1288,6 +1294,7 @@ class InputSource: ObservableObject, Identifiable {
             c.browserURL = GuestCallEngine.blankPage
             return BrowserInput(config: c)
         case .clock: return ClockInput(config: config)
+        case .prompter: return PrompterInput(config: config)
         }
     }
 }

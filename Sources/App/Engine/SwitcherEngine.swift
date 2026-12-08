@@ -2762,6 +2762,8 @@ final class SwitcherEngine {
         p.videoCueLists = vcLists.count > 1 ? vcLists : nil      // one list: as before (older builds read videoCue)
         p.videoCueShown = vcLists.count > 1 ? VideoCueEngine.shared.shown : nil
         p.videoCuePlayers = VideoCuePlayerFile.save(VideoCueEngine.players.dropFirst().map { ($0.allLists, $0.shown, !$0.outputs.isEmpty) })
+        let pr = PrompterEngine.shared.doc
+        p.prompter = pr          // always: profile settings (and the view links' ids) survive with an empty script
         p.busSources = busSources
         p.multiViews = multiViews
         p.stingers = stingers
@@ -2815,6 +2817,7 @@ final class SwitcherEngine {
             VideoCueEngine.player(n).load(f.lists.indices.contains(k) ? f.lists[k] : VideoCueList(), lists: f.lists, shown: k)
         }
         GuestCallEngine.shared.load(project.guestRoom)
+        PrompterEngine.shared.load(project.prompter)        // opens paused at the start
         masterVolume = project.masterVolume ?? masterVolume
         if let s = project.stingers, let first = s.first { stingers = [first] }
         else { stingers = [StingerConfig()] }
@@ -2886,6 +2889,8 @@ struct ProjectFile: Codable {
     var videoCueShown: Int? = nil
     /// Video Cue players 2, 3, … (player 1 is `videoCue` / `videoCueLists`); nil = only player 1.
     var videoCuePlayers: [VideoCuePlayerFile]? = nil
+    /// Teleprompter script, speed and display profiles (PrompterLogic.swift); nil = not used.
+    var prompter: PrompterDoc? = nil
     /// Module columns + mixer width (nil = none, automatic mixer).
     var bottomLayout: BottomLayout? = nil
 

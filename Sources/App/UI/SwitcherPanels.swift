@@ -2601,7 +2601,7 @@ struct VerticalFader: View {
 }
 
 /// The fader knob: silver, lit from above, a dark groove across the middle.
-private struct FaderCap: View {
+struct FaderCap: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
         shape
