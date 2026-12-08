@@ -70,6 +70,9 @@ struct PTZCameraConfig: Codable, Equatable {
     var trackShot: String = "waist"
     var trackZoom = false
     var trackTightness: [String: Double] = [:]
+    /// Track moves only one axis: pan lock = no panning (only tilt), tilt lock = no tilting (only pan).
+    var trackPanLock = false
+    var trackTiltLock = false
     /// NDI preset recall speed 0…1 (VISCA recalls at the camera's own preset speed).
     var presetSpeed: Double = 1
     /// true: preset 1 is sent as VISCA pp 00 / NDI 0 (Sony numbering). false: preset N → pp N (PTZOptics …).
@@ -86,6 +89,11 @@ struct PTZCameraConfig: Codable, Equatable {
         self.transport = transport
         self.host = host
         self.port = port ?? transport.defaultPort
+    }
+
+    /// Tracking's pan/tilt (-1…1) as a camera speed, with a locked axis held still.
+    func trackVelocity(pan: Double, tilt: Double) -> PTZVelocity {
+        PTZVelocity(pan: trackPanLock ? 0 : pan, tilt: trackTiltLock ? 0 : tilt, scale: panTiltSpeed)
     }
 
     func wireNumber(_ preset: Int) -> Int { max(0, min(254, presetZeroBased ? preset - 1 : preset)) }
@@ -115,6 +123,8 @@ struct PTZCameraConfig: Codable, Equatable {
         trackShot = v(.trackShot, d.trackShot)
         trackZoom = v(.trackZoom, d.trackZoom)
         trackTightness = v(.trackTightness, d.trackTightness)
+        trackPanLock = v(.trackPanLock, d.trackPanLock)
+        trackTiltLock = v(.trackTiltLock, d.trackTiltLock)
         // before the zoom switch: "none" = no zooming, a shot = zooming to it
         if PTZShot(rawValue: trackShot) == nil { trackShot = d.trackShot }
         else if c.contains(.trackShot) && !c.contains(.trackZoom) { trackZoom = true }
@@ -1093,7 +1103,7 @@ final class PTZController: ObservableObject {
         tracker = PTZTracker(input: input, pick: pick, framing: trackFraming) { [weak self] cmd, box, lost in
             guard let self, self.tracker != nil else { return }
             self.tracking = PTZTrackStatus(box: box, lost: lost)
-            let v = PTZVelocity(pan: cmd.pan, tilt: cmd.tilt, scale: self.config.panTiltSpeed)
+            let v = self.config.trackVelocity(pan: cmd.pan, tilt: cmd.tilt)
             // always ramped (a tracking camera never jerks), at least 0.6 s; refreshed every frame (fed)
             let time = max(0.6, self.config.smoothTime)
             let z = VISCA.speed(cmd.zoom, scale: self.config.zoomSpeed, max: VISCA.maxZoomSpeed)
@@ -1328,6 +1338,18 @@ final class PTZManager {
             case "", "toggle": c.config.trackZoom.toggle()
             default: return "Value: On, Off or Toggle"
             }
+            return nil
+        // HongMix: Track holds an axis still; Value = On / Off / Toggle (empty)
+        case "ptztrackpanlock", "ptztracktiltlock":
+            let pan = fn == "ptztrackpanlock"
+            var on = pan ? c.config.trackPanLock : c.config.trackTiltLock
+            switch v.lowercased() {
+            case "on": on = true
+            case "off": on = false
+            case "", "toggle": on.toggle()
+            default: return "Value: On, Off or Toggle"
+            }
+            if pan { c.config.trackPanLock = on } else { c.config.trackTiltLock = on }
             return nil
         case "ptztrackstop": c.stopTracking()
         case "ptzhome": c.home()

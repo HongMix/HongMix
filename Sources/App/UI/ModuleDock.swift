@@ -904,6 +904,12 @@ private struct PTZModuleBody: View {
                 Toggle(L("줌"), isOn: $ptz.config.trackZoom).toggleStyle(.checkbox).controlSize(.small)
                     .help(L("켜면 사람이 가까이 오거나 멀어질 때 줌으로 크기를 맞춥니다. 끄면 추적은 줌을 건드리지 않습니다."))
             }
+            HStack(spacing: 6) {
+                Toggle(L("팬 고정"), isOn: $ptz.config.trackPanLock).toggleStyle(.checkbox).controlSize(.small)
+                    .help(L("추적이 좌우로 움직이지 않고 위아래로만 따라갑니다"))
+                Toggle(L("틸트 고정"), isOn: $ptz.config.trackTiltLock).toggleStyle(.checkbox).controlSize(.small)
+                    .help(L("추적이 위아래로 움직이지 않고 좌우로만 따라갑니다"))
+            }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 60), spacing: 4)], spacing: 4) {
                 ModuleKey(title: L("홈"), height: 26, size: 11) { ptz.home() }
                 ForEach(ptz.config.presets) { p in

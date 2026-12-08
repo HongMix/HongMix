@@ -380,6 +380,12 @@ check(tNone.trackShot == "waist" && !tNone.trackZoom, "old 'No zoom': Waist, zoo
 check(tClose.trackShot == "close" && tClose.trackZoom, "old Close: Close, zooming along")
 check(tNew.trackShot == "full" && !tNew.trackZoom, "new settings kept as saved")
 check(tEmpty.trackShot == "waist" && !tEmpty.trackZoom && tEmpty.trackTightness.isEmpty, "no Track settings: Waist, zoom off")
+check(!tEmpty.trackPanLock && !tEmpty.trackTiltLock, "no lock settings: tracking pans and tilts")
+var locked = PTZCameraConfig(); locked.panTiltSpeed = 1
+locked.trackTiltLock = true
+check(locked.trackVelocity(pan: 1, tilt: 1) == PTZVelocity(pan: 1, tilt: 0, scale: 1), "tilt lock: tracking only pans")
+locked.trackTiltLock = false; locked.trackPanLock = true
+check(locked.trackVelocity(pan: -1, tilt: 0.5) == PTZVelocity(pan: 0, tilt: 0.5, scale: 1), "pan lock: tracking only tilts")
 
 print("RESULT: \(passes) passed, \(failures) failed")
 cam.terminate()

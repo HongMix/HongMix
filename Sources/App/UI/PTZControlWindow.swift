@@ -408,6 +408,12 @@ struct PTZTrackButton: View {
         Toggle(L("줌 따라가기"), isOn: $ptz.config.trackZoom)
             .toggleStyle(.checkbox)
             .help(L("켜면 사람이 가까이 오거나 멀어질 때 줌으로 크기를 맞춥니다. 끄면 추적은 줌을 건드리지 않습니다."))
+        Toggle(L("팬 고정"), isOn: $ptz.config.trackPanLock)
+            .toggleStyle(.checkbox)
+            .help(L("추적이 좌우로 움직이지 않고 위아래로만 따라갑니다"))
+        Toggle(L("틸트 고정"), isOn: $ptz.config.trackTiltLock)
+            .toggleStyle(.checkbox)
+            .help(L("추적이 위아래로 움직이지 않고 좌우로만 따라갑니다"))
         Button { sizes = true } label: { Image(systemName: "slider.horizontal.3") }
             .buttonStyle(.borderless)
             .help(L("세 가지 크기 조정"))
