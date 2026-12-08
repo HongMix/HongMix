@@ -45,6 +45,7 @@ final class ShortcutManager: ObservableObject {
         "VideoCueGo", "VideoCueStop", "VideoCuePanic", "VideoCueNext", "VideoCuePrevious", "VideoCueSelect",
         "MultiLayoutScene", "MultiLayoutNext", "MultiLayoutPrevious", "MultiLayoutBoxInput", "MultiLayoutBoxOn", "MultiLayoutBoxOff",
         "ScriptStart", "ScriptStop", "ScriptStopAll",
+        "PrompterPlayPause", "PrompterFaster", "PrompterSlower",
     ]
 
     /// Plain keys a window uses itself (by window title); user shortcuts don't take them there.

@@ -544,3 +544,32 @@ texts();look();if(MODE=='control'){ticks();lever()}if(MODE=='control'&&!S)needPi
 </script></body></html>
 """#
 }
+
+extension PrompterEngine {
+    /// Prompter… API functions (scripts, shortcuts, MIDI, Companion): the same controls as the browser remote.
+    func api(_ fn: String, _ value: String) -> String? {
+        switch fn {
+        case "prompterplay": play()
+        case "prompterpause": pause()
+        case "prompterplaypause": toggle()
+        case "prompterfaster": faster()
+        case "prompterslower": slower()
+        case "prompternext": nextBlock()
+        case "prompterprevious": previousBlock()
+        case "prompterlineback": lineBack()
+        case "prompterlineforward": lineForward()
+        case "prompterspeed":     // Value = words per minute
+            guard let w = Double(value), w.isFinite, w > 0 else { return "Value=words per minute" }
+            setWPM((min(w, 1000) / 5).rounded() * 5)
+        case "prompterblack":     // Value = on | off (empty = toggle)
+            switch value.lowercased() {
+            case "on", "true", "1": setBlack(true)
+            case "off", "false", "0": setBlack(false)
+            case "": setBlack(!playback.black)
+            default: return "Value=on|off"
+            }
+        default: return "Unknown prompter function"
+        }
+        return nil
+    }
+}
