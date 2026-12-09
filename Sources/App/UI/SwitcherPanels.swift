@@ -2121,6 +2121,8 @@ private struct BusManagerRow: View {
 struct InputChannelStrip: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var input: InputSource
+    @ViewState private var renaming = false
+    @AppStorage("mixerShowsNumbers") private var showsNumbers = true
     let number: Int
     /// 0: the fader is the channel fader; 1…7: the fader is this input's level into that bus
     var faderBus = 0
@@ -2140,13 +2142,14 @@ struct InputChannelStrip: View {
         let hl: Color? = engine.programID == id ? Theme.program : (engine.previewID == id ? Theme.preview : nil)
         let onAir = engine.programID == id || !engine.overlayChannels(of: id).isEmpty
         let state: InputAudioState = input.muted ? .mute : (!input.audioFollowsVideo ? .on : (onAir ? .onAir : .auto))
-        ChannelStrip(title: faderBus > 0 ? "→\(busName)  \(number) \(input.name)" : "\(number) \(input.name)",
+        let label = showsNumbers ? "\(number) \(input.name)" : input.name
+        ChannelStrip(title: faderBus > 0 ? "→\(busName)  \(label)" : label,
                      volume: faderValue, muted: $input.muted,
                      meter: { mixer.meter(for: id) }, highlight: hl, meterSupported: input.hasAudio,
                      audioState: state, onAudioState: { press(state) }, setAudioState: { set($0) },
                      meterDim: { !mixer.reachesMaster(id) },
                      tint: faderBus > 0 ? BusLook.color(engine, faderBus) : nil, fx: $input.audioFX, gain: $input.gainDB,
-                     eqStrip: DetailedEQ.ref(input: input.id)) {
+                     eqStrip: DetailedEQ.ref(input: input.id), onTitleDoubleTap: { renaming = true }) {
             VStack(spacing: MixerLook.gap) {
                 if faderBus > 0 {
                     // this bus follows the channel fader, or has its own level (Master is not touched)
@@ -2197,6 +2200,18 @@ struct InputChannelStrip: View {
                     .help(extraBuses.isEmpty ? L("버스 A~G 보내기, Audio Settings") : Lf("버스 %@ · Audio Settings", "\(extraBuses)"))
                 }
             }
+        }
+        .popover(isPresented: $renaming) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(L("채널 이름")).font(.headline)
+                TextField(L("채널 이름"), text: $input.name)
+                    .textFieldStyle(.roundedBorder).frame(width: 220)
+                    .onSubmit { renaming = false }
+                Text(L("입력 이름이 바뀝니다 (입력 목록, API, Companion에도 보임)"))
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle(L("입력 번호 표시 (모든 채널)"), isOn: $showsNumbers)
+            }
+            .padding(12)
         }
     }
 
@@ -2383,7 +2398,10 @@ struct ChannelStrip<Accessory: View>: View {
     }
 
     var body: some View {
-        if AppLook.hardware { hardwareBody } else { classicBody }
+        Group { if AppLook.hardware { hardwareBody } else { classicBody } }
+            // Master / bus strips: a click on the strip itself (not on a fader or key) does what the name plate does
+            .contentShape(Rectangle())
+            .onTapGesture { onTitleTap?() }       // faders, keys and the name plate keep their own gestures first
     }
 
     // the clean look HongMix had before (Settings › General › Hardware look off)
