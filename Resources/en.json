@@ -3117,5 +3117,6 @@
   "EQ 켜짐 — 끄면 바이패스": "EQ on — turn off to bypass",
   "EQ 꺼짐 (바이패스) — 켜야 소리에 적용됩니다": "EQ off (bypassed) — turn it on to affect the sound",
   "EQ 꺼짐 (바이패스) — 위 'EQ 사용'을 켜야 소리에 적용됩니다": "EQ off (bypassed) — turn on 'Enable EQ' above to affect the sound",
-  "누르면 상세 EQ (4밴드 · HP/LP · 실시간 스펙트럼)": "Click for the detailed EQ (4 bands · HP/LP · live spectrum)"
+  "누르면 상세 EQ (4밴드 · HP/LP · 실시간 스펙트럼)": "Click for the detailed EQ (4 bands · HP/LP · live spectrum)",
+  "%@ 설정…": "%@ Settings…"
 }

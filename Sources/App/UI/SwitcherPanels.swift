@@ -1701,11 +1701,15 @@ struct PluginRow: View {
                 Toggle("EQ", isOn: $fx.eqOn)
                 Toggle(L("컴프레서"), isOn: $fx.compOn)
                 Divider()
-                ForEach(PluginKind.allCases) { k in Button(k.title + " …") { editing = k } }
-                if let s = eqStrip {
-                    Button(L("상세 EQ…")) {
-                        DetailedEQ.select(s)
-                        openWindow(id: DetailedEQ.windowID)
+                // one settings item per plugin; EQ opens its full editor (graph, bands, spectrum) when it has one
+                ForEach(PluginKind.allCases) { k in
+                    Button(Lf("%@ 설정…", k.title)) {
+                        if k == .eq, let s = eqStrip {
+                            DetailedEQ.select(s)
+                            openWindow(id: DetailedEQ.windowID)
+                        } else {
+                            editing = k
+                        }
                     }
                 }
                 if let g = gain {

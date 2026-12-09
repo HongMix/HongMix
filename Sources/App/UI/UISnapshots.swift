@@ -104,6 +104,16 @@ enum UISnapshots {
             // that add text (delay, HEVC warning, changed values, long URL) at the sheet's editor width, and lists every
             // combination whose content is wider (cut off) or taller than the pane. Answered as text — 2.8.2
             if name.lowercased() == "layoutcheck" { return layoutCheck(engine: engine) }
+            // "escapesoon": an Escape posted inside the app in 6 s (closes a menu the tester opened with ClickWindow)
+            if name.lowercased() == "escapesoon" {
+                let t = Timer(timeInterval: 6, repeats: false) { _ in
+                    if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                windowNumber: 0, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+                                                isARepeat: false, keyCode: 53) { NSApp.postEvent(e, atStart: true) }
+                }
+                RunLoop.main.add(t, forMode: .common)
+                return nil
+            }
             // "eqspectrum": what the detailed EQ window's spectrum holds now (loudest point, dBFS) — 2.8.2
             if name.lowercased() == "eqspectrum" {
                 let lv = EQSpectrumFeed.shared.snapshot()
