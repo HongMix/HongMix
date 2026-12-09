@@ -100,18 +100,46 @@ enum UISnapshots {
                 InputCloseConfirm.close(engine.inputs[n - 1], engine: engine)
                 return nil
             }
+            // "streamsheet-<platform>[-blur|-black]": the whole Settings › Streaming sheet with an output "Sample" set up
+            // for that platform (added to the project; a real window) — 2.8.2
+            if parts.count >= 2, parts[0] == "streamsheet" {
+                let id = parts.dropFirst().filter { !["blur", "black"].contains($0) }.joined(separator: "-")
+                let o: OutputChannel
+                if let x = engine.outputs.first(where: { $0.config.name == "Sample" }) { o = x } else {
+                    var c = OutputConfig.defaultConfig(kind: .stream); c.name = "Sample"
+                    engine.addOutput(c); o = engine.outputs.last!
+                }
+                var c = o.config
+                if let p = StreamPlatform.find(id) { c.apply(platform: p, program: engine.format) }
+                c.fill = parts.contains("blur") ? .blur : parts.contains("black") ? .black : .crop
+                c.cropX = 0.5
+                o.config = c
+                return window(OutputsSheet(focusKind: .stream, select: o.id).environment(engine)
+                                .frame(width: 1040, height: 760), size: NSSize(width: 1040, height: 760), title: "Snapshot streamsheet")
+            }
             // "stream-<platform>[-blur|-black]": Settings › Streaming for a new output set up for that platform (a real
             // window: it shows live video) — 2.8.2
             if parts.count >= 2, parts[0] == "stream" {
-                let id = parts.dropFirst().filter { !["blur", "black", "fx", "lower"].contains($0) }.joined(separator: "-")
+                let id = parts.dropFirst().filter { !["blur", "black", "fx", "lower", "menu"].contains($0) }.joined(separator: "-")
                 var c = OutputConfig.defaultConfig(kind: .stream)
                 c.name = "Stream"
                 if let p = StreamPlatform.find(id) { c.apply(platform: p, program: engine.format) }
                 if parts.contains("blur") { c.fill = .blur } else if parts.contains("black") { c.fill = .black }
                 OutputEditor.snapshotLower = parts.contains("lower")
                 if parts.contains("fx") { c.metalFXUpscale = true; c.cropX = 0.35; c.videoKbps += 2000 }
-                return window(OutputEditor(output: OutputChannel(config: c)).environment(engine)
+                let r = window(OutputEditor(output: OutputChannel(config: c)).environment(engine)
                                 .frame(width: 820, height: 1180), size: NSSize(width: 820, height: 1180), title: "Snapshot stream")
+                if parts.contains("menu") {
+                    // the tester opens the platform list (ClickWindow); 6 s after the window it closes with an Escape
+                    // posted inside the app (a timer that also runs while the menu tracks)
+                    let t = Timer(timeInterval: 6, repeats: false) { _ in
+                        if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                    windowNumber: 0, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+                                                    isARepeat: false, keyCode: 53) { NSApp.postEvent(e, atStart: true) }
+                    }
+                    RunLoop.main.add(t, forMode: .common)
+                }
+                return r
             }
             // "editor-<n>": the source / connection editor of input n (SRT list, link advice) — 2.2.1
             // "new-<kind>": the Add Input source editor for a new input of that kind (manual screenshots) — 2.2.5

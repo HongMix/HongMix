@@ -7,8 +7,9 @@ struct OutputsSheet: View {
     var focusKind: OutputKind? = nil
     @ViewState private var selection: UUID? = nil
 
-    init(focusKind: OutputKind? = nil) {
+    init(focusKind: OutputKind? = nil, select: UUID? = nil) {
         self.focusKind = focusKind
+        _selection = ViewState(wrappedValue: select)
     }
 
     /// Each bar gear opens only its own outputs: Record ⚙ → recordings, External ⚙ → NDI + DeckLink,
@@ -93,7 +94,7 @@ struct OutputsSheet: View {
                         UploadTotal(outputs: scopedOutputs)
                     }
                 }
-                .frame(minWidth: 300, idealWidth: 320, maxWidth: 380)
+                .frame(minWidth: focusKind == .stream ? 230 : 300, idealWidth: focusKind == .stream ? 250 : 320, maxWidth: 380)
 
                 Group {
                     if let id = selection, let o = engine.outputs.first(where: { $0.id == id }) {
@@ -104,7 +105,7 @@ struct OutputsSheet: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
-                .frame(minWidth: 560)
+                .frame(minWidth: focusKind == .stream ? 740 : 560)
             }
 
             HStack {
@@ -265,12 +266,12 @@ struct OutputEditor: View {
 
     /// Video Source as one choice: an Output bus ("bus:n") or a source picked directly ("src:…").
     /// The output shows Program (Output 1, possibly with some overlays left off).
-    private var showsProgram: Bool {
+    var showsProgram: Bool {
         if let s = output.config.source { return s.isProgram }
         return output.config.bus == 1
     }
 
-    private var sourceChoice: Binding<String> {
+    var sourceChoice: Binding<String> {
         Binding(get: {
             switch output.config.source {
             case .preview?: return "src:preview"
@@ -290,29 +291,36 @@ struct OutputEditor: View {
         })
     }
 
+    @ViewBuilder var sourceItems: some View {
+            Section("Output 1–4") {
+                ForEach(1...4, id: \.self) { b in
+                    Text(b == 1 ? L("Output 1 (프로그램)") : "Output \(b) — \(engine.busSources[b - 2].label)").tag("bus:\(b)")
+                }
+            }
+            Section(L("직접 선택")) {
+                Text("Preview").tag("src:preview")
+                Text(L("Clean (오버레이 없음)")).tag("src:clean")
+                ForEach(Array(engine.multiViews.enumerated()), id: \.element.id) { k, mv in
+                    Text(mv.name.isEmpty ? "MultiView \(k + 1)" : mv.name).tag(k == 0 ? "src:mv" : "src:mv:" + mv.id.uuidString)
+                }
+                ForEach(engine.inputs, id: \.id) { i in
+                    Text("\(engine.number(of: i)). \(i.name)").tag("src:in:" + i.id.uuidString)
+                }
+            }
+    }
+
+    @ViewState var qualityMore = false
+    @ViewState var routingMore = false
+
     var body: some View {
+        Group {
+        if output.config.kind == .stream && !OutputEditor.snapshotLower { streamLayout } else {
         Form {
             if !OutputEditor.snapshotLower {
             TextField(L("이름"), text: $output.config.name)
                 .disabled(output.running)
             Section(L("라우팅")) {
-                Picker(L("비디오 소스"), selection: sourceChoice) {
-                    Section("Output 1–4") {
-                        ForEach(1...4, id: \.self) { b in
-                            Text(b == 1 ? L("Output 1 (프로그램)") : "Output \(b) — \(engine.busSources[b - 2].label)").tag("bus:\(b)")
-                        }
-                    }
-                    Section(L("직접 선택")) {
-                        Text("Preview").tag("src:preview")
-                        Text(L("Clean (오버레이 없음)")).tag("src:clean")
-                        ForEach(Array(engine.multiViews.enumerated()), id: \.element.id) { k, mv in
-                            Text(mv.name.isEmpty ? "MultiView \(k + 1)" : mv.name).tag(k == 0 ? "src:mv" : "src:mv:" + mv.id.uuidString)
-                        }
-                        ForEach(engine.inputs, id: \.id) { i in
-                            Text("\(engine.number(of: i)). \(i.name)").tag("src:in:" + i.id.uuidString)
-                        }
-                    }
-                }
+                Picker(L("비디오 소스"), selection: sourceChoice) { sourceItems }
                 if showsProgram {
                     // a clean feed per output: leave single overlay channels off (lit = shown)
                     LabeledContent(L("오버레이")) {
@@ -420,6 +428,8 @@ struct OutputEditor: View {
         }
         .formStyle(.grouped)
         .textFieldStyle(.roundedBorder)
+        }
+        }
         .overlay(alignment: .top) {
             if output.running {
                 Text(L("실행 중에는 설정을 바꿀 수 없습니다"))
@@ -512,7 +522,7 @@ struct OutputEditor: View {
         }
     }
 
-    @ViewBuilder private var backupSection: some View {
+    @ViewBuilder var backupSection: some View {
         Section(L("이중 경로 (백업 송출)")) {
             HStack {
                 Button(L("보조 경로 추가")) { engine.addBackupPath(of: output) }
@@ -523,7 +533,7 @@ struct OutputEditor: View {
         }
     }
 
-    private var maskedURL: String {
+    var maskedURL: String {
         let url = output.config.streamURL()
         var masked = url
         if !output.config.streamKey.isEmpty {

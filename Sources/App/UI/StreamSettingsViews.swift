@@ -39,12 +39,12 @@ struct PlatformInfoCard: View {
             HStack(spacing: 6) {
                 Text(platform.name).font(.system(size: 13, weight: .bold))
                 if platform.rtmpsOnly { tag("RTMPS", systemImage: "lock.fill") }
-                if platform.vertical { tag(L("세로"), systemImage: "rectangle.portrait") }
+                if platform.vertical { tag(L("세로형"), systemImage: "rectangle.portrait") }
                 if platform.hevc { tag("HEVC") }
             }
             Text(L("권장 설정")).font(.caption.weight(.semibold)).foregroundColor(.secondary)
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 2) {
-                GridRow { label(L("화면")); value(platform.aspect == .original ? "16:9" : platform.aspect.rawValue) }
+                GridRow { label(L("비율")); value(platform.aspect == .original ? "16:9" : platform.aspect.rawValue) }
                 GridRow { label(L("해상도")); value(platform.aspect == .vertical ? "\(platform.height * 9 / 16)×\(platform.height)" : "\(platform.height)p") }
                 GridRow { label(L("프레임")); value("\(platform.fps) fps") }
                 GridRow { label(L("비디오")); value("\(platform.videoKbps) kbps") }
@@ -95,10 +95,20 @@ struct RecommendedNote: View {
     let recommended: String
     /// true = higher, false = lower, nil = just different.
     var higher: Bool? = nil
+    /// One-window layout: "✎ 권장 6000 ↺" with the full sentence as help.
+    var compact = false
     let reset: () -> Void
 
     var body: some View {
-        if changed {
+        if changed && compact {
+            HStack(spacing: 4) {
+                Image(systemName: "pencil.circle.fill").foregroundColor(.orange)
+                Text(Lf("권장 %@", recommended)).foregroundColor(.secondary).lineLimit(1)
+                Button(L("↺"), action: reset).buttonStyle(.link)
+            }
+            .font(.caption)
+            .help(note)
+        } else if changed {
             HStack(spacing: 6) {
                 Image(systemName: "pencil.circle.fill").foregroundColor(.orange)
                 Text(note).foregroundColor(.secondary)
@@ -155,14 +165,88 @@ final class ReframePreviewSource {
 struct ReframeSection: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var output: OutputChannel
+    /// One-window stream layout: no Form section, smaller previews, rarely used switches in a popover.
+    var compact = false
     @AppStorage("previewReframeGuide") private var guide = false
     @ViewState private var preview = ReframePreviewSource()
+    @ViewState private var more = false
 
     private var running: Bool { output.running }
     private var program: (Int, Int) { (engine.format.width, engine.format.height) }
 
     var body: some View {
-        Section(L("화면")) {
+        Group {
+            if compact { compactBody } else { formBody }
+        }
+        .onAppear { sync() }
+        .onChange(of: output.config.aspect) { _, _ in sync() }
+        .onChange(of: output.config.fill) { _, _ in sync() }
+        .onChange(of: output.config.cropX) { _, x in preview.cropX = x }
+    }
+
+    private var compactBody: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker("", selection: $output.config.aspect) {
+                Text(Lf("원본 (%@)", ratioLabel)).tag(OutputAspect.original)
+                Text(L("세로 9:16")).tag(OutputAspect.vertical)
+                Text(L("정사각 1:1")).tag(OutputAspect.square)
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            .disabled(running)
+            if output.config.aspect != .original {
+                Picker("", selection: $output.config.fill) {
+                    Text(L("크롭")).tag(OutputFill.crop)
+                    Text(L("블러 배경")).tag(OutputFill.blur)
+                    Text(L("검정 배경")).tag(OutputFill.black)
+                }
+                .pickerStyle(.segmented).labelsHidden()
+                .disabled(running)
+                previews(height: 112)
+                HStack(spacing: 6) {
+                    if output.config.fill == .crop {
+                        Button(L("왼쪽")) { output.config.cropX = 0 }
+                        Button(L("가운데")) { output.config.cropX = 0.5 }
+                        Button(L("오른쪽")) { output.config.cropX = 1 }
+                        Slider(value: $output.config.cropX, in: 0...1)
+                            .help(L("방송 중에도 움직일 수 있습니다 — 새 위치로 부드럽게 이동합니다. API: SetOutputCrop"))
+                    } else {
+                        Spacer()
+                    }
+                    Button { more.toggle() } label: { Image(systemName: "ellipsis.circle") }
+                        .buttonStyle(.borderless)
+                        .help(L("세로 안전 영역 · MetalFX"))
+                        .popover(isPresented: $more, arrowEdge: .bottom) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Toggle(L("Preview에 세로 안전 영역 표시"), isOn: $guide)
+                                if output.config.fill == .crop {
+                                    Toggle(isOn: $output.config.metalFXUpscale) {
+                                        HStack(spacing: 6) {
+                                            Text(L("MetalFX 업스케일"))
+                                            Text(L("실험적")).font(.system(size: 9, weight: .bold))
+                                                .padding(.horizontal, 5).padding(.vertical, 1)
+                                                .background(Capsule().fill(Color.orange.opacity(0.25)))
+                                        }
+                                    }
+                                    .disabled(running)
+                                    Text(L("확대되는 크롭(예: 1080p 프로그램 → 1080×1920)을 일반 확대보다 선명하게 만듭니다. GPU를 조금 더 씁니다. 다음 시작부터 적용됩니다."))
+                                        .font(.caption).foregroundColor(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                            .padding(12).frame(width: 300)
+                        }
+                }
+                .controlSize(.small)
+            } else {
+                Text(L("세로(9:16)나 정사각(1:1)을 고르면 프로그램에서 잘라 이 출력만 그 모양으로 내보냅니다. 가로와 세로를 동시에 보내려면 스트림 출력을 하나 더 만드세요."))
+                    .font(.caption).foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var formBody: some View {
+        Section(L("출력 화면")) {
             Picker(L("화면 비율"), selection: $output.config.aspect) {
                 Text(Lf("원본 (%@)", ratioLabel)).tag(OutputAspect.original)
                 Text(L("세로 9:16")).tag(OutputAspect.vertical)
@@ -178,7 +262,7 @@ struct ReframeSection: View {
                 }
                 .pickerStyle(.segmented)
                 .disabled(running)
-                previews
+                previews(height: 150)
                 if output.config.fill == .crop {
                     LabeledContent(L("크롭 위치")) {
                         HStack(spacing: 6) {
@@ -209,10 +293,6 @@ struct ReframeSection: View {
                 }
             }
         }
-        .onAppear { sync() }
-        .onChange(of: output.config.aspect) { _, _ in sync() }
-        .onChange(of: output.config.fill) { _, _ in sync() }
-        .onChange(of: output.config.cropX) { _, x in preview.cropX = x }
     }
 
     private func sync() { preview.configure(aspect: output.config.aspect, fill: output.config.fill, cropX: output.config.cropX) }
@@ -224,8 +304,7 @@ struct ReframeSection: View {
     }
 
     /// Program with the crop box (drag it) → what this output sends.
-    private var previews: some View {
-        let ph: CGFloat = 150
+    private func previews(height ph: CGFloat) -> some View {
         let pw = ph * CGFloat(program.0) / CGFloat(max(1, program.1))
         let size = ReframeGeometry.size(aspect: output.config.aspect, program: program, height: output.config.reframeHeight)
         let rw = ph * CGFloat(size.0) / CGFloat(size.1)
@@ -252,7 +331,7 @@ struct ReframeSection: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, compact ? 0 : 4)
     }
 
     private func cropBox(width: CGFloat, height: CGFloat, out: (Int, Int)) -> some View {
@@ -430,5 +509,319 @@ struct UploadTotal: View {
             .help(live > 0 ? Lf("지금 송출 중: %@ Mbps. 회선 업로드 속도는 이 합계의 1.5배 이상이 안전합니다.", String(format: "%.1f", Double(live) / 1000))
                            : L("모든 스트림 출력의 비디오 + 오디오 비트레이트 합계입니다. 회선 업로드 속도는 이 합계의 1.5배 이상이 안전합니다."))
         }
+    }
+}
+
+// MARK: one-window stream layout
+
+/// A titled box of the stream layout (looks like a grouped Form section).
+struct StreamBox<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title).font(.system(size: 12, weight: .bold)).foregroundColor(.secondary).padding(.leading, 2)
+            VStack(alignment: .leading, spacing: 8) { content }
+                .padding(10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.05)))
+        }
+    }
+}
+
+/// The chosen platform in two lines: its recommendation, where the key is, its own guidance.
+struct PlatformInfoLine: View {
+    let platform: StreamPlatform
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 5) {
+                Text(Lf("권장 %@ · AAC %@ kbps", platform.spec, "\(platform.audioKbps)"))
+                if platform.rtmpsOnly { chip("RTMPS", "lock.fill") }
+                if platform.hevc { chip("HEVC", nil) }
+            }
+            Label { Text(platform.keyHint).lineLimit(2).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "key.fill") }
+                .foregroundColor(.secondary)
+            if platform.vertical {
+                Text(L("가로 방송과 함께 보내려면 '스트림 추가'로 출력을 하나 더 만들어 각각 다른 키를 넣으세요."))
+                    .foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            if let d = platform.docs, let url = URL(string: d) {
+                Link(destination: url) { Label(L("공식 권장 설정 보기"), systemImage: "arrow.up.right.square") }
+            }
+        }
+        .font(.caption)
+    }
+
+    private func chip(_ t: String, _ icon: String?) -> some View {
+        HStack(spacing: 2) { if let i = icon { Image(systemName: i) }; Text(t) }
+            .font(.system(size: 9, weight: .bold))
+            .padding(.horizontal, 5).padding(.vertical, 1)
+            .background(Capsule().fill(Color.secondary.opacity(0.18)))
+    }
+}
+
+extension OutputEditor {
+    /// Settings › Streaming in one window: source on top, destination and picture side by side, quality below;
+    /// rarely used settings in popovers.
+    var streamLayout: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                TextField(L("이름"), text: $output.config.name).labelsHidden().frame(width: 130)
+                Picker(L("비디오 소스"), selection: sourceChoice) { sourceItems }.frame(maxWidth: 260)
+                Picker(L("오디오 버스"), selection: $output.config.audioBus) {
+                    ForEach(AudioBus.all, id: \.self) { b in Text(b == "M" ? "Master" : "Bus \(b)").tag(b) }
+                }
+                .frame(maxWidth: 170)
+                Button { routingMore.toggle() } label: { Image(systemName: "slider.horizontal.3") }
+                    .buttonStyle(.borderless)
+                    .help(L("오버레이 · 믹스마이너스 · 이중 경로"))
+                    .popover(isPresented: $routingMore, arrowEdge: .bottom) { routingPopover }
+                Spacer(minLength: 0)
+            }
+            .disabled(output.running)
+            HStack(alignment: .top, spacing: 12) {
+                StreamBox(title: L("대상")) { destination }
+                    .disabled(output.running)
+                StreamBox(title: L("출력 화면")) { ReframeSection(output: output, compact: true) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            StreamBox(title: L("화질")) { quality }
+                .fixedSize(horizontal: false, vertical: true)
+                .disabled(output.running)
+            Spacer(minLength: 0)
+            HStack {
+                Spacer()
+                Button(role: .destructive) { engine.removeOutput(output) } label: { Text(L("이 출력 삭제")) }
+            }
+            .disabled(output.running)
+        }
+        .padding(14)
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
+        .textFieldStyle(.roundedBorder)
+    }
+
+    private var routingPopover: some View {
+        Form {
+            if showsProgram {
+                LabeledContent(L("오버레이")) {
+                    OverlayToggles(hidden: Binding(get: { output.config.source?.hiddenOverlays ?? 0 },
+                                                   set: { output.config.source = $0 == 0 ? nil : .programWithout($0) }))
+                }
+            }
+            Picker(L("믹스마이너스"), selection: $output.config.audioMinusInput) {
+                Text(L("끔")).tag(UUID?.none)
+                ForEach(engine.inputs, id: \.id) { i in
+                    Text(String(format: L("Master, %@ 제외"), "\(engine.number(of: i)). \(i.name)")).tag(UUID?.some(i.id))
+                }
+            }
+            if !output.isReframed {
+                OrientationControls(orientation: $output.config.orientation)
+            }
+            backupSection
+        }
+        .formStyle(.grouped)
+        .frame(width: 520, height: showsProgram ? 400 : 340)
+    }
+
+    @ViewBuilder private var destination: some View {
+        HStack(spacing: 6) {
+            Picker("", selection: $output.config.proto) {
+                Text(StreamProtocol.rtmp.label).tag(StreamProtocol.rtmp)
+                Text(StreamProtocol.srt.label).tag(StreamProtocol.srt)
+                if output.config.proto == .custom { Text(StreamProtocol.custom.label).tag(StreamProtocol.custom) }
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            Spacer(minLength: 0)
+            Menu(L("⋯ 고급")) {
+                Button(StreamProtocol.custom.label) { output.config.proto = .custom }
+            }
+            .menuStyle(.borderlessButton).fixedSize()
+        }
+        switch output.config.proto {
+        case .rtmp:
+            PlatformPicker(output: output)
+            Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
+                GridRow {
+                    Text(L("서버 URL")).gridColumnAlignment(.trailing)
+                    TextField("", text: $output.config.rtmpServer, prompt: Text(verbatim: "rtmp://… / rtmps://…")).labelsHidden()
+                }
+                GridRow {
+                    Text(L("스트림 키"))
+                    SecureField("", text: $output.config.streamKey).labelsHidden()
+                }
+                if !output.config.rtmpUsername.isEmpty || !output.config.rtmpPassword.isEmpty || output.config.platformID.isEmpty {
+                    GridRow {
+                        Text(L("로그인"))
+                        HStack(spacing: 6) {
+                            TextField("", text: $output.config.rtmpUsername, prompt: Text(L("사용자 이름 (선택)"))).labelsHidden()
+                            SecureField("", text: $output.config.rtmpPassword, prompt: Text(L("비밀번호 (선택)"))).labelsHidden()
+                        }
+                    }
+                }
+            }
+            if let p = output.config.platform {
+                if output.config.rtmpServer.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Label(p.server.isEmpty ? Lf("%@ 서버 주소는 계정·방송마다 다릅니다 — 대시보드에서 서버 URL을 복사해 넣으세요.", p.name)
+                                           : L("서버 URL을 입력하세요."), systemImage: "info.circle")
+                        .font(.caption).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
+                }
+                PlatformInfoLine(platform: p)
+            }
+        case .srt:
+            Picker(L("모드"), selection: $output.config.srtMode) {
+                Text(L("콜러 (상대에게 접속)")).tag("caller")
+                Text(L("리스너 (접속 대기)")).tag("listener")
+            }
+            if output.config.srtMode == "caller" {
+                TextField(L("호스트"), text: $output.config.srtHost)
+            }
+            HStack(spacing: 12) {
+                NumberField(L("포트"), value: $output.config.srtPort, in: 1...65535, width: 70)
+                NumberField(L("지연 (latency)"), value: $output.config.srtLatencyMs, in: 20...8000, unit: "ms", width: 60)
+            }
+            SecureField(L("암호 (선택, 10자 이상)"), text: $output.config.srtPassphrase)
+            TextField(L("Stream ID (선택)"), text: $output.config.srtStreamID)
+        case .custom:
+            TextField("URL", text: $output.config.customURL)
+            Text(L("예: srt://host:port?mode=caller, rtmp://…, udp://239.0.0.1:5000?pkt_size=1316"))
+                .font(.caption).foregroundColor(.secondary)
+        }
+        Text(maskedURL)
+            .font(.caption.monospaced()).foregroundColor(.secondary)
+            .lineLimit(1).truncationMode(.middle)
+            .textSelection(.enabled)
+    }
+
+    @ViewBuilder private var quality: some View {
+        let p = output.config.platform
+        let dev = p.map { output.config.deviation(from: $0, program: engine.format) } ?? []
+        let program = (engine.format.width, engine.format.height)
+        let reframed = output.config.aspect != .original
+        Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 4) {
+            GridRow {
+                head(L("해상도")); head(L("프레임레이트")); head(L("비디오 비트레이트")); head(L("오디오 비트레이트 (AAC)"))
+            }
+            GridRow {
+                Group {
+                    if reframed {
+                        let auto = ReframeGeometry.size(aspect: output.config.aspect, program: program, height: 0)
+                        Picker("", selection: $output.config.reframeHeight) {
+                            Text(Lf("자동 (%@)", "\(auto.0)×\(auto.1)")).tag(0)
+                            ForEach(output.config.aspect == .vertical ? [1280, 1920] : [720, 1080], id: \.self) { h in
+                                let sz = ReframeGeometry.size(aspect: output.config.aspect, program: program, height: h)
+                                Text(verbatim: "\(sz.0)×\(sz.1)").tag(h)
+                            }
+                        }
+                    } else {
+                        Picker("", selection: $output.config.outHeight) {
+                            Text(Lf("프로젝트와 같게 (%@p)", "\(engine.format.height)")).tag(0)
+                            ForEach([1440, 1080, 720, 540].filter { $0 < engine.format.height }, id: \.self) { h in
+                                Text(verbatim: "\(h)p").tag(h)
+                            }
+                        }
+                    }
+                }
+                .labelsHidden().frame(minWidth: 0, maxWidth: .infinity)
+                if engine.format.fps >= 47.9 {
+                    Picker("", selection: $output.config.fpsDivisor) {
+                        Text(Lf("프로젝트와 같게 (%@)", String(format: "%.2f", engine.format.fps))).tag(1)
+                        Text(Lf("절반 (%@)", String(format: "%.2f", engine.format.fps / 2))).tag(2)
+                    }
+                    .labelsHidden()
+                } else {
+                    Text(String(format: "%.2f fps", engine.format.fps)).foregroundColor(.secondary)
+                }
+                NumberField("", value: $output.config.videoKbps, in: 500...100000, unit: "kbps", width: 70)
+                Picker("", selection: $output.config.audioKbps) {
+                    ForEach([96, 128, 160, 192, 256, 320], id: \.self) { Text(verbatim: "\($0) kbps").tag($0) }
+                }
+                .labelsHidden()
+            }
+            GridRow {
+                Group {
+                    if let p, dev.contains(.size) {
+                        RecommendedNote(changed: true, recommended: p.aspect == .vertical ? "\(p.height * 9 / 16)×\(p.height)" : "\(p.height)p",
+                                        compact: true) {
+                            output.config.outHeight = p.recommendedOutHeight(program: engine.format)
+                            output.config.reframeHeight = p.recommendedReframeHeight(program: engine.format)
+                        }
+                    } else { Color.clear.frame(height: 1) }
+                }
+                Group {
+                    if let p, dev.contains(.fps) {
+                        RecommendedNote(changed: true, recommended: "\(p.fps) fps",
+                                        higher: output.config.fpsDivisor < p.recommendedFPSDivisor(program: engine.format), compact: true) {
+                            output.config.fpsDivisor = p.recommendedFPSDivisor(program: engine.format)
+                        }
+                    } else { Color.clear.frame(height: 1) }
+                }
+                Group {
+                    if let p, dev.contains(.videoKbps) {
+                        RecommendedNote(changed: true, recommended: "\(p.videoKbps)", higher: output.config.videoKbps > p.videoKbps, compact: true) {
+                            output.config.videoKbps = p.videoKbps
+                        }
+                    } else { Color.clear.frame(height: 1) }
+                }
+                Group {
+                    if let p, dev.contains(.audioKbps) {
+                        RecommendedNote(changed: true, recommended: "\(p.audioKbps)", higher: output.config.audioKbps > p.audioKbps, compact: true) {
+                            output.config.audioKbps = p.audioKbps
+                        }
+                    } else { Color.clear.frame(height: 1) }
+                }
+            }
+        }
+        HStack(spacing: 10) {
+            if reframed && output.config.fill == .crop {
+                let size = ReframeGeometry.size(aspect: output.config.aspect, program: program, height: output.config.reframeHeight)
+                let up = ReframeGeometry.upscale(source: program, out: size)
+                Text(up > 1.01 ? Lf("프로그램 일부를 %@배 확대해 내보냅니다.", String(format: "%.2f", up))
+                               : L("확대 없이 프로그램에서 잘라 냅니다."))
+                    .font(.caption).foregroundColor(up > 1.3 ? .orange : .secondary)
+            }
+            if output.config.delaySeconds > 0 {
+                Label(Lf("방송 딜레이 %@", OutputEditor.delayLabel(output.config.delaySeconds)), systemImage: "clock")
+                    .font(.caption).foregroundColor(.orange)
+            }
+            Spacer(minLength: 0)
+            Text(Lf("%@ · %@ · 키프레임 %@초", output.config.videoCodec == "hevc" ? "HEVC" : "H.264",
+                    output.config.cbr ? "CBR" : "VBR", String(format: "%g", output.config.keyintSeconds)))
+                .font(.caption).foregroundColor(.secondary)
+            Button(L("고급 · 딜레이…")) { qualityMore.toggle() }
+                .controlSize(.small)
+                .popover(isPresented: $qualityMore, arrowEdge: .bottom) { advancedPopover }
+        }
+    }
+
+    private func head(_ s: String) -> some View {
+        Text(s).font(.caption).foregroundColor(.secondary).lineLimit(1)
+    }
+
+    private var advancedPopover: some View {
+        Form {
+            Section(L("인코딩")) {
+                Picker(L("비디오 코덱"), selection: $output.config.videoCodec) {
+                    Text("H.264").tag("h264")
+                    Text("HEVC (H.265)").tag("hevc")
+                }
+                if output.config.videoCodec == "hevc", output.config.proto == .rtmp, let p = output.config.platform, !p.hevc {
+                    Label(Lf("%@ — RTMP로 HEVC를 받지 않을 수 있습니다. 연결이 안 되면 H.264로 바꾸세요.", p.name),
+                          systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundColor(.orange)
+                }
+                Picker(L("비트레이트 방식"), selection: $output.config.cbr) {
+                    Text("VBR").tag(false)
+                    Text(L("CBR (고정)")).tag(true)
+                }
+                .pickerStyle(.segmented)
+                DecimalField(L("키프레임 간격"), value: $output.config.keyintSeconds, in: 1...10, unit: L("초"), step: 1)
+                Toggle(L("하드웨어 인코더 (VideoToolbox) 우선"), isOn: $output.config.hardwareEncoder)
+            }
+            Section(L("방송 딜레이")) { delayRows }
+        }
+        .formStyle(.grouped)
+        .frame(width: 480, height: output.config.delaySeconds > 0 ? 560 : 330)
     }
 }
