@@ -104,6 +104,37 @@ enum UISnapshots {
             // that add text (delay, HEVC warning, changed values, long URL) at the sheet's editor width, and lists every
             // combination whose content is wider (cut off) or taller than the pane. Answered as text — 2.8.2
             if name.lowercased() == "layoutcheck" { return layoutCheck(engine: engine) }
+            // "eqspectrum": what the detailed EQ window's spectrum holds now (loudest point, dBFS) — 2.8.2
+            if name.lowercased() == "eqspectrum" {
+                let lv = EQSpectrumFeed.shared.snapshot()
+                return String(format: "watched %d, points %d, max %.1f dBFS", EQSpectrumTap.watched, lv.count, lv.max() ?? -999)
+            }
+            // "detailedeq-<master|n>[-demo]": the detailed EQ window for Master or input n (a real window: live
+            // spectrum); "-demo" first gives that strip a sample curve (HP 80 Hz, cut 300 Hz, presence 3 kHz) — 2.8.2
+            if parts.count >= 2, parts[0] == "detailedeq" {
+                let ref: String
+                if parts[1] == "master" { ref = DetailedEQ.ref(bus: 0) }
+                else if let n = Int(parts[1]), n >= 1, n <= engine.inputs.count { ref = DetailedEQ.ref(input: engine.inputs[n - 1].id) }
+                else { return "Value=detailedeq-master|n[-demo]" }
+                if parts.contains("demo") {
+                    func shape(_ fx: inout AudioFX) {
+                        fx.eqOn = true
+                        fx.eq.hpOn = true; fx.eq.hpFreq = 80; fx.eq.hpSlope = 24
+                        fx.eq.band1.gain = -2
+                        fx.eq.band2 = EQBand(on: true, type: .bell, freq: 3000, gain: 4, q: 1.2)
+                        fx.eq.band3.gain = 1.5
+                        fx.eq.band4 = EQBand(on: true, type: .bell, freq: 300, gain: -3, q: 1.4)
+                    }
+                    if parts[1] == "master" {
+                        var b = engine.busSettings[0]; shape(&b.fx); engine.busSettings[0] = b
+                    } else if let n = Int(parts[1]) {
+                        let input = engine.inputs[n - 1]; var fx = input.audioFX; shape(&fx); input.audioFX = fx
+                    }
+                }
+                DetailedEQ.select(ref)
+                return window(DetailedEQWindow().environment(engine).frame(width: 980, height: 620),
+                              size: NSSize(width: 980, height: 620), title: "Snapshot eq")
+            }
             // "streamsheet-<platform>[-blur|-black]": the whole Settings › Streaming sheet with an output "Sample" set up
             // for that platform (added to the project; a real window) — 2.8.2
             if parts.count >= 2, parts[0] == "streamsheet" {

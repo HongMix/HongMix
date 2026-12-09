@@ -1869,12 +1869,21 @@ struct PluginEditor: View {
                 Text(L("이 레벨보다 조용하면 소리를 막습니다 (마이크 잡음).")).font(.caption).foregroundColor(.secondary)
             case .eq:
                 Toggle(L("EQ 사용"), isOn: $fx.eqOn)
+                // the same curve as the detailed window (click: open it)
+                EQMiniGraph(eq: fx.eq, active: fx.eqOn)
+                    .frame(height: 64)
+                    .onTapGesture {
+                        guard let eqStrip else { return }
+                        DetailedEQ.select(eqStrip)
+                        openWindow(id: DetailedEQ.windowID)
+                    }
+                    .help(L("누르면 상세 EQ (4밴드 · HP/LP · 실시간 스펙트럼)"))
                 // the sliders are bands 1–3's gains while those bands keep their shape (else they would lie)
                 let simple = fx.eq.simpleCompatible
                 Group {
-                    row("Low 100 Hz", $fx.eqLow, -15...15)
-                    row("Mid 1 kHz", $fx.eqMid, -15...15)
-                    row("High 8 kHz", $fx.eqHigh, -15...15)
+                    bandRow(0, "Low 100 Hz", $fx.eqLow)
+                    bandRow(1, "Mid 1 kHz", $fx.eqMid)
+                    bandRow(2, "High 8 kHz", $fx.eqHigh)
                 }
                 .disabled(!simple)
                 .opacity(simple ? 1 : 0.45)
@@ -1899,6 +1908,17 @@ struct PluginEditor: View {
         }
         .padding(14)
         .frame(width: 300)
+    }
+
+    /// An EQ slider marked with its band's colour and number, as in the detailed window.
+    private func bandRow(_ part: Int, _ label: String, _ v: Binding<Float>) -> some View {
+        HStack(spacing: 8) {
+            Text("\(part + 1)").font(.system(size: 9, weight: .heavy)).foregroundColor(.black)
+                .frame(width: 14, height: 14).background(Circle().fill(DetailedEQ.bandColor(part)))
+            Text(label).frame(width: 74, alignment: .leading)
+            Slider(value: v, in: -15...15)
+            Text(String(format: "%.1f", v.wrappedValue)).monospacedDigit().frame(width: 52, alignment: .trailing)
+        }
     }
 
     private func row(_ label: String, _ v: Binding<Float>, _ r: ClosedRange<Float>, unit: String = "") -> some View {

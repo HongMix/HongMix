@@ -209,6 +209,18 @@ struct DetailedEQEditor: View {
                 .frame(minHeight: 300, maxHeight: .infinity)
             Rectangle().fill(Theme.hairline).frame(height: 1)
             EQPartPanel(eq: $fx.eq, selected: $selected)
+            Rectangle().fill(Theme.hairline).frame(height: 1)
+            HStack(spacing: 14) {
+                Label(L("점을 끌면 주파수·게인"), systemImage: "hand.draw")
+                Label(L("⌥ 드래그 또는 스크롤: 폭(Q)"), systemImage: "arrow.left.and.right")
+                Label(L("더블클릭: 밴드 초기화"), systemImage: "arrow.counterclockwise")
+                Label(L("HP/LP: 저역·고역 잘라내기"), systemImage: "line.diagonal")
+                Spacer(minLength: 0)
+                Text(L("파란 영역 = 지금 소리 (스펙트럼)")).foregroundColor(Color(red: 0.6, green: 0.8, blue: 1))
+            }
+            .font(.caption).foregroundColor(.secondary).lineLimit(1)
+            .padding(.horizontal, 12).frame(height: 26)
+            .background(Theme.panel)
         }
         .onAppear { EQSpectrumFeed.shared.watch(tapID, preEQ: preEQ) }
         .onChange(of: tapID) { _, id in EQSpectrumFeed.shared.watch(id, preEQ: preEQ) }
@@ -219,10 +231,10 @@ struct DetailedEQEditor: View {
         HStack(spacing: 10) {
             Text(L("상세 EQ")).font(.headline)
             picker
-            Toggle("EQ", isOn: $fx.eqOn)
-                .toggleStyle(.button)
-                .tint(MixerLook.blue)
-                .help(fx.eqOn ? L("EQ 켜짐 — 누르면 바이패스") : L("EQ 꺼짐 (바이패스) — 누르면 켜기"))
+            Toggle(L("EQ 사용"), isOn: $fx.eqOn)
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .help(fx.eqOn ? L("EQ 켜짐 — 끄면 바이패스") : L("EQ 꺼짐 (바이패스) — 켜야 소리에 적용됩니다"))
             Spacer()
             Text(L("스펙트럼")).foregroundColor(.secondary)
             Picker("", selection: $preEQ) {
@@ -337,7 +349,8 @@ struct EQGraph: View {
                             .foregroundColor(isOn ? .black : col), at: c)
             }
             if !on {
-                ctx.draw(Text(L("EQ 꺼짐 (바이패스)")).font(.system(size: 12, weight: .semibold)).foregroundColor(Color(white: 0.7)),
+                ctx.draw(Text(L("EQ 꺼짐 (바이패스) — 위 'EQ 사용'을 켜야 소리에 적용됩니다")).font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(Color.orange.opacity(0.9)),
                          at: CGPoint(x: size.width / 2, y: 18))
             }
         }
@@ -466,23 +479,35 @@ private struct EQGridLayer: View {
 private struct EQSpectrumLayer: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30)) { _ in
-            Canvas { ctx, size in
-                let lv = EQSpectrumFeed.shared.snapshot()
-                guard lv.count > 1 else { return }
-                let map = EQGraphMap(size: size)
-                let bottom = map.plotBottom
-                var p = Path()
-                p.move(to: CGPoint(x: 0, y: bottom))
-                for (i, db) in lv.enumerated() {
-                    let f = SpectrumAnalyzer.frequency(ofPoint: i, points: lv.count)
-                    p.addLine(to: CGPoint(x: map.x(f), y: map.ySpectrum(db)))
-                }
-                p.addLine(to: CGPoint(x: size.width, y: bottom))
-                p.closeSubpath()
-                ctx.fill(p, with: .color(Color(white: 0.75).opacity(0.16)))
-            }
+            // a new value each tick: the drawing below depends on it, so it is redrawn
+            EQSpectrumCanvas(lv: EQSpectrumFeed.shared.snapshot())
         }
         .allowsHitTesting(false)
+    }
+}
+
+private struct EQSpectrumCanvas: View, Equatable {
+    let lv: [Float]
+    var body: some View {
+        Canvas { ctx, size in
+            guard lv.count > 1 else { return }
+            let map = EQGraphMap(size: size)
+            let bottom = map.plotBottom
+            var p = Path()
+            p.move(to: CGPoint(x: 0, y: bottom))
+            for (i, db) in lv.enumerated() {
+                let f = SpectrumAnalyzer.frequency(ofPoint: i, points: lv.count)
+                p.addLine(to: CGPoint(x: map.x(f), y: map.ySpectrum(db)))
+            }
+            var top = p                           // the outline alone (bright), over the filled area (soft)
+            p.addLine(to: CGPoint(x: size.width, y: bottom))
+            p.closeSubpath()
+            ctx.fill(p, with: .linearGradient(Gradient(colors: [Color(red: 0.45, green: 0.7, blue: 1).opacity(0.42),
+                                                                Color(red: 0.45, green: 0.7, blue: 1).opacity(0.06)]),
+                                              startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: 0, y: bottom)))
+            top.addLine(to: CGPoint(x: size.width, y: bottom))
+            ctx.stroke(top, with: .color(Color(red: 0.6, green: 0.8, blue: 1).opacity(0.7)), lineWidth: 1)
+        }
     }
 }
 
@@ -627,5 +652,40 @@ private struct ParamControl: View {
                 .contextMenu { if let reset { Button(L("초기값")) { value = reset } } }
         }
         .frame(width: 150)
+    }
+}
+
+/// The strip's EQ curve, small and read-only (FX › EQ popover): the same curve and band colours as the detailed
+/// window, so the two views read as one EQ.
+struct EQMiniGraph: View {
+    let eq: ParametricEQ
+    let active: Bool
+
+    var body: some View {
+        Canvas { ctx, size in
+            let map = EQGraphMap(size: CGSize(width: size.width, height: size.height + 20))   // no Hz label strip
+            for f in [100.0, 1000, 10000] {
+                var g = Path(); g.move(to: CGPoint(x: map.x(f), y: 0)); g.addLine(to: CGPoint(x: map.x(f), y: size.height))
+                ctx.stroke(g, with: .color(Color.white.opacity(0.07)), lineWidth: 1)
+            }
+            var z = Path(); z.move(to: CGPoint(x: 0, y: map.y(0))); z.addLine(to: CGPoint(x: size.width, y: map.y(0)))
+            ctx.stroke(z, with: .color(Color.white.opacity(0.18)), lineWidth: 1)
+            var p = Path()
+            let steps = max(48, Int(size.width / 3))
+            for i in 0...steps {
+                let x = CGFloat(i) / CGFloat(steps) * size.width
+                let y = map.y(max(-EQGraphMap.maxDB, min(EQGraphMap.maxDB, eq.responseDB(at: map.freq(x)))))
+                if i == 0 { p.move(to: CGPoint(x: x, y: y)) } else { p.addLine(to: CGPoint(x: x, y: y)) }
+            }
+            ctx.stroke(p, with: .color(Color.white.opacity(active ? 0.9 : 0.35)), lineWidth: 1.5)
+            for part in 0..<4 where eq[part].on {
+                let b = eq[part]
+                let c = CGPoint(x: map.x(Double(b.freq)), y: map.y(Double(b.gain)))
+                ctx.fill(Path(ellipseIn: CGRect(x: c.x - 4, y: c.y - 4, width: 8, height: 8)),
+                         with: .color(DetailedEQ.bandColor(part).opacity(active ? 1 : 0.45)))
+            }
+        }
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color(white: 0.055)))
+        .clipShape(RoundedRectangle(cornerRadius: 6))
     }
 }
