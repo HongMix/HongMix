@@ -1667,6 +1667,7 @@ struct PluginRow: View {
     var gain: Binding<Float>? = nil
     /// The strip, for the detailed EQ window (DetailedEQ.ref); nil = no "Detailed EQ…" button.
     var eqStrip: String? = nil
+    @Environment(\.openWindow) private var openWindow
     @ViewState private var editing: PluginKind? = nil
     @ViewState private var editingGain = false
     @ObservedObject private var library = AUPluginLibrary.shared
@@ -1701,6 +1702,12 @@ struct PluginRow: View {
                 Toggle(L("컴프레서"), isOn: $fx.compOn)
                 Divider()
                 ForEach(PluginKind.allCases) { k in Button(k.title + " …") { editing = k } }
+                if let s = eqStrip {
+                    Button(L("상세 EQ…")) {
+                        DetailedEQ.select(s)
+                        openWindow(id: DetailedEQ.windowID)
+                    }
+                }
                 if let g = gain {
                     Divider()
                     Button(Lf("게인 %@ dB …", GainText.short(g.wrappedValue))) { editingGain = true }

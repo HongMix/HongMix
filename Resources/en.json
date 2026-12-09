@@ -3077,13 +3077,10 @@
   "확대되는 크롭(예: 1080p 프로그램 → 1080×1920)을 일반 확대보다 선명하게 만듭니다. GPU를 조금 더 씁니다. 다음 시작부터 적용됩니다.": "Makes an enlarged crop (e.g. a 1080p program sent as 1080×1920) sharper than plain scaling. Uses a little more GPU. Applies from the next start.",
   "출력 화면": "Output picture",
   "세로형": "Vertical",
-  "%@ · %@ · 키프레임 %@초": "%@ · %@ · keyframe every %@ s",
   "검정 배경": "Black background",
-  "고급 · 딜레이…": "Advanced · Delay…",
   "권장 %@ · AAC %@ kbps": "Recommended %@ · AAC %@ kbps",
   "권장 %@": "Rec. %@",
   "로그인": "Login",
-  "방송 딜레이 %@": "Broadcast delay %@",
   "블러 배경": "Blurred background",
   "세로 안전 영역 · MetalFX": "Vertical safe area · MetalFX",
   "세로(9:16)나 정사각(1:1)을 고르면 프로그램에서 잘라 이 출력만 그 모양으로 내보냅니다. 가로와 세로를 동시에 보내려면 스트림 출력을 하나 더 만드세요.": "Choose vertical (9:16) or square (1:1) to cut that shape from the program for this output only. To send landscape and vertical at once, add another stream output.",
@@ -3110,5 +3107,6 @@
   "켜기": "On",
   "밴드 초기화": "Reset band",
   "기울기": "Slope",
-  "주파수": "Frequency"
+  "주파수": "Frequency",
+  "고급": "Advanced"
 }

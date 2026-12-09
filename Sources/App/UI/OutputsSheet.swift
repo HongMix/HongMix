@@ -309,7 +309,6 @@ struct OutputEditor: View {
             }
     }
 
-    @ViewState var qualityMore = false
     @ViewState var routingMore = false
 
     var body: some View {

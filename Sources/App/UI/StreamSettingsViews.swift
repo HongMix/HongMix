@@ -201,7 +201,7 @@ struct ReframeSection: View {
                 }
                 .pickerStyle(.segmented).labelsHidden()
                 .disabled(running)
-                previews(height: 112)
+                previews(height: 100)
                 HStack(spacing: 6) {
                     if output.config.fill == .crop {
                         Button(L("왼쪽")) { output.config.cropX = 0 }
@@ -324,6 +324,7 @@ struct ReframeSection: View {
             Image(systemName: "arrow.right").foregroundColor(.secondary)
             VStack(alignment: .leading, spacing: 4) {
                 Text(Lf("결과 %@×%@", "\(size.0)", "\(size.1)")).font(.caption).foregroundColor(.secondary)
+                    .fixedSize().frame(width: rw, alignment: .trailing)
                 MonitorView(fps: 30, source: { [engine] in src.frame(engine.programSlot.latest()) })
                     .frame(width: rw, height: ph)
                     .clipShape(RoundedRectangle(cornerRadius: 4))
@@ -522,7 +523,7 @@ struct StreamBox<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title).font(.system(size: 12, weight: .bold)).foregroundColor(.secondary).padding(.leading, 2)
-            VStack(alignment: .leading, spacing: 8) { content }
+            VStack(alignment: .leading, spacing: 7) { content }
                 .padding(10)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.05)))
@@ -543,10 +544,6 @@ struct PlatformInfoLine: View {
             }
             Label { Text(platform.keyHint).lineLimit(2).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "key.fill") }
                 .foregroundColor(.secondary)
-            if platform.vertical {
-                Text(L("가로 방송과 함께 보내려면 '스트림 추가'로 출력을 하나 더 만들어 각각 다른 키를 넣으세요."))
-                    .foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
             if let d = platform.docs, let url = URL(string: d) {
                 Link(destination: url) { Label(L("공식 권장 설정 보기"), systemImage: "arrow.up.right.square") }
             }
@@ -566,7 +563,7 @@ extension OutputEditor {
     /// Settings › Streaming in one window: source on top, destination and picture side by side, quality below;
     /// rarely used settings in popovers.
     var streamLayout: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 TextField(L("이름"), text: $output.config.name).labelsHidden().frame(width: 130)
                 Picker(L("비디오 소스"), selection: sourceChoice) { sourceItems }.frame(maxWidth: 260)
@@ -579,23 +576,28 @@ extension OutputEditor {
                     .help(L("오버레이 · 믹스마이너스 · 이중 경로"))
                     .popover(isPresented: $routingMore, arrowEdge: .bottom) { routingPopover }
                 Spacer(minLength: 0)
+                Button(role: .destructive) { engine.removeOutput(output) } label: {
+                    Label(L("이 출력 삭제"), systemImage: "trash")
+                }
+                .controlSize(.small)
             }
             .disabled(output.running)
             HStack(alignment: .top, spacing: 12) {
+                // equal halves: a long line on one side wraps instead of pushing the other out of the window
                 StreamBox(title: L("대상")) { destination }
+                    .frame(minWidth: 0, maxWidth: .infinity)
                     .disabled(output.running)
                 StreamBox(title: L("출력 화면")) { ReframeSection(output: output, compact: true) }
+                    .frame(minWidth: 0, maxWidth: .infinity)
             }
             .fixedSize(horizontal: false, vertical: true)
             StreamBox(title: L("화질")) { quality }
                 .fixedSize(horizontal: false, vertical: true)
                 .disabled(output.running)
+            StreamBox(title: L("고급")) { streamAdvanced }
+                .fixedSize(horizontal: false, vertical: true)
+                .disabled(output.running)
             Spacer(minLength: 0)
-            HStack {
-                Spacer()
-                Button(role: .destructive) { engine.removeOutput(output) } label: { Text(L("이 출력 삭제")) }
-            }
-            .disabled(output.running)
         }
         .padding(14)
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
@@ -687,6 +689,7 @@ extension OutputEditor {
             TextField("URL", text: $output.config.customURL)
             Text(L("예: srt://host:port?mode=caller, rtmp://…, udp://239.0.0.1:5000?pkt_size=1316"))
                 .font(.caption).foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         Text(maskedURL)
             .font(.caption.monospaced()).foregroundColor(.secondary)
@@ -716,7 +719,7 @@ extension OutputEditor {
                         }
                     } else {
                         Picker("", selection: $output.config.outHeight) {
-                            Text(Lf("프로젝트와 같게 (%@p)", "\(engine.format.height)")).tag(0)
+                            Text(Lf("원본 (%@)", "\(engine.format.height)p")).tag(0)
                             ForEach([1440, 1080, 720, 540].filter { $0 < engine.format.height }, id: \.self) { h in
                                 Text(verbatim: "\(h)p").tag(h)
                             }
@@ -726,7 +729,7 @@ extension OutputEditor {
                 .labelsHidden().frame(minWidth: 0, maxWidth: .infinity)
                 if engine.format.fps >= 47.9 {
                     Picker("", selection: $output.config.fpsDivisor) {
-                        Text(Lf("프로젝트와 같게 (%@)", String(format: "%.2f", engine.format.fps))).tag(1)
+                        Text(Lf("원본 (%@)", String(format: "%.2f", engine.format.fps))).tag(1)
                         Text(Lf("절반 (%@)", String(format: "%.2f", engine.format.fps / 2))).tag(2)
                     }
                     .labelsHidden()
@@ -781,17 +784,7 @@ extension OutputEditor {
                                : L("확대 없이 프로그램에서 잘라 냅니다."))
                     .font(.caption).foregroundColor(up > 1.3 ? .orange : .secondary)
             }
-            if output.config.delaySeconds > 0 {
-                Label(Lf("방송 딜레이 %@", OutputEditor.delayLabel(output.config.delaySeconds)), systemImage: "clock")
-                    .font(.caption).foregroundColor(.orange)
-            }
             Spacer(minLength: 0)
-            Text(Lf("%@ · %@ · 키프레임 %@초", output.config.videoCodec == "hevc" ? "HEVC" : "H.264",
-                    output.config.cbr ? "CBR" : "VBR", String(format: "%g", output.config.keyintSeconds)))
-                .font(.caption).foregroundColor(.secondary)
-            Button(L("고급 · 딜레이…")) { qualityMore.toggle() }
-                .controlSize(.small)
-                .popover(isPresented: $qualityMore, arrowEdge: .bottom) { advancedPopover }
         }
     }
 
@@ -799,29 +792,54 @@ extension OutputEditor {
         Text(s).font(.caption).foregroundColor(.secondary).lineLimit(1)
     }
 
-    private var advancedPopover: some View {
-        Form {
-            Section(L("인코딩")) {
-                Picker(L("비디오 코덱"), selection: $output.config.videoCodec) {
-                    Text("H.264").tag("h264")
-                    Text("HEVC (H.265)").tag("hevc")
+    /// Codec, rate control, keyframes, encoder and delay — shown under 화질 (one window, nothing folded).
+    @ViewBuilder var streamAdvanced: some View {
+        Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 4) {
+            GridRow {
+                head(L("비디오 코덱")); head(L("비트레이트 방식")); head(L("키프레임 간격")); head(L("방송 딜레이"))
+            }
+            GridRow {
+                Picker("", selection: $output.config.videoCodec) {
+                    Text(verbatim: "H.264").tag("h264")
+                    Text(verbatim: "HEVC (H.265)").tag("hevc")
                 }
-                if output.config.videoCodec == "hevc", output.config.proto == .rtmp, let p = output.config.platform, !p.hevc {
-                    Label(Lf("%@ — RTMP로 HEVC를 받지 않을 수 있습니다. 연결이 안 되면 H.264로 바꾸세요.", p.name),
-                          systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption).foregroundColor(.orange)
-                }
-                Picker(L("비트레이트 방식"), selection: $output.config.cbr) {
-                    Text("VBR").tag(false)
+                .labelsHidden()
+                Picker("", selection: $output.config.cbr) {
+                    Text(verbatim: "VBR").tag(false)
                     Text(L("CBR (고정)")).tag(true)
                 }
-                .pickerStyle(.segmented)
-                DecimalField(L("키프레임 간격"), value: $output.config.keyintSeconds, in: 1...10, unit: L("초"), step: 1)
-                Toggle(L("하드웨어 인코더 (VideoToolbox) 우선"), isOn: $output.config.hardwareEncoder)
+                .pickerStyle(.segmented).labelsHidden()
+                DecimalField("", value: $output.config.keyintSeconds, in: 1...10, unit: L("초"), step: 1)
+                Picker("", selection: $output.config.delaySeconds) {
+                    Text(L("끔 (실시간)")).tag(0)
+                    ForEach(OutputEditor.delayChoices(including: output.config.delaySeconds), id: \.self) { s in
+                        Text(OutputEditor.delayLabel(s)).tag(s)
+                    }
+                }
+                .labelsHidden()
             }
-            Section(L("방송 딜레이")) { delayRows }
         }
-        .formStyle(.grouped)
-        .frame(width: 480, height: output.config.delaySeconds > 0 ? 560 : 330)
+        HStack(spacing: 10) {
+            Toggle(L("하드웨어 인코더 (VideoToolbox) 우선"), isOn: $output.config.hardwareEncoder)
+            Spacer(minLength: 0)
+            if output.config.delaySeconds > 0 {
+                Picker(L("딜레이 보관 위치"), selection: $output.config.delayStorage) {
+                    Text(L("자동 (1분 이하 메모리, 그 이상 디스크)")).tag("auto")
+                    Text(L("메모리")).tag("memory")
+                    Text(L("디스크 (SSD)")).tag("disk")
+                }
+                .fixedSize()
+            }
+        }
+        if output.config.videoCodec == "hevc", output.config.proto == .rtmp, let p = output.config.platform, !p.hevc {
+            Label(Lf("%@ — RTMP로 HEVC를 받지 않을 수 있습니다. 연결이 안 되면 H.264로 바꾸세요.", p.name),
+                  systemImage: "exclamationmark.triangle.fill")
+                .font(.caption).foregroundColor(.orange).lineLimit(2)
+        }
+        if output.config.delaySeconds > 0 {
+            Text(output.config.delaySummary(format: engine.format))
+                .font(.caption).monospacedDigit()
+                .foregroundColor(output.config.delaySummary(format: engine.format).hasSuffix(L("공간 부족!")) ? .orange : .secondary)
+        }
     }
 }

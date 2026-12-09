@@ -100,6 +100,10 @@ enum UISnapshots {
                 InputCloseConfirm.close(engine.inputs[n - 1], engine: engine)
                 return nil
             }
+            // "layoutcheck": lays Settings › Streaming out for every platform / protocol / shape / fill and the states
+            // that add text (delay, HEVC warning, changed values, long URL) at the sheet's editor width, and lists every
+            // combination whose content is wider (cut off) or taller than the pane. Answered as text — 2.8.2
+            if name.lowercased() == "layoutcheck" { return layoutCheck(engine: engine) }
             // "streamsheet-<platform>[-blur|-black]": the whole Settings › Streaming sheet with an output "Sample" set up
             // for that platform (added to the project; a real window) — 2.8.2
             if parts.count >= 2, parts[0] == "streamsheet" {
@@ -183,6 +187,54 @@ enum UISnapshots {
             }
             return "Unknown view \(name)"
         }
+    }
+
+    /// Editor pane of Settings › Streaming at its narrowest (sheet 980 − list 230 − divider) and the sheet's body height.
+    static let streamPane = CGSize(width: 740, height: 640)
+
+    static func layoutCheck(engine: SwitcherEngine) -> String {
+        var cases: [(String, OutputConfig)] = []
+        func add(_ n: String, _ f: (inout OutputConfig) -> Void) {
+            var c = OutputConfig.defaultConfig(kind: .stream); c.name = "Stream"; f(&c); cases.append((n, c))
+        }
+        let long = "rtmps://very-long-ingest-server-name.region-1.example-streaming-platform.com:443/live/app/with/a/long/path"
+        for p in StreamPlatform.all + [nil] {
+            for a in OutputAspect.allCases { for fl in OutputFill.allCases {
+                if a == .original && fl != .crop { continue }
+                let tag = "\(p?.id ?? "other")/\(a.rawValue)/\(fl.rawValue)"
+                add(tag) { c in if let p { c.apply(platform: p, program: engine.format) }; c.aspect = a; c.fill = fl }
+                add(tag + "/changed+delay+hevc+long") { c in
+                    if let p { c.apply(platform: p, program: engine.format) }
+                    c.aspect = a; c.fill = fl; c.videoKbps += 3000; c.audioKbps = 320; c.fpsDivisor = 1; c.reframeHeight = 1920
+                    c.outHeight = 720; c.delaySeconds = 1800; c.delayStorage = "disk"; c.videoCodec = "hevc"
+                    c.rtmpServer = long; c.streamKey = "abcd-efgh-ijkl-mnop"; c.rtmpUsername = "user"; c.rtmpPassword = "pw"
+                    c.name = "A very long output name for the vertical stream"
+                }
+            } }
+        }
+        for a in OutputAspect.allCases { for fl in OutputFill.allCases {
+            if a == .original && fl != .crop { continue }
+            for mode in ["caller", "listener"] {
+                add("srt-\(mode)/\(a.rawValue)/\(fl.rawValue)") { c in
+                    c.proto = .srt; c.srtMode = mode; c.srtHost = "very-long-hostname.studio.example.com"; c.srtPassphrase = "0123456789"
+                    c.srtStreamID = "publish:a-very-long-stream-id/with/parts"; c.aspect = a; c.fill = fl
+                }
+            }
+            add("custom/\(a.rawValue)/\(fl.rawValue)") { c in c.proto = .custom; c.customURL = long + "?a=1&b=2"; c.aspect = a; c.fill = fl }
+        } }
+        var bad: [String] = []
+        for (n, c) in cases {
+            let host = NSHostingController(rootView: OutputEditor(output: OutputChannel(config: c)).environment(engine)
+                                            .preferredColorScheme(.dark))
+            // offered exactly the pane: content that can't shrink to it answers bigger
+            let fit = host.sizeThatFits(in: streamPane)
+            guard fit.width.isFinite, fit.height.isFinite else { bad.append("\(n): unbounded"); continue }
+            if fit.width > streamPane.width + 0.5 || fit.height > streamPane.height + 0.5 {
+                bad.append("\(n): \(Int(fit.width))×\(Int(fit.height))")
+            }
+        }
+        return "checked \(cases.count) layouts at \(Int(streamPane.width))×\(Int(streamPane.height)); too big: \(bad.count)"
+            + (bad.isEmpty ? "" : "\n" + bad.joined(separator: "\n"))
     }
 
     private static var keep: [NSWindow] = []
