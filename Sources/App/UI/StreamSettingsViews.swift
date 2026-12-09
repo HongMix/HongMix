@@ -1,0 +1,434 @@
+import SwiftUI
+import CoreVideo
+
+// Settings › Streaming: platform list, picture shape (9:16 / 1:1 crop with a live preview) and quality.
+
+/// The platform list: one flat menu, each row with its recommended picture and bitrate.
+struct PlatformPicker: View {
+    @Environment(SwitcherEngine.self) var engine
+    @ObservedObject var output: OutputChannel
+
+    var body: some View {
+        Picker(L("플랫폼"), selection: Binding(get: { output.config.platformID },
+                                              set: { id in
+                                                  if let p = StreamPlatform.find(id) { output.config.apply(platform: p, program: engine.format) }
+                                                  else { output.config.platformID = "" }
+                                              })) {
+            ForEach(StreamPlatform.all) { p in
+                row(p).tag(p.id)
+            }
+            Divider()
+            Text(L("기타 RTMP 서버")).tag("")
+        }
+    }
+
+    private func row(_ p: StreamPlatform) -> Text {
+        var t = Text(p.name) + Text("   ") + Text(p.spec).foregroundColor(.secondary)
+        if p.rtmpsOnly { t = t + Text("  ") + Text(Image(systemName: "lock.fill")) }
+        if p.vertical { t = t + Text("  ") + Text(Image(systemName: "rectangle.portrait")) }
+        return t
+    }
+}
+
+/// Recommended values of the chosen platform, where its key is and a link to its own guidance.
+struct PlatformInfoCard: View {
+    let platform: StreamPlatform
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text(platform.name).font(.system(size: 13, weight: .bold))
+                if platform.rtmpsOnly { tag("RTMPS", systemImage: "lock.fill") }
+                if platform.vertical { tag(L("세로"), systemImage: "rectangle.portrait") }
+                if platform.hevc { tag("HEVC") }
+            }
+            Text(L("권장 설정")).font(.caption.weight(.semibold)).foregroundColor(.secondary)
+            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 2) {
+                GridRow { label(L("화면")); value(platform.aspect == .original ? "16:9" : platform.aspect.rawValue) }
+                GridRow { label(L("해상도")); value(platform.aspect == .vertical ? "\(platform.height * 9 / 16)×\(platform.height)" : "\(platform.height)p") }
+                GridRow { label(L("프레임")); value("\(platform.fps) fps") }
+                GridRow { label(L("비디오")); value("\(platform.videoKbps) kbps") }
+                GridRow { label(L("오디오")); value("AAC \(platform.audioKbps) kbps") }
+            }
+            Divider()
+            Label {
+                Text(platform.keyHint).fixedSize(horizontal: false, vertical: true)
+            } icon: { Image(systemName: "key.fill") }
+            .font(.caption)
+            if platform.vertical {
+                Label {
+                    Text(L("가로 방송과 함께 보내려면 '스트림 추가'로 출력을 하나 더 만들어 각각 다른 키를 넣으세요."))
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: { Image(systemName: "rectangle.on.rectangle") }
+                .font(.caption).foregroundColor(.secondary)
+            }
+            if let d = platform.docs, let url = URL(string: d) {
+                Link(destination: url) {
+                    Label(L("공식 권장 설정 보기"), systemImage: "arrow.up.right.square")
+                }
+                .font(.caption)
+            }
+        }
+        .padding(10)
+        .frame(width: 250, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.08)))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.18)))
+    }
+
+    private func label(_ s: String) -> some View { Text(s).font(.caption).foregroundColor(.secondary) }
+    private func value(_ s: String) -> some View { Text(s).font(.caption.monospacedDigit()) }
+    private func tag(_ s: String, systemImage: String? = nil) -> some View {
+        HStack(spacing: 2) {
+            if let i = systemImage { Image(systemName: i) }
+            Text(s)
+        }
+        .font(.system(size: 9, weight: .bold))
+        .padding(.horizontal, 5).padding(.vertical, 1)
+        .background(Capsule().fill(Color.secondary.opacity(0.18)))
+    }
+}
+
+/// "권장 6000 kbps보다 높음 · 변경됨  ↺ 권장값으로" under a field that differs from the platform's value.
+struct RecommendedNote: View {
+    let changed: Bool
+    /// Text of the recommendation, e.g. "6000 kbps".
+    let recommended: String
+    /// true = higher, false = lower, nil = just different.
+    var higher: Bool? = nil
+    let reset: () -> Void
+
+    var body: some View {
+        if changed {
+            HStack(spacing: 6) {
+                Image(systemName: "pencil.circle.fill").foregroundColor(.orange)
+                Text(note).foregroundColor(.secondary)
+                Button(L("↺ 권장값으로"), action: reset)
+                    .buttonStyle(.link)
+            }
+            .font(.caption)
+        }
+    }
+
+    private var note: String {
+        switch higher {
+        case true?: return Lf("권장 %@보다 높음 · 변경됨", recommended)
+        case false?: return Lf("권장 %@보다 낮음 · 변경됨", recommended)
+        case nil: return Lf("권장 %@ · 변경됨", recommended)
+        }
+    }
+}
+
+/// Draws a small reframed picture for the settings preview (display-link thread; settings from the main thread).
+final class ReframePreviewSource {
+    private let lock = NSLock()
+    private var reframer: OutputReframer?
+    private var key = ""
+    private var last: (CVPixelBuffer, CVPixelBuffer)?
+    var cropX = 0.5 { didSet { lock.lock(); reframer?.target = cropX; lock.unlock() } }
+
+    func configure(aspect: OutputAspect, fill: OutputFill, cropX x: Double) {
+        let k = "\(aspect.rawValue)/\(fill.rawValue)"
+        lock.lock()
+        if k != key || reframer == nil {
+            let r = aspect.ratio ?? 16.0 / 9.0
+            let h = 320, w = Int((Double(h) * r).rounded()) & ~1
+            reframer = aspect == .original ? nil : OutputReframer(width: w, height: h, aspect: aspect, fill: fill, x: x, upscale: false)
+            key = k; last = nil
+        }
+        reframer?.target = x
+        lock.unlock()
+    }
+
+    func frame(_ program: CVPixelBuffer?) -> CVPixelBuffer? {
+        guard let program else { return nil }
+        lock.lock(); defer { lock.unlock() }
+        guard let r = reframer else { return program }
+        if let l = last, l.0 === program, r.target == lastTarget { return l.1 }
+        guard let out = r.apply(program) else { return last?.1 }
+        last = (program, out); lastTarget = r.target
+        return out
+    }
+    private var lastTarget = -1.0
+}
+
+/// Settings › 화면: picture shape, fill, the crop preview and position (the position works while on air).
+struct ReframeSection: View {
+    @Environment(SwitcherEngine.self) var engine
+    @ObservedObject var output: OutputChannel
+    @AppStorage("previewReframeGuide") private var guide = false
+    @ViewState private var preview = ReframePreviewSource()
+
+    private var running: Bool { output.running }
+    private var program: (Int, Int) { (engine.format.width, engine.format.height) }
+
+    var body: some View {
+        Section(L("화면")) {
+            Picker(L("화면 비율"), selection: $output.config.aspect) {
+                Text(Lf("원본 (%@)", ratioLabel)).tag(OutputAspect.original)
+                Text(L("세로 9:16")).tag(OutputAspect.vertical)
+                Text(L("정사각 1:1")).tag(OutputAspect.square)
+            }
+            .pickerStyle(.segmented)
+            .disabled(running)
+            if output.config.aspect != .original {
+                Picker(L("채우기"), selection: $output.config.fill) {
+                    Text(L("크롭")).tag(OutputFill.crop)
+                    Text(L("맞춤 + 블러 배경")).tag(OutputFill.blur)
+                    Text(L("맞춤 + 검정")).tag(OutputFill.black)
+                }
+                .pickerStyle(.segmented)
+                .disabled(running)
+                previews
+                if output.config.fill == .crop {
+                    LabeledContent(L("크롭 위치")) {
+                        HStack(spacing: 6) {
+                            Button(L("왼쪽")) { output.config.cropX = 0 }
+                            Button(L("가운데")) { output.config.cropX = 0.5 }
+                            Button(L("오른쪽")) { output.config.cropX = 1 }
+                            Slider(value: $output.config.cropX, in: 0...1)
+                                .frame(minWidth: 120)
+                        }
+                        .controlSize(.small)
+                    }
+                    Text(L("방송 중에도 움직일 수 있습니다 — 새 위치로 부드럽게 이동합니다. API: SetOutputCrop"))
+                        .font(.caption).foregroundColor(.secondary)
+                }
+                Toggle(L("Preview에 세로 안전 영역 표시"), isOn: $guide)
+                if output.config.fill == .crop {
+                    Toggle(isOn: $output.config.metalFXUpscale) {
+                        HStack(spacing: 6) {
+                            Text(L("MetalFX 업스케일"))
+                            Text(L("실험적")).font(.system(size: 9, weight: .bold))
+                                .padding(.horizontal, 5).padding(.vertical, 1)
+                                .background(Capsule().fill(Color.orange.opacity(0.25)))
+                        }
+                    }
+                    .disabled(running)
+                    Text(L("확대되는 크롭(예: 1080p 프로그램 → 1080×1920)을 일반 확대보다 선명하게 만듭니다. GPU를 조금 더 씁니다. 다음 시작부터 적용됩니다."))
+                        .font(.caption).foregroundColor(.secondary)
+                }
+            }
+        }
+        .onAppear { sync() }
+        .onChange(of: output.config.aspect) { _, _ in sync() }
+        .onChange(of: output.config.fill) { _, _ in sync() }
+        .onChange(of: output.config.cropX) { _, x in preview.cropX = x }
+    }
+
+    private func sync() { preview.configure(aspect: output.config.aspect, fill: output.config.fill, cropX: output.config.cropX) }
+
+    private var ratioLabel: String {
+        func gcd(_ a: Int, _ b: Int) -> Int { b == 0 ? a : gcd(b, a % b) }
+        let g = max(1, gcd(program.0, program.1))
+        return "\(program.0 / g):\(program.1 / g)"
+    }
+
+    /// Program with the crop box (drag it) → what this output sends.
+    private var previews: some View {
+        let ph: CGFloat = 150
+        let pw = ph * CGFloat(program.0) / CGFloat(max(1, program.1))
+        let size = ReframeGeometry.size(aspect: output.config.aspect, program: program, height: output.config.reframeHeight)
+        let rw = ph * CGFloat(size.0) / CGFloat(size.1)
+        let src = preview
+        return HStack(alignment: .center, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L("프로그램")).font(.caption).foregroundColor(.secondary)
+                ZStack(alignment: .topLeading) {
+                    MonitorView(fps: 30, source: { [engine] in engine.programSlot.latest() })
+                    if output.config.fill == .crop {
+                        cropBox(width: pw, height: ph, out: size)
+                    }
+                }
+                .frame(width: pw, height: ph)
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+            }
+            Image(systemName: "arrow.right").foregroundColor(.secondary)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(Lf("결과 %@×%@", "\(size.0)", "\(size.1)")).font(.caption).foregroundColor(.secondary)
+                MonitorView(fps: 30, source: { [engine] in src.frame(engine.programSlot.latest()) })
+                    .frame(width: rw, height: ph)
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.orange, lineWidth: 1.5))
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func cropBox(width: CGFloat, height: CGFloat, out: (Int, Int)) -> some View {
+        let r = ReframeGeometry.cropRect(source: program, out: out, x: output.config.cropX)
+        let s = width / CGFloat(program.0)
+        let bw = r.width * s, bh = r.height * s, bx = r.minX * s, by = r.minY * s
+        return ZStack(alignment: .topLeading) {
+            // dim what is cut away
+            Path { p in
+                p.addRect(CGRect(x: 0, y: 0, width: width, height: height))
+                p.addRect(CGRect(x: bx, y: by, width: bw, height: bh))
+            }
+            .fill(Color.black.opacity(0.55), style: FillStyle(eoFill: true))
+            Rectangle().stroke(Color.orange, lineWidth: 2)
+                .frame(width: bw, height: bh)
+                .offset(x: bx, y: by)
+        }
+        .frame(width: width, height: height, alignment: .topLeading)
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+            // the box centre follows the pointer
+            output.config.cropX = min(max(Double(g.location.x / width), 0), 1)
+        })
+        .help(L("주황색 상자를 끌어 내보낼 부분을 고르세요"))
+    }
+}
+
+/// The main Preview monitor: the part a 9:16 / 1:1 output sends (Settings › 화면 › Preview에 세로 안전 영역 표시).
+struct ReframeGuide: View {
+    @Environment(SwitcherEngine.self) var engine
+    @ObservedObject var output: OutputChannel
+
+    var body: some View {
+        GeometryReader { g in
+            let prog = (engine.format.width, engine.format.height)
+            let size = ReframeGeometry.size(aspect: output.config.aspect, program: prog, height: output.config.reframeHeight)
+            let crop = output.config.fill == .crop
+            let r = crop ? ReframeGeometry.cropRect(source: prog, out: size, x: output.config.cropX)
+                         : CGRect(x: 0, y: 0, width: prog.0, height: prog.1)
+            let s = g.size.width / CGFloat(prog.0)
+            let rect = CGRect(x: r.minX * s, y: r.minY * s, width: r.width * s, height: r.height * s)
+            ZStack(alignment: .topLeading) {
+                if crop {
+                    Path { p in
+                        p.addRect(CGRect(origin: .zero, size: g.size))
+                        p.addRect(rect)
+                    }
+                    .fill(Color.black.opacity(0.35), style: FillStyle(eoFill: true))
+                }
+                Rectangle().stroke(Color.orange.opacity(0.9), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+                    .frame(width: rect.width, height: rect.height)
+                    .offset(x: rect.minX, y: rect.minY)
+                Text(output.config.name + " · " + output.config.aspect.rawValue)
+                    .font(.system(size: 9, weight: .bold))
+                    .padding(.horizontal, 4).padding(.vertical, 1)
+                    .background(Color.orange.opacity(0.9)).foregroundColor(.black)
+                    .offset(x: rect.minX + 3, y: rect.minY + 3)
+            }
+        }
+    }
+}
+
+extension OutputEditor {
+    /// Streaming: picture size, frame rate and bitrate (with the platform's recommendation), the rest folded.
+    @ViewBuilder var streamQualitySection: some View {
+        let p = output.config.platform
+        let dev = p.map { output.config.deviation(from: $0, program: engine.format) } ?? []
+        let program = (engine.format.width, engine.format.height)
+        Section(L("화질")) {
+            if output.config.aspect == .original {
+                Picker(L("해상도"), selection: $output.config.outHeight) {
+                    Text(Lf("프로젝트와 같게 (%@p)", "\(engine.format.height)")).tag(0)
+                    ForEach([1440, 1080, 720, 540].filter { $0 < engine.format.height }, id: \.self) { h in
+                        Text("\(h)p").tag(h)
+                    }
+                }
+            } else {
+                let auto = ReframeGeometry.size(aspect: output.config.aspect, program: program, height: 0)
+                let options = output.config.aspect == .vertical ? [1280, 1920] : [720, 1080]
+                Picker(L("해상도"), selection: $output.config.reframeHeight) {
+                    Text(Lf("자동 (%@)", "\(auto.0)×\(auto.1)")).tag(0)
+                    ForEach(options, id: \.self) { h in
+                        let s = ReframeGeometry.size(aspect: output.config.aspect, program: program, height: h)
+                        Text("\(s.0)×\(s.1)").tag(h)
+                    }
+                }
+                if output.config.fill == .crop {
+                    let size = ReframeGeometry.size(aspect: output.config.aspect, program: program, height: output.config.reframeHeight)
+                    let up = ReframeGeometry.upscale(source: program, out: size)
+                    Text(up > 1.01
+                         ? Lf("프로그램 일부를 %@배 확대해 내보냅니다 (4K 프로그램이면 1080×1920도 확대 없이 나갑니다).", String(format: "%.2f", up))
+                         : L("확대 없이 프로그램에서 잘라 냅니다."))
+                        .font(.caption).foregroundColor(up > 1.3 ? .orange : .secondary)
+                }
+            }
+            if let p, dev.contains(.size) {
+                RecommendedNote(changed: true, recommended: p.aspect == .vertical ? "\(p.height * 9 / 16)×\(p.height)" : "\(p.height)p") {
+                    output.config.outHeight = p.recommendedOutHeight(program: engine.format)
+                    output.config.reframeHeight = p.recommendedReframeHeight(program: engine.format)
+                    if output.config.aspect != p.aspect { output.config.aspect = p.aspect }
+                }
+            }
+            if engine.format.fps >= 47.9 {
+                Picker(L("프레임레이트"), selection: $output.config.fpsDivisor) {
+                    Text(Lf("프로젝트와 같게 (%@)", String(format: "%.2f", engine.format.fps))).tag(1)
+                    Text(Lf("절반 (%@)", String(format: "%.2f", engine.format.fps / 2))).tag(2)
+                }
+                if let p, dev.contains(.fps) {
+                    RecommendedNote(changed: true, recommended: "\(p.fps) fps",
+                                    higher: output.config.fpsDivisor < p.recommendedFPSDivisor(program: engine.format)) {
+                        output.config.fpsDivisor = p.recommendedFPSDivisor(program: engine.format)
+                    }
+                }
+            }
+            NumberField(L("비디오 비트레이트"), value: $output.config.videoKbps, in: 500...100000, unit: "kbps")
+            if let p, dev.contains(.videoKbps) {
+                RecommendedNote(changed: true, recommended: "\(p.videoKbps) kbps", higher: output.config.videoKbps > p.videoKbps) {
+                    output.config.videoKbps = p.videoKbps
+                }
+            }
+            Picker(L("오디오 비트레이트 (AAC)"), selection: $output.config.audioKbps) {
+                ForEach([96, 128, 160, 192, 256, 320], id: \.self) { Text("\($0) kbps").tag($0) }
+            }
+            if let p, dev.contains(.audioKbps) {
+                RecommendedNote(changed: true, recommended: "\(p.audioKbps) kbps", higher: output.config.audioKbps > p.audioKbps) {
+                    output.config.audioKbps = p.audioKbps
+                }
+            }
+            DisclosureGroup(L("고급 (코덱 · CBR · 키프레임 · 하드웨어 인코더)")) {
+                Picker(L("비디오 코덱"), selection: $output.config.videoCodec) {
+                    Text("H.264").tag("h264")
+                    Text("HEVC (H.265)").tag("hevc")
+                }
+                if output.config.videoCodec == "hevc", output.config.proto == .rtmp, let p, !p.hevc {
+                    Label(Lf("%@ — RTMP로 HEVC를 받지 않을 수 있습니다. 연결이 안 되면 H.264로 바꾸세요.", p.name),
+                          systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundColor(.orange)
+                }
+                Picker(L("비트레이트 방식"), selection: $output.config.cbr) {
+                    Text("VBR").tag(false)
+                    Text(L("CBR (고정)")).tag(true)
+                }
+                .pickerStyle(.segmented)
+                DecimalField(L("키프레임 간격"), value: $output.config.keyintSeconds, in: 1...10, unit: L("초"), step: 1)
+                Toggle(L("하드웨어 인코더 (VideoToolbox) 우선"), isOn: $output.config.hardwareEncoder)
+            }
+        }
+        .disabled(output.running)
+    }
+}
+
+/// Sum of what the stream outputs send (Settings › Streaming, under the list).
+struct UploadTotal: View {
+    @Environment(SwitcherEngine.self) var engine
+    let outputs: [OutputChannel]
+
+    var body: some View {
+        // configs are per-output objects: refresh once a second instead of observing each
+        TimelineView(.periodic(from: .now, by: 1)) { _ in content }
+    }
+
+    @ViewBuilder private var content: some View {
+        let streams = outputs.filter { $0.config.kind == .stream }
+        let kbps = streams.reduce(0) { $0 + $1.config.videoKbps + $1.config.audioKbps }
+        let live = streams.filter(\.running).reduce(0) { $0 + $1.config.videoKbps + $1.config.audioKbps }
+        if !streams.isEmpty {
+            HStack {
+                Image(systemName: "arrow.up.circle")
+                Text(L("업로드 합계"))
+                Spacer()
+                Text(String(format: "%.1f Mbps", Double(kbps) / 1000)).monospacedDigit().fontWeight(.semibold)
+            }
+            .font(.caption)
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            .help(live > 0 ? Lf("지금 송출 중: %@ Mbps. 회선 업로드 속도는 이 합계의 1.5배 이상이 안전합니다.", String(format: "%.1f", Double(live) / 1000))
+                           : L("모든 스트림 출력의 비디오 + 오디오 비트레이트 합계입니다. 회선 업로드 속도는 이 합계의 1.5배 이상이 안전합니다."))
+        }
+    }
+}

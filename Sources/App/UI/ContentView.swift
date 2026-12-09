@@ -622,6 +622,7 @@ struct MonitorPane: View {
     var editLayers: () -> [EditableLayer] = { [] }
     let source: () -> CVPixelBuffer?
     @AppStorage("previewSafeAreas") private var safeAreas = false
+    @AppStorage("previewReframeGuide") private var reframeGuide = false
 
     private var browser: BrowserInput? { input as? BrowserInput }
 
@@ -721,6 +722,9 @@ struct MonitorPane: View {
                 MonitorView(fps: 60, countDraws: title == "Output", source: source)
                 if title == "Preview" && safeAreas {
                     SafeAreaGuides().allowsHitTesting(false)
+                }
+                if title == "Preview" && reframeGuide, let o = engine.outputs.first(where: { $0.isReframed }) {
+                    ReframeGuide(output: o).allowsHitTesting(false)
                 }
                 if title == "Output" {
                     OutputAlerts()

@@ -112,6 +112,18 @@ struct OutputConfig: Codable, Identifiable, Equatable {
     var outHeight: Int = 0
     /// Own frame rate: 2 = every other program frame (50p → 25p); 1 = the program rate.
     var fpsDivisor: Int = 1
+    /// RTMP platform chosen from the list (StreamPlatform id; "" = none / another server). Only fills fields.
+    var platformID: String = ""
+    /// Picture shape (stream / record): the program as it is, or 9:16 / 1:1 cut from it.
+    var aspect: OutputAspect = .original
+    /// How a 9:16 / 1:1 picture is filled: crop, whole picture on a blurred copy, or on black.
+    var fill: OutputFill = .crop
+    /// Crop position across the program, 0 = left … 1 = right (live: moves while on air).
+    var cropX: Double = 0.5
+    /// 9:16 / 1:1 encoder height (0 = automatic: 1280 from a 1080p program, 1920 from larger).
+    var reframeHeight: Int = 0
+    /// Experimental: enlarge the crop with MetalFX instead of plain scaling.
+    var metalFXUpscale = false
 
     var extraBusIndices: [Int] {
         extraAudioBuses.uppercased().compactMap { AudioBus.index(String($0)) }.prefix(8).map { $0 }
@@ -202,6 +214,12 @@ extension OutputConfig {
         d.spillFolder = c.value(.spillFolder, d.spillFolder)
         d.outHeight = c.value(.outHeight, d.outHeight)
         d.fpsDivisor = c.value(.fpsDivisor, d.fpsDivisor)
+        d.platformID = c.value(.platformID, d.platformID)
+        d.aspect = c.value(.aspect, d.aspect)
+        d.fill = c.value(.fill, d.fill)
+        d.cropX = min(max(c.value(.cropX, d.cropX), 0), 1)
+        d.reframeHeight = c.value(.reframeHeight, d.reframeHeight)
+        d.metalFXUpscale = c.value(.metalFXUpscale, d.metalFXUpscale)
         d.cbr = c.value(.cbr, d.cbr)
         d.source = try? c.decodeIfPresent(BusSource.self, forKey: .source)
         d.audioMinusInput = try? c.decodeIfPresent(UUID.self, forKey: .audioMinusInput)
@@ -516,6 +534,10 @@ final class OutputChannel: ObservableObject, Identifiable {
     /// Turns the picture (rotation / mirror); DeckLink: `fitter` puts a portrait picture back into the SDI frame.
     private var rotator: FrameRotator?
     private var fitter: OutputScaler?
+    /// 9:16 / 1:1 picture cut from the program (stream / record); replaces scaler and rotator.
+    private var reframer: OutputReframer?
+    /// Crop position for the reframer (lock; follows config.cropX live).
+    private var liveCropX = 0.5
     private var frameDivisor = 1
     private var startedAt = Date()
     /// When the current recording file began (splits start a new file but keep the output running).
@@ -551,6 +573,8 @@ final class OutputChannel: ObservableObject, Identifiable {
         defer { lock.unlock() }
         return running ? previewStore : nil
     }
+    /// The picture this output really sends is reshaped (9:16 / 1:1) — what the preview shows.
+    var isReframed: Bool { (config.kind == .stream || config.kind == .record) && config.aspect != .original }
 
     /// Render-thread copy of the routing (updated from the main thread).
     private var routingStore: (bus: Int, audioBus: Int, extra: [Int], source: BusSource?, minus: UUID?, minus2: UUID?) = (1, 0, [], nil, nil, nil)
@@ -568,6 +592,7 @@ final class OutputChannel: ObservableObject, Identifiable {
                  config.kind == .stream ? config.audioMinusInput2 : nil)
         lock.lock()
         routingStore = r
+        liveCropX = config.cropX
         lock.unlock()
     }
 
@@ -595,12 +620,21 @@ final class OutputChannel: ObservableObject, Identifiable {
                 lastFile = url
             }
             var cfg = mc_output_config()
-            let turned = c.orientation.size(format.width, format.height)
-            let size = OutputScaler.size(program: turned, height: c.outHeight)
+            let size: (Int, Int)
+            var newScaler: OutputScaler?, newRotator: FrameRotator?, newReframer: OutputReframer?
+            if c.aspect != .original {
+                // 9:16 / 1:1 cut from the program (no rotation: the picture is already upright)
+                size = ReframeGeometry.size(aspect: c.aspect, program: (format.width, format.height), height: c.reframeHeight)
+                newReframer = OutputReframer(width: size.0, height: size.1, aspect: c.aspect, fill: c.fill,
+                                             x: c.cropX, upscale: c.metalFXUpscale)
+            } else {
+                let turned = c.orientation.size(format.width, format.height)
+                size = OutputScaler.size(program: turned, height: c.outHeight)
+                newScaler = size == turned ? nil : OutputScaler(width: size.0, height: size.1)
+                newRotator = c.orientation.isIdentity ? nil : FrameRotator(c.orientation)
+            }
             let div = OutputScaler.divisor(c.fpsDivisor, programFPS: format.fps)
-            let newScaler = size == turned ? nil : OutputScaler(width: size.0, height: size.1)
-            let newRotator = c.orientation.isIdentity ? nil : FrameRotator(c.orientation)
-            lock.lock(); scaler = newScaler; rotator = newRotator; frameDivisor = div; lock.unlock()   // the render thread reads them
+            lock.lock(); scaler = newScaler; rotator = newRotator; reframer = newReframer; frameDivisor = div; lock.unlock()   // the render thread reads them
             cfg.width = Int32(size.0)
             cfg.height = Int32(size.1)
             cfg.fps_num = Int32(format.fpsNum)
@@ -784,6 +818,7 @@ final class OutputChannel: ObservableObject, Identifiable {
         scaler = nil          // its buffer pool goes with it
         previewStore = nil
         rotator = nil
+        reframer = nil
         fitter = nil
         frameDivisor = 1
         ffBox = nil
@@ -822,7 +857,20 @@ final class OutputChannel: ObservableObject, Identifiable {
         if keepsPreview { previewStore = source }
         // turned picture (rotation / mirror); a frame whose turn failed is skipped, never sent unturned
         var frame = source, width = sw, height = sh
-        if let r = rotator {
+        if let rf = reframer {
+            // 9:16 / 1:1: only on frames this output encodes (a half-rate output reshapes half the frames)
+            guard ffOut != nil, tick % Int64(frameDivisor) == 0 else { lock.unlock(); return }
+            rf.target = liveCropX
+            let failedBefore = rf.upscalerFailed
+            guard let shaped = rf.apply(source) else { lock.unlock(); return }
+            if rf.upscalerFailed && !failedBefore {
+                DispatchQueue.main.async { [weak self] in
+                    AppLog.info("Output \(self?.config.name ?? ""): MetalFX upscaling failed, plain scaling from now on")
+                }
+            }
+            frame = shaped
+            width = CVPixelBufferGetWidth(frame); height = CVPixelBufferGetHeight(frame)
+        } else if let r = rotator {
             guard let t = r.apply(source) else { lock.unlock(); return }
             frame = t
             if let f = fitter, dlOut != nil, let fitted = f.scale(t) { frame = fitted }
