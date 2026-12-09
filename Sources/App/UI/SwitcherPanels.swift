@@ -2203,16 +2203,7 @@ struct InputChannelStrip: View {
             }
         }
         .popover(isPresented: $renaming) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(L("채널 이름")).font(.headline)
-                TextField(L("채널 이름"), text: $nameDraft)
-                    .textFieldStyle(.roundedBorder).frame(width: 220)
-                    .onSubmit { renaming = false }
-                Text(L("입력 이름이 바뀝니다 (입력 목록, API, Companion에도 보임)"))
-                    .font(.caption).foregroundColor(.secondary)
-                Toggle(L("입력 번호 표시 (모든 채널)"), isOn: $showsNumbers)
-            }
-            .padding(12)
+            ChannelRenameForm(name: $nameDraft, showsNumbers: $showsNumbers) { renaming = false }
         }
         // an empty name is not kept: the strip (and the input list, API, Companion) would show nothing
         // edited as a copy: the input (list, API, Companion, X-Touch) is renamed once, on Return or close; empty is not kept
@@ -2885,5 +2876,25 @@ private struct MultiLayoutBoxMenuItems: View {
                 .disabled(cur == input.id)
             }
         }
+    }
+}
+
+/// The mixer strip's rename popover (double-click the name): the channel = input name, and the numbers toggle.
+struct ChannelRenameForm: View {
+    @Binding var name: String
+    @Binding var showsNumbers: Bool
+    var done: () -> Void = {}
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L("채널 이름")).font(.headline)
+            TextField(L("채널 이름"), text: $name)
+                .textFieldStyle(.roundedBorder).frame(width: 220)
+                .onSubmit(done)
+            Text(L("입력 이름이 바뀝니다 (입력 목록, API, Companion에도 보임)"))
+                .font(.caption).foregroundColor(.secondary)
+            Toggle(L("입력 번호 표시 (모든 채널)"), isOn: $showsNumbers)
+        }
+        .padding(12)
     }
 }

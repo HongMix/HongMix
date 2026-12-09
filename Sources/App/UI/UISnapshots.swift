@@ -104,6 +104,22 @@ enum UISnapshots {
             // that add text (delay, HEVC warning, changed values, long URL) at the sheet's editor width, and lists every
             // combination whose content is wider (cut off) or taller than the pane. Answered as text — 2.8.2
             if name.lowercased() == "layoutcheck" { return layoutCheck(engine: engine) }
+            // "midisettings": Settings › MIDI (Mackie Control section) — 2.8.3
+            if name.lowercased() == "midisettings" {
+                return window(MIDISettingsView(midi: engine.midi).environment(engine)
+                                .frame(width: 720, height: 820), size: NSSize(width: 720, height: 820), title: "Snapshot midi")
+            }
+            // "rename-<n>": the mixer strip's rename popover of input n, drawn next to that strip — 2.8.3
+            if parts.count == 2, parts[0] == "rename", let n = Int(parts[1]), n >= 1, n <= engine.inputs.count {
+                let input = engine.inputs[n - 1]
+                let v = HStack(alignment: .top, spacing: 14) {
+                    InputChannelStrip(input: input, number: n, openSettings: {}).frame(width: 64, height: 420)
+                    ChannelRenameForm(name: .constant(input.name), showsNumbers: .constant(true))
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color(white: 0.17)))
+                }
+                .padding(16).environment(engine)
+                return window(v, size: NSSize(width: 360, height: 460), title: "Snapshot rename")
+            }
             // "escapesoon": an Escape posted inside the app in 6 s (closes a menu the tester opened with ClickWindow)
             if name.lowercased() == "escapesoon" {
                 let t = Timer(timeInterval: 6, repeats: false) { _ in
