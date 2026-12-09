@@ -1052,9 +1052,11 @@ final class MIDIControl: ObservableObject {
         router.currentValue = { [weak e] m in e.flatMap { MIDIControl.currentValue(m, $0) } }
         router.tally = { [weak e] input in
             guard let e, let i = APIProcessor.resolveInput(input, e) else { return .off }
-            if i.id == e.programID { return .program }
-            if i.id == e.previewID { return .preview }
-            return .off
+            switch e.tally(of: i) {      // same rule as the rest of the app (overlays, layers with "one tally rule")
+            case 1: return .program
+            case 2: return .preview
+            default: return .off
+            }
         }
         router.onMessage = { [weak self] m, src in self?.setLast(m.describe(device: src.name)) }
         router.onLearned = { [weak self] map, isNew in
