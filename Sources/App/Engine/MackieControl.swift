@@ -37,7 +37,9 @@ final class MackieControl: ObservableObject {
         router = r
         engine = e
         r.onBatch = { [weak self] in self?.handle($0) }
-        timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in self?.tick() }
+        let t = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in self?.tick() }
+        RunLoop.main.add(t, forMode: .common)   // keeps running while a menu is open or a dialog is up
+        timer = t
     }
 
     private func channels(_ e: SwitcherEngine) -> [InputSource] {
