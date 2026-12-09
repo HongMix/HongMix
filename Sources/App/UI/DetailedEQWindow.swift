@@ -105,6 +105,8 @@ final class EQSpectrumFeed {
         _ = EQSpectrumTap.ring
         EQSpectrumTap.preEQ = preEQ
         EQSpectrumTap.watched = tapID
+        // the previous strip's samples still in the ring are dropped (by the queue, the ring's only reader)
+        queue.async { [self] in while EQSpectrumTap.ring.read(into: scratch, frames: chunkFrames) > 0 {} }
     }
 
     private func tick() {
@@ -302,6 +304,7 @@ struct EQGraph: View {
     // the EQ curve and the nodes: redrawn only when the EQ or the selection changes
     private func curveLayer(_ map: EQGraphMap) -> some View {
         let eq = self.eq, sel = selected, on = active
+        let resp = eq.response()
         return Canvas { ctx, size in
             let steps = max(64, Int(size.width / 3))
             let zeroY = map.y(0)
@@ -311,7 +314,7 @@ struct EQGraph: View {
                 p.move(to: CGPoint(x: 0, y: zeroY))
                 for i in 0...steps {
                     let x = CGFloat(i) / CGFloat(steps) * size.width
-                    p.addLine(to: CGPoint(x: x, y: map.y(max(-30, eq.partResponseDB(sel, at: map.freq(x))))))
+                    p.addLine(to: CGPoint(x: x, y: map.y(max(-30, resp.partDB(sel, at: map.freq(x))))))
                 }
                 p.addLine(to: CGPoint(x: size.width, y: zeroY))
                 p.closeSubpath()
@@ -321,7 +324,7 @@ struct EQGraph: View {
             var curve = Path()
             for i in 0...steps {
                 let x = CGFloat(i) / CGFloat(steps) * size.width
-                let pt = CGPoint(x: x, y: map.y(max(-30, eq.responseDB(at: map.freq(x)))))
+                let pt = CGPoint(x: x, y: map.y(max(-30, resp.db(at: map.freq(x)))))
                 if i == 0 { curve.move(to: pt) } else { curve.addLine(to: pt) }
             }
             var fill = curve
@@ -671,10 +674,11 @@ struct EQMiniGraph: View {
             var z = Path(); z.move(to: CGPoint(x: 0, y: map.y(0))); z.addLine(to: CGPoint(x: size.width, y: map.y(0)))
             ctx.stroke(z, with: .color(Color.white.opacity(0.18)), lineWidth: 1)
             var p = Path()
+            let resp = eq.response()
             let steps = max(48, Int(size.width / 3))
             for i in 0...steps {
                 let x = CGFloat(i) / CGFloat(steps) * size.width
-                let y = map.y(max(-EQGraphMap.maxDB, min(EQGraphMap.maxDB, eq.responseDB(at: map.freq(x)))))
+                let y = map.y(max(-EQGraphMap.maxDB, min(EQGraphMap.maxDB, resp.db(at: map.freq(x)))))
                 if i == 0 { p.move(to: CGPoint(x: x, y: y)) } else { p.addLine(to: CGPoint(x: x, y: y)) }
             }
             ctx.stroke(p, with: .color(Color.white.opacity(active ? 0.9 : 0.35)), lineWidth: 1.5)

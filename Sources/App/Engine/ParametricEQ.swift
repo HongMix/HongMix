@@ -116,6 +116,7 @@ struct EQBand: Codable, Equatable {
         freq = c.value(.freq, d.freq)
         gain = c.value(.gain, d.gain)
         q = c.value(.q, d.q)
+        self = clamped                          // a hand-edited or damaged file never reaches the filters out of range
     }
 
     /// Changes the sound (a 0 dB bell or shelf is an exact pass-through).
@@ -278,6 +279,11 @@ struct ParametricEQ: Codable, Equatable {
         return db
     }
 
+    /// The filters built once, for drawing a whole curve (each point then only evaluates them).
+    func response(rate: Float = 48000) -> EQResponse {
+        EQResponse(slots: (0..<Self.slotCount).map { slot($0, rate: rate) }, rate: Double(rate))
+    }
+
     /// Response of one band alone (the graph's per-band outline). 0…3 = bands; 4 = high-pass; 5 = low-pass.
     func partResponseDB(_ part: Int, at freq: Double, rate: Float = 48000) -> Double {
         let slots: [Int]
@@ -357,5 +363,34 @@ final class ParametricEQProcessor {
             buf[i * 2] = l
             buf[i * 2 + 1] = r
         }
+        // a NaN / inf that ever got in (a glitching plugin upstream) would stay in the filter memory for good:
+        // checked once per block, a stuck filter starts clean (finite sound is untouched)
+        for k in 0..<c {
+            let s = order[k]
+            if !(left[s].z1.isFinite && left[s].z2.isFinite && right[s].z1.isFinite && right[s].z2.isFinite) {
+                left[s].z1 = 0; left[s].z2 = 0; right[s].z1 = 0; right[s].z2 = 0
+            }
+        }
+    }
+}
+
+/// A ParametricEQ's filters, built once (ParametricEQ.response()): the graph evaluates hundreds of points per draw.
+struct EQResponse {
+    let slots: [Biquad?]
+    let rate: Double
+
+    /// Summed response in dB (same as ParametricEQ.responseDB).
+    func db(at freq: Double) -> Double {
+        var db = 0.0
+        for b in slots { if let b { db += b.magnitudeDB(at: freq, rate: rate) } }
+        return db
+    }
+
+    /// One part alone (same as ParametricEQ.partResponseDB): 0…3 bands, 4 high-pass, 5 low-pass.
+    func partDB(_ part: Int, at freq: Double) -> Double {
+        let r: ClosedRange<Int> = part <= 3 ? (part + 2)...(part + 2) : (part == 4 ? 0...1 : 6...7)
+        var db = 0.0
+        for s in r where s < slots.count { if let b = slots[s] { db += b.magnitudeDB(at: freq, rate: rate) } }
+        return db
     }
 }

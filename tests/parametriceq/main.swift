@@ -271,5 +271,31 @@ do {
     check(a.levels.allSatisfy { $0 <= SpectrumAnalyzer.floorDB + 1 }, "spectrum: silence falls to the floor")
 }
 
+// the graph's precomputed response = the per-point one; NaN in a file is clamped; NaN in the sound recovers
+do {
+    var e = ParametricEQ()
+    e.hpOn = true; e.lpOn = true; e.lpSlope = 24
+    e[0] = EQBand(on: true, type: .lowShelf, freq: 120, gain: -4, q: 0.7)
+    e[1] = EQBand(on: true, type: .bell, freq: 2500, gain: 5, q: 2)
+    let r = e.response()
+    var worst = 0.0
+    for f in stride(from: 20.0, through: 20000, by: 37) {
+        worst = max(worst, abs(r.db(at: f) - e.responseDB(at: f)))
+        for part in 0...5 { worst = max(worst, abs(r.partDB(part, at: f) - e.partResponseDB(part, at: f))) }
+    }
+    check(worst == 0, "precomputed response matches per point (max diff \(worst))")
+    let bad = try! JSONDecoder().decode(EQBand.self, from: #"{"on":true,"type":0,"freq":1e9,"gain":1000,"q":0}"#.data(using: .utf8)!)
+    check(bad.freq == 20000 && bad.gain == 18 && bad.q == 0.1, "out-of-range band in a file is clamped (\(bad.freq) Hz \(bad.gain) dB q \(bad.q))")
+    let proc = ParametricEQProcessor()
+    let buf = UnsafeMutablePointer<Float>.allocate(capacity: 512); defer { buf.deallocate() }
+    for i in 0..<512 { buf[i] = i == 10 ? .nan : 0.1 }
+    proc.process(e, buf, frames: 256)
+    for i in 0..<512 { buf[i] = 0.1 }
+    proc.process(e, buf, frames: 256)
+    var finite = true
+    for i in 0..<512 where !buf[i].isFinite { finite = false }
+    check(finite, "a NaN in the sound does not stick in the filters")
+}
+
 if failures > 0 { print("\(failures) FAILED"); exit(1) }
 print("all parametric EQ tests passed")

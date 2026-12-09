@@ -226,6 +226,7 @@ final class SpatialUpscaler {
         blit.endEncoding()
         cb.commit()
         cb.waitUntilCompleted()
+        CVMetalTextureCacheFlush(cache, 0)      // the per-frame texture wrappers go now, not piled up over a long stream
         return cb.status == .completed
     }
 }

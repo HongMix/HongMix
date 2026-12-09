@@ -273,6 +273,8 @@ enum UISnapshots {
     /// Views with live video (Metal) can't be drawn offscreen: open a real window titled `title`; the
     /// tester captures it by window id (screencapture -l) and closes it (File › Close Window).
     private static func window<V: View>(_ v: V, size: NSSize, title: String) -> String? {
+        // one window per title: a repeated snapshot replaces the earlier one (tests call these in loops)
+        for old in keep where old.title == title { old.close() }
         let w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable],
                          backing: .buffered, defer: false)
         w.title = title
@@ -282,8 +284,11 @@ enum UISnapshots {
         w.center()
         w.makeKeyAndOrderFront(nil)
         keep.append(w)
-        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
+        // weak, and the observer goes with the window: a closed snapshot window is freed (else each one stayed in memory)
+        var token: NSObjectProtocol?
+        token = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak w] _ in
             keep.removeAll { $0 === w }
+            if let token { NotificationCenter.default.removeObserver(token) }
         }
         return nil
     }

@@ -862,7 +862,12 @@ final class OutputChannel: ObservableObject, Identifiable {
             guard ffOut != nil, tick % Int64(frameDivisor) == 0 else { lock.unlock(); return }
             rf.target = liveCropX
             let failedBefore = rf.upscalerFailed
-            guard let shaped = rf.apply(source) else { lock.unlock(); return }
+            // the GPU work runs outside the lock: the main thread (crop slider, routing, stats) never waits on it.
+            // Only this render thread uses the reframer; a stop meanwhile is caught below.
+            lock.unlock()
+            let out = rf.apply(source)
+            lock.lock()
+            guard reframer === rf, let shaped = out else { lock.unlock(); return }
             if rf.upscalerFailed && !failedBefore {
                 DispatchQueue.main.async { [weak self] in
                     AppLog.info("Output \(self?.config.name ?? ""): MetalFX upscaling failed, plain scaling from now on")
