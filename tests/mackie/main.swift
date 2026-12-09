@@ -54,5 +54,12 @@ check(Mackie.bank(8, by: -8, channels: 20) == 0 && Mackie.bank(0, by: -1, channe
 check(Mackie.bank(3, by: 1, channels: 20) == 4 && Mackie.bank(12, by: 1, channels: 20) == 12, "channel steps (last start 12)")
 check(Mackie.bank(5, by: 0, channels: 4) == 0, "fewer than 8 channels: always 0")
 
+// 2.8.3: only MIDI channel 1 is Mackie for buttons / V-Pots (another controller's notes on other channels are left alone)
+check(Mackie.parse(status: 0x91, 16, 127) == nil, "note on channel 2 is not a Mackie button")
+check(Mackie.parse(status: 0xB1, 16, 1) == nil, "CC on channel 2 is not a V-Pot")
+check(Mackie.parse(status: 0x80, 16, 0) == .button(.mute(0), down: false), "note off on channel 1 still a release")
+check(Mackie.Button.allLEDs.count == 32 && Set(Mackie.Button.allLEDs.map(\.note)).count == 32, "32 strip LEDs, all different")
+check(Mackie.ringOff(strip: 7) == [0xB0, 0x37, 0], "ring off")
+
 print(failures == 0 ? "mackie: all checks passed" : "mackie: \(failures) failure(s)")
 exit(failures == 0 ? 0 : 1)

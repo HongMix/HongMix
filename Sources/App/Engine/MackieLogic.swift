@@ -8,6 +8,9 @@ enum Mackie {
         case rec(Int), solo(Int), mute(Int), select(Int), vpotPush(Int)
         case bankLeft, bankRight, channelLeft, channelRight
 
+        /// Every strip button with an LED (turned off together when the surface is let go).
+        static var allLEDs: [Button] { (0..<8).flatMap { [Button.rec($0), .solo($0), .mute($0), .select($0)] } }
+
         var note: UInt8 {
             switch self {
             case .rec(let s): return UInt8(s)
@@ -53,11 +56,11 @@ enum Mackie {
         switch status & 0xF0 {
         case 0xE0 where ch <= 8:
             return .fader(strip: ch, value: Double(a | (b << 7)) / 16383)
-        case 0x90, 0x80:
+        case 0x90 where ch == 0, 0x80 where ch == 0:      // Mackie Control: buttons and V-Pots on MIDI channel 1 only
             let down = status & 0xF0 == 0x90 && b > 0
             if (104...112).contains(a) { return .touch(strip: a - 104, on: down) }
             return Button(note: a).map { .button($0, down: down) }
-        case 0xB0 where (16...23).contains(a):
+        case 0xB0 where ch == 0 && (16...23).contains(a):
             let n = b & 0x3F
             return n == 0 ? nil : .vpot(strip: a - 16, delta: b & 0x40 != 0 ? -n : n)
         default:
@@ -79,6 +82,9 @@ enum Mackie {
         let pos = 1 + Int(((min(1, max(-1, pan)) + 1) * 5).rounded())
         return [0xB0, UInt8(0x30 + strip), UInt8(0x10 | pos)]
     }
+
+    /// V-Pot LED ring dark.
+    static func ringOff(strip: Int) -> [UInt8] { [0xB0, UInt8(0x30 + strip), 0] }
 
     /// Channel meter, level 0…12 (the surface lets it fall by itself).
     static func meter(strip: Int, level: Int) -> [UInt8] { [0xD0, UInt8(strip << 4 | min(12, max(0, level)))] }

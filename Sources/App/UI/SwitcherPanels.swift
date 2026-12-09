@@ -2122,7 +2122,7 @@ struct InputChannelStrip: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var input: InputSource
     @ViewState private var renaming = false
-    @ViewState private var nameBefore = ""
+    @ViewState private var nameDraft = ""
     @AppStorage("mixerShowsNumbers") private var showsNumbers = true
     let number: Int
     /// 0: the fader is the channel fader; 1…7: the fader is this input's level into that bus
@@ -2205,7 +2205,7 @@ struct InputChannelStrip: View {
         .popover(isPresented: $renaming) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(L("채널 이름")).font(.headline)
-                TextField(L("채널 이름"), text: $input.name)
+                TextField(L("채널 이름"), text: $nameDraft)
                     .textFieldStyle(.roundedBorder).frame(width: 220)
                     .onSubmit { renaming = false }
                 Text(L("입력 이름이 바뀝니다 (입력 목록, API, Companion에도 보임)"))
@@ -2215,9 +2215,11 @@ struct InputChannelStrip: View {
             .padding(12)
         }
         // an empty name is not kept: the strip (and the input list, API, Companion) would show nothing
+        // edited as a copy: the input (list, API, Companion, X-Touch) is renamed once, on Return or close; empty is not kept
         .onChange(of: renaming) { _, open in
-            if open { nameBefore = input.name }
-            else if input.name.trimmingCharacters(in: .whitespaces).isEmpty { input.name = nameBefore }
+            if open { nameDraft = input.name; return }
+            let n = nameDraft.trimmingCharacters(in: .whitespaces)
+            if !n.isEmpty && n != input.name { input.name = n }
         }
     }
 
@@ -2621,6 +2623,7 @@ struct ClassicVerticalFader: View {
                 value = Float(max(0, min(1, v)))
             })
             .simultaneousGesture(TapGesture(count: 2).onEnded { value = 1 })
+            .onTapGesture { }      // a click on the fader stays here (the strip's own click switches Master / bus faders)
         }
     }
 }
@@ -2679,6 +2682,7 @@ struct VerticalFader: View {
                 value = Float(max(0, min(1, v)))
             })
             .simultaneousGesture(TapGesture(count: 2).onEnded { value = 1 })
+            .onTapGesture { }      // a click on the fader stays here (the strip's own click switches Master / bus faders)
         }
     }
 }

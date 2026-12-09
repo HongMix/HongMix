@@ -30,7 +30,8 @@ final class MackieControl: ObservableObject {
 
     static func isSurface(_ name: String) -> Bool {
         let n = name.lowercased()
-        return (n.contains("x-touch") && !n.contains("mini") && !n.contains("ext")) || n.contains("mackie") || n.contains("mcu")
+        // X-Touch Mini / Compact / Extender speak their own MIDI layouts (often mapped by MIDI learn): never taken
+        return (n.contains("x-touch") && !n.contains("mini") && !n.contains("ext") && !n.contains("compact")) || n.contains("mackie") || n.contains("mcu")
     }
 
     func start(router r: MIDIRouter, engine e: SwitcherEngine) {
@@ -55,15 +56,23 @@ final class MackieControl: ObservableObject {
     private func handle(_ batch: [(MIDIInMessage, MIDISourceInfo)]) -> IndexSet {
         var taken = IndexSet()
         guard enabled, dest != 0, let e = engine, let src = source else { return taken }
+        // a fast fader move arrives as many values in one burst: only the last per fader is applied
+        var lastFader: [Int: Int] = [:]
+        for (k, (m, info)) in batch.enumerated() where info.uniqueID == src {
+            let b = m.bytes
+            if b.count > 2, b[0] & 0xF0 == 0xE0 { lastFader[Int(b[0] & 0x0F)] = k }
+        }
         for (k, (m, info)) in batch.enumerated() where info.uniqueID == src {
             let b = m.bytes
             guard !b.isEmpty, let ev = Mackie.parse(status: b[0], b.count > 1 ? b[1] : 0, b.count > 2 ? b[2] : 0) else { continue }
             taken.insert(k)
             switch ev {
-            case .fader(8, let v): e.masterVolume = Float(v)
-            case .fader(let s, let v): input(s, e)?.volume = Float(v)
+            case .fader(let s, _) where lastFader[s] != k:
+                touchedAt[s] = ticks                      // an earlier value of the same burst: skipped
+            case .fader(8, let v): e.masterVolume = Float(v); touchedAt[8] = ticks
+            case .fader(let s, let v): input(s, e)?.volume = Float(v); touchedAt[s] = ticks
             case .touch(let s, let on):
-                if on { touched.insert(s) } else { touched.remove(s); sent["f\(s)"] = nil }   // release: snap to the value
+                if on { touched.insert(s); touchedAt[s] = ticks } else { touched.remove(s); sent["f\(s)"] = nil }   // release: snap to the value
             case .vpot(let s, let d):
                 if let i = input(s, e) { i.balance = min(1, max(-1, i.balance + Float(d) * 0.05)) }
             case .button(let button, true):
@@ -103,13 +112,29 @@ final class MackieControl: ObservableObject {
     }
 
     private var ticks = 0
+    /// Tick of the last fader / touch message per fader: a touch whose release got lost ends after 2 s of quiet.
+    private var touchedAt: [Int: Int] = [:]
+    /// Something was sent since the surface was last cleared (turned off: blanked once, not left looking live).
+    private var shown = false
     private func tick() {
         // the device list once a second (plugging a surface in shows within a second); off or no surface: nothing else
         ticks += 1
         if ticks % 20 == 1 { findSurface() }
+        if !enabled, shown, dest != 0, let t = router?.transport {
+            shown = false
+            t.send((0..<9).map { Mackie.fader(strip: $0, 0) } + Mackie.Button.allLEDs.map { Mackie.led($0, .off) }
+                   + (0..<8).map { Mackie.ringOff(strip: $0) }, to: dest)
+            t.sendSysEx((0..<8).flatMap { [Mackie.lcd(strip: $0, row: 0, ""), Mackie.lcd(strip: $0, row: 1, "")] }
+                        + [Mackie.colors(Array(repeating: .off, count: 8))], to: dest)
+            return
+        }
         guard enabled, dest != 0, let e = engine, let t = router?.transport else { return }
+        shown = true
         // once a second everything again: a surface that just came up (or was switched off and on) drops the first messages
-        if ticks % 20 == 0 { sent.removeAll() }
+        if ticks % 20 == 0 {
+            sent.removeAll()
+            for s in touched where ticks - (touchedAt[s] ?? 0) > 40 { touched.remove(s) }
+        }
         let strips = channels(e)          // once per tick (it filters every input)
         let count = strips.count
         if bankStart != Mackie.bank(bankStart, by: 0, channels: count) { bankStart = Mackie.bank(bankStart, by: 0, channels: count) }

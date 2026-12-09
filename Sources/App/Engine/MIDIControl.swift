@@ -903,7 +903,8 @@ final class MIDIRouter {
 
     func handle(_ batch: [(MIDIInMessage, MIDISourceInfo)]) {
         var batch = batch
-        if let taken = onBatch?(batch), !taken.isEmpty, mapper.learnDraft == nil {
+        // while learning a mapping the surface is left alone (moving a fader to learn it must not change the mix)
+        if mapper.learnDraft == nil, let taken = onBatch?(batch), !taken.isEmpty {
             batch = batch.enumerated().filter { !taken.contains($0.offset) }.map(\.element)
             if batch.isEmpty { return }
         }
