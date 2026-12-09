@@ -1,0 +1,631 @@
+import AppKit
+import SwiftUI
+
+/// Detailed EQ window: one strip's parametric EQ (ParametricEQ.swift) on a graph with its live spectrum.
+/// Opened from a strip's plugin settings (EQ tab › "Detailed EQ…") or Properties › Audio.
+enum DetailedEQ {
+    static let windowID = "detailedEQ"
+    /// The strip shown: "bus:0" = Master, "bus:1…7" = buses A–G, "in:<UUID>" = an input.
+    static let stripKey = "detailedEQStrip"
+    static func ref(input id: UUID) -> String { "in:" + id.uuidString }
+    static func ref(bus b: Int) -> String { "bus:\(b)" }
+    /// Shows this strip in the window (set before opening it).
+    static func select(_ ref: String) { UserDefaults.standard.set(ref, forKey: stripKey) }
+    static let partCount = 6          // bands 1–4, high-pass (4), low-pass (5)
+
+    static func bandColor(_ part: Int) -> Color {
+        switch part {
+        case 0: return Color(red: 1.00, green: 0.55, blue: 0.20)
+        case 1: return Color(red: 0.98, green: 0.84, blue: 0.25)
+        case 2: return Color(red: 0.35, green: 0.85, blue: 0.45)
+        case 3: return Color(red: 0.35, green: 0.70, blue: 1.00)
+        default: return Color(white: 0.78)
+        }
+    }
+    static func partTitle(_ part: Int) -> String {
+        switch part {
+        case 4: return "HP"
+        case 5: return "LP"
+        default: return "\(part + 1)"
+        }
+    }
+    static func typeTitle(_ t: EQBandType) -> String {
+        switch t {
+        case .bell: return L("벨")
+        case .lowShelf: return L("로우 셸프")
+        case .highShelf: return L("하이 셸프")
+        }
+    }
+    static func hz(_ f: Float) -> String {
+        f >= 1000 ? String(format: f >= 10000 ? "%.1fk" : "%.2fk", f / 1000) : String(format: "%.0f", f)
+    }
+}
+
+// MARK: Spectrum feed (analysis queue)
+
+/// Reads the watched strip's samples (EQSpectrumTap.ring), runs the FFT ~30 times a second on its own queue and
+/// keeps the newest levels for the graph. Runs only while a detailed EQ window is open; the render thread
+/// only copies samples into the ring, and only for the watched strip.
+final class EQSpectrumFeed {
+    static let shared = EQSpectrumFeed()
+    private let queue = DispatchQueue(label: "HongMix.EQSpectrum", qos: .userInitiated)
+    private var timer: DispatchSourceTimer?          // main
+    private var opened = 0                           // main: windows shown (a rebuild can appear before the old one goes)
+    private var wanted = (tap: 0, pre: false)        // main: the strip the editor shows (its onAppear can come first)
+    private let analyzer = SpectrumAnalyzer()       // queue
+    private let chunkFrames = 2048
+    private let scratch: UnsafeMutablePointer<Float> // queue
+    private let lock = NSLock()
+    private var latest: [Float]
+
+    private init() {
+        scratch = .allocate(capacity: 2048 * 2)
+        latest = [Float](repeating: SpectrumAnalyzer.floorDB, count: analyzer.points)
+    }
+
+    var points: Int { analyzer.points }
+
+    /// Newest smoothed levels (dBFS per display point). Main thread, for drawing.
+    func snapshot() -> [Float] {
+        lock.lock(); defer { lock.unlock() }
+        return latest
+    }
+
+    /// Main: a window appeared.
+    func open() {
+        opened += 1
+        guard timer == nil else { return }
+        _ = EQSpectrumTap.ring                     // created here, never on the render thread
+        EQSpectrumTap.preEQ = wanted.pre
+        EQSpectrumTap.watched = wanted.tap
+        let t = DispatchSource.makeTimerSource(queue: queue)
+        t.schedule(deadline: .now(), repeating: .milliseconds(33), leeway: .milliseconds(5))
+        t.setEventHandler { [weak self] in self?.tick() }
+        t.resume()
+        timer = t
+    }
+
+    /// Main: a window went away. The last one stops the tap (the render thread is back to one compare per strip).
+    func close() {
+        opened = max(0, opened - 1)
+        guard opened == 0 else { return }
+        EQSpectrumTap.watched = 0
+        timer?.cancel()
+        timer = nil
+        queue.async { [self] in
+            for _ in 0..<40 { analyzer.pushSilence(frames: 4096); analyzer.analyze() }
+            lock.lock(); latest = analyzer.levels; lock.unlock()
+        }
+    }
+
+    /// Main: which strip to listen to (its InputDSPState.tapID), before or after its EQ.
+    func watch(_ tapID: Int, preEQ: Bool) {
+        wanted = (tapID, preEQ)
+        guard opened > 0 else { return }
+        _ = EQSpectrumTap.ring
+        EQSpectrumTap.preEQ = preEQ
+        EQSpectrumTap.watched = tapID
+    }
+
+    private func tick() {
+        let ring = EQSpectrumTap.ring
+        var got = 0
+        while true {
+            let n = ring.read(into: scratch, frames: chunkFrames)
+            if n <= 0 { break }
+            analyzer.push(stereo: scratch, frames: n)
+            got += n
+            if got > 48000 { break }
+        }
+        if got == 0 { analyzer.pushSilence(frames: 1600) }   // nothing playing: fall away, do not freeze
+        let lv = analyzer.analyze()
+        lock.lock(); latest = lv; lock.unlock()
+    }
+}
+
+// MARK: Window
+
+struct DetailedEQWindow: View {
+    @Environment(SwitcherEngine.self) var engine
+    @AppStorage(DetailedEQ.stripKey) private var stripRef = "bus:0"
+
+    private struct StripItem: Identifiable { let id: String; let title: String }
+
+    /// Master, the buses in use, then the inputs with sound (as the mixer shows them).
+    private var strips: [StripItem] {
+        var s = [StripItem(id: DetailedEQ.ref(bus: 0), title: "Master")]
+        for b in 1..<AudioMixer.busCount where engine.busInUse(b) {
+            s.append(StripItem(id: DetailedEQ.ref(bus: b), title: engine.busSettings[b].title(b)))
+        }
+        for i in engine.inputs where i.hasAudio || i.id.uuidString == stripRef.dropFirst(3) {
+            s.append(StripItem(id: DetailedEQ.ref(input: i.id), title: "\(engine.number(of: i))  \(i.name)"))
+        }
+        return s
+    }
+
+    private var input: InputSource? {
+        guard stripRef.hasPrefix("in:") else { return nil }
+        let id = String(stripRef.dropFirst(3))
+        return engine.inputs.first { $0.id.uuidString == id }
+    }
+
+    private var bus: Int {
+        guard stripRef.hasPrefix("bus:"), let b = Int(stripRef.dropFirst(4)), (0..<AudioMixer.busCount).contains(b) else { return 0 }
+        return b
+    }
+
+    private var picker: AnyView {
+        let items = strips
+        let current = items.contains { $0.id == stripRef } ? stripRef : DetailedEQ.ref(bus: input == nil ? bus : 0)
+        return AnyView(
+            Picker("", selection: Binding(get: { current }, set: { stripRef = $0 })) {
+                ForEach(items) { Text($0.title).tag($0.id) }
+            }
+            .labelsHidden()
+            .frame(width: 200)
+            .help(L("채널"))
+        )
+    }
+
+    var body: some View {
+        Group {
+            if let input {
+                InputEQHost(input: input, picker: picker)
+            } else {
+                let b = bus
+                DetailedEQEditor(fx: Bindable(engine).busSettings[b].fx, tapID: engine.audioMixer.busTapID(b), picker: picker)
+            }
+        }
+        .frame(minWidth: 760, minHeight: 520)
+        .background(Theme.window)
+        .onAppear { EQSpectrumFeed.shared.open() }
+        .onDisappear { EQSpectrumFeed.shared.close() }
+    }
+}
+
+/// An input's EQ (observed, so changes from its strip's sliders or the API show here too).
+private struct InputEQHost: View {
+    @ObservedObject var input: InputSource
+    let picker: AnyView
+    var body: some View {
+        DetailedEQEditor(fx: $input.audioFX, tapID: input.dsp.tapID, picker: picker)
+    }
+}
+
+/// The editor of one strip: top bar, graph, controls of the selected band.
+struct DetailedEQEditor: View {
+    @Binding var fx: AudioFX
+    let tapID: Int
+    let picker: AnyView
+    @AppStorage("detailedEQPreSpectrum") private var preEQ = false
+    /// 0–3 bands 1–4, 4 high-pass, 5 low-pass
+    @ViewState private var selected = 0
+
+    var body: some View {
+        VStack(spacing: 0) {
+            topBar
+            Rectangle().fill(Theme.hairline).frame(height: 1)
+            EQGraph(eq: $fx.eq, active: fx.eqOn, selected: $selected)
+                .frame(minHeight: 300, maxHeight: .infinity)
+            Rectangle().fill(Theme.hairline).frame(height: 1)
+            EQPartPanel(eq: $fx.eq, selected: $selected)
+        }
+        .onAppear { EQSpectrumFeed.shared.watch(tapID, preEQ: preEQ) }
+        .onChange(of: tapID) { _, id in EQSpectrumFeed.shared.watch(id, preEQ: preEQ) }
+        .onChange(of: preEQ) { _, pre in EQSpectrumFeed.shared.watch(tapID, preEQ: pre) }
+    }
+
+    private var topBar: some View {
+        HStack(spacing: 10) {
+            Text(L("상세 EQ")).font(.headline)
+            picker
+            Toggle("EQ", isOn: $fx.eqOn)
+                .toggleStyle(.button)
+                .tint(MixerLook.blue)
+                .help(fx.eqOn ? L("EQ 켜짐 — 누르면 바이패스") : L("EQ 꺼짐 (바이패스) — 누르면 켜기"))
+            Spacer()
+            Text(L("스펙트럼")).foregroundColor(.secondary)
+            Picker("", selection: $preEQ) {
+                Text(L("EQ 전")).tag(true)
+                Text(L("EQ 후")).tag(false)
+            }
+            .pickerStyle(.segmented).labelsHidden().frame(width: 130)
+            Button(L("기본값으로")) { fx.eq = ParametricEQ() }
+                .help(L("모든 밴드와 필터를 처음 값으로"))
+                .disabled(fx.eq == ParametricEQ())
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 40)
+        .background(Theme.panel)
+    }
+}
+
+// MARK: Graph
+
+/// Frequency (log, 20 Hz–20 kHz) and gain (±18 dB) ↔ points in the graph.
+struct EQGraphMap {
+    let size: CGSize
+    static let maxDB: Double = 18
+    private static let lf0 = log10(20.0), lfSpan = log10(20000.0) - log10(20.0)
+    private var plotH: Double { max(1, Double(size.height) - 20) }     // the bottom 20 pt hold the Hz labels
+    func x(_ f: Double) -> CGFloat { CGFloat((log10(max(1, f)) - Self.lf0) / Self.lfSpan * Double(size.width)) }
+    func freq(_ x: CGFloat) -> Double { pow(10, Self.lf0 + Double(x) / Double(max(1, size.width)) * Self.lfSpan) }
+    func y(_ db: Double) -> CGFloat { CGFloat(plotH / 2 - db / Self.maxDB * (plotH / 2 - 12)) }
+    func db(_ y: CGFloat) -> Double { (plotH / 2 - Double(y)) / (plotH / 2 - 12) * Self.maxDB }
+    /// Spectrum: −90…0 dBFS over the plot height.
+    func ySpectrum(_ db: Float) -> CGFloat { CGFloat(plotH * (1 - Double(max(-90, min(0, db)) + 90) / 90)) }
+    var plotBottom: CGFloat { CGFloat(plotH) }
+}
+
+struct EQGraph: View {
+    @Binding var eq: ParametricEQ
+    let active: Bool
+    @Binding var selected: Int
+    @ViewState private var dragging: DragStart? = nil
+    @ViewState private var lastClick: (part: Int, at: Date)? = nil
+
+    struct DragStart {
+        let part: Int               // -1: started on empty space
+        let freq: Double, gain: Double, q: Float
+        var moved = false
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let map = EQGraphMap(size: geo.size)
+            ZStack {
+                EQGridLayer()
+                EQSpectrumLayer()
+                curveLayer(map)
+                ScrollCatcher { dy, precise in scrollQ(dy, precise: precise) }
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { v in dragChanged(v, map) }.onEnded { v in dragEnded(v) })
+        }
+        .background(Color(white: 0.055))
+        .clipped()
+        .help(L("드래그: 주파수·게인 · ⌥드래그 또는 스크롤: Q · 더블클릭: 밴드 초기화"))
+    }
+
+    // the EQ curve and the nodes: redrawn only when the EQ or the selection changes
+    private func curveLayer(_ map: EQGraphMap) -> some View {
+        let eq = self.eq, sel = selected, on = active
+        return Canvas { ctx, size in
+            let steps = max(64, Int(size.width / 3))
+            let zeroY = map.y(0)
+            // selected band alone: a light fill
+            if sel < 4 ? eq[sel].on : (sel == 4 ? eq.hpOn : eq.lpOn) {
+                var p = Path()
+                p.move(to: CGPoint(x: 0, y: zeroY))
+                for i in 0...steps {
+                    let x = CGFloat(i) / CGFloat(steps) * size.width
+                    p.addLine(to: CGPoint(x: x, y: map.y(max(-30, eq.partResponseDB(sel, at: map.freq(x))))))
+                }
+                p.addLine(to: CGPoint(x: size.width, y: zeroY))
+                p.closeSubpath()
+                ctx.fill(p, with: .color(DetailedEQ.bandColor(sel).opacity(0.16)))
+            }
+            // the summed response
+            var curve = Path()
+            for i in 0...steps {
+                let x = CGFloat(i) / CGFloat(steps) * size.width
+                let pt = CGPoint(x: x, y: map.y(max(-30, eq.responseDB(at: map.freq(x)))))
+                if i == 0 { curve.move(to: pt) } else { curve.addLine(to: pt) }
+            }
+            var fill = curve
+            fill.addLine(to: CGPoint(x: size.width, y: zeroY))
+            fill.addLine(to: CGPoint(x: 0, y: zeroY))
+            fill.closeSubpath()
+            let tint = on ? Color(red: 0.45, green: 0.75, blue: 1.0) : Color(white: 0.55)
+            ctx.fill(fill, with: .color(tint.opacity(0.14)))
+            ctx.stroke(curve, with: .color(tint.opacity(on ? 1 : 0.6)), lineWidth: 2)
+            // nodes
+            for part in 0..<DetailedEQ.partCount {
+                let c = nodePoint(part, eq, map)
+                let isOn = part < 4 ? eq[part].on : (part == 4 ? eq.hpOn : eq.lpOn)
+                let r: CGFloat = part == sel ? 11 : 9
+                let rect = CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)
+                let col = DetailedEQ.bandColor(part)
+                if isOn {
+                    ctx.fill(Path(ellipseIn: rect), with: .color(col.opacity(on ? 0.95 : 0.5)))
+                } else {
+                    ctx.fill(Path(ellipseIn: rect), with: .color(Color.black.opacity(0.6)))
+                    ctx.stroke(Path(ellipseIn: rect), with: .color(col.opacity(0.6)), lineWidth: 1.2)
+                }
+                if part == sel { ctx.stroke(Path(ellipseIn: rect.insetBy(dx: -3, dy: -3)), with: .color(.white.opacity(0.85)), lineWidth: 1.5) }
+                ctx.draw(Text(DetailedEQ.partTitle(part)).font(.system(size: part < 4 ? 10 : 8, weight: .heavy))
+                            .foregroundColor(isOn ? .black : col), at: c)
+            }
+            if !on {
+                ctx.draw(Text(L("EQ 꺼짐 (바이패스)")).font(.system(size: 12, weight: .semibold)).foregroundColor(Color(white: 0.7)),
+                         at: CGPoint(x: size.width / 2, y: 18))
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func nodePoint(_ part: Int, _ eq: ParametricEQ, _ map: EQGraphMap) -> CGPoint {
+        switch part {
+        case 4: return CGPoint(x: map.x(Double(eq.hpFreq)), y: map.y(0))
+        case 5: return CGPoint(x: map.x(Double(eq.lpFreq)), y: map.y(0))
+        default: return CGPoint(x: map.x(Double(eq[part].freq)), y: map.y(Double(EQBand.clamp(eq[part].gain, EQBand.gainRange))))
+        }
+    }
+
+    private func hit(_ p: CGPoint, _ map: EQGraphMap) -> Int {
+        var best = -1, bestD: CGFloat = 16
+        // the selected node first when nodes overlap
+        for part in [selected] + (0..<DetailedEQ.partCount).filter({ $0 != selected }) {
+            let c = nodePoint(part, eq, map)
+            let d = hypot(c.x - p.x, c.y - p.y)
+            if d < bestD - 0.5 { best = part; bestD = d }
+        }
+        return best
+    }
+
+    private func dragChanged(_ v: DragGesture.Value, _ map: EQGraphMap) {
+        if dragging == nil {
+            let part = hit(v.startLocation, map)
+            if part >= 0 { selected = part }
+            let f: Double, g: Double, q: Float
+            switch part {
+            case 4: f = Double(eq.hpFreq); g = 0; q = 1
+            case 5: f = Double(eq.lpFreq); g = 0; q = 1
+            case 0...3: f = Double(eq[part].freq); g = Double(eq[part].gain); q = eq[part].q
+            default: f = 1000; g = 0; q = 1
+            }
+            dragging = DragStart(part: part, freq: f, gain: g, q: q)
+        }
+        guard var d = dragging, d.part >= 0 else { return }
+        let dx = v.translation.width, dy = v.translation.height
+        if !d.moved && hypot(dx, dy) < 2 { return }
+        if !d.moved { d.moved = true; dragging = d }
+        var e = eq
+        let newFreq = Float(min(20000, max(20, map.freq(map.x(d.freq) + dx))))
+        switch d.part {
+        case 4: e.hpOn = true; e.hpFreq = newFreq
+        case 5: e.lpOn = true; e.lpFreq = newFreq
+        default:
+            var b = e[d.part]
+            b.on = true
+            if NSEvent.modifierFlags.contains(.option) {
+                b.q = d.q * Float(pow(2, -Double(dy) / 80))      // up = narrower
+            } else {
+                b.freq = newFreq
+                b.gain = Float((map.db(map.y(d.gain) + dy) * 10).rounded() / 10)
+            }
+            e[d.part] = b.clamped
+        }
+        if e != eq { eq = e }
+    }
+
+    private func dragEnded(_ v: DragGesture.Value) {
+        defer { dragging = nil }
+        guard let d = dragging, d.part >= 0, !d.moved else { return }
+        // a click on a node: twice quickly = put that band back to its starting values
+        if let last = lastClick, last.part == d.part, Date().timeIntervalSince(last.at) < NSEvent.doubleClickInterval {
+            resetPart(d.part)
+            lastClick = nil
+        } else {
+            lastClick = (d.part, Date())
+        }
+    }
+
+    private func resetPart(_ part: Int) {
+        var e = eq
+        let d = ParametricEQ()
+        switch part {
+        case 4: e.hpOn = false; e.hpFreq = d.hpFreq; e.hpSlope = d.hpSlope
+        case 5: e.lpOn = false; e.lpFreq = d.lpFreq; e.lpSlope = d.lpSlope
+        default: e[part] = ParametricEQ.defaultBand(part)
+        }
+        eq = e
+    }
+
+    private func scrollQ(_ dy: CGFloat, precise: Bool) {
+        guard selected < 4, dy != 0 else { return }
+        var b = eq[selected]
+        b.q *= Float(exp(Double(dy) * (precise ? 0.01 : 0.08)))
+        eq[selected] = b.clamped
+    }
+}
+
+/// Grid and labels (static: drawn again only on resize).
+private struct EQGridLayer: View {
+    var body: some View {
+        Canvas { ctx, size in
+            let map = EQGraphMap(size: size)
+            let line = Color.white.opacity(0.07), strong = Color.white.opacity(0.16)
+            let label = Color(white: 0.55)
+            for f in [20.0, 30, 40, 50, 60, 70, 80, 90, 100, 200, 300, 400, 500, 600, 700, 800, 900,
+                      1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 20000] {
+                let x = map.x(f)
+                var p = Path(); p.move(to: CGPoint(x: x, y: 0)); p.addLine(to: CGPoint(x: x, y: map.plotBottom))
+                ctx.stroke(p, with: .color(line), lineWidth: 1)
+            }
+            for (f, t) in [(50.0, "50"), (100, "100"), (200, "200"), (500, "500"), (1000, "1k"), (2000, "2k"), (5000, "5k"), (10000, "10k")] {
+                let x = map.x(f)
+                var p = Path(); p.move(to: CGPoint(x: x, y: 0)); p.addLine(to: CGPoint(x: x, y: map.plotBottom))
+                ctx.stroke(p, with: .color(strong), lineWidth: 1)
+                ctx.draw(Text(t).font(.system(size: 10).monospacedDigit()).foregroundColor(label),
+                         at: CGPoint(x: x, y: map.plotBottom + 10))
+            }
+            for db in stride(from: -18.0, through: 18.0, by: 6) {
+                let y = map.y(db)
+                var p = Path(); p.move(to: CGPoint(x: 0, y: y)); p.addLine(to: CGPoint(x: size.width, y: y))
+                ctx.stroke(p, with: .color(db == 0 ? Color.white.opacity(0.28) : line), lineWidth: 1)
+                ctx.draw(Text(db > 0 ? "+\(Int(db))" : "\(Int(db))").font(.system(size: 9).monospacedDigit()).foregroundColor(label),
+                         at: CGPoint(x: size.width - 6, y: y - 7), anchor: .trailing)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// The live spectrum: the only part redrawn ~30 times a second.
+private struct EQSpectrumLayer: View {
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30)) { _ in
+            Canvas { ctx, size in
+                let lv = EQSpectrumFeed.shared.snapshot()
+                guard lv.count > 1 else { return }
+                let map = EQGraphMap(size: size)
+                let bottom = map.plotBottom
+                var p = Path()
+                p.move(to: CGPoint(x: 0, y: bottom))
+                for (i, db) in lv.enumerated() {
+                    let f = SpectrumAnalyzer.frequency(ofPoint: i, points: lv.count)
+                    p.addLine(to: CGPoint(x: map.x(f), y: map.ySpectrum(db)))
+                }
+                p.addLine(to: CGPoint(x: size.width, y: bottom))
+                p.closeSubpath()
+                ctx.fill(p, with: .color(Color(white: 0.75).opacity(0.16)))
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Catches only the scroll wheel over the graph (Q of the selected band); clicks and drags pass through.
+private struct ScrollCatcher: NSViewRepresentable {
+    let onScroll: (CGFloat, Bool) -> Void
+
+    final class View: NSView {
+        var onScroll: ((CGFloat, Bool) -> Void)?
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            NSApp.currentEvent?.type == .scrollWheel ? super.hitTest(point) : nil
+        }
+        override func scrollWheel(with event: NSEvent) {
+            onScroll?(event.scrollingDeltaY, event.hasPreciseScrollingDeltas)
+        }
+    }
+
+    func makeNSView(context: Context) -> View {
+        let v = View()
+        v.onScroll = onScroll
+        return v
+    }
+
+    func updateNSView(_ v: View, context: Context) { v.onScroll = onScroll }
+}
+
+// MARK: Band controls
+
+/// Controls of the selected band (or high-/low-pass), under the graph.
+struct EQPartPanel: View {
+    @Binding var eq: ParametricEQ
+    @Binding var selected: Int
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 14) {
+            HStack(spacing: 4) {
+                ForEach([4, 0, 1, 2, 3, 5], id: \.self) { part in partButton(part) }
+            }
+            Rectangle().fill(Theme.hairline).frame(width: 1, height: 44)
+            if selected < 4 { bandControls(selected) } else { passControls(lowCut: selected == 4) }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 76)
+        .background(Theme.panel)
+    }
+
+    private func isOn(_ part: Int) -> Bool { part < 4 ? eq[part].on : (part == 4 ? eq.hpOn : eq.lpOn) }
+
+    private func partButton(_ part: Int) -> some View {
+        let col = DetailedEQ.bandColor(part)
+        return Button { selected = part } label: {
+            Text(DetailedEQ.partTitle(part))
+                .font(.system(size: 11, weight: .heavy))
+                .foregroundColor(isOn(part) ? .black : col)
+                .frame(width: 30, height: 24)
+                .background(RoundedRectangle(cornerRadius: 4).fill(isOn(part) ? col : Color.black.opacity(0.4)))
+                .overlay(RoundedRectangle(cornerRadius: 4).stroke(selected == part ? Color.white : col.opacity(0.5),
+                                                                  lineWidth: selected == part ? 1.5 : 1))
+        }
+        .buttonStyle(.plain)
+        .help(part == 4 ? L("로우 컷") : part == 5 ? L("하이 컷") : Lf("밴드 %@", "\(part + 1)"))
+    }
+
+    private func band(_ i: Int) -> Binding<EQBand> {
+        Binding(get: { eq[i] }, set: { eq[i] = $0.clamped })
+    }
+
+    @ViewBuilder private func bandControls(_ i: Int) -> some View {
+        let b = band(i)
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle(L("켜기"), isOn: b.on)
+            Picker("", selection: b.type) {
+                ForEach(EQBandType.allCases, id: \.self) { Text(DetailedEQ.typeTitle($0)).tag($0) }
+            }
+            .labelsHidden().frame(width: 110)
+        }
+        freqControl(b.freq)
+        ParamControl(title: L("게인"), value: b.gain, range: EQBand.gainRange, unit: "dB", reset: 0)
+        ParamControl(title: "Q", value: b.q, range: EQBand.qRange, unit: "",
+                     reset: ParametricEQ.defaultBand(i).q, logScale: true)
+        Button(L("밴드 초기화")) { eq[i] = ParametricEQ.defaultBand(i) }
+            .disabled(eq[i] == ParametricEQ.defaultBand(i))
+    }
+
+    @ViewBuilder private func passControls(lowCut: Bool) -> some View {
+        let on = lowCut ? $eq.hpOn : $eq.lpOn
+        let freq = lowCut ? $eq.hpFreq : $eq.lpFreq
+        let slope = lowCut ? $eq.hpSlope : $eq.lpSlope
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle(lowCut ? L("로우 컷") : L("하이 컷"), isOn: on)
+            Picker("", selection: slope) {
+                Text("12 dB/oct").tag(12)
+                Text("24 dB/oct").tag(24)
+            }
+            .labelsHidden().frame(width: 110)
+            .help(L("기울기"))
+        }
+        freqControl(Binding(get: { freq.wrappedValue }, set: { freq.wrappedValue = EQBand.clamp($0, ParametricEQ.passFreqRange) }))
+    }
+
+    private func freqControl(_ v: Binding<Float>) -> some View {
+        ParamControl(title: L("주파수"), value: v, range: EQBand.freqRange, unit: "Hz", reset: nil, logScale: true)
+    }
+}
+
+/// One value: title, slider (log for frequency and Q), number field.
+private struct ParamControl: View {
+    let title: String
+    @Binding var value: Float
+    let range: ClosedRange<Float>
+    let unit: String
+    var reset: Float? = nil
+    var logScale = false
+
+    private var slider: Binding<Double> {
+        Binding(get: {
+            logScale ? log10(Double(max(range.lowerBound, value))) : Double(value)
+        }, set: { s in
+            let v = Float(logScale ? pow(10, s) : s)
+            value = EQBand.clamp(v, range)
+        })
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 4) {
+                Text(title).font(.caption).foregroundColor(.secondary)
+                Spacer(minLength: 2)
+                TextField("", value: Binding(get: { Double(value) }, set: { value = EQBand.clamp(Float($0), range) }),
+                          format: .number.precision(.fractionLength(0...2)))
+                    .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.trailing)
+                    .font(.system(size: 11).monospacedDigit())
+                    .frame(width: 64)
+                if !unit.isEmpty { Text(unit).font(.caption).foregroundColor(.secondary) }
+            }
+            let lo = logScale ? log10(Double(range.lowerBound)) : Double(range.lowerBound)
+            let hi = logScale ? log10(Double(range.upperBound)) : Double(range.upperBound)
+            Slider(value: slider, in: lo...hi)
+                .controlSize(.small)
+                .contextMenu { if let reset { Button(L("초기값")) { value = reset } } }
+        }
+        .frame(width: 150)
+    }
+}

@@ -257,9 +257,14 @@ struct AudioFX: Codable, Equatable {
     var channelMode: Int = 0          // 0 stereo, 1 mono (left), 2 mono (right), 3 separate mono (L/R swapped)
     var delayMs: Int = 0
     var eqOn = false
-    var eqLow: Float = 0              // dB, low shelf 100 Hz
-    var eqMid: Float = 0              // dB, peak 1 kHz
-    var eqHigh: Float = 0             // dB, high shelf 8 kHz
+    /// The EQ (ParametricEQ.swift). Bands 1–3 start as the old 3-band EQ; their gains are Low / Mid / High.
+    var eq = ParametricEQ()
+    /// dB, band 1 (low shelf 100 Hz unless changed in the detailed EQ). Saved as before ("eqLow").
+    var eqLow: Float { get { eq.band1.gain } set { eq.band1.gain = newValue } }
+    /// dB, band 2 (bell 1 kHz)
+    var eqMid: Float { get { eq.band2.gain } set { eq.band2.gain = newValue } }
+    /// dB, band 3 (high shelf 8 kHz)
+    var eqHigh: Float { get { eq.band3.gain } set { eq.band3.gain = newValue } }
     var compOn = false
     var compThreshold: Float = -18    // dBFS
     var compRatio: Float = 4
@@ -276,7 +281,7 @@ struct AudioFX: Codable, Equatable {
     var au: [AUPluginSlot] = []
 
     private enum CodingKeys: String, CodingKey {
-        case channelMode, delayMs, eqOn, eqLow, eqMid, eqHigh, compOn, compThreshold, compRatio, gateOn, gateThreshold
+        case channelMode, delayMs, eqOn, eqLow, eqMid, eqHigh, eqDetail, compOn, compThreshold, compRatio, gateOn, gateThreshold
         case denoiseOn, denoiseAmount, visibleInMixer, duckTrigger, ducked, au
     }
 
@@ -288,9 +293,9 @@ struct AudioFX: Codable, Equatable {
         channelMode = c.value(.channelMode, d.channelMode)
         delayMs = c.value(.delayMs, d.delayMs)
         eqOn = c.value(.eqOn, d.eqOn)
-        eqLow = c.value(.eqLow, d.eqLow)
-        eqMid = c.value(.eqMid, d.eqMid)
-        eqHigh = c.value(.eqHigh, d.eqHigh)
+        // the detailed EQ only when it was changed; the gains of bands 1–3 always come from the old keys
+        eq = ParametricEQ.decoded(c.value(.eqDetail, ParametricEQ?.none),
+                                  low: c.value(.eqLow, Float(0)), mid: c.value(.eqMid, Float(0)), high: c.value(.eqHigh, Float(0)))
         compOn = c.value(.compOn, d.compOn)
         compThreshold = c.value(.compThreshold, d.compThreshold)
         compRatio = c.value(.compRatio, d.compRatio)
@@ -313,6 +318,7 @@ struct AudioFX: Codable, Equatable {
         try c.encode(eqLow, forKey: .eqLow)
         try c.encode(eqMid, forKey: .eqMid)
         try c.encode(eqHigh, forKey: .eqHigh)
+        if !eq.isLegacyShape { try c.encode(eq, forKey: .eqDetail) }   // untouched: saved exactly as before
         try c.encode(compOn, forKey: .compOn)
         try c.encode(compThreshold, forKey: .compThreshold)
         try c.encode(compRatio, forKey: .compRatio)
@@ -337,7 +343,7 @@ struct AudioFX: Codable, Equatable {
         var f = AudioFX()
         f.gateOn = gateOn; f.gateThreshold = gateThreshold
         f.denoiseOn = denoiseOn; f.denoiseAmount = denoiseAmount
-        f.eqOn = eqOn; f.eqLow = eqLow; f.eqMid = eqMid; f.eqHigh = eqHigh
+        f.eqOn = eqOn; f.eq = eq
         f.compOn = compOn; f.compThreshold = compThreshold; f.compRatio = compRatio
         f.au = au
         return f
