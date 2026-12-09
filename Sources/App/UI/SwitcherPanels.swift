@@ -2122,6 +2122,7 @@ struct InputChannelStrip: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var input: InputSource
     @ViewState private var renaming = false
+    @ViewState private var nameBefore = ""
     @AppStorage("mixerShowsNumbers") private var showsNumbers = true
     let number: Int
     /// 0: the fader is the channel fader; 1…7: the fader is this input's level into that bus
@@ -2212,6 +2213,11 @@ struct InputChannelStrip: View {
                 Toggle(L("입력 번호 표시 (모든 채널)"), isOn: $showsNumbers)
             }
             .padding(12)
+        }
+        // an empty name is not kept: the strip (and the input list, API, Companion) would show nothing
+        .onChange(of: renaming) { _, open in
+            if open { nameBefore = input.name }
+            else if input.name.trimmingCharacters(in: .whitespaces).isEmpty { input.name = nameBefore }
         }
     }
 

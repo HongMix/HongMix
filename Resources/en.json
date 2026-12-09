@@ -2526,7 +2526,7 @@
  "네트워크: macOS 'MIDI 네트워크 설정'에서 X-Touch에 연결한 뒤 그 세션을 여기서 고르세요": "Network: connect to the X-Touch in macOS 'MIDI Network Setup', then pick that session here",
  "자동 (X-Touch / Mackie)": "Automatic (X-Touch / Mackie)",
  "MIDI 포트": "MIDI port",
- "페이더 = 오디오 믹서의 입력 채널 (페이더 9 = Master) · MUTE, SOLO · SELECT = Preview · REC = 오디오가 비디오를 따름 · 노브 = 밸런스 (누르면 가운데) · BANK/CHANNEL = 다음 채널": "Faders = the audio mixer's input strips (fader 9 = Master) · MUTE, SOLO · SELECT = Preview · REC = audio follows video · knob = balance (push = centre) · BANK/CHANNEL = next channels",
+ "페이더 = 오디오 믹서의 입력 채널 (페이더 9 = Master) · MUTE, SOLO · SELECT = Preview · REC = 오디오가 비디오를 따름 · 노브 = 밸런스 (누르면 가운데) · BANK/CHANNEL = 다음 채널": "Faders = the audio mixer's input strips (fader 9 = Master) · MUTE, SOLO · SELECT = Preview · REC = audio follows video · knob = balance (push = center) · BANK/CHANNEL = next channels",
  "%@ · 채널 %@": "%@ · channels %@",
  "X-Touch를 믹서로 사용": "Use the X-Touch as a mixer",
  "믹서에 표시": "Visible in Mixer",

@@ -36,7 +36,7 @@ final class MackieControl: ObservableObject {
     func start(router r: MIDIRouter, engine e: SwitcherEngine) {
         router = r
         engine = e
-        r.onBatch = { [weak self] in self?.handle($0) }
+        r.onBatch = { [weak self] in self?.handle($0) ?? IndexSet() }
         let t = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(t, forMode: .common)   // keeps running while a menu is open or a dialog is up
         timer = t
@@ -51,11 +51,14 @@ final class MackieControl: ObservableObject {
         return i < c.count ? c[i] : nil
     }
 
-    private func handle(_ batch: [(MIDIInMessage, MIDISourceInfo)]) {
-        guard enabled, let e = engine, let src = source else { return }
-        for (m, info) in batch where info.uniqueID == src {
+    /// Main. Returns the messages it used (they do not also run the learned MIDI mappings).
+    private func handle(_ batch: [(MIDIInMessage, MIDISourceInfo)]) -> IndexSet {
+        var taken = IndexSet()
+        guard enabled, dest != 0, let e = engine, let src = source else { return taken }
+        for (k, (m, info)) in batch.enumerated() where info.uniqueID == src {
             let b = m.bytes
-            guard let ev = Mackie.parse(status: b[0], b.count > 1 ? b[1] : 0, b.count > 2 ? b[2] : 0) else { continue }
+            guard !b.isEmpty, let ev = Mackie.parse(status: b[0], b.count > 1 ? b[1] : 0, b.count > 2 ? b[2] : 0) else { continue }
+            taken.insert(k)
             switch ev {
             case .fader(8, let v): e.masterVolume = Float(v)
             case .fader(let s, let v): input(s, e)?.volume = Float(v)
@@ -69,6 +72,7 @@ final class MackieControl: ObservableObject {
                 break
             }
         }
+        return taken
     }
 
     private func press(_ b: Mackie.Button, _ e: SwitcherEngine) {
@@ -100,18 +104,20 @@ final class MackieControl: ObservableObject {
 
     private var ticks = 0
     private func tick() {
-        findSurface()
-        // once a second everything again: a surface that just came up (or was switched off and on) drops the first messages
+        // the device list once a second (plugging a surface in shows within a second); off or no surface: nothing else
         ticks += 1
-        if ticks % 20 == 0 { sent.removeAll() }
+        if ticks % 20 == 1 { findSurface() }
         guard enabled, dest != 0, let e = engine, let t = router?.transport else { return }
-        let count = channels(e).count
+        // once a second everything again: a surface that just came up (or was switched off and on) drops the first messages
+        if ticks % 20 == 0 { sent.removeAll() }
+        let strips = channels(e)          // once per tick (it filters every input)
+        let count = strips.count
         if bankStart != Mackie.bank(bankStart, by: 0, channels: count) { bankStart = Mackie.bank(bankStart, by: 0, channels: count) }
         var short: [(String, [UInt8])] = []
         var sysex: [(String, [UInt8])] = []
         var colors: [Mackie.Color] = []
         for s in 0..<8 {
-            let i = input(s, e)
+            let i = bankStart + s < count ? strips[bankStart + s] : nil
             if !touched.contains(s) { short.append(("f\(s)", Mackie.fader(strip: s, Double(i?.volume ?? 0)))) }
             short.append(("m\(s)", Mackie.led(.mute(s), i?.muted == true ? .on : .off)))
             short.append(("s\(s)", Mackie.led(.solo(s), i?.solo == true ? .on : .off)))
@@ -130,7 +136,8 @@ final class MackieControl: ObservableObject {
         for (k, v) in shortOut + sysexOut { sent[k] = v }
         // meters fall by themselves on the surface: send the level every tick while there is signal
         let meters = (0..<8).compactMap { s -> [UInt8]? in
-            guard let i = input(s, e) else { return nil }
+            guard bankStart + s < count else { return nil }
+            let i = strips[bankStart + s]
             let (l, r) = e.audioMixer.meter(for: i.id)
             let level = Mackie.meterLevel(peak: max(l, r))
             return level > 0 ? Mackie.meter(strip: s, level: level) : nil

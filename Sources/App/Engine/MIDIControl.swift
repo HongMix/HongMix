@@ -897,11 +897,16 @@ final class MIDIRouter {
 
     var onlineIDs: Set<Int32> { Set(transport.sources.map { $0.uniqueID }) }
 
-    /// Every incoming burst before mapping (Mackie Control surfaces).
-    var onBatch: (([(MIDIInMessage, MIDISourceInfo)]) -> Void)?
+    /// Every incoming burst before mapping (Mackie Control surfaces). Returns the indices it handled:
+    /// those skip the learned mappings (else a control mapped by MIDI learn on the same surface would act twice).
+    var onBatch: (([(MIDIInMessage, MIDISourceInfo)]) -> IndexSet)?
 
     func handle(_ batch: [(MIDIInMessage, MIDISourceInfo)]) {
-        onBatch?(batch)
+        var batch = batch
+        if let taken = onBatch?(batch), !taken.isEmpty, mapper.learnDraft == nil {
+            batch = batch.enumerated().filter { !taken.contains($0.offset) }.map(\.element)
+            if batch.isEmpty { return }
+        }
         let online = onlineIDs
         let msgs = mapper.learnDraft == nil ? mapper.coalesce(batch, onlineIDs: online) : batch
         for (m, src) in msgs {
