@@ -336,7 +336,7 @@ extension OutputEditor {
                     Text(Lf("자동 (%@)", "\(auto.0)×\(auto.1)")).tag(0)
                     ForEach(options, id: \.self) { h in
                         let s = ReframeGeometry.size(aspect: output.config.aspect, program: program, height: h)
-                        Text("\(s.0)×\(s.1)").tag(h)
+                        Text(verbatim: "\(s.0)×\(s.1)").tag(h)
                     }
                 }
                 if output.config.fill == .crop {

@@ -100,6 +100,19 @@ enum UISnapshots {
                 InputCloseConfirm.close(engine.inputs[n - 1], engine: engine)
                 return nil
             }
+            // "stream-<platform>[-blur|-black]": Settings › Streaming for a new output set up for that platform (a real
+            // window: it shows live video) — 2.8.2
+            if parts.count >= 2, parts[0] == "stream" {
+                let id = parts.dropFirst().filter { !["blur", "black", "fx", "lower"].contains($0) }.joined(separator: "-")
+                var c = OutputConfig.defaultConfig(kind: .stream)
+                c.name = "Stream"
+                if let p = StreamPlatform.find(id) { c.apply(platform: p, program: engine.format) }
+                if parts.contains("blur") { c.fill = .blur } else if parts.contains("black") { c.fill = .black }
+                OutputEditor.snapshotLower = parts.contains("lower")
+                if parts.contains("fx") { c.metalFXUpscale = true; c.cropX = 0.35; c.videoKbps += 2000 }
+                return window(OutputEditor(output: OutputChannel(config: c)).environment(engine)
+                                .frame(width: 820, height: 1180), size: NSSize(width: 820, height: 1180), title: "Snapshot stream")
+            }
             // "editor-<n>": the source / connection editor of input n (SRT list, link advice) — 2.2.1
             // "new-<kind>": the Add Input source editor for a new input of that kind (manual screenshots) — 2.2.5
             if parts.count == 2, parts[0] == "new", let k = InputKind.allCases.first(where: { $0.rawValue.lowercased() == parts[1] }) {

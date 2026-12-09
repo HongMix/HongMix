@@ -292,6 +292,7 @@ struct OutputEditor: View {
 
     var body: some View {
         Form {
+            if !OutputEditor.snapshotLower {
             TextField(L("이름"), text: $output.config.name)
                 .disabled(output.running)
             Section(L("라우팅")) {
@@ -344,12 +345,14 @@ struct OutputEditor: View {
                 }
             }
             .disabled(output.running)
+            }
             switch output.config.kind {
             case .stream:
-                Group { streamFields }.disabled(output.running)
+                if !OutputEditor.snapshotLower { Group { streamFields }.disabled(output.running) }
                 ReframeSection(output: output)
                 streamQualitySection
-                Section(L("방송 딜레이")) { delayRows }.disabled(output.running)
+                Section { delayRows }.disabled(output.running)
+                backupSection.disabled(output.running)
             case .record:
                 Group { recordFields }.disabled(output.running)
                 ReframeSection(output: output)
@@ -507,6 +510,9 @@ struct OutputEditor: View {
                 .foregroundColor(.secondary)
                 .textSelection(.enabled)
         }
+    }
+
+    @ViewBuilder private var backupSection: some View {
         Section(L("이중 경로 (백업 송출)")) {
             HStack {
                 Button(L("보조 경로 추가")) { engine.addBackupPath(of: output) }
@@ -624,6 +630,9 @@ struct OutputEditor: View {
             if output.config.kind == .record { delayRows }
         }
     }
+
+    /// Test hook (SnapshotView "stream-…-lower"): leave out the sections above 화면 so the rest fits a window.
+    static var snapshotLower = false
 
     @ViewBuilder var delayRows: some View {
         Picker(L("방송 딜레이"), selection: $output.config.delaySeconds) {
