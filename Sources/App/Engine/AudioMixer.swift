@@ -150,6 +150,8 @@ final class AudioMixer: ObservableObject {
     private let ownBuf: UnsafeMutablePointer<Float>   // an input before its channel fader (sends with their own level)
     /// Plugin state per bus (Master + A–G), render thread only
     private let busDSP = (0..<AudioMixer.busCount).map { _ in let s = InputDSPState(); s.allowsDenoise = false; return s }
+    /// Detailed EQ window: which bus's sound its spectrum shows (EQSpectrumTap.watched).
+    func busTapID(_ b: Int) -> Int { busDSP[max(0, min(AudioMixer.busCount - 1, b))].tapID }
     /// Audio Unit plugins per bus (0 = Master).
     let busAU = (0..<AudioMixer.busCount).map { _ in AUChainBox() }
     private var isoBufs: [UUID: UnsafeMutablePointer<Float>] = [:]   // render thread
@@ -675,6 +677,7 @@ final class AudioMixer: ObservableObject {
         for b in 1..<AudioMixer.busCount {
             let s = busSet[b]
             if s.fx.anyPlugin { busDSP[b].process(s.fx.pluginsOnly, busBufs[b], frames: n) }   // plugins before the bus fader
+            else { busDSP[b].tapOnly(busBufs[b], frames: n) }   // detailed EQ window's spectrum (one compare when closed)
             busAU[b].process(busBufs[b], frames: n)
             let target: Float = s.muted ? 0 : s.volume * s.volume
             applyGain(busBufs[b], n, from: lastBusGain[b], to: target)
@@ -696,6 +699,7 @@ final class AudioMixer: ObservableObject {
         }
         let ms = busSet[0]
         if ms.fx.anyPlugin { busDSP[0].process(ms.fx.pluginsOnly, busBufs[0], frames: n) }   // Master plugins, before its fader
+        else { busDSP[0].tapOnly(busBufs[0], frames: n) }
         busAU[0].process(busBufs[0], frames: n, sharedBudget: false)   // Master: its own deadline, never "out of budget"
         let mTarget: Float = ms.muted ? 0 : ms.volume * ms.volume
         applyGain(busBufs[0], n, from: lastBusGain[0], to: mTarget)

@@ -218,6 +218,14 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 980, height: 720)
+        Window(L("상세 EQ"), id: DetailedEQ.windowID) {
+            DetailedEQWindow()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 980, height: 620)
+        .commandsRemoved()       // opened from a strip's EQ settings (it shows that strip)
         Window("PTZ Control", id: "ptz") {
             PTZControlWindow()
                 .id(language + skin + look)
