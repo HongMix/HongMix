@@ -829,6 +829,30 @@ final class MIDITransport {
         return result
     }
 
+    /// Sends SysEx messages (each F0 … F7) as UMP type-3 packets.
+    @discardableResult
+    func sendSysEx(_ messages: [[UInt8]], to dest: MIDIEndpointRef) -> OSStatus {
+        guard started, dest != 0 else { return noErr }
+        var result: OSStatus = noErr
+        for m in messages where m.count >= 2 {
+            let words = Mackie.umpSysEx(m)
+            let size = 256 + words.count * 8
+            let raw = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 8)
+            defer { raw.deallocate() }
+            let list = raw.bindMemory(to: MIDIEventList.self, capacity: 1)
+            var packet: UnsafeMutablePointer<MIDIEventPacket>? = MIDIEventListInit(list, ._1_0)
+            var i = 0
+            while i + 1 < words.count, let p = packet {
+                var pair = [words[i], words[i + 1]]
+                packet = MIDIEventListAdd(list, size, p, 0, 2, &pair)
+                i += 2
+            }
+            let st = MIDISendEventList(outPort, dest, list)
+            if st != noErr { result = st }
+        }
+        return result
+    }
+
     static func umpWord(_ m: [UInt8]) -> UInt32 {
         let s = UInt32(m[0]), a = m.count > 1 ? UInt32(m[1] & 0x7F) : 0, b = m.count > 2 ? UInt32(m[2] & 0x7F) : 0
         return 0x2000_0000 | (s << 16) | (a << 8) | b
@@ -873,7 +897,11 @@ final class MIDIRouter {
 
     var onlineIDs: Set<Int32> { Set(transport.sources.map { $0.uniqueID }) }
 
+    /// Every incoming burst before mapping (Mackie Control surfaces).
+    var onBatch: (([(MIDIInMessage, MIDISourceInfo)]) -> Void)?
+
     func handle(_ batch: [(MIDIInMessage, MIDISourceInfo)]) {
+        onBatch?(batch)
         let online = onlineIDs
         let msgs = mapper.learnDraft == nil ? mapper.coalesce(batch, onlineIDs: online) : batch
         for (m, src) in msgs {
@@ -986,6 +1014,8 @@ final class MIDIControl: ObservableObject {
     }
 
     private let router = MIDIRouter()
+    /// Behringer X-Touch / Mackie Control surface (MackieControl.swift).
+    let mackie = MackieControl()
     private weak var engine: SwitcherEngine?
     private var bag: Set<AnyCancellable> = []
     private var ledTimer: Timer?
@@ -1022,9 +1052,11 @@ final class MIDIControl: ObservableObject {
         router.currentValue = { [weak e] m in e.flatMap { MIDIControl.currentValue(m, $0) } }
         router.tally = { [weak e] input in
             guard let e, let i = APIProcessor.resolveInput(input, e) else { return .off }
-            if i.id == e.programID { return .program }
-            if i.id == e.previewID { return .preview }
-            return .off
+            switch e.tally(of: i) {      // same rule as the rest of the app (overlays, layers with "one tally rule")
+            case 1: return .program
+            case 2: return .preview
+            default: return .off
+            }
         }
         router.onMessage = { [weak self] m, src in self?.setLast(m.describe(device: src.name)) }
         router.onLearned = { [weak self] map, isNew in
@@ -1040,6 +1072,7 @@ final class MIDIControl: ObservableObject {
         }
         router.onDevicesChanged = { [weak self] in self?.refreshDevices() }
         let st = router.transport.start(clientName: "HongMix")
+        mackie.start(router: router, engine: e)
         if st != noErr { status = Lf("MIDI를 시작할 수 없음 (%@)", String(st)) }
         refreshDevices()
 

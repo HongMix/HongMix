@@ -9,5 +9,5 @@ mkdir -p "$OUT"
 cp tests/midi/midi_test.swift "$OUT/main.swift"
 xcrun swiftc -swift-version 5 -O -D MIDI_STANDALONE_TEST -target arm64-apple-macos14.0 \
   -module-cache-path "$OUT/module-cache" \
-  Sources/App/Engine/MIDIControl.swift "$OUT/main.swift" -framework CoreMIDI -o "$OUT/midi_test"
+  Sources/App/Engine/MIDIControl.swift Sources/App/Engine/MackieLogic.swift "$OUT/main.swift" -framework CoreMIDI -o "$OUT/midi_test"
 "$OUT/midi_test"
