@@ -12,6 +12,27 @@ struct UserShortcut: Codable, Identifiable, Equatable {
     var function: String         // e.g. "Cut", "OverlayInput1In", "StartStopRecording"
     var input = ""               // number, name or key; empty = none
     var value = ""
+    /// vMix Mix: "" = ME 1, "1" = ME 2, "0,1" = both (overlays). Sent as Mix=… with the function.
+    var mix = ""
+
+    init(key: String, function: String, input: String = "", value: String = "") {
+        self.key = key; self.function = function; self.input = input; self.value = value
+    }
+
+    // Shortcuts saved before `mix` existed decode with mix = "".
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        key = try c.decode(String.self, forKey: .key)
+        command = try c.decodeIfPresent(Bool.self, forKey: .command) ?? false
+        shift = try c.decodeIfPresent(Bool.self, forKey: .shift) ?? false
+        option = try c.decodeIfPresent(Bool.self, forKey: .option) ?? false
+        control = try c.decodeIfPresent(Bool.self, forKey: .control) ?? false
+        function = try c.decode(String.self, forKey: .function)
+        input = try c.decodeIfPresent(String.self, forKey: .input) ?? ""
+        value = try c.decodeIfPresent(String.self, forKey: .value) ?? ""
+        mix = try c.decodeIfPresent(String.self, forKey: .mix) ?? ""
+    }
 
     var label: String {
         var s = ""
@@ -98,6 +119,7 @@ final class ShortcutManager: ObservableObject {
             var q: [String: String] = [:]
             if !sc.input.isEmpty { q["input"] = sc.input }
             if !sc.value.isEmpty { q["value"] = sc.value }
+            if !sc.mix.isEmpty { q["mix"] = sc.mix }
             if let err = APIProcessor.perform(sc.function, q, engine) { engine.lastMessage = Lf("단축키 %@: %@", "\(sc.label)", "\(err)") }
             return nil
         }

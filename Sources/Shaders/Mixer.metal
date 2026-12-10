@@ -55,6 +55,7 @@ struct MixParams {
     float ftb;
     float outW, outH;
     int alphaOut;     // 0 opaque (normal), 1 premultiplied alpha, 2 straight alpha (overlay-only key bus)
+    float masterFtb;  // Master fade to black: above the Master Overlays, covers everything
 };
 
 // Must match `TileParams` in MetalMixer.swift.
@@ -196,7 +197,7 @@ static float4 overlayOver4(float4 acc, texture2d<float> tex, texture2d<float> te
     return float4(o.rgb * a + acc.rgb * (1.0 - a), a + acc.a * (1.0 - a));
 }
 
-// layers: 0 = A, 1 = B, 2..9 = overlays 1..8, 10 = stinger
+// layers: 0 = A, 1 = B, 2..9 = overlays 1..8, 10 = stinger, 11..12 = Master Overlays 1..2
 kernel void mixKernel(texture2d<float> texA [[texture(0)]],
                       texture2d<float> texB [[texture(1)]],
                       texture2d<float> texO1 [[texture(2)]],
@@ -208,18 +209,22 @@ kernel void mixKernel(texture2d<float> texA [[texture(0)]],
                       texture2d<float> texO7 [[texture(8)]],
                       texture2d<float> texO8 [[texture(9)]],
                       texture2d<float> texS [[texture(10)]],
-                      texture2d<float, access::write> outTex [[texture(11)]],
-                      texture2d<float> cA [[texture(12)]],
-                      texture2d<float> cB [[texture(13)]],
-                      texture2d<float> cO1 [[texture(14)]],
-                      texture2d<float> cO2 [[texture(15)]],
-                      texture2d<float> cO3 [[texture(16)]],
-                      texture2d<float> cO4 [[texture(17)]],
-                      texture2d<float> cO5 [[texture(18)]],
-                      texture2d<float> cO6 [[texture(19)]],
-                      texture2d<float> cO7 [[texture(20)]],
-                      texture2d<float> cO8 [[texture(21)]],
-                      texture2d<float> cS [[texture(22)]],
+                      texture2d<float> texM1 [[texture(11)]],
+                      texture2d<float> texM2 [[texture(12)]],
+                      texture2d<float, access::write> outTex [[texture(13)]],
+                      texture2d<float> cA [[texture(14)]],
+                      texture2d<float> cB [[texture(15)]],
+                      texture2d<float> cO1 [[texture(16)]],
+                      texture2d<float> cO2 [[texture(17)]],
+                      texture2d<float> cO3 [[texture(18)]],
+                      texture2d<float> cO4 [[texture(19)]],
+                      texture2d<float> cO5 [[texture(20)]],
+                      texture2d<float> cO6 [[texture(21)]],
+                      texture2d<float> cO7 [[texture(22)]],
+                      texture2d<float> cO8 [[texture(23)]],
+                      texture2d<float> cS [[texture(24)]],
+                      texture2d<float> cM1 [[texture(25)]],
+                      texture2d<float> cM2 [[texture(26)]],
                       constant MixParams &p [[buffer(0)]],
                       constant LayerParams *layers [[buffer(1)]],
                       uint2 gid [[thread_position_in_grid]]) {
@@ -297,7 +302,10 @@ kernel void mixKernel(texture2d<float> texA [[texture(0)]],
     acc = overlayOver4(acc, texO7, cO7, smp, uv, layers[8], W, H);
     acc = overlayOver4(acc, texO8, cO8, smp, uv, layers[9], W, H);
     acc *= (1.0 - clamp(p.ftb, 0.0, 1.0));      // FTB fades key and fill together
-    acc = overlayOver4(acc, texS, cS, smp, uv, layers[10], W, H);   // stinger sits above everything
+    acc = overlayOver4(acc, texS, cS, smp, uv, layers[10], W, H);   // stinger sits above the ME
+    acc = overlayOver4(acc, texM1, cM1, smp, uv, layers[11], W, H); // Master Overlays above every ME
+    acc = overlayOver4(acc, texM2, cM2, smp, uv, layers[12], W, H);
+    acc *= (1.0 - clamp(p.masterFtb, 0.0, 1.0));
     if (p.alphaOut == 0) acc.a = 1.0;
     else if (p.alphaOut == 2 && acc.a > 0.0001) acc.rgb = clamp(acc.rgb / acc.a, 0.0, 1.0);
     outTex.write(acc, gid);

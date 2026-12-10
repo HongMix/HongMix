@@ -168,3 +168,16 @@ enum FileDrop {
         engine.lastMessage = Lf("%@ 입력의 파일을 바꿨습니다", c.name)
     }
 }
+
+extension NSApplication {
+    /// Click count of the mouse event being handled, 1 when the current event is not a mouse click.
+    /// `NSEvent.clickCount` raises (and aborts the app) for other event types, and a SwiftUI tap action
+    /// can run while another event is current (a key press, a test hook's synthetic click).
+    var safeClickCount: Int {
+        guard let e = currentEvent else { return 1 }
+        switch e.type {
+        case .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp: return e.clickCount
+        default: return 1
+        }
+    }
+}

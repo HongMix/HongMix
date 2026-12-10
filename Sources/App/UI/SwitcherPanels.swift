@@ -202,7 +202,7 @@ struct GrooveSlider: View {
 }
 
 /// Effect and length of the selected transition.
-private struct TransitionLength: View {
+struct TransitionLength: View {
     @Environment(SwitcherEngine.self) var engine
 
     var body: some View {
@@ -1376,7 +1376,7 @@ struct InputBox: View {
                                 OverlayChannelButton(channel: channel, active: onAir, linked: assigned, height: 16, fontSize: 8) {
                                     engine.toggleOverlay(channel, input.id)
                                 }
-                                .contextMenu { OverlayAssignMenu(input: input) }
+                                .contextMenu { OverlayAssignMenu(input: input); ME2TileOverlayMenu(input: input) }
                                 .help(Lf("Overlay %@ · %@", "\(channel)", onAir ? L("출력 중 · 클릭해 종료") : assigned ? L("지정됨 · 클릭해 출력") : L("이 입력을 지정하고 출력")))
                             }
                         }

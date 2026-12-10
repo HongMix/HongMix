@@ -7,7 +7,8 @@ export function choices(state) {
 	const messages = (state?.talent?.messages ?? []).map((t, k) => ({ id: String(k + 1), label: `${k + 1}. ${t}` }))
 	const overlays = Array.from({ length: 8 }, (_, k) => ({ id: String(k + 1), label: `Overlay ${k + 1}` }))
 	const transitions = Array.from({ length: 4 }, (_, k) => ({ id: String(k + 1), label: `Transition ${k + 1}` }))
-	const auxSources = ['Program', 'Preview', 'Clean', 'MultiView'].map((id) => ({ id, label: id })).concat(inputs)
+	// Aux 1–3 (= Output 2–4): the fixed sources first, then every input by number
+	const auxSources = ['Program', 'Preview', 'Clean', 'ME2', 'MultiView'].map((id) => ({ id, label: id })).concat(inputs)
 	const auxes = [1, 2, 3].map((k) => ({ id: String(k), label: `Aux ${k} (Output ${k + 1})` }))
 	return { inputs, cues, mls, messages, overlays, transitions, auxSources, auxes }
 }

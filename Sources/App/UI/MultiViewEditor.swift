@@ -279,6 +279,7 @@ private struct CellCanvas: View {
             case .preview: return config.customLabel(k) ?? "PREVIEW"
             case .program: return config.customLabel(k) ?? (config.simpleLabels ? "PROGRAM" : "OUTPUT")
             case .talent: return config.customLabel(k) ?? "TALENT"
+            case .me2: return config.customLabel(k) ?? "ME 2"
             case .empty, .auto: return isAuto ? L("자동 (입력 없음)") : L("비어 있음")
             case .input(let id):
                 guard let i = engine.input(withID: id) else { return L("입력 (없음)") }
@@ -296,6 +297,7 @@ private struct CellCanvas: View {
         case .auto: return Color.white.opacity(0.10)
         case .input: return Color.white.opacity(0.20)
         case .talent: return Color.purple.opacity(0.45)
+        case .me2: return Theme.program.opacity(0.35)
         }
     }
 
@@ -347,6 +349,7 @@ private struct CellCanvas: View {
                     choice("Preview", i, .preview)
                     choice("Program", i, .program)
                     choice("Talent Display", i, .talent)
+                    if engine.me2 != nil || config.slot(i) == .me2 { choice("ME 2 Program", i, .me2) }
                     Divider().padding(.vertical, 3)
                     ForEach(engine.inputs) { inp in
                         choice("\(engine.number(of: inp)). \(inp.name)", i, .input(inp.id))

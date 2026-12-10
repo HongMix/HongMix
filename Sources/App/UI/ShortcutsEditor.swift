@@ -36,6 +36,16 @@ struct ShortcutsEditor: View {
                         .labelsHidden()
                         .frame(width: 200)
                         TextField(L("값"), text: $sc.value).textFieldStyle(.roundedBorder).frame(width: 120)
+                        if engine.me2 != nil || !sc.mix.isEmpty {
+                            Picker("", selection: $sc.mix) {
+                                Text("ME 1").tag("")
+                                Text("ME 2").tag("1")
+                                Text(L("둘 다")).tag("0,1")
+                            }
+                            .labelsHidden()
+                            .frame(width: 80)
+                            .help(L("이 단축키가 작동할 ME (vMix Mix). '둘 다'는 오버레이 함수용입니다."))
+                        }
                         Spacer()
                         Button(role: .destructive) { manager.items.removeAll { $0.id == sc.id } } label: {
                             Image(systemName: "trash")

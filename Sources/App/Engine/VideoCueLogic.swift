@@ -54,6 +54,10 @@ struct VideoCue: Codable, Identifiable, Equatable {
     }
     /// The group this cue is in (nil = none); a group's cues stay together in the list.
     var group: UUID? = nil
+    /// ME 2: where GO puts the Video Cue input — "" = nowhere (as before), else an InputDestination raw value
+    /// ("normal" = Program on ME 1, ME 2 along while it follows; "me1Only"; "me2Only" = stream only, ME 2
+    /// follows ME 1 again when the cue ends; "both").
+    var me = ""
 
     func shows(on output: UUID) -> Bool { !hiddenOn.contains(output) }
 

@@ -159,6 +159,7 @@ struct BusSourcesBar: View {
                             Button(L("Overlay 알파 (Straight)")) { engine.setBusSource(b, .overlaysAlphaStraight) }
                         }
                         Button(L("미리보기")) { engine.setBusSource(b, .preview) }
+                        if engine.me2 != nil { Button("ME 2") { engine.setBusSource(b, .me(2)) } }
                         Section("MultiView") {
                             ForEach(Array(engine.multiViews.enumerated()), id: \.element.id) { (k, mv) in
                                 Button(mv.name) { engine.setBusSource(b, engine.multiViewSource(k)) }
@@ -268,6 +269,7 @@ struct OutputEditor: View {
         Binding(get: {
             switch output.config.source {
             case .preview?: return "src:preview"
+            case .me(let n)?: return "src:me\(n)"
             case .clean?: return "src:clean"
             case .multiview?: return "src:mv"
             case .multiviewID(let id)?: return "src:mv:" + id.uuidString
@@ -277,6 +279,7 @@ struct OutputEditor: View {
         }, set: { v in
             if v.hasPrefix("bus:"), let b = Int(v.dropFirst(4)) { output.config.bus = b; output.config.source = nil }
             else if v == "src:preview" { output.config.source = .preview }
+            else if v.hasPrefix("src:me"), let n = Int(v.dropFirst(6)) { output.config.source = .me(n) }
             else if v == "src:clean" { output.config.source = .clean }
             else if v == "src:mv" { output.config.source = .multiview }
             else if v.hasPrefix("src:mv:"), let id = UUID(uuidString: String(v.dropFirst(7))) { output.config.source = .multiviewID(id) }
@@ -297,6 +300,7 @@ struct OutputEditor: View {
                     Section(L("직접 선택")) {
                         Text("Preview").tag("src:preview")
                         Text(L("Clean (오버레이 없음)")).tag("src:clean")
+                        if engine.me2 != nil || output.config.source == .me(2) { Text("ME 2").tag("src:me2") }
                         ForEach(Array(engine.multiViews.enumerated()), id: \.element.id) { k, mv in
                             Text(mv.name.isEmpty ? "MultiView \(k + 1)" : mv.name).tag(k == 0 ? "src:mv" : "src:mv:" + mv.id.uuidString)
                         }
@@ -669,6 +673,9 @@ struct SettingsView: View {
 
             AppearanceSettings()
                 .tabItem { Label(L("화면 모양"), systemImage: "paintbrush") }
+
+            ME2Settings()
+                .tabItem { Label("ME 2", systemImage: "rectangle.2.swap") }
 
             AboutView()
                 .tabItem { Label(L("정보"), systemImage: "info.circle") }
