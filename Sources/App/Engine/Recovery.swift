@@ -264,14 +264,15 @@ final class FreezeWatch {
             let folder = (Blackbox.folder as NSString).appendingPathComponent("\(df.string(from: Date()))_frozen")
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-                // where it was stuck, for the bug report (2 s), then end it — Backstage's exit watch restarts it
+                // where it was stuck, for the bug report (1 s, cut off after 3 s: the show matters more than the
+                // report), then end it — Backstage's exit watch restarts it
                 let p = Process()
                 p.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
-                p.arguments = ["\(pid)", "2", "-file", (folder as NSString).appendingPathComponent("sample.txt")]
+                p.arguments = ["\(pid)", "1", "-file", (folder as NSString).appendingPathComponent("sample.txt")]
                 p.standardOutput = FileHandle.nullDevice
                 p.standardError = FileHandle.nullDevice
                 if (try? p.run()) != nil {
-                    let deadline = Date().addingTimeInterval(8)
+                    let deadline = Date().addingTimeInterval(3)
                     while p.isRunning && Date() < deadline { usleep(100_000) }
                     if p.isRunning { p.terminate() }
                 }
