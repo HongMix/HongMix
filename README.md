@@ -12,39 +12,30 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HongMix/HongMix/releases/tag/v2.8.5"><b>⬇️ Download HongMix 2.8.5</b></a>
+  <a href="https://github.com/HongMix/HongMix/releases/tag/v2.8.6"><b>⬇️ Download HongMix 2.8.6</b></a>
   &nbsp;·&nbsp; <a href="README.ko.md">한국어</a>
   &nbsp;·&nbsp; <a href="https://github.com/HongMix/HongMix/issues">Feedback</a>
 </p>
 
 > **If macOS shows “Move to Trash” or “Cancel” on first launch:** open **System Settings › Privacy & Security**, scroll down and click **Open Anyway**. Advanced users can instead run `xattr -dr com.apple.quarantine /Applications/HongMix.app`. HongMix is ad-hoc signed and not yet notarized.
 
-### Latest update · 2.8.5
-- **Web server:** every web page and port in one settings page, with its own switch, copy/new-link controls and self-check.
-- **Web pages:** full-screen moderator view, phone layouts for Mixer, Video Cue, Remote and Tally, and captions in 37 languages.
-- **2.8.4 Recovery & Storage:** restore outputs and overlays after a Backstage restart, detect freezes, manage storage and move selected recordings to Trash.
-- **2.8.3 Mixer & X-Touch:** Mackie Control motor faders, scribble strips and tally; add audio channels separately; rename mixer strips and show input numbers.
-- **2.8.2 Streaming & EQ:** platform recommendations, one-window streaming settings, 9:16 / 1:1 reframing, detailed parametric EQ and a live spectrum.
-- See the [full 2.8.5 notes](https://github.com/HongMix/HongMix/releases/tag/v2.8.5).
+### Latest update · 2.8.6
+- **Several HyperDecks and Videohubs.** Add as many as you need, each at its own IP, with its own name. Settings › Blackmagic lists them all; the Tools windows get a device bar. Your existing deck and router become device 1.
+- **HyperDeck on the input tile.** An input linked to a deck shows the deck name, the current clip (pick from the deck's own clip list), the time left, and ● REC / ⏮ / ▶⏸ / ⏭ buttons. Each deck still rolls when its input goes on Program, with its own off action.
+- **Companion / API.** Add `Device=` (number or name) or `Input=` (the linked input) to any HyperDeck or Videohub function; without it, device 1 is used, so existing buttons keep working. New: HyperDeckNext, HyperDeckPrevious, HyperDeckPlayPause, HyperDeckRecordToggle, HyperDeckRecordAll, HyperDeckStopAll. The XML state adds `<hyperdecks>` and `<videohubs>` for feedback.
+- Both features stay off by default.
+- See the [full 2.8.6 notes](https://github.com/HongMix/HongMix/releases/tag/v2.8.6).
 
-HongMix 2.8.5 includes community contributions from [@otiumvisuals](https://github.com/otiumvisuals), plus review and live-safety fixes — thank you! Render-thread improvement ideas came from Hawk_Super on Reddit.
+HongMix 2.8.6 includes community contributions from [@otiumvisuals](https://github.com/otiumvisuals), plus review and live-safety fixes — thank you! Render-thread improvement ideas came from Hawk_Super on Reddit.
 
 <table>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.5/01-webserver-en.png" alt="HongMix 2.8.5 Web server settings" width="100%"><br><sub>Every web page and port in one place</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.5/02-bottombar-en.png" alt="HongMix 2.8.5 bottom bar" width="100%"><br><sub>Cleaner bottom bar</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.6/01-blackmagic-en.png" alt="HongMix 2.8.6 Blackmagic device settings" width="100%"><br><sub>Several HyperDecks and Videohubs</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.6/02-hyperdeck-en.png" alt="HongMix 2.8.6 HyperDeck controls" width="100%"><br><sub>Per-deck controls and clip list</sub></td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.4/01-storage-en.png" alt="HongMix 2.8.4 storage settings" width="100%"><br><sub>Storage and recording cleanup</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.4/03-recovery-settings-en.png" alt="HongMix 2.8.4 recovery settings" width="100%"><br><sub>Automatic show recovery</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.3/01-xtouch-midi-settings-en.png" alt="HongMix 2.8.3 X-Touch settings" width="100%"><br><sub>Mackie Control / X-Touch mixer</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.3/02-mixer-channel-name-en.png" alt="HongMix 2.8.3 mixer channel name" width="100%"><br><sub>Mixer strip names and input numbers</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.2/01-stream-settings-en.png" alt="HongMix 2.8.2 streaming settings" width="100%"><br><sub>One-window streaming settings</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.2/03-detailed-eq-spectrum-en.png" alt="HongMix 2.8.2 detailed EQ" width="100%"><br><sub>Detailed EQ and live spectrum</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.6/03-videohub-en.png" alt="HongMix 2.8.6 Videohub controls" width="100%"><br><sub>Named Videohub device tabs</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.6/04-hyperdecktile-en.png" alt="HongMix 2.8.6 HyperDeck input tile" width="100%"><br><sub>HyperDeck controls on the input tile</sub></td>
   </tr>
 </table>
 

@@ -12,39 +12,30 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HongMix/HongMix/releases/tag/v2.8.5"><b>⬇️ HongMix 2.8.5 다운로드</b></a>
+  <a href="https://github.com/HongMix/HongMix/releases/tag/v2.8.6"><b>⬇️ HongMix 2.8.6 다운로드</b></a>
   &nbsp;·&nbsp; <a href="README.md">English</a>
   &nbsp;·&nbsp; <a href="https://github.com/HongMix/HongMix/issues">의견 남기기</a>
 </p>
 
 > **처음 실행할 때 “열지 않음” 또는 “휴지통으로 이동”만 보이면:** **시스템 설정 › 개인정보 보호 및 보안**의 아래쪽에서 **그래도 열기**를 누르세요. 고급 사용자는 `xattr -dr com.apple.quarantine /Applications/HongMix.app`을 실행해도 됩니다. HongMix는 공개용 임시 서명이며 아직 Apple 공증 전입니다.
 
-### 최신 업데이트 · 2.8.5
-- **웹 서버:** 모든 웹 기능과 포트를 한 화면에서 보고, 각각 켜고 끄고 링크 복사·재생성·자체 점검을 합니다.
-- **웹페이지:** 휴대폰 사회자 전체 화면, 믹서·Video Cue·리모트·탈리 화면과 37개 자막 언어를 지원합니다.
-- **2.8.4 자동 복구·저장 공간:** Backstage 재시작 뒤 출력·오버레이 복구, 멈춤 감지, 저장 공간 관리와 녹화 파일 휴지통 이동.
-- **2.8.3 믹서·X-Touch:** Mackie Control 모터 페이더·스크리블·탈리, 오디오 채널별 추가, 믹서 스트립 이름과 입력 번호.
-- **2.8.2 스트리밍·EQ:** 플랫폼 권장값, 한 창 스트리밍 설정, 9:16·1:1 리프레임, 상세 파라메트릭 EQ와 실시간 스펙트럼.
-- [2.8.5 전체 설명 보기](https://github.com/HongMix/HongMix/releases/tag/v2.8.5)
+### 최신 업데이트 · 2.8.6
+- **HyperDeck·Videohub 여러 대.** IP만 다르면 몇 대든 추가하고 이름을 붙일 수 있습니다. 설정 › 블랙매직에 모두 모이고, 도구 창 위쪽에 장비 탭이 생깁니다. 쓰던 장비는 1번이 됩니다.
+- **입력 타일에서 HyperDeck 조작.** HyperDeck이 연결된 입력 타일에 덱 이름, 현재 클립(덱의 클립 목록에서 고르기), 남은 시간, ● 녹화 / ⏮ / ▶⏸ / ⏭ 버튼이 나옵니다. Program에 오르면 재생, 내려가면 덱마다 정한 동작.
+- **Companion / API.** 모든 HyperDeck·Videohub 기능에 `Device=`(번호나 이름) 또는 `Input=`(연결된 입력)을 붙입니다. 없으면 1번 장비라서 기존 버튼은 그대로 작동합니다. 새 기능: HyperDeckNext, HyperDeckPrevious, HyperDeckPlayPause, HyperDeckRecordToggle, HyperDeckRecordAll, HyperDeckStopAll. XML 상태에 `<hyperdecks>`, `<videohubs>` 추가(피드백용).
+- 두 기능 모두 기본은 꺼져 있습니다.
+- [2.8.6 전체 설명 보기](https://github.com/HongMix/HongMix/releases/tag/v2.8.6)
 
-HongMix 2.8.5에 기능을 기여해 주신 [@otiumvisuals](https://github.com/otiumvisuals) 님께 감사드립니다! 여기에 리뷰와 방송 안전 수정을 더했습니다. 렌더 스레드 개선 아이디어는 Reddit의 Hawk_Super 님께 받았습니다.
+HongMix 2.8.6에 기능을 기여해 주신 [@otiumvisuals](https://github.com/otiumvisuals) 님께 감사드립니다! 여기에 리뷰와 방송 안전 수정을 더했습니다. 렌더 스레드 개선 아이디어는 Reddit의 Hawk_Super 님께 받았습니다.
 
 <table>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.5/01-webserver-ko.png" alt="HongMix 2.8.5 웹 서버 설정" width="100%"><br><sub>모든 웹 기능과 포트를 한곳에서</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.5/02-bottombar-ko.png" alt="HongMix 2.8.5 하단 바" width="100%"><br><sub>정리된 하단 바</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.6/01-blackmagic-ko.png" alt="HongMix 2.8.6 블랙매직 장비 설정" width="100%"><br><sub>HyperDeck·Videohub 여러 대</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.6/02-hyperdeck-ko.png" alt="HongMix 2.8.6 HyperDeck 제어" width="100%"><br><sub>덱별 조작과 클립 목록</sub></td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.4/01-storage-ko.png" alt="HongMix 2.8.4 저장 공간 설정" width="100%"><br><sub>저장 공간과 녹화 파일 정리</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.4/03-recovery-settings-ko.png" alt="HongMix 2.8.4 자동 복구 설정" width="100%"><br><sub>방송 자동 복구</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.3/01-xtouch-midi-settings-ko.png" alt="HongMix 2.8.3 X-Touch 설정" width="100%"><br><sub>Mackie Control / X-Touch 믹서</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.3/02-mixer-channel-name-ko.png" alt="HongMix 2.8.3 믹서 채널 이름" width="100%"><br><sub>믹서 스트립 이름과 입력 번호</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.2/01-stream-settings-ko.png" alt="HongMix 2.8.2 스트리밍 설정" width="100%"><br><sub>한 창 스트리밍 설정</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.2/03-detailed-eq-spectrum-ko.png" alt="HongMix 2.8.2 상세 EQ" width="100%"><br><sub>상세 EQ와 실시간 스펙트럼</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.6/03-videohub-ko.png" alt="HongMix 2.8.6 Videohub 제어" width="100%"><br><sub>이름이 있는 Videohub 장비 탭</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.6/04-hyperdecktile-ko.png" alt="HongMix 2.8.6 HyperDeck 입력 타일" width="100%"><br><sub>입력 타일에서 HyperDeck 조작</sub></td>
   </tr>
 </table>
 
