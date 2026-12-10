@@ -12,6 +12,9 @@ import CoreVideo
 enum WebRemote {
     /// Paths served without the HTTP password (read-only tally).
     static let publicPaths: Set<String> = ["/tally", "/tally/", "/tally.txt", "/tally.json"]
+    /// Open without the password: the tally, unless it is switched off (Settings › Web server) — then /tally.json
+    /// (which the web remote also reads) needs the password like the rest — 2.8.5.
+    static func isPublic(_ p: String) -> Bool { publicPaths.contains(p) && WebFeature.tally.isOn }
 
     // MARK: JSON states
 
@@ -108,7 +111,9 @@ enum WebRemote {
             ["n": k + 1, "title": i.name, "tally": e.tally(of: i)]
         }
         return json(["active": e.number(ofID: e.programID), "preview": e.number(ofID: e.previewID),
-                     "overlays": overlays(e), "inputs": inputs, "thumbs": APIAccess.password.isEmpty])
+                     "overlays": overlays(e), "inputs": inputs,
+                     // /thumb answers other devices only with no password and "same network" (not "links only") — 2.8.5
+                     "thumbs": APIAccess.password.isEmpty && APIAccess.mode == "lan"])
     }
 
     /// Picture for `/thumb`: `source=program` (the mixed output, overlays included), `source=preview`
@@ -152,6 +157,7 @@ enum WebRemote {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>HongMix Tally</title>
 <style>
+:root{color-scheme:dark}button{touch-action:manipulation}@media(pointer:coarse){input,textarea,select{font-size:16px}}
 html,body{margin:0;height:100%;background:#111;color:#fff;font:600 18px -apple-system,system-ui,sans-serif}
 #pick{padding:16px}#pick h1{font-size:18px;color:#aaa;display:flex;justify-content:space-between;align-items:center}
 #lg{font-size:14px;background:#2a2a2e;color:#ddd;border:0;border-radius:8px;padding:6px 10px}
@@ -186,14 +192,14 @@ $('back').onclick=e=>{e.stopPropagation();choose(0)};$('light').onclick=keepAwak
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)keepAwake()});
 // one request at a time, 2-s timeout: an old reply can never overwrite a newer light, a dead link shows 'lost'
 let ticking=false;function tick(){if(ticking)return;ticking=true;const c=new AbortController(),tm=setTimeout(()=>c.abort(),2000);
- fetch('/tally.json',{cache:'no-store',signal:c.signal}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(s=>{
+ fetch('/tally.json',{cache:'no-store',signal:c.signal}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(s=>{if(!sel)$('h').textContent=t('pick');
  if(!sel){const s2=s.inputs.map(i=>i.n+'\u0001'+i.title).join('\u0002')+s.thumbs+lang;if(s2==sig)return;sig=s2;const l=$('list');l.innerHTML='';
   s.inputs.forEach(i=>{const b=document.createElement('button');b.className='in';if(s.thumbs){const im=document.createElement('img');im.alt='';im.onerror=()=>im.style.visibility='hidden';im.src='/thumb?input='+i.n+'&width=240&t='+Date.now();b.appendChild(im)}
    b.appendChild(document.createTextNode(i.n+'. '+i.title));b.onclick=()=>choose(i.n);l.appendChild(b)});return}
  const me=s.inputs.find(i=>i.n==sel),k=me?me.tally:0;
  $('light').className=k==1?'pgm':k==2?'pvw':'off';$('state').textContent=k==1?'ON AIR':k==2?'PREVIEW':'';
  $('num').textContent=sel;$('name').textContent=me?me.title:t('none');
-}).catch(()=>{$('state').textContent=t('lost');$('light').className='off'}).finally(()=>{clearTimeout(tm);ticking=false})}
+}).catch(()=>{$('state').textContent=t('lost');$('light').className='off';if(!sel)$('h').textContent=t('lost')}).finally(()=>{clearTimeout(tm);ticking=false})}
 texts();choose(sel);setInterval(tick,250);
 </script></body></html>
 """#

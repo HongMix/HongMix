@@ -109,6 +109,11 @@ enum UISnapshots {
                 return window(StorageSettings().environment(engine).frame(width: 860, height: 820),
                               size: NSSize(width: 860, height: 820), title: "Snapshot storage")
             }
+            // "webserver": Settings › Web server, as the settings stand (no self-check) — 2.8.5
+            if name.lowercased() == "webserver" {
+                return window(WebServerSettings().environment(engine).frame(width: 860, height: 1000),
+                              size: NSSize(width: 860, height: 1000), title: "Snapshot webserver")
+            }
             // "recordings": the "move recordings to the Trash" list (nothing is moved) — 2.8.4
             if name.lowercased() == "recordings" {
                 return window(RecordingPicker(done: {}).environment(engine), size: NSSize(width: 760, height: 560), title: "Snapshot recordings")

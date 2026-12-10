@@ -289,7 +289,7 @@ struct StartupCheckView: View {
                     Row("Companion (vMix TCP)", "\(ip) : 8099", mono: true)
                     Row(L("상태"), engine.apiStatus.isEmpty ? "—" : engine.apiStatus, tint: http ? .green : .orange)
                 } else {
-                    Row(L("상태"), L("꺼짐 — 설정 › 네트워크 › 원격 제어에서 켜기"))
+                    Row(L("상태"), L("꺼짐 — 설정 › 웹 서버 › 원격 제어에서 켜기"))
                 }
             }
         }

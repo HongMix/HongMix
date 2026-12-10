@@ -24,6 +24,9 @@ enum AudioMixerRemote {
     /// Main thread (like the rest of the HTTP routes).
     static func route(_ path: String, _ q: [String: String], _ e: SwitcherEngine) -> (String, String, String)? {
         guard isPath(path) else { return nil }
+        guard WebFeature.mixer.isOn else {
+            return ("404 Not Found", "text/plain; charset=utf-8", "the Audio Mixer link is off (HongMix › Settings › Web server)")
+        }
         guard TalentAccess.keyMatches(q["key"], token: token) else {
             return ("403 Forbidden", "text/plain; charset=utf-8", "invalid or expired link")
         }
@@ -99,6 +102,7 @@ enum AudioMixerRemote {
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>HongMix Audio Mixer</title>
 <style>
+:root{color-scheme:dark}button{touch-action:manipulation}@media(pointer:coarse){input,textarea,select{font-size:16px}}
 *{box-sizing:border-box}body{margin:0;background:#151517;color:#eee;font:13px -apple-system,system-ui,sans-serif;padding:10px}
 h1{font-size:16px;margin:2px 0 10px;display:flex;justify-content:space-between}#lost{display:none;color:#ff6b6b}
 .row{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;align-items:stretch}
@@ -110,9 +114,9 @@ input[type=range]{writing-mode:vertical-lr;direction:rtl;width:26px;height:190px
 .m{width:8px;background:#000;border-radius:3px;position:relative;overflow:hidden}
 .m i{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(to top,#2fbf4f 0%,#2fbf4f 70%,#e0c030 85%,#e04030 100%)}
 .v{font-variant-numeric:tabular-nums;color:#aaa}
-button{font:inherit;font-weight:700;border:0;border-radius:6px;padding:6px 0;width:100%;background:#2c2c31;color:#ddd;cursor:pointer}
+button{font:inherit;font-weight:700;border:0;border-radius:6px;padding:6px 0;min-height:36px;width:100%;background:#2c2c31;color:#ddd;cursor:pointer}
 button.on{background:#d12b2b;color:#fff}button.so.on{background:#c9a227;color:#000}
-.bs{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;width:100%}.bs button{padding:3px 0;font-size:10px}.bs button.on{background:#2f6fe0}
+.bs{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;width:100%}.bs button{padding:3px 0;font-size:12px;min-height:30px}.bs button.on{background:#2f6fe0}
 .sep{flex:none;width:2px;background:#333;margin:0 4px}
 </style></head><body>
 <h1><span>Audio Mixer</span><span id="lost"></span></h1>
@@ -120,7 +124,7 @@ button.on{background:#d12b2b;color:#fff}button.so.on{background:#c9a227;color:#0
 <script>
 const T=__T__,$=id=>document.getElementById(id),K=new URLSearchParams(location.search).get('key')||'';
 const lang=document.documentElement.lang,t=k=>T[k][lang=='en'?1:0];
-let S=null,sig='',dragging=null;
+let S=null,sig='',dragging=null;document.addEventListener('pointerup',()=>{dragging=null});document.addEventListener('touchend',()=>{dragging=null});
 function cmd(p){return fetch('/mixer/cmd?'+new URLSearchParams(Object.assign({key:K},p)).toString(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(s=>{if(s)draw(s)}).catch(()=>{})}
 let tq=null,tp=null;function cmdT(p){tp=p;if(!tq)tq=setTimeout(()=>{tq=null;cmd(tp)},50)}
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
@@ -135,7 +139,7 @@ function strip(x,isBus){const s=el('div','st'+(isBus?' bus':'')+(x.live?' live':
  return s}
 function draw(s){S=s;$('lost').style.display='none';
  const s2=JSON.stringify([s.inputs.map(i=>[i.id,i.name,i.muted,i.solo,i.buses,i.live]),s.buses.map(b=>[b.id,b.muted])]);
- if(s2!=sig){sig=s2;const row=$('row');row.innerHTML='';
+ if(s2!=sig&&!dragging){sig=s2;const row=$('row');row.innerHTML='';
   if(!s.inputs.length)row.appendChild(el('div','',t('none')));
   s.inputs.forEach(i=>row.appendChild(strip(i,false)));row.appendChild(el('div','sep'));s.buses.forEach(b=>row.appendChild(strip(b,true)))}
  [...s.inputs.map(i=>[i,false]),...s.buses.map(b=>[b,true])].forEach(([x,isBus])=>{const st=document.querySelector('.st[data-id="'+x.id+'"]');if(!st)return;

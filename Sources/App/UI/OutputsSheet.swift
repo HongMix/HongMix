@@ -732,11 +732,14 @@ struct SettingsView: View {
                 LabeledContent(L("웹 브라우저 엔진"), value: mc_web_available() != 0 ? String(cString: mc_web_version()) : L("Safari/WebKit (내장 엔진 없음)"))
                 LabeledContent("DeckLink", value: mc_decklink_available() != 0 ? L("사용 가능") : L("없음"))
                 LabeledContent(L("웹 리모트 / API"), value: engine.apiStatus)
-                RemoteControlSection()
+                Text(L("원격 제어·웹 링크·포트는 설정 › 웹 서버에 있습니다.")).font(.caption).foregroundColor(.secondary)
             }
             .formStyle(.grouped)
             .textFieldStyle(.roundedBorder)
             .tabItem { Label(L("네트워크"), systemImage: "network") }
+
+            WebServerSettings()
+                .tabItem { Label(L("웹 서버"), systemImage: "globe") }
 
             GeneralSettings()
                 .tabItem { Label(L("일반"), systemImage: "gearshape") }

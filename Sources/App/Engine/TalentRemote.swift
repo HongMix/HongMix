@@ -9,8 +9,11 @@ enum TalentRemote {
     /// Main thread. nil = not a Talent Cue path.
     static func route(_ path: String, _ q: [String: String]) -> (String, String, String)? {
         guard isTalentPath(path) else { return nil }
+        guard WebFeature.talent.isOn else {
+            return ("404 Not Found", "text/plain; charset=utf-8", "the moderator link is off (HongMix › Settings › Web server)")
+        }
         let cue = TalentCue.shared
-        guard TalentAccess.keyMatches(q["key"], token: cue.token) else {
+        guard TalentAccess.keyMatches(q["key"], token: cue.linkToken) else {
             return ("403 Forbidden", "text/plain; charset=utf-8", "invalid or expired link")
         }
         switch path {
@@ -31,7 +34,7 @@ enum TalentRemote {
             "new": WL("새 메시지"), "flash": WL("눈에 띄게 (깜빡임)"), "hideMsg": WL("메시지 숨기기"),
             "start": WL("시작"), "pause": WL("일시정지"), "reset": WL("리셋"), "timerOn": WL("타이머 표시"),
             "blackout": WL("블랙아웃"), "messages": WL("메시지"), "timer": WL("타이머"), "min": WL("분"),
-            "set": WL("설정"), "delAsk": WL("이 메시지를 삭제할까요?"),
+            "set": WL("설정"), "delAsk": WL("이 메시지를 삭제할까요?"), "fs": WL("전체 화면"),
         ])
     }
 
@@ -40,6 +43,7 @@ enum TalentRemote {
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Talent Cue</title>
 <style>
+:root{color-scheme:dark}button{touch-action:manipulation}@media(pointer:coarse){input,textarea,select{font-size:16px}}
 *{box-sizing:border-box}body{margin:0;background:#151517;color:#eee;font:15px -apple-system,system-ui,sans-serif;padding:12px;max-width:900px;margin:auto}
 h1{font-size:17px;margin:4px 0 10px;display:flex;justify-content:space-between;align-items:center}
 h2{font-size:13px;color:#999;text-transform:uppercase;letter-spacing:.06em;margin:18px 0 6px}
@@ -56,8 +60,11 @@ button.on{background:#d12b2b}button.go{background:#2f6fe0}
 .msg.live{outline:2px solid #d12b2b}
 input[type=text],input[type=number]{font:inherit;background:#232327;color:#fff;border:1px solid #3a3a40;border-radius:8px;padding:8px}
 #lost{display:none;color:#ff6b6b}
+#pv:fullscreen{border:0;border-radius:0;width:100vw;height:100vh;aspect-ratio:auto}
+#pv.max{position:fixed;inset:0;z-index:9;border:0;border-radius:0;aspect-ratio:auto}
+#pv:fullscreen #pvTimer,#pv.max #pvTimer{font-size:min(28vw,50vh)}#pv:fullscreen #pvMsg,#pv.max #pvMsg{font-size:min(9vw,14vh)}#pv:fullscreen #pvTitle,#pv.max #pvTitle{font-size:min(6vw,7vh)}
 </style></head><body>
-<h1><span id="h"></span><span id="lost"></span></h1>
+<h1><span id="h"></span><span><span id="lost"></span> <button id="fs"></button></span></h1>
 <div id="pv"><div id="pvTitle"></div><div id="pvTimer"></div><div id="pvMsg"></div></div>
 <div class="row"><button id="bo"></button><button id="hm"></button><button id="fl"></button></div>
 <h2 id="hT"></h2>
@@ -93,7 +100,7 @@ function draw(s){S=s;$('lost').style.display='none';
   const d=el('button','',t('del'));d.onclick=()=>{if(confirm(t('delAsk')))cmd('delete',{id:m.id})};r.appendChild(d);l.appendChild(r)})}
 function texts(){$('h').textContent=t('title');$('lost').textContent=t('lost');$('bo').textContent=t('blackout');$('hm').textContent=t('hideMsg');
  $('fl').textContent=t('flash');$('hT').textContent=t('timer');$('hM').textContent=t('messages');$('rs').textContent=t('reset');$('tv').textContent=t('timerOn');
- $('mn').textContent=t('min');$('set').textContent=t('set');$('ad').textContent=t('add');$('as').textContent=t('addShow');$('nt').placeholder=t('new');
+ $('mn').textContent=t('min');$('fs').textContent=t('fs');$('set').textContent=t('set');$('ad').textContent=t('add');$('as').textContent=t('addShow');$('nt').placeholder=t('new');
  const q=$('quick');[5,10,15,20,30,45,60].forEach(m=>{const b=el('button','',m+'′');b.onclick=()=>cmd('set',{sec:m*60});q.appendChild(b)})}
 $('bo').onclick=()=>cmd('blackout',{on:S&&S.blackout?0:1});$('hm').onclick=()=>cmd('hide');$('fl').onclick=()=>cmd('flash',{on:S&&S.flash?0:1});
 $('st').onclick=()=>cmd(S&&S.timer.running?'pause':'start');$('rs').onclick=()=>cmd('reset');$('tv').onclick=()=>cmd('timer',{on:S&&S.timer.visible?0:1});
@@ -104,6 +111,12 @@ $('ad').onclick=()=>add(false);$('as').onclick=()=>add(true);$('nt').onkeydown=e
 let busy=false;function poll(){if(busy)return;busy=true;const c=new AbortController(),tm=setTimeout(()=>c.abort(),2000);
  fetch('/talent.json?key='+encodeURIComponent(K),{cache:'no-store',signal:c.signal}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(draw)
  .catch(()=>{$('lost').style.display='inline'}).finally(()=>{clearTimeout(tm);busy=false})}
+// full screen: the preview fills the screen (a tablet or monitor as the talent screen); tap/Esc leaves it.
+// iPhone Safari has no element full screen, so the preview is stretched over the page instead.
+function fs(){const p=$('pv');if(document.fullscreenElement){document.exitFullscreen();return}
+ if(p.classList.contains('max')){p.classList.remove('max');return}
+ if(p.requestFullscreen)p.requestFullscreen().catch(()=>p.classList.add('max'));else p.classList.add('max')}
+$('fs').onclick=fs;$('pv').ondblclick=fs;$('pv').onclick=()=>{if($('pv').classList.contains('max'))$('pv').classList.remove('max')};
 texts();poll();setInterval(poll,500);
 </script></body></html>
 """#

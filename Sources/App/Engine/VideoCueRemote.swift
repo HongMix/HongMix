@@ -26,6 +26,9 @@ enum VideoCueRemote {
 
     static func route(_ path: String, _ q: [String: String]) -> (String, String, String)? {
         guard isPath(path) else { return nil }
+        guard WebFeature.videoCue.isOn else {
+            return ("404 Not Found", "text/plain; charset=utf-8", "the Video Cue link is off (HongMix › Settings › Web server)")
+        }
         guard TalentAccess.keyMatches(q["key"], token: token) else {
             return ("403 Forbidden", "text/plain; charset=utf-8", "invalid or expired link")
         }
@@ -55,7 +58,7 @@ enum VideoCueRemote {
 
     /// `/videocue/thumb?key=&i=` (1-based): the cue's Quick Look thumbnail as JPEG (cached per file).
     static func thumb(_ q: [String: String]) -> Data? {
-        guard TalentAccess.keyMatches(q["key"], token: token), let i = Int(q["i"] ?? "") else { return nil }
+        guard WebFeature.videoCue.isOn, TalentAccess.keyMatches(q["key"], token: token), let i = Int(q["i"] ?? "") else { return nil }
         let path: String? = DispatchQueue.main.sync {
             guard let cues = player(q)?.list.cues else { return nil }
             return cues.indices.contains(i - 1) ? cues[i - 1].path : nil
@@ -113,6 +116,7 @@ enum VideoCueRemote {
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Video Cue</title>
 <style>
+:root{color-scheme:dark}button{touch-action:manipulation}@media(pointer:coarse){input,textarea,select{font-size:16px}}
 *{box-sizing:border-box}body{margin:0;background:#151517;color:#eee;font:15px -apple-system,system-ui,sans-serif;padding:12px;max-width:900px;margin:auto}
 h1{font-size:17px;margin:4px 0 10px;display:flex;justify-content:space-between}
 #lost{display:none;color:#ff6b6b}
@@ -124,7 +128,7 @@ button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:16px 10p
 #go{background:#1f9d4c;font-size:22px;grid-column:span 3;padding:22px}#stop{background:#b8860b}#panic{background:#d12b2b}
 .cue{display:flex;gap:10px;align-items:center;background:#1f1f23;border-radius:8px;padding:10px;margin:6px 0;cursor:pointer}
 .cue .th{width:80px;height:45px;object-fit:cover;border-radius:4px;background:#000;flex:none}
-.cue.sel{outline:2px solid #2f6fe0}.cue.live{background:#4a1515}.cue .n{color:#888;width:24px;text-align:right}
+.now div,.cue span:last-child{min-width:0;overflow-wrap:anywhere}.cue.sel{outline:2px solid #2f6fe0}.cue.live{background:#4a1515}.cue .n{color:#888;width:24px;text-align:right}
 </style></head><body>
 <h1><span>Video Cue</span><span id="lost"></span></h1>
 <div class="now"><small id="lp"></small><div id="pl"></div><div class="rem" id="rm"></div></div>

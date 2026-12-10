@@ -993,13 +993,7 @@ struct BottomBar: View {
             .buttonStyle(.plain)
             .help(L("Statistics — 별도 모니터링 창 열기 (다른 디스플레이·데스크톱으로 이동 가능)"))
             VStack(alignment: .trailing, spacing: 1) {
-                Text(engine.apiStatus)
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
-                    .textSelection(.enabled)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(maxWidth: 220, alignment: .trailing)
+                // 2.8.5: the Web/API address left the bar (more room for the buttons) — Settings › Web server
                 if !engine.lastMessage.isEmpty {
                     Text(engine.lastMessage)
                         .font(.system(size: 10))

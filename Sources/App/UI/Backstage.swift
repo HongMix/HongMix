@@ -48,7 +48,11 @@ enum Backstage {
 private final class BackstageController {
     private let cue = TalentCue.shared
     private var main = Backstage.MainInfo(pid: 0, screens: [])
-    private let http = HTTPAPIServer()          // engine nil: only the Talent paths answer
+    private let http: HTTPAPIServer = {         // engine nil; only the Talent paths answer (talentOnly)
+        let s = HTTPAPIServer()
+        s.talentOnly = true
+        return s
+    }()
     private var windows: [String: NSWindow] = [:]
     private var watchedPID: Int32 = 0
     private var exitSource: DispatchSourceProcess?
