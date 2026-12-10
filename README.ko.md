@@ -12,33 +12,83 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HongMix/HongMix/releases/tag/v2.8.1"><b>⬇️ HongMix 2.8.1 다운로드</b></a>
+  <a href="https://github.com/HongMix/HongMix/releases/tag/v2.8.5"><b>⬇️ HongMix 2.8.5 다운로드</b></a>
   &nbsp;·&nbsp; <a href="README.md">English</a>
   &nbsp;·&nbsp; <a href="https://github.com/HongMix/HongMix/issues">의견 남기기</a>
 </p>
 
 > **처음 실행할 때 “열지 않음” 또는 “휴지통으로 이동”만 보이면:** **시스템 설정 › 개인정보 보호 및 보안**의 아래쪽에서 **그래도 열기**를 누르세요. 고급 사용자는 `xattr -dr com.apple.quarantine /Applications/HongMix.app`을 실행해도 됩니다. HongMix는 공개용 임시 서명이며 아직 Apple 공증 전입니다.
 
-### 최신 업데이트 · 2.8.1
-- 기본으로 꺼진 **Videohub 라우팅**과 **HyperDeck 재생 데크 제어**를 추가했습니다.
-- vMix식 **Scripts**, 완전한 **텔레프롬프터**, 믹스마이너스를 보내는 SRT **Remote Studio**를 추가했습니다.
-- **Video Cue**에 여러 플레이어, 편집자 받은함, 미리보기·헤드폰, 큐별 게인, 리플레이 클립과 선택형 클릭 준비를 넣었습니다.
-- **PTZ 사람 추적**, 부드러운 이동, 축 잠금과 선택형 하드웨어 컨트롤 화면을 추가했습니다.
-- 선택형 VDO.Ninja **Remote Guests 그룹**, Tools의 Data Sources, 티커용 모든 행 연결을 추가했습니다.
-- 빌드 229는 시험 35개, ASan/TSan, Companion 시험 10개, 운영 프로젝트 A/B와 무드롭 소크를 통과했습니다. [2.8.1 전체 설명 보기](https://github.com/HongMix/HongMix/releases/tag/v2.8.1)
+### 최신 업데이트 · 2.8.5
+- **웹 서버:** 모든 웹 기능과 포트를 한 화면에서 보고, 각각 켜고 끄고 링크 복사·재생성·자체 점검을 합니다.
+- **웹페이지:** 휴대폰 사회자 전체 화면, 믹서·Video Cue·리모트·탈리 화면과 37개 자막 언어를 지원합니다.
+- **2.8.4 자동 복구·저장 공간:** Backstage 재시작 뒤 출력·오버레이 복구, 멈춤 감지, 저장 공간 관리와 녹화 파일 휴지통 이동.
+- **2.8.3 믹서·X-Touch:** Mackie Control 모터 페이더·스크리블·탈리, 오디오 채널별 추가, 믹서 스트립 이름과 입력 번호.
+- **2.8.2 스트리밍·EQ:** 플랫폼 권장값, 한 창 스트리밍 설정, 9:16·1:1 리프레임, 상세 파라메트릭 EQ와 실시간 스펙트럼.
+- [2.8.5 전체 설명 보기](https://github.com/HongMix/HongMix/releases/tag/v2.8.5)
 
-HongMix 2.8.1에 18개 커뮤니티 PR을 기여해 주신 [@otiumvisuals](https://github.com/otiumvisuals) 님께 감사드립니다! 여기에 리뷰와 방송 안전 수정을 더했습니다. 렌더 스레드 개선 아이디어는 Reddit의 Hawk_Super 님께 받았습니다.
+HongMix 2.8.5에 기능을 기여해 주신 [@otiumvisuals](https://github.com/otiumvisuals) 님께 감사드립니다! 여기에 리뷰와 방송 안전 수정을 더했습니다. 렌더 스레드 개선 아이디어는 Reddit의 Hawk_Super 님께 받았습니다.
 
 <table>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/02-videohub-router-ko.png" alt="HongMix 2.8.1 Videohub 라우터" width="100%"><br><sub>Videohub 라우팅 · 가짜 40×40 장비</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/03-hyperdeck-ko.png" alt="HongMix 2.8.1 HyperDeck 제어" width="100%"><br><sub>HyperDeck 재생 데크 · 가짜 장비</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.5/01-webserver-ko.png" alt="HongMix 2.8.5 웹 서버 설정" width="100%"><br><sub>모든 웹 기능과 포트를 한곳에서</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.5/02-bottombar-ko.png" alt="HongMix 2.8.5 하단 바" width="100%"><br><sub>정리된 하단 바</sub></td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/05-teleprompter-ko.png" alt="HongMix 2.8.1 텔레프롬프터" width="100%"><br><sub>디스플레이 프로필이 있는 텔레프롬프터</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/07-video-cue-inbox-click-ready-ko.png" alt="HongMix 2.8.1 Video Cue" width="100%"><br><sub>Video Cue 플레이어·받은함·클릭 준비</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.4/01-storage-ko.png" alt="HongMix 2.8.4 저장 공간 설정" width="100%"><br><sub>저장 공간과 녹화 파일 정리</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.4/03-recovery-settings-ko.png" alt="HongMix 2.8.4 자동 복구 설정" width="100%"><br><sub>방송 자동 복구</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.3/01-xtouch-midi-settings-ko.png" alt="HongMix 2.8.3 X-Touch 설정" width="100%"><br><sub>Mackie Control / X-Touch 믹서</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.3/02-mixer-channel-name-ko.png" alt="HongMix 2.8.3 믹서 채널 이름" width="100%"><br><sub>믹서 스트립 이름과 입력 번호</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.2/01-stream-settings-ko.png" alt="HongMix 2.8.2 스트리밍 설정" width="100%"><br><sub>한 창 스트리밍 설정</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.2/03-detailed-eq-spectrum-ko.png" alt="HongMix 2.8.2 상세 EQ" width="100%"><br><sub>상세 EQ와 실시간 스펙트럼</sub></td>
   </tr>
 </table>
+
+<details>
+<summary><b>2.8.2~2.8.5의 전체 화면 33장 보기</b></summary>
+
+### 2.8.5 · 웹 서버와 휴대폰 화면
+
+| English / 데스크톱 | 한국어 / 휴대폰 |
+|---|---|
+| ![Web server settings](docs/screenshots/2.8.5/01-webserver-en.png) | ![웹 서버 설정](docs/screenshots/2.8.5/01-webserver-ko.png) |
+| ![Bottom bar](docs/screenshots/2.8.5/02-bottombar-en.png) | ![하단 바](docs/screenshots/2.8.5/02-bottombar-ko.png) |
+| ![Talent 휴대폰 화면](docs/screenshots/2.8.5/03-web-talent-phone-ko.png) | ![Talent 전체 화면](docs/screenshots/2.8.5/04-web-talent-fullscreen-phone.png) |
+| ![믹서 휴대폰 화면](docs/screenshots/2.8.5/05-web-mixer-phone.png) | ![Video Cue 휴대폰 화면](docs/screenshots/2.8.5/06-web-videocue-phone-ko.png) |
+| ![Remote phone page](docs/screenshots/2.8.5/07-web-remote-phone-en.png) | ![리모트 휴대폰 화면](docs/screenshots/2.8.5/07-web-remote-phone-ko.png) |
+| ![탈리 휴대폰 화면](docs/screenshots/2.8.5/08-web-tally-phone-en.png) | |
+
+### 2.8.4 · 저장 공간과 자동 복구
+
+| English | 한국어 |
+|---|---|
+| ![Storage settings](docs/screenshots/2.8.4/01-storage-en.png) | ![저장 공간 설정](docs/screenshots/2.8.4/01-storage-ko.png) |
+| ![Recordings](docs/screenshots/2.8.4/02-recordings-en.png) | ![녹화 파일](docs/screenshots/2.8.4/02-recordings-ko.png) |
+| ![Recovery settings](docs/screenshots/2.8.4/03-recovery-settings-en.png) | ![자동 복구 설정](docs/screenshots/2.8.4/03-recovery-settings-ko.png) |
+| ![Recovery banner](docs/screenshots/2.8.4/04-recovery-banner-en.png) | ![복구 안내](docs/screenshots/2.8.4/04-recovery-banner-ko.png) |
+| ![Recovery complete](docs/screenshots/2.8.4/05-recovery-done-en.png) | ![복구 완료](docs/screenshots/2.8.4/05-recovery-done-ko.png) |
+
+### 2.8.3 · X-Touch와 믹서 채널
+
+| English | 한국어 |
+|---|---|
+| ![X-Touch and MIDI settings](docs/screenshots/2.8.3/01-xtouch-midi-settings-en.png) | ![X-Touch와 MIDI 설정](docs/screenshots/2.8.3/01-xtouch-midi-settings-ko.png) |
+| ![Mixer channel name](docs/screenshots/2.8.3/02-mixer-channel-name-en.png) | ![믹서 채널 이름](docs/screenshots/2.8.3/02-mixer-channel-name-ko.png) |
+
+### 2.8.2 · 스트리밍·리프레임·상세 EQ
+
+| English | 한국어 |
+|---|---|
+| ![Streaming settings](docs/screenshots/2.8.2/01-stream-settings-en.png) | ![스트리밍 설정](docs/screenshots/2.8.2/01-stream-settings-ko.png) |
+| ![Platform recommendations](docs/screenshots/2.8.2/02-platform-list-en.png) | ![플랫폼 권장값](docs/screenshots/2.8.2/02-platform-list-ko.png) |
+| ![Detailed EQ and spectrum](docs/screenshots/2.8.2/03-detailed-eq-spectrum-en.png) | ![상세 EQ와 스펙트럼](docs/screenshots/2.8.2/03-detailed-eq-spectrum-ko.png) |
+| ![Vertical 9:16 blur](docs/screenshots/2.8.2/04-vertical-9x16-blur-en.png) | ![세로 9:16 블러](docs/screenshots/2.8.2/04-vertical-9x16-blur-ko.png) |
+
+</details>
 
 <details>
 <summary>HongMix의 다른 화면 캡처 보기</summary>
@@ -136,10 +186,10 @@ HongMix는 그 답을 바꾸려고 만든 프로그램입니다. Apple Silicon�
 | **입력** | 카메라·캡처카드(FaceTime, 아이폰 연속성, USB HDMI), **SRT**, **RTMP** 수신, URL/UDP/HLS, **NDI®**, **Blackmagic DeckLink**, **OMT**(외부 libomt), 미디어·**List**, 이미지/PDF, 타이틀, **시계**, 화면·창 캡처, **웹 브라우저**(소리 포함), 오디오 장치, 입력별 **방송 금지** |
 | **스위칭** | Cut, 전환 4슬롯, T‑바, 스팅어, **오버레이 8채널**, FTB, **트리거**, **런다운(큐시트)**, 스케줄러, Quick Play, Video Cue 목록·그룹 |
 | **화면** | Metal GPU 합성, **레이어**(2·4·9·16분할, PIP), MultiLayouts, 색 보정, 크로마키, AI 배경 제거, **3D LUT(.cube)**, 출력 회전·반전, **스코프** |
-| **오디오** | Master + 버스 A~G, 입력별 버스 레벨, 버스 이름·색, 입력용 노이즈 감소, EQ·컴프·게이트·딜레이, 실험적 **Audio Unit 효과**, **자동 더킹**, EBU R128 **LUFS**, 헤드폰 모니터 |
-| **출력** | 출력별 소스·오버레이 선택, RTMP·SRT(**이중 경로**, **리턴 피드**), 해상도·절반 fps·**멀티트랙 오디오** 녹화, **방송 딜레이 + DUMP**, MultiCorder, NDI/DeckLink, MultiView·Talent·디스플레이 창, 독립 캔버스 크기·프레임레이트 |
-| **운영 도구** | 송출 전 점검, USB 속도 경고, SRT 상황판, 사고 기록, 비밀값을 가리는 앱 로그, 세션 백업 3개, 실시간 자막·번역, Replay, 데이터 소스, Video Cue, Talent Cue |
-| **제어** | vMix 호환 HTTP 8088 / TCP 8099 API, Companion 모듈·`/companion.json`, 휴대폰 탤리, 웹 리모트, 보호된 Video Cue·Audio Mixer·Talent 링크, **접근 제어**(로컬/네트워크/링크만, IP 제한·비밀번호) |
+| **오디오** | Master + 버스 A~G, 입력별 버스 레벨, 버스 이름·색, 입력용 노이즈 감소, **상세 파라메트릭 EQ·실시간 스펙트럼**, 컴프·게이트·딜레이, 실험적 **Audio Unit 효과**, **자동 더킹**, EBU R128 **LUFS**, 인터페이스 채널별 입력, **Mackie Control·X-Touch** 모터 페이더·스크리블, 헤드폰 모니터 |
+| **출력** | 출력별 소스·오버레이 선택, RTMP·SRT(**이중 경로**, **리턴 피드**), 플랫폼 권장값, **9:16·1:1 리프레임**, 해상도·절반 fps·**멀티트랙 오디오** 녹화, **방송 딜레이 + DUMP**, MultiCorder, NDI/DeckLink, MultiView·Talent·디스플레이 창, 독립 캔버스 크기·프레임레이트 |
+| **운영 도구** | 송출 전 점검, USB 속도 경고, SRT 상황판, 사고 기록, 비밀값을 가리는 앱 로그, 세션 백업 3개, **화면 멈춤 감지·방송 자동 복구**, 저장 공간·녹화 파일 정리, 실시간 자막·번역, Replay, 데이터 소스, Video Cue, Talent Cue |
+| **제어** | vMix 호환 HTTP 8088 / TCP 8099 API, Companion 모듈·`/companion.json`, 휴대폰 탤리, 웹 리모트, 보호된 Video Cue·Audio Mixer·Talent 링크, **한 화면 웹 서버 제어·자체 점검**, 웹페이지별 스위치, 사회자 전체 화면, **37개 자막 언어**, **접근 제어**(로컬/네트워크/링크만, IP 제한·비밀번호) |
 | **언어** | 한국어 / English (설정에서 바로 전환) |
 
 ## 지금까지 확인된 것
