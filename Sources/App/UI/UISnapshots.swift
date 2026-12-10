@@ -58,6 +58,19 @@ enum UISnapshots {
         case "multiview":
             return view(MultiViewEditor().environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 980, height: 720), to: path)
+        // 2.8.6: several HyperDecks / Videohubs
+        case "blackmagic":
+            return view(BlackmagicSettings().environment(engine).frame(width: 720, height: 620),
+                        size: NSSize(width: 720, height: 620), to: path)
+        case "hyperdeck":
+            return view(HyperDeckWindow().environment(engine), size: NSSize(width: 620, height: 640), to: path)
+        case "videohub":
+            return view(VideohubWindow(), size: NSSize(width: 1100, height: 700), to: path)
+        case "hyperdecktile":   // the first input linked to a HyperDeck, its tile with the deck strip
+            guard let id = HyperDeckEngine.shared.devices.compactMap(\.linkedInput).first,
+                  let k = engine.inputs.firstIndex(where: { $0.id == id }) else { return "No input linked to a HyperDeck" }
+            return view(InputBox(input: engine.inputs[k], number: k + 1, sheet: .constant(nil)).environment(engine)
+                            .frame(width: 240).padding(6).background(Color(white: 0.09)), size: nil, to: path)
         case "general":
             return view(GeneralSettings().frame(width: 640, height: 900), size: NSSize(width: 640, height: 900), to: path)
         case "topbar":

@@ -13,6 +13,7 @@ struct HyperDeckClip: Equatable, Identifiable {
     var id: Int
     var name: String
     var duration: String              // "hh:mm:ss:ff", "" when the deck didn't say
+    var start = ""                    // where it begins on the deck's timeline, "" when the deck didn't say
 }
 
 struct HyperDeckState: Equatable {
@@ -50,7 +51,8 @@ struct HyperDeckState: Equatable {
         let isTC = { (s: String) in s.count == 11 && s.filter { $0 == ":" }.count == 3 && s.replacingOccurrences(of: ":", with: "").allSatisfy(\.isNumber) }
         var tcs: [String] = []
         while let w = words.last, isTC(w), tcs.count < 2 { tcs.insert(w, at: 0); words.removeLast() }
-        return HyperDeckClip(id: id, name: words.joined(separator: " "), duration: tcs.last ?? "")
+        return HyperDeckClip(id: id, name: words.joined(separator: " "), duration: tcs.last ?? "",
+                             start: tcs.count == 2 ? tcs[0] : "")
     }
 }
 
@@ -61,12 +63,41 @@ enum HyperDeckLogic {
     static let record = "record\n"
     static let ping = "ping\n"
     static let gotoClipStart = "goto: clip: start\n"
+    static let transportInfo = "transport info\n"
     static func goto(clip id: Int) -> String { "goto: clip id: \(id)\n" }
     /// Sent after connecting: live transport changes, the clip list, where it is now.
     static let hello = "notify: transport: true slot: true\nclips get\ntransport info\n"
 
+    /// "192.168.1.10" → port 9993; "192.168.1.10:9994" → that port (a deck behind a port forward, tests).
+    static func address(_ s: String) -> (host: String, port: UInt16) {
+        let t = s.trimmingCharacters(in: .whitespaces)
+        let p = t.split(separator: ":")
+        if p.count == 2, let n = UInt16(p[1]) { return (String(p[0]), n) }
+        return (t, port)
+    }
+
+    /// "01:02:03:04" → 3723 s (frames dropped); nil if it isn't a timecode.
+    static func seconds(_ tc: String) -> Int? {
+        let p = tc.split(separator: ":").compactMap { Int($0) }
+        guard p.count == 4 else { return nil }
+        return p[0] * 3600 + p[1] * 60 + p[2]
+    }
+
+    /// Seconds left in `clip` with the deck at timeline `timecode`; nil when it can't tell.
+    static func remaining(of clip: HyperDeckClip, at timecode: String) -> Int? {
+        guard let d = seconds(clip.duration) else { return nil }
+        guard let s = seconds(clip.start), let now = seconds(timecode), now >= s else { return d }
+        return max(0, d - (now - s))
+    }
+
+    /// "-0:32", "12:05" (minutes:seconds, hours when needed).
+    static func clock(_ seconds: Int) -> String {
+        let h = seconds / 3600, m = seconds / 60 % 60, s = seconds % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
+    }
+
     /// What a linked deck does when its HongMix input leaves Program. (On a HyperDeck "stop" while playing = pause.)
-    enum OffAction: String, CaseIterable { case nothing, stop, rewind }
+    enum OffAction: String, CaseIterable, Codable { case nothing, stop, rewind }
     /// The commands for the linked input going on air (play) or leaving it.
     static func commands(onAir: Bool, off: OffAction) -> [String] {
         if onAir { return [play] }

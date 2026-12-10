@@ -1008,6 +1008,9 @@ struct InputBox: View {
     @AppStorage("tileButtonsOnHover") private var buttonsOnHover = false
     @AppStorage(ReplaySlotChip.tidyKey) private var tidyTiles = false   // option, off by default
     @ViewState private var hovering = false
+    /// A HyperDeck linked to this input puts its clip and buttons under the picture (option, off by default).
+    @ObservedObject private var hyperdecks = HyperDeckEngine.shared
+    @AppStorage(HyperDeckEngine.enabledKey) private var hyperdeckOn = false
 
     private var isProgram: Bool { engine.programID == input.id }
     private var isPreview: Bool { engine.previewID == input.id }
@@ -1318,6 +1321,7 @@ struct InputBox: View {
                     }
                 listNowPlaying
                 if let deck = input as? SlideDeckInput { TileSlideStrip(deck: deck) }
+                if hyperdeckOn, let hd = hyperdecks.device(linkedTo: input.id) { TileHyperDeckStrip(deck: hd) }
                 if let ml = input as? MultiLayoutInput { TileSceneStrip(ml: ml) }
             }
             .padding(.bottom, 3)
@@ -1328,6 +1332,7 @@ struct InputBox: View {
                     .overlay(alignment: .topLeading) { if input.config.kind == .videoCall { GuestTileBadge(input: input) } }
                 listNowPlaying
                 if let deck = input as? SlideDeckInput { TileSlideStrip(deck: deck) }
+                if hyperdeckOn, let hd = hyperdecks.device(linkedTo: input.id) { TileHyperDeckStrip(deck: hd) }
                 if let ml = input as? MultiLayoutInput { TileSceneStrip(ml: ml) }
                 tileControls
             }
@@ -2773,6 +2778,67 @@ private struct TileSlideStrip: View {
         .padding(.horizontal, 6)
         .frame(height: 20)
         .background(Theme.panel.opacity(0.9))
+    }
+}
+
+/// Under a tile whose input shows a HyperDeck: which deck, the clip (click = the deck's clip list), the time
+/// left, and ⏮ ▶/⏸ ⏭ ● like a video file's buttons. The deck itself plays when the input goes on Program.
+private struct TileHyperDeckStrip: View {
+    @ObservedObject var deck: HyperDeckDevice
+
+    var body: some View {
+        VStack(spacing: 2) {
+            HStack(spacing: 4) {
+                Text(deck.displayName)
+                    .font(.system(size: 9, weight: .semibold)).lineLimit(1)
+                    .padding(.horizontal, 4).padding(.vertical, 1)
+                    .background(RoundedRectangle(cornerRadius: 3).fill(Theme.accent.opacity(0.3)))
+                    .help(Lf("HyperDeck %@ · %@", "\(deck.number)", deck.host))
+                if deck.connected {
+                    Menu {
+                        ForEach(deck.state.clips) { c in
+                            Button("\(c.id) · \(c.name)" + (c.duration.isEmpty ? "" : "  \(c.duration)")) { deck.cue(clip: c.id) }
+                        }
+                    } label: {
+                        Text(deck.clip.map { "\($0.id) · \($0.name)" } ?? L("클립 없음")).lineLimit(1).truncationMode(.middle)
+                    }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize(horizontal: false, vertical: true)
+                    .help(L("HyperDeck 클립 고르기 (대기)"))
+                } else {
+                    Text(L("연결 끊김")).foregroundColor(Theme.live).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if let r = deck.remaining {
+                    Text((deck.playing ? "-" : "") + HyperDeckLogic.clock(r))
+                        .monospacedDigit()
+                        .foregroundColor(deck.playing && r <= 30 ? .yellow : .secondary)
+                }
+            }
+            HStack(spacing: 3) {
+                stripButton(deck.recording ? "record.circle.fill" : "record.circle", deck.recording ? L("녹화 정지") : L("녹화"),
+                            active: deck.recording) { deck.recordToggle() }
+                stripButton("backward.end.fill", L("이전 클립")) { deck.step(-1) }
+                stripButton(deck.playing ? "pause.fill" : "play.fill", deck.playing ? L("일시정지") : L("재생"),
+                            active: deck.playing) { deck.playPause() }
+                stripButton("forward.end.fill", L("다음 클립")) { deck.step(1) }
+            }
+            .disabled(!deck.connected)
+            .opacity(deck.connected ? 1 : 0.4)
+        }
+        .font(.system(size: 10))
+        .padding(.horizontal, 6).padding(.vertical, 2)
+        .background(Theme.panel.opacity(0.9))
+    }
+
+    private func stripButton(_ icon: String, _ help: String, active: Bool = false, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 9, weight: .bold))
+                .foregroundColor(active ? .white : Theme.buttonText)
+                .frame(maxWidth: .infinity).frame(height: 16)
+                .background(active ? (icon.hasPrefix("record") ? Theme.live : Theme.accent) : Theme.button)
+                .clipShape(RoundedRectangle(cornerRadius: 3))
+        }
+        .buttonStyle(.plain).help(help)
     }
 }
 

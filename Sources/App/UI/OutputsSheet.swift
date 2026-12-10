@@ -741,6 +741,9 @@ struct SettingsView: View {
             WebServerSettings()
                 .tabItem { Label(L("웹 서버"), systemImage: "globe") }
 
+            BlackmagicSettings()
+                .tabItem { Label(L("블랙매직"), systemImage: "server.rack") }
+
             GeneralSettings()
                 .tabItem { Label(L("일반"), systemImage: "gearshape") }
 

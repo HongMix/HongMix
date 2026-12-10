@@ -153,8 +153,8 @@ enum APIProcessor {
         if fn.hasPrefix("guestcall") { return GuestCallEngine.shared.api(fn, value) }   // refused with the option off
         if fn.hasPrefix("toolviewer") { return ToolViewerAPI.api(fn, value) }
         if fn.hasPrefix("script") { return ScriptManager.shared.api(fn, value, e) }
-        if fn.hasPrefix("videohub") { return VideohubEngine.shared.api(fn, value) }
-        if fn.hasPrefix("hyperdeck") { return HyperDeckEngine.shared.api(fn, value) }
+        if fn.hasPrefix("videohub") { return VideohubEngine.shared.api(fn, value, device: q["device"]) }   // Device = number or name, else 1
+        if fn.hasPrefix("hyperdeck") { return HyperDeckEngine.shared.api(fn, value, device: q["device"], input: input?.id) }
         if fn.hasPrefix("prompter") { return PrompterEngine.shared.api(fn, value) }
         if fn.hasPrefix("remotestudio") { return e.remoteStudioAPI(fn, value) }
 
@@ -1985,6 +1985,8 @@ enum APIProcessor {
             x += "<action index=\"\(k + 1)\" name=\"\(esc(a.name))\" enabled=\"\(tf(a.enabled))\" time=\"\(a.timeText)\" days=\"\(a.weekdays.map(String.init).joined(separator: ","))\" function=\"\(esc(a.function))\" input=\"\(esc(a.input))\" value=\"\(esc(a.value))\" next=\"\(a.nextFire(after: now).map { iso.string(from: $0) } ?? "")\" lastFired=\"\(a.lastFired.map { iso.string(from: $0) } ?? "")\" />"
         }
         x += "</schedule>"
+        x += HyperDeckEngine.shared.xml { esc($0) }   // HongMix: decks for Companion feedback (option on)
+        x += VideohubEngine.shared.xml { esc($0) }
         x += "</vmix>"
         return x
     }

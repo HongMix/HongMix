@@ -3,8 +3,41 @@ import SwiftUI
 /// Tools › HyperDeck: a Blackmagic HyperDeck as a playback deck. Transport and clip list on top; below, the link
 /// to the HongMix input that shows the deck (on Program = play, off Program = the chosen action).
 struct HyperDeckWindow: View {
+    @ObservedObject private var decks = HyperDeckEngine.shared
+    @ViewState private var selected: UUID? = nil
+
+    var body: some View {
+        let dev = decks.devices.first { $0.id == selected } ?? decks.devices[0]
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+              ScrollView(.horizontal, showsIndicators: false) {   // ten decks still fit: the bar scrolls
+               HStack(spacing: 6) {
+                ForEach(decks.devices) { d in
+                    DeviceTab(device: d, chosen: d === dev) { selected = d.id }
+                        .contextMenu {
+                            Button(L("이 장비 빼기"), role: .destructive) { decks.remove(d) }.disabled(decks.devices.count < 2)
+                        }
+                }
+                Button { selected = decks.add().id } label: { Image(systemName: "plus") }
+                    .help(L("HyperDeck 추가 (IP만 다르면 몇 대든)"))
+               }
+              }
+                Spacer(minLength: 8)
+                DeviceNameField(device: dev)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            Divider()
+            HyperDeckPanel(deck: dev).id(dev.id)
+        }
+        .frame(minWidth: 520, minHeight: 520)
+        .background(Theme.window)
+    }
+}
+
+/// One deck: what the window was before 2.8.6, plus next / previous clip and the input name.
+struct HyperDeckPanel: View {
     @Environment(SwitcherEngine.self) var engine
-    @ObservedObject private var deck = HyperDeckEngine.shared
+    @ObservedObject var deck: HyperDeckDevice
 
     private var s: HyperDeckState { deck.state }
     private var live: Bool { deck.status == .connected }
@@ -19,8 +52,6 @@ struct HyperDeckWindow: View {
             Divider()
             link.padding(12)
         }
-        .frame(minWidth: 480, minHeight: 480)
-        .background(Theme.window)
     }
 
     private var topBar: some View {
@@ -70,10 +101,18 @@ struct HyperDeckWindow: View {
             }
             Text(clip.map { "\($0.id)  \($0.name)" } ?? L("클립 없음")).font(.callout).foregroundColor(.secondary).lineLimit(1)
             HStack(spacing: 8) {
-                button("backward.end.fill", L("클립 처음으로")) { deck.toStart() }
-                button("play.fill", L("재생")) { deck.play() }
+                button("backward.end.fill", L("이전 클립")) { deck.step(-1) }
+                button("arrow.counterclockwise", L("클립 처음으로")) { deck.toStart() }
+                button(deck.playing ? "pause.fill" : "play.fill", deck.playing ? L("일시정지") : L("재생")) { deck.playPause() }
+                button("forward.end.fill", L("다음 클립")) { deck.step(1) }
                 button("stop.fill", L("정지")) { deck.stop() }
-                button("record.circle", L("녹화")) { deck.record() }.foregroundColor(.red)
+                button(deck.recording ? "stop.circle.fill" : "record.circle", deck.recording ? L("녹화 정지") : L("녹화")) { deck.recordToggle() }
+                    .foregroundColor(.red)
+                if let r = deck.remaining {
+                    Text((deck.playing ? "-" : "") + HyperDeckLogic.clock(r))
+                        .font(.system(size: 15, weight: .semibold, design: .monospaced)).foregroundColor(.secondary)
+                        .help(deck.playing ? L("클립 남은 시간") : L("클립 길이"))
+                }
             }
             .disabled(!live)
             if !s.lastError.isEmpty {
@@ -127,6 +166,11 @@ struct HyperDeckWindow: View {
                 Text(L("정지하고 클립 처음으로")).tag(HyperDeckLogic.OffAction.rewind)
             }
             .disabled(deck.linkedInput == nil)
+            if let i = deck.linkedInput.flatMap({ engine.input(withID: $0) }) {
+                Button(Lf("입력 이름을 '%@'(으)로", deck.displayName)) { i.name = deck.displayName }
+                    .disabled(i.name == deck.displayName)
+                    .help(L("타일·탈리·멀티뷰·웹 리모트에 이 이름이 나옵니다. 타일 아래 줄에는 언제나 덱 이름과 클립이 보입니다."))
+            }
             Text(L("HyperDeck 화면을 받는 입력(캡처 카드 등)을 고르세요. 이 입력이 Program에 오르면 HyperDeck이 재생합니다."))
                 .font(.caption).foregroundColor(.secondary)
         }
