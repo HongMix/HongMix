@@ -382,6 +382,7 @@ enum PrompterRemote {
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes"><title>Teleprompter</title>
 <style>
+:root{color-scheme:dark}button{touch-action:manipulation}@media(pointer:coarse){input,textarea,select{font-size:16px}}
 *{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#fff;font-family:-apple-system,system-ui,sans-serif}
 #stage{position:fixed;inset:0;overflow:hidden}#rot{position:absolute;inset:0}
 #clip{position:absolute;left:0;right:0;overflow:hidden}
@@ -393,7 +394,7 @@ enum PrompterRemote {
 #tp{position:absolute;inset:8px;border:4px solid;display:none;font-size:12vh;font-weight:700}
 #tp span{position:absolute;top:50%;transform:translateY(-50%)}
 body.control{background:#0c0c0e!important}body.control #stage{right:auto;bottom:auto;outline:1px solid #333}
-#side{width:340px!important}#cols{display:flex;gap:8px}#cols>div:first-child{flex:1;min-width:0}
+#side{width:340px!important}@media(max-width:700px){body.control #side{width:auto!important;top:auto!important;left:0!important;right:0!important;height:55vh!important}}#cols{display:flex;gap:8px}#cols>div:first-child{flex:1;min-width:0}
 #lever{width:74px;flex:none;background:linear-gradient(#303034,#1b1b1e);border-radius:10px;padding:6px;display:flex;flex-direction:column;align-items:center;gap:4px;border:1px solid #ffffff12;user-select:none;touch-action:none}
 #wpmv{width:100%;text-align:center;background:#000;color:#ffa838;font:700 20px ui-monospace,monospace;border-radius:5px;padding:3px 0}
 #track{position:relative;flex:1;width:100%;min-height:260px;cursor:ns-resize}
@@ -515,7 +516,7 @@ function q(extra){const p=new URLSearchParams(Object.assign({v:ver},extra));if(M
 // control page: the picture as a 16:9 box next to the side panel (same proportions as the output: WYSIWYG)
 // the picture as a box of the profile's proportions (default 16:9, letterboxed), so a browser shows exactly the
 // lines the screens show; aspect 0 = fill the window. The control page puts it next to its side panel.
-function fit(){const st=$('stage'),c=MODE=='control',pad=c?5:0,aw=innerWidth-(c?350:0)-2*pad,ah=innerHeight-2*pad,a=P.aspect;
+function fit(){const st=$('stage'),c=MODE=='control',narrow=c&&innerWidth<700,pad=c?5:0,aw=innerWidth-(c&&!narrow?350:0)-2*pad,ah=(narrow?innerHeight*.45:innerHeight)-2*pad,a=P.aspect;
  if(!a&&!c){st.style.left=st.style.top=st.style.right=st.style.bottom='0';st.style.width=st.style.height='';return}
  const ar=a||16/9;let w=aw,h=w/ar;if(h>ah){h=ah;w=h*ar}
  st.style.right=st.style.bottom='auto';st.style.left=(pad+(aw-w)/2)+'px';st.style.top=(pad+(ah-h)/2)+'px';st.style.width=w+'px';st.style.height=h+'px'}

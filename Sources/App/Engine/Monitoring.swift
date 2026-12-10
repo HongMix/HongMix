@@ -238,8 +238,20 @@ final class Blackbox: ObservableObject {
         try? data.write(to: URL(fileURLWithPath: (folder as NSString).appendingPathComponent(name)))
     }
 
+    /// incidents.txt past 5 MB → incidents.1.txt (incidents.2.txt kept, older dropped), so it never grows forever.
+    static func rotateLog(_ path: String) {
+        let fm = FileManager.default
+        guard let n = (try? fm.attributesOfItem(atPath: path))?[.size] as? NSNumber,
+              n.int64Value > StorageRules.logRotateBytes else { return }
+        let base = (path as NSString).deletingPathExtension
+        try? fm.removeItem(atPath: base + ".2.txt")
+        try? fm.moveItem(atPath: base + ".1.txt", toPath: base + ".2.txt")
+        try? fm.moveItem(atPath: path, toPath: base + ".1.txt")
+    }
+
     private func appendLog(_ i: Incident) {
         let path = (Blackbox.folder as NSString).appendingPathComponent("incidents.txt")
+        Blackbox.rotateLog(path)
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm:ss"
         let line = "\(f.string(from: i.time))\t\(kindLabel(i.kind))\t\(i.detail)\t\((i.folder as NSString).lastPathComponent)\n"
         if let fh = FileHandle(forWritingAtPath: path) {

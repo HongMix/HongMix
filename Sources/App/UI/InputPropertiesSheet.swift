@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct InputPropertiesSheet: View {
     @Environment(SwitcherEngine.self) var engine
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openWindow) private var openWindow
     @ObservedObject var input: InputSource
     @ObservedObject private var transport: InputTransportState
     var initialTab: Int = 0
@@ -544,9 +545,22 @@ struct InputPropertiesSheet: View {
             }
             Section("EQ") {
                 Toggle(L("EQ 사용"), isOn: $input.audioFX.eqOn)
-                slider("Low (100Hz) dB", $input.audioFX.eqLow, -15...15, format: "%.1f", reset: 0)
-                slider("Mid (1kHz) dB", $input.audioFX.eqMid, -15...15, format: "%.1f", reset: 0)
-                slider("High (8kHz) dB", $input.audioFX.eqHigh, -15...15, format: "%.1f", reset: 0)
+                let simple = input.audioFX.eq.simpleCompatible
+                Group {
+                    slider("Low (100Hz) dB", $input.audioFX.eqLow, -15...15, format: "%.1f", reset: 0)
+                    slider("Mid (1kHz) dB", $input.audioFX.eqMid, -15...15, format: "%.1f", reset: 0)
+                    slider("High (8kHz) dB", $input.audioFX.eqHigh, -15...15, format: "%.1f", reset: 0)
+                }
+                .disabled(!simple)
+                HStack {
+                    if !simple { Text(L("상세 EQ에서 편집 중")).font(.caption).foregroundColor(.secondary) }
+                    Spacer()
+                    Button(L("상세 EQ…")) {
+                        DetailedEQ.select(DetailedEQ.ref(input: input.id))
+                        openWindow(id: DetailedEQ.windowID)
+                    }
+                    .help(L("이 채널의 EQ를 그래프와 실시간 스펙트럼으로 편집"))
+                }
             }
             Section(L("컴프레서 / 노이즈 게이트")) {
                 Toggle(L("컴프레서"), isOn: $input.audioFX.compOn)

@@ -7,8 +7,9 @@ struct OutputsSheet: View {
     var focusKind: OutputKind? = nil
     @ViewState private var selection: UUID? = nil
 
-    init(focusKind: OutputKind? = nil) {
+    init(focusKind: OutputKind? = nil, select: UUID? = nil) {
         self.focusKind = focusKind
+        _selection = ViewState(wrappedValue: select)
     }
 
     /// Each bar gear opens only its own outputs: Record ⚙ → recordings, External ⚙ → NDI + DeckLink,
@@ -82,12 +83,18 @@ struct OutputsSheet: View {
             }
 
             HSplitView {
-                List(selection: $selection) {
-                    ForEach(scopedOutputs) { o in
-                        OutputRow(output: o).tag(o.id)
+                VStack(spacing: 0) {
+                    List(selection: $selection) {
+                        ForEach(scopedOutputs) { o in
+                            OutputRow(output: o).tag(o.id)
+                        }
+                    }
+                    if focusKind == nil || focusKind == .stream {
+                        Divider()
+                        UploadTotal(outputs: scopedOutputs)
                     }
                 }
-                .frame(minWidth: 300, idealWidth: 320, maxWidth: 380)
+                .frame(minWidth: focusKind == .stream ? 230 : 300, idealWidth: focusKind == .stream ? 250 : 320, maxWidth: 380)
 
                 Group {
                     if let id = selection, let o = engine.outputs.first(where: { $0.id == id }) {
@@ -98,7 +105,7 @@ struct OutputsSheet: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
-                .frame(minWidth: 560)
+                .frame(minWidth: focusKind == .stream ? 740 : 560)
             }
 
             HStack {
@@ -260,12 +267,12 @@ struct OutputEditor: View {
 
     /// Video Source as one choice: an Output bus ("bus:n") or a source picked directly ("src:…").
     /// The output shows Program (Output 1, possibly with some overlays left off).
-    private var showsProgram: Bool {
+    var showsProgram: Bool {
         if let s = output.config.source { return s.isProgram }
         return output.config.bus == 1
     }
 
-    private var sourceChoice: Binding<String> {
+    var sourceChoice: Binding<String> {
         Binding(get: {
             switch output.config.source {
             case .preview?: return "src:preview"
@@ -287,28 +294,36 @@ struct OutputEditor: View {
         })
     }
 
-    var body: some View {
-        Form {
-            TextField(L("이름"), text: $output.config.name)
-            Section(L("라우팅")) {
-                Picker(L("비디오 소스"), selection: sourceChoice) {
-                    Section("Output 1–4") {
-                        ForEach(1...4, id: \.self) { b in
-                            Text(b == 1 ? L("Output 1 (프로그램)") : "Output \(b) — \(engine.busSources[b - 2].label)").tag("bus:\(b)")
-                        }
-                    }
-                    Section(L("직접 선택")) {
-                        Text("Preview").tag("src:preview")
-                        Text(L("Clean (오버레이 없음)")).tag("src:clean")
-                        if engine.me2 != nil || output.config.source == .me(2) { Text("ME 2").tag("src:me2") }
-                        ForEach(Array(engine.multiViews.enumerated()), id: \.element.id) { k, mv in
-                            Text(mv.name.isEmpty ? "MultiView \(k + 1)" : mv.name).tag(k == 0 ? "src:mv" : "src:mv:" + mv.id.uuidString)
-                        }
-                        ForEach(engine.inputs, id: \.id) { i in
-                            Text("\(engine.number(of: i)). \(i.name)").tag("src:in:" + i.id.uuidString)
-                        }
-                    }
+    @ViewBuilder var sourceItems: some View {
+            Section("Output 1–4") {
+                ForEach(1...4, id: \.self) { b in
+                    Text(b == 1 ? L("Output 1 (프로그램)") : "Output \(b) — \(engine.busSources[b - 2].label)").tag("bus:\(b)")
                 }
+            }
+            Section(L("직접 선택")) {
+                Text("Preview").tag("src:preview")
+                Text(L("Clean (오버레이 없음)")).tag("src:clean")
+                if engine.me2 != nil || output.config.source == .me(2) { Text("ME 2").tag("src:me2") }
+                ForEach(Array(engine.multiViews.enumerated()), id: \.element.id) { k, mv in
+                    Text(mv.name.isEmpty ? "MultiView \(k + 1)" : mv.name).tag(k == 0 ? "src:mv" : "src:mv:" + mv.id.uuidString)
+                }
+                ForEach(engine.inputs, id: \.id) { i in
+                    Text("\(engine.number(of: i)). \(i.name)").tag("src:in:" + i.id.uuidString)
+                }
+            }
+    }
+
+    @ViewState var routingMore = false
+
+    var body: some View {
+        Group {
+        if output.config.kind == .stream && !OutputEditor.snapshotLower { streamLayout } else {
+        Form {
+            if !OutputEditor.snapshotLower {
+            TextField(L("이름"), text: $output.config.name)
+                .disabled(output.running)
+            Section(L("라우팅")) {
+                Picker(L("비디오 소스"), selection: sourceChoice) { sourceItems }
                 if showsProgram {
                     // a clean feed per output: leave single overlay channels off (lit = shown)
                     LabeledContent(L("오버레이")) {
@@ -330,17 +345,29 @@ struct OutputEditor: View {
                         }
                     }
                 }
-                OrientationControls(orientation: $output.config.orientation)
-                if !output.config.orientation.isIdentity {
+                if !output.isReframed {
+                    OrientationControls(orientation: $output.config.orientation)
+                }
+                if !output.config.orientation.isIdentity && !output.isReframed {
                     Text(output.config.kind == .decklink && output.config.orientation.swapsSize
                          ? L("SDI는 크기가 고정이라 세로 화면은 좌우 여백과 함께 들어갑니다. 다음 시작부터 적용됩니다.")
                          : L("90° / 270°는 세로 화면(예: 1080×1920)으로 내보냅니다. 다음 시작부터 적용됩니다."))
                         .font(.caption).foregroundColor(.secondary)
                 }
             }
+            .disabled(output.running)
+            }
             switch output.config.kind {
-            case .stream: streamFields
-            case .record: recordFields
+            case .stream:
+                if !OutputEditor.snapshotLower { Group { streamFields }.disabled(output.running) }
+                ReframeSection(output: output)
+                streamQualitySection
+                Section { delayRows }.disabled(output.running)
+                backupSection.disabled(output.running)
+            case .record:
+                Group { recordFields }.disabled(output.running)
+                ReframeSection(output: output)
+                Group { encoderFields }.disabled(output.running)
             case .ndi:
                 Section("NDI") {
                     TextField(L("NDI 소스 이름"), text: $output.config.ndiName)
@@ -349,7 +376,7 @@ struct OutputEditor: View {
                     }
                     Text(L("알파(Fill & Key)를 보내려면 위 비디오 소스를 'Output 2~4'로 하고, 그 Output을 'Overlay 알파'로 지정하세요. NDI는 보통 Straight를 씁니다."))
                         .font(.caption).foregroundColor(.secondary)
-                }
+                }.disabled(output.running)
             case .decklink:
                 Section("DeckLink") {
                     if deckLinkDevices().isEmpty {
@@ -385,9 +412,8 @@ struct OutputEditor: View {
                         Text(L("선택한 Output 버스를 알파 출력으로 자동 설정합니다. 외부 키를 지원하는 카드만 가능하며, Duo 2·Quad 2는 Desktop Video Setup에서 SDI 1·2를 묶어야 합니다."))
                             .font(.caption).foregroundColor(.secondary)
                     }
-                }
+                }.disabled(output.running)
             }
-            if output.config.kind == .stream || output.config.kind == .record { encoderFields }
             if output.config.kind == .record, !output.lastFile.isEmpty {
                 Button(L("Finder에서 보기")) {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: output.lastFile)])
@@ -401,10 +427,12 @@ struct OutputEditor: View {
                     Text(L("이 출력 삭제"))
                 }
             }
+            .disabled(output.running)
         }
         .formStyle(.grouped)
         .textFieldStyle(.roundedBorder)
-        .disabled(output.running)
+        }
+        }
         .overlay(alignment: .top) {
             if output.running {
                 Text(L("실행 중에는 설정을 바꿀 수 없습니다"))
@@ -419,23 +447,59 @@ struct OutputEditor: View {
 
     @ViewBuilder private var streamFields: some View {
         Section(L("대상")) {
-            Picker(L("프로토콜"), selection: $output.config.proto) {
-                ForEach(StreamProtocol.allCases, id: \.self) { Text($0.label).tag($0) }
+            LabeledContent(L("프로토콜")) {
+                HStack(spacing: 8) {
+                    Picker("", selection: $output.config.proto) {
+                        Text(StreamProtocol.rtmp.label).tag(StreamProtocol.rtmp)
+                        Text(StreamProtocol.srt.label).tag(StreamProtocol.srt)
+                        if output.config.proto == .custom { Text(StreamProtocol.custom.label).tag(StreamProtocol.custom) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    Menu(L("⋯ 고급")) {
+                        Button(StreamProtocol.custom.label) { output.config.proto = .custom }
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                }
             }
             switch output.config.proto {
             case .rtmp:
-                TextField(L("서버 URL"), text: $output.config.rtmpServer)
-                SecureField(L("스트림 키"), text: $output.config.streamKey)
-                TextField(L("사용자 이름 (선택)"), text: $output.config.rtmpUsername)
-                SecureField(L("비밀번호 (선택)"), text: $output.config.rtmpPassword)
-                HStack {
-                    Text(L("빠른 설정")).foregroundColor(.secondary)
-                    Spacer()
-                    Button("YouTube") { output.config.rtmpServer = "rtmp://a.rtmp.youtube.com/live2" }
-                    Button("Twitch") { output.config.rtmpServer = "rtmp://live.twitch.tv/app" }
-                    Button("Facebook") { output.config.rtmpServer = "rtmps://live-api-s.facebook.com:443/rtmp" }
+                PlatformPicker(output: output)
+                HStack(alignment: .top, spacing: 14) {
+                    Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
+                        GridRow {
+                            Text(L("서버 URL")).gridColumnAlignment(.trailing)
+                            TextField("", text: $output.config.rtmpServer, prompt: Text("rtmp://… / rtmps://…")).labelsHidden()
+                        }
+                        GridRow {
+                            Text(L("스트림 키"))
+                            SecureField("", text: $output.config.streamKey).labelsHidden()
+                        }
+                        GridRow {
+                            Text(L("사용자 이름 (선택)"))
+                            TextField("", text: $output.config.rtmpUsername).labelsHidden()
+                        }
+                        GridRow {
+                            Text(L("비밀번호 (선택)"))
+                            SecureField("", text: $output.config.rtmpPassword).labelsHidden()
+                        }
+                        if let p = output.config.platform, output.config.rtmpServer.trimmingCharacters(in: .whitespaces).isEmpty {
+                            GridRow {
+                                Color.clear.frame(width: 1, height: 1)
+                                Label(p.server.isEmpty ? Lf("%@ 서버 주소는 계정·방송마다 다릅니다 — 대시보드에서 서버 URL을 복사해 넣으세요.", p.name)
+                                                       : L("서버 URL을 입력하세요."),
+                                      systemImage: "info.circle")
+                                    .font(.caption).foregroundColor(.orange)
+                            }
+                        }
+                    }
+                    if let p = output.config.platform {
+                        PlatformInfoCard(platform: p)
+                    }
                 }
-                .controlSize(.small)
+                .padding(.vertical, 2)
             case .srt:
                 Picker(L("모드"), selection: $output.config.srtMode) {
                     Text(L("콜러 (상대에게 접속)")).tag("caller")
@@ -459,6 +523,9 @@ struct OutputEditor: View {
                 .foregroundColor(.secondary)
                 .textSelection(.enabled)
         }
+    }
+
+    @ViewBuilder var backupSection: some View {
         Section(L("이중 경로 (백업 송출)")) {
             HStack {
                 Button(L("보조 경로 추가")) { engine.addBackupPath(of: output) }
@@ -469,7 +536,7 @@ struct OutputEditor: View {
         }
     }
 
-    private var maskedURL: String {
+    var maskedURL: String {
         let url = output.config.streamURL()
         var masked = url
         if !output.config.streamKey.isEmpty {
@@ -573,41 +640,48 @@ struct OutputEditor: View {
                 ForEach([96, 128, 160, 192, 256, 320], id: \.self) { Text("\($0) kbps").tag($0) }
             }
             Toggle(L("하드웨어 인코더 (VideoToolbox) 우선"), isOn: $output.config.hardwareEncoder)
-            Picker(L("방송 딜레이"), selection: $output.config.delaySeconds) {
-                Text(L("끔 (실시간)")).tag(0)
-                ForEach(OutputEditor.delayChoices(including: output.config.delaySeconds), id: \.self) { s in
-                    Text(OutputEditor.delayLabel(s)).tag(s)
-                }
+            if output.config.kind == .record { delayRows }
+        }
+    }
+
+    /// Test hook (SnapshotView "stream-…-lower"): leave out the sections above 화면 so the rest fits a window.
+    static var snapshotLower = false
+
+    @ViewBuilder var delayRows: some View {
+        Picker(L("방송 딜레이"), selection: $output.config.delaySeconds) {
+            Text(L("끔 (실시간)")).tag(0)
+            ForEach(OutputEditor.delayChoices(including: output.config.delaySeconds), id: \.self) { s in
+                Text(OutputEditor.delayLabel(s)).tag(s)
             }
-            if output.config.delaySeconds > 0 {
-                Picker(L("딜레이 보관 위치"), selection: $output.config.delayStorage) {
-                    Text(L("자동 (1분 이하 메모리, 그 이상 디스크)")).tag("auto")
-                    Text(L("메모리")).tag("memory")
-                    Text(L("디스크 (SSD)")).tag("disk")
-                }
-                if output.config.delayUsesDisk {
-                    HStack {
-                        Text(output.config.delayFolder.isEmpty ? L("기본 위치 (캐시 폴더)") : output.config.delayFolder)
-                            .lineLimit(1).truncationMode(.middle)
-                        Spacer()
-                        Button(L("폴더 선택…")) {
-                            let p = NSOpenPanel()
-                            p.canChooseDirectories = true
-                            p.canChooseFiles = false
-                            p.canCreateDirectories = true
-                            if p.runModal() == .OK, let u = p.url { output.config.delayFolder = u.path }
-                        }
-                        if !output.config.delayFolder.isEmpty {
-                            Button(L("기본값")) { output.config.delayFolder = "" }
-                        }
+        }
+        if output.config.delaySeconds > 0 {
+            Picker(L("딜레이 보관 위치"), selection: $output.config.delayStorage) {
+                Text(L("자동 (1분 이하 메모리, 그 이상 디스크)")).tag("auto")
+                Text(L("메모리")).tag("memory")
+                Text(L("디스크 (SSD)")).tag("disk")
+            }
+            if output.config.delayUsesDisk {
+                HStack {
+                    Text(output.config.delayFolder.isEmpty ? L("기본 위치 (캐시 폴더)") : output.config.delayFolder)
+                        .lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    Button(L("폴더 선택…")) {
+                        let p = NSOpenPanel()
+                        p.canChooseDirectories = true
+                        p.canChooseFiles = false
+                        p.canCreateDirectories = true
+                        if p.runModal() == .OK, let u = p.url { output.config.delayFolder = u.path }
+                    }
+                    if !output.config.delayFolder.isEmpty {
+                        Button(L("기본값")) { output.config.delayFolder = "" }
                     }
                 }
-                Text(output.config.delaySummary(format: engine.format))
-                    .font(.caption).monospacedDigit()
-                    .foregroundColor(output.config.delaySummary(format: engine.format).hasSuffix(L("공간 부족!")) ? .orange : .secondary)
-                Text(L("인코딩된 영상을 그만큼 늦게 내보냅니다 (화질 손실 없음). 디스크 방식은 1분 단위 조각 파일에 쌓고 내보낸 조각은 바로 지웁니다. 방송 중 디스크가 차면 이후 구간은 메모리로 이어 가고, 위쪽 DUMP 버튼으로 지연분을 버리고 즉시 실시간으로 넘어갈 수 있습니다."))
-                    .font(.caption).foregroundColor(.secondary)
             }
+            Text(output.config.delaySummary(format: engine.format))
+                .font(.caption).monospacedDigit()
+                .foregroundColor(output.config.delaySummary(format: engine.format).hasSuffix(L("공간 부족!")) ? .orange : .secondary)
+            Text(L("인코딩된 영상을 그만큼 늦게 내보냅니다 (화질 손실 없음). 디스크 방식은 1분 단위 조각 파일에 쌓고 내보낸 조각은 바로 지웁니다. 방송 중 디스크가 차면 이후 구간은 메모리로 이어 가고, 위쪽 DUMP 버튼으로 지연분을 버리고 즉시 실시간으로 넘어갈 수 있습니다."))
+                .font(.caption).foregroundColor(.secondary)
         }
     }
 
@@ -662,11 +736,14 @@ struct SettingsView: View {
                 LabeledContent(L("웹 브라우저 엔진"), value: mc_web_available() != 0 ? String(cString: mc_web_version()) : L("Safari/WebKit (내장 엔진 없음)"))
                 LabeledContent("DeckLink", value: mc_decklink_available() != 0 ? L("사용 가능") : L("없음"))
                 LabeledContent(L("웹 리모트 / API"), value: engine.apiStatus)
-                RemoteControlSection()
+                Text(L("원격 제어·웹 링크·포트는 설정 › 웹 서버에 있습니다.")).font(.caption).foregroundColor(.secondary)
             }
             .formStyle(.grouped)
             .textFieldStyle(.roundedBorder)
             .tabItem { Label(L("네트워크"), systemImage: "network") }
+
+            WebServerSettings()
+                .tabItem { Label(L("웹 서버"), systemImage: "globe") }
 
             GeneralSettings()
                 .tabItem { Label(L("일반"), systemImage: "gearshape") }
@@ -674,8 +751,8 @@ struct SettingsView: View {
             AppearanceSettings()
                 .tabItem { Label(L("화면 모양"), systemImage: "paintbrush") }
 
-            ME2Settings()
-                .tabItem { Label("ME 2", systemImage: "rectangle.2.swap") }
+            StorageSettings()
+                .tabItem { Label(L("저장 공간"), systemImage: "internaldrive") }
 
             AboutView()
                 .tabItem { Label(L("정보"), systemImage: "info.circle") }

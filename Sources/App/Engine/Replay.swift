@@ -524,6 +524,19 @@ final class ReplayEngine: ObservableObject {
         }
     }
 
+    /// Quit (Settings › Storage › clear the replay buffer on quit): stop recording, let the encoders finish, delete
+    /// the buffer files. Called after the render loop stopped, so nothing writes into the store any more.
+    func finishForQuit() {
+        stopRecording()
+        closeStore()
+    }
+
+    /// A replay buffer is open (recording, or footage kept for playback).
+    var hasStore: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return store != nil
+    }
+
     private func closeStore() {
         // Encoders still flushing write into the store from their threads: let them finish first.
         encoderCloses.wait()

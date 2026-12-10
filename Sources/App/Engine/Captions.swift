@@ -59,12 +59,38 @@ final class CaptionEngine: ObservableObject {
     @Published private(set) var lastText = ""
     @Published private(set) var lastTranslation = ""
 
-    static var languages: [(String, String)] { [("ko-KR", L("한국어")), ("en-US", "English"), ("es-ES", "Español"),
-                                                ("ja-JP", "日本語"), ("zh-CN", "中文"), ("fr-FR", "Français"), ("de-DE", "Deutsch"),
-                                                ("nl-NL", "Nederlands")] }
-    static var targets: [(String, String)] { [("", L("번역 안 함")), ("en", "English"), ("ko", L("한국어")), ("es", "Español"),
-                                              ("ja", "日本語"), ("zh-Hans", "中文"), ("fr", "Français"), ("de", "Deutsch"),
-                                              ("nl", "Nederlands")] }
+    /// Spoken languages: the ones macOS speech recognition offers (SFSpeechRecognizer; the new engine where it has
+    /// the language). 2.8.5: all of Europe it covers, Southeast Asia and Chinese (Mandarin, Taiwan, Cantonese).
+    static var languages: [(String, String)] { [
+        ("ko-KR", L("한국어")), ("en-US", "English (US)"), ("en-GB", "English (UK)"), ("ja-JP", "日本語"),
+        ("zh-CN", "中文 普通话 (简体)"), ("zh-TW", "中文 國語 (台灣)"), ("zh-HK", "中文 粵語 (香港)"), ("yue-CN", "粤语 (广东)"),
+        // Europe
+        ("de-DE", "Deutsch"), ("fr-FR", "Français"), ("es-ES", "Español (España)"), ("es-MX", "Español (México)"),
+        ("it-IT", "Italiano"), ("pt-PT", "Português (Portugal)"), ("pt-BR", "Português (Brasil)"), ("nl-NL", "Nederlands"),
+        ("ca-ES", "Català"), ("da-DK", "Dansk"), ("sv-SE", "Svenska"), ("nb-NO", "Norsk bokmål"), ("fi-FI", "Suomi"),
+        ("pl-PL", "Polski"), ("cs-CZ", "Čeština"), ("sk-SK", "Slovenčina"), ("hu-HU", "Magyar"), ("ro-RO", "Română"),
+        ("hr-HR", "Hrvatski"), ("el-GR", "Ελληνικά"), ("uk-UA", "Українська"), ("ru-RU", "Русский"), ("tr-TR", "Türkçe"),
+        // Southeast Asia
+        ("vi-VN", "Tiếng Việt"), ("th-TH", "ไทย"), ("id-ID", "Bahasa Indonesia"), ("ms-MY", "Bahasa Melayu"),
+        ("en-PH", "English (Philippines)"), ("en-SG", "English (Singapore)"),
+    ] }
+    /// Translation targets: the languages Apple Translation offers.
+    static var targets: [(String, String)] { [
+        ("", L("번역 안 함")), ("en", "English"), ("ko", L("한국어")), ("ja", "日本語"),
+        ("zh-Hans", "中文 (简体)"), ("zh-Hant", "中文 (繁體)"),
+        ("de", "Deutsch"), ("fr", "Français"), ("es", "Español"), ("it", "Italiano"), ("pt", "Português"),
+        ("nl", "Nederlands"), ("pl", "Polski"), ("uk", "Українська"), ("ru", "Русский"), ("tr", "Türkçe"),
+        ("vi", "Tiếng Việt"), ("th", "ไทย"), ("id", "Bahasa Indonesia"),
+    ] }
+
+    /// The spoken language as a translation source: Chinese by script (Taiwan/Hong Kong = Traditional).
+    static func translationSource(_ spoken: String) -> String {
+        switch spoken {
+        case "zh-TW", "zh-HK": return "zh-Hant"
+        case "zh-CN": return "zh-Hans"
+        default: return String(spoken.split(separator: "-").first ?? Substring(spoken))
+        }
+    }
 
     weak var engine: SwitcherEngine?
     private var recognizer: SFSpeechRecognizer?
@@ -418,7 +444,7 @@ final class CaptionEngine: ObservableObject {
     /// Translation target, or "" when off — translating into the spoken language counts as off.
     private var translateTarget: String {
         let t = settings.translateTo
-        return t.isEmpty || settings.language.hasPrefix(t) ? "" : t
+        return t.isEmpty || CaptionEngine.translationSource(settings.language) == t || settings.language.hasPrefix(t + "-") ? "" : t
     }
     private func show(_ text: String) {
         // Korean spacing is often revised by the recogniser — count committed text by non-space characters
@@ -743,10 +769,10 @@ final class CaptionEngine: ObservableObject {
     private func translate(_ text: String, done: @escaping (String?) -> Void) {
         #if canImport(Translation)
         if #available(macOS 26.0, *) {
-            let src = Locale.Language(identifier: String(settings.language.prefix(2)))
+            let src = Locale.Language(identifier: CaptionEngine.translationSource(settings.language))
             let dst = Locale.Language(identifier: settings.translateTo)
             // one session per language pair (making one for every line added most of the delay)
-            let pair = "\(settings.language.prefix(2))>\(settings.translateTo)"
+            let pair = "\(CaptionEngine.translationSource(settings.language))>\(settings.translateTo)"
             let session: TranslationSession
             if pair == translationPair, let s = translationSession as? TranslationSession { session = s }
             else {

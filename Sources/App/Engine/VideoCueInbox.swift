@@ -177,6 +177,7 @@ enum VideoCueInbox {
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Video Cue Inbox</title>
 <style>
+:root{color-scheme:dark}button{touch-action:manipulation}@media(pointer:coarse){input,textarea,select{font-size:16px}}
 *{box-sizing:border-box}body{margin:0;background:#151517;color:#eee;font:15px -apple-system,system-ui,sans-serif;padding:16px;max-width:700px;margin:auto}
 h1{font-size:18px}label{color:#aaa;font-size:13px}
 input[type=text]{width:100%;font:inherit;padding:10px;border-radius:8px;border:1px solid #333;background:#1f1f23;color:#fff;margin:4px 0 14px}
@@ -198,7 +199,7 @@ const T=__T__,$=id=>document.getElementById(id),Q=new URLSearchParams(location.s
 const lang=document.documentElement.lang,t=k=>T[k][lang=='en'?1:0];
 $('h').textContent=t('title')+(P!='1'?' · Video Cue '+P:'');$('lyou').textContent=t('you');$('drop').textContent=t('drop');
 $('name').value=localStorage.getItem('hmInboxName')||'';$('name').oninput=()=>localStorage.setItem('hmInboxName',$('name').value);
-let queue=Promise.resolve(),pending=[];
+let queue=Promise.resolve(),pending=[],active=0;onbeforeunload=e=>{if(active){e.preventDefault();e.returnValue=''}};
 function rowFor(f){const row=document.createElement('div');row.className='f';row.innerHTML='<b></b><span></span><div class="bar"><i></i></div>';
  row.querySelector('b').textContent=f.name;$('list').prepend(row);return row}
 // uploaded files, kept in this browser (newest first, at most 100)
@@ -207,13 +208,13 @@ function showDone(){$('donebox').style.display=done.length?'block':'none';$('don
  done.forEach(d=>{const r=document.createElement('div');r.className='f ok';r.innerHTML='<b></b><small></small>';r.querySelector('b').textContent=d.file;
   r.querySelector('small').textContent=d.when+' · '+d.name+(d.note?'\n'+d.note:'');$('done').append(r)})}
 function send(f,row,name,note){
- queue=queue.then(()=>new Promise(res=>{const x=new XMLHttpRequest();
+ active++;queue=queue.then(()=>new Promise(res=>{const x=new XMLHttpRequest();const fin=res;res=()=>{active--;fin()};
   const u='/videocue/upload?'+new URLSearchParams({key:K,p:P,name,file:f.name,note});
   x.open('POST',u);x.upload.onprogress=e=>{if(e.lengthComputable)row.querySelector('i').style.width=(e.loaded/e.total*100)+'%'};
   x.onload=()=>{if(x.status==200){row.remove();
     done.unshift({file:f.name,name,note,when:new Date().toLocaleString([],{dateStyle:'short',timeStyle:'short'})});done=done.slice(0,100);
     localStorage.setItem('hmInboxDone',JSON.stringify(done));showDone()}
-   else{row.querySelector('span').className='bad';row.querySelector('span').textContent=t('failed')+': '+x.responseText}res()};
+   else{row.querySelector('span').className='bad';row.querySelector('span').textContent=t('failed')+' ('+x.status+')'}res()};
   x.onerror=()=>{row.querySelector('span').className='bad';row.querySelector('span').textContent=t('failed');res()};x.send(f)}))}
 // choose files first, name and note in any order; nothing is sent until Upload is clicked
 function take(files){[...files].forEach(f=>{const r=rowFor(f);r.querySelector('span').textContent=t('ready');

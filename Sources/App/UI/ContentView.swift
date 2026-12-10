@@ -314,6 +314,7 @@ struct ContentView: View {
             TopBar()
             ControlFocusBanner()
             SystemHealthBanner()
+            RecoveryBanner()
             GeometryReader { geo in
                 let activeAudioInputs = engine.inputs.filter { $0.hasAudio && $0.audioFX.visibleInMixer }
                 let lay = SwitcherLayout(size: geo.size, mixerVisible: modulesOn ? engine.layoutMixerVisible : mixerDock.visible,
@@ -623,6 +624,7 @@ struct MonitorPane: View {
     var editLayers: () -> [EditableLayer] = { [] }
     let source: () -> CVPixelBuffer?
     @AppStorage("previewSafeAreas") private var safeAreas = false
+    @AppStorage("previewReframeGuide") private var reframeGuide = false
 
     private var browser: BrowserInput? { input as? BrowserInput }
 
@@ -722,6 +724,9 @@ struct MonitorPane: View {
                 MonitorView(fps: 60, countDraws: title == "Output", source: source)
                 if title == "Preview" && safeAreas {
                     SafeAreaGuides().allowsHitTesting(false)
+                }
+                if title == "Preview" && reframeGuide, let o = engine.outputs.first(where: { $0.isReframed }) {
+                    ReframeGuide(output: o).allowsHitTesting(false)
                 }
                 if title == "Output" {
                     OutputAlerts()
@@ -989,13 +994,7 @@ struct BottomBar: View {
             .buttonStyle(.plain)
             .help(L("Statistics — 별도 모니터링 창 열기 (다른 디스플레이·데스크톱으로 이동 가능)"))
             VStack(alignment: .trailing, spacing: 1) {
-                Text(engine.apiStatus)
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
-                    .textSelection(.enabled)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(maxWidth: 220, alignment: .trailing)
+                // 2.8.5: the Web/API address left the bar (more room for the buttons) — Settings › Web server
                 if !engine.lastMessage.isEmpty {
                     Text(engine.lastMessage)
                         .font(.system(size: 10))

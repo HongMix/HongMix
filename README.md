@@ -12,44 +12,94 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HongMix/HongMix/releases/tag/v2.8.1"><b>⬇️ Download HongMix 2.8.1</b></a>
+  <a href="https://github.com/HongMix/HongMix/releases/tag/v2.8.5"><b>⬇️ Download HongMix 2.8.5</b></a>
   &nbsp;·&nbsp; <a href="README.ko.md">한국어</a>
   &nbsp;·&nbsp; <a href="https://github.com/HongMix/HongMix/issues">Feedback</a>
 </p>
 
 > **If macOS shows “Move to Trash” or “Cancel” on first launch:** open **System Settings › Privacy & Security**, scroll down and click **Open Anyway**. Advanced users can instead run `xattr -dr com.apple.quarantine /Applications/HongMix.app`. HongMix is ad-hoc signed and not yet notarized.
 
-### Latest update · 2.8.1
-- Adds **Videohub routing** and **HyperDeck playback-deck control**, both optional and off by default.
-- Adds vMix-style **Scripts**, a full **Teleprompter**, and **Remote Studio** SRT links with mix-minus.
-- Expands **Video Cue** with several players, editor inbox, preview/headphones, per-cue gain, replay clips and optional click-to-ready.
-- Adds **PTZ person tracking**, smooth movement, axis locks and an optional hardware-style control surface.
-- Adds optional VDO.Ninja **Remote Guest groups**, Data Sources access from Tools, and ticker binding to every row.
-- Build 229 passed 35 tests, ASan/TSan, 10 Companion tests, live-project A/B and a no-drop soak. See the [full 2.8.1 notes](https://github.com/HongMix/HongMix/releases/tag/v2.8.1).
+### Latest update · 2.8.5
+- **Web server:** every web page and port in one settings page, with its own switch, copy/new-link controls and self-check.
+- **Web pages:** full-screen moderator view, phone layouts for Mixer, Video Cue, Remote and Tally, and captions in 37 languages.
+- **2.8.4 Recovery & Storage:** restore outputs and overlays after a Backstage restart, detect freezes, manage storage and move selected recordings to Trash.
+- **2.8.3 Mixer & X-Touch:** Mackie Control motor faders, scribble strips and tally; add audio channels separately; rename mixer strips and show input numbers.
+- **2.8.2 Streaming & EQ:** platform recommendations, one-window streaming settings, 9:16 / 1:1 reframing, detailed parametric EQ and a live spectrum.
+- See the [full 2.8.5 notes](https://github.com/HongMix/HongMix/releases/tag/v2.8.5).
 
-HongMix 2.8.1 brings together work from 18 community PRs by [@otiumvisuals](https://github.com/otiumvisuals), plus review and live-safety fixes — thank you! Render-thread improvement ideas came from Hawk_Super on Reddit.
+HongMix 2.8.5 includes community contributions from [@otiumvisuals](https://github.com/otiumvisuals), plus review and live-safety fixes — thank you! Render-thread improvement ideas came from Hawk_Super on Reddit.
 
 <table>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/02-Videohub-라우터-PR117-en.png" alt="HongMix 2.8.1 Videohub router" width="100%"><br><sub>Videohub routing · simulated 40×40 device</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/03-HyperDeck-PR118-en.png" alt="HongMix 2.8.1 HyperDeck control" width="100%"><br><sub>HyperDeck playback deck · simulated device</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.5/01-webserver-en.png" alt="HongMix 2.8.5 Web server settings" width="100%"><br><sub>Every web page and port in one place</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.5/02-bottombar-en.png" alt="HongMix 2.8.5 bottom bar" width="100%"><br><sub>Cleaner bottom bar</sub></td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/05-텔레프롬프터-PR106-en.png" alt="HongMix 2.8.1 Teleprompter" width="100%"><br><sub>Teleprompter with display profiles</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/07-VideoCue-받은함-클릭준비-PR102-103-120-en.png" alt="HongMix 2.8.1 Video Cue" width="100%"><br><sub>Video Cue players, editor inbox and click-to-ready</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.4/01-storage-en.png" alt="HongMix 2.8.4 storage settings" width="100%"><br><sub>Storage and recording cleanup</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.4/03-recovery-settings-en.png" alt="HongMix 2.8.4 recovery settings" width="100%"><br><sub>Automatic show recovery</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.3/01-xtouch-midi-settings-en.png" alt="HongMix 2.8.3 X-Touch settings" width="100%"><br><sub>Mackie Control / X-Touch mixer</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.3/02-mixer-channel-name-en.png" alt="HongMix 2.8.3 mixer channel name" width="100%"><br><sub>Mixer strip names and input numbers</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.2/01-stream-settings-en.png" alt="HongMix 2.8.2 streaming settings" width="100%"><br><sub>One-window streaming settings</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.2/03-detailed-eq-spectrum-en.png" alt="HongMix 2.8.2 detailed EQ" width="100%"><br><sub>Detailed EQ and live spectrum</sub></td>
   </tr>
 </table>
+
+<details>
+<summary><b>All 33 screenshots from 2.8.2–2.8.5</b></summary>
+
+### 2.8.5 · Web server and phone pages
+
+| English / desktop | Korean / phone |
+|---|---|
+| ![Web server settings](docs/screenshots/2.8.5/01-webserver-en.png) | ![웹 서버 설정](docs/screenshots/2.8.5/01-webserver-ko.png) |
+| ![Bottom bar](docs/screenshots/2.8.5/02-bottombar-en.png) | ![하단 바](docs/screenshots/2.8.5/02-bottombar-ko.png) |
+| ![Talent phone page](docs/screenshots/2.8.5/03-web-talent-phone-ko.png) | ![Talent full-screen phone page](docs/screenshots/2.8.5/04-web-talent-fullscreen-phone.png) |
+| ![Mixer phone page](docs/screenshots/2.8.5/05-web-mixer-phone.png) | ![Video Cue phone page](docs/screenshots/2.8.5/06-web-videocue-phone-ko.png) |
+| ![Remote phone page](docs/screenshots/2.8.5/07-web-remote-phone-en.png) | ![리모트 휴대폰 화면](docs/screenshots/2.8.5/07-web-remote-phone-ko.png) |
+| ![Tally phone page](docs/screenshots/2.8.5/08-web-tally-phone-en.png) | |
+
+### 2.8.4 · Storage and automatic recovery
+
+| English | 한국어 |
+|---|---|
+| ![Storage settings](docs/screenshots/2.8.4/01-storage-en.png) | ![저장 공간 설정](docs/screenshots/2.8.4/01-storage-ko.png) |
+| ![Recordings](docs/screenshots/2.8.4/02-recordings-en.png) | ![녹화 파일](docs/screenshots/2.8.4/02-recordings-ko.png) |
+| ![Recovery settings](docs/screenshots/2.8.4/03-recovery-settings-en.png) | ![자동 복구 설정](docs/screenshots/2.8.4/03-recovery-settings-ko.png) |
+| ![Recovery banner](docs/screenshots/2.8.4/04-recovery-banner-en.png) | ![복구 안내](docs/screenshots/2.8.4/04-recovery-banner-ko.png) |
+| ![Recovery complete](docs/screenshots/2.8.4/05-recovery-done-en.png) | ![복구 완료](docs/screenshots/2.8.4/05-recovery-done-ko.png) |
+
+### 2.8.3 · X-Touch and mixer channels
+
+| English | 한국어 |
+|---|---|
+| ![X-Touch and MIDI settings](docs/screenshots/2.8.3/01-xtouch-midi-settings-en.png) | ![X-Touch와 MIDI 설정](docs/screenshots/2.8.3/01-xtouch-midi-settings-ko.png) |
+| ![Mixer channel name](docs/screenshots/2.8.3/02-mixer-channel-name-en.png) | ![믹서 채널 이름](docs/screenshots/2.8.3/02-mixer-channel-name-ko.png) |
+
+### 2.8.2 · Streaming, reframing and detailed EQ
+
+| English | 한국어 |
+|---|---|
+| ![Streaming settings](docs/screenshots/2.8.2/01-stream-settings-en.png) | ![스트리밍 설정](docs/screenshots/2.8.2/01-stream-settings-ko.png) |
+| ![Platform recommendations](docs/screenshots/2.8.2/02-platform-list-en.png) | ![플랫폼 권장값](docs/screenshots/2.8.2/02-platform-list-ko.png) |
+| ![Detailed EQ and spectrum](docs/screenshots/2.8.2/03-detailed-eq-spectrum-en.png) | ![상세 EQ와 스펙트럼](docs/screenshots/2.8.2/03-detailed-eq-spectrum-ko.png) |
+| ![Vertical 9:16 blur](docs/screenshots/2.8.2/04-vertical-9x16-blur-en.png) | ![세로 9:16 블러](docs/screenshots/2.8.2/04-vertical-9x16-blur-ko.png) |
+
+</details>
 
 <details>
 <summary>More HongMix interface screenshots</summary>
 
 <table>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/01-설정-추가기능-Videohub-HyperDeck-en.png" alt="HongMix 2.8.1 extra features" width="100%"><br><sub>Videohub and HyperDeck options, off by default</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/04-Scripts-PR116-en.png" alt="HongMix 2.8.1 Scripts" width="100%"><br><sub>Short API sequences with Sleep</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/01-extra-features-videohub-hyperdeck-en.png" alt="HongMix 2.8.1 extra features" width="100%"><br><sub>Videohub and HyperDeck options, off by default</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/04-scripts-en.png" alt="HongMix 2.8.1 Scripts" width="100%"><br><sub>Short API sequences with Sleep</sub></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><img src="docs/screenshots/2.8.1/06-RemoteStudio-PR119-en.png" alt="HongMix 2.8.1 Remote Studio" width="75%"><br><sub>Remote Studio SRT link with mix-minus</sub></td>
+    <td colspan="2" align="center"><img src="docs/screenshots/2.8.1/06-remote-studio-en.png" alt="HongMix 2.8.1 Remote Studio" width="75%"><br><sub>Remote Studio SRT link with mix-minus</sub></td>
   </tr>
   <tr>
     <td width="50%" align="center"><img src="docs/screenshots/2.7.0/01-파일메뉴-프로젝트저장-PR95-en.png" alt="HongMix 2.7.0 Save Project menu" width="100%"><br><sub>Save Project… is back on macOS 26</sub></td>
@@ -136,10 +186,10 @@ I didn't build this to sell anything. I built it **for broadcast engineers aroun
 | **Inputs** | Cameras & capture cards (FaceTime, iPhone Continuity, USB HDMI), **SRT** listener/caller/rendezvous, **RTMP** server, URL/UDP/HLS, **NDI®**, **Blackmagic DeckLink**, **OMT** (external libomt), media and **List** inputs, images/PDF, titles, **Clock**, screen/window capture, **web browser** (Chromium, with audio), audio devices, per-input **Never on air** |
 | **Switching** | Cut, 4 transition slots, T‑bar, stingers, **8 overlay channels**, FTB, **triggers**, **rundown (cue sheet)**, scheduler, Quick Play, Video Cue lists/groups |
 | **Picture** | Metal GPU compositing, **layers** (2/4/9/16‑split, PIP), MultiLayouts, color correction, classic/advanced chroma key, AI background removal, **3D LUTs (.cube)**, output rotation/mirroring, **scopes** |
-| **Audio** | Master + buses A–G, per-input bus send levels, bus names/colors, input noise reduction, EQ / compressor / gate / delay, experimental **Audio Unit effects**, **auto ducking**, EBU R128 **LUFS** meter, headphone monitor |
-| **Output** | Per-output source/overlay selection, RTMP / SRT with **dual path** and **return feed**, recording (H.264 / HEVC / ProRes) with resolution/half-fps and **multitrack audio**, **broadcast delay + DUMP**, MultiCorder, NDI/DeckLink, MultiView/Talent/display windows, independent canvas size and frame rate |
-| **Ops tools** | Pre‑flight check, USB speed warning, SRT dashboard, incident blackbox, redacted app log, three session backups, live captions/translation, Replay, data sources, Video Cue, Talent Cue |
-| **Control** | vMix‑compatible HTTP 8088 / TCP 8099 API, Companion module and `/companion.json`, phone tally, web remote, protected Video Cue/Audio Mixer/Talent links, **access control** (local/network/links-only, IP allow list, password) |
+| **Audio** | Master + buses A–G, per-input bus send levels, bus names/colors, input noise reduction, **detailed parametric EQ + live spectrum**, compressor / gate / delay, experimental **Audio Unit effects**, **auto ducking**, EBU R128 **LUFS**, per-channel interface inputs, **Mackie Control / X-Touch** motor faders and scribble strips, headphone monitor |
+| **Output** | Per-output source/overlay selection, RTMP / SRT with **dual path** and **return feed**, platform recommendations, **9:16 / 1:1 reframing**, recording (H.264 / HEVC / ProRes) with resolution/half-fps and **multitrack audio**, **broadcast delay + DUMP**, MultiCorder, NDI/DeckLink, MultiView/Talent/display windows, independent canvas size and frame rate |
+| **Ops tools** | Pre‑flight check, USB speed warning, SRT dashboard, incident blackbox, redacted app log, three session backups, **freeze detection and automatic show recovery**, storage and recording cleanup, live captions/translation, Replay, data sources, Video Cue, Talent Cue |
+| **Control** | vMix‑compatible HTTP 8088 / TCP 8099 API, Companion module and `/companion.json`, phone tally, web remote, protected Video Cue/Audio Mixer/Talent links, **one-page web-server controls and self-check**, per-page switches, full-screen moderator page, **37 caption languages**, **access control** (local/network/links-only, IP allow list, password) |
 | **Language** | English / 한국어, switchable live |
 
 ## Tested so far

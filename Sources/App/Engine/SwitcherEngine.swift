@@ -130,6 +130,9 @@ final class TransitionUI: ObservableObject {
 @Observable
 final class SwitcherEngine {
     static let overlayCount = 8
+    /// Frames made by the render loop (render thread writes, the heartbeat thread reads; a plain aligned Int64).
+    nonisolated(unsafe) static var renderFrames: Int64 = 0
+    nonisolated(unsafe) static var testFreezeRender = false
 
     // Published UI state (main thread only)
     /// Reading `inputs` / `outputs` also tracks their children's changes (batched, see `watch`), so views
@@ -1924,6 +1927,8 @@ final class SwitcherEngine {
             let t0 = CACurrentMediaTime()
             tickMarks.removeAll(keepingCapacity: true)
             autoreleasepool { renderTick(tick) }
+            SwitcherEngine.renderFrames &+= 1           // heartbeat for Backstage's frozen check (Recovery.swift)
+            while SwitcherEngine.testFreezeRender { usleep(100_000) }    // SnapshotView "freezetest" only
             let t1 = CACurrentMediaTime()
             let ms = (t1 - t0) * 1000
             if ms > frameNs / 1_000_000 * 0.7 { noteStress() }

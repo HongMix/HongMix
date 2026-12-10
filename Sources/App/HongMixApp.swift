@@ -11,6 +11,7 @@ enum HongMixMain {
         if args.contains(Backstage.flag) { Backstage.run() } else {
             // Chromium's framework hooks malloc when it loads: do it now, before any decoder thread exists, so a
             // browser input added later (even during a show) can't race a decoder freeing memory (EXC_BREAKPOINT)
+            StorageManager.beforeLaunch()      // a browser cache clear asked for last time (before Chromium loads)
             _ = mc_web_preload()
             HongMixApp.main()
         }
@@ -59,6 +60,8 @@ struct HongMixApp: App {
                     engine.startEngine()
                     ProjectIO.restoreLastSession(into: engine)
                     ProjectIO.startAutosave(engine)
+                    StorageManager.shared.start(engine: engine)     // replay leftovers, automatic log cleanup
+                    RecoveryWriter.shared.sync(engine: engine)      // heartbeat + live state (crash safety net)
                     LaunchModel.shared.onFinished = { [engine] in AfterLaunch.run(engine) }
                     LaunchModel.shared.run(engine: engine)
                 }
@@ -225,6 +228,14 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 980, height: 720)
+        Window(L("상세 EQ"), id: DetailedEQ.windowID) {
+            DetailedEQWindow()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 980, height: 620)
+        .commandsRemoved()       // opened from a strip's EQ settings (it shows that strip)
         Window("PTZ Control", id: "ptz") {
             PTZControlWindow()
                 .id(language + skin + look)
@@ -261,6 +272,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        RecoveryModel.shared.loadPending()   // restarted by Backstage: what was live (before anything overwrites it)
         CrashNotice.checkOnLaunch()          // a crash last time: offer the report for a bug report
         BackstageLink.start()                // crash safety net, from the very start (not after the launch screen)
         AppLanguage.syncSystemLanguage()      // system menus / file panels in the HongMix language (GitHub #7)
@@ -322,6 +334,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         // Quit from the menu / Dock / logout: Backstage stops too. Stopped from outside (Force Quit, a signal):
         // Backstage keeps the Talent screen up and starts HongMix again.
+        RecoveryWriter.shared.quitting()
+        // a quit of any kind (menu, Dock, logout, SIGTERM from a script) means "stop": nothing is resumed
+        RecoveryWriter.shared.markClean()
         if !ProjectIO.terminatingFromSignal { BackstageLink.stop() }
         AppLog.info("HongMix quits")
         PTZManager.shared.stopAll()
@@ -330,6 +345,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DisplayMap.shared.closeAll()
         OutputWindows.shared.closeAll()
         engine.shutdown()
+        StorageManager.atQuit()  // replay buffer files (Settings › Storage)
         mc_web_shutdown()       // embedded Chromium: close browsers and stop its helper processes
         FocusGuard.shared.appWillQuit()
     }
@@ -343,6 +359,7 @@ enum AfterLaunch {
         OutputWindows.shared.start(engine: engine)
         VideohubEngine.shared.start()
         HyperDeckEngine.shared.start()
+        RecoveryModel.shared.resume(engine)   // restarted after a crash or freeze: bring back what was live
         FocusGuard.shared.launch {
             if SystemCheck.showAtLaunch { StartupCheckWindow.show(engine: engine) }
         }
@@ -411,9 +428,13 @@ enum ProjectIO {
             if alert.runModal() != .alertFirstButtonReturn { return }
         }
         autosave(engine)
+        RecoveryWriter.shared.quitting()
+        RecoveryWriter.shared.markClean()
+        if !terminatingFromSignal { BackstageLink.stop() }
         DisplayMap.shared.closeAll()
         OutputWindows.shared.closeAll()
         engine.shutdown()
+        StorageManager.atQuit()
         mc_web_shutdown()
         FocusGuard.shared.appWillQuit()
         exit(0)
