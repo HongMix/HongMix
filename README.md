@@ -31,12 +31,12 @@ HongMix 2.8.1 brings together work from 18 community PRs by [@otiumvisuals](http
 
 <table>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/02-Videohub-라우터-PR117-en.png" alt="HongMix 2.8.1 Videohub router" width="100%"><br><sub>Videohub routing · simulated 40×40 device</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/03-HyperDeck-PR118-en.png" alt="HongMix 2.8.1 HyperDeck control" width="100%"><br><sub>HyperDeck playback deck · simulated device</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/02-videohub-router-en.png" alt="HongMix 2.8.1 Videohub router" width="100%"><br><sub>Videohub routing · simulated 40×40 device</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/03-hyperdeck-en.png" alt="HongMix 2.8.1 HyperDeck control" width="100%"><br><sub>HyperDeck playback deck · simulated device</sub></td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/05-텔레프롬프터-PR106-en.png" alt="HongMix 2.8.1 Teleprompter" width="100%"><br><sub>Teleprompter with display profiles</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/07-VideoCue-받은함-클릭준비-PR102-103-120-en.png" alt="HongMix 2.8.1 Video Cue" width="100%"><br><sub>Video Cue players, editor inbox and click-to-ready</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/05-teleprompter-en.png" alt="HongMix 2.8.1 Teleprompter" width="100%"><br><sub>Teleprompter with display profiles</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/07-video-cue-inbox-click-ready-en.png" alt="HongMix 2.8.1 Video Cue" width="100%"><br><sub>Video Cue players, editor inbox and click-to-ready</sub></td>
   </tr>
 </table>
 
@@ -45,11 +45,11 @@ HongMix 2.8.1 brings together work from 18 community PRs by [@otiumvisuals](http
 
 <table>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/01-설정-추가기능-Videohub-HyperDeck-en.png" alt="HongMix 2.8.1 extra features" width="100%"><br><sub>Videohub and HyperDeck options, off by default</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/04-Scripts-PR116-en.png" alt="HongMix 2.8.1 Scripts" width="100%"><br><sub>Short API sequences with Sleep</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/01-extra-features-videohub-hyperdeck-en.png" alt="HongMix 2.8.1 extra features" width="100%"><br><sub>Videohub and HyperDeck options, off by default</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/04-scripts-en.png" alt="HongMix 2.8.1 Scripts" width="100%"><br><sub>Short API sequences with Sleep</sub></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><img src="docs/screenshots/2.8.1/06-RemoteStudio-PR119-en.png" alt="HongMix 2.8.1 Remote Studio" width="75%"><br><sub>Remote Studio SRT link with mix-minus</sub></td>
+    <td colspan="2" align="center"><img src="docs/screenshots/2.8.1/06-remote-studio-en.png" alt="HongMix 2.8.1 Remote Studio" width="75%"><br><sub>Remote Studio SRT link with mix-minus</sub></td>
   </tr>
   <tr>
     <td width="50%" align="center"><img src="docs/screenshots/2.7.0/01-파일메뉴-프로젝트저장-PR95-en.png" alt="HongMix 2.7.0 Save Project menu" width="100%"><br><sub>Save Project… is back on macOS 26</sub></td>

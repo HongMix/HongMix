@@ -31,12 +31,12 @@ HongMix 2.8.1에 18개 커뮤니티 PR을 기여해 주신 [@otiumvisuals](https
 
 <table>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/02-Videohub-라우터-PR117-ko.png" alt="HongMix 2.8.1 Videohub 라우터" width="100%"><br><sub>Videohub 라우팅 · 가짜 40×40 장비</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/03-HyperDeck-PR118-ko.png" alt="HongMix 2.8.1 HyperDeck 제어" width="100%"><br><sub>HyperDeck 재생 데크 · 가짜 장비</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/02-videohub-router-ko.png" alt="HongMix 2.8.1 Videohub 라우터" width="100%"><br><sub>Videohub 라우팅 · 가짜 40×40 장비</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/03-hyperdeck-ko.png" alt="HongMix 2.8.1 HyperDeck 제어" width="100%"><br><sub>HyperDeck 재생 데크 · 가짜 장비</sub></td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/05-텔레프롬프터-PR106-ko.png" alt="HongMix 2.8.1 텔레프롬프터" width="100%"><br><sub>디스플레이 프로필이 있는 텔레프롬프터</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/07-VideoCue-받은함-클릭준비-PR102-103-120-ko.png" alt="HongMix 2.8.1 Video Cue" width="100%"><br><sub>Video Cue 플레이어·받은함·클릭 준비</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/05-teleprompter-ko.png" alt="HongMix 2.8.1 텔레프롬프터" width="100%"><br><sub>디스플레이 프로필이 있는 텔레프롬프터</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/07-video-cue-inbox-click-ready-ko.png" alt="HongMix 2.8.1 Video Cue" width="100%"><br><sub>Video Cue 플레이어·받은함·클릭 준비</sub></td>
   </tr>
 </table>
 
@@ -45,11 +45,11 @@ HongMix 2.8.1에 18개 커뮤니티 PR을 기여해 주신 [@otiumvisuals](https
 
 <table>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/01-설정-추가기능-Videohub-HyperDeck-ko.png" alt="HongMix 2.8.1 추가 기능" width="100%"><br><sub>기본으로 꺼진 Videohub·HyperDeck 옵션</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/04-Scripts-PR116-ko.png" alt="HongMix 2.8.1 Scripts" width="100%"><br><sub>API와 Sleep으로 만드는 짧은 자동 순서</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/01-extra-features-videohub-hyperdeck-ko.png" alt="HongMix 2.8.1 추가 기능" width="100%"><br><sub>기본으로 꺼진 Videohub·HyperDeck 옵션</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/04-scripts-ko.png" alt="HongMix 2.8.1 Scripts" width="100%"><br><sub>API와 Sleep으로 만드는 짧은 자동 순서</sub></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><img src="docs/screenshots/2.8.1/06-RemoteStudio-PR119-ko.png" alt="HongMix 2.8.1 Remote Studio" width="75%"><br><sub>믹스마이너스가 포함된 Remote Studio SRT 연결</sub></td>
+    <td colspan="2" align="center"><img src="docs/screenshots/2.8.1/06-remote-studio-ko.png" alt="HongMix 2.8.1 Remote Studio" width="75%"><br><sub>믹스마이너스가 포함된 Remote Studio SRT 연결</sub></td>
   </tr>
   <tr>
     <td width="50%" align="center"><img src="docs/screenshots/2.7.0/01-파일메뉴-프로젝트저장-PR95-ko.png" alt="HongMix 2.7.0 프로젝트 저장 메뉴" width="100%"><br><sub>macOS 26에 돌아온 프로젝트 저장…</sub></td>
