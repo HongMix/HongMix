@@ -646,6 +646,16 @@ private struct CueInspector: View {
                             }
                             .help(L("Program에서 빠지면"))
                         }
+                        row(L("GO 하면")) {
+                            Picker("", selection: $c.me) {
+                                Text(L("전환하지 않음")).tag("")
+                                Text(L("Program에 (ME 1, 따라가는 ME 2도)")).tag(InputDestination.normal.rawValue)
+                                Text(L("ME 1에만 (홀)")).tag(InputDestination.me1Only.rawValue)
+                                Text(L("ME 2에만 (방송, 끝나면 ME 2는 다시 ME 1을 따라감)")).tag(InputDestination.me2Only.rawValue)
+                                Text(L("두 ME 모두")).tag(InputDestination.both.rawValue)
+                            }
+                            .help(L("GO 하면 Video Cue 입력을"))
+                        }
                     }
                     .controlSize(.small)
                     if playing {

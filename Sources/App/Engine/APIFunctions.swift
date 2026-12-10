@@ -157,6 +157,9 @@ enum APIProcessor {
         if fn.hasPrefix("script") { return ScriptManager.shared.api(fn, value, e) }
         if fn.hasPrefix("videohub") { return VideohubEngine.shared.api(fn, value) }
         if fn.hasPrefix("hyperdeck") { return HyperDeckEngine.shared.api(fn, value) }
+        // --- ME 2 (Mix=1), Master Overlays, Master FTB
+        let me = MixEffectsAPI.perform(fn, q, input: input, durationMs: durationMs, e)
+        if me.handled { return me.error }
         if fn.hasPrefix("prompter") { return PrompterEngine.shared.api(fn, value) }
         if fn.hasPrefix("remotestudio") { return e.remoteStudioAPI(fn, value) }
 

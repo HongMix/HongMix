@@ -1,6 +1,11 @@
 """ME 2 audio against a running HongMix: ME 2's audio follow video on its own bus.
    python3 tests/me2/audio_test.py <quiet tone clip> <louder tone clip>   (the second about 6 dB louder)"""
 import urllib.request, urllib.parse, time, sys, xml.etree.ElementTree as ET
+import os, base64
+# HONGMIX_API_PASSWORD: sent as Basic auth (the API asks for its password, also from this Mac)
+if os.environ.get("HONGMIX_API_PASSWORD"):
+    _o = urllib.request.build_opener(); _o.addheaders = [("Authorization", "Basic " + base64.b64encode((":" + os.environ["HONGMIX_API_PASSWORD"]).encode()).decode())]
+    urllib.request.install_opener(_o)
 A = "http://127.0.0.1:8088/api/"; QUIET, LOUD = sys.argv[1], sys.argv[2]
 fails = 0
 def f(fn, **q):

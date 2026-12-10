@@ -3083,5 +3083,11 @@
   "ME 1 전용 입력: ME 2에 올리지 않음": "Only ME 1 input: it does not go to ME 2",
   "ME 2 Stinger: 미디어 입력이 지정되지 않음": "ME 2 Stinger: no media input chosen",
   "Stinger 입력이 ME 1에서 재생 중": "The stinger clip is playing on ME 1",
-  "ME 2 Stinger: 이 클립은 ME 1에 나가는 중": "ME 2 Stinger: this clip is on air on ME 1"
+  "ME 2 Stinger: 이 클립은 ME 1에 나가는 중": "ME 2 Stinger: this clip is on air on ME 1",
+  "GO 하면": "On GO",
+  "전환하지 않음": "nowhere (no switching)",
+  "Program에 (ME 1, 따라가는 ME 2도)": "on Program (ME 1, and ME 2 while it follows)",
+  "ME 1에만 (홀)": "on ME 1 only (hall)",
+  "ME 2에만 (방송, 끝나면 ME 2는 다시 ME 1을 따라감)": "on ME 2 only (stream; ME 2 follows ME 1 again when it ends)",
+  "GO 하면 Video Cue 입력을": "On GO, put the Video Cue input"
 }

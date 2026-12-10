@@ -1,4 +1,9 @@
 import urllib.request, urllib.parse, time, sys, json, xml.etree.ElementTree as ET
+import os, base64
+# HONGMIX_API_PASSWORD: sent as Basic auth (the API asks for its password, also from this Mac)
+if os.environ.get("HONGMIX_API_PASSWORD"):
+    _o = urllib.request.build_opener(); _o.addheaders = [("Authorization", "Basic " + base64.b64encode((":" + os.environ["HONGMIX_API_PASSWORD"]).encode()).decode())]
+    urllib.request.install_opener(_o)
 A="http://127.0.0.1:8088/api/"; S=sys.argv[1]; phase=sys.argv[2]
 def f(fn, **q):
     q["Function"]=fn

@@ -2,6 +2,11 @@
 Adds two colours and the clip as stinger, runs Stinger1 Mix=1 and checks ME 2's cut point, the end,
 that ME 1 is untouched, that the clip can't run on both MEs at once, and the XML. Cleans up after itself."""
 import sys, time, urllib.request, urllib.parse, urllib.error, xml.etree.ElementTree as ET
+import os, base64
+# HONGMIX_API_PASSWORD: sent as Basic auth (the API asks for its password, also from this Mac)
+if os.environ.get("HONGMIX_API_PASSWORD"):
+    _o = urllib.request.build_opener(); _o.addheaders = [("Authorization", "Basic " + base64.b64encode((":" + os.environ["HONGMIX_API_PASSWORD"]).encode()).decode())]
+    urllib.request.install_opener(_o)
 
 A = "http://127.0.0.1:8088/api/"
 CLIP = sys.argv[1]
