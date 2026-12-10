@@ -198,7 +198,7 @@ struct DisplaySettingsPanel: View {
     @ObservedObject private var windows = OutputWindows.shared
 
     private var sources: [BusSource] {
-        [.program, .clean, .preview] + (2...4).map { .output($0) } + engine.multiViewSources + [.talent]
+        [.program, .clean, .preview] + (2...4).map { .output($0) } + (engine.me2 != nil ? [.me(2)] : []) + engine.multiViewSources + [.talent]
             + engine.inputs.map { .input($0.id) }
     }
 

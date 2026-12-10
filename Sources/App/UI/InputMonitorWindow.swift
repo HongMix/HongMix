@@ -40,6 +40,7 @@ struct InputMonitorView: View {
     @ObservedObject var input: InputSource
 
     private var tallyColor: Color? {
+        if engine.tallyIsME2(input) { return .yellow }     // live only on ME 2 (ME 2 tally: yellow)
         switch engine.tally(of: input) {
         case 1: return Theme.live
         case 2: return .green
@@ -83,6 +84,7 @@ struct InputMonitorView: View {
     }
 
     private var tallyText: String {
+        if engine.tallyIsME2(input) { return L("ME 2 출력 중") }
         switch engine.tally(of: input) {
         case 1: return L("출력 중")
         case 2: return L("미리보기")

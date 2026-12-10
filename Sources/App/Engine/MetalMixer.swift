@@ -63,6 +63,7 @@ struct MixParams {
     var outW: Float = 0
     var outH: Float = 0
     var alphaOut: Int32 = 0
+    var masterFtb: Float = 0
 }
 
 /// Must match `AlphaKeyParams` in Mixer.metal.
@@ -124,7 +125,7 @@ struct ComposeLayer {
     var radius: Float = 0
 }
 
-/// One source for the program mixer (layer slots: 0 A, 1 B, 2-9 overlays, 10 stinger).
+/// One source for the program mixer (layer slots: 0 A, 1 B, 2-9 overlays, 10 stinger, 11-12 Master Overlays).
 struct LayerInput {
     var buffer: CVPixelBuffer?
     var params: LayerParams
@@ -254,7 +255,7 @@ final class MetalContext {
 /// GPU compositor: program mix (A/B transition, 8 overlays, FTB, stinger) and tile renders for
 /// auxiliary buses and MultiView.
 final class MetalMixer {
-    static let layerCount = 11
+    static let layerCount = 13
 
     let format: VideoFormat
     private let ctx = MetalContext.shared
@@ -520,13 +521,38 @@ final class MetalMixer {
         return MTLSize(width: tw, height: max(1, pso.maxTotalThreadsPerThreadgroup / tw), depth: 1)
     }
 
+    /// One program-style mix (an ME): layers plus transition position, effect and fades.
+    struct MixJob {
+        var layers: [LayerInput]
+        var t: Float = 0
+        var transition: Int32 = 0
+        var ftb: Float = 0
+        var masterFtb: Float = 0
+        var alphaOut: Int32 = 0
+    }
+
     /// Program mix. `layers` must have `layerCount` entries. Blocks until the GPU is done.
-    func render(layers: [LayerInput], t: Float, transition: Int32, ftb: Float, alphaOut: Int32 = 0) -> CVPixelBuffer? {
+    func render(layers: [LayerInput], t: Float, transition: Int32, ftb: Float, masterFtb: Float = 0, alphaOut: Int32 = 0) -> CVPixelBuffer? {
+        render(batch: [MixJob(layers: layers, t: t, transition: transition, ftb: ftb, masterFtb: masterFtb, alphaOut: alphaOut)]).first ?? nil
+    }
+
+    /// Several mixes (Program and ME 2) in one command buffer: the render thread waits for the GPU once.
+    func render(batch jobs: [MixJob]) -> [CVPixelBuffer?] {
+        guard !jobs.isEmpty, let cmd = queue.makeCommandBuffer() else { return jobs.map { _ in nil } }
+        var keep: [CVMetalTexture] = []
+        let outs = jobs.map { encodeMix($0, cmd, &keep) }
+        cmd.commit()
+        cmd.waitUntilCompleted()
+        keep.removeAll()
+        return outs
+    }
+
+    private func encodeMix(_ job: MixJob, _ cmd: MTLCommandBuffer, _ keep: inout [CVMetalTexture]) -> CVPixelBuffer? {
         guard let out = PixelBufferFactory.makeBuffer(pool: pool), let outTex = outputTexture(out),
-              let cmd = queue.makeCommandBuffer(), let enc = cmd.makeComputeCommandEncoder() else {
+              let enc = cmd.makeComputeCommandEncoder() else {
             return nil
         }
-        var keep: [CVMetalTexture] = []
+        let layers = job.layers
         var params = [LayerParams](repeating: LayerParams(), count: MetalMixer.layerCount)
         enc.setComputePipelineState(mixPipeline)
         for i in 0..<MetalMixer.layerCount {
@@ -547,8 +573,8 @@ final class MetalMixer {
             params[i] = lp
         }
         enc.setTexture(outTex, index: MetalMixer.layerCount)
-        var mp = MixParams(t: t, transition: transition, ftb: ftb,
-                           outW: Float(format.width), outH: Float(format.height), alphaOut: alphaOut)
+        var mp = MixParams(t: job.t, transition: job.transition, ftb: job.ftb,
+                           outW: Float(format.width), outH: Float(format.height), alphaOut: job.alphaOut, masterFtb: job.masterFtb)
         enc.setBytes(&mp, length: MemoryLayout<MixParams>.stride, index: 0)
         params.withUnsafeBytes { raw in
             enc.setBytes(raw.baseAddress!, length: raw.count, index: 1)
@@ -556,9 +582,6 @@ final class MetalMixer {
         enc.dispatchThreads(MTLSize(width: format.width, height: format.height, depth: 1),
                             threadsPerThreadgroup: threadgroup(mixPipeline))
         enc.endEncoding()
-        cmd.commit()
-        cmd.waitUntilCompleted()
-        keep.removeAll()
         return out
     }
 

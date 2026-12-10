@@ -61,6 +61,7 @@ enum APIProcessor {
         case "output", "program": return .program
         case "preview": return .preview
         case "multiview": return .multiview
+        case "me2": return .me(2)
         case "talent", "talentdisplay", "talentcue": return .talent
         case "clean", "cleanfeed", "output (clean)": return .clean
         case "overlaysalpha", "alpha", "keyfill", "alphapremultiplied": return .overlaysAlpha
@@ -78,6 +79,7 @@ enum APIProcessor {
         case .clean?: return "Clean"
         case .programWithout(let m)?: return "Output-" + BusSource.overlayList(m).replacingOccurrences(of: " ", with: "")
         case .multiview?: return "MultiView"
+        case .me(let n)?: return "ME\(n)"
         case .multiviewID(let id)?: return e.multiViews.firstIndex { $0.id == id }.map { "MultiView\($0 + 1)" } ?? "MultiView"
         case .input(let id)?: return e.inputs.firstIndex { $0.id == id }.map { "Input\($0 + 1)" } ?? "Input"
         default: return c.bus <= 1 ? "Output" : "Output\(c.bus)"
@@ -155,6 +157,9 @@ enum APIProcessor {
         if fn.hasPrefix("script") { return ScriptManager.shared.api(fn, value, e) }
         if fn.hasPrefix("videohub") { return VideohubEngine.shared.api(fn, value) }
         if fn.hasPrefix("hyperdeck") { return HyperDeckEngine.shared.api(fn, value) }
+        // --- ME 2 (Mix=1), Master Overlays, Master FTB
+        let me = MixEffectsAPI.perform(fn, q, input: input, durationMs: durationMs, e)
+        if me.handled { return me.error }
         if fn.hasPrefix("prompter") { return PrompterEngine.shared.api(fn, value) }
         if fn.hasPrefix("remotestudio") { return e.remoteStudioAPI(fn, value) }
 
@@ -820,6 +825,7 @@ enum APIProcessor {
             case "preview": o.config.source = .preview; return nil
             case "clean", "cleanfeed": o.config.source = .clean; return nil
             case "multiview", "multiview1": o.config.source = .multiview; return nil
+            case "me2": o.config.source = .me(2); return nil
             default: break
             }
             if low.hasPrefix("multiview"), let n = Int(low.dropFirst(9)), e.multiViews.indices.contains(n - 1) {
@@ -1786,6 +1792,7 @@ enum APIProcessor {
                 x += "hmBusSends=\"\(i.busSends.sorted { $0.key < $1.key }.map { "\($0.key):\(Int(($0.value.level * 100).rounded()))\($0.value.followsFader ? "" : ":own")" }.joined(separator: ","))\" "
             }
             if i.audioFX.anyPlugin { x += "hmPlugins=\"\(i.audioFX.pluginList)\" " }
+            if i.destination != .normal { x += "hmDestination=\"\(i.destination.label)\" " }   // with ME 2: Both / ME1 / ME2
             x += "gainDb=\"\(i.gainDB)\" audioauto=\"\(tf(i.audioFollowsVideo))\" "
             if let f = i as? FFmpegInput, f.isList { x += "selectedIndex=\"\(f.playlistIndex + 1)\" " }
             if let s = i as? SlideDeckInput, s.count > 0 { x += "selectedIndex=\"\(s.currentIndex + 1)\" hmSlideCount=\"\(s.count)\" " }
@@ -1839,6 +1846,7 @@ enum APIProcessor {
             x += "<transition number=\"\(i + 1)\" effect=\"\(t.type.label)\" duration=\"\(t.durationMs)\" />"
         }
         x += "</transitions>"
+        x += MixEffectsAPI.stateXML(e)
         // a recording that failed (disk full, no write access) is not reported as recording to Companion etc.
         let recordingOK = e.outputs.contains { $0.config.kind == .record && $0.running && $0.state != Int32(MC_STATE_ERROR) }
         x += "<recording>\(tf(recordingOK))</recording>"

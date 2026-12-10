@@ -20,8 +20,9 @@ HongMix is a live production switcher for Apple Silicon Macs. Its layout, keyboa
 12. [Web remote and tally](#12-web-remote-and-tally)
 13. [Companion, Stream Deck and API](#13-companion-stream-deck-and-api)
 14. [General settings](#14-general-settings)
-15. [Troubleshooting and FAQ](#15-troubleshooting-and-faq)
-16. [System requirements and credits](#16-system-requirements-and-credits)
+15. [ME 2 (second M/E)](#15-me-2-second-me)
+16. [Troubleshooting and FAQ](#16-troubleshooting-and-faq)
+17. [System requirements and credits](#17-system-requirements-and-credits)
 
 ---
 
@@ -865,7 +866,57 @@ Extra NDI discovery IPs, NDI runtime, web browser engine and DeckLink status, an
 
 ---
 
-## 15. Troubleshooting and FAQ
+## 15. ME 2 (second M/E)
+
+ME 2 is a second, simpler switcher next to the main one (ME 1). It has its own Preview and Program, four overlays, its own transition and FTB, and its own audio bus. Typical use: the hall screen shows ME 1 and the livestream shows ME 2, so commercials or a countdown go to only one of them.
+
+ME 2 is off by default and adds no load while it is off. Turn it on in **Settings › ME 2** or with **Turn ME 2 on** in the ME 2 window (**Tools › ME 2**).
+
+### The ME 2 window
+
+- **ME 2 Preview | controls | ME 2 Program.** CUT, AUTO (right-click: effect and length), Overlay 1–4, STINGER (right-click: the clip and cut point; by default ME 1's Stinger 1), FTB, and **CUT both / AUTO both**, **M1 / M2** (Master Overlays) and **M-FTB**.
+- **Follow ME 1 / Own.** While ME 2 follows, it copies every switch made on ME 1. Switching anything on ME 2 itself makes it **Own**; **Follow ME 1** brings it back (ME 2 then takes ME 1's Program with its own AUTO).
+- **Audio.** The bus (A–G) that carries ME 2's sound (audio follow video). Master keeps ME 1's sound, so use this bus for the stream's audio.
+- **MultiView 4 / 9 / 16.** ME 2's own grid of inputs. Click = ME 2 Preview, double-click = straight to ME 2 Program, right-click = which input the cell shows, put it on an ME 2 overlay or Master Overlay, or set its destination. Red = on ME 2's Program, green = ME 2's Preview. The layout is kept on this Mac.
+
+While ME 2 is on, a compact **ME 2 row** sits above the bottom bar of the main window: Follow / Own, ME 2 CUT / AUTO, CUT both / AUTO both, M1 / M2 / M-FTB and a key that opens the ME 2 window. Click the small picture box to show ME 2's Program there (while it shows, ME 2 keeps rendering).
+
+### Destination per input
+
+In **Input settings › General › Destination (ME 2)**:
+
+| Destination | What happens |
+|---|---|
+| Normal | Goes where you switch it; ME 2 comes along while it follows ME 1. |
+| Always both | Always on both MEs, for example an intro video, even while ME 2 is on its own. |
+| Only ME 1 | Never on ME 2 (for example a countdown for the hall). |
+| Only ME 2 | Never on ME 1: switched on ME 1 it goes to ME 2 only (commercials for the stream). With **When it ends, ME 2 follows ME 1 again** ME 2 returns to ME 1's picture when the clip ends. |
+
+A small label on the ME 2 MultiView cell shows a destination other than Normal.
+
+### Overlays and Master Overlays
+
+- **Overlay 1–4** are set up the same on both MEs: the input ME 1 puts on an overlay (with its effect and PIP position from Overlay Settings) becomes ME 2's input for that number too. On/off is per ME: turning it on in ME 1 leaves ME 2 off until you press ME 2's key. Right-click an ME 2 key to give ME 2 a different input; while that is on, ME 1 does not change it. ME 1's overlays 5–8 are not copied (ME 2 has four).
+- **Master Overlay 1–2** behave like normal overlays but go on and off on **both** MEs at once, above everything. Set their effect, length, auto close and PIP in **Tools › Overlay Settings…** (Master Overlay 1 / 2). Put an input on one with right-click on a tile's overlay number, or right-click M1 / M2.
+- **Master FTB** takes every ME and the Master Overlays to black. Each ME's own FTB only darkens that ME.
+
+### Where ME 2 can go
+
+Choose **ME 2** as the source of an output (Record, Stream, NDI…), of Output 2–4, of an output window or monitor, and as a MultiView cell (**ME 2 Program**). ME 2 is only rendered while something shows it.
+
+### Video Cue
+
+Each cue has **On GO, put the Video Cue input**: nowhere (as before), on Program, on ME 1 only, on ME 2 only, or on both MEs. An ME 2 cue goes to the stream only, and ME 2 follows ME 1 again when that cue ends (unless the next cue is also an ME 2 cue).
+
+### Shortcuts and Companion
+
+Shortcuts (**Settings › Shortcuts**) get an ME column (ME 1 / ME 2 / Both) while ME 2 is on. Companion's vMix module works as with vMix: choose **Mix 2** on a button for ME 2. See [FUNCTIONS.md](../FUNCTIONS.md) for the API (`Mix=1`, `CutBoth`, `ME2Follow`, `MasterOverlay1In` …).
+
+> Keep every Mac that opens the same project on the same HongMix version: a project with ME 2 as the source of Output 2–4 does not open in an older HongMix.
+
+---
+
+## 16. Troubleshooting and FAQ
 
 **HongMix won't open ("unidentified developer").**
 Right-click HongMix in Applications, choose **Open**, then **Open** ([chapter 1](#first-launch)).
@@ -919,7 +970,7 @@ Yes. Turn on **File frame-rate conform** in Settings › General › Playback.
 
 ---
 
-## 16. System requirements and credits
+## 17. System requirements and credits
 
 ### Requirements
 

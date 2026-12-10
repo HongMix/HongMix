@@ -67,6 +67,13 @@ enum HyperDeckLogic {
 
     /// What a linked deck does when its HongMix input leaves Program. (On a HyperDeck "stop" while playing = pause.)
     enum OffAction: String, CaseIterable { case nothing, stop, rewind }
+    /// What is on Program (ME 1, ME 2) went from `old` to `new`: true = the linked input went on air on some ME,
+    /// false = it left the last one, nil = no change for the deck (also when it only moved from one ME to the other).
+    static func onAirChange(linked l: UUID, from old: [UUID?], to new: [UUID?]) -> Bool? {
+        let was = old.contains(l), now = new.contains(l)
+        return was == now ? nil : now
+    }
+
     /// The commands for the linked input going on air (play) or leaving it.
     static func commands(onAir: Bool, off: OffAction) -> [String] {
         if onAir { return [play] }

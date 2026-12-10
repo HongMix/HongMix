@@ -45,5 +45,14 @@ check(HyperDeckLogic.commands(onAir: false, off: .stop) == ["stop\n"], "off air:
 check(HyperDeckLogic.commands(onAir: false, off: .rewind) == ["stop\n", "goto: clip: start\n"], "off air: stop, back to the clip start")
 check(HyperDeckLogic.OffAction(rawValue: "rewind") == .rewind, "stored by name")
 
+// Program of ME 1 and ME 2: the deck reacts only when its input goes on air on some ME / off every ME
+let L = UUID(), X = UUID()
+check(HyperDeckLogic.onAirChange(linked: L, from: [X, nil], to: [L, nil]) == true, "on ME 1 Program: play")
+check(HyperDeckLogic.onAirChange(linked: L, from: [X, X], to: [X, L]) == true, "on ME 2 Program only: play")
+check(HyperDeckLogic.onAirChange(linked: L, from: [L, X], to: [X, L]) == nil, "moves from ME 1 to ME 2: keeps playing")
+check(HyperDeckLogic.onAirChange(linked: L, from: [L, L], to: [X, L]) == nil, "still on ME 2: nothing")
+check(HyperDeckLogic.onAirChange(linked: L, from: [X, L], to: [X, nil]) == false, "ME 2 off while it played there: off air")
+check(HyperDeckLogic.onAirChange(linked: L, from: [X, nil], to: [X, nil]) == nil, "not involved: nothing")
+
 print(failures == 0 ? "hyperdeck: all checks passed" : "hyperdeck: \(failures) failure(s)")
 exit(failures == 0 ? 0 : 1)

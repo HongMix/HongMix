@@ -40,6 +40,7 @@ enum CompanionState {
             case .program, .programWithout: token = "Program"
             case .preview: token = "Preview"
             case .clean: token = "Clean"
+            case .me(let n): token = "ME\(n)"
             case .multiview, .multiviewID: token = "MultiView"
             case .overlaysAlpha, .overlaysAlphaStraight: token = "Alpha"
             default: token = ""

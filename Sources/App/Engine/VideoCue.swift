@@ -659,13 +659,28 @@ final class VideoCueEngine: ObservableObject {
         }
     }
 
+    /// ME 2: a cue with an ME went on air / ended (set by SwitcherEngine; main thread).
+    static var cueStarted: (VideoCueEngine, VideoCue) -> Void = { _, _ in }
+    static var cueEnded: (_ player: VideoCueEngine, _ ended: VideoCue, _ next: VideoCue?) -> Void = { _, _, _ in }
+
+    /// The live cue as last published (the machine has already moved on when publish() runs).
+    private var publishedLive: VideoCue?
+
     private func publish() {
+        let before = publishedLive
         if selected != machine.selected { selected = machine.selected }
         if live != machine.live { live = machine.live }
         let ids = machine.deckCue.map { $0?.id }
         if deckCue != ids { deckCue = ids }
         let p = machine.live.map { paused[$0] } ?? false
         if livePaused != p { livePaused = p }
+        // ME 2: a cue with an ME went on air / ended
+        let now = liveCue
+        publishedLive = now
+        if now?.id != before?.id {
+            if let b = before, !b.me.isEmpty { VideoCueEngine.cueEnded(self, b, now) }
+            if let n = now, !n.me.isEmpty { VideoCueEngine.cueStarted(self, n) }
+        }
         let r = machine.live.map { paused[$0] || wasPlaying[$0] } ?? false
         if liveRunning != r { liveRunning = r }
     }
