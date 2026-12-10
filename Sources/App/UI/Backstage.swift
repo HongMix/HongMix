@@ -92,7 +92,9 @@ private final class BackstageController {
         for (k, w) in windows { if let s = MonitorIdentity.screen(forKey: k), w.frame != s.frame { w.setFrame(s.frame, display: true) } }
         // watch the HongMix that wrote its pid last
         if main.pid != 0 && main.pid != watchedPID { watch(main.pid) }
-        if watchedPID != 0 && exitSource != nil { freeze.check(pid: watchedPID) }
+        if watchedPID != 0 && exitSource != nil {
+            freeze.check(pid: watchedPID, canRestart: budget.wouldAllow(at: Date()))
+        }
     }
 
     private func watch(_ pid: Int32) {

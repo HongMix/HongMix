@@ -163,7 +163,7 @@ struct RecordingPicker: View {
             HStack {
                 Button(L("30일 지난 것 고르기")) {
                     let limit = Date().addingTimeInterval(-30 * 86_400)
-                    picked = Set(items.filter { $0.date < limit && !busy.contains($0.path) }.map(\.path))
+                    picked = Set(items.filter { $0.date < limit && !StorageManager.isBusy($0, busy: busy) }.map(\.path))
                 }
                 Button(L("선택 해제")) { picked = [] }
                 Spacer()
@@ -173,7 +173,7 @@ struct RecordingPicker: View {
             List {
                 if loading { ProgressView() }
                 ForEach(items, id: \.path) { i in
-                    let isBusy = busy.contains(i.path)
+                    let isBusy = StorageManager.isBusy(i, busy: busy)
                     Toggle(isOn: Binding(get: { picked.contains(i.path) },
                                          set: { on in if on { picked.insert(i.path) } else { picked.remove(i.path) } })) {
                         HStack {

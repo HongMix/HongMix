@@ -56,9 +56,11 @@ struct HangJudge {
     init(limit: TimeInterval) { self.limit = limit }
 
     /// `now`: seconds since 1970. Call about twice a second.
-    mutating func check(now: TimeInterval, beat: Heartbeat?, alive: Bool) -> Verdict {
+    /// `watched`: the HongMix Backstage watches — a heartbeat left by an earlier (dead) one is never judged, and
+    /// nothing is judged before the first heartbeat of this one.
+    mutating func check(now: TimeInterval, beat: Heartbeat?, alive: Bool, watched: Int32) -> Verdict {
         defer { lastCheck = now }
-        guard let b = beat, alive else { reset(); return .ok }
+        guard let b = beat, alive, b.pid == watched else { reset(); return .ok }
         // Backstage itself didn't run for a while (Mac asleep, suspended): every clock looks stale — start over
         if lastCheck > 0 && now - lastCheck > 3 { reset() }
         if b.pid != pid { reset(); pid = b.pid }
@@ -66,7 +68,9 @@ struct HangJudge {
             lastRender = b.render
             renderMovedAt = now
         }
-        let writerStale = now - b.wrote > limit          // even the background thread stopped: the whole process
+        // even the background thread stopped: the whole process — or only a starved thread on a busy Mac, so
+        // this needs much longer than the limit
+        let writerStale = now - b.wrote > limit * 3
         let mainStale = now - b.main > limit
         let renderStale = now - renderMovedAt > limit
         if writerStale && renderStale { return .frozen }

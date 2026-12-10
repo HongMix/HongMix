@@ -65,10 +65,16 @@ final class StorageManager: ObservableObject {
         return f.filter { seen.insert(($0 as NSString).standardizingPath).inserted }
     }
 
-    /// Files being written right now (never offered for the Trash).
+    /// Files being written right now (never offered for the Trash): each running recording's file, and — for its
+    /// backup copy, a continuation on another disk and MultiCorder takes — anything changed in the last 2 minutes.
     func busyFiles() -> Set<String> {
         guard let e = engine else { return [] }
         return Set(e.outputs.filter { $0.running && $0.config.kind == .record }.map { $0.lastFile }.filter { !$0.isEmpty })
+    }
+
+    static let recentlyWritten: TimeInterval = 120
+    static func isBusy(_ i: StoredItem, busy: Set<String>, now: Date = Date()) -> Bool {
+        busy.contains(i.path) || now.timeIntervalSince(i.date) < recentlyWritten
     }
 
     // MARK: scan
@@ -142,10 +148,10 @@ final class StorageManager: ObservableObject {
             let r = ReplayEngine.shared
             if r.recording { return }
             if r.hasStore { r.clearAll() }       // the open buffer: through the replay engine (closes it first)
-            let folder = replayFolder
+            let folder = replayFolder, cutoff = Date()
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 self?.queue.async {
-                    Self.removeStaleReplay(folder)
+                    Self.removeStaleReplay(folder, olderThan: cutoff)
                     DispatchQueue.main.async { self?.note(L("리플레이 버퍼를 비웠습니다")); self?.scan(); done?() }
                 }
             }
@@ -180,7 +186,9 @@ final class StorageManager: ObservableObject {
         let busy = busyFiles()
         queue.async { [weak self] in
             var failed = 0
-            for p in paths where !busy.contains(p) {
+            for p in paths {
+                let d = (try? FileManager.default.attributesOfItem(atPath: p))?[.modificationDate] as? Date ?? Date()
+                if Self.isBusy(StoredItem(path: p, bytes: 0, date: d), busy: busy) { failed += 1; continue }
                 do { try FileManager.default.trashItem(at: URL(fileURLWithPath: p), resultingItemURL: nil) } catch { failed += 1 }
             }
             AppLog.info("Storage: \(paths.count - failed) recordings moved to the Trash")
@@ -188,20 +196,30 @@ final class StorageManager: ObservableObject {
         }
     }
 
-    /// Replay buffer files no open buffer uses (left by a HongMix that didn't close them).
-    static func removeStaleReplay(_ folder: String) {
-        guard !ReplayEngine.shared.hasStore else { return }
+    /// Replay buffer files no open buffer uses (left by a HongMix that didn't close them). Only files from before
+    /// `cutoff`, checked file by file: a replay recording started meanwhile keeps every segment it writes.
+    static func removeStaleReplay(_ folder: String, olderThan cutoff: Date) {
         let fm = FileManager.default
-        for n in (try? fm.contentsOfDirectory(atPath: folder)) ?? [] where n.hasPrefix("session") {
+        func old(_ p: String) -> Bool {
+            ((try? fm.attributesOfItem(atPath: p))?[.modificationDate] as? Date ?? Date()) < cutoff
+        }
+        for n in (try? fm.contentsOfDirectory(atPath: folder)) ?? [] where n == "session" || n == "session-ai" {
             let dir = (folder as NSString).appendingPathComponent(n)
             if n == "session" {
                 for f in (try? fm.contentsOfDirectory(atPath: dir)) ?? [] where StorageRules.isReplaySegment(f) {
-                    try? fm.removeItem(atPath: (dir as NSString).appendingPathComponent(f))
+                    if ReplayEngine.shared.hasStore { return }
+                    let p = (dir as NSString).appendingPathComponent(f)
+                    if old(p) { try? fm.removeItem(atPath: p) }
                 }
-                try? fm.removeItem(atPath: dir)         // only if empty
-            } else if n == "session-ai" {
-                try? fm.removeItem(atPath: dir)         // rendered slow-motion clips of a buffer that is gone
+            } else {
+                // rendered slow-motion clips of a buffer that is gone (one folder per clip)
+                for f in (try? fm.contentsOfDirectory(atPath: dir)) ?? [] {
+                    if ReplayEngine.shared.hasStore { return }
+                    let p = (dir as NSString).appendingPathComponent(f)
+                    if old(p) { try? fm.removeItem(atPath: p) }
+                }
             }
+            if !ReplayEngine.shared.hasStore { rmdir(dir) }   // only an empty folder goes (rmdir never removes contents)
         }
     }
 
@@ -240,7 +258,11 @@ final class StorageManager: ObservableObject {
     /// After the session is loaded (replay folder known), before replay can start: leftovers, then the schedule.
     func start(engine: SwitcherEngine) {
         self.engine = engine
-        Self.removeStaleReplay(replayFolder)
+        // after a crash the last buffer's files are still there (unindexed, unusable): off the main thread
+        if Self.replayOnQuit {
+            let folder = replayFolder, cutoff = Date()
+            queue.async { Self.removeStaleReplay(folder, olderThan: cutoff) }
+        }
         timer?.invalidate()
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in self?.autoClean() }
         let t = Timer(timeInterval: 6 * 3600, repeats: true) { [weak self] _ in self?.autoClean() }

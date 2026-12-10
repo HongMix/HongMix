@@ -12,7 +12,7 @@ do {
     var v = HangJudge.Verdict.ok
     for _ in 0..<60 {          // 30 s: main thread stuck since t=1000, render keeps going
         t += 0.5; render += 30
-        v = j.check(now: t, beat: Heartbeat(pid: 5, wrote: t, main: 1000, render: render), alive: true)
+        v = j.check(now: t, beat: Heartbeat(pid: 5, wrote: t, main: 1000, render: render), alive: true, watched: 5)
         if v == .frozen { break }
     }
     check(v == .uiOnly, "main stuck, picture running → uiOnly (not restarted)")
@@ -24,7 +24,7 @@ do {
     var firstFrozen: Double? = nil
     for _ in 0..<40 {
         t += 0.5
-        let v = j.check(now: t, beat: Heartbeat(pid: 5, wrote: t, main: 1000, render: 77), alive: true)
+        let v = j.check(now: t, beat: Heartbeat(pid: 5, wrote: t, main: 1000, render: 77), alive: true, watched: 5)
         if v == .frozen && firstFrozen == nil { firstFrozen = t }
     }
     check(firstFrozen != nil && firstFrozen! > 1010 && firstFrozen! <= 1011.5, "main + picture stuck → frozen just after 10 s (\(firstFrozen ?? -1))")
@@ -33,22 +33,22 @@ do {
 do {
     var j = HangJudge(limit: 10)
     var t = 1000.0, v = HangJudge.Verdict.ok
-    for _ in 0..<30 { t += 0.5; v = j.check(now: t, beat: Heartbeat(pid: 5, wrote: 1000, main: 1000, render: 3), alive: true) }
+    for _ in 0..<30 { t += 0.5; v = j.check(now: t, beat: Heartbeat(pid: 5, wrote: 1000, main: 1000, render: 3), alive: true, watched: 5) }
     check(v == .frozen, "heartbeat file stopped and no frames → frozen")
 }
 // healthy
 do {
     var j = HangJudge(limit: 10)
     var t = 1000.0, r: Int64 = 0, bad = false
-    for _ in 0..<100 { t += 0.5; r += 30; if j.check(now: t, beat: Heartbeat(pid: 5, wrote: t - 0.4, main: t - 0.3, render: r), alive: true) != .ok { bad = true } }
+    for _ in 0..<100 { t += 0.5; r += 30; if j.check(now: t, beat: Heartbeat(pid: 5, wrote: t - 0.4, main: t - 0.3, render: r), alive: true, watched: 5) != .ok { bad = true } }
     check(!bad, "healthy heartbeat → ok")
 }
 // Mac slept: Backstage's own gap resets the clocks (no restart right after wake)
 do {
     var j = HangJudge(limit: 10)
-    _ = j.check(now: 1000, beat: Heartbeat(pid: 5, wrote: 1000, main: 1000, render: 10), alive: true)
-    let v = j.check(now: 4600, beat: Heartbeat(pid: 5, wrote: 1000, main: 1000, render: 10), alive: true)
-    let v2 = j.check(now: 4600.5, beat: Heartbeat(pid: 5, wrote: 4600.4, main: 4600.4, render: 11), alive: true)
+    _ = j.check(now: 1000, beat: Heartbeat(pid: 5, wrote: 1000, main: 1000, render: 10), alive: true, watched: 5)
+    let v = j.check(now: 4600, beat: Heartbeat(pid: 5, wrote: 1000, main: 1000, render: 10), alive: true, watched: 5)
+    let v2 = j.check(now: 4600.5, beat: Heartbeat(pid: 5, wrote: 4600.4, main: 4600.4, render: 11), alive: true, watched: 5)
     check(v == .ok || v == .uiOnly, "woke from sleep → not frozen at once (\(v))")
     check(v2 == .ok, "fresh beat after wake → ok")
 }
@@ -56,11 +56,26 @@ do {
 do {
     var j = HangJudge(limit: 10)
     var t = 1000.0
-    for _ in 0..<15 { t += 0.5; _ = j.check(now: t, beat: Heartbeat(pid: 5, wrote: t, main: 1000, render: 1), alive: true) }
-    let v = j.check(now: t + 0.5, beat: Heartbeat(pid: 6, wrote: t, main: t, render: 1), alive: true)
+    for _ in 0..<15 { t += 0.5; _ = j.check(now: t, beat: Heartbeat(pid: 5, wrote: t, main: 1000, render: 1), alive: true, watched: 5) }
+    let v = j.check(now: t + 0.5, beat: Heartbeat(pid: 6, wrote: t, main: t, render: 1), alive: true, watched: 6)
     check(v == .ok, "another HongMix (new pid) → fresh start")
-    check(j.check(now: t + 1, beat: nil, alive: true) == .ok, "no heartbeat file → ok")
-    check(j.check(now: t + 1.5, beat: Heartbeat(pid: 6, wrote: 0, main: 0, render: 0), alive: false) == .ok, "process gone → left to the exit watch")
+    check(j.check(now: t + 1, beat: nil, alive: true, watched: 5) == .ok, "no heartbeat file → ok")
+    check(j.check(now: t + 1.5, beat: Heartbeat(pid: 6, wrote: 0, main: 0, render: 0), alive: false, watched: 6) == .ok, "process gone → left to the exit watch")
+}
+// heartbeat left by the dead HongMix: the new one is never judged by it (no kill during its launch)
+do {
+    var j = HangJudge(limit: 10)
+    var t = 1000.0, v = HangJudge.Verdict.ok
+    for _ in 0..<80 { t += 0.5; v = j.check(now: t, beat: Heartbeat(pid: 5, wrote: 990, main: 990, render: 4), alive: true, watched: 9); if v != .ok { break } }
+    check(v == .ok, "stale heartbeat of an earlier pid → never frozen")
+}
+// starved writer, main and frames recent in the last write: not frozen before 3x the limit
+do {
+    var j = HangJudge(limit: 10)
+    var t = 1000.0, first: Double? = nil
+    _ = j.check(now: t, beat: Heartbeat(pid: 5, wrote: 1000, main: 1000, render: 50), alive: true, watched: 5)
+    for _ in 0..<80 { t += 0.5; if j.check(now: t, beat: Heartbeat(pid: 5, wrote: 1000, main: 1000, render: 50), alive: true, watched: 5) == .frozen, first == nil { first = t } }
+    check(first != nil && first! > 1010, "file not updated: frozen only once main and frames are stale too (\(first ?? -1))")
 }
 // LiveState
 do {

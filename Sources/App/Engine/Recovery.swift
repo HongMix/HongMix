@@ -34,7 +34,8 @@ final class RecoveryWriter {
     private weak var engine: SwitcherEngine?
     private let lock = NSLock()
     private var mainBeat: Double = Date().timeIntervalSince1970
-    private var beatQueue = DispatchQueue(label: "hongmix.recovery.heartbeat", qos: .utility)
+    // high priority: a heartbeat starved on a busy Mac must not look like a frozen HongMix
+    private var beatQueue = DispatchQueue(label: "hongmix.recovery.heartbeat", qos: .userInteractive)
     private var beatTimer: DispatchSourceTimer?
     private var mainTimer: Timer?
     private var stateTimer: Timer?
@@ -118,6 +119,12 @@ final class RecoveryWriter {
         }
     }
 
+    /// Every quit path, before outputs close: no more heartbeat, so a long shutdown (recordings finishing) is never
+    /// taken for a freeze.
+    func quitting() {
+        stopHeartbeat()
+    }
+
     /// Normal quit: nothing to bring back. Synchronous (the process ends right after).
     func markClean() {
         stateTimer?.invalidate(); stateTimer = nil
@@ -147,6 +154,8 @@ final class RecoveryModel: ObservableObject {
 
     /// applicationDidFinishLaunching, before anything writes a new state.
     func loadPending() {
+        // the dead HongMix's heartbeat must not be judged as ours while we start
+        try? FileManager.default.removeItem(at: RecoveryFiles.heartbeatURL)
         guard CommandLine.arguments.contains(RecoverySettings.relaunchedFlag), RecoverySettings.resume,
               let s = RecoveryFiles.readLive(), !s.clean, s.pid != getpid(), s.hasLive else { return }
         if s.pid > 0 && kill(s.pid, 0) == 0 { return }          // that HongMix still runs: never two on air
@@ -230,11 +239,12 @@ final class FreezeWatch {
     private var killing = false
     private var uiOnlyLogged = false
 
-    /// Backstage's 0.5 s tick.
-    func check(pid: Int32) {
-        guard RecoverySettings.hang, pid > 0, !killing else { judge = HangJudge(limit: TimeInterval(RecoverySettings.hangSeconds)); return }
+    /// Backstage's 0.5 s tick. `canRestart`: the relaunch budget still allows a restart (never kill without one).
+    func check(pid: Int32, canRestart: Bool) {
+        if killing { return }
+        guard RecoverySettings.hang, pid > 0 else { judge = HangJudge(limit: TimeInterval(RecoverySettings.hangSeconds)); return }
         judge.limit = TimeInterval(RecoverySettings.hangSeconds)
-        let v = judge.check(now: Date().timeIntervalSince1970, beat: RecoveryFiles.readHeartbeat(), alive: kill(pid, 0) == 0)
+        let v = judge.check(now: Date().timeIntervalSince1970, beat: RecoveryFiles.readHeartbeat(), alive: kill(pid, 0) == 0, watched: pid)
         switch v {
         case .ok:
             uiOnlyLogged = false
@@ -242,7 +252,13 @@ final class FreezeWatch {
             if !uiOnlyLogged { AppLog.info("Backstage: HongMix's window is not responding but the picture still runs — left alone") }
             uiOnlyLogged = true
         case .frozen:
+            guard canRestart else {
+                if !uiOnlyLogged { AppLog.error("Backstage: HongMix looks frozen, but the restart limit is used up — left running") }
+                uiOnlyLogged = true
+                return
+            }
             killing = true
+            let before = RecoveryFiles.readHeartbeat()
             AppLog.error("Backstage: HongMix frozen (no window, no picture for \(RecoverySettings.hangSeconds) s) — restarting")
             let df = DateFormatter(); df.dateFormat = "yyyy-MM-dd_HH-mm-ss"
             let folder = (Blackbox.folder as NSString).appendingPathComponent("\(df.string(from: Date()))_frozen")
@@ -259,7 +275,13 @@ final class FreezeWatch {
                     while p.isRunning && Date() < deadline { usleep(100_000) }
                     if p.isRunning { p.terminate() }
                 }
-                kill(pid, SIGKILL)
+                // moved again while we sampled (it was only slow): leave it running
+                let after = RecoveryFiles.readHeartbeat()
+                if let a = after, let b = before, a.pid == pid, a.render != b.render || a.main > b.main + 0.5 {
+                    AppLog.info("Backstage: HongMix recovered by itself — not restarted")
+                } else {
+                    kill(pid, SIGKILL)
+                }
                 DispatchQueue.main.async { self?.killing = false; self?.judge = HangJudge(limit: TimeInterval(RecoverySettings.hangSeconds)) }
             }
         }

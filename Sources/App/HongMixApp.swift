@@ -327,7 +327,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         // Quit from the menu / Dock / logout: Backstage stops too. Stopped from outside (Force Quit, a signal):
         // Backstage keeps the Talent screen up and starts HongMix again.
-        if !ProjectIO.terminatingFromSignal { BackstageLink.stop(); RecoveryWriter.shared.markClean() }
+        RecoveryWriter.shared.quitting()
+        // a quit of any kind (menu, Dock, logout, SIGTERM from a script) means "stop": nothing is resumed
+        RecoveryWriter.shared.markClean()
+        if !ProjectIO.terminatingFromSignal { BackstageLink.stop() }
         AppLog.info("HongMix quits")
         PTZManager.shared.stopAll()
         guard let engine = engine else { return }
@@ -418,7 +421,9 @@ enum ProjectIO {
             if alert.runModal() != .alertFirstButtonReturn { return }
         }
         autosave(engine)
-        if !terminatingFromSignal { BackstageLink.stop(); RecoveryWriter.shared.markClean() }
+        RecoveryWriter.shared.quitting()
+        RecoveryWriter.shared.markClean()
+        if !terminatingFromSignal { BackstageLink.stop() }
         DisplayMap.shared.closeAll()
         OutputWindows.shared.closeAll()
         engine.shutdown()
