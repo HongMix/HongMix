@@ -20,6 +20,13 @@ struct GeneralSettings: View {
     @AppStorage(AudioDeviceClock.key) private var followDeviceClock = false
     @AppStorage("auPluginsExperimental") private var auPlugins = false
     @ObservedObject private var focus = FocusGuard.shared
+    @AppStorage(RecoverySettings.resumeKey) private var recoveryResume = false
+    @AppStorage(RecoverySettings.hangKey) private var recoveryHang = false
+    @AppStorage(RecoverySettings.hangSecondsKey) private var recoveryHangSeconds = 10
+
+    private func syncRecovery() {
+        DispatchQueue.main.async { if let e = ProjectIO.engineRef { RecoveryWriter.shared.sync(engine: e) } }
+    }
     @ViewState private var showCheck = SystemCheck.showAtLaunch
 
     var body: some View {
@@ -65,8 +72,31 @@ struct GeneralSettings: View {
             Section(L("충돌 안전망")) {
                 Toggle(L("Backstage: HongMix가 멈춰도 Talent Display·사회자 링크 유지, 자동 재시작"), isOn: Binding(
                     get: { Backstage.enabled },
-                    set: { UserDefaults.standard.set($0, forKey: Backstage.enabledKey); BackstageLink.start() }))
-                Text(L("작은 보조 프로세스가 Talent 화면을 계속 그리고 사회자 링크(포트 8089)를 받습니다. HongMix가 정상 종료 없이 사라지면 다시 시작합니다(2분에 최대 3번). 송출·녹화 자체는 보호하지 않습니다."))
+                    set: { UserDefaults.standard.set($0, forKey: Backstage.enabledKey); BackstageLink.start(); syncRecovery() }))
+                Text(L("작은 보조 프로세스가 Talent 화면을 계속 그리고 사회자 링크(포트 8089)를 받습니다. HongMix가 정상 종료 없이 사라지면 다시 시작합니다(2분에 최대 3번)."))
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle(L("다시 켜지면 송출·녹화·오버레이 이어가기"), isOn: Binding(
+                    get: { recoveryResume },
+                    set: { on in
+                        recoveryResume = on
+                        if on && !Backstage.enabled { UserDefaults.standard.set(true, forKey: Backstage.enabledKey); BackstageLink.start() }
+                        syncRecovery()
+                    }))
+                Text(L("Backstage가 HongMix를 다시 켜면 꺼지기 전에 켜져 있던 송출·녹화(새 파일)·NDI·MultiCorder·오버레이와 영상 재생 위치를 되살립니다. 위쪽 빨간 띠의 '복구 취소'로 멈출 수 있습니다. 메뉴로 종료하면 아무것도 되살리지 않습니다. 리플레이 녹화는 다시 켜지 않습니다."))
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle(L("먹통 감지: 화면과 그림이 모두 멈추면 다시 켜기"), isOn: Binding(
+                    get: { recoveryHang },
+                    set: { on in
+                        recoveryHang = on
+                        if on && !Backstage.enabled { UserDefaults.standard.set(true, forKey: Backstage.enabledKey); BackstageLink.start() }
+                        syncRecovery()
+                    }))
+                Picker(L("먹통 판정 시간"), selection: $recoveryHangSeconds) {
+                    ForEach(RecoverySettings.choices, id: \.self) { Text(Lf("%@초", "\($0)")).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .disabled(!recoveryHang)
+                Text(L("창이 응답하지 않아도 송출 그림이 계속 나가고 있으면 건드리지 않습니다. 창과 그림이 모두 이 시간 넘게 멈췄을 때만, 어디서 멈췄는지 보고서(사고 기록 폴더)를 남기고 다시 켭니다."))
                     .font(.caption).foregroundColor(.secondary)
             }
             Section(L("실수 방지")) {

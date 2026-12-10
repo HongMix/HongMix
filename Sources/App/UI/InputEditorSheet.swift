@@ -789,6 +789,7 @@ struct InputEditorSheet: View {
         Section(L("오디오 입력")) {
             ForEach(CameraInput.audioDevices(), id: \.uniqueID) { d in
                 sourceRow(d.localizedName, selected: cfg.audioDeviceID == d.uniqueID) {
+                    if cfg.audioDeviceID != d.uniqueID { chanSelected = [] }   // ticks belong to the device they were made on
                     cfg.audioDeviceID = d.uniqueID
                     if !nameEdited { cfg.name = d.localizedName }
                     audioChans = AudioDeviceHub.inputChannels(uid: d.uniqueID)
@@ -1138,6 +1139,13 @@ struct InputEditorSheet: View {
     }
 
     private func commit() {
+        // channels ticked in the grid: Add makes one strip per pick (as the grid's own button does)
+        // only for a new input (editing one: OK saves it, as before); channels of another device are not kept
+        let ticked = chanSelected.filter { $0 < audioChans }
+        if editing == nil, kind == .audio, audioChans > 2, !ticked.isEmpty {
+            addChannels(AudioChannelPick.picks(selected: ticked, mono: chanAllMono))
+            return
+        }
         var c = cfg
         c.kind = kind
         if kind != .audio { c.hiddenInInputs = false }

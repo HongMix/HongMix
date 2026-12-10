@@ -26,7 +26,9 @@ final class CaptionAnalyzerSession {
         guard SpeechTranscriber.isAvailable else { return false }
         let want = language.lowercased()
         return await SpeechTranscriber.supportedLocales.contains {
-            $0.identifier(.bcp47).lowercased() == want || $0.identifier(.bcp47).lowercased().hasPrefix(String(want.prefix(2)))
+            // exact locale only (2.8.5): with more languages, "en-PH" must not pick the new engine through "en-US" and
+            // then fail; a language the new engine lacks uses the classic one
+            $0.identifier(.bcp47).lowercased() == want
         }
     }
 

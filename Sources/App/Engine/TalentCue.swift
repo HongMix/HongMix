@@ -68,8 +68,15 @@ final class TalentCue: ObservableObject {
 
     private init() {
         defer { startSync() }
-        token = UserDefaults.standard.string(forKey: "talentCueToken") ?? TalentCue.newToken()
-        UserDefaults.standard.set(token, forKey: "talentCueToken")
+        if TalentCue.inBackstage {
+            // HongMix owns the key; Backstage only reads it (linkToken). Up to 2.8.4 Backstage wrote its own copy
+            // into its own settings and kept refusing every new link on port 8089: remove that copy.
+            UserDefaults.standard.removeObject(forKey: "talentCueToken")
+            token = ""
+        } else {
+            token = UserDefaults.standard.string(forKey: "talentCueToken") ?? TalentCue.newToken()
+            UserDefaults.standard.set(token, forKey: "talentCueToken")
+        }
         if let d = UserDefaults.standard.data(forKey: Self.key), let s = try? JSONDecoder().decode(Saved.self, from: d) {
             settings = s.settings
             messages = s.messages
@@ -124,7 +131,11 @@ final class TalentCue: ObservableObject {
 
     private func readLive(maxAge: TimeInterval? = nil) {
         if let maxAge, let m = (try? FileManager.default.attributesOfItem(atPath: Self.liveURL.path))?[.modificationDate] as? Date,
-           Date().timeIntervalSince(m) > maxAge { return }
+           Date().timeIntervalSince(m) > maxAge {
+            // too old to bring back: remember it as seen, so the 0.25 s sync doesn't apply it a moment later
+            lastLive = try? Data(contentsOf: Self.liveURL)
+            return
+        }
         guard let d = try? Data(contentsOf: Self.liveURL), d != lastLive,
               let l = try? JSONDecoder().decode(Live.self, from: d) else { return }
         lastLive = d
@@ -148,6 +159,18 @@ final class TalentCue: ObservableObject {
 
     private static func newToken() -> String {
         (0..<4).map { _ in String(UInt32.random(in: 0...UInt32.max), radix: 36) }.joined()
+    }
+
+    /// Running as the Backstage helper (port 8089), not as HongMix.
+    static let inBackstage = CommandLine.arguments.contains(Backstage.flag)
+
+    /// The key the moderator link must carry. In Backstage it is read from HongMix's settings on every request,
+    /// so a new link made in HongMix works on port 8089 at once.
+    var linkToken: String {
+        guard TalentCue.inBackstage else { return token }
+        let app = Backstage.mainBundleID as CFString
+        CFPreferencesAppSynchronize(app)
+        return (CFPreferencesCopyAppValue("talentCueToken" as CFString, app) as? String) ?? ""
     }
 
     /// New moderator link; the old one stops working.

@@ -224,7 +224,7 @@ struct TalentCueWindow: View {
                         .help(L("새 링크를 만들면 예전 링크는 더 이상 작동하지 않습니다"))
                 }
                 if APIAccess.mode == "local" {
-                    Text(L("설정 › 네트워크가 '이 맥에서만'이라 다른 기기에서는 열리지 않습니다."))
+                    Text(L("설정 › 웹 서버가 '이 맥에서만'이라 다른 기기에서는 열리지 않습니다."))
                         .font(.caption).foregroundColor(.orange)
                 }
             }

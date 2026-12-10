@@ -1554,7 +1554,7 @@ struct AudioMixerPanel: View {
                 HStack(alignment: .top, spacing: 2) {
                     ChannelStrip(title: "Master", volume: Bindable(engine).masterVolume, muted: Bindable(engine).masterMuted,
                                  meter: { engine.audioMixer.master }, highlight: Theme.accent,
-                                 fx: Bindable(engine).busSettings[0].fx, onTitleTap: { faderBusStored = 0 }) {
+                                 fx: Bindable(engine).busSettings[0].fx, eqStrip: DetailedEQ.ref(bus: 0), onTitleTap: { faderBusStored = 0 }) {
                         Color.clear
                     }
                     ForEach(engine.visibleBuses, id: \.self) { b in
@@ -1665,6 +1665,9 @@ struct PluginRow: View {
     @Binding var fx: AudioFX
     /// Input strips only: gain before the fader, for a source that is too quiet even with the fader all the way up.
     var gain: Binding<Float>? = nil
+    /// The strip, for the detailed EQ window (DetailedEQ.ref); nil = no "Detailed EQ…" button.
+    var eqStrip: String? = nil
+    @Environment(\.openWindow) private var openWindow
     @ViewState private var editing: PluginKind? = nil
     @ViewState private var editingGain = false
     @ObservedObject private var library = AUPluginLibrary.shared
@@ -1698,7 +1701,17 @@ struct PluginRow: View {
                 Toggle("EQ", isOn: $fx.eqOn)
                 Toggle(L("컴프레서"), isOn: $fx.compOn)
                 Divider()
-                ForEach(PluginKind.allCases) { k in Button(k.title + " …") { editing = k } }
+                // one settings item per plugin; EQ opens its full editor (graph, bands, spectrum) when it has one
+                ForEach(PluginKind.allCases) { k in
+                    Button(Lf("%@ 설정…", k.title)) {
+                        if k == .eq, let s = eqStrip {
+                            DetailedEQ.select(s)
+                            openWindow(id: DetailedEQ.windowID)
+                        } else {
+                            editing = k
+                        }
+                    }
+                }
                 if let g = gain {
                     Divider()
                     Button(Lf("게인 %@ dB …", GainText.short(g.wrappedValue))) { editingGain = true }
@@ -1756,7 +1769,7 @@ struct PluginRow: View {
             .help(L("플러그인 설정"))
         }
         .frame(height: Self.height)
-        .popover(item: $editing) { k in PluginEditor(kind: k, fx: $fx) }
+        .popover(item: $editing) { k in PluginEditor(kind: k, fx: $fx, eqStrip: eqStrip) }
     }
 
     /// A plugin of this strip is missing, crashed, refused or skipped: the FX button turns orange, so it shows on
@@ -1838,6 +1851,9 @@ struct GainEditor: View {
 struct PluginEditor: View {
     @ViewState var kind: PluginKind   // @State is a macro Command Line Tools builds cannot expand (ViewState.swift)
     @Binding var fx: AudioFX
+    /// The strip (DetailedEQ.ref) for "Detailed EQ…"; nil = no button.
+    var eqStrip: String? = nil
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -1857,9 +1873,37 @@ struct PluginEditor: View {
                 Text(L("이 레벨보다 조용하면 소리를 막습니다 (마이크 잡음).")).font(.caption).foregroundColor(.secondary)
             case .eq:
                 Toggle(L("EQ 사용"), isOn: $fx.eqOn)
-                row("Low 100 Hz", $fx.eqLow, -15...15)
-                row("Mid 1 kHz", $fx.eqMid, -15...15)
-                row("High 8 kHz", $fx.eqHigh, -15...15)
+                // the same curve as the detailed window (click: open it)
+                EQMiniGraph(eq: fx.eq, active: fx.eqOn)
+                    .frame(height: 64)
+                    .onTapGesture {
+                        guard let eqStrip else { return }
+                        DetailedEQ.select(eqStrip)
+                        openWindow(id: DetailedEQ.windowID)
+                    }
+                    .help(L("누르면 상세 EQ (4밴드 · HP/LP · 실시간 스펙트럼)"))
+                // the sliders are bands 1–3's gains while those bands keep their shape (else they would lie)
+                let simple = fx.eq.simpleCompatible
+                Group {
+                    bandRow(0, "Low 100 Hz", $fx.eqLow)
+                    bandRow(1, "Mid 1 kHz", $fx.eqMid)
+                    bandRow(2, "High 8 kHz", $fx.eqHigh)
+                }
+                .disabled(!simple)
+                .opacity(simple ? 1 : 0.45)
+                HStack {
+                    if !simple {
+                        Text(L("상세 EQ에서 편집 중")).font(.caption).foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    if let eqStrip {
+                        Button(L("상세 EQ…")) {
+                            DetailedEQ.select(eqStrip)
+                            openWindow(id: DetailedEQ.windowID)
+                        }
+                        .help(L("이 채널의 EQ를 그래프와 실시간 스펙트럼으로 편집"))
+                    }
+                }
             case .comp:
                 Toggle(L("컴프레서 사용"), isOn: $fx.compOn)
                 row(L("임계값 (dB)"), $fx.compThreshold, -60...0)
@@ -1868,6 +1912,17 @@ struct PluginEditor: View {
         }
         .padding(14)
         .frame(width: 300)
+    }
+
+    /// An EQ slider marked with its band's colour and number, as in the detailed window.
+    private func bandRow(_ part: Int, _ label: String, _ v: Binding<Float>) -> some View {
+        HStack(spacing: 8) {
+            Text("\(part + 1)").font(.system(size: 9, weight: .heavy)).foregroundColor(.black)
+                .frame(width: 14, height: 14).background(Circle().fill(DetailedEQ.bandColor(part)))
+            Text(label).frame(width: 74, alignment: .leading)
+            Slider(value: v, in: -15...15)
+            Text(String(format: "%.1f", v.wrappedValue)).monospacedDigit().frame(width: 52, alignment: .trailing)
+        }
     }
 
     private func row(_ label: String, _ v: Binding<Float>, _ r: ClosedRange<Float>, unit: String = "") -> some View {
@@ -1902,7 +1957,7 @@ struct BusChannelStrip: View {
         ChannelStrip(title: s.title(b), volume: Bindable(engine).busSettings[b].volume,
                      muted: Bindable(engine).busSettings[b].muted, meter: { mixer.busMeter(b) }, highlight: col,
                      badge: s.name.trimmingCharacters(in: .whitespaces).isEmpty ? nil : AudioBus.all[b],
-                     tint: faderBus == b ? col : nil, fx: Bindable(engine).busSettings[b].fx,
+                     tint: faderBus == b ? col : nil, fx: Bindable(engine).busSettings[b].fx, eqStrip: DetailedEQ.ref(bus: b),
                      onTitleTap: { faderBus = faderBus == b ? 0 : b }, onTitleDoubleTap: { renaming = true }) {
             HStack(spacing: MixerLook.gap) {
                 MixerKey(color: engine.busSettings[b].sendToMaster ? MixerLook.blue : MixerLook.key,
@@ -2066,6 +2121,9 @@ private struct BusManagerRow: View {
 struct InputChannelStrip: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var input: InputSource
+    @ViewState private var renaming = false
+    @ViewState private var nameDraft = ""
+    @AppStorage("mixerShowsNumbers") private var showsNumbers = true
     let number: Int
     /// 0: the fader is the channel fader; 1…7: the fader is this input's level into that bus
     var faderBus = 0
@@ -2085,12 +2143,14 @@ struct InputChannelStrip: View {
         let hl: Color? = engine.programID == id ? Theme.program : (engine.previewID == id ? Theme.preview : nil)
         let onAir = engine.programID == id || !engine.overlayChannels(of: id).isEmpty
         let state: InputAudioState = input.muted ? .mute : (!input.audioFollowsVideo ? .on : (onAir ? .onAir : .auto))
-        ChannelStrip(title: faderBus > 0 ? "→\(busName)  \(number) \(input.name)" : "\(number) \(input.name)",
+        let label = showsNumbers ? "\(number) \(input.name)" : input.name
+        ChannelStrip(title: faderBus > 0 ? "→\(busName)  \(label)" : label,
                      volume: faderValue, muted: $input.muted,
                      meter: { mixer.meter(for: id) }, highlight: hl, meterSupported: input.hasAudio,
                      audioState: state, onAudioState: { press(state) }, setAudioState: { set($0) },
                      meterDim: { !mixer.reachesMaster(id) },
-                     tint: faderBus > 0 ? BusLook.color(engine, faderBus) : nil, fx: $input.audioFX, gain: $input.gainDB) {
+                     tint: faderBus > 0 ? BusLook.color(engine, faderBus) : nil, fx: $input.audioFX, gain: $input.gainDB,
+                     eqStrip: DetailedEQ.ref(input: input.id), onTitleDoubleTap: { renaming = true }) {
             VStack(spacing: MixerLook.gap) {
                 if faderBus > 0 {
                     // this bus follows the channel fader, or has its own level (Master is not touched)
@@ -2141,6 +2201,16 @@ struct InputChannelStrip: View {
                     .help(extraBuses.isEmpty ? L("버스 A~G 보내기, Audio Settings") : Lf("버스 %@ · Audio Settings", "\(extraBuses)"))
                 }
             }
+        }
+        .popover(isPresented: $renaming) {
+            ChannelRenameForm(name: $nameDraft, showsNumbers: $showsNumbers) { renaming = false }
+        }
+        // an empty name is not kept: the strip (and the input list, API, Companion) would show nothing
+        // edited as a copy: the input (list, API, Companion, X-Touch) is renamed once, on Return or close; empty is not kept
+        .onChange(of: renaming) { _, open in
+            if open { nameDraft = input.name; return }
+            let n = nameDraft.trimmingCharacters(in: .whitespaces)
+            if !n.isEmpty && n != input.name { input.name = n }
         }
     }
 
@@ -2293,6 +2363,8 @@ struct ChannelStrip<Accessory: View>: View {
     var fx: Binding<AudioFX>? = nil
     /// Input strips: the input's gain (dB, 0–24), set from the FX menu.
     var gain: Binding<Float>? = nil
+    /// The strip for the detailed EQ window (DetailedEQ.ref)
+    var eqStrip: String? = nil
     /// click / double-click on the name plate
     var onTitleTap: (() -> Void)? = nil
     var onTitleDoubleTap: (() -> Void)? = nil
@@ -2302,9 +2374,10 @@ struct ChannelStrip<Accessory: View>: View {
     init(title: String, volume: Binding<Float>, muted: Binding<Bool>, meter: @escaping () -> (Float, Float),
          highlight: Color?, meterSupported: Bool = true, audioState: InputAudioState? = nil,
          onAudioState: (() -> Void)? = nil, setAudioState: ((InputAudioState) -> Void)? = nil, meterDim: (() -> Bool)? = nil, badge: String? = nil, tint: Color? = nil,
-         fx: Binding<AudioFX>? = nil, gain: Binding<Float>? = nil, onTitleTap: (() -> Void)? = nil,
+         fx: Binding<AudioFX>? = nil, gain: Binding<Float>? = nil, eqStrip: String? = nil, onTitleTap: (() -> Void)? = nil,
          onTitleDoubleTap: (() -> Void)? = nil, @ViewBuilder accessory: () -> Accessory) {
         self.fx = fx
+        self.eqStrip = eqStrip
         self.gain = gain
         self.onTitleTap = onTitleTap
         self.onTitleDoubleTap = onTitleDoubleTap
@@ -2324,7 +2397,10 @@ struct ChannelStrip<Accessory: View>: View {
     }
 
     var body: some View {
-        if AppLook.hardware { hardwareBody } else { classicBody }
+        Group { if AppLook.hardware { hardwareBody } else { classicBody } }
+            // Master / bus strips: a click on the strip itself (not on a fader or key) does what the name plate does
+            .contentShape(Rectangle())
+            .onTapGesture { onTitleTap?() }       // faders, keys and the name plate keep their own gestures first
     }
 
     // the clean look HongMix had before (Settings › General › Hardware look off)
@@ -2437,7 +2513,7 @@ struct ChannelStrip<Accessory: View>: View {
     }
 
     @ViewBuilder private var pluginRow: some View {
-        if let fx { PluginRow(fx: fx, gain: gain) } else { Color.clear.frame(height: PluginRow.height) }
+        if let fx { PluginRow(fx: fx, gain: gain, eqStrip: eqStrip) } else { Color.clear.frame(height: PluginRow.height) }
     }
 
     private var namePlate: some View {
@@ -2538,6 +2614,7 @@ struct ClassicVerticalFader: View {
                 value = Float(max(0, min(1, v)))
             })
             .simultaneousGesture(TapGesture(count: 2).onEnded { value = 1 })
+            .onTapGesture { }      // a click on the fader stays here (the strip's own click switches Master / bus faders)
         }
     }
 }
@@ -2596,6 +2673,7 @@ struct VerticalFader: View {
                 value = Float(max(0, min(1, v)))
             })
             .simultaneousGesture(TapGesture(count: 2).onEnded { value = 1 })
+            .onTapGesture { }      // a click on the fader stays here (the strip's own click switches Master / bus faders)
         }
     }
 }
@@ -2798,5 +2876,25 @@ private struct MultiLayoutBoxMenuItems: View {
                 .disabled(cur == input.id)
             }
         }
+    }
+}
+
+/// The mixer strip's rename popover (double-click the name): the channel = input name, and the numbers toggle.
+struct ChannelRenameForm: View {
+    @Binding var name: String
+    @Binding var showsNumbers: Bool
+    var done: () -> Void = {}
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L("채널 이름")).font(.headline)
+            TextField(L("채널 이름"), text: $name)
+                .textFieldStyle(.roundedBorder).frame(width: 220)
+                .onSubmit(done)
+            Text(L("입력 이름이 바뀝니다 (입력 목록, API, Companion에도 보임)"))
+                .font(.caption).foregroundColor(.secondary)
+            Toggle(L("입력 번호 표시 (모든 채널)"), isOn: $showsNumbers)
+        }
+        .padding(12)
     }
 }

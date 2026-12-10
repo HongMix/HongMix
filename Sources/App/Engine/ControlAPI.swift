@@ -73,7 +73,7 @@ enum APIAccess {
 
     /// Paths that check their own link key, plus the view-only tally.
     static func isLinkPath(_ p: String) -> Bool {
-        WebRemote.publicPaths.contains(p) || TalentRemote.isTalentPath(p) || VideoCueRemote.isPath(p) || AudioMixerRemote.isPath(p)
+        WebRemote.isPublic(p) || TalentRemote.isTalentPath(p) || VideoCueRemote.isPath(p) || AudioMixerRemote.isPath(p)
             || VideoCueInbox.isPath(p)
             || PrompterRemote.isPath(p)
     }
@@ -101,6 +101,8 @@ final class HTTPAPIServer {
     private var webGuard = APIRules.WebPageGuard()   // queue
 
     var isRunning: Bool { listener != nil }
+    /// Only the Talent Cue paths answer (the Backstage helper) — 2.8.5.
+    var talentOnly = false
 
     func start(port: UInt16) -> Bool {
         let params = NWParameters.tcp
@@ -154,9 +156,15 @@ final class HTTPAPIServer {
                 headers[l[..<i].lowercased()] = l[l.index(after: i)...].trimmingCharacters(in: .whitespaces)
             }
             let path = target.split(separator: "?", maxSplits: 1).first.map(String.init)?.lowercased() ?? "/"
+            // Backstage (port 8089) serves the moderator link only: uploads, Video Cue, teleprompter etc. would run on
+            // engines that exist only inside the helper — 2.8.5
+            if self.talentOnly && !TalentAccess.isTalentPath(path) {
+                self.reply(conn, "404 Not Found", "text/plain; charset=utf-8", Data("not found".utf8))
+                return
+            }
             if !full && !APIAccess.isLinkPath(path) {
                 self.reply(conn, "403 Forbidden", "text/plain; charset=utf-8",
-                           Data("only the remote links are open (Settings › Network › Remote control)".utf8))
+                           Data("only the remote links are open (Settings › Web server)".utf8))
                 return
             }
             var cors = ""
@@ -263,9 +271,18 @@ final class HTTPAPIServer {
         }
         // a browser naming this Mac by some other host name: DNS rebinding (the key links check their own key;
         // the teleprompter's PIN/session routes have no key in the URL, so they need a safe host too)
-        if h["sec-fetch-site"] != nil, let host = h["host"], !APIRules.safeHostHeader(host),
+        // 2.8.5: also browsers without fetch metadata (Safari before 16.4) — a browser by its User-Agent; Companion and
+        // scripts don't say "Mozilla", so a host name typed into them keeps working
+        let browser = h["sec-fetch-site"] != nil || (h["user-agent"] ?? "").contains("Mozilla")
+        if browser, let host = h["host"], !APIRules.safeHostHeader(host),
            !APIAccess.isLinkPath(path) || PrompterRemote.needsSafeHost(path) {
             return ("403 Forbidden", "use this Mac's IP address", "")
+        }
+        // 2.8.5: a page of another site that loads a command as a picture (<img src=…/api/?Function=Cut>) in a browser
+        // without fetch metadata still names itself in Referer
+        if browser, h["sec-fetch-site"] == nil, let ref = h["referer"], let host = h["host"], !APIAccess.isLinkPath(path),
+           let rh = URL(string: ref).flatMap({ u in u.host.map { $0 + (u.port.map { ":\($0)" } ?? "") } }), rh.lowercased() != host.lowercased().replacingOccurrences(of: "[", with: "").replacingOccurrences(of: "]", with: "") {
+            return ("403 Forbidden", "cross-site request blocked", "")
         }
         if let origin = h["origin"], let host = h["host"] {
             let o = origin.replacingOccurrences(of: "http://", with: "").replacingOccurrences(of: "https://", with: "")
@@ -273,7 +290,7 @@ final class HTTPAPIServer {
         }
         let pw = APIAccess.password
         // the tally is view-only: no password · Talent Cue paths check their own link key (TalentRemote)
-        if !pw.isEmpty && !WebRemote.publicPaths.contains(path) && !TalentRemote.isTalentPath(path) && !VideoCueRemote.isPath(path) && !AudioMixerRemote.isPath(path)
+        if !pw.isEmpty && !WebRemote.isPublic(path) && !TalentRemote.isTalentPath(path) && !VideoCueRemote.isPath(path) && !AudioMixerRemote.isPath(path)
             && !VideoCueInbox.isPath(path)
             && !PrompterRemote.isPath(path) {
             if !(APIRules.basicPassword(h["authorization"]).map { TalentAccess.keyMatches($0, token: pw) } ?? false) { return ("401 Unauthorized", "password required", "WWW-Authenticate: Basic realm=\"HongMix\"\r\n") }
@@ -346,6 +363,9 @@ final class HTTPAPIServer {
                 return ("200 OK", "text/plain; charset=utf-8", "Function completed successfully.")
             }
             return ("200 OK", "text/xml; charset=utf-8", APIProcessor.stateXML(engine))
+        }
+        if (path == "/tally" || path == "/tally/" || path == "/tally.txt") && !WebFeature.tally.isOn {
+            return ("404 Not Found", "text/plain; charset=utf-8", "the tally page is off (HongMix › Settings › Web server)")
         }
         if path == "/tally" || path == "/tally/" {
             // vMix-style phone tally light (pick an input, the whole screen turns red/green)

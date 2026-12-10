@@ -100,6 +100,154 @@ enum UISnapshots {
                 InputCloseConfirm.close(engine.inputs[n - 1], engine: engine)
                 return nil
             }
+            // "layoutcheck": lays Settings › Streaming out for every platform / protocol / shape / fill and the states
+            // that add text (delay, HEVC warning, changed values, long URL) at the sheet's editor width, and lists every
+            // combination whose content is wider (cut off) or taller than the pane. Answered as text — 2.8.2
+            if name.lowercased() == "layoutcheck" { return layoutCheck(engine: engine) }
+            // "storage": Settings › Storage with this Mac's real sizes — 2.8.4
+            if name.lowercased() == "storage" {
+                return window(StorageSettings().environment(engine).frame(width: 860, height: 820),
+                              size: NSSize(width: 860, height: 820), title: "Snapshot storage")
+            }
+            // "webserver": Settings › Web server, as the settings stand (no self-check) — 2.8.5
+            if name.lowercased() == "webserver" {
+                return window(WebServerSettings().environment(engine).frame(width: 860, height: 1000),
+                              size: NSSize(width: 860, height: 1000), title: "Snapshot webserver")
+            }
+            // "recordings": the "move recordings to the Trash" list (nothing is moved) — 2.8.4
+            if name.lowercased() == "recordings" {
+                return window(RecordingPicker(done: {}).environment(engine), size: NSSize(width: 760, height: 560), title: "Snapshot recordings")
+            }
+            // "crashsettings": Settings › General down to the crash safety net (auto recovery options) — 2.8.4
+            if name.lowercased() == "crashsettings" {
+                return window(GeneralSettings().environment(engine).frame(width: 640, height: 1500),
+                              size: NSSize(width: 640, height: 1500), title: "Snapshot general")
+            }
+            // "recovery-<restoring|done|failed|idle>": the auto recovery banner in the main window — 2.8.4
+            if parts.count == 2, parts[0] == "recovery" {
+                switch parts[1] {
+                case "restoring": RecoveryModel.shared.preview(.restoring)
+                case "done": RecoveryModel.shared.preview(.done("YouTube · " + L("녹화") + " · NDI · " + Lf("오버레이 %@개", "2")))
+                case "failed": RecoveryModel.shared.preview(.failed("YouTube · " + Lf("오버레이 %@개", "1") + " — Twitch: " + L("연결 실패")))
+                default: RecoveryModel.shared.preview(.idle)
+                }
+                return nil
+            }
+            // "storageclean": run the automatic log cleanup now (answers what it would leave) — 2.8.4
+            if name.lowercased() == "storageclean" {
+                StorageManager.shared.autoClean()
+                return nil
+            }
+            // "freezetest": freeze HongMix for the frozen check — main thread AND picture stop for 120 s (dev only);
+            // "uifreeze-<s>": only the main thread stops for s seconds, the picture keeps going — 2.8.4
+            let devHooks = ProcessInfo.processInfo.environment["HONGMIX_TEST_HOOKS"] == "1"   // never in a normal launch
+            if devHooks, name.lowercased() == "freezetest" {
+                SwitcherEngine.testFreezeRender = true
+                DispatchQueue.main.async { sleep(120); SwitcherEngine.testFreezeRender = false }
+                return nil
+            }
+            if devHooks, parts.count == 2, parts[0] == "uifreeze", let sec = UInt32(parts[1]) {
+                DispatchQueue.main.async { sleep(min(sec, 120)) }
+                return nil
+            }
+            // "midisettings": Settings › MIDI (Mackie Control section) — 2.8.3
+            if name.lowercased() == "midisettings" {
+                return window(MIDISettingsView(midi: engine.midi).environment(engine)
+                                .frame(width: 720, height: 820), size: NSSize(width: 720, height: 820), title: "Snapshot midi")
+            }
+            // "rename-<n>": the mixer strip's rename popover of input n, drawn next to that strip — 2.8.3
+            if parts.count == 2, parts[0] == "rename", let n = Int(parts[1]), n >= 1, n <= engine.inputs.count {
+                let input = engine.inputs[n - 1]
+                let v = HStack(alignment: .top, spacing: 14) {
+                    InputChannelStrip(input: input, number: n, openSettings: {}).frame(width: 64, height: 420)
+                    ChannelRenameForm(name: .constant(input.name), showsNumbers: .constant(true))
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color(white: 0.17)))
+                }
+                .padding(16).environment(engine)
+                return window(v, size: NSSize(width: 360, height: 460), title: "Snapshot rename")
+            }
+            // "escapesoon": an Escape posted inside the app in 6 s (closes a menu the tester opened with ClickWindow)
+            if name.lowercased() == "escapesoon" {
+                let t = Timer(timeInterval: 6, repeats: false) { _ in
+                    if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                windowNumber: 0, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+                                                isARepeat: false, keyCode: 53) { NSApp.postEvent(e, atStart: true) }
+                }
+                RunLoop.main.add(t, forMode: .common)
+                return nil
+            }
+            // "eqspectrum": what the detailed EQ window's spectrum holds now (loudest point, dBFS) — 2.8.2
+            if name.lowercased() == "eqspectrum" {
+                let lv = EQSpectrumFeed.shared.snapshot()
+                return String(format: "watched %d, points %d, max %.1f dBFS", EQSpectrumTap.watched, lv.count, lv.max() ?? -999)
+            }
+            // "detailedeq-<master|n>[-demo]": the detailed EQ window for Master or input n (a real window: live
+            // spectrum); "-demo" first gives that strip a sample curve (HP 80 Hz, cut 300 Hz, presence 3 kHz) — 2.8.2
+            if parts.count >= 2, parts[0] == "detailedeq" {
+                let ref: String
+                if parts[1] == "master" { ref = DetailedEQ.ref(bus: 0) }
+                else if let n = Int(parts[1]), n >= 1, n <= engine.inputs.count { ref = DetailedEQ.ref(input: engine.inputs[n - 1].id) }
+                else { return "Value=detailedeq-master|n[-demo]" }
+                if parts.contains("demo") {
+                    func shape(_ fx: inout AudioFX) {
+                        fx.eqOn = true
+                        fx.eq.hpOn = true; fx.eq.hpFreq = 80; fx.eq.hpSlope = 24
+                        fx.eq.band1.gain = -2
+                        fx.eq.band2 = EQBand(on: true, type: .bell, freq: 3000, gain: 4, q: 1.2)
+                        fx.eq.band3.gain = 1.5
+                        fx.eq.band4 = EQBand(on: true, type: .bell, freq: 300, gain: -3, q: 1.4)
+                    }
+                    if parts[1] == "master" {
+                        var b = engine.busSettings[0]; shape(&b.fx); engine.busSettings[0] = b
+                    } else if let n = Int(parts[1]) {
+                        let input = engine.inputs[n - 1]; var fx = input.audioFX; shape(&fx); input.audioFX = fx
+                    }
+                }
+                DetailedEQ.select(ref)
+                return window(DetailedEQWindow().environment(engine).frame(width: 980, height: 620),
+                              size: NSSize(width: 980, height: 620), title: "Snapshot eq")
+            }
+            // "streamsheet-<platform>[-blur|-black]": the whole Settings › Streaming sheet with an output "Sample" set up
+            // for that platform (added to the project; a real window) — 2.8.2
+            if parts.count >= 2, parts[0] == "streamsheet" {
+                let id = parts.dropFirst().filter { !["blur", "black"].contains($0) }.joined(separator: "-")
+                let o: OutputChannel
+                if let x = engine.outputs.first(where: { $0.config.name == "Sample" }) { o = x } else {
+                    var c = OutputConfig.defaultConfig(kind: .stream); c.name = "Sample"
+                    engine.addOutput(c); o = engine.outputs.last!
+                }
+                var c = o.config
+                if let p = StreamPlatform.find(id) { c.apply(platform: p, program: engine.format) }
+                c.fill = parts.contains("blur") ? .blur : parts.contains("black") ? .black : .crop
+                c.cropX = 0.5
+                o.config = c
+                return window(OutputsSheet(focusKind: .stream, select: o.id).environment(engine)
+                                .frame(width: 1040, height: 760), size: NSSize(width: 1040, height: 760), title: "Snapshot streamsheet")
+            }
+            // "stream-<platform>[-blur|-black]": Settings › Streaming for a new output set up for that platform (a real
+            // window: it shows live video) — 2.8.2
+            if parts.count >= 2, parts[0] == "stream" {
+                let id = parts.dropFirst().filter { !["blur", "black", "fx", "lower", "menu"].contains($0) }.joined(separator: "-")
+                var c = OutputConfig.defaultConfig(kind: .stream)
+                c.name = "Stream"
+                if let p = StreamPlatform.find(id) { c.apply(platform: p, program: engine.format) }
+                if parts.contains("blur") { c.fill = .blur } else if parts.contains("black") { c.fill = .black }
+                OutputEditor.snapshotLower = parts.contains("lower")
+                if parts.contains("fx") { c.metalFXUpscale = true; c.cropX = 0.35; c.videoKbps += 2000 }
+                let r = window(OutputEditor(output: OutputChannel(config: c)).environment(engine)
+                                .frame(width: 820, height: 1180), size: NSSize(width: 820, height: 1180), title: "Snapshot stream")
+                if parts.contains("menu") {
+                    // the tester opens the platform list (ClickWindow); 6 s after the window it closes with an Escape
+                    // posted inside the app (a timer that also runs while the menu tracks)
+                    let t = Timer(timeInterval: 6, repeats: false) { _ in
+                        if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                    windowNumber: 0, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+                                                    isARepeat: false, keyCode: 53) { NSApp.postEvent(e, atStart: true) }
+                    }
+                    RunLoop.main.add(t, forMode: .common)
+                }
+                return r
+            }
             // "editor-<n>": the source / connection editor of input n (SRT list, link advice) — 2.2.1
             // "new-<kind>": the Add Input source editor for a new input of that kind (manual screenshots) — 2.2.5
             if parts.count == 2, parts[0] == "new", let k = InputKind.allCases.first(where: { $0.rawValue.lowercased() == parts[1] }) {
@@ -144,11 +292,61 @@ enum UISnapshots {
         }
     }
 
+    /// Editor pane of Settings › Streaming at its narrowest (sheet 980 − list 230 − divider) and the sheet's body height.
+    static let streamPane = CGSize(width: 740, height: 640)
+
+    static func layoutCheck(engine: SwitcherEngine) -> String {
+        var cases: [(String, OutputConfig)] = []
+        func add(_ n: String, _ f: (inout OutputConfig) -> Void) {
+            var c = OutputConfig.defaultConfig(kind: .stream); c.name = "Stream"; f(&c); cases.append((n, c))
+        }
+        let long = "rtmps://very-long-ingest-server-name.region-1.example-streaming-platform.com:443/live/app/with/a/long/path"
+        for p in StreamPlatform.all + [nil] {
+            for a in OutputAspect.allCases { for fl in OutputFill.allCases {
+                if a == .original && fl != .crop { continue }
+                let tag = "\(p?.id ?? "other")/\(a.rawValue)/\(fl.rawValue)"
+                add(tag) { c in if let p { c.apply(platform: p, program: engine.format) }; c.aspect = a; c.fill = fl }
+                add(tag + "/changed+delay+hevc+long") { c in
+                    if let p { c.apply(platform: p, program: engine.format) }
+                    c.aspect = a; c.fill = fl; c.videoKbps += 3000; c.audioKbps = 320; c.fpsDivisor = 1; c.reframeHeight = 1920
+                    c.outHeight = 720; c.delaySeconds = 1800; c.delayStorage = "disk"; c.videoCodec = "hevc"
+                    c.rtmpServer = long; c.streamKey = "abcd-efgh-ijkl-mnop"; c.rtmpUsername = "user"; c.rtmpPassword = "pw"
+                    c.name = "A very long output name for the vertical stream"
+                }
+            } }
+        }
+        for a in OutputAspect.allCases { for fl in OutputFill.allCases {
+            if a == .original && fl != .crop { continue }
+            for mode in ["caller", "listener"] {
+                add("srt-\(mode)/\(a.rawValue)/\(fl.rawValue)") { c in
+                    c.proto = .srt; c.srtMode = mode; c.srtHost = "very-long-hostname.studio.example.com"; c.srtPassphrase = "0123456789"
+                    c.srtStreamID = "publish:a-very-long-stream-id/with/parts"; c.aspect = a; c.fill = fl
+                }
+            }
+            add("custom/\(a.rawValue)/\(fl.rawValue)") { c in c.proto = .custom; c.customURL = long + "?a=1&b=2"; c.aspect = a; c.fill = fl }
+        } }
+        var bad: [String] = []
+        for (n, c) in cases {
+            let host = NSHostingController(rootView: OutputEditor(output: OutputChannel(config: c)).environment(engine)
+                                            .preferredColorScheme(.dark))
+            // offered exactly the pane: content that can't shrink to it answers bigger
+            let fit = host.sizeThatFits(in: streamPane)
+            guard fit.width.isFinite, fit.height.isFinite else { bad.append("\(n): unbounded"); continue }
+            if fit.width > streamPane.width + 0.5 || fit.height > streamPane.height + 0.5 {
+                bad.append("\(n): \(Int(fit.width))×\(Int(fit.height))")
+            }
+        }
+        return "checked \(cases.count) layouts at \(Int(streamPane.width))×\(Int(streamPane.height)); too big: \(bad.count)"
+            + (bad.isEmpty ? "" : "\n" + bad.joined(separator: "\n"))
+    }
+
     private static var keep: [NSWindow] = []
 
     /// Views with live video (Metal) can't be drawn offscreen: open a real window titled `title`; the
     /// tester captures it by window id (screencapture -l) and closes it (File › Close Window).
     private static func window<V: View>(_ v: V, size: NSSize, title: String) -> String? {
+        // one window per title: a repeated snapshot replaces the earlier one (tests call these in loops)
+        for old in keep where old.title == title { old.close() }
         let w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable],
                          backing: .buffered, defer: false)
         w.title = title
@@ -158,8 +356,11 @@ enum UISnapshots {
         w.center()
         w.makeKeyAndOrderFront(nil)
         keep.append(w)
-        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
+        // weak, and the observer goes with the window: a closed snapshot window is freed (else each one stayed in memory)
+        var token: NSObjectProtocol?
+        token = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak w] _ in
             keep.removeAll { $0 === w }
+            if let token { NotificationCenter.default.removeObserver(token) }
         }
         return nil
     }

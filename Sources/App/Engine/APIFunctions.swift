@@ -759,6 +759,35 @@ enum APIProcessor {
             DispatchQueue.main.async {
                 o.config.orientation = OutputOrientation(rotation: rot, flipH: flags.contains("h"), flipV: flags.contains("v"))
             }
+        case "testreframeoutput":    // HongMix test hook: Value=url,aspect(9:16|1:1|original),fill(crop|blur|black)[,height][,fx][,start]
+            // adds (or reconfigures) a stream output named "Reframe Test" with a custom URL — 2.8.2
+            let p = value.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
+            guard p.count >= 3, let a = OutputAspect(rawValue: p[1]), let fl = OutputFill(rawValue: p[2]) else {
+                return "Value=url,9:16|1:1|original,crop|blur|black[,height][,fx][,start]"
+            }
+            DispatchQueue.main.async {
+                let o: OutputChannel
+                if let x = e.outputs.first(where: { $0.config.name == "Reframe Test" }) { o = x } else {
+                    var c = OutputConfig.defaultConfig(kind: .stream); c.name = "Reframe Test"
+                    e.addOutput(c); o = e.outputs.last!
+                }
+                if o.running { o.stop() }
+                o.config.proto = .custom; o.config.customURL = p[0]
+                o.config.aspect = a; o.config.fill = fl
+                o.config.reframeHeight = p.count > 3 ? Int(p[3]) ?? 0 : 0
+                o.config.metalFXUpscale = p.contains("fx")
+                if p.contains("start") { _ = o.start(format: e.format) }
+            }
+        case "setoutputcrop":        // HongMix: Value=output,position — a 9:16 / 1:1 crop output's position: left|center|right or 0…1 (live)
+            let parts = value.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
+            guard parts.count == 2, let x = ReframeGeometry.position(parts[1]) else {
+                return "Value=output,left|center|right|0..1"
+            }
+            guard let o = e.outputs.first(where: { $0.config.name.caseInsensitiveCompare(parts[0]) == .orderedSame })
+                    ?? Int(parts[0]).flatMap({ e.outputs.indices.contains($0 - 1) ? e.outputs[$0 - 1] : nil }) else {
+                return "Output not found: \(parts[0])"
+            }
+            DispatchQueue.main.async { o.config.cropX = x }
         case "setcanvas":            // HongMix: Value=WxH[@num/den], e.g. 1080x1920 or 1920x1080@50/1 (outputs must be stopped)
             let v = value.lowercased().replacingOccurrences(of: " ", with: "")
             let parts = v.split(separator: "@")

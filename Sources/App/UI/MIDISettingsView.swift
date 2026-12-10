@@ -53,6 +53,8 @@ struct MIDISettingsView: View {
                 }
             }
 
+            MackieSection(mackie: midi.mackie)
+
             Section(L("MIDI 매핑")) {
                 if shown.isEmpty {
                     Text(L("아직 연결이 없습니다. 아래에서 기능을 고르고 학습을 누른 뒤 컨트롤러를 움직이세요.")).font(.caption).foregroundColor(.secondary)
@@ -107,5 +109,30 @@ struct MIDISettingsView: View {
         }
         .formStyle(.grouped)
         .textFieldStyle(.roundedBorder)
+    }
+}
+
+
+/// Behringer X-Touch / Mackie Control: on/off and connection status.
+private struct MackieSection: View {
+    @ObservedObject var mackie: MackieControl
+
+    var body: some View {
+        Section(L("Mackie Control (Behringer X-Touch)")) {
+            Toggle(L("X-Touch를 믹서로 사용"), isOn: $mackie.enabled)
+            Picker(L("MIDI 포트"), selection: $mackie.port) {
+                Text(L("자동 (X-Touch / Mackie)")).tag("")
+                ForEach(mackie.ports.filter { $0 != mackie.port }, id: \.self) { Text($0).tag($0) }
+                if !mackie.port.isEmpty { Text(mackie.port).tag(mackie.port) }
+            }
+            .help(L("네트워크: macOS 'MIDI 네트워크 설정'에서 X-Touch에 연결한 뒤 그 세션을 여기서 고르세요"))
+            if let name = mackie.deviceName {
+                LabeledContent(L("연결됨"), value: mackie.enabled ? Lf("%@ · 채널 %@", name, "\(mackie.bankStart + 1)–\(mackie.bankStart + 8)") : name)
+            } else {
+                Text(L("X-Touch를 찾을 수 없습니다. MC 모드로 설정하세요 (USB, 또는 네트워크: 위에서 포트 선택).")).font(.caption).foregroundColor(.secondary)
+            }
+            Text(L("페이더 = 오디오 믹서의 입력 채널 (페이더 9 = Master) · MUTE, SOLO · SELECT = Preview · REC = 오디오가 비디오를 따름 · 노브 = 밸런스 (누르면 가운데) · BANK/CHANNEL = 다음 채널"))
+                .font(.caption).foregroundColor(.secondary)
+        }
     }
 }

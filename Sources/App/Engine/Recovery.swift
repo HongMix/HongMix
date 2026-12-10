@@ -1,0 +1,290 @@
+import Foundation
+import AppKit
+
+/// Auto recovery (2.8.4, Settings › General › Crash safety net, needs Backstage).
+///  • HongMix writes what is live (live-state.json) and a heartbeat (heartbeat.json, from a background thread).
+///  • Backstage restarts HongMix when it crashed (as before) or froze — main thread and picture both stopped
+///    (HangJudge) — and passes `--recovered`.
+///  • The restarted HongMix brings back outputs, overlays and playheads (RecoveryModel) with a banner that can cancel.
+/// A normal quit marks the state clean, so nothing is ever brought back after Quit.
+enum RecoveryFiles {
+    static var dir: URL {
+        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("HongMix")
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }
+    static var liveURL: URL { dir.appendingPathComponent("live-state.json") }
+    static var heartbeatURL: URL { dir.appendingPathComponent("heartbeat.json") }
+
+    static func readLive() -> LiveState? {
+        guard let d = try? Data(contentsOf: liveURL) else { return nil }
+        return try? JSONDecoder().decode(LiveState.self, from: d)
+    }
+
+    static func readHeartbeat() -> Heartbeat? {
+        guard let d = try? Data(contentsOf: heartbeatURL) else { return nil }
+        return try? JSONDecoder().decode(Heartbeat.self, from: d)
+    }
+}
+
+/// HongMix side: heartbeat and live state, while Backstage is on.
+final class RecoveryWriter {
+    static let shared = RecoveryWriter()
+
+    private weak var engine: SwitcherEngine?
+    private let lock = NSLock()
+    private var mainBeat: Double = Date().timeIntervalSince1970
+    // high priority: a heartbeat starved on a busy Mac must not look like a frozen HongMix
+    private var beatQueue = DispatchQueue(label: "hongmix.recovery.heartbeat", qos: .userInteractive)
+    private var beatTimer: DispatchSourceTimer?
+    private var mainTimer: Timer?
+    private var stateTimer: Timer?
+    private var lastState: LiveState?
+    private let ioQueue = DispatchQueue(label: "hongmix.recovery.state", qos: .utility)
+
+    /// Main thread: after launch and whenever the crash safety net settings change.
+    func sync(engine: SwitcherEngine) {
+        self.engine = engine
+        let on = Backstage.enabled
+        if on && beatTimer == nil { startHeartbeat() }
+        if !on && beatTimer != nil { stopHeartbeat() }
+        let live = on && RecoverySettings.resume
+        if live && stateTimer == nil {
+            let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.writeState() }
+            RunLoop.main.add(t, forMode: .common)
+            stateTimer = t
+            writeState()
+        }
+        if !live, let t = stateTimer {
+            t.invalidate()
+            stateTimer = nil
+            lastState = nil
+            try? FileManager.default.removeItem(at: RecoveryFiles.liveURL)
+        }
+    }
+
+    private func startHeartbeat() {
+        let m = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            self.lock.lock(); self.mainBeat = Date().timeIntervalSince1970; self.lock.unlock()
+        }
+        RunLoop.main.add(m, forMode: .common)      // also while a menu is open or a window is dragged
+        mainTimer = m
+        let t = DispatchSource.makeTimerSource(queue: beatQueue)
+        t.schedule(deadline: .now(), repeating: 1, leeway: .milliseconds(100))
+        let pid = getpid()
+        let enc = JSONEncoder()
+        let url = RecoveryFiles.heartbeatURL
+        t.setEventHandler { [weak self] in
+            guard let self else { return }
+            self.lock.lock(); let main = self.mainBeat; self.lock.unlock()
+            let b = Heartbeat(pid: pid, wrote: Date().timeIntervalSince1970, main: main, render: SwitcherEngine.renderFrames)
+            if let d = try? enc.encode(b) { try? d.write(to: url, options: .atomic) }
+        }
+        t.resume()
+        beatTimer = t
+    }
+
+    private func stopHeartbeat() {
+        beatTimer?.cancel()
+        beatTimer = nil
+        mainTimer?.invalidate()
+        mainTimer = nil
+        try? FileManager.default.removeItem(at: RecoveryFiles.heartbeatURL)
+    }
+
+    /// What is live now (main thread).
+    static func capture(_ e: SwitcherEngine) -> LiveState {
+        var s = LiveState()
+        s.pid = getpid()
+        s.outputs = e.outputs.filter { $0.running }.map(\.id)
+        s.multiCorder = e.multiCorderOn
+        for c in 0..<SwitcherEngine.overlayCount where e.overlayOn[c] {
+            if let id = e.overlayIDs[c] { s.overlays[c + 1] = id }
+        }
+        for i in e.inputs where i.duration > 0 {
+            s.media[i.id] = LiveState.Media(playing: i.playing, position: i.position)
+        }
+        return s
+    }
+
+    private func writeState() {
+        guard let e = engine, !RecoveryModel.shared.restoring else { return }   // keep the old state until restored
+        let s = Self.capture(e)
+        // playheads move all the time: write those every 5 s, a change of what is live at once
+        if let last = lastState, last.sameLive(as: s), Int(Date().timeIntervalSince1970) % 5 != 0 { return }
+        lastState = s
+        ioQueue.async {
+            if let d = try? JSONEncoder().encode(s) { try? d.write(to: RecoveryFiles.liveURL, options: .atomic) }
+        }
+    }
+
+    /// Every quit path, before outputs close: no more heartbeat, so a long shutdown (recordings finishing) is never
+    /// taken for a freeze.
+    func quitting() {
+        stopHeartbeat()
+    }
+
+    /// Normal quit: nothing to bring back. Synchronous (the process ends right after).
+    func markClean() {
+        stateTimer?.invalidate(); stateTimer = nil
+        ioQueue.sync {}
+        var s = RecoveryFiles.readLive() ?? LiveState()
+        s.pid = getpid()
+        s.clean = true
+        if let d = try? JSONEncoder().encode(s) { try? d.write(to: RecoveryFiles.liveURL, options: .atomic) }
+        stopHeartbeat()
+    }
+}
+
+/// After Backstage restarted HongMix: brings back what was live, shown in a banner that can cancel it.
+final class RecoveryModel: ObservableObject {
+    static let shared = RecoveryModel()
+
+    enum Phase: Equatable { case idle, restoring, done(String), failed(String) }
+    @Published private(set) var phase: Phase = .idle
+    private(set) var pending: LiveState?
+    private var started: [UUID] = []
+    private var startedMultiCorder = false
+    private var cancelled = false
+    /// seconds to let inputs reconnect before outputs start again
+    var settle: TimeInterval = 2
+
+    var restoring: Bool { phase == .restoring }
+
+    /// applicationDidFinishLaunching, before anything writes a new state.
+    func loadPending() {
+        // the dead HongMix's heartbeat must not be judged as ours while we start
+        try? FileManager.default.removeItem(at: RecoveryFiles.heartbeatURL)
+        guard CommandLine.arguments.contains(RecoverySettings.relaunchedFlag), RecoverySettings.resume,
+              let s = RecoveryFiles.readLive(), !s.clean, s.pid != getpid(), s.hasLive else { return }
+        if s.pid > 0 && kill(s.pid, 0) == 0 { return }          // that HongMix still runs: never two on air
+        pending = s
+        phase = .restoring
+        AppLog.info("Recovery: restarted after a crash or freeze — bringing back \(s.outputs.count) outputs, \(s.overlays.count) overlays")
+    }
+
+    /// After the launch screen (AfterLaunch).
+    func resume(_ engine: SwitcherEngine) {
+        guard let s = pending else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + settle) { [weak self, weak engine] in
+            guard let self, let engine, !self.cancelled else { return }
+            self.apply(s, engine)
+        }
+    }
+
+    private func apply(_ s: LiveState, _ e: SwitcherEngine) {
+        var parts: [String] = []
+        var failed: [String] = []
+        for (id, m) in s.media {
+            guard let i = e.input(withID: id) else { continue }
+            if m.position > 0.5 { i.seek(seconds: m.position) }
+            i.playing = m.playing
+        }
+        var n = 0
+        for (ch, id) in s.overlays.sorted(by: { $0.key < $1.key }) where e.input(withID: id) != nil {
+            e.overlayIn(ch, id)
+            n += 1
+        }
+        if n > 0 { parts.append(Lf("오버레이 %@개", "\(n)")) }
+        for id in s.outputs {
+            guard let o = e.outputs.first(where: { $0.id == id }) else { continue }
+            if o.running { continue }
+            if let err = e.startOutput(o) {
+                failed.append("\(o.config.name): \(err)")
+            } else {
+                started.append(id)
+                parts.append(o.config.name)
+            }
+        }
+        if s.multiCorder && !e.multiCorderOn {
+            e.startMultiCorder()
+            startedMultiCorder = true
+            parts.append("MultiCorder")
+        }
+        pending = nil
+        let text = parts.isEmpty ? L("되살릴 출력이 없습니다") : parts.joined(separator: " · ")
+        AppLog.info("Recovery: restored \(text)" + (failed.isEmpty ? "" : " — failed: \(failed.joined(separator: "; "))"))
+        phase = failed.isEmpty ? .done(text) : .failed(text + " — " + failed.joined(separator: ", "))
+        DispatchQueue.main.asyncAfter(deadline: .now() + (failed.isEmpty ? 12 : 60)) { [weak self] in
+            if case .done = self?.phase { self?.phase = .idle }
+            if case .failed = self?.phase { self?.phase = .idle }
+        }
+    }
+
+    /// Banner: Cancel. Before the restore: nothing starts. After: the outputs it started stop again.
+    func cancel(_ engine: SwitcherEngine) {
+        cancelled = true
+        pending = nil
+        for id in started {
+            if let o = engine.outputs.first(where: { $0.id == id }), o.running { engine.stopOutput(o) }
+        }
+        if startedMultiCorder && engine.multiCorderOn { engine.stopMultiCorder() }
+        started = []
+        startedMultiCorder = false
+        AppLog.info("Recovery: cancelled by the operator")
+        phase = .idle
+    }
+
+    func dismiss() { if !restoring { phase = .idle } }
+
+    /// Screenshots.
+    func preview(_ p: Phase) { phase = p }
+}
+
+/// Backstage side: frozen check and its report.
+final class FreezeWatch {
+    private var judge = HangJudge(limit: 10)
+    private var reported = false
+    private var killing = false
+    private var uiOnlyLogged = false
+
+    /// Backstage's 0.5 s tick. `canRestart`: the relaunch budget still allows a restart (never kill without one).
+    func check(pid: Int32, canRestart: Bool) {
+        if killing { return }
+        guard RecoverySettings.hang, pid > 0 else { judge = HangJudge(limit: TimeInterval(RecoverySettings.hangSeconds)); return }
+        judge.limit = TimeInterval(RecoverySettings.hangSeconds)
+        let v = judge.check(now: Date().timeIntervalSince1970, beat: RecoveryFiles.readHeartbeat(), alive: kill(pid, 0) == 0, watched: pid)
+        switch v {
+        case .ok:
+            uiOnlyLogged = false
+        case .uiOnly:
+            if !uiOnlyLogged { AppLog.info("Backstage: HongMix's window is not responding but the picture still runs — left alone") }
+            uiOnlyLogged = true
+        case .frozen:
+            guard canRestart else {
+                if !uiOnlyLogged { AppLog.error("Backstage: HongMix looks frozen, but the restart limit is used up — left running") }
+                uiOnlyLogged = true
+                return
+            }
+            killing = true
+            let before = RecoveryFiles.readHeartbeat()
+            AppLog.error("Backstage: HongMix frozen (no window, no picture for \(RecoverySettings.hangSeconds) s) — restarting")
+            let df = DateFormatter(); df.dateFormat = "yyyy-MM-dd_HH-mm-ss"
+            let folder = (Blackbox.folder as NSString).appendingPathComponent("\(df.string(from: Date()))_frozen")
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+                // where it was stuck, for the bug report (1 s, cut off after 3 s: the show matters more than the
+                // report), then end it — Backstage's exit watch restarts it
+                let p = Process()
+                p.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
+                p.arguments = ["\(pid)", "1", "-file", (folder as NSString).appendingPathComponent("sample.txt")]
+                p.standardOutput = FileHandle.nullDevice
+                p.standardError = FileHandle.nullDevice
+                if (try? p.run()) != nil {
+                    let deadline = Date().addingTimeInterval(3)
+                    while p.isRunning && Date() < deadline { usleep(100_000) }
+                    if p.isRunning { p.terminate() }
+                }
+                // moved again while we sampled (it was only slow): leave it running
+                let after = RecoveryFiles.readHeartbeat()
+                if let a = after, let b = before, a.pid == pid, a.render != b.render || a.main > b.main + 0.5 {
+                    AppLog.info("Backstage: HongMix recovered by itself — not restarted")
+                } else {
+                    kill(pid, SIGKILL)
+                }
+                DispatchQueue.main.async { self?.killing = false; self?.judge = HangJudge(limit: TimeInterval(RecoverySettings.hangSeconds)) }
+            }
+        }
+    }
+}

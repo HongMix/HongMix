@@ -63,6 +63,7 @@ extension WebRemote {
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#0d0d10">
 <title>HongMix Remote</title>
 <style>
+:root{color-scheme:dark}button{touch-action:manipulation}@media(pointer:coarse){input,textarea,select{font-size:16px}}
 :root{--bg:#0d0d10;--panel:#16161a;--line:#2a2a31;--tx:#e8e8ea;--mute:#8b8b93;--btn:#26262c;--btnh:#31313a;--pvw:#2fbf4a;--pgm:#e5393b;--r:6px;--bh:30px}
 body.touch{--bh:40px}
 *{box-sizing:border-box}
@@ -236,7 +237,7 @@ function api(fn,p,quiet){let u='/api/?Function='+encodeURIComponent(fn);for(cons
 const run=(fn,p,q)=>api(fn,p,q).catch(()=>{});
 function every(){return L=='desk'||view=='au'?400:700}
 function poll(){if(busy){again=true;return}busy=true;clearTimeout(timer);
- tfetch('/remote.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(s=>{S=s;failN=0;$('lost').style.display='none';render()})
+ tfetch('/remote.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(s=>{S=s;if(failN>=2){$('pgmI').dataset.u=$('pvwI').dataset.u=''}failN=0;$('lost').style.display='none';render()})
  .catch(()=>{if(++failN>=2){$('lost').style.display='block';$('lost').textContent=t('lost')}})
  .finally(()=>{busy=false;if(again){again=false;poll()}else timer=setTimeout(poll,every())})}
 function fmt(s){s=Math.max(0,Math.floor(s||0));const h=Math.floor(s/3600),m=Math.floor(s/60)%60,x=s%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')}
