@@ -53,6 +53,7 @@ private final class BackstageController {
     private var watchedPID: Int32 = 0
     private var exitSource: DispatchSourceProcess?
     private var budget = RelaunchBudget()
+    private let freeze = FreezeWatch()           // 2.8.4: a frozen HongMix is restarted too (option)
     private var tick: Timer?
 
     func start() {
@@ -91,6 +92,7 @@ private final class BackstageController {
         for (k, w) in windows { if let s = MonitorIdentity.screen(forKey: k), w.frame != s.frame { w.setFrame(s.frame, display: true) } }
         // watch the HongMix that wrote its pid last
         if main.pid != 0 && main.pid != watchedPID { watch(main.pid) }
+        if watchedPID != 0 && exitSource != nil { freeze.check(pid: watchedPID) }
     }
 
     private func watch(_ pid: Int32) {
@@ -113,6 +115,7 @@ private final class BackstageController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
             let c = NSWorkspace.OpenConfiguration()
             c.activates = true
+            c.arguments = [RecoverySettings.relaunchedFlag]      // HongMix brings back what was live (option)
             NSWorkspace.shared.openApplication(at: app, configuration: c)
         }
     }

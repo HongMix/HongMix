@@ -1,0 +1,100 @@
+import Foundation
+
+/// Auto recovery (2.8.4), the parts without AppKit: what HongMix had live, its heartbeat, and the rule Backstage
+/// uses to decide that HongMix is frozen. Kept pure so tests/recovery checks them without the app.
+
+/// What was live, written by HongMix while it runs (Recovery.swift) and read after Backstage restarted it.
+struct LiveState: Codable, Equatable {
+    struct Media: Codable, Equatable {
+        var playing: Bool
+        var position: Double
+    }
+    var pid: Int32 = 0
+    /// true once HongMix quit normally (menu, Dock, logout): nothing to bring back.
+    var clean = false
+    /// OutputChannel ids that were running (streams, recordings, NDI, DeckLink …).
+    var outputs: [UUID] = []
+    var multiCorder = false
+    /// overlay channel (1-based) → input on air
+    var overlays: [Int: UUID] = [:]
+    /// media inputs: playing and where
+    var media: [UUID: Media] = [:]
+
+    /// Something worth restoring.
+    var hasLive: Bool { !outputs.isEmpty || multiCorder || !overlays.isEmpty }
+
+    /// Same live set, ignoring playheads (they move every second).
+    func sameLive(as o: LiveState) -> Bool {
+        outputs == o.outputs && multiCorder == o.multiCorder && overlays == o.overlays && clean == o.clean
+            && media.mapValues(\.playing) == o.media.mapValues(\.playing)
+    }
+}
+
+/// Written once a second by a background thread of HongMix (not the main thread, so it keeps coming while the
+/// main thread hangs): when the main thread last ran and how many frames the render loop has made.
+struct Heartbeat: Codable, Equatable {
+    var pid: Int32
+    /// seconds since 1970: written now
+    var wrote: Double
+    /// seconds since 1970: the main thread's last beat
+    var main: Double
+    /// render loop frame counter
+    var render: Int64
+}
+
+/// Backstage's frozen check. HongMix counts as frozen only when the picture has stopped too: a main thread that
+/// is stuck while the render loop keeps making frames still puts the show on air, and restarting would cut it.
+struct HangJudge {
+    enum Verdict: Equatable { case ok, uiOnly, frozen }
+
+    var limit: TimeInterval
+    private var pid: Int32 = 0
+    private var lastRender: Int64 = -1
+    private var renderMovedAt: TimeInterval = 0
+    private var lastCheck: TimeInterval = 0
+
+    init(limit: TimeInterval) { self.limit = limit }
+
+    /// `now`: seconds since 1970. Call about twice a second.
+    mutating func check(now: TimeInterval, beat: Heartbeat?, alive: Bool) -> Verdict {
+        defer { lastCheck = now }
+        guard let b = beat, alive else { reset(); return .ok }
+        // Backstage itself didn't run for a while (Mac asleep, suspended): every clock looks stale — start over
+        if lastCheck > 0 && now - lastCheck > 3 { reset() }
+        if b.pid != pid { reset(); pid = b.pid }
+        if b.render != lastRender || renderMovedAt == 0 {
+            lastRender = b.render
+            renderMovedAt = now
+        }
+        let writerStale = now - b.wrote > limit          // even the background thread stopped: the whole process
+        let mainStale = now - b.main > limit
+        let renderStale = now - renderMovedAt > limit
+        if writerStale && renderStale { return .frozen }
+        if mainStale && renderStale { return .frozen }
+        if mainStale { return .uiOnly }
+        return .ok
+    }
+
+    private mutating func reset() {
+        pid = 0
+        lastRender = -1
+        renderMovedAt = 0
+    }
+}
+
+/// Settings › General › Crash safety net (shared with Backstage, which reads HongMix's defaults).
+enum RecoverySettings {
+    static let resumeKey = "recoveryResume"
+    static let hangKey = "recoveryHang"
+    static let hangSecondsKey = "recoveryHangSeconds"
+    static let choices = [10, 20, 30]
+    /// Backstage passes this when it starts HongMix again after a crash or freeze.
+    static let relaunchedFlag = "--recovered"
+
+    static var resume: Bool { UserDefaults.standard.object(forKey: resumeKey) as? Bool ?? false }
+    static var hang: Bool { UserDefaults.standard.object(forKey: hangKey) as? Bool ?? false }
+    static var hangSeconds: Int {
+        let v = UserDefaults.standard.integer(forKey: hangSecondsKey)
+        return choices.contains(v) ? v : 10
+    }
+}

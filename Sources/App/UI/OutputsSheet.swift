@@ -744,6 +744,9 @@ struct SettingsView: View {
             AppearanceSettings()
                 .tabItem { Label(L("화면 모양"), systemImage: "paintbrush") }
 
+            StorageSettings()
+                .tabItem { Label(L("저장 공간"), systemImage: "internaldrive") }
+
             AboutView()
                 .tabItem { Label(L("정보"), systemImage: "info.circle") }
 

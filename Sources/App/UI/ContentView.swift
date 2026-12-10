@@ -314,6 +314,7 @@ struct ContentView: View {
             TopBar()
             ControlFocusBanner()
             SystemHealthBanner()
+            RecoveryBanner()
             GeometryReader { geo in
                 let activeAudioInputs = engine.inputs.filter { $0.hasAudio && $0.audioFX.visibleInMixer }
                 let lay = SwitcherLayout(size: geo.size, mixerVisible: modulesOn ? engine.layoutMixerVisible : mixerDock.visible,

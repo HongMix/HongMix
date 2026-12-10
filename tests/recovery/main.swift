@@ -1,0 +1,83 @@
+import Foundation
+
+var failures = 0
+func check(_ ok: Bool, _ what: String) {
+    if !ok { failures += 1; print("FAIL: \(what)") } else { print("ok   \(what)") }
+}
+
+// HangJudge: picture still running → never frozen
+do {
+    var j = HangJudge(limit: 10)
+    var t = 1000.0, render: Int64 = 0
+    var v = HangJudge.Verdict.ok
+    for _ in 0..<60 {          // 30 s: main thread stuck since t=1000, render keeps going
+        t += 0.5; render += 30
+        v = j.check(now: t, beat: Heartbeat(pid: 5, wrote: t, main: 1000, render: render), alive: true)
+        if v == .frozen { break }
+    }
+    check(v == .uiOnly, "main stuck, picture running → uiOnly (not restarted)")
+}
+// main + render stuck → frozen after the limit, not before
+do {
+    var j = HangJudge(limit: 10)
+    var t = 1000.0
+    var firstFrozen: Double? = nil
+    for _ in 0..<40 {
+        t += 0.5
+        let v = j.check(now: t, beat: Heartbeat(pid: 5, wrote: t, main: 1000, render: 77), alive: true)
+        if v == .frozen && firstFrozen == nil { firstFrozen = t }
+    }
+    check(firstFrozen != nil && firstFrozen! > 1010 && firstFrozen! <= 1011.5, "main + picture stuck → frozen just after 10 s (\(firstFrozen ?? -1))")
+}
+// whole process stopped (writer stale too) → frozen
+do {
+    var j = HangJudge(limit: 10)
+    var t = 1000.0, v = HangJudge.Verdict.ok
+    for _ in 0..<30 { t += 0.5; v = j.check(now: t, beat: Heartbeat(pid: 5, wrote: 1000, main: 1000, render: 3), alive: true) }
+    check(v == .frozen, "heartbeat file stopped and no frames → frozen")
+}
+// healthy
+do {
+    var j = HangJudge(limit: 10)
+    var t = 1000.0, r: Int64 = 0, bad = false
+    for _ in 0..<100 { t += 0.5; r += 30; if j.check(now: t, beat: Heartbeat(pid: 5, wrote: t - 0.4, main: t - 0.3, render: r), alive: true) != .ok { bad = true } }
+    check(!bad, "healthy heartbeat → ok")
+}
+// Mac slept: Backstage's own gap resets the clocks (no restart right after wake)
+do {
+    var j = HangJudge(limit: 10)
+    _ = j.check(now: 1000, beat: Heartbeat(pid: 5, wrote: 1000, main: 1000, render: 10), alive: true)
+    let v = j.check(now: 4600, beat: Heartbeat(pid: 5, wrote: 1000, main: 1000, render: 10), alive: true)
+    let v2 = j.check(now: 4600.5, beat: Heartbeat(pid: 5, wrote: 4600.4, main: 4600.4, render: 11), alive: true)
+    check(v == .ok || v == .uiOnly, "woke from sleep → not frozen at once (\(v))")
+    check(v2 == .ok, "fresh beat after wake → ok")
+}
+// new pid (HongMix restarted) starts over; dead process → ok (exit watch handles it)
+do {
+    var j = HangJudge(limit: 10)
+    var t = 1000.0
+    for _ in 0..<15 { t += 0.5; _ = j.check(now: t, beat: Heartbeat(pid: 5, wrote: t, main: 1000, render: 1), alive: true) }
+    let v = j.check(now: t + 0.5, beat: Heartbeat(pid: 6, wrote: t, main: t, render: 1), alive: true)
+    check(v == .ok, "another HongMix (new pid) → fresh start")
+    check(j.check(now: t + 1, beat: nil, alive: true) == .ok, "no heartbeat file → ok")
+    check(j.check(now: t + 1.5, beat: Heartbeat(pid: 6, wrote: 0, main: 0, render: 0), alive: false) == .ok, "process gone → left to the exit watch")
+}
+// LiveState
+do {
+    var a = LiveState()
+    check(!a.hasLive, "empty state: nothing to restore")
+    let o = UUID(), i = UUID()
+    a.outputs = [o]; a.overlays = [2: i]; a.media = [i: .init(playing: true, position: 12)]
+    check(a.hasLive, "outputs → something to restore")
+    var b = a; b.media[i]!.position = 40
+    check(a.sameLive(as: b), "playhead moved only → same live set")
+    b.overlays = [:]
+    check(!a.sameLive(as: b), "overlay off → changed")
+    let d = try! JSONEncoder().encode(a)
+    let back = try! JSONDecoder().decode(LiveState.self, from: d)
+    check(back == a, "live state survives JSON")
+    var c = a; c.clean = true
+    check(!a.sameLive(as: c), "clean flag counts as a change")
+}
+print(failures == 0 ? "recovery: all passed" : "recovery: \(failures) FAILED")
+exit(failures == 0 ? 0 : 1)

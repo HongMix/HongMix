@@ -104,6 +104,47 @@ enum UISnapshots {
             // that add text (delay, HEVC warning, changed values, long URL) at the sheet's editor width, and lists every
             // combination whose content is wider (cut off) or taller than the pane. Answered as text — 2.8.2
             if name.lowercased() == "layoutcheck" { return layoutCheck(engine: engine) }
+            // "storage": Settings › Storage with this Mac's real sizes — 2.8.4
+            if name.lowercased() == "storage" {
+                return window(StorageSettings().environment(engine).frame(width: 860, height: 820),
+                              size: NSSize(width: 860, height: 820), title: "Snapshot storage")
+            }
+            // "recordings": the "move recordings to the Trash" list (nothing is moved) — 2.8.4
+            if name.lowercased() == "recordings" {
+                return window(RecordingPicker(done: {}).environment(engine), size: NSSize(width: 760, height: 560), title: "Snapshot recordings")
+            }
+            // "crashsettings": Settings › General down to the crash safety net (auto recovery options) — 2.8.4
+            if name.lowercased() == "crashsettings" {
+                return window(GeneralSettings().environment(engine).frame(width: 640, height: 1500),
+                              size: NSSize(width: 640, height: 1500), title: "Snapshot general")
+            }
+            // "recovery-<restoring|done|failed|idle>": the auto recovery banner in the main window — 2.8.4
+            if parts.count == 2, parts[0] == "recovery" {
+                switch parts[1] {
+                case "restoring": RecoveryModel.shared.preview(.restoring)
+                case "done": RecoveryModel.shared.preview(.done("YouTube · " + L("녹화") + " · NDI · " + Lf("오버레이 %@개", "2")))
+                case "failed": RecoveryModel.shared.preview(.failed("YouTube · " + Lf("오버레이 %@개", "1") + " — Twitch: " + L("연결 실패")))
+                default: RecoveryModel.shared.preview(.idle)
+                }
+                return nil
+            }
+            // "storageclean": run the automatic log cleanup now (answers what it would leave) — 2.8.4
+            if name.lowercased() == "storageclean" {
+                StorageManager.shared.autoClean()
+                return nil
+            }
+            // "freezetest": freeze HongMix for the frozen check — main thread AND picture stop for 120 s (dev only);
+            // "uifreeze-<s>": only the main thread stops for s seconds, the picture keeps going — 2.8.4
+            let devHooks = ProcessInfo.processInfo.environment["HONGMIX_TEST_HOOKS"] == "1"   // never in a normal launch
+            if devHooks, name.lowercased() == "freezetest" {
+                SwitcherEngine.testFreezeRender = true
+                DispatchQueue.main.async { sleep(120); SwitcherEngine.testFreezeRender = false }
+                return nil
+            }
+            if devHooks, parts.count == 2, parts[0] == "uifreeze", let sec = UInt32(parts[1]) {
+                DispatchQueue.main.async { sleep(min(sec, 120)) }
+                return nil
+            }
             // "midisettings": Settings › MIDI (Mackie Control section) — 2.8.3
             if name.lowercased() == "midisettings" {
                 return window(MIDISettingsView(midi: engine.midi).environment(engine)
