@@ -161,7 +161,7 @@ enum WebRemote {
 html,body{margin:0;height:100%;background:#111;color:#fff;font:600 18px -apple-system,system-ui,sans-serif}
 #pick{padding:16px}#pick h1{font-size:18px;color:#aaa;display:flex;justify-content:space-between;align-items:center}
 #lg{font-size:14px;background:#2a2a2e;color:#ddd;border:0;border-radius:8px;padding:6px 10px}
-#pick .in{display:flex;align-items:center;gap:14px;width:100%;margin:8px 0;padding:12px;font-size:20px;border-radius:12px;border:0;background:#2a2a2e;color:#fff;text-align:left}
+#pick .in{display:flex;align-items:center;gap:14px;width:100%;margin:8px 0;padding:12px;font-size:20px;border-radius:12px;border:0;background:#2a2a2e;color:#fff;text-align:left}#pick .in{overflow-wrap:anywhere;min-width:0}#pick .in img{flex:none}
 #pick img{flex:none;width:120px;aspect-ratio:16/9;object-fit:contain;background:#000;border-radius:6px}
 #light{display:none;position:fixed;inset:0;align-items:center;justify-content:center;flex-direction:column;transition:background .08s}
 #num{font-size:30vw;font-weight:800;line-height:1}#name{font-size:6vw;opacity:.85;margin-top:2vh;padding:0 4vw;text-align:center}

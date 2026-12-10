@@ -62,7 +62,7 @@ input[type=text],input[type=number]{font:inherit;background:#232327;color:#fff;b
 #lost{display:none;color:#ff6b6b}
 #pv:fullscreen{border:0;border-radius:0;width:100vw;height:100vh;aspect-ratio:auto}
 #pv.max{position:fixed;inset:0;z-index:9;border:0;border-radius:0;aspect-ratio:auto}
-#pv:fullscreen #pvTimer,#pv.max #pvTimer{font-size:min(28vw,50vh)}#pv:fullscreen #pvMsg,#pv.max #pvMsg{font-size:min(9vw,14vh)}#pv:fullscreen #pvTitle,#pv.max #pvTitle{font-size:min(6vw,7vh)}
+#pv:fullscreen #pvTimer,#pv.max #pvTimer{font-size:min(19vw,45vh)}#pv:fullscreen #pvMsg,#pv.max #pvMsg{font-size:min(9vw,14vh)}#pv:fullscreen #pvTitle,#pv.max #pvTitle{font-size:min(6vw,7vh)}
 </style></head><body>
 <h1><span id="h"></span><span><span id="lost"></span> <button id="fs"></button></span></h1>
 <div id="pv"><div id="pvTitle"></div><div id="pvTimer"></div><div id="pvMsg"></div></div>
