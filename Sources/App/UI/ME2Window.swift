@@ -468,11 +468,19 @@ struct ME2Strip: View {
 struct ME2Settings: View {
     @Environment(SwitcherEngine.self) var engine
     @ViewState private var name = ""
+    @ViewState private var tally = ME2Tally.mode
 
     var body: some View {
         Form {
             Toggle(L("ME 2 켜기 (두 번째 스위처)"), isOn: Binding(get: { engine.me2 != nil }, set: { engine.setME2Enabled($0) }))
             Text(L("ME 2는 자체 Preview·Program·오버레이 4개·FTB를 가집니다. 출력·모니터·버스에서 'ME 2'를 소스로 고르세요. 꺼 두면 부하가 전혀 늘지 않습니다."))
+                .font(.caption).foregroundColor(.secondary)
+            Picker(L("ME 2에만 나가는 입력의 탈리"), selection: Binding(get: { tally }, set: { ME2Tally.set($0); tally = $0 })) {
+                Text(L("빨강 (ME 1과 같이)")).tag(ME2Tally.red)
+                Text(L("노랑")).tag(ME2Tally.yellow)
+                Text(L("없음")).tag(ME2Tally.off)
+            }
+            Text(L("노랑은 X-Touch, 입력 모니터, MultiView 테두리에 보입니다. NDI, MIDI LED, 웹 탈리, API는 빨강으로 표시합니다."))
                 .font(.caption).foregroundColor(.secondary)
             if let p = engine.me2 {
                 TextField(L("이름"), text: $name)

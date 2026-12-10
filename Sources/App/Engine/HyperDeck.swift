@@ -35,12 +35,13 @@ final class HyperDeckEngine: ObservableObject {
     func cue(clip id: Int) { client.send(HyperDeckLogic.goto(clip: id)) }
     func toStart() { client.send(HyperDeckLogic.gotoClipStart) }
 
-    /// SwitcherEngine: Program changed from `old` to `new`.
-    func programChanged(from old: UUID?, to new: UUID?) {
-        guard Self.enabled, status == .connected, let l = linkedInput, old != new, old == l || new == l else { return }
-        if new == l, startedEarly { startedEarly = false; return }   // already rolling since the transition began
+    /// SwitcherEngine: what is on Program changed (ME 1, and ME 2 while it is on): `old` → `new`.
+    func programChanged(from old: [UUID?], to new: [UUID?]) {
+        guard Self.enabled, status == .connected, let l = linkedInput else { return }
+        guard let now = HyperDeckLogic.onAirChange(linked: l, from: old, to: new) else { return }
+        if now, startedEarly { startedEarly = false; return }   // already rolling since the transition began
         startedEarly = false
-        for c in HyperDeckLogic.commands(onAir: new == l, off: offAction) { client.send(c) }
+        for c in HyperDeckLogic.commands(onAir: now, off: offAction) { client.send(c) }
     }
 
     /// SwitcherEngine: a transition (or cut) to `id` begins. Play now, so the mix shows the deck moving, not a still.

@@ -3278,5 +3278,9 @@
   "Program에 (ME 1, 따라가는 ME 2도)": "on Program (ME 1, and ME 2 while it follows)",
   "ME 1에만 (홀)": "on ME 1 only (hall)",
   "ME 2에만 (방송, 끝나면 ME 2는 다시 ME 1을 따라감)": "on ME 2 only (stream; ME 2 follows ME 1 again when it ends)",
-  "GO 하면 Video Cue 입력을": "On GO, put the Video Cue input"
+  "GO 하면 Video Cue 입력을": "On GO, put the Video Cue input",
+  "ME 2 출력 중": "On air on ME 2",
+  "ME 2에만 나가는 입력의 탈리": "Tally for inputs live only on ME 2",
+  "빨강 (ME 1과 같이)": "Red (like ME 1)",
+  "노랑은 X-Touch, 입력 모니터, MultiView 테두리에 보입니다. NDI, MIDI LED, 웹 탈리, API는 빨강으로 표시합니다.": "Yellow shows on the X-Touch, input monitors and MultiView borders. NDI, MIDI LEDs, web tally and the API show red."
 }

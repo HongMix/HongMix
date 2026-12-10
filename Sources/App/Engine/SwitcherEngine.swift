@@ -95,6 +95,8 @@ private struct RenderState {
     var me2Monitors = 0
 
     func isOnAir(_ id: UUID) -> Bool { mes.contains { $0.isOnAir(id) } || master.isOnAir(id) }
+    /// On air on ME 1 or a Master Overlay (what the red tally means without ME 2).
+    func isOnAirME1(_ id: UUID) -> Bool { mes[0].isOnAir(id) || master.isOnAir(id) }
 
     /// Runs `body` on ME 2 when it exists.
     mutating func me2(_ body: (inout MEState) -> Void) { if mes.count > 1 { body(&mes[1]) } }
@@ -152,7 +154,7 @@ final class SwitcherEngine {
     private(set) var remoteOutputs: [OutputChannel] = []
     private var inputChildRevision = 0
     private var outputChildRevision = 0
-    private(set) var programID: UUID? { didSet { if programID != oldValue { programBefore = oldValue; programIDSubject.send(programID); videoCueOnAir(oldValue); HyperDeckEngine.shared.programChanged(from: oldValue, to: programID) } } }
+    private(set) var programID: UUID? { didSet { if programID != oldValue { programBefore = oldValue; programIDSubject.send(programID); videoCueOnAir(oldValue); HyperDeckEngine.shared.programChanged(from: [oldValue, me2?.programID], to: [programID, me2?.programID]) } } }
     /// Video Cue: start the next cue when its input goes on air / ready the next one when it leaves (per cue).
     private func videoCueOnAir(_ old: UUID?) {
         // per player: a cut from one player's input to another's is one leaving and the other going on air
@@ -172,7 +174,13 @@ final class SwitcherEngine {
     private(set) var overlayOn: [Bool] = Array(repeating: false, count: overlayCount)
     private(set) var ftbOn = false
     /// ME 2 as the operator sees it; nil = no second ME (the switcher works as before).
-    private(set) var me2: MEPanel?
+    private(set) var me2: MEPanel? {
+        didSet {      // a linked HyperDeck plays when its input is on Program of any ME
+            if me2?.programID != oldValue?.programID {
+                HyperDeckEngine.shared.programChanged(from: [programID, oldValue?.programID], to: [programID, me2?.programID])
+            }
+        }
+    }
     /// Master Overlays and Master FTB (above ME 1 and ME 2).
     private(set) var master = MasterPanel()
     /// Inputs ME 2 has on air (for Auto Play / Auto Restart across MEs).
@@ -745,25 +753,47 @@ final class SwitcherEngine {
     /// 0 = off, 1 = program (incl. visible overlays and what they show through layers, MultiLayout
     /// boxes and virtual inputs: the same rule as the render thread's onAirVideo), 2 = preview.
     func tally(of input: InputSource) -> Int {
-        if TallyRule.unified {
-            if isOnAir(input.id) { return 1 }
-        } else {                                 // 2.6.0 rule (default): Program and overlays that are on
-            if input.id == programID { return 1 }
-            for i in 0..<SwitcherEngine.overlayCount where overlayOn[i] && overlayIDs[i] == input.id { return 1 }
-        }
+        if liveOnME1(input.id) || (ME2Tally.mode != .off && liveOnME2(input.id)) { return 1 }
         if input.id == previewID { return 2 }
         return 0
     }
 
+    /// Live only on ME 2 while its tally colour is yellow (X-Touch, monitors and MultiView show yellow; the rest red).
+    func tallyIsME2(_ input: InputSource) -> Bool {
+        ME2Tally.mode == .yellow && !liveOnME1(input.id) && liveOnME2(input.id)
+    }
+
+    private func liveOnME1(_ id: UUID) -> Bool {
+        if TallyRule.unified { return Self.live(id, roots: me1Roots) { self.layerSources(of: $0) } }
+        // 2.6.0 rule (default): Program and overlays that are on
+        return id == programID || (0..<SwitcherEngine.overlayCount).contains { overlayOn[$0] && overlayIDs[$0] == id }
+    }
+
+    private func liveOnME2(_ id: UUID) -> Bool {
+        guard let m = me2 else { return false }
+        if TallyRule.unified { return Self.live(id, roots: me2Roots) { self.layerSources(of: $0) } }
+        return id == m.programID || (0..<MEPanel.overlayCount).contains { m.overlayOn[$0] && m.overlayIDs[$0] == id }
+    }
+
+    private static func live(_ id: UUID, roots: [UUID?], layers: (UUID?) -> [InputSource]) -> Bool {
+        roots.contains(id) || roots.contains { r in layers(r).contains { $0.id == id } }
+    }
+
     /// What is on air on any ME (main thread): ME 1 Program and overlays, ME 2 Program and overlays, Master Overlays.
-    private var airRoots: [UUID?] {
+    private var airRoots: [UUID?] { me1Roots + me2Roots }
+
+    /// ME 1 Program and overlays that are on, plus the Master Overlays (they are on every ME).
+    private var me1Roots: [UUID?] {
         var r: [UUID?] = [programID]
         for i in 0..<SwitcherEngine.overlayCount where overlayOn[i] { r.append(overlayIDs[i]) }
-        if let m = me2 {
-            r.append(m.programID)
-            for i in 0..<MEPanel.overlayCount where m.overlayOn[i] { r.append(m.overlayIDs[i]) }
-        }
         for i in 0..<MasterState.overlayCount where master.overlayOn[i] { r.append(master.overlayIDs[i]) }
+        return r
+    }
+
+    private var me2Roots: [UUID?] {
+        guard let m = me2 else { return [] }
+        var r: [UUID?] = [m.programID]
+        for i in 0..<MEPanel.overlayCount where m.overlayOn[i] { r.append(m.overlayIDs[i]) }
         return r
     }
 
@@ -2325,7 +2355,11 @@ final class SwitcherEngine {
         // option "one tally rule" (off by default): worked out outside the state lock, and only when a MultiView
         // or the NDI tally (every 5th tick) needs it
         let unifiedTally = TallyRule.unified
-        lazy var onAir: Set<UUID> = unifiedTally ? Self.onAirVideo(st, ins) : []
+        lazy var onAir: Set<UUID> = unifiedTally ? Self.onAirVideo(ins) { st.isOnAirME1($0) } : []
+        // live on ME 2 (counted by the ME 2 tally setting; empty without ME 2 or with it off)
+        let me2Tally = ME2Tally.mode
+        lazy var onME2: Set<UUID> = st.mes.count < 2 || me2Tally == .off ? []
+            : (unifiedTally ? Self.onAirVideo(ins) { st.mes[1].isOnAir($0) } : Self.directlyLive(st.mes[1]))
 
         if completed2 {
             DispatchQueue.main.async { self.syncME2() }
@@ -2460,7 +2494,7 @@ final class SwitcherEngine {
                 } else {
                     var mv = st.multiViews[0]
                     if case .multiviewID(let id) = src, let m = st.multiViews.first(where: { $0.id == id }) { mv = m }
-                    f = renderMultiView(mv, ins: ins, st: st, onAir: unifiedTally ? onAir : nil, program: program, me2: me2Frame, pvw: pvw, fmt: fmt)
+                    f = renderMultiView(mv, ins: ins, st: st, onAir: unifiedTally ? onAir : nil, onME2: onME2, me2Yellow: me2Tally == .yellow, program: program, me2: me2Frame, pvw: pvw, fmt: fmt)
                     mvLastFrames[src] = f
                 }
             }
@@ -2514,7 +2548,7 @@ final class SwitcherEngine {
                     let onOverlay = st.mes[0].overlays.contains { $0.id == i.id && $0.alpha > 0 }
                     onPgm = i.id == st.mes[0].programID || (st.mes[0].transitionActive && i.id == st.mes[0].previewID) || onOverlay
                 }
-                i.setTally(program: onPgm, preview: st.mes.contains { $0.previewID == i.id })
+                i.setTally(program: onPgm || onME2.contains(i.id), preview: st.mes.contains { $0.previewID == i.id })   // NDI has no yellow
             }
         }
 
@@ -2605,8 +2639,8 @@ final class SwitcherEngine {
     /// Render thread: inputs whose picture is on air now — what any ME or the Master Overlays show
     /// (RenderState.isOnAir), plus what those show through layers, MultiLayout boxes and virtual inputs.
     /// The same rule as the main thread's isOnAir, so NDI tally, MultiView borders and the API agree.
-    private static func onAirVideo(_ st: RenderState, _ ins: [InputSource]) -> Set<UUID> {
-        var stack = ins.map(\.id).filter { st.isOnAir($0) }
+    private static func onAirVideo(_ ins: [InputSource], _ isOnAir: (UUID) -> Bool) -> Set<UUID> {
+        var stack = ins.map(\.id).filter(isOnAir)
         var seen = Set<UUID>()
         while let id = stack.popLast() {
             guard seen.insert(id).inserted, let i = ins.first(where: { $0.id == id }) else { continue }
@@ -2616,11 +2650,22 @@ final class SwitcherEngine {
         return seen
     }
 
-    private func renderMultiView(_ mv: MultiViewConfig, ins: [InputSource], st: RenderState, onAir: Set<UUID>?, program: CVPixelBuffer?,
+    /// 2.6.0 rule: what one ME shows directly (Program, the incoming side of a transition, visible overlays).
+    private static func directlyLive(_ m: MEState) -> Set<UUID> {
+        var ids: Set<UUID> = []
+        if let p = m.programID { ids.insert(p) }
+        if m.transitionActive, let p = m.previewID { ids.insert(p) }
+        for o in m.overlays where o.alpha > 0 { if let id = o.id { ids.insert(id) } }
+        return ids
+    }
+
+    private func renderMultiView(_ mv: MultiViewConfig, ins: [InputSource], st: RenderState, onAir: Set<UUID>?, onME2: Set<UUID>, me2Yellow: Bool,
+                                 program: CVPixelBuffer?,
                                  me2: CVPixelBuffer?, pvw: InputSource?, fmt: VideoFormat) -> CVPixelBuffer? {
         let rects = mv.layout.rects(width: CGFloat(fmt.width), height: CGFloat(fmt.height))
         let green: (Float, Float, Float) = (0.16, 0.72, 0.24)
         let red: (Float, Float, Float) = (0.86, 0.16, 0.16)
+        let yellow: (Float, Float, Float) = (0.95, 0.75, 0.10)
         let gray: (Float, Float, Float) = (0.25, 0.25, 0.28)
         let bw = Float(max(2, fmt.height / 270))
         var tiles: [TileSpec] = []
@@ -2629,7 +2674,9 @@ final class SwitcherEngine {
             guard mv.showTally else { return gray }
             let live = onAir.map { $0.contains(i.id) }        // nil = 2.6.0 rule: Program and visible overlays
                 ?? (i.id == st.mes[0].programID || st.mes[0].overlays.contains { $0.id == i.id && $0.alpha > 0 })
-            return live ? red : (st.mes.contains { $0.previewID == i.id } ? green : gray)
+            if live { return red }
+            if onME2.contains(i.id) { return me2Yellow ? yellow : red }
+            return st.mes.contains { $0.previewID == i.id } ? green : gray
         }
         let below = mv.showLabels && mv.labelsBelow
         let labelH = MultiViewConfig.labelBarHeight(frameHeight: CGFloat(fmt.height))
@@ -3447,6 +3494,16 @@ final class IsoStatusBox {
 /// PR #63 as an option (Settings › General › On-air safety), off by default: one "on air" rule for every tally —
 /// layers, MultiLayout boxes and virtual-input originals of what is on air light red too, and the MultiView
 /// border of the incoming source turns red during a transition. Off = the 2.6.0 rules.
+/// Tally for an input that is live only on ME 2 (with ME 2 on): red like ME 1 (default), yellow where the
+/// device can show it (X-Touch, input monitors, MultiView; NDI, MIDI LEDs, web tally and the API show red), or none.
+enum ME2Tally: String, CaseIterable {
+    case red, yellow, off
+    static let key = "me2Tally"
+    /// Read by the render thread every tick: set at launch and by the setting.
+    nonisolated(unsafe) static var mode = ME2Tally(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .red
+    static func set(_ m: ME2Tally) { UserDefaults.standard.set(m.rawValue, forKey: key); mode = m }
+}
+
 enum TallyRule {
     static let key = "tallyOneRule"
     /// Read by the render thread every tick: a plain flag, set at launch and by the setting.
