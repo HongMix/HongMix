@@ -3180,5 +3180,6 @@
   "폴더 열기": "Open folder",
   "항목별": "By type",
   "휴지통으로 옮기기": "Move to Trash",
-  "휴지통을 거치지 않고 바로 지웁니다. 되돌릴 수 없습니다.": "Deletes right away without the Trash. This can't be undone."
+  "휴지통을 거치지 않고 바로 지웁니다. 되돌릴 수 없습니다.": "Deletes right away without the Trash. This can't be undone.",
+  "지금 비우기": "Clear now"
 }

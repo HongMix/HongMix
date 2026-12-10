@@ -76,7 +76,7 @@ struct StorageSettings: View {
         .onAppear { if scanOnAppear { store.scan() } }
         .sheet(isPresented: $picking) { RecordingPicker(done: { picking = false }) }
         .alert(confirmTitle, isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } })) {
-            Button(L("비우기"), role: .destructive) { if let c = confirm { store.clear(c) }; confirm = nil }
+            Button(L("지금 비우기"), role: .destructive) { if let c = confirm { store.clear(c) }; confirm = nil }
             Button(L("취소"), role: .cancel) { confirm = nil }
         } message: {
             Text(L("휴지통을 거치지 않고 바로 지웁니다. 되돌릴 수 없습니다."))
@@ -134,7 +134,7 @@ struct StorageSettings: View {
     }
 
     private func clearButton(_ c: StorageManager.Category) -> some View {
-        Button(L("비우기")) { confirm = c }
+        Button(L("지금 비우기")) { confirm = c }
             .disabled((store.sizes[c] ?? 0) == 0)
     }
 
