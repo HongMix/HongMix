@@ -3241,5 +3241,13 @@
   "타일·탈리·멀티뷰·웹 리모트에 이 이름이 나옵니다. 타일 아래 줄에는 언제나 덱 이름과 클립이 보입니다.": "Tiles, tally, MultiView and the web remote show this name. The strip under the tile always shows the deck name and clip.",
   "HyperDeck 클립 고르기 (대기)": "Pick a HyperDeck clip (cued)",
   "블랙매직": "Blackmagic",
-  "HyperDeck %@ · %@": "HyperDeck %@ · %@"
+  "HyperDeck %@ · %@": "HyperDeck %@ · %@",
+  "오디오 미터": "Audio meters",
+  "웨이브폼": "Waveform",
+  "스코프 · 오디오": "Scopes · audio",
+  "스코프가 볼 화면": "What the scope looks at",
+  "오디오 미터 (Master·버스·입력)": "Audio meters (Master, buses, inputs)",
+  "칸 오른쪽에 오디오 미터": "Audio meter on the right edge",
+  "이 칸 소리의 레벨을 오른쪽 가장자리에 표시 (Program·Preview 칸은 Master·Preview 입력)": "Shows this cell's sound level on its right edge (a Program cell shows Master; a Preview cell, the Preview input)",
+  "볼 화면": "Source"
 }

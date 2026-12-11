@@ -58,6 +58,42 @@ enum UISnapshots {
         case "multiview":
             return view(MultiViewEditor().environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 980, height: 720), to: path)
+        // 2.8.7: MultiView 1 as a 3×3 with every scope, the audio-meter cell and edge meters (test hook; path unused)
+        case "mvscopetest":
+            var mv = MultiViewConfig(name: engine.multiViews.first?.name ?? "MultiView 1", layout: .grid9)
+            let ins = engine.inputs.map(\.id)
+            var slots: [MultiViewSlot] = [.preview, .program, ins.first.map { .input($0) } ?? .auto,
+                                          .empty, .empty, .empty, .empty, .empty, ins.count > 1 ? .input(ins[1]) : .auto]
+            mv.slots = slots
+            mv.setSpecial(MultiViewSpecial(kind: .scope, scope: .waveform), at: 3)
+            mv.setSpecial(MultiViewSpecial(kind: .scope, scope: .parade), at: 4)
+            mv.setSpecial(MultiViewSpecial(kind: .scope, scope: .vector), at: 5)
+            mv.setSpecial(MultiViewSpecial(kind: .scope, scope: .histogram, target: "preview"), at: 6)
+            mv.setSpecial(MultiViewSpecial(kind: .audio), at: 7)
+            mv.meterCells = [0, 1, 2, 8]
+            slots = []
+            var all = engine.multiViews
+            guard !all.isEmpty else { return "No MultiView" }
+            mv.id = all[0].id; all[0] = mv; engine.multiViews = all
+            return nil
+        case "replaytest":   // test hook: replay footage into `path` (a test folder), 2 GB at most
+            var r = ReplayEngine.shared.settings
+            // path = "folder|cameraUUID,cameraUUID…"
+            let parts = path.split(separator: "|", maxSplits: 1).map(String.init)
+            r.folder = parts[0]; r.maxGB = 2; r.autoDelete = true
+            if parts.count > 1 {
+                var ids = parts[1].split(separator: ",").map(String.init)
+                while ids.count < ReplaySettings.maxCameras { ids.append("") }
+                r.cameraIDs = Array(ids.prefix(ReplaySettings.maxCameras))
+            }
+            ReplayEngine.shared.settings = r
+            return nil
+        case "mvplain":     // test hook: MultiView 1 back to the standard layout
+            var all = engine.multiViews
+            guard !all.isEmpty else { return "No MultiView" }
+            var std = MultiViewConfig.standard(); std.id = all[0].id; std.name = all[0].name
+            all[0] = std; engine.multiViews = all
+            return nil
         // 2.8.6: several HyperDecks / Videohubs
         case "blackmagic":
             return view(BlackmagicSettings().environment(engine).frame(width: 720, height: 620),

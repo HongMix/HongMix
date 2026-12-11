@@ -83,6 +83,43 @@ enum MultiViewSlot: Codable, Hashable {
     case talent
 }
 
+/// 2.8.7: a cell showing a scope or the audio meters instead of a picture. Saved apart from `slots` (where the
+/// cell is `.empty`), so an older HongMix reads the file and shows that cell empty instead of losing every cell.
+struct MultiViewSpecial: Codable, Hashable {
+    enum Kind: String, Codable { case scope, audio }
+    enum Scope: String, Codable, CaseIterable { case waveform, parade, vector, histogram }
+    var kind: Kind
+    var scope: Scope = .waveform
+    /// What the scope looks at: "program", "preview" or an input's UUID string.
+    var target = "program"
+
+    init(kind: Kind, scope: Scope = .waveform, target: String = "program") {
+        self.kind = kind; self.scope = scope; self.target = target
+    }
+    private enum K: String, CodingKey { case kind, scope, target }
+    init(from decoder: Decoder) throws {   // an unknown kind fails (the cell stays empty); unknown fields keep defaults
+        let c = try decoder.container(keyedBy: K.self)
+        kind = try c.decode(Kind.self, forKey: .kind)
+        scope = (try? c.decode(Scope.self, forKey: .scope)) ?? .waveform
+        target = (try? c.decode(String.self, forKey: .target)) ?? "program"
+    }
+
+    var scopeName: String {
+        switch scope {
+        case .waveform: "WAVEFORM"
+        case .parade: "RGB PARADE"
+        case .vector: "VECTORSCOPE"
+        case .histogram: "HISTOGRAM"
+        }
+    }
+}
+
+/// Decodes one element on its own: a bad or unknown entry becomes nil instead of failing the whole list.
+struct Lenient<T: Decodable>: Decodable {
+    let value: T?
+    init(from decoder: Decoder) throws { value = try? T(from: decoder) }
+}
+
 /// One user-made MultiView: a layout plus what each cell shows.
 struct MultiViewConfig: Codable, Identifiable, Equatable {
     var id = UUID()
@@ -102,6 +139,25 @@ struct MultiViewConfig: Codable, Identifiable, Equatable {
     var hiddenLabels: [Int] = []
     /// Labels on the picture centred at the bottom. Off (default): on the bottom-left corner, as in 2.5.1.
     var centerLabels = false
+    /// 2.8.7: per cell, a scope or the audio meters (nil = the picture `slots` says). Only used while the slot is `.empty`.
+    var specials: [MultiViewSpecial?] = []
+    /// 2.8.7: cells with a level meter on their right edge (the input's sound; a Program cell: Master; a Preview cell: the Preview input).
+    var meterCells: [Int] = []
+
+    func special(_ i: Int) -> MultiViewSpecial? {
+        guard specials.indices.contains(i), slot(i) == .empty else { return nil }
+        return specials[i]
+    }
+    mutating func setSpecial(_ sp: MultiViewSpecial?, at i: Int) {
+        guard (0..<layout.cellCount).contains(i) else { return }
+        if specials.count <= i { specials += Array(repeating: nil, count: i + 1 - specials.count) }
+        specials[i] = sp
+        while let last = specials.last, last == nil { specials.removeLast() }
+    }
+    func meterShown(_ i: Int) -> Bool { meterCells.contains(i) }
+    mutating func toggleMeter(_ i: Int) {
+        if meterCells.contains(i) { meterCells.removeAll { $0 == i } } else { meterCells.append(i) }
+    }
 
     func labelShown(_ i: Int) -> Bool { showLabels && !hiddenLabels.contains(i) }
     mutating func toggleLabel(_ i: Int) {
@@ -116,7 +172,7 @@ struct MultiViewConfig: Codable, Identifiable, Equatable {
         self.simpleLabels = simpleLabels
     }
 
-    private enum K: String, CodingKey { case id, name, layout, slots, showLabels, showTally, labels, labelsBelow, simpleLabels, hiddenLabels, centerLabels }
+    private enum K: String, CodingKey { case id, name, layout, slots, showLabels, showTally, labels, labelsBelow, simpleLabels, hiddenLabels, centerLabels, specials, meterCells }
 
     // Tolerant: MultiViews saved by an older HongMix miss the newer keys.
     init(from decoder: Decoder) throws {
@@ -132,6 +188,20 @@ struct MultiViewConfig: Codable, Identifiable, Equatable {
         simpleLabels = (try? c.decode(Bool.self, forKey: .simpleLabels)) ?? false
         hiddenLabels = (try? c.decode([Int].self, forKey: .hiddenLabels)) ?? []
         centerLabels = (try? c.decode(Bool.self, forKey: .centerLabels)) ?? false
+        specials = ((try? c.decode([Lenient<MultiViewSpecial>].self, forKey: .specials)) ?? []).map(\.value)
+        meterCells = (try? c.decode([Int].self, forKey: .meterCells)) ?? []
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: K.self)
+        try c.encode(id, forKey: .id); try c.encode(name, forKey: .name); try c.encode(layout, forKey: .layout)
+        try c.encode(slots, forKey: .slots); try c.encode(showLabels, forKey: .showLabels); try c.encode(showTally, forKey: .showTally)
+        try c.encode(labels, forKey: .labels); try c.encode(labelsBelow, forKey: .labelsBelow)
+        try c.encode(simpleLabels, forKey: .simpleLabels); try c.encode(hiddenLabels, forKey: .hiddenLabels)
+        try c.encode(centerLabels, forKey: .centerLabels)
+        // only when used, so a MultiView without them saves exactly as before
+        if !specials.isEmpty { try c.encode(specials, forKey: .specials) }
+        if !meterCells.isEmpty { try c.encode(meterCells, forKey: .meterCells) }
     }
 
     /// Labels below: the picture (cell aspect, centred, a margin all round) and the label strip right under it.
@@ -188,6 +258,8 @@ struct MultiViewConfig: Codable, Identifiable, Equatable {
             return l.defaultSlot(i)
         }
         labels = Array(labels.prefix(l.cellCount))     // labels stay with their cell number, like the slots
+        specials = Array(specials.prefix(l.cellCount))
+        meterCells.removeAll { $0 >= l.cellCount }
     }
 
     /// Own label for cell `i` ("" = automatic).

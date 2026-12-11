@@ -175,6 +175,7 @@ struct MultiViewEditor: View {
                     Button(L("기본값으로")) {
                         var v = mv.wrappedValue
                         v.slots = []
+                        v.specials = []; v.meterCells = []     // 2.8.7: scopes and edge meters go too
                         mv.wrappedValue = v
                     }
                     .cueKey()
@@ -274,6 +275,7 @@ private struct CellCanvas: View {
     private func cellNames() -> [String] {
         let targets = config.cellTargets(inputIDs: engine.inputs.map(\.id))
         return targets.indices.map { k in
+            if let sp = config.special(k) { return config.customLabel(k) ?? specialName(sp) }
             let isAuto = config.slot(k) == .auto
             switch targets[k] {
             case .preview: return config.customLabel(k) ?? "PREVIEW"
@@ -288,6 +290,28 @@ private struct CellCanvas: View {
         }
     }
 
+    private func specialName(_ sp: MultiViewSpecial) -> String {
+        guard sp.kind == .scope else { return L("오디오 미터") }
+        return scopeTitle(sp.scope) + " · " + targetTitle(sp.target)
+    }
+    private func scopeTitle(_ s: MultiViewSpecial.Scope) -> String {
+        switch s {
+        case .waveform: L("웨이브폼")
+        case .parade: L("RGB 퍼레이드")
+        case .vector: L("벡터스코프")
+        case .histogram: L("히스토그램")
+        }
+    }
+    private func targetTitle(_ t: String) -> String {
+        switch t {
+        case "program": return "Program"
+        case "preview": return "Preview"
+        default:
+            guard let i = UUID(uuidString: t).flatMap({ engine.input(withID: $0) }) else { return L("입력 (없음)") }
+            return "\(engine.number(of: i)). \(i.name)"
+        }
+    }
+
     private func color(_ s: MultiViewSlot) -> Color {
         switch s {
         case .preview: return Theme.preview.opacity(0.55)
@@ -299,18 +323,21 @@ private struct CellCanvas: View {
         }
     }
 
-    private func set(_ i: Int, _ s: MultiViewSlot) {
+    private func set(_ i: Int, _ s: MultiViewSlot, special: MultiViewSpecial? = nil) {
         var v = config
         var slots = v.resolvedSlots
-        slots[i] = s
+        slots[i] = special == nil ? s : .empty     // a scope / meter cell is empty to an older HongMix
         v.slots = slots
+        v.setSpecial(special, at: i)
+        if special != nil { v.meterCells.removeAll { $0 == i } }
         config = v
     }
 
     private func cell(_ i: Int, title: String) -> some View {
         let s = config.slot(i)
+        let sp = config.special(i)
         return ZStack {
-            color(s)
+            if sp != nil { Color.teal.opacity(0.4) } else { color(s) }
             VStack(spacing: 2) {
                 Text("\(i + 1)").font(.system(size: 9, weight: .bold)).foregroundColor(.white.opacity(0.5))
                 Text(title).font(.system(size: 11, weight: .semibold)).foregroundColor(.white)
@@ -348,6 +375,31 @@ private struct CellCanvas: View {
                     choice("Program", i, .program)
                     choice("Talent Display", i, .talent)
                     Divider().padding(.vertical, 3)
+                    Text(L("스코프 · 오디오")).font(.system(size: 10, weight: .bold)).foregroundColor(.secondary)
+                    ForEach(MultiViewSpecial.Scope.allCases, id: \.self) { sc in
+                        specialChoice(scopeTitle(sc), i, MultiViewSpecial(kind: .scope, scope: sc,
+                                                                          target: config.special(i)?.target ?? "program"))
+                    }
+                    if let cur = config.special(i), cur.kind == .scope {
+                        Picker(L("볼 화면"), selection: Binding(get: { cur.target }, set: { t in
+                            var v = config; var n = cur; n.target = t; v.setSpecial(n, at: i); config = v
+                        })) {
+                            Text("Program").tag("program")
+                            Text("Preview").tag("preview")
+                            ForEach(engine.inputs) { inp in Text("\(engine.number(of: inp)). \(inp.name)").tag(inp.id.uuidString) }
+                        }
+                        .padding(.leading, 22)
+                        .help(L("스코프가 볼 화면"))
+                    }
+                    specialChoice(L("오디오 미터 (Master·버스·입력)"), i, MultiViewSpecial(kind: .audio))
+                    if sp == nil, s != .empty, s != .talent {
+                        Toggle(L("칸 오른쪽에 오디오 미터"), isOn: Binding(get: { config.meterShown(i) }, set: { _ in
+                            var v = config; v.toggleMeter(i); config = v
+                        }))
+                        .toggleStyle(.checkbox).padding(.vertical, 3).padding(.horizontal, 4)
+                        .help(L("이 칸 소리의 레벨을 오른쪽 가장자리에 표시 (Program·Preview 칸은 Master·Preview 입력)"))
+                    }
+                    Divider().padding(.vertical, 3)
                     ForEach(engine.inputs) { inp in
                         choice("\(engine.number(of: inp)). \(inp.name)", i, .input(inp.id))
                     }
@@ -367,13 +419,31 @@ private struct CellCanvas: View {
                 set: { config.setLabel($0, at: i) })
     }
 
+    private func specialChoice(_ title: String, _ i: Int, _ sp: MultiViewSpecial) -> some View {
+        let cur = config.special(i)
+        let on = cur?.kind == sp.kind && (sp.kind == .audio || cur?.scope == sp.scope)
+        return Button {
+            set(i, .empty, special: sp)
+            if sp.kind == .audio { editing = nil }   // a scope keeps the popover open to pick what it looks at
+        } label: {
+            HStack {
+                Image(systemName: "checkmark").opacity(on ? 1 : 0)
+                Text(title).lineLimit(1)
+                Spacer()
+            }
+            .contentShape(Rectangle())
+            .padding(.vertical, 3).padding(.horizontal, 4)
+        }
+        .buttonStyle(.plain)
+    }
+
     private func choice(_ title: String, _ i: Int, _ s: MultiViewSlot) -> some View {
         Button {
             set(i, s)
             editing = nil
         } label: {
             HStack {
-                Image(systemName: "checkmark").opacity(config.slot(i) == s ? 1 : 0)
+                Image(systemName: "checkmark").opacity(config.slot(i) == s && config.special(i) == nil ? 1 : 0)
                 Text(title).lineLimit(1)
                 Spacer()
             }

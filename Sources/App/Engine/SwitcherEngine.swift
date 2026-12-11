@@ -500,6 +500,8 @@ final class SwitcherEngine {
     // MultiView frame skipping under load (render thread only)
     @ObservationIgnored private var mvThrottle = MultiViewThrottle()
     @ObservationIgnored private var mvLastFrames: [BusSource: CVPixelBuffer] = [:]
+    /// 2.8.7, render thread: a scope cell's label, kept until the input's name changes (no string work per frame)
+    @ObservationIgnored private var scopeLabels: [MultiViewSpecial: (k: Int?, name: String, label: String)] = [:]
     @ObservationIgnored private var mvUsed: Set<BusSource> = []
     @ObservationIgnored private var mvTicks = 0
     @ObservationIgnored private var mvDroppedSeen = 0
@@ -2634,9 +2636,65 @@ final class SwitcherEngine {
         }
         let below = mv.showLabels && mv.labelsBelow
         let labelH = MultiViewConfig.labelBarHeight(frameHeight: CGFloat(fmt.height))
+        // 2.8.7: a level meter on a cell's right edge — solid tiles (no buffer, all border), green / yellow / red
+        func solid(_ rect: CGRect, _ c: (Float, Float, Float)) {
+            guard rect.width >= 1, rect.height >= 1 else { return }
+            tiles.append(TileSpec(buffer: nil, params: LayerParams(), rect: rect, borderColor: c,
+                                  borderWidth: Float(max(rect.width, rect.height))))
+        }
+        func meterBar(x: CGFloat, bottom: CGFloat, w: CGFloat, h: CGFloat, level: Float) {
+            let f = MultiViewExtras.fraction(level: level)
+            let y0 = MultiViewExtras.yellowAt, r0 = MultiViewExtras.redAt
+            solid(CGRect(x: x, y: bottom - h * CGFloat(min(f, y0)), width: w, height: h * CGFloat(min(f, y0))), (0.16, 0.78, 0.3))
+            if f > y0 { solid(CGRect(x: x, y: bottom - h * CGFloat(min(f, r0)), width: w, height: h * CGFloat(min(f, r0) - y0)), (0.95, 0.8, 0.15)) }
+            if f > r0 { solid(CGRect(x: x, y: bottom - h * CGFloat(f), width: w, height: h * CGFloat(f - r0)), (0.92, 0.2, 0.2)) }
+        }
+        func edgeMeter(_ r: CGRect, _ lv: (Float, Float), labelOnPicture: Bool) {
+            let inset = CGFloat(bw) + 4
+            let w = max(3, (r.width * 0.014).rounded())
+            // stops above a label on the picture (labels are drawn last and would cover its green part)
+            let h = r.height - 2 * inset - (labelOnPicture ? labelH : 0)
+            guard h > 8 else { return }
+            let x = r.maxX - inset - 2 * w - 1
+            let bottom = r.minY + inset + h
+            solid(CGRect(x: x - 2, y: r.minY + inset - 2, width: 2 * w + 5, height: h + 4), (0.05, 0.05, 0.05))
+            meterBar(x: x, bottom: bottom, w: w, h: h, level: lv.0)
+            meterBar(x: x + w + 1, bottom: bottom, w: w, h: h, level: lv.1)
+        }
         for (idx, cell) in rects.enumerated() {
             var t: TileSpec
             let r = below ? MultiViewConfig.labelBelowRects(cell: cell, labelHeight: labelH).picture : cell
+            if let sp = mv.special(idx) {   // 2.8.7: scope / audio meters (the slot is .empty)
+                let ex = MultiViewExtras.shared
+                switch sp.kind {
+                case .scope:
+                    t = TileSpec(buffer: ex.scopeFrame(target: sp.target, scope: sp.scope, engine: self), params: LayerParams(), rect: r)
+                    let k = sp.target == "program" || sp.target == "preview" ? nil
+                        : UUID(uuidString: sp.target).flatMap { id in ins.firstIndex { $0.id == id } }
+                    let name = k.map { ins[$0].nameSnapshot } ?? ""
+                    if let c = scopeLabels[sp], c.k == k, c.name == name {
+                        t.label = c.label
+                    } else {
+                        let what = sp.target == "program" ? "PROGRAM" : sp.target == "preview" ? "PREVIEW"
+                            : k.map { "\($0 + 1)  \(ins[$0].nameSnapshot)" } ?? "—"
+                        let label = sp.scopeName + "  " + what
+                        if scopeLabels.count > 64 { scopeLabels.removeAll() }
+                        scopeLabels[sp] = (k, name, label)
+                        t.label = label
+                    }
+                case .audio:
+                    t = TileSpec(buffer: ex.audioPanel(engine: self), params: LayerParams(), rect: r)
+                    t.label = "AUDIO"
+                }
+                t.borderColor = gray
+                if let own = mv.customLabel(idx) { t.label = own }
+                t.labelBelow = below
+                t.labelCentered = mv.centerLabels
+                t.borderWidth = bw
+                if !mv.labelShown(idx) { t.label = nil }
+                tiles.append(t)
+                continue
+            }
             switch targets[idx] {
             case .preview:
                 t = fullTile(pvw, rect: r)
@@ -2674,6 +2732,15 @@ final class SwitcherEngine {
             t.borderWidth = bw
             if !mv.labelShown(idx) { t.label = nil }
             tiles.append(t)
+            if !mv.meterCells.isEmpty, mv.meterShown(idx) {
+                let onPic = t.label != nil && !below
+                switch targets[idx] {
+                case .input(let id): edgeMeter(r, audioMixer.meter(for: id), labelOnPicture: onPic)
+                case .preview: if let p = pvw { edgeMeter(r, audioMixer.meter(for: p.id), labelOnPicture: onPic) }
+                case .program: edgeMeter(r, audioMixer.master, labelOnPicture: onPic)
+                default: break
+                }
+            }
         }
         return mixer?.renderTiles(tiles)
     }

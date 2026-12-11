@@ -573,8 +573,10 @@ final class MetalMixer {
         var cpuLabels: [(CVPixelBuffer, [TileSpec])] = []
         let outs = batch.map { tiles -> CVPixelBuffer? in
             guard let out = encodeTiles(tiles, cmd, &keep) else { return nil }
-            let labeled = tiles.filter { $0.label != nil }
-            if !labeled.isEmpty, !encodeLabels(labeled, into: out, cmd) { cpuLabels.append((out, labeled)) }
+            // labelImage skips tiles without a label: no filtered copy of the list per frame
+            if tiles.contains(where: { $0.label != nil }), !encodeLabels(tiles, into: out, cmd) {
+                cpuLabels.append((out, tiles.filter { $0.label != nil }))
+            }
             return out
         }
         cmd.commit()
@@ -590,11 +592,11 @@ final class MetalMixer {
             return nil
         }
         enc.setComputePipelineState(tilePipeline)
-        // full-frame black first
-        var all = [TileSpec(buffer: nil, params: LayerParams(),
-                            rect: CGRect(x: 0, y: 0, width: format.width, height: format.height))]
-        all.append(contentsOf: tiles)
-        for tile in all {
+        // full-frame black first (encoded on its own: no combined copy of the tile list per frame)
+        let black = TileSpec(buffer: nil, params: LayerParams(),
+                             rect: CGRect(x: 0, y: 0, width: format.width, height: format.height))
+        for k in -1..<tiles.count {
+            let tile = k < 0 ? black : tiles[k]
             var lp = tile.params
             if let pb = tile.buffer, let src = inputTexture(pb) {
                 keep.append(contentsOf: src.keep)
@@ -632,7 +634,14 @@ final class MetalMixer {
     }
     /// Labels rarely change: each is drawn on the CPU once and then blended in on the GPU, in the same
     /// command buffer as the tiles (before, every MultiView frame locked its IOSurface and redrew every label).
-    private var labelCache: [String: LabelImage] = [:]
+    /// What a label image depends on. A struct key (2.8.7): looking one up builds no string, so a MultiView's
+    /// labels cost no allocation per frame.
+    private struct LabelKey: Hashable {
+        let text: String
+        let x, y, w, h: CGFloat
+        let below, centered, live: Bool
+    }
+    private var labelCache: [LabelKey: LabelImage] = [:]
     private lazy var labelPipeline: MTLRenderPipelineState? = {
         let rd = MTLRenderPipelineDescriptor()
         rd.vertexFunction = ctx.library.makeFunction(name: "displayVertex")
@@ -700,7 +709,8 @@ final class MetalMixer {
         guard let text = tile.label else { return nil }
         let W = format.width, H = format.height
         let r = tile.rect
-        let key = "\(text)\u{1}\(r.minX),\(r.minY),\(r.width),\(r.height),\(tile.labelBelow),\(tile.labelCentered),\(tile.labelLive)"
+        let key = LabelKey(text: text, x: r.minX, y: r.minY, w: r.width, h: r.height,
+                           below: tile.labelBelow, centered: tile.labelCentered, live: tile.labelLive)
         if let im = labelCache[key] { return im }
         let barH = MultiViewConfig.labelBarHeight(frameHeight: CGFloat(H))
         let fontSize = barH / 1.5
