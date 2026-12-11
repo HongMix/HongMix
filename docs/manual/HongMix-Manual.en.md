@@ -213,6 +213,20 @@ A virtual input shows the same picture as another input without decoding it agai
 
 A clock is **never on air** by default: it can't go to Preview, Program, an overlay or a layer, but shows in a MultiView and on monitor outputs. Any input can be set like that in **Input settings › General › Never on air**.
 
+### Test Signal (2.8.8)
+
+**Add Input › Test Signal** is a test card made inside the app (no file), at the canvas resolution and frame rate. Everything is on one screen:
+
+- **Pattern**: SMPTE color bars 75% / 100%, grayscale or black. The bottom 30% is a black band holding the sweep track (0, 25, 50, 75 and 100% marks, green at the ends).
+- **Sync**: **Sweep + flash** (default): a white bar runs left ↔ right (round trip 1, 2 or 4 s). On the frame it touches the left end, **only the left channel** beeps, the L box lights green and the frame flashes white; the right end does the same for R. **Sweep only** has no flash. **Flash only** gives one white frame and a beep every second (alternate L / R, both, L only or R only).
+- Each beep starts on the **first sample** of its frame and lasts one frame. Picture and sound are made from the same frame number, so the time between flash and beep wherever you receive it (recording, stream, monitor) is that path's A/V sync error.
+- **Audio**: sync beeps, continuous tone or off. L and R each on/off, frequency (400 Hz–2 kHz) and level (default −20 dBFS). The L / R box lights green on the frames that channel sounds, so you can see and hear whether the channels are swapped.
+- **Countdown**: set a length in seconds; the middle box counts mm:ss:ff down one frame at a time. When it ends: loop, hold at 0, black, or cut to another input (only while this input is on Program, once; **Restart** arms it again).
+- **On-screen info**: timecode (TC, time of day or elapsed time), frame number, input name · resolution · fps, and one line of your own text — each on or off, at the top, center, bottom left or bottom right.
+- The frame number follows the output frame clock: if the output skips a frame, the number skips too, so a drop shows on screen.
+- **Safety**: a TEST badge on the input tile; on Program it turns into a red **⚠ TEST SIGNAL**, also on the MultiView's Program cell. Unused, it costs nothing. It is saved as a color-bars input, so older versions open it as SMPTE bars.
+- API: `AddInput&Value=TestSignal` (or `TestSignal|{"countdown":true,"seconds":30}` as JSON), `Restart&Input=n`.
+
 ### OMT
 
 HongMix does not bundle the OMT libraries. Install the official v1.0.0.19 binaries once in Terminal:

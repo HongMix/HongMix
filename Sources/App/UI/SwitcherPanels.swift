@@ -1303,6 +1303,7 @@ struct InputBox: View {
             VStack(spacing: 3) {
                 inputMonitor.help(L("클릭: Preview · 더블클릭: Input Settings"))
                     .overlay(alignment: .topLeading) { if input.config.kind == .videoCall { GuestTileBadge(input: input) } }
+                    .overlay(alignment: .topTrailing) { if input is TestSignalInput { TestSignalBadge(onAir: isProgram) } }
                     .overlay(alignment: .bottom) {
                         if hovering {
                             tileControls.padding(.top, 3)
@@ -1330,6 +1331,7 @@ struct InputBox: View {
             VStack(spacing: 3) {
                 inputMonitor.help(L("클릭: Preview · 더블클릭: Input Settings"))
                     .overlay(alignment: .topLeading) { if input.config.kind == .videoCall { GuestTileBadge(input: input) } }
+                    .overlay(alignment: .topTrailing) { if input is TestSignalInput { TestSignalBadge(onAir: isProgram) } }
                 listNowPlaying
                 if let deck = input as? SlideDeckInput { TileSlideStrip(deck: deck) }
                 if hyperdeckOn, let hd = hyperdecks.device(linkedTo: input.id) { TileHyperDeckStrip(deck: hd) }
@@ -2962,5 +2964,19 @@ struct ChannelRenameForm: View {
             Toggle(L("입력 번호 표시 (모든 채널)"), isOn: $showsNumbers)
         }
         .padding(12)
+    }
+}
+
+/// Corner badge of a Test Signal input tile: always marks it as a test signal, red while it is on Program (2.8.8).
+struct TestSignalBadge: View {
+    let onAir: Bool
+    var body: some View {
+        Text(onAir ? "⚠ TEST SIGNAL" : "TEST")
+            .font(.system(size: 9, weight: .heavy)).foregroundColor(.white)
+            .padding(.horizontal, 5).padding(.vertical, 2)
+            .background(onAir ? Theme.live : Color.black.opacity(0.7))
+            .clipShape(RoundedRectangle(cornerRadius: 3))
+            .padding(4)
+            .help(L("테스트 신호 입력입니다. Program에 올라가면 빨갛게 표시됩니다."))
     }
 }

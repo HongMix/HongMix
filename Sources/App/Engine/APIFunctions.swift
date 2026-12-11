@@ -1600,7 +1600,7 @@ enum APIProcessor {
     /// "Stream|srt://…", "Title|LowerThird", "VideoCue", "MultiLayout"
     private static func addInput(_ value: String, _ e: SwitcherEngine) -> String? {
         var parts = value.split(separator: "|", maxSplits: 1).map(String.init)
-        if parts.count == 1, ["videocue", "multilayout", "clock", "videocall", "guest"].contains(parts[0].lowercased()) { parts.append("") }    // no path needed
+        if parts.count == 1, ["videocue", "multilayout", "clock", "videocall", "guest", "testsignal"].contains(parts[0].lowercased()) { parts.append("") }    // no path needed
         guard parts.count == 2 else { return "Value=Type|Path" }
         let type = parts[0].lowercased(), arg = parts[1]
         var c: InputConfig
@@ -1640,6 +1640,11 @@ enum APIProcessor {
         case "colour", "color":
             c = InputConfig(kind: .color, name: "Colour")
             c.color = arg
+        case "testsignal":                     // Value=TestSignal  or  TestSignal|{"pattern":"bars100","countdown":true,…}
+            c = InputConfig(kind: .color, name: L("테스트 신호"))
+            c.color = "bars"
+            c.testSignal = arg.isEmpty ? TestSignalSettings()
+                : ((try? JSONDecoder().decode(TestSignalSettings.self, from: Data(arg.utf8))) ?? TestSignalSettings())
         case "ndi":
             c = InputConfig(kind: .ndi, name: arg)
             c.ndiSource = arg

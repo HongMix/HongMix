@@ -88,6 +88,13 @@ enum UISnapshots {
             }
             ReplayEngine.shared.settings = r
             return nil
+        case "recordtest":   // test hook: every recording output writes into `path` (a test folder)
+            for o in engine.outputs where o.config.kind == .record { o.config.recordFolder = path }
+            return nil
+        case "format":       // test hook: canvas format "W,H,num,den" (refused while outputs run)
+            let v = path.split(separator: ",").compactMap { Int($0) }
+            guard v.count == 4 else { return "W,H,num,den" }
+            return engine.setFormat(VideoFormat.make(width: v[0], height: v[1], fpsNum: v[2], fpsDen: v[3])) ? nil : "refused"
         case "mvplain":     // test hook: MultiView 1 back to the standard layout
             var all = engine.multiViews
             guard !all.isEmpty else { return "No MultiView" }

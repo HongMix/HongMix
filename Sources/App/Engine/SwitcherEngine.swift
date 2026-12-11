@@ -218,6 +218,15 @@ final class SwitcherEngine {
     /// Frames made by the render loop (render thread writes, the heartbeat thread reads; a plain aligned Int64).
     nonisolated(unsafe) static var renderFrames: Int64 = 0
     nonisolated(unsafe) static var testFreezeRender = false
+    /// The canvas format and the engine, for inputs that make their own picture at the canvas size and rate
+    /// (Test Signal). Written on the main thread when the format changes; read under the lock.
+    private static let liveLock = NSLock()
+    nonisolated(unsafe) private static var _liveFormat = VideoFormat.defaultFormat
+    static var liveFormat: VideoFormat {
+        get { liveLock.lock(); defer { liveLock.unlock() }; return _liveFormat }
+        set { liveLock.lock(); _liveFormat = newValue; liveLock.unlock() }
+    }
+    nonisolated(unsafe) static weak var main: SwitcherEngine?
 
     // Published UI state (main thread only)
     /// Reading `inputs` / `outputs` also tracks their children's changes (batched, see `watch`), so views
@@ -527,6 +536,8 @@ final class SwitcherEngine {
         self.format = format
         self.renderFormat = format
         api.engine = self
+        SwitcherEngine.liveFormat = format
+        SwitcherEngine.main = self
         WebStreamHub.shared.engine = self
         tcpAPI.engine = self
         InputSource.eventSink = { [weak self] input, e in self?.fireTriggers(input, e) }
@@ -703,6 +714,7 @@ final class SwitcherEngine {
         if (outputs + remoteOutputs).contains(where: { $0.running }) || multiCorderOn { return false }
         stopRenderLoop()
         format = f
+        SwitcherEngine.liveFormat = f
         startRenderThread()
         return true
     }
@@ -2636,6 +2648,10 @@ final class SwitcherEngine {
         }
         let below = mv.showLabels && mv.labelsBelow
         let labelH = MultiViewConfig.labelBarHeight(frameHeight: CGFloat(fmt.height))
+        // only looked for while a test signal exists (a counter read: nothing per frame otherwise)
+        let testOnAir = TestSignalInput.live > 0
+            && (st.programID.map { pid in ins.contains { $0.id == pid && $0 is TestSignalInput } } ?? false)
+        let testWarning = testOnAir ? "⚠ " + L("테스트 신호").uppercased() : ""
         // 2.8.7: a level meter on a cell's right edge — solid tiles (no buffer, all border), green / yellow / red
         func solid(_ rect: CGRect, _ c: (Float, Float, Float)) {
             guard rect.width >= 1, rect.height >= 1 else { return }
@@ -2731,6 +2747,14 @@ final class SwitcherEngine {
             t.labelCentered = mv.centerLabels
             t.borderWidth = bw
             if !mv.labelShown(idx) { t.label = nil }
+            // a test signal on air: say so on the Program cell and on its own cell, labels on or off (2.8.8)
+            if testOnAir {
+                switch targets[idx] {
+                case .program: t.label = testWarning; t.labelLive = true
+                case .input(let id) where id == st.programID: t.label = testWarning; t.labelLive = true
+                default: break
+                }
+            }
             tiles.append(t)
             if !mv.meterCells.isEmpty, mv.meterShown(idx) {
                 let onPic = t.label != nil && !below

@@ -31,6 +31,7 @@ struct InputEditorSheet: View {
         case multiLayout = "MultiLayout"
         case clock = "Clock"
         case prompter = "Teleprompter"
+        case testSignal = "Test Signal"
 
         var id: String { rawValue }
 
@@ -54,13 +55,13 @@ struct InputEditorSheet: View {
             case .audio: return .audio
             case .video, .list, .image, .photos, .powerpoint: return .media
             case .ndiDesktop, .omt, .stream, .browser, .videoCall: return .network
-            case .title, .colour, .virtualSet, .multiLayout: return .content
+            case .title, .colour, .testSignal, .virtualSet, .multiLayout: return .content
             case .replay, .videoCue, .clock, .prompter: return .production
             }
         }
         /// Order inside a group.
         static let order: [Category] = [.camera, .desktop, .audio, .video, .list, .image, .photos, .powerpoint,
-                                        .ndiDesktop, .omt, .stream, .browser, .videoCall, .title, .colour, .virtualSet,
+                                        .ndiDesktop, .omt, .stream, .browser, .videoCall, .title, .colour, .testSignal, .virtualSet,
                                         .multiLayout, .replay, .videoCue, .clock]
 
         var available: Bool {
@@ -92,6 +93,7 @@ struct InputEditorSheet: View {
             case .multiLayout: return "rectangle.3.group"
             case .clock: return "clock"
             case .prompter: return "text.alignleft"
+            case .testSignal: return "waveform.path.ecg.rectangle"
             }
         }
         static func of(_ k: InputKind) -> Category {
@@ -179,7 +181,8 @@ struct InputEditorSheet: View {
         var c = editing?.currentConfig() ?? InputConfig(kind: kind, name: InputEditorSheet.defaultName(kind))
         if editing == nil { c.loop = InputConfig.newVideoLoop }
         _cfg = ViewState(initialValue: c)
-        _category = ViewState(initialValue: c.playlist.count > 1 ? .list : Category.of(kind))
+        _category = ViewState(initialValue: c.playlist.count > 1 ? .list
+                              : (kind == .color && c.testSignal != nil ? .testSignal : Category.of(kind)))
         _ndiMode = ViewState(initialValue: kind == .screen ? 1 : 0)
         _nameEdited = ViewState(initialValue: editing != nil)
     }
@@ -214,7 +217,7 @@ struct InputEditorSheet: View {
         switch category {
         case .video: return .media
         case .list: return .media
-        case .colour: return .color
+        case .colour, .testSignal: return .color
         case .ndiDesktop: return .ndi
         case .desktop: return .screen
         case .omt: return .omt
@@ -297,7 +300,7 @@ struct InputEditorSheet: View {
     private func select(_ c: Category) {
         category = c
         ndiMode = c == .desktop ? 1 : 0
-        if !nameEdited { cfg.name = InputEditorSheet.defaultName(kind) }
+        if !nameEdited { cfg.name = c == .testSignal ? L("테스트 신호") : InputEditorSheet.defaultName(kind) }
         prepareCategory()
     }
 
@@ -341,6 +344,9 @@ struct InputEditorSheet: View {
             }
         case .clock:
             ClockSettingsForm(settings: Binding(get: { cfg.clock ?? ClockSettings() }, set: { cfg.clock = $0 }))
+        case .testSignal:
+            TestSignalForm(settings: Binding(get: { cfg.testSignal ?? TestSignalSettings() }, set: { cfg.testSignal = $0 }),
+                           inputs: engine.inputs.filter { $0.id != cfg.id }.map { ($0.id.uuidString, $0.name) })
         case .photos: photosSection
         case .powerpoint: pdfSection
         case .virtualSet: virtualSetSection
@@ -1165,6 +1171,14 @@ struct InputEditorSheet: View {
             }
         case .title: if c.title == nil { c.title = TitleDocument(template: .lowerThird) }
         case .audio: c.audioFollowsVideo = false
+        case .color:
+            if category == .testSignal {
+                if c.testSignal == nil { c.testSignal = TestSignalSettings() }
+                c.color = "bars"                    // what a version without test signals shows instead
+                if !nameEdited { c.name = L("테스트 신호") }
+            } else {
+                c.testSignal = nil
+            }
         case .multiLayout: if editing == nil && c.multiLayout.scenes.isEmpty { c.multiLayout = .starter }
         case .videoCall:
             if editing == nil { c.browserURL = GuestCallEngine.blankPage }

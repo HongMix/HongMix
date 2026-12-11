@@ -553,6 +553,9 @@ struct InputConfig: Codable, Identifiable, Equatable {
     var neverOnAir: Bool = false
     /// Clock input settings (ClockFace.swift).
     var clock: ClockSettings? = nil
+    /// Test Signal settings (TestSignalLogic.swift). Stored on a colour input showing bars: older versions open it
+    /// as bars and ignore this key.
+    var testSignal: TestSignalSettings? = nil
     /// Show this input using the compact thumbnail tile layout.
     var collapsed: Bool = false
     /// Fully fold an input card to its title bar while leaving the switcher input available.
@@ -663,6 +666,7 @@ struct InputConfig: Codable, Identifiable, Equatable {
         multiCorder = c.value(.multiCorder, d.multiCorder)
         neverOnAir = c.value(.neverOnAir, k == .clock)
         clock = c.value(.clock, d.clock)
+        testSignal = try? c.decodeIfPresent(TestSignalSettings.self, forKey: .testSignal)
         collapsed = c.value(.collapsed, d.collapsed)
         folded = c.value(.folded, d.folded)
         hiddenInInputs = c.value(.hiddenInInputs, d.hiddenInInputs)
@@ -1281,7 +1285,7 @@ class InputSource: ObservableObject, Identifiable {
         case .ndi: return NDIInput(config: config)
         case .omt: return OMTInput(config: config)
         case .decklink: return DeckLinkInput(config: config)
-        case .color: return ColorInput(config: config)
+        case .color: return config.testSignal != nil ? TestSignalInput(config: config) : ColorInput(config: config)
         case .image: return ImageInput(config: config)
         case .title: return TitleInput(config: config)
         case .screen: return ScreenCaptureInput(config: config)
