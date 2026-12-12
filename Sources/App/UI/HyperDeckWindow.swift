@@ -169,7 +169,7 @@ struct HyperDeckPanel: View {
             if let i = deck.linkedInput.flatMap({ engine.input(withID: $0) }) {
                 Button(Lf("입력 이름을 '%@'(으)로", deck.displayName)) { i.name = deck.displayName }
                     .disabled(i.name == deck.displayName)
-                    .help(L("타일·탈리·멀티뷰·웹 리모트에 이 이름이 나옵니다. 타일 아래 줄에는 언제나 덱 이름과 클립이 보입니다."))
+                    .help(L("타일·탤리·멀티뷰·웹 리모트에 이 이름이 나옵니다. 타일 아래 줄에는 언제나 덱 이름과 클립이 보입니다."))
             }
             Text(L("HyperDeck 화면을 받는 입력(캡처 카드 등)을 고르세요. 이 입력이 Program에 오르면 HyperDeck이 재생합니다."))
                 .font(.caption).foregroundColor(.secondary)

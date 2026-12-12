@@ -145,7 +145,7 @@ enum WebRemote {
 
     static func tallyPage() -> String {
         fill(tallyHTML, [
-            "pick": WL("탈리 — 입력 선택"), "loading": WL("불러오는 중…"), "change": WL("입력 바꾸기"),
+            "pick": WL("탤리 — 입력 선택"), "loading": WL("불러오는 중…"), "change": WL("입력 바꾸기"),
             "none": WL("(없음)"), "lost": WL("연결 끊김"),
             "tap": WL("화면이 꺼지지 않게 하려면 한 번 탭하세요"),
         ]).replacingOccurrences(of: "__NOSLEEP__", with: noSleepVideo)

@@ -137,7 +137,7 @@ struct GeneralSettings: View {
                     .font(.caption).foregroundColor(.secondary)
             }
             Section(L("방송 안전")) {
-                Toggle(L("탈리 규칙 하나로 (레이어·MultiLayout 상자 속 입력도 빨강)"), isOn: Binding(
+                Toggle(L("탤리 규칙 하나로 (레이어·MultiLayout 상자 속 입력도 빨강)"), isOn: Binding(
                     get: { tallyOneRule }, set: { tallyOneRule = $0; TallyRule.set($0) }))
                 Text(L("켜면 Program·오버레이에 보이는 레이어, MultiLayout 상자, 가상 입력의 원본도 방송 중(빨강)으로 알리고, 전환 중 들어오는 소스도 MultiView 테두리가 빨강이 됩니다. 끄면(기본) 이전 버전과 같습니다."))
                     .font(.caption).foregroundColor(.secondary)

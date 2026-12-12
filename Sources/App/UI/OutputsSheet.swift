@@ -791,12 +791,12 @@ struct RemoteControlSection: View {
             if apiEnabled {
                 Picker(L("허용"), selection: $apiMode) {
                     Text(L("같은 네트워크의 장비 (Companion·Stream Deck·휴대폰)")).tag("lan")
-                    Text(L("링크만 (사회자·Video Cue·오디오 믹서 링크, 탈리)")).tag("links")
+                    Text(L("링크만 (사회자·Video Cue·오디오 믹서 링크, 탤리)")).tag("links")
                     Text(L("이 맥에서만")).tag("local")
                 }
                 .onChange(of: apiMode) { _, _ in engine.applyRemoteControl() }
                 if apiMode == "links" {
-                    Text(L("링크만: 다른 기기는 키가 있는 링크와 탈리만 열 수 있습니다. Companion·Stream Deck·웹 리모트를 다른 기기에서 쓰려면 '같은 네트워크의 장비'를 고르세요."))
+                    Text(L("링크만: 다른 기기는 키가 있는 링크와 탤리만 열 수 있습니다. Companion·Stream Deck·웹 리모트를 다른 기기에서 쓰려면 '같은 네트워크의 장비'를 고르세요."))
                         .font(.caption).foregroundColor(.secondary)
                 }
                 if apiMode == "local" {
@@ -811,7 +811,7 @@ struct RemoteControlSection: View {
                     get: { APIAccess.tcpNeedsList },
                     set: { UserDefaults.standard.set($0, forKey: APIAccess.tcpNeedsListKey); tcpRuleTick += 1 }))
                     .id(tcpRuleTick)
-                Text(APIAccess.tcpNeedsList ? L("다른 웹사이트가 브라우저를 통해 명령을 보내는 것은 항상 차단됩니다. 비밀번호를 정하면 웹 리모트·HTTP API 접속 때 묻습니다(사용자 이름은 아무거나). 카메라 탈리(/tally)는 보기만 할 수 있어 비밀번호 없이 열립니다. TCP 8099(Companion vMix 모듈)는 비밀번호를 물을 수 없어서, 비밀번호를 정하면 이 맥과 허용한 IP에서만 열립니다. 바꾼 설정은 바로 적용됩니다.") : L("다른 웹사이트가 브라우저를 통해 명령을 보내는 것은 항상 차단됩니다. 비밀번호를 정하면 웹 리모트·HTTP API 접속 때 묻습니다(사용자 이름은 아무거나). 카메라 탈리(/tally)는 보기만 할 수 있어 비밀번호 없이 열립니다. TCP 8099(Companion vMix 모듈)는 IP 제한만 적용됩니다. 바꾼 설정은 바로 적용됩니다."))
+                Text(APIAccess.tcpNeedsList ? L("다른 웹사이트가 브라우저를 통해 명령을 보내는 것은 항상 차단됩니다. 비밀번호를 정하면 웹 리모트·HTTP API 접속 때 묻습니다(사용자 이름은 아무거나). 카메라 탤리(/tally)는 보기만 할 수 있어 비밀번호 없이 열립니다. TCP 8099(Companion vMix 모듈)는 비밀번호를 물을 수 없어서, 비밀번호를 정하면 이 맥과 허용한 IP에서만 열립니다. 바꾼 설정은 바로 적용됩니다.") : L("다른 웹사이트가 브라우저를 통해 명령을 보내는 것은 항상 차단됩니다. 비밀번호를 정하면 웹 리모트·HTTP API 접속 때 묻습니다(사용자 이름은 아무거나). 카메라 탤리(/tally)는 보기만 할 수 있어 비밀번호 없이 열립니다. TCP 8099(Companion vMix 모듈)는 IP 제한만 적용됩니다. 바꾼 설정은 바로 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("웹페이지 연결 허용 (이 맥의 브라우저, 비밀번호 필요)"), isOn: $webPages)
                 if webPages {

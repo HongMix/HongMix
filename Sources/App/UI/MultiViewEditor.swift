@@ -144,7 +144,7 @@ struct MultiViewEditor: View {
                     .textFieldStyle(.roundedBorder)
                     .frame(maxWidth: 260)
                 Toggle(L("이름 표시"), isOn: mv.showLabels)
-                Toggle(L("탈리 테두리 (빨강 = 방송 · 초록 = 미리보기)"), isOn: mv.showTally)
+                Toggle(L("탤리 테두리 (빨강 = 방송 · 초록 = 미리보기)"), isOn: mv.showTally)
                 Spacer()
             }
             // name options on their own row (where the names go, which automatic names); 2.8.10: two lines when

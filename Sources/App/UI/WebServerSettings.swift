@@ -44,7 +44,7 @@ struct WebServerSettings: View {
             Item(id: "mixer", port: 8088, name: L("오디오 믹서 리모트"), about: L("휴대폰으로 페이더·뮤트"), path: "/mixer?key=", keyed: true),
             Item(id: "prompter", port: 8088, name: L("텔레프롬프터"), about: L("조작 페이지 (PIN으로 연결) · 보기 링크는 텔레프롬프터 창에서"), path: "/prompter/control", keyed: false),
             Item(id: "inbox", port: 8088, name: L("Video Cue 받은 편지함"), about: L("다른 사람이 영상 파일을 올려 cue에 추가"), path: "/videocue/inbox?key=", keyed: true),
-            Item(id: "tally", port: 8088, name: L("탈리"), about: L("카메라맨용 빨강/초록 화면 · 비밀번호 없이 보기만"), path: "/tally", keyed: false),
+            Item(id: "tally", port: 8088, name: L("탤리"), about: L("카메라맨용 빨강/초록 화면 · 비밀번호 없이 보기만"), path: "/tally", keyed: false),
             Item(id: "backstage", port: Int(Backstage.port), name: L("Backstage 사회자 링크"),
                  about: L("HongMix가 멈춰도 사회자 링크 유지 · 켜고 끄기는 설정 › 일반 › 충돌 안전망"), path: "/talent?key=", keyed: false),
         ]
