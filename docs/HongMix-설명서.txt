@@ -420,7 +420,7 @@ PDF Slides (PDF·PowerPoint·Keynote)
 1. 파일을 끌어 놓거나 Add Input › PDF Slides › 찾아보기…를 누릅니다. PDF, PPT, PPTX, Keynote, ODP를 그대로 씁니다.
 2. 미리보기 그림을 확인하고 Photos처럼 전환, 전환 시간, 맞춤을 정합니다.
 
-- PowerPoint·Keynote는 macOS 미리보기 엔진으로 PDF로 바꾸므로 Office나 Keynote가 없어도 됩니다. 애니메이션·화면 전환 효과는 빠지고 숨긴 슬라이드는 건너뜁니다.
+- PowerPoint·Keynote는 macOS 미리보기 엔진으로 PDF로 바꾸므로 Office나 Keynote가 없어도 됩니다. 애니메이션·화면 전환 효과는 빠집니다.
 - 원본을 다시 저장하면 지금 페이지를 유지한 채 바로 반영됩니다.
 - 넘기기: Preview·Program 아래 ‹ 이전 · 다음 › 버튼, 타일의 ‹ n / N ›, 웹 리모트, NextPicture / PreviousPicture 단축키, MIDI, API.
 - Google 슬라이드는 PDF나 PPTX로 내려받아 씁니다.
@@ -2627,7 +2627,7 @@ Web Browser 입력과 디스플레이 출력
 | Max | 최근 1초 동안 가장 오래 걸린 프레임 | 프레임 예산을 넘을 때 |
 | Drop | 렌더러가 늦어서 건너뛴 프레임 수 (앱 시작 이후 누적). 누르면 0으로 | 0보다 클 때 |
 | CPU · GPU · RAM | 맥 전체 사용률 (HongMix만이 아님). RAM에 마우스를 올리면 HongMix가 쓰는 양이 보임 | CPU 80%, GPU 85%, RAM 90% 초과 |
-| 화면 지연 | 맥이 HongMix 화면을 늦게 그리고 있음. 출력에는 영향 없음. 누르면 시작 전 점검이 열림 (맥 정리) | 생겼을 때만 보임 |
+| 화면 지연 | 맥이 HongMix 화면을 늦게 그리고 있음. 출력에는 영향 없음. 누르면 시작 전 점검이 열림 (맥 정리) | 회색 칩, 생겼을 때만 보임 |
 
 프레임 예산은 한 프레임에 쓸 수 있는 시간입니다: 1000 ÷ 프레임레이트 (59.94p ≈ 16.7 ms, 50p = 20 ms, 29.97p ≈ 33.4 ms). Render가 예산보다 넉넉히 작고 Drop이 0에 머물면 좋은 상태입니다.
 
@@ -2644,7 +2644,7 @@ Web Browser 입력과 디스플레이 출력
 | 입력 및 장비 | 연결된 방송 장비(입력, DeckLink, NDI Runtime), 입력별 진단, 최종 CoreAudio 출력 링 |
 | 네트워크 | 네트워크 요약(SRT 링크 수, 최대 RTT·손실, 실행 중인 스트림), SRT 링크별 상태, NDI 입력 |
 | 출력 | 출력마다 인코더와 비트레이트 |
-| 상세 진단 | 위의 모든 것과 렌더러 상자, 상태 그래프 |
+| 상세 진단 | 렌더러 상자, 상태 그래프, 입력별·오디오·SRT·NDI·출력 세부 정보 |
 
 렌더러 상자(상세 진단 탭): 평균, 최대 (1초), 프레임 예산, 렌더러 드롭, UI 응답 지연 (최대/1초), Output 모니터 fps.
 

@@ -137,7 +137,7 @@ An **input** is anything HongMix can show or hear: a camera, a file, a network f
 1. Drag the file in, or choose **Add Input** › **PDF Slides** › **Browse…**. PDF, PPT, PPTX, Keynote and ODP work as they are.
 2. Check the thumbnails, then set **Transition**, **Transition time** and **Fit** as for Photos.
 
-- PowerPoint and Keynote files are converted to PDF with macOS (Quick Look), so you **don't need Office or Keynote**. Animations and slide transitions are not kept, and hidden slides are skipped.
+- PowerPoint and Keynote files are converted to PDF with macOS (Quick Look), so you **don't need Office or Keynote**. Animations and slide transitions are not kept.
 - Saving the original again updates the slides and keeps the current page.
 - Change slides with the **‹ Previous · Next ›** buttons under Preview and Program, the **‹ n / N ›** on the tile, the web remote, the **NextPicture** / **PreviousPicture** shortcuts, MIDI or the API.
 - For Google Slides, download the deck as PDF or PPTX.

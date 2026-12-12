@@ -420,7 +420,7 @@ An **input** is anything HongMix can show or hear: a camera, a file, a network f
 1. Drag the file in, or choose **Add Input** › **PDF Slides** › **Browse…**. PDF, PPT, PPTX, Keynote and ODP work as they are.
 2. Check the thumbnails, then set **Transition**, **Transition time** and **Fit** as for Photos.
 
-- PowerPoint and Keynote files are converted to PDF with macOS (Quick Look), so you **don't need Office or Keynote**. Animations and slide transitions are not kept, and hidden slides are skipped.
+- PowerPoint and Keynote files are converted to PDF with macOS (Quick Look), so you **don't need Office or Keynote**. Animations and slide transitions are not kept.
 - Saving the original again updates the slides and keeps the current page.
 - Change slides with the **‹ Previous · Next ›** buttons under Preview and Program, the **‹ n / N ›** on the tile, the web remote, the **NextPicture** / **PreviousPicture** shortcuts, MIDI or the API.
 - For Google Slides, download the deck as PDF or PPTX.
@@ -1331,7 +1331,7 @@ While recording, the section shows **Time left on this disk** and the backup fil
 Stream and recording outputs can go out late by a fixed time, so you have time to react before something reaches viewers.
 
 1. In the output's settings, choose **Broadcast delay**: **Off (live)** or 5 seconds to 6 hours.
-2. Choose **Delay storage**: **Auto (memory up to 1 minute, disk beyond that)**, **Memory**, or **Disk (SSD)**. For disk, pick a folder or keep **Default (cache folder)**. The line below shows how much memory or disk the delay needs, and warns if there is not enough space.
+2. Choose **Delay storage**: **Auto (memory up to 1 min, disk above)**, **Memory**, or **Disk (SSD)**. For disk, pick a folder or keep **Default (cache folder)**. The line below shows how much memory or disk the delay needs, and warns if there is not enough space.
 3. Start the output. A purple **DELAY** badge with the time appears at the top.
 
 - The encoded picture is held back, so there is no quality loss. Disk storage keeps 1-minute chunk files and deletes each one once it is sent. If the disk fills during the show, the rest continues in memory.
@@ -2603,7 +2603,7 @@ The numbers refresh once a second.
 | **Max** | Slowest frame in the last second | Above the frame budget |
 | **Drop** | Frames the renderer skipped because it was late, since launch. **Click it to reset to 0** | Above 0 |
 | **CPU** · **GPU** · **RAM** | Use of the whole Mac (not only HongMix). Hover over RAM to see how much HongMix uses | CPU above 80%, GPU above 85%, RAM above 90% |
-| **Display lag** | The Mac is drawing HongMix windows late. Output is not affected. Click it to open the Pre-show Check ([Mac cleanup](#mac-cleanup-and-system-health-banner)) | Shown only when it happens |
+| **Display lag** | The Mac is drawing HongMix windows late. Output is not affected. Click it to open the Pre-show Check ([Mac cleanup](#mac-cleanup-and-system-health-banner)) | Grey chip, shown only when it happens |
 
 The **frame budget** is the time one frame may take: 1000 ÷ frame rate (59.94p ≈ 16.7 ms, 50p = 20 ms, 29.97p ≈ 33.4 ms). Render well under the budget and Drop staying at 0 is what you want.
 
@@ -2620,7 +2620,7 @@ Open it with the chart button at the right end of the bottom bar. It is a separa
 | **Inputs & Devices** | **Connected Broadcast Devices** (inputs, DeckLink, NDI Runtime), per-input diagnostics, the **Final CoreAudio output ring** |
 | **Network** | **Network Summary** (SRT links, worst RTT and loss, running streams), each SRT link, NDI inputs |
 | **Outputs** | Every output with its encoder and bitrate |
-| **Diagnostics** | All of the above plus the **Renderer** box and the **Health Graphs** |
+| **Diagnostics** | The **Renderer** box, the **Health Graphs**, and the per-input, audio, SRT, NDI and output details |
 
 **Renderer** box (Diagnostics tab): **Average**, **Max (1 s)**, **Frame budget**, **Renderer Dropped**, **UI response delay (max / 1 s)** and the **Output monitor** fps.
 

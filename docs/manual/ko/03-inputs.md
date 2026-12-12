@@ -137,7 +137,7 @@
 1. 파일을 끌어 놓거나 **Add Input** › **PDF Slides** › **찾아보기…**를 누릅니다. PDF, PPT, PPTX, Keynote, ODP를 그대로 씁니다.
 2. 미리보기 그림을 확인하고 Photos처럼 **전환**, **전환 시간**, **맞춤**을 정합니다.
 
-- PowerPoint·Keynote는 macOS 미리보기 엔진으로 PDF로 바꾸므로 **Office나 Keynote가 없어도** 됩니다. 애니메이션·화면 전환 효과는 빠지고 숨긴 슬라이드는 건너뜁니다.
+- PowerPoint·Keynote는 macOS 미리보기 엔진으로 PDF로 바꾸므로 **Office나 Keynote가 없어도** 됩니다. 애니메이션·화면 전환 효과는 빠집니다.
 - 원본을 다시 저장하면 지금 페이지를 유지한 채 바로 반영됩니다.
 - 넘기기: Preview·Program 아래 **‹ 이전 · 다음 ›** 버튼, 타일의 **‹ n / N ›**, 웹 리모트, **NextPicture** / **PreviousPicture** 단축키, MIDI, API.
 - Google 슬라이드는 PDF나 PPTX로 내려받아 씁니다.

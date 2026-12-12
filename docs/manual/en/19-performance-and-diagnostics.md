@@ -17,7 +17,7 @@ The numbers refresh once a second.
 | **Max** | Slowest frame in the last second | Above the frame budget |
 | **Drop** | Frames the renderer skipped because it was late, since launch. **Click it to reset to 0** | Above 0 |
 | **CPU** · **GPU** · **RAM** | Use of the whole Mac (not only HongMix). Hover over RAM to see how much HongMix uses | CPU above 80%, GPU above 85%, RAM above 90% |
-| **Display lag** | The Mac is drawing HongMix windows late. Output is not affected. Click it to open the Pre-show Check ([Mac cleanup](11-on-air-safety.md#mac-cleanup-and-system-health-banner)) | Shown only when it happens |
+| **Display lag** | The Mac is drawing HongMix windows late. Output is not affected. Click it to open the Pre-show Check ([Mac cleanup](11-on-air-safety.md#mac-cleanup-and-system-health-banner)) | Grey chip, shown only when it happens |
 
 The **frame budget** is the time one frame may take: 1000 ÷ frame rate (59.94p ≈ 16.7 ms, 50p = 20 ms, 29.97p ≈ 33.4 ms). Render well under the budget and Drop staying at 0 is what you want.
 
@@ -34,7 +34,7 @@ Open it with the chart button at the right end of the bottom bar. It is a separa
 | **Inputs & Devices** | **Connected Broadcast Devices** (inputs, DeckLink, NDI Runtime), per-input diagnostics, the **Final CoreAudio output ring** |
 | **Network** | **Network Summary** (SRT links, worst RTT and loss, running streams), each SRT link, NDI inputs |
 | **Outputs** | Every output with its encoder and bitrate |
-| **Diagnostics** | All of the above plus the **Renderer** box and the **Health Graphs** |
+| **Diagnostics** | The **Renderer** box, the **Health Graphs**, and the per-input, audio, SRT, NDI and output details |
 
 **Renderer** box (Diagnostics tab): **Average**, **Max (1 s)**, **Frame budget**, **Renderer Dropped**, **UI response delay (max / 1 s)** and the **Output monitor** fps.
 

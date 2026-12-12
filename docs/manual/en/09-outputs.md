@@ -138,7 +138,7 @@ While recording, the section shows **Time left on this disk** and the backup fil
 Stream and recording outputs can go out late by a fixed time, so you have time to react before something reaches viewers.
 
 1. In the output's settings, choose **Broadcast delay**: **Off (live)** or 5 seconds to 6 hours.
-2. Choose **Delay storage**: **Auto (memory up to 1 minute, disk beyond that)**, **Memory**, or **Disk (SSD)**. For disk, pick a folder or keep **Default (cache folder)**. The line below shows how much memory or disk the delay needs, and warns if there is not enough space.
+2. Choose **Delay storage**: **Auto (memory up to 1 min, disk above)**, **Memory**, or **Disk (SSD)**. For disk, pick a folder or keep **Default (cache folder)**. The line below shows how much memory or disk the delay needs, and warns if there is not enough space.
 3. Start the output. A purple **DELAY** badge with the time appears at the top.
 
 - The encoded picture is held back, so there is no quality loss. Disk storage keeps 1-minute chunk files and deletes each one once it is sent. If the disk fills during the show, the rest continues in memory.
