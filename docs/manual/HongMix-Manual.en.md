@@ -684,7 +684,7 @@ Delay an input's sound to match its picture. Use it when camera video arrives la
 | File input | **−1000 to +6000 ms** | A file's sound is read ahead, so it can also be moved earlier |
 
 **Where to change it (two places)**
-1. Input ⚙ › **Audio** › **Audio delay (ms)**: type a number, use the **−** / **+** buttons (one frame per click), or press **Measure…** on the right to open [A/V Sync Measure](#av-sync-measure-new-window) directly.
+1. Input ⚙ › **Audio** › **Audio delay (ms)**: type a number, use the **−** / **+** buttons (one frame per click), drag the slider below (10 ms steps, applied while dragging), press **Reset**, or press **Measure…** on the right to open [A/V Sync Measure](#av-sync-measure-new-window) directly.
 2. **FX › Audio delay … ms** on every input channel in the main window and the **Audio Mixer** window: the same value. Changing one changes the other. A delayed channel shows `+120ms` on its FX button.
 
 <img src="../screenshots/2.9.0/audiodelay-en.png" alt="Input ⚙ › Audio › Audio delay" width="620">

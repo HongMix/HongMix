@@ -1789,7 +1789,7 @@ struct PluginRow: View {
             .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 4))
             .help(L("플러그인 설정"))
             .popover(isPresented: $editingDelay) {
-                if let delayInput { AudioDelayField(input: delayInput).padding(14).frame(width: 400) }
+                if let delayInput { AudioDelayField(input: delayInput).padding(14).frame(width: 460) }
             }
         }
         .frame(height: Self.height)

@@ -41,7 +41,7 @@ enum UISnapshots {
             return view(VStack(alignment: .leading, spacing: 0) {
                             ForEach([media, live].compactMap { $0 }, id: \.id) { i in
                                 Text(i.name).font(.caption.bold()).padding([.top, .horizontal], 14)
-                                AudioDelayField(input: i).padding(14).frame(width: 400)
+                                AudioDelayField(input: i).padding(14).frame(width: 460)
                                 Divider()
                             }
                         }.environment(engine).background(Color(white: 0.16)),
