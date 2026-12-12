@@ -1,0 +1,95 @@
+<sub>HongMix 2.9.1 Manual · [Contents](README.md)</sub>
+
+# 13. External control
+
+HongMix fully supports the vMix API, so your existing controllers work as they are. Turn on remote control first ([Chapter 12](12-web-remote.md#enable-remote-control)).
+
+| Method | Address |
+|---|---|
+| HTTP Web API | `http://<Mac IP>:8088/api/?Function=Cut` |
+| TCP API | Port **8099** (`FUNCTION Cut`) |
+| Web remote | `http://<Mac IP>:8088/` |
+| Tally | `http://<Mac IP>:8088/tally` |
+
+## Bitfocus Companion / Stream Deck
+
+1. In Companion, add the **vMix** module.
+2. Enter the Mac's IP and port **8088**. TCP 8099 is also used for status feedback.
+3. Use the usual vMix actions (Cut, Fade, overlays, SetText, StartStreaming and so on).
+
+With the existing vMix module there is nothing extra to install. For HongMix-specific functions, use the **Scripting - Run custom command** action and write the function name followed by parameters joined with `&` (for example `VideoCueGo`, `SetOutputSource&Value=NDI 2,Preview`).
+
+The new **HongMix Companion module** (Video Cue progress, Talent Cue timer, MultiLayout scenes, and buttons that follow inputs and cues) is not in the Companion list yet and requires Companion 5.1 or later. Get the `companion-module/` folder, run `npm install` and `npm run package` on Node.js 22, and import the resulting `.tgz` in Companion › Modules. **We have not verified these steps ourselves yet, so if you need a verified environment, use the existing vMix module.**
+
+## API examples
+
+```
+http://<Mac IP>:8088/api/?Function=PreviewInput&Input=2
+http://<Mac IP>:8088/api/?Function=Fade&Duration=1000
+http://<Mac IP>:8088/api/?Function=OverlayInput1In&Input=5
+http://<Mac IP>:8088/api/?Function=SetText&Input=3&SelectedName=Headline.Text&Value=Hello
+http://<Mac IP>:8088/api/?Function=LayerPreset&Input=4&Value=1,Interview
+http://<Mac IP>:8088/api/?Function=OpenWindow&Value=replay
+http://<Mac IP>:8088/api/?Function=ShowInputProperties&Input=2&Value=3
+```
+
+Calling `/api/` with no function returns the vMix-format XML status. It includes `<inputSrtStats>` for each SRT input, plus `<hmVideoCue>`, `<hmMultiLayout>`, `<hmOutputs>` and HyperDeck and Videohub state. The Companion vMix module does not read these HongMix elements, but modules that parse the XML and your own scripts can.
+
+> [!NOTE]
+> **Format string** In the API, Companion and the web remote, `format` is `"1080p 50"` as before (it briefly changed to no space in 2.8.9 and was restored in 2.9.0). The new fields `formatLabel` (`"1080p50"`) and `scan` (`"p"` or `"i"`) are provided alongside.
+
+## HongMix-specific functions (main ones)
+
+| Tool | Functions |
+|---|---|
+| Layers and position | `SetFitMode`, `SetZoomX` / `SetZoomY`, `LayerLayout`, `SetLayer`, `LayerPreset` / `LayerPresetSave`, `SetLUT` |
+| Outputs | `SetOutputSource` (Value=output,source: `Program`, `Clean`, `Preview`, `Output2`–`Output4`, `MultiView`, an input), `SetOutputOverlays`, `SetOutputOrientation`, `SetOutputCrop`, `SetRecordingFormat`, `SetDelay` / `DelayDump` |
+| Video Cue | `VideoCueGo`, `VideoCueStop`, `VideoCuePanic`, `VideoCueNext`, `VideoCuePrevious`, `VideoCueSelect`, `VideoCueAdd`, `VideoCueFrame` |
+| MultiLayouts | `MultiLayoutScene`, `MultiLayoutNext` / `MultiLayoutPrevious`, `MultiLayoutBoxInput`, `MultiLayoutBoxOn` / `MultiLayoutBoxOff` |
+| HyperDeck | `HyperDeckPlay`, `HyperDeckRecordAll`, `HyperDeckStopAll` and more. Pick a unit with `Device=` (number or name) or `Input=`; unit 1 if omitted |
+| Videohub | `VideohubRoute` (Value=output,input), `VideohubSetInputLabel`, `VideohubSetOutputLabel`, `Device=` |
+| Teleprompter | `PrompterPlayPause`, `PrompterFaster`, `PrompterSlower` and more |
+| Remote Studio | `RemoteStudioConnect`, `RemoteStudioDisconnect`, `RemoteStudioToggle` |
+| Scripts | `ScriptStart` (Value=name), `ScriptStop`, `ScriptStopAll` |
+| Scoreboard | `ScoreboardScore`, `ScoreboardPeriod`, `ScoreboardClock`, `ScoreboardReset` |
+| Other | `RundownNext`, `ClockStart` / `ClockStop` / `ClockReset`, `OpenWindow` / `CloseWindow`, `ShowInputProperties`, `AddInput` (Value=`TestSignal`, `VideoCue`, `MultiLayout` …), audio `SetBusSend`, `PluginOn`, `AudioPlugin*` and ducking functions |
+
+For exact parameters, see [docs/FUNCTIONS.md](../../FUNCTIONS.md).
+
+## Scripts
+
+<img src="../../screenshots/2.8.1/04-scripts-en.png" width="640" alt="Scripts">
+
+**Window › Scripts**. Make several actions into one named bundle and run it with a single button.
+
+1. Press **Add script** and give it a name.
+2. One API function per line (`Function=Cut&Input=1`); to wait, `Sleep 1000` (milliseconds). Lines starting with `'`, `//` or `#` are comments.
+3. Test it with **Run**. Stop a running script with **Stop**, or everything with **Stop all**.
+4. Start it with `ScriptStart` (Value = name) from a shortcut, MIDI, Companion or a trigger.
+
+```
+# Opening
+Function=OverlayInput1Out
+Function=Fade&Input=Opening Video&Duration=1000
+Sleep 12000
+Function=Fade&Input=Camera 1&Duration=500
+Function=OverlayInput2In&Input=Name Title
+```
+
+> [!TIP]
+> **Use it when** you have to press several buttons in the same order every time, such as an opening or closing. Put `ScriptStart` on a single Stream Deck button and mistakes go down.
+
+## MIDI
+
+**Settings › MIDI**:
+- Turn on **Use MIDI** and choose the **MIDI port**.
+- **Mappings**: pick a function below, press **Learn**, then move the controller to link it. If you choose a T-Bar or volume function for a fader or knob, the value follows the control (leave the value empty).
+- **Apply Template**: a default layout for common controllers (nanoKONTROL2 and others).
+- **LED tally**: Program = red, Preview = green. On the nanoKONTROL2, set LED Mode to External in KORG KONTROL Editor.
+- **Mackie Control (Behringer X-Touch)**: see [Chapter 7](07-audio-mixer.md#x-touch--mackie-control).
+
+Test every assignment before the show.
+
+---
+
+[← 12. Web remote and Web server](12-web-remote.md) · [Contents](README.md) · [14. HyperDeck and Videohub →](14-hyperdeck-videohub.md)

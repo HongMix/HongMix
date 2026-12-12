@@ -1,8 +1,8 @@
-# HongMix Manual (2.9.0)
+# HongMix 2.9.1 Manual
 
 HongMix is a free live production switcher for Apple Silicon Macs. Its screen layout, shortcuts and remote API match vMix, so if you already know vMix, or use Bitfocus Companion or a Stream Deck, you can move over as-is.
 
-This manual covers 2.9.0. Each chapter follows the same pattern: **where it is → what it does → step by step**. Look for the **Use it when** boxes for real-world situations and **Tip / Warning** notes for the details that matter on show day.
+This manual covers 2.9.1. Each chapter follows the same pattern: **where it is → what it does → step by step**. Look for the **Use it when** boxes for real-world situations and **Tip / Warning** notes for the details that matter on show day.
 
 > 한국어 버전: [HongMix-Manual.ko.md](HongMix-Manual.ko.md) · Changelog: [CHANGELOG.md](../../CHANGELOG.md) · Function list: [FUNCTIONS.md](../FUNCTIONS.md)
 
@@ -72,13 +72,13 @@ FFmpeg, SRT, the NDI 6 runtime and the Chromium web engine are built into the ap
 
 ### Option A: PKG installer (recommended)
 
-1. Download the latest **HongMix-2.8.x.pkg** from [Releases](https://github.com/HongMix/HongMix/releases/latest). You can verify the file with the `SHA256.txt` next to it.
+1. Download the latest **HongMix-2.9.x.pkg** from [Releases](https://github.com/HongMix/HongMix/releases/latest). You can verify the file with the `SHA256.txt` next to it.
 2. Double-click the PKG. If you get an "unidentified developer" warning, right-click the file → **Open** → **Open**. (Or use **Open Anyway** in **System Settings › Privacy & Security**.)
 3. Click **Continue** → **Install**. HongMix is installed in the **Applications** folder.
 
 ### Option B: DMG
 
-1. Open **HongMix-2.8.x.dmg**.
+1. Open **HongMix-2.9.x.dmg**.
 2. Drag **HongMix** into the **Applications** folder.
 
 > **Tip** To replace an installed HongMix, the PKG is the safer choice. Quit HongMix completely with **⌘Q** first. Your settings and projects are kept.
@@ -219,6 +219,7 @@ The main window has the same layout as vMix.
 - Video inputs get a transport bar under the monitor: back to start · play/pause · position bar (click or drag to seek) · time. Right-click the position bar to set **Mark In** / **Mark Out**. Click the time to switch between elapsed and remaining; it turns red during the last 10 seconds.
 - In the input header or tile right-click menu, turn on **Tile buttons on hover only** to show just the picture and name until the mouse is over a tile (off by default).
 - **Category**: color-code inputs with ⚙ › **Category**, then filter by the color tabs on the left of the tiles and search by name or number with the magnifier.
+- Since 2.9.1 only the tile that changed redraws (before, every tile redrew up to 10 times a second whenever any file played). Scrolling and dragging stay smooth with many inputs.
 
 ---
 
@@ -359,6 +360,7 @@ API: `SetAudioChannels` (Input=…, Value=13/14, 5 or 1/2).
 - The frame number follows the output frame clock. If the output skips a frame, the number skips too, so you can see it directly.
 - **Safety**: the tile shows TEST, and when it goes to Program a red **⚠ TEST SIGNAL** and a warning on the MultiView Program cell appear. It costs no load when unused. Opened in an older version, it shows as SMPTE color bars.
 - API: `AddInput&Value=TestSignal` (or `TestSignal|{"countdown":true,"seconds":30}`), `Restart&Input=n`.
+- **Mixer channel**: a Test Signal input gets its own audio mixer strip with fader, mute, **FX** and delay (2.9.1).
 
 > **Use it when — checking lip sync and left/right at a new venue**
 > 1. Put the Test Signal in Program.
@@ -649,6 +651,7 @@ The slider icon on the bottom bar shows or hides the mixer. The window button tu
 - **Master** and the buses you use are always visible. Add buses A–G with **+ Bus**.
 - A media input gets a strip once an audio track is detected; a live input gets one once real sound arrives.
 - The waveform button collapses and expands the meters, and the arrow collapses and expands all input strips. Per input, use **Audio Settings › Visible in Mixer**.
+- A **Test Signal** input also gets a strip (fader, mute, FX, delay).
 
 ### Channel controls
 
@@ -659,7 +662,7 @@ The slider icon on the bottom bar shows or hides the mixer. The window button tu
 | **M**, **A**, **B** … | Send to Master or a bus |
 | **Solo** (headphones) | Listen to only this channel on the headphones |
 | **→** (Audio Auto) | Sound on only while the picture is in Program |
-| **FX ▾** | Noise reduction, Gate, EQ, Compressor, Gain (0–24 dB) |
+| **FX ▾** | Noise reduction, Gate, EQ, Compressor, Gain (0–24 dB), **Audio delay** |
 | ⚙ | Audio Settings: EQ, compressor, gate, delay, channel mode, auto ducking |
 
 The grid icon opens the **Audio Bus Manager** (input × bus routing). Set the headphone volume and press **Monitor** to listen on the Mac's default output.
@@ -686,6 +689,7 @@ Delay an input's sound to match its picture. Use it when camera video arrives la
 **Where to change it (two places)**
 1. Input ⚙ › **Audio** › **Audio delay (ms)**: type a number, use the **−** / **+** buttons (one frame per click), drag the slider below (10 ms steps, applied while dragging), press **Reset**, or press **Measure…** on the right to open [A/V Sync Measure](#av-sync-measure-new-window) directly.
 2. **FX › Audio delay … ms** on every input channel in the main window and the **Audio Mixer** window: the same value. Changing one changes the other. A delayed channel shows `+120ms` on its FX button.
+   It has the same **−** / **+** buttons, the 10 ms slider (applied while dragging, over the input's whole range, for example 0–6000 ms for a live input), **Reset** and **Measure…**. In the **Audio Mixer** window the per-channel value is a read-only badge; change it in the FX menu.
 
 <img src="../screenshots/2.9.0/audiodelay-en.png" alt="Input ⚙ › Audio › Audio delay" width="620">
 
@@ -1016,6 +1020,7 @@ It checks any source: file, camera, NDI or PGM. It uses the Mac's built-in face 
 - Voice-over scenes, table shots, several people, profiles and music-only scenes are skipped automatically.
 - Tested on a real 24-minute poker show recording: the original read +10 ms; with the sound pushed +100 ms it read +110 ms; pulled −80 ms it read −70 ms.
 - **Keep watching on air** (off by default) only marks the input tile yellow when sound and lips are more than 1 frame apart. It never changes a value by itself. It pauses when there is no render headroom.
+- The graphs read like a scope: 1-second ticks, a "now" line and a mirrored sound envelope. The face and mouth boxes come from the same frame as the preview, so they don't lag.
 
 #### Safety
 

@@ -1,0 +1,128 @@
+<sub>HongMix 2.9.1 Manual · [Contents](README.md)</sub>
+
+# 11. On-air safety
+
+HongMix's safety features come in four layers: **checks before the show → monitoring during the show → incident records → auto recovery**. Most are off by default, so turn them on in the order below.
+
+## Pre-show Check
+
+<img src="../../screenshots/2.9.0/startup-en.png" width="640" alt="Pre-show Check">
+
+It opens when the app starts, and you can open it any time from **HongMix menu › Pre-show Check…** (to stop it, clear **Show at every launch** or **Settings › General › On-Air Safety › Show the pre-show check at launch**).
+
+- **This Mac**: CPU and GPU use, free memory, **Disk free**, battery and power adapter, temperature, Do Not Disturb, microphone permission, other programs using lots of CPU.
+- **Devices**: monitors, PTZ cameras, capture devices (USB 2.0 warning).
+- **Network (all connections)**: the IP assigned to each connection, link speed, and, if selected, the internet (download / upload / latency) and the public IP, plus the **Remote control addresses**.
+- **Broadcast Mac setup (once)**: turn off automatic updates, exclude video and recording folders from Spotlight, remove desktop widgets, turn off iPhone live activities, and so on. Each button opens the matching system setting.
+
+The speed test and public IP check connect to Cloudflare's speed test servers. Hotspots are skipped to save data. Turn it off with **Test internet speed in the pre-show check**.
+
+## Pre-flight Check
+
+**⋯ Tools › Pre-flight Check…** (or automatically when you press STREAM and there is a problem): shows the Output picture, live input signals, backup inputs, SRT quality, stream destinations, **Recording disk** (free space and recording time left), audio (silence and clipping), the renderer (drops in the last 5 minutes), FTB and **NDI inputs** (disconnects and recent drops, warning only) in green, yellow and red. Use **Check Again** to recheck.
+
+> [!TIP]
+> Run it once 30 minutes before the show and once right before you start. For anything yellow or worse, check the reason before moving on.
+
+## New version notice
+
+HongMix checks **once a day** whether a new version is out and tells you.
+
+- **What it checks:** it fetches **only the latest version number** from GitHub. No server or account is needed, and nothing about your project or Mac is sent.
+- **When:** once a day, and only when you are not recording or streaming.
+- **Where it shows:** in **Pre-show Check › Network**, as "New version %@ is available · Updating is recommended" with a download link. There is no popup and nothing installs automatically. You can keep using this version, so install after the show.
+- **How to turn it off:** turn off **Settings › About › Updates › Check for updates**. Turning off **Test internet speed in the pre-show check** also turns the update check off.
+
+<img src="../../screenshots/2.9.0/preflight-update-en.png" width="640" alt="New version notice in the Pre-show Check">
+
+## Do Not Disturb
+
+During a show, calls, texts and notifications can steal the keyboard, mouse or Companion control.
+
+1. In **Settings › General › On-Air Safety**, turn on **Turn on Do Not Disturb when HongMix opens** and **Turn off Do Not Disturb when HongMix quits**.
+2. The first time, click **Approve…** to install the Do Not Disturb shortcut.
+3. The **Do Not Disturb** button on the top bar shows the state, and clicking it turns it on or off.
+
+## Mac cleanup and system health banner
+
+<img src="../../screenshots/2.9.0/cleanup-en.png" width="640" alt="Mac Cleanup">
+
+Sometimes macOS widget helpers (live widgets such as deliveries and sports scores) briefly freeze HongMix windows.
+
+- When this is detected, a **Display lag** banner appears at the top ("The Mac is drawing HongMix windows a little late. Output is not affected"). It disappears after a minute without trouble.
+- **Clean Up**: restarts only the Mac's widget helper. The Mac relaunches it right away and no settings change.
+- In **Mac Cleanup** in the Pre-show Check, you can turn on **Auto cleanup — restart Mac widgets when the display keeps stalling** (for unattended 24-hour shows; each widget at most once every 30 minutes).
+
+<img src="../../screenshots/2.9.0/healthbanner-en.png" width="640" alt="System health banner">
+
+## Signal loss and failover
+
+Set a **Backup input** for every live input (input settings › General › **Signal Loss / Failover**, [Chapter 3](03-inputs.md#signal-loss-and-backup)).
+
+## Incident Log (black box)
+
+If a signal drop, frame drop, silence, SRT loss or output error happens during streaming or recording, HongMix records it together with about 10 seconds of Program picture before and after.
+
+- Location: `~/Movies/HongMix/Incidents` (summary in `incidents.txt`)
+- **⋯ Tools › Status Board / Black Box…**: SRT link lights, a 2-minute graph of RTT, loss and send rate, the recommended Latency, and the incident list. **Save Report…**.
+- For SRT incidents, each folder gets an `srt.txt` with the previous 30 seconds and a **Verdict**.
+
+| Verdict | Meaning |
+|---|---|
+| Connection closed | The sender or the network closed the connection |
+| No data arriving | The sender stopped or the path is blocked |
+| HongMix is reading too slowly | A problem on the HongMix side (please report it) |
+| Line problem | Latency is short compared with RTT and loss → raise Latency |
+| Dropped by the sender | Lost without retransmission (sender bandwidth limit or overload) |
+| Line loss | Retransmission couldn't recover it all → check the line, raise Latency |
+| Line loss (recovering) | Recovered by retransmission, no effect on the picture |
+
+Old incident records are removed by **Settings › Storage › Automatic cleanup** ([Chapter 15](15-settings.md#storage)).
+
+## Auto Recovery (Backstage)
+
+<img src="../../screenshots/2.8.4/03-recovery-settings-en.png" width="640" alt="Crash safety net settings">
+
+**Settings › General › Crash safety net**. **All are off by default**, so you must turn them on yourself on the production Mac.
+
+| Setting | What it does | Default |
+|---|---|---|
+| **Backstage: keep the Talent Display and moderator link running if HongMix stops, and restart it** | A small helper process keeps drawing the Talent screen and serves the moderator link (port 8089). If HongMix disappears without a normal quit, it relaunches it (up to 3 times in 2 minutes). | Off |
+| **After a restart, resume streams, recordings and overlays** | When Backstage relaunches, it restores streams, recordings (as a **new file**), NDI, MultiCorder, overlays and video playback positions that were on before. | Off |
+| **Freeze detection: restart when both the window and the picture stop** | Only when both the window and the stream picture have been frozen for longer than the **Freeze timeout** (10, 20 or 30 seconds), it saves a report and restarts. If the window freezes but the picture is still going out, it leaves things alone. | Off |
+
+**Order to turn them on**
+1. Turn on **Backstage**. (Alone, this only relaunches: inputs and the project are restored, but streams and recordings start off.)
+2. For unattended or long shows, also turn on **After a restart, resume streams, recordings and overlays**.
+3. If needed, turn on **Freeze detection**.
+
+**When it restarts**
+
+<img src="../../screenshots/2.9.0/restoring-en.png" width="640" alt="Auto recovery in progress">
+
+- A red band at the top: **Auto recovery — HongMix quit unexpectedly and was restarted. Streams, recordings and overlays come back in a moment**. If restoring would be wrong in this situation, press **Cancel recovery**.
+- When it finishes, a green **Recovered: …** or orange **Partly recovered: …** band appears, and to stop everything again use **Stop those outputs again**.
+
+<img src="../../screenshots/2.9.0/done-en.png" width="640" alt="Recovery complete">
+
+- A normal quit from the menu restores nothing. Replay recording is not restarted.
+- Recording continues in a new file, so in editing just join the two files. In testing it came back about 2 seconds after a forced quit, and the earlier file was fine up to the moment it ended.
+
+> [!TIP]
+> **Use it when** unattended 24-hour streams, or worship and event broadcasts where nobody stays at the desk. Even if HongMix dies, Backstage keeps the moderator link and stage timer alive.
+
+> [!WARNING]
+> Auto-resume **restarts the stream on its own**. If you worry about the Mac restarting after the show has already ended, leave this option off and turn on only Backstage.
+
+## When another app takes the keyboard
+
+During a show, if HongMix is not the front app, an orange band (**Keyboard control is in another app**) appears at the top. Click it to return to HongMix. Companion, MIDI and web API control keep working.
+
+## Crash reports and logs
+
+- On the next launch HongMix points you to the most recent crash report and shows it in Finder. Please attach the `.ips` / `.crash` file to a GitHub issue.
+- **HongMix menu › Show Log**. URLs are logged as scheme and host only, so stream keys, SRT passphrases and link keys are never recorded.
+
+---
+
+[← 10. Replay and live captions](10-replay-captions.md) · [Contents](README.md) · [12. Web remote and Web server →](12-web-remote.md)

@@ -13,7 +13,7 @@
 
 <p align="center">
   <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ 최신 버전 다운로드</b></a>
-  &nbsp;·&nbsp; <a href="docs/manual/HongMix-Manual.ko.md">설명서</a>
+  &nbsp;·&nbsp; <a href="docs/manual/ko/README.md">설명서</a>
   &nbsp;·&nbsp; <a href="CHANGELOG.ko.md">변경 내역</a>
   &nbsp;·&nbsp; <a href="https://github.com/HongMix/HongMix/issues">의견 남기기</a>
   &nbsp;·&nbsp; <a href="README.md">English</a>
