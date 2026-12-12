@@ -594,7 +594,7 @@ struct AVSyncWindow: View {
             .padding(14)
             Divider()
             HStack(alignment: .top, spacing: 14) {
-                AVSyncFaceLive()
+                AVSyncFaceLive(offscreen: snapshot)
             }
             .padding(14)
             Divider()
@@ -717,18 +717,13 @@ final class AVSyncLive: ObservableObject {
         snap = AVSyncFaceAnalyzer.Snapshot()
     }
 
-    /// seconds to add to every curve point's age when drawn at `date`. The newest data is drawn one update
-    /// late, starting just right of the NOW line and gliding in until the next update lands exactly there;
-    /// if updates stop (paused, source gone) the curves stop too.
-    func drift(at date: Date) -> Double {
-        let e = min(max(0, date.timeIntervalSince(at)), interval + 0.1)
-        return e - interval
-    }
 }
 
 struct AVSyncFaceLive: View {
     @ObservedObject private var live = AVSyncLive.shared
-    /// 2.9.2: the curves animate only while the window can be seen (not hidden, minimised or covered)
+    /// offscreen screenshot: plain SwiftUI drawing (Core Animation layers don't show in cacheDisplay)
+    var offscreen = false
+    /// 2.9.2: the curves glide only while the window can be seen (not hidden, minimised or covered)
     @ViewState private var visible = true
 
     var body: some View {
@@ -737,17 +732,13 @@ struct AVSyncFaceLive: View {
             facePreview(s).frame(width: 240, height: 135)
             VStack(alignment: .leading, spacing: 4) {
                 Text(L("입 모양 ↔ 소리 (지난 12초)")).font(.system(size: 11)).foregroundStyle(.secondary)
-                // one 30 fps clock for both curves (the data itself still comes ≤ 4 a second)
-                TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !visible || live.idle || s.mouthCurve.isEmpty)) { tl in
-                    let drift = live.drift(at: tl.date)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(L("입 벌림")).font(.system(size: 10, weight: .semibold)).foregroundColor(.yellow)
-                        AVSyncCurve(values: s.mouthCurve, lastAge: s.curveLastAge + drift, color: .yellow).frame(height: 40)
-                        Text(L("소리 크기")).font(.system(size: 10, weight: .semibold)).foregroundColor(Theme.accent)
-                        AVSyncCurve(values: s.audioCurve, lastAge: s.curveLastAge + drift, color: Theme.accent, mirrored: true)
-                            .frame(height: 44)
-                    }
-                }
+                // 2.9.2: the glide between updates is a Core Animation move done by the window server —
+                // SwiftUI redraws only when data comes (≤ 4 a second), nothing per frame on the main thread
+                let glide = visible && !live.idle ? live.interval : 0
+                Text(L("입 벌림")).font(.system(size: 10, weight: .semibold)).foregroundColor(.yellow)
+                curve(s.mouthCurve, s.curveLastAge, glide, .yellow, mirrored: false).frame(height: 40)
+                Text(L("소리 크기")).font(.system(size: 10, weight: .semibold)).foregroundColor(Theme.accent)
+                curve(s.audioCurve, s.curveLastAge, glide, Theme.accent, mirrored: true).frame(height: 44)
                 HStack {
                     Text("−12 s"); Spacer(); Text("−8 s"); Spacer(); Text("−4 s"); Spacer(); Text(L("지금"))
                 }
@@ -755,6 +746,15 @@ struct AVSyncFaceLive: View {
             }
         }
         .background(WindowVisibility { visible = $0 })
+    }
+
+    @ViewBuilder
+    private func curve(_ v: [Double], _ age: Double, _ glide: Double, _ c: Color, mirrored: Bool) -> some View {
+        if offscreen {
+            AVSyncCurve(values: v, lastAge: age, color: c, mirrored: mirrored)
+        } else {
+            AVSyncCurveLayer(values: v, lastAge: age, glide: glide, color: NSColor(c), mirrored: mirrored)
+        }
     }
 
     private func facePreview(_ s: AVSyncFaceAnalyzer.Snapshot) -> some View {
@@ -765,8 +765,8 @@ struct AVSyncFaceLive: View {
                     Image(decorative: t, scale: 1).resizable().aspectRatio(contentMode: .fit)
                         .frame(width: g.size.width, height: g.size.height)
                 }
-                // 2.9.2: the boxes glide to the new place (0.15 s) instead of jumping
-                ZStack(alignment: .topLeading) {
+                // 2.9.2: the boxes glide to the new place (0.15 s, Core Animation) instead of jumping
+                if offscreen {
                     if let f = s.faceBox {
                         Rectangle().stroke(Color.green, lineWidth: 2)
                             .frame(width: f.width * g.size.width, height: f.height * g.size.height)
@@ -777,10 +777,10 @@ struct AVSyncFaceLive: View {
                             .frame(width: mb.width * g.size.width, height: mb.height * g.size.height)
                             .offset(x: mb.minX * g.size.width, y: mb.minY * g.size.height)
                     }
+                } else {
+                    AVSyncBoxesLayer(face: s.faceBox, mouth: s.mouthBox)
+                        .frame(width: g.size.width, height: g.size.height)
                 }
-                .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
-                .animation(.easeOut(duration: 0.15), value: s.faceBox)
-                .animation(.easeOut(duration: 0.15), value: s.mouthBox)
                 HStack(spacing: 6) {
                     Text(Lf("분석 중 · %@초", "\(Int(s.seconds.rounded()))"))
                         .font(.system(size: 10, weight: .semibold)).foregroundColor(.white)
@@ -922,5 +922,232 @@ struct AVSyncTileMark: View {
             .background(Color.yellow)
             .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
             .help(L("A/V 싱크 측정: 소리와 입 모양이 1프레임 넘게 어긋나 보입니다 (자동 변경 없음)"))
+    }
+}
+
+/// 2.9.2: the face check's trace on Core Animation layers. The path is rebuilt only when new data comes
+/// (≤ 4 a second); between updates the trace slides left by one update's worth with a linear CA animation
+/// that the window server runs — no SwiftUI or main-thread work per frame. `glide` = the usual time between
+/// updates (0 = still: window hidden or no data coming). Looks like AVSyncCurve (used for offscreen shots).
+struct AVSyncCurveLayer: NSViewRepresentable {
+    let values: [Double]
+    let lastAge: Double
+    let glide: Double
+    let color: NSColor
+    var mirrored = false
+
+    func makeNSView(context: Context) -> CurveLayerView { CurveLayerView() }
+    func updateNSView(_ v: CurveLayerView, context: Context) {
+        v.update(values: values, lastAge: lastAge, glide: glide, color: color, mirrored: mirrored)
+    }
+
+    final class CurveLayerView: NSView {
+        private let track = CAShapeLayer(), ticks = CAShapeLayer(), nowLine = CALayer()
+        private let clip = CALayer(), slide = CALayer()
+        private let fill = CAShapeLayer(), line = CAShapeLayer(), line2 = CAShapeLayer()
+        private let gradient = CAGradientLayer(), gradientMask = CAShapeLayer()
+        private var values: [Double] = [], lastAge = 0.0, glide = 0.0, mirrored = false
+        private var color = NSColor.yellow
+        private var drawnSize = CGSize.zero
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            let root = CALayer()
+            root.isGeometryFlipped = true            // y down, like the SwiftUI drawing
+            layer = root                             // layer-hosting: AppKit leaves the sublayers alone
+            wantsLayer = true
+            track.fillColor = NSColor.white.withAlphaComponent(0.045).cgColor
+            ticks.fillColor = nil
+            ticks.lineWidth = 1
+            clip.masksToBounds = true
+            for l in [fill, line, line2] as [CAShapeLayer] { l.fillColor = nil; l.lineJoin = .round; l.lineCap = .round }
+            gradient.mask = gradientMask
+            nowLine.backgroundColor = NSColor.white.withAlphaComponent(0.35).cgColor
+            root.addSublayer(track); root.addSublayer(ticks); root.addSublayer(clip)
+            clip.addSublayer(slide)
+            slide.addSublayer(gradient); slide.addSublayer(fill); slide.addSublayer(line); slide.addSublayer(line2)
+            root.addSublayer(nowLine)
+            let none: [String: CAAction] = ["position": NSNull(), "bounds": NSNull(), "path": NSNull(),
+                                            "frame": NSNull(), "contents": NSNull(), "hidden": NSNull()]
+            for l in [track, ticks, nowLine, clip, slide, fill, line, line2, gradient, gradientMask] as [CALayer] { l.actions = none }
+        }
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func viewDidChangeBackingProperties() {
+            super.viewDidChangeBackingProperties()
+            let s = window?.backingScaleFactor ?? 2
+            for l in [track, ticks, fill, line, line2, gradientMask] as [CALayer] { l.contentsScale = s }
+        }
+
+        override func layout() {
+            super.layout()
+            if bounds.size != drawnSize { redraw(animate: false) }
+        }
+
+        func update(values: [Double], lastAge: Double, glide: Double, color: NSColor, mirrored: Bool) {
+            // NaN gaps compare equal here, so a redraw for another reason doesn't restart the glide
+            let same = values.count == self.values.count
+                && zip(values, self.values).allSatisfy { $0 == $1 || ($0.isNaN && $1.isNaN) }
+            let changed = !same || lastAge != self.lastAge || mirrored != self.mirrored || color.cgColor != self.color.cgColor
+            let glideChanged = glide != self.glide
+            self.values = values; self.lastAge = lastAge; self.glide = glide; self.color = color; self.mirrored = mirrored
+            if changed || glideChanged { redraw(animate: changed) }
+        }
+
+        private func redraw(animate: Bool) {
+            let w = bounds.width, h = bounds.height
+            guard w > 4, h > 4 else { return }
+            drawnSize = bounds.size
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            let rect = CGRect(origin: .zero, size: bounds.size)
+            track.frame = rect
+            track.path = CGPath(roundedRect: rect, cornerWidth: 4, cornerHeight: 4, transform: nil)
+            let tp = CGMutablePath()
+            for k in 1..<12 {
+                let x = (w * CGFloat(k) / 12).rounded() + 0.5
+                tp.move(to: CGPoint(x: x, y: 0)); tp.addLine(to: CGPoint(x: x, y: h))
+            }
+            if mirrored { tp.move(to: CGPoint(x: 0, y: h / 2)); tp.addLine(to: CGPoint(x: w, y: h / 2)) }
+            ticks.frame = rect
+            ticks.path = tp
+            ticks.strokeColor = NSColor.white.withAlphaComponent(0.07).cgColor
+            nowLine.frame = CGRect(x: w - 2, y: 0, width: 2, height: h)
+            let now = w - 2
+            clip.frame = CGRect(x: 0, y: 0, width: now, height: h)
+            let perSecond = now / CGFloat(AVSyncFaceAnalyzer.curveSeconds)
+            let shift = CGFloat(glide) * perSecond                 // one update's worth of scrolling
+            // the slide layer is wider on the right by `shift`; its points start one update "in the future"
+            slide.frame = CGRect(x: 0, y: 0, width: now + shift + 2, height: h)
+            for l in [fill, line, line2, gradient, gradientMask] as [CALayer] { l.frame = slide.bounds }
+            let paths = buildPaths(h: h, now: now + shift, perSecond: perSecond)
+            if mirrored {
+                gradient.isHidden = true
+                fill.path = paths.area; fill.fillColor = color.withAlphaComponent(0.32).cgColor
+                line.path = paths.top; line.strokeColor = color.cgColor; line.lineWidth = 1.25
+                line2.path = paths.bottom; line2.strokeColor = color.withAlphaComponent(0.7).cgColor; line2.lineWidth = 1
+                line2.isHidden = false
+            } else {
+                gradient.isHidden = false
+                gradient.colors = [color.withAlphaComponent(0.34).cgColor, color.withAlphaComponent(0.02).cgColor]
+                gradient.startPoint = CGPoint(x: 0.5, y: 0); gradient.endPoint = CGPoint(x: 0.5, y: 1)
+                gradientMask.path = paths.area
+                fill.path = nil
+                line.path = paths.top; line.strokeColor = color.cgColor; line.lineWidth = 1.75
+                line2.isHidden = true
+            }
+            slide.removeAnimation(forKey: "glide")
+            slide.position = CGPoint(x: slide.bounds.width / 2 - shift, y: h / 2)   // end of the slide (model value)
+            CATransaction.commit()
+            if animate && glide > 0 {
+                let a = CABasicAnimation(keyPath: "position.x")
+                a.fromValue = slide.bounds.width / 2
+                a.toValue = slide.bounds.width / 2 - shift
+                a.duration = glide
+                a.timingFunction = CAMediaTimingFunction(name: .linear)
+                slide.add(a, forKey: "glide")
+            }
+        }
+
+        private func buildPaths(h: CGFloat, now: CGFloat, perSecond: CGFloat) -> (top: CGPath?, bottom: CGPath?, area: CGPath?) {
+            guard values.count > 1 else { return (nil, nil, nil) }
+            let n = values.count
+            var runs: [[CGPoint]] = [], run: [CGPoint] = []
+            for (i, v) in values.enumerated() {
+                let x = now - CGFloat(lastAge + Double(n - 1 - i) * 0.1) * perSecond
+                if x < -perSecond { continue }
+                if v.isNaN { if run.count > 1 { runs.append(run) }; run = []; continue }
+                run.append(CGPoint(x: x, y: CGFloat(min(1, max(0, v)))))
+            }
+            if run.count > 1 { runs.append(run) }
+            let top = CGMutablePath(), bottom = CGMutablePath(), area = CGMutablePath()
+            for r in runs {
+                if mirrored {
+                    let mid = h / 2, amp = h / 2 - 2
+                    let t = r.map { CGPoint(x: $0.x, y: mid - max(0.04, $0.y) * amp) }
+                    let b = r.map { CGPoint(x: $0.x, y: mid + max(0.04, $0.y) * amp) }
+                    var a = AVSyncCurve.smooth(t)
+                    AVSyncCurve.appendSmooth(&a, Array(b.reversed()))
+                    a.closeSubpath()
+                    area.addPath(a.cgPath)
+                    top.addPath(AVSyncCurve.smooth(t).cgPath)
+                    bottom.addPath(AVSyncCurve.smooth(b).cgPath)
+                } else {
+                    let base = h - 1.5, amp = h - 5
+                    let pts = r.map { CGPoint(x: $0.x, y: base - $0.y * amp) }
+                    let l = AVSyncCurve.smooth(pts)
+                    var a = l
+                    a.addLine(to: CGPoint(x: pts.last!.x, y: base))
+                    a.addLine(to: CGPoint(x: pts[0].x, y: base))
+                    a.closeSubpath()
+                    area.addPath(a.cgPath)
+                    top.addPath(l.cgPath)
+                }
+            }
+            return (top, bottom, area)
+        }
+    }
+}
+
+/// 2.9.2: the face (green) and mouth (yellow) boxes on the picture, moved with a 0.15 s Core Animation ease.
+struct AVSyncBoxesLayer: NSViewRepresentable {
+    let face: CGRect?
+    let mouth: CGRect?
+
+    func makeNSView(context: Context) -> BoxesView { BoxesView() }
+    func updateNSView(_ v: BoxesView, context: Context) { v.update(face: face, mouth: mouth) }
+
+    final class BoxesView: NSView {
+        private let faceL = CAShapeLayer(), mouthL = CAShapeLayer()
+        private var face: CGRect?, mouth: CGRect?
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            let root = CALayer()
+            root.isGeometryFlipped = true
+            layer = root
+            wantsLayer = true
+            faceL.strokeColor = NSColor.systemGreen.cgColor; faceL.lineWidth = 2
+            mouthL.strokeColor = NSColor.systemYellow.cgColor; mouthL.lineWidth = 1.5
+            for l in [faceL, mouthL] { l.fillColor = nil; l.isHidden = true; root.addSublayer(l) }
+        }
+        required init?(coder: NSCoder) { fatalError() }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func layout() {
+            super.layout()
+            place(animate: false)
+        }
+
+        func update(face: CGRect?, mouth: CGRect?) {
+            guard face != self.face || mouth != self.mouth else { return }
+            self.face = face; self.mouth = mouth
+            place(animate: true)
+        }
+
+        private func place(animate: Bool) {
+            let w = bounds.width, h = bounds.height
+            CATransaction.begin()
+            CATransaction.setAnimationDuration(0.15)
+            CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
+            for (l, r) in [(faceL, face), (mouthL, mouth)] {
+                guard let r else {
+                    CATransaction.begin(); CATransaction.setDisableActions(true); l.isHidden = true; CATransaction.commit()
+                    continue
+                }
+                let f = CGRect(x: r.minX * w, y: r.minY * h, width: r.width * w, height: r.height * h)
+                let wasHidden = l.isHidden
+                if !animate || wasHidden {
+                    CATransaction.begin(); CATransaction.setDisableActions(true)
+                    l.frame = f; l.path = CGPath(rect: CGRect(origin: .zero, size: f.size), transform: nil); l.isHidden = false
+                    CATransaction.commit()
+                } else {
+                    // frame animates (implicit); the path is redrawn at the new size and animates with it
+                    l.frame = f
+                    l.path = CGPath(rect: CGRect(origin: .zero, size: f.size), transform: nil)
+                }
+            }
+            CATransaction.commit()
+        }
     }
 }
