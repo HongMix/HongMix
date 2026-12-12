@@ -1996,8 +1996,8 @@ enum APIProcessor {
             x += String(format: "<browserCapture title=\"%@\" mode=\"%@\" updateFps=\"%.1f\" engine=\"%@\" />",
                         esc(b.name), b.captureMode, st.updateFPS, String(cString: mc_web_version()))
         }
-        x += String(format: "<renderStats avgMs=\"%.2f\" maxMs=\"%.2f\" dropped=\"%d\" uiStallMs=\"%.0f\" outputMonitorFps=\"%d\" uiUpdates=\"%@\" slowTick=\"%@\" />",
-                    e.renderMs, e.renderMsPeak, e.droppedTicks, e.uiStallMs, MonitorRenderer.drawsPerSecond, esc(e.uiUpdateReport), esc(e.slowTickReport))
+        x += String(format: "<renderStats avgMs=\"%.2f\" maxMs=\"%.2f\" dropped=\"%d\" droppedRaw=\"%d\" uiStallMs=\"%.0f\" outputMonitorFps=\"%d\" uiUpdates=\"%@\" slowTick=\"%@\" />",
+                    e.renderMs, e.renderMsPeak, e.droppedTicks, e.droppedRawTicks, e.uiStallMs, MonitorRenderer.drawsPerSecond, esc(e.uiUpdateReport), esc(e.slowTickReport))
         x += "<schedule>"
         let now = Date()
         let iso = ISO8601DateFormatter()

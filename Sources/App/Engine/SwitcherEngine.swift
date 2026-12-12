@@ -535,6 +535,10 @@ final class SwitcherEngine {
     @ObservationIgnored private var renderMsCount = 0
     @ObservationIgnored private var renderMsMax: Double = 0
     @ObservationIgnored private var droppedCount = 0
+    /// 2.9.2: the pre-2.9.2 count (every late tick, catch-up ticks included) — kept only for comparing in
+    /// the API stats (`droppedRaw`); the UI and history use `droppedCount`
+    @ObservationIgnored private var droppedRawCount = 0
+    @ObservationIgnored private(set) var droppedRawTicks = 0
     // MultiView frame skipping under load (render thread only)
     @ObservationIgnored private var mvThrottle = MultiViewThrottle()
     @ObservationIgnored private var mvLastFrames: [BusSource: CVPixelBuffer] = [:]
@@ -550,7 +554,8 @@ final class SwitcherEngine {
     @ObservationIgnored private var sleepByLid = false
     @ObservationIgnored private var sleepObservers: [NSObjectProtocol] = []
     func resetDrops() {
-        stateLock.lock(); droppedCount = 0; stateLock.unlock()
+        stateLock.lock(); droppedCount = 0; droppedRawCount = 0; stateLock.unlock()
+        droppedRawTicks = 0
         droppedTicks = 0
         dropTimes.removeAll()
         lastDropForBlackbox = 0
@@ -2006,6 +2011,7 @@ final class SwitcherEngine {
         func toAbs(_ ns: Double) -> UInt64 { UInt64(ns * Double(tb.denom) / Double(tb.numer)) }
         var start = mach_absolute_time()
         var tick: Int64 = 0
+        var prevLateFrames = 0      // 2.9.2: frames the previous tick was late by (counted), 0 = on time
         let frameNs = renderFormat.frameDuration * 1e9
         while true {
             stateLock.lock()
@@ -2061,19 +2067,28 @@ final class SwitcherEngine {
             // Count an individual missed frame deadline instead of waiting until the render loop
             // is three frames behind. The old threshold hid short recurring PGM/audio stalls.
             if lateness > frameAbs / 2 {
+                // 2.9.2: one stall counts once. The ticks right after a stall run back to back to catch up,
+                // each late by about one frame less — they only count what they add beyond that.
+                let lateFrames = Int(lateness / frameAbs) + 1
+                let add = max(0, lateFrames - max(0, prevLateFrames - 1))
+                prevLateFrames = lateFrames
                 stateLock.lock()
                 let sleeping = systemAsleep || CACurrentMediaTime() < ignoreDropsUntil
-                if !sleeping { droppedCount += Int(lateness / frameAbs) + 1 }
+                if !sleeping { droppedCount += add; droppedRawCount += lateFrames }
                 stateLock.unlock()
-                if !sleeping { noteStress() }
+                if !sleeping && add > 0 { noteStress() }
                 if sleeping {                         // resume the clock without counting the gap
                     start = now - toAbs(Double(tick) * frameNs)
+                    prevLateFrames = 0
                     continue
                 }
                 if lateness > toAbs(frameNs * 3) {
                     start = now - toAbs(Double(tick) * frameNs)
+                    prevLateFrames = 0
                     continue
                 }
+            } else {
+                prevLateFrames = 0
             }
             mach_wait_until(target)
         }
@@ -2840,6 +2855,7 @@ final class SwitcherEngine {
         renderMsCount = 0
         renderMsMax = 0
         let dropped = droppedCount
+        droppedRawTicks = droppedRawCount
         slowTickReport = slowTickBreakdown
         stateLock.unlock()
         // light smoothing so the number is readable (vMix shows a similar averaged figure)
