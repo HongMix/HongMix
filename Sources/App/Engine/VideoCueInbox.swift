@@ -163,9 +163,9 @@ enum VideoCueInbox {
     private static func page() -> String {
         let WL = WebRemote.WL
         return WebRemote.fill(html, [
-            "title": WL("Video Cue 받은함"), "you": WL("이름 (받은함 목록 이름이 됩니다)"),
+            "title": WL("Video Cue 받은함"), "you": WL("이름 (받은함 재생 목록 이름으로 쓰입니다)"),
             "drop": WL("여기에 영상·사진·오디오 파일을 놓거나 눌러서 고르세요"),
-            "sent": WL("도착함 — 연출 쪽 Video Cue 목록에 있습니다"), "failed": WL("실패"),
+            "sent": WL("전송됨 — 연출 쪽 Video Cue 목록에 있습니다"), "failed": WL("실패"),
             "ready": WL("업로드 대기 중"), "go": WL("업로드"),
             "done": WL("이미 업로드함"), "clear": WL("목록 지우기"),
             "note": WL("연출에게 남길 메모 (선택, 방송에는 나가지 않음)"),
