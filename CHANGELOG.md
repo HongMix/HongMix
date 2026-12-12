@@ -2,6 +2,13 @@
 
 Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix/releases). Back to the [README](README.md) · [한국어](CHANGELOG.ko.md)
 
+## 2.9.2 (unreleased) — smooth Lip Sync Check
+
+- **Curves glide.** Mouth open / Sound level scroll continuously (30 fps, only while the window can be seen) instead of jumping every 0.25 s; new points slide in at the NOW line. Points sit on fixed 0.1 s slots and the scale eases, so the shape no longer shimmers. Analysis cost is unchanged (≤ 5 looks, ≤ 4 updates a second).
+- **Steady result.** The big number is the median of the last 3 results, eased over about 1.2 s and rounded to 10 ms, with a rolling-digit change. Frames and Apply use the same number.
+- **Boxes ease** to the new face/mouth position (0.15 s). The "1 person talking" badge holds 0.5 s before switching.
+- **Consistent "last value".** A judged result counts as current for 2 s, so one unjudgeable update no longer shows "last value · 0 s ago". When someone is talking but there isn't enough clear speech yet, the note says so.
+
 ## 2.9.1 — lighter UI, A/V Sync window polish, per-source audio delay
 
 _Released 2026-12-12_

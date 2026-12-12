@@ -20,6 +20,9 @@ final class AVSyncFaceAnalyzer {
         var thumb: CGImage?
         var mouthCurve: [Double] = []   // last 12 s, 0…1 (NaN = no face), oldest first
         var audioCurve: [Double] = []
+        /// 2.9.2: curve points sit on fixed 0.1 s slots; this is how old the newest one is (s), so the window
+        /// can scroll the curves smoothly between updates
+        var curveLastAge = 0.0
         var result: AVSyncLogic.FaceResult?
         var usableSeconds = 0.0         // one face, talking (what the result rests on)
         var faceShare = 0.0
@@ -51,6 +54,8 @@ final class AVSyncFaceAnalyzer {
     /// 2.9.0: the lip/sound correlation is the costly part; it runs at most twice a second (once in watch-only)
     private var lastCorrAt: CFTimeInterval = 0
     private var cachedResult: AVSyncLogic.FaceResult?
+    /// 2.9.2: the curves' 0…1 scale eases (≈ 1 s) instead of jumping with every update
+    private var mouthScale: (lo: Double, hi: Double)?, audioScale: (lo: Double, hi: Double)?
     private var wantsThumb = true
     /// 2.9.1: Vision runs on a reused ≤ 320-line copy (no per-frame image objects); one request object reused
     private let request = VNDetectFaceLandmarksRequest()
@@ -118,6 +123,7 @@ final class AVSyncFaceAnalyzer {
         lastFace = nil; lastMouth = nil; lastFaces = 0
         lastLooked = nil
         lastResultAt = 0; lastCorrAt = 0; cachedResult = nil
+        mouthScale = nil; audioScale = nil
     }
 
     private func step() {
@@ -261,36 +267,49 @@ final class AVSyncFaceAnalyzer {
             s.result = r
             s.usableSeconds = r.usableSeconds
         }
-        let tail = min(count, Int(Self.curveSeconds * 100))
-        s.mouthCurve = Self.curve(Array(m.suffix(tail)))
-        s.audioCurve = Self.curve(Array(audio.suffix(tail)))
+        // a little more than 12 s: the window scrolls the curves in between updates, so the left edge stays filled
+        let tail = min(count, Int(Self.curveSeconds * 100) + 60)
+        let mc = Self.curve(Array(m.suffix(tail)), endBin: endBin, scale: &mouthScale)
+        let ac = Self.curve(Array(audio.suffix(tail)), endBin: endBin, scale: &audioScale)
+        s.mouthCurve = mc.values
+        s.audioCurve = ac.values
+        s.curveLastAge = mc.lastAge
         return s
     }
 
-    /// 120 points scaled 0…1 (NaN kept as gaps). 2.9.0: easier to read — each point is the mean of
+    /// Points every 0.1 s scaled 0…1 (NaN kept as gaps). 2.9.0: easier to read — each point is the mean of
     /// 0.3 s around it, and the scale runs from the 10th to the 95th percentile, so one spike or a quiet gap
-    /// doesn't flatten the rest.
-    private static func curve(_ x: [Double]) -> [Double] {
-        let n = 120
-        guard !x.isEmpty else { return [] }
-        let step = max(1, x.count / n)
+    /// doesn't flatten the rest. 2.9.2: the 0.1 s slots are fixed in time (not counted from the window's start),
+    /// so a point keeps its value from one update to the next, and the scale eases instead of jumping.
+    private static func curve(_ x: [Double], endBin: Int64,
+                              scale: inout (lo: Double, hi: Double)?) -> (values: [Double], lastAge: Double) {
+        let slot: Int64 = 10
+        let firstAbs = endBin - Int64(x.count)
+        guard x.count >= Int(slot), firstAbs >= 0 else { return ([], 0) }
+        var at = (firstAbs + slot - 1) / slot * slot
         var raw: [Double] = []
-        var i = 0
-        while i < x.count {
-            let part = x[i..<min(x.count, i + step)].filter { !$0.isNaN }
+        while at + slot <= endBin {
+            let i = Int(at - firstAbs)
+            let part = x[i..<i + Int(slot)].filter { !$0.isNaN }
             raw.append(part.isEmpty ? .nan : part.reduce(0, +) / Double(part.count))
-            i += step
+            at += slot
         }
+        let lastAge = Double(endBin - (at - slot / 2)) / 100
         var out = raw
         for k in raw.indices where !raw[k].isNaN {
             let near = raw[max(0, k - 1)...min(raw.count - 1, k + 1)].filter { !$0.isNaN }
             out[k] = near.reduce(0, +) / Double(near.count)
         }
         let ok = out.filter { !$0.isNaN }.sorted()
-        guard ok.count > 1 else { return out.map { $0.isNaN ? .nan : 0.5 } }
-        let lo = ok[Int(Double(ok.count - 1) * 0.10)], hi = ok[Int(Double(ok.count - 1) * 0.95)]
-        guard hi > lo else { return out.map { $0.isNaN ? .nan : 0.5 } }
-        return out.map { $0.isNaN ? .nan : min(1, max(0, ($0 - lo) / (hi - lo))) }
+        guard ok.count > 1 else { return (out.map { $0.isNaN ? .nan : 0.5 }, lastAge) }
+        var lo = ok[Int(Double(ok.count - 1) * 0.10)], hi = ok[Int(Double(ok.count - 1) * 0.95)]
+        if let old = scale {                       // ≈ 1 s at 4 updates a second
+            lo = old.lo + (lo - old.lo) * 0.3
+            hi = old.hi + (hi - old.hi) * 0.3
+        }
+        scale = (lo, hi)
+        guard hi > lo else { return (out.map { $0.isNaN ? .nan : 0.5 }, lastAge) }
+        return (out.map { $0.isNaN ? .nan : min(1, max(0, ($0 - lo) / (hi - lo))) }, lastAge)
     }
 }
 

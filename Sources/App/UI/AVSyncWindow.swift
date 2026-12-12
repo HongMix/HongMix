@@ -22,6 +22,13 @@ final class AVSyncModel: ObservableObject {
     /// 2.9.0: the last result that could be judged, shown when the current one can't be (no "Can't tell")
     @Published private(set) var lastGood: AVSyncLogic.FaceResult?
     private(set) var lastGoodAt: Date?
+    /// 2.9.2: a judged result came in the last 2 s — show it as current, not as "last value" (one unjudgeable
+    /// update in between no longer flips the window to "last value · 0 s ago")
+    @Published private(set) var resultFresh = false
+    /// 2.9.2: the big number — median of the last 3 results, then eased (≈ 1.2 s), rounded to 10 ms
+    @Published private(set) var shownOffsetMs: Double?
+    private var recentOffsets: [Double] = []
+    private var easedOffset: Double?, easedAt: Date?
     @Published var watch = false {                  // "방송 중 계속 지켜보기" (default off)
         didSet { if watch != oldValue { watchChanged() } }
     }
@@ -161,8 +168,9 @@ final class AVSyncModel: ObservableObject {
         if let a = analyzer, a.source == src { if !a.isRunning { a.start() }; return }
         analyzer?.stop()
         snapshot = AVSyncFaceAnalyzer.Snapshot()
-        AVSyncLive.shared.snap = AVSyncFaceAnalyzer.Snapshot()
-        lastGood = nil; lastGoodAt = nil
+        lastGood = nil; lastGoodAt = nil; resultFresh = false
+        shownOffsetMs = nil; recentOffsets = []; easedOffset = nil; easedAt = nil
+        AVSyncLive.shared.restart()
         appliedNote = nil
         if case .input(let id) = src { faceBase = e.input(withID: id)?.audioFX.delayMs } else { faceBase = nil }
         let a = AVSyncFaceAnalyzer(engine: e, source: src, looksPerSecond: windowOpen ? 5 : 2.5)
@@ -185,20 +193,39 @@ final class AVSyncModel: ObservableObject {
     }
 
     private func got(_ s: AVSyncFaceAnalyzer.Snapshot) {
+        let now = Date()
         if windowOpen {
-            AVSyncLive.shared.snap = s            // picture + curves: only that small view redraws, 10 a second
+            AVSyncLive.shared.take(s, at: now)    // picture + curves: only that small view redraws, 4 a second
             if s.result != snapshot.result || Int(s.seconds) != Int(snapshot.seconds)
                 || Int(s.usableSeconds) != Int(snapshot.usableSeconds) || s.faces != snapshot.faces { snapshot = s }
         }
         if let r = s.result, r.confidence != .unknown {
-            lastGoodAt = Date()
-            if r != lastGood { lastGood = r }
+            lastGoodAt = now
+            if r != lastGood { lastGood = r; ease(r.offsetMs, at: now) }
         }
+        let fresh = lastGoodAt.map { now.timeIntervalSince($0) < 2 } ?? false
+        if fresh != resultFresh { resultFresh = fresh }
         guard watch, case .input(let id)? = analyzer?.source, let e = engine else { return }
         let frameMs = e.format.frameDuration * 1000
         var f = AVSyncMonitor.shared.flagged
         if AVSyncLogic.flag(s.result, frameMs: frameMs) { f.insert(id) } else if s.result?.confidence == .high { f.remove(id) }
         if f != AVSyncMonitor.shared.flagged { AVSyncMonitor.shared.flagged = f }
+    }
+
+    /// one new result → the shown number: a single odd result can't move it (median of 3), and it glides
+    private func ease(_ v: Double, at now: Date) {
+        recentOffsets.append(v)
+        if recentOffsets.count > 3 { recentOffsets.removeFirst(recentOffsets.count - 3) }
+        let med = recentOffsets.sorted()[recentOffsets.count / 2]
+        if let e = easedOffset, let t = easedAt {
+            let a = 1 - exp(-max(0, now.timeIntervalSince(t)) / 1.2)
+            easedOffset = e + (med - e) * a
+        } else {
+            easedOffset = med
+        }
+        easedAt = now
+        let shown = ((easedOffset ?? med) / 10).rounded() * 10
+        if shown != shownOffsetMs { shownOffsetMs = shown }
     }
 
     private func watchChanged() {
@@ -513,10 +540,11 @@ struct AVSyncWindow: View {
     private var faceBody: some View {
         let s = m.snapshot
         let input = m.facePGM ? nil : engine.input(withID: m.faceInput)
-        let current = s.result.flatMap { $0.confidence != .unknown ? $0 : nil }
-        let r = current ?? m.lastGood        // nothing to judge right now → keep showing the last value
-        let stale = current == nil && r != nil
+        // 2.9.2: the last judged result is current for 2 s; after that it is shown as "last value"
+        let r = m.lastGood
+        let stale = r != nil && !m.resultFresh
         let usable = r != nil
+        let shown = m.shownOffsetMs ?? r?.offsetMs
         return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 section(L("검사할 소스"))
@@ -553,21 +581,27 @@ struct AVSyncWindow: View {
                         }
                     }
                 }
-                if let r, usable {
-                    let frames = abs(r.offsetMs) / (engine.format.frameDuration * 1000)
+                if let v = shown, usable {
+                    let frames = abs(v) / (engine.format.frameDuration * 1000)
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text(L("약") + " " + ms(r.offsetMs)).font(.system(size: 36, weight: .semibold)).monospacedDigit()
-                        Text((r.offsetMs > 0.5 ? L("소리가 입보다 빠름") : (r.offsetMs < -0.5 ? L("소리가 입보다 늦음") : L("맞음")))
+                        Text(L("약") + " " + ms(v)).font(.system(size: 36, weight: .semibold)).monospacedDigit()
+                            .contentTransition(.numericText(value: v))
+                        Text((v > 0.5 ? L("소리가 입보다 빠름") : (v < -0.5 ? L("소리가 입보다 늦음") : L("맞음")))
                              + " " + Lf("(≈ %@프레임)", String(format: "%.1f", frames)))
                             .font(.system(size: 13)).foregroundStyle(.secondary)
+                            .contentTransition(.numericText(value: v))
                     }
+                    .animation(.easeOut(duration: 0.4), value: v)
                 } else {
                     Text(L("분석 중…"))
                         .font(.system(size: 28, weight: .semibold)).foregroundStyle(.secondary)
                 }
                 if stale, let at = m.lastGoodAt {
                     Ticker(every: 1) { ctx in
-                        Text(Lf("지금은 판단할 장면이 없어 마지막 값을 보여 줍니다 · %@초 전", "\(max(0, Int(ctx.date.timeIntervalSince(at))))"))
+                        let ago = "\(max(0, Int(ctx.date.timeIntervalSince(at))))"
+                        // someone is talking but there isn't enough clear speech yet ≠ nothing to judge at all
+                        Text(AVSyncLive.shared.faces == 1 ? Lf("새 결과를 낼 만큼 말하는 장면이 아직 부족해 마지막 값을 보여 줍니다 · %@초 전", ago)
+                                          : Lf("지금은 판단할 장면이 없어 마지막 값을 보여 줍니다 · %@초 전", ago))
                             .font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                 }
@@ -576,8 +610,8 @@ struct AVSyncWindow: View {
                     .font(.system(size: 11)).foregroundStyle(.secondary)
                 if m.facePGM {
                     Text(L("PGM은 보기만 합니다. 적용하려면 입력을 고르세요.")).font(.system(size: 11)).foregroundStyle(.secondary)
-                } else if let r, usable {
-                    delayLine(input, offset: r.offsetMs, base: m.faceBase, label: L("이 입력의 오디오 오프셋"))
+                } else if let v = shown, usable {
+                    delayLine(input, offset: v, base: m.faceBase, label: L("이 입력의 오디오 오프셋"))
                 }
                 if let note = m.appliedNote, !m.facePGM {
                     Text(note).font(.system(size: 12)).foregroundColor(.green)
@@ -603,7 +637,7 @@ struct AVSyncWindow: View {
                 Button(L("닫기")) { close() }
                 Button(L("다시 검사")) { if !snapshot { m.recheck() } }
                 // 2.9.1: the kept last value is for reading only — Apply (and Return) needs a current result
-                let v = (usable && !stale && !m.facePGM) ? applyValue(input, offset: r?.offsetMs, base: m.faceBase) : nil
+                let v = (usable && !stale && !m.facePGM) ? applyValue(input, offset: shown, base: m.faceBase) : nil
                 Button(v.map { Lf("%@ 적용", msInt($0)) } ?? L("적용")) {
                     if let input, let v { m.apply(input, to: v, undo: undo) }
                 }
@@ -615,31 +649,75 @@ struct AVSyncWindow: View {
     }
 }
 
-/// 2.9.0: the face check's live part (picture, boxes, curves). Only this view follows AVSyncLive (10 a second),
+/// 2.9.0: the face check's live part (picture, boxes, curves). Only this view follows AVSyncLive (4 a second),
 /// so the rest of the window — pickers, result, buttons — doesn't redraw with it.
 final class AVSyncLive: ObservableObject {
     static let shared = AVSyncLive()
-    @Published var snap = AVSyncFaceAnalyzer.Snapshot()
+    @Published private(set) var snap = AVSyncFaceAnalyzer.Snapshot()
+    /// 2.9.2: when `snap` came, and the usual gap between updates — the curves scroll on by the time since
+    private(set) var at = Date.distantPast
+    private(set) var interval = 0.25
+    /// 2.9.2: the face count the badge shows — a new count must last 0.5 s before it switches (no flicker)
+    private(set) var faces = 0
+    private var pending = 0, pendingSince = Date.distantPast
+
+    func take(_ s: AVSyncFaceAnalyzer.Snapshot, at now: Date) {
+        let d = now.timeIntervalSince(at)
+        if d > 0, d < 1 { interval += (d - interval) * 0.2 }
+        at = now
+        if s.faces == faces {
+            pending = faces
+        } else if s.faces != pending {
+            pending = s.faces; pendingSince = now
+        } else if now.timeIntervalSince(pendingSince) >= 0.5 {
+            faces = s.faces
+        }
+        snap = s
+    }
+
+    func restart() {
+        at = .distantPast; interval = 0.25; faces = 0; pending = 0
+        snap = AVSyncFaceAnalyzer.Snapshot()
+    }
+
+    /// seconds to add to every curve point's age when drawn at `date`. The newest data is drawn one update
+    /// late, starting just right of the NOW line and gliding in until the next update lands exactly there;
+    /// if updates stop (paused, source gone) the curves stop too.
+    func drift(at date: Date) -> Double {
+        let e = min(max(0, date.timeIntervalSince(at)), interval + 0.1)
+        return e - interval
+    }
 }
 
 struct AVSyncFaceLive: View {
     @ObservedObject private var live = AVSyncLive.shared
+    /// 2.9.2: the curves animate only while the window can be seen (not hidden, minimised or covered)
+    @ViewState private var visible = true
+
     var body: some View {
         let s = live.snap
         HStack(alignment: .top, spacing: 14) {
             facePreview(s).frame(width: 240, height: 135)
             VStack(alignment: .leading, spacing: 4) {
                 Text(L("입 모양 ↔ 소리 (지난 12초)")).font(.system(size: 11)).foregroundStyle(.secondary)
-                Text(L("입 벌림")).font(.system(size: 10, weight: .semibold)).foregroundColor(.yellow)
-                AVSyncCurve(values: s.mouthCurve, color: .yellow).frame(height: 40)
-                Text(L("소리 크기")).font(.system(size: 10, weight: .semibold)).foregroundColor(Theme.accent)
-                AVSyncCurve(values: s.audioCurve, color: Theme.accent, mirrored: true).frame(height: 44)
+                // one 30 fps clock for both curves (the data itself still comes ≤ 4 a second)
+                TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !visible || s.mouthCurve.isEmpty)) { tl in
+                    let drift = live.drift(at: tl.date)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(L("입 벌림")).font(.system(size: 10, weight: .semibold)).foregroundColor(.yellow)
+                        AVSyncCurve(values: s.mouthCurve, lastAge: s.curveLastAge + drift, color: .yellow).frame(height: 40)
+                        Text(L("소리 크기")).font(.system(size: 10, weight: .semibold)).foregroundColor(Theme.accent)
+                        AVSyncCurve(values: s.audioCurve, lastAge: s.curveLastAge + drift, color: Theme.accent, mirrored: true)
+                            .frame(height: 44)
+                    }
+                }
                 HStack {
                     Text("−12 s"); Spacer(); Text("−8 s"); Spacer(); Text("−4 s"); Spacer(); Text(L("지금"))
                 }
                 .font(.system(size: 9).monospacedDigit()).foregroundStyle(.tertiary)
             }
         }
+        .background(WindowVisibility { visible = $0 })
     }
 
     private func facePreview(_ s: AVSyncFaceAnalyzer.Snapshot) -> some View {
@@ -650,22 +728,29 @@ struct AVSyncFaceLive: View {
                     Image(decorative: t, scale: 1).resizable().aspectRatio(contentMode: .fit)
                         .frame(width: g.size.width, height: g.size.height)
                 }
-                if let f = s.faceBox {
-                    Rectangle().stroke(Color.green, lineWidth: 2)
-                        .frame(width: f.width * g.size.width, height: f.height * g.size.height)
-                        .offset(x: f.minX * g.size.width, y: f.minY * g.size.height)
+                // 2.9.2: the boxes glide to the new place (0.15 s) instead of jumping
+                ZStack(alignment: .topLeading) {
+                    if let f = s.faceBox {
+                        Rectangle().stroke(Color.green, lineWidth: 2)
+                            .frame(width: f.width * g.size.width, height: f.height * g.size.height)
+                            .offset(x: f.minX * g.size.width, y: f.minY * g.size.height)
+                    }
+                    if let mb = s.mouthBox {
+                        Rectangle().stroke(Color.yellow, lineWidth: 1.5)
+                            .frame(width: mb.width * g.size.width, height: mb.height * g.size.height)
+                            .offset(x: mb.minX * g.size.width, y: mb.minY * g.size.height)
+                    }
                 }
-                if let mb = s.mouthBox {
-                    Rectangle().stroke(Color.yellow, lineWidth: 1.5)
-                        .frame(width: mb.width * g.size.width, height: mb.height * g.size.height)
-                        .offset(x: mb.minX * g.size.width, y: mb.minY * g.size.height)
-                }
+                .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
+                .animation(.easeOut(duration: 0.15), value: s.faceBox)
+                .animation(.easeOut(duration: 0.15), value: s.mouthBox)
                 HStack(spacing: 6) {
                     Text(Lf("분석 중 · %@초", "\(Int(s.seconds.rounded()))"))
                         .font(.system(size: 10, weight: .semibold)).foregroundColor(.white)
                         .padding(.horizontal, 6).padding(.vertical, 2).background(Color.black.opacity(0.6))
-                    Text(s.faces == 1 ? L("말하는 사람 1명") : Lf("얼굴 %@명", "\(s.faces)"))
-                        .font(.system(size: 10, weight: .semibold)).foregroundColor(s.faces == 1 ? .green : .orange)
+                    let faces = live.faces
+                    Text(faces == 1 ? L("말하는 사람 1명") : Lf("얼굴 %@명", "\(faces)"))
+                        .font(.system(size: 10, weight: .semibold)).foregroundColor(faces == 1 ? .green : .orange)
                         .padding(.horizontal, 6).padding(.vertical, 2).background(Color.black.opacity(0.6))
                 }
                 .padding(6)
@@ -675,11 +760,41 @@ struct AVSyncFaceLive: View {
     }
 }
 
+/// Reports whether the window this sits in can be seen (occlusion: hidden, minimised, fully covered → false).
+private struct WindowVisibility: NSViewRepresentable {
+    let changed: (Bool) -> Void
+    func makeNSView(context: Context) -> Probe { Probe(changed) }
+    func updateNSView(_ v: Probe, context: Context) { v.changed = changed }
+
+    final class Probe: NSView {
+        var changed: (Bool) -> Void
+        private var token: NSObjectProtocol?
+        init(_ changed: @escaping (Bool) -> Void) { self.changed = changed; super.init(frame: .zero) }
+        required init?(coder: NSCoder) { fatalError() }
+        deinit { if let token { NotificationCenter.default.removeObserver(token) } }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let token { NotificationCenter.default.removeObserver(token) }
+            token = nil
+            guard let w = window else { return }
+            token = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
+                                                           object: w, queue: .main) { [weak self, weak w] _ in
+                guard let self, let w else { return }
+                self.changed(w.occlusionState.contains(.visible))
+            }
+            let v = w.occlusionState.contains(.visible)
+            DispatchQueue.main.async { [weak self] in self?.changed(v) }
+        }
+    }
+}
+
 /// One 12 s trace of the face check, drawn like a broadcast scope: a dark track with 1 s ticks (brighter every
 /// 4 s) and a "now" line at the right. `mirrored` draws a filled envelope around the centre (sound); otherwise
-/// a smooth line over a soft fill (mouth). One Canvas: a single cheap draw per update.
+/// a smooth line over a soft fill (mouth). One Canvas: a single cheap draw per frame.
+/// 2.9.2: points are placed by age (0.1 s apart, the newest `lastAge` s old), so the trace can scroll smoothly.
 struct AVSyncCurve: View {
     let values: [Double]
+    var lastAge = 0.0
     let color: Color
     var mirrored = false
 
@@ -697,13 +812,19 @@ struct AVSyncCurve: View {
                 ctx.stroke(mid, with: .color(Color.white.opacity(0.10)), lineWidth: 1)
             }
             if values.count > 1 {
-                let dx = (w - 3) / CGFloat(values.count - 1)
+                let now = w - 2                                  // the NOW line
+                let perSecond = now / CGFloat(AVSyncFaceAnalyzer.curveSeconds)
+                let n = values.count
                 var runs: [[CGPoint]] = [], run: [CGPoint] = []
                 for (i, v) in values.enumerated() {
+                    let x = now - CGFloat(lastAge + Double(n - 1 - i) * 0.1) * perSecond
+                    if x < -perSecond { continue }               // well past the left edge
                     if v.isNaN { if run.count > 1 { runs.append(run) }; run = []; continue }
-                    run.append(CGPoint(x: CGFloat(i) * dx, y: CGFloat(min(1, max(0, v)))))
+                    run.append(CGPoint(x: x, y: CGFloat(min(1, max(0, v)))))
                 }
                 if run.count > 1 { runs.append(run) }
+                var c = ctx
+                c.clip(to: Path(CGRect(x: 0, y: 0, width: now, height: h)))   // new points slide in from behind NOW
                 for r in runs {
                     if mirrored {
                         let mid = h / 2, amp = h / 2 - 2
@@ -712,9 +833,9 @@ struct AVSyncCurve: View {
                         var area = Self.smooth(top)
                         Self.appendSmooth(&area, Array(bottom.reversed()))   // continue the same subpath
                         area.closeSubpath()
-                        ctx.fill(area, with: .color(color.opacity(0.32)))
-                        ctx.stroke(Self.smooth(top), with: .color(color), lineWidth: 1.25)
-                        ctx.stroke(Self.smooth(bottom), with: .color(color.opacity(0.7)), lineWidth: 1)
+                        c.fill(area, with: .color(color.opacity(0.32)))
+                        c.stroke(Self.smooth(top), with: .color(color), lineWidth: 1.25)
+                        c.stroke(Self.smooth(bottom), with: .color(color.opacity(0.7)), lineWidth: 1)
                     } else {
                         let base = h - 1.5, amp = h - 5
                         let pts = r.map { CGPoint(x: $0.x, y: base - $0.y * amp) }
@@ -723,9 +844,9 @@ struct AVSyncCurve: View {
                         area.addLine(to: CGPoint(x: pts.last!.x, y: base))
                         area.addLine(to: CGPoint(x: pts[0].x, y: base))
                         area.closeSubpath()
-                        ctx.fill(area, with: .linearGradient(Gradient(colors: [color.opacity(0.34), color.opacity(0.02)]),
-                                                             startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: 0, y: h)))
-                        ctx.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
+                        c.fill(area, with: .linearGradient(Gradient(colors: [color.opacity(0.34), color.opacity(0.02)]),
+                                                           startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: 0, y: h)))
+                        c.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
                     }
                 }
             }
