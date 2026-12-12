@@ -245,6 +245,7 @@ sudo rm /usr/local/lib/libomt.dylib /usr/local/lib/libvmx.dylib
 
 - If the page is smaller than the output, it is shown centered at that size. Move it in input settings › Position.
 - You can operate the page directly in the Preview or Output monitor with the mouse and keyboard (click, scroll, type). Press **Esc** or click elsewhere to return to the switcher shortcuts.
+- If the Chromium page process stops (a heavy or broken page), the input shows **The web page process stopped — reloading (1/3)** and reloads by itself after 1, 2 and 4 seconds. After more than 3 stops in a minute it gives up and asks you to restart the input, so a broken page can't keep loading the Mac.
 
 ## Remote Guest (VDO.Ninja remote guests)
 

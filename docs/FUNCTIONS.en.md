@@ -60,8 +60,8 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Rundown, Schedule & Scripts](#rundown-schedule--scripts) | 9 | 9 | 6 |
 | [Windows & UI](#windows--ui) | 17 | 18 | 18 |
 | [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 60 | 67 | 45 |
-| [Test hooks](#appendix-test-hooks) | 16 | 16 | 16 |
-| **Total** | **469** | **645** | **241** |
+| [Test hooks](#appendix-test-hooks) | 18 | 18 | 18 |
+| **Total** | **471** | **647** | **243** |
 
 ## Transition
 
@@ -668,6 +668,8 @@ For development and screenshots; don't use them on air. Functions marked “this
 | `DismissSheet` <sup>HM</sup> | Value=1\|2 | Answers the open sheet with button 1 or 2. | this Mac only |
 | `SnapshotAllWindows` <sup>HM</sup> | Value=folder | PNG of every visible HongMix window. | this Mac only |
 | `SnapshotView` <sup>HM</sup> | Value=name,path | Offscreen render of a view (works on a locked screen). | this Mac only |
+| `AVSyncOpen` <sup>HM</sup> | Input, Value=face\|flash | Opens A/V Sync Measure on the input (face = Lip Sync Check, flash = Precise). | this Mac only |
+| `AVSyncClose` <sup>HM</sup> |  | Closes the A/V Sync Measure window like ⌘W (the measurement or check stops). | this Mac only |
 | `SnapshotWindow` <sup>HM</sup> | [Value=path] | PNG of the main window including the monitors. | this Mac only |
 | `ClickWindow` <sup>HM</sup> | Value=title\|sheet,x,y | Sends a click to that window (never moves the pointer). | this Mac only |
 | `DragWindow` <sup>HM</sup> | Value=title\|sheet,x,y,x2,y2 | Sends a drag to that window. | this Mac only |

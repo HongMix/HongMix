@@ -21,6 +21,8 @@ The numbers refresh once a second.
 
 The **frame budget** is the time one frame may take: 1000 ÷ frame rate (59.94p ≈ 16.7 ms, 50p = 20 ms, 29.97p ≈ 33.4 ms). Render well under the budget and Drop staying at 0 is what you want.
 
+One stall counts once, even if the renderer needs a few quick frames to catch up (from 2.9.2). The XML API `<renderStats>` keeps the older catch-up count as `droppedRaw` next to `dropped`.
+
 > [!TIP]
 > Click **Drop** right before the show starts. Any number you see afterwards happened during the show.
 

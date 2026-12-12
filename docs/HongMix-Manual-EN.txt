@@ -525,6 +525,7 @@ What it is: a live web page: graphics from a web service, a chat widget you host
 
 - If the page is smaller than the output, it is shown centered at that size. Move it in input settings › Position.
 - You can operate the page directly in the Preview or Output monitor with the mouse and keyboard (click, scroll, type). Press Esc or click elsewhere to return to the switcher shortcuts.
+- If the Chromium page process stops (a heavy or broken page), the input shows The web page process stopped — reloading (1/3) and reloads by itself after 1, 2 and 4 seconds. After more than 3 stops in a minute it gives up and asks you to restart the input, so a broken page can't keep loading the Mac.
 
 Remote Guest (VDO.Ninja remote guests)
 ----------------------------------------------------------------
@@ -1422,8 +1423,8 @@ Lip Sync Check
 It checks any source: file, camera, NDI or PGM. It uses the Mac's built-in face detection, so no internet is needed, and nothing on air is affected (check only).
 
 1. Choose Lip Sync Check and pick the Source to check: Chosen input (or or PGM).
-2. While the video plays, "Mouth open" and "Sound level" are drawn together over the last 12 seconds, and the result keeps updating. Check again restarts it.
-3. Trust it when it says High confidence. Low confidence is only a hint, and when there is nothing to judge it shows the last value and how long ago.
+2. While the video plays, "Mouth open" and "Sound level" scroll smoothly together over the last 12 seconds, and the result keeps updating. The big number is the median of the last 3 results, eased so it doesn't jump. Check again restarts it.
+3. Trust it when it says High confidence. Apply becomes available once the number has settled. Low confidence is only a hint, and when there is nothing to judge it shows the last value and how long ago.
 4. If you chose an input, Apply puts the value into its audio delay (offset for files). PGM is check-only.
 
 <img src="../../screenshots/2.9.0/avsync-face-en.png" width="640" alt="A/V Sync Measure window — Lip Sync Check">
@@ -2630,6 +2631,8 @@ The numbers refresh once a second.
 | Display lag | The Mac is drawing HongMix windows late. Output is not affected. Click it to open the Pre-show Check (Mac cleanup) | Grey chip, shown only when it happens |
 
 The frame budget is the time one frame may take: 1000 ÷ frame rate (59.94p ≈ 16.7 ms, 50p = 20 ms, 29.97p ≈ 33.4 ms). Render well under the budget and Drop staying at 0 is what you want.
+
+One stall counts once, even if the renderer needs a few quick frames to catch up (from 2.9.2). The XML API <renderStats> keeps the older catch-up count as droppedRaw next to dropped.
 
 > [!TIP]
 > Click Drop right before the show starts. Any number you see afterwards happened during the show.

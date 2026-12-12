@@ -60,8 +60,8 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [런다운 · 예약 · 스크립트 (Rundown & Schedule)](#런다운--예약--스크립트-rundown--schedule) | 9 | 9 | 6 |
 | [창 · 화면 (Windows & UI)](#창--화면-windows--ui) | 17 | 18 | 18 |
 | [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 60 | 67 | 45 |
-| [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 16 | 16 | 16 |
-| **합계** | **469** | **645** | **241** |
+| [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 18 | 18 | 18 |
+| **합계** | **471** | **647** | **243** |
 
 ## 전환 (Transition)
 
@@ -668,6 +668,8 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `DismissSheet` <sup>HM</sup> | Value=1\|2 | 열린 시트를 버튼 1·2로 답합니다. | 이 맥만 |
 | `SnapshotAllWindows` <sup>HM</sup> | Value=folder | 보이는 HongMix 창마다 PNG로 저장합니다. | 이 맥만 |
 | `SnapshotView` <sup>HM</sup> | Value=name,path | 화면 밖에서 뷰를 그려 저장합니다 (잠긴 화면에서도). | 이 맥만 |
+| `AVSyncOpen` <sup>HM</sup> | Input, Value=face\|flash | 그 입력으로 A/V 싱크 측정 창을 엽니다 (face = 얼굴 싱크 검사, flash = 정밀). | 이 맥만 |
+| `AVSyncClose` <sup>HM</sup> |  | A/V 싱크 측정 창을 ⌘W처럼 닫습니다 (측정·검사가 멈춥니다). | 이 맥만 |
 | `SnapshotWindow` <sup>HM</sup> | [Value=path] | 모니터를 포함한 메인 창을 PNG로 저장합니다. | 이 맥만 |
 | `ClickWindow` <sup>HM</sup> | Value=title\|sheet,x,y | 그 창에 클릭을 보냅니다 (실제 포인터는 움직이지 않음). | 이 맥만 |
 | `DragWindow` <sup>HM</sup> | Value=title\|sheet,x,y,x2,y2 | 그 창에 드래그를 보냅니다. | 이 맥만 |

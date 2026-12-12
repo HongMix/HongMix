@@ -2,12 +2,25 @@
 
 Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix/releases). Back to the [README](README.md) · [한국어](CHANGELOG.ko.md)
 
-## 2.9.2 (unreleased) — smooth Lip Sync Check
+## 2.9.2 (unreleased) — smooth Lip Sync Check, crash and stall fixes
 
-- **Curves glide.** Mouth open / Sound level scroll continuously (30 fps, only while the window can be seen) instead of jumping every 0.25 s; new points slide in at the NOW line. Points sit on fixed 0.1 s slots and the scale eases, so the shape no longer shimmers. Analysis cost is unchanged (≤ 5 looks, ≤ 4 updates a second).
+- **Curves glide.** Mouth open / Sound level scroll continuously instead of jumping every 0.25 s; new points slide in at the NOW line. The motion runs on Core Animation (the curve is redrawn only when new data arrives, and only while the window can be seen), so the window costs about the same CPU as before. Points sit on fixed 0.1 s slots and the scale eases, so the shape no longer shimmers. Analysis cost is unchanged (≤ 5 looks, ≤ 4 updates a second).
 - **Steady result.** The big number is the median of the last 3 results, eased over about 1.2 s and rounded to 10 ms, with a rolling-digit change. Frames and Apply use the same number.
 - **Boxes ease** to the new face/mouth position (0.15 s). The "1 person talking" badge holds 0.5 s before switching.
 - **Consistent "last value".** A judged result counts as current for 2 s, so one unjudgeable update no longer shows "last value · 0 s ago". When someone is talking but there isn't enough clear speech yet, the note says so.
+- **Apply waits for a settled number**, so the value applied is the one shown.
+
+**Stability**
+- **Web Browser (Chromium) inputs recover by themselves** when the page process stops: the input shows "reloading (1/3)" and reloads after 1, 2 and 4 s. More than 3 stops in a minute: it stops retrying and asks you to restart the input.
+- **Scheduler:** an action that removes scheduled actions (ScheduleRemove) no longer crashes the app.
+- **Replay:** changing slots or stopping no longer closes an encoder while a frame may still be written to it (rare crash).
+- **Recording:** the safety estimate reads disk free space in the background, so a stalled NAS/USB disk can't freeze the window.
+- **HEVC split recording:** the 2nd and later files are tagged `hvc1` like the first, so QuickTime and Finder open them.
+- **Pre-show check** stays responsive on slow Macs, and opens only after the Focus question has closed.
+- **ToolViewer** opens without a 1 s freeze (tools appear one after another).
+- **Live audio delay:** small steps with the 10 ms slider re-align cleanly once the total change passes 50 ms, instead of drifting in slowly.
+- **Drop counter:** one render stall counts once (the catch-up frames after it are no longer counted again). The XML API keeps the old number as `droppedRaw`.
+- API test hooks `AVSyncOpen` / `AVSyncClose` (this Mac only).
 
 ## 2.9.1 — lighter UI, A/V Sync window polish, per-source audio delay
 

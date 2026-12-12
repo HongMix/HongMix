@@ -208,8 +208,8 @@ It **measures, in ms,** how far sound and picture are apart and puts the result 
 It checks any source: file, camera, NDI or PGM. It uses the Mac's built-in face detection, so **no internet is needed**, and nothing on air is affected (check only).
 
 1. Choose **Lip Sync Check** and pick the **Source to check**: **Chosen input** (or **or PGM**).
-2. While the video plays, "Mouth open" and "Sound level" are drawn together over the last 12 seconds, and the result keeps updating. **Check again** restarts it.
-3. Trust it when it says **High confidence**. **Low confidence** is only a hint, and when there is nothing to judge it shows the **last value** and how long ago.
+2. While the video plays, "Mouth open" and "Sound level" scroll smoothly together over the last 12 seconds, and the result keeps updating. The big number is the median of the last 3 results, eased so it doesn't jump. **Check again** restarts it.
+3. Trust it when it says **High confidence**. **Apply** becomes available once the number has settled. **Low confidence** is only a hint, and when there is nothing to judge it shows the **last value** and how long ago.
 4. If you chose an input, **Apply** puts the value into its audio delay (offset for files). PGM is check-only.
 
 <img src="../../screenshots/2.9.0/avsync-face-en.png" width="640" alt="A/V Sync Measure window — Lip Sync Check">

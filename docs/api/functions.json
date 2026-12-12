@@ -4620,6 +4620,26 @@
   "hongmix_extension": true
  },
  {
+  "name": "AVSyncOpen",
+  "section": "Test hooks",
+  "params": "Input, Value=face|flash",
+  "en": "Opens A/V Sync Measure on the input (face = Lip Sync Check, flash = Precise).",
+  "ko": "그 입력으로 A/V 싱크 측정 창을 엽니다 (face = 얼굴 싱크 검사, flash = 정밀).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true
+ },
+ {
+  "name": "AVSyncClose",
+  "section": "Test hooks",
+  "params": "",
+  "en": "Closes the A/V Sync Measure window like ⌘W (the measurement or check stops).",
+  "ko": "A/V 싱크 측정 창을 ⌘W처럼 닫습니다 (측정·검사가 멈춥니다).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true
+ },
+ {
   "name": "SnapshotWindow",
   "section": "Test hooks",
   "params": "[Value=path]",
