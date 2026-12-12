@@ -61,9 +61,9 @@ final class SystemCheck: ObservableObject {
 
     struct Warning: Identifiable { let id = UUID(); let text: String }
 
-    @Published var mac = MacInfo()
-    @Published var usage = Usage()
-    @Published var ifaces: [Iface] = []
+    @Published var mac = MacInfo() { didSet { warningsCache = nil } }
+    @Published var usage = Usage() { didSet { warningsCache = nil } }
+    @Published var ifaces: [Iface] = [] { didSet { warningsCache = nil } }
     @Published var publicIP: String?
     @Published var speedRunning = false
     @Published var speedSeconds: Double = 0
@@ -156,7 +156,7 @@ final class SystemCheck: ObservableObject {
 
     /// 2.9.2: the window body asks for the warnings on every redraw; the list (an Audio Unit scan, a defaults
     /// read, the screens, USB) is worked out at most once a second — on a slow Mac doing it on every redraw
-    /// kept the main thread busy for minutes after the Focus sheet closed.
+    /// kept the main thread busy for minutes after the Focus sheet closed. New check results drop the cache.
     private var warningsCache: (at: CFTimeInterval, list: [Warning])?
     func cachedWarnings(engine: SwitcherEngine) -> [Warning] {
         let now = CACurrentMediaTime()
