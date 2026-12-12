@@ -1,0 +1,4732 @@
+[
+ {
+  "name": "Cut",
+  "section": "Transition",
+  "params": "[Input]",
+  "en": "Cuts Preview to Program. With Input, that input goes to Preview first.",
+  "ko": "Preview를 Output으로 바로 전환합니다. Input을 주면 그 입력을 먼저 Preview에 올립니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "{Fade,Merge,Wipe,Slide,Fly,CrossZoom,Zoom}",
+  "section": "Transition",
+  "params": "[Input], [Duration=ms]",
+  "en": "Transitions Preview to Program with that effect. With Input, that input goes to Preview first; Duration defaults to the default transition time.",
+  "ko": "해당 효과로 Preview를 Output으로 전환합니다. Input을 주면 먼저 Preview에 올리고, Duration을 생략하면 기본 전환 시간을 씁니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "QuickPlay",
+  "section": "Transition",
+  "params": "Input",
+  "en": "Puts the input in Preview and runs transition button 1 (nothing happens if it is already on Program).",
+  "ko": "입력을 Preview에 올린 뒤 1번 전환 버튼으로 Output에 보냅니다. 이미 Output이면 아무것도 하지 않습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "CutDirect",
+  "section": "Transition",
+  "params": "Input",
+  "en": "Cuts the input straight to Program without going through Preview.",
+  "ko": "Preview를 거치지 않고 입력을 바로 Output으로 보냅니다.",
+  "aliases": [
+   "ActiveInput"
+  ],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "PreviewInput",
+  "section": "Transition",
+  "params": "Input",
+  "en": "Puts the input in Preview.",
+  "ko": "입력을 Preview에 올립니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "PreviewInputNext",
+  "section": "Transition",
+  "params": "",
+  "en": "Puts the next input (by number) in Preview, wrapping to the first.",
+  "ko": "다음 번호의 입력을 Preview에 올립니다. 끝에서는 첫 입력으로 돌아갑니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "PreviewInputPrevious",
+  "section": "Transition",
+  "params": "",
+  "en": "Puts the previous input (by number) in Preview, wrapping to the last.",
+  "ko": "이전 번호의 입력을 Preview에 올립니다. 처음에서는 마지막 입력으로 돌아갑니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "Transition1–4",
+  "section": "Transition",
+  "params": "[Input]",
+  "en": "Runs transition button 1–4 with its effect and duration. With Input, that input goes to Preview first.",
+  "ko": "전환 버튼 1~4를 그 효과와 시간으로 실행합니다. Input을 주면 먼저 Preview에 올립니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetTransitionEffect1–4",
+  "section": "Transition",
+  "params": "Value=Fade|Merge|Wipe|Slide|Fly|CrossZoom|Zoom|FadeToBlack",
+  "en": "Sets the effect of transition button 1–4 (FadeToBlack = dip through black).",
+  "ko": "전환 버튼 1~4의 효과를 바꿉니다 (FadeToBlack은 검은 화면을 거치는 전환입니다).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetTransitionDuration1–4",
+  "section": "Transition",
+  "params": "Value=ms",
+  "en": "Sets the duration of transition button 1–4.",
+  "ko": "전환 버튼 1~4의 시간을 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "Stinger1–4",
+  "section": "Transition",
+  "params": "[Input]",
+  "en": "Plays the Stinger media over Program and switches at its cut point. Only Stinger1 exists; Stinger2–4 return an error.",
+  "ko": "Stinger 미디어를 위에 재생하면서 컷 지점에서 전환합니다. Stinger1만 있으며 Stinger2~4는 오류를 돌려줍니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetStinger",
+  "section": "Transition",
+  "params": "Input=media input, [Value=cut point ms]",
+  "en": "Sets the media input (and optionally the cut point) of Stinger 1.",
+  "ko": "Stinger 1의 미디어 입력과 (선택) 컷 지점을 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetFader",
+  "section": "Transition",
+  "params": "Value=0–255",
+  "en": "Moves the T-bar; 255 completes the transition.",
+  "ko": "T-바 위치를 정합니다. 255에 닿으면 전환이 끝납니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "FadeToBlack",
+  "section": "Transition",
+  "params": "",
+  "en": "Turns Fade to Black on or off.",
+  "ko": "블랙 페이드를 켜고 끕니다.",
+  "aliases": [
+   "FTB"
+  ],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "OverlayInput1–8",
+  "section": "Overlay",
+  "params": "Input",
+  "en": "Toggles the input on overlay channel 1–8 (in if it isn't shown, out if it is). The …Zoom name does the same (no zoom animation).",
+  "ko": "오버레이 채널 1~8에서 입력을 토글합니다 (없으면 넣고, 있으면 뺍니다). …Zoom도 같은 동작이며 줌 애니메이션은 없습니다.",
+  "aliases": [
+   "OverlayInput1–8Zoom"
+  ],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "OverlayInput1–8In",
+  "section": "Overlay",
+  "params": "Input",
+  "en": "Brings the input in on overlay channel 1–8.",
+  "ko": "오버레이 채널 1~8에 입력을 넣습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "OverlayInput1–8Out",
+  "section": "Overlay",
+  "params": "",
+  "en": "Takes overlay channel 1–8 out with its transition.",
+  "ko": "오버레이 채널 1~8을 전환 효과로 뺍니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "OverlayInput1–8Off",
+  "section": "Overlay",
+  "params": "",
+  "en": "Takes overlay channel 1–8 off at once, without a transition.",
+  "ko": "오버레이 채널 1~8을 전환 없이 즉시 뺍니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "OverlayInput1–8Last",
+  "section": "Overlay",
+  "params": "",
+  "en": "Brings the channel's last input back in.",
+  "ko": "그 채널에 마지막으로 올렸던 입력을 다시 넣습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "OverlayInputAllOff",
+  "section": "Overlay",
+  "params": "",
+  "en": "Takes all 8 overlay channels out.",
+  "ko": "오버레이 8개 채널을 모두 뺍니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "StartRecording",
+  "section": "Output & Recording",
+  "params": "",
+  "en": "Starts every recording output.",
+  "ko": "모든 녹화 출력을 시작합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "StopRecording",
+  "section": "Output & Recording",
+  "params": "",
+  "en": "Stops every recording output.",
+  "ko": "모든 녹화 출력을 멈춥니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "StartStopRecording",
+  "section": "Output & Recording",
+  "params": "",
+  "en": "Starts the recordings, or stops them if any is running.",
+  "ko": "녹화를 시작하고, 하나라도 녹화 중이면 멈춥니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "StartExternal",
+  "section": "Output & Recording",
+  "params": "",
+  "en": "Starts the NDI and DeckLink outputs.",
+  "ko": "NDI·DeckLink 출력을 켭니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "StopExternal",
+  "section": "Output & Recording",
+  "params": "",
+  "en": "Stops the NDI and DeckLink outputs.",
+  "ko": "NDI·DeckLink 출력을 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "StartStopExternal",
+  "section": "Output & Recording",
+  "params": "",
+  "en": "Toggles the NDI and DeckLink outputs together.",
+  "ko": "NDI·DeckLink 출력을 함께 켜고 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "StartMultiCorder",
+  "section": "Output & Recording",
+  "params": "",
+  "en": "Starts ISO recording of the inputs ticked for MultiCorder.",
+  "ko": "MultiCorder 체크된 입력의 ISO 녹화를 시작합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "StopMultiCorder",
+  "section": "Output & Recording",
+  "params": "",
+  "en": "Stops MultiCorder.",
+  "ko": "MultiCorder 녹화를 멈춥니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "StartStopMultiCorder",
+  "section": "Output & Recording",
+  "params": "",
+  "en": "Toggles MultiCorder.",
+  "ko": "MultiCorder 녹화를 켜고 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetMultiCorder",
+  "section": "Output & Recording",
+  "params": "Input, Value=On|Off",
+  "en": "Ticks or unticks the input for MultiCorder (anything but Off = on).",
+  "ko": "입력의 'MultiCorder 녹화' 체크를 켜거나 끕니다 (Off가 아니면 켭니다).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetOutput2–4",
+  "section": "Output & Recording",
+  "params": "Value=Output|Preview|Clean|MultiView|Input, [Input]",
+  "en": "Sets what Output 2–4 carries; Input (or an unknown Value with Input=) picks an input.",
+  "ko": "Output 2~4의 소스를 정합니다. Input을 고르거나 Input=을 함께 주면 그 입력을 보냅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetOutputSource",
+  "section": "Output & Recording",
+  "params": "Value=output,source",
+  "en": "Sets one output's source: Output/Output2–4, Preview, Clean, MultiView, MultiView2… or name, or an input (name/number, or Input=).",
+  "ko": "출력 하나의 소스를 정합니다: Output/Output2~4, Preview, Clean, MultiView, MultiView2… 또는 이름, 입력(이름·번호 또는 Input=).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetOutputOverlays",
+  "section": "Output & Recording",
+  "params": "Value=output[,overlay,…]",
+  "en": "Leaves the listed overlays (1–8) off one output that shows Program; no list = all overlays on.",
+  "ko": "Program을 내보내는 출력에서 적은 오버레이(1~8)를 뺍니다. 목록이 없으면 모든 오버레이를 보냅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetOutputOrientation",
+  "section": "Output & Recording",
+  "params": "Value=output,0|90|180|270[,h][,v]",
+  "en": "Rotates an output and optionally flips it horizontally (h) or vertically (v).",
+  "ko": "출력을 회전하고, h·v를 주면 좌우·상하로 뒤집습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetOutputCrop",
+  "section": "Output & Recording",
+  "params": "Value=output,left|center|right|0–1",
+  "en": "Moves the crop of a 9:16 or 1:1 output, live.",
+  "ko": "9:16·1:1 출력의 자르는 위치를 송출 중에 옮깁니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetOutputExternal2",
+  "section": "Output & Recording",
+  "params": "Value=Output|Output2–4",
+  "en": "Sets which Output bus the second NDI/DeckLink output sends.",
+  "ko": "두 번째 NDI/DeckLink 출력이 보낼 Output 버스를 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetCanvas",
+  "section": "Output & Recording",
+  "params": "Value=WxH[@num/den]",
+  "en": "Changes the project size and frame rate (1–120 fps), e.g. 1080x1920 or 1920x1080@50/1; all outputs must be stopped.",
+  "ko": "프로젝트 해상도와 프레임레이트(1~120)를 바꿉니다 (예: 1080x1920, 1920x1080@50/1). 모든 출력이 꺼져 있어야 합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetRecordingFormat",
+  "section": "Output & Recording",
+  "params": "Value=[recording name,]Project|1080p|720p50…",
+  "en": "Sets a recording's size (smaller than the project) and frame rate (same or half), from the next start.",
+  "ko": "녹화별 해상도(프로젝트보다 작게)와 프레임레이트(같게·절반)를 정합니다. 다음 녹화부터 적용됩니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetRecordAudioTracks",
+  "section": "Output & Recording",
+  "params": "Value=bus letters, e.g. AB (empty = off)",
+  "en": "Records the listed buses as extra audio tracks in every recording.",
+  "ko": "모든 녹화에 적은 버스를 추가 오디오 트랙으로 넣습니다 (빈 값 = 끔).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetRecordBackup",
+  "section": "Output & Recording",
+  "params": "Value=folder (empty = off)",
+  "en": "Sets a backup recording folder for every recording output (next start).",
+  "ko": "모든 녹화 출력의 백업 녹화 폴더를 정합니다 (다음 녹화부터, 빈 값 = 끔).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetRecordSpill",
+  "section": "Output & Recording",
+  "params": "Value=on|off[,folder]",
+  "en": "Continues recording on another disk when the main disk is full (next start).",
+  "ko": "주 디스크가 가득 차면 다른 디스크에서 이어서 녹화합니다 (다음 녹화부터).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "RecordDiskWarning",
+  "section": "Output & Recording",
+  "params": "Value=10|30|60|0",
+  "en": "Warns when recording time left drops below that many minutes (0 = off).",
+  "ko": "남은 녹화 시간이 그 분 수보다 적어지면 경고합니다 (0 = 끔).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetDelay",
+  "section": "Output & Recording",
+  "params": "Value=seconds",
+  "en": "Sets the broadcast delay of all stream and recording outputs (up to 6 hours, from the next start).",
+  "ko": "모든 송출·녹화 출력의 방송 지연을 정합니다 (최대 6시간, 다음 시작부터).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "DelayDump",
+  "section": "Output & Recording",
+  "params": "",
+  "en": "Throws away the delayed part of every running delayed output and goes live.",
+  "ko": "지연 중인 출력의 지연분을 버리고 바로 실시간으로 내보냅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "Snapshot",
+  "section": "Output & Recording",
+  "params": "[Value=file]",
+  "en": "Saves Program as PNG (default ~/Pictures/HongMix). From another device only a file name in ~/Pictures/HongMix.",
+  "ko": "Output을 PNG로 저장합니다 (기본 위치 ~/Pictures/HongMix). 다른 기기에서는 ~/Pictures/HongMix 안의 파일 이름만 씁니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SnapshotInput",
+  "section": "Output & Recording",
+  "params": "Input, [Value=file]",
+  "en": "Saves the input's picture as PNG (same rules as Snapshot).",
+  "ko": "입력 화면을 PNG로 저장합니다 (Snapshot과 같은 규칙).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "StartStreaming",
+  "section": "Streaming",
+  "params": "[Value=n]",
+  "en": "Starts the stream outputs; with Value only the matching one (name ending in n, or sending Output n+1).",
+  "ko": "송출 출력을 시작합니다. Value를 주면 맞는 출력(이름이 n으로 끝나거나 Output n+1을 보내는 출력)만 시작합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "StopStreaming",
+  "section": "Streaming",
+  "params": "[Value=n]",
+  "en": "Stops the stream outputs (Value as StartStreaming).",
+  "ko": "송출 출력을 멈춥니다 (Value는 StartStreaming과 같음).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "StartStopStreaming",
+  "section": "Streaming",
+  "params": "[Value=n]",
+  "en": "Stops streaming if a matching stream runs, else starts it.",
+  "ko": "맞는 송출이 켜져 있으면 끄고, 아니면 켭니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "StartSRTOutput",
+  "section": "Streaming",
+  "params": "[Value=Output number]",
+  "en": "Starts only the SRT stream outputs (with Value, those sending that Output); error if none is set up.",
+  "ko": "SRT 송출 출력만 시작합니다 (Value를 주면 그 Output을 보내는 것만). 설정된 SRT 출력이 없으면 오류입니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "StopSRTOutput",
+  "section": "Streaming",
+  "params": "[Value=Output number]",
+  "en": "Stops the SRT stream outputs.",
+  "ko": "SRT 송출 출력을 멈춥니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "StartStopSRTOutput",
+  "section": "Streaming",
+  "params": "[Value=Output number]",
+  "en": "Toggles the SRT stream outputs.",
+  "ko": "SRT 송출 출력을 켜고 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "StreamingSetURL",
+  "section": "Streaming",
+  "params": "Value=URL or index,URL",
+  "en": "Sets the server of stream output index (0-based, default 0); srt:// sets an SRT address, anything else an RTMP server. Adds a stream output if there is none.",
+  "ko": "송출 출력(0부터, 기본 0)의 서버를 바꿉니다. srt://는 SRT 주소, 그 밖에는 RTMP 서버로 설정합니다. 송출 출력이 없으면 하나 만듭니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "StreamingSetKey",
+  "section": "Streaming",
+  "params": "Value=key or index,key",
+  "en": "Sets the stream key.",
+  "ko": "스트림 키를 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "StreamingSetUsername",
+  "section": "Streaming",
+  "params": "Value=name or index,name",
+  "en": "Sets the RTMP user name.",
+  "ko": "RTMP 사용자 이름을 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "StreamingSetPassword",
+  "section": "Streaming",
+  "params": "Value=password or index,password",
+  "en": "Sets the RTMP password.",
+  "ko": "RTMP 암호를 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "Audio",
+  "section": "Audio",
+  "params": "Input",
+  "en": "Toggles the input's mute.",
+  "ko": "입력 음소거를 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "AudioOn",
+  "section": "Audio",
+  "params": "Input",
+  "en": "Unmutes the input.",
+  "ko": "입력 음소거를 풉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "AudioOff",
+  "section": "Audio",
+  "params": "Input",
+  "en": "Mutes the input.",
+  "ko": "입력을 음소거합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "AudioAuto",
+  "section": "Audio",
+  "params": "Input",
+  "en": "Toggles Audio Auto (audio follows video).",
+  "ko": "Audio Auto(오디오가 비디오를 따라감)를 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "AudioAutoOn",
+  "section": "Audio",
+  "params": "Input",
+  "en": "Turns Audio Auto on.",
+  "ko": "Audio Auto를 켭니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "AudioAutoOff",
+  "section": "Audio",
+  "params": "Input",
+  "en": "Turns Audio Auto off.",
+  "ko": "Audio Auto를 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "AudioBus",
+  "section": "Audio",
+  "params": "Input, Value=M,A,B… (default M)",
+  "en": "Toggles the input's routing to each listed bus.",
+  "ko": "입력을 적은 버스마다 보내기/빼기로 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "AudioBusOn",
+  "section": "Audio",
+  "params": "Input, Value=M,A,B…",
+  "en": "Routes the input to the listed buses.",
+  "ko": "입력을 적은 버스로 보냅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "AudioBusOff",
+  "section": "Audio",
+  "params": "Input, Value=M,A,B…",
+  "en": "Removes the input from the listed buses.",
+  "ko": "입력을 적은 버스에서 뺍니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetVolume",
+  "section": "Audio",
+  "params": "Input, Value=0–100",
+  "en": "Sets the input's volume.",
+  "ko": "입력 볼륨을 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetVolumeFade",
+  "section": "Audio",
+  "params": "Input, Value=volume,ms",
+  "en": "Fades the input's volume to that level over the time given.",
+  "ko": "입력 볼륨을 지정한 시간 동안 그 값으로 페이드합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetVolumeChannel1–2",
+  "section": "Audio",
+  "params": "Input, Value=0–100",
+  "en": "Sets the level of the left (1) or right (2) channel.",
+  "ko": "왼쪽(1)·오른쪽(2) 채널 레벨을 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetGain",
+  "section": "Audio",
+  "params": "Input, Value=0–24 (dB)",
+  "en": "Sets the input's gain.",
+  "ko": "입력 게인을 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetGainChannel1–2",
+  "section": "Audio",
+  "params": "Input, Value=0–24 (dB)",
+  "en": "Sets channel 1 or 2 as gain in dB (the same per-channel level as SetVolumeChannel).",
+  "ko": "채널 1·2 레벨을 dB 게인으로 정합니다 (SetVolumeChannel과 같은 채널 레벨을 씁니다).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetBalance",
+  "section": "Audio",
+  "params": "Input, Value=-1–1",
+  "en": "Sets the input's balance.",
+  "ko": "입력 밸런스를 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "Solo",
+  "section": "Audio",
+  "params": "Input",
+  "en": "Toggles headphone solo of the input.",
+  "ko": "입력의 헤드폰 Solo를 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SoloOn",
+  "section": "Audio",
+  "params": "Input",
+  "en": "Turns solo on.",
+  "ko": "Solo를 켭니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SoloOff",
+  "section": "Audio",
+  "params": "Input",
+  "en": "Turns solo off.",
+  "ko": "Solo를 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetMasterVolume",
+  "section": "Audio",
+  "params": "Value=0–100",
+  "en": "Sets the Master volume.",
+  "ko": "마스터 볼륨을 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetHeadphonesVolume",
+  "section": "Audio",
+  "params": "Value=0–100",
+  "en": "Sets the headphones volume.",
+  "ko": "헤드폰 볼륨을 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "MasterAudio",
+  "section": "Audio",
+  "params": "",
+  "en": "Toggles the Master mute.",
+  "ko": "마스터 음소거를 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "MasterAudioOn",
+  "section": "Audio",
+  "params": "",
+  "en": "Unmutes Master.",
+  "ko": "마스터 음소거를 풉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "MasterAudioOff",
+  "section": "Audio",
+  "params": "",
+  "en": "Mutes Master.",
+  "ko": "마스터를 음소거합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "AudioMixerShowHide",
+  "section": "Audio",
+  "params": "",
+  "en": "Shows or hides the audio mixer.",
+  "ko": "오디오 믹서를 보이거나 숨깁니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetAudioChannels",
+  "section": "Audio",
+  "params": "Input=audio input, Value=13/14 | 5 | 1/2",
+  "en": "Picks the interface channels of an audio input: a stereo pair or one channel (mono); 1/2 = default.",
+  "ko": "오디오 입력이 쓸 인터페이스 채널을 고릅니다: 스테레오 쌍 또는 채널 하나(모노). 1/2가 기본입니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "PluginOn",
+  "section": "Audio",
+  "params": "Input or Value=bus,…; Value=[bus,]denoise|gate|eq|comp",
+  "en": "Turns a built-in plugin on for an input, a bus (A–G) or Master.",
+  "ko": "입력·버스(A~G)·Master의 내장 플러그인을 켭니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "PluginOff",
+  "section": "Audio",
+  "params": "same as PluginOn",
+  "en": "Turns a built-in plugin off.",
+  "ko": "내장 플러그인을 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "PluginOnOff",
+  "section": "Audio",
+  "params": "same as PluginOn",
+  "en": "Toggles a built-in plugin.",
+  "ko": "내장 플러그인을 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetPlugin",
+  "section": "Audio",
+  "params": "Value=[bus,]plugin,parameter,value",
+  "en": "Sets denoise amount, gate threshold, eq low/mid/high, or comp threshold/ratio.",
+  "ko": "denoise amount, gate threshold, eq low/mid/high, comp threshold/ratio 값을 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "AudioPluginAdd",
+  "section": "Audio",
+  "params": "Input or Value=bus,…; Value=[bus,]type:subtype:maker or name",
+  "en": "Adds an Audio Unit effect at the end of the strip (at most 8).",
+  "ko": "Audio Unit 효과를 채널 끝에 추가합니다 (최대 8개). 컴포넌트 id나 이름을 씁니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "AudioPluginRemove",
+  "section": "Audio",
+  "params": "Value=[bus,]slot",
+  "en": "Removes the Audio Unit in that slot (1-based).",
+  "ko": "그 슬롯(1부터)의 Audio Unit을 뺍니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "AudioPluginBypass",
+  "section": "Audio",
+  "params": "Value=[bus,]slot[,on|off]",
+  "en": "Bypasses the slot; without on/off it toggles.",
+  "ko": "슬롯을 바이패스합니다. on/off가 없으면 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "AudioPluginParam",
+  "section": "Audio",
+  "params": "Value=[bus,]slot,parameter,value",
+  "en": "Sets a parameter of the Audio Unit in that slot.",
+  "ko": "그 슬롯 Audio Unit의 파라미터를 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "AudioPluginShow",
+  "section": "Audio",
+  "params": "Value=[bus,]slot",
+  "en": "Opens the plugin's own window.",
+  "ko": "플러그인 자체 창을 엽니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "AudioPluginManager",
+  "section": "Audio",
+  "params": "",
+  "en": "Opens the Audio Unit plugin manager.",
+  "ko": "Audio Unit 플러그인 관리자를 엽니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "DuckingOn",
+  "section": "Audio",
+  "params": "",
+  "en": "Turns auto ducking on.",
+  "ko": "자동 더킹을 켭니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "DuckingOff",
+  "section": "Audio",
+  "params": "",
+  "en": "Turns auto ducking off.",
+  "ko": "자동 더킹을 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetDuckTrigger",
+  "section": "Audio",
+  "params": "Input, Value=On|Off (empty = On)",
+  "en": "Makes the input a ducking trigger (its sound lowers the others).",
+  "ko": "입력을 더킹 트리거로 정합니다 (이 소리가 나면 다른 소리를 줄입니다).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetDucked",
+  "section": "Audio",
+  "params": "Input, Value=On|Off (empty = On)",
+  "en": "Makes the input get ducked when a trigger sounds.",
+  "ko": "트리거가 울릴 때 이 입력을 줄이게 합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "Bus[A–G]Audio",
+  "section": "Audio Bus",
+  "params": "",
+  "en": "Toggles the bus mute.",
+  "ko": "버스 음소거를 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "Bus[A–G]AudioOn",
+  "section": "Audio Bus",
+  "params": "",
+  "en": "Unmutes the bus.",
+  "ko": "버스 음소거를 풉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "Bus[A–G]AudioOff",
+  "section": "Audio Bus",
+  "params": "",
+  "en": "Mutes the bus.",
+  "ko": "버스를 음소거합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "BusXAudio",
+  "section": "Audio Bus",
+  "params": "Value=A–G (M = Master)",
+  "en": "Toggles the mute of the bus named in Value.",
+  "ko": "Value로 지정한 버스의 음소거를 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "BusXAudioOn",
+  "section": "Audio Bus",
+  "params": "Value=A–G",
+  "en": "Unmutes the bus named in Value.",
+  "ko": "Value로 지정한 버스의 음소거를 풉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "BusXAudioOff",
+  "section": "Audio Bus",
+  "params": "Value=A–G",
+  "en": "Mutes the bus named in Value.",
+  "ko": "Value로 지정한 버스를 음소거합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "Bus[A–G]SendToMaster",
+  "section": "Audio Bus",
+  "params": "",
+  "en": "Toggles sending the bus to Master.",
+  "ko": "버스를 Master로 보내기를 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "Bus[A–G]SendToMasterOn",
+  "section": "Audio Bus",
+  "params": "",
+  "en": "Sends the bus to Master.",
+  "ko": "버스를 Master로 보냅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "Bus[A–G]SendToMasterOff",
+  "section": "Audio Bus",
+  "params": "",
+  "en": "Stops sending the bus to Master.",
+  "ko": "버스를 Master로 보내지 않습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "BusXSendToMaster",
+  "section": "Audio Bus",
+  "params": "Value=A–G",
+  "en": "Toggles sending the bus named in Value to Master.",
+  "ko": "Value 버스의 Master 보내기를 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "BusXSendToMasterOn",
+  "section": "Audio Bus",
+  "params": "Value=A–G",
+  "en": "Sends the bus named in Value to Master.",
+  "ko": "Value 버스를 Master로 보냅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "BusXSendToMasterOff",
+  "section": "Audio Bus",
+  "params": "Value=A–G",
+  "en": "Stops sending the bus named in Value to Master.",
+  "ko": "Value 버스를 Master로 보내지 않습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "Bus[A–G]Solo",
+  "section": "Audio Bus",
+  "params": "",
+  "en": "Toggles the bus solo.",
+  "ko": "버스 Solo를 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "Bus[A–G]SoloOn",
+  "section": "Audio Bus",
+  "params": "",
+  "en": "Turns the bus solo on.",
+  "ko": "버스 Solo를 켭니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "Bus[A–G]SoloOff",
+  "section": "Audio Bus",
+  "params": "",
+  "en": "Turns the bus solo off.",
+  "ko": "버스 Solo를 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "BusXSolo",
+  "section": "Audio Bus",
+  "params": "Value=A–G",
+  "en": "Toggles the solo of the bus named in Value.",
+  "ko": "Value 버스의 Solo를 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "BusXSoloOn",
+  "section": "Audio Bus",
+  "params": "Value=A–G",
+  "en": "Turns solo on for the bus named in Value.",
+  "ko": "Value 버스의 Solo를 켭니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "BusXSoloOff",
+  "section": "Audio Bus",
+  "params": "Value=A–G",
+  "en": "Turns solo off for the bus named in Value.",
+  "ko": "Value 버스의 Solo를 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetBus[A–G]Volume",
+  "section": "Audio Bus",
+  "params": "Value=0–100",
+  "en": "Sets the bus volume.",
+  "ko": "버스 볼륨을 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetBusSend",
+  "section": "Audio Bus",
+  "params": "Input, Value=bus,0–100",
+  "en": "Sets the level the input sends to a bus (100 = as to Master).",
+  "ko": "입력이 그 버스로 보내는 레벨을 정합니다 (100 = Master와 같음).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetBusSendFollow",
+  "section": "Audio Bus",
+  "params": "Input, Value=bus",
+  "en": "The input's level to that bus follows its channel fader.",
+  "ko": "그 버스로 가는 레벨이 채널 페이더를 따라갑니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetBusSendOwn",
+  "section": "Audio Bus",
+  "params": "Input, Value=bus",
+  "en": "The input's level to that bus is its own level.",
+  "ko": "그 버스로 가는 레벨을 따로 둡니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetBusName",
+  "section": "Audio Bus",
+  "params": "Value=bus,name (empty = default)",
+  "en": "Names a bus (A–G).",
+  "ko": "버스(A~G) 이름을 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetBusColor",
+  "section": "Audio Bus",
+  "params": "Value=bus,#RRGGBB (empty = default)",
+  "en": "Sets a bus color.",
+  "ko": "버스 색을 정합니다.",
+  "aliases": [
+   "SetBusColour"
+  ],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "AddInput",
+  "section": "Input",
+  "params": "Value=Type|path",
+  "en": "Adds an input. Types: Video (AudioFile, Media), Image, Photos (folder), PDF (Slides, PowerPoint), Colour, TestSignal[|json], NDI, OMT, Stream (SRT, RTMP), Browser, DesktopCapture, Audio, Title|template, Clock[|mode], VirtualSet, VideoCue, MultiLayout, VideoCall|slot.",
+  "ko": "입력을 추가합니다. Type: Video(AudioFile, Media), Image, Photos(폴더), PDF(Slides, PowerPoint), Colour, TestSignal[|json], NDI, OMT, Stream(SRT, RTMP), Browser, DesktopCapture, Audio, Title|템플릿, Clock[|모드], VirtualSet, VideoCue, MultiLayout, VideoCall|슬롯.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "RemoveInput",
+  "section": "Input",
+  "params": "Input",
+  "en": "Removes the input.",
+  "ko": "입력을 삭제합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "MoveInput",
+  "section": "Input",
+  "params": "Input, Value=new number",
+  "en": "Moves the input to that position.",
+  "ko": "입력을 그 번호 자리로 옮깁니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetInputName",
+  "section": "Input",
+  "params": "Input, Value=name",
+  "en": "Renames the input.",
+  "ko": "입력 이름을 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "CreateVirtualInput",
+  "section": "Input",
+  "params": "Input",
+  "en": "Makes a virtual copy: same picture without a second decoder, own position, crop and layers.",
+  "ko": "원본을 다시 디코딩하지 않고 위치·자르기·레이어가 따로인 가상 입력을 만듭니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ResetInput",
+  "section": "Input",
+  "params": "Input",
+  "en": "Resets all picture settings (position, crop, color) of the input.",
+  "ko": "입력의 모든 영상 설정(위치·자르기·색)을 초기화합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetAlpha",
+  "section": "Input",
+  "params": "Input, Value=0–255",
+  "en": "Sets the input's opacity.",
+  "ko": "입력의 불투명도를 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "MirrorOn",
+  "section": "Input",
+  "params": "Input",
+  "en": "Mirrors the picture.",
+  "ko": "화면을 좌우 반전합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "MirrorOff",
+  "section": "Input",
+  "params": "Input",
+  "en": "Turns mirroring off.",
+  "ko": "좌우 반전을 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "DeinterlaceOn",
+  "section": "Input",
+  "params": "Input",
+  "en": "Turns deinterlacing on.",
+  "ko": "디인터레이스를 켭니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "DeinterlaceOff",
+  "section": "Input",
+  "params": "Input",
+  "en": "Turns deinterlacing off.",
+  "ko": "디인터레이스를 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SharpenOn",
+  "section": "Input",
+  "params": "Input",
+  "en": "Turns sharpening on.",
+  "ko": "샤프닝을 켭니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SharpenOff",
+  "section": "Input",
+  "params": "Input",
+  "en": "Turns sharpening off.",
+  "ko": "샤프닝을 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetCCGain{R,G,B,RGB}",
+  "section": "Input",
+  "params": "Input, Value=0–4",
+  "en": "Color correction gain of one channel or all three.",
+  "ko": "색보정 Gain(채널 하나 또는 RGB 모두)을 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetCCGamma{R,G,B,RGB}",
+  "section": "Input",
+  "params": "Input, Value=0.1–4",
+  "en": "Color correction gamma.",
+  "ko": "색보정 Gamma를 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetCCLift{R,G,B,RGB}",
+  "section": "Input",
+  "params": "Input, Value=-1–1",
+  "en": "Color correction lift.",
+  "ko": "색보정 Lift를 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetCCHue",
+  "section": "Input",
+  "params": "Input, Value=-180–180",
+  "en": "Hue in degrees.",
+  "ko": "색상(도)을 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetCCSaturation",
+  "section": "Input",
+  "params": "Input, Value=0–3 (1 = original)",
+  "en": "Saturation.",
+  "ko": "채도를 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetCCExposure",
+  "section": "Input",
+  "params": "Input, Value=-3–3 (stops)",
+  "en": "Exposure.",
+  "ko": "노출(스톱)을 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetCC{Contrast,Highlights,Shadows,Blacks}",
+  "section": "Input",
+  "params": "Input, Value=-100–100",
+  "en": "Contrast, highlights, shadows or blacks.",
+  "ko": "대비·하이라이트·섀도·블랙을 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetCC{Temperature,Tint}",
+  "section": "Input",
+  "params": "Input, Value=-100–100",
+  "en": "Color temperature (+ warmer) or tint (+ magenta).",
+  "ko": "색온도(+ 따뜻하게)·틴트(+ 마젠타)를 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ColourCorrectionReset",
+  "section": "Input",
+  "params": "Input",
+  "en": "Resets the color correction only.",
+  "ko": "색보정만 초기화합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetLUT",
+  "section": "Input",
+  "params": "Input, Value=.cube file (empty = off)",
+  "en": "Applies a LUT to the input.",
+  "ko": "입력에 LUT를 적용합니다 (빈 값 = 끔).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetLUTStrength",
+  "section": "Input",
+  "params": "Input, Value=0–1",
+  "en": "Sets how strongly the LUT applies.",
+  "ko": "LUT 적용 강도를 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "BackgroundRemovalOn",
+  "section": "Input",
+  "params": "Input",
+  "en": "Turns AI background removal on.",
+  "ko": "AI 배경 제거를 켭니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "BackgroundRemovalOff",
+  "section": "Input",
+  "params": "Input",
+  "en": "Turns AI background removal off.",
+  "ko": "AI 배경 제거를 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "BackgroundRemovalOnOff",
+  "section": "Input",
+  "params": "Input",
+  "en": "Toggles AI background removal.",
+  "ko": "AI 배경 제거를 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetBackgroundRemoval",
+  "section": "Input",
+  "params": "Input, Value=transparent|blur|image[,fast|balanced|accurate]",
+  "en": "Sets the background and quality and turns background removal on.",
+  "ko": "배경과 처리 품질을 정하고 배경 제거를 켭니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "UpscaleOn",
+  "section": "Input",
+  "params": "Input",
+  "en": "Turns AI upscaling of a low-resolution input on (supported macOS only).",
+  "ko": "저해상도 입력의 AI 화질 올리기를 켭니다 (지원되는 macOS만).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "UpscaleOff",
+  "section": "Input",
+  "params": "Input",
+  "en": "Turns AI upscaling off.",
+  "ko": "AI 화질 올리기를 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "Upscale",
+  "section": "Input",
+  "params": "Input",
+  "en": "Toggles AI upscaling.",
+  "ko": "AI 화질 올리기를 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetNeverOnAir",
+  "section": "Input",
+  "params": "Input, Value=On|Off",
+  "en": "Never on air: refused in Preview, Program, overlays and layers; still shown on MultiView and monitors.",
+  "ko": "방송에 내보내지 않음: Preview·Program·오버레이·레이어를 거부하고 MultiView·모니터에는 보입니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetBackupInput",
+  "section": "Input",
+  "params": "Input, Value=backup input (empty = none)",
+  "en": "Sets the input that takes over when this live input fails.",
+  "ko": "이 입력이 끊기면 대신 나갈 백업 입력을 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ChangesLiveOn",
+  "section": "Input",
+  "params": "",
+  "en": "Changes to inputs on air apply at once.",
+  "ko": "송출 중인 입력의 변경을 바로 반영합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ChangesLiveOff",
+  "section": "Input",
+  "params": "",
+  "en": "Changes to inputs on air wait for the next take.",
+  "ko": "송출 중인 입력의 변경을 다음 전환까지 보류합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ChangesLiveOnOff",
+  "section": "Input",
+  "params": "",
+  "en": "Toggles between the two.",
+  "ko": "두 방식을 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ApplyChanges",
+  "section": "Input",
+  "params": "",
+  "en": "Puts the waiting changes on air now.",
+  "ko": "보류한 변경을 지금 송출에 반영합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "DesktopCaptureAudio",
+  "section": "Input",
+  "params": "Input=Desktop Capture, Value=on|off (empty = toggle)",
+  "en": "Captures the screen's sound too (the capture restarts).",
+  "ko": "화면 캡처에 소리도 함께 받습니다 (캡처가 다시 시작됩니다).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "RelaunchChromeKeepDrawing",
+  "section": "Input",
+  "params": "Value=confirm, [Browser=chrome|edge|brave]",
+  "en": "Quits and relaunches the browser (tabs restored) so its hidden windows keep drawing for capture; needs Value=confirm.",
+  "ko": "가려진 창도 계속 그리도록 브라우저를 종료 후 다시 엽니다 (탭은 복원). Value=confirm이 필요합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetZoom",
+  "section": "Input Layers & Position",
+  "params": "Input, Value=0.01–5",
+  "en": "Zooms the input (1 = 100 %) and resets X/Y zoom to proportional.",
+  "ko": "입력을 줌합니다 (1 = 100%). X/Y 줌은 비례로 되돌립니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetZoomX",
+  "section": "Input Layers & Position",
+  "params": "Input, Value=0.01–5",
+  "en": "Horizontal zoom.",
+  "ko": "가로 줌을 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetZoomY",
+  "section": "Input Layers & Position",
+  "params": "Input, Value=0.01–5",
+  "en": "Vertical zoom.",
+  "ko": "세로 줌을 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetPanX",
+  "section": "Input Layers & Position",
+  "params": "Input, Value=-2–2",
+  "en": "Horizontal position.",
+  "ko": "가로 위치를 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetPanY",
+  "section": "Input Layers & Position",
+  "params": "Input, Value=-2–2",
+  "en": "Vertical position.",
+  "ko": "세로 위치를 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetFitMode",
+  "section": "Input Layers & Position",
+  "params": "Input, Value=fit|fill|stretch",
+  "en": "Fit (letterbox), fill (crop) or stretch.",
+  "ko": "화면 맞춤·꽉 채우기(잘림)·늘리기를 고릅니다.",
+  "aliases": [
+   "SetPositionFit"
+  ],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetCrop{X1,X2,Y1,Y2}",
+  "section": "Input Layers & Position",
+  "params": "Input, Value=0–1",
+  "en": "Crops one edge (X1 left, X2 right, Y1 top, Y2 bottom; X2/Y2 = where the picture ends).",
+  "ko": "가장자리 하나를 자릅니다 (X1 왼쪽, X2 오른쪽, Y1 위, Y2 아래; X2·Y2는 화면이 끝나는 위치).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetCrop",
+  "section": "Input Layers & Position",
+  "params": "Input, Value=X1,Y1,X2,Y2",
+  "en": "Crops all four edges at once.",
+  "ko": "네 가장자리를 한 번에 자릅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetLayer",
+  "section": "Input Layers & Position",
+  "params": "Input, Value=layer (1–10),input (empty = none)",
+  "en": "Puts an input in a layer of the target input; missing layers up to that number are added.",
+  "ko": "대상 입력의 레이어에 입력을 넣습니다. 그 번호까지 없는 레이어는 새로 만듭니다.",
+  "aliases": [
+   "SetMultiViewOverlay"
+  ],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "LayerOn",
+  "section": "Input Layers & Position",
+  "params": "Input, Value=layer",
+  "en": "Shows the layer.",
+  "ko": "레이어를 보입니다.",
+  "aliases": [
+   "MultiViewOverlayOn"
+  ],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "LayerOff",
+  "section": "Input Layers & Position",
+  "params": "Input, Value=layer",
+  "en": "Hides the layer.",
+  "ko": "레이어를 숨깁니다.",
+  "aliases": [
+   "MultiViewOverlayOff"
+  ],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "LayerOnOff",
+  "section": "Input Layers & Position",
+  "params": "Input, Value=layer",
+  "en": "Toggles the layer.",
+  "ko": "레이어를 토글합니다.",
+  "aliases": [
+   "MultiViewOverlay"
+  ],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "MoveLayer",
+  "section": "Input Layers & Position",
+  "params": "Input, Value=from,to",
+  "en": "Changes the stacking order (higher = in front).",
+  "ko": "레이어 쌓는 순서를 바꿉니다 (높을수록 앞).",
+  "aliases": [
+   "MoveMultiViewOverlay"
+  ],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetLayerOpacity",
+  "section": "Input Layers & Position",
+  "params": "Input, Value=layer,0–100",
+  "en": "Layer opacity.",
+  "ko": "레이어 불투명도를 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetLayerRotation",
+  "section": "Input Layers & Position",
+  "params": "Input, Value=layer,-180–180",
+  "en": "Rotates the layer clockwise in degrees.",
+  "ko": "레이어를 시계 방향 각도로 회전합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetLayerRect",
+  "section": "Input Layers & Position",
+  "params": "Input, Value=layer,x,y,width,height",
+  "en": "Sets the layer box in output pixels.",
+  "ko": "레이어 사각형을 출력 픽셀 단위로 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "LayerPreset",
+  "section": "Input Layers & Position",
+  "params": "Input, Value=layer,preset name",
+  "en": "Applies a saved layer preset; the layer's input stays.",
+  "ko": "저장된 레이어 프리셋을 적용합니다. 레이어의 입력은 그대로입니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "LayerPresetSave",
+  "section": "Input Layers & Position",
+  "params": "Input, Value=layer,preset name",
+  "en": "Saves the layer's placement as an app-wide preset (same name = replaced, max 60 characters).",
+  "ko": "레이어 배치를 앱 전체 프리셋으로 저장합니다 (같은 이름은 교체, 최대 60자).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "LayerTrim",
+  "section": "Input Layers & Position",
+  "params": "Input, Value=layer",
+  "en": "Crops the layer to the visible pixels of its source (titles, PNGs with alpha).",
+  "ko": "레이어를 소스의 보이는 픽셀만큼 잘라냅니다 (알파가 있는 타이틀·PNG). 투명 가장자리가 없으면 오류입니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "LayerLayout",
+  "section": "Input Layers & Position",
+  "params": "Input, Value=split2|split2Fit|split3|quad|nine|sixteen|onePlus3|onePlus5|pipBR|pipBL|pipTR|twoPip|none",
+  "en": "Arranges the layers in a layout and fills empty boxes with other inputs; none removes all layers.",
+  "ko": "레이어를 레이아웃으로 배치하고 빈 칸은 다른 입력으로 채웁니다. none은 레이어를 모두 지웁니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "VirtualSetPresenter",
+  "section": "Input Layers & Position",
+  "params": "Input=Virtual Set, Value=presenter input (empty/0 = none)",
+  "en": "Sets the presenter of a Virtual Set.",
+  "ko": "Virtual Set의 진행자 입력을 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "VirtualSetPreset",
+  "section": "Input Layers & Position",
+  "params": "Input=Virtual Set, Value=centre|leftThird|rightThird|full",
+  "en": "Places the presenter with a preset.",
+  "ko": "진행자를 프리셋 위치에 놓습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetText",
+  "section": "Titles & Data",
+  "params": "Input, SelectedName or SelectedIndex, Value",
+  "en": "Sets the text of a title field (e.g. Headline.Text).",
+  "ko": "타이틀 필드의 텍스트를 바꿉니다 (예: Headline.Text).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetTextColour",
+  "section": "Titles & Data",
+  "params": "Input, SelectedName, Value=#RRGGBB or color name",
+  "en": "Sets the text color.",
+  "ko": "텍스트 색을 바꿉니다.",
+  "aliases": [
+   "SetTextColor"
+  ],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetTextVisible",
+  "section": "Titles & Data",
+  "params": "Input, SelectedName",
+  "en": "Toggles the text field.",
+  "ko": "텍스트를 보이기/숨기기로 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetTextVisibleOn",
+  "section": "Titles & Data",
+  "params": "Input, SelectedName",
+  "en": "Shows the text field.",
+  "ko": "텍스트를 보입니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetTextVisibleOff",
+  "section": "Titles & Data",
+  "params": "Input, SelectedName",
+  "en": "Hides the text field.",
+  "ko": "텍스트를 숨깁니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetImage",
+  "section": "Titles & Data",
+  "params": "Input, SelectedName, Value=file or URL",
+  "en": "Changes an image field.",
+  "ko": "이미지를 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetImageVisible",
+  "section": "Titles & Data",
+  "params": "Input, SelectedName",
+  "en": "Toggles the image field.",
+  "ko": "이미지를 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetImageVisibleOn",
+  "section": "Titles & Data",
+  "params": "Input, SelectedName",
+  "en": "Shows the image field.",
+  "ko": "이미지를 보입니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetImageVisibleOff",
+  "section": "Titles & Data",
+  "params": "Input, SelectedName",
+  "en": "Hides the image field.",
+  "ko": "이미지를 숨깁니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetColor",
+  "section": "Titles & Data",
+  "params": "Input, [SelectedName=Background.Fill], Value",
+  "en": "Sets the color of a shape field.",
+  "ko": "도형 색을 바꿉니다.",
+  "aliases": [
+   "SetColour"
+  ],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetTablePage",
+  "section": "Titles & Data",
+  "params": "Input, [SelectedName=table], Value=N|Next|Previous",
+  "en": "Shows page N (1-based) of a table field.",
+  "ko": "표 필드의 N번째 페이지(1부터)를 보입니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetCountdown",
+  "section": "Titles & Data",
+  "params": "Input, Value=ss, mm:ss or hh:mm:ss",
+  "en": "Sets the countdown time.",
+  "ko": "카운트다운 시간을 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "StartCountdown",
+  "section": "Titles & Data",
+  "params": "Input",
+  "en": "Starts the countdown.",
+  "ko": "카운트다운을 시작합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "StopCountdown",
+  "section": "Titles & Data",
+  "params": "Input",
+  "en": "Stops and resets the countdown.",
+  "ko": "카운트다운을 멈추고 처음으로 되돌립니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "PauseCountdown",
+  "section": "Titles & Data",
+  "params": "Input",
+  "en": "Pauses or resumes the countdown.",
+  "ko": "카운트다운을 일시정지하거나 다시 진행합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SuspendCountdown",
+  "section": "Titles & Data",
+  "params": "Input",
+  "en": "Pauses the countdown.",
+  "ko": "카운트다운을 일시정지합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "AdjustCountdown",
+  "section": "Titles & Data",
+  "params": "Input, Value=seconds (+/-)",
+  "en": "Adds or removes time.",
+  "ko": "카운트다운에 시간을 더하거나 뺍니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ChangeCountdown",
+  "section": "Titles & Data",
+  "params": "Input, Value=time",
+  "en": "Changes the time left.",
+  "ko": "남은 시간을 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetTickerSpeed",
+  "section": "Titles & Data",
+  "params": "Input, Value",
+  "en": "Sets the ticker speed.",
+  "ko": "티커 속도를 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "PauseRender",
+  "section": "Titles & Data",
+  "params": "Input",
+  "en": "Stops updating the title.",
+  "ko": "타이틀 갱신을 멈춥니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ResumeRender",
+  "section": "Titles & Data",
+  "params": "Input",
+  "en": "Resumes updating the title.",
+  "ko": "타이틀 갱신을 다시 시작합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SelectTitlePreset",
+  "section": "Titles & Data",
+  "params": "Input, Value=index",
+  "en": "Applies a saved title preset.",
+  "ko": "저장한 타이틀 프리셋을 적용합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "NextTitlePreset",
+  "section": "Titles & Data",
+  "params": "Input",
+  "en": "Applies the next preset.",
+  "ko": "다음 프리셋을 적용합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "PreviousTitlePreset",
+  "section": "Titles & Data",
+  "params": "Input",
+  "en": "Applies the previous preset.",
+  "ko": "이전 프리셋을 적용합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "TitleBeginAnimation",
+  "section": "Titles & Data",
+  "params": "Input, Value=TransitionIn|TransitionOut",
+  "en": "Plays the in or out animation.",
+  "ko": "인/아웃 애니메이션을 재생합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "DataSourceSelectRow",
+  "section": "Titles & Data",
+  "params": "Value=name,table,row",
+  "en": "Selects a row of a data source.",
+  "ko": "데이터 소스의 행을 고릅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "DataSourceNextRow",
+  "section": "Titles & Data",
+  "params": "Value=name[,table]",
+  "en": "Selects the next row.",
+  "ko": "다음 행을 고릅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "DataSourcePreviousRow",
+  "section": "Titles & Data",
+  "params": "Value=name[,table]",
+  "en": "Selects the previous row.",
+  "ko": "이전 행을 고릅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "DataSourceAutoNextOn",
+  "section": "Titles & Data",
+  "params": "Value=name",
+  "en": "Turns auto next on.",
+  "ko": "자동 다음 행을 켭니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "DataSourceAutoNextOff",
+  "section": "Titles & Data",
+  "params": "Value=name",
+  "en": "Turns auto next off.",
+  "ko": "자동 다음 행을 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "DataSourceAutoNextOnOff",
+  "section": "Titles & Data",
+  "params": "Value=name",
+  "en": "Toggles auto next.",
+  "ko": "자동 다음 행을 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "DataSourceLoopOn",
+  "section": "Titles & Data",
+  "params": "Value=name",
+  "en": "Auto next goes back to the first row at the end.",
+  "ko": "자동 다음 행이 끝에서 첫 행으로 돌아갑니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "DataSourceLoopOff",
+  "section": "Titles & Data",
+  "params": "Value=name",
+  "en": "Turns looping off.",
+  "ko": "반복을 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "DataSourceLoopOnOff",
+  "section": "Titles & Data",
+  "params": "Value=name",
+  "en": "Toggles looping.",
+  "ko": "반복을 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "DataSourceTransposeOn",
+  "section": "Titles & Data",
+  "params": "Value=name",
+  "en": "Reads the source with rows and columns swapped.",
+  "ko": "행과 열을 바꿔서 읽습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "DataSourceTransposeOff",
+  "section": "Titles & Data",
+  "params": "Value=name",
+  "en": "Reads rows and columns as they are.",
+  "ko": "행과 열을 그대로 읽습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "DataSourceAdd",
+  "section": "Titles & Data",
+  "params": "Value=name,URL or path",
+  "en": "Adds a data source (from another device only http(s) addresses).",
+  "ko": "데이터 소스를 추가합니다 (다른 기기에서는 http(s) 주소만).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "DataSourceBind",
+  "section": "Titles & Data",
+  "params": "Input, SelectedName=field, Value=name,column[,text|image|color|visible|table|allrows[,+N|-N|N]], [Format], [Separator]",
+  "en": "Binds a title field to a column (by number or name); the row follows the selection (+N/-N) or is fixed (N).",
+  "ko": "타이틀 필드를 열(번호·이름)에 연결합니다. 행은 선택을 따라가거나(+N/-N) 고정(N)입니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ClockStart",
+  "section": "Titles & Data",
+  "params": "Input=Clock",
+  "en": "Starts the clock input's timer.",
+  "ko": "시계 입력의 타이머를 시작합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ClockStop",
+  "section": "Titles & Data",
+  "params": "Input=Clock",
+  "en": "Stops the timer.",
+  "ko": "타이머를 멈춥니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ClockStartStop",
+  "section": "Titles & Data",
+  "params": "Input=Clock",
+  "en": "Toggles the timer.",
+  "ko": "타이머를 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ClockReset",
+  "section": "Titles & Data",
+  "params": "Input=Clock",
+  "en": "Resets the timer.",
+  "ko": "타이머를 리셋합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetClockCountdown",
+  "section": "Titles & Data",
+  "params": "Input=Clock, Value=mm:ss, seconds or 'to HH:mm'",
+  "en": "Switches the clock to countdown with that time (or until that time of day) and resets it.",
+  "ko": "시계를 그 시간(또는 그 시각까지)의 카운트다운으로 바꾸고 리셋합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "StartCaptions",
+  "section": "Titles & Data",
+  "params": "",
+  "en": "Starts live captions.",
+  "ko": "실시간 자막을 시작합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "StopCaptions",
+  "section": "Titles & Data",
+  "params": "",
+  "en": "Stops live captions.",
+  "ko": "실시간 자막을 멈춥니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "StartStopCaptions",
+  "section": "Titles & Data",
+  "params": "",
+  "en": "Toggles live captions.",
+  "ko": "실시간 자막을 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "CaptionsTest",
+  "section": "Titles & Data",
+  "params": "",
+  "en": "Sends a test sentence.",
+  "ko": "시험 문장을 보냅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ClearCaptions",
+  "section": "Titles & Data",
+  "params": "",
+  "en": "Clears the current captions.",
+  "ko": "현재 자막을 지웁니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetCaptionLayout",
+  "section": "Titles & Data",
+  "params": "Value=right|bottom|band",
+  "en": "Sets the caption layout preset.",
+  "ko": "자막 레이아웃 프리셋을 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "CaptionLabelOn",
+  "section": "Titles & Data",
+  "params": "",
+  "en": "Shows the AI caption label.",
+  "ko": "AI 자막 라벨을 보입니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "CaptionLabelOff",
+  "section": "Titles & Data",
+  "params": "",
+  "en": "Hides the AI caption label.",
+  "ko": "AI 자막 라벨을 숨깁니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "CaptionLabelOnOff",
+  "section": "Titles & Data",
+  "params": "",
+  "en": "Toggles the AI caption label.",
+  "ko": "AI 자막 라벨을 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetCaptionLines",
+  "section": "Titles & Data",
+  "params": "Value=1–6",
+  "en": "Number of caption lines.",
+  "ko": "자막 줄 수를 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetCaptionSize",
+  "section": "Titles & Data",
+  "params": "Value=16–96",
+  "en": "Caption font size.",
+  "ko": "자막 글자 크기를 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetCaptionLetterSpacing",
+  "section": "Titles & Data",
+  "params": "Value=-4–16",
+  "en": "Letter spacing.",
+  "ko": "자간을 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetCaptionLineSpacing",
+  "section": "Titles & Data",
+  "params": "Value=90–200 (%)",
+  "en": "Line spacing.",
+  "ko": "줄 간격을 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetCaptionChars",
+  "section": "Titles & Data",
+  "params": "Value=6–40",
+  "en": "Characters per line.",
+  "ko": "줄당 글자 수를 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "Play",
+  "section": "Lists & Media",
+  "params": "Input",
+  "en": "Plays the input.",
+  "ko": "입력을 재생합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "Pause",
+  "section": "Lists & Media",
+  "params": "Input",
+  "en": "Pauses the input.",
+  "ko": "입력을 일시정지합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "PlayPause",
+  "section": "Lists & Media",
+  "params": "Input",
+  "en": "Toggles play and pause.",
+  "ko": "재생·일시정지를 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "Restart",
+  "section": "Lists & Media",
+  "params": "Input",
+  "en": "Goes back to the start.",
+  "ko": "처음으로 되돌립니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "Loop",
+  "section": "Lists & Media",
+  "params": "Input",
+  "en": "Toggles looping.",
+  "ko": "반복 재생을 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "LoopOn",
+  "section": "Lists & Media",
+  "params": "Input",
+  "en": "Turns looping on.",
+  "ko": "반복 재생을 켭니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "LoopOff",
+  "section": "Lists & Media",
+  "params": "Input",
+  "en": "Turns looping off.",
+  "ko": "반복 재생을 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetPosition",
+  "section": "Lists & Media",
+  "params": "Input, Value=ms",
+  "en": "Jumps to that position.",
+  "ko": "그 재생 위치로 이동합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetRate",
+  "section": "Lists & Media",
+  "params": "Input, Value=0.05–4",
+  "en": "Sets the playback speed.",
+  "ko": "재생 속도를 바꿉니다.",
+  "aliases": [
+   "SetRateSlowMotion"
+  ],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "MarkIn",
+  "section": "Lists & Media",
+  "params": "Input",
+  "en": "Sets the mark in at the current position.",
+  "ko": "현재 위치를 구간 시작으로 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "MarkOut",
+  "section": "Lists & Media",
+  "params": "Input",
+  "en": "Sets the mark out at the current position.",
+  "ko": "현재 위치를 구간 끝으로 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "MarkReset",
+  "section": "Lists & Media",
+  "params": "Input",
+  "en": "Clears both marks.",
+  "ko": "구간 시작·끝을 모두 해제합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "MarkResetIn",
+  "section": "Lists & Media",
+  "params": "Input",
+  "en": "Clears the mark in.",
+  "ko": "구간 시작을 해제합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "MarkResetOut",
+  "section": "Lists & Media",
+  "params": "Input",
+  "en": "Clears the mark out.",
+  "ko": "구간 끝을 해제합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "AutoPlayOn",
+  "section": "Lists & Media",
+  "params": "Input",
+  "en": "Plays automatically when it goes to Program.",
+  "ko": "Output에 들어가면 자동 재생합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "AutoPlayOff",
+  "section": "Lists & Media",
+  "params": "Input",
+  "en": "Turns auto play off.",
+  "ko": "자동 재생을 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "AutoPauseOn",
+  "section": "Lists & Media",
+  "params": "Input",
+  "en": "Pauses automatically when it leaves Program.",
+  "ko": "Output에서 빠지면 자동으로 일시정지합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "AutoPauseOff",
+  "section": "Lists & Media",
+  "params": "Input",
+  "en": "Turns auto pause off.",
+  "ko": "자동 일시정지를 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "AutoRestartOn",
+  "section": "Lists & Media",
+  "params": "Input",
+  "en": "Restarts automatically when it leaves Program.",
+  "ko": "Output에서 빠지면 처음으로 되돌립니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "AutoRestartOff",
+  "section": "Lists & Media",
+  "params": "Input",
+  "en": "Turns auto restart off.",
+  "ko": "자동 처음으로를 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "NextItem",
+  "section": "Lists & Media",
+  "params": "Input=list",
+  "en": "Goes to the next item of a List input.",
+  "ko": "List 입력의 다음 항목으로 갑니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "PreviousItem",
+  "section": "Lists & Media",
+  "params": "Input=list",
+  "en": "Goes to the previous item and runs it.",
+  "ko": "이전 항목으로 가서 실행합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SelectIndex",
+  "section": "Lists & Media",
+  "params": "Input, Value=n (1-based)",
+  "en": "Selects item n of a List input, or slide n of a Photos / PDF Slides input.",
+  "ko": "List 입력의 n번째 항목, 또는 Photos·PDF 슬라이드의 n번째 장을 고릅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ListAdd",
+  "section": "Lists & Media",
+  "params": "Input=list, Value=file path",
+  "en": "Adds a file to the list.",
+  "ko": "목록에 파일을 추가합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ListRemove",
+  "section": "Lists & Media",
+  "params": "Input=list, Value=n",
+  "en": "Removes item n.",
+  "ko": "n번째 항목을 뺍니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ListRemoveAll",
+  "section": "Lists & Media",
+  "params": "Input=list",
+  "en": "Removes all items except the one on air.",
+  "ko": "송출 중인 항목만 남기고 모두 뺍니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ListShuffle",
+  "section": "Lists & Media",
+  "params": "Input=list",
+  "en": "Shuffles the list.",
+  "ko": "목록을 섞습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "NextPicture",
+  "section": "Lists & Media",
+  "params": "[Input]",
+  "en": "Next photo or slide; without Input the Photos / PDF input on Program, else in Preview.",
+  "ko": "다음 사진·슬라이드로 넘깁니다. Input이 없으면 Program, 다음으로 Preview의 Photos·PDF 입력을 씁니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "PreviousPicture",
+  "section": "Lists & Media",
+  "params": "[Input]",
+  "en": "Previous photo or slide (Input as NextPicture).",
+  "ko": "이전 사진·슬라이드로 넘깁니다 (Input은 NextPicture와 같음).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "VideoCueGo",
+  "section": "Lists & Media",
+  "params": "[Player=n or Input=Video Cue]",
+  "en": "Starts the next cue (crossfade). Player=n or a Video Cue Input picks the player (default 1).",
+  "ko": "다음 큐를 시작합니다 (크로스페이드). Player=n 또는 Video Cue 입력으로 플레이어를 고릅니다 (기본 1).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "VideoCueStop",
+  "section": "Lists & Media",
+  "params": "[Player=n or Input=Video Cue]",
+  "en": "Fades the live cue out.",
+  "ko": "재생 중인 큐를 페이드아웃합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "VideoCuePanic",
+  "section": "Lists & Media",
+  "params": "[Player=n or Input=Video Cue]",
+  "en": "Black and silence at once.",
+  "ko": "즉시 검은 화면과 무음으로 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "VideoCueNext",
+  "section": "Lists & Media",
+  "params": "[Player=n or Input=Video Cue]",
+  "en": "Selects the next cue for GO.",
+  "ko": "GO로 시작할 다음 큐를 고릅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "VideoCuePrevious",
+  "section": "Lists & Media",
+  "params": "[Player=n or Input=Video Cue]",
+  "en": "Selects the previous cue.",
+  "ko": "이전 큐를 고릅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "VideoCueSelect",
+  "section": "Lists & Media",
+  "params": "[Player=n or Input=Video Cue], Value=cue number",
+  "en": "Selects a cue (1-based).",
+  "ko": "큐를 고릅니다 (1부터).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "VideoCuePause",
+  "section": "Lists & Media",
+  "params": "[Player=n or Input=Video Cue]",
+  "en": "Pauses or resumes the live cue.",
+  "ko": "재생 중인 큐를 일시정지하거나 다시 재생합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "VideoCueAdd",
+  "section": "Lists & Media",
+  "params": "[Player=n or Input=Video Cue], Value=file path",
+  "en": "Adds a video, image or audio file at the end of the cue list.",
+  "ko": "큐 목록 끝에 영상·이미지·오디오 파일을 추가합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "VideoCueBackground",
+  "section": "Lists & Media",
+  "params": "[Player=n or Input=Video Cue], Value=none|color,#RRGGBB|image,path|video,path",
+  "en": "Sets what shows when no cue plays (video loops silently).",
+  "ko": "큐가 없을 때 보이는 배경을 정합니다 (영상은 소리 없이 반복).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "VideoCueFrame",
+  "section": "Lists & Media",
+  "params": "[Player=n or Input=Video Cue], Value=output,path|none",
+  "en": "Sets a frame image over one Video Cue output (1 = first Video Cue input).",
+  "ko": "Video Cue 출력 하나에 프레임 이미지를 씌웁니다 (1 = 첫 Video Cue 입력).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "VideoCueList",
+  "section": "Lists & Media",
+  "params": "[Player=n or Input=Video Cue], Value=list number or name",
+  "en": "Shows another cue list (tab); cues in other lists keep playing.",
+  "ko": "보이는 큐 목록(탭)을 바꿉니다. 다른 목록의 큐는 계속 재생됩니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "VideoCueListAdd",
+  "section": "Lists & Media",
+  "params": "[Player=n or Input=Video Cue], Value=name",
+  "en": "Adds a cue list and shows it.",
+  "ko": "큐 목록을 새로 만들고 보입니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "VideoCueListSave",
+  "section": "Lists & Media",
+  "params": "[Player=n or Input=Video Cue], Value=file (.hmcues)",
+  "en": "Saves the shown cue list to a file (media files stay where they are).",
+  "ko": "보이는 큐 목록을 파일로 저장합니다 (미디어 파일은 제자리에 둡니다).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "VideoCueListLoad",
+  "section": "Lists & Media",
+  "params": "[Player=n or Input=Video Cue], Value=file",
+  "en": "Opens a saved cue list as a new list.",
+  "ko": "저장한 큐 목록을 새 탭으로 엽니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "VideoCueGroupAdd",
+  "section": "Lists & Media",
+  "params": "[Player=n or Input=Video Cue], Value=name,first-last[,0]",
+  "en": "Groups cues by number range (0 = no play-through).",
+  "ko": "큐 번호 범위로 그룹을 만듭니다 (0 = 이어서 재생 안 함).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "VideoCueGroupGo",
+  "section": "Lists & Media",
+  "params": "[Player=n or Input=Video Cue], Value=group name or number",
+  "en": "Starts a group from its first cue.",
+  "ko": "그룹의 첫 큐부터 시작합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "VideoCueSwitch",
+  "section": "Lists & Media",
+  "params": "[Player=n or Input=Video Cue], Value=start,on|off or leave,nothing|pause|stop",
+  "en": "For every cue of the shown list: start the next cue when the player goes to Program, and what to do when it leaves.",
+  "ko": "보이는 목록의 모든 큐: Program으로 가면 다음 큐 시작 여부, Program에서 빠질 때의 동작을 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "BrowserNavigate",
+  "section": "Browser",
+  "params": "Input, Value=URL",
+  "en": "Opens a page (from another device only http(s)).",
+  "ko": "페이지를 엽니다 (다른 기기에서는 http(s)만).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "BrowserReload",
+  "section": "Browser",
+  "params": "Input",
+  "en": "Reloads the page.",
+  "ko": "새로고침합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "BrowserBack",
+  "section": "Browser",
+  "params": "Input",
+  "en": "Goes back.",
+  "ko": "뒤로 갑니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "BrowserForward",
+  "section": "Browser",
+  "params": "Input",
+  "en": "Goes forward.",
+  "ko": "앞으로 갑니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "BrowserKeyboardEnabled",
+  "section": "Browser",
+  "params": "Input",
+  "en": "Lets the page get keyboard input.",
+  "ko": "페이지가 키보드 입력을 받게 합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "BrowserKeyboardDisabled",
+  "section": "Browser",
+  "params": "Input",
+  "en": "Stops keyboard input to the page.",
+  "ko": "페이지의 키보드 입력을 막습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "BrowserMouseEnabled",
+  "section": "Browser",
+  "params": "Input",
+  "en": "Lets the page get mouse input.",
+  "ko": "페이지가 마우스 입력을 받게 합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "BrowserMouseDisabled",
+  "section": "Browser",
+  "params": "Input",
+  "en": "Stops mouse input to the page.",
+  "ko": "페이지의 마우스 입력을 막습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "BrowserClick",
+  "section": "Browser",
+  "params": "Input, Value=x,y (0–1)",
+  "en": "Clicks the page at that point (like a click in Preview).",
+  "ko": "그 위치를 클릭합니다 (Preview 클릭과 같음).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "NDISelectSourceByName",
+  "section": "NDI/SRT/OMT",
+  "params": "Input=NDI, Value=source name",
+  "en": "Changes the source of an NDI input.",
+  "ko": "NDI 입력의 소스를 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "NDISelectSourceByIndex",
+  "section": "NDI/SRT/OMT",
+  "params": "Input=NDI, Value=index (0-based)",
+  "en": "Changes the source to entry n of the discovered NDI sources.",
+  "ko": "찾은 NDI 소스 목록의 n번째(0부터)로 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "OMTSelectSourceByName",
+  "section": "NDI/SRT/OMT",
+  "params": "Input=OMT, Value=HOST (Source) or omt://host:port",
+  "en": "Changes the source of an OMT input.",
+  "ko": "OMT 입력의 소스를 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "Fullscreen",
+  "section": "MultiView",
+  "params": "",
+  "en": "Toggles the fullscreen output.",
+  "ko": "풀스크린 출력을 켜고 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "FullscreenOn",
+  "section": "MultiView",
+  "params": "",
+  "en": "Shows the fullscreen output.",
+  "ko": "풀스크린 출력을 켭니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "FullscreenOff",
+  "section": "MultiView",
+  "params": "",
+  "en": "Hides the fullscreen output.",
+  "ko": "풀스크린 출력을 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "SetOutputFullscreen",
+  "section": "MultiView",
+  "params": "Value=Output|Preview|MultiView|Clean|Input|Output2–4, [Input]",
+  "en": "Sets what the fullscreen output shows.",
+  "ko": "풀스크린 출력에 보낼 소스를 정합니다.",
+  "aliases": [
+   "SetOutputFullscreen2"
+  ],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "DisplayOutputMode",
+  "section": "MultiView",
+  "params": "Value=window|fullscreen",
+  "en": "Shows the display output as a window or full screen.",
+  "ko": "디스플레이 출력을 창 또는 전체화면으로 보입니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "DisplayOutputDisplay",
+  "section": "MultiView",
+  "params": "Value=display ID (0 = automatic)",
+  "en": "Picks the monitor of the display output.",
+  "ko": "디스플레이 출력이 쓸 모니터를 고릅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetMonitorOutput",
+  "section": "MultiView",
+  "params": "Value=monitor[,Output|Preview|Clean|MultiView|Aux1–3|Output2–4|Off|input]",
+  "en": "Opens an output on that monitor (never on the switcher's screen); without a source Input= or Program. Aux1–3 follow Output 2–4.",
+  "ko": "모니터별 출력을 엽니다 (스위처 화면에는 열지 않음). 소스가 없으면 Input= 또는 Program입니다. Aux1~3은 Output 2~4를 따라갑니다.",
+  "aliases": [
+   "MonitorOutput"
+  ],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "MonitorOutputOff",
+  "section": "MultiView",
+  "params": "Value=monitor",
+  "en": "Closes that monitor's output.",
+  "ko": "그 모니터의 출력을 닫습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "IdentifyMonitors",
+  "section": "MultiView",
+  "params": "",
+  "en": "Shows the monitor numbers on the connected screens.",
+  "ko": "연결된 화면에 모니터 번호를 잠시 표시합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "MultiLayoutScene",
+  "section": "MultiView",
+  "params": "[Input=MultiLayout], Value=scene number or name",
+  "en": "Takes a scene; boxes move with its time and style. Without Input: the MultiLayout on Program, else Preview, else the first.",
+  "ko": "장면으로 바꿉니다. 상자들이 그 장면의 시간과 방식으로 움직입니다. Input이 없으면 Program, Preview, 첫 MultiLayout 순으로 씁니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "MultiLayoutNext",
+  "section": "MultiView",
+  "params": "[Input=MultiLayout]",
+  "en": "Next scene.",
+  "ko": "다음 장면으로 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "MultiLayoutPrevious",
+  "section": "MultiView",
+  "params": "[Input=MultiLayout]",
+  "en": "Previous scene.",
+  "ko": "이전 장면으로 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "MultiLayoutBoxInput",
+  "section": "MultiView",
+  "params": "[Input=MultiLayout], Value=box (1–8),input (empty/0 = none)",
+  "en": "Changes a box's input (crossfade).",
+  "ko": "상자의 입력을 바꿉니다 (크로스페이드).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "MultiLayoutBoxOn",
+  "section": "MultiView",
+  "params": "[Input=MultiLayout], Value=box (1–8)",
+  "en": "Shows the box in the current scene (animated).",
+  "ko": "지금 장면에서 상자를 애니메이션으로 보입니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "MultiLayoutBoxOff",
+  "section": "MultiView",
+  "params": "[Input=MultiLayout], Value=box (1–8)",
+  "en": "Hides the box (animated).",
+  "ko": "상자를 애니메이션으로 숨깁니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ReplaySetSource",
+  "section": "Replay",
+  "params": "Input (empty = none), Value=CAM 1–4",
+  "en": "Assigns an input to a replay camera slot.",
+  "ko": "입력을 리플레이 카메라 슬롯에 지정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ReplayStartRecording",
+  "section": "Replay",
+  "params": "",
+  "en": "Starts replay recording.",
+  "ko": "리플레이 녹화를 시작합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplayStopRecording",
+  "section": "Replay",
+  "params": "",
+  "en": "Stops replay recording.",
+  "ko": "리플레이 녹화를 멈춥니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplayStartStopRecording",
+  "section": "Replay",
+  "params": "",
+  "en": "Toggles replay recording.",
+  "ko": "리플레이 녹화를 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplayMarkIn",
+  "section": "Replay",
+  "params": "",
+  "en": "Marks the start of an event (at the replay position, or now when live).",
+  "ko": "이벤트 시작을 표시합니다 (리플레이 위치, 라이브면 지금).",
+  "aliases": [
+   "ReplayMarkInLive"
+  ],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplayMarkOut",
+  "section": "Replay",
+  "params": "",
+  "en": "Marks the end and makes the event.",
+  "ko": "이벤트 끝을 표시해 이벤트를 만듭니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplayMarkInOut",
+  "section": "Replay",
+  "params": "[Value=seconds, default 5]",
+  "en": "Makes an event of the last seconds.",
+  "ko": "마지막 몇 초로 이벤트를 만듭니다.",
+  "aliases": [
+   "ReplayMarkInOutLive"
+  ],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplayPlay",
+  "section": "Replay",
+  "params": "",
+  "en": "Plays the selected channels.",
+  "ko": "선택한 채널을 재생합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplayPause",
+  "section": "Replay",
+  "params": "",
+  "en": "Pauses.",
+  "ko": "일시정지합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplayPlayPause",
+  "section": "Replay",
+  "params": "",
+  "en": "Toggles play and pause.",
+  "ko": "재생·일시정지를 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplayLive",
+  "section": "Replay",
+  "params": "",
+  "en": "Back to live.",
+  "ko": "라이브로 돌아갑니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplayRecorded",
+  "section": "Replay",
+  "params": "",
+  "en": "Leaves live and freezes on now.",
+  "ko": "라이브에서 나와 지금 장면에 멈춥니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplayPlayLastEvent",
+  "section": "Replay",
+  "params": "",
+  "en": "Plays the last event.",
+  "ko": "마지막 이벤트를 재생합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplayPlayEvent",
+  "section": "Replay",
+  "params": "[Value=event number]",
+  "en": "Plays that event (default: the last).",
+  "ko": "그 이벤트를 재생합니다 (기본: 마지막).",
+  "aliases": [
+   "ReplayPlaySelectedEventToOutput"
+  ],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplayPlayLastEventToOutput",
+  "section": "Replay",
+  "params": "",
+  "en": "Plays the last event on Replay A and puts it on air; returns to the previous input at the end.",
+  "ko": "마지막 이벤트를 Replay A에서 재생하며 송출하고, 끝나면 이전 입력으로 돌아갑니다.",
+  "aliases": [
+   "ReplayPlayToOutput"
+  ],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplayDeleteLastEvent",
+  "section": "Replay",
+  "params": "",
+  "en": "Deletes the last event.",
+  "ko": "마지막 이벤트를 지웁니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplayExportLastEvent",
+  "section": "Replay",
+  "params": "[Value=horizontal|vertical|square]",
+  "en": "Exports the last event as a file (default: last aspect used).",
+  "ko": "마지막 이벤트를 파일로 내보냅니다 (기본: 마지막으로 쓴 비율).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplayExportEvent",
+  "section": "Replay",
+  "params": "Value2 or Selection=event number, [Value=aspect]",
+  "en": "Exports that event.",
+  "ko": "지정한 이벤트를 내보냅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplayToVideoCue",
+  "section": "Replay",
+  "params": "[Value=event number]",
+  "en": "Exports the event (default: last) to the Video Cue list Replays.",
+  "ko": "이벤트(기본: 마지막)를 Video Cue의 Replays 목록으로 보냅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ReplaySetSpeed",
+  "section": "Replay",
+  "params": "Value=speed (1 = normal; above 4 = percent)",
+  "en": "Sets the replay speed.",
+  "ko": "리플레이 속도를 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplayChangeSpeed",
+  "section": "Replay",
+  "params": "Value=change",
+  "en": "Changes the speed by that amount.",
+  "ko": "속도를 그만큼 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplayJumpFrames",
+  "section": "Replay",
+  "params": "Value=frames (+/-)",
+  "en": "Jumps by frames.",
+  "ko": "프레임 단위로 이동합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplayJumpSeconds",
+  "section": "Replay",
+  "params": "Value=seconds (+/-)",
+  "en": "Jumps by seconds.",
+  "ko": "초 단위로 이동합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplayFastForward",
+  "section": "Replay",
+  "params": "",
+  "en": "Plays forward at 2×.",
+  "ko": "2배속으로 앞으로 재생합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplayFastBackward",
+  "section": "Replay",
+  "params": "",
+  "en": "Plays backward at 2×.",
+  "ko": "2배속으로 거꾸로 재생합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplayForward",
+  "section": "Replay",
+  "params": "",
+  "en": "Sets the direction to forward.",
+  "ko": "재생 방향을 앞으로 합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplayReverse",
+  "section": "Replay",
+  "params": "",
+  "en": "Sets the direction to reverse.",
+  "ko": "재생 방향을 거꾸로 합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplaySelectChannelA",
+  "section": "Replay",
+  "params": "",
+  "en": "Selects channel A.",
+  "ko": "채널 A를 선택합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplaySelectChannelB",
+  "section": "Replay",
+  "params": "",
+  "en": "Selects channel B.",
+  "ko": "채널 B를 선택합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplaySelectChannelAB",
+  "section": "Replay",
+  "params": "",
+  "en": "Selects both channels.",
+  "ko": "두 채널을 모두 선택합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplayCamera1–4",
+  "section": "Replay",
+  "params": "",
+  "en": "Switches the selected channels to camera 1–4.",
+  "ko": "선택한 채널을 카메라 1~4로 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplayACamera1–4",
+  "section": "Replay",
+  "params": "",
+  "en": "Switches channel A to camera 1–4.",
+  "ko": "채널 A를 카메라 1~4로 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ReplayBCamera1–4",
+  "section": "Replay",
+  "params": "",
+  "en": "Switches channel B to camera 1–4.",
+  "ko": "채널 B를 카메라 1~4로 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "TalentStart",
+  "section": "Talent/Prompter",
+  "params": "",
+  "en": "Starts the Talent Cue timer.",
+  "ko": "Talent Cue 타이머를 시작합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "TalentPause",
+  "section": "Talent/Prompter",
+  "params": "",
+  "en": "Pauses the timer.",
+  "ko": "타이머를 일시정지합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "TalentStartPause",
+  "section": "Talent/Prompter",
+  "params": "",
+  "en": "Toggles the timer.",
+  "ko": "타이머를 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "TalentReset",
+  "section": "Talent/Prompter",
+  "params": "",
+  "en": "Resets the timer.",
+  "ko": "타이머를 리셋합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "TalentAddTime",
+  "section": "Talent/Prompter",
+  "params": "Value=seconds (negative = less)",
+  "en": "Adds or removes time.",
+  "ko": "시간을 더하거나 뺍니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "TalentMessage",
+  "section": "Talent/Prompter",
+  "params": "Value=message number (0 = hide)",
+  "en": "Shows a prepared message.",
+  "ko": "준비한 메시지를 보입니다 (0 = 숨김).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "TalentBlackout",
+  "section": "Talent/Prompter",
+  "params": "",
+  "en": "Toggles the talent display blackout.",
+  "ko": "출연자 화면 암전을 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "TalentBlackoutOn",
+  "section": "Talent/Prompter",
+  "params": "",
+  "en": "Blacks out the talent display.",
+  "ko": "출연자 화면을 암전합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "TalentBlackoutOff",
+  "section": "Talent/Prompter",
+  "params": "",
+  "en": "Ends the blackout.",
+  "ko": "암전을 끝냅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "PrompterPlay",
+  "section": "Talent/Prompter",
+  "params": "",
+  "en": "Starts scrolling the prompter.",
+  "ko": "프롬프터 스크롤을 시작합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "PrompterPause",
+  "section": "Talent/Prompter",
+  "params": "",
+  "en": "Pauses scrolling.",
+  "ko": "스크롤을 멈춥니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "PrompterPlayPause",
+  "section": "Talent/Prompter",
+  "params": "",
+  "en": "Toggles scrolling.",
+  "ko": "스크롤을 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "PrompterFaster",
+  "section": "Talent/Prompter",
+  "params": "",
+  "en": "10 words per minute faster.",
+  "ko": "분당 10단어 빠르게 합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "PrompterSlower",
+  "section": "Talent/Prompter",
+  "params": "",
+  "en": "10 words per minute slower.",
+  "ko": "분당 10단어 느리게 합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "PrompterSpeed",
+  "section": "Talent/Prompter",
+  "params": "Value=words per minute",
+  "en": "Sets the speed (rounded to 5, max 1000).",
+  "ko": "속도를 정합니다 (5 단위, 최대 1000).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "PrompterNext",
+  "section": "Talent/Prompter",
+  "params": "",
+  "en": "Jumps to the next block.",
+  "ko": "다음 블록으로 갑니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "PrompterPrevious",
+  "section": "Talent/Prompter",
+  "params": "",
+  "en": "Jumps to the previous block.",
+  "ko": "이전 블록으로 갑니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "PrompterLineForward",
+  "section": "Talent/Prompter",
+  "params": "",
+  "en": "Scrolls one line forward.",
+  "ko": "한 줄 앞으로 갑니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "PrompterLineBack",
+  "section": "Talent/Prompter",
+  "params": "",
+  "en": "Scrolls one line back.",
+  "ko": "한 줄 뒤로 갑니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "PrompterBlack",
+  "section": "Talent/Prompter",
+  "params": "Value=on|off (empty = toggle)",
+  "en": "Blacks out the prompter screens.",
+  "ko": "프롬프터 화면을 검게 합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ScoreboardScore",
+  "section": "Scoreboard",
+  "params": "Input=scoreboard title, Value=A|B,+N|-N|N",
+  "en": "Adds to, subtracts from or sets a team's score.",
+  "ko": "팀 점수를 더하거나 빼거나 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ScoreboardPeriod",
+  "section": "Scoreboard",
+  "params": "Input, Value=+N|-N|N (default +1)",
+  "en": "Changes the period.",
+  "ko": "피리어드를 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ScoreboardClock",
+  "section": "Scoreboard",
+  "params": "Input, Value=start|stop|startstop|reset|set,10:00|up|down",
+  "en": "Controls the game clock (up/down = count direction).",
+  "ko": "경기 시계를 제어합니다 (up/down = 세는 방향).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ScoreboardReset",
+  "section": "Scoreboard",
+  "params": "Input",
+  "en": "Sets both scores to 0, the period to 1 and resets the clock.",
+  "ko": "두 점수를 0, 피리어드를 1로 하고 시계를 리셋합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "RundownNext",
+  "section": "Rundown & Schedule",
+  "params": "",
+  "en": "Goes to the next rundown item and runs it.",
+  "ko": "런다운의 다음 항목으로 가서 실행합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "RundownPrevious",
+  "section": "Rundown & Schedule",
+  "params": "",
+  "en": "Goes to the previous item and runs it.",
+  "ko": "이전 항목으로 가서 실행합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "RundownGo",
+  "section": "Rundown & Schedule",
+  "params": "Value=item number",
+  "en": "Goes to that item and runs its actions.",
+  "ko": "그 항목으로 가서 동작을 실행합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "RundownReset",
+  "section": "Rundown & Schedule",
+  "params": "",
+  "en": "Resets the rundown (no current item, show timer cleared).",
+  "ko": "런다운을 처음 상태로 되돌립니다 (현재 항목·시간 초기화).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ScheduleAdd",
+  "section": "Rundown & Schedule",
+  "params": "Value=HH:MM[:SS],Function[,Input[,Value]], [SelectedName=name]",
+  "en": "Adds a daily scheduled function call.",
+  "ko": "매일 실행할 예약 함수를 추가합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ScheduleRemove",
+  "section": "Rundown & Schedule",
+  "params": "Value=name or number (empty = all)",
+  "en": "Removes scheduled actions.",
+  "ko": "예약 동작을 지웁니다 (빈 값 = 모두).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ScriptStart",
+  "section": "Rundown & Schedule",
+  "params": "Value=script name",
+  "en": "Starts a script.",
+  "ko": "스크립트를 시작합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ScriptStop",
+  "section": "Rundown & Schedule",
+  "params": "Value=script name",
+  "en": "Stops a script.",
+  "ko": "스크립트를 멈춥니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "ScriptStopAll",
+  "section": "Rundown & Schedule",
+  "params": "",
+  "en": "Stops all scripts.",
+  "ko": "모든 스크립트를 멈춥니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "OpenWindow",
+  "section": "Windows & UI",
+  "params": "Value=rundown|replay|scopes|remotestudio|avsync|videohub|hyperdeck|datasources|scripts|audiomixer|prompter|talentcue|videocue|multilayouts|toolviewer|videocall|multiview|ptz|statistics",
+  "en": "Opens a tool window.",
+  "ko": "도구 창을 엽니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "CloseWindow",
+  "section": "Windows & UI",
+  "params": "Value=window title or OpenWindow id",
+  "en": "Closes that window like ⌘W.",
+  "ko": "제목이나 id가 맞는 창을 ⌘W처럼 닫습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ModuleAdd",
+  "section": "Windows & UI",
+  "params": "Value=audioMixer|videoCue|talentCue|scoreboard|replay|ptz|prompter",
+  "en": "Adds a module column to the main window.",
+  "ko": "메인 창에 모듈 열을 추가합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ModuleClose",
+  "section": "Windows & UI",
+  "params": "Value=module",
+  "en": "Closes the module column.",
+  "ko": "모듈 열을 닫습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ModuleToggle",
+  "section": "Windows & UI",
+  "params": "Value=module",
+  "en": "Opens or closes the module column.",
+  "ko": "모듈 열을 열거나 닫습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetMixerWidth",
+  "section": "Windows & UI",
+  "params": "Value=points (empty/auto = automatic)",
+  "en": "Sets the audio mixer column width.",
+  "ko": "오디오 믹서 열 너비를 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "MainWindowFullscreen",
+  "section": "Windows & UI",
+  "params": "Value=on|off|toggle",
+  "en": "macOS full screen of the switcher window.",
+  "ko": "스위처 창을 macOS 전체화면으로 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ShowInputProperties",
+  "section": "Windows & UI",
+  "params": "Input, Value=tab (0 General, 3 Position, 6 Layers…)",
+  "en": "Opens the input's settings at that tab.",
+  "ko": "입력 설정을 그 탭으로 엽니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ToolViewerTools",
+  "section": "Windows & UI",
+  "params": "Value=up to 4 tools, e.g. videoCue,audioMixer",
+  "en": "Sets the tools in the ToolViewer.",
+  "ko": "ToolViewer에 보일 도구를 정합니다 (최대 4개).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ToolViewerLarge",
+  "section": "Windows & UI",
+  "params": "Value=tool or place 1–4 (empty = grid)",
+  "en": "Shows one tool large.",
+  "ko": "도구 하나를 크게 보입니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ToolViewerGrid",
+  "section": "Windows & UI",
+  "params": "",
+  "en": "Back to the grid.",
+  "ko": "격자 보기로 돌아갑니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ToolViewerFullscreen",
+  "section": "Windows & UI",
+  "params": "",
+  "en": "Toggles ToolViewer full screen.",
+  "ko": "ToolViewer 전체화면을 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "DoNotDisturbOn",
+  "section": "Windows & UI",
+  "params": "",
+  "en": "Turns on Do Not Disturb for the show.",
+  "ko": "방해금지를 켭니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "DoNotDisturbOff",
+  "section": "Windows & UI",
+  "params": "",
+  "en": "Turns Do Not Disturb off.",
+  "ko": "방해금지를 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "DoNotDisturbOnOff",
+  "section": "Windows & UI",
+  "params": "",
+  "en": "Toggles Do Not Disturb.",
+  "ko": "방해금지를 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "StartupCheck",
+  "section": "Windows & UI",
+  "params": "",
+  "en": "Opens the pre-show check (signals, audio, storage, network, outputs).",
+  "ko": "송출 전 점검 창(신호·오디오·저장 공간·네트워크·출력)을 엽니다.",
+  "aliases": [
+   "ShowStartupCheck"
+  ],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ResizeWindow",
+  "section": "Windows & UI",
+  "params": "Value=width,height",
+  "en": "Resizes the first titled window's content.",
+  "ko": "첫 번째 창의 내용 크기를 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "GuestCallStart",
+  "section": "Remote",
+  "params": "",
+  "en": "Starts the guest call (Remote Guests must be on in Settings).",
+  "ko": "게스트 통화를 시작합니다 (설정에서 원격 게스트가 켜져 있어야 함).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "GuestCallStop",
+  "section": "Remote",
+  "params": "",
+  "en": "Ends the guest call.",
+  "ko": "게스트 통화를 끝냅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "GuestCallAdmit",
+  "section": "Remote",
+  "params": "Value=guest",
+  "en": "Admits a waiting (or rejoined) guest.",
+  "ko": "대기 중인(또는 다시 들어온) 게스트를 들입니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "GuestCallAssign",
+  "section": "Remote",
+  "params": "Value=guest,slot (0 = off the inputs)",
+  "en": "Puts a guest on a guest input.",
+  "ko": "게스트를 게스트 입력에 올립니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "GuestCallLive",
+  "section": "Remote",
+  "params": "Value=guest",
+  "en": "Marks a guest on an input as live.",
+  "ko": "입력에 있는 게스트를 온에어로 표시합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "GuestCallOffAir",
+  "section": "Remote",
+  "params": "Value=guest",
+  "en": "Marks the guest off air.",
+  "ko": "게스트를 오프에어로 표시합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "GuestCallReady",
+  "section": "Remote",
+  "params": "Value=guest",
+  "en": "Marks the guest ready.",
+  "ko": "게스트를 준비됨으로 표시합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "GuestCallNotReady",
+  "section": "Remote",
+  "params": "Value=guest",
+  "en": "Marks the guest not ready.",
+  "ko": "게스트를 준비 안 됨으로 표시합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "GuestCallMute",
+  "section": "Remote",
+  "params": "Value=guest",
+  "en": "Mutes the guest.",
+  "ko": "게스트를 음소거합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "GuestCallUnmute",
+  "section": "Remote",
+  "params": "Value=guest",
+  "en": "Unmutes the guest.",
+  "ko": "게스트 음소거를 풉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "GuestCallHangUp",
+  "section": "Remote",
+  "params": "Value=guest",
+  "en": "Hangs up on the guest.",
+  "ko": "게스트 연결을 끊습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "GuestCallChat",
+  "section": "Remote",
+  "params": "Value=text or guest,text",
+  "en": "Sends a chat message to everyone or one guest.",
+  "ko": "모두 또는 게스트 한 명에게 채팅을 보냅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "GuestCallPin",
+  "section": "Remote",
+  "params": "Value=text or guest,text",
+  "en": "Pins a message for everyone or one guest.",
+  "ko": "모두 또는 게스트 한 명에게 고정 메시지를 보냅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "GuestCallName",
+  "section": "Remote",
+  "params": "Value=name",
+  "en": "Sets the call name (not during a call).",
+  "ko": "통화 이름을 정합니다 (통화 중에는 불가).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "GuestCallReturnVideo",
+  "section": "Remote",
+  "params": "Value=program|preview|input",
+  "en": "Sets the video the guests see.",
+  "ko": "게스트에게 돌려보낼 영상을 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "GuestCallReturnAudio",
+  "section": "Remote",
+  "params": "Value=minus|off|master|A–G",
+  "en": "Sets the audio the guests hear.",
+  "ko": "게스트에게 돌려보낼 소리를 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "RemoteStudioConnect",
+  "section": "Remote",
+  "params": "Value=link name (empty = first)",
+  "en": "Connects a Remote Studio link.",
+  "ko": "Remote Studio 연결을 켭니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "RemoteStudioDisconnect",
+  "section": "Remote",
+  "params": "Value=link name",
+  "en": "Disconnects it.",
+  "ko": "Remote Studio 연결을 끊습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "RemoteStudioToggle",
+  "section": "Remote",
+  "params": "Value=link name",
+  "en": "Toggles the link.",
+  "ko": "Remote Studio 연결을 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "PTZMove{Up,Down,Left,Right,UpLeft,UpRight,DownLeft,DownRight}",
+  "section": "Remote",
+  "params": "Input=camera, [Value=speed 0–1]",
+  "en": "Moves the PTZ camera until PTZMoveStop.",
+  "ko": "PTZMoveStop까지 PTZ 카메라를 움직입니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "PTZMoveStop",
+  "section": "Remote",
+  "params": "Input=camera",
+  "en": "Stops moving.",
+  "ko": "움직임을 멈춥니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "PTZHome",
+  "section": "Remote",
+  "params": "Input=camera",
+  "en": "Moves to home.",
+  "ko": "홈 위치로 갑니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "PTZZoomIn",
+  "section": "Remote",
+  "params": "Input=camera, [Value=speed 0–1]",
+  "en": "Zooms in.",
+  "ko": "줌인합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "PTZZoomOut",
+  "section": "Remote",
+  "params": "Input=camera, [Value=speed 0–1]",
+  "en": "Zooms out.",
+  "ko": "줌아웃합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "PTZZoomStop",
+  "section": "Remote",
+  "params": "Input=camera",
+  "en": "Stops zooming.",
+  "ko": "줌을 멈춥니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "PTZFocusAuto",
+  "section": "Remote",
+  "params": "Input=camera",
+  "en": "Auto focus.",
+  "ko": "자동 초점으로 합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "PTZFocusManual",
+  "section": "Remote",
+  "params": "Input=camera",
+  "en": "Manual focus.",
+  "ko": "수동 초점으로 합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "PTZFocusNear",
+  "section": "Remote",
+  "params": "Input=camera, [Value=speed 0–1]",
+  "en": "Focuses nearer.",
+  "ko": "초점을 가깝게 합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "PTZFocusFar",
+  "section": "Remote",
+  "params": "Input=camera, [Value=speed 0–1]",
+  "en": "Focuses farther.",
+  "ko": "초점을 멀게 합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "PTZFocusStop",
+  "section": "Remote",
+  "params": "Input=camera",
+  "en": "Stops focusing.",
+  "ko": "초점 이동을 멈춥니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "PTZPresetRecall",
+  "section": "Remote",
+  "params": "Input=camera, Value=preset (0–255)",
+  "en": "Recalls a camera preset.",
+  "ko": "카메라 프리셋을 불러옵니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "PTZPresetStore",
+  "section": "Remote",
+  "params": "Input=camera, Value=preset (0–255)",
+  "en": "Stores the position as a preset.",
+  "ko": "지금 위치를 프리셋으로 저장합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "PTZMoveToVirtualInputPosition",
+  "section": "Remote",
+  "params": "Input=camera",
+  "en": "No PTZ virtual inputs in HongMix: recalls the camera's Preview preset (or its first preset).",
+  "ko": "HongMix에는 PTZ 가상 입력이 없어 카메라의 Preview 프리셋(없으면 첫 프리셋)을 불러옵니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "PTZMoveToVirtualInputPositionByIndex",
+  "section": "Remote",
+  "params": "Input=camera, Value=index (0-based)",
+  "en": "Recalls entry n of the camera's preset list.",
+  "ko": "카메라 프리셋 목록의 n번째(0부터)를 불러옵니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "PTZCreateVirtualInput",
+  "section": "Remote",
+  "params": "Input=camera",
+  "en": "Returns an error: use PTZPresetStore.",
+  "ko": "오류를 돌려줍니다. PTZPresetStore를 쓰세요.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "PTZUpdateVirtualInput",
+  "section": "Remote",
+  "params": "Input=camera",
+  "en": "Returns an error: use PTZPresetStore.",
+  "ko": "오류를 돌려줍니다. PTZPresetStore를 쓰세요.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": false
+ },
+ {
+  "name": "PTZSetCamera",
+  "section": "Remote",
+  "params": "Input=camera, Value=viscaIP|viscaTCP|viscaUDP|ndi,host[,port[,address]]",
+  "en": "Sets how the input's camera is controlled and reconnects.",
+  "ko": "입력 카메라의 제어 방식과 주소를 정하고 다시 연결합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "PTZTrackStart",
+  "section": "Remote",
+  "params": "Input=camera, [Value=Close|Waist|Full|None]",
+  "en": "Starts following the person nearest the middle (Value sets the shot; None = no zoom).",
+  "ko": "가운데에 가까운 사람을 따라가기 시작합니다 (Value는 샷, None = 줌 안 함).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "PTZTrackToggle",
+  "section": "Remote",
+  "params": "Input=camera, [Value=shot]",
+  "en": "Starts or stops tracking.",
+  "ko": "추적을 시작하거나 멈춥니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "PTZTrackShot",
+  "section": "Remote",
+  "params": "Input=camera, Value=Close|Waist|Full|None",
+  "en": "Sets the tracking shot only.",
+  "ko": "추적 샷만 정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "PTZTrackStop",
+  "section": "Remote",
+  "params": "Input=camera",
+  "en": "Stops tracking.",
+  "ko": "추적을 멈춥니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "PTZTrackZoom",
+  "section": "Remote",
+  "params": "Input=camera, Value=On|Off|Toggle",
+  "en": "Zoom along when the person comes closer or goes farther.",
+  "ko": "사람이 가까워지거나 멀어지면 줌을 따라 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "PTZTrackPanLock",
+  "section": "Remote",
+  "params": "Input=camera, Value=On|Off|Toggle",
+  "en": "Holds pan still while tracking.",
+  "ko": "추적 중 좌우 이동을 고정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "PTZTrackTiltLock",
+  "section": "Remote",
+  "params": "Input=camera, Value=On|Off|Toggle",
+  "en": "Holds tilt still while tracking.",
+  "ko": "추적 중 상하 이동을 고정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "HyperDeckPlay",
+  "section": "Remote",
+  "params": "[Device=number or name]",
+  "en": "Plays the HyperDeck (Device, else the deck linked to Input=, else the first).",
+  "ko": "HyperDeck을 재생합니다 (Device, 없으면 Input=에 연결된 덱, 없으면 첫 덱).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "HyperDeckStop",
+  "section": "Remote",
+  "params": "[Device=number or name]",
+  "en": "Stops the deck.",
+  "ko": "덱을 멈춥니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "HyperDeckPlayPause",
+  "section": "Remote",
+  "params": "[Device=number or name]",
+  "en": "Toggles play.",
+  "ko": "재생을 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "HyperDeckRecord",
+  "section": "Remote",
+  "params": "[Device=number or name]",
+  "en": "Starts recording.",
+  "ko": "녹화를 시작합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "HyperDeckRecordToggle",
+  "section": "Remote",
+  "params": "[Device=number or name]",
+  "en": "Toggles recording.",
+  "ko": "녹화를 토글합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "HyperDeckRewind",
+  "section": "Remote",
+  "params": "[Device=number or name]",
+  "en": "Goes to the start of the clip.",
+  "ko": "클립 처음으로 갑니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "HyperDeckNext",
+  "section": "Remote",
+  "params": "[Device=number or name]",
+  "en": "Next clip.",
+  "ko": "다음 클립으로 갑니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "HyperDeckPrevious",
+  "section": "Remote",
+  "params": "[Device=number or name]",
+  "en": "Previous clip.",
+  "ko": "이전 클립으로 갑니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "HyperDeckCue",
+  "section": "Remote",
+  "params": "[Device=number or name], Value=clip number",
+  "en": "Cues a clip.",
+  "ko": "클립을 큐합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "HyperDeckRecordAll",
+  "section": "Remote",
+  "params": "",
+  "en": "Starts recording on every deck.",
+  "ko": "모든 덱에서 녹화를 시작합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "HyperDeckStopAll",
+  "section": "Remote",
+  "params": "",
+  "en": "Stops every deck.",
+  "ko": "모든 덱을 멈춥니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "VideohubRoute",
+  "section": "Remote",
+  "params": "[Device], Value=output,input (number or label)",
+  "en": "Routes a Videohub input to an output.",
+  "ko": "Videohub 입력을 출력으로 연결합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "VideohubSetInputLabel",
+  "section": "Remote",
+  "params": "[Device], Value=number,name",
+  "en": "Renames a Videohub input.",
+  "ko": "Videohub 입력 이름을 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "VideohubSetOutputLabel",
+  "section": "Remote",
+  "params": "[Device], Value=number,name",
+  "en": "Renames a Videohub output.",
+  "ko": "Videohub 출력 이름을 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "MIDILearn",
+  "section": "Remote",
+  "params": "Value=Function|Input|Value (empty/cancel = stop)",
+  "en": "Maps the next MIDI message to that function.",
+  "ko": "다음 MIDI 메시지를 그 함수에 연결합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "MIDIEnable",
+  "section": "Remote",
+  "params": "Value=on|off (empty = toggle)",
+  "en": "Turns MIDI control on or off.",
+  "ko": "MIDI 제어를 켜고 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "BrowserEvalJS",
+  "section": "Test hooks",
+  "params": "Input=browser, Value=JavaScript",
+  "en": "Runs JavaScript in the page; the result goes to the status line.",
+  "ko": "페이지에서 JavaScript를 실행하고 결과를 상태 줄에 보입니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true
+ },
+ {
+  "name": "TestReplaceFile",
+  "section": "Test hooks",
+  "params": "Input, Value=path",
+  "en": "The Finder ⌘-drop file replace (asks first).",
+  "ko": "Finder ⌘-드롭 파일 교체를 실행합니다 (먼저 묻습니다).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true
+ },
+ {
+  "name": "DismissSheet",
+  "section": "Test hooks",
+  "params": "Value=1|2",
+  "en": "Answers the open sheet with button 1 or 2.",
+  "ko": "열린 시트를 버튼 1·2로 답합니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SnapshotAllWindows",
+  "section": "Test hooks",
+  "params": "Value=folder",
+  "en": "PNG of every visible HongMix window.",
+  "ko": "보이는 HongMix 창마다 PNG로 저장합니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SnapshotView",
+  "section": "Test hooks",
+  "params": "Value=name,path",
+  "en": "Offscreen render of a view (works on a locked screen).",
+  "ko": "화면 밖에서 뷰를 그려 저장합니다 (잠긴 화면에서도).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SnapshotWindow",
+  "section": "Test hooks",
+  "params": "[Value=path]",
+  "en": "PNG of the main window including the monitors.",
+  "ko": "모니터를 포함한 메인 창을 PNG로 저장합니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ClickWindow",
+  "section": "Test hooks",
+  "params": "Value=title|sheet,x,y",
+  "en": "Sends a click to that window (never moves the pointer).",
+  "ko": "그 창에 클릭을 보냅니다 (실제 포인터는 움직이지 않음).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true
+ },
+ {
+  "name": "DragWindow",
+  "section": "Test hooks",
+  "params": "Value=title|sheet,x,y,x2,y2",
+  "en": "Sends a drag to that window.",
+  "ko": "그 창에 드래그를 보냅니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true
+ },
+ {
+  "name": "TestScreensChanged",
+  "section": "Test hooks",
+  "params": "",
+  "en": "Fakes the macOS screen-parameters-changed notification.",
+  "ko": "macOS 화면 구성 변경 알림을 흉내 냅니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true
+ },
+ {
+  "name": "ShowFocusApproval",
+  "section": "Test hooks",
+  "params": "",
+  "en": "Shows the Do Not Disturb approval sheet.",
+  "ko": "방해금지 승인 시트를 보입니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true
+ },
+ {
+  "name": "TestHitTest",
+  "section": "Test hooks",
+  "params": "Value=title,x,y",
+  "en": "Returns the view classes under that point.",
+  "ko": "그 위치에 있는 뷰 클래스 이름을 돌려줍니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "TestReframeOutput",
+  "section": "Test hooks",
+  "params": "Value=url,9:16|1:1|original,crop|blur|black[,height][,fx][,start]",
+  "en": "Adds or reconfigures a stream output named Reframe Test.",
+  "ko": "'Reframe Test' 송출 출력을 만들거나 다시 설정합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "OutputWindowFill",
+  "section": "Test hooks",
+  "params": "",
+  "en": "The output window's green button (fill).",
+  "ko": "출력 창의 초록 버튼(채우기) 동작을 실행합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "OutputWindowZoomButton",
+  "section": "Test hooks",
+  "params": "",
+  "en": "A real click on the output window's green button.",
+  "ko": "출력 창의 초록 버튼을 실제로 클릭합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "OutputWindowSystemFullScreen",
+  "section": "Test hooks",
+  "params": "",
+  "en": "⌃⌘F on the output window.",
+  "ko": "출력 창에 ⌃⌘F를 실행합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "OutputWindowExit",
+  "section": "Test hooks",
+  "params": "",
+  "en": "Esc on the output window.",
+  "ko": "출력 창에 Esc를 실행합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ }
+]
