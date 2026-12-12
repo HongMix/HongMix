@@ -955,8 +955,6 @@ struct OutputFormatSection: View {
                 resultLine
             }
         }
-        // 2.8.10: a saved rate above the program's (the program rate was lowered later) would show an empty picker
-        .onAppear { if c.customFormat, c.fmtNum > 0, Double(c.fmtNum) / Double(max(1, c.fmtDen)) > program.fps + 0.001 { fixRate() } }
     }
 
     @ViewBuilder private var resultLine: some View {

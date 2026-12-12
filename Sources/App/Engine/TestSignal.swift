@@ -152,11 +152,11 @@ final class TestSignalInput: InputSource {
         // The mixer starts reading a source once its ring holds a frame + its cushion, oldest sample first.
         // Writing that much ahead makes it start on frame 0's own output frame, so sample firstSample(n) is
         // mixed with picture n (before 2.8.9 the sound came out a cushion + a frame late).
-        // 2.8.10: + 50 ms. The mixer mixes an output frame's sound ahead of the frame itself; at 59.94/60 two frames
-        // (33 ms) were not always enough for the ring to be primed on frame 0's mix, so the sound started one frame
-        // late. More lead can't make it start early (no mix falls between the clock set and frame 0) and adds no delay
-        // (the start is sample 0 whenever it primes); it stays well under the mixer's excess-latency trim.
-        let lead = Int64(AudioMixer.liveInputCushion) + 2 * Int64((dur * Double(TestSignalLogic.sampleRate)).rounded(.up)) + 2400
+        // 2.8.10: at least 4002 samples (two frames at 23.976). The mixer mixes an output frame's sound ahead of the
+        // frame; at 59.94/60 two frames (33 ms) were not always enough to prime the ring on frame 0's mix, so the sound
+        // started one frame late. More lead can't start it early (no mix falls between the clock set and frame 0), adds
+        // no delay (the start is sample 0 whenever it primes) and stays under the mixer's excess-latency trim.
+        let lead = Int64(AudioMixer.liveInputCushion) + max(2 * Int64((dur * Double(TestSignalLogic.sampleRate)).rounded(.up)), 4002)
         writeAudio(upTo: max(0, Int64((CACurrentMediaTime() - t0) * Double(TestSignalLogic.sampleRate))) + lead, s)
         guard rf != lastRender || lastFrame < 0 else { return }
         lastRender = rf

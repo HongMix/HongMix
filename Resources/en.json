@@ -3317,5 +3317,7 @@
   "출력 프레임레이트는 프로그램보다 높을 수 없음": "The output frame rate can't be higher than the program's",
   "프레임 드롭 · 저더 주의": "frame drop · may judder",
   "프로그램 포맷: %@ — 출력 포맷을 따로 정하지 않은 출력은 이 포맷으로 나갑니다.": "Program format: %@ — outputs without their own output format use it.",
-  "출력 레이트를 프로그램(%@)에 맞춤": "Output rate matched to the program (%@)"
+  "출력 레이트를 프로그램(%@)에 맞춤": "Output rate matched to the program (%@)",
+  "출력 크기가 너무 작음": "The output size is too small",
+  "출력 레이트를 프로그램(%@)에 맞춤 · 프로그레시브로 송출": "Output rate matched to the program (%@) · sent progressive"
 }

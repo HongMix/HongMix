@@ -645,6 +645,13 @@ final class OutputChannel: ObservableObject, Identifiable {
                               a: same ? 0 : k.a, b: same ? 0 : k.b, rateClamped: clamped)
     }
 
+    /// Status-line note when a saved output rate above the program's was lowered (and if that lost the interlace).
+    static func clampNote(_ c: OutputConfig, _ x: ExternalFormat) -> String {
+        let r = CanvasFormat.rateLabel(num: x.num, den: x.den)
+        return c.fmtInterlaced && !x.interlaced ? Lf("출력 레이트를 프로그램(%@)에 맞춤 · 프로그레시브로 송출", r)
+                                                : Lf("출력 레이트를 프로그램(%@)에 맞춤", r)
+    }
+
     @discardableResult
     func start(format: VideoFormat) -> String? {
         if running { return nil }
@@ -761,7 +768,7 @@ final class OutputChannel: ObservableObject, Identifiable {
         case .ndi:
             guard mc_ndi_available() != 0 else { return fail(L("NDI 런타임이 설치되어 있지 않음")) }
             guard let x = Self.externalFormat(c, program: format, programInterlaced: SwitcherEngine.liveInterlaced) else {
-                return fail(L("출력 프레임레이트는 프로그램보다 높을 수 없음"))
+                return fail(L("출력 크기가 너무 작음"))
             }
             let ndiInter = x.interlaced
             guard let h = mc_ndi_send_open(c.ndiName, Int32(ndiInter && x.num % 2 == 0 ? x.num / 2 : x.num), Int32(ndiInter && x.num % 2 == 0 ? x.den : x.den * (ndiInter ? 2 : 1))) else {
@@ -782,12 +789,12 @@ final class OutputChannel: ObservableObject, Identifiable {
             }
             lock.unlock()
             state = Int32(MC_STATE_RUNNING)
-            message = Lf("NDI 송출 중: %@", "\(c.ndiName)") + (x.rateClamped ? " · " + Lf("출력 레이트를 프로그램(%@)에 맞춤", CanvasFormat.rateLabel(num: x.num, den: x.den)) : "")
+            message = Lf("NDI 송출 중: %@", "\(c.ndiName)") + (x.rateClamped ? " · " + Self.clampNote(c, x) : "")
         case .decklink:
             let keyOutput = c.deckLinkAlphaMode != "none" || c.deckLinkKey
             var err = [CChar](repeating: 0, count: 256)
             guard let x = Self.externalFormat(c, program: format, programInterlaced: SwitcherEngine.liveInterlaced) else {
-                return fail(L("출력 프레임레이트는 프로그램보다 높을 수 없음"))
+                return fail(L("출력 크기가 너무 작음"))
             }
             let dlInter = x.interlaced
             guard let h = mc_decklink_out_open(Int32(c.deckLinkIndex), Int32(x.width), Int32(x.height),
@@ -813,7 +820,7 @@ final class OutputChannel: ObservableObject, Identifiable {
             } else {
                 message = L("DeckLink 출력 중")
             }
-            if x.rateClamped { message += " · " + Lf("출력 레이트를 프로그램(%@)에 맞춤", CanvasFormat.rateLabel(num: x.num, den: x.den)) }
+            if x.rateClamped { message += " · " + Self.clampNote(c, x) }
         }
         running = true
         delayDumped = false

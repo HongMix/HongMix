@@ -68,9 +68,14 @@ enum CanvasFormat {
         return "\(s ?? "\(width)×\(height)") \(r)"
     }
 
-    /// The pre-2.8.9 spelling ("1080p 50", "UHD 29.97"), kept byte-for-byte for the control API, Companion and
-    /// web-remote `format` field: external clients parse it. Scan is reported separately (`scan`).
+    /// The pre-2.8.9 spelling ("1080p 50", "2160p 29.97", "1600×900 25"), kept byte-for-byte for the control API,
+    /// Companion and web-remote `format` field: external clients parse it. Scan is reported separately (`scan`).
+    /// The old built-in presets won over the size table, so UHD at 25/29.97/30/50 was "2160p …".
     static func legacyName(width: Int, height: Int, num: Int, den: Int) -> String {
+        if width == 3840, height == 2160, [(25, 1), (30000, 1001), (30, 1), (50, 1)].contains(where: { $0 == (num, den) }),
+           let r = rate(num: num, den: den) {
+            return "2160p \(r.name)"
+        }
         let s = size(width: width, height: height)?.name ?? "\(width)×\(height)"
         let r = rate(num: num, den: den)?.name ?? String(format: "%.3g", Double(num) / Double(max(1, den)))
         return "\(s) \(r)"
