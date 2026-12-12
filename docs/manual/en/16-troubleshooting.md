@@ -174,4 +174,4 @@ vMix is a trademark of StudioCoast Pty Ltd. HongMix is an independent project an
 
 ---
 
-[← 15. Settings tabs](15-settings.md) · [Contents](README.md)
+[← 15. Settings tabs](15-settings.md) · [Contents](README.md) · [17. Keyboard shortcuts →](17-keyboard-shortcuts.md)

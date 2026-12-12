@@ -71,6 +71,47 @@ HongMix **starts fine with no hardware at all.** A missing prerequisite never bl
 > [!TIP]
 > With no equipment, a laptop alone is enough to practice layouts, recording and A/V sync with **Add Input › Test Signal** and file inputs.
 
+## Uninstall or reset to defaults
+
+### Reset the settings only
+
+The app stays; all app settings (language, every Settings option, shortcuts, MIDI, presets, web server) go back to their defaults. Your project files and recordings are not touched.
+
+1. Save the project (**File › Save Project…**). To keep shortcuts, MIDI and presets, back them up first with `defaults export` ([Chapter 18](18-projects-and-backups.md#what-a-project-holds-and-what-stays-on-the-mac)).
+2. Quit HongMix with **⌘Q**.
+3. In Terminal:
+   ```bash
+   defaults delete com.hongseunghoon.HongMix
+   defaults delete com.hongseunghoon.HongMix.backstage
+   ```
+   The second line may say the domain doesn't exist if you never used Backstage. That is fine.
+4. HongMix reopens the last session at launch. To start with an empty project as well, move `~/Library/Application Support/HongMix/last-session.bmix` out of that folder (for example to the Desktop).
+
+### Uninstall
+
+1. Quit HongMix with **⌘Q**. A normal quit also stops **HongMix Backstage**.
+2. Move **HongMix** from the **Applications** folder to the Trash. The Backstage helper is inside the app, so it goes with it.
+3. Delete the settings with the two `defaults delete` lines above.
+4. In Finder, **Go › Go to Folder…** (⇧⌘G) and move these folders to the Trash:
+
+| Folder | What's inside |
+|---|---|
+| `~/Library/Application Support/HongMix` | Last session and session backups, saved title templates, slide cache, web-page logins, auto-recovery state |
+| `~/Library/Caches/com.hongseunghoon.HongMix` | App cache |
+| `~/Library/Caches/HongMix` | Disk buffer for broadcast delay (only if you used it) |
+| `~/Library/Logs/HongMix` | Log files |
+
+5. **Your own data: keep or remove it on purpose.** Uninstalling doesn't touch these:
+   - `~/Movies/HongMix`: recordings, replay buffer (`Replay`), MultiCorder takes, black box records (`Incidents`), Video Cue inbox, caption SRT files
+   - `~/Movies/HongMix Highlights`: exported replay clips
+   - Any other recording or replay folder you chose, and your `.bmix` project files
+
+6. Optional:
+   - OMT libraries, if you installed them only for HongMix: see [OMT](03-inputs.md#omt) for the remove command.
+   - If you approved the Do Not Disturb shortcut, delete **HongMix Focus** in the Shortcuts app.
+   - Forget the PKG install record: `pkgutil --forget com.hongseunghoon.HongMix.pkg` (may need `sudo`).
+   - Reset the macOS permissions you gave HongMix: `tccutil reset All com.hongseunghoon.HongMix`.
+
 ---
 
 [← 0. HongMix at a glance](00-at-a-glance.md) · [Contents](README.md) · [2. The main window →](02-main-window.md)

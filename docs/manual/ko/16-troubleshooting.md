@@ -174,4 +174,4 @@ vMix는 StudioCoast Pty Ltd의 상표입니다. HongMix는 독립 프로젝트�
 
 ---
 
-[← 15. 설정 탭별 안내](15-settings.md) · [목차](README.md)
+[← 15. 설정 탭별 안내](15-settings.md) · [목차](README.md) · [17. 단축키 →](17-keyboard-shortcuts.md)

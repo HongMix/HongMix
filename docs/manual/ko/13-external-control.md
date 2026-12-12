@@ -11,6 +11,23 @@ HongMix는 vMix API를 그대로 지원하므로 기존 컨트롤러를 그대�
 | 웹 리모트 | `http://<맥 IP>:8088/` |
 | 탤리 | `http://<맥 IP>:8088/tally` |
 
+모든 함수와 매개변수는 **[API 함수 목록](../../FUNCTIONS.md)**에 있습니다.
+
+## TCP API (포트 8099)
+
+TCP API는 Companion 등 컨트롤러가 즉시 피드백을 받는 데 쓰는 vMix TCP 프로토콜입니다. 명령은 한 줄에 하나입니다.
+
+| 명령 | 하는 일 |
+|---|---|
+| `FUNCTION Cut` · `FUNCTION PreviewInput Input=2` | 함수 실행(HTTP와 이름·매개변수가 같음) |
+| `XML` · `XMLTEXT vmix/active` | 전체 XML 상태, 또는 그중 값 하나 |
+| `TALLY` | 모든 입력의 탤리(0 꺼짐 · 1 프로그램 · 2 프리뷰) |
+| `SUBSCRIBE TALLY` · `SUBSCRIBE ACTS` | 탤리·액티베이터가 바뀔 때마다 보냄(`UNSUBSCRIBE`로 중지) |
+| `VERSION` · `QUIT` | 버전, 연결 끊기 |
+
+> [!IMPORTANT]
+> **웹/HTTP 비밀번호는 TCP 8099에 적용되지 않습니다.** TCP 클라이언트에는 비밀번호를 물을 수 없어서, 기본으로 8099 포트는 **허용**과 **허용할 IP만** 설정만 따릅니다. 비밀번호를 정했을 때 TCP도 막으려면 **설정 › 웹 서버**에서 **비밀번호가 있으면 TCP 8099도 이 맥과 허용한 IP에서만**을 켭니다(기본 꺼짐). 그러면 TCP는 이 맥과 목록에 있는 IP에서만 됩니다. [12장](12-web-remote.md#원격-제어-켜기)을 보세요.
+
 ## Bitfocus Companion / Stream Deck
 
 1. Companion에서 **vMix** 모듈을 추가합니다.
@@ -54,7 +71,7 @@ http://<맥 IP>:8088/api/?Function=ShowInputProperties&Input=2&Value=3
 | 스코어보드 | `ScoreboardScore`, `ScoreboardPeriod`, `ScoreboardClock`, `ScoreboardReset` |
 | 그 밖 | `RundownNext`, `ClockStart` / `ClockStop` / `ClockReset`, `OpenWindow` / `CloseWindow`, `ShowInputProperties`, `AddInput` (Value=`TestSignal`, `VideoCue`, `MultiLayout` …), 오디오 `SetBusSend`·`PluginOn`·`AudioPlugin*`·더킹 함수 |
 
-정확한 매개변수는 [docs/FUNCTIONS.md](../../FUNCTIONS.md)를 보세요.
+정확한 매개변수는 [API 함수 목록](../../FUNCTIONS.md)을 보세요.
 
 ## Scripts
 

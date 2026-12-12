@@ -33,6 +33,10 @@ HongMix는 Apple Silicon 맥용 무료 라이브 프로덕션 스위처입니다
 | [14. HyperDeck과 Videohub](14-hyperdeck-videohub.md) | HyperDeck·Videohub 여러 대 추가와 제어 |
 | [15. 설정 탭별 안내](15-settings.md) | 설정의 모든 탭: 비디오, 네트워크, 일반, 화면 모양, 저장 공간, 정보, 단축키 |
 | [16. 문제 해결과 알려진 제한](16-troubleshooting.md) | 자주 묻는 질문, 알려진 제한, 아래 부록 |
+| [17. 단축키](17-keyboard-shortcuts.md) | 창별 모든 키: 메인 창, 메뉴, Replay, Video Cue, MultiLayouts, PTZ, Teleprompter …, 내 단축키 |
+| [18. 프로젝트와 백업](18-projects-and-backups.md) | 저장과 열기, 자동 저장, 세션 백업과 되살리기, 프로젝트에 들어가는 것, 다른 맥으로 옮기기 |
+| [19. 성능과 진단](19-performance-and-diagnostics.md) | 위쪽 바 수치, 통계와 상태 그래프, 블랙박스, 부하가 높을 때의 MultiView, 로그, 장시간 시험, 문제 알리기 |
+| [20. 용어집](20-glossary.md) | Program/Preview, 오버레이, 버스, ISO, NDI·SRT, 59.94와 60, p/i, LUT 등 앱에서 쓰는 용어 |
 
 **부록** (16장에 있음)
 - [부록 A. 현장 체크리스트](16-troubleshooting.md#부록-a-현장-체크리스트)

@@ -1,11 +1,11 @@
 HongMix 2.9.1 Manual
-================================================================
+========================================
 
 HongMix is a free live production switcher for Apple Silicon Macs. Its screen layout, shortcuts and remote API match vMix, so if you already know vMix, or use Bitfocus Companion or a Stream Deck, you can move over as-is.
 
-This manual covers 2.9.1. Each chapter follows the same pattern: where it is → what it does → step by step. Look for the Use it when boxes for real-world situations and Tip / Warning notes for the details that matter on show day.
+Each chapter follows the same pattern: where it is → what it does → step by step. Boxes marked Use it when show real-world situations; Tip and Warning boxes cover the details that matter on show day.
 
-> 한국어 버전: HongMix-Manual.ko.md · Changelog: CHANGELOG.md · Function list: FUNCTIONS.md
+> 한국어: 설명서 · Changelog: CHANGELOG.md · Function list: FUNCTIONS.md · Plain-text copy: HongMix-Manual-EN.txt
 
 Conventions
 - Bold text is the name exactly as it appears on screen. › means "go into this menu or tab, then the next" (for example Settings › Web server).
@@ -16,42 +16,46 @@ Conventions
 Contents
 ================
 
-0. HongMix at a glance
-1. Installation and first launch
-    - First install checklist (2.9.0)
-2. The main window
-3. Adding inputs
-    - NDI input status
-4. Switching scenes
-5. Overlays 1–8
-6. Input settings (position, layers, color, Key, triggers, PTZ)
-7. Audio mixer, EQ and X-Touch
-    - Per-input audio delay
-8. Titles and MultiView
-9. Outputs (record, stream, NDI, DeckLink, display, formats)
-    - A/V Sync Measure (new window)
-10. Replay and live captions
-11. On-air safety (checks, auto recovery, Backstage, black box)
-    - New version notice
-12. Web remote, tally and the Web server tab
-    - Phone and web page features (2.9.0)
-13. External control (Companion, Stream Deck, API, Scripts, MIDI)
-14. HyperDeck and Videohub (multiple units)
-15. Settings tab by tab
-16. Troubleshooting, FAQ and known limits
+| Chapter | What's inside |
+| 0. HongMix at a glance | Everything one HongMix can do, by workflow, and where to read first |
+| 1. Installation and first launch | PKG or DMG install, first launch, permissions, extra installs, first-install checklist |
+| 2. The main window | Top bar, bottom bar, menu bar and working with input tiles |
+| 3. Adding inputs | Cameras, files, SRT/RTMP/NDI, screen capture, web pages, Test Signal, Video Cue, MultiLayouts, backups |
+| 4. Switching scenes | Preview/Program, transitions, Stinger, shortcuts, Direct live / On take |
+| 5. Overlays 1–8 | Putting inputs on overlay channels and their settings |
+| 6. Input settings | Position, layers and PIP, color and LUTs, Key, AI upscaling, triggers, PTZ |
+| 7. Audio mixer | Channels, buses, per-input audio delay, plugins, detailed EQ, ducking, X-Touch |
+| 8. Titles and MultiView | Titles, countdowns, scoreboards, Data Sources, MultiView with scope and meter cells |
+| 9. Outputs | Formats and scan, recording, streaming, NDI/DeckLink, A/V Sync Measure, display, MultiCorder, stage tools |
+| 10. Replay and live captions | 4-camera instant replay, slow motion, live captions and translation |
+| 11. On-air safety | Pre-show and pre-flight checks, update notice, failover, black box, auto recovery |
+| 12. Web remote and Web server | Remote control, the Web server tab, web remote, phone pages and tally |
+| 13. External control | Companion and Stream Deck, API examples, Scripts, MIDI |
+| 14. HyperDeck and Videohub | Adding several HyperDecks and Videohubs and controlling them |
+| 15. Settings tabs | Every Settings tab: Video, Network, General, Appearance, Storage, About, Shortcuts |
+| 16. Troubleshooting and known limits | FAQ, known limits and the appendices below |
+| 17. Keyboard shortcuts | Every key by window: main window, menus, Replay, Video Cue, MultiLayouts, PTZ, Teleprompter …, and your own shortcuts |
+| 18. Projects and backups | Save and open, autosave, session backups and recovery, what a project holds, moving to another Mac |
+| 19. Performance and diagnostics | Top-bar figures, Statistics and Health Graphs, black box, MultiView under load, logs, a test run, problem reports |
+| 20. Glossary | Program/Preview, overlays, buses, ISO, NDI/SRT, 59.94 vs 60, p/i, LUT and the other terms the app uses |
+
+Appendices (in chapter 16)
 - Appendix A. Field checklist
 - Appendix B. vMix feature map
 - Appendix C. Requirements and credits
 
----
+> [!NOTE]
+> New here? Read in this order.
+> 1 install → 2 window layout → add two or three inputs in 3 → 4 switching → 9 recording and streaming → 11 on-air safety → Appendix A checklist.
 
 0. HongMix at a glance
 ============================================
 
+<img src="../../screenshots/2.9.0/01-main-en.png" width="640" alt="HongMix main window">
+
 Here is what one HongMix can do, grouped by workflow. Jump to the chapter on the right.
 
 | Flow | What you can do | Chapter |
-|---|---|---|
 | Receive | Cameras and capture cards, screen capture, video, images, PDF, PowerPoint and Keynote, SRT, RTMP, RTSP and HLS, NDI, OMT, web pages, audio interfaces, VDO.Ninja remote guests, test signal, clock, teleprompter | 3 |
 | Build | Preview/Program switching, 4 transitions, Stinger, 8 overlay channels, layers and PIP, MultiLayouts, color correction and LUTs, chroma key and AI background removal, AI upscaling | 4, 5, 6 |
 | Sound | Buses A–G with their own levels, noise reduction, Gate, EQ and compressor, detailed EQ (live spectrum), auto ducking, X-Touch motorized faders | 7 |
@@ -62,10 +66,9 @@ Here is what one HongMix can do, grouped by workflow. Jump to the chapter on the
 | Protect | Pre-show and pre-flight checks, signal-loss backup, black-box incident log, auto recovery (Backstage), freeze detection, Mac cleanup, storage cleanup | 11 |
 | Control | Web remote, tally, phone links, vMix-compatible API, Companion and Stream Deck, Scripts, MIDI and X-Touch, multiple HyperDecks and Videohubs | 12, 13, 14 |
 
+> [!NOTE]
 > New here? Read in this order.
 > Chapter 1 install → Chapter 2 window layout → add two or three inputs in Chapter 3 → Chapter 4 switching → Chapter 9 recording and streaming → Chapter 11 on-air safety → Appendix A checklist.
-
----
 
 1. Installation and first launch
 ================================================================
@@ -73,22 +76,23 @@ Here is what one HongMix can do, grouped by workflow. Jump to the chapter on the
 FFmpeg, SRT, the NDI 6 runtime and the Chromium web engine are built into the app. The only things you may need to install separately are the DeckLink driver and (if you use it) the OMT libraries.
 
 Option A: PKG installer (recommended)
--------------------------------------
+----------------------------------------------------------------
 
-1. Download the latest HongMix-2.9.x.pkg from Releases (https://github.com/HongMix/HongMix/releases/latest). You can verify the file with the SHA256.txt next to it.
+1. Download the latest HongMix-2.9.x.pkg from Releases. You can verify the file with the SHA256.txt next to it.
 2. Double-click the PKG. If you get an "unidentified developer" warning, right-click the file → Open → Open. (Or use Open Anyway in System Settings › Privacy & Security.)
 3. Click Continue → Install. HongMix is installed in the Applications folder.
 
 Option B: DMG
--------------
+--------------------------
 
 1. Open HongMix-2.9.x.dmg.
 2. Drag HongMix into the Applications folder.
 
-> Tip To replace an installed HongMix, the PKG is the safer choice. Quit HongMix completely with ⌘Q first. Your settings and projects are kept.
+> [!TIP]
+> To replace an installed HongMix, the PKG is the safer choice. Quit HongMix completely with ⌘Q first. Your settings and projects are kept.
 
 First launch
-------------
+------------------------
 
 HongMix is not notarized by Apple yet, so macOS checks it once.
 
@@ -97,12 +101,11 @@ HongMix is not notarized by Apple yet, so macOS checks it once.
 3. On the first launch the Pre-show Check window appears (Chapter 11). Look over the Mac and network status, then close it.
 
 Permissions
------------
+----------------------
 
 macOS asks for permission the first time you use a feature. If you clicked Don't Allow by mistake, change it in System Settings › Privacy & Security.
 
 | Permission | When it is needed |
-|---|---|
 | Camera | Camera and capture-card inputs |
 | Microphone | Microphone and audio inputs, capture-card audio |
 | Screen & System Audio Recording | Only for Desktop Capture (screen or window capture) inputs |
@@ -110,10 +113,9 @@ macOS asks for permission the first time you use a feature. If you clicked Don't
 | Speech Recognition | Only when you start live captions |
 
 Extra installs and settings
----------------------------
+------------------------------------------------------
 
 | Feature | What to do | If you skip it |
-|---|---|---|
 | Camera, SRT/RTMP, NDI, Web Browser, recording and streaming | Nothing | — |
 | Blackmagic DeckLink / UltraStudio | Install the Blackmagic Desktop Video driver | DeckLink devices don't appear |
 | OMT input | Install the two OMT libraries (OMT) and allow Local Network | Shows that libomt cannot be found |
@@ -125,12 +127,11 @@ Extra installs and settings
 | Google Sheets data source | Share as Anyone with the link | HTTP 401/403 |
 
 First install checklist (2.9.0)
--------------------------------
+--------------------------------------------------------------
 
 HongMix starts fine with no hardware at all. A missing prerequisite never blocks the app; only that input type says it can't be found. Prepare only what you use.
 
 | If you use | What you need | Where it lives |
-|---|---|---|
 | NDI | Nothing. The NDI runtime is bundled in the app. Just allow Local Network | Inside the app |
 | Blackmagic DeckLink / UltraStudio | Install the Blackmagic Desktop Video driver first | Blackmagic's support site |
 | OMT | Install two files, libomt and libvmx, into /usr/local/lib (OMT) | /usr/local/lib |
@@ -141,17 +142,58 @@ HongMix starts fine with no hardware at all. A missing prerequisite never blocks
 3. If you use DeckLink, install Desktop Video, then quit HongMix with ⌘Q and reopen it.
 4. Open the Pre-show Check (Chapter 11) and make sure nothing is red.
 
-> Tip With no equipment, a laptop alone is enough to practice layouts, recording and A/V sync with Add Input › Test Signal and file inputs.
+> [!TIP]
+> With no equipment, a laptop alone is enough to practice layouts, recording and A/V sync with Add Input › Test Signal and file inputs.
 
----
+Uninstall or reset to defaults
+------------------------------------------------------------
+
+Reset the settings only
+
+The app stays; all app settings (language, every Settings option, shortcuts, MIDI, presets, web server) go back to their defaults. Your project files and recordings are not touched.
+
+1. Save the project (File › Save Project…). To keep shortcuts, MIDI and presets, back them up first with defaults export (Chapter 18).
+2. Quit HongMix with ⌘Q.
+3. In Terminal:
+   `bash
+   defaults delete com.hongseunghoon.HongMix
+   defaults delete com.hongseunghoon.HongMix.backstage
+   `
+   The second line may say the domain doesn't exist if you never used Backstage. That is fine.
+4. HongMix reopens the last session at launch. To start with an empty project as well, move ~/Library/Application Support/HongMix/last-session.bmix out of that folder (for example to the Desktop).
+
+Uninstall
+
+1. Quit HongMix with ⌘Q. A normal quit also stops HongMix Backstage.
+2. Move HongMix from the Applications folder to the Trash. The Backstage helper is inside the app, so it goes with it.
+3. Delete the settings with the two defaults delete lines above.
+4. In Finder, Go › Go to Folder… (⇧⌘G) and move these folders to the Trash:
+
+| Folder | What's inside |
+| ~/Library/Application Support/HongMix | Last session and session backups, saved title templates, slide cache, web-page logins, auto-recovery state |
+| ~/Library/Caches/com.hongseunghoon.HongMix | App cache |
+| ~/Library/Caches/HongMix | Disk buffer for broadcast delay (only if you used it) |
+| ~/Library/Logs/HongMix | Log files |
+
+5. Your own data: keep or remove it on purpose. Uninstalling doesn't touch these:
+   - ~/Movies/HongMix: recordings, replay buffer (Replay), MultiCorder takes, black box records (Incidents), Video Cue inbox, caption SRT files
+   - ~/Movies/HongMix Highlights: exported replay clips
+   - Any other recording or replay folder you chose, and your .bmix project files
+
+6. Optional:
+   - OMT libraries, if you installed them only for HongMix: see OMT for the remove command.
+   - If you approved the Do Not Disturb shortcut, delete HongMix Focus in the Shortcuts app.
+   - Forget the PKG install record: pkgutil --forget com.hongseunghoon.HongMix.pkg (may need sudo).
+   - Reset the macOS permissions you gave HongMix: tccutil reset All com.hongseunghoon.HongMix.
 
 2. The main window
 ====================================
 
+<img src="../../screenshots/2.9.0/01-main-en.png" width="640" alt="HongMix main switcher window">
+
 The main window has the same layout as vMix.
 
 | Area | Role |
-|---|---|
 | PREVIEW (left monitor) | What goes out next. Get the next scene ready here. |
 | PROGRAM (right monitor) | What is on air right now. This is what goes to streams, recordings and external outputs. |
 | Transition column (between the monitors) | Quick Play, CUT, 4 transition buttons, OVERLAY 1–8, Stinger, T-Bar, FTB |
@@ -161,7 +203,9 @@ The main window has the same layout as vMix.
 | Top bar | FPS, Render, Max, Drop, Do Not Disturb, stream and record indicators, warning bands |
 
 Top bar
---------
+--------------
+
+<img src="../../screenshots/2.9.0/topbar-en.png" width="640" alt="Top bar">
 
 - Render is the time it took to draw one frame. It is healthy when it is below the frame time (59.94p ≈ 16.7 ms, 50p = 20 ms). Max is the slowest recent value and Drop is the number of output frames dropped.
 - While streaming or recording, the ON AIR and REC indicators light up. If you turn on Settings › General › Safety › ON AIR shows the stream connection, ON AIR turns into an orange NOT CONNECTED when streaming is on but every stream connection has dropped.
@@ -171,10 +215,11 @@ Top bar
   - Red band — auto recovery in progress: see Auto recovery in Chapter 11.
 
 Bottom bar
-----------
+--------------------
+
+<img src="../../screenshots/2.8.5/02-bottombar-en.png" width="640" alt="Bottom bar">
 
 | Button | What it does |
-|---|---|
 | Add Input | Opens the Add Input window (⌘I) |
 | REC | Start/stop recording. Gear = Recording Settings |
 | EXTERNAL | Start/stop NDI and DeckLink output. Gear = External Output Settings |
@@ -192,10 +237,11 @@ Bottom bar
 | ⋯ Tools | Start MultiCorder, MultiCorder Settings…, All Outputs…, Overlay Settings…, Rundown / Cue Sheet, Scheduler…, Captions…, Pre-flight Check…, Status Board / Black Box…, Save Snapshot |
 | Bar-graph icon (far right) | Statistics & Monitoring window (fps per input, late frames, 2-minute graph) |
 
-> Note In the default skin, Black & White, the output buttons read REC / EXTERNAL / STREAM / DISPLAY; in the older Default skin they read Record / External / Stream / Display. Choose a skin in Settings › Appearance › Skin.
+> [!NOTE]
+> In the default skin, Black & White, the output buttons read REC / EXTERNAL / STREAM / DISPLAY; in the older Default skin they read Record / External / Stream / Display. Choose a skin in Settings › Appearance › Skin.
 
 Menu bar
---------
+----------------
 
 - HongMix menu: Settings… (⌘,), Audio Unit plugins…, Pre-show Check…, Show Log, Quit HongMix.
 - File: New Project (⌘N), Open Project… (⌘O), Save Project… (⌘S), Close Window (⌘W). Projects autosave every 5 seconds and keep the 3 most recent session backups.
@@ -203,14 +249,14 @@ Menu bar
 - Window: all the tool windows (Rundown, Data Sources, Audio Mixer, Replay, Scopes, PTZ Control, MultiView, Talent Cue, Remote Studio, Teleprompter, Scripts, Video Cue, MultiLayouts, plus Videohub, HyperDeck and Remote Guests when enabled), and Zoom In (⌘+) / Zoom Out (⌘−) / Actual Size (⌘0) for the interface.
 - Tools: appears next to Window only when Settings › General › Extra features › Tools menu and ToolViewer is on. It gathers the tool windows in one place, and ToolViewer (⇧⌘T) shows up to 4 tools on one screen (handy on a second monitor).
 
+> [!TIP]
 > Use it when — interface zoom
 > Text is too small on a 4K monitor, or tiles overflow on a laptop screen: adjust with ⌘+ / ⌘−. It only zooms as far as fits on the screen.
 
 Working with input tiles
-------------------------
+------------------------------------------------
 
 | Action | Result |
-|---|---|
 | Click the picture | Send that input to Preview |
 | Double-click | Open input settings (connection settings for stream inputs) |
 | Right-click the title / ⚙ | Input menu: Properties…, Category, Create Virtual Input, replay source, Create Optimized Media, and more |
@@ -228,88 +274,174 @@ Working with input tiles
 - Category: color-code inputs with ⚙ › Category, then filter by the color tabs on the left of the tiles and search by name or number with the magnifier.
 - Since 2.9.1 only the tile that changed redraws (before, every tile redrew up to 10 times a second whenever any file played). Scrolling and dragging stay smooth with many inputs.
 
----
-
 3. Adding inputs
 ================================
 
-Open the Add Input window with Add Input (⌘I). The list on the left is grouped into Video · Audio · Media files · Network · Content · Production. Pick a type, fill in the right side, and click OK.
+<img src="../../screenshots/2.9.0/addinput-en.png" width="640" alt="Add Input window">
+
+An input is anything HongMix can show or hear: a camera, a file, a network feed, a web page, a generated picture. This chapter has one section per input type, in the order of the Add Input list. Each section says what the type is, how to add it, its main settings, and its tips and limits.
 
 | Group | Types |
-|---|---|
-| Video | Camera, Desktop Capture |
+| Video | Camera (also DeckLink), Desktop Capture |
 | Audio | Audio Input |
 | Media files | Video, List, Image, Photos, PDF Slides |
 | Network | NDI, OMT, Stream / SRT, Web Browser, Remote Guest (optional) |
 | Content | Title, Colour, Test Signal, Virtual Set, MultiLayout |
-| Production | Instant Replay, Video Cue, Clock |
+| Production | Instant Replay, Video Cue, Clock, Teleprompter |
 
-A teleprompter input is created with Add as input in the Teleprompter window (Chapter 9).
+Adding and changing inputs
+----------------------------------------------------
 
-Cameras and capture cards
--------------------------
+- Add Input (⌘I) opens the window above. Pick a type on the left, fill in the right side, check the Name at the bottom, and click OK.
+- Drag from Finder is the fastest way for files. Videos, images, photo folders, and PDF, PowerPoint or Keynote files each become a new input.
+  - Hold Option while dropping several videos to make a single List input that plays them in order.
+  - Hold Command while dropping onto an existing tile to replace that input's file (after a confirmation).
+- Change the source later: double-click the tile. The type list is locked while editing. Changing the source keeps position, color correction and audio settings.
+
+Camera and capture cards
+------------------------------------------------
+
+What it is: a camera or capture device that macOS sees: built-in cameras, iPhones (Continuity Camera), and HDMI/SDI-to-USB/Thunderbolt capture devices (UltraStudio, Magewell, Elgato and others).
 
 1. Choose Add Input › Camera.
-2. Pick a device. Built-in cameras, iPhones (Continuity Camera), and HDMI/SDI-to-USB/Thunderbolt capture devices (UltraStudio, Magewell, Elgato and others) appear. If one is missing, click Refresh.
-3. Choose a Format (resolution · frame rate). Auto matches the program frame rate.
-4. Pick an Audio Device, or leave Automatically match camera and audio on.
+2. Pick a device. If one is missing, click Refresh camera and capture-device list.
+3. Choose a Format (resolution · frame rate). Auto matches the program rate (for example 29.97 → the camera at 30) and locks it so the camera doesn't slow down in low light.
+4. Pick an Audio Device, or click Automatically match camera and audio.
 5. Click OK. If asked for camera and microphone access, click Allow.
 
-> Warning — USB 2.0 connection
+- Built-in Mac cameras usually top out at 30 fps.
+- Blackmagic DeckLink cards appear in the same list with (DeckLink) after the name. See DeckLink.
+
+> [!WARNING]
+> USB 2.0 connection
 > If a capture device connects at USB 2.0 (480 Mb/s), the Pre-show Check warns that it is connected to USB 2.0 and 1080p video will not be smooth. Remove the hub and plug it directly into a USB 3 / Thunderbolt port on the Mac.
 
-Video, image and slide files
-----------------------------
+DeckLink (SDI / HDMI capture)
+----------------------------------------------------------
 
-Dragging from Finder is the fastest way.
+What it is: an input port on a Blackmagic DeckLink or UltraStudio card driven through the Desktop Video driver.
 
-1. Drop videos, images, photo folders, and PDF, PowerPoint or Keynote files onto the input area. Each file becomes a new input.
-2. Hold Option while dropping several videos to make a single List input that plays them in order.
-3. Hold Command while dropping onto an existing tile to replace that input's file (after a confirmation).
+1. Choose Add Input › Camera.
+2. Pick the entry that ends in (DeckLink), and click OK.
 
-You can also choose them in the Add Input window.
+- The input format is detected automatically, and 2 channels of embedded audio come with it. There is no format or audio device to choose.
+- If the card is missing, check that Blackmagic Desktop Video is installed, then click Refresh camera and capture-device list.
 
-- Video: one file. Options: Loop, Auto Play, Auto Pause, Auto Restart, hardware decoder (VideoToolbox). New videos start with Loop off (Settings › General › Playback › Loop new video inputs).
-- List: several files, played top to bottom. You can add, delete, reorder, shuffle or loop the list later in the input settings List tab.
-- Image: PNG (with transparency), JPG and more. A transparent PNG makes a good logo overlay.
-- Photos: a slideshow of a photo folder.
-- PDF Slides: add PDF, PPT, PPTX, Keynote or ODP as-is. HongMix converts them with macOS Preview, so you don't need Office or Keynote. Hidden slides are skipped, and there are no animations or transitions. Advance with the buttons under Preview and Program, the ‹ n / N › on the tile, the web remote, or the NextPicture / PreviousPicture shortcuts.
+Desktop Capture (screen and window capture)
+----------------------------------------------------------------
 
-MP4, MOV (including ProRes 4444 with alpha), MXF, TS, MKV, AVI, MP3, WAV and more are supported. A file extension alone does not guarantee that the codec inside is supported.
+What it is: a whole display or a single app window of this Mac.
 
+1. Choose Add Input › Desktop Capture.
+2. Pick a display under Display, or an app window under Window.
+3. Options: Capture audio (for a window, only that app's sound; for a display, all Mac sound except HongMix), Show cursor, frame rate (5–60 fps).
+4. The first time, allow Screen & System Audio Recording and relaunch HongMix.
+
+- Chromium browsers (Chrome, Edge …): a browser window on another desktop stops drawing. When you pick such a window, Keep (browser) drawing when hidden appears with a Relaunch (browser) button. It reopens the browser in keep-drawing mode; tabs restore, and the browser asks first if a page has unsaved input.
+
+> [!TIP]
+> To show a web page, a Web Browser input is lighter and needs no permission. Use Desktop Capture for apps (Keynote presenter view, a remote-desktop window, a spreadsheet).
+
+Audio Input (audio only)
+------------------------------------------------
+
+What it is: a sound-only input from a microphone, USB audio interface, or Dante/AVB virtual sound card.
+
+1. In Add Input › Audio Input, choose a device.
+2. Channel: a stereo pair (1/2, 3/4 … 13/14) or a single channel as mono.
+3. For interfaces with many channels:
+   - Every channel as its own input: n × Stereo or n × Mono adds them all at once. Strips are named like "Interface 3/4".
+   - Or pick channels: tick the channels you want. Neighbours like 1/2, 3/4 become one stereo input; turn on All as mono to keep each one separate. Then click Add selected channels (n).
+4. Turn on Don't show in the input list to remove the tile and keep the input only in the mixer.
+
+- 44.1 and 96 kHz devices are converted to 48 kHz.
+- API: SetAudioChannels (Input=…, Value=13/14, 5 or 1/2).
+
+> [!TIP]
+> Use it when — Don't show in the input list
+> With eight wireless mics, audio would fill up your tile area. Turn this option on for audio inputs, handle them only in the mixer, and keep the tile area for video sources. You can change it later in input settings › Audio.
+
+Video
+----------
+
+What it is: one video (or audio) file.
+
+1. Drag the file onto the input area, or choose Add Input › Video › Browse….
+2. Set the options and click OK.
+
+| Option | What it does |
+| Loop | Starts again at the end. New videos start with Loop off (Settings › General › Playback › Loop new video inputs) |
+| Auto Play | Plays when the input goes to Output |
+| Auto Pause | Pauses when it leaves Output |
+| Auto Restart | Goes back to the start when it leaves Output |
+| Use hardware decoder (VideoToolbox) | Decodes on the Mac's media engine |
+
+- Formats: MP4, MOV (including ProRes 4444 with alpha), MXF, TS, MKV, AVI, MP3, WAV and more (anything FFmpeg reads). A file extension alone does not guarantee that the codec inside is supported.
+- One Video input holds one file. For several files in a row, use List.
+
+> [!TIP]
 > Use it when — optimized media (ProRes)
 > Files that cannot be decoded in hardware (some MKV and high-resolution codecs) use a lot of CPU and push Render up. For those inputs, the ⚙ menu shows Create Optimized Media (ProRes) — recommended: CPU decoding. It makes a ProRes 422 copy and swaps the input over to it. The original stays untouched.
 
-Stream / SRT (SRT, RTMP, RTSP, HLS)
------------------------------------
+List
+--------
 
-1. Choose Add Input › Stream / SRT.
-2. Pick a type: SRT (Caller), SRT (Listener), SRT (Rendezvous), RTMP (Server) for receiving a push, RTMP / HLS / HTTP (URL), RTSP over UDP/TCP, Transport Stream over UDP/TCP.
-3. For SRT, enter the host, port and Latency, plus a passphrase and Stream ID if needed. When a field encoder connects to HongMix (Caller), HongMix is the Listener on that port.
-4. Click OK.
+What it is: several files played top to bottom in one input.
 
-- Recent and saved SRT: the top of the settings shows recent SRT connections (up to 10). Click one to fill in the fields, and use Save to List… (or right-click an entry) to save it with a name.
-- Set Latency equal to the other side, and at least 4 times the round-trip time (RTT). While connected you can see RTT, loss, drops and the recommended latency; Use Recommended applies it immediately.
-- To change it later, double-click the tile.
+1. Choose Add Input › List › Choose video files… (or drop several videos with Option).
+2. Reorder with the arrows, remove with ⊖. Options: Loop list, auto play, auto pause, hardware decoder.
 
-> Use it when
-> Receiving SRT from LiveU, a field encoder, or OBS at another studio. If the sending line is unstable, leave plenty of Latency (for example 1000–2000 ms) and be sure to set a Backup input in the input settings (Signal loss and backup).
+- Later, in the input settings List tab, you can add, delete, reorder, shuffle and loop, and see which item is playing.
+
+Image
+----------
+
+What it is: a still picture: PNG (with transparency), JPG, TIFF, GIF and others.
+
+- Drag it in, or Add Input › Image › Browse….
+- A transparent PNG makes a good logo or lower-third on an overlay.
+
+Photos
+------------
+
+What it is: a slideshow of every picture in a folder.
+
+1. Choose Add Input › Photos and pick a Folder.
+2. Set Time per photo (1–120 s), Transition (Cut, Fade, FadeToBlack, Wipe, Slide) and its Transition time (0–5000 ms), Fit (Fill (crop) or Fit (black bars)), and Shuffle.
+
+- Shows JPG, PNG, HEIC, TIFF and WebP in name order, and follows photos added to or removed from the folder during the show.
+- Play/pause and loop use the input's play button. Step with the NextPicture / PreviousPicture API or MIDI.
+
+PDF Slides (PDF, PowerPoint, Keynote)
+----------------------------------------------------------------
+
+What it is: a slide deck shown one page at a time.
+
+1. Drag the file in, or choose Add Input › PDF Slides › Browse…. PDF, PPT, PPTX, Keynote and ODP work as they are.
+2. Check the thumbnails, then set Transition, Transition time and Fit as for Photos.
+
+- PowerPoint and Keynote files are converted to PDF with macOS (Quick Look), so you don't need Office or Keynote. Animations and slide transitions are not kept, and hidden slides are skipped.
+- Saving the original again updates the slides and keeps the current page.
+- Change slides with the ‹ Previous · Next › buttons under Preview and Program, the ‹ n / N › on the tile, the web remote, the NextPicture / PreviousPicture shortcuts, MIDI or the API.
+- For Google Slides, download the deck as PDF or PPTX.
 
 NDI
 --------
+
+What it is: a video source sent over the network with NDI (another computer, a PTZ camera, a converter).
 
 1. Choose Add Input › NDI. HongMix automatically finds NDI sources on the same network.
 2. If a source is not listed, click Refresh or type the name yourself (for example MACHINE (Source)).
 3. Turn on Low Bandwidth if needed.
 4. For devices on a different subnet, enter the device IP in Settings › Network › Extra NDI discovery IPs.
 
+- If "NDI runtime not found" appears, install NDI Tools or the NDI SDK for Apple.
+
 NDI input status
-----------------
 
 NDI input tiles carry a small NDI badge whose color shows the receive state. Hover over it for the numbers.
 
 | Color | Meaning |
-|---|---|
 | Green | Healthy. Connected and frames arrive on time |
 | Yellow | Drops in the last 10 s, a frame more than 2 frames late, or no new frame for over 1 s (screen-capture senders only send when the screen changes, so they can show yellow) |
 | Red | Disconnected, or no frame has arrived yet |
@@ -319,47 +451,123 @@ NDI input tiles carry a small NDI badge whose color shows the receive state. Hov
 - Pre-flight Check gets an NDI inputs line that lists, in yellow, inputs that are disconnected or had recent drops. It only warns; it never blocks a stream.
 - The XML API (/api) adds <ndiStats input="…" connected="…" connections="…" fps="…" width="…" height="…" dropped="…" queued="…" ageMs="…" health="…" /> (read-only). health is 0 ok · 1 warning · 2 bad.
 
+> [!TIP]
 > Use it when Just before going on air, glance over every NDI camera tile for green. If one is yellow, check for wired instead of Wi-Fi, or the sender's settings.
 
-Desktop Capture (screen and window capture)
--------------------------------------------
+OMT
+--------
 
-1. Choose Add Input › Desktop Capture.
-2. Pick a display or a window. Options: capture sound (for a window, only that app's sound; for a display, all Mac sound except HongMix), show cursor, frame rate.
-3. The first time, allow Screen & System Audio Recording and relaunch HongMix.
+What it is: Open Media Transport, an open network video protocol (an alternative to NDI).
+
+HongMix does not include the OMT libraries. Install the official v1.0.0.19 files once from Terminal.
+
+    cd ~/Downloads && curl -fL -o omt.zip https://github.com/openmediatransport/libomtnet/releases/download/v1.0.0.19/OpenMediaTransport.Binaries.Release.v1.0.0.19.zip
+    echo "c62460174499dabe703e3e57372daf5f1dd95f890355d11e30052b9ed35bdac4  omt.zip" | shasum -a 256 -c -
+    unzip -q omt.zip 'Libraries/MacOS/*' -d omt
+    sudo mkdir -p /usr/local/lib && sudo cp omt/Libraries/MacOS/libomt.dylib omt/Libraries/MacOS/libvmx.dylib /usr/local/lib/
+
+The checksum line must print omt.zip: OK. If it doesn't, stop. At Password:, enter your Mac login password (nothing appears on screen; that is normal). Quit HongMix with ⌘Q, reopen it, then Add Input › OMT › Refresh. You can also type omt://<sender IP>:6400 directly. OMT uses TCP 6400–6600 and Bonjour UDP 5353. To remove it:
+
+    sudo rm /usr/local/lib/libomt.dylib /usr/local/lib/libvmx.dylib
+
+> [!NOTE]
+> The install steps have been verified on an Apple Silicon Mac, but have not yet been tested with a real OMT sender. If you need a verified setup, use the existing vMix module.
+
+Stream / SRT (SRT, RTMP, RTSP, HLS)
+----------------------------------------------------------------
+
+<img src="../images/en-03-srt-input.png" width="640" alt="SRT input settings — recent and saved SRT list">
+
+What it is: a compressed video stream received over the network: a field encoder, LiveU, another studio's OBS, an IP camera.
+
+1. Choose Add Input › Stream / SRT.
+2. Pick a Stream Type:
+
+| Type | Use it for |
+| SRT (Listener) | HongMix waits on a port; the sender connects to it (most field encoders) |
+| SRT (Caller) | HongMix connects to a sender that is listening (enter the host name and port) |
+| SRT (Rendezvous) | Both sides connect to each other on the same port |
+| RTMP (Server) | Receive an RTMP push (see RTMP in) |
+| RTMP / HLS / HTTP (URL) | Pull a URL: rtmp://, https://…m3u8, udp://, rtp:// |
+| RTSP over UDP / TCP | IP cameras (rtsp://…) |
+| Transport Stream over UDP / TCP (Server) / TCP Pull | MPEG-TS from encoders and broadcast gear |
+
+3. For SRT, enter the port, Latency, plus a passphrase and Stream ID if needed. With SRT (Listener) HongMix waits on that port on every network adapter, and the sender connects as Caller to srt://<Mac IP>:<port>.
+4. Options: Use Hardware Decoder, Low Latency Mode. Click OK.
+
+- Recent and saved SRT: the top of the settings shows recent SRT connections (up to 10). Click one to fill in the fields, and use Save to List… (or right-click an entry) to save it with a name.
+- Set Latency equal to the other side, and at least 4 times the round-trip time (RTT). While connected you can see RTT, loss, drops and the recommended latency; Use Recommended applies it immediately.
+- To change it later, double-click the tile.
+
+RTMP in (receive a push)
+
+1. Choose Stream Type › RTMP (Server).
+2. Set the Port and the App / Stream Key path (default live/stream).
+3. The line below shows the Sender URL (rtmp://<Mac IP>:<port>/<path>). Enter it as the server in OBS, a phone app or a hardware encoder.
+
+> [!TIP]
+> Use it when
+> Receiving SRT from LiveU, a field encoder, or OBS at another studio. If the sending line is unstable, leave plenty of Latency (for example 1000–2000 ms) and be sure to set a Backup input in the input settings (Signal loss and backup).
 
 Web Browser
------------
+----------------------
 
-1. Choose Add Input › Web Browser and enter an address.
-2. It uses the built-in Chromium engine. For pages with no background color, turn on Transparent to get alpha.
-3. You can operate the page directly in the monitor with the mouse and keyboard. Press Esc or click elsewhere to return to the switcher shortcuts.
+What it is: a live web page: graphics from a web service, a chat widget you host, a scoreboard page, a dashboard.
 
-Title, Colour and Clock
------------------------
+1. Choose Add Input › Web Browser and enter the URL.
+2. Set Width and Height (320×180 to 3840×2160) and the frame rate (5–60 fps).
+3. For pages with no background color, turn on Transparent background to get alpha (use it as an overlay).
+4. Choose the Engine.
 
-- Title: choose a template from the gallery (Chapter 8).
-- Colour: SMPTE color bars, black, white, Transparent, or Custom (with opacity). A transparent Colour is the base you use when building split screens with layers.
-- Clock: time of day, countdown (by duration or to a specific time; after zero it counts the overrun with a +), count-up, and stopwatch. Show big digits or the broadcast clock (a ring of 60 second dots), 24-hour or AM/PM, color, font and size, black or transparent background, and the date. API: ClockStart, ClockStop, ClockReset.
-  - A Clock is not sent to air by default. It shows only in MultiView and on monitor outputs. You can make any other input behave the same way with Input settings › General › Not sent to air.
+| Engine | Notes |
+| Chromium (built-in, recommended) | 60 fps with no permissions, and the page's sound goes to the audio mixer. H.264/AAC video on some sites does not play |
+| Safari / WebKit | Plays H.264/AAC video. Needs the Screen Recording permission. Used automatically if a build has no built-in Chromium |
 
-Audio Input (audio only)
-------------------------
+- If the page is smaller than the output, it is shown centered at that size. Move it in input settings › Position.
+- You can operate the page directly in the Preview or Output monitor with the mouse and keyboard (click, scroll, type). Press Esc or click elsewhere to return to the switcher shortcuts.
 
-1. In Add Input › Audio Input, choose a device (microphone, USB audio interface, Dante/AVB virtual sound card).
-2. Channel: a stereo pair (1/2, 3/4 … 13/14) or a single channel as mono.
-3. For interfaces with many channels, use Every channel as its own input to add them all at once as n × Stereo or n × Mono. Strips are named like "Interface 3/4". 44.1 and 96 kHz devices are converted to 48 kHz.
-4. Turn on Don't show in the input list to remove the tile and keep the input only in the mixer.
+Remote Guest (VDO.Ninja remote guests)
+----------------------------------------------------------------
 
-> Use it when — Don't show in the input list
-> With eight wireless mics, audio would fill up your tile area. Turn this option on for audio inputs, handle them only in the mixer, and keep the tile area for video sources. You can change it later in input settings › Audio.
+What it is: one guest who joins from a browser link or QR code through the external VDO.Ninja service, with no app or account.
 
-API: SetAudioChannels (Input=…, Value=13/14, 5 or 1/2).
+This appears only when Settings › General › Extra features › Remote Guests (VDO.Ninja) is on (off by default). It needs internet.
+
+1. Open the window with Remote Guests on the bottom bar.
+2. Send the Guest link to your guest. The guest enters a name and waits in the waiting room.
+3. In the window, Admit the guest and drop them onto an input made with ＋ Remote Guest input (Guest 1, 2 …). In Add Input › Remote Guest, the Guest slot (1–16) chooses which seat the input shows.
+4. Guests get a Mix-minus (without guests) return feed. You can send messages such as "On air in 1 minute".
+
+- Use groups to separate the stage and the green room (off by default): uses VDO.Ninja groups to split the stage and the green room, so waiting guests can only talk to the host.
+- If a guest drops briefly, the input is kept for 30 seconds. If they come back with the same name, the seat is not given up until you confirm Back again — same person?.
+- LIVE can only be turned on for guests who have been placed on an input. When it is on, that guest's sound keeps going out even if the picture is elsewhere.
+
+Title
+----------
+
+What it is: a graphic with editable text: lower thirds, name straps, full-screen text, countdowns, a scoreboard.
+
+1. Choose Add Input › Title and pick a template from the gallery.
+2. After adding, use the input's ⚙ menu › Edit Title… to change text, colors, position (drag), animation and presets.
+
+- Text can come from the API (SetText …) or from a spreadsheet or feed with Data Sources. See Chapter 8.
+
+Colour
+------------
+
+What it is: a solid picture made in the app.
+
+- Type: SMPTE color bars, black, white, Transparent, or Custom (with opacity).
+- A Transparent Colour is a blank canvas: the base for split screens with Layers (⚙ › Layers: 4-split, 9-split …) or an empty overlay.
 
 Test Signal
------------
+----------------------
+
+<img src="../../screenshots/2.8.8/01-test-signal-en.png" width="640" alt="Test Signal">
 
 Add Input › Test Signal is a test picture generated inside the app, with no file needed. It automatically follows the program resolution and fps.
+
+<img src="../../screenshots/2.8.8/02-test-signal-settings-en.png" width="640" alt="Test Signal settings">
 
 - Pattern: SMPTE color bars 75% / 100%, grayscale, black screen. The bottom 30% is a black strip containing a sweep track (with 0, 25, 50, 75 and 100% marks).
 - Sync: Sweep + flash (default) — a white bar sweeps back and forth (1, 2 or 4 seconds). On the frame where it touches the left end, a beep plays on the L channel only, the L box lights green and the screen flashes white. The right end does the same with R. Sweep only has no flash, and Flash only gives a white frame plus a beep once a second (alternating left/right, both, L only, or R only).
@@ -372,16 +580,67 @@ Add Input › Test Signal is a test picture generated inside the app, with no fi
 - API: AddInput&Value=TestSignal (or TestSignal|{"countdown":true,"seconds":30}), Restart&Input=n.
 - Mixer channel: a Test Signal input gets its own audio mixer strip with fader, mute, FX and delay (2.9.1).
 
+> [!TIP]
 > Use it when — checking lip sync and left/right at a new venue
 > 1. Put the Test Signal in Program.
 > 2. Watch the recording file, the receiving end of the stream (such as the YouTube preview), and the venue monitors and speakers.
 > 3. Check that the flash and the beep arrive together, and that the left beep arrives with the lit L box.
 > 4. If they are off, correct it with the equipment on that path or the input Delay (Audio Settings).
 
+Virtual Set
+----------------------
+
+What it is: a presenter keyed in front of a background, with an optional foreground (a desk) on top: a simple virtual studio in one input.
+
+1. First make the presenter camera keyable: in that input's settings, turn on Color Key (green or blue screen).
+2. Choose Add Input › Virtual Set.
+3. Background image (Browse…), or background input (any other input, such as a looping video).
+4. Presenter (keyed): the camera input.
+5. Presenter position: Center, Left third, Right third or Full; fine-tune with Size.
+6. Foreground image: optional transparent PNG (a desk) drawn over the presenter.
+
+- If the presenter's Color Key is off, an orange warning reminds you that the background will not be removed.
+
+MultiLayouts
+------------------------
+
+<img src="../../screenshots/2.9.0/multilayouts-en.png" width="640" alt="MultiLayouts window">
+
+A MultiLayout is an input where you arrange up to 8 source boxes, save them as scenes, and switch with fly-in, grow or fade (similar to SuperSource on ATEM).
+
+1. Add Add Input › MultiLayout. It starts with four scenes (side by side, full, PIP, 4-up).
+2. Open the window with MultiLayouts on the bottom bar. Drag inputs from the input list onto a box to choose its source.
+3. Drag boxes to move them and the corners to resize. Boxes snap to each other and to the edges.
+4. The inspector on the right is split into a Box tab (border, rounded corners, zoom, move, crop, visible in this scene) and a Whole layout tab (background, foreground, scene change). Apply this box's look to all boxes copies only the look.
+5. For each scene, choose Fly in, Grow, Fade or Cut and the duration.
+6. Clicking a scene only gets it ready. Send it to air with ▶ or TAKE (Enter). 1–9 picks a scene, ← / → go to the previous/next one.
+
+- With Animate when going on air on (off by default), a camera box that was in Program animates from full screen into the layout. When it is off, CUT is instant.
+- Background: a color, an image, an input, or None (transparent) (when used as an overlay or layer). Foreground (transparent PNG) sits on top.
+- Scene buttons also appear on the MultiLayout tile and under Preview / Program.
+
+> [!TIP]
+> Use it when Talk shows with 2 or 3 people, remote-guest grids, presenter plus slides — shows where the scene changes often. Scene-change animation is easier than with layers (Chapter 6).
+
+Instant Replay
+----------------------------
+
+What it is: the playback channel of the replay system. Replay A and Replay B are two separate channels.
+
+1. Choose Add Input › Instant Replay and pick Replay A or Replay B.
+2. Cameras, quality and storage are set in the Replay window (⟲ on the bottom bar).
+
+- Add both A and B to play two angles at once.
+- Clip TAKE in the Replay window needs a Replay A input. See Chapter 10.
+
 Video Cue
----------
+------------------
+
+<img src="../../screenshots/2.9.0/videocue-en.png" width="640" alt="Video Cue window">
 
 Video Cue is an input that turns videos and images into a list of cues you play with GO / STOP / PANIC. It is made for award shows and corporate events where VCRs roll in a set order.
+
+In Add Input › Video Cue, the Player picker chooses an existing player or makes a new one (up to 8; each has its own cue lists). Its sound is a channel in the audio mixer, so you can send it to a bus and a separate output.
 
 Build it
 1. Create your first Video Cue input with Add Input › Video Cue. Open the window with the Video Cue button on the bottom bar.
@@ -403,87 +662,54 @@ Multiple outputs (players)
 
 Remote link and inbox
 
+<img src="../../screenshots/2.8.1/07-video-cue-inbox-click-ready-en.png" width="640" alt="Video Cue inbox">
+
 - Remote link (browser): from a phone or tablet on the same network, see the playing cue, time remaining, the list, and use GO, STOP, ◀ / ▶ and PANIC (confirms first).
 - Editor inbox (receive files from a browser): check it to get an Inbox link (editors send files). When an editor uploads a file from a phone or laptop browser, it is saved on this Mac and added to the end of the Inbox – name list. It is not sent to air automatically.
 - Both links have their own key (making a New link cuts off the old one), and Settings › Web server › Remote control must be on.
 - You can also send a replay clip to Video Cue (Chapter 10).
 
+> [!TIP]
 > Use it when — the inbox
 > The editing room says "the revised version is ready!" right before the event. Send the inbox link to the editor in advance and the new file appears at the end of the cue list, with nobody running over with a USB stick. Check it in the preview, then drag it where you want it.
 
-> Warning If you open and save a project with several cue lists in an older HongMix, only the visible list is kept. Keep all production Macs on the same version.
+> [!WARNING]
+> If you open and save a project with several cue lists in an older HongMix, only the visible list is kept. Keep all production Macs on the same version.
 
-MultiLayouts
-------------
+Clock
+----------
 
-A MultiLayout is an input where you arrange up to 8 source boxes, save them as scenes, and switch with fly-in, grow or fade (similar to SuperSource on ATEM).
+What it is: a clock or timer drawn by the app.
 
-1. Add Add Input › MultiLayout. It starts with four scenes (side by side, full, PIP, 4-up).
-2. Open the window with MultiLayouts on the bottom bar. Drag inputs from the input list onto a box to choose its source.
-3. Drag boxes to move them and the corners to resize. Boxes snap to each other and to the edges.
-4. The inspector on the right is split into a Box tab (border, rounded corners, zoom, move, crop, visible in this scene) and a Whole layout tab (background, foreground, scene change). Apply this box's look to all boxes copies only the look.
-5. For each scene, choose Fly in, Grow, Fade or Cut and the duration.
-6. Clicking a scene only gets it ready. Send it to air with ▶ or TAKE (Enter). 1–9 picks a scene, ← / → go to the previous/next one.
+- Type: time of day, countdown, count-up, stopwatch.
+- Countdown: by duration, or until this time of day (HH:mm). After zero it counts the overrun with a +.
+- Style: big digits or the Studio clock (60 second dots); 24-hour or AM/PM; seconds and tenths; color (and the 5-second dot color); font (including LED (7 segments)); size; black or transparent background; the date.
+- API: ClockStart, ClockStop, ClockReset.
+- A Clock is not sent to air by default. It shows only in MultiView and on monitor outputs. You can make any other input behave the same way with Input settings › General › Not sent to air.
 
-- With Animate when going on air on (off by default), a camera box that was in Program animates from full screen into the layout. When it is off, CUT is instant.
-- Background: a color, an image, an input, or None (transparent) (when used as an overlay or layer). Foreground (transparent PNG) sits on top.
-- Scene buttons also appear on the MultiLayout tile and under Preview / Program.
+> [!TIP]
+> Use it when you want a big time-of-day and a countdown to the next segment in the MultiView for the director, without any risk of it reaching air.
 
-> Use it when Talk shows with 2 or 3 people, remote-guest grids, presenter plus slides — shows where the scene changes often. Scene-change animation is easier than with layers (Chapter 6).
+Teleprompter
+------------------------
 
-Remote Guest (VDO.Ninja remote guests)
---------------------------------------
+What it is: the teleprompter script as an input, for a monitor, a prompter glass, or MultiView.
 
-This appears only when Settings › General › Extra features › Remote Guests (VDO.Ninja) is on (off by default). It uses the external VDO.Ninja service, so you need internet. Guests join from a browser link or QR code, with no app or account.
-
-1. Open the window with Remote Guests on the bottom bar.
-2. Send the Guest link to your guest. The guest enters a name and waits in the waiting room.
-3. In the window, Admit the guest and drop them onto an input made with ＋ Remote Guest input (Guest 1, 2 …).
-4. Guests get a Mix-minus (without guests) return feed. You can send messages such as "On air in 1 minute".
-
-- Use groups to separate the stage and the green room (off by default): uses VDO.Ninja groups to split the stage and the green room, so waiting guests can only talk to the host.
-- If a guest drops briefly, the input is kept for 30 seconds. If they come back with the same name, the seat is not given up until you confirm Back again — same person?.
-- LIVE can only be turned on for guests who have been placed on an input. When it is on, that guest's sound keeps going out even if the picture is elsewhere.
+- Make it with Add as input in the Teleprompter window, or Add Input › Teleprompter, and choose a Display profile.
+- Script, playback and profiles are in the Teleprompter window. Each profile shows the same script its own way (for example a mirrored glass and a straight control view). See Chapter 9.
 
 Virtual inputs
---------------
+----------------------------
 
 Use this when you want to use the same source again with a different position or crop, without decoding it twice. Right-click a tile › Create Virtual Input. Position, crop and layers are separate; playback and sound follow the original.
 
-OMT
---------
-
-HongMix does not include the OMT libraries. Install the official v1.0.0.19 files once from Terminal.
-
-``bash
-cd ~/Downloads && curl -fL -o omt.zip https://github.com/openmediatransport/libomtnet/releases/download/v1.0.0.19/OpenMediaTransport.Binaries.Release.v1.0.0.19.zip
-echo "c62460174499dabe703e3e57372daf5f1dd95f890355d11e30052b9ed35bdac4  omt.zip" | shasum -a 256 -c -
-unzip -q omt.zip 'Libraries/MacOS/*' -d omt
-sudo mkdir -p /usr/local/lib && sudo cp omt/Libraries/MacOS/libomt.dylib omt/Libraries/MacOS/libvmx.dylib /usr/local/lib/
-`
-
-The checksum line must print omt.zip: OK. If it doesn't, stop. At Password:, enter your Mac login password (nothing appears on screen; that is normal). Quit HongMix with ⌘Q, reopen it, then Add Input › OMT › Refresh. You can also type omt://<sender IP>:6400 directly. OMT uses TCP 6400–6600 and Bonjour UDP 5353. To remove it:
-
-`bash
-sudo rm /usr/local/lib/libomt.dylib /usr/local/lib/libvmx.dylib
-`
-
-> Note The install steps have been verified on an Apple Silicon Mac, but have not yet been tested with a real OMT sender. If you need a verified setup, use the existing vMix module.
-
-Other types
------------
-
-- Virtual Set: a virtual set where you place a foreground image and the presenter.
-- Instant Replay: the input that carries the replay output (Chapter 10).
-
 Signal loss and backup
-----------------------
+--------------------------------------------
 
 For live inputs (SRT, NDI, camera), set what to show when the signal drops and a Backup input under input settings › General › Signal Loss / Failover. If no frame arrives for 1 second or more, it counts as a drop and switches to the backup; after 2 seconds of stability it returns to the original input. The Pre-flight Check warns about live inputs with no backup.
 
+> [!TIP]
 > Use it when The field SRT drops and you want viewers to see a "Please stand by" image or a looping video instead of black.
-
----
 
 4. Switching scenes
 ======================================
@@ -491,17 +717,16 @@ For live inputs (SRT, NDI, camera), set what to show when the signal drops and a
 The basic idea: prepare in PREVIEW and send to PROGRAM.
 
 Basic sequence
---------------
+----------------------------
 
 1. Click an input tile. It appears in PREVIEW.
 2. CUT (or Space) switches immediately; a transition button switches with an effect.
 3. The input that was in Program moves to Preview, so pressing CUT again takes you back.
 
 Transition column
------------------
+----------------------------------
 
 | Action | Result |
-|---|---|
 | Transition tab | Chooses the slot used by AUTO and the T-Bar. Right-click to change the effect. ⌥1–4 run a slot directly |
 | Effect and time | The effect and 0–5 second duration of the selected slot |
 | CUT | Preview to Program instantly |
@@ -515,10 +740,9 @@ Transition column
 Turn on Settings › Appearance › Show the clock above the transition column to show the current time above the transition column.
 
 Shortcuts
----------
+------------------
 
 | Key | Action |
-|---|---|
 | Space | Cut |
 | Return | Quick Play |
 | 1 – 9 | Input 1–9 to Preview |
@@ -532,43 +756,102 @@ Shortcuts
 
 In Settings › Shortcuts you can assign any function to any key (a vMix default set is provided).
 
-> Warning — New project while outputs are running
+> [!WARNING]
+> New project while outputs are running
 > ⌘N or Open stops all outputs. Don't turn off Settings › General › Safety › Ask before New / Open while streaming or recording (on by default).
 
 Direct live / On take
----------------------
+------------------------------------------
 
 The small button in the Preview monitor's title bar chooses when changes to the position, crop and color of an input that is on air go out.
 
 - Direct live (lightning bolt): changes go to air the moment you make them.
 - On take (hourglass, yellow): changes show only in Preview and go out at the next transition (CUT/AUTO) or when you press the Send changes (n) button.
 
+> [!TIP]
 > Use it when you need to fine-tune a PIP position or color on air without letting viewers watch you adjust it — set it to On take.
-
----
 
 5. Overlays 1–8
 ==============================
 
-Overlays put an input on top of Program, like lower thirds, logos and PIP. There are 8 channels.
+Overlays put an input on top of Program, like lower thirds, logos, bugs and PIP. There are 8 channels. Each channel holds one input, has its own color and its own transition, and goes on and off independently of CUT and AUTO.
+
+How overlays sit on the picture
+--------------------------------------------------------------
+
+- Stacking order: Program at the bottom, then Overlay 1, 2 … 8 on top (8 is the highest). A Stinger is drawn above all of them.
+- Independent of switching: an overlay stays on air through CUT, AUTO and every transition until you take it off. Changing Preview never changes what a channel holds.
+- Preview shows no overlays: the Preview monitor shows the next input on its own. Overlays are added only to Program (and to the outputs that take Program).
+- Sound: an input on an overlay is heard in the program mix as it fades in, just like an input on Program.
+- An input set to Not sent to air (for example a Clock) can't be put on an overlay.
 
 Putting an input on an overlay
-------------------------------
+------------------------------------------------------------
 
 1. Press one of the numbers 1–8 on an input tile.
-2. The input goes on top of Program on that channel. When the number lights up, it is on air.
-3. Press the same number again to take it down.
+2. The input goes on top of Program on that channel, with the channel's transition. When the number lights up, it is on air.
+3. Press the same number again to take it off.
 
-The OVERLAY 1–8 buttons in the transition column put the last input used on that channel up or down again. Right-click an overlay button to choose the input for that channel (a channel that is on air cannot be changed).
+If another input is already on that channel, pressing a new input's number replaces it.
+
+The overlay keys in the transition column
+
+The Overlay block in the transition column has round keys 1–8 in each channel's color, filled when that channel is on air.
+
+- A key puts the last input used on that channel on or off. Hover over it to see which input it holds.
+- A key is dimmed until the channel has an input. Assign one from a tile first.
+
+Assigning without going on air
+
+Right-click a tile › Assign to overlay (not on air) › Overlay N stores that input on the channel without showing it. Later the channel's key, a shortcut or Companion brings it in. A channel that is on air can't be changed this way (that would change the picture).
+
+> [!TIP]
+> Use it when you prepare the show: assign the logo to Overlay 1, the name strap to Overlay 2 and the sponsor bug to Overlay 3 before air. During the show you only press the round keys 1, 2, 3.
 
 Overlay settings
-----------------
+--------------------------------
 
-In ⋯ Tools › Overlay Settings…, set the effect, duration, PIP position and Stinger for each channel.
+Open ⋯ Tools › Overlay Settings… and choose the channel at the top (Overlay 1–8 or Stinger 1).
 
-> Tip You can leave some overlays off each output (for example, a recording without the logo and a stream with it). See Chapter 9. If you need a picture with no overlays, choose Clean (no overlays) as the output source.
+| Setting | What it does |
+| Type | Full Screen (the input as it is, with its own position) or Picture In Picture |
+| Transition Effect | Cut, Fade, Zoom or Slide for this channel, in and out |
+| Effect Duration | 0–5000 ms |
+| Duration | Takes the overlay off by itself after this many seconds (0 = stays on) |
+| Picture-in-Picture Position | For PIP: Zoom, Pan X, Pan Y, and Top left / Top right / Bottom left / Bottom right |
 
----
+- Stinger 1: a media input (for example a ProRes 4444 MOV with alpha) and its Cut Point in ms. See Chapter 4.
+
+> [!TIP]
+> Use it when — Duration A lower third that should stay up for 8 seconds: set Duration to 8 on its channel. Press the key once and it leaves by itself, even if you are busy with cameras.
+
+Keyboard, MIDI and API
+--------------------------------------------
+
+- Shortcuts: in Settings › Shortcuts, Add vMix default set puts Overlay 1–4 on F1–F4. Choose the Input for each overlay shortcut (OverlayInputN needs one). You can also assign OverlayInputNIn, OverlayInputNOut and OverlayInputAllOff.
+- MIDI: map any overlay function to a button with Learn (Chapter 13).
+- API (vMix compatible, N = 1–8):
+
+| Function | Action |
+| OverlayInputN (Input=) | On if off or a different input, off if that input is on |
+| OverlayInputNIn (Input=) | On with the channel's transition |
+| OverlayInputNOut | Off with the channel's transition |
+| OverlayInputNOff | Off at once, with no transition |
+| OverlayInputNLast | Brings the channel's last input back on |
+| OverlayInputAllOff | Takes every channel off |
+
+The XML status (/api) lists the on-air input of each channel under <overlays>.
+
+Tally and MultiView
+--------------------------------------
+
+- An input on an overlay that is on counts as on air: its tile, the MultiView border, the camera tally page, NDI tally and MIDI LEDs show it red, the same as Program.
+- With One tally rule on (Chapter 15), inputs shown inside layers and MultiLayout boxes of an overlay light red too.
+
+Leaving overlays off an output
+------------------------------------------------------------
+
+You can leave some overlays off each output (for example, a recording without the logo and a stream with it). See Chapter 9. If you need a picture with no overlays at all, choose Clean (no overlays) as the output source. For an external keyer, Overlay alpha sends only the overlays with transparency (Chapter 9).
 
 6. Input settings
 ==================================
@@ -576,7 +859,9 @@ In ⋯ Tools › Overlay Settings…, set the effect, duration, PIP position and
 Double-click an input tile, or use the ⚙ menu › Properties…. Tabs: General, Color Adjust, Key / Fill & Key, Position, Layers, Audio Settings, and, depending on the input, Playback, List, Triggers and PTZ. The edit preview stays fixed on the right while only the settings on the left scroll.
 
 Position
---------
+----------------
+
+<img src="../images/en-04-position.png" width="640" alt="Position editing">
 
 - Drag inside the box to move it, and drag the yellow corners to resize.
 - Drag the orange edge handles to crop. Option-drag moves the visible part within the cropped area.
@@ -584,7 +869,9 @@ Position
 - Fit (keeps the aspect ratio, black bars), Fill (keeps the aspect ratio, overflow is cropped), Stretch (ignores the aspect ratio), horizontal and vertical zoom for LED wide screens, Center, and Reset position.
 
 Layers (split screens and PIP)
-------------------------------
+------------------------------------------------------------
+
+<img src="../images/en-05-layers.png" width="640" alt="Layer editing and presets">
 
 To build a 4-up split screen:
 
@@ -602,7 +889,7 @@ To build a 4-up split screen:
 - ⌘Z undoes the last change.
 
 Color correction and LUTs
--------------------------
+--------------------------------------------------
 
 - Light: exposure (−3 to +3 stops), contrast, highlights, shadows, blacks.
 - Color: temperature, tint, saturation, hue.
@@ -617,22 +904,26 @@ Key / Fill & Key: chroma key, alpha, and AI background removal, which keeps only
 - Chroma key Mode › Advanced: matte, edge, spill removal, choke, soft edge.
 - In a 1080p59.94 test, up to four HD key inputs or two 4K key inputs fit inside a frame. Four 4K inputs exceeded the frame time.
 
-> Warning Always test AI background removal and chroma key with the real camera and lighting before the show.
+> [!WARNING]
+> Always test AI background removal and chroma key with the real camera and lighting before the show.
 
 AI upscaling
-------------
+------------------------
 
 On Apple Silicon with macOS 26 or later, this sharpens low-resolution sources (for example a 720p webcam or old footage) in real time. Until the input is in Program, Preview or a layer that is on the stream, it stays idle and uses no GPU.
 
 Triggers
---------
+----------------
 
 Runs functions automatically when an input enters or leaves Program, enters or leaves an overlay, finishes playing, or when a countdown reaches 0. "This input" means itself, you can add a delay in ms, and ▶ tests it immediately.
 
+> [!TIP]
 > Use it when the opener video ends and you want an automatic Fade to Camera 1, a sound effect when a lower third goes up, or a Script to run when a countdown hits 0 (Chapter 13).
 
 PTZ
 --------
+
+<img src="../../screenshots/2.9.0/ptz-window-en.png" width="640" alt="PTZ window">
 
 Connect
 1. In the input settings PTZ tab of a live input (Camera, NDI, SRT, capture card), choose the Connection: VISCA (IP address, port, VISCA address) or NDI (controls through this input's NDI connection; only for cameras that support NDI PTZ).
@@ -654,20 +945,22 @@ Person tracking
 
 - Control surface look: shows a joystick ring, zoom fader and knobs (the PTZ joystick in the modules layout looks the same).
 
+> [!TIP]
 > Use it when — person tracking
 > You need to follow one speaker without a camera operator. Before the show, set it to Waist and turn on Tilt lock for less shake. If someone else walks into the shot during the show, turn tracking off and go back to a preset.
 
-> Warning Tracking is computed on the Mac with Vision. Always test it with the real camera and lighting before the show.
-
----
+> [!WARNING]
+> Tracking is computed on the Mac with Vision. Always test it with the real camera and lighting before the show.
 
 7. Audio mixer
 ============================
 
 The slider icon on the bottom bar shows or hides the mixer. The window button turns the Audio Mixer into its own window; closing that window returns it to the main screen.
 
+<img src="../../screenshots/2.9.0/audiomixer-window-en.png" width="640" alt="Audio Mixer window">
+
 Which channels appear
----------------------
+------------------------------------------
 
 - Master and the buses you use are always visible. Add buses A–G with + Bus.
 - A media input gets a strip once an audio track is detected; a live input gets one once real sound arrives.
@@ -675,10 +968,9 @@ Which channels appear
 - A Test Signal input also gets a strip (fader, mute, FX, delay).
 
 Channel controls
-----------------
+--------------------------------
 
 | Control | Action |
-|---|---|
 | Fader | Volume |
 | Mute | Sound off/on. Click cycles; right-click picks AUTO / ON / MUTE directly |
 | M, A, B … | Send to Master or a bus |
@@ -690,21 +982,23 @@ Channel controls
 The grid icon opens the Audio Bus Manager (input × bus routing). Set the headphone volume and press Monitor to listen on the Mac's default output.
 
 Channel names and numbers
--------------------------
+--------------------------------------------------
+
+<img src="../../screenshots/2.8.3/02-mixer-channel-name-en.png" width="640" alt="Mixer channel name">
 
 - Right-click an input strip › Name and Color…: set a name used only in the mixer (for example "MC wireless 1") and a color. The input tile name stays the same.
 - Right-click › Show input numbers (all channels): puts the input number on every strip.
 - Bus strips can also be renamed (for example "IEM drums") and colored by double-click or right-click. The letter (A) stays so the API is never confused. API: SetBusName, SetBusColor.
 
+> [!TIP]
 > Use it when your audio lead calls "bring up lav 3, please". Matching the input numbers and mixer names to the show's cue sheet makes it fast.
 
 Per-input audio delay
----------------------
+------------------------------------------
 
 Delay an input's sound to match its picture. Use it when camera video arrives later than the sound after passing through NDI or a capture card.
 
 | Input | Range | Why |
-|---|---|---|
 | Live input (camera, NDI, audio devices such as Dante) | 0 to +6000 ms | Live sound is "now" the moment it arrives, so it can only be delayed, never advanced |
 | File input | −1000 to +6000 ms | A file's sound is read ahead, so it can also be moved earlier |
 
@@ -713,22 +1007,28 @@ Where to change it (two places)
 2. FX › Audio delay … ms on every input channel in the main window and the Audio Mixer window: the same value. Changing one changes the other. A delayed channel shows +120ms on its FX button.
    It has the same − / + buttons, the 10 ms slider (applied while dragging, over the input's whole range, for example 0–6000 ms for a live input), Reset and Measure…. In the Audio Mixer window the per-channel value is a read-only badge; change it in the FX menu.
 
+<img src="../../screenshots/2.9.0/audiodelay-en.png" width="640" alt="Input ⚙ › Audio › Audio delay">
+
 - You can change it on air; a short fade is applied, so there is no click.
 
+> [!TIP]
 > Use it when — Dante
 > For example, a microphone coming in through a Dante virtual sound card has almost no delay, but the NDI camera that films that speaker arrives about 100 ms late. Set that audio input's delay to +100 ms and lips and sound line up. Get the exact value with A/V Sync Measure.
 
-> Warning A live input whose sound is later than its picture can't be fixed with audio delay. Delay the video at the camera or converter, or delay the sound of the other inputs you mix with it.
+> [!WARNING]
+> A live input whose sound is later than its picture can't be fixed with audio delay. Delay the video at the camera or converter, or delay the sound of the other inputs you mix with it.
 
 Plugins (noise reduction, Gate, EQ, compressor)
------------------------------------------------
+----------------------------------------------------------------
 
 Input strips use Noise reduction, Gate, EQ and Compressor from FX ▾. Noise reduction (3–24 dB) learns constant hiss, hum and fan noise with no added delay, and is for inputs only. Buses and Master use Gate, EQ and Compressor before the fader.
 
 API: PluginOn / PluginOff / PluginOnOff, SetPlugin (for example Value=denoise,amount,12, Value=comp,ratio,4).
 
 Detailed EQ (live spectrum)
----------------------------
+------------------------------------------------------
+
+<img src="../../screenshots/2.8.2/03-detailed-eq-spectrum-en.png" width="640" alt="Detailed EQ">
 
 1. Click Detailed EQ… from the settings button next to EQ in the channel's FX ▾ (or from EQ in Audio Settings). A separate window opens.
 2. Turn on Enable EQ (when off, it is bypassed).
@@ -736,10 +1036,11 @@ Detailed EQ (live spectrum)
 4. Band shapes: Low shelf, Bell, High shelf, and Low cut / High cut (HP/LP: cut lows or highs, with a Slope choice).
 5. The blue area is the live sound (spectrum). Compare with Pre-EQ / Post-EQ. Reset to default returns every band to its starting value.
 
+> [!TIP]
 > Use it when a lecture-hall mic has a low-end rumble: set the low cut to 80–120 Hz. If a feedback frequency jumps out in the spectrum, cut it with a narrow bell.
 
 Per-bus own level
------------------
+----------------------------------
 
 When you use buses, M | A | B … appears above the mixer. Choose A and each input fader sets the level that input sends only to bus A, and the strip title gets →A. Master stays as it is, so you can change the IEM or stream mix without touching the broadcast mix. Press M or an empty area to return.
 
@@ -749,22 +1050,24 @@ When you use buses, M | A | B … appears above the mixer. Choose A and each inp
 API: SetBusSend, SetBusSendFollow / SetBusSendOwn.
 
 Auto ducking
-------------
+------------------------
 
 Input ⚙ › Audio Settings: on the host mic, "when this input talks, lower other sound"; on music, "lower this input". Defaults: −15 dB, detect −38 dB, release 0.9 s.
 
 Audio Unit plugins (experimental)
----------------------------------
+----------------------------------------------------------------
 
 Turn on Settings › General › On-Air Safety › Audio Unit plugins (experimental) (off by default) to put installed AU effects (for example AUPeakLimiter) on channels, buses and Master. Plugins run in a separate process; if one is slow or hangs, it is skipped and the original sound keeps going out. VST and VST3 are not supported. A warning appears if latency exceeds 5 ms. The management window is HongMix menu › Audio Unit plugins….
 
 Sharing the mixer with your audio engineer
-------------------------------------------
+----------------------------------------------------------------
 
 Share link in the Audio Mixer window: a link that lets a phone or tablet on the same network control only the mixer (faders, meters, M, S, buses). Inputs in Program get a red border. It has its own key, and making a New link cuts off the old one. Settings › Web server › Remote control must be on.
 
 X-Touch / Mackie Control
-------------------------
+------------------------------------------------
+
+<img src="../../screenshots/2.8.3/01-xtouch-midi-settings-en.png" width="640" alt="X-Touch MIDI settings">
 
 Plug in a Behringer X-Touch (or a Mackie Control-compatible device) and its motorized faders follow the HongMix mixer.
 
@@ -774,7 +1077,6 @@ Plug in a Behringer X-Touch (or a Mackie Control-compatible device) and its moto
 4. If you see "No X-Touch found", check MC mode and the cable and click Rescan devices.
 
 | X-Touch | HongMix |
-|---|---|
 | Faders 1–8 | Audio Mixer input channels (fader 9 = Master) |
 | MUTE / SOLO | Mute / Solo |
 | SELECT | That input to Preview |
@@ -783,22 +1085,21 @@ Plug in a Behringer X-Touch (or a Mackie Control-compatible device) and its moto
 | BANK / CHANNEL | Next group of channels |
 | Scribble strip | Channel name and number, tally color (Program red, Preview green) |
 
-> Note The X-Touch was tested with a simulator, not real hardware. Please try it on a real unit and let us know.
-
----
+> [!NOTE]
+> The X-Touch was tested with a simulator, not real hardware. Please try it on a real unit and let us know.
 
 8. Titles and MultiView
 ==============================================
 
 Adding a title
---------------
+----------------------------
 
 1. Choose Add Input › Title.
 2. Pick a template from the gallery (lower third, full screen, LIVE/social/logo, countdown, clock, scoreboard, ticker and more). Designs you made yourself are marked ★.
 3. After OK, put it on an overlay with 1–8 on the tile.
 
 Editing text and design
------------------------
+----------------------------------------------
 
 1. In the input's ⚙ menu, choose Edit Title….
 2. Type text into the fields. In the large preview, drag text and boxes to change position and size.
@@ -810,29 +1111,65 @@ Editing text and design
 - API example: SetText Input=3 SelectedName=Headline.Text Value=Hello
 
 Countdown titles
-----------------
+--------------------------------
 
 A countdown starts running the moment it goes to Program or an overlay. To turn that off, clear Start automatically when put on Output/an overlay in the countdown settings. Start, pause and stop also work from the web remote.
 
 Scoreboard
-----------
+--------------------
 
 The Add Input › Title › Scoreboard template shows score, period and game clock. Turn on Settings › Appearance › Modules layout (experimental) and add the scoreboard module from View › Modules to update the score right between the inputs and the mixer. API: Scoreboard* functions.
 
 Data Sources
-------------
+------------------------
 
-In Window › Data Sources, read Excel, CSV, JSON, XML/RSS, text and Google Sheets and link them to title fields.
+<img src="../../screenshots/2.9.0/datasources-en.png" width="640" alt="Data Sources">
 
-1. Add a source and choose its format.
-2. Link a title field to a value or a table column. You can supply text, images (path/URL), colors (#RRGGBB) and visibility values.
-3. Read a table by row or by column, and repeat or step forward and back during the show.
-4. All rows (ticker): joins every row of one column into a single scrolling ticker.
+In Window › Data Sources, read Excel, CSV, JSON, XML/RSS, text and Google Sheets and link them to title fields. When the data changes, the titles change with it.
 
+Add a source
+
+1. Under New Data Source, enter a Name and a Google Sheets link, a URL, or a file path (or Choose File…), then click Add.
+2. Select the source on the left and check its settings:
+
+| Setting | What it does |
+| Format | Auto, CSV / TSV, Excel (.xlsx), JSON, XML / RSS, Text (one line = one row) |
+| Sheet / path | Excel: sheet name or number (empty = first sheet). JSON: the keys down to the array (for example data.items). XML: the repeating element (for example item). Empty = automatic |
+| Refresh interval | How often the source is read again (1–3600 s). Refresh Now reads it at once |
+| First row is a header | The first row gives the column names (CSV, Excel, text, JSON tables) |
+| Rows ↔ columns | For sheets laid out as "name \| value" lines: the first column becomes the column names |
+
+- A Google Sheet is only readable if it is shared as Anyone with the link.
+
+Link columns to title fields
+
+Under Title links (column → title field), pick the Title input, what to fill, the title field, then click Link.
+
+| Fill | Value from the cell |
+| Text | The text. Format can wrap it: {0} = this column's value, {column name} = another column of the same row (for example Name: {0}) |
+| Image | A file path or URL (a bare file name is looked for next to the source file) |
+| Color | #RRGGBB |
+| Visible | Empty, 0, false, no, off or hide hides the field |
+| Table | The whole source into a table field; Highlight selected row or No highlight |
+| All rows (ticker) | Every row of one column joined with a Separator, for a scrolling ticker |
+
+- Row: Selected row follows the row you step through; Fixed row always reads one row number.
+- With Selected row, the ± stepper reads a few rows below or above (for "next up" lists, or standings built from several fields).
+- When the sheet has real column names, a link follows its column by name even if columns move.
+
+Step through rows during the show
+
+- Previous Row / Next Row move the selected row; the window shows Selected row: n / N.
+- Auto next row steps on its own every Gap seconds (1–600). Loop goes back to the first row after the last one (off: stops on the last row).
+- API (vMix compatible, Value = the source name): DataSourceNextRow, DataSourcePreviousRow, DataSourceSelectRow (Value=Name,,Row, counted from 0), DataSourceAutoNextOn / Off / OnOff. HongMix adds DataSourceLoopOn / Off / OnOff and DataSourceTransposeOn / Off.
+
+> [!TIP]
 > Use it when you need changing data, such as election results, sports scores or a sponsor list, as a lower-third ticker. A Google Sheet is only readable if it is shared as Anyone with the link.
 
 MultiView
----------
+------------------
+
+<img src="../../screenshots/2.9.0/multiview-en.png" width="640" alt="MultiView editor">
 
 MultiView is a monitor picture that gathers several sources on one screen. You can make several and send each to a different monitor or output.
 
@@ -846,7 +1183,10 @@ MultiView is a monitor picture that gathers several sources on one screen. You c
 Under heavy load, HongMix lowers the MultiView frame rate before it lowers Program.
 
 Scope and audio-meter cells
----------------------------
+
+<img src="../../screenshots/2.9.0/cellpopup-en.png" width="520" alt="MultiView cell popup">
+
+<img src="../../screenshots/2.8.7/01-multiview-scopes-meters-en.png" width="640" alt="MultiView scopes and meters">
 
 In the cell popup, Scopes · audio turns a cell into a measuring instrument.
 
@@ -856,15 +1196,18 @@ In the cell popup, Scopes · audio turns a cell into a measuring instrument.
 - It goes out exactly as is to wherever this MultiView goes (monitor, Output 2–4, NDI, recording). Analysis runs at 10 Hz for up to 4 sources. If no cell uses it, nothing runs.
 - When a Test Signal is in Program, the Program cell shows a red ⚠ TEST SIGNAL warning.
 
+<img src="../../screenshots/2.8.8/03-multiview-warning-en.png" width="640" alt="MultiView test signal warning">
+
+> [!TIP]
 > Use it when — scope cells
 > If your camera shader has no scope hardware, set a cell next to the camera picture to a waveform and send it by NDI to the shader's seat so you can set exposure together. For the audio side, make another MultiView with audio-meter cells and send that.
 
 Scopes window
--------------
+--------------------------
+
+<img src="../../screenshots/2.9.0/scopes-window-en.png" width="640" alt="Scopes window">
 
 Scopes on the bottom bar: view the waveform, RGB parade, vectorscope and histogram in a separate window. Open more windows with + to watch each camera separately. On the main window's Preview/Program you can turn on Safe Areas (90% action safe / 80% title safe / center mark).
-
----
 
 9. Outputs
 ====================
@@ -872,7 +1215,9 @@ Scopes on the bottom bar: view the waveform, RGB parade, vectorscope and histogr
 Each output button on the bottom bar has two parts: the body starts/stops, and the gear opens settings.
 
 Program format and scan mode
-----------------------------
+--------------------------------------------------------
+
+<img src="../../screenshots/2.9.0/videosettings-en.png" width="640" alt="Settings › Video">
 
 In Settings › Video, set the Program Format for the whole project. You can change it only after stopping all outputs.
 
@@ -885,18 +1230,20 @@ Notation: everywhere, the resolution is written with its scan mode — 1080p23.9
 Where interlaced actually applies
 
 | Output | When set to interlaced |
-|---|---|
 | DeckLink | The card's interlaced mode (for example 1080i50). HD and PAL are upper field first |
 | NDI | Interleaved flag, always upper (even-line) field first |
 | Recording, stream, MultiView, display monitor | Stay progressive (same rate; for example, 1080i50 gives 50p) |
 
 HongMix renders progressive frames at the field rate, and only the DeckLink and NDI outputs weave two consecutive frames into one interlaced frame. Countdown, Test Signal and Replay stay frame-accurate at the field rate. This setting is saved with the project and kept when you make a new project (2.9.0). If you change to a frame rate with no interlaced mode (for example 25), the interlaced setting turns off too. Older versions ignore this setting and open it as progressive.
 
+> [!TIP]
 > Use it when — interlaced
 > A broadcaster's SDI router or OB truck accepts only 1080i50 / 1080i59.94. Set the program to 1080i50 and DeckLink goes out as 1080i50 while the recording and YouTube stream go out as 1080p50 at the same time.
 
 Per-output format (NDI and DeckLink)
-------------------------------------
+----------------------------------------------------------------
+
+<img src="../../screenshots/2.9.0/outputformat-en.png" width="640" alt="Per-output format">
 
 NDI and DeckLink outputs can each have their own resolution, p/i and frame rate.
 
@@ -912,20 +1259,17 @@ NDI and DeckLink outputs can each have their own resolution, p/i and frame rate.
 - If every output is Same as program, there is no extra work.
 - Recording and streaming use their own recording resolution/frame rate and stream resolution settings.
 
+> [!TIP]
 > Use it when you run a 1080p50 show and send 1080p25 (lightweight) by NDI to the video director's laptop and 1080i50 by DeckLink to the OB truck at the same time.
 
 Recording (REC)
----------------
+------------------------------
 
 1. Open Recording Settings with the gear on REC.
 2. Choose the Folder, Container (MP4, MOV, MPEG-TS (survives interruptions)), Video Codec (H.264, HEVC, ProRes 422), and bitrate. ProRes uses MOV.
 3. Recording resolution and Recording frame rate: you can record smaller than the project (for example 2160p → 1080p, 50p → Half 25p). Resizing is on the GPU.
-4. Recording Safety:
-   - New file every: a new file every N minutes (0 = off).
-   - Backup recording (second disk): writes the same file to two disks at once (encoded once).
-   - Continue on another disk when full: the next file continues on another disk with no frames lost.
-   - Warn when disk time is low.
-5. Multitrack Audio: put buses (mics only, music only …) on separate tracks. Remix them in your editor.
+4. New file every: a new file every N minutes (0 = off). The cut happens with no frames lost.
+5. Recording Safety and Multitrack Audio: see below.
 6. Test disk speed: writes briefly to the recording folder's disk and tells you whether it is fast enough for this recording (not available while recording).
 7. Press REC. The estimated recording time left appears at the top.
 
@@ -933,13 +1277,40 @@ Recording (REC)
 - If you start two recordings in the same folder in the same second, _2 is added to the later file.
 - Add Recording lets you create several recording outputs (for example a ProRes master plus an H.264 proxy).
 
-> Tip — free disk space
+> [!TIP]
+> Free disk space
 > Before recording, always check Disk free in the Pre-show Check and Recording disk in the Pre-flight Check ("free space … · about … hours of recording"). Format external SSDs as APFS or exFAT. FAT32 stops recording at 4 GB.
 
-> Warning HDDs get slower as they fill. Use an SSD for long recordings, and if the disk speed test says "tight", lower the bitrate.
+> [!WARNING]
+> HDDs get slower as they fill. Use an SSD for long recordings, and if the disk speed test says "tight", lower the bitrate.
+
+Recording Safety (backup disk and spill)
+
+| Setting | What it does |
+| Warn when disk time is low | Off, or a warning at N minutes of recording left |
+| Backup recording (second disk) | Choose a folder on a second disk. The same file is written to both disks at once (encoded once) |
+| Continue on another disk when full | When the recording disk fills up, the next file starts on the backup disk with no frames lost |
+| Continue in folder (empty = backup folder) | Where that next file goes, if not the backup folder |
+
+While recording, the section shows Time left on this disk and the backup file name.
+
+- If the backup disk fails, you see Backup recording failed — the main recording continues.
+- If the main disk fails, recording goes on on the backup disk (The main disk failed — recording on the backup disk.).
+- The XML API reports backupFile, backupState, mainDiskFailed, spills and remaining per output in <outputStats>.
+
+> [!TIP]
+> Use it when a long conference is recorded to one SSD: put the backup on a second SSD and turn on Continue on another disk when full. A pulled cable or a full disk no longer ends the recording.
+
+Multitrack audio
+
+Track 1 is the output's own audio (Master or the bus chosen under Audio Bus). Under · extra tracks, click M and bus letters A–G to add more tracks. The line below shows the result, for example "The file gets 3 audio tracks: 1 = Master, 2 = A, 3 = B".
+
+- Use buses such as "mics only" and "music only" and remix them in your editor. MOV, MP4 and TS all support it.
 
 Streaming (STREAM)
-------------------
+------------------------------------
+
+<img src="../../screenshots/2.8.2/01-stream-settings-en.png" width="640" alt="Streaming settings">
 
 1. Open Streaming Settings with the gear on STREAM. Click Add Stream.
 2. Choose YouTube, Twitch or another service under Platform and the Recommended settings (resolution and bitrate) are filled in. ↺ Use recommended restores them, and Official recommended settings opens the platform's guidance page.
@@ -949,24 +1320,49 @@ Streaming (STREAM)
    - CBR (constant): always at the set value. With SRT, empty data is padded in to keep the transmission rate steady. If the encoder can't do CBR, it sends max-capped VBR and tells you.
 5. Press STREAM. If a problem is found, the Pre-flight Check appears first and you choose whether to start anyway.
 
+<img src="../../screenshots/2.8.2/02-platform-list-en.png" width="640" alt="Platform list">
+
+<img src="../../screenshots/2.9.0/encoding-en.png" width="640" alt="SRT CBR encoding">
+
 - While connecting, reconnecting or in error, STREAM blinks orange; once connected it is red. The Stream monitor shows the last 60 seconds of bitrate (orange = drops), SRT RTT and loss, and reconnects.
 - Dual Path (Backup Stream): makes one more output with the same settings and sends it to a second server (YouTube's backup URL, a second SRT address).
-- Broadcast delay: 5 seconds to 6 hours. Delay storage is Auto (memory up to 1 minute, disk beyond that) / Memory / Disk (SSD). In an emergency, the red DUMP at the top throws away the delayed part and jumps to live ("Dump the delayed part?" confirmation).
+- Broadcast delay: see Broadcast delay and DUMP.
 - Return feed (SRT, back to the field): choose it under Add Output. It sends the program picture back to the field as an SRT listener. It runs independently of STREAM.
 - Mix-minus: set an output's sound to "Master, without ○○" so the remote site doesn't hear itself.
 
 Vertical 9:16 / square 1:1 simulcast
-------------------------------------
+
+<img src="../../screenshots/2.8.2/04-vertical-9x16-blur-en.png" width="640" alt="9:16 blurred background">
 
 1. Make one more stream output and choose Vertical 9:16 or Square 1:1 under Output picture › Aspect.
 2. Fill: Crop, Fit + blurred background, Fit + black.
-3. For Crop, drag the Crop position. You can move it during the show and it glides to the new position (API: SetOutputCrop).
+3. For Crop, set the Crop position with Left / Center / Right or the slider. You can move it during the show and it glides to the new position.
 4. With Show the vertical safe area on Preview on, Preview draws the vertical frame. A zoomed crop can be sharpened with MetalFX.
 
+- Recording outputs have the same Output picture section, so you can record a vertical copy at the same time.
+- API: SetOutputCrop with Value=output,position, where output is the output's name or number and position is left, center, right or a number from 0 to 1. Example: SetOutputCrop&Value=Vertical,0.3.
+
+> [!TIP]
 > Use it when you do an Instagram or TikTok vertical live at the same time as a landscape YouTube show. If the host moves off center, just move the crop position on air.
 
+Broadcast delay and DUMP
+
+Stream and recording outputs can go out late by a fixed time, so you have time to react before something reaches viewers.
+
+1. In the output's settings, choose Broadcast delay: Off (live) or 5 seconds to 6 hours.
+2. Choose Delay storage: Auto (memory up to 1 minute, disk beyond that), Memory, or Disk (SSD). For disk, pick a folder or keep Default (cache folder). The line below shows how much memory or disk the delay needs, and warns if there is not enough space.
+3. Start the output. A purple DELAY badge with the time appears at the top.
+
+- The encoded picture is held back, so there is no quality loss. Disk storage keeps 1-minute chunk files and deletes each one once it is sent. If the disk fills during the show, the rest continues in memory.
+- DUMP (red, next to the badge) throws away the delayed part and goes live at once, after the Dump the delayed part? confirmation. Scenes that were not out yet never reach viewers. The badge then reads DELAY off (live).
+- The delay can't be changed while the output runs.
+- API: SetDelay (Value = seconds; sets every stream and recording output, applied at the next start), DelayDump (dumps every running delayed output).
+
+> [!TIP]
+> Use it when a live call-in or audience Q&A could go wrong. With 30 seconds of delay, DUMP removes the bad moment before anyone sees it.
+
 EXTERNAL (NDI and DeckLink)
----------------------------
+------------------------------------------------------
 
 1. Open External Output Settings (NDI · DeckLink) with the gear on EXTERNAL.
 2. Under Add External Output, choose NDI or DeckLink (SDI/HDMI). For NDI, set the NDI Source Name; for DeckLink, the Output device.
@@ -977,29 +1373,30 @@ EXTERNAL (NDI and DeckLink)
 - An NDI output with no receivers skips the video and audio work, and when a new receiver connects it sends the picture within about 0.1 second.
 
 Output sources and leaving out overlays
----------------------------------------
+----------------------------------------------------------------
 
 For each recording, stream, External and display output you can choose a Video Source: Program, Clean (no overlays), Preview, Output 2–4, MultiView, or a single input. Per output, turn off the channels you want to leave out under Overlay. If you delete the input you chose, the output safely returns to Program.
 
 - Output 2–4 (Aux): choose Output N (Aux) as a monitor or display source and that output follows Output N. If you change the source of Output N, every output following it changes too.
 - Rotation and mirroring: per output, Rotation (90° / 270° for a vertical screen) and Mirror / Mirror vertically. They apply from the next start. SDI has a fixed size, so a vertical picture goes in with side margins.
 
-API: SetOutputSource, SetOutputOverlays, SetOutputOrientation.
+API:
+- SetOutputSource (Value=output,source).
+- SetOutputOverlays (Value=output[,overlays left off]; for example Stream,2,3 leaves off overlays 2 and 3, Stream turns all back on). Only for outputs that show Program.
+- SetOutputOrientation (Value=output,0|90|180|270[,h][,v]; h = mirror, v = mirror vertically). For example Record,90 or NDI 1,0,h.
 
 A/V Sync Measure (new window)
------------------------------
+----------------------------------------------------------
 
 It measures, in ms, how far sound and picture are apart and puts the result straight into the input's audio delay. There are two modes.
 
 Where to open it: bottom bar ⋯ Tools › A/V Sync Measure…, or Measure… next to input ⚙ › Audio › Audio delay (ms) (that input is preselected).
 
 | Mode | When | What it does |
-|---|---|---|
 | Precise (flash + beep) | You want the exact delay of a camera or capture path | Sends the test signal's flash and beep and compares the picture and sound that come back |
 | Lip Sync Check | You want to check existing footage or a program as it is | Matches a speaker's lip movement with the sound |
 
 Precise (flash + beep)
-----------------------
 
 Wiring (either one)
 - Camera filming a monitor: DeckLink 1 → monitor → Camera 1 films that monitor. The camera must see the whole screen, and the microphone must hear the monitor's speaker.
@@ -1012,6 +1409,8 @@ Step by step
 4. Read the Result. The median appears in ms with sound ahead of picture, sound later than picture or in sync.
 5. If it looks right, press Apply (the button shows the value, for example Apply +80 ms) to put it into that input's audio delay. Measure Again repeats it; Close finishes.
 
+<img src="../../screenshots/2.9.0/avsync-en.png" width="640" alt="A/V Sync Measure window — Precise">
+
 Reading results and limits
 - If fewer than 7 flash + beep pairs are found, no value is given. Check that the camera sees the whole screen, the mic hears the speaker, and the receiving input is the right one.
 - The range is ±1 second. Beyond that it shows "out of range" instead of a value.
@@ -1019,7 +1418,6 @@ Reading results and limits
 - Apply only changes the value; it doesn't verify itself. Press Measure Again afterward. If the input's audio delay changed after measuring, you are asked to measure again.
 
 Lip Sync Check
---------------
 
 It checks any source: file, camera, NDI or PGM. It uses the Mac's built-in face detection, so no internet is needed, and nothing on air is affected (check only).
 
@@ -1027,6 +1425,8 @@ It checks any source: file, camera, NDI or PGM. It uses the Mac's built-in face 
 2. While the video plays, "Mouth open" and "Sound level" are drawn together over the last 12 seconds, and the result keeps updating. Check again restarts it.
 3. Trust it when it says High confidence. Low confidence is only a hint, and when there is nothing to judge it shows the last value and how long ago.
 4. If you chose an input, Apply puts the value into its audio delay (offset for files). PGM is check-only.
+
+<img src="../../screenshots/2.9.0/avsync-face-en.png" width="640" alt="A/V Sync Measure window — Lip Sync Check">
 
 Conditions and limits
 - Only stretches with exactly one face on screen, talking to the camera, are used, and you need at least 8 seconds of them in total.
@@ -1036,23 +1436,22 @@ Conditions and limits
 - The graphs read like a scope: 1-second ticks, a "now" line and a mirrored sound envelope. The face and mouth boxes come from the same frame as the preview, so they don't lag.
 
 Safety
---------
 
 - It can't start while on air. PGM can't be used during recording, streaming, external outputs, return feeds, MultiCorder or replay, nor while someone watches the web preview or a guest return is sending PGM. Choose an unused DeckLink or NDI output.
 - If REC, STREAM or an output starts during a measurement, the test signal is dropped on that very frame and measuring stops. Opening a project stops it too.
 - The measuring signal goes only to the output you chose.
 - Apply can be undone with ⌘Z.
 
+> [!TIP]
 > Whoa, it can do that
 > Put a long recording, such as a poker show, on an input and switch on Lip Sync Check. With no cables and no test signal, it picks out the scenes where the host talks and tells you how many ms the sound is off. You can check whether a file's sound has drifted before editing.
 
 A/V sync measurements
----------------------
+------------------------------------------
 
 The sound of a media file is mixed to match the frame shown on screen (also after start, cut, fade and pause). The Test Signal's beep plays on the same frame as its flash. These are values measured on a recording file with flash + beep (+ = sound is late).
 
 | Measurement (recording file) | 2.8.8 | 2.8.9 | 2.9.0 |
-|---|---|---|---|
 | Media files, all of 23.976–59.94 | up to ±1 frame | within ±6 ms | within ±6 ms |
 | 59.94 clip at 59.94 | +50 ms | −1.1 ms | −0.9 ms |
 | Test Signal 29.97 | — | +0.1 ms | +0.1 ms |
@@ -1061,7 +1460,9 @@ The sound of a media file is mixed to match the frame shown on screen (also afte
 Replay export and live outputs use the same mix. The delay of external equipment (TVs, projectors, encoders) is not in this table, so check it on site with the Test Signal.
 
 DISPLAY (full-screen monitor)
------------------------------
+----------------------------------------------------------
+
+<img src="../images/en-07-display-settings.png" width="640" alt="Display output settings">
 
 1. Open the display output settings with the gear on DISPLAY.
 2. For each of the Monitors, choose what to show (Program, Preview, MultiView, Talent Display, an input …) or off. Identify monitors shows a large number on each monitor for 3 seconds.
@@ -1073,18 +1474,29 @@ DISPLAY (full-screen monitor)
 - For each output window: Choose overlays to leave off on this screen, Always on Top, Lock 16:9.
 
 MultiCorder (ISO recording per input)
--------------------------------------
+----------------------------------------------------------------
 
-1. In ⋯ Tools › MultiCorder Settings…, choose the inputs to record.
-2. ⋯ Tools › Start MultiCorder. Each input is recorded to its own file.
+MultiCorder records each chosen input to its own file, showing that input's own picture. Run it next to the program recording to re-edit the show afterward.
 
-> Tip MultiCorder puts a heavy load on the disk. The disk speed test in Recording Settings counts the checked MultiCorder inputs too.
+1. Open ⋯ Tools › MultiCorder Settings….
+2. Under Save, choose the Folder, Codec (H.264, HEVC, ProRes 422), Container (MOV, MP4, MPEG-TS; ProRes always uses MOV) and Bitrate (2000–150000 kbps). The disk speed test is here too.
+3. Under Inputs to Record, tick the inputs. You can also tick Record this input with MultiCorder in an input's settings.
+4. ⋯ Tools › Start MultiCorder. Stop it from the same menu.
+
+- Files are named <input number>_<input name>_<date_time>, at the program resolution and frame rate.
+- The audio in each file is that input's pre-fader signal.
+- Settings can't be changed while MultiCorder records.
+- API: StartMultiCorder, StopMultiCorder, StartStopMultiCorder, SetMultiCorder (Input=…, Value=on/off).
+
+> [!TIP]
+> MultiCorder puts a heavy load on the disk. The disk speed test in Recording Settings counts the checked MultiCorder inputs too.
 
 Stage and venue tools
----------------------
+------------------------------------------
 
 Talent Cue (stage timer and messages)
--------------------------------------
+
+<img src="../../screenshots/2.9.0/talentcue-en.png" width="640" alt="Talent Cue">
 
 Talent Cue on the bottom bar. This is the picture for the stage monitor that presenters and hosts see.
 
@@ -1096,10 +1508,12 @@ Talent Cue on the bottom bar. This is the picture for the stage monitor that pre
 
 Moderator remote (browser link): from a phone or laptop on the same network, show/hide messages and control the timer. Anyone with the link can control it, so be careful when sharing. The moderator page has a Full Screen button so a tablet can serve as a stage monitor.
 
+> [!TIP]
 > Use it when you send a conference speaker the time left and a "One question only" message. With Backstage on, the Talent screen and moderator link (port 8089) stay alive even if HongMix stops (Chapter 11).
 
 Teleprompter
-------------
+
+<img src="../../screenshots/2.8.1/05-teleprompter-en.png" width="640" alt="Teleprompter">
 
 Window › Teleprompter.
 
@@ -1108,10 +1522,12 @@ Window › Teleprompter.
 3. Controls: Start / pause (Space), Previous block (Page Up) / Next block (Page Down), One line back (↑), Black (B). The speed slider changes immediately even while reading.
 4. Browser: turn on Allow viewing / control from a browser to get a View link (read-only) and a Control link (PIN required). Only one browser controls at a time; use Take control back to take over. Remote control must be on.
 
+> [!TIP]
 > Use it when the script goes up on a monitor in front of the host or on a mirror prompter and the writer adjusts speed from a phone (control link).
 
 Remote Studio (linking two Macs)
---------------------------------
+
+<img src="../../screenshots/2.8.1/06-remote-studio-en.png" width="640" alt="Remote Studio">
 
 Window › Remote Studio. Exchange video and audio with HongMix at another location over SRT.
 
@@ -1121,10 +1537,12 @@ Window › Remote Studio. Exchange video and audio with HongMix at another locat
 
 Latency must be at least 4 times the RTT to avoid dropouts (orange = too low).
 
+> [!TIP]
 > Use it when you link a Seoul studio and a Busan venue so the hosts on both sides talk while seeing each other. Neither hears their own voice coming back.
 
 Rundown / Cue Sheet
--------------------
+
+<img src="../../screenshots/2.9.0/rundown-window-en.png" width="640" alt="Rundown">
 
 ⋯ Tools › Rundown / Cue Sheet (or Window › Rundown). Build the running order line by line and step through it with a single NEXT.
 
@@ -1133,36 +1551,69 @@ Rundown / Cue Sheet
 3. During the show, press NEXT (API RundownNext). Elapsed, remaining and late/early show at the top. You can also choose Advance automatically when time is up.
 
 Scheduler
----------
 
 ⋯ Tools › Scheduler…: automatically runs any function, such as stream start, recording or a cut, at a set time and day. Use it to start and stop unattended shows.
 
 Snapshot
---------
 
 ⋯ Tools › Save Snapshot: saves the current Program as a PNG.
-
----
 
 10. Replay and live captions
 ========================================================
 
 Instant Replay
---------------
+----------------------------
+
+<img src="../../screenshots/2.9.0/replay-en.png" width="640" alt="Replay">
 
 1. Press Replay on the bottom bar and open the replay settings.
 2. Choose the replay sources (CAM 1–4, up to 4), the recording format and the storage location. You can also assign them from the input ⚙ menu › replay source.
 3. Start recording, mark a moment, and play it back at normal speed or in slow motion.
 4. Export: the ⬇ on a clip (Command-click for several). 16:9, 9:16 or 1:1, one angle or all angles, normal, 50% or AI slow motion, 0–2 second handles, H.264, HEVC or ProRes. It is processed in the background. You can also send a clip to Video Cue.
 
+<img src="../../screenshots/2.9.0/replaysettings-en.png" width="640" alt="Replay settings">
+
 - AI slow motion uses a lot of GPU, so it is off in new projects. When on, it automatically switches to GPU blending when Program is busy and pauses background AI work.
 - The replay buffer is a temporary file for replays during the show. You can clean it up with Settings › Storage › Clear the replay buffer when HongMix quits. Saved clips and exported files are never deleted.
 - Turning on Settings › Appearance › Input tiles: R chip only on inputs assigned to a Replay CAM keeps tiles tidy.
 
-> Warning If the stream picture stutters, turn off AI slow motion. Auto recovery does not restart replay recording.
+> [!WARNING]
+> If the stream picture stutters, turn off AI slow motion. Auto recovery does not restart replay recording.
+
+The Replay window
+
+| Area | What it holds |
+| Header | Record / REC (start and stop replay recording), status, disk time, REC TC |
+| DECK A / DECK B | Two playback decks. Badges show LIVE / PLAY / PAUSE, the angle (CAM n) and the slow-motion mode (AI, AI RT, BLEND). Click a deck's picture to select it. LIVE on a deck returns it to live |
+| REPLAY SOURCES | CAM 1–4. Click (or press 1–4) to switch the selected deck's angle; ▾ chooses the input |
+| Transport | Back 5 s, Back 1 frame, play/pause, Forward 1 frame, Forward 5 s, speed 25% · 50% · 75% · 100% · 200% and a slider (5–200%), Reverse, LIVE (selected channels) |
+| Marks | SET IN, SET OUT / SAVE CLIP, QUICK 5s / 10s / 20s (save the last 5, 10 or 20 seconds as an event), ▶ Last clip, TAKE clip |
+| CLIP BIN | Saved events with IN/OUT timecode and time of day, duration and angle. Double-click a clip to load it into Deck A. Export (⬇) and send to Video Cue from each row |
+
+TAKE clip plays the last event on Replay A, puts Replay A on air, and cuts back to the previous input when it ends. It needs a Replay A input (Add Input › Instant Replay).
+
+Keyboard keys (Replay window)
+
+| Key | Action |
+| ⇧⌘R | Start / stop replay recording |
+| I | SET IN (press again to move the IN point) |
+| O | SET OUT / SAVE CLIP. With no IN point, saves the last 5 seconds |
+| Space | Play / pause the selected deck |
+| ← / → | Back / forward 1 frame |
+| 1–4 | Angle (CAM 1–4) of the selected deck |
+
+These keys work while the Replay window is in front. A key you also assigned in Settings › Shortcuts runs that shortcut instead.
+
+Typical workflow
+
+1. Before the show, set the sources (CAM 1–4) and add a Replay A input (and Replay B for a second angle).
+2. Press Record (⇧⌘R). It keeps recording the sources until you stop it.
+3. Something happens: press QUICK 10s, or I at the start and O at the end.
+4. Select a deck, double-click the clip, and check it with Space, ← / →, the speed buttons and 1–4 for the best angle.
+5. On air: TAKE clip for the last event, or put the Replay A input on Program yourself and play the deck. Press LIVE to return a deck to live afterward.
 
 Live captions
--------------
+--------------------------
 
 1. Open ⋯ Tools › Captions….
 2. Choose the Audio source (Master or buses A–G) and the Spoken language (37 languages). Turn on translation if needed.
@@ -1175,9 +1626,8 @@ Live captions
 - Corrections (.csv: original,corrected) fixes names and terms that are often misheard.
 - Save .srt caption file (~/Movies/HongMix).
 
+> [!TIP]
 > Use it when you need accessibility for deaf and hard-of-hearing viewers, a lecture by an overseas speaker (an English → Korean translation line), or an SRT for in-house broadcast records.
-
----
 
 11. On-air safety
 ==================================
@@ -1185,7 +1635,9 @@ Live captions
 HongMix's safety features come in four layers: checks before the show → monitoring during the show → incident records → auto recovery. Most are off by default, so turn them on in the order below.
 
 Pre-show Check
---------------
+----------------------------
+
+<img src="../../screenshots/2.9.0/startup-en.png" width="640" alt="Pre-show Check">
 
 It opens when the app starts, and you can open it any time from HongMix menu › Pre-show Check… (to stop it, clear Show at every launch or Settings › General › On-Air Safety › Show the pre-show check at launch).
 
@@ -1197,14 +1649,15 @@ It opens when the app starts, and you can open it any time from HongMix menu ›
 The speed test and public IP check connect to Cloudflare's speed test servers. Hotspots are skipped to save data. Turn it off with Test internet speed in the pre-show check.
 
 Pre-flight Check
-----------------
+--------------------------------
 
 ⋯ Tools › Pre-flight Check… (or automatically when you press STREAM and there is a problem): shows the Output picture, live input signals, backup inputs, SRT quality, stream destinations, Recording disk (free space and recording time left), audio (silence and clipping), the renderer (drops in the last 5 minutes), FTB and NDI inputs (disconnects and recent drops, warning only) in green, yellow and red. Use Check Again to recheck.
 
-> Tip Run it once 30 minutes before the show and once right before you start. For anything yellow or worse, check the reason before moving on.
+> [!TIP]
+> Run it once 30 minutes before the show and once right before you start. For anything yellow or worse, check the reason before moving on.
 
 New version notice
-------------------
+------------------------------------
 
 HongMix checks once a day whether a new version is out and tells you.
 
@@ -1213,8 +1666,10 @@ HongMix checks once a day whether a new version is out and tells you.
 - Where it shows: in Pre-show Check › Network, as "New version %@ is available · Updating is recommended" with a download link. There is no popup and nothing installs automatically. You can keep using this version, so install after the show.
 - How to turn it off: turn off Settings › About › Updates › Check for updates. Turning off Test internet speed in the pre-show check also turns the update check off.
 
+<img src="../../screenshots/2.9.0/preflight-update-en.png" width="640" alt="New version notice in the Pre-show Check">
+
 Do Not Disturb
---------------
+----------------------------
 
 During a show, calls, texts and notifications can steal the keyboard, mouse or Companion control.
 
@@ -1223,7 +1678,9 @@ During a show, calls, texts and notifications can steal the keyboard, mouse or C
 3. The Do Not Disturb button on the top bar shows the state, and clicking it turns it on or off.
 
 Mac cleanup and system health banner
-------------------------------------
+----------------------------------------------------------------
+
+<img src="../../screenshots/2.9.0/cleanup-en.png" width="640" alt="Mac Cleanup">
 
 Sometimes macOS widget helpers (live widgets such as deliveries and sports scores) briefly freeze HongMix windows.
 
@@ -1231,13 +1688,15 @@ Sometimes macOS widget helpers (live widgets such as deliveries and sports score
 - Clean Up: restarts only the Mac's widget helper. The Mac relaunches it right away and no settings change.
 - In Mac Cleanup in the Pre-show Check, you can turn on Auto cleanup — restart Mac widgets when the display keeps stalling (for unattended 24-hour shows; each widget at most once every 30 minutes).
 
+<img src="../../screenshots/2.9.0/healthbanner-en.png" width="640" alt="System health banner">
+
 Signal loss and failover
-------------------------
+------------------------------------------------
 
 Set a Backup input for every live input (input settings › General › Signal Loss / Failover, Chapter 3).
 
 Incident Log (black box)
-------------------------
+------------------------------------------------
 
 If a signal drop, frame drop, silence, SRT loss or output error happens during streaming or recording, HongMix records it together with about 10 seconds of Program picture before and after.
 
@@ -1246,7 +1705,6 @@ If a signal drop, frame drop, silence, SRT loss or output error happens during s
 - For SRT incidents, each folder gets an srt.txt with the previous 30 seconds and a Verdict.
 
 | Verdict | Meaning |
-|---|---|
 | Connection closed | The sender or the network closed the connection |
 | No data arriving | The sender stopped or the path is blocked |
 | HongMix is reading too slowly | A problem on the HongMix side (please report it) |
@@ -1258,12 +1716,13 @@ If a signal drop, frame drop, silence, SRT loss or output error happens during s
 Old incident records are removed by Settings › Storage › Automatic cleanup (Chapter 15).
 
 Auto Recovery (Backstage)
--------------------------
+--------------------------------------------------
+
+<img src="../../screenshots/2.8.4/03-recovery-settings-en.png" width="640" alt="Crash safety net settings">
 
 Settings › General › Crash safety net. All are off by default, so you must turn them on yourself on the production Mac.
 
 | Setting | What it does | Default |
-|---|---|---|
 | Backstage: keep the Talent Display and moderator link running if HongMix stops, and restart it | A small helper process keeps drawing the Talent screen and serves the moderator link (port 8089). If HongMix disappears without a normal quit, it relaunches it (up to 3 times in 2 minutes). | Off |
 | After a restart, resume streams, recordings and overlays | When Backstage relaunches, it restores streams, recordings (as a new file), NDI, MultiCorder, overlays and video playback positions that were on before. | Off |
 | Freeze detection: restart when both the window and the picture stop | Only when both the window and the stream picture have been frozen for longer than the Freeze timeout (10, 20 or 30 seconds), it saves a report and restarts. If the window freezes but the picture is still going out, it leaves things alone. | Off |
@@ -1275,28 +1734,32 @@ Order to turn them on
 
 When it restarts
 
+<img src="../../screenshots/2.9.0/restoring-en.png" width="640" alt="Auto recovery in progress">
+
 - A red band at the top: Auto recovery — HongMix quit unexpectedly and was restarted. Streams, recordings and overlays come back in a moment. If restoring would be wrong in this situation, press Cancel recovery.
 - When it finishes, a green Recovered: … or orange Partly recovered: … band appears, and to stop everything again use Stop those outputs again.
+
+<img src="../../screenshots/2.9.0/done-en.png" width="640" alt="Recovery complete">
 
 - A normal quit from the menu restores nothing. Replay recording is not restarted.
 - Recording continues in a new file, so in editing just join the two files. In testing it came back about 2 seconds after a forced quit, and the earlier file was fine up to the moment it ended.
 
+> [!TIP]
 > Use it when unattended 24-hour streams, or worship and event broadcasts where nobody stays at the desk. Even if HongMix dies, Backstage keeps the moderator link and stage timer alive.
 
-> Warning Auto-resume restarts the stream on its own. If you worry about the Mac restarting after the show has already ended, leave this option off and turn on only Backstage.
+> [!WARNING]
+> Auto-resume restarts the stream on its own. If you worry about the Mac restarting after the show has already ended, leave this option off and turn on only Backstage.
 
 When another app takes the keyboard
------------------------------------
+----------------------------------------------------------------
 
 During a show, if HongMix is not the front app, an orange band (Keyboard control is in another app) appears at the top. Click it to return to HongMix. Companion, MIDI and web API control keep working.
 
 Crash reports and logs
-----------------------
+--------------------------------------------
 
 - On the next launch HongMix points you to the most recent crash report and shows it in Finder. Please attach the .ips / .crash file to a GitHub issue.
 - HongMix menu › Show Log. URLs are logged as scheme and host only, so stream keys, SRT passphrases and link keys are never recorded.
-
----
 
 12. Web remote and Web server
 ==========================================================
@@ -1304,7 +1767,9 @@ Crash reports and logs
 The web remote is the switcher moved into a browser. Use it from a laptop, iPad or phone on the same network. There are also role-based phone pages for moderators, Video Cue, the mixer, the teleprompter, the inbox and tally. All pages are gathered on one screen in Settings › Web server.
 
 Enable remote control
----------------------
+------------------------------------------
+
+<img src="../../screenshots/2.9.0/remote-en.png" width="640" alt="Settings › Web server › Remote control">
 
 Remote control is off by default. While it is off, ports 8088 and 8099 are not opened at all.
 
@@ -1318,17 +1783,19 @@ Remote control is off by default. While it is off, ports 8088 and 8099 are not o
 
 Changes apply immediately.
 
-> Warning Without a password, you get a warning that anyone on the same network can switch the stream. On a network shared by many people, such as venue Wi-Fi, always set a password.
+> [!WARNING]
+> Without a password, you get a warning that anyone on the same network can switch the stream. On a network shared by many people, such as venue Wi-Fi, always set a password.
 
 Web pages may connect (browser on this Mac, password required): off by default. Commands that another website sends through a browser are always blocked. When you turn this option on, a web page opened in a browser on this Mac (for example a webinar platform) is allowed to operate HongMix only when it sends the password in an X-HongMix-Key header. Browsers on other devices don't work, and after 5 wrong passwords it is blocked for a minute.
 
 Web server tab — every page on one screen
------------------------------------------
+----------------------------------------------------------------
+
+<img src="../../screenshots/2.8.5/01-webserver-en.png" width="640" alt="Settings › Web server">
 
 The Web features list shows, for each page, the port, status, Copy, New link, and an on/off switch.
 
 | Page | Port | For whom | Protection |
-|---|---|---|---|
 | Web remote | 8088 | Preview/Program, CUT and AUTO from a phone or iPad | Password (optional) |
 | HTTP API | 8088 | vMix-style commands /api/?Function=… and the status XML | Password (optional) |
 | TCP API · Companion | 8099 | Stream Deck, Companion and vMix-compatible equipment | IP restriction |
@@ -1344,15 +1811,18 @@ The Web features list shows, for each page, the port, status, Copy, New link, an
 - New link: makes a new key. The old link stops working (use it if a link leaks).
 - Check all: opens each page on this Mac through its real link and shows Working, Working · password, Off or Error. It changes nothing.
 
+> [!TIP]
 > Use it when — Check all
 > After arriving at a venue and changing networks, press it once before you send links to moderators and camera operators. If everything is green, just copy and send the links.
 
 Web remote
-----------
+--------------------
 
 Address: the Copy button on Web remote, or http://<Mac IP>:8088/.
 
 Desktop layout (1100 px wide or more)
+
+<img src="../images/en-09-web-remote-desktop.png" width="640" alt="Web remote in a desktop browser">
 
 - PREVIEW · middle column · PROGRAM. In the middle are Quick Play, CUT, 4 transition buttons with an effect ▾ and a time (ms), OVERLAY 1–8, T-BAR and FTB.
 - A playback bar under PROGRAM (click to jump to that position).
@@ -1366,15 +1836,18 @@ Title panel: while you edit text, it does not go on air. It goes out only when y
 
 iPad portrait and small windows (700–1099 px)
 
+<img src="../images/en-10-web-remote-ipad.png" width="640" alt="Web remote on an iPad">
+
 Phone (under 700 px)
+
+<img src="../../screenshots/2.8.5/07-web-remote-phone-en.png" width="450" alt="Web remote on a phone">
 
 A small PREVIEW | PROGRAM, a row of CUT · transition · FTB, and 2-column input tiles. Tabs at the bottom: Switcher, Audio, Title, More (overlays, the 4 transitions, T-Bar).
 
 Role-based phone pages
-----------------------
+--------------------------------------------
 
 | Page | Picture | How to use it |
-|---|---|---|
 | Moderator (Talent Cue) |  | Send messages, control the timer, and use Full Screen to make a tablet act as a stage monitor |
 | Video Cue remote |  | GO / STOP / ◀ ▶ / PANIC, time remaining |
 | Audio Mixer remote | — | Faders, M, S, buses |
@@ -1384,7 +1857,9 @@ Role-based phone pages
 Treat link keys like passwords. Don't post them anywhere public, and don't reuse them as your general remote-control password.
 
 Camera tally
-------------
+------------------------
+
+<img src="../images/en-12-tally.png" width="640" alt="Camera tally on a phone">
 
 1. Copy the address with Copy on Tally and open it on the camera operator's phone (http://<Mac IP>:8088/tally).
 2. Choose that camera's input.
@@ -1393,55 +1868,51 @@ Camera tally
 Tally is view-only, so it opens without the HTTP password (the IP restriction still applies). It keeps the phone screen from sleeping; if a prompt appears, tap once. To also show red for inputs inside layers and MultiLayout boxes, turn on Settings › General › On-Air Safety › One tally rule (inputs in layers and MultiLayout boxes light red too).
 
 Phone and web page features (2.9.0)
------------------------------------
+----------------------------------------------------------------
 
 The web remote, tally and role pages gained the features below. The options are in Settings › Web server, and all are off by default (the old behavior).
 
-Web remote
-Tally
-Camera role
-Audio role
+<table>
+<tr>
+<td align="center"><img src="../../screenshots/2.9.0/web-remote-en.png" width="260" alt="Web remote"> / <sub>Web remote</sub></td>
+<td align="center"><img src="../../screenshots/2.9.0/web-tally-en.png" width="260" alt="Tally"> / <sub>Tally</sub></td>
+<td align="center"><img src="../../screenshots/2.9.0/web-camera-en.png" width="260" alt="Camera role"> / <sub>Camera role</sub></td>
+<td align="center"><img src="../../screenshots/2.9.0/web-audio-en.png" width="260" alt="Audio role"> / <sub>Audio role</sub></td>
+</tr>
+</table>
 
 Two options (Settings › Web server)
------------------------------------
 
 | Option | When on |
-|---|---|
 | Instant updates (push) | The web remote and tally receive changes at once over one open connection. If it drops, the page notices within 3 seconds and goes back to the old way (asking periodically). Already open pages need a refresh |
 | Run risky buttons by press and hold | REC · STREAM · EXTERNAL · FTB run only after a 1-second press and hold, with no confirmation dialog. Let go before the ring fills to cancel. Off keeps the old confirmation dialog. Open pages follow within a few seconds |
 
 Tally page
-----------
 
 - In Program the screen flashes red with two vibrations; in Preview it is green with a short vibration. The camera operator can turn this off on the phone with Vibrate & flash (vibration works only on devices that support it).
 - Screen wake lock now applies to every phone page, so the screen doesn't go to sleep.
 
 Status badge
-------------
 
 At the top of the page: the latency in ms (round trip to HongMix), the number of other devices controlling too, and "Just changed on another device" when another device changed something a moment ago.
 
 Add to Home Screen (opens like an app)
---------------------------------------
 
 It opens with no address bar, so you can't wander off the page by accident.
 - Android (Chrome): open the page, then ⋮ menu › Add to Home screen.
 - iPhone (Safari): Share button › Add to Home Screen.
 
 Role pages
-----------
 
 Add ?role= to the address and the page opens straight in that role. The device remembers the last role. You can also change Role of this device from Role · Help at the top.
 
 | Address | Role | What you see |
-|---|---|---|
 | http://<Mac address>:8088/?role=camera | Camera (tally) | A big tally for camera operators |
 | http://<Mac address>:8088/?role=audio | Audio | Only the audio mixer |
 | http://<Mac address>:8088/ or ?role=director | Director (default) | The full remote |
 
-> Warning The web remote still follows the HTTP password and the Allow setting. Set a password on shared venue Wi-Fi.
-
----
+> [!WARNING]
+> The web remote still follows the HTTP password and the Allow setting. Set a password on shared venue Wi-Fi.
 
 13. External control
 ========================================
@@ -1449,14 +1920,30 @@ Add ?role= to the address and the page opens straight in that role. The device r
 HongMix fully supports the vMix API, so your existing controllers work as they are. Turn on remote control first (Chapter 12).
 
 | Method | Address |
-|---|---|
 | HTTP Web API | http://<Mac IP>:8088/api/?Function=Cut |
 | TCP API | Port 8099 (FUNCTION Cut) |
 | Web remote | http://<Mac IP>:8088/ |
 | Tally | http://<Mac IP>:8088/tally |
 
+Every function, with its parameters, is listed in the API function reference.
+
+TCP API (port 8099)
+--------------------------------------
+
+The TCP API is the vMix TCP protocol that Companion and other controllers use for instant feedback. Each command is one line:
+
+| Command | What it does |
+| FUNCTION Cut · FUNCTION PreviewInput Input=2 | Runs a function (same names and parameters as HTTP) |
+| XML · XMLTEXT vmix/active | Returns the full XML status, or one value from it |
+| TALLY | Returns the tally of every input (0 off · 1 program · 2 preview) |
+| SUBSCRIBE TALLY · SUBSCRIBE ACTS | Sends tally or activator changes as they happen (UNSUBSCRIBE stops) |
+| VERSION · QUIT | Version, close the connection |
+
+> [!IMPORTANT]
+> The HTTP password does not cover TCP 8099. A TCP client can't be asked for a password, so by default port 8099 follows only Allow and Only these IPs. To restrict it when a password is set, turn on With a password, TCP 8099 only from this Mac and the listed IPs in Settings › Web server (off by default). Then TCP works from this Mac and from the IPs in the list only. See Chapter 12.
+
 Bitfocus Companion / Stream Deck
---------------------------------
+----------------------------------------------------------------
 
 1. In Companion, add the vMix module.
 2. Enter the Mac's IP and port 8088. TCP 8099 is also used for status feedback.
@@ -1467,27 +1954,25 @@ With the existing vMix module there is nothing extra to install. For HongMix-spe
 The new HongMix Companion module (Video Cue progress, Talent Cue timer, MultiLayout scenes, and buttons that follow inputs and cues) is not in the Companion list yet and requires Companion 5.1 or later. Get the companion-module/ folder, run npm install and npm run package on Node.js 22, and import the resulting .tgz in Companion › Modules. We have not verified these steps ourselves yet, so if you need a verified environment, use the existing vMix module.
 
 API examples
-------------
+------------------------
 
-`
-http://<Mac IP>:8088/api/?Function=PreviewInput&Input=2
-http://<Mac IP>:8088/api/?Function=Fade&Duration=1000
-http://<Mac IP>:8088/api/?Function=OverlayInput1In&Input=5
-http://<Mac IP>:8088/api/?Function=SetText&Input=3&SelectedName=Headline.Text&Value=Hello
-http://<Mac IP>:8088/api/?Function=LayerPreset&Input=4&Value=1,Interview
-http://<Mac IP>:8088/api/?Function=OpenWindow&Value=replay
-http://<Mac IP>:8088/api/?Function=ShowInputProperties&Input=2&Value=3
-`
+    http://<Mac IP>:8088/api/?Function=PreviewInput&Input=2
+    http://<Mac IP>:8088/api/?Function=Fade&Duration=1000
+    http://<Mac IP>:8088/api/?Function=OverlayInput1In&Input=5
+    http://<Mac IP>:8088/api/?Function=SetText&Input=3&SelectedName=Headline.Text&Value=Hello
+    http://<Mac IP>:8088/api/?Function=LayerPreset&Input=4&Value=1,Interview
+    http://<Mac IP>:8088/api/?Function=OpenWindow&Value=replay
+    http://<Mac IP>:8088/api/?Function=ShowInputProperties&Input=2&Value=3
 
 Calling /api/ with no function returns the vMix-format XML status. It includes <inputSrtStats> for each SRT input, plus <hmVideoCue>, <hmMultiLayout>, <hmOutputs> and HyperDeck and Videohub state. The Companion vMix module does not read these HongMix elements, but modules that parse the XML and your own scripts can.
 
-> Note — format string In the API, Companion and the web remote, format is "1080p 50" as before (it briefly changed to no space in 2.8.9 and was restored in 2.9.0). The new fields formatLabel ("1080p50") and scan ("p" or "i") are provided alongside.
+> [!NOTE]
+> Format string In the API, Companion and the web remote, format is "1080p 50" as before (it briefly changed to no space in 2.8.9 and was restored in 2.9.0). The new fields formatLabel ("1080p50") and scan ("p" or "i") are provided alongside.
 
 HongMix-specific functions (main ones)
---------------------------------------
+----------------------------------------------------------------
 
 | Tool | Functions |
-|---|---|
 | Layers and position | SetFitMode, SetZoomX / SetZoomY, LayerLayout, SetLayer, LayerPreset / LayerPresetSave, SetLUT |
 | Outputs | SetOutputSource (Value=output,source: Program, Clean, Preview, Output2–Output4, MultiView, an input), SetOutputOverlays, SetOutputOrientation, SetOutputCrop, SetRecordingFormat, SetDelay / DelayDump |
 | Video Cue | VideoCueGo, VideoCueStop, VideoCuePanic, VideoCueNext, VideoCuePrevious, VideoCueSelect, VideoCueAdd, VideoCueFrame |
@@ -1500,10 +1985,12 @@ HongMix-specific functions (main ones)
 | Scoreboard | ScoreboardScore, ScoreboardPeriod, ScoreboardClock, ScoreboardReset |
 | Other | RundownNext, ClockStart / ClockStop / ClockReset, OpenWindow / CloseWindow, ShowInputProperties, AddInput (Value=TestSignal, VideoCue, MultiLayout …), audio SetBusSend, PluginOn, AudioPlugin* and ducking functions |
 
-For exact parameters, see docs/FUNCTIONS.md.
+For exact parameters, see the API function reference.
 
 Scripts
---------
+--------------
+
+<img src="../../screenshots/2.8.1/04-scripts-en.png" width="640" alt="Scripts">
 
 Window › Scripts. Make several actions into one named bundle and run it with a single button.
 
@@ -1512,14 +1999,14 @@ Window › Scripts. Make several actions into one named bundle and run it with a
 3. Test it with Run. Stop a running script with Stop, or everything with Stop all.
 4. Start it with ScriptStart (Value = name) from a shortcut, MIDI, Companion or a trigger.
 
-`
-Function=OverlayInput1Out
-Function=Fade&Input=Opening Video&Duration=1000
-Sleep 12000
-Function=Fade&Input=Camera 1&Duration=500
-Function=OverlayInput2In&Input=Name Title
-`
+    ## Opening
+    Function=OverlayInput1Out
+    Function=Fade&Input=Opening Video&Duration=1000
+    Sleep 12000
+    Function=Fade&Input=Camera 1&Duration=500
+    Function=OverlayInput2In&Input=Name Title
 
+> [!TIP]
 > Use it when you have to press several buttons in the same order every time, such as an opening or closing. Put ScriptStart on a single Stream Deck button and mistakes go down.
 
 MIDI
@@ -1534,15 +2021,15 @@ Settings › MIDI:
 
 Test every assignment before the show.
 
----
-
 14. HyperDeck and Videohub
 ====================================================
 
 HongMix controls any number of Blackmagic HyperDecks (recorder/players) and Videohubs (routers), as long as each has a different IP. Both features are off by default.
 
 Turning them on and adding devices
-----------------------------------
+----------------------------------------------------------------
+
+<img src="../../screenshots/2.9.0/blackmagic-en.png" width="640" alt="Settings › Blackmagic">
 
 1. Open Settings › Blackmagic. (It is the same switch as Blackmagic HyperDeck / Blackmagic Videohub in Settings › General › Extra features.)
 2. Turn on Use HyperDecks / Use Videohub routers.
@@ -1551,7 +2038,9 @@ Turning them on and adding devices
 5. Record all / Stop all: record or stop every connected HyperDeck at once (HyperDeckRecordAll / HyperDeckStopAll).
 
 HyperDeck
----------
+------------------
+
+<img src="../../screenshots/2.9.0/hyperdeck-en.png" width="640" alt="HyperDeck window">
 
 Window › HyperDeck (Tools › HyperDeck if the Tools menu is on).
 
@@ -1560,12 +2049,17 @@ Window › HyperDeck (Tools › HyperDeck if the Tools menu is on).
 3. When the connected input goes to Program, the HyperDeck plays. When it leaves Program, choose Play, Stop, or Stop, back to the clip start.
 4. Previous clip / next clip, record / stop recording, clip length and time remaining.
 
+<img src="../../screenshots/2.8.6/04-hyperdecktile-en.png" width="504" alt="HyperDeck input tile">
+
 Under the connected input tile appear the deck name, current clip, time remaining and the ● Record / ⏮ / ▶⏸ / ⏭ buttons. The name you set shows on tiles, tally, MultiView and the web remote.
 
+> [!TIP]
 > Use it when you run the broadcaster's way, rolling a VCR stored on a HyperDeck with one cut on the switcher. Put the input in Program and the deck plays by itself; take it out and it stops.
 
 Videohub
---------
+----------------
+
+<img src="../../screenshots/2.9.0/videohub-en.png" width="640" alt="Videohub window">
 
 Window › Videohub (Tools › Videohub if the Tools menu is on). Shows the names, connections and locks of Videohubs on the same network in real time.
 
@@ -1579,9 +2073,8 @@ Window › Videohub (Tools › Videohub if the Tools menu is on). Shows the name
 - If the connection drops, it reconnects automatically with "Connection lost — reconnecting…".
 - API: VideohubRoute (Value=output,input), choose a unit with Device=.
 
-> Note HyperDeck and Videohub were tested with simulated devices. Reports from real hardware are welcome. This feature came in as a community contribution (from otiumvisuals).
-
----
+> [!NOTE]
+> HyperDeck and Videohub were tested with simulated devices. Reports from real hardware are welcome. This feature came in as a community contribution (from otiumvisuals).
 
 15. Settings tabs
 ==================================
@@ -1589,7 +2082,6 @@ Window › Videohub (Tools › Videohub if the Tools menu is on). Shows the name
 Open Settings with ⌘,. There are 10 tabs: Video · Network · Web server · Blackmagic · General · Appearance · Storage · About · Shortcuts · MIDI.
 
 | Tab | What is in it | Details |
-|---|---|---|
 | Video | Program Format: canvas size, frame rate (with descriptions), p/i scan | Chapter 9 |
 | Network | Extra NDI discovery IPs, NDI Runtime, Web Browser Engine and DeckLink status, Web Remote / API status | Below |
 | Web server | Remote control, the web features list (copy, new link, on/off), Check all | Chapter 12 |
@@ -1602,22 +2094,25 @@ Open Settings with ⌘,. There are 10 tabs: Video · Network · Web server · Bl
 | MIDI | MIDI mappings, learn, templates, LED tally, Mackie Control (X-Touch) | Chapter 13, Chapter 7 |
 
 Video
---------
+----------
+
+<img src="../../screenshots/2.8.9/01-video-settings-en.png" width="640" alt="Settings › Video">
 
 You can change it after stopping all outputs. Inputs are scaled to the program format with letterboxing, regardless of their resolution or aspect ratio. See Chapter 9 for details.
 
 Network
---------
+--------------
 
 - Extra NDI discovery IPs (comma-separated): enter the IPs of NDI devices on other subnets or remote sites to find sources without mDNS.
 - Shows the status of NDI Runtime, Web Browser Engine, DeckLink (available / none) and Web Remote / API.
 - Remote control is not here; it is on the Web server tab.
 
 General
---------
+--------------
+
+<img src="../../screenshots/2.9.0/general-en.png" width="640" alt="Settings › General">
 
 | Group | Setting | Description | Default |
-|---|---|---|---|
 | | Language (shown as "언어 / Language") | Korean / English. It changes immediately and streaming and recording continue | Mac setting |
 | Extra features | Remote Guests (VDO.Ninja) | The remote-guest button and input type (Chapter 3) | Off |
 | | Blackmagic Videohub | Videohub window and API (Chapter 14) | Off |
@@ -1640,14 +2135,14 @@ General
 | | Turn on / off Do Not Disturb when HongMix opens / quits, Approve… | Chapter 11 | |
 | | Show the pre-show check at launch, Test internet speed in the pre-show check | Chapter 11 | |
 
-> Recommended — production Mac
+> [!IMPORTANT]
+> Production Mac
 > Turn on the Backstage crash safety net, turn on both Do Not Disturb options, keep the Safety defaults, and for long shows turn on Audio outputs follow the device clock.
 
 Appearance
-----------
+--------------------
 
 | Setting | Description | Default |
-|---|---|---|
 | Skin | Black & White: a black-and-white screen with color only where it means something (Program red · Preview green), with glass-style top and bottom bars. Default: the older HongMix look (Output green · Preview orange) | Black & White |
 | Hardware look (raised buttons · mixer strips · transition panel) | Console style. Off gives a flat look | |
 | Brushed-metal background | A subtle texture on the hardware-look background | Off |
@@ -1657,29 +2152,33 @@ Appearance
 | Modules layout (experimental) | A quick-control column between the inputs and the Audio Mixer (Video Cue · Talent Cue · Scoreboard · Replay · PTZ). Add modules in View › Modules | Off |
 | Show the clock above the transition column | The current time above the transition column | Off |
 
+> [!TIP]
 > Use it when — compact look you want to see more input tiles on one screen of a 13–14 inch laptop.
 
 Storage
---------
+--------------
+
+<img src="../../screenshots/2.8.4/01-storage-en.png" width="640" alt="Settings › Storage">
 
 - By type: usage for recordings, the replay buffer (video recorded for replays during the show), incident records, and app caches (slide cache — images converted from PowerPoint and Keynote; browser cache — logins are kept; temporary files made by macOS). Recalculate, Show in Finder, Clear now or Clear at next launch.
 - Clear the replay buffer when HongMix quits: saved clips and exported files are never deleted.
 - Automatic cleanup › Clean up old records automatically: deletes incident records (black box snapshots and logs) and freeze reports, oldest first, once they pass Keep for or exceed Max size. It runs quietly 1 minute after you turn it on and every 6 hours after that, with no effect on the show. Recording files are never deleted automatically.
 - Move recordings to the Trash › Choose and move to Trash…: moves the recordings you check in the list to the Trash (Select older than 30 days, Deselect). You can recover them until you empty the Trash, and a file being recorded right now can't be chosen.
 
-> Tip After an event, back up your recordings and then clean up here. Plenty of free disk space before the next show is what lets the recording safety features work properly.
+<img src="../../screenshots/2.8.4/02-recordings-en.png" width="640" alt="Move recordings to the Trash">
+
+> [!TIP]
+> After an event, back up your recordings and then clean up here. Plenty of free disk space before the next show is what lets the recording safety features work properly.
 
 About
---------
+----------
 
 Version and build, credits, contact, and open-source View notices.
 
 Shortcuts
----------
+------------------
 
 Press a key to attach a function. You can also set an input number or name and a value. Some functions, such as NextPicture / PreviousPicture, control Program (or Preview if there is none) when the input is left empty.
-
----
 
 16. Troubleshooting and known limits
 ================================================================
@@ -1743,12 +2242,11 @@ The API format string changed in 2.8.9 and my Companion buttons no longer match.
 2.9.0 restored the old notation (1080p 50). The new notation is in formatLabel.
 
 Known limits
-------------
+------------------------
 
 Written honestly. Please check these before a show.
 
 | Item | Details |
-|---|---|
 | File sync realignment | When the sound of a media file is realigned to the picture frame, a very short tick may be heard. It is planned to be fixed in the next version. |
 | Not verified on real hardware | Real DeckLink output and interlaced on a real screen, HyperDeck, Videohub and X-Touch (tested only with simulators), OMT senders, and HongMix Companion module packaging have not been verified on real equipment or environments. Reports are welcome. |
 | Long runs | Soak tests longer than 8 hours have not been done yet. For a long show, run it for a long time on the same Mac beforehand. |
@@ -1762,15 +2260,13 @@ Written honestly. Please check these before a show.
 | Notarization | Not notarized by Apple yet, so the first launch needs right-click → Open. |
 | Compatibility with older versions | New 2.8.x settings (interlaced, per-output formats, Test Signal, scope cells and so on) are ignored by older versions or open as a default picture. Keep production Macs on the same version. |
 
----
-
 Appendix A. Field checklist
 ======================================================
 
 Print it and use it.
 
 Before the show (the day before to 30 minutes before)
------------------------------------------------------
+----------------------------------------------------------------
 
 - [ ] HongMix is the same version on every production Mac
 - [ ] Power adapter connected, lid open, temperature normal (Pre-show Check)
@@ -1788,7 +2284,7 @@ Before the show (the day before to 30 minutes before)
 - [ ] The Test Signal is not left in Program (no ⚠ TEST SIGNAL marker)
 
 During the show
----------------
+------------------------------
 
 - [ ] Keep an eye on Render / Drop at the top
 - [ ] STREAM is red (connected) — if it blinks orange, check the Stream monitor
@@ -1797,16 +2293,14 @@ During the show
 - [ ] If something goes wrong, don't panic: backup input, FTB, DUMP (if using delay)
 
 After the show
---------------
+----------------------------
 
 - [ ] Stop STREAM first, then REC (confirm in the dialog)
 - [ ] Play the recording and check the start, middle and end, and copy it to a backup disk
-- [ ] If there were incidents, keep the reports in ~/Movies/HongMix/Incidents` (Status Board › Save Report…)
+- [ ] If there were incidents, keep the reports in ~/Movies/HongMix/Incidents (Status Board › Save Report…)
 - [ ] If you shared links externally, rotate the keys with New link
 - [ ] Clean up the replay buffer and old recordings in Settings › Storage
 - [ ] Confirm Do Not Disturb is off
-
----
 
 Appendix B. vMix feature map
 ========================================================
@@ -1814,7 +2308,6 @@ Appendix B. vMix feature map
 A map for people who know vMix. "Close" means the same goal but a different way of doing it.
 
 | vMix | HongMix | Notes |
-|---|---|---|
 | Preview / Output, Cut, Fade, Quick Play, T-Bar | Same | Shortcuts are the vMix default set too |
 | Overlay 1–4 | Overlays 1–8 | 8 channels |
 | Stinger | Stinger | Media input + cut point |
@@ -1848,13 +2341,11 @@ A map for people who know vMix. "Close" means the same goal but a different way 
 | (none) | Black-box incident log, auto recovery, freeze detection, pre-show and pre-flight checks | On-air safety |
 | (none) | Multiple HyperDecks and Videohubs, X-Touch | Blackmagic and Mackie control |
 
----
-
 Appendix C. Requirements and credits
 ================================================================
 
 Requirements
-------------
+------------------------
 
 - An Apple Silicon Mac (M1 or later). Intel Macs are not supported.
 - macOS 14 Sonoma or later. Live captions use the new engine on macOS 26 or later, and AI upscaling needs macOS 26 or later.
@@ -1862,10 +2353,494 @@ Requirements
 - Optional equipment: Blackmagic DeckLink / UltraStudio (Desktop Video driver), NDI equipment, Blackmagic HyperDeck and Videohub, Behringer X-Touch (Mackie Control), PTZ cameras (VISCA over IP or NDI PTZ), MIDI controllers, Stream Deck (Companion).
 
 Credits and license
--------------------
+--------------------------------------
 
 - Made by Hong Seunghoon (홍승훈), Korea.
 - Open-source components (FFmpeg, libsrt, the NDI runtime, Chromium and others) and their licenses: Settings › About › View notices, and docs/THIRD-PARTY-NOTICES.txt.
-- Feedback and bug reports: github.com/HongMix/HongMix/issues (https://github.com/HongMix/HongMix/issues)
+- Feedback and bug reports: github.com/HongMix/HongMix/issues
 
 vMix is a trademark of StudioCoast Pty Ltd. HongMix is an independent project and is not affiliated with or endorsed by StudioCoast. NDI® is a registered trademark of Vizrt NDI AB; DeckLink, HyperDeck and Videohub are trademarks of Blackmagic Design Pty Ltd; and X-Touch is a trademark of Behringer.
+
+17. Keyboard shortcuts
+============================================
+
+Every key HongMix knows, by window. A window's keys work only while that window is in front. If HongMix is not the front app during a show, an orange band warns you (Chapter 11).
+
+> [!TIP]
+> Any function can also go on a key of your own (Settings › Shortcuts), a MIDI controller, or a Companion / Stream Deck button. See Your own shortcuts and other controllers below.
+
+Main window
+----------------------
+
+| Key | Action |
+| Space | CUT (Preview to Program) |
+| Return | Quick Play (runs transition 1) |
+| 1 – 9 | Input 1–9 to Preview |
+| ⌘1 – ⌘9 | Input 1–9 straight to Program |
+| ⌥1 – ⌥4 | Transitions 1–4 |
+| ⇧⌘B | FTB (Fade To Black), again to come back |
+| ⌘I | Add Input |
+
+Menus
+----------
+
+| Key | Menu item |
+| ⌘, | HongMix › Settings… |
+| ⌘Q | HongMix › Quit HongMix. While something is streaming or recording, it asks first (Quitting stops all outputs and finalizes the recordings.) |
+| ⌘N | File › New Project |
+| ⌘O | File › Open Project… |
+| ⌘S | File › Save Project… (always asks for a file name, see Chapter 18) |
+| ⌘W | File › Close Window: closes the front tool window or sheet. It never closes the main switcher window or a Display output; there it only beeps. A question box (for example "Stop the stream?") must be answered with a button, so ⌘W beeps there too |
+| ⌘+ / ⌘− / ⌘0 | Window › Zoom In / Zoom Out / Actual Size (interface zoom) |
+| ⇧⌘T | Tools › ToolViewer (only when Settings › General › Extra features › Tools menu and ToolViewer is on) |
+
+> [!WARNING]
+> ⌘N and ⌘O stop every output. Keep Settings › General › Safety › Ask before New / Open while streaming or recording on (default).
+
+Replay
+------------
+
+In the Replay window (Chapter 10):
+
+| Key | Action |
+| ⇧⌘R | Record on / off (replay recording) |
+| 1 – 4 | Camera angle of the selected channel(s) |
+| Space | Play / Pause |
+| ← / → | Back 1 frame / Forward 1 frame |
+| I | SET IN |
+| O | SET OUT / SAVE CLIP |
+
+Video Cue
+------------------
+
+In the Video Cue window (Chapter 3):
+
+| Key | Action |
+| Space | GO (start the next cue) |
+| Esc | STOP (fade out the current cue) |
+
+While you are typing in a field (a cue name, a number), Space and Esc belong to the field: Esc ends the typing.
+
+MultiLayouts
+------------------------
+
+In the MultiLayouts window (Chapter 3):
+
+| Key | Action |
+| Return / Enter | TAKE (the preview scene goes on air) |
+| 1 – 9 | Take scene 1–9 |
+| ← / → | Previous / next scene |
+
+While you are typing in a field (renaming a scene), the keys go to the field.
+
+ToolViewer
+--------------------
+
+| Key | Action |
+| ⌃⌘F | Full screen |
+| ⌘Esc | From a tool shown large, back to the grid |
+
+The tools inside ToolViewer keep their own keys (Video Cue Space / Esc, MultiLayouts 1–9, ← → and Enter).
+
+PTZ Control
+----------------------
+
+In the PTZ Control window (Chapter 6). The keys go by their place on the keyboard, so they also work with a Korean input source.
+
+| Key | Action |
+| 1 – 9 | Select PTZ camera 1–9 |
+| Tab | Next camera |
+| W / A / S / D | Tilt up / pan left / tilt down / pan right (hold) |
+| Q / E | Zoom in / out (hold) |
+| Z / X | Focus near / far (hold) |
+| F | Auto focus |
+| U I O · J K L · M , . | Recall presets 1–9 |
+| Shift (held) | Faster movement |
+
+Releasing a key stops that movement. When the window loses focus, every movement stops. While you type a preset name, the keys go to the field; Esc or Return leaves the field.
+
+Teleprompter
+------------------------
+
+In the Teleprompter window (Chapter 9), when you are not editing the script:
+
+| Key | Action |
+| Space | Start / pause |
+| ← / → | Slower / faster |
+| ↑ / ↓ | One line back / one line forward |
+| Page Up / Page Down | Previous block / next block |
+| B | Black |
+| ⌘Return | Apply the script changes |
+| Esc | Leave the script editor (then the keys above work) |
+
+Input position and layers editor
+----------------------------------------------------------------
+
+In the picture editor of an input's Position and Layers tabs (Chapter 6):
+
+| Key | Action |
+| ←→↑↓ | Move 1 px (click the picture first; it shows Arrow keys active) |
+| ⇧ + arrow | Move 10 px |
+| ⌘A | Select every layer (Layers tab) |
+| ⌘Z | Undo the last change |
+
+Remote Guests chat
+------------------------------------
+
+In the Remote Guests window, ⌘Return sends the chat message.
+
+Web Browser inputs and Display output
+----------------------------------------------------------------
+
+- Web Browser input: while you operate a page with the keyboard, keys go to the page. Esc hands the keyboard back to the switcher (Chapter 3).
+- Display output in full screen: Esc closes it (double-click and right-click do too, Chapter 9).
+
+Dialogs
+--------------
+
+- Return presses the highlighted button (OK, Save, Close).
+- When you stop a running recording or stream from the bottom bar, HongMix asks first, and Return chooses Cancel. To stop, click Stop recording / Stop stream.
+
+Your own shortcuts and other controllers
+----------------------------------------------------------------
+
+Settings › Shortcuts (Chapter 15):
+
+1. Click Add Shortcut, then press the key (with ⌘ ⌥ ⇧ ⌃ if you like).
+2. Choose the function, and if needed an input and a value.
+3. Or click Add vMix default set (F1–F4 overlays, F5 record, F6 stream, F12 FTB).
+
+- Your own shortcut takes priority over the built-in keys above (for example, if you put Space on something else, Space no longer cuts).
+- They don't fire while you are typing in a text field or a web page.
+- In the Video Cue, MultiLayouts and ToolViewer windows, the plain keys those windows use (Space, Esc, 1–9, arrows, Return) stay with the window.
+- If a shortcut's function fails, the reason appears at the bottom of the main window (Shortcut ⌘X: …).
+- Shortcuts belong to this Mac, not to the project (Chapter 18).
+
+The same functions can be run from MIDI (Settings › MIDI), Bitfocus Companion / Stream Deck and the HTTP / TCP API (Chapter 13). The full list of function names is in FUNCTIONS.md.
+
+18. Projects and backups
+================================================
+
+A project (.bmix file) is one show: inputs, outputs, overlays, MultiViews and so on. Things that belong to the Mac rather than to one show (language, shortcuts, MIDI, presets, web server) are app settings and are not in the project. HongMix also saves the current session on its own every few seconds, so you rarely lose work.
+
+Saving and opening a project
+--------------------------------------------------------
+
+File menu:
+
+| Item | What it does |
+| New Project (⌘N) | Starts an empty project. The program format and scan (p/i) stay as they were. The bottom-bar layout is the one you saved with Use this layout for new projects |
+| Open Project… (⌘O) | Opens a .bmix file (a .json project works too) |
+| Save Project… (⌘S) | Saves everything to a .bmix file. It asks for a name and place every time (suggested name HongMix Project.bmix); there is no separate Save As |
+
+- New Project and Open Project stop every output. While anything is streaming or recording, HongMix asks first (Opening another project stops all outputs.) as long as Settings › General › Safety › Ask before New / Open while streaming or recording is on (default).
+- Before New or Open replaces the current session, HongMix saves it and keeps a backup (below).
+- To keep versions of a show, save under a new name each time (for example Sunday-v2.bmix).
+
+> [!WARNING]
+> A project file holds stream keys and SRT passphrases in plain text. Don't post a .bmix file publicly or attach it to an issue without removing them.
+
+Autosave and the last session
+----------------------------------------------------------
+
+- HongMix saves the current session every 5 seconds (only when something changed), and again when it quits or is stopped by a script.
+- File: ~/Library/Application Support/HongMix/last-session.bmix
+- At launch HongMix opens the last session automatically, so after a crash or a power cut you lose at most a few seconds of changes.
+- If the last session can't be read (for example, it was written by a newer HongMix), HongMix starts empty and says The last session could not be opened. The file is kept as last-session.unreadable-<date and time>.bmix in the same folder (Show in Finder) and is never overwritten.
+
+To bring back streams, recordings and overlays automatically after a crash, use Auto Recovery (Backstage) (Chapter 11).
+
+Session backups
+------------------------------
+
+In the same folder HongMix keeps the three previous sessions:
+
+| File | When it is made |
+| last-session.1.bmix | Newest backup |
+| last-session.2.bmix | The one before |
+| last-session.3.bmix | Oldest (removed when a new one comes in) |
+
+A backup is made at every launch (before the last session is opened) and before New Project or Open Project…. If the session hasn't changed since the last backup, no new one is made, so a crash loop can't push out the good ones.
+
+Recovering a session
+1. In Finder, Go › Go to Folder… (⇧⌘G), type ~/Library/Application Support/HongMix and press Return.
+2. Copy the backup you want (for example last-session.1.bmix) to the Desktop. The names shift at the next backup, so work on a copy.
+3. In HongMix, File › Open Project… and choose the copy.
+
+What a project holds and what stays on the Mac
+----------------------------------------------------------------
+
+| In the project (.bmix) | On this Mac only (app settings) |
+| Program format and scan (p/i) | Language, skin and the other Settings options (everything except the program format) |
+| Inputs with all their settings: position, layers, color and LUT path, key, audio (EQ, delay, plugins and their state), triggers, PTZ connection and presets, backup input | Settings › Shortcuts and Settings › MIDI |
+| Program and Preview, transitions 1–4, Stinger, overlay settings | Web server and remote control (including the HTTP password) |
+| Outputs: recording, stream (with keys), External (NDI · DeckLink), Output 2–4 sources | Display output monitors and output windows |
+| Audio: master volume, buses, ducking | Layer presets, recent and saved SRT, MultiLayout library layouts |
+| MultiViews, MultiCorder settings | Caption settings, Talent Cue, Remote Studio links |
+| Data Sources, Scheduler, Rundown | HyperDeck and Videohub devices |
+| Replay settings, Video Cue lists and players, Remote Guests room, Teleprompter script and display profiles | Replay export options |
+| Modules layout of the bottom bar | Title templates you saved, slide cache, web-page logins (files in ~/Library/Application Support/HongMix) |
+
+App settings are stored in the macOS settings domain com.hongseunghoon.HongMix. HongMix Backstage (auto recovery) has its own domain, com.hongseunghoon.HongMix.backstage.
+
+> [!TIP]
+> Back up app settings before reinstalling the Mac or moving to another one. Quit HongMix, then in Terminal:
+> `bash
+> defaults export com.hongseunghoon.HongMix ~/Desktop/HongMix-settings.plist
+> `
+> Bring them back on the other Mac (HongMix quit) with defaults import com.hongseunghoon.HongMix ~/Desktop/HongMix-settings.plist. The file contains your web server password, so keep it private.
+
+Moving a project to another Mac
+--------------------------------------------------------------
+
+1. On the old Mac, File › Save Project…. Copy the .bmix file and every media file (videos, images, slides, LUTs, Stinger) to the new Mac.
+2. Put the media at the same paths if you can. The project stores full file paths, so a file in another place can't play; open that input's settings and choose it again with Browse….
+3. On the new Mac, File › Open Project….
+4. Check each input:
+   - Cameras, capture devices, audio devices and screens are remembered by this Mac's device IDs. If one shows nothing, choose the device again in the input settings.
+   - NDI, SRT and stream inputs connect by name or address, so check they are reachable from the new network.
+5. Check the recording folder of each output. A folder on an external disk that isn't connected won't work.
+6. Open the Pre-show Check (Chapter 11). If a channel uses an Audio Unit plugin that isn't installed on this Mac, it says so (Audio Unit '…' is not on this Mac — this strip plays without it). If AU plugins are off in Settings › General on this Mac, it says that too. Install the plugin or turn the option on.
+7. App settings (shortcuts, MIDI, presets, web server) don't come with the project. Set them again, or move them with defaults export / import (above).
+
+> [!TIP]
+> Video Cue lists can be packed with their media: right-click a list tab › Make a Package (List + Media)…. When you open a list whose media isn't found, HongMix offers Choose folder… and finds the files by name (Chapter 3).
+
+> [!WARNING]
+> Use the same HongMix version on both Macs. Older versions ignore newer settings or open them with defaults (Known limits).
+
+19. Performance and diagnostics
+==============================================================
+
+How to tell whether the Mac keeps up, where HongMix writes down what went wrong, and what to send when you report a problem.
+
+Reading the top bar
+--------------------------------------
+
+<img src="../../screenshots/2.9.0/topbar-en.png" width="640" alt="Top bar">
+
+The numbers refresh once a second.
+
+| Chip | Meaning | Orange when |
+| FPS | Program frame rate (for example 59.94) | — |
+| Render | Average time to draw one frame over the last second | Above 80% of the frame budget |
+| Max | Slowest frame in the last second | Above the frame budget |
+| Drop | Frames the renderer skipped because it was late, since launch. Click it to reset to 0 | Above 0 |
+| CPU · GPU · RAM | Use of the whole Mac (not only HongMix). Hover over RAM to see how much HongMix uses | CPU above 80%, GPU above 85%, RAM above 90% |
+| Display lag | The Mac is drawing HongMix windows late. Output is not affected. Click it to open the Pre-show Check (Mac cleanup) | Shown only when it happens |
+
+The frame budget is the time one frame may take: 1000 ÷ frame rate (59.94p ≈ 16.7 ms, 50p = 20 ms, 29.97p ≈ 33.4 ms). Render well under the budget and Drop staying at 0 is what you want.
+
+> [!TIP]
+> Click Drop right before the show starts. Any number you see afterwards happened during the show.
+
+Statistics & Monitoring window
+------------------------------------------------------------
+
+Open it with the chart button at the right end of the bottom bar. It is a separate window, so you can move it to another display or desktop. It has five tabs:
+
+| Tab | What's inside |
+| Overview | Pre-flight Checklist with Run Full Check and Save Diagnostic Report…, and Preview / Program confidence monitors |
+| Inputs & Devices | Connected Broadcast Devices (inputs, DeckLink, NDI Runtime), per-input diagnostics, the Final CoreAudio output ring |
+| Network | Network Summary (SRT links, worst RTT and loss, running streams), each SRT link, NDI inputs |
+| Outputs | Every output with its encoder and bitrate |
+| Diagnostics | All of the above plus the Renderer box and the Health Graphs |
+
+Renderer box (Diagnostics tab): Average, Max (1 s), Frame budget, Renderer Dropped, UI response delay (max / 1 s) and the Output monitor fps.
+
+- UI response delay is how late the window's own 20 ms timer ran. A high value means the window was slow to react; on its own it does not mean the output dropped. Check Renderer Dropped and the real recording or receiver too.
+- Per input: Late frames count frames that arrived more than 1.5 frames late. Steady arrival intervals (about 33 ms for 30p, 17 ms for 59.94p) are normal; jumpy values point to the source (camera or network).
+- Reset (top right) sets the frame-delay, mixer and CoreAudio underrun counters back to 0. Recording and output are not affected. Reset, play the problem part again, and compare.
+
+Health Graphs
+
+Health Graphs (last 2 min) on the Diagnostics tab keep the last 120 seconds, so you can see a hiccup that happened while you were looking elsewhere:
+
+- Render time (max) with the frame budget as a dashed line
+- Dropped frames / s
+- Stream bitrate (total)
+- SRT RTT (worst link) and SRT loss (worst link)
+- UI response delay (max / 1 s)
+
+Below them: Last frame drop, Last signal loss and Last SRT loss, each with how many seconds ago (red under 10 seconds, orange after that, green when none).
+
+Black box and incident records
+------------------------------------------------------------
+
+When something goes wrong, HongMix saves a record. While any output is running (stream, recording, External, Display …) or MultiCorder is on, it also keeps a small picture of the output every second and adds the pictures from before and after to the record.
+
+| Kind | When |
+| Signal lost | An input in Program or on an overlay loses its signal |
+| Frame drop | The renderer dropped frames while an output was running, or a video on air stopped moving (HongMix restarts it) |
+| Silence | Master silent for over 5 s (only while an output runs) |
+| SRT loss | Loss or dropped packets on an SRT link |
+| Output error | An output reports an error |
+| Mac sleep | The Mac went to sleep and woke up (for example, the lid was closed) |
+| Mac Cleanup | The widget helper was restarted by Mac Cleanup |
+
+- Folder: ~/Movies/HongMix/Incidents/<date>_<time>_<kind>/ with about 12 pictures before (before_01.jpg …) and 10 after (after_01.jpg …). SRT records also get srt.txt.
+- Summary of every record: ~/Movies/HongMix/Incidents/incidents.txt. Past 5 MB it rolls over to incidents.1.txt.
+- The same kind is recorded at most once every 10 seconds.
+- ⋯ Tools › Status Board / Black Box… lists this session's records and saves them with Save Report…. Verdicts for SRT are explained in Chapter 11.
+- Old records are removed by Settings › Storage › Automatic cleanup (Chapter 15).
+
+HongMix keeps the Mac and its displays from going to sleep on their own while it runs. Closing a MacBook lid still puts it to sleep, and that shows up as a Mac sleep record.
+
+MultiView under load
+----------------------------------------
+
+When rendering gets tight, MultiViews give up frames first so Program and the other live outputs keep full rate.
+
+- If frames drop, or the average render time goes above 70% of the frame budget, MultiViews are drawn on every 2nd frame, then every 4th, up to every 8th. The last MultiView picture is repeated in between.
+- After 5 calm seconds (render under 40% of the budget) it steps back up.
+- The bottom bar shows High render load: MultiView lowered to … fps (protecting live outputs), and later MultiView back to full frame rate. The MultiView editor shows the current rate too.
+- A MultiView costs nothing while it isn't on a monitor, window or output.
+
+What lowers the load
+----------------------------------------
+
+Start with the biggest:
+
+| What | Where |
+| AI features: background removal (use Fast at 59.94p), AI upscaling (only on inputs that need it), AI slow motion in Replay | Input settings › Key, AI upscaling (Chapter 6); Replay settings (Chapter 10) |
+| Files decoded on the CPU | Input ⚙ › Create Optimized Media (ProRes) (Chapter 3) |
+| Web pages and AI background removal on inputs nobody sees | Settings › General › Playback › Lighten unseen inputs |
+| Web Browser inputs | Lower the frame rate of pages that barely move (input settings) |
+| Input tile thumbnails | Settings › General › Playback › Input thumbnail smoothness (6 fps is lightest; Program, stream and recording stay at full rate) |
+| MultiViews | Only send them to monitors and outputs you actually watch |
+| The Mac itself | Power adapter connected, other CPU-heavy apps closed, temperature normal (all shown in the Pre-show Check) |
+
+> [!NOTE]
+> A 1080p59.94 test fitted four HD key inputs or two 4K key inputs inside one frame (Chapter 6). Measure your own show the same way, with the real inputs.
+
+Log files
+------------------
+
+| File | What |
+| ~/Library/Logs/HongMix/hongmix.log | Inputs and outputs changing state, black box records, project open / save problems, FFmpeg errors. Past 5 MB it becomes hongmix.1.log. Open with HongMix menu › Show Log |
+| ~/Library/Logs/DiagnosticReports/HongMix-….ips | macOS crash reports. HongMix points to the newest one at the next launch |
+| ~/Movies/HongMix/Incidents/ | Black box records (above) |
+
+The log writes addresses as scheme and host only, so stream keys, SRT passphrases and link keys are not in it. The host part can still be an IP address.
+
+A long test run before the show
+--------------------------------------------------------------
+
+Do this on the show Mac, with the real inputs and settings, a day before if you can.
+
+1. Connect power. Open the show project and put up the inputs and overlays you will use.
+2. Start a recording to a test folder (so the black box is active), plus the stream or External outputs you will use. Stream to a private or unlisted destination.
+3. Open Statistics & Monitoring › Diagnostics and click Drop in the top bar to reset it.
+4. Run the show's workload for at least as long as the show: switch, run transitions, play videos, open the MultiViews.
+5. Afterwards check:
+   - Drop is still 0 (or very low), and Health Graphs show no spikes.
+   - ~/Movies/HongMix/Incidents/incidents.txt has no new lines.
+   - The recording plays cleanly to the end and its sound is in sync.
+   - Pre-flight Check is green (Chapter 11).
+6. Delete the test recording.
+
+Sending a problem report
+------------------------------------------------
+
+Report problems as a GitHub issue. Include:
+
+- HongMix version and build (Settings › About), Mac model and macOS version.
+- What you did, what you expected and what happened, and whether you can make it happen again.
+- Statistics & Monitoring › Overview › Save Diagnostic Report… (a text file with the renderer figures, I/O counts, SRT, DeckLink, NDI, free disk and the check results).
+- The matching part of hongmix.log, and incidents.txt plus the incident folder if there is one.
+- After a crash, the .ips file HongMix pointed you to.
+
+> [!WARNING]
+> Read every file before you send it. Never send passwords, stream keys or .bmix project files as they are, and replace IP addresses and device names with placeholders such as <IP>. The log and the diagnostic report can contain IP addresses.
+
+20. Glossary
+========================
+
+Words that appear on HongMix's screens and in this manual, in short. The link after each term goes to the chapter that explains it.
+
+Switching
+------------------
+
+| Term | Meaning |
+| Program (PGM) | What goes to air: the stream, the recording and the outputs. In output source lists it is called Output (Program). Red in the Black & White skin (Chapter 4) |
+| Preview (PVW) | The next shot, prepared out of sight. Green in the Black & White skin |
+| Cut | Preview goes to Program instantly. Key Space |
+| Transition | A change with an effect (Fade, Merge, Wipe, Slide, Fly, CrossZoom, Zoom …). AUTO runs the selected one, Quick Play runs transition 1, the T-Bar does it by hand (Chapter 4) |
+| Take | Sending what is ready to air. On take holds changes in Preview until the next transition; TAKE in MultiLayouts sends the preview scene (Chapter 4) |
+| Stinger | A transition that plays a media clip (ideally with transparency) over the cut. The cut point is when Program changes underneath |
+| FTB | Fade To Black: picture and sound fade to black. Press again to come back |
+| Overlay channel (1–8) | Eight layers on top of Program for logos, lower thirds and PIPs, each switched on and off on its own (Chapter 5) |
+| Clean (no overlays) | Program without the overlay channels, as an output source (Chapter 9) |
+| Layers / PIP | Several inputs placed inside one input (split screens, picture-in-picture) (Chapter 6) |
+| MultiLayout | An input with up to 8 boxes and saved scenes that animate from one to the next (Chapter 3) |
+| Virtual input | A second copy of an input with its own position and crop, without decoding it twice (Chapter 3) |
+| Tally | The on-air light: red = in Program, green = in Preview. Shown on the tally web page, MIDI LEDs and in MultiView (Chapter 12) |
+
+Picture and formats
+--------------------------------------
+
+| Term | Meaning |
+| Program format | Size, frame rate and scan of the whole project (Settings › Video). Inputs are scaled into it (Chapter 9) |
+| 59.94 vs 60 | 59.94 (exactly 60000/1001) is the NTSC-family rate; 60 is the whole number. The same goes for 29.97 / 30 and 23.976 / 24. 25 and 50 are the PAL rates. HongMix always writes 23.976, never 23.98 |
+| p / i | Progressive (whole frames) or interlaced (two half-frames, called fields). For interlaced the number is the field rate: 1080i50 = 50 fields = 25 frames a second. Interlaced goes out only on DeckLink and NDI |
+| Frame budget | Time one frame may take to draw: 1000 ÷ frame rate (59.94p ≈ 16.7 ms). Compare it with Render in the top bar (Chapter 19) |
+| Drop | A frame the renderer skipped because it was late. Should stay 0 |
+| Frame-rate conform (60 ↔ 59.94) | Plays a 60.00 file 0.1% slower in a 59.94 program so no frame is dropped about every 17 seconds (Settings › General › Playback) |
+| LUT | A .cube color table that turns camera Log footage (S-Log3, V-Log, C-Log …) into Rec.709 or applies a look (Chapter 6) |
+| Key / chroma key | Makes part of a picture transparent: a color (green screen), the file's own alpha, or AI background removal (Chapter 6) |
+| Alpha / Fill & Key | Transparency. Overlay alpha outputs send the overlays on a transparent background; on DeckLink cards with external keying they go out as fill + key (Chapter 9) |
+| MultiView | One monitor picture made of several sources, with labels, tally borders, and scope and meter cells (Chapter 8) |
+| Scopes | Picture measurements (waveform, RGB parade, vectorscope, histogram) in the Scopes window and in MultiView cells (Chapter 8) |
+| Test Signal | A built-in test picture: color bars, a sweep with flash and beep for A/V sync, tone and countdown, for checking outputs without a camera (Chapter 3) |
+
+Sound
+----------
+
+| Term | Meaning |
+| Master | The main mix that goes to Program, the stream and the recording |
+| Bus (A–G) | Extra mixes beside Master, for example in-ear monitors or a stream without the room mics. Each input chooses which buses it feeds (Chapter 7) |
+| Ducking | Lowers other sound automatically while a chosen input (the host mic) talks (Chapter 7) |
+| Audio delay | Delays an input's sound to match a late picture (Chapter 7) |
+| Audio Unit (AU) | macOS audio plugin format. HongMix can run AU effects (experimental); VST is not supported |
+| Device clock | Every audio device runs on its own clock. Audio outputs follow the device clock resamples very slightly so long shows don't drift (Settings › General) |
+| A/V sync | Picture and sound arriving together. Measure it with A/V Sync Measure (Chapter 9) |
+
+Signals and connections
+----------------------------------------------
+
+| Term | Meaning |
+| NDI | Video over the local network (NDI 6 runtime built in). Sources are found automatically (Chapter 3) |
+| OMT | Open Media Transport, another open network video format. Needs two extra libraries (Chapter 3) |
+| SRT | Secure Reliable Transport: video over the internet that resends lost packets. Caller dials, Listener waits, Rendezvous both dial (Chapter 3) |
+| Latency (SRT) | How long SRT waits for resent packets. Set at least 4 × RTT, the same on both ends |
+| RTT | Round-trip time: how long a packet takes there and back |
+| Loss / drop (SRT) | Loss = packets that went missing (often recovered by resending); drop = packets given up on, which breaks the picture |
+| RTMP / RTSP / HLS | Other stream protocols. RTMP is what most streaming sites take; HongMix can also receive an RTMP push |
+| DeckLink / UltraStudio | Blackmagic SDI / HDMI cards and boxes. Need the Desktop Video driver (Chapter 1) |
+| HyperDeck / Videohub | Blackmagic recorders and video routers that HongMix can control (Chapter 14) |
+| Companion / Stream Deck | Button controllers that drive HongMix through its vMix-compatible API (Chapter 13) |
+| API | Remote commands: HTTP on port 8088, TCP on port 8099. Function names are in FUNCTIONS.md |
+
+Outputs and recording
+------------------------------------------
+
+| Term | Meaning |
+| REC / STREAM / EXTERNAL / DISPLAY | The four output buttons on the bottom bar: recording, streaming, NDI and DeckLink, full-screen monitors (Chapter 9) |
+| Output 2–4 (Aux) | Extra output buses with their own source. Monitors and displays can follow one, so changing it changes all of them |
+| ISO / MultiCorder | Recording each input to its own file at the same time (Chapter 9) |
+| Instant Replay | Recording up to 4 cameras so a moment can be played back right away, in slow motion too. IN / OUT mark the clip (Chapter 10) |
+| Snapshot | The current Program saved as a PNG (⋯ Tools › Save Snapshot) |
+
+Show tools and safety
+------------------------------------------
+
+| Term | Meaning |
+| Pre-show Check / Pre-flight Check | Checks of the Mac and network at launch, and of the show right before going live (Chapter 11) |
+| Black box / incident | A record of a problem on air with the output pictures from before and after (Chapter 19) |
+| Backstage | A small helper that keeps the Talent Display alive and restarts HongMix if it stops (auto recovery) (Chapter 11) |
+| Failover / backup input | The input that takes over automatically when a live input loses its signal (Chapter 3) |
+| Video Cue | A playlist player that runs clips one by one with GO (Chapter 3) |
+| Rundown | The cue sheet of the show, item by item (Chapter 9) |
+| Data Source | A spreadsheet, CSV, JSON or similar whose values fill title fields (Chapter 8) |
+| Talent Cue | Stage timer and messages for the people on stage (Chapter 9) |
+| Project / session | A project is a saved .bmix file; the session is what is open now, saved automatically (Chapter 18) |

@@ -31,12 +31,45 @@ The **Add Input › Title › Scoreboard** template shows score, period and game
 
 <img src="../../screenshots/2.9.0/datasources-en.png" width="640" alt="Data Sources">
 
-In **Window › Data Sources**, read Excel, CSV, JSON, XML/RSS, text and Google Sheets and link them to title fields.
+In **Window › Data Sources**, read Excel, CSV, JSON, XML/RSS, text and Google Sheets and link them to title fields. When the data changes, the titles change with it.
 
-1. Add a source and choose its format.
-2. Link a title field to a value or a table column. You can supply text, images (path/URL), colors (#RRGGBB) and visibility values.
-3. Read a table by row or by column, and repeat or step forward and back during the show.
-4. **All rows (ticker)**: joins every row of one column into a single scrolling ticker.
+### Add a source
+
+1. Under **New Data Source**, enter a **Name** and a Google Sheets link, a URL, or a file path (or **Choose File…**), then click **Add**.
+2. Select the source on the left and check its settings:
+
+| Setting | What it does |
+|---|---|
+| **Format** | **Auto**, **CSV / TSV**, **Excel (.xlsx)**, **JSON**, **XML / RSS**, **Text (one line = one row)** |
+| **Sheet / path** | Excel: sheet name or number (empty = first sheet). JSON: the keys down to the array (for example `data.items`). XML: the repeating element (for example `item`). Empty = automatic |
+| **Refresh interval** | How often the source is read again (1–3600 s). **Refresh Now** reads it at once |
+| **First row is a header** | The first row gives the column names (CSV, Excel, text, JSON tables) |
+| **Rows ↔ columns** | For sheets laid out as "name \| value" lines: the first column becomes the column names |
+
+- A Google Sheet is only readable if it is shared as **Anyone with the link**.
+
+### Link columns to title fields
+
+Under **Title links (column → title field)**, pick the **Title** input, what to fill, the title **field**, then click **Link**.
+
+| Fill | Value from the cell |
+|---|---|
+| **Text** | The text. **Format** can wrap it: `{0}` = this column's value, `{column name}` = another column of the same row (for example `Name: {0}`) |
+| **Image** | A file path or URL (a bare file name is looked for next to the source file) |
+| **Color** | `#RRGGBB` |
+| **Visible** | Empty, `0`, `false`, `no`, `off` or `hide` hides the field |
+| **Table** | The whole source into a table field; **Highlight selected row** or **No highlight** |
+| **All rows (ticker)** | Every row of one column joined with a **Separator**, for a scrolling ticker |
+
+- **Row**: **Selected row** follows the row you step through; **Fixed row** always reads one row number.
+- With **Selected row**, the ± stepper reads a few rows below or above (for "next up" lists, or standings built from several fields).
+- When the sheet has real column names, a link follows its column by name even if columns move.
+
+### Step through rows during the show
+
+- **Previous Row** / **Next Row** move the selected row; the window shows **Selected row: n / N**.
+- **Auto next row** steps on its own every **Gap** seconds (1–600). **Loop** goes back to the first row after the last one (off: stops on the last row).
+- API (vMix compatible, Value = the source name): `DataSourceNextRow`, `DataSourcePreviousRow`, `DataSourceSelectRow` (Value=Name,,Row, counted from 0), `DataSourceAutoNextOn` / `Off` / `OnOff`. HongMix adds `DataSourceLoopOn` / `Off` / `OnOff` and `DataSourceTransposeOn` / `Off`.
 
 > [!TIP]
 > **Use it when** you need changing data, such as election results, sports scores or a sponsor list, as a lower-third ticker. A Google Sheet is only readable if it is shared as **Anyone with the link**.

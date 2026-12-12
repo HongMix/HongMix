@@ -33,6 +33,10 @@ Each chapter follows the same pattern: **where it is → what it does → step b
 | [14. HyperDeck and Videohub](14-hyperdeck-videohub.md) | Adding several HyperDecks and Videohubs and controlling them |
 | [15. Settings tabs](15-settings.md) | Every Settings tab: Video, Network, General, Appearance, Storage, About, Shortcuts |
 | [16. Troubleshooting and known limits](16-troubleshooting.md) | FAQ, known limits and the appendices below |
+| [17. Keyboard shortcuts](17-keyboard-shortcuts.md) | Every key by window: main window, menus, Replay, Video Cue, MultiLayouts, PTZ, Teleprompter …, and your own shortcuts |
+| [18. Projects and backups](18-projects-and-backups.md) | Save and open, autosave, session backups and recovery, what a project holds, moving to another Mac |
+| [19. Performance and diagnostics](19-performance-and-diagnostics.md) | Top-bar figures, Statistics and Health Graphs, black box, MultiView under load, logs, a test run, problem reports |
+| [20. Glossary](20-glossary.md) | Program/Preview, overlays, buses, ISO, NDI/SRT, 59.94 vs 60, p/i, LUT and the other terms the app uses |
 
 **Appendices** (in chapter 16)
 - [Appendix A. Field checklist](16-troubleshooting.md#appendix-a-field-checklist)

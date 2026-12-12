@@ -11,6 +11,23 @@ HongMix fully supports the vMix API, so your existing controllers work as they a
 | Web remote | `http://<Mac IP>:8088/` |
 | Tally | `http://<Mac IP>:8088/tally` |
 
+Every function, with its parameters, is listed in the **[API function reference](../../FUNCTIONS.en.md)**.
+
+## TCP API (port 8099)
+
+The TCP API is the vMix TCP protocol that Companion and other controllers use for instant feedback. Each command is one line:
+
+| Command | What it does |
+|---|---|
+| `FUNCTION Cut` · `FUNCTION PreviewInput Input=2` | Runs a function (same names and parameters as HTTP) |
+| `XML` · `XMLTEXT vmix/active` | Returns the full XML status, or one value from it |
+| `TALLY` | Returns the tally of every input (0 off · 1 program · 2 preview) |
+| `SUBSCRIBE TALLY` · `SUBSCRIBE ACTS` | Sends tally or activator changes as they happen (`UNSUBSCRIBE` stops) |
+| `VERSION` · `QUIT` | Version, close the connection |
+
+> [!IMPORTANT]
+> **The HTTP password does not cover TCP 8099.** A TCP client can't be asked for a password, so by default port 8099 follows only **Allow** and **Only these IPs**. To restrict it when a password is set, turn on **With a password, TCP 8099 only from this Mac and the listed IPs** in **Settings › Web server** (off by default). Then TCP works from this Mac and from the IPs in the list only. See [Chapter 12](12-web-remote.md#enable-remote-control).
+
 ## Bitfocus Companion / Stream Deck
 
 1. In Companion, add the **vMix** module.
@@ -54,7 +71,7 @@ Calling `/api/` with no function returns the vMix-format XML status. It includes
 | Scoreboard | `ScoreboardScore`, `ScoreboardPeriod`, `ScoreboardClock`, `ScoreboardReset` |
 | Other | `RundownNext`, `ClockStart` / `ClockStop` / `ClockReset`, `OpenWindow` / `CloseWindow`, `ShowInputProperties`, `AddInput` (Value=`TestSignal`, `VideoCue`, `MultiLayout` …), audio `SetBusSend`, `PluginOn`, `AudioPlugin*` and ducking functions |
 
-For exact parameters, see [docs/FUNCTIONS.md](../../FUNCTIONS.md).
+For exact parameters, see the [API function reference](../../FUNCTIONS.en.md).
 
 ## Scripts
 

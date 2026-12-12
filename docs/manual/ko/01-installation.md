@@ -71,6 +71,47 @@ HongMix는 **장비가 하나도 없어도 정상적으로 켜집니다.** 쓰�
 > [!TIP]
 > 장비 없이 노트북만으로도 **입력 추가 › Test Signal**과 파일 입력으로 화면 구성·녹화·A/V 싱크 연습을 모두 해 볼 수 있습니다.
 
+## 지우기와 기본값으로 되돌리기
+
+### 설정만 기본값으로
+
+앱은 그대로 두고 앱 설정(언어, 모든 설정 옵션, 단축키, MIDI, 프리셋, 웹 서버)만 기본값으로 돌아갑니다. 프로젝트 파일과 녹화 파일은 건드리지 않습니다.
+
+1. 프로젝트를 저장합니다 (**파일 › 프로젝트 저장…**). 단축키·MIDI·프리셋을 남기려면 먼저 `defaults export`로 백업하세요 ([18장](18-projects-and-backups.md#프로젝트에-들어가는-것과-맥에-남는-것)).
+2. HongMix를 **⌘Q**로 끕니다.
+3. 터미널에서:
+   ```bash
+   defaults delete com.hongseunghoon.HongMix
+   defaults delete com.hongseunghoon.HongMix.backstage
+   ```
+   Backstage를 쓴 적이 없으면 두 번째 줄은 도메인이 없다고 나올 수 있습니다. 괜찮습니다.
+4. HongMix는 켤 때 마지막 세션을 다시 엽니다. 빈 프로젝트로 시작하려면 `~/Library/Application Support/HongMix/last-session.bmix`를 그 폴더 밖(예: 데스크탑)으로 옮기세요.
+
+### 지우기
+
+1. HongMix를 **⌘Q**로 끕니다. 정상 종료하면 **HongMix Backstage**도 함께 멈춥니다.
+2. **응용 프로그램** 폴더의 **HongMix**를 휴지통으로 옮깁니다. Backstage 도우미는 앱 안에 들어 있어 함께 지워집니다.
+3. 위의 `defaults delete` 두 줄로 설정을 지웁니다.
+4. Finder에서 **이동 › 폴더로 이동…**(⇧⌘G)으로 아래 폴더를 찾아 휴지통으로 옮깁니다:
+
+| 폴더 | 들어 있는 것 |
+|---|---|
+| `~/Library/Application Support/HongMix` | 마지막 세션과 세션 백업, 저장한 타이틀 템플릿, 슬라이드 캐시, 웹 페이지 로그인, 자동 복구 상태 |
+| `~/Library/Caches/com.hongseunghoon.HongMix` | 앱 캐시 |
+| `~/Library/Caches/HongMix` | 방송 지연용 디스크 버퍼 (썼을 때만) |
+| `~/Library/Logs/HongMix` | 로그 파일 |
+
+5. **내 데이터는 일부러 정해서 남기거나 지우세요.** 앱을 지워도 이 파일들은 그대로 남습니다:
+   - `~/Movies/HongMix`: 녹화 파일, 리플레이 버퍼(`Replay`), MultiCorder 파일, 블랙박스 기록(`Incidents`), Video Cue 받은함, 자막 SRT 파일
+   - `~/Movies/HongMix Highlights`: 내보낸 리플레이 클립
+   - 직접 고른 다른 녹화·리플레이 폴더, `.bmix` 프로젝트 파일
+
+6. 필요하면:
+   - HongMix 때문에만 OMT 라이브러리를 설치했다면 [OMT](03-inputs.md#omt)의 삭제 명령을 씁니다.
+   - 방해 금지 단축어를 승인했다면 단축어 앱에서 **HongMix Focus**를 지웁니다.
+   - PKG 설치 기록 지우기: `pkgutil --forget com.hongseunghoon.HongMix.pkg` (`sudo`가 필요할 수 있음).
+   - HongMix에 준 macOS 권한 되돌리기: `tccutil reset All com.hongseunghoon.HongMix`.
+
 ---
 
 [← 0. HongMix 한눈에 보기](00-at-a-glance.md) · [목차](README.md) · [2. 화면 구성 →](02-main-window.md)

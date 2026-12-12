@@ -56,12 +56,8 @@ NDI and DeckLink outputs can each have their own resolution, p/i and frame rate.
 1. Open **Recording Settings** with the gear on **REC**.
 2. Choose the **Folder**, **Container** (MP4, MOV, **MPEG-TS (survives interruptions)**), **Video Codec** (H.264, HEVC, ProRes 422), and bitrate. ProRes uses MOV.
 3. **Recording resolution** and **Recording frame rate**: you can record smaller than the project (for example 2160p → 1080p, 50p → **Half** 25p). Resizing is on the GPU.
-4. **Recording Safety**:
-   - **New file every**: a new file every N minutes (0 = off).
-   - **Backup recording (second disk)**: writes the same file to two disks at once (encoded once).
-   - **Continue on another disk when full**: the next file continues on another disk with no frames lost.
-   - **Warn when disk time is low**.
-5. **Multitrack Audio**: put buses (mics only, music only …) on separate tracks. Remix them in your editor.
+4. **New file every**: a new file every N minutes (0 = off). The cut happens with no frames lost.
+5. **Recording Safety** and **Multitrack Audio**: see below.
 6. **Test disk speed**: writes briefly to the recording folder's disk and tells you whether it is fast enough for this recording (not available while recording).
 7. Press **REC**. The estimated recording time left appears at the top.
 
@@ -75,6 +71,30 @@ NDI and DeckLink outputs can each have their own resolution, p/i and frame rate.
 
 > [!WARNING]
 > HDDs get slower as they fill. Use an SSD for long recordings, and if the disk speed test says "tight", lower the bitrate.
+
+### Recording Safety (backup disk and spill)
+
+| Setting | What it does |
+|---|---|
+| **Warn when disk time is low** | Off, or a warning at N minutes of recording left |
+| **Backup recording (second disk)** | Choose a folder on a second disk. The same file is written to both disks at once (encoded once) |
+| **Continue on another disk when full** | When the recording disk fills up, the next file starts on the backup disk with no frames lost |
+| **Continue in folder (empty = backup folder)** | Where that next file goes, if not the backup folder |
+
+While recording, the section shows **Time left on this disk** and the backup file name.
+
+- If the backup disk fails, you see **Backup recording failed — the main recording continues.**
+- If the main disk fails, recording goes on on the backup disk (**The main disk failed — recording on the backup disk.**).
+- The XML API reports `backupFile`, `backupState`, `mainDiskFailed`, `spills` and `remaining` per output in `<outputStats>`.
+
+> [!TIP]
+> **Use it when** a long conference is recorded to one SSD: put the backup on a second SSD and turn on **Continue on another disk when full**. A pulled cable or a full disk no longer ends the recording.
+
+### Multitrack audio
+
+**Track 1** is the output's own audio (Master or the bus chosen under **Audio Bus**). Under **· extra tracks**, click **M** and bus letters **A–G** to add more tracks. The line below shows the result, for example "The file gets 3 audio tracks: 1 = Master, 2 = A, 3 = B".
+
+- Use buses such as "mics only" and "music only" and remix them in your editor. MOV, MP4 and TS all support it.
 
 ## Streaming (STREAM)
 
@@ -94,7 +114,7 @@ NDI and DeckLink outputs can each have their own resolution, p/i and frame rate.
 
 - While connecting, reconnecting or in error, **STREAM** blinks orange; once connected it is red. The **Stream monitor** shows the last 60 seconds of bitrate (orange = drops), SRT RTT and loss, and reconnects.
 - **Dual Path (Backup Stream)**: makes one more output with the same settings and sends it to a second server (YouTube's backup URL, a second SRT address).
-- **Broadcast delay**: 5 seconds to 6 hours. **Delay storage** is Auto (memory up to 1 minute, disk beyond that) / Memory / Disk (SSD). In an emergency, the red **DUMP** at the top throws away the delayed part and jumps to live ("Dump the delayed part?" confirmation).
+- **Broadcast delay**: see [Broadcast delay and DUMP](#broadcast-delay-and-dump).
 - **Return feed (SRT, back to the field)**: choose it under Add Output. It sends the program picture back to the field as an SRT listener. It runs independently of STREAM.
 - **Mix-minus**: set an output's sound to "Master, without ○○" so the remote site doesn't hear itself.
 
@@ -104,11 +124,30 @@ NDI and DeckLink outputs can each have their own resolution, p/i and frame rate.
 
 1. Make one more stream output and choose **Vertical 9:16** or **Square 1:1** under **Output picture › Aspect**.
 2. **Fill**: **Crop**, **Fit + blurred background**, **Fit + black**.
-3. For Crop, drag the **Crop position**. **You can move it during the show** and it glides to the new position (API: `SetOutputCrop`).
+3. For Crop, set the **Crop position** with **Left / Center / Right** or the slider. **You can move it during the show** and it glides to the new position.
 4. With **Show the vertical safe area on Preview** on, Preview draws the vertical frame. A zoomed crop can be sharpened with MetalFX.
+
+- Recording outputs have the same **Output picture** section, so you can record a vertical copy at the same time.
+- API: `SetOutputCrop` with `Value=output,position`, where output is the output's name or number and position is `left`, `center`, `right` or a number from 0 to 1. Example: `SetOutputCrop&Value=Vertical,0.3`.
 
 > [!TIP]
 > **Use it when** you do an Instagram or TikTok vertical live at the same time as a landscape YouTube show. If the host moves off center, just move the crop position on air.
+
+### Broadcast delay and DUMP
+
+Stream and recording outputs can go out late by a fixed time, so you have time to react before something reaches viewers.
+
+1. In the output's settings, choose **Broadcast delay**: **Off (live)** or 5 seconds to 6 hours.
+2. Choose **Delay storage**: **Auto (memory up to 1 minute, disk beyond that)**, **Memory**, or **Disk (SSD)**. For disk, pick a folder or keep **Default (cache folder)**. The line below shows how much memory or disk the delay needs, and warns if there is not enough space.
+3. Start the output. A purple **DELAY** badge with the time appears at the top.
+
+- The encoded picture is held back, so there is no quality loss. Disk storage keeps 1-minute chunk files and deletes each one once it is sent. If the disk fills during the show, the rest continues in memory.
+- **DUMP** (red, next to the badge) throws away the delayed part and goes live at once, after the **Dump the delayed part?** confirmation. Scenes that were not out yet never reach viewers. The badge then reads **DELAY off (live)**.
+- The delay can't be changed while the output runs.
+- API: `SetDelay` (Value = seconds; sets every stream and recording output, applied at the next start), `DelayDump` (dumps every running delayed output).
+
+> [!TIP]
+> **Use it when** a live call-in or audience Q&A could go wrong. With 30 seconds of delay, DUMP removes the bad moment before anyone sees it.
 
 ## EXTERNAL (NDI and DeckLink)
 
@@ -127,7 +166,10 @@ For each recording, stream, External and display output you can choose a **Video
 - **Output 2–4 (Aux)**: choose **Output N (Aux)** as a monitor or display source and that output follows Output N. If you change the source of Output N, every output following it changes too.
 - **Rotation and mirroring**: per output, **Rotation** (90° / 270° for a vertical screen) and **Mirror** / **Mirror vertically**. They apply from the next start. SDI has a fixed size, so a vertical picture goes in with side margins.
 
-API: `SetOutputSource`, `SetOutputOverlays`, `SetOutputOrientation`.
+API:
+- `SetOutputSource` (Value=output,source).
+- `SetOutputOverlays` (Value=output[,overlays left off]; for example `Stream,2,3` leaves off overlays 2 and 3, `Stream` turns all back on). Only for outputs that show Program.
+- `SetOutputOrientation` (Value=output,0|90|180|270[,h][,v]; `h` = mirror, `v` = mirror vertically). For example `Record,90` or `NDI 1,0,h`.
 
 ## A/V Sync Measure (new window)
 
@@ -218,8 +260,17 @@ Replay export and live outputs use the same mix. The delay of external equipment
 
 ## MultiCorder (ISO recording per input)
 
-1. In **⋯ Tools › MultiCorder Settings…**, choose the inputs to record.
-2. **⋯ Tools › Start MultiCorder**. Each input is recorded to its own file.
+MultiCorder records each chosen input to its own file, showing that input's own picture. Run it next to the program recording to re-edit the show afterward.
+
+1. Open **⋯ Tools › MultiCorder Settings…**.
+2. Under **Save**, choose the **Folder**, **Codec** (H.264, HEVC, ProRes 422), **Container** (MOV, MP4, MPEG-TS; ProRes always uses MOV) and **Bitrate** (2000–150000 kbps). The disk speed test is here too.
+3. Under **Inputs to Record**, tick the inputs. You can also tick **Record this input with MultiCorder** in an input's settings.
+4. **⋯ Tools › Start MultiCorder**. Stop it from the same menu.
+
+- Files are named `<input number>_<input name>_<date_time>`, at the program resolution and frame rate.
+- The audio in each file is that input's pre-fader signal.
+- Settings can't be changed while MultiCorder records.
+- API: `StartMultiCorder`, `StopMultiCorder`, `StartStopMultiCorder`, `SetMultiCorder` (Input=…, Value=on/off).
 
 > [!TIP]
 > MultiCorder puts a heavy load on the disk. The disk speed test in Recording Settings counts the checked MultiCorder inputs too.
