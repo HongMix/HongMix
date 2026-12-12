@@ -402,10 +402,18 @@ enum RecordDisk {
 
     /// 2.9.2: `statfs`/`stat` can block for seconds on a stalled NAS or USB disk, and the recording-safety
     /// estimate runs on the main thread every second — it reads these instead: measured in the background,
-    /// at most ~2 s old. nil = not measured yet.
-    static func cachedFreeBytes(_ path: String) -> Int64? { probe.value("free:" + path) { freeBytes(path) } }
+    /// at most ~2 s old. nil = not measured yet. A failed measurement, or one stuck for over 10 s (disk gone,
+    /// NAS hung), reads as 0 bytes free, as before 2.9.2, so the recording-safety alarm still fires.
+    static func cachedFreeBytes(_ path: String) -> Int64? {
+        switch probe.value("free:" + path, { freeBytes(path) }) {
+        case .pending: return nil
+        case .measured(let v): return v ?? 0
+        case .stuck: return 0
+        }
+    }
     static func cachedVolumeID(_ path: String) -> UInt64? {
-        probe.value("vol:" + path) { volumeID(path).map { Int64(bitPattern: $0) } }.map { UInt64(bitPattern: $0) }
+        guard case .measured(let v) = probe.value("vol:" + path, { volumeID(path).map { Int64(bitPattern: $0) } }) else { return nil }
+        return v.map { UInt64(bitPattern: $0) }
     }
     static func cachedSameVolume(_ a: String, _ b: String) -> Bool {
         guard let x = cachedVolumeID(a), let y = cachedVolumeID(b) else { return false }
@@ -414,21 +422,29 @@ enum RecordDisk {
 
     private static let probe = Probe()
     private final class Probe: @unchecked Sendable {
+        enum Reading { case pending, measured(Int64?), stuck }
         private let lock = NSLock()
         private var values: [String: (v: Int64?, at: CFTimeInterval)] = [:]
-        private var busy: Set<String> = []
-        private let queue = DispatchQueue(label: "HongMix.recorddisk", qos: .utility)
-        func value(_ key: String, _ measure: @escaping () -> Int64?) -> Int64? {
+        private var busySince: [String: CFTimeInterval] = [:]
+        /// concurrent: one hung disk must not hold up the others (busySince keeps one probe per key)
+        private let queue = DispatchQueue(label: "HongMix.recorddisk", qos: .utility, attributes: .concurrent)
+        func value(_ key: String, _ measure: @escaping () -> Int64?) -> Reading {
             lock.lock(); defer { lock.unlock() }
+            let now = ProcessInfo.processInfo.systemUptime
             let hit = values[key]
-            if (hit.map { ProcessInfo.processInfo.systemUptime - $0.at > 2 } ?? true) && !busy.contains(key) {
-                busy.insert(key)
+            if let since = busySince[key] {
+                if now - since > 10 { return .stuck }
+            } else if hit.map({ now - $0.at > 2 }) ?? true {
+                busySince[key] = now
                 queue.async {
                     let v = measure()
-                    self.lock.lock(); self.values[key] = (v, ProcessInfo.processInfo.systemUptime); self.busy.remove(key); self.lock.unlock()
+                    self.lock.lock()
+                    self.values[key] = (v, ProcessInfo.processInfo.systemUptime); self.busySince[key] = nil
+                    self.lock.unlock()
                 }
             }
-            return hit?.v
+            guard let hit else { return .pending }
+            return .measured(hit.v)
         }
     }
 
