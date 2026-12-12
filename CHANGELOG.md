@@ -1,0 +1,223 @@
+# HongMix changelog
+
+Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix/releases). Back to the [README](README.md) · [한국어](CHANGELOG.ko.md)
+
+## 2.9.0 (unreleased) — A/V sync measure, 6 s audio delay, NDI health, phone pages
+
+_Not released yet_
+
+- **A/V sync measure (new window).** ⋯ Tools › A/V Sync Measure…, or **Measure…** next to Audio delay in an input's ⚙ › Audio.
+  - **Precise (flash + beep):** briefly sends the Test Signal to an unused DeckLink or NDI output (or PGM when nothing is on air) and measures the offset in ms on an input that receives it back (a camera filming the monitor, or a cable loopback). Ten events at uneven intervals, median shown; beyond ±1 s it says "Out of range" instead of a value. If recording, streaming or an output starts mid-run, the test signal is dropped in that same frame.
+  - **Lip Sync Check:** on any file, camera, NDI input or PGM, it uses only shots of **one person talking** and matches mouth movement against the sound (the Mac's built-in face detection; no internet). Voice-over shots, groups and profiles are skipped automatically. Checked on a real 24-minute poker show recording: original +10 ms, audio +100 ms → +110 ms, −80 ms → −70 ms. "Keep watching on air" (off by default) only marks the input tile.
+  - Nothing changes until you press **Apply**; ⌘Z undoes it. After one Apply you measure again.
+- **Per-input audio delay up to 6 s.** Live inputs (cameras, NDI, Dante and other audio devices) 0 to +6000 ms; file inputs −1000 to +6000 ms (files can also play the sound earlier). Set it in the input's ⚙ › Audio or on **each channel in the Audio Mixer window**, with ±1-frame buttons. Changing it on air fades briefly, so there's no click.
+- **No click when a file re-syncs.** Re-aligning a file's sound on air now fades for 5 ms.
+- **NDI input health.** A status dot on NDI input tiles (green OK · yellow recent drops, late frames or no new frame for over 1 s · red disconnected). Statistics › Network lists resolution, fps, drops, queue and last-frame age; Pre-flight Check warns; the XML API has `<ndiStats>`.
+- **New-version notice.** Once a day HongMix reads only the latest version number from GitHub and shows "A new version is available · Updating is recommended" with a download link in **Pre-show Check › Network**. No server or account, no pop-ups, no automatic install. Turn it off in Settings › About › Updates; it also stays off when the internet speed test is off.
+- **Phone and web pages.**
+  - **Instant updates (push)** option (Settings › Web server, off by default): the web remote and tally get changes immediately; a lost link is noticed within 3 s and they fall back to polling.
+  - **Tally vibrate and flash:** red flash + two vibrations on Program, green + a short one on Preview. Can be turned off on the page.
+  - **Keep screen awake** on every phone page.
+  - **Home-screen app** (Android and iPhone): opens like an app, without the address bar.
+  - **Status badge:** latency in ms, other devices, "Another device just made a change".
+  - **Hold to run risky buttons** (option, off by default): REC, STREAM, EXTERNAL and FTB run after a 1-second press and hold.
+  - **Role pages:** `/?role=camera` (big tally for camera operators), `role=audio` (audio only); the default is the full remote for the director.
+  - Smoother Korean and English wording on the web pages.
+- Korean UI: "탈리" is now "탤리" everywhere.
+- Fixes since 2.8.9:
+  - **API format string back to the old spelling.** `format` in the XML API, `/companion.json` and the web remote is written as before 2.8.9 again, with a space: "1080p 29.97". New fields: `formatLabel` in `/companion.json` and the web remote, the way the app shows it ("1080p29.97", "1080i50"), and `scan` in `/companion.json` ("p" or "i").
+  - **59.94 Test Signal sound on time.** Beeps were one frame late at 59.94 and 60 fps; now in step (measured in recordings: +16.7 ms → +0.1 ms).
+  - **Saved output rate above the program rate.** An output saved with a higher frame rate than the program now starts at the program rate instead of failing, and the output editor no longer shows an empty rate picker.
+  - **New project keeps interlaced scan.** Creating a new project no longer resets Scan to progressive.
+  - **Hidden interlaced flag cleared.** Switching to a frame rate that has no interlaced mode also clears the interlaced setting.
+  - **Interlaced weave.** Fields are never paired from frames two apart.
+  - **NDI interlaced flag** is now set thread-safely.
+  - **English MultiView editor:** label options wrap, the Reset button is never clipped and the cell popup wraps long items.
+
+## 2.8.9 — Recording A/V sync, interlaced output and per-output format
+
+_Released 2026-12-12 · [release notes](https://github.com/HongMix/HongMix/releases/tag/v2.8.9)_
+
+- **Recording A/V sync fixed.** Media-file sound is now mixed in step with the frame on screen (after a start, cue, fade or pause), and Test Signal beeps land on their own frame. Measured in recordings: within ±6 ms at 23.976, 25, 29.97, 50 and 59.94 fps (2.8.8: files up to ±1 frame, Test Signal about 0.2 s late). Replay exports and live outputs use the same mix.
+- **Interlaced output.** **Settings › Video › Scan**: progressive (default) or interlaced at 1080i50, 1080i59.94, 1080i60, PAL 576i50 and NTSC 480i59.94 (NDI only). DeckLink uses the card's interlaced mode, NDI the interleaved flag; recording and streams stay progressive.
+- **Per-output format.** Each NDI or DeckLink output can send its own resolution, p/i and frame rate (default: same as program). Scaling runs on the GPU; integer ratios such as 59.94→29.97 or 50→25 are clean, other conversions show a judder warning. DeckLink lists only the modes the card supports.
+- **One way to write frame rates.** 23.976, 24, 25, 29.97, 30, 50, 59.94, 60 everywhere (no more 23.98), with the scan letter on the resolution: 1080p23.976, 1080i59.94, 720p50. The Settings menu adds short notes (24p NTSC · film, PAL, NTSC, exact). The API/web/Companion format string drops its space: "1080p59.94" (reverted in 2.9.0).
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.9/01-video-settings-en.png" alt="HongMix 2.8.9 video settings with frame-rate notes and scan" width="100%"><br><sub>Frame rates with notes, and the new Scan (p / i) choice</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.9/02-output-format-en.png" alt="HongMix 2.8.9 per-output format" width="100%"><br><sub>Per-output format: 1080p25 from a 1080p50 program</sub></td>
+  </tr>
+</table>
+
+## 2.8.8 — Test Signal input
+
+_Released 2026-12-12 · [release notes](https://github.com/HongMix/HongMix/releases/tag/v2.8.8)_
+
+- **Test Signal input.** **Add Input › Test Signal** makes a test card inside the app, with no file, at the project's resolution and frame rate. Pattern: SMPTE color bars 75% or 100%, grayscale or black, with a 0–100% sweep track in the black band at the bottom.
+- **A/V sync and left/right check.** A white bar runs left ↔ right (round trip 1, 2 or 4 s). On the frame it touches the left end, **only the left channel** beeps, a big **L** box lights green and the frame flashes white; the right end does the same for **R**. Each beep starts on the first sample of its frame and lasts one frame, so the gap between flash and beep at the far end (recording, stream, monitor) is that path's A/V offset. **Sweep only** drops the flash; **Flash only** gives one white frame and a beep every second (alternate L / R, both, L only or R only).
+- **Audio.** Sync beeps, a continuous tone or off. L and R each on or off, 400 Hz–2 kHz, level −20 dBFS by default.
+- **Countdown.** mm:ss:ff counting down one frame at a time. At zero: loop, hold at 0, black, or cut to another input (only while the test signal is on Program; **Restart** arms it again).
+- **On-screen info.** Timecode (TC, time of day or elapsed), frame number, input name · resolution · fps and one line of your own text, each on or off, top / center / bottom left / bottom right. The frame number follows the output frame clock, so a dropped output frame shows as a skipped number.
+- **Safety.** A TEST badge on the tile turns into a red **⚠ TEST SIGNAL** on Program and on the MultiView Program cell. An unused test signal costs nothing. Older versions open it as plain SMPTE bars. API: `AddInput&Value=TestSignal`, `Restart&Input=n`.
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.8/01-test-signal-en.png" alt="HongMix 2.8.8 Test Signal with the L box lit" width="100%"><br><sub>Test Signal: bars, sweep, L/R boxes and stamps</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.8/02-test-signal-settings-en.png" alt="HongMix 2.8.8 Test Signal settings" width="100%"><br><sub>Pattern, sync mode, audio and countdown in one sheet</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/screenshots/2.8.8/03-multiview-warning-en.png" alt="HongMix 2.8.8 TEST SIGNAL warning in MultiView" width="75%"><br><sub>Red ⚠ TEST SIGNAL warning on the Program cell</sub></td>
+  </tr>
+</table>
+
+## 2.8.7 — Scopes and meters in MultiView
+
+_Released 2026-12-12 · [release notes](https://github.com/HongMix/HongMix/releases/tag/v2.8.7)_
+
+- **Scopes and meters in MultiView.** Any MultiView cell can be a **waveform, RGB parade, vectorscope or histogram** of Program, Preview or one input, or an **audio meter** cell with Master, every enabled bus and every input with sound (yellow from −18 dBFS, red from −6 dBFS). **Audio meter on the right edge** adds a stereo meter to an input, Preview or Program cell. They show wherever that MultiView goes: monitors, Output 2–4, NDI and recording. Analysis is shared at 10 Hz for at most 4 sources, and nothing runs while no cell uses it. Older versions open such a cell as an empty cell.
+
+<table>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/screenshots/2.8.7/01-multiview-scopes-meters-en.png" alt="HongMix 2.8.7 MultiView with scopes and audio meters" width="75%"><br><sub>MultiView with waveform, parade, vectorscope, histogram and meters</sub></td>
+  </tr>
+</table>
+
+## 2.8.6 — Several HyperDecks and Videohubs
+
+_Released 2026-12-10 · [release notes](https://github.com/HongMix/HongMix/releases/tag/v2.8.6)_
+
+Add as many HyperDecks and Videohubs as you need, each at its own address and with its own name (Settings › Blackmagic). An input linked to a deck shows the deck name, current clip, time left and ● REC / ⏮ / ▶⏸ / ⏭ on its tile. Add `Device=` (number or name) or `Input=` to any HyperDeck or Videohub API function; without it, device 1 is used. Both tools stay off by default. HongMix 2.8.6 includes community contributions from [@otiumvisuals](https://github.com/otiumvisuals) — thank you! Render-thread improvement ideas came from Hawk_Super on Reddit.
+
+| English | 한국어 |
+|---|---|
+| ![Blackmagic device settings](docs/screenshots/2.8.6/01-blackmagic-en.png) | ![블랙매직 장비 설정](docs/screenshots/2.8.6/01-blackmagic-ko.png) |
+| ![HyperDeck controls](docs/screenshots/2.8.6/02-hyperdeck-en.png) | ![HyperDeck 제어](docs/screenshots/2.8.6/02-hyperdeck-ko.png) |
+| ![Videohub device tabs](docs/screenshots/2.8.6/03-videohub-en.png) | ![Videohub 장비 탭](docs/screenshots/2.8.6/03-videohub-ko.png) |
+| ![HyperDeck input tile](docs/screenshots/2.8.6/04-hyperdecktile-en.png) | ![HyperDeck 입력 타일](docs/screenshots/2.8.6/04-hyperdecktile-ko.png) |
+
+## 2.8.5 — Web server and phone pages
+
+_Released 2026-12-10 · [release notes](https://github.com/HongMix/HongMix/releases/tag/v2.8.5)_
+
+| English / desktop | Korean / phone |
+|---|---|
+| ![Web server settings](docs/screenshots/2.8.5/01-webserver-en.png) | ![웹 서버 설정](docs/screenshots/2.8.5/01-webserver-ko.png) |
+| ![Bottom bar](docs/screenshots/2.8.5/02-bottombar-en.png) | ![하단 바](docs/screenshots/2.8.5/02-bottombar-ko.png) |
+| ![Talent phone page](docs/screenshots/2.8.5/03-web-talent-phone-ko.png) | ![Talent full-screen phone page](docs/screenshots/2.8.5/04-web-talent-fullscreen-phone.png) |
+| ![Mixer phone page](docs/screenshots/2.8.5/05-web-mixer-phone.png) | ![Video Cue phone page](docs/screenshots/2.8.5/06-web-videocue-phone-ko.png) |
+| ![Remote phone page](docs/screenshots/2.8.5/07-web-remote-phone-en.png) | ![리모트 휴대폰 화면](docs/screenshots/2.8.5/07-web-remote-phone-ko.png) |
+| ![Tally phone page](docs/screenshots/2.8.5/08-web-tally-phone-en.png) | |
+
+## 2.8.4 — Storage and automatic recovery
+
+_Released 2026-12-10 · [release notes](https://github.com/HongMix/HongMix/releases/tag/v2.8.4)_
+
+| English | 한국어 |
+|---|---|
+| ![Storage settings](docs/screenshots/2.8.4/01-storage-en.png) | ![저장 공간 설정](docs/screenshots/2.8.4/01-storage-ko.png) |
+| ![Recordings](docs/screenshots/2.8.4/02-recordings-en.png) | ![녹화 파일](docs/screenshots/2.8.4/02-recordings-ko.png) |
+| ![Recovery settings](docs/screenshots/2.8.4/03-recovery-settings-en.png) | ![자동 복구 설정](docs/screenshots/2.8.4/03-recovery-settings-ko.png) |
+| ![Recovery banner](docs/screenshots/2.8.4/04-recovery-banner-en.png) | ![복구 안내](docs/screenshots/2.8.4/04-recovery-banner-ko.png) |
+| ![Recovery complete](docs/screenshots/2.8.4/05-recovery-done-en.png) | ![복구 완료](docs/screenshots/2.8.4/05-recovery-done-ko.png) |
+
+## 2.8.3 — X-Touch and mixer channels
+
+_Released 2026-12-09 · [release notes](https://github.com/HongMix/HongMix/releases/tag/v2.8.3)_
+
+| English | 한국어 |
+|---|---|
+| ![X-Touch and MIDI settings](docs/screenshots/2.8.3/01-xtouch-midi-settings-en.png) | ![X-Touch와 MIDI 설정](docs/screenshots/2.8.3/01-xtouch-midi-settings-ko.png) |
+| ![Mixer channel name](docs/screenshots/2.8.3/02-mixer-channel-name-en.png) | ![믹서 채널 이름](docs/screenshots/2.8.3/02-mixer-channel-name-ko.png) |
+
+## 2.8.2 — Streaming, reframing and detailed EQ
+
+_Released 2026-12-09 · [release notes](https://github.com/HongMix/HongMix/releases/tag/v2.8.2)_
+
+| English | 한국어 |
+|---|---|
+| ![Streaming settings](docs/screenshots/2.8.2/01-stream-settings-en.png) | ![스트리밍 설정](docs/screenshots/2.8.2/01-stream-settings-ko.png) |
+| ![Platform recommendations](docs/screenshots/2.8.2/02-platform-list-en.png) | ![플랫폼 권장값](docs/screenshots/2.8.2/02-platform-list-ko.png) |
+| ![Detailed EQ and spectrum](docs/screenshots/2.8.2/03-detailed-eq-spectrum-en.png) | ![상세 EQ와 스펙트럼](docs/screenshots/2.8.2/03-detailed-eq-spectrum-ko.png) |
+| ![Vertical 9:16 blur](docs/screenshots/2.8.2/04-vertical-9x16-blur-en.png) | ![세로 9:16 블러](docs/screenshots/2.8.2/04-vertical-9x16-blur-ko.png) |
+
+## 1.4.2 — Display output for macOS Spaces and Monochrome skin
+
+_Released 2026-11-07 · [release notes](https://github.com/HongMix/HongMix/releases/tag/v1.4.2)_
+
+- **Display output fixed for macOS Spaces:** Output Window and borderless Display Fullscreen stay on the active desktop. The green button fills the current display without creating a stranded black full-screen Space; Esc, double-click or right-click returns to a window.
+- **Focused output settings:** Record, External (NDI / DeckLink) and Stream each have their own settings window. External also routes Output 2–4; Stream includes dual-path backup controls.
+- **Monochrome operator skin:** a restrained black-and-white skin uses color only for Preview, Program, ON AIR and warnings. The original skin remains available in Settings.
+- **Monitoring workflow:** Display settings, Replay and Scopes are now direct bottom-bar controls. Statistics & Monitoring runs in an independent movable window.
+- **Validated:** the display regression suite passed 16/16 steps in both normal and macOS full-screen switcher states. Multi-display hardware testing is still pending.
+- Public screenshots use generated test patterns only—no people, third-party program footage or stream keys. See the [English release notes](docs/RELEASE-NOTES-1.4.2.md) or [한국어 릴리스 노트](docs/RELEASE-NOTES-1.4.2.ko.md).
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/1.4.2/1.4.2-main-switcher-test-patterns.png" alt="HongMix 1.4.2 Monochrome main switcher with generated test patterns" width="100%"><br><sub>Monochrome switcher · generated 59.94p test patterns</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/1.4.2/1.4.2-display-settings-test-patterns.png" alt="HongMix 1.4.2 Display Output settings" width="100%"><br><sub>Output Window / Display Fullscreen and source selection</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/1.4.2/1.4.2-statistics-monitoring-test-patterns.png" alt="HongMix 1.4.2 Statistics and Monitoring window" width="100%"><br><sub>Independent Statistics &amp; Monitoring window</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/1.4.2/1.4.2-external-output-settings.png" alt="HongMix 1.4.2 External output settings" width="100%"><br><sub>NDI / DeckLink and Output 2–4 routing</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/screenshots/1.4.2/1.4.2-stream-settings.png" alt="HongMix 1.4.2 Stream settings" width="75%"><br><sub>Dedicated RTMP/SRT settings and dual-path backup stream</sub></td>
+  </tr>
+</table>
+
+## Earlier interface screenshots (2.0.5–2.8.1)
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/01-extra-features-videohub-hyperdeck-en.png" alt="HongMix 2.8.1 extra features" width="100%"><br><sub>Videohub and HyperDeck options, off by default</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/04-scripts-en.png" alt="HongMix 2.8.1 Scripts" width="100%"><br><sub>Short API sequences with Sleep</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/screenshots/2.8.1/06-remote-studio-en.png" alt="HongMix 2.8.1 Remote Studio" width="75%"><br><sub>Remote Studio SRT link with mix-minus</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/01-파일메뉴-프로젝트저장-PR95-en.png" alt="HongMix 2.7.0 Save Project menu" width="100%"><br><sub>Save Project… is back on macOS 26</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/02-Tools메뉴-PR99-en.png" alt="HongMix 2.7.0 Tools menu" width="100%"><br><sub>Optional standalone Tools menu</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/05-오디오입력-목록숨김-PR96-en.png" alt="HongMix 2.7.0 audio input list option" width="100%"><br><sub>Keep an audio input only in the mixer</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/07-원격제어-웹페이지허용-PR109-en.png" alt="HongMix 2.7.0 X-HongMix-Key guidance" width="100%"><br><sub>X-HongMix-Key guidance and protection</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.0.5/2.0.5-main-switcher-test-patterns.png" alt="HongMix 2.0.5 main switcher with generated test patterns" width="100%"><br><sub>Main switcher · generated test patterns</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.0.5/2.0.5-ptz-control-test-patterns.png" alt="HongMix 2.0.5 PTZ control window" width="100%"><br><sub>Independent multi-camera PTZ control</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.0.5/2.0.5-new-input-types.png" alt="HongMix 2.0.5 new input types" width="100%"><br><sub>Photos, PDF Slides and Virtual Set inputs</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.0.5/2.0.5-recording-safety.png" alt="HongMix 2.0.5 recording safety settings" width="100%"><br><sub>Backup recording and disk rollover</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.0.5/2.0.5-stream-monitor.png" alt="HongMix 2.0.5 stream monitor" width="100%"><br><sub>Per-destination stream health</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.0.5/2.0.5-midi-settings.png" alt="HongMix 2.0.5 MIDI settings" width="100%"><br><sub>MIDI learn, templates and LED tally</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.5.1/en-main.png" alt="HongMix main switcher with mixer" width="100%"><br><sub>Main switcher with Preview, Program and the Audio Mixer</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.5.1/en-audio-mixer.png" alt="HongMix Audio Mixer" width="100%"><br><sub>Audio Mixer: Master, buses, FX and share link</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.2.0/en-02-layers-editor.png" alt="HongMix Layers editor" width="100%"><br><sub>Layers editor: up to 10 layers, crop, align and presets</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.3.10/en-multiview.png" alt="HongMix MultiView editor" width="100%"><br><sub>MultiView editor: seven layouts, names and tally borders</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.4.2/en-videocue.png" alt="HongMix Video Cue" width="100%"><br><sub>Video Cue: GO / STOP / PANIC cue list</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.4.2/en-multilayouts.png" alt="HongMix MultiLayouts" width="100%"><br><sub>MultiLayouts: eight-box scenes with animated changes</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.3.10/en-talentcue.png" alt="HongMix Talent Cue" width="100%"><br><sub>Talent Cue: stage timer and presenter messages</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/05-teleprompter-en.png" alt="HongMix Teleprompter" width="100%"><br><sub>Teleprompter with display profiles and PIN control</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.3.6/en-captions.png" alt="HongMix live captions" width="100%"><br><sub>On-device live captions with translation</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.1.1/en-03-preshow-check.png" alt="HongMix Pre-show Check" width="100%"><br><sub>Pre-show Check: Mac, network and devices at launch</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.2.4/en-05-web-remote-switcher.png" alt="HongMix web remote on a phone" width="60%"><br><sub>Web remote on a phone</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.2.4/en-08-tally.png" alt="HongMix camera tally page" width="60%"><br><sub>Camera tally page</sub></td>
+  </tr>
+</table>
