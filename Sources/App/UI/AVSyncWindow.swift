@@ -173,7 +173,7 @@ final class AVSyncModel: ObservableObject {
         analyzer?.stop()
         snapshot = AVSyncFaceAnalyzer.Snapshot()
         lastGood = nil; lastGoodAt = nil; resultFresh = false
-        shownOffsetMs = nil; settled = false; recentOffsets = []; easedOffset = nil; easedAt = nil
+        shownOffsetMs = nil; settled = false; recentOffsets = []; easedOffset = nil; easedAt = nil; unsettledSince = nil
         AVSyncLive.shared.restart()
         appliedNote = nil
         if case .input(let id) = src { faceBase = e.input(withID: id)?.audioFX.delayMs } else { faceBase = nil }
@@ -230,6 +230,7 @@ final class AVSyncModel: ObservableObject {
 
     /// moves the eased number toward the median of the recent results (also called each second, so it
     /// settles when results pause); `settled` once within 10 ms — what's shown is then what Apply uses
+    private var unsettledSince: Date?
     private func easeStep(at now: Date) {
         guard !recentOffsets.isEmpty else { return }
         let med = recentOffsets.sorted()[recentOffsets.count / 2]
@@ -241,7 +242,10 @@ final class AVSyncModel: ObservableObject {
         }
         easedAt = now
         var eased = easedOffset ?? med
-        if abs(eased - med) < 10 { eased = med; easedOffset = med }   // close enough: land on it
+        // close enough, or still moving 2 s on (noisy results keep shifting the median): land on it,
+        // so Apply is never greyed out for long
+        if abs(eased - med) < 10 || now.timeIntervalSince(unsettledSince ?? now) > 2 { eased = med; easedOffset = med }
+        unsettledSince = eased == med ? nil : (unsettledSince ?? now)
         let shown = (eased / 10).rounded() * 10
         if shown != shownOffsetMs { shownOffsetMs = shown }
         let ok = eased == med
