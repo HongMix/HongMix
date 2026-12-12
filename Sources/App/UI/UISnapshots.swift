@@ -55,6 +55,9 @@ enum UISnapshots {
         case "addinput":        // Add Input, its category list (Camera selected)
             return view(InputEditorSheet(kind: .camera, editing: nil).environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 900, height: 760), to: path)
+        case "cellpopup":       // 2.8.10: a MultiView cell's popover (cell 2), offscreen
+            return view(MultiViewCellMenuSnapshot(cell: 1).environment(engine).background(Color(white: 0.16)),
+                        size: NSSize(width: 260, height: 420), to: path)
         case "multiview":
             return view(MultiViewEditor().environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 980, height: 720), to: path)

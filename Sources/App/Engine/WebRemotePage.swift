@@ -278,7 +278,7 @@ function render(){top_();renderOuts();
  if(L=='desk'||view=='sw'||view=='more')renderMid();
  if(L=='desk'?sideP=='au':view=='au')renderAu();
  if(L=='desk'?sideP=='ti':view=='ti')renderTi()}
-function top_(){$('fmt').textContent=S.format;const st=$('stats');st.innerHTML='';
+function top_(){$('fmt').textContent=S.formatLabel||S.format;const st=$('stats');st.innerHTML='';
  const add=(k,v,c,opt)=>{const s=el('span',opt?'opt':'');if(k)s.appendChild(document.createTextNode(k+' '));const b=el('b',c||'',v);s.appendChild(b);st.appendChild(s)};
  add('FPS',S.fps.toFixed(2),'',true);add('Render',S.renderMs.toFixed(1)+' ms','',true);add('Max',S.renderMax.toFixed(1)+' ms','',true);add('Drop',String(S.dropped),S.dropped>0?'y':'');
  for(const l of S.srt){const c=!l.connected||l.drops>0?'bad':l.loss>1?'y':'g';add('',('SRT '+l.n+' ')+(l.connected?Math.round(l.rtt)+' ms · '+l.loss.toFixed(1)+'%'+(l.drops>0?' · '+t('pkts')+' '+l.drops:''):t('srtOff')),c)}}

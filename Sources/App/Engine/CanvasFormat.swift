@@ -68,6 +68,14 @@ enum CanvasFormat {
         return "\(s ?? "\(width)×\(height)") \(r)"
     }
 
+    /// The pre-2.8.9 spelling ("1080p 50", "UHD 29.97"), kept byte-for-byte for the control API, Companion and
+    /// web-remote `format` field: external clients parse it. Scan is reported separately (`scan`).
+    static func legacyName(width: Int, height: Int, num: Int, den: Int) -> String {
+        let s = size(width: width, height: height)?.name ?? "\(width)×\(height)"
+        let r = rate(num: num, den: den)?.name ?? String(format: "%.3g", Double(num) / Double(max(1, den)))
+        return "\(s) \(r)"
+    }
+
     /// 2.8.9: the one way HongMix writes a frame rate: 23.976, 24, 25, 29.97, 30, 50, 59.94, 60 (never 23.98).
     static func rateLabel(_ fps: Double) -> String {
         let known: [(Double, String)] = [(24000.0 / 1001, "23.976"), (24, "24"), (25, "25"), (30000.0 / 1001, "29.97"),

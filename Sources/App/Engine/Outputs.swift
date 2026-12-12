@@ -549,6 +549,7 @@ final class OutputChannel: ObservableObject, Identifiable {
     private var weaveUpperFirst = true
     /// A first field has been woven since the buffer was made / sending resumed (no half-old first frame).
     private var weaveHasFirst = false
+    private var weaveFirstIndex: Int64 = .min
     /// 2.8.9 per-output format (NDI / DeckLink, lock): frames sent per program tick = convA / convB (0 = all,
     /// unchanged path); convScaler: GPU scale to the output size (nil = program size).
     private var convA: Int64 = 0
@@ -626,18 +627,22 @@ final class OutputChannel: ObservableObject, Identifiable {
 
     /// Starts the output. Returns an error message on failure.
     /// NDI / DeckLink: what this output sends (size, rate as frames, interlaced) and the cadence from the program.
-    struct ExternalFormat { var width, height, num, den: Int; var interlaced: Bool; var a: Int64; var b: Int64 }
+    struct ExternalFormat { var width, height, num, den: Int; var interlaced: Bool; var a: Int64; var b: Int64; var rateClamped = false }
     static func externalFormat(_ c: OutputConfig, program f: VideoFormat, programInterlaced: Bool) -> ExternalFormat? {
         guard c.customFormat else {
             return ExternalFormat(width: f.width, height: f.height, num: f.fpsNum, den: f.fpsDen, interlaced: programInterlaced, a: 0, b: 0)
         }
-        let num = c.fmtNum > 0 ? c.fmtNum : f.fpsNum, den = c.fmtNum > 0 ? max(1, c.fmtDen) : f.fpsDen
-        guard Double(num) / Double(den) <= f.fps + 0.001, c.fmtWidth >= 16, c.fmtHeight >= 16 else { return nil }
+        var num = c.fmtNum > 0 ? c.fmtNum : f.fpsNum, den = c.fmtNum > 0 ? max(1, c.fmtDen) : f.fpsDen
+        guard c.fmtWidth >= 16, c.fmtHeight >= 16 else { return nil }
+        // 2.8.10: a saved output rate above the program's (a 50p output in a 25p show) starts at the program rate
+        // instead of failing to start; the status line says so
+        var clamped = false
+        if Double(num) / Double(den) > f.fps + 0.001 { num = f.fpsNum; den = f.fpsDen; clamped = true }
         let inter = c.fmtInterlaced && CanvasFormat.interlaceAllowed(width: c.fmtWidth, height: c.fmtHeight, num: num, den: den)
         let k = CanvasFormat.cadence(programNum: f.fpsNum, programDen: f.fpsDen, num: num, den: den)
         let same = k.a == k.b
         return ExternalFormat(width: c.fmtWidth & ~1, height: c.fmtHeight & ~1, num: num, den: den, interlaced: inter,
-                              a: same ? 0 : k.a, b: same ? 0 : k.b)
+                              a: same ? 0 : k.a, b: same ? 0 : k.b, rateClamped: clamped)
     }
 
     @discardableResult
@@ -777,7 +782,7 @@ final class OutputChannel: ObservableObject, Identifiable {
             }
             lock.unlock()
             state = Int32(MC_STATE_RUNNING)
-            message = Lf("NDI 송출 중: %@", "\(c.ndiName)")
+            message = Lf("NDI 송출 중: %@", "\(c.ndiName)") + (x.rateClamped ? " · " + Lf("출력 레이트를 프로그램(%@)에 맞춤", CanvasFormat.rateLabel(num: x.num, den: x.den)) : "")
         case .decklink:
             let keyOutput = c.deckLinkAlphaMode != "none" || c.deckLinkKey
             var err = [CChar](repeating: 0, count: 256)
@@ -808,6 +813,7 @@ final class OutputChannel: ObservableObject, Identifiable {
             } else {
                 message = L("DeckLink 출력 중")
             }
+            if x.rateClamped { message += " · " + Lf("출력 레이트를 프로그램(%@)에 맞춤", CanvasFormat.rateLabel(num: x.num, den: x.den)) }
         }
         running = true
         delayDumped = false
@@ -997,8 +1003,10 @@ final class OutputChannel: ObservableObject, Identifiable {
                     let field = Int(outIndex & 1)
                     CanvasFormat.weave(into: weaveBuf!, dstStride: rowBytes, from: base, srcStride: stride, rowBytes: rowBytes,
                                        height: height, rowParity: CanvasFormat.weaveRowParity(field: field, upperFirst: weaveUpperFirst))
-                    if field == 0 { weaveHasFirst = true }
-                    send = field == 1 && weaveHasFirst
+                    // 2.8.10: the second field pairs only with the first field of the frame just before it (a frame
+                    // skipped by an early return must not weave in a field two frames old)
+                    if field == 0 { weaveHasFirst = true; weaveFirstIndex = outIndex }
+                    send = field == 1 && weaveHasFirst && outIndex == weaveFirstIndex &+ 1
                     base = UnsafePointer(weaveBuf!); stride = rowBytes
                 }
                 if send, let n = ndiOut, ndiReceivers > 0 { mc_ndi_send_video(n, base, Int32(width), Int32(height), Int32(stride)) }

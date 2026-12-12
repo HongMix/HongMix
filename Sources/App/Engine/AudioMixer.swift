@@ -580,7 +580,6 @@ final class AudioMixer: ObservableObject {
                     else { input.mixSyncOff = abs(avg) > max(0.005, Double(n) / 96000) ? input.mixSyncOff + 1 : 0 }
                     if input.mixSyncOff >= 12 {
                         input.mixSyncOff = 0; input.mixSyncAvg = nil
-                        input.mixSyncAvg = nil
                         if e < 0 {
                             ring.skip(frames: min(avail, Int((-e * 48000).rounded())))
                             avail = ring.available

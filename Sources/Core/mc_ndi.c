@@ -507,7 +507,7 @@ void mc_ndi_recv_close(mc_ndi_recv *r) {
 struct mc_ndi_send {
     NDIlib_send_instance_t send;
     int fps_num, fps_den;
-    int interlaced;
+    _Atomic int interlaced;   /* set after open, read by the send thread */
     pthread_t thread;
     mc_mailbox box;
     pthread_mutex_t alock;

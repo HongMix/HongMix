@@ -114,6 +114,28 @@ struct MultiViewEditor: View {
                 set: { if engine.multiViews.indices.contains(k) { engine.multiViews[k] = $0 } })
     }
 
+    @ViewBuilder private func labelOptions(_ mv: Binding<MultiViewConfig>) -> some View {
+        Picker("", selection: mv.labelsBelow) {
+            Text(L("화면 안")).tag(false)
+            Text(L("화면 아래")).tag(true)
+        }
+        .pickerStyle(.segmented).labelsHidden().fixedSize()
+        .help(L("화면 아래: 이름이 화면 밖 띠에 표시되고, 화면은 조금 작아져 사이에 여백이 생깁니다"))
+        Picker("", selection: mv.centerLabels) {
+            Text(L("왼쪽 아래")).tag(false)
+            Text(L("가운데 아래")).tag(true)
+        }
+        .pickerStyle(.segmented).labelsHidden().fixedSize()
+        .disabled(mv.wrappedValue.labelsBelow)
+        .help(L("화면 안 이름표의 자리: 왼쪽 아래(기본) 또는 가운데 아래"))
+        Picker("", selection: mv.simpleLabels) {
+            Text(L("입력 이름 포함")).tag(false)
+            Text("PREVIEW · PROGRAM").tag(true)
+        }
+        .pickerStyle(.segmented).labelsHidden().fixedSize()
+        .help(L("자동 이름: 'PREVIEW 카메라 이름' · 'OUTPUT' 또는 간단히 'PREVIEW' · 'PROGRAM'. 칸마다 직접 쓴 이름이 우선합니다"))
+    }
+
     @ViewBuilder private func editor(_ k: Int) -> some View {
         let mv = binding(k)
         VStack(alignment: .leading, spacing: 14) {
@@ -125,28 +147,11 @@ struct MultiViewEditor: View {
                 Toggle(L("탈리 테두리 (빨강 = 방송 · 초록 = 미리보기)"), isOn: mv.showTally)
                 Spacer()
             }
-            // name options on their own row (where the names go, which automatic names)
-            HStack(spacing: 10) {
-                Picker("", selection: mv.labelsBelow) {
-                    Text(L("화면 안")).tag(false)
-                    Text(L("화면 아래")).tag(true)
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-                .help(L("화면 아래: 이름이 화면 밖 띠에 표시되고, 화면은 조금 작아져 사이에 여백이 생깁니다"))
-                Picker("", selection: mv.centerLabels) {
-                    Text(L("왼쪽 아래")).tag(false)
-                    Text(L("가운데 아래")).tag(true)
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-                .disabled(mv.wrappedValue.labelsBelow)
-                .help(L("화면 안 이름표의 자리: 왼쪽 아래(기본) 또는 가운데 아래"))
-                Picker("", selection: mv.simpleLabels) {
-                    Text(L("입력 이름 포함")).tag(false)
-                    Text("PREVIEW · PROGRAM").tag(true)
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-                .help(L("자동 이름: 'PREVIEW 카메라 이름' · 'OUTPUT' 또는 간단히 'PREVIEW' · 'PROGRAM'. 칸마다 직접 쓴 이름이 우선합니다"))
-                Spacer()
+            // name options on their own row (where the names go, which automatic names); 2.8.10: two lines when
+            // the window is too narrow (English labels pushed the whole editor past the right edge)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { labelOptions(mv) }
+                VStack(alignment: .leading, spacing: 6) { labelOptions(mv) }
             }
             .disabled(!mv.wrappedValue.showLabels)
 
@@ -171,7 +176,8 @@ struct MultiViewEditor: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text(L("칸마다 보여줄 화면 (칸을 클릭해서 선택)")).font(.system(size: 11, weight: .bold)).foregroundColor(.secondary)
-                    Spacer()
+                        .lineLimit(1).truncationMode(.tail)
+                    Spacer(minLength: 6)
                     Button(L("기본값으로")) {
                         var v = mv.wrappedValue
                         v.slots = []
@@ -179,6 +185,7 @@ struct MultiViewEditor: View {
                         mv.wrappedValue = v
                     }
                     .cueKey()
+                    .fixedSize()            // 2.8.10: never clipped (the English title is long)
                     .help(L("Preview · Output을 큰 칸에, 나머지 칸은 입력 순서대로"))
                 }
                 CellCanvas(config: mv)
@@ -253,8 +260,13 @@ private struct CellCanvas: View {
     @Environment(SwitcherEngine.self) var engine
     @Binding var config: MultiViewConfig
     @ViewState private var editing: Int? = nil
+    var menuOnly: Int? = nil        // test hook: draw only this cell's popover content (offscreen snapshot)
 
     var body: some View {
+        if let m = menuOnly { cellMenu(m) } else { canvas }
+    }
+
+    private var canvas: some View {
         GeometryReader { g in
             let rects = config.layout.rects(width: g.size.width, height: g.size.height)
             let names = cellNames()
@@ -362,56 +374,63 @@ private struct CellCanvas: View {
         }
         .popover(isPresented: Binding(get: { editing == i }, set: { if !$0 && editing == i { editing = nil } }),
                  arrowEdge: .bottom) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L("이름표")).font(.system(size: 10, weight: .bold)).foregroundColor(.secondary)
-                    TextField(L("이름표"), text: labelBinding(i), prompt: Text(L("자동 — 입력하면 바뀝니다")))
-                        .textFieldStyle(.roundedBorder)
-                        .help(L("이 칸에 표시할 이름 (비우면 자동)"))
-                    Divider().padding(.vertical, 3)
-                    Text(L("보여줄 화면")).font(.system(size: 10, weight: .bold)).foregroundColor(.secondary)
-                    choice(L("자동 (입력 순서대로)"), i, .auto)
-                    choice("Preview", i, .preview)
-                    choice("Program", i, .program)
-                    choice("Talent Display", i, .talent)
-                    Divider().padding(.vertical, 3)
-                    Text(L("스코프 · 오디오")).font(.system(size: 10, weight: .bold)).foregroundColor(.secondary)
-                    ForEach(MultiViewSpecial.Scope.allCases, id: \.self) { sc in
-                        specialChoice(scopeTitle(sc), i, MultiViewSpecial(kind: .scope, scope: sc,
-                                                                          target: config.special(i)?.target ?? "program"))
-                    }
-                    if let cur = config.special(i), cur.kind == .scope {
-                        Picker(L("볼 화면"), selection: Binding(get: { cur.target }, set: { t in
-                            var v = config; var n = cur; n.target = t; v.setSpecial(n, at: i); config = v
-                        })) {
-                            Text("Program").tag("program")
-                            Text("Preview").tag("preview")
-                            ForEach(engine.inputs) { inp in Text("\(engine.number(of: inp)). \(inp.name)").tag(inp.id.uuidString) }
-                        }
-                        .padding(.leading, 22)
-                        .help(L("스코프가 볼 화면"))
-                    }
-                    specialChoice(L("오디오 미터 (Master·버스·입력)"), i, MultiViewSpecial(kind: .audio))
-                    if sp == nil, s != .empty, s != .talent {
-                        Toggle(L("칸 오른쪽에 오디오 미터"), isOn: Binding(get: { config.meterShown(i) }, set: { _ in
-                            var v = config; v.toggleMeter(i); config = v
-                        }))
-                        .toggleStyle(.checkbox).padding(.vertical, 3).padding(.horizontal, 4)
-                        .help(L("이 칸 소리의 레벨을 오른쪽 가장자리에 표시 (Program·Preview 칸은 Master·Preview 입력)"))
-                    }
-                    Divider().padding(.vertical, 3)
-                    ForEach(engine.inputs) { inp in
-                        choice("\(engine.number(of: inp)). \(inp.name)", i, .input(inp.id))
-                    }
-                    Divider().padding(.vertical, 3)
-                    choice(L("비우기"), i, .empty)
-                }
-                .padding(8)
-            }
-            .frame(width: 240)
-            .frame(maxHeight: 420)
+            cellMenu(i)
         }
         .help(L("이 칸에 보여줄 화면 선택"))
+    }
+
+    /// What a cell's popover shows (also rendered offscreen by the "cellpopup" snapshot)
+    @ViewBuilder func cellMenu(_ i: Int) -> some View {
+        let s = config.slot(i)
+        let sp = config.special(i)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L("이름표")).font(.system(size: 10, weight: .bold)).foregroundColor(.secondary)
+                TextField(L("이름표"), text: labelBinding(i), prompt: Text(L("자동 — 입력하면 바뀝니다")))
+                    .textFieldStyle(.roundedBorder)
+                    .help(L("이 칸에 표시할 이름 (비우면 자동)"))
+                Divider().padding(.vertical, 3)
+                Text(L("보여줄 화면")).font(.system(size: 10, weight: .bold)).foregroundColor(.secondary)
+                choice(L("자동 (입력 순서대로)"), i, .auto)
+                choice("Preview", i, .preview)
+                choice("Program", i, .program)
+                choice("Talent Display", i, .talent)
+                Divider().padding(.vertical, 3)
+                Text(L("스코프 · 오디오")).font(.system(size: 10, weight: .bold)).foregroundColor(.secondary)
+                ForEach(MultiViewSpecial.Scope.allCases, id: \.self) { sc in
+                    specialChoice(scopeTitle(sc), i, MultiViewSpecial(kind: .scope, scope: sc,
+                                                                      target: config.special(i)?.target ?? "program"))
+                }
+                if let cur = config.special(i), cur.kind == .scope {
+                    Picker(L("볼 화면"), selection: Binding(get: { cur.target }, set: { t in
+                        var v = config; var n = cur; n.target = t; v.setSpecial(n, at: i); config = v
+                    })) {
+                        Text("Program").tag("program")
+                        Text("Preview").tag("preview")
+                        ForEach(engine.inputs) { inp in Text("\(engine.number(of: inp)). \(inp.name)").tag(inp.id.uuidString) }
+                    }
+                    .padding(.leading, 22)
+                    .help(L("스코프가 볼 화면"))
+                }
+                specialChoice(L("오디오 미터 (Master·버스·입력)"), i, MultiViewSpecial(kind: .audio))
+                if sp == nil, s != .empty, s != .talent {
+                    Toggle(L("칸 오른쪽에 오디오 미터"), isOn: Binding(get: { config.meterShown(i) }, set: { _ in
+                        var v = config; v.toggleMeter(i); config = v
+                    }))
+                    .toggleStyle(.checkbox).padding(.vertical, 3).padding(.horizontal, 4)
+                    .help(L("이 칸 소리의 레벨을 오른쪽 가장자리에 표시 (Program·Preview 칸은 Master·Preview 입력)"))
+                }
+                Divider().padding(.vertical, 3)
+                ForEach(engine.inputs) { inp in
+                    choice("\(engine.number(of: inp)). \(inp.name)", i, .input(inp.id))
+                }
+                Divider().padding(.vertical, 3)
+                choice(L("비우기"), i, .empty)
+            }
+            .padding(8)
+        }
+        .frame(width: 260)
+        .frame(maxHeight: 420)
     }
 
     private func labelBinding(_ i: Int) -> Binding<String> {
@@ -428,7 +447,7 @@ private struct CellCanvas: View {
         } label: {
             HStack {
                 Image(systemName: "checkmark").opacity(on ? 1 : 0)
-                Text(title).lineLimit(1)
+                Text(title).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Spacer()
             }
             .contentShape(Rectangle())
@@ -452,4 +471,12 @@ private struct CellCanvas: View {
         }
         .buttonStyle(.plain)
     }
+}
+
+/// Test hook (SnapshotView "cellpopup"): a MultiView cell's popover, drawn offscreen (no window, no focus taken)
+struct MultiViewCellMenuSnapshot: View {
+    @Environment(SwitcherEngine.self) var engine
+    @ViewState private var config = MultiViewConfig(name: "MultiView 1")
+    let cell: Int
+    var body: some View { CellCanvas(config: $config, menuOnly: cell) }
 }

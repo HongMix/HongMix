@@ -367,6 +367,10 @@ final class SwitcherEngine {
     var formatLabel: String {
         CanvasFormat.name(width: format.width, height: format.height, num: format.fpsNum, den: format.fpsDen, interlaced: scanInterlaced)
     }
+    /// API/Companion/web-remote `format` value, unchanged since before 2.8.9 ("1080p 50").
+    var apiFormatName: String {
+        CanvasFormat.legacyName(width: format.width, height: format.height, num: format.fpsNum, den: format.fpsDen)
+    }
     /// Same rule as setFormat: outputs that are running keep the scan they started with.
     func setInterlaced(_ on: Bool) -> Bool {
         if on == interlaced { return true }
@@ -738,6 +742,9 @@ final class SwitcherEngine {
         if (outputs + remoteOutputs).contains(where: { $0.running }) || multiCorderOn { return false }
         stopRenderLoop()
         format = f
+        // 2.8.10: a format without an interlaced variant (e.g. 25) clears the scan, so coming back to 50 later
+        // is 1080p50 as shown, not a hidden 1080i50
+        if !CanvasFormat.interlaceAllowed(width: f.width, height: f.height, num: f.fpsNum, den: f.fpsDen) { interlaced = false }
         SwitcherEngine.liveFormat = f
         SwitcherEngine.liveInterlaced = scanInterlaced
         startRenderThread()
@@ -2909,7 +2916,7 @@ final class SwitcherEngine {
                             previewIndex: inputs.firstIndex { $0.id == previewID },
                             transitions: transitionSlots,
                             masterVolume: masterVolume)
-        p.interlaced = interlaced ? true : nil
+        p.interlaced = scanInterlaced ? true : nil
         p.busSettings = busSettings.map { var b = $0; if !b.fx.au.isEmpty { b.fx.au = AUHost.shared.withStates(b.fx.au) }; return b }
         p.ducking = ducking
         p.replay = ReplayEngine.shared.settings

@@ -492,7 +492,8 @@ enum ProjectIO {
 
     static func newProject(_ engine: SwitcherEngine) {
         guard confirmReplace(engine) else { return }
-        let empty = ProjectFile(formatID: engine.format.id, inputs: [], outputs: [], programIndex: nil,
+        // 2.8.10: a new project keeps the scan too (was: 1080i50 silently became 1080p50)
+        let empty = ProjectFile(formatID: engine.format.id, interlaced: engine.scanInterlaced ? true : nil, inputs: [], outputs: [], programIndex: nil,
                                 previewIndex: nil, transitions: nil, masterVolume: 1)
         engine.load(project: empty)
         engine.bottomLayout = BottomLayout.savedDefault()     // "make this my default layout"
