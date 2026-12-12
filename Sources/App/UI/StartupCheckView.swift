@@ -194,7 +194,7 @@ struct StartupCheckView: View {
                             Text(i.name).lineLimit(1).truncationMode(.middle)
                         }
                         .frame(width: 190, alignment: .leading)
-                        Text(i.ip ?? "—").font(.system(size: 11, design: .monospaced))
+                        Text(SnapshotPrivacy.ip(i.ip) ?? "—").font(.system(size: 11, design: .monospaced))
                             .foregroundColor(i.ip == nil ? .secondary : .primary)
                             .frame(width: 120, alignment: .leading)
                         Text(i.linkMbps.map { $0 >= 1000 ? "\($0 / 1000) Gbps" : "\($0) Mbps" } ?? "—")
@@ -208,7 +208,7 @@ struct StartupCheckView: View {
                 Divider().opacity(0.4)
                 HStack(spacing: 8) {
                     Text(L("외부 IP")).foregroundColor(.secondary).frame(width: 190, alignment: .leading)
-                    Text(check.publicIP ?? "—").font(.system(size: 11, design: .monospaced)).frame(width: 120, alignment: .leading)
+                    Text(SnapshotPrivacy.publicIP(check.publicIP) ?? "—").font(.system(size: 11, design: .monospaced)).frame(width: 120, alignment: .leading)
                     Text("").frame(width: 80)
                     Text(streamLine).foregroundColor(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -283,14 +283,14 @@ struct StartupCheckView: View {
     // MARK: Remote / devices
 
     private var remotePanel: some View {
-        let ip = check.primaryIP ?? "127.0.0.1"
+        let ip = SnapshotPrivacy.ip(check.primaryIP) ?? "127.0.0.1"
         let http = engine.apiStatus.contains("8088")
         return Panel(title: L("원격 제어 연결 주소")) {
             VStack(spacing: 0) {
                 if APIAccess.enabled {
                     Row(L("웹 API · 웹 리모트"), http ? "http://\(ip):8088" : L("사용 안 됨"), mono: true)
                     Row("Companion (vMix TCP)", "\(ip) : 8099", mono: true)
-                    Row(L("상태"), engine.apiStatus.isEmpty ? "—" : engine.apiStatus, tint: http ? .green : .orange)
+                    Row(L("상태"), engine.apiStatus.isEmpty ? "—" : SnapshotPrivacy.text(engine.apiStatus), tint: http ? .green : .orange)
                 } else {
                     Row(L("상태"), L("꺼짐 — 설정 › 웹 서버 › 원격 제어에서 켜기"))
                 }

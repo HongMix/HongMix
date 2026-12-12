@@ -6,6 +6,9 @@ import CoreImage
 /// checked (and release screenshots made) even when nobody is at the Mac or the screen is locked.
 enum UISnapshots {
     static func render(_ name: String, to path: String, engine: SwitcherEngine) -> String? {
+        // 2.9.0: never put this Mac's real addresses in a screenshot (docs are public)
+        SnapshotPrivacy.active = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { SnapshotPrivacy.active = false }
         switch name.lowercased() {
         case "focusapproval": return alert(FocusGuard.approvalAlert(), to: path)
         case "focusinfo": return alert(FocusGuard.infoAlert(), to: path)
@@ -153,6 +156,10 @@ enum UISnapshots {
             let oo = OutputChannel(config: oc)
             return view(Form { OutputFormatSection(output: oo) }.formStyle(.grouped)
                             .environment(engine).frame(width: 720, height: 460), size: NSSize(width: 720, height: 460), to: path)
+        case "audiodelay":      // 2.9.0: the input's Audio delay field (file input if any, else the first input)
+            guard let inp = engine.inputs.first(where: { $0.kind == .media }) ?? engine.inputs.first else { return "No input" }
+            return view(Form { AudioDelayField(input: inp) }.formStyle(.grouped).environment(engine)
+                            .frame(width: 620, height: 170), size: NSSize(width: 620, height: 170), to: path)
         case "general":
             return view(GeneralSettings().frame(width: 640, height: 900), size: NSSize(width: 640, height: 900), to: path)
         case "topbar":
@@ -499,5 +506,21 @@ enum UISnapshots {
         v.cacheDisplay(in: v.bounds, to: rep)
         try? FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+    }
+}
+
+
+/// 2.9.0: while a UI snapshot is being taken, network addresses are shown as placeholders.
+enum SnapshotPrivacy {
+    nonisolated(unsafe) static var active = false
+    static func ip(_ s: String?) -> String? {
+        guard active, let s, !s.isEmpty, s != "127.0.0.1", s != "localhost" else { return s }
+        return s.contains(":") && !s.contains(".") ? "fe80::…" : "192.168.x.x"
+    }
+    static func publicIP(_ s: String?) -> String? { active && s != nil ? "x.x.x.x" : s }
+    /// any IPv4 inside a sentence (except loopback)
+    static func text(_ s: String) -> String {
+        guard active else { return s }
+        return s.replacingOccurrences(of: #"\b(?!127\.0\.0\.1\b)\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b"#, with: "192.168.x.x", options: .regularExpression)
     }
 }
