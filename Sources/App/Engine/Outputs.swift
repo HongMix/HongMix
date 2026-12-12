@@ -400,6 +400,38 @@ enum RecordDisk {
         return Int64(st.f_bavail) * Int64(st.f_bsize)
     }
 
+    /// 2.9.2: `statfs`/`stat` can block for seconds on a stalled NAS or USB disk, and the recording-safety
+    /// estimate runs on the main thread every second — it reads these instead: measured in the background,
+    /// at most ~2 s old. nil = not measured yet.
+    static func cachedFreeBytes(_ path: String) -> Int64? { probe.value("free:" + path) { freeBytes(path) } }
+    static func cachedVolumeID(_ path: String) -> UInt64? {
+        probe.value("vol:" + path) { volumeID(path).map { Int64(bitPattern: $0) } }.map { UInt64(bitPattern: $0) }
+    }
+    static func cachedSameVolume(_ a: String, _ b: String) -> Bool {
+        guard let x = cachedVolumeID(a), let y = cachedVolumeID(b) else { return false }
+        return x == y
+    }
+
+    private static let probe = Probe()
+    private final class Probe: @unchecked Sendable {
+        private let lock = NSLock()
+        private var values: [String: (v: Int64?, at: CFTimeInterval)] = [:]
+        private var busy: Set<String> = []
+        private let queue = DispatchQueue(label: "HongMix.recorddisk", qos: .utility)
+        func value(_ key: String, _ measure: @escaping () -> Int64?) -> Int64? {
+            lock.lock(); defer { lock.unlock() }
+            let hit = values[key]
+            if (hit.map { ProcessInfo.processInfo.systemUptime - $0.at > 2 } ?? true) && !busy.contains(key) {
+                busy.insert(key)
+                queue.async {
+                    let v = measure()
+                    self.lock.lock(); self.values[key] = (v, ProcessInfo.processInfo.systemUptime); self.busy.remove(key); self.lock.unlock()
+                }
+            }
+            return hit?.v
+        }
+    }
+
     static func volumeID(_ path: String) -> UInt64? {
         var sb = stat()
         guard stat(existingFolder(path), &sb) == 0 else { return nil }
@@ -1139,19 +1171,21 @@ extension OutputChannel {
         writeBytesPerSecond = rate
         guard rate > 0, !lastFile.isEmpty else { remainingSeconds = nil; backupRemainingSeconds = nil; return }
         let reserve = OutputConfig.recordDiskReserve
-        let mainFree = RecordDisk.freeBytes(lastFile) ?? 0
+        // 2.9.2: cached (never blocks the main thread on a slow disk); keep the last estimate until measured
+        guard let mainFree = RecordDisk.cachedFreeBytes(lastFile) else { return }
         var usable = Double(mainFree)
         let mirroring = backupState == 1 && !backupFile.isEmpty
-        if let spill = config.spillFolderPath, !RecordDisk.sameVolume(lastFile, spill) {
+        if let spill = config.spillFolderPath, !RecordDisk.cachedSameVolume(lastFile, spill) {
             // moves to the spill disk at the reserve; while mirroring onto that disk, the backup uses it too
+            guard let spillBytes = RecordDisk.cachedFreeBytes(spill) else { return }
             let mainPart = max(0, Double(mainFree - reserve))
-            var spillFree = Double(max(0, (RecordDisk.freeBytes(spill) ?? 0) - reserve))
-            if mirroring && RecordDisk.sameVolume(backupFile, spill) { spillFree = max(0, spillFree - mainPart) }
+            var spillFree = Double(max(0, spillBytes - reserve))
+            if mirroring && RecordDisk.cachedSameVolume(backupFile, spill) { spillFree = max(0, spillFree - mainPart) }
             usable = mainPart + spillFree
         }
         let left = usable / rate
         if remainingSeconds.map({ abs($0 - left) >= 1 }) ?? true { remainingSeconds = left }
-        if mirroring, let bf = RecordDisk.freeBytes(backupFile) {
+        if mirroring, let bf = RecordDisk.cachedFreeBytes(backupFile) {
             let b = Double(bf) / rate
             if backupRemainingSeconds.map({ abs($0 - b) >= 1 }) ?? true { backupRemainingSeconds = b }
         } else if backupRemainingSeconds != nil {
@@ -1270,7 +1304,7 @@ final class RecordingSafety: ObservableObject {
         if let folder = e.multiCorderFolderPath {
             mcRate.add(e.multiCorderBytesWritten())
             let rate = mcRate.bytesPerSecond ?? 0
-            let left = rate > 0 ? RecordDisk.freeBytes(folder).map { Double($0) / rate } : nil
+            let left = rate > 0 ? RecordDisk.cachedFreeBytes(folder).map { Double($0) / rate } : nil
             if multiCorderRemainingSeconds.map({ abs($0 - (left ?? -1)) >= 1 }) ?? (left != nil) { multiCorderRemainingSeconds = left }
             consider("multicorder", "MultiCorder", left, backup: false)
         } else {
