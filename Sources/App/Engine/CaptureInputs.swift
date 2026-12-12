@@ -715,6 +715,9 @@ final class BrowserInput: InputSource {
             case 0: me.postStatus(Int32(MC_STATE_CONNECTING), Lf("불러오는 중: %@", "\(text)"))
             case 1: me.postStatus(Int32(MC_STATE_RUNNING), text); me.captureMode = "engine"
             case 2: me.postStatus(Int32(MC_STATE_ERROR), text)
+            // 2.9.2: the page's renderer process died — reloading (text = attempt 1…3), or gave up
+            case 4: me.postStatus(Int32(MC_STATE_CONNECTING), Lf("웹 페이지 프로세스가 멈춰 다시 불러옵니다 (%@/3)", text))
+            case 5: me.postStatus(Int32(MC_STATE_ERROR), L("웹 페이지가 1분에 3번 넘게 멈춰 다시 불러오기를 멈췄습니다 — 입력을 다시 시작하세요"))
             default:
                 if text.hasPrefix("__bm:") {
                     me.onJSResult?(String(text.dropFirst(5)))
