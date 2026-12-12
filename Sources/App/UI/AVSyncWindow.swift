@@ -27,7 +27,11 @@ final class AVSyncModel: ObservableObject {
     @Published private(set) var resultFresh = false
     /// 2.9.2: the big number — median of the last 3 results, then eased (≈ 1.2 s), rounded to 10 ms
     @Published private(set) var shownOffsetMs: Double?
+    /// 2.9.2: the eased number has reached the median (within 10 ms) — only then can it be applied
+    @Published private(set) var settled = false
     private var recentOffsets: [Double] = []
+    /// 1 s: freshness, settling while results pause, and the curves' idle flag (runs with the face check)
+    private var tickTimer: Timer?
     private var easedOffset: Double?, easedAt: Date?
     @Published var watch = false {                  // "방송 중 계속 지켜보기" (default off)
         didSet { if watch != oldValue { watchChanged() } }
@@ -169,7 +173,7 @@ final class AVSyncModel: ObservableObject {
         analyzer?.stop()
         snapshot = AVSyncFaceAnalyzer.Snapshot()
         lastGood = nil; lastGoodAt = nil; resultFresh = false
-        shownOffsetMs = nil; recentOffsets = []; easedOffset = nil; easedAt = nil
+        shownOffsetMs = nil; settled = false; recentOffsets = []; easedOffset = nil; easedAt = nil
         AVSyncLive.shared.restart()
         appliedNote = nil
         if case .input(let id) = src { faceBase = e.input(withID: id)?.audioFX.delayMs } else { faceBase = nil }
@@ -177,12 +181,17 @@ final class AVSyncModel: ObservableObject {
         a.onSnapshot = { [weak self] s in self?.got(s) }
         analyzer = a
         a.start()
+        tickTimer?.invalidate()
+        tickTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.tick() }
         if watch { startBudgetWatch() }
     }
 
     func stopFace() {
         analyzer?.stop()
         analyzer = nil
+        tickTimer?.invalidate(); tickTimer = nil
+        if resultFresh { resultFresh = false }
+        AVSyncLive.shared.setIdle(true)
         budgetTimer?.invalidate(); budgetTimer = nil
         AVSyncMonitor.shared.paused = false
     }
@@ -216,6 +225,13 @@ final class AVSyncModel: ObservableObject {
     private func ease(_ v: Double, at now: Date) {
         recentOffsets.append(v)
         if recentOffsets.count > 3 { recentOffsets.removeFirst(recentOffsets.count - 3) }
+        easeStep(at: now)
+    }
+
+    /// moves the eased number toward the median of the recent results (also called each second, so it
+    /// settles when results pause); `settled` once within 10 ms — what's shown is then what Apply uses
+    private func easeStep(at now: Date) {
+        guard !recentOffsets.isEmpty else { return }
         let med = recentOffsets.sorted()[recentOffsets.count / 2]
         if let e = easedOffset, let t = easedAt {
             let a = 1 - exp(-max(0, now.timeIntervalSince(t)) / 1.2)
@@ -224,8 +240,21 @@ final class AVSyncModel: ObservableObject {
             easedOffset = med
         }
         easedAt = now
-        let shown = ((easedOffset ?? med) / 10).rounded() * 10
+        var eased = easedOffset ?? med
+        if abs(eased - med) < 10 { eased = med; easedOffset = med }   // close enough: land on it
+        let shown = (eased / 10).rounded() * 10
         if shown != shownOffsetMs { shownOffsetMs = shown }
+        let ok = eased == med
+        if ok != settled { settled = ok }
+    }
+
+    private func tick() {
+        let now = Date()
+        if !settled { easeStep(at: now) }
+        let fresh = lastGoodAt.map { now.timeIntervalSince($0) < 2 } ?? false
+        if fresh != resultFresh { resultFresh = fresh }
+        let live = AVSyncLive.shared
+        live.setIdle(now.timeIntervalSince(live.at) > live.interval + 0.2)
     }
 
     private func watchChanged() {
@@ -255,6 +284,8 @@ final class AVSyncModel: ObservableObject {
             let mon = AVSyncMonitor.shared
             if !mon.paused, e.renderMs > 0.8 * budget {
                 a.stop(); mon.paused = true
+                if self.resultFresh { self.resultFresh = false }
+                AVSyncLive.shared.setIdle(true)
             } else if mon.paused, e.renderMs < 0.6 * budget {
                 mon.paused = false; a.start()
             }
@@ -586,8 +617,9 @@ struct AVSyncWindow: View {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text(L("약") + " " + ms(v)).font(.system(size: 36, weight: .semibold)).monospacedDigit()
                             .contentTransition(.numericText(value: v))
-                        Text((v > 0.5 ? L("소리가 입보다 빠름") : (v < -0.5 ? L("소리가 입보다 늦음") : L("맞음")))
-                             + " " + Lf("(≈ %@프레임)", String(format: "%.1f", frames)))
+                        Text(v > 0.5 ? L("소리가 입보다 빠름") : (v < -0.5 ? L("소리가 입보다 늦음") : L("맞음")))
+                            .font(.system(size: 13)).foregroundStyle(.secondary)
+                        Text(Lf("(≈ %@프레임)", String(format: "%.1f", frames)))
                             .font(.system(size: 13)).foregroundStyle(.secondary)
                             .contentTransition(.numericText(value: v))
                     }
@@ -637,7 +669,8 @@ struct AVSyncWindow: View {
                 Button(L("닫기")) { close() }
                 Button(L("다시 검사")) { if !snapshot { m.recheck() } }
                 // 2.9.1: the kept last value is for reading only — Apply (and Return) needs a current result
-                let v = (usable && !stale && !m.facePGM) ? applyValue(input, offset: shown, base: m.faceBase) : nil
+                // 2.9.2: and only once the shown number has settled — what's shown is what's applied
+                let v = (usable && !stale && m.settled && !m.facePGM) ? applyValue(input, offset: shown, base: m.faceBase) : nil
                 Button(v.map { Lf("%@ 적용", msInt($0)) } ?? L("적용")) {
                     if let input, let v { m.apply(input, to: v, undo: undo) }
                 }
@@ -660,6 +693,9 @@ final class AVSyncLive: ObservableObject {
     /// 2.9.2: the face count the badge shows — a new count must last 0.5 s before it switches (no flicker)
     private(set) var faces = 0
     private var pending = 0, pendingSince = Date.distantPast
+    /// 2.9.2: no update for a while (stopped, paused) — the 30 fps curve clock stops too
+    @Published private(set) var idle = false
+    func setIdle(_ v: Bool) { if v != idle { idle = v } }
 
     func take(_ s: AVSyncFaceAnalyzer.Snapshot, at now: Date) {
         let d = now.timeIntervalSince(at)
@@ -672,6 +708,7 @@ final class AVSyncLive: ObservableObject {
         } else if now.timeIntervalSince(pendingSince) >= 0.5 {
             faces = s.faces
         }
+        if idle { idle = false }
         snap = s
     }
 
@@ -701,7 +738,7 @@ struct AVSyncFaceLive: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(L("입 모양 ↔ 소리 (지난 12초)")).font(.system(size: 11)).foregroundStyle(.secondary)
                 // one 30 fps clock for both curves (the data itself still comes ≤ 4 a second)
-                TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !visible || s.mouthCurve.isEmpty)) { tl in
+                TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !visible || live.idle || s.mouthCurve.isEmpty)) { tl in
                     let drift = live.drift(at: tl.date)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(L("입 벌림")).font(.system(size: 10, weight: .semibold)).foregroundColor(.yellow)
