@@ -2,9 +2,9 @@
 
 Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix/releases). Back to the [README](README.md) · [한국어](CHANGELOG.ko.md)
 
-## 2.9.1 (unreleased) — lighter UI, A/V Sync window polish, per-source audio delay
+## 2.9.1 — lighter UI, A/V Sync window polish, per-source audio delay
 
-_Not released yet_
+_Released 2026-12-12_
 
 - **Input tiles and the mixer are lighter.** Every input tile used to redraw whenever any file played or any input's status changed (up to 10 times a second); now only the tile that changed does. This was the stutter when scrolling or dragging with many inputs.
   - Status text and the audio-track flag are only announced when they change.
@@ -20,9 +20,9 @@ _Not released yet_
 - Changing the language in Settings updates the remote-control status text at once.
 - Docs: personal paths in old handoff notes and a test log replaced with `~`.
 
-## 2.9.0 (unreleased) — A/V sync measure, 6 s audio delay, NDI health, phone pages
+## 2.9.0 — A/V sync measure, 6 s audio delay, NDI health, phone pages
 
-_Not released yet_
+_Released 2026-12-12 together with 2.9.1 (no separate 2.9.0 download)_
 
 - **A/V sync measure (new window).** ⋯ Tools › A/V Sync Measure…, or **Measure…** next to Audio delay in an input's ⚙ › Audio.
   - **Precise (flash + beep):** briefly sends the Test Signal to an unused DeckLink or NDI output (or PGM when nothing is on air) and measures the offset in ms on an input that receives it back (a camera filming the monitor, or a cable loopback). Ten events at uneven intervals, median shown; beyond ±1 s it says "Out of range" instead of a value. If recording, streaming or an output starts mid-run, the test signal is dropped in that same frame.

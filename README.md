@@ -211,8 +211,8 @@ Numbers from our own test runs on an Apple Silicon MacBook. Your Mac, sources an
 
 ## Latest version
 
-> **2.8.9** (latest release): recording A/V sync fixed, interlaced output on DeckLink / NDI, per-output resolution, scan and frame rate.<br>
-> **2.9.0** (unreleased): API `format` back to "1080p 29.97" with new `formatLabel` / `scan` fields, 59.94 Test Signal sound on time, interlace fixes.<br>
+> **2.9.1** (latest release, includes 2.9.0): A/V Sync Measure (flash + beep, or Lip Sync Check from faces), per-input audio delay up to 6 s with a slider, NDI health, phone pages (push, tally vibrate, home-screen app, roles), new-version notice, lighter input tiles (0 drops vs 34 in the same 15-min stress test).<br>
+> **2.8.9**: recording A/V sync fixed, interlaced output on DeckLink / NDI, per-output resolution, scan and frame rate.<br>
 > Every version, with screenshots: **[CHANGELOG.md](CHANGELOG.md)** · [Releases](https://github.com/HongMix/HongMix/releases)
 
 ## Your MacBook is now a switcher.
