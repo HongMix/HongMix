@@ -569,14 +569,15 @@ final class AudioMixer: ObservableObject {
                 // The resampler corrects only ±0.5 %, far too slow for a delay-knob change:
                 // re-prime to build up extra delay, drop the excess when it shrinks.
                 // 2.8.10: done through the faded re-align below (5 ms out, 5 ms in), not as a hard jump (a click).
-                let previous = ring.driftTarget
+                let settled = input.mixSettledTarget
                 ring.driftTarget = fillTarget
-                if input.mixPrimed && abs(fillTarget - previous) > liveRetargetStep {
-                    if fillTarget > previous {
+                if input.mixPrimed && abs(fillTarget - settled) > liveRetargetStep {
+                    if fillTarget > settled {
                         syncAction = 2
                     } else if avail > n + fillTarget {
                         syncAction = 1
                         syncSkip = avail - n - fillTarget
+                        input.mixSettledTarget = fillTarget
                     }
                 }
             }
@@ -627,6 +628,7 @@ final class AudioMixer: ObservableObject {
             if !input.mixPrimed {
                 if avail >= n + fillTarget || (fileSync && avail >= n) {
                     input.mixPrimed = true
+                    input.mixSettledTarget = fillTarget
                     input.mixSyncOff = 0; input.mixSyncAvg = nil
                     input.recordMixPrime()
                     if live { ring.resetDrift(keepRate: true) }

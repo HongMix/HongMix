@@ -1047,6 +1047,11 @@ class InputSource: ObservableObject, Identifiable {
 
     // Render-thread-only mixer state.
     var mixPrimed = false
+    /// 2.9.2 (live): the delay target (frames) the ring was last primed or re-aligned to. A delay change is
+    /// measured from here, not from the previous tick: the slider moves 10 ms at a time, so tick-to-tick steps
+    /// never reached the re-prime threshold and the whole change crept in through the ±0.5 % resampler
+    /// (+500 ms took ~100 s, pitch off meanwhile).
+    var mixSettledTarget = 0
     /// 2.8.9: smoothed file sync error (s) over the fresh-frame ticks; nil = no estimate yet. A clip whose rate
     /// differs from the program's sweeps the raw error across a whole tick: only the average says it drifted.
     var mixSyncAvg: Double?
