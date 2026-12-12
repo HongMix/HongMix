@@ -1203,12 +1203,12 @@ struct InputBox: View {
 
     @ViewBuilder private var fillKeyBadge: some View {
         if input.alphaKey.mode == "key",
-           let key = engine.inputs.first(where: { $0.id.uuidString == input.alphaKey.keyInputID }) {
+           let key = engine.inputsUntracked.first(where: { $0.id.uuidString == input.alphaKey.keyInputID }) {
             Text("F+K \(engine.number(of: key))")
                 .font(.system(size: 8, weight: .bold)).padding(.horizontal, 4).frame(height: 14)
                 .background(Color.purple.opacity(0.9), in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
                 .help(Lf("Fill 입력 · Key = 입력 %@", "\(engine.number(of: key))"))
-        } else if let fill = engine.inputs.first(where: {
+        } else if let fill = engine.inputsUntracked.first(where: {
             $0.id != input.id && $0.alphaKey.mode == "key" && $0.alphaKey.keyInputID == input.id.uuidString
         }) {
             Text("KEY→\(engine.number(of: fill))")
@@ -1674,22 +1674,28 @@ struct PluginRow: View {
     @Binding var fx: AudioFX
     /// Input strips only: gain before the fader, for a source that is too quiet even with the fader all the way up.
     var gain: Binding<Float>? = nil
+    /// 2.9.1 input strips only: the input whose audio delay the FX menu edits
+    var delayInput: InputSource? = nil
     /// The strip, for the detailed EQ window (DetailedEQ.ref); nil = no "Detailed EQ…" button.
     var eqStrip: String? = nil
     @Environment(\.openWindow) private var openWindow
     @ViewState private var editing: PluginKind? = nil
     @ViewState private var editingGain = false
+    @ViewState private var editingDelay = false
     @ObservedObject private var library = AUPluginLibrary.shared
     @ObservedObject private var host = AUHost.shared
 
     private var active: [PluginKind] { PluginKind.allCases.filter { $0.isOn(fx) } }
     private var auCount: Int { fx.au.filter { !$0.bypass }.count }
     /// Something on this strip processes sound (built-in plugins, or Audio Units while the option is on).
-    private var lit: Bool { !active.isEmpty || (auCount > 0 && AUChainBox.enabled) || GainText.shows(gain?.wrappedValue ?? 0) }
+    private var lit: Bool { !active.isEmpty || (auCount > 0 && AUChainBox.enabled) || GainText.shows(gain?.wrappedValue ?? 0) || delayMs != 0 }
+    /// the delay in effect (a live input ignores a saved negative value); buses have none
+    private var delayMs: Int { delayInput.map { AudioFX.clampedDelayMs($0.audioFX.delayMs, file: $0.kind == .media) } ?? 0 }
     /// "EQ·AU2"; the Audio Unit part greyed while the option is off (saved, but not running).
     private var label: Text {
         var parts = active.map(\.short)
         if let g = gain?.wrappedValue, GainText.shows(g) { parts.insert(GainText.short(g) + "dB", at: 0) }
+        if delayMs != 0 { parts.append((delayMs > 0 ? "+" : "") + "\(delayMs)ms") }   // 2.9.1: audio delay
         let builtIn = parts.joined(separator: "·")
         let au = auCount > 0 ? Text("AU\(auCount)").foregroundColor(AUChainBox.enabled ? .white : Color(white: 0.5)) : nil
         if builtIn.isEmpty { return au ?? Text("FX").foregroundColor(Color(white: 0.6)) }
@@ -1724,6 +1730,10 @@ struct PluginRow: View {
                 if let g = gain {
                     Divider()
                     Button(Lf("게인 %@ dB …", GainText.short(g.wrappedValue))) { editingGain = true }
+                }
+                if let d = delayInput {
+                    if gain == nil { Divider() }
+                    Button(Lf("오디오 지연 %@ ms …", "\(AudioFX.clampedDelayMs(d.audioFX.delayMs, file: d.kind == .media))")) { editingDelay = true }
                 }
                 if AUChainBox.enabled || !fx.au.isEmpty { Divider() }
                 // Audio Units (experimental, Settings › General): the strip's plugins (open / bypass / move / remove), then add one
@@ -1776,6 +1786,9 @@ struct PluginRow: View {
             .buttonStyle(.plain)
             .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 4))
             .help(L("플러그인 설정"))
+            .popover(isPresented: $editingDelay) {
+                if let delayInput { AudioDelayField(input: delayInput).padding(14).frame(width: 400) }
+            }
         }
         .frame(height: Self.height)
         .popover(item: $editing) { k in PluginEditor(kind: k, fx: $fx, eqStrip: eqStrip) }
@@ -1880,6 +1893,7 @@ struct PluginEditor: View {
                 Toggle(L("Gate 사용"), isOn: $fx.gateOn)
                 row(L("임계값 (dB)"), $fx.gateThreshold, -80...0)
                 Text(L("이 레벨보다 조용하면 소리를 막습니다 (마이크 잡음).")).font(.caption).foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             case .eq:
                 Toggle(L("EQ 사용"), isOn: $fx.eqOn)
                 // the same curve as the detailed window (click: open it)
@@ -1920,7 +1934,7 @@ struct PluginEditor: View {
             }
         }
         .padding(14)
-        .frame(width: 300)
+        .frame(width: 420)      // 2.9.1: wide enough for the English tabs and labels (they were cut off at 300)
     }
 
     /// An EQ slider marked with its band's colour and number, as in the detailed window.
@@ -1928,7 +1942,7 @@ struct PluginEditor: View {
         HStack(spacing: 8) {
             Text("\(part + 1)").font(.system(size: 9, weight: .heavy)).foregroundColor(.black)
                 .frame(width: 14, height: 14).background(Circle().fill(DetailedEQ.bandColor(part)))
-            Text(label).frame(width: 74, alignment: .leading)
+            Text(label).lineLimit(1).fixedSize().frame(minWidth: 80, alignment: .leading)
             Slider(value: v, in: -15...15)
             Text(String(format: "%.1f", v.wrappedValue)).monospacedDigit().frame(width: 52, alignment: .trailing)
         }
@@ -1936,7 +1950,7 @@ struct PluginEditor: View {
 
     private func row(_ label: String, _ v: Binding<Float>, _ r: ClosedRange<Float>, unit: String = "") -> some View {
         HStack(spacing: 8) {
-            Text(label).frame(width: 88, alignment: .leading)
+            Text(label).lineLimit(1).fixedSize().frame(minWidth: 110, alignment: .leading)
             Slider(value: v, in: r)
             Text(String(format: "%.1f", v.wrappedValue) + unit).monospacedDigit().frame(width: 52, alignment: .trailing)
         }
@@ -2158,7 +2172,7 @@ struct InputChannelStrip: View {
                      meter: { mixer.meter(for: id) }, highlight: hl, meterSupported: input.hasAudio,
                      audioState: state, onAudioState: { press(state) }, setAudioState: { set($0) },
                      meterDim: { !mixer.reachesMaster(id) },
-                     tint: faderBus > 0 ? BusLook.color(engine, faderBus) : nil, fx: $input.audioFX, gain: $input.gainDB,
+                     tint: faderBus > 0 ? BusLook.color(engine, faderBus) : nil, fx: $input.audioFX, gain: $input.gainDB, delayInput: input,
                      eqStrip: DetailedEQ.ref(input: input.id), onTitleDoubleTap: { renaming = true }) {
             VStack(spacing: MixerLook.gap) {
                 if faderBus > 0 {
@@ -2209,7 +2223,13 @@ struct InputChannelStrip: View {
                     .hmBevel(cornerRadius: 5)
                     .help(extraBuses.isEmpty ? L("버스 A~G 보내기, Audio Settings") : Lf("버스 %@ · Audio Settings", "\(extraBuses)"))
                 }
-                if faderBus == 0 { AudioDelayField(input: input, compact: true) }
+                // 2.9.1: read-only badge (edit in FX › Audio delay…); the old text field per strip redrew with every input change
+                let d = AudioFX.clampedDelayMs(input.audioFX.delayMs, file: input.kind == .media)
+                if faderBus == 0, d != 0 {
+                    Text(Lf("지연 %@ ms", (d > 0 ? "+" : "") + "\(d)")).font(.system(size: 9).monospacedDigit())
+                        .foregroundColor(.orange).lineLimit(1).fixedSize()
+                        .help(L("오디오 지연 — FX 메뉴 › 오디오 지연…에서 바꿉니다"))
+                }
             }
         }
         .popover(isPresented: $renaming) {
@@ -2373,6 +2393,8 @@ struct ChannelStrip<Accessory: View>: View {
     var fx: Binding<AudioFX>? = nil
     /// Input strips: the input's gain (dB, 0–24), set from the FX menu.
     var gain: Binding<Float>? = nil
+    /// 2.9.1: input strips — the FX menu's audio delay item
+    var delayInput: InputSource? = nil
     /// The strip for the detailed EQ window (DetailedEQ.ref)
     var eqStrip: String? = nil
     /// click / double-click on the name plate
@@ -2384,11 +2406,12 @@ struct ChannelStrip<Accessory: View>: View {
     init(title: String, volume: Binding<Float>, muted: Binding<Bool>, meter: @escaping () -> (Float, Float),
          highlight: Color?, meterSupported: Bool = true, audioState: InputAudioState? = nil,
          onAudioState: (() -> Void)? = nil, setAudioState: ((InputAudioState) -> Void)? = nil, meterDim: (() -> Bool)? = nil, badge: String? = nil, tint: Color? = nil,
-         fx: Binding<AudioFX>? = nil, gain: Binding<Float>? = nil, eqStrip: String? = nil, onTitleTap: (() -> Void)? = nil,
+         fx: Binding<AudioFX>? = nil, gain: Binding<Float>? = nil, delayInput: InputSource? = nil, eqStrip: String? = nil, onTitleTap: (() -> Void)? = nil,
          onTitleDoubleTap: (() -> Void)? = nil, @ViewBuilder accessory: () -> Accessory) {
         self.fx = fx
         self.eqStrip = eqStrip
         self.gain = gain
+        self.delayInput = delayInput
         self.onTitleTap = onTitleTap
         self.onTitleDoubleTap = onTitleDoubleTap
         self.badge = badge
@@ -2523,7 +2546,7 @@ struct ChannelStrip<Accessory: View>: View {
     }
 
     @ViewBuilder private var pluginRow: some View {
-        if let fx { PluginRow(fx: fx, gain: gain, eqStrip: eqStrip) } else { Color.clear.frame(height: PluginRow.height) }
+        if let fx { PluginRow(fx: fx, gain: gain, delayInput: delayInput, eqStrip: eqStrip) } else { Color.clear.frame(height: PluginRow.height) }
     }
 
     private var namePlate: some View {

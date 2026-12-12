@@ -987,7 +987,7 @@ class InputSource: ObservableObject, Identifiable {
     }
     /// FFmpeg reports stream metadata as soon as probing and decoder setup complete, before playback.
     func noteAudioTrack(_ present: Bool) {
-        DispatchQueue.main.async { self.hasAudioTrack = present }
+        DispatchQueue.main.async { if self.hasAudioTrack != present { self.hasAudioTrack = present } }
     }
     /// Live input stopped delivering frames (or errored) after having had signal.
     @Published private(set) var signalLost = false
@@ -1284,10 +1284,13 @@ class InputSource: ObservableObject, Identifiable {
 
     func postStatus(_ state: Int32, _ message: String) {
         DispatchQueue.main.async {
-            self.state = state
+            // 2.9.1: assign only on change — every write tells the input's views (and the engine) to redraw
+            if self.state != state { self.state = state }
             let text = AppLanguage.localizedStatus(message)
-            if text != self.status { AppLog.write(state == Int32(MC_STATE_ERROR) ? "WARN " : "INFO ", "Input \(self.name): \(text)") }
-            self.status = text
+            if text != self.status {
+                AppLog.write(state == Int32(MC_STATE_ERROR) ? "WARN " : "INFO ", "Input \(self.name): \(text)")
+                self.status = text
+            }
         }
     }
 

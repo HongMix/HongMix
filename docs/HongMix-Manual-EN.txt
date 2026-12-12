@@ -707,7 +707,7 @@ Delay an input's sound to match its picture. Use it when camera video arrives la
 
 Where to change it (two places)
 1. Input ⚙ › Audio › Audio delay (ms): type a number, use the − / + buttons (one frame per click), or press Measure… on the right to open A/V Sync Measure directly.
-2. Each channel strip in the Audio Mixer window: the same value. Changing one changes the other.
+2. FX › Audio delay … ms on every input channel in the main window and the Audio Mixer window: the same value. Changing one changes the other. A delayed channel shows +120ms on its FX button.
 
 - You can change it on air; a short fade is applied, so there is no click.
 
@@ -1021,7 +1021,7 @@ It checks any source: file, camera, NDI or PGM. It uses the Mac's built-in face 
 
 1. Choose Lip Sync Check and pick the Source to check: Chosen input (or or PGM).
 2. While the video plays, "Mouth open" and "Sound level" are drawn together over the last 12 seconds, and the result keeps updating. Check again restarts it.
-3. Trust it when it says High confidence. Low confidence is only a hint, and Can't tell gives no value.
+3. Trust it when it says High confidence. Low confidence is only a hint, and when there is nothing to judge it shows the last value and how long ago.
 4. If you chose an input, Apply puts the value into its audio delay (offset for files). PGM is check-only.
 
 Conditions and limits

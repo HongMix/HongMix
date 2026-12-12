@@ -527,6 +527,7 @@ final class SwitcherEngine {
     /// Mix-minus requests for this tick (render thread), reused so a running Remote Studio link allocates nothing per tick.
     @ObservationIgnored private var minusScratch: [UUID: UUID] = [:]
     @ObservationIgnored private var statsTimer: Timer?
+    @ObservationIgnored private var languageObserver: NSObjectProtocol?
     @ObservationIgnored private var mediaTimer: Timer?
     private let childChangeSubject = PassthroughSubject<UUID, Never>()
     @ObservationIgnored private var childChangeBatch: AnyCancellable?
@@ -679,6 +680,10 @@ final class SwitcherEngine {
         // keep failover, scheduler and stats running while a menu is open or a window is being resized
         for t in [statsTimer, mediaTimer].compactMap({ $0 }) { RunLoop.main.add(t, forMode: .common) }
         applyRemoteControl()
+        if let old = languageObserver { NotificationCenter.default.removeObserver(old) }
+        languageObserver = NotificationCenter.default.addObserver(forName: .hongMixLanguageChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyRemoteControl() }   // only re-composes the status text: servers already running stay as they are
+        }
     }
 
     /// Settings › Network › Remote control: opens or closes HTTP 8088 / TCP 8099 (off = no open port).
@@ -845,13 +850,18 @@ final class SwitcherEngine {
         return inputs.first { $0.id == id }
     }
 
+    /// 2.9.1: the input list without following its children's changes (reorder / add / remove still tracked).
+    /// For views that only need numbers or ids: reading `inputs` re-renders them whenever ANY input changes
+    /// (up to 10 a second with files playing), which made every input tile redraw.
+    var inputsUntracked: [InputSource] { inputList }
+
     func number(of input: InputSource) -> Int {
-        (inputs.firstIndex { $0.id == input.id } ?? -1) + 1
+        (inputList.firstIndex { $0.id == input.id } ?? -1) + 1
     }
 
     func number(ofID id: UUID?) -> Int {
         guard let id = id else { return 0 }
-        return (inputs.firstIndex { $0.id == id } ?? -1) + 1
+        return (inputList.firstIndex { $0.id == id } ?? -1) + 1
     }
 
     /// 0 = off, 1 = program (incl. visible overlays and what they show through layers, MultiLayout

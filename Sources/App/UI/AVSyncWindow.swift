@@ -17,7 +17,11 @@ final class AVSyncModel: ObservableObject {
     // mode 2
     @Published var faceInput: UUID?
     @Published var facePGM = false
+    /// result side of the face check (changes about once a second); the live picture and curves are in AVSyncLive
     @Published private(set) var snapshot = AVSyncFaceAnalyzer.Snapshot()
+    /// 2.9.0: the last result that could be judged, shown when the current one can't be (no "Can't tell")
+    @Published private(set) var lastGood: AVSyncLogic.FaceResult?
+    private(set) var lastGoodAt: Date?
     @Published var watch = false {                  // "방송 중 계속 지켜보기" (default off)
         didSet { if watch != oldValue { watchChanged() } }
     }
@@ -157,9 +161,11 @@ final class AVSyncModel: ObservableObject {
         if let a = analyzer, a.source == src { if !a.isRunning { a.start() }; return }
         analyzer?.stop()
         snapshot = AVSyncFaceAnalyzer.Snapshot()
+        AVSyncLive.shared.snap = AVSyncFaceAnalyzer.Snapshot()
+        lastGood = nil; lastGoodAt = nil
         appliedNote = nil
         if case .input(let id) = src { faceBase = e.input(withID: id)?.audioFX.delayMs } else { faceBase = nil }
-        let a = AVSyncFaceAnalyzer(engine: e, source: src, looksPerSecond: windowOpen ? 12.5 : 5)
+        let a = AVSyncFaceAnalyzer(engine: e, source: src, looksPerSecond: windowOpen ? 5 : 2.5)
         a.onSnapshot = { [weak self] s in self?.got(s) }
         analyzer = a
         a.start()
@@ -179,7 +185,15 @@ final class AVSyncModel: ObservableObject {
     }
 
     private func got(_ s: AVSyncFaceAnalyzer.Snapshot) {
-        if windowOpen { snapshot = s }
+        if windowOpen {
+            AVSyncLive.shared.snap = s            // picture + curves: only that small view redraws, 10 a second
+            if s.result != snapshot.result || Int(s.seconds) != Int(snapshot.seconds)
+                || Int(s.usableSeconds) != Int(snapshot.usableSeconds) || s.faces != snapshot.faces { snapshot = s }
+        }
+        if let r = s.result, r.confidence != .unknown {
+            lastGoodAt = Date()
+            if r != lastGood { lastGood = r }
+        }
         guard watch, case .input(let id)? = analyzer?.source, let e = engine else { return }
         let frameMs = e.format.frameDuration * 1000
         var f = AVSyncMonitor.shared.flagged
@@ -499,8 +513,10 @@ struct AVSyncWindow: View {
     private var faceBody: some View {
         let s = m.snapshot
         let input = m.facePGM ? nil : engine.input(withID: m.faceInput)
-        let r = s.result
-        let usable = r != nil && r!.confidence != .unknown
+        let current = s.result.flatMap { $0.confidence != .unknown ? $0 : nil }
+        let r = current ?? m.lastGood        // nothing to judge right now → keep showing the last value
+        let stale = current == nil && r != nil
+        let usable = r != nil
         return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 section(L("검사할 소스"))
@@ -519,14 +535,7 @@ struct AVSyncWindow: View {
             .padding(14)
             Divider()
             HStack(alignment: .top, spacing: 14) {
-                facePreview(s).frame(width: 240, height: 135)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L("입 모양 ↔ 소리 (지난 12초)")).font(.system(size: 11)).foregroundStyle(.secondary)
-                    Text(L("입 벌림")).font(.system(size: 10, weight: .semibold)).foregroundColor(.yellow)
-                    AVSyncCurve(values: s.mouthCurve, color: .yellow).frame(height: 40)
-                    Text(L("소리 크기")).font(.system(size: 10, weight: .semibold)).foregroundColor(Theme.accent)
-                    AVSyncCurve(values: s.audioCurve, color: Theme.accent).frame(height: 40)
-                }
+                AVSyncFaceLive()
             }
             .padding(14)
             Divider()
@@ -534,7 +543,9 @@ struct AVSyncWindow: View {
                 HStack {
                     section(L("결과"))
                     Spacer()
-                    if let r {
+                    if stale {
+                        chip(L("마지막 값"), .secondary)
+                    } else if let r {
                         switch r.confidence {
                         case .high: chip(L("신뢰도 높음"), .green)
                         case .low: chip(L("신뢰도 낮음"), .orange)
@@ -551,11 +562,17 @@ struct AVSyncWindow: View {
                             .font(.system(size: 13)).foregroundStyle(.secondary)
                     }
                 } else {
-                    Text(m.snapshot.seconds < 4 ? L("분석 중…") : L("판단 불가"))
+                    Text(L("분석 중…"))
                         .font(.system(size: 28, weight: .semibold)).foregroundStyle(.secondary)
                 }
+                if stale, let at = m.lastGoodAt {
+                    Ticker(every: 1) { ctx in
+                        Text(Lf("지금은 판단할 장면이 없어 마지막 값을 보여 줍니다 · %@초 전", "\(max(0, Int(ctx.date.timeIntervalSince(at))))"))
+                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                    }
+                }
                 Text(Lf("쓸 수 있는 원샷 말하기 %@초", "\(Int(s.usableSeconds.rounded()))") + " · "
-                     + L("화면에 얼굴이 정확히 1명이고 그 사람이 말할 때만 씁니다. 8초보다 적거나 여러 명·옆모습·음악뿐이면 \"판단 불가\"로 표시합니다."))
+                     + L("화면에 얼굴이 정확히 1명이고 그 사람이 말할 때만 씁니다. 8초보다 적거나 여러 명·옆모습·음악뿐이면 마지막 값을 그대로 보여 줍니다."))
                     .font(.system(size: 11)).foregroundStyle(.secondary)
                 if m.facePGM {
                     Text(L("PGM은 보기만 합니다. 적용하려면 입력을 고르세요.")).font(.system(size: 11)).foregroundStyle(.secondary)
@@ -595,6 +612,34 @@ struct AVSyncWindow: View {
             .padding(14)
         }
     }
+}
+
+/// 2.9.0: the face check's live part (picture, boxes, curves). Only this view follows AVSyncLive (10 a second),
+/// so the rest of the window — pickers, result, buttons — doesn't redraw with it.
+final class AVSyncLive: ObservableObject {
+    static let shared = AVSyncLive()
+    @Published var snap = AVSyncFaceAnalyzer.Snapshot()
+}
+
+struct AVSyncFaceLive: View {
+    @ObservedObject private var live = AVSyncLive.shared
+    var body: some View {
+        let s = live.snap
+        HStack(alignment: .top, spacing: 14) {
+            facePreview(s).frame(width: 240, height: 135)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L("입 모양 ↔ 소리 (지난 12초)")).font(.system(size: 11)).foregroundStyle(.secondary)
+                Text(L("입 벌림")).font(.system(size: 10, weight: .semibold)).foregroundColor(.yellow)
+                AVSyncCurve(values: s.mouthCurve, color: .yellow).frame(height: 40)
+                Text(L("소리 크기")).font(.system(size: 10, weight: .semibold)).foregroundColor(Theme.accent)
+                AVSyncCurve(values: s.audioCurve, color: Theme.accent, mirrored: true).frame(height: 44)
+                HStack {
+                    Text("−12 s"); Spacer(); Text("−8 s"); Spacer(); Text("−4 s"); Spacer(); Text(L("지금"))
+                }
+                .font(.system(size: 9).monospacedDigit()).foregroundStyle(.tertiary)
+            }
+        }
+    }
 
     private func facePreview(_ s: AVSyncFaceAnalyzer.Snapshot) -> some View {
         GeometryReader { g in
@@ -629,24 +674,84 @@ struct AVSyncWindow: View {
     }
 }
 
-/// One curve (0…1, NaN = gap), oldest left.
+/// One 12 s trace of the face check, drawn like a broadcast scope: a dark track with 1 s ticks (brighter every
+/// 4 s) and a "now" line at the right. `mirrored` draws a filled envelope around the centre (sound); otherwise
+/// a smooth line over a soft fill (mouth). One Canvas: a single cheap draw per update.
 struct AVSyncCurve: View {
     let values: [Double]
     let color: Color
+    var mirrored = false
+
     var body: some View {
-        GeometryReader { g in
-            Path { p in
-                guard values.count > 1 else { return }
-                let dx = g.size.width / CGFloat(values.count - 1)
-                var pen = false
+        Canvas { ctx, size in
+            let w = size.width, h = size.height
+            ctx.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 4), with: .color(Color.white.opacity(0.045)))
+            for k in 1..<12 {
+                let x = (w * CGFloat(k) / 12).rounded() + 0.5
+                var tick = Path(); tick.move(to: CGPoint(x: x, y: 0)); tick.addLine(to: CGPoint(x: x, y: h))
+                ctx.stroke(tick, with: .color(Color.white.opacity(k % 4 == 0 ? 0.11 : 0.05)), lineWidth: 1)
+            }
+            if mirrored {
+                var mid = Path(); mid.move(to: CGPoint(x: 0, y: h / 2)); mid.addLine(to: CGPoint(x: w, y: h / 2))
+                ctx.stroke(mid, with: .color(Color.white.opacity(0.10)), lineWidth: 1)
+            }
+            if values.count > 1 {
+                let dx = (w - 3) / CGFloat(values.count - 1)
+                var runs: [[CGPoint]] = [], run: [CGPoint] = []
                 for (i, v) in values.enumerated() {
-                    guard !v.isNaN else { pen = false; continue }
-                    let pt = CGPoint(x: CGFloat(i) * dx, y: g.size.height * (1 - CGFloat(v)))
-                    if pen { p.addLine(to: pt) } else { p.move(to: pt); pen = true }
+                    if v.isNaN { if run.count > 1 { runs.append(run) }; run = []; continue }
+                    run.append(CGPoint(x: CGFloat(i) * dx, y: CGFloat(min(1, max(0, v)))))
+                }
+                if run.count > 1 { runs.append(run) }
+                for r in runs {
+                    if mirrored {
+                        let mid = h / 2, amp = h / 2 - 2
+                        let top = r.map { CGPoint(x: $0.x, y: mid - max(0.04, $0.y) * amp) }
+                        let bottom = r.map { CGPoint(x: $0.x, y: mid + max(0.04, $0.y) * amp) }
+                        var area = Self.smooth(top)
+                        Self.appendSmooth(&area, Array(bottom.reversed()))   // continue the same subpath
+                        area.closeSubpath()
+                        ctx.fill(area, with: .color(color.opacity(0.32)))
+                        ctx.stroke(Self.smooth(top), with: .color(color), lineWidth: 1.25)
+                        ctx.stroke(Self.smooth(bottom), with: .color(color.opacity(0.7)), lineWidth: 1)
+                    } else {
+                        let base = h - 1.5, amp = h - 5
+                        let pts = r.map { CGPoint(x: $0.x, y: base - $0.y * amp) }
+                        let line = Self.smooth(pts)
+                        var area = line
+                        area.addLine(to: CGPoint(x: pts.last!.x, y: base))
+                        area.addLine(to: CGPoint(x: pts[0].x, y: base))
+                        area.closeSubpath()
+                        ctx.fill(area, with: .linearGradient(Gradient(colors: [color.opacity(0.34), color.opacity(0.02)]),
+                                                             startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: 0, y: h)))
+                        ctx.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
+                    }
                 }
             }
-            .stroke(color, lineWidth: 1.5)
+            ctx.fill(Path(CGRect(x: w - 2, y: 0, width: 2, height: h)), with: .color(Color.white.opacity(0.35)))
         }
+    }
+
+    /// A smooth line through the points (quadratic curves through the midpoints).
+    static func smooth(_ a: [CGPoint]) -> Path {
+        var p = Path()
+        guard let first = a.first else { return p }
+        p.move(to: first)
+        appendSmooth(&p, Array(a.dropFirst()), lineToFirst: false)
+        return p
+    }
+
+    /// Continues `p` smoothly through `a` (first a straight line to a[0] unless told not to).
+    static func appendSmooth(_ p: inout Path, _ a: [CGPoint], lineToFirst: Bool = true) {
+        guard let first = a.first else { return }
+        if lineToFirst { p.addLine(to: first) }
+        guard a.count > 1 else { return }
+        let all = lineToFirst ? a : [p.currentPoint ?? first] + a
+        for i in 1..<all.count - 1 {
+            let mid = CGPoint(x: (all[i].x + all[i + 1].x) / 2, y: (all[i].y + all[i + 1].y) / 2)
+            p.addQuadCurve(to: mid, control: all[i])
+        }
+        p.addLine(to: all[all.count - 1])
     }
 }
 

@@ -3456,5 +3456,14 @@
   "다운로드 페이지 열기": "Open Download Page",
   "업데이트": "Updates",
   "업데이트 확인": "Check for updates",
-  "하루 한 번, 녹화·송출 중이 아닐 때만 확인하고, 결과는 시작 전 점검 창에만 보입니다. 시작 전 점검의 '인터넷 속도 측정'을 끄면 확인하지 않습니다.": "Checks once a day, only while not recording or streaming, and shows the result only in the Pre-show Check window. Turning off \"Internet speed test\" in the Pre-show Check turns this check off too."
+  "하루 한 번, 녹화·송출 중이 아닐 때만 확인하고, 결과는 시작 전 점검 창에만 보입니다. 시작 전 점검의 '인터넷 속도 측정'을 끄면 확인하지 않습니다.": "Checks once a day, only while not recording or streaming, and shows the result only in the Pre-show Check window. Turning off \"Internet speed test\" in the Pre-show Check turns this check off too.",
+  "마지막 값": "Last value",
+  "지금은 판단할 장면이 없어 마지막 값을 보여 줍니다 · %@초 전": "Nothing to judge right now, so this is the last value · %@ s ago",
+  "화면에 얼굴이 정확히 1명이고 그 사람이 말할 때만 씁니다. 8초보다 적거나 여러 명·옆모습·음악뿐이면 마지막 값을 그대로 보여 줍니다.": "Only time with exactly one face on screen, talking, is used. Under 8 s, several people, profiles or music only keep showing the last value.",
+  "NDI 수신 정상": "NDI receive OK",
+  "NDI: 최근 드롭 또는 프레임 지연 · 자세한 숫자는 통계 창": "NDI: recent drops or late frames · numbers in the Statistics window",
+  "NDI 연결 끊김 또는 아직 영상 없음": "NDI disconnected or no video yet",
+  "오디오 지연 %@ ms …": "Audio delay %@ ms …",
+  "지연 %@ ms": "Delay %@ ms",
+  "오디오 지연 — FX 메뉴 › 오디오 지연…에서 바꿉니다": "Audio delay — change it in FX › Audio delay…"
 }

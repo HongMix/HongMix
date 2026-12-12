@@ -2,6 +2,23 @@
 
 Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix/releases). Back to the [README](README.md) · [한국어](CHANGELOG.ko.md)
 
+## 2.9.1 (unreleased) — lighter UI, A/V Sync window polish, per-source audio delay
+
+_Not released yet_
+
+- **Input tiles and the mixer are lighter.** Every input tile used to redraw whenever any file played or any input's status changed (up to 10 times a second); now only the tile that changed does. This was the stutter when scrolling or dragging with many inputs.
+  - Status text and the audio-track flag are only announced when they change.
+  - NDI health dot: one shared poll instead of a timer per tile, and a redraw only when the colour changes. The numbers are in the Statistics window.
+- **Per-source audio delay in the FX menu.** Every input channel in the main window and the Audio Mixer window: **FX › Audio delay … ms** (±1-frame buttons, Measure). A delayed channel shows `+120ms` on its FX button. The Audio Mixer window's per-channel field is now a read-only badge.
+- **FX settings no longer cut off text.** Wider popover, labels never truncated (English too).
+- **A/V Sync Measure › Lip Sync Check.**
+  - When there is nothing to judge, it shows the **last value** and how long ago, instead of "Can't tell".
+  - The preview picture and the face/mouth boxes come from the same frame, so the boxes no longer lag.
+  - Scope-style graphs: 1 s ticks, a "now" line, a mirrored sound envelope; 0.3 s averaging and a 10–95 % range so spikes don't flatten the trace.
+  - Less CPU/GPU: face analysis 5 times a second (2.5 when only watching) on a ≤ 320-line copy, no new picture per frame, window updates 4 times a second, lip/sound correlation twice a second.
+- Changing the language in Settings updates the remote-control status text at once.
+- Docs: personal paths in old handoff notes and a test log replaced with `~`.
+
 ## 2.9.0 (unreleased) — A/V sync measure, 6 s audio delay, NDI health, phone pages
 
 _Not released yet_

@@ -89,8 +89,6 @@ struct DecimalField: View {
 /// sound cannot be played before it arrives). One shape for the input's Audio settings and the mixer strip.
 struct AudioDelayField: View {
     @ObservedObject var input: InputSource
-    /// the mixer strip's small field (no label row, no nudge buttons)
-    var compact = false
 
     private var isFile: Bool { input.kind == .media }
     private var range: ClosedRange<Int> { (isFile ? -AudioFX.maxAdvanceMs : 0)...AudioFX.maxDelayMs }
@@ -108,20 +106,6 @@ struct AudioDelayField: View {
     }
 
     var body: some View {
-        if compact {
-            HStack(spacing: 2) {
-                Text(AppLanguage.current == .en ? "Delay" : "지연")   // not L("지연"): that key is "Latency" elsewhere
-                   .font(.system(size: 9)).foregroundColor(.secondary).lineLimit(1).fixedSize()
-                TextField("", value: value, format: .number.grouping(.never))
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 10).monospacedDigit())
-                    .multilineTextAlignment(.trailing)
-                    .controlSize(.mini)
-                    .frame(maxWidth: .infinity)
-                Text("ms").font(.system(size: 9)).foregroundColor(.secondary).fixedSize()
-            }
-            .help(help)
-        } else {
             VStack(alignment: .leading, spacing: 4) {
                 LabeledContent(L("오디오 지연 (ms)")) {
                     HStack(spacing: 6) {
@@ -146,6 +130,5 @@ struct AudioDelayField: View {
                         .controlSize(.small)
                 }
             }
-        }
     }
 }

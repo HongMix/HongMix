@@ -1,7 +1,7 @@
 import Foundation
 import Vision
-import CoreImage
 import CoreVideo
+import VideoToolbox
 import QuartzCore
 import Observation
 
@@ -28,7 +28,7 @@ final class AVSyncFaceAnalyzer {
     static let windowSeconds = 30.0
     static let curveSeconds = 12.0
     let source: Source
-    /// looks a second (12.5 in the window, 5 while only watching)
+    /// looks a second (5 in the window, 2.5 while only watching) — 2.9.1: capped for CPU/GPU
     private(set) var looksPerSecond: Double
     var onSnapshot: ((Snapshot) -> Void)?
 
@@ -47,11 +47,17 @@ final class AVSyncFaceAnalyzer {
     private var mouth: [(bin: Double, value: Double)] = []
     private var looks: [(bin: Double, faces: Int)] = []
     private var lastFace: CGRect?, lastMouth: CGRect?, lastFaces = 0
-    private var lastThumbAt: CFTimeInterval = 0
     private var lastResultAt: CFTimeInterval = 0
-    private var thumb: CGImage?
+    /// 2.9.0: the lip/sound correlation is the costly part; it runs at most twice a second (once in watch-only)
+    private var lastCorrAt: CFTimeInterval = 0
+    private var cachedResult: AVSyncLogic.FaceResult?
     private var wantsThumb = true
-    private let ci = CIContext(options: [.useSoftwareRenderer: false, .cacheIntermediates: false])
+    /// 2.9.1: Vision runs on a reused ≤ 320-line copy (no per-frame image objects); one request object reused
+    private let request = VNDetectFaceLandmarksRequest()
+    private var transfer: VTPixelTransferSession?
+    private var small: CVPixelBuffer?
+    /// the frame the last look used (the scaled copy, or the source when it is already small)
+    private var lastLooked: CVPixelBuffer?
 
     init(engine: SwitcherEngine, source: Source, looksPerSecond: Double) {
         self.engine = engine
@@ -94,7 +100,7 @@ final class AVSyncFaceAnalyzer {
 
     /// Main thread: watching only (window closed) — fewer looks, no thumbnail.
     func setWatchOnly(_ on: Bool) {
-        let lps = on ? 5.0 : 12.5
+        let lps = on ? 2.5 : 5.0
         let changed = lps != looksPerSecond
         looksPerSecond = lps
         queue.async { self.wantsThumb = !on }
@@ -109,8 +115,9 @@ final class AVSyncFaceAnalyzer {
         gen = -1; cursor = 0
         bins = []; binBase = 0; accSum = 0; accN = 0; accBin = -1
         mouth = []; looks = []
-        lastFace = nil; lastMouth = nil; lastFaces = 0; thumb = nil
-        lastThumbAt = 0; lastResultAt = 0
+        lastFace = nil; lastMouth = nil; lastFaces = 0
+        lastLooked = nil
+        lastResultAt = 0; lastCorrAt = 0; cachedResult = nil
     }
 
     private func step() {
@@ -119,9 +126,9 @@ final class AVSyncFaceAnalyzer {
         addAudio(b.audio, start: b.audioStart)
         cursor = b.audioStart + Int64(b.audio.count)
         // only the newest picture: Vision on every handed frame is the budget (the tap hands ~looksPerSecond)
-        for f in b.frames.suffix(2) { look(f.pb, at: f.at) }
+        if let f = b.frames.last { look(f.pb, at: f.at) }
         let now = CACurrentMediaTime()
-        let every = wantsThumb ? 0.25 : 1.0
+        let every = wantsThumb ? 0.25 : 1.0     // window: 4 a second (each one the newest analysed frame and its boxes)
         if now - lastResultAt >= every {
             lastResultAt = now
             let snap = analyse()
@@ -161,15 +168,32 @@ final class AVSyncFaceAnalyzer {
         autoreleasepool { lookInPool(pb, at: at) }    // Vision / Core Image objects go at once, not when the queue drains
     }
 
+    /// A ≤ 320-line BGRA copy for Vision, made by VideoToolbox into one reused buffer.
+    private func scaled(_ pb: CVPixelBuffer) -> CVPixelBuffer? {
+        let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb)
+        guard h > 320 else { return pb }
+        let th = 320, tw = max(2, Int((Double(w) * 320 / Double(h)).rounded()) & ~1)
+        if small.map({ CVPixelBufferGetWidth($0) != tw || CVPixelBufferGetHeight($0) != th }) ?? true {
+            var out: CVPixelBuffer?
+            let attrs = [kCVPixelBufferIOSurfacePropertiesKey: [String: Any]()] as CFDictionary
+            CVPixelBufferCreate(nil, tw, th, kCVPixelFormatType_32BGRA, attrs, &out)
+            small = out
+        }
+        if transfer == nil {
+            var t: VTPixelTransferSession?
+            VTPixelTransferSessionCreate(allocator: nil, pixelTransferSessionOut: &t)
+            transfer = t
+        }
+        guard let t = transfer, let dst = small, VTPixelTransferSessionTransferImage(t, from: pb, to: dst) == noErr else { return nil }
+        return dst
+    }
+
     private func lookInPool(_ pb: CVPixelBuffer, at: Int64) {
-        let w = Double(CVPixelBufferGetWidth(pb)), h = Double(CVPixelBufferGetHeight(pb))
-        guard w > 0, h > 0 else { return }
-        let s = min(1, 540 / h)
-        var img = CIImage(cvPixelBuffer: pb)
-        if s < 1 { img = img.transformed(by: CGAffineTransform(scaleX: s, y: s)) }
-        let req = VNDetectFaceLandmarksRequest()
-        let handler = VNImageRequestHandler(ciImage: img, options: [.ciContext: ci])
-        try? handler.perform([req])
+        guard let img = scaled(pb) else { return }
+        lastLooked = img
+        let handler = VNImageRequestHandler(cvPixelBuffer: img, options: [:])
+        try? handler.perform([request])
+        let req = request
         let faces = (req.results ?? []).filter { $0.boundingBox.height >= 0.08 }
         let bin = (Double(at) + frameSamples / 2) / Double(AVSyncLogic.binSamples)
         looks.append((bin, faces.count))
@@ -196,14 +220,6 @@ final class AVSyncFaceAnalyzer {
         let oldest = Double(binBase) - 50
         if let k = mouth.firstIndex(where: { $0.bin >= oldest }), k > 0 { mouth.removeFirst(k) }
         if let k = looks.firstIndex(where: { $0.bin >= oldest }), k > 0 { looks.removeFirst(k) }
-        // a small picture for the window, 4 a second
-        let now = CACurrentMediaTime()
-        if wantsThumb, now - lastThumbAt >= 0.25 {
-            lastThumbAt = now
-            let ts = 320 / w
-            let small = CIImage(cvPixelBuffer: pb).transformed(by: CGAffineTransform(scaleX: ts, y: ts))
-            thumb = ci.createCGImage(small, from: small.extent)
-        }
     }
 
     private func analyse() -> Snapshot {
@@ -211,7 +227,12 @@ final class AVSyncFaceAnalyzer {
         s.faces = lastFaces
         s.faceBox = lastFace
         s.mouthBox = lastMouth
-        s.thumb = wantsThumb ? thumb : nil
+        // the picture is the frame the boxes were found in (made only here, ≤ 4 a second, window open)
+        if wantsThumb, let pb = lastLooked {
+            var cg: CGImage?
+            VTCreateCGImageFromCVPixelBuffer(pb, options: nil, imageOut: &cg)
+            s.thumb = cg
+        }
         guard bins.count > 2, let lastMouthBin = mouth.last?.bin else { return s }
         let endBin = min(binBase + Int64(bins.count), Int64(lastMouthBin))
         let count = Int(min(Double(Self.windowSeconds * 100), Double(endBin - binBase)))
@@ -223,7 +244,12 @@ final class AVSyncFaceAnalyzer {
         s.seconds = Double(count) / 100
         let inWin = looks.filter { $0.bin >= Double(first) }
         s.faceShare = inWin.isEmpty ? 0 : Double(inWin.filter { $0.faces == 1 }.count) / Double(inWin.count)
-        if count >= 400, let r = AVSyncLogic.faceSync(mouth: m, audio: audio) {
+        let now = CACurrentMediaTime()
+        if now - lastCorrAt >= (wantsThumb ? 0.5 : 1.0) {
+            lastCorrAt = now
+            cachedResult = count >= 400 ? AVSyncLogic.faceSync(mouth: m, audio: audio) : nil
+        }
+        if let r = cachedResult {
             s.result = r
             s.usableSeconds = r.usableSeconds
         }
@@ -233,21 +259,30 @@ final class AVSyncFaceAnalyzer {
         return s
     }
 
-    /// 120 points scaled 0…1 (NaN kept as gaps).
+    /// 120 points scaled 0…1 (NaN kept as gaps). 2.9.0: easier to read — each point is the mean of
+    /// 0.3 s around it, and the scale runs from the 10th to the 95th percentile, so one spike or a quiet gap
+    /// doesn't flatten the rest.
     private static func curve(_ x: [Double]) -> [Double] {
         let n = 120
         guard !x.isEmpty else { return [] }
         let step = max(1, x.count / n)
-        var out: [Double] = []
+        var raw: [Double] = []
         var i = 0
         while i < x.count {
             let part = x[i..<min(x.count, i + step)].filter { !$0.isNaN }
-            out.append(part.isEmpty ? .nan : part.reduce(0, +) / Double(part.count))
+            raw.append(part.isEmpty ? .nan : part.reduce(0, +) / Double(part.count))
             i += step
         }
-        let ok = out.filter { !$0.isNaN }
-        guard let lo = ok.min(), let hi = ok.max(), hi > lo else { return out.map { $0.isNaN ? .nan : 0.5 } }
-        return out.map { $0.isNaN ? .nan : ($0 - lo) / (hi - lo) }
+        var out = raw
+        for k in raw.indices where !raw[k].isNaN {
+            let near = raw[max(0, k - 1)...min(raw.count - 1, k + 1)].filter { !$0.isNaN }
+            out[k] = near.reduce(0, +) / Double(near.count)
+        }
+        let ok = out.filter { !$0.isNaN }.sorted()
+        guard ok.count > 1 else { return out.map { $0.isNaN ? .nan : 0.5 } }
+        let lo = ok[Int(Double(ok.count - 1) * 0.10)], hi = ok[Int(Double(ok.count - 1) * 0.95)]
+        guard hi > lo else { return out.map { $0.isNaN ? .nan : 0.5 } }
+        return out.map { $0.isNaN ? .nan : min(1, max(0, ($0 - lo) / (hi - lo))) }
     }
 }
 

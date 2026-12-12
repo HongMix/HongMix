@@ -6,7 +6,7 @@ Date: 2026-11-06 · Mac used: Apple M1 Max, macOS 27.3, one built-in display (34
 
 | What | Where |
 |---|---|
-| Source (this repo) | `/Users/deanhong/Documents/ChatGPT/HongMIX` |
+| Source (this repo) | `~/Documents/ChatGPT/HongMIX` |
 | Git | base `acd86e4` (Release 1.4.0) → handoff commit on branch `claude/1.4.2` (not pushed) |
 | Previous state backup | `../HongMIX-backup-1.4.1/` (sources before 1.4.2, without build/ThirdParty) |
 | Installers | `build/dist/HongMix-1.4.2.dmg`, `.pkg` (ad-hoc signed, LGPL FFmpeg bundled) |
