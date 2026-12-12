@@ -226,6 +226,12 @@ final class SwitcherEngine {
         get { liveLock.lock(); defer { liveLock.unlock() }; return _liveFormat }
         set { liveLock.lock(); _liveFormat = newValue; liveLock.unlock() }
     }
+    nonisolated(unsafe) private static var _liveInterlaced = false
+    /// Interlaced DeckLink/NDI output for outputs starting now (2.8.9).
+    static var liveInterlaced: Bool {
+        get { liveLock.lock(); defer { liveLock.unlock() }; return _liveInterlaced }
+        set { liveLock.lock(); _liveInterlaced = newValue; liveLock.unlock() }
+    }
     nonisolated(unsafe) static weak var main: SwitcherEngine?
 
     // Published UI state (main thread only)
@@ -351,6 +357,24 @@ final class SwitcherEngine {
         set { if TransitionUI.shared.tbar != newValue { TransitionUI.shared.tbar = newValue } }
     }
     private(set) var format: VideoFormat
+    /// 2.8.9 Settings › Video › Scan: interlaced DeckLink/NDI output (the canvas runs at the field rate).
+    /// Only meaningful where `CanvasFormat.interlaceAllowed`; see `scanInterlaced`.
+    private(set) var interlaced = false
+    var scanInterlaced: Bool {
+        interlaced && CanvasFormat.interlaceAllowed(width: format.width, height: format.height, num: format.fpsNum, den: format.fpsDen)
+    }
+    /// "1080p59.94", "1080i50": the format as shown everywhere.
+    var formatLabel: String {
+        CanvasFormat.name(width: format.width, height: format.height, num: format.fpsNum, den: format.fpsDen, interlaced: scanInterlaced)
+    }
+    /// Same rule as setFormat: outputs that are running keep the scan they started with.
+    func setInterlaced(_ on: Bool) -> Bool {
+        if on == interlaced { return true }
+        if (outputs + remoteOutputs).contains(where: { $0.running }) || multiCorderOn { return false }
+        interlaced = on
+        SwitcherEngine.liveInterlaced = scanInterlaced
+        return true
+    }
     /// Per-second statistics live in their own observable so updating them doesn't redraw the window.
     let stats = EngineStats()
     let scheduler = Scheduler()
@@ -715,6 +739,7 @@ final class SwitcherEngine {
         stopRenderLoop()
         format = f
         SwitcherEngine.liveFormat = f
+        SwitcherEngine.liveInterlaced = scanInterlaced
         startRenderThread()
         return true
     }
@@ -1999,7 +2024,7 @@ final class SwitcherEngine {
                         guard let self else { return }
                         self.multiViewDivider = d
                         self.lastMessage = d == 1 ? L("MultiView 다시 전체 프레임")
-                            : Lf("렌더 부하 높음: MultiView %@ fps로 낮춤 (라이브 출력 보호)", String(format: "%.0f", fps))
+                            : Lf("렌더 부하 높음: MultiView %@ fps로 낮춤 (라이브 출력 보호)", CanvasFormat.rateLabel(fps))
                     }
                 }
             }
@@ -2068,7 +2093,7 @@ final class SwitcherEngine {
     private func layer(_ input: InputSource?, mixAlpha: Float = 1) -> LayerInput {
         guard let i = input else { return LayerInput.empty }
         let c = i.composed
-        return LayerInput(buffer: c ?? i.video.latest(),
+        return LayerInput(buffer: c ?? i.video.latestForRender(),
                           params: i.airAdjust.layerParams(premultiplied: c != nil || i.alphaPremultiplied, mixAlpha: mixAlpha))
     }
 
@@ -2095,7 +2120,7 @@ final class SwitcherEngine {
                 if let o = u.frame(for: s, outW: fmt.width, outH: fmt.height, process: live.contains(i.id)) { upscaled[i.id] = o }
             }
         }
-        func source(_ i: InputSource) -> CVPixelBuffer? { upscaled[i.id] ?? i.video.latest() }
+        func source(_ i: InputSource) -> CVPixelBuffer? { upscaled[i.id] ?? i.video.latestForRender() }
         // 1. LUT pre-pass (only inputs with a loaded LUT; reused while the source frame is unchanged)
         var lutOut: [UUID: CVPixelBuffer] = [:]
         for i in ins {
@@ -2357,6 +2382,7 @@ final class SwitcherEngine {
         if rs.ftb < rs.ftbTarget { rs.ftb = min(rs.ftbTarget, rs.ftb + ftbStep) }
         if rs.ftb > rs.ftbTarget { rs.ftb = max(rs.ftbTarget, rs.ftb - ftbStep) }
         let st = rs
+        audioMixer.videoPickTime = CACurrentMediaTime()   // 2.8.9 lip sync: input frames are picked after this
         let ins = renderInputs
         let outs = renderOutputs
         let isos = isoOutputs
@@ -2883,6 +2909,7 @@ final class SwitcherEngine {
                             previewIndex: inputs.firstIndex { $0.id == previewID },
                             transitions: transitionSlots,
                             masterVolume: masterVolume)
+        p.interlaced = interlaced ? true : nil
         p.busSettings = busSettings.map { var b = $0; if !b.fx.au.isEmpty { b.fx.au = AUHost.shared.withStates(b.fx.au) }; return b }
         p.ducking = ducking
         p.replay = ReplayEngine.shared.settings
@@ -2934,9 +2961,10 @@ final class SwitcherEngine {
         // Remote Studio outputs survive a project load; a running one would block the format change,
         // so stop them around it and send again in the new format.
         let newFormat = VideoFormat.preset(id: project.formatID)
-        let resend = newFormat == format ? [OutputChannel]() : remoteOutputs.filter { $0.running }
+        let resend = newFormat == format && (project.interlaced ?? false) == interlaced ? [OutputChannel]() : remoteOutputs.filter { $0.running }
         resend.forEach { stopOutput($0) }
         _ = setFormat(newFormat)
+        _ = setInterlaced(project.interlaced ?? false)
         if resend.map({ startOutput($0) }).contains(where: { $0 != nil }) {   // start every one, then report
             lastMessage = L("원격 스튜디오 송출을 다시 시작하지 못했습니다. 원격 스튜디오 창에서 다시 연결하세요")
         }
@@ -3002,6 +3030,8 @@ final class SwitcherEngine {
 struct ProjectFile: Codable {
     var version = 4
     var formatID: String
+    /// 2.8.9: interlaced output (nil/absent = progressive; older builds ignore it and run progressive)
+    var interlaced: Bool? = nil
     var inputs: [InputConfig]
     var outputs: [OutputConfig]
     var programIndex: Int?

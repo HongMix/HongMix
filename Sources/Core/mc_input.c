@@ -204,12 +204,17 @@ static void *audio_release_thread(void *opaque) {
             in->audio_late_chunks++;
             if (late_us > in->audio_max_lateness_us) in->audio_max_lateness_us = late_us;
         }
+        // 2.8.9 lip sync: when this chunk is due (read under the lock); unknown before the media clock runs
+        int64_t due_in_us = (c->pos_us != AV_NOPTS_VALUE && in->clk_valid) ? presentation_us - released_us : INT64_MIN;
         pthread_mutex_unlock(&in->audio_lock);
         // Audio decoded before the frame the clock started on (e.g. while cued) is stale: playing
         // it would put sound behind picture for the rest of the clip.
         if (late_us <= FILE_AUDIO_DROP_LATE_US &&
             !atomic_load(&in->stop) && !atomic_load(&in->paused) && in->cb.on_audio)
+        {
+            if (in->cb.on_audio_due) in->cb.on_audio_due(in->cb.user, due_in_us);
             in->cb.on_audio(in->cb.user, c->samples, c->frames);
+        }
         free(c->samples); free(c);
     }
     return NULL;

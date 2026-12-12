@@ -149,7 +149,11 @@ final class TestSignalInput: InputSource {
             startWall = Date().addingTimeInterval(dur)
             aligned = true
         }
-        writeAudio(upTo: max(0, Int64((CACurrentMediaTime() - t0) * Double(TestSignalLogic.sampleRate))), s)
+        // The mixer starts reading a source once its ring holds a frame + its cushion, oldest sample first.
+        // Writing that much ahead makes it start on frame 0's own output frame, so sample firstSample(n) is
+        // mixed with picture n (before 2.8.9 the sound came out a cushion + a frame late).
+        let lead = Int64(AudioMixer.liveInputCushion) + 2 * Int64((dur * Double(TestSignalLogic.sampleRate)).rounded(.up))
+        writeAudio(upTo: max(0, Int64((CACurrentMediaTime() - t0) * Double(TestSignalLogic.sampleRate))) + lead, s)
         guard rf != lastRender || lastFrame < 0 else { return }
         lastRender = rf
         let x = (CACurrentMediaTime() - tv) / dur
@@ -344,7 +348,7 @@ final class TestSignalInput: InputSource {
             ?? TestSignalLogic.short(fr.index, num: fr0.num, den: fr0.den)
         var lines: [TestSignalSettings.Place: [String]] = [:]
         func put(_ on: Bool, _ p: TestSignalSettings.Place, _ t: String) { if on, !t.isEmpty { lines[p, default: []].append(t) } }
-        put(s.showLabel, s.labelPlace, "HongMix TEST · \(name) · \(size.w)×\(size.h) \(rateText)")
+        put(s.showLabel, s.labelPlace, "HongMix TEST · \(name) · \(rateText)")
         put(!s.text.isEmpty, s.textPlace, s.text)
         put(s.showTC, s.tcPlace, tcText(s, fr.index, n))
         put(s.showFrame, s.framePlace, Lf("프레임 %@", "\(fr.index)"))
@@ -370,8 +374,8 @@ final class TestSignalInput: InputSource {
     }
 
     private var rateText: String {
-        let v = Double(fr0.num) / Double(max(1, fr0.den))
-        return v == v.rounded() ? "\(Int(v))p" : String(format: "%.2fp", v)
+        // "1080p59.94", "1080i50", "1600×900 25" (2.8.9: the same label as everywhere else)
+        CanvasFormat.name(width: size.w, height: size.h, num: fr0.num, den: fr0.den, interlaced: SwitcherEngine.liveInterlaced)
     }
 
     private func tcText(_ s: TestSignalSettings, _ index: Int64, _ n: Int64) -> String {

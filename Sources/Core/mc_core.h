@@ -33,6 +33,9 @@ typedef void (*mc_audio_presence_cb)(void *user, int present);
    retain it to keep it. When set, VideoToolbox frames skip the CPU download + BGRA conversion. */
 typedef void (*mc_pixelbuffer_cb)(void *user, void *pixel_buffer, int64_t pts_us);
 typedef void (*mc_video_drop_cb)(void *user);
+/* File audio (2.8.9 lip sync): the next on_audio chunk is due this many microseconds from now (INT64_MIN: not
+   known yet). Optional. */
+typedef void (*mc_audio_due_cb)(void *user, int64_t due_in_us);
 
 typedef struct {
     mc_video_cb on_video;
@@ -42,6 +45,7 @@ typedef struct {
     mc_pixelbuffer_cb on_pixelbuffer;
     mc_video_drop_cb on_video_drop;
     mc_audio_presence_cb on_audio_presence;
+    mc_audio_due_cb on_audio_due;
 } mc_callbacks;
 
 /* ------------------------------------------------------------------ */
@@ -302,6 +306,8 @@ int mc_ndi_ptz_source(const char *source_name, int cmd, float a, float b);
 
 typedef struct mc_ndi_send mc_ndi_send;
 mc_ndi_send *mc_ndi_send_open(const char *name, int fps_num, int fps_den);
+/* 2.8.9: frames sent are interleaved fields (fps = frame rate) instead of progressive. */
+void mc_ndi_send_set_interlaced(mc_ndi_send *s, int interlaced);
 void mc_ndi_send_video(mc_ndi_send *s, const uint8_t *bgra, int width, int height, int stride);
 void mc_ndi_send_audio(mc_ndi_send *s, const float *stereo, int frames);
 int mc_ndi_send_connections(mc_ndi_send *s);
@@ -325,6 +331,8 @@ void mc_omt_recv_close(mc_omt_recv *r);
 int mc_decklink_available(void);                    // 1 if built with SDK and driver present
 // Fills buf with newline-separated device names (index order); returns count.
 int mc_decklink_list(char *buf, int bufsize);
+/* 2.8.9: output modes of a device: lines "width height rate_num rate_den interlaced" (field rate when interlaced). */
+int mc_decklink_out_modes(int device_index, char *buf, int bufsize);
 
 typedef struct mc_dl_in mc_dl_in;
 mc_dl_in *mc_decklink_in_open(int device_index, mc_callbacks cb, char *err, int errlen);
@@ -333,7 +341,7 @@ void mc_decklink_in_close(mc_dl_in *in);
 typedef struct mc_dl_out mc_dl_out;
 /* external_key: Fill & Key through the card's external keyer — fill on one SDI, key (alpha) on the paired
    SDI. Frames are then sent as BGRA with alpha (straight or premultiplied as the output bus delivers them). */
-mc_dl_out *mc_decklink_out_open(int device_index, int width, int height, int fps_num, int fps_den, int external_key,
+mc_dl_out *mc_decklink_out_open(int device_index, int width, int height, int fps_num, int fps_den, int external_key, int interlaced,
                                 char *err, int errlen);
 void mc_decklink_out_video(mc_dl_out *o, const uint8_t *bgra, int stride);
 void mc_decklink_out_audio(mc_dl_out *o, const float *stereo, int frames);

@@ -51,7 +51,7 @@ final class LaunchModel: ObservableObject {
         set(0, .running)
         after(pace) {
             let gpu = MetalContext.shared.device.name
-            self.set(0, .done, "\(gpu) · \(engine.format.name)")
+            self.set(0, .done, "\(gpu) · \(engine.formatLabel)")
             self.set(1, .running)
             after(pace) {
                 let n = engine.inputs.count

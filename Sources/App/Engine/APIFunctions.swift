@@ -1772,7 +1772,7 @@ enum APIProcessor {
         var x = "<vmix>"
         // version is reported for protocol compatibility with existing control surfaces
         x += "<version>27.0.0.0</version><edition>HongMix</edition><preset></preset>"
-        x += "<format>\(esc(e.format.name))</format>"
+        x += "<format>\(esc(e.formatLabel))</format>"
         x += "<inputs>"
         for (idx, i) in e.inputs.enumerated() {
             let m = e.audioMixer.meter(for: i.id)

@@ -124,6 +124,14 @@ struct OutputConfig: Codable, Identifiable, Equatable {
     var reframeHeight: Int = 0
     /// Experimental: enlarge the crop with MetalFX instead of plain scaling.
     var metalFXUpscale = false
+    /// 2.8.9 NDI / DeckLink: own output format instead of the program's (false = same as program).
+    var customFormat = false
+    var fmtWidth = 1920
+    var fmtHeight = 1080
+    /// Output rate (field rate when interlaced, like the program setting); 0 = the program rate. Never above it.
+    var fmtNum = 0
+    var fmtDen = 1
+    var fmtInterlaced = false
 
     var extraBusIndices: [Int] {
         extraAudioBuses.uppercased().compactMap { AudioBus.index(String($0)) }.prefix(8).map { $0 }
@@ -220,6 +228,12 @@ extension OutputConfig {
         d.cropX = min(max(c.value(.cropX, d.cropX), 0), 1)
         d.reframeHeight = c.value(.reframeHeight, d.reframeHeight)
         d.metalFXUpscale = c.value(.metalFXUpscale, d.metalFXUpscale)
+        d.customFormat = c.value(.customFormat, d.customFormat)
+        d.fmtWidth = c.value(.fmtWidth, d.fmtWidth)
+        d.fmtHeight = c.value(.fmtHeight, d.fmtHeight)
+        d.fmtNum = c.value(.fmtNum, d.fmtNum)
+        d.fmtDen = max(1, c.value(.fmtDen, d.fmtDen))
+        d.fmtInterlaced = c.value(.fmtInterlaced, d.fmtInterlaced)
         d.cbr = c.value(.cbr, d.cbr)
         d.source = try? c.decodeIfPresent(BusSource.self, forKey: .source)
         d.audioMinusInput = try? c.decodeIfPresent(UUID.self, forKey: .audioMinusInput)
@@ -528,6 +542,18 @@ final class OutputChannel: ObservableObject, Identifiable {
     private var ndiReceivers: Int32 = 1
     private var ndiIdleTicks = 0
     private var dlOut: OpaquePointer?
+    /// 2.8.9 interlaced DeckLink/NDI: two output frames (fields) woven into one (lock). nil = progressive.
+    private var weaveBuf: UnsafeMutablePointer<UInt8>?
+    private var weaveBytes = 0
+    private var weaveOn = false
+    private var weaveUpperFirst = true
+    /// A first field has been woven since the buffer was made / sending resumed (no half-old first frame).
+    private var weaveHasFirst = false
+    /// 2.8.9 per-output format (NDI / DeckLink, lock): frames sent per program tick = convA / convB (0 = all,
+    /// unchanged path); convScaler: GPU scale to the output size (nil = program size).
+    private var convA: Int64 = 0
+    private var convB: Int64 = 0
+    private var convScaler: OutputScaler?
     private var format = VideoFormat.defaultFormat
     /// Own size / frame rate for the encoder (lock; set at start).
     private var scaler: OutputScaler?
@@ -549,6 +575,8 @@ final class OutputChannel: ObservableObject, Identifiable {
         if config.kind == .record && state == Int32(MC_STATE_ERROR) { return nil }
         return startedAt
     }
+
+    deinit { weaveBuf?.deallocate() }
 
     init(config: OutputConfig) {
         self.id = config.id
@@ -597,6 +625,21 @@ final class OutputChannel: ObservableObject, Identifiable {
     }
 
     /// Starts the output. Returns an error message on failure.
+    /// NDI / DeckLink: what this output sends (size, rate as frames, interlaced) and the cadence from the program.
+    struct ExternalFormat { var width, height, num, den: Int; var interlaced: Bool; var a: Int64; var b: Int64 }
+    static func externalFormat(_ c: OutputConfig, program f: VideoFormat, programInterlaced: Bool) -> ExternalFormat? {
+        guard c.customFormat else {
+            return ExternalFormat(width: f.width, height: f.height, num: f.fpsNum, den: f.fpsDen, interlaced: programInterlaced, a: 0, b: 0)
+        }
+        let num = c.fmtNum > 0 ? c.fmtNum : f.fpsNum, den = c.fmtNum > 0 ? max(1, c.fmtDen) : f.fpsDen
+        guard Double(num) / Double(den) <= f.fps + 0.001, c.fmtWidth >= 16, c.fmtHeight >= 16 else { return nil }
+        let inter = c.fmtInterlaced && CanvasFormat.interlaceAllowed(width: c.fmtWidth, height: c.fmtHeight, num: num, den: den)
+        let k = CanvasFormat.cadence(programNum: f.fpsNum, programDen: f.fpsDen, num: num, den: den)
+        let same = k.a == k.b
+        return ExternalFormat(width: c.fmtWidth & ~1, height: c.fmtHeight & ~1, num: num, den: den, interlaced: inter,
+                              a: same ? 0 : k.a, b: same ? 0 : k.b)
+    }
+
     @discardableResult
     func start(format: VideoFormat) -> String? {
         if running { return nil }
@@ -712,29 +755,51 @@ final class OutputChannel: ObservableObject, Identifiable {
             lock.unlock()
         case .ndi:
             guard mc_ndi_available() != 0 else { return fail(L("NDI 런타임이 설치되어 있지 않음")) }
-            guard let h = mc_ndi_send_open(c.ndiName, Int32(format.fpsNum), Int32(format.fpsDen)) else {
+            guard let x = Self.externalFormat(c, program: format, programInterlaced: SwitcherEngine.liveInterlaced) else {
+                return fail(L("출력 프레임레이트는 프로그램보다 높을 수 없음"))
+            }
+            let ndiInter = x.interlaced
+            guard let h = mc_ndi_send_open(c.ndiName, Int32(ndiInter && x.num % 2 == 0 ? x.num / 2 : x.num), Int32(ndiInter && x.num % 2 == 0 ? x.den : x.den * (ndiInter ? 2 : 1))) else {
                 return fail(L("NDI 송신기를 만들 수 없음"))
             }
+            if ndiInter { mc_ndi_send_set_interlaced(h, 1) }
             lock.lock()
+            weaveOn = ndiInter
+            weaveUpperFirst = true   // NDI interleaved: field 0 (even lines) is first in time, also for 480i
+            convA = x.a; convB = x.b
             ndiOut = h
             ndiReceivers = 1
             rotator = c.orientation.isIdentity ? nil : FrameRotator(c.orientation)
+            if c.customFormat {   // own size: rotated pictures are fitted in, the rest scaled (GPU)
+                fitter = c.orientation.swapsSize ? OutputScaler(width: x.width, height: x.height) : nil
+                convScaler = !c.orientation.swapsSize && (x.width, x.height) != (format.width, format.height)
+                    ? OutputScaler(width: x.width, height: x.height) : nil
+            }
             lock.unlock()
             state = Int32(MC_STATE_RUNNING)
             message = Lf("NDI 송출 중: %@", "\(c.ndiName)")
         case .decklink:
             let keyOutput = c.deckLinkAlphaMode != "none" || c.deckLinkKey
             var err = [CChar](repeating: 0, count: 256)
-            guard let h = mc_decklink_out_open(Int32(c.deckLinkIndex), Int32(format.width), Int32(format.height),
-                                               Int32(format.fpsNum), Int32(format.fpsDen), keyOutput ? 1 : 0,
-                                               &err, Int32(err.count)) else {
+            guard let x = Self.externalFormat(c, program: format, programInterlaced: SwitcherEngine.liveInterlaced) else {
+                return fail(L("출력 프레임레이트는 프로그램보다 높을 수 없음"))
+            }
+            let dlInter = x.interlaced
+            guard let h = mc_decklink_out_open(Int32(c.deckLinkIndex), Int32(x.width), Int32(x.height),
+                                               Int32(x.num), Int32(x.den * (dlInter ? 2 : 1)), keyOutput ? 1 : 0,
+                                               dlInter ? 1 : 0, &err, Int32(err.count)) else {
                 return fail(String(cString: err))
             }
             lock.lock()
+            weaveOn = dlInter
+            weaveUpperFirst = CanvasFormat.upperFieldFirst(height: x.height)
+            convA = x.a; convB = x.b
             dlOut = h
             rotator = c.orientation.isIdentity ? nil : FrameRotator(c.orientation)
-            // SDI keeps its frame size: a portrait picture goes into it pillarboxed
-            fitter = c.orientation.swapsSize ? OutputScaler(width: format.width, height: format.height) : nil
+            // SDI keeps its frame size: a portrait picture goes into it pillarboxed; another size is scaled (GPU)
+            fitter = c.orientation.swapsSize ? OutputScaler(width: x.width, height: x.height) : nil
+            convScaler = !c.orientation.swapsSize && (x.width, x.height) != (format.width, format.height)
+                ? OutputScaler(width: x.width, height: x.height) : nil
             lock.unlock()
             state = Int32(MC_STATE_RUNNING)
             if keyOutput {
@@ -824,6 +889,9 @@ final class OutputChannel: ObservableObject, Identifiable {
         ffBox = nil
         ndiOut = nil
         dlOut = nil
+        weaveOn = false
+        weaveBuf?.deallocate(); weaveBuf = nil; weaveBytes = 0
+        convA = 0; convB = 0; convScaler = nil
         lock.unlock()
         generation += 1   // callbacks still queued from this encoder are now stale
         // Closing can take a moment (flush + trailer); do it off the main thread for streams,
@@ -855,6 +923,12 @@ final class OutputChannel: ObservableObject, Identifiable {
     func pushVideo(_ source: CVPixelBuffer, width sw: Int, height sh: Int, tick: Int64) {
         lock.lock()
         if keepsPreview { previewStore = source }
+        // own output rate (2.8.9, NDI / DeckLink): only the ticks where the output clock starts a frame
+        var outIndex = tick
+        if convB > 0 {
+            guard CanvasFormat.emits(tick: tick, a: convA, b: convB) else { lock.unlock(); return }
+            outIndex = CanvasFormat.outputIndex(tick: tick, a: convA, b: convB)
+        }
         // turned picture (rotation / mirror); a frame whose turn failed is skipped, never sent unturned
         var frame = source, width = sw, height = sh
         if let rf = reframer {
@@ -878,7 +952,7 @@ final class OutputChannel: ObservableObject, Identifiable {
         } else if let r = rotator {
             guard let t = r.apply(source) else { lock.unlock(); return }
             frame = t
-            if let f = fitter, dlOut != nil, let fitted = f.scale(t) { frame = fitted }
+            if let f = fitter, dlOut != nil || ndiOut != nil, let fitted = f.scale(t) { frame = fitted }
             width = CVPixelBufferGetWidth(frame); height = CVPixelBufferGetHeight(frame)
         }
         if let f = ffOut, tick % Int64(frameDivisor) == 0 {
@@ -894,15 +968,41 @@ final class OutputChannel: ObservableObject, Identifiable {
         }
         if let n = ndiOut, ndiReceivers <= 0 {   // a receiver that just connected gets pictures within ~0.1 s
             ndiIdleTicks &+= 1
+            weaveHasFirst = false
             if ndiIdleTicks % 6 == 0 { ndiReceivers = mc_ndi_send_connections(n) }
+        }
+        // own output size (2.8.9), scaled on the GPU
+        if let sc = convScaler, (ndiOut != nil && ndiReceivers > 0) || dlOut != nil {
+            guard let pb = sc.scale(frame) else { lock.unlock(); return }
+            frame = pb
+            width = CVPixelBufferGetWidth(frame); height = CVPixelBufferGetHeight(frame)
         }
         if (ndiOut != nil && ndiReceivers > 0) || dlOut != nil {
             CVPixelBufferLockBaseAddress(frame, .readOnly)
             if let raw = CVPixelBufferGetBaseAddress(frame) {
-                let base = UnsafePointer(raw.assumingMemoryBound(to: UInt8.self))
-                let stride = CVPixelBufferGetBytesPerRow(frame)
-                if let n = ndiOut, ndiReceivers > 0 { mc_ndi_send_video(n, base, Int32(width), Int32(height), Int32(stride)) }
-                if let d = dlOut { mc_decklink_out_video(d, base, Int32(stride)) }
+                var base = UnsafePointer(raw.assumingMemoryBound(to: UInt8.self))
+                var stride = CVPixelBufferGetBytesPerRow(frame)
+                var send = true
+                if weaveOn {
+                    // Interlaced: the earlier output frame of each pair gives the first field, the later one the
+                    // second; the woven frame goes out with the second (the canvas runs at the field rate).
+                    let rowBytes = width * 4
+                    if weaveBytes != rowBytes * height {   // first frame, or the size changed: not per frame
+                        weaveBuf?.deallocate()
+                        weaveBuf = .allocate(capacity: rowBytes * height)
+                        weaveBuf!.initialize(repeating: 0, count: rowBytes * height)
+                        weaveBytes = rowBytes * height
+                        weaveHasFirst = false
+                    }
+                    let field = Int(outIndex & 1)
+                    CanvasFormat.weave(into: weaveBuf!, dstStride: rowBytes, from: base, srcStride: stride, rowBytes: rowBytes,
+                                       height: height, rowParity: CanvasFormat.weaveRowParity(field: field, upperFirst: weaveUpperFirst))
+                    if field == 0 { weaveHasFirst = true }
+                    send = field == 1 && weaveHasFirst
+                    base = UnsafePointer(weaveBuf!); stride = rowBytes
+                }
+                if send, let n = ndiOut, ndiReceivers > 0 { mc_ndi_send_video(n, base, Int32(width), Int32(height), Int32(stride)) }
+                if send, let d = dlOut { mc_decklink_out_video(d, base, Int32(stride)) }
             }
             CVPixelBufferUnlockBaseAddress(frame, .readOnly)
         }

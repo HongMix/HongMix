@@ -211,7 +211,7 @@ struct MultiViewEditor: View {
             }
             if engine.multiViewDivider > 1 {
                 Label(Lf("렌더 부하 때문에 MultiView가 %@ fps로 돌고 있습니다 — 라이브 출력은 전체 프레임 유지",
-                         String(format: "%.0f", engine.format.fps / Double(engine.multiViewDivider))),
+                         CanvasFormat.rateLabel(engine.format.fps / Double(engine.multiViewDivider))),
                       systemImage: "speedometer")
                     .font(.caption).foregroundColor(.orange)
             }

@@ -1040,6 +1040,10 @@ class InputSource: ObservableObject, Identifiable {
 
     // Render-thread-only mixer state.
     var mixPrimed = false
+    /// 2.8.9: smoothed file sync error (s) over the fresh-frame ticks; nil = no estimate yet. A clip whose rate
+    /// differs from the program's sweeps the raw error across a whole tick: only the average says it drifted.
+    var mixSyncAvg: Double?
+    var mixSyncOff = 0          // 2.8.9 file lip sync: ticks in a row the sound was off by more than half a frame
     var mixBufferGeneration: UInt64 = 0
     private let audioMixHoldLock = NSLock()
     private var _audioMixHeld = false

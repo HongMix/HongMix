@@ -692,7 +692,7 @@ struct InputEditorSheet: View {
             }
             Section(L("포맷 (해상도 · 프레임)")) {
                 Picker(L("포맷"), selection: $cfg.cameraFormat) {
-                    Text(Lf("자동 — 프로그램(%@)에 맞춤", engine.format.name)).tag("")
+                    Text(Lf("자동 — 프로그램(%@)에 맞춤", engine.formatLabel)).tag("")
                     ForEach(CameraInput.formatOptions(cfg.cameraID), id: \.value) { o in
                         Text(o.label).tag(o.value)
                     }

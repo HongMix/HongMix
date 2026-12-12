@@ -18,18 +18,18 @@ struct VideoFormat: Codable, Hashable, Identifiable {
     var fps: Double { Double(fpsNum) / Double(fpsDen) }
 
     static let presets: [VideoFormat] = [
-        VideoFormat(id: "1080p2997", name: "1080p 29.97", width: 1920, height: 1080, fpsNum: 30000, fpsDen: 1001),
-        VideoFormat(id: "1080p30", name: "1080p 30", width: 1920, height: 1080, fpsNum: 30, fpsDen: 1),
-        VideoFormat(id: "1080p25", name: "1080p 25", width: 1920, height: 1080, fpsNum: 25, fpsDen: 1),
-        VideoFormat(id: "1080p50", name: "1080p 50", width: 1920, height: 1080, fpsNum: 50, fpsDen: 1),
-        VideoFormat(id: "1080p5994", name: "1080p 59.94", width: 1920, height: 1080, fpsNum: 60000, fpsDen: 1001),
-        VideoFormat(id: "1080p60", name: "1080p 60", width: 1920, height: 1080, fpsNum: 60, fpsDen: 1),
-        VideoFormat(id: "720p50", name: "720p 50", width: 1280, height: 720, fpsNum: 50, fpsDen: 1),
-        VideoFormat(id: "720p5994", name: "720p 59.94", width: 1280, height: 720, fpsNum: 60000, fpsDen: 1001),
-        VideoFormat(id: "2160p25", name: "2160p 25", width: 3840, height: 2160, fpsNum: 25, fpsDen: 1),
-        VideoFormat(id: "2160p2997", name: "2160p 29.97", width: 3840, height: 2160, fpsNum: 30000, fpsDen: 1001),
-        VideoFormat(id: "2160p30", name: "2160p 30", width: 3840, height: 2160, fpsNum: 30, fpsDen: 1),
-        VideoFormat(id: "2160p50", name: "2160p 50", width: 3840, height: 2160, fpsNum: 50, fpsDen: 1),
+        VideoFormat(id: "1080p2997", name: "1080p29.97", width: 1920, height: 1080, fpsNum: 30000, fpsDen: 1001),
+        VideoFormat(id: "1080p30", name: "1080p30", width: 1920, height: 1080, fpsNum: 30, fpsDen: 1),
+        VideoFormat(id: "1080p25", name: "1080p25", width: 1920, height: 1080, fpsNum: 25, fpsDen: 1),
+        VideoFormat(id: "1080p50", name: "1080p50", width: 1920, height: 1080, fpsNum: 50, fpsDen: 1),
+        VideoFormat(id: "1080p5994", name: "1080p59.94", width: 1920, height: 1080, fpsNum: 60000, fpsDen: 1001),
+        VideoFormat(id: "1080p60", name: "1080p60", width: 1920, height: 1080, fpsNum: 60, fpsDen: 1),
+        VideoFormat(id: "720p50", name: "720p50", width: 1280, height: 720, fpsNum: 50, fpsDen: 1),
+        VideoFormat(id: "720p5994", name: "720p59.94", width: 1280, height: 720, fpsNum: 60000, fpsDen: 1001),
+        VideoFormat(id: "2160p25", name: "2160p25", width: 3840, height: 2160, fpsNum: 25, fpsDen: 1),
+        VideoFormat(id: "2160p2997", name: "2160p29.97", width: 3840, height: 2160, fpsNum: 30000, fpsDen: 1001),
+        VideoFormat(id: "2160p30", name: "2160p30", width: 3840, height: 2160, fpsNum: 30, fpsDen: 1),
+        VideoFormat(id: "2160p50", name: "2160p50", width: 3840, height: 2160, fpsNum: 50, fpsDen: 1),
     ]
 
     static let defaultFormat = presets[0]
@@ -102,6 +102,21 @@ final class VideoSlot {
     private var poolHeight = 0
     private var frames: UInt64 = 0
     private var lastTime: CFTimeInterval = 0
+    /// 2.8.9 lip sync: when the frame a render that picked frames at `t` showed arrived (file frames arrive when
+    /// due). nil before two frames. Mixer thread.
+    private var renderedArrival: CFTimeInterval = 0
+    /// When the frame the last `latestForRender()` returned arrived (0 = none). Render/mixer thread.
+    var arrivalOfRendered: CFTimeInterval { lock.lock(); defer { lock.unlock() }; return renderedArrival }
+    /// When the newest frame arrived (what a render of an input not drawn lately would pick).
+    var lastArrival: CFTimeInterval { lock.lock(); defer { lock.unlock() }; return lastTime }
+    /// `latest()` for the render thread: also notes when that frame arrived (file frames arrive when due).
+    func latestForRender() -> CVPixelBuffer? {
+        lock.lock()
+        defer { lock.unlock() }
+        if let s = _substitute { renderedArrival = 0; return s }
+        renderedArrival = buffer == nil ? 0 : lastTime
+        return buffer
+    }
     // Low-resolution frame used only by input thumbnails. Program/Preview keep `buffer` untouched.
     private var monitorBuffer: CVPixelBuffer?
     private var monitorPool: CVPixelBufferPool?
@@ -419,7 +434,7 @@ final class VideoSlot {
     /// (they differ by only 0.1 %; arrival times jitter more than that).
     static func formatLabel(_ s: Stats, ntsc: Bool = true) -> String? {
         guard s.fps > 0.5, s.height > 0 else { return nil }
-        let standard: [(Double, String)] = [(23.976, "23.98"), (24, "24"), (25, "25"), (29.97, "29.97"), (30, "30"),
+        let standard: [(Double, String)] = [(23.976, "23.976"), (24, "24"), (25, "25"), (29.97, "29.97"), (30, "30"),
                                             (48, "48"), (50, "50"), (59.94, "59.94"), (60, "60"), (100, "100"),
                                             (119.88, "119.88"), (120, "120")]
         var rate = String(format: "%.2f", s.fps)
@@ -691,7 +706,33 @@ final class AudioRing {
         readPos = 0
         count = 0
         clearGeneration &+= 1
+        hasDue = false
         lock.unlock()
+    }
+
+    /// 2.8.9 lip sync for file inputs: mc_input.c says when each chunk it releases is due (on_audio_due, right
+    /// before the chunk). Host time the oldest queued sample is due, or nil without one. Decoder thread writes.
+    private var dueAnchor: Double = 0
+    private var dueIndex: Int64 = 0
+    private var hasDue = false
+    /// True once the source said anything about due times: it is a timed file (wait for a known one).
+    private(set) var timed = false
+    func noteDue(in seconds: Double?) {
+        lock.lock()
+        timed = true
+        if let seconds {
+            dueAnchor = CACurrentMediaTime() + seconds
+            dueIndex = written
+            hasDue = true
+        } else {
+            hasDue = false
+        }
+        lock.unlock()
+    }
+    var headPresentation: Double? {
+        lock.lock(); defer { lock.unlock() }
+        guard hasDue else { return nil }
+        return dueAnchor + Double(written - Int64(count) - dueIndex) / 48000
     }
 
     var diagnostics: (available: Int, written: Int64, read: Int64, shortReads: Int64, minReadAvailable: Int?) {

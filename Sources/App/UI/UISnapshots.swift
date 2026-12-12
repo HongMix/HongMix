@@ -91,6 +91,15 @@ enum UISnapshots {
         case "recordtest":   // test hook: every recording output writes into `path` (a test folder)
             for o in engine.outputs where o.config.kind == .record { o.config.recordFolder = path }
             return nil
+        case "ndiconv":      // 2.8.9 test hook: an NDI output "HM conv test" at 1280×720 and half the program rate
+            var oc = OutputConfig.defaultConfig(kind: .ndi)
+            oc.name = "NDI conv test"; oc.ndiName = "HM conv test"
+            oc.customFormat = true; oc.fmtWidth = 1280; oc.fmtHeight = 720
+            oc.fmtNum = engine.format.fpsNum % 2 == 0 && engine.format.fpsDen == 1 ? engine.format.fpsNum / 2 : engine.format.fpsNum
+            oc.fmtDen = engine.format.fpsDen == 1 ? 1 : engine.format.fpsDen * 2
+            engine.addOutput(oc)
+            if let o = engine.outputs.last { return engine.startOutput(o) }
+            return "no output"
         case "format":       // test hook: canvas format "W,H,num,den" (refused while outputs run)
             let v = path.split(separator: ",").compactMap { Int($0) }
             guard v.count == 4 else { return "W,H,num,den" }
@@ -114,6 +123,16 @@ enum UISnapshots {
                   let k = engine.inputs.firstIndex(where: { $0.id == id }) else { return "No input linked to a HyperDeck" }
             return view(InputBox(input: engine.inputs[k], number: k + 1, sheet: .constant(nil)).environment(engine)
                             .frame(width: 240).padding(6).background(Color(white: 0.09)), size: nil, to: path)
+        case "videosettings":   // 2.8.9: Settings › Video format, frame rates listed, scan p/i
+            return view(Form { CanvasPicker(formatMessage: .constant(""), expandedRates: true) }.formStyle(.grouped)
+                            .environment(engine).frame(width: 720, height: 560), size: NSSize(width: 720, height: 560), to: path)
+        case "outputformat":    // 2.8.9: NDI output, own format 1080i50 (from the program)
+            var oc = OutputConfig.defaultConfig(kind: .ndi)
+            oc.customFormat = true; oc.fmtWidth = 1920; oc.fmtHeight = 1080
+            oc.fmtNum = engine.format.fpsNum % 1001 == 0 ? 30000 : 25; oc.fmtDen = engine.format.fpsDen
+            let oo = OutputChannel(config: oc)
+            return view(Form { OutputFormatSection(output: oo) }.formStyle(.grouped)
+                            .environment(engine).frame(width: 720, height: 460), size: NSSize(width: 720, height: 460), to: path)
         case "general":
             return view(GeneralSettings().frame(width: 640, height: 900), size: NSSize(width: 640, height: 900), to: path)
         case "topbar":

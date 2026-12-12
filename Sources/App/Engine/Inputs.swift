@@ -32,6 +32,10 @@ class CallbackInput: InputSource {
             me.noteAudioFrame()
             me.audio.write(data, frames: Int(frames))
         }
+        cb.on_audio_due = { user, dueIn in
+            guard let user = user else { return }
+            Unmanaged<CallbackInput>.fromOpaque(user).takeUnretainedValue().audio.noteDue(in: dueIn == Int64.min ? nil : Double(dueIn) / 1_000_000)
+        }
         cb.on_audio_presence = { user, present in
             guard let user = user else { return }
             Unmanaged<CallbackInput>.fromOpaque(user).takeUnretainedValue().noteAudioTrack(present != 0)
@@ -653,7 +657,7 @@ final class CameraInput: InputSource {
         let width: Int32, height: Int32
         let fps: Double
         var value: String { "\(width)x\(height)@\(CameraInput.fpsString(fps))" }
-        var label: String { "\(width)×\(height) · \(CameraInput.fpsString(fps)) fps" }
+        var label: String { "\(width)×\(height) · \(CanvasFormat.rateLabel(fps)) fps" }
     }
 
     static func fpsString(_ f: Double) -> String {

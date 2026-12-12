@@ -109,7 +109,7 @@ struct OutputsSheet: View {
             }
 
             HStack {
-                Text(Lf("프로그램 포맷: %@ — 모든 출력은 이 포맷으로 인코딩됩니다.", "\(engine.format.name)"))
+                Text(Lf("프로그램 포맷: %@ — 출력 포맷을 따로 정하지 않은 출력은 이 포맷으로 나갑니다.", "\(engine.formatLabel)"))
                     .font(.caption)
                     .foregroundColor(.secondary)
                 Spacer()
@@ -373,6 +373,7 @@ struct OutputEditor: View {
                     Text(L("알파(Fill & Key)를 보내려면 위 비디오 소스를 'Output 2~4'로 하고, 그 Output을 'Overlay 알파'로 지정하세요. NDI는 보통 Straight를 씁니다."))
                         .font(.caption).foregroundColor(.secondary)
                 }.disabled(output.running)
+                OutputFormatSection(output: output).disabled(output.running)
             case .decklink:
                 Section("DeckLink") {
                     if deckLinkDevices().isEmpty {
@@ -385,7 +386,7 @@ struct OutputEditor: View {
                             }
                         }
                     }
-                    Text(L("프로그램 포맷과 같은 해상도/프레임레이트로 출력됩니다 (8-bit YUV, 48kHz 2ch)."))
+                    Text(L("기본은 프로그램 포맷과 같은 해상도/프레임레이트입니다. 아래 출력 포맷에서 따로 정할 수 있습니다 (8-bit YUV, 48kHz 2ch)."))
                         .font(.caption)
                         .foregroundColor(.secondary)
                     Picker(L("출력 방식"), selection: $output.config.deckLinkAlphaMode) {
@@ -409,6 +410,7 @@ struct OutputEditor: View {
                             .font(.caption).foregroundColor(.secondary)
                     }
                 }.disabled(output.running)
+                OutputFormatSection(output: output).disabled(output.running)
             }
             if output.config.kind == .record, !output.lastFile.isEmpty {
                 Button(L("Finder에서 보기")) {
@@ -572,8 +574,8 @@ struct OutputEditor: View {
             }
             if engine.format.fps >= 47.9 {
                 Picker(L("녹화 프레임레이트"), selection: $output.config.fpsDivisor) {
-                    Text(Lf("프로젝트와 같게 (%@)", String(format: "%.2f", engine.format.fps))).tag(1)
-                    Text(Lf("절반 (%@)", String(format: "%.2f", engine.format.fps / 2))).tag(2)
+                    Text(Lf("프로젝트와 같게 (%@)", CanvasFormat.rateLabel(engine.format.fps))).tag(1)
+                    Text(Lf("절반 (%@)", CanvasFormat.rateLabel(engine.format.fps / 2))).tag(2)
                 }
             }
             NumberField(L("새 파일 분할"), value: $output.config.splitMinutes, in: 0...240,
@@ -895,6 +897,8 @@ struct OrientationControls: View {
 struct CanvasPicker: View {
     @Environment(SwitcherEngine.self) var engine
     @Binding var formatMessage: String
+    /// Screenshots (UISnapshots "videosettings"): the frame-rate choices as a list instead of a menu.
+    var expandedRates = false
     @ViewState private var custom = false
     @ViewState private var cw = 1920
     @ViewState private var ch = 1080
@@ -939,14 +943,48 @@ struct CanvasPicker: View {
             Text(L("세로 캔버스는 실험적입니다: 입력 위치 편집 상자가 실제 화면과 어긋날 수 있습니다."))
                 .font(.caption).foregroundColor(.orange)
         }
-        Picker(L("프레임레이트"), selection: Binding<String>(
-            get: { "\(f.fpsNum)/\(f.fpsDen)" },
+        if expandedRates { ratePicker(f).pickerStyle(.radioGroup) } else { ratePicker(f) }
+        // 2.8.9: progressive / interlaced (DeckLink and NDI only)
+        let allowed = CanvasFormat.interlaceAllowed(width: f.width, height: f.height, num: f.fpsNum, den: f.fpsDen)
+        Picker(L("주사 방식"), selection: Binding<String>(
+            get: { engine.scanInterlaced ? "i" : "p" },
             set: { v in
-                let p = v.split(separator: "/").compactMap { Int($0) }
-                if p.count == 2 { apply(f.width, f.height, p[0], p[1]) }
+                formatMessage = engine.setInterlaced(v == "i") ? "" : L("출력을 모두 중지한 뒤 포맷을 바꿀 수 있습니다.")
             })) {
-            ForEach(CanvasFormat.rates, id: \.self) { r in Text(r.name).tag("\(r.num)/\(r.den)") }
+            Text(L("프로그레시브 (p)")).tag("p")
+            Text(L("인터레이스 (i)")).tag("i")
         }
+        .disabled(!allowed)
+        Text(allowed
+             ? Lf("지금 포맷: %@. 인터레이스는 DeckLink·NDI 출력에만 적용됩니다(필드 레이트 = 위 프레임레이트, 필드 두 개를 한 프레임으로). 녹화·스트림·MultiView는 같은 레이트의 프로그레시브로 나갑니다.", engine.formatLabel)
+             : L("인터레이스는 1080 (50·59.94·60), NTSC 720×480 (59.94, NDI만), PAL 720×576 (50)에서만 고를 수 있습니다."))
+            .font(.caption).foregroundColor(.secondary)
+    }
+
+    private func ratePicker(_ f: VideoFormat) -> some View {
+            Picker(L("프레임레이트"), selection: Binding<String>(
+                get: { "\(f.fpsNum)/\(f.fpsDen)" },
+                set: { v in
+                    let p = v.split(separator: "/").compactMap { Int($0) }
+                    if p.count == 2 { apply(f.width, f.height, p[0], p[1]) }
+                })) {
+                ForEach(CanvasFormat.rates, id: \.self) { r in Text(Self.rateMenuName(r)).tag("\(r.num)/\(r.den)") }
+            }
+    }
+
+    /// Frame-rate menu entries with a short note (badges and headers keep the bare number).
+    static func rateMenuName(_ r: CanvasFormat.Rate) -> String {
+        let n = CanvasFormat.rateLabel(num: r.num, den: r.den)
+        let note: String
+        switch n {
+        case "23.976": note = L("24p NTSC · 영화")
+        case "24": note = L("24p 정수")
+        case "25", "50": note = "PAL"
+        case "29.97", "59.94": note = "NTSC"
+        case "30", "60": note = L("정수")
+        default: return n
+        }
+        return "\(n) (\(note))"
     }
 }
 

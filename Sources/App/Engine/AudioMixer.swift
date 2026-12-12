@@ -161,7 +161,26 @@ final class AudioMixer: ObservableObject {
     /// Per minus: aux buses its excluded inputs feed (those buses stay out of it, even when sent to Master). Render thread.
     private var minusBusMask: [UUID: UInt8] = [:]
     private var minusPeakScratch: [UUID: (Float, Float)] = [:]   // render thread, reused every tick
-    private let liveInputCushion = 5760 // 120 ms for capture/HDMI/aggregate clock jitter
+    /// File lip sync: the sample mixed now is the one due this much later (measured, see 2.8.9 notes).
+    static let fileSyncOffset = 0.0
+    /// Render thread: when this tick started picking input frames (set before `mix`).
+    var videoPickTime: CFTimeInterval = 0
+
+    /// 2.8.9 lip sync: how much earlier (> 0) or later (< 0) than its picture a file's next sample would play,
+    /// or nil when this tick cannot tell (no due time yet, or the picture did not change this tick).
+    private func fileSyncError(_ input: InputSource, _ ring: AudioRing, frames n: Int, delay: Int, now: CFTimeInterval) -> Double? {
+        guard let due = ring.headPresentation else { return nil }
+        var ref = now
+        var shown = input.video.arrivalOfRendered
+        if now - shown >= 0.25 { shown = input.video.lastArrival }      // not drawn lately (off air)
+        if shown > 0 && now - shown < 0.25 {
+            // the picture is moving: judge only on a tick that shows a new frame (a held one says nothing)
+            guard videoPickTime - shown < Double(n) / 48000 + 0.002 else { return nil }
+            ref = shown
+        }
+        return due - (ref + Self.fileSyncOffset - Double(delay) / 48000)
+    }
+    static let liveInputCushion = 5760 // 120 ms for capture/HDMI/aggregate clock jitter (also the Test Signal lead)
     private let fileInputCushion = 2400 // 50 ms; file audio feeder schedules 100 ms ahead
     private let maxLatency = 14400   // files: cap excess source latency at 300 ms; trim back to the cushion
     private let liveSkipExcess = 24000   // live: hard-skip only beyond 500 ms over target (gross error, not drift)
@@ -391,6 +410,7 @@ final class AudioMixer: ObservableObject {
     /// `minus`: key = mix-minus id (its main excluded input), value = a second input excluded too (or the key itself).
     @discardableResult
     func mix(inputs: [InputSource], weights: [UUID: Float], frames requested: Int, isoIDs: Set<UUID>, minus: [UUID: UUID] = [:]) -> Int {
+        let mixNow = CACurrentMediaTime()
         let n = min(requested, maxFrames)
         diagDSP = 0
         let tm0 = CACurrentMediaTime()
@@ -469,6 +489,24 @@ final class AudioMixer: ObservableObject {
             if offAir && !live {
                 // Off air: no DSP, but still show the input level (dimmed in the UI) so the operator
                 // can see the source has sound before taking it.
+                // 2.8.9: a playing file is kept in step here too (silently), so a cut to it is in sync at once
+                if input.kind == .media,
+                   let e = fileSyncError(input, ring, frames: n, delay: max(0, min(params.fx.delayMs, 1000)) * 48, now: mixNow) {
+                    // smoothed: a raw error jitters by up to a tick when the clip and program rates differ
+                    let avg = input.mixSyncAvg.map { $0 + 0.06 * (e - $0) } ?? e
+                    input.mixSyncAvg = avg
+                    if abs(avg) > max(0.005, Double(n) / 96000) || abs(e) > 0.25 {
+                        let c = abs(e) > 0.25 ? e : avg
+                        input.mixSyncAvg = nil
+                        if c < 0 { ring.skip(frames: Int((-c * 48000).rounded())) }
+                        else {
+                            meterScratch[input.id] = (0, 0)
+                            flagsScratch[input.id] = 0
+                            input.auChain.skipBlock()
+                            continue
+                        }
+                    }
+                }
                 let got = ring.read(into: tmpBuf, frames: n, diagnose: false)
                 if got > 0 {
                     let pk = peaks(tmpBuf, got)
@@ -485,7 +523,7 @@ final class AudioMixer: ObservableObject {
             // priming requirement exceeds that lookahead and can make file inputs starve.
             // Use 50 ms for files while preserving the larger live-device safety margin.
             // Video Cue: its ring gets exactly one block right before each mix, so no cushion (no added delay)
-            let cushion = input.kind == .media ? fileInputCushion : input.kind == .videoCue ? 0 : liveInputCushion
+            let cushion = input.kind == .media ? fileInputCushion : input.kind == .videoCue ? 0 : Self.liveInputCushion
             let sourceBuffer = ring.mixSnapshot
             if input.mixBufferGeneration != sourceBuffer.generation {
                 // Pause, seek, or source reset cleared the PCM ring. Discard the stale
@@ -493,6 +531,7 @@ final class AudioMixer: ObservableObject {
                 // repeated short reads while the decoder refills the buffer.
                 input.mixBufferGeneration = sourceBuffer.generation
                 input.mixPrimed = false
+                input.mixSyncOff = 0; input.mixSyncAvg = nil
                 // A reset source may come back on a different clock: relearn the rate.
                 if live { ring.resetDrift(keepRate: false) }
             }
@@ -514,9 +553,54 @@ final class AudioMixer: ObservableObject {
                     }
                 }
             }
+            // 2.8.9 lip sync: a file's sound starts on the sample due with the picture it is mixed with (before,
+            // whatever the ring held when it primed: up to a frame early or late), and is put back only after
+            // a lasting error of more than half a frame (one frame picked early or late must not cost a gap).
+            var fileSync = false
+            if input.kind == .media, ring.timed {
+                fileSync = true
+                let err = fileSyncError(input, ring, frames: n, delay: delay, now: mixNow)
+                var wait = false
+                if !input.mixPrimed {
+                    if let e = err {
+                        if e < -0.002 {
+                            ring.skip(frames: min(avail, Int((-e * 48000).rounded())))
+                            avail = ring.available
+                        } else if e > 0.002 { wait = true }
+                    } else if ring.headPresentation != nil || avail < n + fillTarget + 4800 {
+                        wait = true             // the next tick with a new frame (or a known due time) decides
+                    }                           // else: sound without timestamps keeps coming: old rule
+                } else if let raw = err {
+                    // judged on the smoothed error (~0.6 s): a clip at another rate than the program swings the
+                    // raw one across a whole tick, which is not drift
+                    let avg = input.mixSyncAvg.map { $0 + 0.06 * (raw - $0) } ?? raw
+                    input.mixSyncAvg = avg
+                    let e = abs(raw) > 0.25 ? raw : avg
+                    if abs(raw) > 0.25 { input.mixSyncOff = 12 }      // gross (held while cued): at once
+                    else { input.mixSyncOff = abs(avg) > max(0.005, Double(n) / 96000) ? input.mixSyncOff + 1 : 0 }
+                    if input.mixSyncOff >= 12 {
+                        input.mixSyncOff = 0; input.mixSyncAvg = nil
+                        input.mixSyncAvg = nil
+                        if e < 0 {
+                            ring.skip(frames: min(avail, Int((-e * 48000).rounded())))
+                            avail = ring.available
+                        } else {
+                            input.mixPrimed = false
+                            wait = true
+                        }
+                    }
+                }
+                if wait {
+                    meterScratch[input.id] = (0, 0)
+                    if let iso = isoBufs[input.id] { iso.initialize(repeating: 0, count: n * 2) }
+                    if offAir { flagsScratch[input.id] = 0 }
+                    continue
+                }
+            }
             if !input.mixPrimed {
-                if avail >= n + fillTarget {
+                if avail >= n + fillTarget || (fileSync && avail >= n) {
                     input.mixPrimed = true
+                    input.mixSyncOff = 0; input.mixSyncAvg = nil
                     input.recordMixPrime()
                     if live { ring.resetDrift(keepRate: true) }
                 } else {

@@ -507,6 +507,7 @@ void mc_ndi_recv_close(mc_ndi_recv *r) {
 struct mc_ndi_send {
     NDIlib_send_instance_t send;
     int fps_num, fps_den;
+    int interlaced;
     pthread_t thread;
     mc_mailbox box;
     pthread_mutex_t alock;
@@ -565,7 +566,7 @@ static void *ndi_send_thread(void *arg) {
         v.frame_rate_N = s->fps_num;
         v.frame_rate_D = s->fps_den;
         v.picture_aspect_ratio = (float)lw / (float)lh;
-        v.frame_format_type = NDIlib_frame_format_type_progressive;
+        v.frame_format_type = s->interlaced ? NDIlib_frame_format_type_interleaved : NDIlib_frame_format_type_progressive;
         v.timecode = NDIlib_send_timecode_synthesize;
         v.p_data = local;
         v.line_stride_in_bytes = lw * 4;
@@ -589,6 +590,8 @@ static void *ndi_send_thread(void *arg) {
     free(abuf);
     return NULL;
 }
+
+void mc_ndi_send_set_interlaced(mc_ndi_send *s, int interlaced) { if (s) s->interlaced = interlaced ? 1 : 0; }
 
 mc_ndi_send *mc_ndi_send_open(const char *name, int fps_num, int fps_den) {
     if (!mc_ndi_available()) return NULL;
@@ -668,6 +671,7 @@ int mc_ndi_recv_link(mc_ndi_recv *r) { (void)r; return 0; }
 void mc_ndi_recv_diag(mc_ndi_recv *r, double *v, double *a) { (void)r; *v = 0; *a = 0; }
 int mc_ndi_recv_ptz(mc_ndi_recv *r, int c, float a, float b) { (void)r; (void)c; (void)a; (void)b; return -1; }
 int mc_ndi_ptz_source(const char *n, int c, float a, float b) { (void)n; (void)c; (void)a; (void)b; return -1; }
+void mc_ndi_send_set_interlaced(mc_ndi_send *s, int i) { (void)s; (void)i; }
 mc_ndi_send *mc_ndi_send_open(const char *n, int a, int b) {
     (void)n; (void)a; (void)b;
     return NULL;

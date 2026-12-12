@@ -469,7 +469,7 @@ struct TopBar: View {
                 .font(.system(size: 10, weight: .semibold).monospacedDigit())
                 .foregroundColor(.secondary)
                 .help(Lf("HongMix 버전 %@ (빌드 %@)", AppInfo.version, AppInfo.build))
-            Text(engine.format.name)
+            Text(engine.formatLabel)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundColor(.secondary)
                 .lineLimit(1)
@@ -563,7 +563,7 @@ struct EngineStatsChips: View {
     var body: some View {
         let budget = engine.format.frameDuration * 1000
         HStack(spacing: 14) {
-            StatusChip(label: "FPS", value: String(format: "%.2f", engine.format.fps))
+            StatusChip(label: "FPS", value: CanvasFormat.rateLabel(engine.format.fps))
             StatusChip(label: "Render", value: String(format: "%.1f ms", engine.renderMs),
                        warn: engine.renderMs > budget * 0.8)
                 .help(String(format: L("1초 평균 %.1f ms · 최대 %.1f ms (프레임 예산 %.1f ms)"),

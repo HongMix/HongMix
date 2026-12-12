@@ -59,10 +59,67 @@ enum CanvasFormat {
 
     static func id(width: Int, height: Int, num: Int, den: Int) -> String { "\(width)x\(height)@\(num)/\(den)" }
 
-    /// "1080p 25", "Vertical 9:16 50", "1600×900 29.97".
-    static func name(width: Int, height: Int, num: Int, den: Int) -> String {
-        let s = size(width: width, height: height)?.name ?? "\(width)×\(height)"
-        let r = rate(num: num, den: den)?.name ?? String(format: "%.3g", Double(num) / Double(den))
-        return "\(s) \(r)"
+    /// "1080p25", "1080i59.94" (scan letter with the line count), "Vertical 9:16 50", "1600×900 29.97".
+    static func name(width: Int, height: Int, num: Int, den: Int, interlaced: Bool = false) -> String {
+        let r = rateLabel(num: num, den: den)
+        let s = size(width: width, height: height)?.name
+        if let s, s.hasSuffix("p"), Int(s.dropLast()) != nil { return s.dropLast() + (interlaced ? "i" : "p") + r }
+        if interlaced { return "\(height)i\(r)" }
+        return "\(s ?? "\(width)×\(height)") \(r)"
     }
+
+    /// 2.8.9: the one way HongMix writes a frame rate: 23.976, 24, 25, 29.97, 30, 50, 59.94, 60 (never 23.98).
+    static func rateLabel(_ fps: Double) -> String {
+        let known: [(Double, String)] = [(24000.0 / 1001, "23.976"), (24, "24"), (25, "25"), (30000.0 / 1001, "29.97"),
+                                         (30, "30"), (48, "48"), (50, "50"), (60000.0 / 1001, "59.94"), (60, "60"),
+                                         (100, "100"), (120000.0 / 1001, "119.88"), (120, "120"), (12.5, "12.5"), (15, "15")]
+        if let k = known.first(where: { abs($0.0 - fps) < 0.0005 * $0.0 }) { return k.1 }
+        var s = String(format: "%.3f", fps)
+        while s.hasSuffix("0") { s.removeLast() }
+        if s.hasSuffix(".") { s.removeLast() }
+        return s
+    }
+    static func rateLabel(num: Int, den: Int) -> String { rateLabel(Double(num) / Double(max(1, den))) }
+
+    /// 2.8.9 interlaced output: the canvas rate is the field rate (1080i50 = 50 fields, 25 frames). Only the
+    /// broadcast formats: 1080i50/59.94/60, 480i59.94 (NTSC 720×480), 576i50 (PAL 720×576).
+    static func interlaceAllowed(width: Int, height: Int, num: Int, den: Int) -> Bool {
+        switch (width, height) {
+        case (1920, 1080): return (num == 50 && den == 1) || (num == 60000 && den == 1001) || (num == 60 && den == 1)
+        case (720, 480): return num == 60000 && den == 1001
+        case (720, 576): return num == 50 && den == 1
+        default: return false
+        }
+    }
+    /// Field order: NTSC SD (480i) is lower field first, everything else upper field first (SMPTE / DeckLink).
+    static func upperFieldFirst(height: Int) -> Bool { height != 480 }
+    /// The rows (0 = even = upper) a field takes: `field` 0 is the earlier of the two in time.
+    static func weaveRowParity(field: Int, upperFirst: Bool) -> Int { (field == 0) == upperFirst ? 0 : 1 }
+    /// Copies the rows of one field (`rowParity` 0 = even rows) of `src` into `dst` (both `height` rows).
+    static func weave(into dst: UnsafeMutablePointer<UInt8>, dstStride: Int, from src: UnsafePointer<UInt8>, srcStride: Int,
+                      rowBytes: Int, height: Int, rowParity: Int) {
+        var y = rowParity
+        while y < height {
+            (dst + y * dstStride).update(from: src + y * srcStride, count: rowBytes)
+            y += 2
+        }
+    }
+
+    // MARK: per-output format (2.8.9)
+    enum Conversion { case same, clean, mixedFamily, judder }
+    /// How an output at num/den is made from the program at pNum/pDen (output ≤ program; frames are dropped).
+    static func conversion(programNum pNum: Int, programDen pDen: Int, num: Int, den: Int) -> Conversion {
+        let a = Int64(num) * Int64(pDen), b = Int64(den) * Int64(pNum)
+        if a == b { return .same }
+        if (pDen == 1001) != (den == 1001) { return .mixedFamily }
+        return a > 0 && b % a == 0 ? .clean : .judder
+    }
+    /// Output frames per program tick as a fraction a/b (a ≤ b). Tick `t` sends a frame when the output clock
+    /// crosses a frame boundary during it; `outputIndex` numbers that frame (its parity = field when interlaced).
+    static func cadence(programNum pNum: Int, programDen pDen: Int, num: Int, den: Int) -> (a: Int64, b: Int64) {
+        (Int64(num) * Int64(pDen), Int64(den) * Int64(pNum))
+    }
+    static func emits(tick t: Int64, a: Int64, b: Int64) -> Bool { ((t + 1) * a) / b > (t * a) / b }
+    static func outputIndex(tick t: Int64, a: Int64, b: Int64) -> Int64 { ((t + 1) * a) / b - 1 }
 }
+

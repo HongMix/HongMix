@@ -87,7 +87,7 @@ enum WebRemote {
             ["on": e.overlayOn[c], "n": e.number(ofID: e.overlayIDs[c])]
         }
         var s: [String: Any] = [
-            "format": e.format.name, "fps": num(e.format.fps, 100),
+            "format": e.formatLabel, "fps": num(e.format.fps, 100),
             "active": e.number(ofID: e.programID), "preview": e.number(ofID: e.previewID),
             "overlays": overlays(e), "bank": bank, "ftb": e.ftbOn, "tbar": num(e.tbar),
             "transitioning": e.transitioning,

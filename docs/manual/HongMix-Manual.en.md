@@ -376,6 +376,22 @@ Other controls: **Fit** (keep the whole source), **Fill** (cover the frame, crop
 
 The project **canvas size and frame rate** can be chosen separately in Video settings. Frame rate accepts 1–120 fps and the canvas is capped at the pixel count of UHD. Vertical 9:16 canvases are marked experimental. Output windows, displays and other outputs can be rotated or mirrored independently.
 
+**Frame-rate labels (2.8.9)**: HongMix writes rates as 23.976, 24, 25, 29.97, 30, 50, 59.94 and 60 everywhere (never 23.98). The scan letter goes with the resolution: 1080p23.976, 1080i59.94, 720p50. The Settings menu adds a short note: 23.976 (24p NTSC · film), 24 (exact 24p), 25 and 50 (PAL), 29.97 and 59.94 (NTSC), 30 and 60 (exact).
+
+**Scan p / i (2.8.9)**: **Video settings › Scan** chooses progressive (default) or interlaced. Interlaced is offered at 1080i50, 1080i59.94, 1080i60, PAL 576i50 and NTSC 480i59.94 (NDI only). The frame rate above is the field rate (1080i50 = 50 fields = 25 frames per second).
+- HongMix renders progressive at the field rate; only the **DeckLink and NDI outputs** weave two consecutive frames into one interlaced frame, upper field first (DeckLink HD/PAL; NDI always, by its interleaved convention, 480i included). DeckLink uses the device's interlaced mode (for example 1080i50); NDI frames carry the interleaved flag.
+- Recording, streams, the MultiView and display monitors stay progressive at the same rate (50p for a 1080i50 setting).
+- Countdown, Test Signal and replay stay frame-exact at the field rate.
+- It can't be changed while outputs run. It is saved in the project; older versions ignore it and open the project as progressive.
+
+**Per-output format (2.8.9)**: in an NDI or DeckLink output's settings, **Output format** is **Same as program** (default, as before) or **Custom**. Custom sets the resolution, p/i and frame rate (with notes) for that output and shows the result underneath, e.g. "1080i50 · converted from program 1080p50 · no frames lost".
+- Scaling runs on the GPU. Rates can't exceed the program's; frames are dropped: integer ratios (59.94→29.97, 50→25) are clean, other ratios and conversions between NTSC (÷1.001) and exact rates show a yellow judder warning.
+- DeckLink menus list only the modes the card supports (NTSC 486-line SDI excluded). Interlaced fields are woven per output. The sound follows each output frame.
+- Recording and streams keep their existing resolution and (half) frame-rate settings.
+- With every output on Same as program, there is no extra work. Older versions ignore the new keys and send the program format.
+
+**A/V sync (2.8.9)**: media-file sound is mixed in step with the frame on screen (after a start, cut, fade or pause too), and Test Signal beeps come out on their own frame. Measured in recordings: within ±6 ms at every rate from 23.976 to 59.94 (2.8.8: files up to ±1 frame, Test Signal +170–230 ms).
+
 **AI Upscaling**: enlarges low-resolution sources with Apple's real-time super-resolution model on Apple Silicon with macOS 26 or later. It waits ("Starts when the input is on air or in Preview") until the input is in Program, Preview or an on-air layer, so it does not use the GPU for inputs that are not shown.
 
 ### Layers (split screens and picture-in-picture)

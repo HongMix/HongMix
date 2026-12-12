@@ -309,7 +309,7 @@ struct StatisticsSheet: View {
         let report = """
         HongMix Diagnostic Report
         Generated: \(Date().formatted(date: .numeric, time: .standard))
-        Program format: \(engine.format.name)
+        Program format: \(engine.formatLabel)
         Renderer: average \(String(format: "%.1f", engine.renderMs)) ms, max \(String(format: "%.1f", engine.renderMsPeak)) ms, dropped \(engine.droppedTicks)
         UI response delay: \(String(format: "%.0f", engine.uiStallMs)) ms
         Inputs: \(engine.inputs.count)
@@ -334,7 +334,7 @@ struct StatisticsSheet: View {
 
     private var rendererSection: some View {
         let budget = engine.format.frameDuration * 1000
-        return GroupBox(Lf("렌더러 (%@)", "\(engine.format.name)")) {
+        return GroupBox(Lf("렌더러 (%@)", "\(engine.formatLabel)")) {
             HStack(spacing: 24) {
                 stat(L("평균"), String(format: "%.1f ms", engine.renderMs))
                 stat(L("최대 (1초)"), String(format: "%.1f ms", engine.renderMsPeak), warn: engine.renderMsPeak > budget)
@@ -745,7 +745,7 @@ private struct PreflightSafetyDashboard: View {
                             .font(.caption).foregroundColor(.secondary)
                     }
                     HStack(spacing: 6) {
-                        confidenceCard(L("비디오"), engine.format.name, blocked == 0)
+                        confidenceCard(L("비디오"), engine.formatLabel, blocked == 0)
                         confidenceCard(L("오디오"), masterDBText, max(engine.audioMixer.master.0, engine.audioMixer.master.1) > 0.003)
                         confidenceCard("SRT", engine.srtMonitor.links.isEmpty ? L("연결 없음") : L("연결됨"), !engine.srtMonitor.links.contains { $0.level == 2 })
                         confidenceCard(L("녹화"), outputState(.record), !engine.outputs.contains { $0.config.kind == .record && $0.state == Int32(MC_STATE_ERROR) })
@@ -773,7 +773,7 @@ private struct PreflightSafetyDashboard: View {
             HStack {
                 Text(footer).lineLimit(1)
                 Spacer()
-                Text(engine.format.name).monospacedDigit()
+                Text(engine.formatLabel).monospacedDigit()
             }
             .font(.system(size: 10, weight: .semibold)).padding(.horizontal, 7).frame(height: 24)
         }
