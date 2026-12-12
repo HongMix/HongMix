@@ -1570,6 +1570,7 @@ static int split_begin(mc_output *o, osession *s, const char *path, int64_t cut_
         else avcodec_parameters_from_context(n->vst->codecpar, s->venc);
         n->vst->time_base = s->venc->time_base;
         n->vst->avg_frame_rate = s->venc->framerate;
+        hevc_apple_tag(n->oc, n->vst);   /* 2.9.2: file 2, 3 … were "hev1" — QuickTime/Finder refused them */
         avcodec_parameters_from_context(n->ast->codecpar, n->aenc);
         n->ast->time_base = n->aenc->time_base;
         for (int i = 0; i < o->nx && ok; i++) {
