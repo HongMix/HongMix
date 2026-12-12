@@ -125,6 +125,10 @@ struct ToolViewer: View {
     @Environment(SwitcherEngine.self) var engine
     @AppStorage(ToolViewerAPI.toolsKey) private var stored = "videoCue,talentCue,audioMixer,videoCall"
     @ViewState private var focus: ToolKind? = nil
+    /// Tiles built so far on first open: one heavy tool per main-thread turn instead of all four in one ~1 s block.
+    @ViewState private var staged: Int
+    /// `staged: 4` builds every tile at once (offscreen snapshots, where no task runs).
+    init(staged: Int = 0) { _staged = ViewState(wrappedValue: staged) }
 
     /// Remote Guests only with its option on (the default list has it: off, the other tools fill the screen).
     private var tools: [ToolKind] {
@@ -154,6 +158,12 @@ struct ToolViewer: View {
             w.collectionBehavior.insert(.fullScreenPrimary)
             window = w
         })
+        .task {
+            while staged < 4 {
+                staged += 1
+                try? await Task.sleep(nanoseconds: 60_000_000)
+            }
+        }
         .onAppear {
             ToolViewerAPI.remote = { [focus = $focus, window = $window] cmd in
                 switch cmd {
@@ -248,7 +258,11 @@ struct ToolViewer: View {
             .background(Color.black.opacity(0.4))
             .contentShape(Rectangle())
             .onTapGesture(count: 2) { if tools.count > 1 { focus = focus == t ? nil : t } }
-            ScaledTool(kind: t)
+            if (tools.firstIndex(of: t) ?? 0) < staged {
+                ScaledTool(kind: t)
+            } else {
+                Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.white.opacity(0.12), lineWidth: 1))
