@@ -542,7 +542,7 @@ document.addEventListener('keydown',e=>{if(MODE!='control'||['INPUT','TEXTAREA',
 window.addEventListener('resize',()=>{if(MODE=='control'){ticks();lever()}look()});
 document.addEventListener('dblclick',()=>{if(MODE=='view'&&document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{})});
 texts();look();if(MODE=='control'){ticks();lever()}if(MODE=='control'&&!S)needPin('');poll();setInterval(poll,250);requestAnimationFrame(frame);
-</script></body></html>
+</script><!--__WAKE__--></body></html>
 """#
 }
 

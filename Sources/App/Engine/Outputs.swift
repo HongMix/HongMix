@@ -655,6 +655,7 @@ final class OutputChannel: ObservableObject, Identifiable {
     @discardableResult
     func start(format: VideoFormat) -> String? {
         if running { return nil }
+        AVSyncTap.shared.abortMeasure(L("녹화·스트리밍·출력이 켜져 측정을 바로 멈췄습니다."))   // B1: test signal off first
         self.format = format
         syncRouting()
         let c = config

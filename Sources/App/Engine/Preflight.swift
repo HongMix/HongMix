@@ -53,6 +53,17 @@ extension SwitcherEngine {
             }
         }
 
+        // 4b. NDI receive health (warning only, never blocking)
+        var ndiTrouble: [String] = []
+        for case let n as NDIInput in inputs {
+            guard let s = n.ndiStats() else { continue }
+            if !s.connected { ndiTrouble.append(Lf("%@ (연결 끊김)", n.name)) }
+            else if s.recentDrops { ndiTrouble.append(Lf("%@ (최근 드롭)", n.name)) }
+        }
+        if !ndiTrouble.isEmpty {
+            add(.warn, L("NDI 입력"), ndiTrouble.joined(separator: ", "))
+        }
+
         // 5. destinations
         let streams = outputs.filter { $0.config.kind == .stream }
         if streams.isEmpty {

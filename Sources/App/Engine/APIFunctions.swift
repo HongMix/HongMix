@@ -1959,6 +1959,11 @@ enum APIProcessor {
                 x += String(format: "<srtStats input=\"%d\" mode=\"%@\" peer=\"%@\" rttMs=\"%.1f\" rateMbps=\"%.2f\" lossPct=\"%.2f\" lost=\"%lld\" retrans=\"%lld\" dropped=\"%lld\" bufferMs=\"%d\" latencyMs=\"%d\" />",
                             e.number(of: i), st.mode, st.peer, st.rttMs, st.rateMbps, st.lossPercent, st.lost, st.retransmitted, st.dropped, st.bufferMs, st.latencyMs)
             }
+            if let ns = (i as? NDIInput)?.ndiStats() {   // HongMix extension: NDI receive health (read-only)
+                x += String(format: "<ndiStats input=\"%d\" connected=\"%@\" connections=\"%d\" fps=\"%.2f\" width=\"%d\" height=\"%d\" dropped=\"%lld\" queued=\"%d\" ageMs=\"%lld\" health=\"%d\" />",
+                            e.number(of: i), tf(ns.connected), ns.connections, ns.fps, ns.width, ns.height,
+                            ns.dropped, ns.queued, ns.frameAgeMs, ns.health.rawValue)
+            }
         }
         for o in e.outputs {
             if let st = o.srtStats() {

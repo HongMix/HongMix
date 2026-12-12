@@ -231,6 +231,6 @@ $('name').oninput=()=>{$('name').style.borderColor='';localStorage.setItem('hmIn
 $('drop').onclick=()=>$('pick').click();$('pick').onchange=e=>{take(e.target.files);e.target.value=''};
 $('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('over')};$('drop').ondragleave=()=>$('drop').classList.remove('over');
 $('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');take(e.dataTransfer.files)};
-</script></body></html>
+</script><!--__WAKE__--></body></html>
 """#
 }

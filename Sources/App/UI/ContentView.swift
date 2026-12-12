@@ -962,6 +962,7 @@ struct BottomBar: View {
                 Button(L("스케줄러…")) { utilitySheet = .scheduler }
                 Button(L("자막…")) { utilitySheet = .captions }
                 Button(L("송출 전 점검…")) { utilitySheet = .preflight }
+                Button(L("A/V 싱크 측정…")) { openWindow(id: "avsync") }
                 Button(L("상황판 / 블랙박스…")) { utilitySheet = .monitoring }
                 Divider()
                 Button(L("스냅샷 저장")) { engine.snapshot() }

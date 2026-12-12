@@ -77,6 +77,8 @@ void mc_input_set_loop(mc_input *in, int loop);
 void mc_input_seek(mc_input *in, int64_t position_us);              // files
 void mc_input_set_marks(mc_input *in, int64_t in_us, int64_t out_us); // -1 = no mark
 void mc_input_set_rate(mc_input *in, double rate);                  // files: 0.05 ... 4.0 (audio muted when != 1)
+/* Files: release decoded audio up to 1 s earlier than usual (negative per-input audio delay). 0 = normal. */
+void mc_input_set_audio_lead_us(mc_input *in, int64_t lead_us);
 /* Queue the next file on the existing decoder thread. It opens immediately at EOF, avoiding the
    close/join/new-thread gap used by UI-level playlists. */
 void mc_input_queue_next(mc_input *in, const char *url);
@@ -286,6 +288,20 @@ void mc_ndi_recv_set_tally(mc_ndi_recv *r, int program, int preview);
 void mc_ndi_recv_close(mc_ndi_recv *r);
 /* 1 = connected to the sender (frames may still be sparse: screen-capture senders send on change only). */
 int mc_ndi_recv_link(mc_ndi_recv *r);
+/* Receive health (read-only; the receive thread refreshes the SDK counters at 2 Hz, so this is cheap to poll).
+ * Counters restart at 0 when the receiver is re-created after a reconnect. */
+typedef struct {
+    int active;                       /* 1 = a receiver instance exists */
+    int connections;                  /* NDIlib_recv_get_no_connections */
+    int width, height;                /* last video frame as received (0 = none yet) */
+    int fps_num, fps_den;
+    long long video_frames, video_dropped;   /* NDIlib_recv_get_performance: total / dropped */
+    long long audio_frames, audio_dropped;
+    int queue_video, queue_audio;     /* NDIlib_recv_get_queue */
+    long long frame_age_ms;           /* ms since the last video frame, -1 = none yet */
+    long long drop_age_ms;            /* ms since the dropped count last rose, -1 = never */
+} mc_ndi_recv_stats;
+void mc_ndi_recv_get_stats(mc_ndi_recv *r, mc_ndi_recv_stats *out);
 /* Diagnostics: longest video callback and longest gap between audio frames (ms) since the last call. */
 void mc_ndi_recv_diag(mc_ndi_recv *r, double *video_cb_ms, double *audio_gap_ms);
 /* NDI PTZ (receiver side). cmd = MC_NDI_PTZ_*; a/b as in the NDI SDK (speeds -1…1, positions, preset 0…99).

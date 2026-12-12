@@ -1085,6 +1085,8 @@ struct InputBox: View {
                 }
                 // option "tidy tiles": shown only once the input records for Replay (assign it in the ⚙ menu › Replay)
                 if !(input is ReplayInput) { ReplaySlotChip(input: input) }
+                if let ndi = input as? NDIInput { NDIHealthDot(input: ndi) }
+                if AVSyncMonitor.shared.flagged.contains(input.id) { AVSyncTileMark() }   // B1 watch: A/V off > 1 frame
                 Circle().fill(stateColor).frame(width: 7, height: 7)
                     .help(input.status)
                 if tidyTiles {
@@ -2207,6 +2209,7 @@ struct InputChannelStrip: View {
                     .hmBevel(cornerRadius: 5)
                     .help(extraBuses.isEmpty ? L("버스 A~G 보내기, Audio Settings") : Lf("버스 %@ · Audio Settings", "\(extraBuses)"))
                 }
+                if faderBus == 0 { AudioDelayField(input: input, compact: true) }
             }
         }
         .popover(isPresented: $renaming) {

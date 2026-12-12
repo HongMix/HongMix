@@ -255,7 +255,14 @@ struct VideoAdjust: Codable, Equatable {
 /// Per-input audio processing (the input's Audio Settings window).
 struct AudioFX: Codable, Equatable {
     var channelMode: Int = 0          // 0 stereo, 1 mono (left), 2 mono (right), 3 separate mono (L/R swapped)
+    /// Audio delay in ms: + plays the sound later (every input), − earlier (2.8.10, file inputs only:
+    /// live sound cannot be played before it arrives). Saved as before; older versions read − as 0 and cap at 1000.
     var delayMs: Int = 0
+    /// The delay in effect (AudioDelay.swift): −1000…+6000 ms for files, 0…+6000 ms for everything else.
+    static func clampedDelayMs(_ v: Int, file: Bool) -> Int { AudioDelay.clamped(v, file: file) }
+    static var maxDelayMs: Int { AudioDelay.maxDelayMs }
+    static var maxAdvanceMs: Int { AudioDelay.maxAdvanceMs }
+    static func ringSeconds(forDelayMs d: Int) -> Double { AudioDelay.ringSeconds(forDelayMs: d) }
     var eqOn = false
     /// The EQ (ParametricEQ.swift). Bands 1–3 start as the old 3-band EQ; their gains are Low / Mid / High.
     var eq = ParametricEQ()
@@ -785,7 +792,7 @@ class InputSource: ObservableObject, Identifiable {
     @Published var channel1: Float { didSet { syncAudioParams() } }
     @Published var channel2: Float { didSet { syncAudioParams() } }
     @Published var solo: Bool = false { didSet { syncAudioParams() } }
-    @Published var audioFX: AudioFX { didSet { syncAudioParams() } }
+    @Published var audioFX: AudioFX { didSet { syncAudioParams(); if audioFX.delayMs != oldValue.delayMs { applyAudioLead() } } }
     @Published private(set) var hasAudioSignal = false
     @Published private(set) var hasAudioTrack = false
     var hasAudio: Bool { hasAudioTrack || hasAudioSignal }
@@ -1189,6 +1196,7 @@ class InputSource: ObservableObject, Identifiable {
             p2.sendGain[b] = s.level * s.level
             if !s.followsFader { p2.sendOwn |= UInt8(1 << b) }
         }
+        audio.ensureCapacity(seconds: AudioFX.ringSeconds(forDelayMs: AudioFX.clampedDelayMs(audioFX.delayMs, file: kind == .media)))
         paramsLock.lock()
         audioParamsStore = p2
         paramsLock.unlock()
@@ -1263,6 +1271,8 @@ class InputSource: ObservableObject, Identifiable {
 
     // Overridden by subclasses.
     func applyTransport() {}
+    /// Files: a negative audio delay makes the decoder hand over sound earlier (FFmpegInput).
+    func applyAudioLead() {}
     func pollPosition() {}
     func start() {}
     func stop() {}

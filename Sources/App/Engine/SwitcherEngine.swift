@@ -1657,6 +1657,7 @@ final class SwitcherEngine {
 
     func startMultiCorder() {
         guard !multiCorderOn else { return }
+        AVSyncTap.shared.abortMeasure(L("녹화·스트리밍·출력이 켜져 측정을 바로 멈췄습니다."))   // B1
         let targets = inputs.filter { $0.multiCorder }
         guard !targets.isEmpty else {
             lastMessage = L("MultiCorder: 녹화할 입력이 없습니다 (입력 설정에서 'MultiCorder 녹화' 체크)")
@@ -2415,6 +2416,9 @@ final class SwitcherEngine {
         }
         let pgm = find(st.programID)
         let pvw = find(st.previewID)
+        let avs = AVSyncTap.shared.tickState()     // A/V sync measure (B1): nil = idle; dropped if REC/STREAM… started
+            .flatMap { AVSyncTap.shared.renderGuard($0, outs: outs, isoRecording: !isos.isEmpty) }
+        if let avs, let rx = avs.rx { AVSyncTap.shared.captureVideo(avs, find(rx)?.video.latest()) }
 
         // Track what the program renderer actually consumed. Input arrival statistics alone
         // cannot tell a fresh frame from a repeated stale frame during a presentation hitch.
@@ -2433,8 +2437,10 @@ final class SwitcherEngine {
             layers[2 + i] = overlayLayer(find(o.id), alpha: o.alpha, settings: st.overlaySettings[i])
         }
         if let sg = st.stinger { layers[10] = layer(find(sg.id)) }
-        let code = st.transitionActive ? st.transition.shaderCode : 0
+        if avs?.testToPGM == true, let tsig = avs?.test { for i in layers.indices { layers[i] = i == 0 ? layer(tsig) : LayerInput.empty } }
+        let code = st.transitionActive && avs?.testToPGM != true ? st.transition.shaderCode : 0
         let program = mixer?.render(layers: layers, t: t, transition: code, ftb: st.ftb)
+        if let avs, avs.rxPGM { AVSyncTap.shared.captureVideo(avs, program) }
         if let program = program {
             programSlot.store(program)
             busSlots[0].store(program)
@@ -2588,8 +2594,10 @@ final class SwitcherEngine {
             let r = o.routing
             if let id = r.minus { minusScratch[id] = r.minus2 ?? id }
         }
-        let n = audioMixer.mix(inputs: ins, weights: weights, frames: frames, isoIDs: Set(isos.keys).union(replayAudioIDs),
+        let n = audioMixer.mix(inputs: avs?.test.map { ins + [$0 as InputSource] } ?? ins, weights: weights, frames: frames,
+                               isoIDs: avs.map { Set(isos.keys).union(replayAudioIDs).union($0.isoIDs) } ?? Set(isos.keys).union(replayAudioIDs),
                                 minus: minusScratch)
+        if let avs { AVSyncTap.shared.afterMix(avs, mixer: audioMixer, frames: n) }
         tickMarks.append(("audio", CACurrentMediaTime()))
         captions.feed(UnsafePointer(audioMixer.bus(captions.feedBus)), frames: n)
         // Instant replay: record the selected cameras (program format) + master audio, feed live angles
@@ -2611,6 +2619,11 @@ final class SwitcherEngine {
 
         // 5. Outputs
         for o in liveOuts {
+            if let avs, let tsig = AVSyncTap.shared.override(avs, o) {   // A/V sync measure: flash + beep on this output only
+                if let f = tsig.video.latest() { push(frame: f, to: o, fmt: fmt, tick: tick) }
+                if let p = audioMixer.iso(tsig.id) { o.pushAudio(p, frames: n) }
+                continue
+            }
             let r = o.routing
             // a directly chosen source: rendered once per frame (cached by source) and shared between outputs
             if let f = r.source.flatMap({ frame(for: $0) }) ?? busFrames[r.bus] ?? program {
@@ -2942,6 +2955,7 @@ final class SwitcherEngine {
     }
 
     func load(project: ProjectFile) {
+        AVSyncTap.shared.abortMeasure(L("프로젝트를 열어 측정을 멈췄습니다."))   // B1: never carry a test signal over
         // Load Chromium before ANYTHING of the project starts a decoder: dlopen runs CEF's static initialisers,
         // which hook malloc, and a decoder thread freeing memory at that moment crashed in them (EXC_BREAKPOINT in
         // CEF, ~1 launch in 12 with a browser input). The Video Cue lists below start their background / deck

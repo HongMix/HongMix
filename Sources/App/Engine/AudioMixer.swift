@@ -161,6 +161,24 @@ final class AudioMixer: ObservableObject {
     /// Per minus: aux buses its excluded inputs feed (those buses stay out of it, even when sent to Master). Render thread.
     private var minusBusMask: [UUID: UInt8] = [:]
     private var minusPeakScratch: [UUID: (Float, Float)] = [:]   // render thread, reused every tick
+    /// 2.8.10: frames still to fade in after a lip-sync correction (render thread; reserved, so no allocation
+    /// on insert; an entry is removed when its fade ends).
+    private var syncFadeIn: [UUID: Int] = Dictionary(minimumCapacity: 64)
+    /// 2.8.10: 5 ms linear fade out before / in after a file lip-sync jump (it stepped from full level: a click).
+    static let syncRampFrames = 240
+
+    /// Linear fade on interleaved stereo frames: frame `i` of `buf` gets ((offset + i + 1) / total), or its
+    /// complement when `out` (so a fade out ends at exactly 0 and a fade in reaches exactly 1).
+    static func syncRamp(_ buf: UnsafeMutablePointer<Float>, frames: Int, offset: Int, total: Int, out: Bool) {
+        guard frames > 0, total > 0 else { return }
+        let t = Float(total)
+        for i in 0..<frames {
+            let x = Float(offset + i + 1) / t
+            let g = out ? 1 - x : x
+            buf[i * 2] *= g
+            buf[i * 2 + 1] *= g
+        }
+    }
     /// File lip sync: the sample mixed now is the one due this much later (measured, see 2.8.9 notes).
     static let fileSyncOffset = 0.0
     /// Render thread: when this tick started picking input frames (set before `mix`).
@@ -487,11 +505,12 @@ final class AudioMixer: ObservableObject {
             let offAir = params.followsVideo && (weights[input.id] ?? 0) <= 0
                 && input.mixLastGains[0] == 0 && input.mixLastGains[1] == 0 && !isoIDs.contains(input.id) && !input.audioMixHeld
             if offAir && !live {
+                if syncFadeIn[input.id] != nil { syncFadeIn.removeValue(forKey: input.id) }
                 // Off air: no DSP, but still show the input level (dimmed in the UI) so the operator
                 // can see the source has sound before taking it.
                 // 2.8.9: a playing file is kept in step here too (silently), so a cut to it is in sync at once
                 if input.kind == .media,
-                   let e = fileSyncError(input, ring, frames: n, delay: max(0, min(params.fx.delayMs, 1000)) * 48, now: mixNow) {
+                   let e = fileSyncError(input, ring, frames: n, delay: AudioFX.clampedDelayMs(params.fx.delayMs, file: true) * 48, now: mixNow) {
                     // smoothed: a raw error jitters by up to a tick when the clip and program rates differ
                     let avg = input.mixSyncAvg.map { $0 + 0.06 * (e - $0) } ?? e
                     input.mixSyncAvg = avg
@@ -532,24 +551,32 @@ final class AudioMixer: ObservableObject {
                 input.mixBufferGeneration = sourceBuffer.generation
                 input.mixPrimed = false
                 input.mixSyncOff = 0; input.mixSyncAvg = nil
+                if syncFadeIn[input.id] != nil { syncFadeIn.removeValue(forKey: input.id) }   // old start behavior
                 // A reset source may come back on a different clock: relearn the rate.
                 if live { ring.resetDrift(keepRate: false) }
             }
             var avail = sourceBuffer.available
-            let delay = max(0, min(params.fx.delayMs, 1000)) * 48   // audio delay = extra buffering
+            // audio delay = extra buffering. 2.8.10: a file may also go negative (sound ahead of picture): mc_input
+            // then releases its audio up to 1 s early and the lip-sync target below moves by the same amount.
+            let signedDelay = AudioFX.clampedDelayMs(params.fx.delayMs, file: input.kind == .media) * 48
+            let delay = max(0, signedDelay)
             let fillTarget = cushion + delay
+            // 2.8.10: an on-air re-align plays this block faded out, then skips `syncSkip` frames (1) or
+            // re-primes (2) after it; the next sound fades in. Samples per tick stay n, so timing is unchanged.
+            var syncAction = 0
+            var syncSkip = 0
             if live {
                 // The resampler corrects only ±0.5 %, far too slow for a delay-knob change:
                 // re-prime to build up extra delay, drop the excess when it shrinks.
+                // 2.8.10: done through the faded re-align below (5 ms out, 5 ms in), not as a hard jump (a click).
                 let previous = ring.driftTarget
                 ring.driftTarget = fillTarget
                 if input.mixPrimed && abs(fillTarget - previous) > liveRetargetStep {
                     if fillTarget > previous {
-                        input.mixPrimed = false
+                        syncAction = 2
                     } else if avail > n + fillTarget {
-                        ring.skip(frames: avail - n - fillTarget)
-                        ring.resetDrift(keepRate: true)
-                        avail = ring.available
+                        syncAction = 1
+                        syncSkip = avail - n - fillTarget
                     }
                 }
             }
@@ -559,7 +586,7 @@ final class AudioMixer: ObservableObject {
             var fileSync = false
             if input.kind == .media, ring.timed {
                 fileSync = true
-                let err = fileSyncError(input, ring, frames: n, delay: delay, now: mixNow)
+                let err = fileSyncError(input, ring, frames: n, delay: signedDelay, now: mixNow)
                 var wait = false
                 if !input.mixPrimed {
                     if let e = err {
@@ -580,12 +607,13 @@ final class AudioMixer: ObservableObject {
                     else { input.mixSyncOff = abs(avg) > max(0.005, Double(n) / 96000) ? input.mixSyncOff + 1 : 0 }
                     if input.mixSyncOff >= 12 {
                         input.mixSyncOff = 0; input.mixSyncAvg = nil
+                        // the error is relative to now: reading this block first moves the head and the
+                        // picture on by the same n frames, so the same skip / wait applies after it
                         if e < 0 {
-                            ring.skip(frames: min(avail, Int((-e * 48000).rounded())))
-                            avail = ring.available
+                            syncAction = 1
+                            syncSkip = Int((-e * 48000).rounded())
                         } else {
-                            input.mixPrimed = false
-                            wait = true
+                            syncAction = 2
                         }
                     }
                 }
@@ -619,7 +647,9 @@ final class AudioMixer: ObservableObject {
                 }
                 got = ring.readAdaptive(into: tmpBuf, frames: n, target: fillTarget)
             } else {
-                if avail > n + maxLatency + delay {
+                // 2.8.10: not for a timed file in lip sync: it trimmed to the cushion and the sync then jumped
+                // back (a second jump); the sync already corrects a gross error (> 0.25 s) at once
+                if avail > n + maxLatency + delay && !(fileSync && ring.headPresentation != nil) {
                     ring.skip(frames: avail - n - cushion - delay)
                     avail = ring.available
                 }
@@ -634,6 +664,24 @@ final class AudioMixer: ObservableObject {
                 // stalled — re-prime to the cushion instead of streaming zeros (the resampler
                 // faded the tail out and fades the restart in).
                 if live { input.mixPrimed = false }
+            }
+            if syncAction != 0 {
+                let k = min(Self.syncRampFrames, got)
+                Self.syncRamp(tmpBuf + (got - k) * 2, frames: k, offset: 0, total: k, out: true)
+                if syncAction == 1 {
+                    ring.skip(frames: min(ring.available, syncSkip))
+                    if live { ring.resetDrift(keepRate: true) }
+                } else {
+                    input.mixPrimed = false        // the next ticks wait for the due sample (as before)
+                }
+                // 2.8.10: entries of removed inputs never clear themselves; drop all (a lost 5 ms fade-in is harmless) before the reserved capacity could grow
+                if syncFadeIn.count >= 48 { syncFadeIn.removeAll(keepingCapacity: true) }
+                syncFadeIn[input.id] = Self.syncRampFrames
+            } else if let left = syncFadeIn[input.id], got > 0 {
+                let total = Self.syncRampFrames
+                let k = min(left, got)
+                Self.syncRamp(tmpBuf, frames: k, offset: total - left, total: total, out: false)
+                if left - k > 0 { syncFadeIn[input.id] = left - k } else { syncFadeIn.removeValue(forKey: input.id) }
             }
             if offAir {
                 // Live source off air: consumed at the controlled rate (not drained to zero) so the

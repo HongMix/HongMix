@@ -162,6 +162,6 @@ let busy=false;function poll(){if(busy)return;busy=true;const c=new AbortControl
  fetch('/videocue.json?key='+encodeURIComponent(K)+'&p='+P,{cache:'no-store',signal:c.signal}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(draw)
  .catch(()=>{$('lost').style.display='inline'}).finally(()=>{clearTimeout(tm);busy=false})}
 poll();setInterval(poll,500);
-</script></body></html>
+</script><!--__WAKE__--></body></html>
 """#
 }

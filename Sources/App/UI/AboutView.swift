@@ -28,6 +28,7 @@ struct GeneralSettings: View {
         DispatchQueue.main.async { if let e = ProjectIO.engineRef { RecoveryWriter.shared.sync(engine: e) } }
     }
     @ViewState private var showCheck = SystemCheck.showAtLaunch
+    @ViewState private var updateCheck = UpdateCheck.enabled
 
     var body: some View {
         Form {
@@ -163,6 +164,16 @@ struct GeneralSettings: View {
                 Text(L("속도 측정과 외부 IP 확인은 Cloudflare 속도 측정 서버에 접속합니다. 핫스팟 연결은 측정하지 않습니다."))
                     .font(.caption).foregroundColor(.secondary)
             }
+            Section(L("업데이트")) {
+                Toggle(L("업데이트 확인"), isOn: Binding(get: { updateCheck }, set: { v in
+                    updateCheck = v
+                    UpdateCheck.enabled = v
+                    if v { UpdateCheck.shared.checkIfDue() }
+                }))
+                Text(L("GitHub에서 최신 버전 번호만 확인합니다. 서버나 계정은 필요 없습니다.") + " "
+                     + L("하루 한 번, 녹화·송출 중이 아닐 때만 확인하고, 결과는 시작 전 점검 창에만 보입니다. 시작 전 점검의 '인터넷 속도 측정'을 끄면 확인하지 않습니다."))
+                    .font(.caption).foregroundColor(.secondary)
+            }
         }
         .formStyle(.grouped)
     }
@@ -241,6 +252,7 @@ struct AboutView: View {
                 }
             Text("HongMix").font(.system(size: 26, weight: .heavy))
             Text("Version \(AppInfo.version) (\(AppInfo.build)) · Apple Silicon").font(.caption).foregroundColor(.secondary)
+            AboutUpdateHint()
 
             if showSecret {
                 VStack(spacing: 6) {

@@ -53,14 +53,24 @@ extension WebRemote {
             "prev": WL("이전"), "next": WL("다음"),
             "restart": WL("처음부터"), "play": WL("재생"), "mute": WL("음소거"), "noPreview": WL("Preview 입력 없음"),
             "qual": WL("화질"), "qSmooth": WL("부드럽게"), "qNormal": WL("보통"), "qSaver": WL("절약"),
+            "h7b": WL("REC · STREAM · EXTERNAL · FTB는 1초 동안 길게 눌러야 실행됩니다. 링이 다 차기 전에 떼면 취소됩니다."),
+            "holdHint": WL("1초 동안 길게 누르세요"),
+            "h12": WL("위쪽의 ms는 HongMix까지 왕복 시간입니다. 다른 기기에서 함께 조작하면 옆에 표시됩니다."),
+            "others": WL("다른 기기 %d대 연결 중"), "otherCmd": WL("방금 다른 기기에서 조작"), "dev": WL("기기 %d"),
+            "netT": WL("HongMix까지 왕복 시간"),
+            "roleL": WL("이 기기의 역할"), "rDir": WL("전체 리모트"), "rCam": WL("카메라 (탤리)"), "rAud": WL("오디오만"),
+            "roleH": WL("주소 끝에 ?role=camera · ?role=audio · ?role=director를 붙이면 그 역할로 바로 열립니다. 이 기기에서 기억합니다."),
+            "camPick": WL("카메라 — 입력 선택"), "change": WL("입력 바꾸기"), "none": WL("(없음)"), "roleB": WL("역할 · 도움말"),
             "h11": WL("화질: 부드럽게는 PREVIEW·PROGRAM을 초당 15장(화면 하나에 약 1~5 Mbps), 보통은 초당 8장(약 0.6~1.5 Mbps), 절약은 초당 2장(약 0.2 Mbps)으로 보냅니다. Wi-Fi가 약하거나 여러 대가 볼 때는 보통이나 절약을 고르세요."),
-        ])
+        ]).replacingOccurrences(of: "__HOLD__", with: holdDanger ? "true" : "false")
     }
 
     private static let remoteHTML = #"""
 <!doctype html><html lang="__LANG__"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#0d0d10">
+<meta name="mobile-web-app-capable" content="yes"><link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>HongMix Remote</title>
 <style>
 :root{color-scheme:dark}button{touch-action:manipulation}@media(pointer:coarse){input,textarea,select{font-size:16px}}
@@ -187,8 +197,33 @@ body.L-phone.v-more #mid{display:flex}
 body:not(.L-desk) .sh .seg{display:none}
 body.L-phone .mh{font-size:11px;padding:2px 5px}
 body.L-phone #stats .opt{display:none}
+/* 2.8.10 status badge */
+#net{color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}#net b{font-weight:600}#net .hot{color:#ec4;font-weight:600}
+/* 2.8.10 press-and-hold for REC / STREAM / EXTERNAL / FTB (option) */
+#outs button,.ftb{position:relative}
+body.hold #outs button,body.hold .ftb{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.ring{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;transform:rotate(-90deg);opacity:0;pointer-events:none;fill:none}
+.ring circle{stroke:#fff;stroke-width:3.5;stroke-dasharray:94.25;stroke-dashoffset:94.25}
+.holding .ring{opacity:1}.holding .ring circle{stroke-dashoffset:0;transition:stroke-dashoffset 1s linear}.holding{filter:brightness(1.3)}
+.fired{box-shadow:0 0 0 2px #fff inset}
+/* 2.8.10 roles: audio = the Audio Mixer panel only, camera = big tally for one input */
+#roles{margin:6px 0}#roles button{flex:1;min-height:34px}
+body.R-audio #pvw,body.R-audio #pgm,body.R-audio #mid,body.R-audio #strip,body.R-audio #inputs,body.R-audio #bar,body.R-audio .sh{display:none!important}
+body.R-audio #side{display:block!important}
+body.R-audio #main{grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"side"!important;max-width:760px;margin:0 auto}
+#cam{display:none}
+body.R-camera #top,body.R-camera #main,body.R-camera #bar,body.R-camera #lost{display:none}
+body.R-camera #cam{display:flex;position:fixed;top:0;left:0;right:0;bottom:0;flex-direction:column;align-items:center;justify-content:center;background:#141414;transition:background .08s;font-weight:600}
+body.R-camera #cam.pgm{background:#d01818}body.R-camera #cam.pvw{background:#14a83a}
+#camSt{position:absolute;top:calc(3vh + env(safe-area-inset-top));font-size:5vw;font-weight:700;letter-spacing:.2em}
+#camNum{font-size:30vw;font-weight:800;line-height:1}#camName{font-size:6vw;opacity:.85;margin-top:2vh;padding:0 4vw;text-align:center;overflow-wrap:anywhere}
+#camPick{position:absolute;top:0;left:0;right:0;bottom:0;overflow:auto;padding:16px 16px 80px;padding-top:calc(16px + env(safe-area-inset-top));background:#111}
+#camPick h1{font-size:18px;color:#aaa;margin:0 0 8px}
+#camPick .in{display:block;width:100%;margin:8px 0;padding:12px 14px;font-size:20px;border-radius:12px;text-align:left;min-height:52px;white-space:normal;overflow-wrap:anywhere}
+#camBar{position:absolute;bottom:calc(3vh + env(safe-area-inset-bottom));display:flex;gap:8px}
+#camBar button{background:rgba(0,0,0,.35);border:0;color:#fff;min-height:36px;padding:0 14px;font-size:14px}
 </style></head><body class="v-sw">
-<div id="top"><span class="brand">HongMix</span><span class="fmt" id="fmt"></span><span id="stats"></span><span class="sp"></span>
+<div id="top"><span class="brand">HongMix</span><span class="fmt" id="fmt"></span><span id="stats"></span><span id="net"></span><span class="sp"></span>
 <select id="qual" aria-label="quality"></select><div class="seg" id="lang"><button data-l="ko">한</button><button data-l="en">EN</button></div><button class="ic" id="helpB" aria-label="?">?</button></div>
 <div id="lost"></div>
 <div id="main">
@@ -210,7 +245,11 @@ body.L-phone #stats .opt{display:none}
 <div id="bar"><div id="nav"><button data-v="sw"></button><button data-v="au"></button><button data-v="ti"></button><button data-v="more" id="navMore"></button></div><span id="tip"></span>
 <div id="outs"><button id="oRec" data-o="record">REC<small></small></button><button id="oStream" data-o="stream">STREAM<small></small></button><button id="oExt" data-o="external">EXTERNAL<small></small></button></div></div>
 <div class="modal" id="cf"><div class="box"><h3 id="cfQ"></h3><p id="cfB"></p><div class="row"><button id="cfNo"></button><button id="cfOk"></button></div></div></div>
-<div class="modal" id="hp"><div class="box"><h3 id="hpT"></h3><ul id="hpL"></ul><div class="row"><button id="hpC"></button></div></div></div>
+<div class="modal" id="hp"><div class="box"><h3 id="hpT"></h3><ul id="hpL"></ul>
+<div class="fl" id="roleL"></div><div class="seg" id="roles"><button data-r="director"></button><button data-r="camera"></button><button data-r="audio"></button></div><p class="fl" id="roleH"></p>
+<div class="row"><button id="hpC"></button></div></div></div>
+<div id="cam"><div id="camSt"></div><div id="camNum"></div><div id="camName"></div><div id="camPick"><h1 id="camH"></h1><div id="camList"></div></div>
+<div id="camBar"><button id="camChange"></button><button id="camLang"></button><button id="camMenu"></button></div></div>
 <div id="toast"></div>
 <script>
 const T=__T__;
@@ -218,6 +257,14 @@ const $=id=>document.getElementById(id);
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
 let lang=ls('hmLang')||document.documentElement.lang;
 const t=k=>T[k]?T[k][lang=='en'?1:0]:k;
+// 2.8.10: this device's random token (no address): lets HongMix count the other remotes for the status badge
+const SID=(()=>{let s=ls('hmSid');if(!s||!/^[A-Za-z0-9_-]{8,64}$/.test(s)){s='';for(let i=0;i<24;i++)s+='abcdefghijklmnopqrstuvwxyz0123456789'.charAt(Math.floor(Math.random()*36));ls('hmSid',s)}return s})();
+let HOLD=__HOLD__;
+// 2.8.10 roles: director = this whole page (default), camera = big tally for one input, audio = Audio Mixer only
+const ROLES=['director','camera','audio'];
+let role=(new URLSearchParams(location.search).get('role')||'').toLowerCase();
+if(ROLES.indexOf(role)>=0)ls('hmRole',role);else{role=ls('hmRole')||'director';if(ROLES.indexOf(role)<0)role='director'}
+let camSel=+(ls('hmCam')||0),camSig='';
 const OC=['#e0661a','#297ae0','#9957d1','#149eb8','#d14d8c','#b38c14','#1f9475','#d13d40'];
 const FX=['Fade','Merge','Wipe','Slide','Fly','CrossZoom','Zoom','FadeToBlack'];
 const DUR=[0,250,500,750,1000,1500,2000,3000];
@@ -231,15 +278,20 @@ if(!['sw','au','ti','more'].includes(view))view='sw';if(!['au','ti'].includes(si
 if(matchMedia('(pointer:coarse)').matches)document.body.classList.add('touch');
 function toast(x){const el=$('toast');el.textContent=x;el.style.opacity=1;clearTimeout(el._t);el._t=setTimeout(()=>el.style.opacity=0,2200)}
 // every request gives up after 3 s, so a Wi-Fi drop shows 'connection lost' instead of freezing on old state
-function tfetch(u){const c=new AbortController(),tm=setTimeout(()=>c.abort(),3000);return fetch(u,{cache:'no-store',signal:c.signal}).finally(()=>clearTimeout(tm))}
+function tfetch(u){const c=new AbortController(),tm=setTimeout(()=>c.abort(),3000);return fetch(u,{cache:'no-store',signal:c.signal,headers:{'X-HongMix-Client':SID}}).finally(()=>clearTimeout(tm))}
 function api(fn,p,quiet){let u='/api/?Function='+encodeURIComponent(fn);for(const k in(p||{}))u+='&'+k+'='+encodeURIComponent(p[k]);
- return tfetch(u).then(r=>{if(!r.ok)return r.text().then(x=>{toast(t('failed')+': '+x);throw 0})}).catch(e=>{if(e!==0)toast(t('lost'));throw e}).finally(()=>{if(!quiet)poll()})}
+ return tfetch(u).then(r=>{if(!r.ok)return r.text().then(x=>{toast(t('failed')+': '+x);throw 0})}).catch(e=>{if(e!==0)toast(t('lost'));throw e}).finally(()=>{if(!quiet&&!pushLive)poll()})}
 const run=(fn,p,q)=>api(fn,p,q).catch(()=>{});
-function every(){return L=='desk'||view=='au'?400:700}
-function poll(){if(busy){again=true;return}busy=true;clearTimeout(timer);
- tfetch('/remote.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(s=>{S=s;if(failN>=2){$('pgmI').dataset.u=$('pvwI').dataset.u=''}failN=0;$('lost').style.display='none';render()})
- .catch(()=>{if(++failN>=2){$('lost').style.display='block';$('lost').textContent=t('lost')}})
- .finally(()=>{busy=false;if(again){again=false;poll()}else timer=setTimeout(poll,every())})}
+function every(){return role=='camera'?300:L=='desk'||view=='au'||role=='audio'?400:700}
+function got(s){S=s;if(failN>=2){$('pgmI').dataset.u=$('pvwI').dataset.u=''}failN=0;$('lost').style.display='none';render()}
+let pushAt=0;
+function poll(){if(busy){again=true;return}busy=true;clearTimeout(timer);const t0=Date.now();
+ tfetch('/remote.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(s=>{if(pushLive&&pushAt>=t0)return;got(s)})
+ .catch(()=>{if(pushLive)return;if(++failN>=2){$('lost').style.display='block';$('lost').textContent=t('lost');if(role=='camera'){$('cam').className='';$('camSt').textContent=t('lost')}}})
+ .finally(()=>{busy=false;if(again){again=false;poll()}else timer=setTimeout(idle,every())})}
+// 2.8.10: while push updates deliver, the timer only waits (a command still asks once at once, see api())
+function idle(){if(pushLive)timer=setTimeout(idle,every());else poll()}
+/*__PUSHJS__*/
 function fmt(s){s=Math.max(0,Math.floor(s||0));const h=Math.floor(s/3600),m=Math.floor(s/60)%60,x=s%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')}
 function inp(n){return S&&S.inputs.find(i=>i.n==n)}
 function el(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
@@ -250,7 +302,7 @@ $('cf').onclick=e=>{if(e.target.id=='cf')$('cf').classList.remove('show')};$('hp
 // ---- layout
 function layout(){const w=innerWidth,n=w>=1100?'desk':w>=700?'tab':'phone';if(n!=L){L=n;document.body.classList.remove('L-desk','L-tab','L-phone');document.body.classList.add('L-'+n);if(L!='phone'&&view=='more')view='sw';thumbAt=0}
  ['sw','au','ti','more'].forEach(v=>document.body.classList.toggle('v-'+v,v==view));
- const p=L=='desk'?sideP:(view=='ti'?'ti':'au');$('pAu').style.display=p=='au'?'block':'none';$('pTi').style.display=p=='ti'?'block':'none';
+ const p=role=='audio'?'au':L=='desk'?sideP:(view=='ti'?'ti':'au');$('pAu').style.display=p=='au'?'block':'none';$('pTi').style.display=p=='ti'?'block':'none';
  document.querySelectorAll('#sideSeg button').forEach(b=>b.classList.toggle('on',b.dataset.p==p));
  document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v==view));$('navMore').style.display=L=='phone'?'':'none'}
 function setView(v){view=v;ls('hmView',v);layout();streams();if(S)render();poll()}
@@ -267,13 +319,16 @@ function texts(){document.documentElement.lang=lang;document.querySelectorAll('#
  $('apply').textContent=t('apply');$('revert').textContent=t('revert');$('preL').textContent=t('presets');$('animL').textContent=t('anim');$('tovl').textContent=t('ovl1');
  $('tNone').textContent=t('noTitles');$('unsaved').textContent=t('unsaved');$('pvwX').textContent=t('noPreview');
  const qs=$('qual');qs.innerHTML='';[['smooth','qSmooth',15],['normal','qNormal',8],['saver','qSaver',2]].forEach(([v,k,f])=>qs.add(new Option(t('qual')+': '+t(k)+' · '+f+' fps',v)));qs.value=qual;
- $('hpT').textContent=t('help');$('hpC').textContent=t('close');const ul=$('hpL');ul.innerHTML='';for(let i=1;i<=11;i++)ul.appendChild(el('li','',t('h'+i)));
+ $('hpT').textContent=t('help');$('hpC').textContent=t('close');const ul=$('hpL');ul.innerHTML='';helpList();
+ $('roleL').textContent=t('roleL');$('roleH').textContent=t('roleH');document.querySelectorAll('#roles button').forEach(b=>b.textContent=t({director:'rDir',camera:'rCam',audio:'rAud'}[b.dataset.r]));
+ $('camH').textContent=t('camPick');$('camChange').textContent=t('change');$('camMenu').textContent=t('roleB');$('camLang').textContent=lang=='en'?'한국어':'English';$('net').title=t('netT');camSig='';netShow();
  gridSig='';chSig='';fieldSig='';if(S)render()}
+function helpList(){const ul=$('hpL');ul.innerHTML='';for(let i=1;i<=12;i++)ul.appendChild(el('li','',t(i==7&&HOLD?'h7b':'h'+i)))}
 $('qual').onchange=e=>{qual=e.target.value;ls('hmQual',qual);thumbAt=0;streams()};
 document.querySelectorAll('#lang button').forEach(b=>b.onclick=()=>{lang=b.dataset.l;ls('hmLang',lang);texts()});
 $('helpB').onclick=()=>$('hp').classList.add('show');$('hpC').onclick=()=>$('hp').classList.remove('show');
 // ---- render
-function render(){top_();renderOuts();
+function render(){if(role=='camera'){renderCam();return}top_();if(role=='audio'){renderAu();return}renderOuts();
  if(L=='desk'||view=='sw'){renderMon();renderInputs()}
  if(L=='desk'||view=='sw'||view=='more')renderMid();
  if(L=='desk'?sideP=='au':view=='au')renderAu();
@@ -286,7 +341,7 @@ function renderOuts(){[['oRec','record'],['oStream','stream'],['oExt','external'
 // live PREVIEW / PROGRAM: one MJPEG stream per monitor, closed while not visible (saves Wi-Fi and HongMix work)
 function setStream(img,src,on){const p=QP[qual],u=on?'/stream.mjpg?source='+src+'&fps='+p.fps+'&w='+p.w[L||'desk']:'';
  if(img.dataset.u===u)return;img.dataset.u=u;if(u){img.style.visibility='hidden';img.onload=()=>{img.style.visibility='visible'};img.src=u}else{img.removeAttribute('src');img.style.visibility='hidden'}}
-function streams(){const vis=(L=='desk'||view=='sw')&&!document.hidden;setStream($('pgmI'),'program',vis);setStream($('pvwI'),'preview',vis&&!!(S&&S.preview))}
+function streams(){const vis=role=='director'&&(L=='desk'||view=='sw')&&!document.hidden;setStream($('pgmI'),'program',vis);setStream($('pvwI'),'preview',vis&&!!(S&&S.preview))}
 ['pgmI','pvwI'].forEach(id=>{const im=$(id);im.onerror=()=>{const u=im.dataset.u;im.dataset.u='';if(u)setTimeout(streams,2000)}});
 function renderMon(){const a=inp(S.active),p=inp(S.preview);$('pgmN').textContent=a?a.n+' '+a.title:'';$('pvwN').textContent=p?p.n+' '+p.title:'';$('pvwX').style.display=p?'none':'flex';
  streams();
@@ -312,7 +367,7 @@ function renderMid(){document.querySelectorAll('.trow').forEach(r=>{const s=+r.d
  [...bk.children].forEach((b,i)=>{const o=S.bank[i];b.classList.toggle('live',o.on);b.classList.toggle('saved',!o.on&&o.n>0);const x=inp(o.n);b.title=o.n?'Overlay '+(i+1)+' · '+o.n+' '+(x?x.title:''):t('bankEmpty')});
  $('ftb').classList.toggle('on',S.ftb);$('ftb2').classList.toggle('on',S.ftb);$('go1').textContent=S.trans[0].effect+' '+S.trans[0].duration;
  if(touching!==$('tbar'))$('tbar').value=Math.round(S.tbar*255)}
-$('qp').onclick=()=>{if(S&&S.preview)run('QuickPlay',{Input:S.preview})};$('cut').onclick=$('cut2').onclick=()=>run('Cut');$('ftb').onclick=$('ftb2').onclick=()=>run('FadeToBlack');$('go1').onclick=()=>run('Transition1');
+$('qp').onclick=()=>{if(S&&S.preview)run('QuickPlay',{Input:S.preview})};$('cut').onclick=$('cut2').onclick=()=>run('Cut');$('ftb').onclick=$('ftb2').onclick=e=>{if(HOLD){if(!e.detail)toast(t('holdHint'));return}run('FadeToBlack')};$('go1').onclick=()=>run('Transition1');
 let fLast=-1;const sendF=v=>{v=+v;if(v===fLast)return;fLast=v;run('SetFader',{Value:v},true)};const fader=throttle(sendF,60),tb=$('tbar');
 tb.onpointerdown=()=>{touching=tb;fLast=-1};tb.oninput=()=>fader(+tb.value>=250?255:tb.value);
 tb.onchange=()=>{touching=null;if(+tb.value>=250){sendF(255);tb.value=0}setTimeout(poll,150)};tb.onpointerup=tb.onpointercancel=()=>setTimeout(()=>{if(touching===tb)touching=null},60);
@@ -349,9 +404,25 @@ function renderInputs(){const g=$('grid'),sig=S.inputs.map(i=>[i.n,i.title,!!i.m
 let thumbQ=[];function thumbNext(){const im=thumbQ.shift();if(!im)return;const n=new Image(),done=()=>{clearTimeout(tm);thumbNext()},tm=setTimeout(done,3000);
  n.onload=()=>{im.src=n.src;done()};n.onerror=()=>{im.style.visibility='hidden';done()};n.src='/thumb?input='+im.closest('.tile').dataset.n+'&width=320&t='+Date.now()}
 // ---- outputs
-function outBtn(id,k,fn,nm){$(id).onclick=()=>{if(!S)return;const o=S[k];if(!o.has&&!o.on){toast(t('noOut'));return}
+function outBtn(id,k,fn,nm){holdBtn($(id),()=>{if(!S)return null;const o=S[k];if(!o.has&&!o.on){toast(t('noOut'));return null}const f=(o.on?'Stop':'Start')+fn;return()=>run(f)});
+ $(id).onclick=e=>{if(HOLD){if(!e.detail)toast(t('holdHint'));return}if(!S)return;const o=S[k];if(!o.has&&!o.on){toast(t('noOut'));return}
  if(o.on)confirmBox(t(nm+'OffQ'),t(nm+'OffB')+' ('+t('running')+' '+fmt(o.sec)+')',t(nm+'OffOK'),true,()=>run('Stop'+fn));
  else confirmBox(t(nm+'OnQ'),t(nm+'OnB'),t(nm+'OnOK'),false,()=>run('Start'+fn))}}
+// 2.8.10 (option): press and hold 1 s with a filling ring instead of the confirm dialog; letting go early cancels.
+// prep() runs at touch-down and returns what to do (decided then), or null to refuse at once.
+function holdBtn(b,prep){const ring=document.createElementNS('http://www.w3.org/2000/svg','svg');ring.setAttribute('viewBox','0 0 36 36');ring.setAttribute('class','ring');
+ ring.innerHTML='<circle cx="18" cy="18" r="15"/>';b.appendChild(ring);let tm=null;
+ function stop(){if(tm){clearTimeout(tm);tm=null}b.classList.remove('holding')}
+ function start(e){if(!HOLD)return false;if(e.cancelable)e.preventDefault();if(tm)return false;const act=prep();if(!act)return false;void b.offsetWidth;b.classList.add('holding');
+  tm=setTimeout(()=>{tm=null;b.classList.remove('holding');if(!HOLD)return;b.classList.add('fired');setTimeout(()=>b.classList.remove('fired'),400);if(navigator.vibrate)try{navigator.vibrate(40)}catch(x){}act()},1000);return true}
+ function end(){if(tm){stop();toast(t('holdHint'))}}
+ if(window.PointerEvent){b.addEventListener('pointerdown',e=>{if(e.button>0)return;if(start(e)&&b.setPointerCapture)try{b.setPointerCapture(e.pointerId)}catch(x){}});
+  b.addEventListener('pointerup',end);b.addEventListener('pointercancel',stop);
+  b.addEventListener('pointermove',e=>{if(!tm)return;const r=b.getBoundingClientRect();if(e.clientX<r.left-24||e.clientX>r.right+24||e.clientY<r.top-24||e.clientY>r.bottom+24)stop()})}
+ else{b.addEventListener('touchstart',start,{passive:false});b.addEventListener('touchend',end);b.addEventListener('touchmove',e=>{if(!tm||!e.touches[0])return;const r=b.getBoundingClientRect(),p=e.touches[0];if(p.clientX<r.left-24||p.clientX>r.right+24||p.clientY<r.top-24||p.clientY>r.bottom+24)stop()},{passive:true});b.addEventListener('touchcancel',stop);b.addEventListener('mousedown',start);b.addEventListener('mouseup',end);b.addEventListener('mouseleave',stop)}
+ b.addEventListener('contextmenu',e=>{if(HOLD)e.preventDefault()})}
+['ftb','ftb2'].forEach(id=>holdBtn($(id),()=>()=>run('FadeToBlack')));
+function holdMode(){document.body.classList.toggle('hold',HOLD);helpList()}
 outBtn('oStream','stream','Streaming','stream');outBtn('oRec','record','Recording','rec');outBtn('oExt','external','External','ext');
 // ---- audio
 function meter(m,a,b){const v=Math.max(a||0,b||0),db=v>0?20*Math.log10(v):-90,p=Math.max(0,Math.min(100,(db+60)/60*100));m.style.width=p+'%';m.style.background=db>-3?'#e33':db>-9?'#ec4':'#2c2'}
@@ -390,7 +461,35 @@ $('tin').onclick=()=>run('TitleBeginAnimation',{Input:tSel,Value:'TransitionIn'}
 $('tovl').onclick=()=>{if(S.overlays[0]==tSel)run('OverlayInput1Out');else run('OverlayInput1In',{Input:tSel})};
 document.addEventListener('visibilitychange',()=>{streams();if(!document.hidden)poll()});
 document.addEventListener('keydown',e=>{if(e.key=='Escape'){$('cf').classList.remove('show');$('hp').classList.remove('show')}});
-setDirty(false);layout();texts();poll();
-</script></body></html>
+// ---- 2.8.10 status badge: round trip to HongMix (a tiny ping answered off the switcher's main thread), other remotes
+let net={ms:-1,me:0,others:0,cmd:0},pinging=false;
+function netShow(){const b=$('net');b.innerHTML='';if(net.ms<0){b.style.display='none';return}b.style.display='';
+ if(net.me)b.appendChild(document.createTextNode(t('dev').replace('%d',net.me)+' · '));b.appendChild(el('b',net.ms<80?'g':net.ms<200?'y':'bad',net.ms+' ms'));
+ if(net.others>0)b.appendChild(document.createTextNode(' · '+t('others').replace('%d',net.others)));
+ if(net.cmd>0)b.appendChild(el('span','hot',' · '+t('otherCmd')+' ('+t('dev').replace('%d',net.cmd)+')'))}
+function ping(){if(pinging||document.hidden)return;pinging=true;const t0=performance.now();
+ tfetch('/remote/ping').then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{net.ms=Math.round(performance.now()-t0);net.me=j.me||0;net.others=j.others||0;net.cmd=j.cmd||0;
+  if(!!j.hold!==HOLD){HOLD=!!j.hold;holdMode()}netShow()}).catch(()=>{net.ms=-1;netShow()}).finally(()=>{pinging=false})}
+// ---- 2.8.10 camera role
+function renderCam(){const c=$('cam'),pick=!camSel;$('camPick').style.display=pick?'block':'none';$('camChange').style.display=pick?'none':'';
+ if(pick){c.className='';$('camSt').textContent='';$('camNum').textContent='';$('camName').textContent='';
+  const sig=S.inputs.map(i=>i.n+'\u0001'+i.title).join('\u0002')+lang;if(sig==camSig)return;camSig=sig;const l=$('camList');l.innerHTML='';
+  if(!S.inputs.length)l.appendChild(el('p','empty',t('noInputs')));
+  S.inputs.forEach(i=>{const b=el('button','in',i.n+'. '+i.title);b.onclick=()=>{camSel=i.n;ls('hmCam',String(i.n));render()};l.appendChild(b)});return}
+ const me=inp(camSel),k=me?me.tally:0;c.className=k==1?'pgm':k==2?'pvw':'';$('camSt').textContent=k==1?'ON AIR':k==2?'PREVIEW':'';
+ $('camNum').textContent=String(camSel);$('camName').textContent=me?me.title:t('none')}
+$('camChange').onclick=()=>{camSel=0;ls('hmCam','0');camSig='';if(S)render()};$('camMenu').onclick=()=>$('hp').classList.add('show');
+$('camLang').onclick=()=>{lang=lang=='en'?'ko':'en';ls('hmLang',lang);texts()};
+function setRole(r){if(ROLES.indexOf(r)<0)return;role=r;ls('hmRole',r);
+ try{const u=new URL(location.href);if(r=='director')u.searchParams.delete('role');else u.searchParams.set('role',r);history.replaceState(null,'',u.pathname+u.search+u.hash)}catch(e){}
+ $('hp').classList.remove('show');applyRole()}
+function applyRole(){ROLES.forEach(r=>document.body.classList.toggle('R-'+r,r==role));document.querySelectorAll('#roles button').forEach(b=>b.classList.toggle('on',b.dataset.r==role));
+ gridSig='';chSig='';camSig='';$('trp').dataset.b='-';layout();streams();if(S)render();poll()}
+document.querySelectorAll('#roles button').forEach(b=>b.onclick=()=>setRole(b.dataset.r));
+ROLES.forEach(r=>document.body.classList.toggle('R-'+r,r==role));document.querySelectorAll('#roles button').forEach(b=>b.classList.toggle('on',b.dataset.r==role));
+document.body.classList.toggle('hold',HOLD);
+setInterval(ping,1500);document.addEventListener('visibilitychange',()=>{if(!document.hidden)ping()});
+setDirty(false);layout();texts();poll();ping();hmPush('remote',s=>{pushAt=Date.now();got(s)},()=>{failN=Math.max(failN,1);poll()});
+</script><!--__WAKE__--></body></html>
 """#
 }

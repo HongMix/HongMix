@@ -11,6 +11,20 @@ enum UISnapshots {
         case "focusinfo": return alert(FocusGuard.infoAlert(), to: path)
         case "startup":
             return view(StartupCheckView(onClose: {}).environment(engine), size: NSSize(width: 820, height: 700), to: path)
+        // pre-show check with a forced update state: "preflight-update" (newer 2.9.1), "preflight-update:latest",
+        // "preflight-update:failed", "preflight-update:<version>"; the real state comes back after the shot
+        case let n where n.hasPrefix("preflight-update"):
+            let arg = n.split(separator: ":", maxSplits: 1).dropFirst().first.map(String.init) ?? "2.9.1"
+            let upd = UpdateCheck.shared
+            let forced: UpdateCheck.State
+            switch arg {
+            case "latest": forced = .upToDate
+            case "failed": forced = .failed
+            default: forced = .newer(version: arg, url: "https://github.com/HongMix/HongMix/releases/tag/v\(arg)")
+            }
+            upd.forced = forced
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { upd.forced = nil }
+            return view(StartupCheckView(onClose: {}).environment(engine), size: NSSize(width: 820, height: 900), to: path)
         case "display":
             return view(DisplaySettingsPanel().environment(engine), size: nil, to: path)
         case "talentframe":     // the frame a MultiView Talent cell gets (TalentFrames)
@@ -121,6 +135,9 @@ enum UISnapshots {
             return view(HyperDeckWindow().environment(engine), size: NSSize(width: 620, height: 640), to: path)
         case "videohub":
             return view(VideohubWindow(), size: NSSize(width: 1100, height: 700), to: path)
+        case "avsync", "avsync:face":   // B1: A/V sync window offscreen (nothing measured, no tap)
+            return view(AVSyncWindow(snapshot: true, snapshotMode: name.lowercased() == "avsync" ? .flash : .face)
+                            .environment(engine).frame(width: 600, height: 760), size: NSSize(width: 600, height: 760), to: path)
         case "hyperdecktile":   // the first input linked to a HyperDeck, its tile with the deck strip
             guard let id = HyperDeckEngine.shared.devices.compactMap(\.linkedInput).first,
                   let k = engine.inputs.firstIndex(where: { $0.id == id }) else { return "No input linked to a HyperDeck" }

@@ -29,6 +29,7 @@ enum StartupCheckWindow {
             window = nil
         }
         SystemCheck.shared.run(recordFolder: recordFolder(engine))
+        UpdateCheck.shared.checkIfDue()     // at most once per 24 h, off the main thread
         w.makeKeyAndOrderFront(nil)
     }
 
@@ -218,6 +219,8 @@ struct StartupCheckView: View {
                         .font(.system(size: 10)).foregroundColor(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
                 }
+                Divider().opacity(0.4).padding(.top, 6)
+                UpdateCheckSection()
             }
         }
     }

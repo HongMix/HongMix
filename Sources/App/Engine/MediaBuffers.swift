@@ -573,8 +573,8 @@ final class VideoSlot {
 /// Thread-safe interleaved stereo float ring buffer (48 kHz).
 final class AudioRing {
     private let lock = NSLock()
-    private let capacity: Int  // frames
-    private let data: UnsafeMutablePointer<Float>
+    private var capacity: Int  // frames (grows with a long audio delay: ensureCapacity)
+    private var data: UnsafeMutablePointer<Float>
     private var readPos = 0
     private var count = 0
     private var written: Int64 = 0
@@ -598,6 +598,40 @@ final class AudioRing {
     deinit {
         data.deallocate()
         mc_audio_drift_destroy(drift)
+    }
+
+    var capacitySeconds: Double { lock.lock(); defer { lock.unlock() }; return Double(capacity) / 48000 }
+
+    /// 2.8.10: room for a long audio delay (up to 6 s). Only grows; never called on the mixer or an audio I/O
+    /// thread (the input's settings call it). The new buffer is allocated outside the lock; the queued
+    /// sound is copied over under it (≤ a few hundred µs), so nothing already buffered is lost.
+    func ensureCapacity(seconds: Double) {
+        let want = Int(48000 * seconds)
+        lock.lock(); let cur = capacity; lock.unlock()
+        guard want > cur else { return }
+        let p = UnsafeMutablePointer<Float>.allocate(capacity: want * 2)
+        p.initialize(repeating: 0, count: want * 2)
+        lock.lock()
+        let old: UnsafeMutablePointer<Float>
+        if want > capacity {
+            let n = min(count, want)
+            var r = readPos
+            for i in 0..<n {
+                p[i * 2] = data[r * 2]
+                p[i * 2 + 1] = data[r * 2 + 1]
+                r += 1
+                if r == capacity { r = 0 }
+            }
+            old = data
+            data = p
+            capacity = want
+            readPos = 0
+            count = n
+        } else {
+            old = p
+        }
+        lock.unlock()
+        old.deallocate()
     }
 
     var available: Int {

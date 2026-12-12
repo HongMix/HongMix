@@ -135,6 +135,14 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 1120, height: 800)
+        // B1: A/V sync measure (flash + beep / face check); AVSyncModel.open(input:) opens it for one input
+        Window(L("A/V 싱크 측정"), id: "avsync") {
+            AVSyncWindow()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 600, height: 760)
         Window("Videohub", id: "videohub") {
             VideohubWindow()
                 .id(language + skin + look)
@@ -353,6 +361,7 @@ enum AfterLaunch {
         VideohubEngine.shared.start()
         HyperDeckEngine.shared.start()
         RecoveryModel.shared.resume(engine)   // restarted after a crash or freeze: bring back what was live
+        UpdateCheck.shared.start { UpdateNotice.onAir }   // 10 s after launch, once per 24 h, never while live
         FocusGuard.shared.launch {
             if SystemCheck.showAtLaunch { StartupCheckWindow.show(engine: engine) }
         }
@@ -775,6 +784,7 @@ private struct ToolsMenuItems: View {
         Button("MultiLayouts") { openWindow(id: "multilayouts") }
         Divider()
         Button(L("통계 및 모니터링")) { openWindow(id: "statistics") }
+        Button(L("A/V 싱크 측정…")) { openWindow(id: "avsync") }
     }
 }
 
