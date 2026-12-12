@@ -1228,6 +1228,16 @@ enum APIProcessor {
             guard let open = ContentView.apiOpenWindow, !value.isEmpty else { return "Value=window id" }
             if value.lowercased() == "videocall" && !GuestCallEngine.enabled { return "Remote Guests is off (Settings)" }
             open(value.lowercased())
+        case "avsyncopen":   // HongMix extension (test hook): Input=… Value=face|flash — opens A/V Sync on that input
+            guard let i = input else { return needInput() }
+            AVSyncModel.open(input: i.id, face: value.lowercased() == "face")
+        case "avsyncclose":  // HongMix extension (test hook): closes A/V Sync like ⌘W (the measure / face check stops)
+            guard let w = NSApp.windows.first(where: { w in
+                guard w.isVisible else { return false }
+                let id = w.identifier?.rawValue.lowercased() ?? ""
+                return id == "avsync" || id.hasPrefix("avsync-")
+            }) else { return "Window not open" }
+            w.performClose(nil)
         case "closewindow":  // HongMix extension: Value=window title (e.g. Replay, Scopes, Audio Mixer) or the OpenWindow id
             let v = value.lowercased()   // (videocue, multilayouts, audiomixer …) — closes it like ⌘W
             guard !v.isEmpty, let w = NSApp.windows.first(where: { w in
