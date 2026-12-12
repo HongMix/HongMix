@@ -54,7 +54,7 @@ struct StartupCheckView: View {
     let onClose: () -> Void
 
     var body: some View {
-        let warnings = check.warnings(engine: engine)
+        let warnings = check.cachedWarnings(engine: engine)
         VStack(spacing: 0) {
             header
             if !warnings.isEmpty { warningBar(warnings) }
@@ -276,7 +276,7 @@ struct StartupCheckView: View {
             }
             .frame(height: 4)
             Text(!check.internetCheck ? L("인터넷 속도 측정 꺼짐")
-                 : check.speedRunning ? Lf("속도 측정 중… %@초", String(format: "%.1f", check.speedSeconds))
+                 : check.speedRunning ? Lf("속도 측정 중… %@초", String(format: "%.0f", check.speedSeconds))
                  : Lf("속도 측정 완료 · %@초", String(format: "%.1f", check.speedSeconds)))
                 .font(.system(size: 11)).foregroundColor(.secondary)
                 .frame(width: 170, alignment: .trailing)

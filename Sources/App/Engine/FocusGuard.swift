@@ -66,7 +66,8 @@ final class FocusGuard: ObservableObject {
                             token = NotificationCenter.default.addObserver(forName: NSWindow.didEndSheetNotification, object: w, queue: .main) { _ in
                                 if let t = token { NotificationCenter.default.removeObserver(t) }
                                 token = nil
-                                done()
+                                // 2.9.2: next turn — the pre-show check window isn't built inside the sheet's close
+                                DispatchQueue.main.async { done() }
                             }
                         } else { done() }
                     }
