@@ -209,6 +209,7 @@ final class TestSignalInput: InputSource {
                 if phaseL > 2 * .pi { phaseL -= 2 * .pi }
                 if phaseR > 2 * .pi { phaseR -= 2 * .pi }
             }
+            noteAudioFrame()   // 2.9.1: a strip in the mixer (fader/mute/FX/delay) like any input with sound
             audio.write(scratch, frames: n)
             audioPos += Int64(n)
         }
