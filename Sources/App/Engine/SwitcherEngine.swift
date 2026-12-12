@@ -682,7 +682,7 @@ final class SwitcherEngine {
         applyRemoteControl()
         if let old = languageObserver { NotificationCenter.default.removeObserver(old) }
         languageObserver = NotificationCenter.default.addObserver(forName: .hongMixLanguageChanged, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.applyRemoteControl() }   // only re-composes the status text: servers already running stay as they are
+            MainActor.assumeIsolated { self?.composeRemoteStatus() }   // text only: never starts or stops a server
         }
     }
 
@@ -693,9 +693,16 @@ final class SwitcherEngine {
             apiStatus = L("원격 제어 꺼짐")
             return
         }
-        let ip = HTTPAPIServer.localIPAddress() ?? "localhost"
         let httpOK = api.isRunning || api.start(port: 8088)
         let tcpOK = tcpAPI.isRunning || tcpAPI.start(port: 8099)
+        composeRemoteStatus(httpOK: httpOK, tcpOK: tcpOK)
+    }
+
+    /// The remote-control line in the current language, from the servers' state as they are.
+    func composeRemoteStatus(httpOK: Bool? = nil, tcpOK: Bool? = nil) {
+        guard APIAccess.enabled else { apiStatus = L("원격 제어 꺼짐"); return }
+        let httpOK = httpOK ?? api.isRunning, tcpOK = tcpOK ?? tcpAPI.isRunning
+        let ip = HTTPAPIServer.localIPAddress() ?? "localhost"
         // the address other devices use — "this Mac only" says so instead of showing a LAN address that refuses
         let addr = APIAccess.mode == "local"
             ? "Web/API http://localhost:8088 · " + L("이 맥에서만")

@@ -50,7 +50,7 @@ done
 MODE="${1:-release}"   # optimized by default (debug builds are 3-10x slower in the audio/render loops)
 # the auto-build loop passes "debug"; only a real debugging session (BM_DEBUG=1) gets an unoptimized build
 [ "$MODE" = "debug" ] && [ "${BM_DEBUG:-0}" != "1" ] && MODE=release
-OUT=build/cli
+OUT="${HONGMIX_CLI_OUT:-build/cli}"   # 2.9.1: build elsewhere so a running test copy stays put
 OBJ=$OUT/obj
 APP=$OUT/HongMix.app
 LOG=build/logs/cli-build.log

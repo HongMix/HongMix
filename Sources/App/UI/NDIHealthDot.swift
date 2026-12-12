@@ -47,10 +47,13 @@ final class NDIHealthBoard: ObservableObject {
     @Published private(set) var health: [UUID: Int] = [:]
     private final class Ref { weak var input: NDIInput?; init(_ i: NDIInput) { input = i } }
     private var watched: [UUID: Ref] = [:]
+    /// how many dots show each input (two tiles of one input must not silence each other)
+    private var counts: [UUID: Int] = [:]
     private var timer: Timer?
 
     func watch(_ i: NDIInput) {
         watched[i.id] = Ref(i)
+        counts[i.id, default: 0] += 1
         tick()
         guard timer == nil else { return }
         let t = Timer(timeInterval: 0.5, repeats: true) { _ in
@@ -61,6 +64,9 @@ final class NDIHealthBoard: ObservableObject {
     }
 
     func unwatch(_ id: UUID) {
+        let n = (counts[id] ?? 1) - 1
+        if n > 0 { counts[id] = n; return }
+        counts[id] = nil
         watched[id] = nil
         if watched.isEmpty { timer?.invalidate(); timer = nil }
     }
@@ -68,7 +74,7 @@ final class NDIHealthBoard: ObservableObject {
     private func tick() {
         var next: [UUID: Int] = [:]
         for (id, ref) in watched {
-            guard let i = ref.input else { watched[id] = nil; continue }
+            guard let i = ref.input else { watched[id] = nil; counts[id] = nil; continue }
             next[id] = i.ndiStats().map { $0.health.rawValue } ?? -1
         }
         if next != health { health = next }

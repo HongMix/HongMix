@@ -310,6 +310,7 @@ struct ContentView: View {
     static var apiShowProperties: ((InputSource, Int) -> Void)?
     static var apiOpenWindow: ((String) -> Void)?
     var body: some View {
+        let _ = UIDebug.on ? Self._printChanges() : ()
         VStack(spacing: 0) {
             TopBar()
             ControlFocusBanner()

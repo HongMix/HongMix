@@ -231,7 +231,15 @@ final class AVSyncFaceAnalyzer {
         if wantsThumb, let pb = lastLooked {
             var cg: CGImage?
             VTCreateCGImageFromCVPixelBuffer(pb, options: nil, imageOut: &cg)
-            s.thumb = cg
+            // own copy: the CGImage may share memory with the reused small buffer the next look overwrites
+            s.thumb = cg.flatMap { $0.copy() }.flatMap { img -> CGImage? in
+                guard let ctx = CGContext(data: nil, width: img.width, height: img.height, bitsPerComponent: 8, bytesPerRow: 0,
+                                          space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+                else { return nil }
+                ctx.draw(img, in: CGRect(x: 0, y: 0, width: img.width, height: img.height))
+                return ctx.makeImage()
+            }
         }
         guard bins.count > 2, let lastMouthBin = mouth.last?.bin else { return s }
         let endBin = min(binBase + Int64(bins.count), Int64(lastMouthBin))

@@ -25,8 +25,12 @@ enum StartupCheckWindow {
             w.setFrameOrigin(NSPoint(x: f.midX - 410, y: f.midY - 380))
         } else { w.center() }
         window = w
-        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
+        var token: NSObjectProtocol?
+        token = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak w] _ in
+            // 2.9.1: drop the SwiftUI tree with the window — a closed check window kept updating with the engine
+            w?.contentView = nil
             window = nil
+            if let t = token { NotificationCenter.default.removeObserver(t) }
         }
         SystemCheck.shared.run(recordFolder: recordFolder(engine))
         UpdateCheck.shared.checkIfDue()     // at most once per 24 h, off the main thread

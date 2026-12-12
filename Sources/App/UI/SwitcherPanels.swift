@@ -1065,6 +1065,7 @@ struct InputBox: View {
     }
 
     var body: some View {
+        let _ = UIDebug.on ? Self._printChanges() : ()
         VStack(spacing: 0) {
             // Title bar: number + name, settings / close
             HStack(spacing: 4) {
@@ -1208,7 +1209,7 @@ struct InputBox: View {
                 .font(.system(size: 8, weight: .bold)).padding(.horizontal, 4).frame(height: 14)
                 .background(Color.purple.opacity(0.9), in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
                 .help(Lf("Fill 입력 · Key = 입력 %@", "\(engine.number(of: key))"))
-        } else if let fill = engine.inputsUntracked.first(where: {
+        } else if let fill = engine.inputs.first(where: {   // tracked: depends on another input's key setting
             $0.id != input.id && $0.alphaKey.mode == "key" && $0.alphaKey.keyInputID == input.id.uuidString
         }) {
             Text("KEY→\(engine.number(of: fill))")
@@ -1709,6 +1710,7 @@ struct PluginRow: View {
     }
 
     var body: some View {
+        let _ = UIDebug.on ? Self._printChanges() : ()
         HStack(spacing: 2) {
             Menu {
                 Toggle(L("노이즈 감소"), isOn: $fx.denoiseOn)
@@ -2161,6 +2163,7 @@ struct InputChannelStrip: View {
     }
 
     var body: some View {
+        let _ = UIDebug.on ? Self._printChanges() : ()
         let mixer = engine.audioMixer
         let id = input.id
         let hl: Color? = engine.programID == id ? Theme.program : (engine.previewID == id ? Theme.preview : nil)
@@ -2430,6 +2433,7 @@ struct ChannelStrip<Accessory: View>: View {
     }
 
     var body: some View {
+        let _ = UIDebug.on ? Self._printChanges() : ()
         Group { if AppLook.hardware { hardwareBody } else { classicBody } }
             // Master / bus strips: a click on the strip itself (not on a fader or key) does what the name plate does
             .contentShape(Rectangle())

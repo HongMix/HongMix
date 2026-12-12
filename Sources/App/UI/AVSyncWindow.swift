@@ -602,7 +602,8 @@ struct AVSyncWindow: View {
                 Spacer()
                 Button(L("닫기")) { close() }
                 Button(L("다시 검사")) { if !snapshot { m.recheck() } }
-                let v = (usable && !m.facePGM) ? applyValue(input, offset: r?.offsetMs, base: m.faceBase) : nil
+                // 2.9.1: the kept last value is for reading only — Apply (and Return) needs a current result
+                let v = (usable && !stale && !m.facePGM) ? applyValue(input, offset: r?.offsetMs, base: m.faceBase) : nil
                 Button(v.map { Lf("%@ 적용", msInt($0)) } ?? L("적용")) {
                     if let input, let v { m.apply(input, to: v, undo: undo) }
                 }

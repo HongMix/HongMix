@@ -28,6 +28,24 @@ enum UISnapshots {
             upd.forced = forced
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { upd.forced = nil }
             return view(StartupCheckView(onClose: {}).environment(engine), size: NSSize(width: 820, height: 900), to: path)
+        // 2.9.1: FX settings popover per kind ("fxeditor:gate" …), first input with audio, read-only copy of its FX
+        case let n where n.hasPrefix("fxeditor"):
+            let k = PluginKind(rawValue: String(n.split(separator: ":").last ?? "")) ?? .gate
+            let fx = engine.inputs.first { $0.hasAudio }?.audioFX ?? AudioFX()
+            return view(PluginEditor(kind: k, fx: .constant(fx)).environment(engine).background(Color(white: 0.16)),
+                        size: nil, to: path)
+        // 2.9.1: FX › Audio delay… popover content for a file input and a live input
+        case "fxdelay":
+            let media = engine.inputs.first { $0.kind == .media }
+            let live = engine.inputs.first { $0.kind != .media && $0.hasAudio }
+            return view(VStack(alignment: .leading, spacing: 0) {
+                            ForEach([media, live].compactMap { $0 }, id: \.id) { i in
+                                Text(i.name).font(.caption.bold()).padding([.top, .horizontal], 14)
+                                AudioDelayField(input: i).padding(14).frame(width: 400)
+                                Divider()
+                            }
+                        }.environment(engine).background(Color(white: 0.16)),
+                        size: nil, to: path)
         case "display":
             return view(DisplaySettingsPanel().environment(engine), size: nil, to: path)
         case "talentframe":     // the frame a MultiView Talent cell gets (TalentFrames)
