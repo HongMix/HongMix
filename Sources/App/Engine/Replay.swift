@@ -243,6 +243,10 @@ final class ReplayEngine: ObservableObject {
     private var inputsByChannel: [Int: [ReplayInput]] = [:]
     private var store: OpaquePointer?
     private var outs = [OpaquePointer?](repeating: nil, count: ReplayEngine.cams)
+    /// 2.9.2 (lock): render hooks started / finished. renderHook pushes into the encoders it copied after
+    /// letting go of the lock, so an encoder taken out of `outs` is closed only once every hook that might
+    /// still hold it has finished (closing it mid-push freed it under the render thread).
+    private var hooksStarted: UInt64 = 0, hooksFinished: UInt64 = 0
     private var sinks = [OpaquePointer?](repeating: nil, count: ReplayEngine.cams)
     private var recCameras = [UUID?](repeating: nil, count: ReplayEngine.cams)   // source of each CAM slot
     private var recCodec = "h264"
@@ -397,8 +401,10 @@ final class ReplayEngine: ObservableObject {
             }
         }
         if !closing.isEmpty {
+            let mark = hooksMark()
             encoderCloses.enter()
             DispatchQueue.global(qos: .userInitiated).async {
+                self.waitForHooks(mark)
                 for (o, s) in closing { mc_output_close(o); if let s = s { mc_replay_sink_free(s) } }
                 self.encoderCloses.leave()
             }
@@ -500,10 +506,12 @@ final class ReplayEngine: ObservableObject {
         let o = outs, s = sinks
         outs = Array(repeating: nil, count: Self.cams)
         sinks = Array(repeating: nil, count: Self.cams)
+        let mark = hooksStarted
         lock.unlock()
         recording = false
         encoderCloses.enter()
         DispatchQueue.global(qos: .userInitiated).async {
+            self.waitForHooks(mark)
             for h in o.compactMap({ $0 }) { mc_output_close(h) }          // flushes the last frames into the store
             for k in s.compactMap({ $0 }) { mc_replay_sink_free(k) }
             self.encoderCloses.leave()
@@ -572,6 +580,7 @@ final class ReplayEngine: ObservableObject {
                     sourceAudio: (UUID) -> UnsafePointer<Float>?, render: (UUID) -> CVPixelBuffer?) {
         lock.lock()
         let cams = recCameras, o = outs, st = store
+        if st != nil { hooksStarted += 1 }
         lock.unlock()
         guard let st = st else { return }
         var live = [CVPixelBuffer?](repeating: nil, count: Self.cams)
@@ -604,6 +613,7 @@ final class ReplayEngine: ObservableObject {
             }
         }
         liveFrames = live
+        hooksFinished += 1
         if recordingNow {
             head = tick
             // Re-anchor tick → wall clock every second: render-loop catch-ups never accumulate.
@@ -613,6 +623,24 @@ final class ReplayEngine: ObservableObject {
             }
         }
         lock.unlock()
+    }
+
+    /// Hooks started so far (taken right after encoders leave `outs`).
+    private func hooksMark() -> UInt64 { lock.lock(); defer { lock.unlock() }; return hooksStarted }
+
+    /// Off the main thread: waits until every render hook started before `mark` has finished (≤ 1 s; a
+    /// stuck render thread must never hang the close — logged if it happens).
+    private func waitForHooks(_ mark: UInt64) {
+        let until = CACurrentMediaTime() + 1
+        while true {
+            lock.lock(); let done = hooksFinished >= mark; lock.unlock()
+            if done { return }
+            if CACurrentMediaTime() > until {
+                NSLog("[replay] encoder close: render hook still running after 1 s — closing anyway")
+                return
+            }
+            usleep(1000)
+        }
     }
 
     /// Wall-clock time a frame was recorded (nil before anything was recorded).
