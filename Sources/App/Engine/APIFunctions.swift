@@ -97,7 +97,7 @@ enum APIProcessor {
     /// Test hooks and diagnostics: they click, read or write anywhere, so only from this Mac.
     static let localOnly: Set<String> = ["browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
                                          "snapshotview", "clickwindow", "dragwindow", "snapshotwindow",
-                                         "testscreenschanged", "showfocusapproval"]
+                                         "testscreenschanged", "showfocusapproval", "avsyncopen", "avsyncclose"]
     /// Set while a call from another device runs (main thread): no local files, no test hooks.
     private static var remoteCaller = false
 
