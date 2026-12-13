@@ -936,18 +936,7 @@ struct BottomBar: View {
                                 help: L("Instant Replay — 녹화 · 마크 · 슬로모션 재생"))
             ToolBarWindowButton(title: "Scopes", symbol: "waveform.path.ecg", windowID: "scopes",
                                 help: L("스코프 — 파형 · 벡터스코프 · 히스토그램"))
-            ToolBarWindowButton(title: "PTZ", symbol: "camera.metering.center.weighted", windowID: "ptz",
-                                help: L("PTZ 컨트롤 — 1~9 카메라 · WASD 이동 · Q/E 줌 · Z/X 포커스"))
-            ToolBarWindowButton(title: "Talent Cue", symbol: "timer", windowID: "talentcue",
-                                help: L("Talent Cue — 발표자 화면: 메시지 · 타이머 · 사회자 원격"))
-            ToolBarWindowButton(title: "Video Cue", symbol: "play.rectangle.on.rectangle", windowID: "videocue",
-                                help: L("Video Cue — 큐 목록 재생: GO · STOP · 페이드"))
-            ToolBarWindowButton(title: "MultiLayouts", symbol: "rectangle.3.group", windowID: "multilayouts",
-                                help: L("MultiLayouts — 상자 8개 레이아웃 · 장면 · 애니메이션 (SuperSource)"))
-            if remoteGuests {
-                ToolBarWindowButton(title: "Remote Guests", symbol: "phone.connection", windowID: "videocall",
-                                    help: L("Remote Guests — VDO.Ninja 게스트: 링크 · 대기실 · 준비 상태 · 채팅"))
-            }
+            // 2.9.5 (승훈): PTZ, Talent Cue, Video Cue, MultiLayouts, Remote Guests moved into Tools
             ToolBarWindowButton(title: "MultiView", symbol: "rectangle.split.3x3", windowID: "multiview",
                                 help: L("MultiView — 레이아웃 · 칸마다 화면 선택 · 여러 개 만들어 모니터에 보내기"))
             Button {
@@ -969,6 +958,12 @@ struct BottomBar: View {
                 }
                 Button(L("MultiCorder 설정…")) { utilitySheet = .multiCorder }
                 Button(L("모든 출력 보기…")) { utilitySheet = .allOutputs }
+                Divider()
+                Button("PTZ") { openWindow(id: "ptz") }
+                Button("Talent Cue") { openWindow(id: "talentcue") }
+                Button("Video Cue") { openWindow(id: "videocue") }
+                Button("MultiLayouts") { openWindow(id: "multilayouts") }
+                if remoteGuests { Button("Remote Guests") { openWindow(id: "videocall") } }
                 Divider()
                 ToolWindowToggles()     // 2.9.4 v2: AUX / audio matrix / colour match / Stinger (✓ = open)
                 Divider()
