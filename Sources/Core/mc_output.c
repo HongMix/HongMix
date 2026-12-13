@@ -418,6 +418,7 @@ static AVCodecContext *open_audio_encoder(mc_output *o, int pcm, int global_head
 }
 
 static void dq_clear(mc_output *o);
+static int dq_flush(mc_output *o, osession *s, int all);
 static void split_finish(mc_output *o, osession *s, int force);
 static void keep_clear(osession *s);
 static void sink_close(AVFormatContext **poc, int trailer, const char *path, int64_t truncate_to);
@@ -427,6 +428,9 @@ static void osession_close(mc_output *o, osession *s, int write_trailer, int kee
     free(s->split_pending);
     s->split_pending = NULL;
     // Stopping means stopping now: held (delayed) packets never air. A network reconnect keeps them.
+    // 2.9.3: a file is different — what was recorded belongs in it (a delayed recording that split by
+    // restarting lost its last delay's worth): write the held packets before the trailer.
+    if (!keep_queue && !o->is_network && write_trailer && s->oc && o->dq_count > 0) dq_flush(o, s, 1);
     if (!keep_queue) dq_clear(o);
     else if (o->dq_count > 0 && o->outage_us == 0) o->outage_us = mc_now_us();
     if (s->oc) {
