@@ -150,8 +150,10 @@ static void queue_file_audio(mc_input *in, const float *samples, int frames, int
     // 2.9.4: back-pressure. Only video throttled the demux, so a file whose video stops (cover art in an
     // MP3/M4A, a video track that ends early) decoded its audio at disk speed into this queue (~1.4 GB/h).
     // Wait while more than FILE_AUDIO_MAX_QUEUED_S is queued; a stop, seek or restart ends the wait.
+    // Not while paused: a paused file reads only until its cue frame (the demux halts after it), and
+    // waiting here could keep that first frame from ever arriving (black tile at launch).
     while (in->audio_queue_frames > (int64_t)MC_AUDIO_RATE * FILE_AUDIO_MAX_QUEUED_S &&
-           !atomic_load(&in->stop) && !atomic_load(&in->restart) && atomic_load(&in->seek_req_us) < 0) {
+           !atomic_load(&in->paused) && !atomic_load(&in->stop) && !atomic_load(&in->restart) && atomic_load(&in->seek_req_us) < 0) {
         pthread_mutex_unlock(&in->audio_lock);
         mc_sleep_us(5000);
         pthread_mutex_lock(&in->audio_lock);
