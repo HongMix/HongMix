@@ -19,6 +19,17 @@
   &nbsp;·&nbsp; <a href="README.ko.md">한국어</a>
 </p>
 
+> [!NOTE]
+> **🆕 HongMix 2.9.4 is out (2026-12-13)** — **Stinger 1–4**, an **AUX video matrix**, an **audio matrix** and **camera color match** with scopes, each in its own Tools window (the main window is unchanged). Plus recording auto-restart, TCP sign-in and tokens, and smoother rendering.
+>
+> **Download:** [PKG installer (recommended)](https://github.com/HongMix/HongMix/releases/download/v2.9.4/HongMix-2.9.4.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v2.9.4/HongMix-2.9.4.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v2.9.4/SHA256.txt) · [Release notes](https://github.com/HongMix/HongMix/releases/tag/v2.9.4)
+
+<p align="center">
+  <img src="docs/screenshots/2.9.4/colormatch-en.png" width="32%" alt="Camera Color Match with scopes">
+  <img src="docs/screenshots/2.9.4/stinger-en.png" width="24%" alt="Stinger 1–4 settings">
+  <img src="docs/screenshots/2.9.4/auxmatrix-en.png" width="40%" alt="AUX video matrix">
+</p>
+
 <p align="center">
   <img src="docs/screenshots/2.9.0/01-main-en.png" alt="HongMix main switcher: inputs, Preview, Program, transitions and the audio mixer" width="100%">
 </p>
