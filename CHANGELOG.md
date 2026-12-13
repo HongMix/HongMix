@@ -11,6 +11,14 @@ Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix
 - Replay no longer closes an encoder while a render is still writing into it (it waits, and leaves it open rather than risk a crash).
 - Input Monitor windows no longer leave a listener behind when closed.
 - Lip Sync Check no longer counts a paused input (frozen picture, silence) as usable talking time.
+- A rundown item whose actions move the rundown (RundownNext …) no longer recurses until HongMix quits; those actions are skipped.
+- A damaged Excel (.xlsx) data source can't crash HongMix.
+- The Incidents folder keeps the newest 1000 incidents and none older than 60 days (it grew without end).
+- Autosave writes off the main thread, so a big project or a slow disk no longer stutters the UI every 5 s.
+- A recording that failed keeps showing its error after Stop instead of "Saved".
+- Backstage no longer keeps its own copy of Talent Cue settings (it went stale after a takeover).
+- Replay: Record pressed while Clear runs waits; changing the program format restarts replay recording in the new format; auto recovery brings replay recording back.
+- A delayed recording keeps its last delayed seconds when it stops or starts a new file (they were dropped).
 
 ## 2.9.2 — smooth Lip Sync Check, crash and stall fixes
 
