@@ -4763,8 +4763,8 @@
   "name": "ARFollowAuto",
   "section": "Titles & Data",
   "params": "Input=graphic, Value=camera",
-  "en": "Like ARFollow, on the biggest person or subject HongMix finds in the camera.",
-  "ko": "ARFollow와 같지만, 카메라에서 찾은 가장 큰 사람이나 대상을 따라갑니다.",
+  "en": "Like ARFollow, on the biggest person HongMix finds in the camera (else the biggest other subject).",
+  "ko": "ARFollow와 같지만, 카메라에서 찾은 가장 큰 사람(없으면 가장 큰 다른 대상)을 따라갑니다.",
   "aliases": [],
   "scope": "all",
   "hongmix_extension": true

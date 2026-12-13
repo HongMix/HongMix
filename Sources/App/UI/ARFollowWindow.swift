@@ -35,6 +35,7 @@ struct ARFollowView: View {
     let camera: InputSource
     @ObservedObject private var ar = ARFollowEngine.shared
     @ViewState private var suggestions: [CGRect] = []
+    @ViewState private var people: [CGRect] = []
     @ViewState private var graphicID: UUID?
     @ViewState private var anchor: ARAnchor = .above
     @ViewState private var gap: Double = 0.02
@@ -68,9 +69,9 @@ struct ARFollowView: View {
             HStack(spacing: 12) {
                 Text(L("간격"))
                 Slider(value: $gap, in: 0...0.1).frame(width: 180)
-                Button(L("가장 큰 것 따라가기")) { if let b = suggestions.max(by: { $0.width * $0.height < $1.width * $1.height }) { start(b) } }
+                Button(L("가장 큰 것 따라가기")) { if let b = ARFinder.biggest((people, suggestions)) { start(b) } }
                     .disabled(graphicID == nil || suggestions.isEmpty)
-                    .help(L("찾은 것 중 가장 큰 것을 따라갑니다"))
+                    .help(L("찾은 사람 중 가장 큰 사람을, 없으면 가장 큰 대상을 따라갑니다"))
                 Spacer()
                 statusBadge
                 Button(L("멈추기")) { if let g = graphicID { ar.stop(graphic: g) } }
@@ -160,7 +161,7 @@ struct ARFollowView: View {
             busy = true
             DispatchQueue.global(qos: .userInitiated).async {
                 let found = ARFinder.find(pb)
-                DispatchQueue.main.async { suggestions = found; busy = false }
+                DispatchQueue.main.async { people = found.people; suggestions = found.people + found.other; busy = false }
             }
         }
     }

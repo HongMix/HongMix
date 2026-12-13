@@ -17,17 +17,44 @@ struct ARFollowSettings: Equatable {
 /// Finds things worth following in a picture: people (rider, player, presenter) and any other clear subject
 /// (a horse, a car). Apple has no horse or car detector; the subject mask cuts out whatever stands out.
 enum ARFinder {
-    /// Boxes in picture coordinates (0…1, top-left). Runs Vision synchronously: call off the main thread.
-    static func find(_ pb: CVPixelBuffer) -> [CGRect] {
-        let people = VNDetectHumanRectanglesRequest()
-        people.upperBodyOnly = false
+    /// Boxes in picture coordinates (0…1, top-left): people first (a person rectangle, or for a small rider
+    /// on a horse, whom the person detector misses, the outline of their body pose), then other subjects.
+    /// Runs Vision synchronously: call off the main thread.
+    static func find(_ pb: CVPixelBuffer) -> (people: [CGRect], other: [CGRect]) {
+        let humans = VNDetectHumanRectanglesRequest()
+        humans.upperBodyOnly = false
+        let poses = VNDetectHumanBodyPoseRequest()
         let subjects = VNGenerateForegroundInstanceMaskRequest()
         let h = VNImageRequestHandler(cvPixelBuffer: pb, orientation: .up)
-        try? h.perform([people, subjects])
-        var boxes = (people.results ?? []).map { topLeft($0.boundingBox) }
-        if let m = subjects.results?.first { boxes += instanceBoxes(m.instanceMask) }
+        try? h.perform([humans, poses, subjects])
+        var people = (humans.results ?? []).map { topLeft($0.boundingBox) }
+        for o in poses.results ?? [] {
+            guard let b = poseBox(o), !people.contains(where: { $0.contains(CGPoint(x: b.midX, y: b.midY)) }) else { continue }
+            people.append(b)
+        }
+        let other = (subjects.results?.first.map { instanceBoxes($0.instanceMask) } ?? [])
         // tiny specks are noise, not something to put a title on
-        return boxes.filter { $0.width * $0.height > 0.0004 }
+        let big = { (r: CGRect) in r.width * r.height > 0.0004 }
+        return (people.filter(big), other.filter(big))
+    }
+
+    /// Everything the finder sees, people first.
+    static func all(_ pb: CVPixelBuffer) -> [CGRect] { let f = find(pb); return f.people + f.other }
+
+    /// What "follow the biggest" takes: the biggest person, else the biggest other subject.
+    static func biggest(_ f: (people: [CGRect], other: [CGRect])) -> CGRect? {
+        let area = { (a: CGRect, b: CGRect) in a.width * a.height < b.width * b.height }
+        return f.people.max(by: area) ?? f.other.max(by: area)
+    }
+
+    /// The box around a body pose's confident points, raised a little for the head (joints stop at the eyes).
+    private static func poseBox(_ o: VNHumanBodyPoseObservation) -> CGRect? {
+        guard let pts = try? o.recognizedPoints(.all) else { return nil }
+        let f = pts.values.filter { $0.confidence > 0.3 }.map { CGPoint(x: $0.location.x, y: 1 - $0.location.y) }
+        guard f.count >= 4, let x0 = f.map(\.x).min(), let x1 = f.map(\.x).max(),
+              let y0 = f.map(\.y).min(), let y1 = f.map(\.y).max() else { return nil }
+        let head = (y1 - y0) * 0.15
+        return CGRect(x: x0, y: max(0, y0 - head), width: x1 - x0, height: y1 - y0 + head)
     }
 
     /// Vision's normalised rect (origin bottom-left) → picture coordinates (origin top-left).
@@ -220,7 +247,7 @@ final class ARObjectTracker {
         // lost: look for it again (twice a second) near where it was last seen
         if m.lost, now >= nextFind {
             nextFind = now + 0.5
-            if let again = ARPick.again(lastBox, in: ARFinder.find(pb)) { seed(again) }
+            if let again = ARPick.again(lastBox, in: ARFinder.all(pb)) { seed(again) }
         }
     }
 }

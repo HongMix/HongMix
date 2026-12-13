@@ -2430,7 +2430,7 @@
  "그래픽": "Graphic",
  "따라가게 할 그래픽 (예: 이름 타이틀). 투명 배경이 있는 입력.": "The graphic that follows (for example a name title): an input with a transparent background.",
  "가장 큰 것 따라가기": "Follow the biggest",
- "찾은 것 중 가장 큰 것을 따라갑니다": "Follows the biggest thing found",
+ "찾은 사람 중 가장 큰 사람을, 없으면 가장 큰 대상을 따라갑니다": "Follows the biggest person found, or else the biggest subject",
  "멈추기": "Stop",
  "그래픽은 오버레이 버튼으로 켜고 끕니다. 이 카메라가 Program에 있을 때만 보이고, 대상을 놓치면 사라졌다가 다시 찾으면 나타납니다.": "Turn the graphic on and off with an overlay button. It shows only while this camera is on Program; it fades out when the object is lost and back in when it is found again.",
  "따라가는 중": "Following",

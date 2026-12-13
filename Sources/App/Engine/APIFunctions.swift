@@ -1448,7 +1448,7 @@ enum APIProcessor {
             }
             guard cam.video.age < 0.5, let pb = cam.video.latest() else { return "No picture from the camera" }
             DispatchQueue.global(qos: .userInitiated).async {   // Vision: off the main thread
-                let b = ARFinder.find(pb).max { $0.width * $0.height < $1.width * $1.height }
+                let b = ARFinder.biggest(ARFinder.find(pb))
                 DispatchQueue.main.async { [weak g, weak cam] in
                     guard let b, let g, let cam else { e.lastMessage = "ARFollowAuto: " + L("찾은 것이 없습니다"); return }
                     ARFollowEngine.shared.follow(graphic: g, camera: cam, box: b)
