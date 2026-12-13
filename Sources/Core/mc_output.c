@@ -5,6 +5,7 @@
 #define MC_SRT_INTERNAL 1
 #include "mc_srt.h"
 #include "mc_stream_err.h"
+#include "mc_frame_fit.h"
 
 #include <libavformat/avformat.h>
 #include <libavcodec/avcodec.h>
@@ -1526,7 +1527,11 @@ static int encode_video_pb(mc_output *o, osession *s, void *pb, int64_t pts) {
     if (CVPixelBufferLockBaseAddress(cv, kCVPixelBufferLock_ReadOnly) == kCVReturnSuccess) {
         const uint8_t *base = (const uint8_t *)CVPixelBufferGetBaseAddress(cv);
         int stride = (int)CVPixelBufferGetBytesPerRow(cv);
-        if (base) ret = encode_video(o, s, base, stride, pts);
+        if (!mc_frame_fits((int)CVPixelBufferGetWidth(cv), (int)CVPixelBufferGetHeight(cv), CVPixelBufferGetBytesPerRow(cv),
+                           CVPixelBufferGetPixelFormatType(cv) == kCVPixelFormatType_32BGRA && !CVPixelBufferIsPlanar(cv),
+                           o->cfg.width, o->cfg.height))
+            ret = 0;   /* 2.9.5: wrong size / format: skip this frame (never read past the buffer) */
+        else if (base) ret = encode_video(o, s, base, stride, pts);
         CVPixelBufferUnlockBaseAddress(cv, kCVPixelBufferLock_ReadOnly);
     }
     CFRelease(cv);

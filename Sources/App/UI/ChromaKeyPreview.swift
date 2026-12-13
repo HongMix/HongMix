@@ -13,6 +13,7 @@ final class ChromaKeyPreview {
     private var pool: CVPixelBufferPool?
     private var poolSize = (0, 0)
     private var last: (src: CVPixelBuffer, settings: ChromaKeySettings, out: CVPixelBuffer)?
+    private var inFlight = false
 
     private init() {
         queue = ctx.device.makeCommandQueue()
@@ -23,11 +24,15 @@ final class ChromaKeyPreview {
     private let lock = NSLock()
 
     /// Main thread, when the preview closes: let go of the last frames and the pool (~100 MB at 4K).
-    func reset() { lock.lock(); last = nil; pool = nil; poolSize = (0, 0); lock.unlock() }
+    func reset() { lock.lock(); last = nil; pool = nil; poolSize = (0, 0); generation &+= 1; lock.unlock() }
+    private var generation = 0
 
+    /// 2.9.5: never waits for the GPU (this runs on the shared monitor display thread: a wait hitched PGM/PVW).
+    /// A new key is started and the previous result is shown until it is done.
     func key(_ src: CVPixelBuffer, premultiplied: Bool, settings: ChromaKeySettings) -> CVPixelBuffer? {
         lock.lock(); defer { lock.unlock() }
         if let l = last, l.src === src, l.settings == settings { return l.out }
+        guard !inFlight else { return last?.out }
         guard let pass, let cache, let queue, let tex = MetalContext.sourceTextures(for: src, cache: cache) else { return nil }
         let w = tex.width, h = tex.height
         if pool == nil || poolSize != (w, h) { pool = PixelBufferFactory.makePool(width: w, height: h, minimumCount: 3); poolSize = (w, h) }
@@ -38,10 +43,17 @@ final class ChromaKeyPreview {
         lp.srcW = Float(w); lp.srcH = Float(h)
         pass.encode(enc, luma: tex.luma, chroma: tex.chroma, layer: lp, out: outTex, settings: settings)
         enc.endEncoding()
+        inFlight = true
+        let gen = generation, keep = tex.keep
+        cmd.addCompletedHandler { [weak self] _ in
+            guard let self else { return }
+            _ = keep
+            self.lock.lock()
+            self.inFlight = false
+            if self.generation == gen { self.last = (src, settings, out) }
+            self.lock.unlock()
+        }
         cmd.commit()
-        cmd.waitUntilCompleted()
-        _ = tex.keep
-        last = (src, settings, out)
-        return out
+        return last?.out
     }
 }

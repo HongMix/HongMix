@@ -208,7 +208,8 @@ final class Blackbox: ObservableObject {
                 for k in self.pendingAfter.indices.reversed() {
                     let (id, left) = self.pendingAfter[k]
                     if let inc = self.incidents.first(where: { $0.id == id }) {
-                        self.write(data as Data, to: inc.folder, name: String(format: "after_%02d.jpg", 11 - left))
+                        let folder = inc.folder, d = data as Data
+                        self.queue.async { Self.write(d, to: folder, name: String(format: "after_%02d.jpg", 11 - left)) }
                     }
                     if left <= 1 { self.pendingAfter.remove(at: k) } else { self.pendingAfter[k].1 = left - 1 }
                 }
@@ -225,15 +226,21 @@ final class Blackbox: ObservableObject {
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd_HH-mm-ss"
         f.locale = Locale(identifier: "en_US_POSIX"); f.calendar = Calendar(identifier: .gregorian)   // 2.9.3: pruning reads it back
         let folder = (Blackbox.folder as NSString).appendingPathComponent("\(f.string(from: now))_\(kind.rawValue)")
-        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        for (k, t) in thumbs.enumerated() { write(t.1, to: folder, name: String(format: "before_%02d.jpg", k + 1)) }
-        if let (name, text) = attachment, let d = text.data(using: .utf8) { write(d, to: folder, name: name) }
+        // 2.9.5: the folder, pictures and log line are written on the blackbox queue (a signal drop is exactly when
+        // the main thread must not wait on the disk); the data is taken here
+        let before = thumbs.map(\.1)
         let inc = Incident(time: now, kind: kind, detail: detail, folder: folder)
+        let line = logLine(inc)
+        queue.async {
+            try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            for (k, d) in before.enumerated() { Self.write(d, to: folder, name: String(format: "before_%02d.jpg", k + 1)) }
+            if let (name, text) = attachment, let d = text.data(using: .utf8) { Self.write(d, to: folder, name: name) }
+            Self.appendLog(line)
+        }
         AppLog.warn("\(kindLabel(kind)): \(detail)")
         incidents.insert(inc, at: 0)
         if incidents.count > 200 { incidents.removeLast() }
         pendingAfter.append((inc.id, 10))
-        appendLog(inc)
         Self.pruneSoon()
     }
 
@@ -267,7 +274,7 @@ final class Blackbox: ObservableObject {
         }
     }
 
-    private func write(_ data: Data, to folder: String, name: String) {
+    private static func write(_ data: Data, to folder: String, name: String) {
         try? data.write(to: URL(fileURLWithPath: (folder as NSString).appendingPathComponent(name)))
     }
 
@@ -282,11 +289,15 @@ final class Blackbox: ObservableObject {
         try? fm.moveItem(atPath: path, toPath: base + ".1.txt")
     }
 
-    private func appendLog(_ i: Incident) {
+    private func logLine(_ i: Incident) -> String {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return "\(f.string(from: i.time))\t\(kindLabel(i.kind))\t\(i.detail)\t\((i.folder as NSString).lastPathComponent)\n"
+    }
+
+    /// Blackbox queue.
+    private static func appendLog(_ line: String) {
         let path = (Blackbox.folder as NSString).appendingPathComponent("incidents.txt")
         Blackbox.rotateLog(path)
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        let line = "\(f.string(from: i.time))\t\(kindLabel(i.kind))\t\(i.detail)\t\((i.folder as NSString).lastPathComponent)\n"
         if let fh = FileHandle(forWritingAtPath: path) {
             fh.seekToEndOfFile(); fh.write(line.data(using: .utf8)!); try? fh.close()
         } else {

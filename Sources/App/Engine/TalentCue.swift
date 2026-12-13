@@ -153,8 +153,13 @@ final class TalentCue: ObservableObject {
             }
             return
         }
-        guard let d = try? Data(contentsOf: Self.liveURL), d != lastLive,
-              let l = try? JSONDecoder().decode(Live.self, from: d) else { return }
+        guard let d = try? Data(contentsOf: Self.liveURL) else { return }
+        applyLive(d)
+    }
+
+    /// Main thread: the live file's content (read elsewhere) if it is new.
+    private func applyLive(_ d: Data) {
+        guard d != lastLive, let l = try? JSONDecoder().decode(Live.self, from: d) else { return }
         lastLive = d
         applying = true
         if settings != l.settings { settings = l.settings }
@@ -169,9 +174,35 @@ final class TalentCue: ObservableObject {
 
     private func startSync() {
         readLive(maxAge: 600)     // a restarted HongMix picks up the message and timer that were on (not a day-old one)
-        let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in self?.readLive() }
+        // 2.9.5: the file is looked at off the main thread (its date and size; read only when they change), and the
+        // main thread is touched only when it did
+        let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in self?.pollLive() }
         RunLoop.main.add(t, forMode: .common)
         syncTimer = t
+    }
+
+    private let pollQueue = DispatchQueue(label: "HongMix.talentcue.poll", qos: .utility)
+    private var polling = false                                   // main
+    private var lastStamp: (Date, Int)?                           // pollQueue
+
+    private func pollLive() {
+        guard !polling else { return }
+        polling = true
+        pollQueue.async { [weak self] in
+            guard let self else { return }
+            var data: Data?
+            let a = try? FileManager.default.attributesOfItem(atPath: Self.liveURL.path)
+            if let m = a?[.modificationDate] as? Date, let n = (a?[.size] as? NSNumber)?.intValue {
+                if self.lastStamp.map({ $0.0 != m || $0.1 != n }) ?? true {
+                    self.lastStamp = (m, n)
+                    data = try? Data(contentsOf: Self.liveURL)
+                }
+            }
+            DispatchQueue.main.async {
+                self.polling = false
+                if let data { self.applyLive(data) }
+            }
+        }
     }
 
     private static func newToken() -> String {

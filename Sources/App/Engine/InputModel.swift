@@ -923,8 +923,16 @@ class InputSource: ObservableObject, Identifiable {
             if let old { DispatchQueue.global(qos: .utility).async { withExtendedLifetime(old) {} } }
         }
     }
-    /// Render thread: Vision worker for this input (nil while background removal is off).
-    var bgRemover: BackgroundRemover?
+    /// Vision worker for this input (nil while background removal is off). Set by the render thread, read by the
+    /// UI once a second: guarded like `upscaler` (2.9.5: the UI read a remover the render thread had just freed).
+    private var bgRemoverStore: BackgroundRemover?
+    var bgRemover: BackgroundRemover? {
+        get { paramsLock.lock(); defer { paramsLock.unlock() }; return bgRemoverStore }
+        set {
+            paramsLock.lock(); let old = bgRemoverStore; bgRemoverStore = newValue; paramsLock.unlock()
+            if let old, old !== newValue { DispatchQueue.global(qos: .utility).async { withExtendedLifetime(old) {} } }
+        }
+    }
     /// Render thread: last alpha/key result, reused while fill and key frames don't change.
     var keyCacheFill: CVPixelBuffer?
     var keyCacheKey: CVPixelBuffer?
