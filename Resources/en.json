@@ -3538,5 +3538,7 @@
   "Pre (자기 레벨)": "Pre (own level)",
   "보내는 레벨": "Send level",
   "Master − %@": "Master − %@",
-  "다른 색 보정(노출·색온도·리프트)이 있어 결과가 다를 수 있음": "Other color settings (exposure, temperature, lift) are set: the result may differ"
+  "다른 색 보정(노출·색온도·리프트)이 있어 결과가 다를 수 있음": "Other color settings (exposure, temperature, lift) are set: the result may differ",
+  "AUX 출력 매트릭스 숨기기": "Hide the AUX output matrix",
+  "AUX 출력 매트릭스 보기 (Output 2–4 소스 바꾸기)": "Show the AUX output matrix (change Output 2–4 sources)"
 }

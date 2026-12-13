@@ -535,6 +535,26 @@ struct TopBar: View {
     }
 }
 
+/// 2.9.4: one click shows / hides the AUX output matrix at the bottom (hidden = no height; the input area keeps it).
+struct AuxToggleButton: View {
+    @AppStorage(AuxMatrixBar.shownKey) private var shown = false
+
+    var body: some View {
+        Button { shown.toggle() } label: {
+            Text("AUX")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(shown ? .white : Theme.buttonText)
+                .padding(.horizontal, 10)
+                .frame(height: 30)
+                .background(shown ? Theme.brand.opacity(0.85) : Theme.button)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+                .hmBevel(cornerRadius: Theme.radius)
+        }
+        .buttonStyle(.plain)
+        .help(shown ? L("AUX 출력 매트릭스 숨기기") : L("AUX 출력 매트릭스 보기 (Output 2–4 소스 바꾸기)"))
+    }
+}
+
 /// 2.9.4: a password is set but TCP 8099 (Companion's vMix module, which can't send one) still takes any device on
 /// the network. Click = Settings › Network. "Keep as it is" there hides it.
 struct TCPOpenChip: View {
@@ -948,6 +968,7 @@ struct BottomBar: View {
 
             OutputBarButton(title: "Record", kind: .record, outputsSheet: $outputsSheet)
             OutputBarButton(title: "External", kind: .ndi, alsoKind: .decklink, outputsSheet: $outputsSheet)
+            AuxToggleButton()
             OutputBarButton(title: "Stream", kind: .stream, outputsSheet: $outputsSheet)
             FullscreenBarButton()
             ToolBarWindowButton(title: "Replay", symbol: "gobackward", windowID: "replay",
