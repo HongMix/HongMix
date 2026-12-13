@@ -3177,8 +3177,11 @@ final class SwitcherEngine {
     @ObservationIgnored private var tickTaps: ClockTaps?                              // render thread
     /// 2.9.5: slot stores held back until the tick's single GPU wait (render thread).
     @ObservationIgnored private var pendingStores: [(VideoSlot, CVPixelBuffer)] = { var a: [(VideoSlot, CVPixelBuffer)] = []; a.reserveCapacity(16); return a }()
-    /// `defaults write … legacyGPUWaits -bool true`: the 2.9.4 path (a wait after every pass). Read at launch.
-    static let legacyGPUWaits = UserDefaults.standard.bool(forKey: "legacyGPUWaits")      // render thread
+    /// Option (Settings > Engine, off): one GPU wait per frame. Off = the 2.9.4 path (a wait after every pass), which
+    /// kept NDI loopback audio steadier in the 2.9.5 soak A/B. `legacyGPUWaits` still forces the old path. Read at launch.
+    static let singleGPUWaitKey = "singleGPUWait"
+    static let legacyGPUWaits = !UserDefaults.standard.bool(forKey: singleGPUWaitKey)
+        || UserDefaults.standard.bool(forKey: "legacyGPUWaits")                         // render thread
     @ObservationIgnored private var slowTickMarks: [(String, CFTimeInterval)] = { var a: [(String, CFTimeInterval)] = []; a.reserveCapacity(16); return a }()   // stateLock
     @ObservationIgnored private var slowTickStart: CFTimeInterval = 0   // stateLock
     @ObservationIgnored private var slowTickEnd: CFTimeInterval = 0     // stateLock

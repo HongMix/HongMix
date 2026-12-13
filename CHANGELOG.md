@@ -2,7 +2,7 @@
 
 Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix/releases). Back to the [README](README.md) · [한국어](CHANGELOG.ko.md)
 
-## 2.9.5 — audio on its own clock, one GPU wait per frame
+## 2.9.5 — stability, Companion API, audio on its own clock
 
 _Not released yet_
 
@@ -14,7 +14,7 @@ _Not released yet_
 - **State API for Companion and your own tools**: `GET /api/state` and TCP `STATE` (everything in `/companion.json` plus input keys, levels in dBFS, outputs and their errors, buses, HyperDeck/Videohub, transitions, stingers); `SUBSCRIBE STATE` and `ws://…:8088/api/ws` push only what changed (at most 15 times a second, levels 10); `GET /api/info` / TCP `HELLO` say what this version supports (API version "1"). Same sign-in as before. `docs/api/functions.json` now types every function (parameters, category, state paths, safe), checked against the code by a test. `/companion.json` and the vMix XML are unchanged.
 
 **Performance**
-- Program, Preview, buses 2–4, fullscreen and displays wait for the GPU once per frame instead of once per pass. The mixer's passes are chained on the GPU so a pass that reads an earlier one's output always sees it finished. `defaults write <bundle id> legacyGPUWaits -bool true` brings back the old path.
+- **One GPU wait** (Settings › Engine › Advanced, off by default, experimental): Program, Preview, buses 2–4, fullscreen and displays wait for the GPU once per frame instead of once per pass, with the mixer's passes chained on the GPU. Off keeps the 2.9.4 timing, which kept NDI loopback audio steadier in testing. Applies after restarting the app.
 - A stinger that ducks Program no longer copies the audio weights every frame.
 - Input tiles scrolled out of sight stop drawing and stop making thumbnails (checked on every scroll step, not only on resize) and show their last picture at once when they come back; HyperDeck status no longer redraws every tile. New option, off by default: Settings › General › **Pause thumbnails while scrolling**.
 - Less work on the main thread: output rotation and scaling no longer hold the output's lock (routing and stats never wait on the GPU); the chroma-key preview, incident snapshots, Talent Cue's live file, browser-window snapshots, the DeckLink device list and the Chrome keep-drawing check all run off it; the replay system timecode redraws at most 25 times a second; PTZ keep-alive timers run only while a joystick or rocker is held; LUT and key caches no longer build strings every frame.
