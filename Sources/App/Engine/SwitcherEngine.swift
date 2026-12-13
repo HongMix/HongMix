@@ -800,6 +800,10 @@ final class SwitcherEngine {
 
     func removeInput(_ input: InputSource) {
         InputMonitorWindow.close(input.id)
+        ARFollowWindow.close(input.id)
+        // a removed graphic stops following; follows on a removed camera stop too
+        let ar = ARFollowEngine.shared
+        for (g, f) in ar.follows where g == input.id || f.camera == input.id { ar.stop(graphic: g) }
         inputs.removeAll { $0.id == input.id }
         (input as? VirtualInput)?.link(nil)
         linkVirtualInputs()
@@ -2347,11 +2351,16 @@ final class SwitcherEngine {
         return ids
     }
 
-    private func overlayLayer(_ input: InputSource?, alpha: Float, settings os: OverlaySettings) -> LayerInput {
+    private func overlayLayer(_ input: InputSource?, alpha: Float, settings os: OverlaySettings, program: UUID? = nil) -> LayerInput {
         var l = layer(input, mixAlpha: alpha)
-        guard input != nil else { return l }
+        guard let input else { return l }
         let e = alpha * alpha * (3 - 2 * alpha)
-        if os.pip {
+        // AR follow: the graphic sits next to an object in the Program camera (and only over that camera)
+        if let f = ARFollowEngine.shared.shift(graphic: input.id, onAir: program, at: CACurrentMediaTime()) {
+            l.params.panX += Float(f.dx * 2)
+            l.params.panY -= Float(f.dy * 2)
+            l.params.mixAlpha *= Float(f.alpha)
+        } else if os.pip {
             l.params.zoom *= os.pipZoom
             l.params.panX += os.pipX
             l.params.panY += os.pipY
@@ -2469,7 +2478,7 @@ final class SwitcherEngine {
         layers[0] = layer(pgm)
         layers[1] = st.transitionActive ? layer(pvw) : LayerInput.empty
         for (i, o) in st.overlays.enumerated() where o.alpha > 0 {
-            layers[2 + i] = overlayLayer(find(o.id), alpha: o.alpha, settings: st.overlaySettings[i])
+            layers[2 + i] = overlayLayer(find(o.id), alpha: o.alpha, settings: st.overlaySettings[i], program: st.programID)
         }
         if let sg = st.stinger { layers[10] = layer(find(sg.id)) }
         if avs?.testToPGM == true, let tsig = avs?.test { for i in layers.indices { layers[i] = i == 0 ? layer(tsig) : LayerInput.empty } }

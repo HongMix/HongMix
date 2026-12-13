@@ -49,7 +49,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Audio Bus](#audio-bus) | 24 | 85 | 6 |
 | [Input](#input) | 39 | 52 | 24 |
 | [Input Layers & Position](#input-layers--position) | 22 | 31 | 11 |
-| [Titles, Data, Clocks & Captions](#titles-data-clocks--captions) | 65 | 67 | 35 |
+| [Titles, Data, Clocks & Captions](#titles-data-clocks--captions) | 69 | 71 | 39 |
 | [Lists, Media & Video Cue](#lists-media--video-cue) | 46 | 47 | 17 |
 | [Browser](#browser) | 9 | 9 | 1 |
 | [NDI / SRT / OMT](#ndi--srt--omt) | 3 | 3 | 1 |
@@ -61,7 +61,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Windows & UI](#windows--ui) | 17 | 18 | 18 |
 | [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 60 | 67 | 45 |
 | [Test hooks](#appendix-test-hooks) | 18 | 18 | 18 |
-| **Total** | **479** | **655** | **251** |
+| **Total** | **483** | **659** | **255** |
 
 ## Transition
 
@@ -352,6 +352,10 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `TitleDeskSelect` <sup>HM</sup> | Value | Title Desk: selects the card with this name as NEXT. |
 | `TitleDeskNextRow` <sup>HM</sup> |  | Title Desk: the NEXT card, if it comes from data, shows the next row (the next rider). |
 | `TitleDeskPreviousRow` <sup>HM</sup> |  | Title Desk: the NEXT data card shows the previous row. |
+| `ARFollow` <sup>HM</sup> | Input=graphic, Value=camera,x,y,w,h | AR follow: the graphic (e.g. a name title on an overlay) sticks next to the object in that box (0…1 from the top left) and moves with it. It shows only while the camera is on Program. |
+| `ARFollowAuto` <sup>HM</sup> | Input=graphic, Value=camera | Like ARFollow, on the biggest person HongMix finds in the camera (else the biggest other subject). |
+| `ARFollowStop` <sup>HM</sup> | [Input=graphic] | Stops an AR follow; without Input, all of them. |
+| `ARFollowPosition` <sup>HM</sup> | Input=graphic, Value=Above\|Below\|Left\|Right[,gap] | Where the graphic sits next to its object, and the gap (0–0.3 of the picture). |
 
 ## Lists, Media & Video Cue
 
