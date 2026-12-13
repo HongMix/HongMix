@@ -7,6 +7,10 @@ enum RemotePaths {
     static func allowed(_ raw: String, home: String) -> Bool {
         if raw.isEmpty { return true }                           // "" = off / clear
         if raw.contains("://") { return false }                  // file:// and friends: not a plain path
+        // NUL / control characters: C code (ffmpeg, fopen) would cut the path there
+        if raw.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) { return false }
+        // "..": standardizingPath drops it by text before symlinks are seen (/Volumes/Macintosh HD/../Users/…)
+        if raw.split(separator: "/").contains("..") { return false }
         let expanded = raw.hasPrefix("~") ? home + raw.dropFirst() : raw
         let path = resolved((expanded as NSString).standardizingPath)
         guard path.hasPrefix("/") else { return false }
