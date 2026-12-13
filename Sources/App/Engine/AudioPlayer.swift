@@ -209,7 +209,11 @@ final class AudioPlayerEngine: ObservableObject {
         case "audioplayeradd":          // Value = an audio file or a folder (its audio files by name)
             guard !paths.isEmpty else { return "No audio file at \(value)" }
             add(paths: paths)
-        case "audioplayerplay": if current == nil { play(selected ?? order.first) } else if paused { resume() }
+        case "audioplayerplay":         // Value = track number in the shown playlist (1 = first); empty = play / resume
+            if let n = Int(value.trimmingCharacters(in: .whitespaces)) {
+                guard doc.tracks.indices.contains(n - 1) else { return "No track \(n) in \(doc.lists[doc.shown].name)" }
+                play(doc.tracks[n - 1].id)
+            } else if current == nil { play(shownSelection ?? order.first) } else if paused { resume() }
         case "audioplayerpause": pause()
         case "audioplayerplaypause": togglePlay()
         case "audioplayerstop": stop()

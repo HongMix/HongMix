@@ -2698,9 +2698,9 @@
  {
   "name": "AudioPlayerPlay",
   "section": "Lists & Media",
-  "params": "",
-  "en": "Plays the selected (or first) track; resumes when paused.",
-  "ko": "선택한(또는 첫) 곡을 재생합니다. 일시정지 중이면 이어서 재생합니다.",
+  "params": "Value",
+  "en": "Value = track number in the shown playlist (1 = first): plays it now (crossfades). Empty: plays the selected (or first) track; resumes when paused.",
+  "ko": "Value = 보이는 재생목록의 곡 번호(1 = 첫 곡): 바로 재생(크로스페이드). 비우면 선택한(또는 첫) 곡을 재생하고, 일시정지 중이면 이어서 재생합니다.",
   "aliases": [],
   "scope": "all",
   "hongmix_extension": true
