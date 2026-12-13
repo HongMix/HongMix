@@ -1,4 +1,5 @@
 import Foundation
+import os
 import AVFoundation
 import QuartzCore
 import CoreAudio
@@ -426,11 +427,25 @@ final class AudioMixer: ObservableObject {
 
     // MARK: Mix (render thread)
 
+    /// 2.9.5 B-4: true while an AudioBlockClock (not the render loop) ticks the mix. Off by default.
+    private let ownClockState = OSAllocatedUnfairLock(initialState: false)
+    var ownClockActive: Bool { ownClockState.withLock { $0 } }
+    func setOwnClockActive(_ on: Bool) { ownClockState.withLock { $0 = on } }
+
     /// Mixes `frames` samples into all buses. `weights` = program contribution per input for audio-follow-video.
     /// Returns the number of frames produced; read buses with `bus(_:)` and ISO feeds with `iso(_:)`.
     /// `minus`: key = mix-minus id (its main excluded input), value = a second input excluded too (or the key itself).
+    /// 2.9.5 B-4 (`audioOwnClock`): `fromOwnClock` = called by the AudioBlockClock thread. While that clock is
+    /// active (setOwnClockActive), a call from the render loop mixes nothing and returns 0, so the mix can never
+    /// be ticked twice (two threads draining the input rings) even if both still call it.
     @discardableResult
-    func mix(inputs: [InputSource], weights: [UUID: Float], frames requested: Int, isoIDs: Set<UUID>, minus: [UUID: UUID] = [:]) -> Int {
+    func mix(inputs: [InputSource], weights: [UUID: Float], frames requested: Int, isoIDs: Set<UUID>, minus: [UUID: UUID] = [:],
+             fromOwnClock: Bool = false) -> Int {
+        if ownClockActive != fromOwnClock {
+            // render loop while the own clock runs: nothing (no double tick). Own clock while it is off
+            // (a block in flight as it stops): nothing either.
+            return 0
+        }
         let mixNow = CACurrentMediaTime()
         let n = min(requested, maxFrames)
         diagDSP = 0
@@ -647,20 +662,26 @@ final class AudioMixer: ObservableObject {
             if live {
                 // Last-resort safety net only (source burst / stall recovery): normal drift never
                 // gets here because the resampler holds the fill at `fillTarget`.
-                if avail > n + fillTarget + liveSkipExcess {
-                    ring.skip(frames: avail - n - fillTarget)
-                    ring.resetDrift(keepRate: true)
+                // 2.9.5: through the faded re-align below (this block fades out, the excess is skipped after
+                // it, the next block fades in), not a hard skip before the read (a click on air).
+                if syncAction == 0 && avail > n + fillTarget + liveSkipExcess {
+                    syncAction = 1
+                    syncSkip = avail - n - fillTarget
                 }
                 got = ring.readAdaptive(into: tmpBuf, frames: n, target: fillTarget)
             } else {
                 // 2.8.10: not for a timed file in lip sync: it trimmed to the cushion and the sync then jumped
                 // back (a second jump); the sync already corrects a gross error (> 0.25 s) at once
-                if avail > n + maxLatency + delay && !(fileSync && ring.headPresentation != nil) {
-                    ring.skip(frames: avail - n - cushion - delay)
-                    avail = ring.available
+                // 2.9.5: faded like the live safety net (skip after this block, which fades out)
+                if syncAction == 0 && avail > n + maxLatency + delay && !(fileSync && ring.headPresentation != nil) {
+                    syncAction = 1
+                    syncSkip = avail - n - cushion - delay
                 }
                 got = ring.read(into: tmpBuf, frames: n)
             }
+            // 2.9.5: a file that runs dry mid-block stepped from full level to silence (and back when it
+            // resumed): fade the last sound out and the next sound in. Live sources: the drift reader does it.
+            let underrunFade = got < n && !live && syncAction == 0
             if got < n {
                 (tmpBuf + got * 2).initialize(repeating: 0, count: (n - got) * 2)
                 input.recordMixUnderflow()
@@ -683,11 +704,20 @@ final class AudioMixer: ObservableObject {
                 // 2.8.10: entries of removed inputs never clear themselves; drop all (a lost 5 ms fade-in is harmless) before the reserved capacity could grow
                 if syncFadeIn.count >= 48 { syncFadeIn.removeAll(keepingCapacity: true) }
                 syncFadeIn[input.id] = Self.syncRampFrames
-            } else if let left = syncFadeIn[input.id], got > 0 {
-                let total = Self.syncRampFrames
-                let k = min(left, got)
-                Self.syncRamp(tmpBuf, frames: k, offset: total - left, total: total, out: false)
-                if left - k > 0 { syncFadeIn[input.id] = left - k } else { syncFadeIn.removeValue(forKey: input.id) }
+            } else {
+                if let left = syncFadeIn[input.id], got > 0 {
+                    let total = Self.syncRampFrames
+                    let k = min(left, got)
+                    Self.syncRamp(tmpBuf, frames: k, offset: total - left, total: total, out: false)
+                    if left - k > 0 { syncFadeIn[input.id] = left - k } else { syncFadeIn.removeValue(forKey: input.id) }
+                }
+                if underrunFade {
+                    // fade out what this block still had (nothing: the last block already ended, nothing to do)
+                    let k = min(Self.syncRampFrames, got)
+                    Self.syncRamp(tmpBuf + (got - k) * 2, frames: k, offset: 0, total: k, out: true)
+                    if syncFadeIn.count >= 48 { syncFadeIn.removeAll(keepingCapacity: true) }
+                    syncFadeIn[input.id] = Self.syncRampFrames      // the sound fades back in when it resumes
+                }
             }
             if offAir {
                 // Live source off air: consumed at the controlled rate (not drained to zero) so the
