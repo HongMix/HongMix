@@ -2,7 +2,9 @@
 
 Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix/releases). Back to the [README](README.md) · [한국어](CHANGELOG.ko.md)
 
-## 2.9.2 (unreleased) — smooth Lip Sync Check, crash and stall fixes
+## 2.9.2 — smooth Lip Sync Check, crash and stall fixes
+
+_Released 2026-12-13_
 
 - **Curves glide.** Mouth open / Sound level scroll continuously instead of jumping every 0.25 s; new points slide in at the NOW line. The motion runs on Core Animation (the curve is redrawn only when new data arrives, and only while the window can be seen). Points sit on fixed 0.1 s slots and the scale eases, so the shape no longer shimmers. Analysis cost is unchanged (≤ 5 looks, ≤ 4 updates a second).
 - **Steady result.** The big number is the median of the last 3 results, eased over about 1.2 s and rounded to 10 ms, with a rolling-digit change. Frames and Apply use the same number.
