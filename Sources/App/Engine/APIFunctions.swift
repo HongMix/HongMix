@@ -116,6 +116,24 @@ enum APIProcessor {
         return l.hasPrefix("http://") || l.hasPrefix("https://")
     }
 
+    /// 2.9.3: from another device a file or folder must be in a media place — ~/Movies, ~/Pictures, ~/Music,
+    /// ~/Desktop, ~/Downloads or an external disk (/Volumes/…), after ~ and symlinks are resolved. Never
+    /// ~/Documents, ~/Library, hidden folders or system paths. On this Mac (or with
+    /// `remoteAnyFilePath` set) anything goes, as before.
+    static func remotePathOK(_ raw: String) -> Bool {
+        guard remoteCaller, !UserDefaults.standard.bool(forKey: "remoteAnyFilePath") else { return true }
+        return RemotePaths.allowed(raw, home: NSHomeDirectory())
+    }
+    private static let pathRefused = "From another device only files in Movies, Pictures, Music, Desktop, Downloads or an external disk"
+
+    /// From another device only network sources for stream inputs (no local files).
+    private static func remoteStreamOK(_ s: String) -> Bool {
+        guard remoteCaller else { return true }
+        let l = s.lowercased()
+        return ["rtmp://", "rtmps://", "srt://", "rtsp://", "rtsps://", "http://", "https://", "udp://", "rtp://"]
+            .contains { l.hasPrefix($0) }
+    }
+
     /// From another device a snapshot is a file name in ~/Pictures/HongMix (any folder in Value is dropped).
     /// Pressing the same Snapshot key again replaces that file, as in vMix and 2.6.0.
     private static func snapshotPath(_ value: String) -> String?? {
@@ -902,6 +920,7 @@ enum APIProcessor {
             f.selectItem(n - 1, play: f.playing)
         case "listadd":
             guard let f = input as? FFmpegInput, !value.isEmpty else { return "List input + Value=path" }
+            guard remotePathOK(value) else { return pathRefused }
             f.addItems([(value as NSString).expandingTildeInPath])
         case "listremove":
             guard let f = input as? FFmpegInput, let n = Int(value) else { return "List input + Value=n" }
@@ -949,6 +968,7 @@ enum APIProcessor {
         // LUT
         case "setlut":            // Input=…, Value=/path/file.cube ("" = off)
             guard let i = input else { return needInput() }
+            guard remotePathOK(value) else { return pathRefused }
             i.lutPath = (value as NSString).expandingTildeInPath
         case "setlutstrength":    // Value=0…1
             guard let i = input, let v = float(value) else { return "Input + Value=0…1" }
@@ -1129,10 +1149,12 @@ enum APIProcessor {
             guard let m = Int(value), RecordingSafety.warnOptions.contains(m) else { return "Value=10|30|60|0" }
             e.recordingSafety.warnMinutes = m
         case "setrecordbackup":        // HongMix: Value=folder ("" = off) — backup recording of every record output (next start)
+            guard remotePathOK(value) else { return pathRefused }
             for o in e.outputs where o.config.kind == .record { o.config.backupFolder = value }
         case "setrecordspill":         // HongMix: Value=on|off[,folder] — continue on another disk when full (next start)
             let parts = value.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
             let on = (parts.first ?? "").lowercased() == "on"
+            if parts.count > 1 { guard remotePathOK(parts[1]) else { return pathRefused } }
             for o in e.outputs where o.config.kind == .record {
                 o.config.spillToBackupWhenFull = on
                 if parts.count > 1 { o.config.spillFolder = parts[1] }
@@ -1322,6 +1344,7 @@ enum APIProcessor {
                 guard let n = Int(value), list.playlist.indices.contains(n - 1) else { return "Value=1…\(list.playlist.count)" }
                 list.selectItem(n - 1, play: list.playing)
             case "listadd":
+                guard remotePathOK(value) else { return pathRefused }
                 let path = (value as NSString).expandingTildeInPath
                 guard FileManager.default.fileExists(atPath: path) else { return "File not found: \(value)" }
                 list.addItems([path])
@@ -1553,7 +1576,9 @@ enum APIProcessor {
         case "settextvisible", "setimagevisible": doc.fields[idx].visible.toggle()
         case "settextvisibleon", "setimagevisibleon": doc.fields[idx].visible = true
         case "settextvisibleoff", "setimagevisibleoff": doc.fields[idx].visible = false
-        case "setimage": doc.fields[idx].imagePath = value
+        case "setimage":
+            guard remotePathOK(value) else { return pathRefused }
+            doc.fields[idx].imagePath = value
         default: return "Unknown title function"
         }
         t.document = doc
@@ -1613,6 +1638,11 @@ enum APIProcessor {
         if parts.count == 1, ["videocue", "multilayout", "clock", "videocall", "guest", "testsignal"].contains(parts[0].lowercased()) { parts.append("") }    // no path needed
         guard parts.count == 2 else { return "Value=Type|Path" }
         let type = parts[0].lowercased(), arg = parts[1]
+        // 2.9.3: from another device, local files only from media places, stream / web inputs only network addresses
+        if ["video", "audiofile", "media", "photos", "pdf", "slides", "powerpoint", "virtualset", "image"].contains(type),
+           !remotePathOK(arg) { return pathRefused }
+        if ["stream", "srt", "rtmp"].contains(type), !remoteStreamOK(arg) { return "Value=Stream|network address (rtmp, srt, rtsp, http…)" }
+        if ["browser", "web", "webbrowser"].contains(type), !remoteURLOK(arg) { return "Value=Browser|http(s) address" }
         var c: InputConfig
         switch type {
         case "video", "audiofile", "media":

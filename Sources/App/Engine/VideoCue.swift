@@ -466,6 +466,7 @@ final class VideoCueEngine: ObservableObject {
             goGroup(g.id)
         case "videocueadd":
             guard !value.isEmpty, FileManager.default.fileExists(atPath: value) else { return "Value=file path" }
+            guard APIProcessor.remotePathOK(value) else { return "From another device only files in Movies, Pictures, Music, Desktop, Downloads or an external disk" }
             add(paths: [value])
         default: return "Unknown Video Cue function"
         }
