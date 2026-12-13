@@ -755,6 +755,9 @@ struct SettingsView: View {
             StorageSettings()
                 .tabItem { Label(L("저장 공간"), systemImage: "internaldrive") }
 
+            EngineOptionsSettings()
+                .tabItem { Label(L("엔진"), systemImage: "cpu") }
+
             AboutView()
                 .tabItem { Label(L("정보"), systemImage: "info.circle") }
 
@@ -814,6 +817,7 @@ struct RemoteControlSection: View {
                 Text(APIAccess.tcpNeedsList ? L("다른 웹사이트가 브라우저를 통해 명령을 보내는 것은 항상 차단됩니다. 비밀번호를 정하면 웹 리모트·HTTP API 접속 때 묻습니다(사용자 이름은 아무거나). 카메라 탤리(/tally)는 보기만 할 수 있어 비밀번호 없이 열립니다. TCP 8099(Companion vMix 모듈)는 비밀번호를 물을 수 없어서, 비밀번호를 정하면 이 맥과 허용한 IP에서만 열립니다. 바꾼 설정은 바로 적용됩니다.") : L("다른 웹사이트가 브라우저를 통해 명령을 보내는 것은 항상 차단됩니다. 비밀번호를 정하면 웹 리모트·HTTP API 접속 때 묻습니다(사용자 이름은 아무거나). 카메라 탤리(/tally)는 보기만 할 수 있어 비밀번호 없이 열립니다. TCP 8099(Companion vMix 모듈)는 IP 제한만 적용됩니다. 바꾼 설정은 바로 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
                 TCPWarning(apiMode: apiMode, apiPassword: apiPassword, apiAllowed: apiAllowed, tick: $tcpRuleTick)
+                TCPSignInControls(apiPassword: apiPassword)
                 Toggle(L("웹페이지 연결 허용 (이 맥의 브라우저, 비밀번호 필요)"), isOn: $webPages)
                 if webPages {
                     HStack {

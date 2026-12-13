@@ -10,12 +10,15 @@ _Not released yet_
 - **Stinger 1–4.** Four stingers. The main window looks as before: the picker under the T-bar now chooses Stinger 1–4 by name (plus its media and cut point, as before) and STINGER runs the chosen one; ⌃⌥1–4 run each directly. Tools › Stinger Settings (⌥⌘S, opens on the chosen one): tabs 1–4 with name, media (codec, alpha), length, a 12-frame filmstrip with how much each frame covers, automatic cut point, sound and level, "program −10 dB during the stinger", and Play in Preview (not on air). API `Stinger1`–`Stinger4`, `SetStinger2`–`SetStinger4`, rundown actions. An older project's stinger stays Stinger 1. Stingers use ⌃⌥1–4 because ⌥1–4 already pick transitions 1–4.
 - **Tool window look.** The AUX, audio matrix, color match and Stinger windows look like broadcast gear: dark panels, hardware-style keys that light when active, monospaced numbers, and one set of tally colors (red on air, green on / OK, amber selected / the source now, blue Pre).
 - **AUX video matrix.** Tools › AUX Video Matrix (⌥⌘A), its own window: Output 2–4 × PGM / CLEAN / PVW / MV / inputs, the source going out in orange, outputs and monitors on each row, a lock (locked rows need a second press within 2 s), always on top.
-- **Audio matrix.** Tools › Audio Matrix (⌥⌘U; ⌥⌘M is macOS Minimize All): click a cell to send, drag up/down for the send level (dB), ⌥-click for Pre (blue) / Post (amber), editable bus names, bus meters, and which bus (or, for stream outputs, mix-minus) each output carries.
+- **Audio matrix.** Tools › Audio Matrix (⌥⌘U; ⌥⌘M is macOS Minimize All): click a cell to send, drag up/down for the send level (dB), ⌥-click for Pre (blue) / Post (green), editable bus names, bus meters, and which bus (or, for stream outputs, mix-minus) each output carries.
 - **Camera color match.** Tools › Camera Color Match (⌥⌘C): a reference and cameras to match; by color chart, same scene or skin tones; live pictures with a before/after split; ΔE average and largest, a verdict, and a table of the values. It sets white balance (temperature / tint), gain, gamma, lift and saturation per RGB channel, fitted through the same color stage the renderer uses (faces: white balance, gain and saturation only). By default the change shows in Preview and the window first, then goes on air over one second; Original or ⌘Z puts it back; optional .cube LUT of the whole color stage. Under the pictures, scopes side by side (RGB parade, vectorscope or waveform): the reference, and the target with its original in grey and the match in color.
 - **TCP 8099 warning.** With a password set, TCP 8099 (Companion's vMix module can't send one) is still open to the network: Settings › Network says so and offer "allow only the devices connected now" (a TCP-only list; the web remote's list stays as it is) or "this Mac only".
 
+- **TCP sign-in and tokens.** Settings › Network › "Require password on TCP too" (off by default): TCP 8099 clients send `AUTH <password or token>` first, 5 wrong tries in a minute lock that device for a minute, and this Mac isn't exempt. TCP tokens with a scope: "Switch only" (cut, transitions, stingers, overlays, volume, mute, rundown next/previous) or "Full". Changes apply at once.
+- **Settings › Engine.** Recording auto-restart into a new file after a disk write error (on by default; 2/5/10 s, up to 5 tries). DeckLink scheduled playback on the card's clock and DeckLink output/input recovery when the device is reconnected (both off, untested on hardware). Input frame sync (off) and what a Browser input does with popups (open in the same input, as before, or block).
+
 **Safety and security**
-- File audio queues at most 8 s ahead (a fast-decoding file can't fill memory); network inputs give up a stalled read after 15 s; quitting waits at most about 12 s for outputs to close.
+- File audio queues at most 2 s ahead (a fast-decoding file can't fill memory) and a file's cover art isn't taken for video; a paused file still shows its cue frame; network inputs give up a stalled read after 15 s; quitting waits at most about 12 s for outputs to close.
 - TCP 8099 closes a connection that sends an HTTP request (a web page can't use it), and the web remote's password has a per-device guess limit.
 - Calls from other devices can't store actions that run later with this Mac's rights (schedules, MIDI learn, rundown items, cue lists, data sources from local files).
 - A rundown action that moves the rundown (RundownNext …) runs after the item instead of being skipped.
@@ -26,7 +29,17 @@ _Not released yet_
 - A huge Excel sheet is read up to 2 million cells.
 - Talent Cue settings changed in Backstage are kept when the old file is read.
 
+- A recording that fails no longer shows "Saved".
+- Recording "delay dump" keeps the timeline continuous.
+- Replay: closing and deleting the buffer runs off the main thread; a new recording uses its own folder while the old one is closing.
+- A file seek asked for before the decoder opened is kept.
+- Audio: safety-net skips and underruns are faded instead of clicking.
+
 **Performance**
+- DeckLink and NDI output copies run off the render thread.
+- The render, output and browser locks are unfair locks (no priority inversion between the UI and the render thread), and the slow-tick breakdown no longer builds strings on the render thread.
+- LUT and alpha-key pre-passes wait for the GPU once per frame instead of once per input.
+- Browser inputs: one reusable pump timer (≤30 Hz when idle instead of 60 Hz plus a timer per request) and cached surface textures.
 - NDI output no longer copies every frame on the render thread (about a third of its time with one NDI output); its send thread does.
 
 ## 2.9.3 — safety fixes

@@ -2108,7 +2108,10 @@ struct BusManagerSheet: View {
             }
             Text(L("칸 클릭 = 켜기/끄기 · 위아래로 끌기 = 보내는 음량 · ⌥클릭 = Pre/Post. 버스를 쓰기 시작하면 믹서에 자동으로 나타납니다."))
                 .font(.caption).foregroundColor(.secondary)
-            ScrollView(floating ? [.horizontal] : [.vertical, .horizontal]) {
+            // Header, "always in the mixer", outputs and legend stay in view; only the input rows scroll
+            // (all cells have fixed widths, so the three grids line up).
+            ScrollView(.horizontal) {
+              VStack(alignment: .leading, spacing: 4) {
                 Grid(alignment: .center, horizontalSpacing: 6, verticalSpacing: 4) {
                     GridRow {
                         Text(L("입력")).font(.caption.bold()).frame(width: 180, alignment: .leading)
@@ -2135,9 +2138,16 @@ struct BusManagerSheet: View {
                         }
                     }
                     Divider()
-                    ForEach(engine.inputs.filter { $0.audioFX.visibleInMixer }) { i in
-                        BusManagerRow(input: i, number: engine.number(of: i))
+                }
+                ScrollView(.vertical) {
+                    Grid(alignment: .center, horizontalSpacing: 6, verticalSpacing: 4) {
+                        ForEach(engine.inputs.filter { $0.audioFX.visibleInMixer }) { i in
+                            BusManagerRow(input: i, number: engine.number(of: i))
+                        }
                     }
+                }
+                .frame(maxHeight: 320)      // about 10 inputs before the rows scroll
+                Grid(alignment: .center, horizontalSpacing: 6, verticalSpacing: 4) {
                     Divider()
                     GridRow {
                         Text(L("믹서에 항상 표시")).font(.caption).frame(width: 180, alignment: .leading)
@@ -2157,7 +2167,8 @@ struct BusManagerSheet: View {
                         ForEach(engine.outputs) { o in OutputBusRow(output: o) }
                     }
                 }
-                .padding(.trailing, 4)
+              }
+              .padding(.trailing, 4)
             }
             .bcPanel(padding: 8)
             HStack(spacing: 12) {
@@ -2202,20 +2213,13 @@ private struct BusMeterCell: View {
     @Environment(SwitcherEngine.self) var engine
     let index: Int
 
+    /// Core Animation meter on the app's shared 30 Hz meter clock (the same as the mixer strips); a TimelineView
+    /// here never redrew inside the tool window.
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1.0 / 15)) { ctx in   // 15 a second while the window shows
-            let _ = ctx.date
-            let m = engine.audioMixer.busMeter(index)
-            let p = max(m.0, m.1)
-            let db = p > 0 ? 20 * log10(p) : -90
-            let f = CGFloat(max(0, min(1, (db + 60) / 60)))
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.black.opacity(0.5))
-                Capsule().fill(db > -3 ? Color.red : (db > -12 ? Color.yellow : Color.green)).frame(width: 56 * f)
-            }
-            .frame(width: 56, height: 6)
-            .help(p > 0 ? String(format: "%.1f dBFS", db) : "−∞")
-        }
+        let mixer = engine.audioMixer, b = index
+        LayerMeter(meter: { mixer.busMeter(b) }, horizontal: true)
+            .frame(width: 56, height: 7)
+            .clipShape(RoundedRectangle(cornerRadius: 2))
     }
 }
 

@@ -1,0 +1,128 @@
+import SwiftUI
+import AppKit
+
+/// 2.9.4: Settings › Network › Remote control — TCP 8099 sign-in (AUTH) and scoped tokens. Off by default.
+struct TCPSignInControls: View {
+    @Environment(SwitcherEngine.self) var engine
+    let apiPassword: String
+    @AppStorage(APIAccess.tcpRequirePasswordKey) private var requireAuth = false
+    @ViewState private var tokens: [APIRules.TCPToken] = APIAccess.tcpTokens
+    @ViewState private var newName = ""
+    @ViewState private var newScope: APIRules.TCPScope = .switch
+    @ViewState private var shownOnce: String?      // the token just made: shown in full once
+
+    var body: some View {
+        Toggle(L("TCP에도 비밀번호 요구"), isOn: $requireAuth)
+            .onChange(of: requireAuth) { _, _ in apply() }
+        Text(L("켜면 TCP 8099 클라이언트는 먼저 AUTH <비밀번호 또는 토큰>을 보내야 합니다. 이 Mac에서 접속해도 마찬가지입니다. Companion vMix 모듈은 AUTH를 보내지 않으니, 켜기 전에 Companion 쪽 설정을 확인하세요."))
+            .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+        if requireAuth && apiPassword.isEmpty && tokens.isEmpty {
+            Label(L("비밀번호나 토큰이 없어서 TCP 로그인이 적용되지 않습니다."), systemImage: "exclamationmark.triangle.fill")
+                .font(.caption).foregroundColor(.orange)
+        }
+        LabeledContent(L("TCP 토큰")) {
+            VStack(alignment: .trailing, spacing: 6) {
+                ForEach(tokens, id: \.token) { t in
+                    HStack(spacing: 8) {
+                        Text(t.name.isEmpty ? "—" : t.name).lineLimit(1).truncationMode(.tail)
+                        Text(t.scope == .full ? L("전체") : L("전환만"))
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(t.scope == .full ? BC.amber : BC.ok)
+                        Text(shownOnce == t.token ? t.token : String(t.token.prefix(4)) + "…")
+                            .font(.system(.caption, design: .monospaced)).foregroundColor(.secondary)
+                            .textSelection(.enabled)
+                        Button { copy(t.token) } label: { Image(systemName: "doc.on.doc") }
+                            .buttonStyle(.borderless).help(L("토큰 복사"))
+                        Button(role: .destructive) { remove(t) } label: { Image(systemName: "trash") }
+                            .buttonStyle(.borderless).help(L("토큰 삭제"))
+                    }
+                }
+                HStack(spacing: 6) {
+                    TextField(L("이름"), text: $newName).frame(width: 140)
+                    Picker(L("권한"), selection: $newScope) {
+                        Text(L("전환만")).tag(APIRules.TCPScope.switch)
+                        Text(L("전체")).tag(APIRules.TCPScope.full)
+                    }
+                    .labelsHidden().fixedSize()
+                    Button(L("토큰 추가")) { add() }
+                }
+            }
+        }
+        if shownOnce != nil {
+            Text(L("이 토큰은 지금만 전체가 보입니다. 복사해 두세요.")).font(.caption).foregroundColor(.orange)
+        }
+        Text(L("전환만: 컷·전환·스팅어·오버레이·볼륨·음소거·런다운 다음/이전. 파일, 설정, 출력 시작/정지는 안 됩니다.") + " "
+             + L("바꾼 내용은 TCP에 바로 적용됩니다. 로그인하지 않은 연결은 끊깁니다."))
+            .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+            .onChange(of: apiPassword) { _, _ in apply() }
+    }
+
+    private func apply() { engine.tcpAPI.applyAuthSettings() }
+    private func copy(_ s: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(s, forType: .string)
+    }
+    private func add() {
+        let t = APIAccess.addTCPToken(name: newName.trimmingCharacters(in: .whitespaces), scope: newScope)
+        tokens = APIAccess.tcpTokens
+        shownOnce = t.token
+        newName = ""
+        copy(t.token)
+        apply()
+    }
+    private func remove(_ t: APIRules.TCPToken) {
+        APIAccess.removeTCPToken(t.token)
+        tokens = APIAccess.tcpTokens
+        if shownOnce == t.token { shownOnce = nil }
+        apply()
+    }
+}
+
+/// 2.9.4: Settings › Engine — recording / DeckLink output options and experimental engine switches.
+/// Everything here keeps the 2.9.3 behaviour by default except the recording auto-restart (on).
+struct EngineOptionsSettings: View {
+    @AppStorage(OutputChannel.recordAutoRetryKey) private var recordAutoRetry = true
+    @AppStorage(OutputChannel.deckLinkScheduledKey) private var dlScheduled = false
+    @AppStorage(DeckLinkHotplug.key) private var dlHotplug = false
+    @AppStorage(InputFrameSync.key) private var frameSync = false
+    @AppStorage("browserPopupMode") private var popupMode = 0
+
+    var body: some View {
+        Form {
+            Section(L("녹화 · 출력")) {
+                Toggle(L("녹화 실패 시 새 파일로 자동 재시작"), isOn: $recordAutoRetry)
+                Text(L("디스크 쓰기 오류로 녹화가 멈추면 2·5·10초 뒤 새 파일로 다시 시작합니다 (최대 5번). 직접 정지하면 다시 시작하지 않습니다."))
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle(isOn: $dlScheduled) { untested(L("DeckLink 예약 재생 (카드 클럭, 실험적)")) }
+                Text(L("DeckLink 출력을 카드 클럭으로 내보냅니다 (3프레임 미리 채움, 모자라면 마지막 프레임 반복). 출력을 다시 시작하면 적용됩니다."))
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle(isOn: $dlHotplug) { untested(L("DeckLink 재연결 시 출력 자동 복구 (실험적)")) }
+                Text(L("DeckLink 장치를 뺐다 다시 꽂으면 같은 이름의 장치로 출력과 입력을 다시 엽니다. 출력·입력을 다시 시작하면 적용됩니다."))
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            Section(L("고급 (엔진)")) {
+                Toggle(isOn: $frameSync) { untested(L("입력 프레임 싱크 (실험적)")) }
+                Text(L("입력 프레임이 틱 경계에 걸려 반복·건너뜀이 생길 때 고르는 시점을 반 프레임 옮깁니다. 입력마다 프레임 2장을 더 씁니다. 앱을 다시 시작하면 적용됩니다."))
+                    .font(.caption).foregroundColor(.secondary)
+                Picker(L("브라우저 팝업"), selection: $popupMode) {
+                    Text(L("같은 입력에서 열기")).tag(0)
+                    Text(L("막기")).tag(1)
+                }
+                Text(L("브라우저 입력의 페이지가 새 창을 열 때의 동작입니다. 페이지를 다시 열면 적용됩니다."))
+                    .font(.caption).foregroundColor(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func untested(_ title: String) -> some View {
+        HStack(spacing: 6) {
+            Text(title)
+            Text(L("실장비 확인 전"))
+                .font(.system(size: 9, weight: .heavy)).foregroundColor(.black)
+                .padding(.horizontal, 5).padding(.vertical, 1)
+                .background(BC.warn, in: RoundedRectangle(cornerRadius: 3))
+                .fixedSize()
+        }
+    }
+}

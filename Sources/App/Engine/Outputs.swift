@@ -1,4 +1,5 @@
 import Foundation
+import os
 import CoreVideo
 import VideoToolbox
 
@@ -732,7 +733,7 @@ final class OutputChannel: ObservableObject, Identifiable {
         if let f = f { mc_output_dump_delay(f); delayDumped = true }
     }
 
-    private let lock = NSLock()
+    private let lock = OSAllocatedUnfairLock()   // 2.9.4 A17: render thread pushes; owner boost, never held across a close
     private var ffOut: OpaquePointer?
     /// Status-callback context of ffOut (released after mc_output_close returns).
     private var ffBox: Unmanaged<OutputStatusBox>?
@@ -1668,10 +1669,22 @@ final class DeckLinkHotplug {
     static var enabled: Bool { UserDefaults.standard.bool(forKey: key) }
     static let shared = DeckLinkHotplug()
     private let channels = NSHashTable<OutputChannel>.weakObjects()
+    private let inputs = NSHashTable<DeckLinkInput>.weakObjects()
     private var installed = false
 
     func register(_ c: OutputChannel) {
         channels.add(c)
+        install()
+    }
+
+    /// DeckLink inputs re-open on arrival too (Inputs.swift).
+    func register(input: DeckLinkInput) {
+        inputs.add(input)
+        install()
+    }
+    func unregister(input: DeckLinkInput) { inputs.remove(input) }
+
+    private func install() {
         guard !installed else { return }
         installed = mc_decklink_hotplug_start({ _, arrived, name in
             guard let name else { return }
@@ -1686,5 +1699,6 @@ final class DeckLinkHotplug {
     private func notify(arrived: Bool, name: String) {
         AppLog.info("DeckLink device \(arrived ? "arrived" : "removed"): \(name)")
         for c in channels.allObjects { c.deckLinkHotplug(arrived: arrived, name: name) }
+        for i in inputs.allObjects { i.deckLinkHotplug(arrived: arrived, name: name) }
     }
 }

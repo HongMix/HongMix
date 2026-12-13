@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 import QuartzCore
 import Combine
 import Observation
+import os
 import IOKit
 
 /// Transition effects.
@@ -535,7 +536,7 @@ final class SwitcherEngine {
     }
     @ObservationIgnored private var heldSub: AnyCancellable?
 
-    private let stateLock = NSLock()
+    private let stateLock = OSAllocatedUnfairLock()   // 2.9.4 A17: owner boost (no priority inversion), not re-entrant
     @ObservationIgnored private var rs = RenderState()
     @ObservationIgnored private var renderInputs: [InputSource] = []      // stateLock
     @ObservationIgnored private var renderOutputs: [OutputChannel] = []   // stateLock
@@ -2101,10 +2102,10 @@ final class SwitcherEngine {
             renderMsCount += 1
             if ms > renderMsMax {
                 // keep a per-section breakdown of the slowest tick of the second (diagnostics)
-                var prev = t0, parts: [String] = []
-                for (n, t) in tickMarks { parts.append(String(format: "%@ %.1f", n, (t - prev) * 1000)); prev = t }
-                parts.append(String(format: "rest %.1f", (t1 - prev) * 1000))
-                slowTickBreakdown = parts.joined(separator: ", ")
+                // raw marks only (no strings on the render thread); formatted once a second on main
+                slowTickMarks.removeAll(keepingCapacity: true)
+                slowTickMarks.append(contentsOf: tickMarks)
+                slowTickStart = t0; slowTickEnd = t1
             }
             renderMsMax = max(renderMsMax, ms)
             let droppedNow = droppedCount
@@ -2231,6 +2232,7 @@ final class SwitcherEngine {
             }
         }
         func source(_ i: InputSource) -> CVPixelBuffer? { upscaled[i.id] ?? i.video.latestForRender() }
+        mixer.beginDeferredWaits()     // B-1: LUT + alpha-key pre-passes commit back to back, one wait below
         // 1. LUT pre-pass (only inputs with a loaded LUT; reused while the source frame is unchanged)
         var lutOut: [UUID: CVPixelBuffer] = [:]
         for i in ins {
@@ -2276,6 +2278,7 @@ final class SwitcherEngine {
         // 1b2. Advanced chroma key: matte, edges and despill at source size; the layer shader's own key stays off.
         // No input uses it (the usual case): skip both passes, no lock per input per frame. One more pass after the
         // last input stops using it clears the caches.
+        mixer.endDeferredWaits()       // before anything another thread can see (chromaRaw, composed, Vision)
         let anyAdvancedKey = ins.contains { $0.usesAdvancedKey }
         if anyAdvancedKey || advancedKeyCaches {
         advancedKeyCaches = anyAdvancedKey
@@ -2930,8 +2933,9 @@ final class SwitcherEngine {
         renderMsMax = 0
         let dropped = droppedCount
         droppedRawTicks = droppedRawCount
-        slowTickReport = slowTickBreakdown
+        let marks = slowTickMarks, mStart = slowTickStart, mEnd = slowTickEnd
         stateLock.unlock()
+        slowTickReport = Self.formatTickMarks(marks, start: mStart, end: mEnd)
         // light smoothing so the number is readable (vMix shows a similar averaged figure)
         renderMs = renderMs == 0 ? avg : renderMs * 0.6 + avg * 0.4
         renderMsPeak = peak
@@ -3014,7 +3018,16 @@ final class SwitcherEngine {
         }
     }
     @ObservationIgnored private var tickMarks: [(String, CFTimeInterval)] = []      // render thread
-    @ObservationIgnored private var slowTickBreakdown = ""                          // stateLock
+    @ObservationIgnored private var slowTickMarks: [(String, CFTimeInterval)] = { var a: [(String, CFTimeInterval)] = []; a.reserveCapacity(16); return a }()   // stateLock
+    @ObservationIgnored private var slowTickStart: CFTimeInterval = 0   // stateLock
+    @ObservationIgnored private var slowTickEnd: CFTimeInterval = 0     // stateLock
+    private static func formatTickMarks(_ marks: [(String, CFTimeInterval)], start: CFTimeInterval, end: CFTimeInterval) -> String {
+        guard end > start else { return "" }
+        var prev = start, parts: [String] = []
+        for (n, t) in marks { parts.append(String(format: "%@ %.1f", n, (t - prev) * 1000)); prev = t }
+        parts.append(String(format: "rest %.1f", (end - prev) * 1000))
+        return parts.joined(separator: ", ")
+    }
     @ObservationIgnored private(set) var slowTickReport = ""                        // main
     @ObservationIgnored private var quietSeconds = 0
     /// Shown on the Output monitor only (never in recordings/streams), like vMix Alerts.

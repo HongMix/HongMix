@@ -482,19 +482,56 @@ final class OMTInput: CallbackInput {
 
 final class DeckLinkInput: CallbackInput {
     private var handle: OpaquePointer?
+    private var deviceName: String?
+    private var waitingForDevice = false
 
     override func start() {
         guard handle == nil else { return }
+        waitingForDevice = false
+        open(index: config.deckLinkIndex)
+        deviceName = OutputChannel.deckLinkName(at: config.deckLinkIndex)
+        if DeckLinkHotplug.enabled { DeckLinkHotplug.shared.register(input: self) }
+    }
+
+    private func open(index: Int) {
         var err = [CChar](repeating: 0, count: 256)
-        handle = mc_decklink_in_open(Int32(config.deckLinkIndex), makeCallbacks(), &err, Int32(err.count))
+        handle = mc_decklink_in_open(Int32(index), makeCallbacks(), &err, Int32(err.count))
         if handle == nil { postStatus(Int32(MC_STATE_ERROR), String(cString: err)) }
     }
 
-    override func stop() {
+    /// 2.9.4 (`decklinkHotplugRecover`, off by default, untested on hardware): the device was unplugged → close and
+    /// wait; a device with the same name arrives → open it again (its index may have changed). Main thread.
+    func deckLinkHotplug(arrived: Bool, name: String) {
+        guard DeckLinkHotplug.enabled, name == deviceName else { return }
+        if !arrived {
+            guard handle != nil else { return }
+            closeHandle()
+            waitingForDevice = true
+            postStatus(Int32(MC_STATE_ERROR), L("DeckLink 장치 분리됨 — 다시 연결되면 자동으로 복구합니다"))
+            return
+        }
+        guard waitingForDevice else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, self.waitingForDevice, self.handle == nil else { return }
+            let idx = Int(mc_decklink_find_device(name, Int32(self.config.deckLinkIndex)))
+            guard idx >= 0 else { return }
+            self.waitingForDevice = false
+            self.open(index: idx)     // config.deckLinkIndex stays as saved
+            if self.handle != nil { AppLog.info("DeckLink input reopened: \(name)") }
+        }
+    }
+
+    private func closeHandle() {
         if let h = handle {
             handle = nil
             mc_decklink_in_close(h)
         }
+    }
+
+    override func stop() {
+        waitingForDevice = false
+        DeckLinkHotplug.shared.unregister(input: self)
+        closeHandle()
         video.clear()
         audio.clear()
     }

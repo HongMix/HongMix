@@ -325,6 +325,12 @@ struct ColorMatchWindow: View {
 
     private func name(_ id: UUID?) -> String { id.flatMap { engine.input(withID: $0) }.map { "\(engine.number(of: $0)). \($0.name)" } ?? "—" }
 
+    private var targetsLabel: String {
+        guard !m.targets.isEmpty else { return L("맞출 카메라 고르기") }
+        let s = m.targets.map { name($0) }.joined(separator: ", ")
+        return s.count > 44 ? String(s.prefix(43)) + "…" : s
+    }
+
     private var pickers: some View {
         HStack(spacing: 14) {
             Picker(L("기준 카메라"), selection: $m.referenceID) {
@@ -332,7 +338,8 @@ struct ColorMatchWindow: View {
                 ForEach(videoInputs) { i in Text("\(engine.number(of: i)). \(i.name)").tag(UUID?.some(i.id)) }
             }
             .frame(width: 300)
-            Text(L("맞출 카메라"))
+            HStack(spacing: 6) {
+            Text(L("맞출 카메라")).fixedSize()
             Menu {
                 ForEach(videoInputs.filter { $0.id != m.referenceID }) { i in
                     Toggle("\(engine.number(of: i)). \(i.name)", isOn: Binding(
@@ -340,9 +347,10 @@ struct ColorMatchWindow: View {
                         set: { on in if on { m.targets.append(i.id) } else { m.targets.removeAll { $0 == i.id } } }))
                 }
             } label: {
-                Text(m.targets.isEmpty ? L("맞출 카메라 고르기") : m.targets.map { name($0) }.joined(separator: ", ")).lineLimit(1)
+                Text(targetsLabel).lineLimit(1)
             }
-            .frame(width: 300)
+            .fixedSize()            // the button right after its label, as wide as its text (names cut with "…")
+            }
             Spacer()
         }
     }
