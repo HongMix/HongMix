@@ -404,8 +404,9 @@ final class ReplayEngine: ObservableObject {
             let mark = hooksMark()
             encoderCloses.enter()
             DispatchQueue.global(qos: .userInitiated).async {
-                self.waitForHooks(mark)
-                for (o, s) in closing { mc_output_close(o); if let s = s { mc_replay_sink_free(s) } }
+                if self.waitForHooks(mark) {
+                    for (o, s) in closing { mc_output_close(o); if let s = s { mc_replay_sink_free(s) } }
+                }
                 self.encoderCloses.leave()
             }
         }
@@ -511,9 +512,10 @@ final class ReplayEngine: ObservableObject {
         recording = false
         encoderCloses.enter()
         DispatchQueue.global(qos: .userInitiated).async {
-            self.waitForHooks(mark)
-            for h in o.compactMap({ $0 }) { mc_output_close(h) }          // flushes the last frames into the store
-            for k in s.compactMap({ $0 }) { mc_replay_sink_free(k) }
+            if self.waitForHooks(mark) {
+                for h in o.compactMap({ $0 }) { mc_output_close(h) }      // flushes the last frames into the store
+                for k in s.compactMap({ $0 }) { mc_replay_sink_free(k) }
+            }
             self.encoderCloses.leave()
         }
         refreshStatus()
@@ -628,16 +630,23 @@ final class ReplayEngine: ObservableObject {
     /// Hooks started so far (taken right after encoders leave `outs`).
     private func hooksMark() -> UInt64 { lock.lock(); defer { lock.unlock() }; return hooksStarted }
 
-    /// Off the main thread: waits until every render hook started before `mark` has finished (≤ 1 s; a
-    /// stuck render thread must never hang the close — logged if it happens).
-    private func waitForHooks(_ mark: UInt64) {
-        let until = CACurrentMediaTime() + 1
+    /// Off the main thread: waits until every render hook started before `mark` has finished. 2.9.3: closing an
+    /// encoder a hook is still writing into would crash, so after 1 s it keeps waiting (logged) up to 10 s and
+    /// then answers false: the caller leaves that encoder open (a small leak instead of a crash on air).
+    private func waitForHooks(_ mark: UInt64) -> Bool {
+        let start = CACurrentMediaTime()
+        var logged = false
         while true {
             lock.lock(); let done = hooksFinished >= mark; lock.unlock()
-            if done { return }
-            if CACurrentMediaTime() > until {
-                NSLog("[replay] encoder close: render hook still running after 1 s — closing anyway")
-                return
+            if done { return true }
+            let waited = CACurrentMediaTime() - start
+            if waited > 1, !logged {
+                NSLog("[replay] encoder close: render hook still running after 1 s — waiting")
+                logged = true
+            }
+            if waited > 10 {
+                NSLog("[replay] encoder close: render hook stuck 10 s — encoder left open (not closed under it)")
+                return false
             }
             usleep(1000)
         }
