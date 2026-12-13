@@ -3648,5 +3648,12 @@
   "브라우저 입력의 페이지가 새 창을 열 때의 동작입니다. 페이지를 다시 열면 적용됩니다.": "What happens when a page in a Browser input opens a new window. Applies when the page reopens.",
   "실장비 확인 전": "untested on hardware",
   "맞춤 결과가 불확실합니다. 그래도 적용할까요?": "The match result is uncertain. Apply it anyway?",
-  "그래도 적용": "Apply anyway"
+  "그래도 적용": "Apply anyway",
+  "마스터에서만 음소거 — 버스에는 그대로 나감. 누르면 다시 켜짐": "Muted on Master only: the buses still get it. Click to turn back on",
+  "버스 %@에서만 음소거 — 마스터와 다른 버스에는 그대로 나감. 누르면 다시 켜짐": "Muted on bus %@ only: Master and the other buses still get it. Click to turn back on",
+  "MUTE (전체)": "MUTE (everywhere)",
+  "MUTE 마스터만": "MUTE Master only",
+  "MUTE 버스 %@만": "MUTE bus %@ only",
+  "오디오 키로 한 버스만 음소거": "Audio key can mute one bus only",
+  "버스 보기(위쪽 A·B…)에서 입력의 오디오 키는 그 버스만 음소거합니다 (주황 MUTE A). 마스터 보기에서는 오른쪽 클릭 › MUTE 마스터만: 버스에는 그대로 나갑니다. 끄면(기본) 오디오 키는 언제나 전체 음소거.": "In a bus view (A, B… at the top) an input's audio key mutes that bus only (orange MUTE A). In the Master view: right-click › MUTE Master only, the buses still get it. Off (default): the audio key always mutes everywhere."
 }
