@@ -78,6 +78,7 @@ struct StatisticsSheet: View {
                     case .network:
                         TimelineView(.periodic(from: .now, by: 1)) { _ in networkSummarySection }
                         TimelineView(.periodic(from: .now, by: 1)) { _ in srtSection }
+                        TimelineView(.periodic(from: .now, by: 1)) { _ in ndiSection }
                     case .outputs:
                         TimelineView(.periodic(from: .now, by: 1)) { _ in outputsSection }
                     case .diagnostics:
@@ -86,6 +87,7 @@ struct StatisticsSheet: View {
                         inputsSection
                         TimelineView(.periodic(from: .now, by: 1)) { _ in audioOutputSection }
                         TimelineView(.periodic(from: .now, by: 1)) { _ in srtSection }
+                        TimelineView(.periodic(from: .now, by: 1)) { _ in ndiSection }
                         TimelineView(.periodic(from: .now, by: 1)) { _ in outputsSection }
                         diagnosticsExplanation
                     }
@@ -309,7 +311,7 @@ struct StatisticsSheet: View {
         let report = """
         HongMix Diagnostic Report
         Generated: \(Date().formatted(date: .numeric, time: .standard))
-        Program format: \(engine.format.name)
+        Program format: \(engine.formatLabel)
         Renderer: average \(String(format: "%.1f", engine.renderMs)) ms, max \(String(format: "%.1f", engine.renderMsPeak)) ms, dropped \(engine.droppedTicks)
         UI response delay: \(String(format: "%.0f", engine.uiStallMs)) ms
         Inputs: \(engine.inputs.count)
@@ -334,7 +336,7 @@ struct StatisticsSheet: View {
 
     private var rendererSection: some View {
         let budget = engine.format.frameDuration * 1000
-        return GroupBox(Lf("렌더러 (%@)", "\(engine.format.name)")) {
+        return GroupBox(Lf("렌더러 (%@)", "\(engine.formatLabel)")) {
             HStack(spacing: 24) {
                 stat(L("평균"), String(format: "%.1f ms", engine.renderMs))
                 stat(L("최대 (1초)"), String(format: "%.1f ms", engine.renderMsPeak), warn: engine.renderMsPeak > budget)
@@ -509,6 +511,55 @@ struct StatisticsSheet: View {
                 .padding(4)
                 }
                 Text(L("지연(latency)은 RTT의 4배 이상을 권장합니다 (노랑 = 부족). 드롭 = 지연 안에 복구 못 하고 버린 패킷 → 화면 깨짐."))
+                    .font(.caption).foregroundColor(.secondary)
+            }
+        }
+    }
+
+    /// NDI inputs: receive health from the NDI SDK (connections, frames/drops, queue, last-frame age, format).
+    private var ndiSection: some View {
+        let rows: [(String, NDIStats?)] = engine.inputs.compactMap { i in
+            guard let n = i as? NDIInput else { return nil }
+            return ("\(engine.number(of: i)). \(i.name)", n.ndiStats())
+        }
+        return GroupBox(L("NDI 입력")) {
+            if rows.isEmpty {
+                Text(L("NDI 입력 없음")).foregroundColor(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                ScrollView(.horizontal) {
+                Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 4) {
+                    GridRow {
+                        head(""); head(L("이름")); head(L("연결 수")); head(L("포맷")); head(L("영상 프레임/드롭"))
+                        head(L("오디오 프레임/드롭")); head(L("대기열 (영상/오디오)")); head(L("마지막 프레임"))
+                    }
+                    Divider()
+                    ForEach(Array(rows.enumerated()), id: \.offset) { item in
+                        let (name, st) = item.element
+                        GridRow {
+                            Circle().fill(NDIHealthDot.color(st)).frame(width: 8, height: 8)
+                            Text(name).lineLimit(1).frame(maxWidth: 180, alignment: .leading)
+                            if let st {
+                                Text(st.connected ? "\(st.connections)" : L("끊김"))
+                                    .foregroundColor(st.connected ? .primary : .red)
+                                Text(st.formatText.isEmpty ? "—" : st.formatText).monospacedDigit()
+                                Text("\(st.videoFrames) / \(st.videoDropped)").monospacedDigit()
+                                    .foregroundColor(st.videoDropped > 0 ? .orange : .primary)
+                                Text("\(st.audioFrames) / \(st.audioDropped)").monospacedDigit()
+                                    .foregroundColor(st.audioDropped > 0 ? .orange : .primary)
+                                Text("\(st.queueVideo) / \(st.queueAudio)").monospacedDigit()
+                                Text(st.frameAgeMs < 0 ? "—" : "\(st.frameAgeMs) ms").monospacedDigit()
+                                    .foregroundColor(st.frameAgeMs < 0 ? .red : (st.frameAgeMs > NDIStats.staleMs ? .orange : .primary))
+                            } else {
+                                Text(L("수신 꺼짐")).foregroundColor(.secondary)
+                            }
+                        }
+                        .font(.system(size: 12))
+                    }
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(4)
+                }
+                Text(L("빨강 = 연결 끊김 또는 아직 프레임 없음 · 노랑 = 1초 넘게 새 프레임 없음(화면 캡처 송신기는 화면이 바뀔 때만 보냄), 최근 10초 안에 드롭, 또는 프레임이 2프레임 넘게 늦음. 드롭·프레임 수는 재연결하면 0부터 다시 셉니다."))
                     .font(.caption).foregroundColor(.secondary)
             }
         }
@@ -745,7 +796,7 @@ private struct PreflightSafetyDashboard: View {
                             .font(.caption).foregroundColor(.secondary)
                     }
                     HStack(spacing: 6) {
-                        confidenceCard(L("비디오"), engine.format.name, blocked == 0)
+                        confidenceCard(L("비디오"), engine.formatLabel, blocked == 0)
                         confidenceCard(L("오디오"), masterDBText, max(engine.audioMixer.master.0, engine.audioMixer.master.1) > 0.003)
                         confidenceCard("SRT", engine.srtMonitor.links.isEmpty ? L("연결 없음") : L("연결됨"), !engine.srtMonitor.links.contains { $0.level == 2 })
                         confidenceCard(L("녹화"), outputState(.record), !engine.outputs.contains { $0.config.kind == .record && $0.state == Int32(MC_STATE_ERROR) })
@@ -773,7 +824,7 @@ private struct PreflightSafetyDashboard: View {
             HStack {
                 Text(footer).lineLimit(1)
                 Spacer()
-                Text(engine.format.name).monospacedDigit()
+                Text(engine.formatLabel).monospacedDigit()
             }
             .font(.system(size: 10, weight: .semibold)).padding(.horizontal, 7).frame(height: 24)
         }

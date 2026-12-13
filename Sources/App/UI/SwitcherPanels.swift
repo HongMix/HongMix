@@ -1008,6 +1008,9 @@ struct InputBox: View {
     @AppStorage("tileButtonsOnHover") private var buttonsOnHover = false
     @AppStorage(ReplaySlotChip.tidyKey) private var tidyTiles = false   // option, off by default
     @ViewState private var hovering = false
+    /// A HyperDeck linked to this input puts its clip and buttons under the picture (option, off by default).
+    @ObservedObject private var hyperdecks = HyperDeckEngine.shared
+    @AppStorage(HyperDeckEngine.enabledKey) private var hyperdeckOn = false
 
     private var isProgram: Bool { engine.programID == input.id }
     private var isPreview: Bool { engine.previewID == input.id }
@@ -1062,6 +1065,7 @@ struct InputBox: View {
     }
 
     var body: some View {
+        let _ = UIDebug.on ? Self._printChanges() : ()
         VStack(spacing: 0) {
             // Title bar: number + name, settings / close
             HStack(spacing: 4) {
@@ -1082,6 +1086,8 @@ struct InputBox: View {
                 }
                 // option "tidy tiles": shown only once the input records for Replay (assign it in the ⚙ menu › Replay)
                 if !(input is ReplayInput) { ReplaySlotChip(input: input) }
+                if let ndi = input as? NDIInput { NDIHealthDot(input: ndi) }
+                if AVSyncMonitor.shared.flagged.contains(input.id) { AVSyncTileMark() }   // B1 watch: A/V off > 1 frame
                 Circle().fill(stateColor).frame(width: 7, height: 7)
                     .help(input.status)
                 if tidyTiles {
@@ -1198,12 +1204,12 @@ struct InputBox: View {
 
     @ViewBuilder private var fillKeyBadge: some View {
         if input.alphaKey.mode == "key",
-           let key = engine.inputs.first(where: { $0.id.uuidString == input.alphaKey.keyInputID }) {
+           let key = engine.inputsUntracked.first(where: { $0.id.uuidString == input.alphaKey.keyInputID }) {
             Text("F+K \(engine.number(of: key))")
                 .font(.system(size: 8, weight: .bold)).padding(.horizontal, 4).frame(height: 14)
                 .background(Color.purple.opacity(0.9), in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
                 .help(Lf("Fill 입력 · Key = 입력 %@", "\(engine.number(of: key))"))
-        } else if let fill = engine.inputs.first(where: {
+        } else if let fill = engine.inputs.first(where: {   // tracked: depends on another input's key setting
             $0.id != input.id && $0.alphaKey.mode == "key" && $0.alphaKey.keyInputID == input.id.uuidString
         }) {
             Text("KEY→\(engine.number(of: fill))")
@@ -1300,6 +1306,7 @@ struct InputBox: View {
             VStack(spacing: 3) {
                 inputMonitor.help(L("클릭: Preview · 더블클릭: Input Settings"))
                     .overlay(alignment: .topLeading) { if input.config.kind == .videoCall { GuestTileBadge(input: input) } }
+                    .overlay(alignment: .topTrailing) { if input is TestSignalInput { TestSignalBadge(onAir: isProgram) } }
                     .overlay(alignment: .bottom) {
                         if hovering {
                             tileControls.padding(.top, 3)
@@ -1318,6 +1325,7 @@ struct InputBox: View {
                     }
                 listNowPlaying
                 if let deck = input as? SlideDeckInput { TileSlideStrip(deck: deck) }
+                if hyperdeckOn, let hd = hyperdecks.device(linkedTo: input.id) { TileHyperDeckStrip(deck: hd) }
                 if let ml = input as? MultiLayoutInput { TileSceneStrip(ml: ml) }
             }
             .padding(.bottom, 3)
@@ -1326,8 +1334,10 @@ struct InputBox: View {
             VStack(spacing: 3) {
                 inputMonitor.help(L("클릭: Preview · 더블클릭: Input Settings"))
                     .overlay(alignment: .topLeading) { if input.config.kind == .videoCall { GuestTileBadge(input: input) } }
+                    .overlay(alignment: .topTrailing) { if input is TestSignalInput { TestSignalBadge(onAir: isProgram) } }
                 listNowPlaying
                 if let deck = input as? SlideDeckInput { TileSlideStrip(deck: deck) }
+                if hyperdeckOn, let hd = hyperdecks.device(linkedTo: input.id) { TileHyperDeckStrip(deck: hd) }
                 if let ml = input as? MultiLayoutInput { TileSceneStrip(ml: ml) }
                 tileControls
             }
@@ -1665,22 +1675,28 @@ struct PluginRow: View {
     @Binding var fx: AudioFX
     /// Input strips only: gain before the fader, for a source that is too quiet even with the fader all the way up.
     var gain: Binding<Float>? = nil
+    /// 2.9.1 input strips only: the input whose audio delay the FX menu edits
+    var delayInput: InputSource? = nil
     /// The strip, for the detailed EQ window (DetailedEQ.ref); nil = no "Detailed EQ…" button.
     var eqStrip: String? = nil
     @Environment(\.openWindow) private var openWindow
     @ViewState private var editing: PluginKind? = nil
     @ViewState private var editingGain = false
+    @ViewState private var editingDelay = false
     @ObservedObject private var library = AUPluginLibrary.shared
     @ObservedObject private var host = AUHost.shared
 
     private var active: [PluginKind] { PluginKind.allCases.filter { $0.isOn(fx) } }
     private var auCount: Int { fx.au.filter { !$0.bypass }.count }
     /// Something on this strip processes sound (built-in plugins, or Audio Units while the option is on).
-    private var lit: Bool { !active.isEmpty || (auCount > 0 && AUChainBox.enabled) || GainText.shows(gain?.wrappedValue ?? 0) }
+    private var lit: Bool { !active.isEmpty || (auCount > 0 && AUChainBox.enabled) || GainText.shows(gain?.wrappedValue ?? 0) || delayMs != 0 }
+    /// the delay in effect (a live input ignores a saved negative value); buses have none
+    private var delayMs: Int { delayInput.map { AudioFX.clampedDelayMs($0.audioFX.delayMs, file: $0.kind == .media) } ?? 0 }
     /// "EQ·AU2"; the Audio Unit part greyed while the option is off (saved, but not running).
     private var label: Text {
         var parts = active.map(\.short)
         if let g = gain?.wrappedValue, GainText.shows(g) { parts.insert(GainText.short(g) + "dB", at: 0) }
+        if delayMs != 0 { parts.append((delayMs > 0 ? "+" : "") + "\(delayMs)ms") }   // 2.9.1: audio delay
         let builtIn = parts.joined(separator: "·")
         let au = auCount > 0 ? Text("AU\(auCount)").foregroundColor(AUChainBox.enabled ? .white : Color(white: 0.5)) : nil
         if builtIn.isEmpty { return au ?? Text("FX").foregroundColor(Color(white: 0.6)) }
@@ -1694,6 +1710,7 @@ struct PluginRow: View {
     }
 
     var body: some View {
+        let _ = UIDebug.on ? Self._printChanges() : ()
         HStack(spacing: 2) {
             Menu {
                 Toggle(L("노이즈 감소"), isOn: $fx.denoiseOn)
@@ -1715,6 +1732,10 @@ struct PluginRow: View {
                 if let g = gain {
                     Divider()
                     Button(Lf("게인 %@ dB …", GainText.short(g.wrappedValue))) { editingGain = true }
+                }
+                if let d = delayInput {
+                    if gain == nil { Divider() }
+                    Button(Lf("오디오 지연 %@ ms …", "\(AudioFX.clampedDelayMs(d.audioFX.delayMs, file: d.kind == .media))")) { editingDelay = true }
                 }
                 if AUChainBox.enabled || !fx.au.isEmpty { Divider() }
                 // Audio Units (experimental, Settings › General): the strip's plugins (open / bypass / move / remove), then add one
@@ -1767,6 +1788,9 @@ struct PluginRow: View {
             .buttonStyle(.plain)
             .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 4))
             .help(L("플러그인 설정"))
+            .popover(isPresented: $editingDelay) {
+                if let delayInput { AudioDelayField(input: delayInput).padding(14).frame(width: 460) }
+            }
         }
         .frame(height: Self.height)
         .popover(item: $editing) { k in PluginEditor(kind: k, fx: $fx, eqStrip: eqStrip) }
@@ -1871,6 +1895,7 @@ struct PluginEditor: View {
                 Toggle(L("Gate 사용"), isOn: $fx.gateOn)
                 row(L("임계값 (dB)"), $fx.gateThreshold, -80...0)
                 Text(L("이 레벨보다 조용하면 소리를 막습니다 (마이크 잡음).")).font(.caption).foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             case .eq:
                 Toggle(L("EQ 사용"), isOn: $fx.eqOn)
                 // the same curve as the detailed window (click: open it)
@@ -1911,7 +1936,7 @@ struct PluginEditor: View {
             }
         }
         .padding(14)
-        .frame(width: 300)
+        .frame(width: 420)      // 2.9.1: wide enough for the English tabs and labels (they were cut off at 300)
     }
 
     /// An EQ slider marked with its band's colour and number, as in the detailed window.
@@ -1919,7 +1944,7 @@ struct PluginEditor: View {
         HStack(spacing: 8) {
             Text("\(part + 1)").font(.system(size: 9, weight: .heavy)).foregroundColor(.black)
                 .frame(width: 14, height: 14).background(Circle().fill(DetailedEQ.bandColor(part)))
-            Text(label).frame(width: 74, alignment: .leading)
+            Text(label).lineLimit(1).fixedSize().frame(minWidth: 80, alignment: .leading)
             Slider(value: v, in: -15...15)
             Text(String(format: "%.1f", v.wrappedValue)).monospacedDigit().frame(width: 52, alignment: .trailing)
         }
@@ -1927,7 +1952,7 @@ struct PluginEditor: View {
 
     private func row(_ label: String, _ v: Binding<Float>, _ r: ClosedRange<Float>, unit: String = "") -> some View {
         HStack(spacing: 8) {
-            Text(label).frame(width: 88, alignment: .leading)
+            Text(label).lineLimit(1).fixedSize().frame(minWidth: 110, alignment: .leading)
             Slider(value: v, in: r)
             Text(String(format: "%.1f", v.wrappedValue) + unit).monospacedDigit().frame(width: 52, alignment: .trailing)
         }
@@ -2138,6 +2163,7 @@ struct InputChannelStrip: View {
     }
 
     var body: some View {
+        let _ = UIDebug.on ? Self._printChanges() : ()
         let mixer = engine.audioMixer
         let id = input.id
         let hl: Color? = engine.programID == id ? Theme.program : (engine.previewID == id ? Theme.preview : nil)
@@ -2149,7 +2175,7 @@ struct InputChannelStrip: View {
                      meter: { mixer.meter(for: id) }, highlight: hl, meterSupported: input.hasAudio,
                      audioState: state, onAudioState: { press(state) }, setAudioState: { set($0) },
                      meterDim: { !mixer.reachesMaster(id) },
-                     tint: faderBus > 0 ? BusLook.color(engine, faderBus) : nil, fx: $input.audioFX, gain: $input.gainDB,
+                     tint: faderBus > 0 ? BusLook.color(engine, faderBus) : nil, fx: $input.audioFX, gain: $input.gainDB, delayInput: input,
                      eqStrip: DetailedEQ.ref(input: input.id), onTitleDoubleTap: { renaming = true }) {
             VStack(spacing: MixerLook.gap) {
                 if faderBus > 0 {
@@ -2199,6 +2225,13 @@ struct InputChannelStrip: View {
                     .clipShape(RoundedRectangle(cornerRadius: AppLook.hardware ? 5 : Theme.radius, style: .continuous))
                     .hmBevel(cornerRadius: 5)
                     .help(extraBuses.isEmpty ? L("버스 A~G 보내기, Audio Settings") : Lf("버스 %@ · Audio Settings", "\(extraBuses)"))
+                }
+                // 2.9.1: read-only badge (edit in FX › Audio delay…); the old text field per strip redrew with every input change
+                let d = AudioFX.clampedDelayMs(input.audioFX.delayMs, file: input.kind == .media)
+                if faderBus == 0, d != 0 {
+                    Text(Lf("지연 %@ ms", (d > 0 ? "+" : "") + "\(d)")).font(.system(size: 9).monospacedDigit())
+                        .foregroundColor(.orange).lineLimit(1).fixedSize()
+                        .help(L("오디오 지연 — FX 메뉴 › 오디오 지연…에서 바꿉니다"))
                 }
             }
         }
@@ -2363,6 +2396,8 @@ struct ChannelStrip<Accessory: View>: View {
     var fx: Binding<AudioFX>? = nil
     /// Input strips: the input's gain (dB, 0–24), set from the FX menu.
     var gain: Binding<Float>? = nil
+    /// 2.9.1: input strips — the FX menu's audio delay item
+    var delayInput: InputSource? = nil
     /// The strip for the detailed EQ window (DetailedEQ.ref)
     var eqStrip: String? = nil
     /// click / double-click on the name plate
@@ -2374,11 +2409,12 @@ struct ChannelStrip<Accessory: View>: View {
     init(title: String, volume: Binding<Float>, muted: Binding<Bool>, meter: @escaping () -> (Float, Float),
          highlight: Color?, meterSupported: Bool = true, audioState: InputAudioState? = nil,
          onAudioState: (() -> Void)? = nil, setAudioState: ((InputAudioState) -> Void)? = nil, meterDim: (() -> Bool)? = nil, badge: String? = nil, tint: Color? = nil,
-         fx: Binding<AudioFX>? = nil, gain: Binding<Float>? = nil, eqStrip: String? = nil, onTitleTap: (() -> Void)? = nil,
+         fx: Binding<AudioFX>? = nil, gain: Binding<Float>? = nil, delayInput: InputSource? = nil, eqStrip: String? = nil, onTitleTap: (() -> Void)? = nil,
          onTitleDoubleTap: (() -> Void)? = nil, @ViewBuilder accessory: () -> Accessory) {
         self.fx = fx
         self.eqStrip = eqStrip
         self.gain = gain
+        self.delayInput = delayInput
         self.onTitleTap = onTitleTap
         self.onTitleDoubleTap = onTitleDoubleTap
         self.badge = badge
@@ -2397,6 +2433,7 @@ struct ChannelStrip<Accessory: View>: View {
     }
 
     var body: some View {
+        let _ = UIDebug.on ? Self._printChanges() : ()
         Group { if AppLook.hardware { hardwareBody } else { classicBody } }
             // Master / bus strips: a click on the strip itself (not on a fader or key) does what the name plate does
             .contentShape(Rectangle())
@@ -2513,7 +2550,7 @@ struct ChannelStrip<Accessory: View>: View {
     }
 
     @ViewBuilder private var pluginRow: some View {
-        if let fx { PluginRow(fx: fx, gain: gain, eqStrip: eqStrip) } else { Color.clear.frame(height: PluginRow.height) }
+        if let fx { PluginRow(fx: fx, gain: gain, delayInput: delayInput, eqStrip: eqStrip) } else { Color.clear.frame(height: PluginRow.height) }
     }
 
     private var namePlate: some View {
@@ -2776,6 +2813,67 @@ private struct TileSlideStrip: View {
     }
 }
 
+/// Under a tile whose input shows a HyperDeck: which deck, the clip (click = the deck's clip list), the time
+/// left, and ⏮ ▶/⏸ ⏭ ● like a video file's buttons. The deck itself plays when the input goes on Program.
+private struct TileHyperDeckStrip: View {
+    @ObservedObject var deck: HyperDeckDevice
+
+    var body: some View {
+        VStack(spacing: 2) {
+            HStack(spacing: 4) {
+                Text(deck.displayName)
+                    .font(.system(size: 9, weight: .semibold)).lineLimit(1)
+                    .padding(.horizontal, 4).padding(.vertical, 1)
+                    .background(RoundedRectangle(cornerRadius: 3).fill(Theme.accent.opacity(0.3)))
+                    .help(Lf("HyperDeck %@ · %@", "\(deck.number)", deck.host))
+                if deck.connected {
+                    Menu {
+                        ForEach(deck.state.clips) { c in
+                            Button("\(c.id) · \(c.name)" + (c.duration.isEmpty ? "" : "  \(c.duration)")) { deck.cue(clip: c.id) }
+                        }
+                    } label: {
+                        Text(deck.clip.map { "\($0.id) · \($0.name)" } ?? L("클립 없음")).lineLimit(1).truncationMode(.middle)
+                    }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize(horizontal: false, vertical: true)
+                    .help(L("HyperDeck 클립 고르기 (대기)"))
+                } else {
+                    Text(L("연결 끊김")).foregroundColor(Theme.live).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if let r = deck.remaining {
+                    Text((deck.playing ? "-" : "") + HyperDeckLogic.clock(r))
+                        .monospacedDigit()
+                        .foregroundColor(deck.playing && r <= 30 ? .yellow : .secondary)
+                }
+            }
+            HStack(spacing: 3) {
+                stripButton(deck.recording ? "record.circle.fill" : "record.circle", deck.recording ? L("녹화 정지") : L("녹화"),
+                            active: deck.recording) { deck.recordToggle() }
+                stripButton("backward.end.fill", L("이전 클립")) { deck.step(-1) }
+                stripButton(deck.playing ? "pause.fill" : "play.fill", deck.playing ? L("일시정지") : L("재생"),
+                            active: deck.playing) { deck.playPause() }
+                stripButton("forward.end.fill", L("다음 클립")) { deck.step(1) }
+            }
+            .disabled(!deck.connected)
+            .opacity(deck.connected ? 1 : 0.4)
+        }
+        .font(.system(size: 10))
+        .padding(.horizontal, 6).padding(.vertical, 2)
+        .background(Theme.panel.opacity(0.9))
+    }
+
+    private func stripButton(_ icon: String, _ help: String, active: Bool = false, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 9, weight: .bold))
+                .foregroundColor(active ? .white : Theme.buttonText)
+                .frame(maxWidth: .infinity).frame(height: 16)
+                .background(active ? (icon.hasPrefix("record") ? Theme.live : Theme.accent) : Theme.button)
+                .clipShape(RoundedRectangle(cornerRadius: 3))
+        }
+        .buttonStyle(.plain).help(help)
+    }
+}
+
 /// Hardware look: a faint brushed-aluminium grain over a background colour. The texture is made once
 /// (a small tile, horizontal streaks) and tiled; nothing animates, so it costs nothing per frame.
 struct BrushedMetal: View {
@@ -2896,5 +2994,19 @@ struct ChannelRenameForm: View {
             Toggle(L("입력 번호 표시 (모든 채널)"), isOn: $showsNumbers)
         }
         .padding(12)
+    }
+}
+
+/// Corner badge of a Test Signal input tile: always marks it as a test signal, red while it is on Program (2.8.8).
+struct TestSignalBadge: View {
+    let onAir: Bool
+    var body: some View {
+        Text(onAir ? "⚠ TEST SIGNAL" : "TEST")
+            .font(.system(size: 9, weight: .heavy)).foregroundColor(.white)
+            .padding(.horizontal, 5).padding(.vertical, 2)
+            .background(onAir ? Theme.live : Color.black.opacity(0.7))
+            .clipShape(RoundedRectangle(cornerRadius: 3))
+            .padding(4)
+            .help(L("테스트 신호 입력입니다. Program에 올라가면 빨갛게 표시됩니다."))
     }
 }

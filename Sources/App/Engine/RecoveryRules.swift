@@ -5,6 +5,19 @@ import Foundation
 
 /// What was live, written by HongMix while it runs (Recovery.swift) and read after Backstage restarted it.
 struct LiveState: Codable, Equatable {
+    init() {}
+    /// 2.9.3: a missing key (file from an older version) is the default, not a failed decode
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        pid = try c.decodeIfPresent(Int32.self, forKey: .pid) ?? 0
+        clean = try c.decodeIfPresent(Bool.self, forKey: .clean) ?? false
+        outputs = try c.decodeIfPresent([UUID].self, forKey: .outputs) ?? []
+        multiCorder = try c.decodeIfPresent(Bool.self, forKey: .multiCorder) ?? false
+        replay = try c.decodeIfPresent(Bool.self, forKey: .replay) ?? false
+        overlays = try c.decodeIfPresent([Int: UUID].self, forKey: .overlays) ?? [:]
+        media = try c.decodeIfPresent([UUID: Media].self, forKey: .media) ?? [:]
+    }
+
     struct Media: Codable, Equatable {
         var playing: Bool
         var position: Double
@@ -15,17 +28,19 @@ struct LiveState: Codable, Equatable {
     /// OutputChannel ids that were running (streams, recordings, NDI, DeckLink …).
     var outputs: [UUID] = []
     var multiCorder = false
+    /// 2.9.3: instant replay was recording (decodes as false from files of older versions)
+    var replay = false
     /// overlay channel (1-based) → input on air
     var overlays: [Int: UUID] = [:]
     /// media inputs: playing and where
     var media: [UUID: Media] = [:]
 
     /// Something worth restoring.
-    var hasLive: Bool { !outputs.isEmpty || multiCorder || !overlays.isEmpty }
+    var hasLive: Bool { !outputs.isEmpty || multiCorder || replay || !overlays.isEmpty }
 
     /// Same live set, ignoring playheads (they move every second).
     func sameLive(as o: LiveState) -> Bool {
-        outputs == o.outputs && multiCorder == o.multiCorder && overlays == o.overlays && clean == o.clean
+        outputs == o.outputs && multiCorder == o.multiCorder && replay == o.replay && overlays == o.overlays && clean == o.clean
             && media.mapValues(\.playing) == o.media.mapValues(\.playing)
     }
 }

@@ -3,7 +3,40 @@ import SwiftUI
 /// Tools › Videohub: route a Blackmagic Videohub. Panel = pick a destination, click a source (like a hardware
 /// panel); Matrix = every crosspoint at once. A click routes at once; Undo puts the last route back.
 struct VideohubWindow: View {
-    @ObservedObject private var hub = VideohubEngine.shared
+    @ObservedObject private var hubs = VideohubEngine.shared
+    @ViewState private var selected: UUID? = nil
+
+    var body: some View {
+        let dev = hubs.devices.first { $0.id == selected } ?? hubs.devices[0]
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+              ScrollView(.horizontal, showsIndicators: false) {   // ten decks still fit: the bar scrolls
+               HStack(spacing: 6) {
+                ForEach(hubs.devices) { d in
+                    DeviceTab(device: d, chosen: d === dev) { selected = d.id }
+                        .contextMenu {
+                            Button(L("이 장비 빼기"), role: .destructive) { hubs.remove(d) }.disabled(hubs.devices.count < 2)
+                        }
+                }
+                Button { selected = hubs.add().id } label: { Image(systemName: "plus") }
+                    .help(L("Videohub 추가 (IP만 다르면 몇 대든)"))
+               }
+              }
+                Spacer(minLength: 8)
+                DeviceNameField(device: dev)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            Divider()
+            VideohubPanel(hub: dev).id(dev.id)
+        }
+        .frame(minWidth: 900, minHeight: 600)
+        .background(Theme.window)
+    }
+}
+
+/// One hub: what the window was before 2.8.6.
+struct VideohubPanel: View {
+    @ObservedObject var hub: VideohubDevice
     @ViewState private var output = 0
     @ViewState private var matrix = false
     @ViewState private var search = ""
@@ -43,8 +76,6 @@ struct VideohubWindow: View {
                 .padding(.horizontal, 12).padding(.vertical, 6).background(Color.orange.opacity(0.15))
             }
         }
-        .frame(minWidth: 900, minHeight: 560)
-        .background(Theme.window)
     }
 
     // MARK: Top bar: status, address, view, search, undo
@@ -370,7 +401,7 @@ private struct VHName: Equatable { var input: Bool; var n: Int }
 
 /// Every crosspoint at once: outputs as rows, inputs as columns, one Canvas (1600 cells stay light).
 private struct VideohubMatrix: View {
-    @ObservedObject var hub: VideohubEngine
+    @ObservedObject var hub: VideohubDevice
     @Binding var output: Int
     @ViewState private var hover: (Int, Int)? = nil
 

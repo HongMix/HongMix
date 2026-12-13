@@ -139,4 +139,40 @@ do {
     check(old.labelShown(0), "an older MultiView shows its labels")
 }
 
+// 2.8.7: scope / audio-meter cells and edge meters, saved so an older HongMix still reads every cell
+do {
+    var mv = MultiViewConfig(name: "Scopes", layout: .grid9)
+    var slots = mv.resolvedSlots; slots[3] = .empty; slots[4] = .empty; mv.slots = slots
+    mv.setSpecial(MultiViewSpecial(kind: .scope, scope: .vector, target: "preview"), at: 3)
+    mv.setSpecial(MultiViewSpecial(kind: .audio), at: 4)
+    mv.toggleMeter(0)
+    let data = try! JSONEncoder().encode(mv)
+    let back = try! JSONDecoder().decode(MultiViewConfig.self, from: data)
+    check(back == mv, "round trip")
+    check(back.special(3)?.scope == .vector && back.special(3)?.target == "preview" && back.special(4)?.kind == .audio, "specials kept")
+    check(back.meterShown(0) && !back.meterShown(1), "meter cells kept")
+    // what an older HongMix sees: the same slots list (plain MultiViewSlot), the scope cells empty
+    let obj = try! JSONSerialization.jsonObject(with: data) as! [String: Any]
+    let oldSlots = try! JSONDecoder().decode([MultiViewSlot].self, from: JSONSerialization.data(withJSONObject: obj["slots"]!))
+    check(oldSlots.count == 9 && oldSlots[3] == .empty && oldSlots[4] == .empty && oldSlots[0] == .preview, "older HongMix reads the slots")
+    // a MultiView without the new cells saves exactly the old keys
+    let plain = try! JSONSerialization.jsonObject(with: JSONEncoder().encode(MultiViewConfig(name: "P"))) as! [String: Any]
+    check(plain["specials"] == nil && plain["meterCells"] == nil, "no new keys unless used")
+    // a later HongMix's unknown cell kind: that cell is just empty, the rest stay
+    let future = #"{"name":"F","layout":"grid9","slots":[{"preview":{}},{"program":{}},{"empty":{}}],"specials":[null,null,{"kind":"clock"},{"kind":"scope","scope":"parade","extra":1}]}"#
+    let f = try! JSONDecoder().decode(MultiViewConfig.self, from: future.data(using: .utf8)!)
+    check(f.special(2) == nil && f.slot(0) == .preview, "unknown kind = empty cell")
+    check(f.specials.count == 4 && f.specials[3]?.scope == .parade, "unknown field ignored")
+    check(f.special(3) == nil, "a special only counts on an empty slot (slot 4 is auto by default)")
+    // a scope cell is never an Auto cell: Auto numbering of the other cells doesn't move
+    var a = MultiViewConfig(name: "A", layout: .grid9)
+    a.slots = Array(repeating: .auto, count: 9); a.slots[0] = .empty
+    a.setSpecial(MultiViewSpecial(kind: .scope), at: 0)
+    let ids = (0..<9).map { _ in UUID() }
+    check(a.cellTargets(inputIDs: ids)[1] == .input(ids[0]), "auto numbering skips the scope cell")
+    // layout change keeps specials of cells that still exist
+    var g = mv; g.setLayout(.fourBig)
+    check(g.specials.count <= 4 && g.special(3)?.scope == .vector && !g.meterCells.contains { $0 >= 4 }, "layout change")
+}
+
 if failures == 0 { print("multiview: all checks passed") } else { print("multiview: \(failures) failed"); exit(1) }

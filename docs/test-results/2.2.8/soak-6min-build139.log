@@ -17,7 +17,7 @@ Traceback (most recent call last):
     self.run()
   File "/Library/Developer/CommandLineTools/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/threading.py", line 910, in run
     self._target(*self._args, **self._kwargs)
-  File "/private/tmp/claude-501/-Users-deanhong-Desktop-HongMix/089f262e-2121-4c44-8a55-455c0e1d52dd/scratchpad/w224/soak.py", line 30, in stalled
+  File "<scratch>/w224/soak.py", line 30, in stalled
     s=socket.socket(); s.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,4096); s.connect(('127.0.0.1',8088))
 ConnectionRefusedError: [Errno 61] Connection refused
 Traceback (most recent call last):
@@ -44,9 +44,9 @@ ConnectionRefusedError: [Errno 61] Connection refused
 During handling of the above exception, another exception occurred:
 
 Traceback (most recent call last):
-  File "/private/tmp/claude-501/-Users-deanhong-Desktop-HongMix/089f262e-2121-4c44-8a55-455c0e1d52dd/scratchpad/w224/soak.py", line 60, in <module>
+  File "<scratch>/w224/soak.py", line 60, in <module>
     time.sleep(30); h=health(); print(json.dumps(dict(t=int(time.time()-t0),**h,**stats)),flush=True)
-  File "/private/tmp/claude-501/-Users-deanhong-Desktop-HongMix/089f262e-2121-4c44-8a55-455c0e1d52dd/scratchpad/w224/soak.py", line 45, in health
+  File "<scratch>/w224/soak.py", line 45, in health
     x=urllib.request.urlopen(B+'/api',timeout=5).read().decode()
   File "/Library/Developer/CommandLineTools/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/urllib/request.py", line 214, in urlopen
     return opener.open(url, data, timeout)

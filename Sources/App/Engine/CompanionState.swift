@@ -8,7 +8,9 @@ enum CompanionState {
         let now = Date()
         var d: [String: Any] = [:]
         d["version"] = AppInfo.version
-        d["format"] = e.format.name
+        d["format"] = e.apiFormatName
+        d["formatLabel"] = e.formatLabel
+        d["scan"] = e.scanInterlaced ? "i" : "p"
         d["program"] = e.number(ofID: e.programID)
         d["preview"] = e.number(ofID: e.previewID)
         d["ftb"] = e.ftbOn

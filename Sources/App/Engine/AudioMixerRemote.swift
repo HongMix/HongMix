@@ -149,6 +149,6 @@ let busy=false;function poll(){if(busy)return;busy=true;const c=new AbortControl
  fetch('/mixer.json?key='+encodeURIComponent(K),{cache:'no-store',signal:c.signal}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(draw)
  .catch(()=>{$('lost').style.display='inline'}).finally(()=>{clearTimeout(tm);busy=false})}
 $('lost').textContent=t('lost');poll();setInterval(poll,200);
-</script></body></html>
+</script><!--__WAKE__--></body></html>
 """#
 }

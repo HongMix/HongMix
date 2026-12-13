@@ -466,8 +466,40 @@ static void *dl_out_thread(void *arg) {
     return nullptr;
 }
 
+/* 2.8.9: the output modes of a device, one per line: "width height rate_num rate_den interlaced" where the rate is
+   the field rate for interlaced modes (HongMix's convention), the frame rate otherwise. */
+extern "C" int mc_decklink_out_modes(int device_index, char *buf, int bufsize) {
+    if (buf && bufsize > 0) buf[0] = 0;
+    IDeckLink *dev = dl_device_at(device_index);
+    if (!dev) return 0;
+    IDeckLinkOutput *out = nullptr;
+    int count = 0, pos = 0;
+    if (dev->QueryInterface(IID_IDeckLinkOutput, (void **)&out) == S_OK && out) {
+        IDeckLinkDisplayModeIterator *mit = nullptr;
+        if (out->GetDisplayModeIterator(&mit) == S_OK && mit) {
+            IDeckLinkDisplayMode *m = nullptr;
+            while (mit->Next(&m) == S_OK) {
+                BMDTimeValue dur = 0;
+                BMDTimeScale scale = 0;
+                m->GetFrameRate(&dur, &scale);
+                bool inter = m->GetFieldDominance() == bmdUpperFieldFirst || m->GetFieldDominance() == bmdLowerFieldFirst;
+                char line[64];
+                int n = snprintf(line, sizeof line, "%d %d %lld %lld %d\n", (int)m->GetWidth(), (int)m->GetHeight(),
+                                 (long long)scale * (inter ? 2 : 1), (long long)dur, inter ? 1 : 0);
+                if (buf && n > 0 && pos + n < bufsize) { memcpy(buf + pos, line, (size_t)n + 1); pos += n; }
+                count++;
+                m->Release();
+            }
+            mit->Release();
+        }
+        out->Release();
+    }
+    dev->Release();
+    return count;
+}
+
 extern "C" mc_dl_out *mc_decklink_out_open(int device_index, int width, int height, int fps_num, int fps_den,
-                                           int external_key, char *err, int errlen) {
+                                           int external_key, int interlaced, char *err, int errlen) {
     auto fail = [&](const char *msg) -> mc_dl_out * {
         if (err && errlen > 0) snprintf(err, errlen, "%s", msg);
         return nullptr;
@@ -479,7 +511,8 @@ extern "C" mc_dl_out *mc_decklink_out_open(int device_index, int width, int heig
         dev->Release();
         return fail("이 장치는 출력을 지원하지 않음");
     }
-    // Find a display mode matching the program format; prefer progressive.
+    // Find a display mode matching the program format; prefer progressive. Interlaced (2.8.9): fps is the
+    // frame rate (half the field rate) and only an upper/lower-field-first mode will do.
     BMDDisplayMode chosen = bmdModeUnknown;
     for (int pass = 0; pass < 2 && chosen == bmdModeUnknown; pass++) {
         IDeckLinkDisplayModeIterator *mit = nullptr;
@@ -492,7 +525,8 @@ extern "C" mc_dl_out *mc_decklink_out_open(int device_index, int width, int heig
             bool sizeOk = m->GetWidth() == width && m->GetHeight() == height;
             bool rateOk = (int64_t)scale * fps_den == (int64_t)dur * fps_num;
             bool prog = m->GetFieldDominance() == bmdProgressiveFrame;
-            if (sizeOk && rateOk && (pass == 1 || prog)) chosen = m->GetDisplayMode();
+            bool inter = m->GetFieldDominance() == bmdUpperFieldFirst || m->GetFieldDominance() == bmdLowerFieldFirst;
+            if (sizeOk && rateOk && (interlaced ? inter : (pass == 1 || prog))) chosen = m->GetDisplayMode();
             m->Release();
             if (chosen != bmdModeUnknown) break;
         }
@@ -501,7 +535,7 @@ extern "C" mc_dl_out *mc_decklink_out_open(int device_index, int width, int heig
     if (chosen == bmdModeUnknown) {
         out->Release();
         dev->Release();
-        return fail("이 장치가 현재 프로그램 포맷을 지원하지 않음");
+        return fail(interlaced ? "이 장치가 현재 인터레이스 포맷을 지원하지 않음" : "이 장치가 현재 프로그램 포맷을 지원하지 않음");
     }
     IDeckLinkKeyer *keyer = nullptr;
     if (external_key) {
@@ -621,7 +655,8 @@ extern "C" mc_dl_in *mc_decklink_in_open(int, mc_callbacks, char *err, int errle
     return nullptr;
 }
 extern "C" void mc_decklink_in_close(mc_dl_in *) {}
-extern "C" mc_dl_out *mc_decklink_out_open(int, int, int, int, int, int, char *err, int errlen) {
+extern "C" int mc_decklink_out_modes(int, char *buf, int bufsize) { if (buf && bufsize > 0) buf[0] = 0; return 0; }
+extern "C" mc_dl_out *mc_decklink_out_open(int, int, int, int, int, int, int, char *err, int errlen) {
     if (err && errlen > 0) snprintf(err, errlen, "DeckLink SDK 없이 빌드됨");
     return nullptr;
 }

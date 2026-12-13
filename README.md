@@ -7,148 +7,213 @@
 <!-- HongMix 2.5.1 was updated at Vancouver International Airport (YVR). -->
 
 <p align="center">
-  <b>A free live streaming &amp; broadcast switcher for Mac. Native on every Apple Silicon Mac (M1 and later). No Windows box required.</b><br>
-  vMix-style layout · vMix-compatible API · SRT · RTMP · NDI® · DeckLink
+  <b>A free live production switcher for the Mac. One MacBook (Apple Silicon) is the whole control room.</b><br>
+  vMix-style layout · vMix-compatible API · SRT · RTMP · NDI® · DeckLink · English / 한국어
 </p>
 
 <p align="center">
-  <a href="https://github.com/HongMix/HongMix/releases/tag/v2.8.5"><b>⬇️ Download HongMix 2.8.5</b></a>
-  &nbsp;·&nbsp; <a href="README.ko.md">한국어</a>
+  <a href="https://github.com/HongMix/HongMix/releases/latest"><b>⬇️ Download the latest release</b></a>
+  &nbsp;·&nbsp; <a href="docs/manual/en/README.md">Manual</a>
+  &nbsp;·&nbsp; <a href="CHANGELOG.md">Changelog</a>
   &nbsp;·&nbsp; <a href="https://github.com/HongMix/HongMix/issues">Feedback</a>
+  &nbsp;·&nbsp; <a href="README.ko.md">한국어</a>
 </p>
 
-> **If macOS shows “Move to Trash” or “Cancel” on first launch:** open **System Settings › Privacy & Security**, scroll down and click **Open Anyway**. Advanced users can instead run `xattr -dr com.apple.quarantine /Applications/HongMix.app`. HongMix is ad-hoc signed and not yet notarized.
+<p align="center">
+  <img src="docs/screenshots/2.9.0/01-main-en.png" alt="HongMix main switcher: inputs, Preview, Program, transitions and the audio mixer" width="100%">
+</p>
 
-### Latest update · 2.8.5
-- **Web server:** every web page and port in one settings page, with its own switch, copy/new-link controls and self-check.
-- **Web pages:** full-screen moderator view, phone layouts for Mixer, Video Cue, Remote and Tally, and captions in 37 languages.
-- **2.8.4 Recovery & Storage:** restore outputs and overlays after a Backstage restart, detect freezes, manage storage and move selected recordings to Trash.
-- **2.8.3 Mixer & X-Touch:** Mackie Control motor faders, scribble strips and tally; add audio channels separately; rename mixer strips and show input numbers.
-- **2.8.2 Streaming & EQ:** platform recommendations, one-window streaming settings, 9:16 / 1:1 reframing, detailed parametric EQ and a live spectrum.
-- See the [full 2.8.5 notes](https://github.com/HongMix/HongMix/releases/tag/v2.8.5).
+- ✔ **Every common pipe in and out:** SRT, RTMP, NDI® 6, DeckLink, USB capture, web pages, files and slides, all in one free installer
+- ✔ **Broadcast formats:** 1080i50 / 59.94 / 60 on DeckLink and NDI, and a different resolution, scan and rate per output
+- ✔ **Blackmagic gear, several of each:** HyperDecks and Videohubs, plus X-Touch / Mackie Control motor faders
+- ✔ **Built for "don't drop the show":** pre-flight checks, incident black box, freeze detection and automatic crash recovery (Backstage)
+- ✔ **Measured, not guessed:** a built-in Test Signal reads A/V offset and left/right on any path, to the frame
+- ✔ **Your muscle memory works:** vMix-style shortcuts and a vMix-compatible HTTP / TCP API, so Companion and Stream Deck connect as they are
 
-HongMix 2.8.5 includes community contributions from [@otiumvisuals](https://github.com/otiumvisuals), plus review and live-safety fixes — thank you! Render-thread improvement ideas came from Hawk_Super on Reddit.
+## What it can do
 
 <table>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.5/01-webserver-en.png" alt="HongMix 2.8.5 Web server settings" width="100%"><br><sub>Every web page and port in one place</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.5/02-bottombar-en.png" alt="HongMix 2.8.5 bottom bar" width="100%"><br><sub>Cleaner bottom bar</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/addinput-en.png" width="420" alt="Add Input list"><br><b>Any source, one list</b><br>Camera and USB/UVC capture, SRT caller / listener / rendezvous (with live RTT, loss and a recommended latency), an RTMP server for pushes, NDI® 6, DeckLink, OMT, a Chromium browser with sound, desktop capture, PDF, and PowerPoint / Keynote decks without Office. A <b>Backup input</b> takes over on air when a feed drops and hands back when it returns.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/multiview-en.png" width="420" alt="MultiView editor with scope and meter cells"><br><b>Scopes and meters inside the MultiView</b><br>Any MultiView cell can be a waveform, RGB parade, vectorscope or histogram of Program, Preview or one input, or an audio-meter wall with Master, every bus and every live input (yellow from −18 dBFS, red from −6). The MultiView goes to monitors, Output 2–4, NDI and recordings, so the scopes go with it.</td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.4/01-storage-en.png" alt="HongMix 2.8.4 storage settings" width="100%"><br><sub>Storage and recording cleanup</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.4/03-recovery-settings-en.png" alt="HongMix 2.8.4 recovery settings" width="100%"><br><sub>Automatic show recovery</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/outputformat-en.png" width="420" alt="Per-output format for an NDI output"><br><b>One show, a different format per output</b><br>Run the show at 1080p50 and send 1080i50 to the DeckLink card and 1080p25 to NDI at the same time. Scaling runs on the GPU; clean ratios (59.94→29.97, 50→25) say so, anything that would judder warns you first. DeckLink only lists modes your card really supports.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/2.8.8/01-test-signal-en.png" width="420" alt="Test Signal with the L box lit"><br><b>A/V sync and L/R, to the frame</b><br>Add Input › Test Signal: SMPTE bars, a sweep bar and a frame-exact countdown. When the bar hits the left edge, only the left channel beeps, an <b>L</b> box lights and the frame flashes. The gap between flash and beep at the far end is that path's A/V offset, whether it is a recording, a stream or a venue monitor.</td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.3/01-xtouch-midi-settings-en.png" alt="HongMix 2.8.3 X-Touch settings" width="100%"><br><sub>Mackie Control / X-Touch mixer</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.3/02-mixer-channel-name-en.png" alt="HongMix 2.8.3 mixer channel name" width="100%"><br><sub>Mixer strip names and input numbers</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/audiomixer-window-en.png" width="420" alt="Audio mixer window"><br><b>A real mixer, not a volume slider</b><br>Master + buses A–G with their own send levels (IEM or stream mixes), noise reduction without added delay, gate, compressor, a parametric EQ you drag over a live spectrum, auto ducking and EBU R128 LUFS. Plug in an X-Touch and the motor faders move, with names and tally color on the scribble strips.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/encoding-en.png" width="420" alt="SRT stream output with CBR encoding"><br><b>Streaming that expects things to go wrong</b><br>Several RTMP / SRT destinations, H.264 or HEVC, CBR or VBR, platform presets, <b>Dual Path</b> to a backup server and an SRT <b>return feed</b> to the field. Up to 6 hours of broadcast delay with one red <b>DUMP</b> back to live, and a 9:16 or 1:1 vertical stream next to the landscape one with a crop you can move live.</td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.2/01-stream-settings-en.png" alt="HongMix 2.8.2 streaming settings" width="100%"><br><sub>One-window streaming settings</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.2/03-detailed-eq-spectrum-en.png" alt="HongMix 2.8.2 detailed EQ" width="100%"><br><sub>Detailed EQ and live spectrum</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/replay-en.png" width="420" alt="Instant Replay window"><br><b>Instant replay, ready for social</b><br>Up to four replay sources, marks, slow motion and optional AI slow motion, exported straight to 16:9, 9:16 or 1:1. Recording rolls over to another disk when one fills up, keeps a backup copy on a second disk and can put each bus on its own audio track.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/hyperdeck-en.png" width="420" alt="HyperDeck window"><br><b>Blackmagic decks and routers in the same app</b><br>Add as many HyperDecks (port 9993) and Videohubs (port 9990) as you need. An input linked to a deck shows the deck name, current clip, time left and REC / ⏮ / ▶⏸ / ⏭ on its tile, and plays when it goes to Program. Every HyperDeck / Videohub API call takes <code>Device=</code>.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/ptz-window-en.png" width="420" alt="PTZ control window"><br><b>PTZ cameras that follow the presenter</b><br>VISCA over IP (Sony, UDP 52381), VISCA TCP (PTZOptics, 5678), VISCA UDP (1259) and NDI PTZ, with presets and a joystick. Press <b>Track</b> and the camera follows the person nearest the middle using on-device Vision; it can keep their size with zoom, lock pan or tilt, and stops the moment you touch the joystick, a preset or Home.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/restoring-en.png" width="420" alt="Recovery banner while the show is restored"><br><b>Crashes become a two-second hiccup</b><br>With the Backstage safety net on, HongMix relaunches itself after a crash (measured about 2 s after a <code>kill -9</code>); the moderator link never goes down. Turn on <b>resume</b> and it also brings back streams, recordings (in a new file), NDI / DeckLink outputs, MultiCorder, overlays and video positions. Optional freeze detection restarts it when the window and picture both stop for 10–30 s.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/healthbanner-en.png" width="420" alt="System health banner in the top bar"><br><b>It watches the Mac, not just the show</b><br>A Pre-show Check at launch (load, battery, heat, network) and a Pre-flight Check before air (outputs, backups, SRT quality, disks, silence, clipping). If a macOS widget starts stalling the window, a banner names the cause and Mac Cleanup restarts only the widget helpers. An incident black box keeps about 10 s of Program around every drop or loss, with an SRT verdict.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/remote-en.png" width="420" alt="Remote control settings"><br><b>Control it from anything</b><br>The vMix HTTP 8088 / TCP 8099 API, so the Companion vMix module and Stream Deck work by changing one IP; MIDI learn with LED tally. Phones get a web remote, red / green tally pages, a moderator page with stage timer and messages, a mixer page for the sound engineer and a Video Cue inbox where editors upload clips. Every page has its own switch and key.</td>
   </tr>
 </table>
 
 <details>
-<summary><b>All 33 screenshots from 2.8.2–2.8.5</b></summary>
-
-### 2.8.5 · Web server and phone pages
-
-| English / desktop | Korean / phone |
-|---|---|
-| ![Web server settings](docs/screenshots/2.8.5/01-webserver-en.png) | ![웹 서버 설정](docs/screenshots/2.8.5/01-webserver-ko.png) |
-| ![Bottom bar](docs/screenshots/2.8.5/02-bottombar-en.png) | ![하단 바](docs/screenshots/2.8.5/02-bottombar-ko.png) |
-| ![Talent phone page](docs/screenshots/2.8.5/03-web-talent-phone-ko.png) | ![Talent full-screen phone page](docs/screenshots/2.8.5/04-web-talent-fullscreen-phone.png) |
-| ![Mixer phone page](docs/screenshots/2.8.5/05-web-mixer-phone.png) | ![Video Cue phone page](docs/screenshots/2.8.5/06-web-videocue-phone-ko.png) |
-| ![Remote phone page](docs/screenshots/2.8.5/07-web-remote-phone-en.png) | ![리모트 휴대폰 화면](docs/screenshots/2.8.5/07-web-remote-phone-ko.png) |
-| ![Tally phone page](docs/screenshots/2.8.5/08-web-tally-phone-en.png) | |
-
-### 2.8.4 · Storage and automatic recovery
-
-| English | 한국어 |
-|---|---|
-| ![Storage settings](docs/screenshots/2.8.4/01-storage-en.png) | ![저장 공간 설정](docs/screenshots/2.8.4/01-storage-ko.png) |
-| ![Recordings](docs/screenshots/2.8.4/02-recordings-en.png) | ![녹화 파일](docs/screenshots/2.8.4/02-recordings-ko.png) |
-| ![Recovery settings](docs/screenshots/2.8.4/03-recovery-settings-en.png) | ![자동 복구 설정](docs/screenshots/2.8.4/03-recovery-settings-ko.png) |
-| ![Recovery banner](docs/screenshots/2.8.4/04-recovery-banner-en.png) | ![복구 안내](docs/screenshots/2.8.4/04-recovery-banner-ko.png) |
-| ![Recovery complete](docs/screenshots/2.8.4/05-recovery-done-en.png) | ![복구 완료](docs/screenshots/2.8.4/05-recovery-done-ko.png) |
-
-### 2.8.3 · X-Touch and mixer channels
-
-| English | 한국어 |
-|---|---|
-| ![X-Touch and MIDI settings](docs/screenshots/2.8.3/01-xtouch-midi-settings-en.png) | ![X-Touch와 MIDI 설정](docs/screenshots/2.8.3/01-xtouch-midi-settings-ko.png) |
-| ![Mixer channel name](docs/screenshots/2.8.3/02-mixer-channel-name-en.png) | ![믹서 채널 이름](docs/screenshots/2.8.3/02-mixer-channel-name-ko.png) |
-
-### 2.8.2 · Streaming, reframing and detailed EQ
-
-| English | 한국어 |
-|---|---|
-| ![Streaming settings](docs/screenshots/2.8.2/01-stream-settings-en.png) | ![스트리밍 설정](docs/screenshots/2.8.2/01-stream-settings-ko.png) |
-| ![Platform recommendations](docs/screenshots/2.8.2/02-platform-list-en.png) | ![플랫폼 권장값](docs/screenshots/2.8.2/02-platform-list-ko.png) |
-| ![Detailed EQ and spectrum](docs/screenshots/2.8.2/03-detailed-eq-spectrum-en.png) | ![상세 EQ와 스펙트럼](docs/screenshots/2.8.2/03-detailed-eq-spectrum-ko.png) |
-| ![Vertical 9:16 blur](docs/screenshots/2.8.2/04-vertical-9x16-blur-en.png) | ![세로 9:16 블러](docs/screenshots/2.8.2/04-vertical-9x16-blur-ko.png) |
-
-</details>
-
-<details>
-<summary>More HongMix interface screenshots</summary>
+<summary><b>More screens</b></summary>
 
 <table>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/01-extra-features-videohub-hyperdeck-en.png" alt="HongMix 2.8.1 extra features" width="100%"><br><sub>Videohub and HyperDeck options, off by default</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/04-scripts-en.png" alt="HongMix 2.8.1 Scripts" width="100%"><br><sub>Short API sequences with Sleep</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/videosettings-en.png" width="420" alt="Video settings with frame-rate notes and scan"><br>Settings › Video: frame rates with short notes, and Scan (p / i)</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/cellpopup-en.png" width="420" alt="MultiView cell popup"><br>MultiView cell popup: source, scope or meter per cell</td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><img src="docs/screenshots/2.8.1/06-remote-studio-en.png" alt="HongMix 2.8.1 Remote Studio" width="75%"><br><sub>Remote Studio SRT link with mix-minus</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/blackmagic-en.png" width="420" alt="Blackmagic device settings"><br>Settings › Blackmagic: several HyperDecks and Videohubs</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/videohub-en.png" width="420" alt="Videohub router window"><br>Videohub routing with one tab per router</td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/01-파일메뉴-프로젝트저장-PR95-en.png" alt="HongMix 2.7.0 Save Project menu" width="100%"><br><sub>Save Project… is back on macOS 26</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/02-Tools메뉴-PR99-en.png" alt="HongMix 2.7.0 Tools menu" width="100%"><br><sub>Optional standalone Tools menu</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/talentcue-en.png" width="420" alt="Talent Cue window"><br>Talent Cue: stage timer and presenter messages</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/videocue-en.png" width="420" alt="Video Cue window"><br>Video Cue: GO / STOP / PANIC cue lists</td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/05-오디오입력-목록숨김-PR96-en.png" alt="HongMix 2.7.0 audio input list option" width="100%"><br><sub>Keep an audio input only in the mixer</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/07-원격제어-웹페이지허용-PR109-en.png" alt="HongMix 2.7.0 X-HongMix-Key guidance" width="100%"><br><sub>X-HongMix-Key guidance and protection</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/multilayouts-en.png" width="420" alt="MultiLayouts window"><br>MultiLayouts: eight-box scenes with animated changes</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/rundown-window-en.png" width="420" alt="Rundown window"><br>Rundown / cue sheet</td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.0.5/2.0.5-main-switcher-test-patterns.png" alt="HongMix 2.0.5 main switcher with generated test patterns" width="100%"><br><sub>Main switcher · generated test patterns</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.0.5/2.0.5-ptz-control-test-patterns.png" alt="HongMix 2.0.5 PTZ control window" width="100%"><br><sub>Independent multi-camera PTZ control</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/datasources-en.png" width="420" alt="Data Sources window"><br>Data Sources: Excel, JSON, XML/RSS, text, Google Sheets</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/scopes-window-en.png" width="420" alt="Scopes window"><br>Scopes window: waveform, parade, vectorscope, histogram</td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.0.5/2.0.5-new-input-types.png" alt="HongMix 2.0.5 new input types" width="100%"><br><sub>Photos, PDF Slides and Virtual Set inputs</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.0.5/2.0.5-recording-safety.png" alt="HongMix 2.0.5 recording safety settings" width="100%"><br><sub>Backup recording and disk rollover</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/cleanup-en.png" width="420" alt="Mac Cleanup panel"><br>Mac Cleanup: find and restart stalling widget helpers</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/done-en.png" width="420" alt="Recovery complete banner"><br>Recovery banner after the show is back</td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/2.0.5/2.0.5-stream-monitor.png" alt="HongMix 2.0.5 stream monitor" width="100%"><br><sub>Per-destination stream health</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/2.0.5/2.0.5-midi-settings.png" alt="HongMix 2.0.5 MIDI settings" width="100%"><br><sub>MIDI learn, templates and LED tally</sub></td>
+    <td colspan="2" valign="top"><img src="docs/screenshots/2.9.0/topbar-en.png" width="100%" alt="Top bar"><br>Top bar</td>
   </tr>
 </table>
 
 </details>
 
-### 1.4.2
-- **Display output fixed for macOS Spaces:** Output Window and borderless Display Fullscreen stay on the active desktop. The green button fills the current display without creating a stranded black full-screen Space; Esc, double-click or right-click returns to a window.
-- **Focused output settings:** Record, External (NDI / DeckLink) and Stream each have their own settings window. External also routes Output 2–4; Stream includes dual-path backup controls.
-- **Monochrome operator skin:** a restrained black-and-white skin uses colour only for Preview, Program, ON AIR and warnings. The original skin remains available in Settings.
-- **Monitoring workflow:** Display settings, Replay and Scopes are now direct bottom-bar controls. Statistics & Monitoring runs in an independent movable window.
-- **Validated:** the display regression suite passed 16/16 steps in both normal and macOS full-screen switcher states. Multi-display hardware testing is still pending.
-- Public screenshots use generated test patterns only—no people, third-party programme footage or stream keys. See the [English release notes](docs/RELEASE-NOTES-1.4.2.md) or [한국어 릴리스 노트](docs/RELEASE-NOTES-1.4.2.ko.md).
+## What's inside
 
-<table>
-  <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/1.4.2/1.4.2-main-switcher-test-patterns.png" alt="HongMix 1.4.2 Monochrome main switcher with generated test patterns" width="100%"><br><sub>Monochrome switcher · generated 59.94p test patterns</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/1.4.2/1.4.2-display-settings-test-patterns.png" alt="HongMix 1.4.2 Display Output settings" width="100%"><br><sub>Output Window / Display Fullscreen and source selection</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/1.4.2/1.4.2-statistics-monitoring-test-patterns.png" alt="HongMix 1.4.2 Statistics and Monitoring window" width="100%"><br><sub>Independent Statistics &amp; Monitoring window</sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/1.4.2/1.4.2-external-output-settings.png" alt="HongMix 1.4.2 External output settings" width="100%"><br><sub>NDI / DeckLink and Output 2–4 routing</sub></td>
-  </tr>
-  <tr>
-    <td colspan="2" align="center"><img src="docs/screenshots/1.4.2/1.4.2-stream-settings.png" alt="HongMix 1.4.2 Stream settings" width="75%"><br><sub>Dedicated RTMP/SRT settings and dual-path backup stream</sub></td>
-  </tr>
-</table>
+| Area | Features |
+|---|---|
+| **Inputs** | Cameras & capture cards (FaceTime, iPhone Continuity, USB HDMI), **SRT** listener/caller/rendezvous, **RTMP** server, URL/UDP/HLS, **NDI®**, **Blackmagic DeckLink**, **OMT** (external libomt), media and **List** inputs, images/PDF/slides, titles, **Clock**, **Test Signal** (bars, sweep / flash A/V sync, countdown), screen/window capture, **web browser** (Chromium, with audio), audio devices, **Remote Guests** (VDO.Ninja, waiting room, stage / green-room groups; off by default), virtual inputs, backup input on signal loss, per-input **Never on air** |
+| **Switching** | Cut, 4 transition slots, T‑bar, stingers, **8 overlay channels**, FTB, **triggers**, **rundown (cue sheet)**, scheduler, scripts, Quick Play, Video Cue lists/groups, MultiLayout scenes |
+| **Picture & titles** | Metal GPU compositing, **layers** (2/4/9/16‑split, PIP), MultiLayouts, color correction, classic/advanced chroma key, AI background removal, AI upscaling, **3D LUTs (.cube)**, output rotation/mirroring, **scopes** (window and MultiView cells), titles, **Scoreboard** (score, period, game clock), Data Sources tickers |
+| **Audio** | Master + buses A–G, per-input bus send levels, bus names/colors, input noise reduction, **detailed parametric EQ + live spectrum**, compressor / gate / delay, experimental **Audio Unit effects**, **auto ducking**, EBU R128 **LUFS**, per-channel interface inputs, **Mackie Control / X-Touch** motor faders and scribble strips, headphone monitor, **MultiView audio meters** |
+| **Output** | Per-output source/overlay selection, RTMP / SRT with **dual path** and **return feed**, platform recommendations, **9:16 / 1:1 reframing**, recording (H.264 / HEVC / ProRes) with resolution/half-fps and **multitrack audio**, **broadcast delay + DUMP**, MultiCorder, NDI/DeckLink with **per-output format** (size, p/i, rate), **interlaced output** (1080i50/59.94/60, 576i50, 480i59.94), **Aux** outputs that follow Output 2–4, MultiView/Talent/display windows, independent canvas size and frame rate |
+| **PTZ** | VISCA over IP (Sony), VISCA TCP (PTZOptics), VISCA UDP, NDI PTZ; presets, joystick, **person tracking** (on-device Vision) with size hold and pan/tilt lock, control-surface style |
+| **Ops tools** | Pre‑show and Pre‑flight checks, USB speed warning, SRT dashboard, incident black box, redacted app log, three session backups, **freeze detection and automatic show recovery** (Backstage), Mac Cleanup and system-health banner, storage and recording cleanup, live captions/translation, Replay, data sources, Video Cue, Talent Cue, teleprompter, **Test Signal with TEST SIGNAL warnings** |
+| **Control** | vMix‑compatible HTTP 8088 / TCP 8099 API, Companion module and `/companion.json`, phone tally, web remote, protected Video Cue/Audio Mixer/Talent links, **one-page web-server controls and self-check**, per-page switches, full-screen moderator page, **37 caption languages**, **access control** (local/network/links-only, IP allow list, password, opt-in `X-HongMix-Key` for web pages on this Mac), MIDI, Videohub and HyperDeck (several of each), Remote Studio |
+| **Language** | English / 한국어, switchable live |
 
+<details>
+<summary><b>Feature guide</b>: what each part does, where to find it and where its limits are</summary>
 
----
+**Inputs**
+- **Cameras and capture cards** (Add Input › Camera, ⌘I): built-in and Continuity cameras and UVC capture devices. **Auto** format matches the program frame rate; camera and audio device can be paired automatically.
+- **Files**: drag videos, images, a photo folder or a PDF onto the input area. Option-drop several videos for one **List** input. MP4, MOV (incl. ProRes 4444 with alpha), MXF, TS, MKV, AVI, MP3 and WAV. PowerPoint, Keynote and ODP slides are converted with Quick Look (no Office needed; animations are not kept).
+- **SRT / RTMP / URL**: SRT caller, listener or rendezvous with passphrase and Stream ID; RTMP server to receive a push; RTMP / HLS / HTTP / RTSP / UDP / TCP URLs. Recent and saved SRT connections; while connected, the settings show RTT, loss and a recommended latency (**Use Recommended**).
+- **NDI®** (NDI 6 runtime included) with low-bandwidth mode and extra discovery IPs for other subnets. **OMT** needs two libraries you install yourself (see Extra installs).
+- **Desktop / window capture** with app or system audio and cursor; needs Screen & System Audio Recording.
+- **Web browser**: built-in Chromium with sound and transparent backgrounds; click and type into the page on a monitor.
+- **Color, Clock and Test Signal**: color bars, solid or transparent color; a clock / countdown / stopwatch / studio clock that is **never on air** by default (MultiView and monitors only); the **Test Signal** (bars, sweep / flash A/V sync with L/R, countdown).
+- **Audio Input**: choose a stereo pair or a mono channel of an interface, or add every channel as its own strip. Other rates are converted to 48 kHz.
+- **Virtual input**: the same picture as another input with its own position, crop and layers, without decoding it twice.
+- **Remote Guests** (off by default): guests call in through VDO.Ninja with a link, wait in a waiting room and are put on a guest input; groups can separate the stage and the green room. Needs internet.
+- **Signal loss / failover**: per live input, a picture to show on loss and a **Backup input** that takes over on air and hands back when the signal returns.
+
+**Switching**
+- Prepare in **PREVIEW**, send to **PROGRAM** with **CUT** (Space), **AUTO**, **Quick Play** (Return) or the T‑bar. Four transition slots, 0–5 s each; **⌥1–4** run a slot directly.
+- **Stingers** play a media input once with a cut point. **FTB** fades picture and sound.
+- **Overlays 1–8**: click 1–8 on a tile to put it over Program (lower thirds, logos, PIP); effect, duration and PIP position per channel in Tools › Overlay Settings.
+- **Triggers** run any function when an input goes on or off Program or an overlay, ends, or its countdown reaches 0, with an optional delay.
+- **Rundown / Cue Sheet**, **Scheduler** (functions at set times or days) and **Scripts** (one API function per line plus `Sleep`).
+- **Video Cue**: cue lists with groups, fades, in/out points, end actions and **GO / STOP / PANIC**; several outputs, per-output frames, background, test card and a protected phone link. **GO never waits** for the media check.
+- **MultiLayouts**: up to eight boxes per scene; scenes change with fly-in, grow, fade or cut; **TAKE** puts a prepared scene on air.
+- **Scoreboard**: a scoreboard title with score, period and game clock, run from its module column or the `Scoreboard*` API.
+- Shortcuts follow vMix and can be changed in Settings › Shortcuts.
+
+**Picture**
+- **Position** editor on the picture (drag, resize, crop) with exact pixel values, Fit / Fill / Stretch and separate X / Y zoom.
+- **Layers**: up to 10 per input; templates for 2 / 3 / 4 / 9 / 16-split, 1+3, 1+5 and PIP, auto-assign, gap, border, align and distribute, snap, crop, lock and saved placement presets.
+- **Color Adjust**: exposure, contrast, highlights, shadows, temperature, tint, saturation, hue and lift / gamma / gain, plus **3D LUT** (`.cube`, 0–100%) for Log cameras.
+- **Key**: classic or advanced chroma key and **AI background removal** (transparent, blur or image background). Tested limit at 1080p59.94: four keyed HD or two keyed 4K sources.
+- **AI Upscaling** for low-resolution sources (macOS 26 or later); it only works while the input is on Program, Preview or an on-air layer.
+- **Canvas**: any size up to the UHD pixel count, 1–120 fps; 9:16 canvases are experimental. Outputs can be rotated or mirrored on their own.
+- **Scopes**: waveform, RGB parade, vectorscope and histogram in their own windows (**+** for more), and since 2.8.7 as MultiView cells.
+
+**Audio**
+- **Master and buses A–G**; send each input to Master and buses with **M / A / B …**; Solo to headphones; **Audio Auto** follows video.
+- **Own level per bus**: pick a bus at the top of the mixer and the input faders set levels into that bus only (for IEM or stream mixes); bus names and colors.
+- **FX per strip**: noise reduction (inputs only, 3–24 dB, no added delay), gate, EQ and compressor; the **detailed EQ** has a curve and live spectrum. Gain up to +24 dB.
+- **Auto ducking** (presenter mic lowers music; −15 dB by default), **LUFS** metering.
+- **Audio Unit effects** (experimental, off by default): Apple's built-in effects and user-installed AU effects run in a separate process; a slow or crashing plugin is skipped. VST / VST3 are not supported.
+- **X-Touch / Mackie Control**: motor faders follow the input strips and Master, scribble strips show name, number and tally color, MUTE / SOLO / SELECT / REC with LEDs, bank paging (Settings › MIDI).
+- **Share the mixer**: a protected link gives a sound engineer faders, meters, mute, solo and bus keys on a phone or laptop.
+
+**Output**
+- **REC**: MP4, MOV or MPEG-TS with H.264, HEVC or ProRes 422; smaller recording size or half frame rate; new file every N minutes; backup recording to a second disk; continue on another disk when full; buses as extra audio tracks; **Test disk speed**. Stopping a running recording or stream asks first.
+- **STREAM**: several RTMP / SRT destinations, H.264 or HEVC, VBR or CBR, a platform list with recommended settings, **Dual Path** to a backup server, **broadcast delay** (5 s – 6 h) with **DUMP**, and **9:16 / 1:1 reframed** streams (crop, blur or black fill, live crop position). The stream monitor shows bitrate, drops, SRT RTT / loss and reconnects. A **Return feed** sends Program back to the field as an SRT listener.
+- **EXTERNAL**: NDI and DeckLink outputs with optional Fill & Key; each output can carry Program, Preview, a MultiView, Output 2–4 or one input, with chosen overlays left out. Since 2.8.9 each one can send its own resolution, p/i and frame rate, and the project can run interlaced (1080i, 576i, NTSC 480i on NDI).
+- **DISPLAY / output windows / MultiViews**: per-monitor source, **Identify monitors**, seven MultiView layouts with labels, scope cells and audio meters; a MultiView lowers its frame rate before Program does under heavy load.
+- **Aux**: an output or monitor set to “Output N (Aux)” follows Output 2–4, so changing Output N's source changes it too.
+- **MultiCorder** records chosen inputs to separate files.
+- **Remote Studio** links two HongMix Macs over SRT, each sending the other a mix-minus.
+
+**Ops tools and safety**
+- **Pre-show Check** at launch (Mac load, battery, thermal, network, optional speed test) and **Pre-flight Check** for the show (outputs, backups, SRT quality, disks, silence, clipping) in green / yellow / red.
+- **Do Not Disturb** on at open and off at quit, with a top-bar button.
+- **Incident Log (black box)**: while streaming or recording, signal loss, drops, silence, SRT loss and output errors are saved with Program pictures from about 10 s around them, plus an SRT verdict (`~/Movies/HongMix/Incidents`).
+- **Crash safety net (Backstage)** relaunches HongMix after a crash, keeps the moderator link alive and, with **auto recovery**, brings back streams, recordings (in a new file), NDI / DeckLink outputs, MultiCorder and overlays; **freeze detection** restarts HongMix when window and picture stop for 10–30 s. Off by default.
+- **Storage** settings: space used, automatic incident-record cleanup, cache clearing, replay buffer cleared on quit; recordings are never deleted automatically.
+- **Instant Replay**: up to four sources, marks, slow motion and AI slow motion (off by default, GPU-heavy), export in 16:9, 9:16 or 1:1.
+- **Live captions** on the Mac (Speech Recognition): 37 spoken languages, 18 translation targets, styles, an `.srt` file per session.
+- **Talent Cue**, **Teleprompter** and **Data Sources** (Excel, JSON, XML/RSS, text, Google Sheets) for titles and tickers.
+
+**Control**
+- **HTTP 8088 / TCP 8099** follow the vMix API, so the Companion vMix module and Stream Deck work by pointing them at the Mac. HongMix-only functions are listed in [docs/FUNCTIONS.md](docs/FUNCTIONS.md); the XML state adds Video Cue, MultiLayout, output, HyperDeck and Videohub blocks for feedback.
+- **Settings › Web server** lists every web page and port (web remote, API, TCP, moderator, Video Cue, mixer, teleprompter, inbox, tally, Backstage link) with copy / new link, an on/off switch each and **Check all**.
+- **Web remote** works on a laptop, iPad or phone; **tally** pages show red / green per camera and cannot switch anything.
+- **PTZ**: VISCA over IP (Sony, UDP 52381), VISCA TCP (PTZOptics, 5678), VISCA UDP (1259) and NDI PTZ; presets, joystick, control-surface style and **person tracking** (follows the person nearest the middle, optional size hold by zoom, pan or tilt lock; joystick, preset or Home stops it).
+- **MIDI**: learn mode, templates and LED tally. **Videohub** routing and **HyperDeck** transport (several of each, off by default).
+
+</details>
+
+## 5-minute start
+
+1. **Install.** Download the PKG from [Releases](https://github.com/HongMix/HongMix/releases/latest) and open it. The first time, if macOS blocks HongMix, use **System Settings › Privacy & Security › Open Anyway** (see [Install](#install)).
+2. **Add inputs.** **Add Input** (⌘I): a camera, an SRT or NDI feed, a file, a web page, or a **Test Signal**. Drag files straight onto the input area.
+3. **Set up outputs.** **STREAM ⚙** (pick a platform for recommended settings), **REC**, **EXTERNAL** (NDI / DeckLink) or **DISPLAY** for a monitor. Run **Pre-flight Check** and fix anything red.
+4. **Go live.** Click a tile to put it in Preview, press **Space** to CUT (or Return for Quick Play), start STREAM / REC. Turn on **Settings › General › Crash safety net (Backstage)** for automatic recovery.
+
+## Measured, not promised
+
+Numbers from our own test runs on an Apple Silicon MacBook. Your Mac, sources and network will differ; please share yours.
+
+| Test | Result |
+|---|---|
+| 15-minute stress test (2.8.8 and 2.8.9) | **0** Program frame drops |
+| Render time at 1080p59.94 | about **1.5 ms** per frame on average |
+| A/V sync in recordings, Test Signal at 29.97 and 59.94 fps (2.9.0) | **+0.1 ms** (2.8.8: +148 ms / +50 ms) |
+| A/V sync in recordings, 59.94 media clip (2.9.0) | **−0.9 ms** |
+| Crash recovery (`kill -9`, Backstage on) | HongMix back up in about **2 s**, show restored |
+| Recording at the moment of the crash | file intact up to about **2 s** before the crash; with resume on, recording continues in a new file |
+
+## Known limits
+
+- **Interlaced is for DeckLink and NDI only.** Recording, streams and MultiView stay progressive at the same rate.
+- **Automatic recovery needs Backstage**, which is off by default (**Settings › General › Crash safety net**). Bringing streams and recordings back after a restart is a separate switch (**After a restart, resume streams, recordings and overlays**), also off by default. Quitting from the menu never triggers a restore, and Replay recording is not restarted.
+- **Interlaced output has not yet been checked on a real DeckLink card in this round**; HyperDeck, Videohub and X-Touch were tested with simulated devices. Reports from real hardware are very welcome.
+- **Media files: when HongMix re-aligns a file's sound to the picture, you may hear a short click.** A fix is planned.
+- Ad-hoc signed, not notarized yet, so macOS asks once on first launch.
+
+## Latest version
+
+> **2.9.1** (latest release, includes 2.9.0): A/V Sync Measure (flash + beep, or Lip Sync Check from faces), per-input audio delay up to 6 s with a slider, NDI health, phone pages (push, tally vibrate, home-screen app, roles), new-version notice, lighter input tiles (0 drops vs 34 in the same 15-min stress test).<br>
+> **2.8.9**: recording A/V sync fixed, interlaced output on DeckLink / NDI, per-output resolution, scan and frame rate.<br>
+> Every version, with screenshots: **[CHANGELOG.md](CHANGELOG.md)** · [Releases](https://github.com/HongMix/HongMix/releases)
 
 ## Your MacBook is now a switcher.
 
@@ -179,19 +244,6 @@ I didn't build this to sell anything. I built it **for broadcast engineers aroun
 
 <p align="center"><img src="docs/screenshots/hongmix-program.jpg" alt="Program output (1080p59.94)" width="80%"><br><sub>Program output (1080p59.94)</sub></p>
 
-## What's inside
-
-| Area | Features |
-|---|---|
-| **Inputs** | Cameras & capture cards (FaceTime, iPhone Continuity, USB HDMI), **SRT** listener/caller/rendezvous, **RTMP** server, URL/UDP/HLS, **NDI®**, **Blackmagic DeckLink**, **OMT** (external libomt), media and **List** inputs, images/PDF, titles, **Clock**, screen/window capture, **web browser** (Chromium, with audio), audio devices, per-input **Never on air** |
-| **Switching** | Cut, 4 transition slots, T‑bar, stingers, **8 overlay channels**, FTB, **triggers**, **rundown (cue sheet)**, scheduler, Quick Play, Video Cue lists/groups |
-| **Picture** | Metal GPU compositing, **layers** (2/4/9/16‑split, PIP), MultiLayouts, color correction, classic/advanced chroma key, AI background removal, **3D LUTs (.cube)**, output rotation/mirroring, **scopes** |
-| **Audio** | Master + buses A–G, per-input bus send levels, bus names/colors, input noise reduction, **detailed parametric EQ + live spectrum**, compressor / gate / delay, experimental **Audio Unit effects**, **auto ducking**, EBU R128 **LUFS**, per-channel interface inputs, **Mackie Control / X-Touch** motor faders and scribble strips, headphone monitor |
-| **Output** | Per-output source/overlay selection, RTMP / SRT with **dual path** and **return feed**, platform recommendations, **9:16 / 1:1 reframing**, recording (H.264 / HEVC / ProRes) with resolution/half-fps and **multitrack audio**, **broadcast delay + DUMP**, MultiCorder, NDI/DeckLink, MultiView/Talent/display windows, independent canvas size and frame rate |
-| **Ops tools** | Pre‑flight check, USB speed warning, SRT dashboard, incident blackbox, redacted app log, three session backups, **freeze detection and automatic show recovery**, storage and recording cleanup, live captions/translation, Replay, data sources, Video Cue, Talent Cue |
-| **Control** | vMix‑compatible HTTP 8088 / TCP 8099 API, Companion module and `/companion.json`, phone tally, web remote, protected Video Cue/Audio Mixer/Talent links, **one-page web-server controls and self-check**, per-page switches, full-screen moderator page, **37 caption languages**, **access control** (local/network/links-only, IP allow list, password) |
-| **Language** | English / 한국어, switchable live |
-
 ## Tested so far
 
 Confirmed working on Apple Silicon:
@@ -206,6 +258,11 @@ Confirmed working on Apple Silicon:
 - Layers and LUTs
 - Broadcast delay
 - vMix-compatible API with Companion-style clients
+- Recording A/V sync (2.8.9): media files and Test Signal within ±6 ms at 23.976–59.94 fps
+- Test Signal sound at 29.97 and 59.94 fps (2.9.0): +0.1 ms in recordings
+- Test Signal: frame-exact countdown and same-sample beeps in recordings at 23.976, 25, 29.97, 50 and 59.94 fps
+
+Not yet confirmed on real hardware: see [Known limits](#known-limits).
 
 **Please help test.** It's a beta, and I can only test what's on my desk:
 - Your capture cards and cameras
@@ -215,6 +272,7 @@ Confirmed working on Apple Silicon:
 - Other Mac models
 
 "It works on my M2 Air with an Elgato" is a great report too. → **[Open an issue](https://github.com/HongMix/HongMix/issues/new/choose)**
+
 
 ## FAQ
 
@@ -238,31 +296,60 @@ Yes. HongMix speaks the vMix HTTP (8088) and TCP (8099) API, so the Companion vM
 - USB HDMI capture cards: standard (UVC) cards show up as cameras. A low-cost USB card has been confirmed; Elgato, Magewell and others should work the same way, and reports are welcome.
 - iPhone: works via Continuity Camera.
 
+**How do I check lip sync and left/right on a new setup?**
+Add a **Test Signal** (2.8.8), put it on Program and look at the far end: the white flash and the beep should arrive together, and the left beep should come with the lit **L** box. The gap between them is the A/V offset of that path.
+
 **Is it OBS?**
 No. OBS is a great streaming encoder. HongMix is a production switcher in the vMix tradition: Preview/Program, transitions, overlays, multi-bus audio, titles and a control API.
 
 **Which Macs?** Any Apple Silicon Mac on macOS 14 or later. Intel Macs are not supported.
 
+
 ## Install
 
-1. Download the latest **HongMix DMG or PKG** from [Releases](https://github.com/HongMix/HongMix/releases/latest). Requires macOS 14+ and an Apple Silicon Mac.
-2. Double‑click it and install.
-3. The first time you open HongMix, right‑click it in Applications → **Open** → **Open**. It isn't notarized by Apple yet, so macOS asks once.
+> **First install — what you may need to add, per device**
+> - **NDI®**: nothing to install. The runtime ships inside the app.
+> - **Blackmagic DeckLink / UltraStudio**: install Blackmagic **Desktop Video** first. Without it, no DeckLink devices are listed.
+> - **OMT (Open Media Transport)**: put `libomt.dylib` and `libvmx.dylib` in `/usr/local/lib` yourself ([manual](docs/manual/HongMix-Manual.en.md#omt)).
+> - **macOS permissions**: macOS asks the first time HongMix uses the camera, microphone, screen recording or the local network. If you declined, turn it on in System Settings › Privacy & Security and reopen HongMix.
+> - HongMix starts fine without any of this hardware. Install only what you need, when you need it.
 
-Manuals: `docs/HongMix-Manual-EN.txt` (English) · `docs/HongMix-설명서.txt` (Korean)
+### Requirements
+
+| | Needed |
+|---|---|
+| **Mac** | Apple Silicon (M1 or later). Intel Macs are not supported. |
+| **macOS** | 14 Sonoma or later. Live captions use a newer engine on macOS 26; AI Upscaling needs macOS 26. |
+| **NDI®** | Nothing to install: the NDI 6 runtime is inside the app (2.8.x ships NDI 6.4). NDI Tools are optional, for testing. |
+| **DeckLink / UltraStudio** | Blackmagic **Desktop Video** driver. |
+| **OMT input** | `libomt.dylib` and `libvmx.dylib` (v1.0.0.19) in `/usr/local/lib`, see the [manual](docs/manual/HongMix-Manual.en.md#omt). |
+| **Live captions** | Speech Recognition permission. Recognition runs on the Mac. |
+| **Remote Guests** | Internet (it uses the external VDO.Ninja service). Off by default. |
+
+1. Download the latest **HongMix DMG or PKG** from [Releases](https://github.com/HongMix/HongMix/releases/latest). Requires macOS 14+ and an Apple Silicon Mac. The PKG is recommended; it installs into Applications.
+2. Double‑click it and install.
+3. The first time you open HongMix, macOS may show “Move to Trash” or “Cancel”, because HongMix is ad-hoc signed and not yet notarized by Apple. Open **System Settings › Privacy & Security**, scroll down and click **Open Anyway**. Advanced users can instead run `xattr -dr com.apple.quarantine /Applications/HongMix.app`.
+
+Manuals: [English](docs/manual/HongMix-Manual.en.md) · [한국어](docs/manual/HongMix-Manual.ko.md) (plain-text copies: `docs/HongMix-Manual-EN.txt`, `docs/HongMix-설명서.txt`)
 
 ### Extra installs and setup
 
 | You want to use | What to do | Otherwise |
 |---|---|---|
-| Everything basic (cameras, SRT/RTMP, NDI, web browser, recording, streaming) | Nothing. It's all in the installer | — |
+| Everything basic (cameras, SRT/RTMP, NDI, web browser, recording, streaming, Test Signal) | Nothing. It's all in the installer | — |
 | **OMT input** | Install `libomt.dylib` and `libvmx.dylib` as described in the [English manual](docs/manual/HongMix-Manual.en.md#omt); allow Local Network | Add Input › OMT says the library was not found |
 | **Blackmagic DeckLink cards** | Install Blackmagic **Desktop Video** from Blackmagic Support | No DeckLink devices listed |
-| **Companion / Stream Deck** | Settings › Network › Remote control on; allow **Devices on the network**. The vMix module works as before | No connection; **Links only** does not permit Companion |
-| **HongMix Companion module** | Companion 5.1+ and a locally packaged module; see the manual. This install path has **not yet been verified by us** | Use the existing vMix module instead |
-| **Web remote, Talent / Video Cue / Mixer links** | Remote control on; choose **Links only** if only protected links should open | Links do not open |
+| **Companion / Stream Deck** | **Settings › Web server**: remote control on; allow **Devices on the network**. The vMix module works as before | No connection; **Links only** does not permit Companion |
+| **HongMix Companion module** | Companion 5.1+, Node.js 22 and a locally packaged module; see the manual. This install path has **not yet been verified by us** | Use the existing vMix module instead |
+| **Web remote, Talent / Video Cue / Mixer links** | Remote control on in **Settings › Web server**; choose **Links only** if only protected links should open | Links do not open |
+| **HyperDeck / Videohub** | Settings › Blackmagic: turn on **Use HyperDecks** / **Use Videohub routers**, then add each device by address (ports 9993 / 9990) | Tools stay hidden |
+| **X-Touch / Mackie Control** | Settings › MIDI: turn on Mackie Control and pick the port | Faders do not move |
 | **Desktop Capture** | Allow Screen & System Audio Recording, then reopen HongMix | Screen Recording permission warning |
+| **A/V sync measure (precise)** | One output to send the test signal (DeckLink, NDI) and one input that receives it back (a camera filming the monitor, or a cable loopback) | Start is refused, with the reason |
+| **A/V sync measure (face)** | Nothing. Uses the Mac's built-in face detection. Needs 8 s or more of one person talking to camera | Shows "Can't tell" |
+| **Phone home-screen app, push, hold to run** | Turn on remote control in Settings › Web server, then **Add to Home Screen** in the phone browser. Push and hold-to-run are options on the same screen (off by default) | Works as a normal browser page, as before |
 | **Google Sheets data source** | Share the sheet as **Anyone with the link** | HTTP 401/403 |
+
 
 ## macOS permissions
 
@@ -272,13 +359,15 @@ HongMix asks macOS the first time you use each feature (System Settings › Priv
 |---|---|
 | Desktop Capture input, system audio | **Screen & System Audio Recording** |
 | Camera / capture-card input | Camera |
-| Audio Input (microphone, interface) | Microphone |
-| NDI and OMT discovery, remote control, Companion | Local Network |
+| Audio Input (microphone, interface), capture-card audio | Microphone |
+| NDI and OMT discovery, SRT/RTMP receive, remote control, Companion | Local Network |
+| Live captions | Speech Recognition |
+| Do Not Disturb on open/quit (optional) | Approve the HongMix shortcut once (Shortcuts) |
 
-After switching a permission on, **quit and reopen HongMix**; macOS applies screen recording only when an app starts.
+HongMix does not use Accessibility permission. After switching a permission on, **quit and reopen HongMix**; macOS applies screen recording only when an app starts.
 
 **Desktop Capture says "Screen Recording permission needed" although HongMix is switched on?**
-macOS ties the permission to the app's signature. Releases are ad-hoc signed (not notarised yet), so after an update
+macOS ties the permission to the app's signature. Releases are ad-hoc signed (not notarized yet), so after an update
 macOS may treat HongMix as a new app while System Settings still shows the old "HongMix" switched on. Fix it once per update:
 
 1. Quit HongMix.
@@ -286,11 +375,28 @@ macOS may treat HongMix as a new app while System Settings still shows the old "
 3. Open HongMix, add **Desktop Capture**, choose **Open System Settings** and switch HongMix on.
 4. Quit and reopen HongMix.
 
+
 ## Build from source
+
+### Prerequisites
+
+| | Version / source |
+|---|---|
+| Mac | Apple Silicon, macOS 14 or later (the app targets macOS 14.0, arm64 only) |
+| Toolchain | Apple Command Line Tools with a Swift 6 compiler (built in Swift 5 language mode; tested with Swift 6.4). Full Xcode is not required. |
+| Homebrew | `pkgconf srt dav1d opus libvpx openssl@3` (installed by `build-ffmpeg-lgpl.sh`), `cmake` (CEF), `dylibbundler` and `xcodegen` (installed by `make-dmg.sh`) |
+| FFmpeg | LGPL build from source, `scripts/build-ffmpeg-lgpl.sh` → `build/ffmpeg-lgpl` (FFmpeg 8.0 by default, or `FFMPEG_VERSION`) |
+| CEF | `scripts/fetch-cef.sh` → `ThirdParty/cef` (current stable macOS arm64 minimal build). Without it the browser input is missing. |
+| NDI SDK for Apple | 6.4.0 or newer in `/Library/NDI SDK for Apple`. `make-dmg.sh` bundles its runtime and stops if it is older. |
+| DeckLink SDK | Desktop Video SDK (16.0 tested), `Mac/include` copied to `ThirdParty/DeckLinkSDK/include` |
+| OMT | Optional, `scripts/fetch-omt.sh`; public releases do not bundle it |
+
+A fresh clone still builds without CEF, the DeckLink SDK or `build/ffmpeg-lgpl`, but the app then silently lacks the browser input or DeckLink. Check the build log before you ship a build.
 
 ```bash
 xcode-select --install                 # Command Line Tools (Xcode not required)
 ./scripts/build-ffmpeg-lgpl.sh         # LGPL FFmpeg → build/ffmpeg-lgpl (once)
+./scripts/fetch-cef.sh                 # Chromium Embedded Framework → ThirdParty/cef (once)
 ./scripts/build-cli.sh                 # → build/cli/HongMix.app
 ./scripts/make-dmg.sh                  # → build/dist/HongMix-<version>.dmg / .pkg
 brew install ffmpeg srt pkgconf        # needed by scripts/test-all.sh
@@ -311,16 +417,19 @@ Optional SDKs (not included in this repository):
 
 Public releases do not bundle the OMT libraries; users install them themselves (see **Extra installs**).
 
+
 ## Remote control & security
 
-Remote control is **off by default**. Enable it in **Settings › Network › Remote Control** if you use Companion, Stream Deck or the web remote. When enabled, use its security settings to limit HTTP 8088 / TCP 8099:
+Remote control is **off by default**. Enable it in **Settings › Web server** if you use Companion, Stream Deck or the web remote. When enabled, use its security settings to limit HTTP 8088 / TCP 8099:
 - Network / this Mac only
 - IP allow list
 - Web/HTTP password
 - **Links only**: other devices reach only the key-protected Talent Cue, Video Cue and Audio Mixer links, plus tally. Companion, Stream Deck and the web remote from another device require **Devices on the network**.
+- Each web page has its own on/off switch; **New link** makes a new key and the old link stops working.
 - Optional: with a password set, restrict TCP 8099 to this Mac and the listed IPs. This is off by default so an existing Companion on another Mac keeps working.
 
-Cross‑site requests from other websites in a browser are always blocked.
+Commands that other websites send through a browser are blocked. The one opt-in exception is **Web pages may connect (browser on this Mac, password required)**: a page open in a browser on this Mac (e.g. a webinar platform) can then send the password in the `X-HongMix-Key` header. Browsers on other devices can't, and after 5 wrong passwords web pages are blocked for a minute. Off by default.
+
 
 ## Feedback
 

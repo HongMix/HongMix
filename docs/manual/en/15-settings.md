@@ -1,0 +1,104 @@
+<sub>HongMix 2.9.1 Manual · [Contents](README.md)</sub>
+
+# 15. Settings tabs
+
+Open **Settings** with **⌘,**. There are 10 tabs: **Video · Network · Web server · Blackmagic · General · Appearance · Storage · About · Shortcuts · MIDI**.
+
+| Tab | What is in it | Details |
+|---|---|---|
+| **Video** | Program Format: canvas size, frame rate (with descriptions), p/i scan | [Chapter 9](09-outputs.md#program-format-and-scan-mode) |
+| **Network** | Extra NDI discovery IPs, NDI Runtime, Web Browser Engine and DeckLink status, Web Remote / API status | Below |
+| **Web server** | Remote control, the web features list (copy, new link, on/off), Check all | [Chapter 12](12-web-remote.md) |
+| **Blackmagic** | Turn on HyperDeck and Videohub, device list | [Chapter 14](14-hyperdeck-videohub.md) |
+| **General** | Language, Extra features, Crash safety net, Safety, Playback, On-Air Safety | Below |
+| **Appearance** | Skin, hardware look, compact, modules layout, clock | Below |
+| **Storage** | Usage by type, Automatic cleanup, Move recordings to the Trash | Below |
+| **About** | Version, credits, contact, open-source **View notices** | [Appendix C](16-troubleshooting.md#appendix-c-requirements-and-credits) |
+| **Shortcuts** | Key ↔ function assignments (vMix default set) | [Chapter 4](04-switching.md#shortcuts) |
+| **MIDI** | MIDI mappings, learn, templates, LED tally, Mackie Control (X-Touch) | [Chapter 13](13-external-control.md#midi), [Chapter 7](07-audio-mixer.md#x-touch--mackie-control) |
+
+## Video
+
+<img src="../../screenshots/2.8.9/01-video-settings-en.png" width="640" alt="Settings › Video">
+
+You can change it after stopping all outputs. Inputs are scaled to the program format with letterboxing, regardless of their resolution or aspect ratio. See [Chapter 9](09-outputs.md#program-format-and-scan-mode) for details.
+
+## Network
+
+- **Extra NDI discovery IPs (comma-separated)**: enter the IPs of NDI devices on other subnets or remote sites to find sources without mDNS.
+- Shows the status of **NDI Runtime**, **Web Browser Engine**, **DeckLink** (available / none) and **Web Remote / API**.
+- Remote control is not here; it is on the **Web server** tab.
+
+## General
+
+<img src="../../screenshots/2.9.0/general-en.png" width="640" alt="Settings › General">
+
+| Group | Setting | Description | Default |
+|---|---|---|---|
+| | **Language** (shown as "언어 / Language") | Korean / English. It changes immediately and streaming and recording continue | Mac setting |
+| **Extra features** | **Remote Guests (VDO.Ninja)** | The remote-guest button and input type ([Chapter 3](03-inputs.md#remote-guest-vdoninja-remote-guests)) | Off |
+| | **Blackmagic Videohub** | Videohub window and API ([Chapter 14](14-hyperdeck-videohub.md#videohub)) | Off |
+| | **Blackmagic HyperDeck** | HyperDeck window, tile and API ([Chapter 14](14-hyperdeck-videohub.md#hyperdeck)) | Off |
+| | **Tools menu and ToolViewer** | A Tools menu next to Window in the menu bar, and ToolViewer (⇧⌘T) for 4 tools on one screen | Off |
+| **Crash safety net** | **Backstage …** | Keep the Talent Display and moderator link alive if HongMix stops, and restart automatically ([Chapter 11](11-on-air-safety.md#auto-recovery-backstage)) | Off |
+| | **After a restart, resume streams, recordings and overlays** | Restore outputs, overlays and playback positions after a restart | Off |
+| | **Freeze detection** / **Freeze timeout** | Restart if the window and the picture are frozen for more than 10, 20 or 30 seconds | Off / 10 s |
+| **Safety** | **Ask before closing an input** | Ask before closing with ✕ (Undo brings it back) | On |
+| | **Ask before New / Open while streaming or recording** | ⌘N and Open stop all outputs, so ask once more | On |
+| | **ON AIR shows the stream connection** | ON AIR turns an orange NOT CONNECTED when every stream connection drops | Off |
+| | **First click acts in windows in the back** | Buttons in a back window such as Video Cue act on the first click | Off |
+| **Playback** | **File frame-rate conform (60 ↔ 59.94)** | Plays a 60.00 file 0.1% slower in a 59.94 program to remove the drop that happened about every 17 seconds (sound is matched too) | |
+| | **Input thumbnail smoothness** | Only the small pictures on input tiles run at 6, 15 or 30 fps. Program, stream and recording always run at full speed | |
+| | **Loop new video inputs** | The default Loop value for new videos | Off |
+| | **Lighten unseen inputs** | Web pages that aren't visible anywhere at 5 fps, AI background removal on 1 frame in 6 | Off |
+| **On-Air Safety** | **One tally rule** | Inputs in layers and MultiLayout boxes light red too | Off |
+| | **Audio outputs follow the device clock** | Prevents sound drifting or breaking in long shows (up to ±0.5% resampling) | Off |
+| | **Audio Unit plugins (experimental)** | Use AU effects ([Chapter 7](07-audio-mixer.md#audio-unit-plugins-experimental)) | Off |
+| | **Turn on / off Do Not Disturb when HongMix opens / quits**, **Approve…** | [Chapter 11](11-on-air-safety.md#do-not-disturb) | |
+| | **Show the pre-show check at launch**, **Test internet speed in the pre-show check** | [Chapter 11](11-on-air-safety.md#pre-show-check) | |
+
+> [!IMPORTANT]
+> **Production Mac**
+> Turn on the **Backstage** crash safety net, turn on both Do Not Disturb options, keep the Safety defaults, and for long shows turn on **Audio outputs follow the device clock**.
+
+## Appearance
+
+| Setting | Description | Default |
+|---|---|---|
+| **Skin** | **Black & White**: a black-and-white screen with color only where it means something (Program red · Preview green), with glass-style top and bottom bars. **Default**: the older HongMix look (Output green · Preview orange) | Black & White |
+| **Hardware look (raised buttons · mixer strips · transition panel)** | Console style. Off gives a flat look | |
+| **Brushed-metal background** | A subtle texture on the hardware-look background | Off |
+| **Program / Preview color only in the title bar (quiet gray outline)** | In the Black & White skin, colors only the title bar instead of the whole monitor | Off |
+| **Input tiles: R chip only on inputs assigned to a Replay CAM, show a properties button** | A properties button in the tile header | Off |
+| **Compact look** | Puts the top status row into the window background, makes audio channels smaller, and puts the transition tabs on one line | Off |
+| **Modules layout (experimental)** | A quick-control column between the inputs and the Audio Mixer (Video Cue · Talent Cue · Scoreboard · Replay · PTZ). Add modules in **View › Modules** | Off |
+| **Show the clock above the transition column** | The current time above the transition column | Off |
+
+> [!TIP]
+> **Use it when — compact look** you want to see more input tiles on one screen of a 13–14 inch laptop.
+
+## Storage
+
+<img src="../../screenshots/2.8.4/01-storage-en.png" width="640" alt="Settings › Storage">
+
+- **By type**: usage for recordings, the replay buffer (video recorded for replays during the show), incident records, and app caches (slide cache — images converted from PowerPoint and Keynote; browser cache — logins are kept; temporary files made by macOS). **Recalculate**, **Show in Finder**, **Clear now** or **Clear at next launch**.
+- **Clear the replay buffer when HongMix quits**: saved clips and exported files are never deleted.
+- **Automatic cleanup › Clean up old records automatically**: deletes incident records (black box snapshots and logs) and freeze reports, oldest first, once they pass **Keep for** or exceed **Max size**. It runs quietly 1 minute after you turn it on and every 6 hours after that, with no effect on the show. **Recording files are never deleted automatically.**
+- **Move recordings to the Trash › Choose and move to Trash…**: moves the recordings you check in the list to the Trash (**Select older than 30 days**, **Deselect**). You can recover them until you empty the Trash, and a file being recorded right now can't be chosen.
+
+<img src="../../screenshots/2.8.4/02-recordings-en.png" width="640" alt="Move recordings to the Trash">
+
+> [!TIP]
+> After an event, back up your recordings and then clean up here. Plenty of free disk space before the next show is what lets the recording safety features work properly.
+
+## About
+
+Version and build, credits, contact, and open-source **View notices**.
+
+## Shortcuts
+
+Press a key to attach a function. You can also set an input number or name and a value. Some functions, such as **NextPicture** / **PreviousPicture**, control Program (or Preview if there is none) when the input is left empty.
+
+---
+
+[← 14. HyperDeck and Videohub](14-hyperdeck-videohub.md) · [Contents](README.md) · [16. Troubleshooting and known limits →](16-troubleshooting.md)

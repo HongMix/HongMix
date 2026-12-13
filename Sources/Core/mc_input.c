@@ -66,6 +66,7 @@ struct mc_input {
     atomic_int loop;
     atomic_int finished;          // reached the end (or mark out) without looping
     atomic_int rate_milli;        // playback rate * 1000 (files)
+    atomic_llong audio_extra_lead_us; // files: release audio this much earlier still (negative audio delay), 0..1 s
     atomic_llong seek_req_us;     // -1 = none
     atomic_llong mark_in_us;      // -1 = none
     atomic_llong mark_out_us;     // -1 = none
@@ -192,7 +193,9 @@ static void *audio_release_thread(void *opaque) {
             }
             presentation_us = in->clk_play_us + (c->pos_us - in->clk_pos_us) * 1000 / in->clk_rate;
         }
-        int64_t wait = presentation_us - FILE_AUDIO_LEAD_US - released_us;
+        // 2.8.10: a negative audio delay (sound earlier than picture) releases audio that much sooner;
+        // the due time sent with it stays the true one, so the mixer lines it up sample-exactly.
+        int64_t wait = presentation_us - FILE_AUDIO_LEAD_US - (int64_t)atomic_load(&in->audio_extra_lead_us) - released_us;
         if (wait > 0) { pthread_mutex_unlock(&in->audio_lock); mc_sleep_us(wait > 10000 ? 10000 : wait); continue; }
         in->audio_head = c->next;
         if (!in->audio_head) in->audio_tail = NULL;
@@ -204,12 +207,17 @@ static void *audio_release_thread(void *opaque) {
             in->audio_late_chunks++;
             if (late_us > in->audio_max_lateness_us) in->audio_max_lateness_us = late_us;
         }
+        // 2.8.9 lip sync: when this chunk is due (read under the lock); unknown before the media clock runs
+        int64_t due_in_us = (c->pos_us != AV_NOPTS_VALUE && in->clk_valid) ? presentation_us - released_us : INT64_MIN;
         pthread_mutex_unlock(&in->audio_lock);
         // Audio decoded before the frame the clock started on (e.g. while cued) is stale: playing
         // it would put sound behind picture for the rest of the clip.
         if (late_us <= FILE_AUDIO_DROP_LATE_US &&
             !atomic_load(&in->stop) && !atomic_load(&in->paused) && in->cb.on_audio)
+        {
+            if (in->cb.on_audio_due) in->cb.on_audio_due(in->cb.user, due_in_us);
             in->cb.on_audio(in->cb.user, c->samples, c->frames);
+        }
         free(c->samples); free(c);
     }
     return NULL;
@@ -1628,6 +1636,7 @@ mc_input *mc_input_open(const mc_input_config *cfg, mc_callbacks cb) {
     atomic_init(&in->loop, cfg->loop ? 1 : 0);
     atomic_init(&in->finished, 0);
     atomic_init(&in->rate_milli, 1000);
+    atomic_init(&in->audio_extra_lead_us, 0);
     atomic_init(&in->seek_req_us, -1);
     atomic_init(&in->mark_in_us, -1);
     atomic_init(&in->mark_out_us, -1);
@@ -1689,6 +1698,13 @@ void mc_input_set_rate(mc_input *in, double rate) {
     if (rate < 0.05) rate = 0.05;
     if (rate > 4) rate = 4;
     atomic_store(&in->rate_milli, (int)(rate * 1000 + 0.5));
+}
+
+void mc_input_set_audio_lead_us(mc_input *in, int64_t lead_us) {
+    if (!in) return;
+    if (lead_us < 0) lead_us = 0;
+    if (lead_us > 1000000) lead_us = 1000000;
+    atomic_store(&in->audio_extra_lead_us, (long long)lead_us);
 }
 
 void mc_input_queue_next(mc_input *in, const char *url) {

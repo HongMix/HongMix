@@ -61,9 +61,9 @@ final class SystemCheck: ObservableObject {
 
     struct Warning: Identifiable { let id = UUID(); let text: String }
 
-    @Published var mac = MacInfo()
-    @Published var usage = Usage()
-    @Published var ifaces: [Iface] = []
+    @Published var mac = MacInfo() { didSet { warningsCache = nil } }
+    @Published var usage = Usage() { didSet { warningsCache = nil } }
+    @Published var ifaces: [Iface] = [] { didSet { warningsCache = nil } }
     @Published var publicIP: String?
     @Published var speedRunning = false
     @Published var speedSeconds: Double = 0
@@ -115,7 +115,8 @@ final class SystemCheck: ObservableObject {
         speedRunning = true
         speedSeconds = 0
         let t0 = CACurrentMediaTime()
-        let timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] t in
+        // 2.9.2: once a second (was 10×): each tick redraws the whole pre-show check window
+        let timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] t in
             guard let self = self, self.speedRunning, gen == self.generation else { t.invalidate(); return }
             self.speedSeconds = CACurrentMediaTime() - t0
         }
@@ -152,6 +153,18 @@ final class SystemCheck: ObservableObject {
     }
 
     // MARK: - Warnings
+
+    /// 2.9.2: the window body asks for the warnings on every redraw; the list (an Audio Unit scan, a defaults
+    /// read, the screens, USB) is worked out at most once a second — on a slow Mac doing it on every redraw
+    /// kept the main thread busy for minutes after the Focus sheet closed. New check results drop the cache.
+    private var warningsCache: (at: CFTimeInterval, list: [Warning])?
+    func cachedWarnings(engine: SwitcherEngine) -> [Warning] {
+        let now = CACurrentMediaTime()
+        if let c = warningsCache, now - c.at < 1 { return c.list }
+        let list = warnings(engine: engine)
+        warningsCache = (now, list)
+        return list
+    }
 
     func warnings(engine: SwitcherEngine) -> [Warning] {
         var w: [Warning] = []

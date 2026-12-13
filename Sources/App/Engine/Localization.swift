@@ -20,6 +20,8 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         current = l
         UserDefaults.standard.set(l.rawValue, forKey: defaultsKey)
         syncSystemLanguage()
+        // 2.9.0: strings the engine composed earlier (remote-control status) follow the new language
+        NotificationCenter.default.post(name: .hongMixLanguageChanged, object: nil)
     }
 
     /// macOS's own parts of the app (Edit / Window / Services menus, open & save panels) follow
@@ -109,3 +111,6 @@ func Lf(_ template: String, _ args: String...) -> String {
     chars.removeAll()
     return out
 }
+
+
+extension Notification.Name { static let hongMixLanguageChanged = Notification.Name("HongMixLanguageChanged") }

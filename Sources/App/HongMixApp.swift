@@ -142,6 +142,14 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 1280, height: 820)
+        // B1: A/V sync measure (flash + beep / face check); AVSyncModel.open(input:) opens it for one input
+        Window(L("A/V 싱크 측정"), id: "avsync") {
+            AVSyncWindow()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 600, height: 760)
         Window("Videohub", id: "videohub") {
             VideohubWindow()
                 .id(language + skin + look)
@@ -360,6 +368,7 @@ enum AfterLaunch {
         VideohubEngine.shared.start()
         HyperDeckEngine.shared.start()
         RecoveryModel.shared.resume(engine)   // restarted after a crash or freeze: bring back what was live
+        UpdateCheck.shared.start { UpdateNotice.onAir }   // 10 s after launch, once per 24 h, never while live
         FocusGuard.shared.launch {
             if SystemCheck.showAtLaunch { StartupCheckWindow.show(engine: engine) }
         }
@@ -376,11 +385,18 @@ enum ProjectIO {
     }
 
     static func autosave(_ engine: SwitcherEngine) {
-        if let data = encode(engine) { try? data.write(to: ProjectFile.autosaveURL, options: .atomic) }
+        // after any autosave still writing (else that older snapshot could land last)
+        guard let data = encode(engine) else { return }
+        autosaveQueue.sync {
+            try? data.write(to: ProjectFile.autosaveURL, options: .atomic)
+            lastSavedBG = data
+        }
     }
 
     private static var autosaveTimer: Timer?
-    private static var lastSaved: Data?
+    private static let autosaveQueue = DispatchQueue(label: "hongmix.autosave", qos: .utility)
+    nonisolated(unsafe) private static var lastSavedBG: Data?       // autosaveQueue only
+    private static var autosaveBusy = false                         // main: one write at a time
     private static var termSource: DispatchSourceSignal?
     /// SIGTERM (e.g. a script restarting the app): quit cleanly without the "outputs running" prompt.
     static var terminatingFromSignal = false
@@ -389,10 +405,21 @@ enum ProjectIO {
     /// so a crash or forced quit never loses the input list.
     static func startAutosave(_ engine: SwitcherEngine) {
         autosaveTimer?.invalidate()
+        // 2.9.3: only the snapshot (makeProject) runs on the main thread; the JSON encoding, the compare and the
+        // write (a slow disk!) run on a serial queue, so a big project or a stalled disk can't stall the UI.
         autosaveTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak engine] _ in
-            guard let engine = engine, let data = encode(engine), data != lastSaved else { return }
-            try? data.write(to: ProjectFile.autosaveURL, options: .atomic)
-            lastSaved = data
+            guard let engine = engine, !autosaveBusy else { return }
+            let project = engine.makeProject()
+            autosaveBusy = true
+            autosaveQueue.async {
+                let enc = JSONEncoder()
+                enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+                if let data = try? enc.encode(project), data != lastSavedBG {
+                    try? data.write(to: ProjectFile.autosaveURL, options: .atomic)
+                    lastSavedBG = data
+                }
+                DispatchQueue.main.async { autosaveBusy = false }
+            }
         }
         signal(SIGTERM, SIG_IGN)
         let src = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
@@ -499,7 +526,8 @@ enum ProjectIO {
 
     static func newProject(_ engine: SwitcherEngine) {
         guard confirmReplace(engine) else { return }
-        let empty = ProjectFile(formatID: engine.format.id, inputs: [], outputs: [], programIndex: nil,
+        // 2.8.10: a new project keeps the scan too (was: 1080i50 silently became 1080p50)
+        let empty = ProjectFile(formatID: engine.format.id, interlaced: engine.scanInterlaced ? true : nil, inputs: [], outputs: [], programIndex: nil,
                                 previewIndex: nil, transitions: nil, masterVolume: 1)
         engine.load(project: empty)
         engine.bottomLayout = BottomLayout.savedDefault()     // "make this my default layout"
@@ -782,6 +810,7 @@ private struct ToolsMenuItems: View {
         Button("MultiLayouts") { openWindow(id: "multilayouts") }
         Divider()
         Button(L("통계 및 모니터링")) { openWindow(id: "statistics") }
+        Button(L("A/V 싱크 측정…")) { openWindow(id: "avsync") }
     }
 }
 

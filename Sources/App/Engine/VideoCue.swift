@@ -413,6 +413,7 @@ final class VideoCueEngine: ObservableObject {
             guard parts.count == 2, let kind = CueBackground.Kind(rawValue: k) else { return "Value=none|color,#RRGGBB|image,path|video,path" }
             var b = CueBackground(kind: kind)
             if kind == .color { b.color = parts[1] } else {
+                guard APIProcessor.remotePathOK(parts[1]) else { return "From another device only files in Movies, Pictures, Music, Desktop, Downloads or an external disk" }
                 guard FileManager.default.fileExists(atPath: parts[1]) else { return "File not found" }
                 b.path = parts[1]
             }
@@ -422,6 +423,7 @@ final class VideoCueEngine: ObservableObject {
             let outs = outputs.map(\.id)
             guard parts.count == 2, let n = Int(parts[0]), outs.indices.contains(n - 1) else { return "Value=output,path|none" }
             if parts[1].lowercased() == "none" { list.setFrame(nil, for: outs[n - 1]); return nil }
+            guard APIProcessor.remotePathOK(parts[1]) else { return "From another device only files in Movies, Pictures, Music, Desktop, Downloads or an external disk" }
             guard FileManager.default.fileExists(atPath: parts[1]) else { return "File not found" }
             list.setFrame(CueFrame.detect(parts[1]), for: outs[n - 1])
         case "videocuepause":       // pause / play the live cue
@@ -436,8 +438,10 @@ final class VideoCueEngine: ObservableObject {
             showList(k)
         case "videocuelistsave":    // Value = file path (.hmcues) — the shown playlist
             guard !value.isEmpty else { return "Value=file path" }
+            guard APIProcessor.remotePathOK(value) else { return "From another device only files in Movies, Pictures, Music, Desktop, Downloads or an external disk" }
             do { try saveList(shown, to: URL(fileURLWithPath: (value as NSString).expandingTildeInPath)) } catch { return error.localizedDescription }
         case "videocuelistload":    // Value = file path — a saved cue list as a new playlist
+            guard APIProcessor.remotePathOK(value) else { return "From another device only files in Movies, Pictures, Music, Desktop, Downloads or an external disk" }
             guard !value.isEmpty, FileManager.default.fileExists(atPath: (value as NSString).expandingTildeInPath) else { return "File not found" }
             do {
                 let missing = try loadList(from: URL(fileURLWithPath: (value as NSString).expandingTildeInPath))
@@ -466,6 +470,7 @@ final class VideoCueEngine: ObservableObject {
             goGroup(g.id)
         case "videocueadd":
             guard !value.isEmpty, FileManager.default.fileExists(atPath: value) else { return "Value=file path" }
+            guard APIProcessor.remotePathOK(value) else { return "From another device only files in Movies, Pictures, Music, Desktop, Downloads or an external disk" }
             add(paths: [value])
         default: return "Unknown Video Cue function"
         }

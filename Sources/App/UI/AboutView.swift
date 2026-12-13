@@ -28,6 +28,7 @@ struct GeneralSettings: View {
         DispatchQueue.main.async { if let e = ProjectIO.engineRef { RecoveryWriter.shared.sync(engine: e) } }
     }
     @ViewState private var showCheck = SystemCheck.showAtLaunch
+    @ViewState private var updateCheck = UpdateCheck.enabled
 
     var body: some View {
         Form {
@@ -137,7 +138,7 @@ struct GeneralSettings: View {
                     .font(.caption).foregroundColor(.secondary)
             }
             Section(L("방송 안전")) {
-                Toggle(L("탈리 규칙 하나로 (레이어·MultiLayout 상자 속 입력도 빨강)"), isOn: Binding(
+                Toggle(L("탤리 규칙 하나로 (레이어·MultiLayout 상자 속 입력도 빨강)"), isOn: Binding(
                     get: { tallyOneRule }, set: { tallyOneRule = $0; TallyRule.set($0) }))
                 Text(L("켜면 Program·오버레이에 보이는 레이어, MultiLayout 상자, 가상 입력의 원본도 방송 중(빨강)으로 알리고, 전환 중 들어오는 소스도 MultiView 테두리가 빨강이 됩니다. 끄면(기본) 이전 버전과 같습니다."))
                     .font(.caption).foregroundColor(.secondary)
@@ -161,6 +162,16 @@ struct GeneralSettings: View {
                 Toggle(L("시작 전 점검에서 인터넷 속도 측정"), isOn: Binding(get: { SystemCheck.shared.internetCheck },
                                                                set: { SystemCheck.shared.internetCheck = $0; showCheck = showCheck }))
                 Text(L("속도 측정과 외부 IP 확인은 Cloudflare 속도 측정 서버에 접속합니다. 핫스팟 연결은 측정하지 않습니다."))
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            Section(L("업데이트")) {
+                Toggle(L("업데이트 확인"), isOn: Binding(get: { updateCheck }, set: { v in
+                    updateCheck = v
+                    UpdateCheck.enabled = v
+                    if v { UpdateCheck.shared.checkIfDue() }
+                }))
+                Text(L("GitHub에서 최신 버전 번호만 확인합니다. 서버나 계정은 필요 없습니다.") + " "
+                     + L("하루 한 번, 녹화·송출 중이 아닐 때만 확인하고, 결과는 시작 전 점검 창에만 보입니다. 시작 전 점검의 '인터넷 속도 측정'을 끄면 확인하지 않습니다."))
                     .font(.caption).foregroundColor(.secondary)
             }
         }
@@ -241,6 +252,7 @@ struct AboutView: View {
                 }
             Text("HongMix").font(.system(size: 26, weight: .heavy))
             Text("Version \(AppInfo.version) (\(AppInfo.build)) · Apple Silicon").font(.caption).foregroundColor(.secondary)
+            AboutUpdateHint()
 
             if showSecret {
                 VStack(spacing: 6) {

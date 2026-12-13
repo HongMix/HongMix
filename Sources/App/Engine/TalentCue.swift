@@ -77,7 +77,16 @@ final class TalentCue: ObservableObject {
             token = UserDefaults.standard.string(forKey: "talentCueToken") ?? TalentCue.newToken()
             UserDefaults.standard.set(token, forKey: "talentCueToken")
         }
-        if let d = UserDefaults.standard.data(forKey: Self.key), let s = try? JSONDecoder().decode(Saved.self, from: d) {
+        // 2.9.3: Backstage reads HongMix's own saved cues and never keeps a copy of its own: its copy shadowed
+        // the main app's (stale messages / settings after a Backstage takeover). Remove any old copy.
+        let source: UserDefaults
+        if TalentCue.inBackstage {
+            UserDefaults.standard.removeObject(forKey: Self.key)
+            source = UserDefaults(suiteName: "com.hongseunghoon.HongMix") ?? .standard
+        } else {
+            source = .standard
+        }
+        if let d = source.data(forKey: Self.key), let s = try? JSONDecoder().decode(Saved.self, from: d) {
             settings = s.settings
             messages = s.messages
             timer = s.timer
@@ -88,6 +97,7 @@ final class TalentCue: ObservableObject {
     }
 
     private func save() {
+        if TalentCue.inBackstage { return }     // 2.9.3: HongMix owns the saved cues (see init)
         if let d = try? JSONEncoder().encode(Saved(settings: settings, messages: messages, timer: timer)) {
             UserDefaults.standard.set(d, forKey: Self.key)
         }

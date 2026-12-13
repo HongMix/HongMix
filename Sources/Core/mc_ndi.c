@@ -153,6 +153,10 @@ struct mc_ndi_recv {
     /* diagnostics (µs, max since the last mc_ndi_recv_diag): video callback time, gap between audio frames */
     atomic_llong diag_video_cb_us, diag_audio_gap_us;
     int64_t last_audio_us;
+    /* receive stats (read-only, mc_ndi_recv_get_stats): written by the receive thread only —
+       format per video frame (plain atomic stores), SDK counters every 500 ms. Times: mc_now_us_ndi µs. */
+    atomic_int st_active, st_conns, st_w, st_h, st_fps_n, st_fps_d, st_q_video, st_q_audio;
+    atomic_llong st_v_total, st_v_drop, st_a_total, st_a_drop, st_last_video_us, st_last_drop_us;
 };
 
 /* PTZ: open receivers, so the PTZ engine can reach an input's recv instance by NDI source name. */
@@ -330,6 +334,8 @@ static void *ndi_recv_thread(void *arg) {
         int64_t last_frame = mc_now_us();
         int64_t last_link_check = 0, link_down_since = 0;
         int64_t made_at = mc_now_us();
+        int64_t last_stats_poll = 0, prev_dropped = 0;   // SDK counters start at 0 with every new receiver
+        atomic_store(&r->st_active, 1);
         while (!atomic_load(&r->stop)) {
             if (atomic_exchange(&r->tally_dirty, 0)) {
                 NDIlib_tally_t t;
@@ -351,6 +357,11 @@ static void *ndi_recv_thread(void *arg) {
                 last_frame = mc_now_us();
                 retry_us = 5000000;
                 int64_t vt0 = mc_now_us_ndi();
+                atomic_store(&r->st_last_video_us, vt0);   // stats: format as received
+                atomic_store(&r->st_w, v.xres);
+                atomic_store(&r->st_h, v.yres);
+                atomic_store(&r->st_fps_n, v.frame_rate_N);
+                atomic_store(&r->st_fps_d, v.frame_rate_D);
                 if (r->cb.on_video && v.p_data &&
                     (v.FourCC == NDIlib_FourCC_video_type_BGRA || v.FourCC == NDIlib_FourCC_video_type_BGRX)) {
                     int stride = v.line_stride_in_bytes > 0 ? v.line_stride_in_bytes : v.xres * 4;
@@ -378,10 +389,30 @@ static void *ndi_recv_thread(void *arg) {
             int64_t now = mc_now_us();
             if (now - last_link_check >= 250000) {
                 last_link_check = now;
-                int up = g_ndi->recv_get_no_connections(recv) > 0;
+                int nconn = g_ndi->recv_get_no_connections(recv);
+                int up = nconn > 0;
                 atomic_store(&r->link, up);
+                atomic_store(&r->st_conns, nconn > 0 ? nconn : 0);
                 if (up) link_down_since = 0;
                 else if (!link_down_since) link_down_since = now;
+            }
+            // Stats (read-only): SDK performance/queue counters at 2 Hz, on this thread only.
+            if (now - last_stats_poll >= 500000) {
+                last_stats_poll = now;
+                NDIlib_recv_performance_t tot, drop;
+                NDIlib_recv_queue_t q;
+                memset(&tot, 0, sizeof(tot)); memset(&drop, 0, sizeof(drop)); memset(&q, 0, sizeof(q));
+                if (g_ndi->recv_get_performance) g_ndi->recv_get_performance(recv, &tot, &drop);
+                if (g_ndi->recv_get_queue) g_ndi->recv_get_queue(recv, &q);
+                atomic_store(&r->st_v_total, tot.video_frames);
+                atomic_store(&r->st_v_drop, drop.video_frames);
+                atomic_store(&r->st_a_total, tot.audio_frames);
+                atomic_store(&r->st_a_drop, drop.audio_frames);
+                atomic_store(&r->st_q_video, q.video_frames);
+                atomic_store(&r->st_q_audio, q.audio_frames);
+                int64_t dsum = drop.video_frames + drop.audio_frames;
+                if (dsum > prev_dropped) atomic_store(&r->st_last_drop_us, mc_now_us_ndi());
+                prev_dropped = dsum;
             }
             if (connected && link_down_since && now - link_down_since > 1500000) {
                 connected = 0;
@@ -396,6 +427,8 @@ static void *ndi_recv_thread(void *arg) {
         pthread_mutex_lock(&g_ptz_lock);   // PTZ: no PTZ call may use the instance from here on
         r->ptz_inst = NULL;
         pthread_mutex_unlock(&g_ptz_lock);
+        atomic_store(&r->st_active, 0);
+        atomic_store(&r->st_conns, 0);
         g_ndi->recv_destroy(recv);
     }
     ndi_rstatus(r, MC_STATE_STOPPED, "중지됨");
@@ -489,6 +522,30 @@ int mc_ndi_recv_link(mc_ndi_recv *r) {
     return r ? atomic_load(&r->link) : 0;
 }
 
+void mc_ndi_recv_get_stats(mc_ndi_recv *r, mc_ndi_recv_stats *out) {
+    if (!out) return;
+    memset(out, 0, sizeof(*out));
+    out->frame_age_ms = -1;
+    out->drop_age_ms = -1;
+    if (!r) return;
+    int64_t now = mc_now_us_ndi();
+    out->active = atomic_load(&r->st_active);
+    out->connections = atomic_load(&r->st_conns);
+    out->width = atomic_load(&r->st_w);
+    out->height = atomic_load(&r->st_h);
+    out->fps_num = atomic_load(&r->st_fps_n);
+    out->fps_den = atomic_load(&r->st_fps_d);
+    out->video_frames = atomic_load(&r->st_v_total);
+    out->video_dropped = atomic_load(&r->st_v_drop);
+    out->audio_frames = atomic_load(&r->st_a_total);
+    out->audio_dropped = atomic_load(&r->st_a_drop);
+    out->queue_video = atomic_load(&r->st_q_video);
+    out->queue_audio = atomic_load(&r->st_q_audio);
+    int64_t lv = atomic_load(&r->st_last_video_us), ld = atomic_load(&r->st_last_drop_us);
+    if (lv > 0) out->frame_age_ms = (now - lv) / 1000;
+    if (ld > 0) out->drop_age_ms = (now - ld) / 1000;
+}
+
 void mc_ndi_recv_close(mc_ndi_recv *r) {
     if (!r) return;
     pthread_mutex_lock(&g_ptz_lock);   // PTZ: unregister
@@ -507,6 +564,7 @@ void mc_ndi_recv_close(mc_ndi_recv *r) {
 struct mc_ndi_send {
     NDIlib_send_instance_t send;
     int fps_num, fps_den;
+    _Atomic int interlaced;   /* set after open, read by the send thread */
     pthread_t thread;
     mc_mailbox box;
     pthread_mutex_t alock;
@@ -565,7 +623,7 @@ static void *ndi_send_thread(void *arg) {
         v.frame_rate_N = s->fps_num;
         v.frame_rate_D = s->fps_den;
         v.picture_aspect_ratio = (float)lw / (float)lh;
-        v.frame_format_type = NDIlib_frame_format_type_progressive;
+        v.frame_format_type = s->interlaced ? NDIlib_frame_format_type_interleaved : NDIlib_frame_format_type_progressive;
         v.timecode = NDIlib_send_timecode_synthesize;
         v.p_data = local;
         v.line_stride_in_bytes = lw * 4;
@@ -589,6 +647,8 @@ static void *ndi_send_thread(void *arg) {
     free(abuf);
     return NULL;
 }
+
+void mc_ndi_send_set_interlaced(mc_ndi_send *s, int interlaced) { if (s) s->interlaced = interlaced ? 1 : 0; }
 
 mc_ndi_send *mc_ndi_send_open(const char *name, int fps_num, int fps_den) {
     if (!mc_ndi_available()) return NULL;
@@ -665,9 +725,13 @@ mc_ndi_recv *mc_ndi_recv_open(const char *n, int l, mc_callbacks cb) {
 void mc_ndi_recv_set_tally(mc_ndi_recv *r, int p, int v) { (void)r; (void)p; (void)v; }
 void mc_ndi_recv_close(mc_ndi_recv *r) { (void)r; }
 int mc_ndi_recv_link(mc_ndi_recv *r) { (void)r; return 0; }
+void mc_ndi_recv_get_stats(mc_ndi_recv *r, mc_ndi_recv_stats *out) {
+    (void)r; if (out) { memset(out, 0, sizeof(*out)); out->frame_age_ms = -1; out->drop_age_ms = -1; }
+}
 void mc_ndi_recv_diag(mc_ndi_recv *r, double *v, double *a) { (void)r; *v = 0; *a = 0; }
 int mc_ndi_recv_ptz(mc_ndi_recv *r, int c, float a, float b) { (void)r; (void)c; (void)a; (void)b; return -1; }
 int mc_ndi_ptz_source(const char *n, int c, float a, float b) { (void)n; (void)c; (void)a; (void)b; return -1; }
+void mc_ndi_send_set_interlaced(mc_ndi_send *s, int i) { (void)s; (void)i; }
 mc_ndi_send *mc_ndi_send_open(const char *n, int a, int b) {
     (void)n; (void)a; (void)b;
     return NULL;

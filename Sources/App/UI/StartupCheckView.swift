@@ -25,10 +25,15 @@ enum StartupCheckWindow {
             w.setFrameOrigin(NSPoint(x: f.midX - 410, y: f.midY - 380))
         } else { w.center() }
         window = w
-        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
+        var token: NSObjectProtocol?
+        token = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak w] _ in
+            // 2.9.1: drop the SwiftUI tree with the window — a closed check window kept updating with the engine
+            w?.contentView = nil
             window = nil
+            if let t = token { NotificationCenter.default.removeObserver(t) }
         }
         SystemCheck.shared.run(recordFolder: recordFolder(engine))
+        UpdateCheck.shared.checkIfDue()     // at most once per 24 h, off the main thread
         w.makeKeyAndOrderFront(nil)
     }
 
@@ -49,7 +54,7 @@ struct StartupCheckView: View {
     let onClose: () -> Void
 
     var body: some View {
-        let warnings = check.warnings(engine: engine)
+        let warnings = check.cachedWarnings(engine: engine)
         VStack(spacing: 0) {
             header
             if !warnings.isEmpty { warningBar(warnings) }
@@ -193,7 +198,7 @@ struct StartupCheckView: View {
                             Text(i.name).lineLimit(1).truncationMode(.middle)
                         }
                         .frame(width: 190, alignment: .leading)
-                        Text(i.ip ?? "—").font(.system(size: 11, design: .monospaced))
+                        Text(SnapshotPrivacy.ip(i.ip) ?? "—").font(.system(size: 11, design: .monospaced))
                             .foregroundColor(i.ip == nil ? .secondary : .primary)
                             .frame(width: 120, alignment: .leading)
                         Text(i.linkMbps.map { $0 >= 1000 ? "\($0 / 1000) Gbps" : "\($0) Mbps" } ?? "—")
@@ -207,7 +212,7 @@ struct StartupCheckView: View {
                 Divider().opacity(0.4)
                 HStack(spacing: 8) {
                     Text(L("외부 IP")).foregroundColor(.secondary).frame(width: 190, alignment: .leading)
-                    Text(check.publicIP ?? "—").font(.system(size: 11, design: .monospaced)).frame(width: 120, alignment: .leading)
+                    Text(SnapshotPrivacy.publicIP(check.publicIP) ?? "—").font(.system(size: 11, design: .monospaced)).frame(width: 120, alignment: .leading)
                     Text("").frame(width: 80)
                     Text(streamLine).foregroundColor(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -218,6 +223,8 @@ struct StartupCheckView: View {
                         .font(.system(size: 10)).foregroundColor(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
                 }
+                Divider().opacity(0.4).padding(.top, 6)
+                UpdateCheckSection()
             }
         }
     }
@@ -269,7 +276,7 @@ struct StartupCheckView: View {
             }
             .frame(height: 4)
             Text(!check.internetCheck ? L("인터넷 속도 측정 꺼짐")
-                 : check.speedRunning ? Lf("속도 측정 중… %@초", String(format: "%.1f", check.speedSeconds))
+                 : check.speedRunning ? Lf("속도 측정 중… %@초", String(format: "%.0f", check.speedSeconds))
                  : Lf("속도 측정 완료 · %@초", String(format: "%.1f", check.speedSeconds)))
                 .font(.system(size: 11)).foregroundColor(.secondary)
                 .frame(width: 170, alignment: .trailing)
@@ -280,14 +287,14 @@ struct StartupCheckView: View {
     // MARK: Remote / devices
 
     private var remotePanel: some View {
-        let ip = check.primaryIP ?? "127.0.0.1"
+        let ip = SnapshotPrivacy.ip(check.primaryIP) ?? "127.0.0.1"
         let http = engine.apiStatus.contains("8088")
         return Panel(title: L("원격 제어 연결 주소")) {
             VStack(spacing: 0) {
                 if APIAccess.enabled {
                     Row(L("웹 API · 웹 리모트"), http ? "http://\(ip):8088" : L("사용 안 됨"), mono: true)
                     Row("Companion (vMix TCP)", "\(ip) : 8099", mono: true)
-                    Row(L("상태"), engine.apiStatus.isEmpty ? "—" : engine.apiStatus, tint: http ? .green : .orange)
+                    Row(L("상태"), engine.apiStatus.isEmpty ? "—" : SnapshotPrivacy.text(engine.apiStatus), tint: http ? .green : .orange)
                 } else {
                     Row(L("상태"), L("꺼짐 — 설정 › 웹 서버 › 원격 제어에서 켜기"))
                 }

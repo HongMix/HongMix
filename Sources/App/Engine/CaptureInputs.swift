@@ -676,6 +676,15 @@ final class BrowserInput: InputSource {
     }
     var usesEngine: Bool { engine != nil }
     private var enginePool: CVPixelBufferPool?
+    /// 2.9.2: while the page plays sound, its picture is held back this long so it lines up with the sound, which
+    /// reaches the mix later (mixer cushion + output). Measured with a flash-and-beep page: sound ~85 ms behind the
+    /// picture, a file input ~9 ms; ±30 ms run to run (Chromium). Pages without sound (graphics) are not delayed.
+    static let soundPictureDelay = 0.080
+    private let avLock = NSLock()
+    private var lastPageSound: CFTimeInterval = 0     // avLock
+    private var frameSeq: UInt64 = 0                  // avLock: numbered as made
+    private var storedSeq: UInt64 = 0                 // avLock: never store an older frame over a newer one
+    private let delayQueue = DispatchQueue(label: "browser.av-delay", qos: .userInteractive)
     private var enginePoolSize = (0, 0)
     private let blitQueue = MetalContext.shared.device.makeCommandQueue()
     private var audioScratch = [Float]()
@@ -715,6 +724,9 @@ final class BrowserInput: InputSource {
             case 0: me.postStatus(Int32(MC_STATE_CONNECTING), Lf("불러오는 중: %@", "\(text)"))
             case 1: me.postStatus(Int32(MC_STATE_RUNNING), text); me.captureMode = "engine"
             case 2: me.postStatus(Int32(MC_STATE_ERROR), text)
+            // 2.9.2: the page's renderer process died — reloading (text = attempt 1…3), or gave up
+            case 4: me.postStatus(Int32(MC_STATE_CONNECTING), Lf("웹 페이지 프로세스가 멈춰 다시 불러옵니다 (%@/3)", text))
+            case 5: me.postStatus(Int32(MC_STATE_ERROR), L("웹 페이지가 1분에 3번 넘게 멈춰 다시 불러오기를 멈췄습니다 — 입력을 다시 시작하세요"))
             default:
                 if text.hasPrefix("__bm:") {
                     me.onJSResult?(String(text.dropFirst(5)))
@@ -739,7 +751,7 @@ final class BrowserInput: InputSource {
         let ctx = MetalContext.shared
         let surf = Unmanaged<IOSurface>.fromOpaque(surfPtr).takeUnretainedValue()
         if enginePool == nil || enginePoolSize != (w, h) {
-            enginePool = PixelBufferFactory.makePool(width: w, height: h, minimumCount: 4)
+            enginePool = PixelBufferFactory.makePool(width: w, height: h, minimumCount: 8)   // + frames held back
             enginePoolSize = (w, h)
         }
         guard let pool = enginePool, let pb = PixelBufferFactory.makeBuffer(pool: pool),
@@ -755,7 +767,24 @@ final class BrowserInput: InputSource {
         blit.endEncoding()
         cmd.commit()
         cmd.waitUntilCompleted()
-        video.store(pb)
+        avLock.lock()
+        frameSeq &+= 1
+        let seq = frameSeq
+        let sounding = ProcessInfo.processInfo.systemUptime - lastPageSound < 3   // speech pauses keep it on
+        avLock.unlock()
+        if sounding {
+            delayQueue.asyncAfter(deadline: .now() + Self.soundPictureDelay) { [weak self] in self?.storeInOrder(pb, seq) }
+        } else {
+            storeInOrder(pb, seq)
+        }
+    }
+
+    private func storeInOrder(_ pb: CVPixelBuffer, _ seq: UInt64) {
+        avLock.lock()
+        let newer = seq > storedSeq
+        if newer { storedSeq = seq }
+        avLock.unlock()
+        if newer { video.store(pb) }
     }
 
     /// Chromium audio thread: planar float → interleaved stereo → mixer.
@@ -769,6 +798,9 @@ final class BrowserInput: InputSource {
             audioScratch[2 * i + 1] = r[i]
         }
         noteAudioFrame()
+        var loud = false
+        for i in stride(from: 0, to: frames * 2, by: 8) where abs(audioScratch[i]) > 0.0005 { loud = true; break }
+        if loud { avLock.lock(); lastPageSound = ProcessInfo.processInfo.systemUptime; avLock.unlock() }
         audioScratch.withUnsafeBufferPointer { audio.write($0.baseAddress!, frames: frames) }
         _ = rate   // requested 48 kHz from Chromium
     }

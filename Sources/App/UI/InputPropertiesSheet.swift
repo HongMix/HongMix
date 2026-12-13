@@ -537,7 +537,7 @@ struct InputPropertiesSheet: View {
                     Text(L("모노 (오른쪽)")).tag(2)
                     Text(L("좌우 바꾸기")).tag(3)
                 }
-                NumberField("Delay", value: $input.audioFX.delayMs, in: 0...1000, unit: "ms", step: 10)
+                AudioDelayField(input: input)
                 Toggle(L("믹서에 표시"), isOn: $input.audioFX.visibleInMixer)
                 if input.kind == .audio {
                     Toggle(L("입력 목록에 표시 안 함"), isOn: $input.hiddenInInputs)

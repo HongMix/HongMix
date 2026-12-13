@@ -118,6 +118,6 @@ function fs(){const p=$('pv');if(document.fullscreenElement){document.exitFullsc
  if(p.requestFullscreen)p.requestFullscreen().catch(()=>p.classList.add('max'));else p.classList.add('max')}
 $('fs').onclick=fs;$('pv').ondblclick=fs;$('pv').onclick=()=>{if($('pv').classList.contains('max'))$('pv').classList.remove('max')};
 texts();poll();setInterval(poll,500);
-</script></body></html>
+</script><!--__WAKE__--></body></html>
 """#
 }

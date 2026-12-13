@@ -105,7 +105,15 @@ final class HTTPAPIServer {
     var talentOnly = false
 
     func start(port: UInt16) -> Bool {
-        let params = NWParameters.tcp
+        // 2.8.10: TCP keepalive + a 15-s drop for unacknowledged data, so a phone that left the Wi-Fi frees its
+        // push / picture connection in seconds instead of minutes (short requests never notice)
+        let tcp = NWProtocolTCP.Options()
+        tcp.enableKeepalive = true
+        tcp.keepaliveIdle = 5
+        tcp.keepaliveInterval = 2
+        tcp.keepaliveCount = 3
+        tcp.connectionDropTime = 15
+        let params = NWParameters(tls: nil, tcp: tcp)
         params.allowLocalEndpointReuse = true      // turning remote control off → on re-binds at once
         guard let p = NWEndpoint.Port(rawValue: port), let l = try? NWListener(using: params, on: p) else { return false }
         l.newConnectionHandler = { [weak self] conn in self?.handle(conn) }
@@ -156,13 +164,16 @@ final class HTTPAPIServer {
                 headers[l[..<i].lowercased()] = l[l.index(after: i)...].trimmingCharacters(in: .whitespaces)
             }
             let path = target.split(separator: "?", maxSplits: 1).first.map(String.init)?.lowercased() ?? "/"
+            // 2.8.10: push updates (/events?page=remote|tally) are let in exactly like the JSON that page would poll
+            let ssePage = path == "/events" ? (APIProcessor.parseQuery(HTTPAPIServer.queryPart(target))["page"] ?? "").lowercased() : ""
+            let authPath = path == "/events" ? (WebEvents.jsonPath(ssePage) ?? path) : path
             // Backstage (port 8089) serves the moderator link only: uploads, Video Cue, teleprompter etc. would run on
             // engines that exist only inside the helper — 2.8.5
-            if self.talentOnly && !TalentAccess.isTalentPath(path) {
+            if self.talentOnly && !TalentAccess.isTalentPath(authPath) {
                 self.reply(conn, "404 Not Found", "text/plain; charset=utf-8", Data("not found".utf8))
                 return
             }
-            if !full && !APIAccess.isLinkPath(path) {
+            if !full && !APIAccess.isLinkPath(authPath) {
                 self.reply(conn, "403 Forbidden", "text/plain; charset=utf-8",
                            Data("only the remote links are open (Settings › Web server)".utf8))
                 return
@@ -191,8 +202,31 @@ final class HTTPAPIServer {
                     return
                 }
                 self.webGuard.succeeded()
-            } else if let deny = HTTPAPIServer.reject(headers, path: path) {
+            } else if let deny = HTTPAPIServer.reject(headers, path: authPath) {
                 self.reply(conn, deny.0, "text/plain; charset=utf-8", Data(deny.1.utf8), extra: deny.2)
+                return
+            }
+            // 2.8.10: web remote status badge — which other remotes are open / just sent a command (tokens only, in memory)
+            if let tok = RemoteClients.token(headers) {
+                if path == "/remote/ping" || path == "/remote.json" { RemoteClients.shared.touch(tok) }
+                else if path == "/api" || path == "/api/",
+                        !(APIProcessor.parseQuery(HTTPAPIServer.queryPart(target))["function"] ?? "").isEmpty {
+                    RemoteClients.shared.touch(tok, command: true)
+                }
+            }
+            if path == "/remote/ping" {   // answered here on the HTTP queue: no main thread, also the badge's latency probe
+                self.reply(conn, "200 OK", "application/json; charset=utf-8",
+                           Data(RemoteClients.shared.status(RemoteClients.token(headers)).utf8), extra: "Cache-Control: no-store\r\n")
+                return
+            }
+            if let size = WebRemote.iconSize(path) {   // 2.8.10: home-screen app icon (public, no state), made once and cached
+                self.thumbQueue.async {
+                    if let png = WebRemote.icon(size) {
+                        self.reply(conn, "200 OK", "image/png", png, extra: "Cache-Control: max-age=86400\r\n")
+                    } else {
+                        self.reply(conn, "404 Not Found", "text/plain", Data("no icon".utf8))
+                    }
+                }
                 return
             }
             if path == "/videocue/upload" {
@@ -215,6 +249,15 @@ final class HTTPAPIServer {
                 PrompterRemote.edit(conn, first: Data(data[end.upperBound...]), headers: headers, query: q) { st, msg in
                     self.reply(conn, st, "text/plain; charset=utf-8", Data(msg.utf8))
                 }
+                return
+            }
+            if path == "/events" {
+                // 2.8.10: push updates (option, off by default) — the connection stays open on WebEvents' own queue;
+                // off, unknown page or too many clients → an error reply and the page keeps polling
+                guard let engine = self.engine, WebEvents.jsonPath(ssePage) != nil else {
+                    self.reply(conn, "404 Not Found", "text/plain; charset=utf-8", Data("not found".utf8)); return
+                }
+                WebEvents.shared.attach(conn, page: ssePage, engine: engine)
                 return
             }
             if path == "/stream.mjpg" {
@@ -343,6 +386,9 @@ final class HTTPAPIServer {
         if let r = PrompterRemote.route(path, q, client: peer) { return r }   // teleprompter views (own key) and control (PIN)
         guard let engine = engine else { return ("500 Internal Server Error", "text/plain", "engine unavailable") }
         if let r = AudioMixerRemote.route(path, q, engine) { return r }   // Audio Mixer link (its own key)
+        if path == "/manifest.webmanifest" {   // 2.8.10: home-screen app (public, no state)
+            return ("200 OK", "application/manifest+json; charset=utf-8", WebRemote.manifest(q))
+        }
         if path == "/" || path == "/index.html" {
             return ("200 OK", "text/html; charset=utf-8", WebRemote.remotePage())
         }

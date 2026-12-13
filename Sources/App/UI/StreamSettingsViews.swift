@@ -437,8 +437,8 @@ extension OutputEditor {
             }
             if engine.format.fps >= 47.9 {
                 Picker(L("프레임레이트"), selection: $output.config.fpsDivisor) {
-                    Text(Lf("프로젝트와 같게 (%@)", String(format: "%.2f", engine.format.fps))).tag(1)
-                    Text(Lf("절반 (%@)", String(format: "%.2f", engine.format.fps / 2))).tag(2)
+                    Text(Lf("프로젝트와 같게 (%@)", CanvasFormat.rateLabel(engine.format.fps))).tag(1)
+                    Text(Lf("절반 (%@)", CanvasFormat.rateLabel(engine.format.fps / 2))).tag(2)
                 }
                 if let p, dev.contains(.fps) {
                     RecommendedNote(changed: true, recommended: "\(p.fps) fps",
@@ -729,12 +729,12 @@ extension OutputEditor {
                 .labelsHidden().frame(minWidth: 0, maxWidth: .infinity)
                 if engine.format.fps >= 47.9 {
                     Picker("", selection: $output.config.fpsDivisor) {
-                        Text(Lf("원본 (%@)", String(format: "%.2f", engine.format.fps))).tag(1)
-                        Text(Lf("절반 (%@)", String(format: "%.2f", engine.format.fps / 2))).tag(2)
+                        Text(Lf("원본 (%@)", CanvasFormat.rateLabel(engine.format.fps))).tag(1)
+                        Text(Lf("절반 (%@)", CanvasFormat.rateLabel(engine.format.fps / 2))).tag(2)
                     }
                     .labelsHidden()
                 } else {
-                    Text(String(format: "%.2f fps", engine.format.fps)).foregroundColor(.secondary)
+                    Text(CanvasFormat.rateLabel(engine.format.fps) + " fps").foregroundColor(.secondary)
                 }
                 NumberField("", value: $output.config.videoKbps, in: 500...100000, unit: "kbps", width: 70)
                 Picker("", selection: $output.config.audioKbps) {
@@ -841,5 +841,144 @@ extension OutputEditor {
                 .font(.caption).monospacedDigit()
                 .foregroundColor(output.config.delaySummary(format: engine.format).hasSuffix(L("공간 부족!")) ? .orange : .secondary)
         }
+    }
+}
+
+/// 2.8.9 NDI / DeckLink: own output format (size, p/i, frame rate) or the program's. Frames are only dropped
+/// (output rate ≤ program rate) and scaled on the GPU; "Same as program" leaves the output path untouched.
+struct OutputFormatSection: View {
+    @Environment(SwitcherEngine.self) var engine
+    @ObservedObject var output: OutputChannel
+
+    struct Mode: Hashable { let width, height, num, den: Int; let interlaced: Bool }
+
+    /// Asked once per device and session (the card's modes don't change; the view reads them many times per draw).
+    nonisolated(unsafe) private static var modeCache: [Int: [Mode]] = [:]
+    static func deckLinkModes(_ device: Int) -> [Mode] {
+        if let m = modeCache[device] { return m }
+        let m = queryModes(device)
+        modeCache[device] = m
+        return m
+    }
+    private static func queryModes(_ device: Int) -> [Mode] {
+        var buf = [CChar](repeating: 0, count: 16384)
+        guard mc_decklink_out_modes(Int32(device), &buf, Int32(buf.count)) > 0 else { return [] }
+        func gcd(_ a: Int, _ b: Int) -> Int { b == 0 ? a : gcd(b, a % b) }
+        return String(cString: buf).split(whereSeparator: \.isNewline).compactMap { l in
+            let v = l.split(separator: " ").compactMap { Int($0) }
+            guard v.count == 5, v[3] > 0, v[1] != 486 else { return nil }   // NTSC 486-line SDI: not offered
+            let g = max(1, gcd(v[2], v[3]))
+            return Mode(width: v[0], height: v[1], num: v[2] / g, den: v[3] / g, interlaced: v[4] != 0)
+        }
+    }
+    static let ndiSizes: [(Int, Int)] = [(3840, 2160), (2560, 1440), (1920, 1080), (1280, 720), (720, 576), (720, 480)]
+
+    private var modes: [Mode] { output.config.kind == .decklink ? Self.deckLinkModes(output.config.deckLinkIndex) : [] }
+    private var c: OutputConfig { output.config }
+    private var program: VideoFormat { engine.format }
+    private var rateNum: Int { c.fmtNum > 0 ? c.fmtNum : program.fpsNum }
+    private var rateDen: Int { c.fmtNum > 0 ? c.fmtDen : program.fpsDen }
+
+    private func sizeName(_ w: Int, _ h: Int) -> String {
+        switch (w, h) {
+        case (720, 576): return "720×576 (PAL SD)"
+        case (720, 480): return "720×480 (NTSC SD)"
+        default: return CanvasFormat.size(width: w, height: h).map { "\($0.name) · \(w)×\(h)" } ?? "\(w)×\(h)"
+        }
+    }
+    private var sizes: [(Int, Int)] {
+        let m = modes
+        if m.isEmpty { return Self.ndiSizes }
+        var seen = Set<Int>(), out: [(Int, Int)] = []
+        for x in m.sorted(by: { $0.width * $0.height > $1.width * $1.height }) where seen.insert(x.width * 100_000 + x.height).inserted {
+            out.append((x.width, x.height))
+        }
+        return out
+    }
+    private func rateAllowed(_ r: CanvasFormat.Rate, interlaced: Bool) -> Bool {
+        guard Double(r.num) / Double(r.den) <= program.fps + 0.001 else { return false }
+        if interlaced && !CanvasFormat.interlaceAllowed(width: c.fmtWidth, height: c.fmtHeight, num: r.num, den: r.den) { return false }
+        let m = modes
+        return m.isEmpty || m.contains { $0.width == c.fmtWidth && $0.height == c.fmtHeight && $0.interlaced == interlaced
+            && $0.num * r.den == r.num * $0.den }
+    }
+    private func fixRate() {   // keep a rate the chosen size / scan offers
+        let cur = CanvasFormat.Rate(name: "", num: rateNum, den: rateDen)
+        if rateAllowed(cur, interlaced: c.fmtInterlaced) { return }
+        if let r = CanvasFormat.rates.reversed().first(where: { rateAllowed($0, interlaced: c.fmtInterlaced) }) {
+            output.config.fmtNum = r.num; output.config.fmtDen = r.den
+        } else if c.fmtInterlaced {
+            output.config.fmtInterlaced = false; fixRate()
+        }
+    }
+
+    var body: some View {
+        Section(L("출력 포맷")) {
+            Picker(L("출력 포맷"), selection: Binding<Bool>(get: { c.customFormat }, set: { on in
+                if on && !c.customFormat {
+                    output.config.fmtWidth = program.width; output.config.fmtHeight = program.height
+                    output.config.fmtNum = program.fpsNum; output.config.fmtDen = program.fpsDen
+                    output.config.fmtInterlaced = engine.scanInterlaced
+                    if !sizes.contains(where: { $0 == (program.width, program.height) }), let s = sizes.first(where: { $0.1 <= program.height }) ?? sizes.first {
+                        output.config.fmtWidth = s.0; output.config.fmtHeight = s.1   // a size this output can send
+                    }
+                }
+                output.config.customFormat = on
+                if on { fixRate() }
+            })) {
+                Text(Lf("프로그램과 같게 (%@)", engine.formatLabel)).tag(false)
+                Text(L("직접 지정")).tag(true)
+            }
+            if c.customFormat {
+                Picker(L("해상도"), selection: Binding<Int>(get: { c.fmtWidth * 100_000 + c.fmtHeight }, set: { v in
+                    output.config.fmtWidth = v / 100_000; output.config.fmtHeight = v % 100_000; fixRate()
+                })) {
+                    ForEach(Array(sizes.enumerated()), id: \.offset) { _, s in Text(sizeName(s.0, s.1)).tag(s.0 * 100_000 + s.1) }
+                }
+                let iOK = CanvasFormat.rates.contains { rateAllowed($0, interlaced: true) }
+                Picker(L("주사 방식"), selection: Binding<Bool>(get: { c.fmtInterlaced }, set: { v in
+                    output.config.fmtInterlaced = v; fixRate()
+                })) {
+                    Text("p").tag(false)
+                    Text("i").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .disabled(!iOK && !c.fmtInterlaced)
+                Picker(L("프레임레이트"), selection: Binding<String>(get: { "\(rateNum)/\(rateDen)" }, set: { v in
+                    let p = v.split(separator: "/").compactMap { Int($0) }
+                    if p.count == 2 { output.config.fmtNum = p[0]; output.config.fmtDen = p[1] }
+                })) {
+                    ForEach(CanvasFormat.rates.filter { rateAllowed($0, interlaced: c.fmtInterlaced) }, id: \.self) { r in
+                        Text(CanvasPicker.rateMenuName(r)).tag("\(r.num)/\(r.den)")
+                    }
+                }
+                resultLine
+            }
+        }
+    }
+
+    @ViewBuilder private var resultLine: some View {
+        let inter = c.fmtInterlaced && CanvasFormat.interlaceAllowed(width: c.fmtWidth, height: c.fmtHeight, num: rateNum, den: rateDen)
+        let name = CanvasFormat.name(width: c.fmtWidth, height: c.fmtHeight, num: rateNum, den: rateDen, interlaced: inter)
+        let kind = CanvasFormat.conversion(programNum: program.fpsNum, programDen: program.fpsDen, num: rateNum, den: rateDen)
+        let note: String = {
+            switch kind {
+            case .same: return name == engine.formatLabel ? L("변환 없음") : L("프레임 손실 없음")
+            case .clean: return L("정수 비율 · 깔끔한 프레임 드롭")
+            case .mixedFamily, .judder: return L("프레임 드롭 · 저더 주의")
+            }
+        }()
+        Text(name == engine.formatLabel ? name + " · " + note : name + " · " + Lf("프로그램 %@에서 변환", engine.formatLabel) + " · " + note)
+            .font(.caption.monospacedDigit())
+        if kind == .judder {
+            Label(L("정수 비율이 아니어서 움직임이 고르지 않을 수 있습니다(저더)."), systemImage: "exclamationmark.triangle.fill")
+                .font(.caption).foregroundColor(.yellow)
+        } else if kind == .mixedFamily {
+            Label(L("NTSC(÷1.001) 레이트와 정수 레이트 사이 변환: 주기적으로 프레임이 빠져 움직임이 끊길 수 있습니다(저더)."),
+                  systemImage: "exclamationmark.triangle.fill")
+                .font(.caption).foregroundColor(.yellow)
+        }
+        Text(L("인터레이스에서 프레임레이트는 필드 레이트입니다(1080i50 = 초당 25프레임). 프로그램보다 높은 레이트는 고를 수 없습니다. 크기 변환은 GPU에서 하고, 소리는 그대로 따라갑니다."))
+            .font(.caption).foregroundColor(.secondary)
     }
 }

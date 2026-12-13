@@ -243,6 +243,10 @@ final class ReplayEngine: ObservableObject {
     private var inputsByChannel: [Int: [ReplayInput]] = [:]
     private var store: OpaquePointer?
     private var outs = [OpaquePointer?](repeating: nil, count: ReplayEngine.cams)
+    /// 2.9.2 (lock): render hooks started / finished. renderHook pushes into the encoders it copied after
+    /// letting go of the lock, so an encoder taken out of `outs` is closed only once every hook that might
+    /// still hold it has finished (closing it mid-push freed it under the render thread).
+    private var hooksStarted: UInt64 = 0, hooksFinished: UInt64 = 0
     private var sinks = [OpaquePointer?](repeating: nil, count: ReplayEngine.cams)
     private var recCameras = [UUID?](repeating: nil, count: ReplayEngine.cams)   // source of each CAM slot
     private var recCodec = "h264"
@@ -397,9 +401,12 @@ final class ReplayEngine: ObservableObject {
             }
         }
         if !closing.isEmpty {
+            let mark = hooksMark()
             encoderCloses.enter()
             DispatchQueue.global(qos: .userInitiated).async {
-                for (o, s) in closing { mc_output_close(o); if let s = s { mc_replay_sink_free(s) } }
+                if self.waitForHooks(mark) {
+                    for (o, s) in closing { mc_output_close(o); if let s = s { mc_replay_sink_free(s) } }
+                }
                 self.encoderCloses.leave()
             }
         }
@@ -431,6 +438,7 @@ final class ReplayEngine: ObservableObject {
     func startRecording() -> String? {
         guard let e = engine else { return "Engine not ready" }
         if recording { return nil }
+        if clearing { return L("리플레이를 지우는 중입니다 — 잠시 뒤 다시 누르세요") }
         let slots = settings.slots.map { id in id.flatMap { e.input(withID: $0) != nil ? $0 : nil } }
         guard slots.contains(where: { $0 != nil }) else { return L("리플레이 소스(CAM 1–4)를 먼저 고르세요") }
         let fmt = e.format
@@ -438,7 +446,11 @@ final class ReplayEngine: ObservableObject {
         let sameSetup = store != nil && recCodec == settings.codec && format.width == fmt.width && format.height == fmt.height
             && format.fpsNum == fmt.fpsNum && format.fpsDen == fmt.fpsDen
         lock.unlock()
-        if !sameSetup { closeStore() }
+        // 2.9.3: never wait long on the main thread for encoders still closing (a stuck one: up to 10 s)
+        if !sameSetup {
+            guard closeStore(wait: 0.3) else { startBusy = true; return L("리플레이 인코더를 정리하는 중 — 잠시 뒤 다시 누르세요") }
+        }
+        startBusy = false
         format = fmt
         fps = fmt.fps
         let folder = settings.folderPath
@@ -446,7 +458,9 @@ final class ReplayEngine: ObservableObject {
             return Lf("리플레이 폴더를 만들 수 없음: %@", folder)
         }
         if !sameSetup {
-            let dir = (folder as NSString).appendingPathComponent("session")
+            // 2.9.3: after a store was left open (abandoned encoder) its writer may still use "session":
+            // the next one gets a folder of its own
+            let dir = (folder as NSString).appendingPathComponent(nextSessionDir)
             // The store's writer thread does the disk I/O; this queue absorbs disk stalls (~2.5 s at full
             // bitrate for all CAM slots, which can be added live) before packets get dropped.
             let perSecond = settings.kbpsPerCamera(width: fmt.width, height: fmt.height, fps: fmt.fps) * 1000 / 8
@@ -500,12 +514,15 @@ final class ReplayEngine: ObservableObject {
         let o = outs, s = sinks
         outs = Array(repeating: nil, count: Self.cams)
         sinks = Array(repeating: nil, count: Self.cams)
+        let mark = hooksStarted
         lock.unlock()
         recording = false
         encoderCloses.enter()
         DispatchQueue.global(qos: .userInitiated).async {
-            for h in o.compactMap({ $0 }) { mc_output_close(h) }          // flushes the last frames into the store
-            for k in s.compactMap({ $0 }) { mc_replay_sink_free(k) }
+            if self.waitForHooks(mark) {
+                for h in o.compactMap({ $0 }) { mc_output_close(h) }      // flushes the last frames into the store
+                for k in s.compactMap({ $0 }) { mc_replay_sink_free(k) }
+            }
             self.encoderCloses.leave()
         }
         refreshStatus()
@@ -513,22 +530,44 @@ final class ReplayEngine: ObservableObject {
 
     /// Deletes all recorded footage and events.
     func clearAll() {
+        if clearing { return }
         let was = recording
         stopRecording()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-            self.closeStore()
-            self.events.removeAll()
-            self.pendingIn = nil
-            self.refreshStatus()
-            if was { _ = self.startRecording() }
+        clearing = true
+        func attempt(_ left: Int) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                // encoders still closing: try again shortly instead of blocking the main thread
+                if !self.closeStore(wait: 0.05) && left > 0 { attempt(left - 1); return }
+                self.clearing = false
+                self.events.removeAll()
+                self.pendingIn = nil
+                self.refreshStatus()
+                if was { _ = self.startRecording() }
+            }
         }
+        attempt(30)
+    }
+
+    /// 2.9.3: the program format changed — record again in the new one, once the old encoders have closed
+    /// (retried for up to ~15 s, never blocking the main thread).
+    func restartForNewFormat() {
+        guard recording else { return }
+        stopRecording()
+        func attempt(_ left: Int) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                if self.recording { return }
+                let err = self.startRecording()
+                if err != nil, self.startBusy, left > 0 { attempt(left - 1) }
+            }
+        }
+        attempt(30)
     }
 
     /// Quit (Settings › Storage › clear the replay buffer on quit): stop recording, let the encoders finish, delete
     /// the buffer files. Called after the render loop stopped, so nothing writes into the store any more.
     func finishForQuit() {
         stopRecording()
-        closeStore()
+        closeStore(wait: 10)
     }
 
     /// A replay buffer is open (recording, or footage kept for playback).
@@ -537,12 +576,20 @@ final class ReplayEngine: ObservableObject {
         return store != nil
     }
 
-    private func closeStore() {
+    /// false = encoders still closing after `wait` s: nothing was closed (try again later).
+    @discardableResult
+    private func closeStore(wait: Double) -> Bool {
         // Encoders still flushing write into the store from their threads: let them finish first.
-        encoderCloses.wait()
+        if encoderCloses.wait(timeout: .now() + wait) == .timedOut { return false }
         lock.lock()
-        let st = store
+        var st = store
         store = nil
+        if storeHasAbandonedEncoder {       // an open encoder may still write into it: leak, never free
+            NSLog("[replay] store kept open (an encoder could not be closed)")
+            st = nil
+            storeHasAbandonedEncoder = false
+            nextSessionDir = "session-\(Int(Date().timeIntervalSince1970))"
+        }
         recCameras = Array(repeating: nil, count: Self.cams)
         liveFrames = Array(repeating: nil, count: Self.cams)
         head = -1
@@ -565,6 +612,7 @@ final class ReplayEngine: ObservableObject {
             for clip in clips { mc_replay_store_close(clip.store, 1) }
             if let st = st { mc_replay_store_close(st, 1) }
         }
+        return true
     }
 
     /// Render thread, once per tick (after the audio mix).
@@ -572,6 +620,7 @@ final class ReplayEngine: ObservableObject {
                     sourceAudio: (UUID) -> UnsafePointer<Float>?, render: (UUID) -> CVPixelBuffer?) {
         lock.lock()
         let cams = recCameras, o = outs, st = store
+        if st != nil { hooksStarted += 1 }
         lock.unlock()
         guard let st = st else { return }
         var live = [CVPixelBuffer?](repeating: nil, count: Self.cams)
@@ -604,6 +653,7 @@ final class ReplayEngine: ObservableObject {
             }
         }
         liveFrames = live
+        hooksFinished += 1
         if recordingNow {
             head = tick
             // Re-anchor tick → wall clock every second: render-loop catch-ups never accumulate.
@@ -613,6 +663,41 @@ final class ReplayEngine: ObservableObject {
             }
         }
         lock.unlock()
+    }
+
+    /// Hooks started so far (taken right after encoders leave `outs`).
+    private func hooksMark() -> UInt64 { lock.lock(); defer { lock.unlock() }; return hooksStarted }
+
+    /// Off the main thread: waits until every render hook started before `mark` has finished. 2.9.3: closing an
+    /// encoder a hook is still writing into would crash, so after 1 s it keeps waiting (logged) up to 10 s and
+    /// then answers false: the caller leaves that encoder open (a small leak instead of a crash on air).
+    /// 2.9.3: an encoder was left open (stuck render hook): it may still write into the store, so that store is
+    /// never freed (closeStore leaks it instead). lock.
+    private var storeHasAbandonedEncoder = false
+    /// 2.9.3: Clear is deleting the buffer (0.5 s): Record waits for it (it reused the store being deleted).
+    private var clearing = false
+    /// 2.9.3: the last startRecording gave up because encoders were still closing
+    private var startBusy = false
+    private var nextSessionDir = "session"
+
+    private func waitForHooks(_ mark: UInt64) -> Bool {
+        let start = CACurrentMediaTime()
+        var logged = false
+        while true {
+            lock.lock(); let done = hooksFinished >= mark; lock.unlock()
+            if done { return true }
+            let waited = CACurrentMediaTime() - start
+            if waited > 1, !logged {
+                NSLog("[replay] encoder close: render hook still running after 1 s — waiting")
+                logged = true
+            }
+            if waited > 10 {
+                NSLog("[replay] encoder close: render hook stuck 10 s — encoder left open (not closed under it)")
+                lock.lock(); storeHasAbandonedEncoder = true; lock.unlock()
+                return false
+            }
+            usleep(1000)
+        }
     }
 
     /// Wall-clock time a frame was recorded (nil before anything was recorded).

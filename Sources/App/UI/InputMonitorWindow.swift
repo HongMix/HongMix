@@ -25,8 +25,11 @@ enum InputMonitorWindow {
         } else { w.center() }
         let id = input.id
         windows[id] = w
-        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
+        // 2.9.3: the observer goes away with the window (it stayed registered for every window ever opened)
+        var token: NSObjectProtocol?
+        token = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
             windows[id] = nil
+            if let token { NotificationCenter.default.removeObserver(token) }
         }
         w.makeKeyAndOrderFront(nil)
     }

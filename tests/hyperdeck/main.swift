@@ -38,6 +38,16 @@ check(HyperDeckLogic.goto(clip: 4) == "goto: clip id: 4\n", "cue a clip")
 check(HyperDeckLogic.gotoClipStart == "goto: clip: start\n", "back to the start of the clip")
 check(HyperDeckLogic.hello.contains("notify: transport: true") && HyperDeckLogic.hello.contains("clips get\n"), "asks for notifications and the clip list")
 
+// 2.8.6: several decks (host:port), the clip's start, time left
+check(HyperDeckLogic.address("10.0.0.5") == ("10.0.0.5", 9993) && HyperDeckLogic.address(" 10.0.0.5:9994 ") == ("10.0.0.5", 9994), "address with / without port")
+check(deck.clips[1].start == "00:00:10:00" && deck.clips[2].start == "", "clip start kept")
+check(HyperDeckLogic.remaining(of: deck.clips[1], at: "00:00:40:00") == 90, "time left mid-clip")
+check(HyperDeckLogic.remaining(of: deck.clips[1], at: "00:00:05:00") == 120, "before the clip = its length")
+check(HyperDeckLogic.remaining(of: deck.clips[1], at: "00:09:00:00") == 0, "past the end = 0")
+check(HyperDeckLogic.remaining(of: deck.clips[2], at: "00:00:01:00") == nil, "no duration = nil")
+check(HyperDeckLogic.clock(90) == "1:30" && HyperDeckLogic.clock(3725) == "1:02:05", "clock text")
+check(HyperDeckLogic.transportInfo == "transport info\n", "transport info poll")
+
 // Linked to a HongMix input: what goes to the deck when that input goes on / leaves Program
 check(HyperDeckLogic.commands(onAir: true, off: .stop) == ["play\n"], "on air: play")
 check(HyperDeckLogic.commands(onAir: false, off: .nothing).isEmpty, "off air, keep playing")

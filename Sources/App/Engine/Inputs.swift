@@ -32,6 +32,10 @@ class CallbackInput: InputSource {
             me.noteAudioFrame()
             me.audio.write(data, frames: Int(frames))
         }
+        cb.on_audio_due = { user, dueIn in
+            guard let user = user else { return }
+            Unmanaged<CallbackInput>.fromOpaque(user).takeUnretainedValue().audio.noteDue(in: dueIn == Int64.min ? nil : Double(dueIn) / 1_000_000)
+        }
         cb.on_audio_presence = { user, present in
             guard let user = user else { return }
             Unmanaged<CallbackInput>.fromOpaque(user).takeUnretainedValue().noteAudioTrack(present != 0)
@@ -170,6 +174,12 @@ final class FFmpegInput: CallbackInput {
 
     func resetAudioQueueDiagnostics() {
         withHandle { h in mc_input_reset_audio_queue_stats(h) }
+    }
+
+    override func applyAudioLead() {
+        // only files can play sound ahead of its picture; live sources keep 0…+1000 ms
+        let lead = AudioDelay.fileLeadUs(audioFX.delayMs, file: kind == .media)
+        withHandle { h in mc_input_set_audio_lead_us(h, lead) }
     }
 
     private func withHandle(_ body: (OpaquePointer) -> Void) {
@@ -315,6 +325,7 @@ final class FFmpegInput: CallbackInput {
         handleLock.unlock()
         if h == nil { postStatus(Int32(MC_STATE_ERROR), L("입력을 시작할 수 없음")) }
         applyTransport()
+        applyAudioLead()
     }
 
     override func stop() {
@@ -381,6 +392,25 @@ final class NDIInput: CallbackInput {
         var v = 0.0, a = 0.0
         if let h = handle { mc_ndi_recv_diag(h, &v, &a) }
         return (v, a)
+    }
+
+    /// Receive health (read-only; atomic reads of counters the receive thread refreshes at 2 Hz).
+    /// nil while the receiver is not open.
+    func ndiStats() -> NDIStats? {
+        tallyLock.lock(); defer { tallyLock.unlock() }
+        guard let h = handle else { return nil }
+        var s = mc_ndi_recv_stats()
+        mc_ndi_recv_get_stats(h, &s)
+        var o = NDIStats()
+        o.active = s.active != 0
+        o.connections = Int(s.connections)
+        o.width = Int(s.width); o.height = Int(s.height)
+        o.fpsNum = Int(s.fps_num); o.fpsDen = Int(s.fps_den)
+        o.videoFrames = Int64(s.video_frames); o.videoDropped = Int64(s.video_dropped)
+        o.audioFrames = Int64(s.audio_frames); o.audioDropped = Int64(s.audio_dropped)
+        o.queueVideo = Int(s.queue_video); o.queueAudio = Int(s.queue_audio)
+        o.frameAgeMs = Int64(s.frame_age_ms); o.dropAgeMs = Int64(s.drop_age_ms)
+        return o
     }
 }
 
@@ -653,7 +683,7 @@ final class CameraInput: InputSource {
         let width: Int32, height: Int32
         let fps: Double
         var value: String { "\(width)x\(height)@\(CameraInput.fpsString(fps))" }
-        var label: String { "\(width)×\(height) · \(CameraInput.fpsString(fps)) fps" }
+        var label: String { "\(width)×\(height) · \(CanvasFormat.rateLabel(fps)) fps" }
     }
 
     static func fpsString(_ f: Double) -> String {

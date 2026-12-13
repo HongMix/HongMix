@@ -29,6 +29,13 @@ for case in "mp4 h264" "mov h264" "ts h264" "mov prores" "mp4 h264 sw" "mov hevc
     "$FFPROBE" -v error -select_streams a -show_entries frame=pts_time,nb_samples -of csv=p=0 "$f" > "$f.a"
     "$FFMPEG" -hide_banner -v error -i "$f" -f null - > "$f.dec" 2>&1
   done
+  # 2.9.2: HEVC in mp4/mov must be tagged hvc1 in every file (file 2 was hev1: QuickTime refused it)
+  if [ "$codec" = hevc ]; then
+    for f in "$f1" "$f2"; do
+      tag=$("$FFPROBE" -v error -select_streams v -show_entries stream=codec_tag_string -of csv=p=0 "$f")
+      if [ "$tag" = hvc1 ]; then echo "  ok    $(basename "$f") tagged hvc1"; else echo "  FAIL  $(basename "$f") tagged '$tag' (want hvc1)"; fail=1; fi
+    done
+  fi
   python3 - "$W/run.txt" "$f1" "$f2" <<'PY' || fail=1
 import sys
 run = dict(l.strip().split('=', 1) for l in open(sys.argv[1]) if '=' in l)

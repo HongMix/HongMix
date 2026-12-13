@@ -79,6 +79,13 @@ struct VideohubState: Equatable {
 
 enum VideohubLogic {
     static let port: UInt16 = 9990
+    /// "192.168.1.20" → port 9990; "192.168.1.20:9991" → that port.
+    static func address(_ s: String) -> (host: String, port: UInt16) {
+        let t = s.trimmingCharacters(in: .whitespaces)
+        let p = t.split(separator: ":")
+        if p.count == 2, let n = UInt16(p[1]) { return (String(p[0]), n) }
+        return (t, port)
+    }
     static let ping = "PING:\n\n"
     static func route(output: Int, input: Int) -> String { "VIDEO OUTPUT ROUTING:\n\(output) \(input)\n\n" }
     /// A new name for input or output `n` (0-based); one line, the protocol has no escaping.

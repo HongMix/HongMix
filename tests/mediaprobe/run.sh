@@ -38,7 +38,7 @@ expect bad empty.mov
 : > "$W/x.hongmix-crash-test"; : > "$W/x.hongmix-hang-test"
 cc -std=gnu11 -O2 -ISources/Core -c Sources/Core/mc_probe.c -o "$W/mc_probe.o" $(pkg-config --cflags libavformat) || exit 1
 swiftc -O -module-cache-path "$W/mcache" -import-objc-header tests/mediaprobe/bridge.h -o "$W/verdicts" \
-  Sources/App/Engine/MediaProbe.swift tests/mediaprobe/main.swift "$W/mc_probe.o" \
+  Sources/App/Engine/MediaProbe.swift Sources/App/Engine/CanvasFormat.swift tests/mediaprobe/main.swift "$W/mc_probe.o" \
   $(pkg-config --libs libavformat libavcodec libavutil) -Xlinker -rpath -Xlinker $FFP/lib || exit 1
 "$W/verdicts" "$W" || fail=1
 [ $fail = 0 ] && echo PASS || { echo FAIL; exit 1; }

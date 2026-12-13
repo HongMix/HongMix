@@ -1,6 +1,6 @@
 # HongMix 2.0.5 — handoff (Claude → GPT)
 
-Date: 2026-11-09 · Mac: Apple M1 Max, macOS 27.3 · Repo: `/Users/deanhong/Documents/ChatGPT/HongMIX` (branch `main`)
+Date: 2026-11-09 · Mac: Apple M1 Max, macOS 27.3 · Repo: `~/Documents/ChatGPT/HongMIX` (branch `main`)
 
 **GPT publishes to GitHub.** Nothing from 1.4.6 → 2.0.5 is committed yet. Everything below is in the working tree.
 
@@ -14,7 +14,7 @@ Date: 2026-11-09 · Mac: Apple M1 Max, macOS 27.3 · Repo: `/Users/deanhong/Docu
 | Local installers (dev-signed, **not for public release**) | `build/dist/HongMix-2.0.5.dmg` / `.pkg` (signed with the local "HongMix Code Signing" cert) |
 | App on the user's Desktop | `~/Desktop/HongMix 2.0.5.app` (same build) |
 | Release notes drafts | `docs/RELEASE-NOTES-2.0.5.md` / `.ko.md` |
-| Signing material (never commit) | `/Users/deanhong/Documents/ChatGPT/HongMIX-signing/` |
+| Signing material (never commit) | `~/Documents/ChatGPT/HongMIX-signing/` |
 
 ## 2. How to publish (checklist)
 

@@ -1,0 +1,112 @@
+<sub>HongMix 2.9.1 설명서 · [목차](README.md)</sub>
+
+# 13. 외부 제어
+
+HongMix는 vMix API를 그대로 지원하므로 기존 컨트롤러를 그대로 씁니다. 먼저 원격 제어를 켜세요 ([12장](12-web-remote.md#원격-제어-켜기)).
+
+| 방식 | 주소 |
+|---|---|
+| HTTP Web API | `http://<맥 IP>:8088/api/?Function=Cut` |
+| TCP API | 포트 **8099** (`FUNCTION Cut`) |
+| 웹 리모트 | `http://<맥 IP>:8088/` |
+| 탤리 | `http://<맥 IP>:8088/tally` |
+
+모든 함수와 매개변수는 **[API 함수 목록](../../FUNCTIONS.md)**에 있습니다.
+
+## TCP API (포트 8099)
+
+TCP API는 Companion 등 컨트롤러가 즉시 피드백을 받는 데 쓰는 vMix TCP 프로토콜입니다. 명령은 한 줄에 하나입니다.
+
+| 명령 | 하는 일 |
+|---|---|
+| `FUNCTION Cut` · `FUNCTION PreviewInput Input=2` | 함수 실행(HTTP와 이름·매개변수가 같음) |
+| `XML` · `XMLTEXT vmix/active` | 전체 XML 상태, 또는 그중 값 하나 |
+| `TALLY` | 모든 입력의 탤리(0 꺼짐 · 1 프로그램 · 2 프리뷰) |
+| `SUBSCRIBE TALLY` · `SUBSCRIBE ACTS` | 탤리·액티베이터가 바뀔 때마다 보냄(`UNSUBSCRIBE`로 중지) |
+| `VERSION` · `QUIT` | 버전, 연결 끊기 |
+
+> [!IMPORTANT]
+> **웹/HTTP 비밀번호는 TCP 8099에 적용되지 않습니다.** TCP 클라이언트에는 비밀번호를 물을 수 없어서, 기본으로 8099 포트는 **허용**과 **허용할 IP만** 설정만 따릅니다. 비밀번호를 정했을 때 TCP도 막으려면 **설정 › 웹 서버**에서 **비밀번호가 있으면 TCP 8099도 이 맥과 허용한 IP에서만**을 켭니다(기본 꺼짐). 그러면 TCP는 이 맥과 목록에 있는 IP에서만 됩니다. [12장](12-web-remote.md#원격-제어-켜기)을 보세요.
+
+## Bitfocus Companion / Stream Deck
+
+1. Companion에서 **vMix** 모듈을 추가합니다.
+2. 맥의 IP와 포트 **8088**을 넣습니다. 상태 피드백에는 TCP 8099도 씁니다.
+3. 평소처럼 vMix 액션(Cut, Fade, 오버레이, SetText, StartStreaming 등)을 씁니다.
+
+기존 vMix 모듈은 따로 설치할 것이 없습니다. HongMix 전용 함수는 **Scripting - Run custom command** 액션에 함수 이름과 `&`로 이은 매개변수를 적습니다(예: `VideoCueGo`, `SetOutputSource&Value=NDI 2,Preview`).
+
+새 **HongMix Companion 모듈**(Video Cue 진행률, Talent Cue 타이머, MultiLayout 장면, 입력·큐를 따라 생기는 버튼)은 아직 Companion 목록에 없고 Companion 5.1 이상이 필요합니다. `companion-module/` 폴더를 받아 Node.js 22에서 `npm install`, `npm run package`로 만든 `.tgz`를 Companion › Modules에서 가져옵니다. **이 순서는 아직 직접 확인하지 못했으므로, 확인된 환경이 필요하면 기존 vMix 모듈을 쓰세요.**
+
+## API 예시
+
+```
+http://<맥 IP>:8088/api/?Function=PreviewInput&Input=2
+http://<맥 IP>:8088/api/?Function=Fade&Duration=1000
+http://<맥 IP>:8088/api/?Function=OverlayInput1In&Input=5
+http://<맥 IP>:8088/api/?Function=SetText&Input=3&SelectedName=Headline.Text&Value=Hello
+http://<맥 IP>:8088/api/?Function=LayerPreset&Input=4&Value=1,Interview
+http://<맥 IP>:8088/api/?Function=OpenWindow&Value=replay
+http://<맥 IP>:8088/api/?Function=ShowInputProperties&Input=2&Value=3
+```
+
+함수 없이 `/api/`를 부르면 vMix 형식 XML 상태를 돌려줍니다. SRT 입력마다 `<inputSrtStats>`, 그리고 `<hmVideoCue>`, `<hmMultiLayout>`, `<hmOutputs>`, HyperDeck·Videohub 상태가 들어 있습니다. Companion vMix 모듈은 이 HongMix 요소를 읽지 않지만, XML을 읽는 모듈이나 직접 만든 스크립트는 읽을 수 있습니다.
+
+> [!NOTE]
+> **포맷 문자열** API·Companion·웹 리모트의 `format`은 예전처럼 `"1080p 50"`입니다(2.8.9에서 잠깐 공백 없이 바뀌었다가 2.9.0에서 되돌림). 새 필드 `formatLabel`(`"1080p50"`)과 `scan`(`"p"` 또는 `"i"`)을 함께 줍니다.
+
+## HongMix 전용 함수 (주요)
+
+| 도구 | 함수 |
+|---|---|
+| 레이어·위치 | `SetFitMode`, `SetZoomX` / `SetZoomY`, `LayerLayout`, `SetLayer`, `LayerPreset` / `LayerPresetSave`, `SetLUT` |
+| 출력 | `SetOutputSource` (Value=출력,소스: `Program`, `Clean`, `Preview`, `Output2`–`Output4`, `MultiView`, 입력), `SetOutputOverlays`, `SetOutputOrientation`, `SetOutputCrop`, `SetRecordingFormat`, `SetDelay` / `DelayDump` |
+| Video Cue | `VideoCueGo`, `VideoCueStop`, `VideoCuePanic`, `VideoCueNext`, `VideoCuePrevious`, `VideoCueSelect`, `VideoCueAdd`, `VideoCueFrame` |
+| MultiLayouts | `MultiLayoutScene`, `MultiLayoutNext` / `MultiLayoutPrevious`, `MultiLayoutBoxInput`, `MultiLayoutBoxOn` / `MultiLayoutBoxOff` |
+| HyperDeck | `HyperDeckPlay`, `HyperDeckRecordAll`, `HyperDeckStopAll` 등. `Device=`(번호나 이름) 또는 `Input=`으로 장비 지정, 없으면 1번 |
+| Videohub | `VideohubRoute` (Value=출력,입력), `VideohubSetInputLabel`, `VideohubSetOutputLabel`, `Device=` |
+| Teleprompter | `PrompterPlayPause`, `PrompterFaster`, `PrompterSlower` 등 |
+| Remote Studio | `RemoteStudioConnect`, `RemoteStudioDisconnect`, `RemoteStudioToggle` |
+| Scripts | `ScriptStart` (Value=이름), `ScriptStop`, `ScriptStopAll` |
+| 스코어보드 | `ScoreboardScore`, `ScoreboardPeriod`, `ScoreboardClock`, `ScoreboardReset` |
+| 그 밖 | `RundownNext`, `ClockStart` / `ClockStop` / `ClockReset`, `OpenWindow` / `CloseWindow`, `ShowInputProperties`, `AddInput` (Value=`TestSignal`, `VideoCue`, `MultiLayout` …), 오디오 `SetBusSend`·`PluginOn`·`AudioPlugin*`·더킹 함수 |
+
+정확한 매개변수는 [API 함수 목록](../../FUNCTIONS.md)을 보세요.
+
+## Scripts
+
+<img src="../../screenshots/2.8.1/04-scripts-ko.png" width="640" alt="Scripts">
+
+**윈도우 › Scripts**. 여러 동작을 이름 붙인 한 묶음으로 만들어 버튼 하나로 실행합니다.
+
+1. **스크립트 추가**를 누르고 이름을 붙입니다.
+2. 한 줄에 API 함수 하나(`Function=Cut&Input=1`), 기다리기는 `Sleep 1000`(밀리초). `'`, `//`, `#`로 시작하는 줄은 메모입니다.
+3. **실행**으로 시험합니다. 실행 중인 스크립트는 **중지**, 전체는 **모두 중지**.
+4. 단축키·MIDI·Companion·트리거에서 `ScriptStart` (Value = 이름)로 시작합니다.
+
+```
+# 오프닝
+Function=OverlayInput1Out
+Function=Fade&Input=오프닝 영상&Duration=1000
+Sleep 12000
+Function=Fade&Input=카메라 1&Duration=500
+Function=OverlayInput2In&Input=이름 자막
+```
+
+> [!TIP]
+> **이럴 때 쓰세요** 오프닝·클로징처럼 매번 같은 순서로 여러 버튼을 눌러야 할 때. Stream Deck 버튼 하나에 `ScriptStart`를 걸어 두면 실수가 줄어듭니다.
+
+## MIDI
+
+**설정 › MIDI**:
+- **MIDI 사용**을 켜고 **MIDI 포트**를 고릅니다.
+- **MIDI 매핑**: 아래에서 기능을 고르고 **학습**을 누른 뒤 컨트롤러를 움직이면 연결됩니다. 페이더·노브에 T-바나 볼륨 기능을 고르면 값이 컨트롤을 따라갑니다(값은 비워 두기).
+- **템플릿 적용**: 자주 쓰는 컨트롤러(nanoKONTROL2 등) 기본 배치.
+- **LED 탤리**: Program = 빨강, Preview = 초록. nanoKONTROL2는 KORG KONTROL Editor에서 LED Mode를 External로.
+- **Mackie Control (Behringer X-Touch)**: [7장](07-audio-mixer.md#x-touch--mackie-control) 참고.
+
+방송 전에 모든 할당을 시험하세요.
+
+---
+
+[← 12. 웹 리모트와 웹 서버](12-web-remote.md) · [목차](README.md) · [14. HyperDeck과 Videohub →](14-hyperdeck-videohub.md)

@@ -6,11 +6,46 @@ import CoreImage
 /// checked (and release screenshots made) even when nobody is at the Mac or the screen is locked.
 enum UISnapshots {
     static func render(_ name: String, to path: String, engine: SwitcherEngine) -> String? {
+        // 2.9.0: never put this Mac's real addresses in a screenshot (docs are public)
+        SnapshotPrivacy.active = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { SnapshotPrivacy.active = false }
         switch name.lowercased() {
         case "focusapproval": return alert(FocusGuard.approvalAlert(), to: path)
         case "focusinfo": return alert(FocusGuard.infoAlert(), to: path)
         case "startup":
             return view(StartupCheckView(onClose: {}).environment(engine), size: NSSize(width: 820, height: 700), to: path)
+        // pre-show check with a forced update state: "preflight-update" (newer 2.9.1), "preflight-update:latest",
+        // "preflight-update:failed", "preflight-update:<version>"; the real state comes back after the shot
+        case let n where n.hasPrefix("preflight-update"):
+            let arg = n.split(separator: ":", maxSplits: 1).dropFirst().first.map(String.init) ?? "2.9.1"
+            let upd = UpdateCheck.shared
+            let forced: UpdateCheck.State
+            switch arg {
+            case "latest": forced = .upToDate
+            case "failed": forced = .failed
+            default: forced = .newer(version: arg, url: "https://github.com/HongMix/HongMix/releases/tag/v\(arg)")
+            }
+            upd.forced = forced
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { upd.forced = nil }
+            return view(StartupCheckView(onClose: {}).environment(engine), size: NSSize(width: 820, height: 900), to: path)
+        // 2.9.1: FX settings popover per kind ("fxeditor:gate" …), first input with audio, read-only copy of its FX
+        case let n where n.hasPrefix("fxeditor"):
+            let k = PluginKind(rawValue: String(n.split(separator: ":").last ?? "")) ?? .gate
+            let fx = engine.inputs.first { $0.hasAudio }?.audioFX ?? AudioFX()
+            return view(PluginEditor(kind: k, fx: .constant(fx)).environment(engine).background(Color(white: 0.16)),
+                        size: nil, to: path)
+        // 2.9.1: FX › Audio delay… popover content for a file input and a live input
+        case "fxdelay":
+            let media = engine.inputs.first { $0.kind == .media }
+            let live = engine.inputs.first { $0.kind != .media && $0.hasAudio }
+            return view(VStack(alignment: .leading, spacing: 0) {
+                            ForEach([media, live].compactMap { $0 }, id: \.id) { i in
+                                Text(i.name).font(.caption.bold()).padding([.top, .horizontal], 14)
+                                AudioDelayField(input: i).padding(14).frame(width: 460)
+                                Divider()
+                            }
+                        }.environment(engine).background(Color(white: 0.16)),
+                        size: nil, to: path)
         case "display":
             return view(DisplaySettingsPanel().environment(engine), size: nil, to: path)
         case "talentframe":     // the frame a MultiView Talent cell gets (TalentFrames)
@@ -48,16 +83,101 @@ enum UISnapshots {
             return view(MultiLayoutWindow().environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 1400, height: 820), to: path)
         case "toolviewer":
-            return view(ToolViewer().environment(engine), size: NSSize(width: 1920, height: 1080), to: path)
+            return view(ToolViewer(staged: 4).environment(engine), size: NSSize(width: 1920, height: 1080), to: path)
         case "videocall":
             return view(GuestCallWindow().environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 1180, height: 720), to: path)
         case "addinput":        // Add Input, its category list (Camera selected)
             return view(InputEditorSheet(kind: .camera, editing: nil).environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 900, height: 760), to: path)
+        case "cellpopup":       // 2.8.10: a MultiView cell's popover (cell 2), offscreen
+            return view(MultiViewCellMenuSnapshot(cell: 1).environment(engine).background(Color(white: 0.16)),
+                        size: NSSize(width: 260, height: 420), to: path)
         case "multiview":
             return view(MultiViewEditor().environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 980, height: 720), to: path)
+        // 2.8.7: MultiView 1 as a 3×3 with every scope, the audio-meter cell and edge meters (test hook; path unused)
+        case "mvscopetest":
+            var mv = MultiViewConfig(name: engine.multiViews.first?.name ?? "MultiView 1", layout: .grid9)
+            let ins = engine.inputs.map(\.id)
+            var slots: [MultiViewSlot] = [.preview, .program, ins.first.map { .input($0) } ?? .auto,
+                                          .empty, .empty, .empty, .empty, .empty, ins.count > 1 ? .input(ins[1]) : .auto]
+            mv.slots = slots
+            mv.setSpecial(MultiViewSpecial(kind: .scope, scope: .waveform), at: 3)
+            mv.setSpecial(MultiViewSpecial(kind: .scope, scope: .parade), at: 4)
+            mv.setSpecial(MultiViewSpecial(kind: .scope, scope: .vector), at: 5)
+            mv.setSpecial(MultiViewSpecial(kind: .scope, scope: .histogram, target: "preview"), at: 6)
+            mv.setSpecial(MultiViewSpecial(kind: .audio), at: 7)
+            mv.meterCells = [0, 1, 2, 8]
+            slots = []
+            var all = engine.multiViews
+            guard !all.isEmpty else { return "No MultiView" }
+            mv.id = all[0].id; all[0] = mv; engine.multiViews = all
+            return nil
+        case "replaytest":   // test hook: replay footage into `path` (a test folder), 2 GB at most
+            var r = ReplayEngine.shared.settings
+            // path = "folder|cameraUUID,cameraUUID…"
+            let parts = path.split(separator: "|", maxSplits: 1).map(String.init)
+            r.folder = parts[0]; r.maxGB = 2; r.autoDelete = true
+            if parts.count > 1 {
+                var ids = parts[1].split(separator: ",").map(String.init)
+                while ids.count < ReplaySettings.maxCameras { ids.append("") }
+                r.cameraIDs = Array(ids.prefix(ReplaySettings.maxCameras))
+            }
+            ReplayEngine.shared.settings = r
+            return nil
+        case "recordtest":   // test hook: every recording output writes into `path` (a test folder)
+            for o in engine.outputs where o.config.kind == .record { o.config.recordFolder = path }
+            return nil
+        case "ndiconv":      // 2.8.9 test hook: an NDI output "HM conv test" at 1280×720 and half the program rate
+            var oc = OutputConfig.defaultConfig(kind: .ndi)
+            oc.name = "NDI conv test"; oc.ndiName = "HM conv test"
+            oc.customFormat = true; oc.fmtWidth = 1280; oc.fmtHeight = 720
+            oc.fmtNum = engine.format.fpsNum % 2 == 0 && engine.format.fpsDen == 1 ? engine.format.fpsNum / 2 : engine.format.fpsNum
+            oc.fmtDen = engine.format.fpsDen == 1 ? 1 : engine.format.fpsDen * 2
+            engine.addOutput(oc)
+            if let o = engine.outputs.last { return engine.startOutput(o) }
+            return "no output"
+        case "format":       // test hook: canvas format "W,H,num,den" (refused while outputs run)
+            let v = path.split(separator: ",").compactMap { Int($0) }
+            guard v.count == 4 else { return "W,H,num,den" }
+            return engine.setFormat(VideoFormat.make(width: v[0], height: v[1], fpsNum: v[2], fpsDen: v[3])) ? nil : "refused"
+        case "mvplain":     // test hook: MultiView 1 back to the standard layout
+            var all = engine.multiViews
+            guard !all.isEmpty else { return "No MultiView" }
+            var std = MultiViewConfig.standard(); std.id = all[0].id; std.name = all[0].name
+            all[0] = std; engine.multiViews = all
+            return nil
+        // 2.8.6: several HyperDecks / Videohubs
+        case "blackmagic":
+            return view(BlackmagicSettings().environment(engine).frame(width: 720, height: 620),
+                        size: NSSize(width: 720, height: 620), to: path)
+        case "hyperdeck":
+            return view(HyperDeckWindow().environment(engine), size: NSSize(width: 620, height: 640), to: path)
+        case "videohub":
+            return view(VideohubWindow(), size: NSSize(width: 1100, height: 700), to: path)
+        case "avsync", "avsync:face":   // B1: A/V sync window offscreen (nothing measured, no tap)
+            return view(AVSyncWindow(snapshot: true, snapshotMode: name.lowercased() == "avsync" ? .flash : .face)
+                            .environment(engine).frame(width: 600, height: 760), size: NSSize(width: 600, height: 760), to: path)
+        case "hyperdecktile":   // the first input linked to a HyperDeck, its tile with the deck strip
+            guard let id = HyperDeckEngine.shared.devices.compactMap(\.linkedInput).first,
+                  let k = engine.inputs.firstIndex(where: { $0.id == id }) else { return "No input linked to a HyperDeck" }
+            return view(InputBox(input: engine.inputs[k], number: k + 1, sheet: .constant(nil)).environment(engine)
+                            .frame(width: 240).padding(6).background(Color(white: 0.09)), size: nil, to: path)
+        case "videosettings":   // 2.8.9: Settings › Video format, frame rates listed, scan p/i
+            return view(Form { CanvasPicker(formatMessage: .constant(""), expandedRates: true) }.formStyle(.grouped)
+                            .environment(engine).frame(width: 720, height: 560), size: NSSize(width: 720, height: 560), to: path)
+        case "outputformat":    // 2.8.9: NDI output, own format 1080i50 (from the program)
+            var oc = OutputConfig.defaultConfig(kind: .ndi)
+            oc.customFormat = true; oc.fmtWidth = 1920; oc.fmtHeight = 1080
+            oc.fmtNum = engine.format.fpsNum % 1001 == 0 ? 30000 : 25; oc.fmtDen = engine.format.fpsDen
+            let oo = OutputChannel(config: oc)
+            return view(Form { OutputFormatSection(output: oo) }.formStyle(.grouped)
+                            .environment(engine).frame(width: 720, height: 460), size: NSSize(width: 720, height: 460), to: path)
+        case "audiodelay":      // 2.9.0: the input's Audio delay field (file input if any, else the first input)
+            guard let inp = engine.inputs.first(where: { $0.kind == .media }) ?? engine.inputs.first else { return "No input" }
+            return view(Form { AudioDelayField(input: inp) }.formStyle(.grouped).environment(engine)
+                            .frame(width: 620, height: 170), size: NSSize(width: 620, height: 170), to: path)
         case "general":
             return view(GeneralSettings().frame(width: 640, height: 900), size: NSSize(width: 640, height: 900), to: path)
         case "topbar":
@@ -404,5 +524,21 @@ enum UISnapshots {
         v.cacheDisplay(in: v.bounds, to: rep)
         try? FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+    }
+}
+
+
+/// 2.9.0: while a UI snapshot is being taken, network addresses are shown as placeholders.
+enum SnapshotPrivacy {
+    nonisolated(unsafe) static var active = false
+    static func ip(_ s: String?) -> String? {
+        guard active, let s, !s.isEmpty, s != "127.0.0.1", s != "localhost" else { return s }
+        return s.contains(":") && !s.contains(".") ? "fe80::…" : "192.168.x.x"
+    }
+    static func publicIP(_ s: String?) -> String? { active && s != nil ? "x.x.x.x" : s }
+    /// any IPv4 inside a sentence (except loopback)
+    static func text(_ s: String) -> String {
+        guard active else { return s }
+        return s.replacingOccurrences(of: #"\b(?!127\.0\.0\.1\b)\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b"#, with: "192.168.x.x", options: .regularExpression)
     }
 }

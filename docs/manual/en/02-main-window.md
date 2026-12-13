@@ -1,0 +1,91 @@
+<sub>HongMix 2.9.1 Manual · [Contents](README.md)</sub>
+
+# 2. The main window
+
+<img src="../../screenshots/2.9.0/01-main-en.png" width="640" alt="HongMix main switcher window">
+
+The main window has the same layout as vMix.
+
+| Area | Role |
+|---|---|
+| **PREVIEW** (left monitor) | What goes out next. Get the next scene ready here. |
+| **PROGRAM** (right monitor) | What is on air right now. This is what goes to streams, recordings and external outputs. |
+| **Transition column** (between the monitors) | **Quick Play**, **CUT**, 4 transition buttons, **OVERLAY 1–8**, Stinger, **T-Bar**, **FTB** |
+| **Input tiles** (bottom) | One tile per input. Click one to send it to Preview. |
+| **Audio Mixer** (right) | Master, buses, and a channel strip for every input with audio |
+| **Bottom bar** | Add input, output buttons, tool-window buttons (table below) |
+| **Top bar** | **FPS**, **Render**, **Max**, **Drop**, **Do Not Disturb**, stream and record indicators, warning bands |
+
+## Top bar
+
+<img src="../../screenshots/2.9.0/topbar-en.png" width="640" alt="Top bar">
+
+- **Render** is the time it took to draw one frame. It is healthy when it is below the frame time (59.94p ≈ 16.7 ms, 50p = 20 ms). **Max** is the slowest recent value and **Drop** is the number of output frames dropped.
+- While streaming or recording, the **ON AIR** and **REC** indicators light up. If you turn on **Settings › General › Safety › ON AIR shows the stream connection**, ON AIR turns into an orange **NOT CONNECTED** when streaming is on but every stream connection has dropped.
+- Bands can appear across the top:
+  - **Orange band — keyboard control is in another app**: during a show, HongMix is not the front app, so shortcuts don't work. Click the band to return to HongMix. Companion, MIDI and the web API keep working.
+  - **Display lag / Mac Cleanup band**: see [Mac cleanup in Chapter 11](11-on-air-safety.md#mac-cleanup-and-system-health-banner).
+  - **Red band — auto recovery in progress**: see [Auto recovery in Chapter 11](11-on-air-safety.md#auto-recovery-backstage).
+
+## Bottom bar
+
+<img src="../../screenshots/2.8.5/02-bottombar-en.png" width="640" alt="Bottom bar">
+
+| Button | What it does |
+|---|---|
+| **Add Input** | Opens the Add Input window (⌘I) |
+| **REC** | Start/stop recording. Gear = Recording Settings |
+| **EXTERNAL** | Start/stop NDI and DeckLink output. Gear = External Output Settings |
+| **STREAM** | Start/stop streaming. Gear = Streaming Settings |
+| **DISPLAY** | Turn full-screen monitor output on/off. Gear = display settings |
+| **Replay** | Instant Replay window |
+| **Scopes** | Waveform, vectorscope and histogram window |
+| **PTZ** | PTZ camera control window |
+| **Talent Cue** | Presenter screen (stage timer and messages) window |
+| **Video Cue** | Cue-list playback window |
+| **MultiLayouts** | Window for 8-box layouts and scenes |
+| **Remote Guests** | VDO.Ninja guest window (only when the option is on) |
+| **MultiView** | MultiView editor |
+| Slider icon | Show/hide the Audio Mixer |
+| **⋯ Tools** | **Start MultiCorder**, **MultiCorder Settings…**, **All Outputs…**, **Overlay Settings…**, **Rundown / Cue Sheet**, **Scheduler…**, **Captions…**, **Pre-flight Check…**, **Status Board / Black Box…**, **Save Snapshot** |
+| Bar-graph icon (far right) | **Statistics & Monitoring** window (fps per input, late frames, 2-minute graph) |
+
+> [!NOTE]
+> In the default skin, **Black & White**, the output buttons read **REC / EXTERNAL / STREAM / DISPLAY**; in the older **Default** skin they read **Record / External / Stream / Display**. Choose a skin in **Settings › Appearance › Skin**.
+
+## Menu bar
+
+- **HongMix** menu: **Settings…** (⌘,), **Audio Unit plugins…**, **Pre-show Check…**, **Show Log**, **Quit HongMix**.
+- **File**: **New Project** (⌘N), **Open Project…** (⌘O), **Save Project…** (⌘S), **Close Window** (⌘W). Projects autosave every 5 seconds and keep the 3 most recent session backups.
+- **View › Modules**: add modules when the modules layout is on ([Appearance in Chapter 15](15-settings.md#appearance)).
+- **Window**: all the tool windows (Rundown, Data Sources, Audio Mixer, Replay, Scopes, PTZ Control, MultiView, Talent Cue, Remote Studio, Teleprompter, Scripts, Video Cue, MultiLayouts, plus Videohub, HyperDeck and Remote Guests when enabled), and **Zoom In** (⌘+) / **Zoom Out** (⌘−) / **Actual Size** (⌘0) for the interface.
+- **Tools**: appears next to Window only when **Settings › General › Extra features › Tools menu and ToolViewer** is on. It gathers the tool windows in one place, and **ToolViewer** (⇧⌘T) shows up to 4 tools on one screen (handy on a second monitor).
+
+> [!TIP]
+> **Use it when — interface zoom**
+> Text is too small on a 4K monitor, or tiles overflow on a laptop screen: adjust with ⌘+ / ⌘−. It only zooms as far as fits on the screen.
+
+## Working with input tiles
+
+| Action | Result |
+|---|---|
+| Click the picture | Send that input to Preview |
+| Double-click | Open input settings (connection settings for stream inputs) |
+| Right-click the title / ⚙ | Input menu: Properties…, Category, Create Virtual Input, replay source, Create Optimized Media, and more |
+| Drag | Reorder |
+| **×** | Close the input after confirming. You can bring it back with **Undo** at the top. If you picked **Don't ask again**, turn the prompt back on in **Settings › General › Safety › Ask before closing an input**. |
+| ⏮ / ▶ ❚❚ | Back to start, play/pause (media inputs) |
+| **Cut** | Send this input straight to Program |
+| **Loop** | Turn looping on/off |
+| Monitor icon | Open the input monitor window to see it larger |
+| Speaker | Mute/unmute the input's sound |
+| **1–8** | Add to or remove from overlays 1–8 |
+
+- Video inputs get a transport bar under the monitor: back to start · play/pause · position bar (click or drag to seek) · time. Right-click the position bar to set **Mark In** / **Mark Out**. Click the time to switch between elapsed and remaining; it turns red during the last 10 seconds.
+- In the input header or tile right-click menu, turn on **Tile buttons on hover only** to show just the picture and name until the mouse is over a tile (off by default).
+- **Category**: color-code inputs with ⚙ › **Category**, then filter by the color tabs on the left of the tiles and search by name or number with the magnifier.
+- Since 2.9.1 only the tile that changed redraws (before, every tile redrew up to 10 times a second whenever any file played). Scrolling and dragging stay smooth with many inputs.
+
+---
+
+[← 1. Installation and first launch](01-installation.md) · [Contents](README.md) · [3. Adding inputs →](03-inputs.md)

@@ -36,12 +36,14 @@ struct ScheduledAction: Codable, Identifiable, Equatable {
         return nil
     }
 
+    #if !SCHEDULER_STANDALONE_TEST
     var query: [String: String] {
         var q = APIProcessor.parseQuery(extra)
         if !input.isEmpty { q["input"] = input }
         if !value.isEmpty { q["value"] = value }
         return q
     }
+    #endif
 }
 
 /// Runs scheduled actions on the main thread. Checked once per second; an action fires when its time
@@ -57,31 +59,44 @@ final class Scheduler: ObservableObject {
         lastCheck = Date()
     }
 
+    #if !SCHEDULER_STANDALONE_TEST
     func tick(_ engine: SwitcherEngine, now: Date = Date()) {
-        defer { lastCheck = now }
-        // clock jumped (sleep/wake, manual change): don't fire a backlog
-        guard now > lastCheck, now.timeIntervalSince(lastCheck) < 30 else { return }
-        for idx in actions.indices {
-            let a = actions[idx]
-            guard let t = a.nextFire(after: lastCheck), t <= now else { continue }
-            run(idx, engine, now: now)
-        }
+        tick(now: now, perform: { APIProcessor.perform($0.function, $0.query, engine) },
+             report: { engine.lastMessage = $0 })
     }
 
     func runNow(_ id: UUID, _ engine: SwitcherEngine) {
-        if let idx = actions.firstIndex(where: { $0.id == id }) { run(idx, engine, now: Date(), manual: true) }
+        run(id, now: Date(), manual: true, perform: { APIProcessor.perform($0.function, $0.query, engine) },
+            report: { engine.lastMessage = $0 })
+    }
+    #endif
+
+    /// 2.9.2: walks the actions by id, not by index — an action can add or remove schedules itself
+    /// (ScheduleRemove), and writing back to an index that no longer exists crashed the app.
+    func tick(now: Date, perform: (ScheduledAction) -> String?, report: (String) -> Void) {
+        defer { lastCheck = now }
+        // clock jumped (sleep/wake, manual change): don't fire a backlog
+        guard now > lastCheck, now.timeIntervalSince(lastCheck) < 30 else { return }
+        for id in actions.map(\.id) {
+            guard let a = actions.first(where: { $0.id == id }),
+                  let t = a.nextFire(after: lastCheck), t <= now else { continue }
+            run(id, now: now, manual: false, perform: perform, report: report)
+        }
     }
 
-    private func run(_ idx: Int, _ engine: SwitcherEngine, now: Date, manual: Bool = false) {
-        let a = actions[idx]
-        let err = APIProcessor.perform(a.function, a.query, engine)
-        actions[idx].lastFired = now
-        if a.date != nil && !manual { actions[idx].enabled = false }
+    private func run(_ id: UUID, now: Date, manual: Bool,
+                     perform: (ScheduledAction) -> String?, report: (String) -> Void) {
+        guard let a = actions.first(where: { $0.id == id }) else { return }
+        let err = perform(a)
+        if let idx = actions.firstIndex(where: { $0.id == id }) {     // gone if the action removed itself
+            actions[idx].lastFired = now
+            if a.date != nil && !manual { actions[idx].enabled = false }
+        }
         let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
         let label = a.name.isEmpty ? a.function : "\(a.name) (\(a.function))"
         log.insert("\(f.string(from: now))  \(manual ? "수동 " : "")\(label)" + (err.map { Lf(" — 오류: %@", "\($0)") } ?? " ✓"), at: 0)
         if log.count > 50 { log.removeLast(log.count - 50) }
-        engine.lastMessage = err == nil ? Lf("⏰ 스케줄 실행: %@", "\(label)") : Lf("⚠︎ 스케줄 실패: %@ — %@", "\(label)", "\(err!)")
+        report(err == nil ? Lf("⏰ 스케줄 실행: %@", "\(label)") : Lf("⚠︎ 스케줄 실패: %@ — %@", "\(label)", "\(err!)"))
     }
 
     var nextUp: (ScheduledAction, Date)? {

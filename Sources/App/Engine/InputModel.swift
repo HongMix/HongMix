@@ -255,7 +255,14 @@ struct VideoAdjust: Codable, Equatable {
 /// Per-input audio processing (the input's Audio Settings window).
 struct AudioFX: Codable, Equatable {
     var channelMode: Int = 0          // 0 stereo, 1 mono (left), 2 mono (right), 3 separate mono (L/R swapped)
+    /// Audio delay in ms: + plays the sound later (every input), − earlier (2.8.10, file inputs only:
+    /// live sound cannot be played before it arrives). Saved as before; older versions read − as 0 and cap at 1000.
     var delayMs: Int = 0
+    /// The delay in effect (AudioDelay.swift): −1000…+6000 ms for files, 0…+6000 ms for everything else.
+    static func clampedDelayMs(_ v: Int, file: Bool) -> Int { AudioDelay.clamped(v, file: file) }
+    static var maxDelayMs: Int { AudioDelay.maxDelayMs }
+    static var maxAdvanceMs: Int { AudioDelay.maxAdvanceMs }
+    static func ringSeconds(forDelayMs d: Int) -> Double { AudioDelay.ringSeconds(forDelayMs: d) }
     var eqOn = false
     /// The EQ (ParametricEQ.swift). Bands 1–3 start as the old 3-band EQ; their gains are Low / Mid / High.
     var eq = ParametricEQ()
@@ -557,6 +564,9 @@ struct InputConfig: Codable, Identifiable, Equatable {
     var neverOnAir: Bool = false
     /// Clock input settings (ClockFace.swift).
     var clock: ClockSettings? = nil
+    /// Test Signal settings (TestSignalLogic.swift). Stored on a colour input showing bars: older versions open it
+    /// as bars and ignore this key.
+    var testSignal: TestSignalSettings? = nil
     /// Show this input using the compact thumbnail tile layout.
     var collapsed: Bool = false
     /// Fully fold an input card to its title bar while leaving the switcher input available.
@@ -669,6 +679,7 @@ struct InputConfig: Codable, Identifiable, Equatable {
         multiCorder = c.value(.multiCorder, d.multiCorder)
         neverOnAir = c.value(.neverOnAir, k == .clock)
         clock = c.value(.clock, d.clock)
+        testSignal = try? c.decodeIfPresent(TestSignalSettings.self, forKey: .testSignal)
         collapsed = c.value(.collapsed, d.collapsed)
         folded = c.value(.folded, d.folded)
         hiddenInInputs = c.value(.hiddenInInputs, d.hiddenInInputs)
@@ -787,7 +798,7 @@ class InputSource: ObservableObject, Identifiable {
     @Published var channel1: Float { didSet { syncAudioParams() } }
     @Published var channel2: Float { didSet { syncAudioParams() } }
     @Published var solo: Bool = false { didSet { syncAudioParams() } }
-    @Published var audioFX: AudioFX { didSet { syncAudioParams() } }
+    @Published var audioFX: AudioFX { didSet { syncAudioParams(); if audioFX.delayMs != oldValue.delayMs { applyAudioLead() } } }
     @Published private(set) var hasAudioSignal = false
     @Published private(set) var hasAudioTrack = false
     var hasAudio: Bool { hasAudioTrack || hasAudioSignal }
@@ -984,7 +995,7 @@ class InputSource: ObservableObject, Identifiable {
     }
     /// FFmpeg reports stream metadata as soon as probing and decoder setup complete, before playback.
     func noteAudioTrack(_ present: Bool) {
-        DispatchQueue.main.async { self.hasAudioTrack = present }
+        DispatchQueue.main.async { if self.hasAudioTrack != present { self.hasAudioTrack = present } }
     }
     /// Live input stopped delivering frames (or errored) after having had signal.
     @Published private(set) var signalLost = false
@@ -1044,6 +1055,15 @@ class InputSource: ObservableObject, Identifiable {
 
     // Render-thread-only mixer state.
     var mixPrimed = false
+    /// 2.9.2 (live): the delay target (frames) the ring was last primed or re-aligned to. A delay change is
+    /// measured from here, not from the previous tick: the slider moves 10 ms at a time, so tick-to-tick steps
+    /// never reached the re-prime threshold and the whole change crept in through the ±0.5 % resampler
+    /// (+500 ms took ~100 s, pitch off meanwhile).
+    var mixSettledTarget = 0
+    /// 2.8.9: smoothed file sync error (s) over the fresh-frame ticks; nil = no estimate yet. A clip whose rate
+    /// differs from the program's sweeps the raw error across a whole tick: only the average says it drifted.
+    var mixSyncAvg: Double?
+    var mixSyncOff = 0          // 2.8.9 file lip sync: ticks in a row the sound was off by more than half a frame
     var mixBufferGeneration: UInt64 = 0
     private let audioMixHoldLock = NSLock()
     private var _audioMixHeld = false
@@ -1192,6 +1212,7 @@ class InputSource: ObservableObject, Identifiable {
             p2.sendGain[b] = s.level * s.level
             if !s.followsFader { p2.sendOwn |= UInt8(1 << b) }
         }
+        audio.ensureCapacity(seconds: AudioFX.ringSeconds(forDelayMs: AudioFX.clampedDelayMs(audioFX.delayMs, file: kind == .media)))
         paramsLock.lock()
         audioParamsStore = p2
         paramsLock.unlock()
@@ -1268,6 +1289,8 @@ class InputSource: ObservableObject, Identifiable {
 
     // Overridden by subclasses.
     func applyTransport() {}
+    /// Files: a negative audio delay makes the decoder hand over sound earlier (FFmpegInput).
+    func applyAudioLead() {}
     func pollPosition() {}
     func start() {}
     func stop() {}
@@ -1279,10 +1302,13 @@ class InputSource: ObservableObject, Identifiable {
 
     func postStatus(_ state: Int32, _ message: String) {
         DispatchQueue.main.async {
-            self.state = state
+            // 2.9.1: assign only on change — every write tells the input's views (and the engine) to redraw
+            if self.state != state { self.state = state }
             let text = AppLanguage.localizedStatus(message)
-            if text != self.status { AppLog.write(state == Int32(MC_STATE_ERROR) ? "WARN " : "INFO ", "Input \(self.name): \(text)") }
-            self.status = text
+            if text != self.status {
+                AppLog.write(state == Int32(MC_STATE_ERROR) ? "WARN " : "INFO ", "Input \(self.name): \(text)")
+                self.status = text
+            }
         }
     }
 
@@ -1294,7 +1320,7 @@ class InputSource: ObservableObject, Identifiable {
         case .ndi: return NDIInput(config: config)
         case .omt: return OMTInput(config: config)
         case .decklink: return DeckLinkInput(config: config)
-        case .color: return ColorInput(config: config)
+        case .color: return config.testSignal != nil ? TestSignalInput(config: config) : ColorInput(config: config)
         case .image: return ImageInput(config: config)
         case .title: return TitleInput(config: config)
         case .screen: return ScreenCaptureInput(config: config)

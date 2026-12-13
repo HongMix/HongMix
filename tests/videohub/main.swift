@@ -105,5 +105,6 @@ let saved = try! JSONEncoder().encode(lay)
 check((try? JSONDecoder().decode(VideohubLayout.self, from: saved)) == lay, "saved and read back")
 check((try? JSONDecoder().decode(VideohubLayout.self, from: Data("{}".utf8))) == VideohubLayout(), "empty save reads as nothing set")
 
+check(VideohubLogic.address("10.0.0.9") == ("10.0.0.9", 9990) && VideohubLogic.address("10.0.0.9:9991") == ("10.0.0.9", 9991), "hub address with / without port")
 print(failures == 0 ? "videohub: all checks passed" : "videohub: \(failures) failure(s)")
 exit(failures == 0 ? 0 : 1)

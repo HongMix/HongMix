@@ -135,6 +135,21 @@ final class SwitcherEngine {
     /// Frames made by the render loop (render thread writes, the heartbeat thread reads; a plain aligned Int64).
     nonisolated(unsafe) static var renderFrames: Int64 = 0
     nonisolated(unsafe) static var testFreezeRender = false
+    /// The canvas format and the engine, for inputs that make their own picture at the canvas size and rate
+    /// (Test Signal). Written on the main thread when the format changes; read under the lock.
+    private static let liveLock = NSLock()
+    nonisolated(unsafe) private static var _liveFormat = VideoFormat.defaultFormat
+    static var liveFormat: VideoFormat {
+        get { liveLock.lock(); defer { liveLock.unlock() }; return _liveFormat }
+        set { liveLock.lock(); _liveFormat = newValue; liveLock.unlock() }
+    }
+    nonisolated(unsafe) private static var _liveInterlaced = false
+    /// Interlaced DeckLink/NDI output for outputs starting now (2.8.9).
+    static var liveInterlaced: Bool {
+        get { liveLock.lock(); defer { liveLock.unlock() }; return _liveInterlaced }
+        set { liveLock.lock(); _liveInterlaced = newValue; liveLock.unlock() }
+    }
+    nonisolated(unsafe) static weak var main: SwitcherEngine?
 
     // Published UI state (main thread only)
     /// Reading `inputs` / `outputs` also tracks their children's changes (batched, see `watch`), so views
@@ -280,6 +295,28 @@ final class SwitcherEngine {
         set { if TransitionUI.shared.tbar != newValue { TransitionUI.shared.tbar = newValue } }
     }
     private(set) var format: VideoFormat
+    /// 2.8.9 Settings › Video › Scan: interlaced DeckLink/NDI output (the canvas runs at the field rate).
+    /// Only meaningful where `CanvasFormat.interlaceAllowed`; see `scanInterlaced`.
+    private(set) var interlaced = false
+    var scanInterlaced: Bool {
+        interlaced && CanvasFormat.interlaceAllowed(width: format.width, height: format.height, num: format.fpsNum, den: format.fpsDen)
+    }
+    /// "1080p59.94", "1080i50": the format as shown everywhere.
+    var formatLabel: String {
+        CanvasFormat.name(width: format.width, height: format.height, num: format.fpsNum, den: format.fpsDen, interlaced: scanInterlaced)
+    }
+    /// API/Companion/web-remote `format` value, unchanged since before 2.8.9 ("1080p 50").
+    var apiFormatName: String {
+        CanvasFormat.legacyName(width: format.width, height: format.height, num: format.fpsNum, den: format.fpsDen)
+    }
+    /// Same rule as setFormat: outputs that are running keep the scan they started with.
+    func setInterlaced(_ on: Bool) -> Bool {
+        if on == interlaced { return true }
+        if (outputs + remoteOutputs).contains(where: { $0.running }) || multiCorderOn { return false }
+        interlaced = on
+        SwitcherEngine.liveInterlaced = scanInterlaced
+        return true
+    }
     /// Per-second statistics live in their own observable so updating them doesn't redraw the window.
     let stats = EngineStats()
     let scheduler = Scheduler()
@@ -430,6 +467,7 @@ final class SwitcherEngine {
     /// Mix-minus requests for this tick (render thread), reused so a running Remote Studio link allocates nothing per tick.
     @ObservationIgnored private var minusScratch: [UUID: UUID] = [:]
     @ObservationIgnored private var statsTimer: Timer?
+    @ObservationIgnored private var languageObserver: NSObjectProtocol?
     @ObservationIgnored private var mediaTimer: Timer?
     private let childChangeSubject = PassthroughSubject<UUID, Never>()
     @ObservationIgnored private var childChangeBatch: AnyCancellable?
@@ -437,9 +475,15 @@ final class SwitcherEngine {
     @ObservationIgnored private var renderMsCount = 0
     @ObservationIgnored private var renderMsMax: Double = 0
     @ObservationIgnored private var droppedCount = 0
+    /// 2.9.2: the pre-2.9.2 count (every late tick, catch-up ticks included) — kept only for comparing in
+    /// the API stats (`droppedRaw`); the UI and history use `droppedCount`
+    @ObservationIgnored private var droppedRawCount = 0
+    @ObservationIgnored private(set) var droppedRawTicks = 0
     // MultiView frame skipping under load (render thread only)
     @ObservationIgnored private var mvThrottle = MultiViewThrottle()
     @ObservationIgnored private var mvLastFrames: [BusSource: CVPixelBuffer] = [:]
+    /// 2.8.7, render thread: a scope cell's label, kept until the input's name changes (no string work per frame)
+    @ObservationIgnored private var scopeLabels: [MultiViewSpecial: (k: Int?, name: String, label: String)] = [:]
     @ObservationIgnored private var mvUsed: Set<BusSource> = []
     @ObservationIgnored private var mvTicks = 0
     @ObservationIgnored private var mvDroppedSeen = 0
@@ -450,7 +494,8 @@ final class SwitcherEngine {
     @ObservationIgnored private var sleepByLid = false
     @ObservationIgnored private var sleepObservers: [NSObjectProtocol] = []
     func resetDrops() {
-        stateLock.lock(); droppedCount = 0; stateLock.unlock()
+        stateLock.lock(); droppedCount = 0; droppedRawCount = 0; stateLock.unlock()
+        droppedRawTicks = 0
         droppedTicks = 0
         dropTimes.removeAll()
         lastDropForBlackbox = 0
@@ -465,6 +510,8 @@ final class SwitcherEngine {
         self.format = format
         self.renderFormat = format
         api.engine = self
+        SwitcherEngine.liveFormat = format
+        SwitcherEngine.main = self
         WebStreamHub.shared.engine = self
         tcpAPI.engine = self
         InputSource.eventSink = { [weak self] input, e in self?.fireTriggers(input, e) }
@@ -580,6 +627,10 @@ final class SwitcherEngine {
         // keep failover, scheduler and stats running while a menu is open or a window is being resized
         for t in [statsTimer, mediaTimer].compactMap({ $0 }) { RunLoop.main.add(t, forMode: .common) }
         applyRemoteControl()
+        if let old = languageObserver { NotificationCenter.default.removeObserver(old) }
+        languageObserver = NotificationCenter.default.addObserver(forName: .hongMixLanguageChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.composeRemoteStatus() }   // text only: never starts or stops a server
+        }
     }
 
     /// Settings › Network › Remote control: opens or closes HTTP 8088 / TCP 8099 (off = no open port).
@@ -589,9 +640,16 @@ final class SwitcherEngine {
             apiStatus = L("원격 제어 꺼짐")
             return
         }
-        let ip = HTTPAPIServer.localIPAddress() ?? "localhost"
         let httpOK = api.isRunning || api.start(port: 8088)
         let tcpOK = tcpAPI.isRunning || tcpAPI.start(port: 8099)
+        composeRemoteStatus(httpOK: httpOK, tcpOK: tcpOK)
+    }
+
+    /// The remote-control line in the current language, from the servers' state as they are.
+    func composeRemoteStatus(httpOK: Bool? = nil, tcpOK: Bool? = nil) {
+        guard APIAccess.enabled else { apiStatus = L("원격 제어 꺼짐"); return }
+        let httpOK = httpOK ?? api.isRunning, tcpOK = tcpOK ?? tcpAPI.isRunning
+        let ip = HTTPAPIServer.localIPAddress() ?? "localhost"
         // the address other devices use — "this Mac only" says so instead of showing a LAN address that refuses
         let addr = APIAccess.mode == "local"
             ? "Web/API http://localhost:8088 · " + L("이 맥에서만")
@@ -643,6 +701,14 @@ final class SwitcherEngine {
         if (outputs + remoteOutputs).contains(where: { $0.running }) || multiCorderOn { return false }
         stopRenderLoop()
         format = f
+        // 2.8.10: a format without an interlaced variant (e.g. 25) clears the scan, so coming back to 50 later
+        // is 1080p50 as shown, not a hidden 1080i50
+        if !CanvasFormat.interlaceAllowed(width: f.width, height: f.height, num: f.fpsNum, den: f.fpsDen) { interlaced = false }
+        SwitcherEngine.liveFormat = f
+        SwitcherEngine.liveInterlaced = scanInterlaced
+        // 2.9.3: replay kept recording at the old size / rate (its player timed to the old fps): stop it before the
+        // new render thread runs (no new-size frames into old-size encoders), start it again in the new format
+        ReplayEngine.shared.restartForNewFormat()
         startRenderThread()
         return true
     }
@@ -741,13 +807,18 @@ final class SwitcherEngine {
         return inputs.first { $0.id == id }
     }
 
+    /// 2.9.1: the input list without following its children's changes (reorder / add / remove still tracked).
+    /// For views that only need numbers or ids: reading `inputs` re-renders them whenever ANY input changes
+    /// (up to 10 a second with files playing), which made every input tile redraw.
+    var inputsUntracked: [InputSource] { inputList }
+
     func number(of input: InputSource) -> Int {
-        (inputs.firstIndex { $0.id == input.id } ?? -1) + 1
+        (inputList.firstIndex { $0.id == input.id } ?? -1) + 1
     }
 
     func number(ofID id: UUID?) -> Int {
         guard let id = id else { return 0 }
-        return (inputs.firstIndex { $0.id == id } ?? -1) + 1
+        return (inputList.firstIndex { $0.id == id } ?? -1) + 1
     }
 
     /// 0 = off, 1 = program (incl. visible overlays and what they show through layers, MultiLayout
@@ -1610,6 +1681,7 @@ final class SwitcherEngine {
 
     func startMultiCorder() {
         guard !multiCorderOn else { return }
+        AVSyncTap.shared.abortMeasure(L("녹화·스트리밍·출력이 켜져 측정을 바로 멈췄습니다."))   // B1
         let targets = inputs.filter { $0.multiCorder }
         guard !targets.isEmpty else {
             lastMessage = L("MultiCorder: 녹화할 입력이 없습니다 (입력 설정에서 'MultiCorder 녹화' 체크)")
@@ -1948,6 +2020,7 @@ final class SwitcherEngine {
         func toAbs(_ ns: Double) -> UInt64 { UInt64(ns * Double(tb.denom) / Double(tb.numer)) }
         var start = mach_absolute_time()
         var tick: Int64 = 0
+        var prevLateFrames = 0      // 2.9.2: frames the previous tick was late by (counted), 0 = on time
         let frameNs = renderFormat.frameDuration * 1e9
         while true {
             stateLock.lock()
@@ -1991,7 +2064,7 @@ final class SwitcherEngine {
                         guard let self else { return }
                         self.multiViewDivider = d
                         self.lastMessage = d == 1 ? L("MultiView 다시 전체 프레임")
-                            : Lf("렌더 부하 높음: MultiView %@ fps로 낮춤 (라이브 출력 보호)", String(format: "%.0f", fps))
+                            : Lf("렌더 부하 높음: MultiView %@ fps로 낮춤 (라이브 출력 보호)", CanvasFormat.rateLabel(fps))
                     }
                 }
             }
@@ -2003,19 +2076,28 @@ final class SwitcherEngine {
             // Count an individual missed frame deadline instead of waiting until the render loop
             // is three frames behind. The old threshold hid short recurring PGM/audio stalls.
             if lateness > frameAbs / 2 {
+                // 2.9.2: one stall counts once. The ticks right after a stall run back to back to catch up,
+                // each late by about one frame less — they only count what they add beyond that.
+                let lateFrames = Int(lateness / frameAbs) + 1
+                let add = max(0, lateFrames - max(0, prevLateFrames - 1))
+                prevLateFrames = lateFrames
                 stateLock.lock()
                 let sleeping = systemAsleep || CACurrentMediaTime() < ignoreDropsUntil
-                if !sleeping { droppedCount += Int(lateness / frameAbs) + 1 }
+                if !sleeping { droppedCount += add; droppedRawCount += lateFrames }
                 stateLock.unlock()
-                if !sleeping { noteStress() }
+                if !sleeping && add > 0 { noteStress() }
                 if sleeping {                         // resume the clock without counting the gap
                     start = now - toAbs(Double(tick) * frameNs)
+                    prevLateFrames = 0
                     continue
                 }
                 if lateness > toAbs(frameNs * 3) {
                     start = now - toAbs(Double(tick) * frameNs)
+                    prevLateFrames = 0
                     continue
                 }
+            } else {
+                prevLateFrames = 0
             }
             mach_wait_until(target)
         }
@@ -2060,7 +2142,7 @@ final class SwitcherEngine {
     private func layer(_ input: InputSource?, mixAlpha: Float = 1) -> LayerInput {
         guard let i = input else { return LayerInput.empty }
         let c = i.composed
-        return LayerInput(buffer: c ?? i.video.latest(),
+        return LayerInput(buffer: c ?? i.video.latestForRender(),
                           params: i.airAdjust.layerParams(premultiplied: c != nil || i.alphaPremultiplied, mixAlpha: mixAlpha))
     }
 
@@ -2087,7 +2169,7 @@ final class SwitcherEngine {
                 if let o = u.frame(for: s, outW: fmt.width, outH: fmt.height, process: live.contains(i.id)) { upscaled[i.id] = o }
             }
         }
-        func source(_ i: InputSource) -> CVPixelBuffer? { upscaled[i.id] ?? i.video.latest() }
+        func source(_ i: InputSource) -> CVPixelBuffer? { upscaled[i.id] ?? i.video.latestForRender() }
         // 1. LUT pre-pass (only inputs with a loaded LUT; reused while the source frame is unchanged)
         var lutOut: [UUID: CVPixelBuffer] = [:]
         for i in ins {
@@ -2348,6 +2430,7 @@ final class SwitcherEngine {
         if rs.mes.count > 1 { (t2, completed2) = rs.mes[1].advance(now: now, frameDuration: fmt.frameDuration) }
         rs.master.advance(frameDuration: fmt.frameDuration)
         let st = rs
+        audioMixer.videoPickTime = CACurrentMediaTime()   // 2.8.9 lip sync: input frames are picked after this
         let ins = renderInputs
         let outs = renderOutputs
         let isos = isoOutputs
@@ -2380,6 +2463,9 @@ final class SwitcherEngine {
         }
         let pgm = find(st.mes[0].programID)
         let pvw = find(st.mes[0].previewID)
+        let avs = AVSyncTap.shared.tickState()     // A/V sync measure (B1): nil = idle; dropped if REC/STREAM… started
+            .flatMap { AVSyncTap.shared.renderGuard($0, outs: outs, isoRecording: !isos.isEmpty) }
+        if let avs, let rx = avs.rx { AVSyncTap.shared.captureVideo(avs, find(rx)?.video.latest()) }
 
         // Track what the program renderer actually consumed. Input arrival statistics alone
         // cannot tell a fresh frame from a repeated stale frame during a presentation hitch.
@@ -2391,8 +2477,9 @@ final class SwitcherEngine {
         composeLayers(ins, fmt: fmt)
         tickMarks.append(("state", CACurrentMediaTime()))
         // 2. Program (Output 1), and ME 2 in the same GPU pass when something shows it this frame
-        let layers = meLayers(st.mes[0], master: st.master, find: find)
-        let code = st.mes[0].transitionActive ? st.mes[0].transition.shaderCode : 0
+        var layers = meLayers(st.mes[0], master: st.master, find: find)
+        if avs?.testToPGM == true, let tsig = avs?.test { for i in layers.indices { layers[i] = i == 0 ? layer(tsig) : LayerInput.empty } }
+        let code = st.mes[0].transitionActive && avs?.testToPGM != true ? st.mes[0].transition.shaderCode : 0
         let liveOuts = outs.filter { $0.hasHandle }
         var me2Job: MetalMixer.MixJob?
         if st.mes.count > 1 {
@@ -2420,6 +2507,7 @@ final class SwitcherEngine {
             if rs.me2Monitors > 0 { me2Slot.store(f) }
             stateLock.unlock()
         }
+        if let avs, avs.rxPGM { AVSyncTap.shared.captureVideo(avs, program) }
         if let program = program {
             programSlot.store(program)
             busSlots[0].store(program)
@@ -2573,8 +2661,10 @@ final class SwitcherEngine {
             let r = o.routing
             if let id = r.minus { minusScratch[id] = r.minus2 ?? id }
         }
-        let n = audioMixer.mix(inputs: ins, weights: weights, me2: me2Audio, frames: frames, isoIDs: Set(isos.keys).union(replayAudioIDs),
+        let n = audioMixer.mix(inputs: avs?.test.map { ins + [$0 as InputSource] } ?? ins, weights: weights, me2: me2Audio, frames: frames,
+                               isoIDs: avs.map { Set(isos.keys).union(replayAudioIDs).union($0.isoIDs) } ?? Set(isos.keys).union(replayAudioIDs),
                                 minus: minusScratch)
+        if let avs { AVSyncTap.shared.afterMix(avs, mixer: audioMixer, frames: n) }
         tickMarks.append(("audio", CACurrentMediaTime()))
         captions.feed(UnsafePointer(audioMixer.bus(captions.feedBus)), frames: n)
         // Instant replay: record the selected cameras (program format) + master audio, feed live angles
@@ -2600,6 +2690,11 @@ final class SwitcherEngine {
 
         // 5. Outputs
         for o in liveOuts {
+            if let avs, let tsig = AVSyncTap.shared.override(avs, o) {   // A/V sync measure: flash + beep on this output only
+                if let f = tsig.video.latest() { push(frame: f, to: o, fmt: fmt, tick: tick) }
+                if let p = audioMixer.iso(tsig.id) { o.pushAudio(p, frames: n) }
+                continue
+            }
             let r = o.routing
             // a directly chosen source: rendered once per frame (cached by source) and shared between outputs
             if let f = r.source.flatMap({ frame(for: $0) }) ?? busFrames[r.bus] ?? program {
@@ -2680,9 +2775,69 @@ final class SwitcherEngine {
         }
         let below = mv.showLabels && mv.labelsBelow
         let labelH = MultiViewConfig.labelBarHeight(frameHeight: CGFloat(fmt.height))
+        // only looked for while a test signal exists (a counter read: nothing per frame otherwise)
+        let testOnAir = TestSignalInput.live > 0
+            && (st.mes[0].programID.map { pid in ins.contains { $0.id == pid && $0 is TestSignalInput } } ?? false)
+        let testWarning = testOnAir ? "⚠ " + L("테스트 신호").uppercased() : ""
+        // 2.8.7: a level meter on a cell's right edge — solid tiles (no buffer, all border), green / yellow / red
+        func solid(_ rect: CGRect, _ c: (Float, Float, Float)) {
+            guard rect.width >= 1, rect.height >= 1 else { return }
+            tiles.append(TileSpec(buffer: nil, params: LayerParams(), rect: rect, borderColor: c,
+                                  borderWidth: Float(max(rect.width, rect.height))))
+        }
+        func meterBar(x: CGFloat, bottom: CGFloat, w: CGFloat, h: CGFloat, level: Float) {
+            let f = MultiViewExtras.fraction(level: level)
+            let y0 = MultiViewExtras.yellowAt, r0 = MultiViewExtras.redAt
+            solid(CGRect(x: x, y: bottom - h * CGFloat(min(f, y0)), width: w, height: h * CGFloat(min(f, y0))), (0.16, 0.78, 0.3))
+            if f > y0 { solid(CGRect(x: x, y: bottom - h * CGFloat(min(f, r0)), width: w, height: h * CGFloat(min(f, r0) - y0)), (0.95, 0.8, 0.15)) }
+            if f > r0 { solid(CGRect(x: x, y: bottom - h * CGFloat(f), width: w, height: h * CGFloat(f - r0)), (0.92, 0.2, 0.2)) }
+        }
+        func edgeMeter(_ r: CGRect, _ lv: (Float, Float), labelOnPicture: Bool) {
+            let inset = CGFloat(bw) + 4
+            let w = max(3, (r.width * 0.014).rounded())
+            // stops above a label on the picture (labels are drawn last and would cover its green part)
+            let h = r.height - 2 * inset - (labelOnPicture ? labelH : 0)
+            guard h > 8 else { return }
+            let x = r.maxX - inset - 2 * w - 1
+            let bottom = r.minY + inset + h
+            solid(CGRect(x: x - 2, y: r.minY + inset - 2, width: 2 * w + 5, height: h + 4), (0.05, 0.05, 0.05))
+            meterBar(x: x, bottom: bottom, w: w, h: h, level: lv.0)
+            meterBar(x: x + w + 1, bottom: bottom, w: w, h: h, level: lv.1)
+        }
         for (idx, cell) in rects.enumerated() {
             var t: TileSpec
             let r = below ? MultiViewConfig.labelBelowRects(cell: cell, labelHeight: labelH).picture : cell
+            if let sp = mv.special(idx) {   // 2.8.7: scope / audio meters (the slot is .empty)
+                let ex = MultiViewExtras.shared
+                switch sp.kind {
+                case .scope:
+                    t = TileSpec(buffer: ex.scopeFrame(target: sp.target, scope: sp.scope, engine: self), params: LayerParams(), rect: r)
+                    let k = sp.target == "program" || sp.target == "preview" ? nil
+                        : UUID(uuidString: sp.target).flatMap { id in ins.firstIndex { $0.id == id } }
+                    let name = k.map { ins[$0].nameSnapshot } ?? ""
+                    if let c = scopeLabels[sp], c.k == k, c.name == name {
+                        t.label = c.label
+                    } else {
+                        let what = sp.target == "program" ? "PROGRAM" : sp.target == "preview" ? "PREVIEW"
+                            : k.map { "\($0 + 1)  \(ins[$0].nameSnapshot)" } ?? "—"
+                        let label = sp.scopeName + "  " + what
+                        if scopeLabels.count > 64 { scopeLabels.removeAll() }
+                        scopeLabels[sp] = (k, name, label)
+                        t.label = label
+                    }
+                case .audio:
+                    t = TileSpec(buffer: ex.audioPanel(engine: self), params: LayerParams(), rect: r)
+                    t.label = "AUDIO"
+                }
+                t.borderColor = gray
+                if let own = mv.customLabel(idx) { t.label = own }
+                t.labelBelow = below
+                t.labelCentered = mv.centerLabels
+                t.borderWidth = bw
+                if !mv.labelShown(idx) { t.label = nil }
+                tiles.append(t)
+                continue
+            }
             switch targets[idx] {
             case .preview:
                 t = fullTile(pvw, rect: r)
@@ -2722,7 +2877,24 @@ final class SwitcherEngine {
             t.labelCentered = mv.centerLabels
             t.borderWidth = bw
             if !mv.labelShown(idx) { t.label = nil }
+            // a test signal on air: say so on the Program cell and on its own cell, labels on or off (2.8.8)
+            if testOnAir {
+                switch targets[idx] {
+                case .program: t.label = testWarning; t.labelLive = true
+                case .input(let id) where id == st.mes[0].programID: t.label = testWarning; t.labelLive = true
+                default: break
+                }
+            }
             tiles.append(t)
+            if !mv.meterCells.isEmpty, mv.meterShown(idx) {
+                let onPic = t.label != nil && !below
+                switch targets[idx] {
+                case .input(let id): edgeMeter(r, audioMixer.meter(for: id), labelOnPicture: onPic)
+                case .preview: if let p = pvw { edgeMeter(r, audioMixer.meter(for: p.id), labelOnPicture: onPic) }
+                case .program: edgeMeter(r, audioMixer.master, labelOnPicture: onPic)
+                default: break
+                }
+            }
         }
         return mixer?.renderTiles(tiles)
     }
@@ -2735,6 +2907,7 @@ final class SwitcherEngine {
         renderMsCount = 0
         renderMsMax = 0
         let dropped = droppedCount
+        droppedRawTicks = droppedRawCount
         slowTickReport = slowTickBreakdown
         stateLock.unlock()
         // light smoothing so the number is readable (vMix shows a similar averaged figure)
@@ -2841,6 +3014,7 @@ final class SwitcherEngine {
                             previewIndex: inputs.firstIndex { $0.id == previewID },
                             transitions: transitionSlots,
                             masterVolume: masterVolume)
+        p.interlaced = scanInterlaced ? true : nil
         p.busSettings = busSettings.map { var b = $0; if !b.fx.au.isEmpty { b.fx.au = AUHost.shared.withStates(b.fx.au) }; return b }
         p.ducking = ducking
         p.replay = ReplayEngine.shared.settings
@@ -2868,6 +3042,7 @@ final class SwitcherEngine {
     }
 
     func load(project: ProjectFile) {
+        AVSyncTap.shared.abortMeasure(L("프로젝트를 열어 측정을 멈췄습니다."))   // B1: never carry a test signal over
         // Load Chromium before ANYTHING of the project starts a decoder: dlopen runs CEF's static initialisers,
         // which hook malloc, and a decoder thread freeing memory at that moment crashed in them (EXC_BREAKPOINT in
         // CEF, ~1 launch in 12 with a browser input). The Video Cue lists below start their background / deck
@@ -2896,9 +3071,10 @@ final class SwitcherEngine {
         // Remote Studio outputs survive a project load; a running one would block the format change,
         // so stop them around it and send again in the new format.
         let newFormat = VideoFormat.preset(id: project.formatID)
-        let resend = newFormat == format ? [OutputChannel]() : remoteOutputs.filter { $0.running }
+        let resend = newFormat == format && (project.interlaced ?? false) == interlaced ? [OutputChannel]() : remoteOutputs.filter { $0.running }
         resend.forEach { stopOutput($0) }
         _ = setFormat(newFormat)
+        _ = setInterlaced(project.interlaced ?? false)
         if resend.map({ startOutput($0) }).contains(where: { $0 != nil }) {   // start every one, then report
             lastMessage = L("원격 스튜디오 송출을 다시 시작하지 못했습니다. 원격 스튜디오 창에서 다시 연결하세요")
         }
@@ -3439,6 +3615,8 @@ extension SwitcherEngine {
 struct ProjectFile: Codable {
     var version = 4
     var formatID: String
+    /// 2.8.9: interlaced output (nil/absent = progressive; older builds ignore it and run progressive)
+    var interlaced: Bool? = nil
     var inputs: [InputConfig]
     var outputs: [OutputConfig]
     var programIndex: Int?

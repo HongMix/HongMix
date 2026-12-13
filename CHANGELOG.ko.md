@@ -1,0 +1,283 @@
+# HongMix 변경 내역
+
+최신 버전이 위에 있습니다. 설치 파일은 [Releases](https://github.com/HongMix/HongMix/releases)에서 받으세요. [README](README.ko.md)로 돌아가기 · [English](CHANGELOG.md)
+
+## 2.9.3 — 안전 수정
+
+_출시 2026-12-13_
+
+**보안**
+- **다른 기기에서 지정하는 파일:** 다른 기기(웹 리모트, TCP, Companion)에서 온 API 호출은 동영상·사진·음악·데스크톱·다운로드 폴더나 외장 디스크 안의 파일과 폴더만 지정할 수 있습니다. 문서·라이브러리·숨김·시스템 폴더는 거부하고, 송출 입력은 네트워크 주소만 받습니다. 이 맥에서 하는 호출은 그대로입니다. 예전처럼 모든 폴더를 허용하려면 `remoteAnyFilePath`(defaults)를 켭니다.
+
+**안정성**
+- 리플레이가 렌더가 아직 쓰고 있는 인코더를 닫지 않습니다 (기다리고, 충돌 위험이 있으면 열어 둡니다).
+- 입력 모니터 창을 닫아도 리스너가 남지 않습니다.
+- 립싱크 검사가 일시정지한 입력(멈춘 화면, 무음)을 말하는 시간으로 세지 않습니다.
+- 런다운을 움직이는 동작(RundownNext 등)이 든 항목이 HongMix가 꺼질 때까지 되풀이되지 않습니다. 그런 동작은 건너뜁니다.
+- 손상된 엑셀(.xlsx) 데이터 소스가 HongMix를 끄지 않습니다.
+- Incidents 폴더는 최신 1000건, 60일 이내만 남깁니다 (끝없이 커졌습니다).
+- 자동 저장을 메인 스레드 밖에서 해서, 큰 프로젝트나 느린 디스크에서 5초마다 화면이 끊기지 않습니다.
+- 실패한 녹화는 멈춘 뒤에도 "저장됨" 대신 오류를 계속 보여 줍니다.
+- Backstage가 Talent Cue 설정을 따로 들고 있지 않습니다 (인계 뒤 옛 값이 남았습니다).
+- 리플레이: 비우는 중에 누른 녹화는 기다립니다. Program 포맷을 바꾸면 새 포맷으로 리플레이 녹화를 다시 시작합니다. 자동 복구가 리플레이 녹화도 되살립니다.
+- 지연 녹화가 멈추거나 새 파일로 넘어갈 때 마지막 지연 구간을 버리지 않습니다.
+
+## 2.9.2 — 부드러운 립싱크 검사, 충돌·멈춤 수정
+
+_출시 2026-12-13_
+
+- **그래프가 미끄러지듯 흐릅니다.** 입 벌림·소리 크기가 0.25초마다 뛰지 않고 계속 흘러갑니다. 새 점은 '지금' 선에서 들어옵니다. 움직임은 Core Animation이 맡고 그래프는 새 데이터가 올 때만, 창이 보일 때만 다시 그립니다. 점이 0.1초 고정 칸에 놓이고 눈금 범위도 천천히 바뀌어 모양이 떨리지 않습니다. 분석 비용은 그대로입니다 (초당 5번 이하로 보고, 4번 이하로 갱신).
+- **결과 숫자가 차분해졌습니다.** 최근 3개 결과의 중앙값을 약 1.2초에 걸쳐 따라가고 10 ms 단위로 반올림합니다. 숫자는 굴러가듯 바뀝니다. 프레임 값과 적용 값도 같은 숫자를 씁니다.
+- **얼굴·입 상자**가 새 위치로 부드럽게 옮겨 갑니다 (0.15초). '말하는 사람 1명' 표시는 0.5초 이상 유지된 뒤에 바뀝니다.
+- **'마지막 값' 표시가 맞게 나옵니다.** 판단된 결과는 2초 동안 현재 값으로 봅니다. 판단 못 한 갱신 한 번으로 '마지막 값 · 0초 전'이 뜨지 않습니다. 사람이 말하고 있지만 아직 말하는 장면이 부족하면 그렇게 알려 줍니다.
+- **적용은 숫자가 자리 잡은 뒤에** 눌러집니다. 보이는 값이 그대로 들어갑니다.
+
+**안정성**
+- **웹 브라우저(Chromium) 입력이 스스로 살아납니다.** 페이지 프로세스가 멈추면 "다시 불러옵니다 (1/3)"을 띄우고 1·2·4초 뒤 다시 불러옵니다. 1분에 3번을 넘으면 멈추고 입력을 다시 시작하라고 알려 줍니다.
+- **스케줄러:** 예약 동작 안에서 예약을 지워도(ScheduleRemove) 앱이 꺼지지 않습니다.
+- **리플레이:** 슬롯을 바꾸거나 멈출 때 아직 프레임을 쓰는 인코더를 닫지 않습니다 (드문 충돌).
+- **녹화:** 안전 예상치가 디스크 여유 공간을 백그라운드에서 읽어, 멈춘 NAS·USB 디스크 때문에 창이 굳지 않습니다.
+- **HEVC 나눠 녹화:** 두 번째 파일부터도 첫 파일처럼 `hvc1` 태그가 붙어 QuickTime·Finder에서 열립니다.
+- **방송 전 점검**이 느린 맥에서도 잘 반응하고, 집중 모드 질문 창이 닫힌 뒤에 열립니다.
+- **ToolViewer**를 열 때 1초 멈춤이 없습니다 (도구가 차례로 나타남).
+- **라이브 오디오 지연:** 10 ms 슬라이더로 조금씩 바꿔도 합계가 50 ms를 넘으면 깔끔하게 다시 맞춥니다 (천천히 밀려 들어오지 않음).
+- **Drop 숫자:** 한 번 늦은 것은 한 번만 셉니다 (따라잡는 프레임을 다시 세지 않음). XML API에는 예전 숫자가 `droppedRaw`로 남습니다.
+- API 시험용 `AVSyncOpen` / `AVSyncClose` (이 맥에서만).
+
+## 2.9.1 — 가벼워진 화면·A/V 싱크 창 다듬기·소스별 오디오 지연
+
+_출시 2026-12-12_
+
+- **입력 타일·믹서가 가벼워졌습니다.** 파일이 재생되거나 입력 상태가 바뀔 때마다 모든 입력 타일이 다시 그려지던 문제를 고쳤습니다(초당 최대 10번 → 바뀐 타일만). 입력이 많을 때 스크롤·드래그가 버벅이던 원인입니다.
+  - 상태 문구·오디오 트랙 표시는 값이 바뀔 때만 알립니다.
+  - NDI 상태 점: 타일마다 돌던 타이머를 하나로 합쳤고, 색이 바뀔 때만 다시 그립니다. 자세한 숫자는 통계 창에 있습니다.
+- **소스별 오디오 지연을 FX 메뉴에서.** 메인 창·믹서 창의 모든 입력 채널 **FX › 오디오 지연 … ms** (±1프레임 버튼, 10 ms 슬라이더, **0으로**, 자동 측정). 지연이 걸린 채널은 FX 버튼에 `+120ms`처럼 보입니다. 믹서 창 채널의 입력칸은 읽기 전용 표시로 바뀌었습니다.
+- **FX 설정 창 글자 잘림 수정.** 창을 넓히고 라벨이 잘리지 않게 했습니다(영어 포함).
+- **A/V 싱크 측정 › 얼굴 싱크 검사.**
+  - 판단할 장면이 없을 때 "판단 불가" 대신 **마지막 값**과 몇 초 전인지 보여 줍니다.
+  - 미리보기 그림과 얼굴·입 상자가 같은 프레임이라 상자가 늦게 따라오지 않습니다.
+  - 그래프를 방송 스코프처럼: 1초 눈금, '지금' 선, 소리는 위아래 대칭 파형, 0.3초 평균과 10–95% 범위로 튀는 값에 흔들리지 않습니다.
+  - CPU·GPU 사용을 줄였습니다: 얼굴 분석 초당 5번(지켜보기만 할 때 2.5번), 320줄 이하로 줄인 그림에서, 프레임마다 그림을 새로 만들지 않음, 창 갱신 초당 4번, 입-소리 상관 계산은 초당 2번.
+- 테스트 신호도 믹서 채널이 생깁니다(페이더·음소거·FX·지연).
+- 설정에서 언어를 바꾸면 원격 제어 상태 문구도 바로 바뀝니다.
+- 문서: 예전 인수인계 문서와 시험 로그의 개인 경로를 `~`로 바꿨습니다.
+
+## 2.9.0 — A/V 싱크 측정·오디오 지연 6초·NDI 상태·폰 페이지
+
+_2026-12-12에 2.9.1과 함께 출시 (2.9.0 단독 다운로드 없음)_
+
+- **A/V 싱크 측정 (새 창).** ⋯ 도구 › A/V 싱크 측정…, 또는 입력 ⚙ › 오디오 › 오디오 지연 옆 **자동 측정…**
+  - **정밀 측정(번쩍+삐):** 쓰지 않는 DeckLink·NDI 출력(또는 송출 중이 아닐 때 PGM)에 테스트 신호를 잠깐 내보내고, 그 화면·소리를 다시 받는 입력(모니터를 찍는 카메라, 케이블 루프백)에서 어긋남을 ms로 잽니다. 불규칙한 간격으로 10번 재서 중앙값을 보여 주고, ±1초를 넘으면 값 대신 "범위 밖"으로 표시합니다. 측정 중 녹화·송출·출력이 시작되면 그 프레임에서 바로 멈춥니다.
+  - **얼굴 싱크 검사:** 파일·카메라·NDI·PGM 어느 것이든, 화면에 **한 사람이 말하는 장면**만 골라 입 모양과 소리를 맞춰 봅니다(맥 기본 얼굴 인식, 인터넷 불필요). 해설이 깔리는 장면·여러 명·옆모습은 자동으로 뺍니다. 실제 포커 쇼 24분 녹화로 원본 +10 ms, 소리 +100 ms → +110 ms, −80 ms → −70 ms로 확인했습니다. "방송 중 계속 지켜보기"(기본 꺼짐)는 어긋나면 입력 타일에 표시만 합니다.
+  - 값은 **적용**을 눌러야 바뀌고 ⌘Z로 되돌립니다. 한 번 적용하면 다시 재야 합니다.
+- **입력별 오디오 지연 최대 6초.** 실시간 입력(카메라·NDI·Dante 등 오디오 장치) 0 ~ +6000 ms, 파일 입력 −1000 ~ +6000 ms(파일은 소리를 앞당길 수도 있음). 입력 ⚙ › 오디오와 **오디오 믹서 창 각 채널** 두 곳에서 조절하고 ±1프레임 버튼이 있습니다. 방송 중에 바꿔도 짧게 페이드해 '틱' 소리가 나지 않습니다.
+- **파일 싱크 재정렬 '틱' 제거.** 방송 중 파일 소리를 다시 맞출 때 5 ms 페이드를 넣었습니다.
+- **NDI 입력 상태.** NDI 입력 타일에 상태 점(초록 정상 · 노랑 최근 드롭·늦은 프레임·1초 넘게 새 프레임 없음 · 빨강 연결 끊김). 통계 › 네트워크에 해상도·fps·드롭·대기열·마지막 프레임 시간, 송출 전 점검에 경고, XML API에 `<ndiStats>`.
+- **새 버전 알림.** 하루 한 번 GitHub에서 최신 버전 번호만 확인해 **시작 전 점검 › 네트워크**에 "새 버전이 나왔습니다 · 업데이트를 권장합니다"와 다운로드 링크를 보여 줍니다. 서버·계정 불필요, 팝업 없음, 자동 설치 없음. 설정 › 정보 › 업데이트에서 끌 수 있고, 인터넷 속도 측정을 끄면 확인도 하지 않습니다.
+- **폰·웹 페이지.**
+  - **즉시 반영(푸시)** 옵션(설정 › 웹 서버, 기본 꺼짐): 웹 리모트·탤리가 바뀔 때 바로 받습니다. 끊기면 3초 안에 알고 예전 방식으로 돌아갑니다.
+  - **탤리 진동·깜빡임:** Program이 되면 빨간 번쩍 + 진동 두 번, Preview면 초록 + 짧은 진동. 페이지에서 끌 수 있습니다.
+  - **화면 꺼짐 방지**를 모든 폰 페이지에.
+  - **홈 화면 앱**(안드로이드·아이폰): 주소창 없이 앱처럼 엽니다.
+  - **상태 배지:** 지연 ms, 다른 기기 수, "방금 다른 기기에서 조작".
+  - **위험 버튼 길게 눌러 실행**(옵션, 기본 꺼짐): REC·STREAM·EXTERNAL·FTB를 1초 길게 누르면 실행.
+  - **역할별 페이지:** `/?role=camera`(카메라맨용 큰 탤리), `role=audio`(오디오만), 기본은 연출용 전체 리모트.
+  - 웹 페이지 한국어·영어 문구를 다듬었습니다.
+- **"탈리" → "탤리"**로 통일.
+- 버그 수정(2.8.9 이후):
+  - **API 포맷 문자열을 예전 표기로.** XML API·`/companion.json`·웹 리모트의 `format`은 2.8.9 이전처럼 다시 공백이 있는 "1080p 29.97"입니다. 새 필드: 앱 화면과 같은 표기의 `formatLabel`("1080p29.97", "1080i50", `/companion.json`·웹 리모트), `scan`("p" 또는 "i", `/companion.json`).
+  - **59.94 테스트 신호 소리 정시.** 59.94·60 fps에서 삑이 한 프레임 늦던 문제를 고쳤습니다(녹화 실측 +16.7 ms → +0.1 ms).
+  - **프로그램보다 높은 출력 프레임레이트.** 저장된 출력 프레임레이트가 프로그램보다 높으면 실패하지 않고 프로그램 프레임레이트로 시작합니다. 출력 편집기의 프레임레이트 칸이 비어 보이던 문제도 고쳤습니다.
+  - **새 프로젝트도 인터레이스 유지.** 새 프로젝트를 만들어도 주사 방식이 프로그레시브로 돌아가지 않습니다.
+  - **숨은 인터레이스 설정 정리.** 인터레이스가 없는 프레임레이트로 바꾸면 인터레이스 설정도 꺼집니다.
+  - **인터레이스 위브.** 두 프레임 떨어진 필드를 짝짓지 않습니다.
+  - **NDI 인터레이스 플래그**를 스레드에 안전하게 설정합니다.
+  - **영어 MultiView 편집기:** 이름표 옵션이 줄바꿈되고, Reset 버튼이 잘리지 않으며, 칸 팝업의 긴 항목도 줄바꿈됩니다.
+
+## 2.8.9 — 녹화 A/V 싱크·인터레이스 출력·출력별 포맷
+
+_출시 2026-12-12 · [릴리스 노트](https://github.com/HongMix/HongMix/releases/tag/v2.8.9)_
+
+- **녹화 A/V 싱크 수정.** 미디어 파일 소리를 화면에 나온 프레임에 맞춰 섞고(시작·큐·페이드·일시정지 후에도), 테스트 신호 삑도 그 프레임에 나옵니다. 녹화 파일 실측 23.976·25·29.97·50·59.94 fps 모두 ±6 ms 이내(2.8.8: 파일 최대 ±1프레임, 테스트 신호 약 0.2초 늦음). 리플레이 내보내기와 라이브 출력도 같은 믹스를 씁니다.
+- **인터레이스 출력.** **설정 › 비디오 › 주사 방식**: 프로그레시브(기본) 또는 1080i50·1080i59.94·1080i60, PAL 576i50, NTSC 480i59.94(NDI만). DeckLink는 카드의 인터레이스 모드, NDI는 interleaved 플래그. 녹화·송출은 프로그레시브 그대로.
+- **출력별 포맷.** NDI·DeckLink 출력마다 해상도·p/i·프레임레이트를 따로 정할 수 있습니다(기본: 프로그램과 같게). 크기는 GPU로 바꾸고, 59.94→29.97·50→25 같은 정수 비율은 깔끔하며 그 밖의 변환은 저더 경고가 나옵니다. DeckLink는 카드가 지원하는 모드만 보여 줍니다.
+- **프레임레이트 표기 통일.** 어디서나 23.976·24·25·29.97·30·50·59.94·60(23.98 없음), 주사 방식은 해상도에: 1080p23.976, 1080i59.94, 720p50. 설정 메뉴에만 짧은 설명(24p NTSC · 영화, PAL, NTSC, 정수). API·웹·Companion의 포맷 문자열은 공백이 빠집니다: "1080p59.94"(2.9.0에서 되돌림).
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.9/01-video-settings-ko.png" alt="HongMix 2.8.9 비디오 설정: 프레임레이트 설명과 주사 방식" width="100%"><br><sub>설명이 붙은 프레임레이트와 새 주사 방식(p / i)</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.9/02-output-format-ko.png" alt="HongMix 2.8.9 출력별 포맷" width="100%"><br><sub>출력별 포맷: 1080p50 프로그램에서 1080p25로</sub></td>
+  </tr>
+</table>
+
+## 2.8.8 — 테스트 신호 입력
+
+_출시 2026-12-12 · [릴리스 노트](https://github.com/HongMix/HongMix/releases/tag/v2.8.8)_
+
+- **테스트 신호 입력.** **입력 추가 › Test Signal**은 파일 없이 앱 안에서 만드는 시험 화면입니다. 프로젝트 해상도·fps를 그대로 따릅니다. 패턴: SMPTE 컬러바 75%·100%, 그레이스케일, 검은 화면. 아래 검은 띠에 0–100% 눈금의 스윕 트랙이 있습니다.
+- **A/V 싱크 + 좌우 확인.** 흰 바가 좌↔우로 왕복합니다(1·2·4초). 왼쪽 끝에 닿는 프레임에 **L 채널만** 삑 하고, 큰 **L** 상자가 초록으로 켜지고, 화면이 하얗게 번쩍입니다. 오른쪽 끝은 **R**. 삑은 그 프레임의 첫 샘플에서 시작해 한 프레임 동안 납니다. 그래서 받는 쪽(녹화·송출·모니터)에서 번쩍과 삑 사이의 차이가 곧 그 경로의 A/V 어긋남입니다. **스윕만**은 플래시 없이, **플래시만**은 1초마다 흰 화면 1프레임과 삑(좌우 번갈아·양쪽·L만·R만).
+- **오디오.** 싱크 삑, 계속 톤, 끔. L·R 각각 켜기, 400 Hz–2 kHz, 레벨 기본 −20 dBFS.
+- **카운트다운.** 한 프레임씩 줄어드는 mm:ss:ff. 0이 되면 반복 / 0에서 멈춤 / 검은 화면 / 다른 입력으로 컷(이 입력이 Program에 있을 때만, **처음부터**(Restart)로 다시 준비).
+- **화면 표시.** 타임코드(TC·시계 시각·경과 시간), 프레임 번호, 입력 이름·해상도·fps, 문구 한 줄. 각각 켜기/끄기와 위치(위·가운데·아래 왼쪽·아래 오른쪽). 프레임 번호는 출력 프레임 클럭을 따르므로 출력이 한 프레임을 건너뛰면 번호도 건너뜁니다.
+- **안전.** 타일에 TEST 표시, Program에 올라가면 빨간 **⚠ TEST SIGNAL**(MultiView의 Program 칸에도). 쓰지 않으면 부하가 없습니다. 이전 버전은 이 입력을 SMPTE 컬러바로 엽니다. API: `AddInput&Value=TestSignal`, `Restart&Input=n`.
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.8/01-test-signal-ko.png" alt="HongMix 2.8.8 테스트 신호, L 상자 켜짐" width="100%"><br><sub>테스트 신호: 컬러바·스윕·L/R 상자·화면 표시</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.8/02-test-signal-settings-ko.png" alt="HongMix 2.8.8 테스트 신호 설정" width="100%"><br><sub>패턴·싱크 방식·오디오·카운트다운을 한 화면에서</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/screenshots/2.8.8/03-multiview-warning-ko.png" alt="HongMix 2.8.8 MultiView의 TEST SIGNAL 경고" width="75%"><br><sub>Program 칸의 빨간 ⚠ TEST SIGNAL 경고</sub></td>
+  </tr>
+</table>
+
+## 2.8.7 — MultiView 스코프와 미터
+
+_출시 2026-12-12 · [릴리스 노트](https://github.com/HongMix/HongMix/releases/tag/v2.8.7)_
+
+- **MultiView 스코프와 미터.** MultiView의 어떤 칸이든 Program·Preview·입력 하나의 **웨이브폼, RGB 퍼레이드, 벡터스코프, 히스토그램**으로 쓸 수 있습니다. **오디오 미터** 칸은 Master, 켜진 버스, 소리 있는 입력을 모두 보여 줍니다(−18 dBFS부터 노랑, −6 dBFS부터 빨강). **칸 오른쪽에 오디오 미터**는 입력·Preview·Program 칸 오른쪽에 스테레오 미터를 붙입니다. 그 MultiView가 나가는 곳(모니터, Output 2–4, NDI, 녹화)에 모두 나옵니다. 분석은 10 Hz로 최대 4개 소스를 함께 쓰고, 쓰는 칸이 없으면 아무것도 돌지 않습니다. 이전 버전에서는 빈 칸으로 열립니다.
+
+<table>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/screenshots/2.8.7/01-multiview-scopes-meters-ko.png" alt="HongMix 2.8.7 스코프와 오디오 미터가 있는 MultiView" width="75%"><br><sub>웨이브폼·퍼레이드·벡터스코프·히스토그램·미터 칸</sub></td>
+  </tr>
+</table>
+
+## 2.8.6 — HyperDeck·Videohub 여러 대
+
+_출시 2026-12-10 · [릴리스 노트](https://github.com/HongMix/HongMix/releases/tag/v2.8.6)_
+
+HyperDeck과 Videohub를 IP만 다르면 몇 대든 추가하고 이름을 붙일 수 있습니다(설정 › 블랙매직). HyperDeck이 연결된 입력 타일에는 덱 이름, 현재 클립, 남은 시간, ● 녹화 / ⏮ / ▶⏸ / ⏭ 버튼이 나옵니다. 모든 HyperDeck·Videohub API 기능에 `Device=`(번호나 이름) 또는 `Input=`을 붙이고, 없으면 1번 장비입니다. 두 기능 모두 기본은 꺼져 있습니다. 기능을 기여해 주신 [@otiumvisuals](https://github.com/otiumvisuals) 님께 감사드립니다! 렌더 스레드 개선 아이디어는 Reddit의 Hawk_Super 님께 받았습니다.
+
+| English | 한국어 |
+|---|---|
+| ![Blackmagic device settings](docs/screenshots/2.8.6/01-blackmagic-en.png) | ![블랙매직 장비 설정](docs/screenshots/2.8.6/01-blackmagic-ko.png) |
+| ![HyperDeck controls](docs/screenshots/2.8.6/02-hyperdeck-en.png) | ![HyperDeck 제어](docs/screenshots/2.8.6/02-hyperdeck-ko.png) |
+| ![Videohub device tabs](docs/screenshots/2.8.6/03-videohub-en.png) | ![Videohub 장비 탭](docs/screenshots/2.8.6/03-videohub-ko.png) |
+| ![HyperDeck input tile](docs/screenshots/2.8.6/04-hyperdecktile-en.png) | ![HyperDeck 입력 타일](docs/screenshots/2.8.6/04-hyperdecktile-ko.png) |
+
+## 2.8.5 — 웹 서버와 휴대폰 화면
+
+_출시 2026-12-10 · [릴리스 노트](https://github.com/HongMix/HongMix/releases/tag/v2.8.5)_
+
+| English / 데스크톱 | 한국어 / 휴대폰 |
+|---|---|
+| ![Web server settings](docs/screenshots/2.8.5/01-webserver-en.png) | ![웹 서버 설정](docs/screenshots/2.8.5/01-webserver-ko.png) |
+| ![Bottom bar](docs/screenshots/2.8.5/02-bottombar-en.png) | ![하단 바](docs/screenshots/2.8.5/02-bottombar-ko.png) |
+| ![Talent 휴대폰 화면](docs/screenshots/2.8.5/03-web-talent-phone-ko.png) | ![Talent 전체 화면](docs/screenshots/2.8.5/04-web-talent-fullscreen-phone.png) |
+| ![믹서 휴대폰 화면](docs/screenshots/2.8.5/05-web-mixer-phone.png) | ![Video Cue 휴대폰 화면](docs/screenshots/2.8.5/06-web-videocue-phone-ko.png) |
+| ![Remote phone page](docs/screenshots/2.8.5/07-web-remote-phone-en.png) | ![리모트 휴대폰 화면](docs/screenshots/2.8.5/07-web-remote-phone-ko.png) |
+| ![탤리 휴대폰 화면](docs/screenshots/2.8.5/08-web-tally-phone-en.png) | |
+
+## 2.8.4 — 저장 공간과 자동 복구
+
+_출시 2026-12-10 · [릴리스 노트](https://github.com/HongMix/HongMix/releases/tag/v2.8.4)_
+
+| English | 한국어 |
+|---|---|
+| ![Storage settings](docs/screenshots/2.8.4/01-storage-en.png) | ![저장 공간 설정](docs/screenshots/2.8.4/01-storage-ko.png) |
+| ![Recordings](docs/screenshots/2.8.4/02-recordings-en.png) | ![녹화 파일](docs/screenshots/2.8.4/02-recordings-ko.png) |
+| ![Recovery settings](docs/screenshots/2.8.4/03-recovery-settings-en.png) | ![자동 복구 설정](docs/screenshots/2.8.4/03-recovery-settings-ko.png) |
+| ![Recovery banner](docs/screenshots/2.8.4/04-recovery-banner-en.png) | ![복구 안내](docs/screenshots/2.8.4/04-recovery-banner-ko.png) |
+| ![Recovery complete](docs/screenshots/2.8.4/05-recovery-done-en.png) | ![복구 완료](docs/screenshots/2.8.4/05-recovery-done-ko.png) |
+
+## 2.8.3 — X-Touch와 믹서 채널
+
+_출시 2026-12-09 · [릴리스 노트](https://github.com/HongMix/HongMix/releases/tag/v2.8.3)_
+
+| English | 한국어 |
+|---|---|
+| ![X-Touch and MIDI settings](docs/screenshots/2.8.3/01-xtouch-midi-settings-en.png) | ![X-Touch와 MIDI 설정](docs/screenshots/2.8.3/01-xtouch-midi-settings-ko.png) |
+| ![Mixer channel name](docs/screenshots/2.8.3/02-mixer-channel-name-en.png) | ![믹서 채널 이름](docs/screenshots/2.8.3/02-mixer-channel-name-ko.png) |
+
+## 2.8.2 — 스트리밍·리프레임·상세 EQ
+
+_출시 2026-12-09 · [릴리스 노트](https://github.com/HongMix/HongMix/releases/tag/v2.8.2)_
+
+| English | 한국어 |
+|---|---|
+| ![Streaming settings](docs/screenshots/2.8.2/01-stream-settings-en.png) | ![스트리밍 설정](docs/screenshots/2.8.2/01-stream-settings-ko.png) |
+| ![Platform recommendations](docs/screenshots/2.8.2/02-platform-list-en.png) | ![플랫폼 권장값](docs/screenshots/2.8.2/02-platform-list-ko.png) |
+| ![Detailed EQ and spectrum](docs/screenshots/2.8.2/03-detailed-eq-spectrum-en.png) | ![상세 EQ와 스펙트럼](docs/screenshots/2.8.2/03-detailed-eq-spectrum-ko.png) |
+| ![Vertical 9:16 blur](docs/screenshots/2.8.2/04-vertical-9x16-blur-en.png) | ![세로 9:16 블러](docs/screenshots/2.8.2/04-vertical-9x16-blur-ko.png) |
+
+## 1.4.2 — macOS Space에 맞춘 Display 출력과 Monochrome 스킨
+
+_출시 2026-11-07 · [릴리스 노트](https://github.com/HongMix/HongMix/releases/tag/v1.4.2)_
+
+- **macOS Space에 맞춘 Display 출력:** Output Window와 디스플레이 채우기가 현재 데스크톱에 그대로 열립니다. 초록 버튼은 검은 전체화면 Space를 남기지 않으며 Esc·더블클릭·우클릭으로 일반 창에 복귀합니다.
+- **출력 설정 분리:** Record, External(NDI·DeckLink), Stream 설정을 각각 분리했습니다. External은 Output 2–4 라우팅, Stream은 이중 백업 경로를 함께 설정합니다.
+- **Monochrome 운영 스킨:** Preview·Program·ON AIR·경고처럼 의미가 있는 상태에만 색을 사용합니다. 기존 기본 스킨도 설정에서 선택할 수 있습니다.
+- **모니터링 작업 흐름:** Display 설정, Replay, Scopes를 하단 버튼으로 바로 열 수 있습니다. Statistics & Monitoring은 다른 모니터·데스크톱으로 옮길 수 있는 별도 창입니다.
+- **검증:** 일반 창과 macOS 전체화면 스위처 상태에서 Display 회귀 테스트 총 16/16 단계를 통과했습니다. 다중 모니터 실제 장비 검증은 남아 있습니다.
+- 공개 캡처에는 생성한 테스트 패턴만 사용했습니다. 사람 얼굴·타사 방송 영상·스트림 키는 포함하지 않았습니다. [한국어 릴리스 노트](docs/RELEASE-NOTES-1.4.2.ko.md) · [English release notes](docs/RELEASE-NOTES-1.4.2.md)
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/1.4.2/1.4.2-main-switcher-test-patterns.png" alt="테스트 패턴을 사용한 HongMix 1.4.2 Monochrome 메인 스위처" width="100%"><br><sub>Monochrome 스위처 · 생성한 59.94p 테스트 패턴</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/1.4.2/1.4.2-display-settings-test-patterns.png" alt="HongMix 1.4.2 Display 출력 설정" width="100%"><br><sub>별도 출력 창·디스플레이 채우기·소스 선택</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/1.4.2/1.4.2-statistics-monitoring-test-patterns.png" alt="HongMix 1.4.2 통계 및 모니터링 창" width="100%"><br><sub>독립된 Statistics &amp; Monitoring 창</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/1.4.2/1.4.2-external-output-settings.png" alt="HongMix 1.4.2 External 출력 설정" width="100%"><br><sub>NDI·DeckLink와 Output 2–4 라우팅</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/screenshots/1.4.2/1.4.2-stream-settings.png" alt="HongMix 1.4.2 Stream 설정" width="75%"><br><sub>분리된 RTMP/SRT 설정과 이중 백업 경로</sub></td>
+  </tr>
+</table>
+
+## 이전 화면 캡처 (2.0.5–2.8.1)
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/01-extra-features-videohub-hyperdeck-ko.png" alt="HongMix 2.8.1 추가 기능" width="100%"><br><sub>기본으로 꺼진 Videohub·HyperDeck 옵션</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/04-scripts-ko.png" alt="HongMix 2.8.1 Scripts" width="100%"><br><sub>API와 Sleep으로 만드는 짧은 자동 순서</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/screenshots/2.8.1/06-remote-studio-ko.png" alt="HongMix 2.8.1 Remote Studio" width="75%"><br><sub>믹스마이너스가 포함된 Remote Studio SRT 연결</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/01-파일메뉴-프로젝트저장-PR95-ko.png" alt="HongMix 2.7.0 프로젝트 저장 메뉴" width="100%"><br><sub>macOS 26에 돌아온 프로젝트 저장…</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/02-Tools메뉴-PR99-ko.png" alt="HongMix 2.7.0 Tools 메뉴" width="100%"><br><sub>선택해서 켜는 독립 Tools 메뉴</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/05-오디오입력-목록숨김-PR96-ko.png" alt="HongMix 2.7.0 오디오 입력 목록 옵션" width="100%"><br><sub>오디오 입력을 믹서에만 표시</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.7.0/07-원격제어-웹페이지허용-PR109-ko.png" alt="HongMix 2.7.0 X-HongMix-Key 안내" width="100%"><br><sub>X-HongMix-Key 안내와 보호</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.0.5/2.0.5-main-switcher-test-patterns.png" alt="생성한 테스트 패턴을 사용한 HongMix 2.0.5 메인 스위처" width="100%"><br><sub>메인 스위처 · 생성한 테스트 패턴</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.0.5/2.0.5-ptz-control-test-patterns.png" alt="HongMix 2.0.5 PTZ 제어 창" width="100%"><br><sub>독립된 다중 카메라 PTZ 제어</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.0.5/2.0.5-new-input-types.png" alt="HongMix 2.0.5 새 입력 형식" width="100%"><br><sub>Photos·PDF 슬라이드·Virtual Set 입력</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.0.5/2.0.5-recording-safety.png" alt="HongMix 2.0.5 녹화 안전 설정" width="100%"><br><sub>백업 녹화와 디스크 이어쓰기</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.0.5/2.0.5-stream-monitor.png" alt="HongMix 2.0.5 송출 모니터" width="100%"><br><sub>목적지별 송출 상태</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.0.5/2.0.5-midi-settings.png" alt="HongMix 2.0.5 MIDI 설정" width="100%"><br><sub>MIDI 학습·템플릿·LED 탤리</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.5.1/ko-main.png" alt="HongMix 메인 스위처와 믹서" width="100%"><br><sub>Preview·Program·오디오 믹서가 있는 메인 스위처</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.5.1/ko-audio-mixer.png" alt="HongMix 오디오 믹서" width="100%"><br><sub>오디오 믹서: Master·버스·FX·공유 링크</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.2.0/ko-02-layers-editor.png" alt="HongMix 레이어 편집" width="100%"><br><sub>레이어 편집: 최대 10개, 자르기·정렬·프리셋</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.3.10/ko-multiview.png" alt="HongMix MultiView 편집" width="100%"><br><sub>MultiView 편집: 7가지 배치·이름·탤리 테두리</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.4.2/ko-videocue.png" alt="HongMix Video Cue" width="100%"><br><sub>Video Cue: GO / STOP / PANIC 큐 목록</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.4.2/ko-multilayouts.png" alt="HongMix MultiLayouts" width="100%"><br><sub>MultiLayouts: 8칸 장면과 애니메이션 전환</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.3.10/ko-talentcue.png" alt="HongMix Talent Cue" width="100%"><br><sub>Talent Cue: 무대 타이머와 출연자 메시지</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.8.1/05-teleprompter-ko.png" alt="HongMix 텔레프롬프터" width="100%"><br><sub>디스플레이 프로필과 PIN 조작이 있는 텔레프롬프터</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.3.6/ko-captions.png" alt="HongMix 실시간 자막" width="100%"><br><sub>맥 안에서 만드는 실시간 자막과 번역</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.1.1/ko-03-preshow-check.png" alt="HongMix 방송 전 점검" width="100%"><br><sub>방송 전 점검: 실행할 때 맥·네트워크·장비 확인</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/2.2.4/ko-05-web-remote-switcher.png" alt="휴대폰의 HongMix 웹 리모트" width="60%"><br><sub>휴대폰 웹 리모트</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/2.2.4/ko-08-tally.png" alt="HongMix 카메라 탤리 화면" width="60%"><br><sub>카메라 탤리 화면</sub></td>
+  </tr>
+</table>

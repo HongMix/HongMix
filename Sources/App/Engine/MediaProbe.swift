@@ -118,6 +118,6 @@ enum MediaProbe {
         if max(w, h) > maxSide { return .unusable(Lf("해상도가 너무 큼 (%@)", "\(w)×\(h)")) }
         let fps = j["fps"] as? Double ?? 0
         let codec = j["codec"] as? String ?? ""
-        return .usable(w > 0 ? "\(w)×\(h) · \(String(format: "%g", (fps * 100).rounded() / 100)) fps · \(codec)" : L("소리만"))
+        return .usable(w > 0 ? "\(w)×\(h) · \(CanvasFormat.rateLabel(fps)) fps · \(codec)" : L("소리만"))
     }
 }

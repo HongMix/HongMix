@@ -15,6 +15,8 @@ struct WebServerSettings: View {
     @AppStorage(WebFeature.videoCue.key) private var videoCueOn = true
     @AppStorage(WebFeature.mixer.key) private var mixerOn = true
     @AppStorage(WebFeature.tally.key) private var tallyOn = true
+    @AppStorage(WebEvents.enabledKey) private var pushOn = false     // 2.8.10
+    @AppStorage(WebRemote.holdDangerKey) private var holdOn = false  // 2.8.10
     /// This Mac's address and the keys, read on appear / on a new link (getifaddrs and first key writes stay out of body).
     @ViewState private var ip: String?
     @ViewState private var keys: [String: String] = [:]
@@ -44,7 +46,7 @@ struct WebServerSettings: View {
             Item(id: "mixer", port: 8088, name: L("오디오 믹서 리모트"), about: L("휴대폰으로 페이더·뮤트"), path: "/mixer?key=", keyed: true),
             Item(id: "prompter", port: 8088, name: L("텔레프롬프터"), about: L("조작 페이지 (PIN으로 연결) · 보기 링크는 텔레프롬프터 창에서"), path: "/prompter/control", keyed: false),
             Item(id: "inbox", port: 8088, name: L("Video Cue 받은 편지함"), about: L("다른 사람이 영상 파일을 올려 cue에 추가"), path: "/videocue/inbox?key=", keyed: true),
-            Item(id: "tally", port: 8088, name: L("탈리"), about: L("카메라맨용 빨강/초록 화면 · 비밀번호 없이 보기만"), path: "/tally", keyed: false),
+            Item(id: "tally", port: 8088, name: L("탤리"), about: L("카메라맨용 빨강/초록 화면 · 비밀번호 없이 보기만"), path: "/tally", keyed: false),
             Item(id: "backstage", port: Int(Backstage.port), name: L("Backstage 사회자 링크"),
                  about: L("HongMix가 멈춰도 사회자 링크 유지 · 켜고 끄기는 설정 › 일반 › 충돌 안전망"), path: "/talent?key=", keyed: false),
         ]
@@ -72,6 +74,20 @@ struct WebServerSettings: View {
                 }
             } footer: {
                 Text(L("전체 점검은 이 맥에서 각 페이지를 실제 링크로 열어 봅니다. 아무것도 바꾸지 않습니다. 링크 페이지는 링크 안의 키로 보호되고, 새 링크를 만들면 예전 링크는 더 이상 작동하지 않습니다."))
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            // 2.8.10: push updates for the web remote and the tally (option, off = polling as before)
+            Section {
+                Toggle(L("즉시 반영 (푸시 업데이트)"), isOn: $pushOn)
+            } footer: {
+                Text(L("켜면 웹 리모트와 탤리가 바뀐 상태를 연결 하나로 바로 받습니다. 연결이 안 되면 페이지가 예전처럼 주기적으로 묻는 방식으로 돌아갑니다. 이미 열린 페이지는 새로 고치면 적용됩니다."))
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            // 2.8.10: web remote — REC / STREAM / EXTERNAL / FTB by press-and-hold instead of the confirm dialog (option, off)
+            Section {
+                Toggle(L("위험 버튼 길게 눌러 실행"), isOn: $holdOn)
+            } footer: {
+                Text(L("켜면 웹 리모트의 REC · STREAM · EXTERNAL · FTB를 1초 동안 길게 눌러야 실행되고, 확인 창은 뜨지 않습니다. 일찍 떼면 취소됩니다. 끄면 예전처럼 확인 창이 뜹니다. 열린 페이지에도 몇 초 안에 반영됩니다."))
                     .font(.caption).foregroundColor(.secondary)
             }
         }

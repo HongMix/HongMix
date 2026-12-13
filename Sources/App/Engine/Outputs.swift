@@ -124,6 +124,14 @@ struct OutputConfig: Codable, Identifiable, Equatable {
     var reframeHeight: Int = 0
     /// Experimental: enlarge the crop with MetalFX instead of plain scaling.
     var metalFXUpscale = false
+    /// 2.8.9 NDI / DeckLink: own output format instead of the program's (false = same as program).
+    var customFormat = false
+    var fmtWidth = 1920
+    var fmtHeight = 1080
+    /// Output rate (field rate when interlaced, like the program setting); 0 = the program rate. Never above it.
+    var fmtNum = 0
+    var fmtDen = 1
+    var fmtInterlaced = false
 
     var extraBusIndices: [Int] {
         extraAudioBuses.uppercased().compactMap { AudioBus.index(String($0)) }.prefix(8).map { $0 }
@@ -220,6 +228,12 @@ extension OutputConfig {
         d.cropX = min(max(c.value(.cropX, d.cropX), 0), 1)
         d.reframeHeight = c.value(.reframeHeight, d.reframeHeight)
         d.metalFXUpscale = c.value(.metalFXUpscale, d.metalFXUpscale)
+        d.customFormat = c.value(.customFormat, d.customFormat)
+        d.fmtWidth = c.value(.fmtWidth, d.fmtWidth)
+        d.fmtHeight = c.value(.fmtHeight, d.fmtHeight)
+        d.fmtNum = c.value(.fmtNum, d.fmtNum)
+        d.fmtDen = max(1, c.value(.fmtDen, d.fmtDen))
+        d.fmtInterlaced = c.value(.fmtInterlaced, d.fmtInterlaced)
         d.cbr = c.value(.cbr, d.cbr)
         d.source = try? c.decodeIfPresent(BusSource.self, forKey: .source)
         d.audioMinusInput = try? c.decodeIfPresent(UUID.self, forKey: .audioMinusInput)
@@ -386,6 +400,54 @@ enum RecordDisk {
         return Int64(st.f_bavail) * Int64(st.f_bsize)
     }
 
+    /// 2.9.2: `statfs`/`stat` can block for seconds on a stalled NAS or USB disk, and the recording-safety
+    /// estimate runs on the main thread every second — it reads these instead: measured in the background,
+    /// at most ~2 s old. nil = not measured yet. A failed measurement, or one stuck for over 10 s (disk gone,
+    /// NAS hung), reads as 0 bytes free, as before 2.9.2, so the recording-safety alarm still fires.
+    static func cachedFreeBytes(_ path: String) -> Int64? {
+        switch probe.value("free:" + path, { freeBytes(path) }) {
+        case .pending: return nil
+        case .measured(let v): return v ?? 0
+        case .stuck: return 0
+        }
+    }
+    static func cachedVolumeID(_ path: String) -> UInt64? {
+        guard case .measured(let v) = probe.value("vol:" + path, { volumeID(path).map { Int64(bitPattern: $0) } }) else { return nil }
+        return v.map { UInt64(bitPattern: $0) }
+    }
+    static func cachedSameVolume(_ a: String, _ b: String) -> Bool {
+        guard let x = cachedVolumeID(a), let y = cachedVolumeID(b) else { return false }
+        return x == y
+    }
+
+    private static let probe = Probe()
+    private final class Probe: @unchecked Sendable {
+        enum Reading { case pending, measured(Int64?), stuck }
+        private let lock = NSLock()
+        private var values: [String: (v: Int64?, at: CFTimeInterval)] = [:]
+        private var busySince: [String: CFTimeInterval] = [:]
+        /// concurrent: one hung disk must not hold up the others (busySince keeps one probe per key)
+        private let queue = DispatchQueue(label: "HongMix.recorddisk", qos: .utility, attributes: .concurrent)
+        func value(_ key: String, _ measure: @escaping () -> Int64?) -> Reading {
+            lock.lock(); defer { lock.unlock() }
+            let now = ProcessInfo.processInfo.systemUptime
+            let hit = values[key]
+            if let since = busySince[key] {
+                if now - since > 10 { return .stuck }
+            } else if hit.map({ now - $0.at > 2 }) ?? true {
+                busySince[key] = now
+                queue.async {
+                    let v = measure()
+                    self.lock.lock()
+                    self.values[key] = (v, ProcessInfo.processInfo.systemUptime); self.busySince[key] = nil
+                    self.lock.unlock()
+                }
+            }
+            guard let hit else { return .pending }
+            return .measured(hit.v)
+        }
+    }
+
     static func volumeID(_ path: String) -> UInt64? {
         var sb = stat()
         guard stat(existingFolder(path), &sb) == 0 else { return nil }
@@ -528,6 +590,19 @@ final class OutputChannel: ObservableObject, Identifiable {
     private var ndiReceivers: Int32 = 1
     private var ndiIdleTicks = 0
     private var dlOut: OpaquePointer?
+    /// 2.8.9 interlaced DeckLink/NDI: two output frames (fields) woven into one (lock). nil = progressive.
+    private var weaveBuf: UnsafeMutablePointer<UInt8>?
+    private var weaveBytes = 0
+    private var weaveOn = false
+    private var weaveUpperFirst = true
+    /// A first field has been woven since the buffer was made / sending resumed (no half-old first frame).
+    private var weaveHasFirst = false
+    private var weaveFirstIndex: Int64 = .min
+    /// 2.8.9 per-output format (NDI / DeckLink, lock): frames sent per program tick = convA / convB (0 = all,
+    /// unchanged path); convScaler: GPU scale to the output size (nil = program size).
+    private var convA: Int64 = 0
+    private var convB: Int64 = 0
+    private var convScaler: OutputScaler?
     private var format = VideoFormat.defaultFormat
     /// Own size / frame rate for the encoder (lock; set at start).
     private var scaler: OutputScaler?
@@ -549,6 +624,8 @@ final class OutputChannel: ObservableObject, Identifiable {
         if config.kind == .record && state == Int32(MC_STATE_ERROR) { return nil }
         return startedAt
     }
+
+    deinit { weaveBuf?.deallocate() }
 
     init(config: OutputConfig) {
         self.id = config.id
@@ -597,9 +674,36 @@ final class OutputChannel: ObservableObject, Identifiable {
     }
 
     /// Starts the output. Returns an error message on failure.
+    /// NDI / DeckLink: what this output sends (size, rate as frames, interlaced) and the cadence from the program.
+    struct ExternalFormat { var width, height, num, den: Int; var interlaced: Bool; var a: Int64; var b: Int64; var rateClamped = false }
+    static func externalFormat(_ c: OutputConfig, program f: VideoFormat, programInterlaced: Bool) -> ExternalFormat? {
+        guard c.customFormat else {
+            return ExternalFormat(width: f.width, height: f.height, num: f.fpsNum, den: f.fpsDen, interlaced: programInterlaced, a: 0, b: 0)
+        }
+        var num = c.fmtNum > 0 ? c.fmtNum : f.fpsNum, den = c.fmtNum > 0 ? max(1, c.fmtDen) : f.fpsDen
+        guard c.fmtWidth >= 16, c.fmtHeight >= 16 else { return nil }
+        // 2.8.10: a saved output rate above the program's (a 50p output in a 25p show) starts at the program rate
+        // instead of failing to start; the status line says so
+        var clamped = false
+        if Double(num) / Double(den) > f.fps + 0.001 { num = f.fpsNum; den = f.fpsDen; clamped = true }
+        let inter = c.fmtInterlaced && CanvasFormat.interlaceAllowed(width: c.fmtWidth, height: c.fmtHeight, num: num, den: den)
+        let k = CanvasFormat.cadence(programNum: f.fpsNum, programDen: f.fpsDen, num: num, den: den)
+        let same = k.a == k.b
+        return ExternalFormat(width: c.fmtWidth & ~1, height: c.fmtHeight & ~1, num: num, den: den, interlaced: inter,
+                              a: same ? 0 : k.a, b: same ? 0 : k.b, rateClamped: clamped)
+    }
+
+    /// Status-line note when a saved output rate above the program's was lowered (and if that lost the interlace).
+    static func clampNote(_ c: OutputConfig, _ x: ExternalFormat) -> String {
+        let r = CanvasFormat.rateLabel(num: x.num, den: x.den)
+        return c.fmtInterlaced && !x.interlaced ? Lf("출력 레이트를 프로그램(%@)에 맞춤 · 프로그레시브로 송출", r)
+                                                : Lf("출력 레이트를 프로그램(%@)에 맞춤", r)
+    }
+
     @discardableResult
     func start(format: VideoFormat) -> String? {
         if running { return nil }
+        AVSyncTap.shared.abortMeasure(L("녹화·스트리밍·출력이 켜져 측정을 바로 멈췄습니다."))   // B1: test signal off first
         self.format = format
         syncRouting()
         let c = config
@@ -712,29 +816,51 @@ final class OutputChannel: ObservableObject, Identifiable {
             lock.unlock()
         case .ndi:
             guard mc_ndi_available() != 0 else { return fail(L("NDI 런타임이 설치되어 있지 않음")) }
-            guard let h = mc_ndi_send_open(c.ndiName, Int32(format.fpsNum), Int32(format.fpsDen)) else {
+            guard let x = Self.externalFormat(c, program: format, programInterlaced: SwitcherEngine.liveInterlaced) else {
+                return fail(L("출력 크기가 너무 작음"))
+            }
+            let ndiInter = x.interlaced
+            guard let h = mc_ndi_send_open(c.ndiName, Int32(ndiInter && x.num % 2 == 0 ? x.num / 2 : x.num), Int32(ndiInter && x.num % 2 == 0 ? x.den : x.den * (ndiInter ? 2 : 1))) else {
                 return fail(L("NDI 송신기를 만들 수 없음"))
             }
+            if ndiInter { mc_ndi_send_set_interlaced(h, 1) }
             lock.lock()
+            weaveOn = ndiInter
+            weaveUpperFirst = true   // NDI interleaved: field 0 (even lines) is first in time, also for 480i
+            convA = x.a; convB = x.b
             ndiOut = h
             ndiReceivers = 1
             rotator = c.orientation.isIdentity ? nil : FrameRotator(c.orientation)
+            if c.customFormat {   // own size: rotated pictures are fitted in, the rest scaled (GPU)
+                fitter = c.orientation.swapsSize ? OutputScaler(width: x.width, height: x.height) : nil
+                convScaler = !c.orientation.swapsSize && (x.width, x.height) != (format.width, format.height)
+                    ? OutputScaler(width: x.width, height: x.height) : nil
+            }
             lock.unlock()
             state = Int32(MC_STATE_RUNNING)
-            message = Lf("NDI 송출 중: %@", "\(c.ndiName)")
+            message = Lf("NDI 송출 중: %@", "\(c.ndiName)") + (x.rateClamped ? " · " + Self.clampNote(c, x) : "")
         case .decklink:
             let keyOutput = c.deckLinkAlphaMode != "none" || c.deckLinkKey
             var err = [CChar](repeating: 0, count: 256)
-            guard let h = mc_decklink_out_open(Int32(c.deckLinkIndex), Int32(format.width), Int32(format.height),
-                                               Int32(format.fpsNum), Int32(format.fpsDen), keyOutput ? 1 : 0,
-                                               &err, Int32(err.count)) else {
+            guard let x = Self.externalFormat(c, program: format, programInterlaced: SwitcherEngine.liveInterlaced) else {
+                return fail(L("출력 크기가 너무 작음"))
+            }
+            let dlInter = x.interlaced
+            guard let h = mc_decklink_out_open(Int32(c.deckLinkIndex), Int32(x.width), Int32(x.height),
+                                               Int32(x.num), Int32(x.den * (dlInter ? 2 : 1)), keyOutput ? 1 : 0,
+                                               dlInter ? 1 : 0, &err, Int32(err.count)) else {
                 return fail(String(cString: err))
             }
             lock.lock()
+            weaveOn = dlInter
+            weaveUpperFirst = CanvasFormat.upperFieldFirst(height: x.height)
+            convA = x.a; convB = x.b
             dlOut = h
             rotator = c.orientation.isIdentity ? nil : FrameRotator(c.orientation)
-            // SDI keeps its frame size: a portrait picture goes into it pillarboxed
-            fitter = c.orientation.swapsSize ? OutputScaler(width: format.width, height: format.height) : nil
+            // SDI keeps its frame size: a portrait picture goes into it pillarboxed; another size is scaled (GPU)
+            fitter = c.orientation.swapsSize ? OutputScaler(width: x.width, height: x.height) : nil
+            convScaler = !c.orientation.swapsSize && (x.width, x.height) != (format.width, format.height)
+                ? OutputScaler(width: x.width, height: x.height) : nil
             lock.unlock()
             state = Int32(MC_STATE_RUNNING)
             if keyOutput {
@@ -743,6 +869,7 @@ final class OutputChannel: ObservableObject, Identifiable {
             } else {
                 message = L("DeckLink 출력 중")
             }
+            if x.rateClamped { message += " · " + Self.clampNote(c, x) }
         }
         running = true
         delayDumped = false
@@ -812,6 +939,7 @@ final class OutputChannel: ObservableObject, Identifiable {
     }
 
     func stop(waitForClose: Bool = false) {
+        let failedBefore = state == Int32(MC_STATE_ERROR)    // 2.9.3: keep the error, don't say "Saved"
         lock.lock()
         let f = ffOut, n = ndiOut, d = dlOut, box = ffBox
         ffOut = nil
@@ -824,6 +952,9 @@ final class OutputChannel: ObservableObject, Identifiable {
         ffBox = nil
         ndiOut = nil
         dlOut = nil
+        weaveOn = false
+        weaveBuf?.deallocate(); weaveBuf = nil; weaveBytes = 0
+        convA = 0; convB = 0; convScaler = nil
         lock.unlock()
         generation += 1   // callbacks still queued from this encoder are now stale
         // Closing can take a moment (flush + trailer); do it off the main thread for streams,
@@ -846,7 +977,12 @@ final class OutputChannel: ObservableObject, Identifiable {
         backupRemainingSeconds = nil
         connectedSince = nil
         state = Int32(MC_STATE_STOPPED)
-        message = config.kind == .record && !lastFile.isEmpty ? Lf("저장됨: %@", "\((lastFile as NSString).lastPathComponent)") : L("중지됨")
+        if failedBefore && config.kind == .record {
+            // the error message stays (it says why); the file, if any, may be incomplete
+        } else {
+            let saved = config.kind == .record && !lastFile.isEmpty     // (no stat on main: a hung NAS would stall the UI)
+            message = saved ? Lf("저장됨: %@", "\((lastFile as NSString).lastPathComponent)") : L("중지됨")
+        }
         statsText = ""
     }
 
@@ -855,6 +991,12 @@ final class OutputChannel: ObservableObject, Identifiable {
     func pushVideo(_ source: CVPixelBuffer, width sw: Int, height sh: Int, tick: Int64) {
         lock.lock()
         if keepsPreview { previewStore = source }
+        // own output rate (2.8.9, NDI / DeckLink): only the ticks where the output clock starts a frame
+        var outIndex = tick
+        if convB > 0 {
+            guard CanvasFormat.emits(tick: tick, a: convA, b: convB) else { lock.unlock(); return }
+            outIndex = CanvasFormat.outputIndex(tick: tick, a: convA, b: convB)
+        }
         // turned picture (rotation / mirror); a frame whose turn failed is skipped, never sent unturned
         var frame = source, width = sw, height = sh
         if let rf = reframer {
@@ -878,7 +1020,7 @@ final class OutputChannel: ObservableObject, Identifiable {
         } else if let r = rotator {
             guard let t = r.apply(source) else { lock.unlock(); return }
             frame = t
-            if let f = fitter, dlOut != nil, let fitted = f.scale(t) { frame = fitted }
+            if let f = fitter, dlOut != nil || ndiOut != nil, let fitted = f.scale(t) { frame = fitted }
             width = CVPixelBufferGetWidth(frame); height = CVPixelBufferGetHeight(frame)
         }
         if let f = ffOut, tick % Int64(frameDivisor) == 0 {
@@ -894,15 +1036,43 @@ final class OutputChannel: ObservableObject, Identifiable {
         }
         if let n = ndiOut, ndiReceivers <= 0 {   // a receiver that just connected gets pictures within ~0.1 s
             ndiIdleTicks &+= 1
+            weaveHasFirst = false
             if ndiIdleTicks % 6 == 0 { ndiReceivers = mc_ndi_send_connections(n) }
+        }
+        // own output size (2.8.9), scaled on the GPU
+        if let sc = convScaler, (ndiOut != nil && ndiReceivers > 0) || dlOut != nil {
+            guard let pb = sc.scale(frame) else { lock.unlock(); return }
+            frame = pb
+            width = CVPixelBufferGetWidth(frame); height = CVPixelBufferGetHeight(frame)
         }
         if (ndiOut != nil && ndiReceivers > 0) || dlOut != nil {
             CVPixelBufferLockBaseAddress(frame, .readOnly)
             if let raw = CVPixelBufferGetBaseAddress(frame) {
-                let base = UnsafePointer(raw.assumingMemoryBound(to: UInt8.self))
-                let stride = CVPixelBufferGetBytesPerRow(frame)
-                if let n = ndiOut, ndiReceivers > 0 { mc_ndi_send_video(n, base, Int32(width), Int32(height), Int32(stride)) }
-                if let d = dlOut { mc_decklink_out_video(d, base, Int32(stride)) }
+                var base = UnsafePointer(raw.assumingMemoryBound(to: UInt8.self))
+                var stride = CVPixelBufferGetBytesPerRow(frame)
+                var send = true
+                if weaveOn {
+                    // Interlaced: the earlier output frame of each pair gives the first field, the later one the
+                    // second; the woven frame goes out with the second (the canvas runs at the field rate).
+                    let rowBytes = width * 4
+                    if weaveBytes != rowBytes * height {   // first frame, or the size changed: not per frame
+                        weaveBuf?.deallocate()
+                        weaveBuf = .allocate(capacity: rowBytes * height)
+                        weaveBuf!.initialize(repeating: 0, count: rowBytes * height)
+                        weaveBytes = rowBytes * height
+                        weaveHasFirst = false
+                    }
+                    let field = Int(outIndex & 1)
+                    CanvasFormat.weave(into: weaveBuf!, dstStride: rowBytes, from: base, srcStride: stride, rowBytes: rowBytes,
+                                       height: height, rowParity: CanvasFormat.weaveRowParity(field: field, upperFirst: weaveUpperFirst))
+                    // 2.8.10: the second field pairs only with the first field of the frame just before it (a frame
+                    // skipped by an early return must not weave in a field two frames old)
+                    if field == 0 { weaveHasFirst = true; weaveFirstIndex = outIndex }
+                    send = field == 1 && weaveHasFirst && outIndex == weaveFirstIndex &+ 1
+                    base = UnsafePointer(weaveBuf!); stride = rowBytes
+                }
+                if send, let n = ndiOut, ndiReceivers > 0 { mc_ndi_send_video(n, base, Int32(width), Int32(height), Int32(stride)) }
+                if send, let d = dlOut { mc_decklink_out_video(d, base, Int32(stride)) }
             }
             CVPixelBufferUnlockBaseAddress(frame, .readOnly)
         }
@@ -1023,19 +1193,21 @@ extension OutputChannel {
         writeBytesPerSecond = rate
         guard rate > 0, !lastFile.isEmpty else { remainingSeconds = nil; backupRemainingSeconds = nil; return }
         let reserve = OutputConfig.recordDiskReserve
-        let mainFree = RecordDisk.freeBytes(lastFile) ?? 0
+        // 2.9.2: cached (never blocks the main thread on a slow disk); keep the last estimate until measured
+        guard let mainFree = RecordDisk.cachedFreeBytes(lastFile) else { return }
         var usable = Double(mainFree)
         let mirroring = backupState == 1 && !backupFile.isEmpty
-        if let spill = config.spillFolderPath, !RecordDisk.sameVolume(lastFile, spill) {
+        if let spill = config.spillFolderPath, !RecordDisk.cachedSameVolume(lastFile, spill) {
             // moves to the spill disk at the reserve; while mirroring onto that disk, the backup uses it too
+            guard let spillBytes = RecordDisk.cachedFreeBytes(spill) else { return }
             let mainPart = max(0, Double(mainFree - reserve))
-            var spillFree = Double(max(0, (RecordDisk.freeBytes(spill) ?? 0) - reserve))
-            if mirroring && RecordDisk.sameVolume(backupFile, spill) { spillFree = max(0, spillFree - mainPart) }
+            var spillFree = Double(max(0, spillBytes - reserve))
+            if mirroring && RecordDisk.cachedSameVolume(backupFile, spill) { spillFree = max(0, spillFree - mainPart) }
             usable = mainPart + spillFree
         }
         let left = usable / rate
         if remainingSeconds.map({ abs($0 - left) >= 1 }) ?? true { remainingSeconds = left }
-        if mirroring, let bf = RecordDisk.freeBytes(backupFile) {
+        if mirroring, let bf = RecordDisk.cachedFreeBytes(backupFile) {
             let b = Double(bf) / rate
             if backupRemainingSeconds.map({ abs($0 - b) >= 1 }) ?? true { backupRemainingSeconds = b }
         } else if backupRemainingSeconds != nil {
@@ -1154,7 +1326,7 @@ final class RecordingSafety: ObservableObject {
         if let folder = e.multiCorderFolderPath {
             mcRate.add(e.multiCorderBytesWritten())
             let rate = mcRate.bytesPerSecond ?? 0
-            let left = rate > 0 ? RecordDisk.freeBytes(folder).map { Double($0) / rate } : nil
+            let left = rate > 0 ? RecordDisk.cachedFreeBytes(folder).map { Double($0) / rate } : nil
             if multiCorderRemainingSeconds.map({ abs($0 - (left ?? -1)) >= 1 }) ?? (left != nil) { multiCorderRemainingSeconds = left }
             consider("multicorder", "MultiCorder", left, backup: false)
         } else {

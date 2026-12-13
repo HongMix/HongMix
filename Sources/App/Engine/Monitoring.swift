@@ -173,6 +173,7 @@ final class Blackbox: ObservableObject {
     private let queue = DispatchQueue(label: "HongMix.blackbox", qos: .utility)
     private var lastOf: [Kind: Date] = [:]
     static var folder: String { ("~/Movies/HongMix/Incidents" as NSString).expandingTildeInPath }
+    init() { Self.pruneSoon() }
 
     var kindLabel: (Kind) -> String = { k in
         switch k {
@@ -222,6 +223,7 @@ final class Blackbox: ObservableObject {
         let now = Date()
         lastOf[kind] = now
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd_HH-mm-ss"
+        f.locale = Locale(identifier: "en_US_POSIX"); f.calendar = Calendar(identifier: .gregorian)   // 2.9.3: pruning reads it back
         let folder = (Blackbox.folder as NSString).appendingPathComponent("\(f.string(from: now))_\(kind.rawValue)")
         try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         for (k, t) in thumbs.enumerated() { write(t.1, to: folder, name: String(format: "before_%02d.jpg", k + 1)) }
@@ -232,6 +234,35 @@ final class Blackbox: ObservableObject {
         if incidents.count > 200 { incidents.removeLast() }
         pendingAfter.append((inc.id, 10))
         appendLog(inc)
+        Self.pruneSoon()
+    }
+
+    /// 2.9.3: the Incidents folder grew without end (a flapping link adds a folder every 10 s). Keeps the newest
+    /// 1000 incident folders and none older than 60 days; only folders HongMix made ("yyyy-MM-dd_HH-mm-ss_kind").
+    /// Off the main thread, at most once an hour (and once at start).
+    private static var lastPrune: TimeInterval = -.infinity
+    static func pruneSoon() {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastPrune > 3600 else { return }
+        lastPrune = now
+        DispatchQueue.global(qos: .utility).async { prune(folder, keep: 1000, maxAgeDays: 60, now: Date()) }
+    }
+    static func prune(_ dir: String, keep: Int, maxAgeDays: Int, now: Date) {
+        let fm = FileManager.default
+        guard let names = try? fm.contentsOfDirectory(atPath: dir) else { return }
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd_HH-mm-ss"; f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = Calendar(identifier: .gregorian)
+        let ours = names.compactMap { n -> (String, Date)? in
+            guard n.count > 20, let d = f.date(from: String(n.prefix(19))) else { return nil }
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: (dir as NSString).appendingPathComponent(n), isDirectory: &isDir), isDir.boolValue
+            else { return nil }
+            return (n, d)
+        }.sorted { $0.1 > $1.1 }
+        let oldest = now.addingTimeInterval(-Double(maxAgeDays) * 86400)
+        for (i, e) in ours.enumerated() where i >= keep || e.1 < oldest {
+            try? fm.removeItem(atPath: (dir as NSString).appendingPathComponent(e.0))
+        }
     }
 
     private func write(_ data: Data, to folder: String, name: String) {

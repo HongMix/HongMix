@@ -15,6 +15,9 @@
 #include "include/cef_version.h"
 #include "include/cef_application_mac.h"
 #include "include/cef_browser.h"
+#include "include/cef_request_handler.h"
+#include <deque>
+#include <dispatch/dispatch.h>
 #include "include/cef_client.h"
 #include "include/cef_render_handler.h"
 #include "include/cef_audio_handler.h"
@@ -180,7 +183,8 @@ class Client : public CefClient,
                public CefAudioHandler,
                public CefLifeSpanHandler,
                public CefLoadHandler,
-               public CefDisplayHandler {
+               public CefDisplayHandler,
+               public CefRequestHandler {
 public:
     Client(int w, int h, mc_web_callbacks cb) : w_(w), h_(h), cb_(cb) {}
     // CEF drops its last reference only after every render / audio / status callback has returned, so
@@ -195,6 +199,7 @@ public:
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
     CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+    CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
 
     // ---- render
     void GetViewRect(CefRefPtr<CefBrowser>, CefRect &rect) override { rect = CefRect(0, 0, w_, h_); }
@@ -277,6 +282,34 @@ public:
         cb_.on_status(cb_.user, 2, m.c_str());
     }
 
+    // ---- 2.9.2: the page's renderer process died (out of memory, crash, killed) — the input would otherwise
+    // freeze on its last frame with no word. Tell the input (status 4, attempt number) and reload after
+    // 1 / 2 / 4 s; more than 3 in a minute → stop trying (status 5) so a page that keeps crashing can't loop.
+    void OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus status, int error_code,
+                                   const CefString &) override {
+        if (closed_) return;
+        double now = CFAbsoluteTimeGetCurrent();
+        while (!crashes_.empty() && now - crashes_.front() > 60) crashes_.pop_front();
+        crashes_.push_back(now);
+        int n = (int)crashes_.size();
+        NSLog(@"[mc_web] renderer process terminated (status %d, code %d), crash %d in the last minute",
+              (int)status, error_code, n);
+        if (n > 3) {
+            if (cb_.on_status) cb_.on_status(cb_.user, 5, "");
+            return;
+        }
+        if (cb_.on_status) cb_.on_status(cb_.user, 4, std::to_string(n).c_str());
+        CefRefPtr<Client> me(this);
+        CefRefPtr<CefBrowser> b = browser;
+        // with the external message pump CEF's UI thread is the main thread
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((1 << (n - 1)) * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            if (me->closed_ || me->browser_ == nullptr) return;
+            NSLog(@"[mc_web] reloading after renderer crash");
+            b->Reload();
+        });
+    }
+
     CefRefPtr<CefBrowser> browser() { return browser_; }
     void setPendingURL(const std::string &u) { pendingURL_ = u; }
     void markClosed() { closed_ = true; }
@@ -289,6 +322,7 @@ private:
     int channels_ = 2;
     int rate_ = 48000;
     std::atomic<bool> closed_{false};   // read on the audio thread
+    std::deque<double> crashes_;        // renderer crash times (main thread)
     IMPLEMENT_REFCOUNTING(Client);
 };
 

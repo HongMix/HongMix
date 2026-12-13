@@ -1,0 +1,96 @@
+<sub>HongMix 2.9.1 Manual · [Contents](README.md)</sub>
+
+# 6. Input settings
+
+Double-click an input tile, or use the ⚙ menu › **Properties…**. Tabs: **General**, **Color Adjust**, **Key / Fill & Key**, **Position**, **Layers**, **Audio Settings**, and, depending on the input, **Playback**, **List**, **Triggers** and **PTZ**. The edit preview stays fixed on the right while only the settings on the left scroll.
+
+## Position
+
+<img src="../images/en-04-position.png" width="640" alt="Position editing">
+
+- Drag inside the box to move it, and drag the yellow corners to resize.
+- Drag the orange edge handles to crop. **Option**-drag moves the visible part within the cropped area.
+- Type into the number fields, or use **↑↓** (one step) and **⇧+↑↓** (ten steps). **Opacity** and **Rotation** work the same way.
+- **Fit** (keeps the aspect ratio, black bars), **Fill** (keeps the aspect ratio, overflow is cropped), **Stretch** (ignores the aspect ratio), horizontal and vertical zoom for LED wide screens, **Center**, and **Reset position**.
+
+## Layers (split screens and PIP)
+
+<img src="../images/en-05-layers.png" width="640" alt="Layer editing and presets">
+
+To build a 4-up split screen:
+
+1. Add **Add Input › Colour › Transparent** (or a background color).
+2. Open that input's **Layers** tab.
+3. Pick a layout under **Apply Template**: 2-, 3-, 4- (2×2), 9- (3×3) and 16-up, 1+3, 1+5, PIP and more.
+4. Pick an input for each cell, or use **Auto-assign Inputs** to fill 1, 2, 3… in order.
+5. Set **Fit** / **Fill**, **Gap** and **Border**.
+6. Send this input to Program or to an overlay.
+
+- **Select several** (⇧-click, ⌘A), then align, make horizontal/vertical gaps equal, or use **Same Size**.
+- **Snap**: sticks to the edges and centers of the screen and of other layers.
+- **Trim Transparent Background**: removes empty transparent margins from titles and PNGs so fill is based on the real graphic.
+- **Presets**: **Save Current Placement as Preset…**. Reuse them on other inputs and in other projects. API: `LayerPreset`.
+- **⌘Z** undoes the last change.
+
+## Color correction and LUTs
+
+- **Light**: exposure (−3 to +3 stops), contrast, highlights, shadows, blacks.
+- **Color**: temperature, tint, saturation, hue.
+- **Lift / Gamma / Gain**: R, G and B for dark, mid and bright areas. **Reset All**.
+- **LUT**: 3D `.cube` files, strength 0–100%. Convert S-Log3, V-Log and C-Log to Rec.709. Processed on the GPU.
+
+## Key
+
+**Key / Fill & Key**: chroma key, alpha, and **AI background removal**, which keeps only the person with no green screen (transparent, blur or image background; Fast, Balanced, Accurate). For 59.94p, Fast is recommended.
+
+- Chroma key **Mode › Advanced**: matte, edge, spill removal, choke, soft edge.
+- In a 1080p59.94 test, up to four HD key inputs or two 4K key inputs fit inside a frame. Four 4K inputs exceeded the frame time.
+
+> [!WARNING]
+> Always test AI background removal and chroma key with the real camera and lighting before the show.
+
+## AI upscaling
+
+On Apple Silicon with macOS 26 or later, this sharpens low-resolution sources (for example a 720p webcam or old footage) in real time. Until the input is in Program, Preview or a layer that is on the stream, it stays idle and uses no GPU.
+
+## Triggers
+
+Runs functions automatically when an input enters or leaves Program, enters or leaves an overlay, finishes playing, or when a countdown reaches 0. "This input" means itself, you can add a delay in ms, and ▶ tests it immediately.
+
+> [!TIP]
+> **Use it when** the opener video ends and you want an automatic Fade to Camera 1, a sound effect when a lower third goes up, or a Script to run when a countdown hits 0 ([Chapter 13](13-external-control.md#scripts)).
+
+## PTZ
+
+<img src="../../screenshots/2.9.0/ptz-window-en.png" width="640" alt="PTZ window">
+
+**Connect**
+1. In the input settings **PTZ** tab of a live input (Camera, NDI, SRT, capture card), choose the **Connection**: VISCA (IP address, port, **VISCA address**) or NDI (controls through this input's NDI connection; only for cameras that support NDI PTZ).
+2. Click **Connect**.
+3. Move the camera to the position you want, type a name and click **+ Save current position** to make a preset. Right-click a preset = **Save current position again** / Delete. For Sony cameras, turn on **Presets start at 0 (Sony)**.
+4. **Move to preset when put in Preview**: when you put the input in Preview, the camera pre-moves to the chosen preset. **A camera that is in Program does not move.**
+
+**PTZ Control window** (**PTZ** on the bottom bar)
+- **1–9** select a camera, **W A S D** pan/tilt (Shift = faster), **Q / E** zoom, **Z / X** focus, **F** autofocus, **U I O · J K L · M , .** = presets 1–9, **Home**.
+- **Follow Preview**: automatically selects the camera you put in Preview.
+- **Speed**, **Smooth start / stop**.
+- Keys work only while this window is in front, and the camera stops when you release the key or leave the window.
+
+**Person tracking**
+1. Click **Track** and click the person to follow on screen ("Tracking: click someone to follow them").
+2. Choose the framing under **Shot sizes**: **Close**, **Waist**, **Full**. With **Zoom along** on, it adjusts zoom as the person gets closer or farther.
+3. **Pan lock** / **Tilt lock** make it follow in one direction only (for example a presenter walking left and right across a stage).
+4. Tracking stops when you press **Track** again or use the joystick, a preset or Home. If it loses the person it waits with "Person lost, waiting...".
+
+- **Control surface look**: shows a joystick ring, zoom fader and knobs (the PTZ joystick in the modules layout looks the same).
+
+> [!TIP]
+> **Use it when — person tracking**
+> You need to follow one speaker without a camera operator. Before the show, set it to **Waist** and turn on **Tilt lock** for less shake. If someone else walks into the shot during the show, turn tracking off and go back to a preset.
+
+> [!WARNING]
+> Tracking is computed on the Mac with Vision. Always test it with the real camera and lighting before the show.
+
+---
+
+[← 5. Overlays 1–8](05-overlays.md) · [Contents](README.md) · [7. Audio mixer →](07-audio-mixer.md)

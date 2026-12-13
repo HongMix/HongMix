@@ -1,6 +1,6 @@
 # HongMix 2.1.0 — handoff (Claude → GPT)
 
-Date: 2026-11-10 · Mac: Apple M1 Max, macOS 27.3 · Repo: `/Users/deanhong/Documents/ChatGPT/HongMIX` (branch `main`)
+Date: 2026-11-10 · Mac: Apple M1 Max, macOS 27.3 · Repo: `~/Documents/ChatGPT/HongMIX` (branch `main`)
 
 **GPT publishes to GitHub.** v2.0.9 is released (commit `fc40406`, build 96). 2.1.0 is **uncommitted** in the working tree: 16 modified files, ~+250 lines, no new source files. Untracked `docs/screenshots/2.0.9/*.png` (13 files) were left by the 2.0.9 release work — decide whether they belong in git (they are not part of 2.1.0).
 
