@@ -245,16 +245,24 @@ enum AVSyncLogic {
     /// Bins usable for the face check: mouth known (exactly one face) and, per 2 s window, that face talking —
     /// windows whose mouth movement (std) is in the lower half are dropped (a silent player on a table shot while
     /// a commentator talks). The audio is masked at the same bins.
-    static func talkingMask(_ mouth: [Double], window: Int = 200) -> [Bool] {
+    /// 2.9.3: a window whose picture is frozen (mouth exactly still) or whose sound is flat (silence: a paused
+    /// input) is never "talking", even when every window is like that (the median rule keeps them all then).
+    static func talkingMask(_ mouth: [Double], audio: [Double]? = nil, window: Int = 200) -> [Bool] {
         var keep = mouth.map { !$0.isNaN }
+        func std(_ v: [Double]) -> Double {
+            guard !v.isEmpty else { return 0 }
+            let m = v.reduce(0, +) / Double(v.count)
+            return (v.map { ($0 - m) * ($0 - m) }.reduce(0, +) / Double(v.count)).squareRoot()
+        }
         var stds: [(range: Range<Int>, std: Double)] = []
         var i = 0
         while i < mouth.count {
             let r = i..<min(mouth.count, i + window)
             let v = r.compactMap { mouth[$0].isNaN ? nil : mouth[$0] }
-            if v.count >= window / 4 {
-                let m = v.reduce(0, +) / Double(v.count)
-                stds.append((r, (v.map { ($0 - m) * ($0 - m) }.reduce(0, +) / Double(v.count)).squareRoot()))
+            let still = v.count >= window / 4 && std(v) < 1e-4
+            let silent = audio.map { a in std(r.compactMap { $0 < a.count && !a[$0].isNaN ? a[$0] : nil }) < 1e-3 } ?? false
+            if v.count >= window / 4 && !still && !silent {
+                stds.append((r, std(v)))
             } else {
                 for j in r { keep[j] = false }
             }
@@ -273,7 +281,7 @@ enum AVSyncLogic {
     /// ≥ 1.6 high, 1.2–1.6 low, else (or under `minUsable` s of usable time) unknown.
     static func faceSync(mouth: [Double], audio: [Double], maxLagMs: Double = 500, minUsable: Double = 8) -> FaceResult? {
         let n = min(mouth.count, audio.count)
-        let keep = talkingMask(Array(mouth.prefix(n)))
+        let keep = talkingMask(Array(mouth.prefix(n)), audio: Array(audio.prefix(n)))
         let m = (0..<n).map { keep[$0] ? mouth[$0] : .nan }
         let a = (0..<n).map { keep[$0] ? audio[$0] : .nan }
         let usable = Double(keep.filter { $0 }.count) / 100

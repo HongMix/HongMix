@@ -77,6 +77,15 @@ for shift in [-30, -4, 0, 4, 12, 40] {
 check((AVSyncLogic.faceSync(mouth: [Double](repeating: .nan, count: 1200), audio: (0..<1200).map { Double($0 % 13) })?
         .confidence ?? .unknown) == .unknown, "no face → unknown")
 
+// 2.9.3: a paused input (frozen mouth, silent sound) is never usable talking time
+do {
+    let frozen = [Double](repeating: 0.05, count: 3000), silence = [Double](repeating: log(1e-4), count: 3000)
+    check((AVSyncLogic.faceSync(mouth: frozen, audio: silence)?.usableSeconds ?? 0) == 0, "paused: usable 0")
+    var v = 0.0
+    let moving = (0..<3000).map { _ -> Double in v = 0.8 * v + Double.random(in: -1...1); return v }
+    check((AVSyncLogic.faceSync(mouth: moving, audio: silence)?.usableSeconds ?? 0) == 0, "silent: usable 0")
+}
+
 // resample: gaps stay empty
 let rs = AVSyncLogic.resample([(0, 0), (10, 10), (100, 0)], firstBin: 0, count: 20)
 check(abs(rs[5] - 5) < 1e-9 && rs[15].isNaN, "resample")
