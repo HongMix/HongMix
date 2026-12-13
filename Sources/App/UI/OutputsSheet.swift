@@ -211,6 +211,7 @@ struct BusSourcesBar: View {
 struct OutputRow: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var output: OutputChannel
+    @AppStorage("outputsShowSource") private var showsSource = false   // Settings › Appearance; off = the list as before
 
     /// "Program", "Output 2: Preview", "3. Camera 2", "MultiView": the picture this output sends.
     private var sourceText: String {
@@ -234,8 +235,10 @@ struct OutputRow: View {
                 HStack(spacing: 5) {
                     Text(output.config.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                     // what it sends, so five NDI outputs read at a glance
-                    Text("→ " + sourceText).font(.system(size: 11, weight: .semibold)).foregroundColor(.accentColor)
-                        .lineLimit(1).layoutPriority(1)
+                    if showsSource {
+                        Text("→ " + sourceText).font(.system(size: 11, weight: .semibold)).foregroundColor(.accentColor)
+                            .lineLimit(1).layoutPriority(1)
+                    }
                 }
                 Text(output.message.isEmpty ? output.config.kind.label : output.message)
                     .font(.system(size: 11))

@@ -3648,5 +3648,7 @@
   "브라우저 입력의 페이지가 새 창을 열 때의 동작입니다. 페이지를 다시 열면 적용됩니다.": "What happens when a page in a Browser input opens a new window. Applies when the page reopens.",
   "실장비 확인 전": "untested on hardware",
   "맞춤 결과가 불확실합니다. 그래도 적용할까요?": "The match result is uncertain. Apply it anyway?",
-  "그래도 적용": "Apply anyway"
+  "그래도 적용": "Apply anyway",
+  "외부 출력 목록에 출력마다 소스 표시": "Show each output's source in the External Outputs list",
+  "External Outputs 왼쪽 목록에서 이름 뒤에 보내는 그림을 보여 줍니다 (→ Program, → Output 2: Preview, → 3. 카메라).": "The External Outputs list shows the picture each output sends after its name (→ Program, → Output 2: Preview, → 3. Camera)."
 }

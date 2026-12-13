@@ -190,6 +190,7 @@ struct AppearanceSettings: View {
     @AppStorage(AppLook.compactKey) private var compactLook = false
     @AppStorage(TransitionColumn.clockKey) private var transitionClock = false
     @AppStorage(ModulesLayout.key) private var modulesLayout = false
+    @AppStorage("outputsShowSource") private var outputsShowSource = false
 
     var body: some View {
         Form {
@@ -202,6 +203,9 @@ struct AppearanceSettings: View {
                 Text(L("Monochrome: 흑백 화면에 색은 의미에만 (Program 빨강 · Preview 초록), 상단·하단 바는 유리 재질. 기본: 기존 HongMix 화면 (Output 초록 · Preview 주황)."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("하드웨어 모양 (입체 버튼 · 믹서 채널 · 트랜지션 패널)"), isOn: $hardwareLook)
+                Toggle(L("외부 출력 목록에 출력마다 소스 표시"), isOn: $outputsShowSource)
+                Text(L("External Outputs 왼쪽 목록에서 이름 뒤에 보내는 그림을 보여 줍니다 (→ Program, → Output 2: Preview, → 3. 카메라)."))
+                    .font(.caption).foregroundColor(.secondary)
                 Text(L("끄면 예전처럼 평평하고 깔끔한 화면입니다."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("배경에 금속 질감 (브러시드 메탈)"), isOn: $metalTexture)
