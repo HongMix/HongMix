@@ -603,14 +603,7 @@ private struct PrompterLinkRow: View {
         }
     }
 
-    static func qrImage(_ s: String) -> NSImage? {
-        guard let f = CIFilter(name: "CIQRCodeGenerator") else { return nil }
-        f.setValue(Data(s.utf8), forKey: "inputMessage")
-        f.setValue("M", forKey: "inputCorrectionLevel")
-        guard let out = f.outputImage?.transformed(by: CGAffineTransform(scaleX: 8, y: 8)),
-              let cg = CIContext().createCGImage(out, from: out.extent) else { return nil }
-        return NSImage(cgImage: cg, size: NSSize(width: out.extent.width, height: out.extent.height))
-    }
+    static func qrImage(_ s: String) -> NSImage? { QRInvite.image(s, scale: 8) }   // 2.9.5: one QR helper
 }
 
 /// Module column: preview, transport and the blocks to jump to.

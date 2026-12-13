@@ -180,7 +180,6 @@ final class TitleInput: InputSource {
     private var animTo: Double = 1
     private var animStart: CFTimeInterval = 0
     private var tickerOrigin: CFTimeInterval = CACurrentMediaTime()
-    private var imageCache: [String: CGImage] = [:]
     private var docSnapshot: TitleDocument          // render-thread copy (stateLock)
     // live captions (stateLock): rows + line scroll animation
     private var capFrame: CaptionFrame?

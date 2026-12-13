@@ -179,14 +179,6 @@ static float3 zoomed(texture2d<float> tex, texture2d<float> texC, sampler smp, f
     return layerRGB(tex, texC, smp, 0.5 + (uv - 0.5) / scale, L, dw, dh);
 }
 
-static float3 overlayOver(float3 c, texture2d<float> tex, texture2d<float> texC, sampler smp, float2 uv, constant LayerParams &L,
-                          float dw, float dh) {
-    if (L.has == 0 || L.mixAlpha <= 0.0) return c;
-    float4 o = sampleLayer(tex, texC, smp, uv, L, dw, dh);
-    float a = o.a * L.mixAlpha;
-    return o.rgb * a + c * (1.0 - a);
-}
-
 /// Premultiplied "over" that also accumulates alpha (alpha output buses).
 static float4 overlayOver4(float4 acc, texture2d<float> tex, texture2d<float> texC, sampler smp, float2 uv, constant LayerParams &L,
                            float dw, float dh) {

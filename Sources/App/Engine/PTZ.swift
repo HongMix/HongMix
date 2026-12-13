@@ -235,7 +235,6 @@ enum VISCA {
     /// CAM_Memory: reset 8x 01 04 3F 00 pp FF, set 01, recall 02
     static func presetRecall(address: Int, preset: Int) -> [UInt8] { memory(address, 0x02, preset) }
     static func presetStore(address: Int, preset: Int) -> [UInt8] { memory(address, 0x01, preset) }
-    static func presetReset(address: Int, preset: Int) -> [UInt8] { memory(address, 0x00, preset) }
     private static func memory(_ a: Int, _ op: UInt8, _ n: Int) -> [UInt8] {
         [header(a), 0x01, 0x04, 0x3F, op, UInt8(max(0, min(0xFE, n))), 0xFF]
     }
@@ -317,7 +316,6 @@ enum VISCAIPFrame {
     static let command: UInt16 = 0x0100
     static let inquiry: UInt16 = 0x0110
     static let reply: UInt16 = 0x0111
-    static let deviceSetting: UInt16 = 0x0120
     static let control: UInt16 = 0x0200
     static let controlReply: UInt16 = 0x0201
 
@@ -460,8 +458,10 @@ final class VISCAClient: PTZBackend {
         }
     }
 
-    /// Motion commands deduplicated per kind; nil = not a continuous motion.
+    /// Motion commands deduplicated per kind; nil = not a continuous motion (`PTZCommand.isMotion`: such commands
+    /// are sent with queueIfNotReady false, so they are never queued while disconnected).
     private static func motionKind(_ c: PTZCommand) -> Int? {
+        guard c.isMotion else { return nil }
         switch c {
         case .panTilt: return 0
         case .zoom: return 1
@@ -1355,11 +1355,6 @@ final class PTZManager {
 
     /// Is this input's camera following someone? (Main thread; no controller is created for it.)
     func isTracking(_ id: UUID) -> Bool { controllers[id]?.tracking != nil }
-
-    /// True when the input has a PTZ configuration, or is an NDI input (NDI PTZ is tried automatically).
-    func isPTZCapable(_ input: InputSource) -> Bool {
-        input.config.ptz != nil || input.kind == .ndi
-    }
 
     private func previewChanged(_ id: UUID?) {
         guard let e = engine, let id, e.previewID == id, let input = e.input(withID: id) else { return }

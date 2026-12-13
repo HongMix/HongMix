@@ -1,31 +1,5 @@
 import SwiftUI
 
-/// Bottom-bar "Overlay" button: opens the overlay channel / stinger settings.
-struct OverlaySettingsButton: View {
-    @Environment(SwitcherEngine.self) var engine
-    @ViewState private var show = false
-
-    var body: some View {
-        Button {
-            show = true
-        } label: {
-            Text("Overlay")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(.white)
-                .padding(.horizontal, 14)
-                .frame(height: 30)
-                .background(engine.overlayOn.contains(true) ? Theme.overlay : Theme.button)
-                .clipShape(RoundedRectangle(cornerRadius: 3))
-                .hmBevel(cornerRadius: 3)
-        }
-        .buttonStyle(.plain)
-        .help(L("오버레이 채널 1~8 / Stinger 설정"))
-        .sheet(isPresented: $show) {
-            OverlaySettingsSheet().environment(engine)
-        }
-    }
-}
-
 struct OverlaySettingsSheet: View {
     @Environment(SwitcherEngine.self) var engine
     @Environment(\.dismiss) private var dismiss

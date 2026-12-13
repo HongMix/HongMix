@@ -1012,12 +1012,6 @@ final class MIDIControl: ObservableObject {
     @Published private(set) var status = ""
 
     static var templates: [MIDITemplate] { MIDITemplate.all }
-    /// Continuous targets offered for faders/knobs (function, label).
-    static var continuousTargets: [(function: String, label: String)] {
-        [("SetFader", L("T-바")), ("SetVolume", L("입력 볼륨")), ("SetMasterVolume", L("마스터 볼륨")),
-         ("SetHeadphonesVolume", L("헤드폰 볼륨"))] +
-        AudioBus.aux.map { ("SetBus\($0)Volume", Lf("버스 %@ 볼륨", $0)) }
-    }
 
     private let router = MIDIRouter()
     /// Behringer X-Touch / Mackie Control surface (MackieControl.swift).
@@ -1182,14 +1176,7 @@ final class MIDIControl: ObservableObject {
 
     // MARK: editing
 
-    func addMapping(_ m: MIDIMapping) { mappings.append(m) }
-    func updateMapping(_ m: MIDIMapping) {
-        if let i = mappings.firstIndex(where: { $0.id == m.id }) { mappings[i] = m }
-    }
     func removeMapping(id: UUID) { mappings.removeAll { $0.id == id } }
-    func removeMappings(for device: Device) {
-        mappings.removeAll { $0.deviceName.caseInsensitiveCompare(device.name) == .orderedSame || ($0.deviceUniqueID != 0 && $0.deviceUniqueID == device.uniqueID) }
-    }
 
     /// Applies a built-in template to a device (replacing that device's mappings unless `replace` is false).
     func applyTemplate(id: String, to device: Device, replace: Bool = true) {
@@ -1204,8 +1191,6 @@ final class MIDIControl: ObservableObject {
         status = Lf("MIDI 템플릿 적용됨: %@", t.name)
     }
 
-    /// Re-sends every LED (e.g. after the controller was power-cycled on a hub).
-    func resendLEDs() { router.updateLEDs(force: true) }
     func rescanDevices() { router.transport.refresh(); refreshDevices() }
 }
 

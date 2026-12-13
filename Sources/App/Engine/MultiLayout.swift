@@ -96,9 +96,6 @@ final class MultiLayoutInput: InputSource {
 
     // MARK: control (main thread)
 
-    /// The scene on air (index into scenes).
-    var liveScene: Int { multiLayout.scene }
-
     /// Take a scene: the boxes animate to it (its own length and way in / out).
     func take(scene index: Int) {
         guard multiLayout.scenes.indices.contains(index) else { return }

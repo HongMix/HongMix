@@ -34,7 +34,6 @@ final class FullscreenOutput: NSObject, ObservableObject {
     private var window: FullscreenWindow?
     private weak var engine: SwitcherEngine?
     private var screenObserver: NSObjectProtocol?
-    private var hintTimer: Timer?
     private var coversAppScreen = false
     /// Mode of the window currently on screen. It can differ from the saved mode while a normal
     /// Output Window temporarily fills its display.
@@ -133,14 +132,6 @@ final class FullscreenOutput: NSObject, ObservableObject {
         }
     }
 
-    /// Kept for older call sites.
-    static func screenNames() -> [String] { screens().map { $0.name } }
-
-    var displayLabel: String {
-        if displayID == 0 { return L("자동") }
-        return FullscreenOutput.screens().first { $0.id == displayID }?.name ?? L("연결 안 됨")
-    }
-
     /// The chosen monitor, if it is connected (nil for automatic or when it is unplugged).
     private func chosenScreen() -> NSScreen? {
         guard displayID != 0 else { return nil }
@@ -174,13 +165,6 @@ final class FullscreenOutput: NSObject, ObservableObject {
             show(engine: engine)
         }
         objectWillChange.send()   // the views that show the display output observe it (not the whole engine)
-    }
-
-    /// Older call sites (index into NSScreen.screens).
-    func setScreen(_ index: Int, engine: SwitcherEngine) {
-        let list = FullscreenOutput.screens()
-        guard list.indices.contains(index) else { return }
-        setDisplay(list[index].id, engine: engine)
     }
 
     func setSource(_ src: BusSource, engine: SwitcherEngine) {

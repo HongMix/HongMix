@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """English UI check: every Korean L("…") / Lf("…") / WL("…") key in Sources/App must exist in Resources/en.json,
 and L() must not be cached in a `static let` (it would keep the first language after a switch).
-Run by build-cli.sh; exit 1 = missing translations (listed)."""
+2.9.5, the other way: every Korean key in en.json must still be used — each Korean piece of it (split at %@ / %s /
+%d … placeholders) must appear somewhere in Sources/ or Resources/ — so the file doesn't grow back with dead text.
+Run by build-cli.sh; exit 1 = missing translations, cached L() or stale keys (listed)."""
 import json, os, re, sys
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -33,8 +35,31 @@ for d, _, files in os.walk(os.path.join(root, "Sources/App")):
             if sl and call.search(sl.group(1)) and hangul.search(sl.group(1)):
                 cached.append(f"{rel}:{n}: static let with L() — use a computed static var")
 
-for title, items in (("Missing in en.json", missing), ("Cached translations", cached)):
+# stale keys: nothing in the sources can produce them any more
+corpus = []
+for base in ("Sources", "Resources"):
+    for d, _, files in os.walk(os.path.join(root, base)):
+        for f in files:
+            p = os.path.join(d, f)
+            if os.path.abspath(p) == os.path.abspath(os.path.join(root, "Resources/en.json")):
+                continue
+            if not re.search(r"\.(swift|c|h|m|mm|cpp|metal|js|html|css|json|txt|strings|plist)$", f):
+                continue
+            try:
+                corpus.append(open(p, encoding="utf-8").read())
+            except (UnicodeDecodeError, OSError):
+                pass
+text = "\n".join(corpus)
+text_un = text.replace("\\n", "\n").replace('\\"', '"').replace("\\\\", "\\")
+placeholder = re.compile(r"%(?:\d+\$)?[-+ #0]*\d*(?:\.\d+)?(?:ll|l|h)?[@sdifuxXcgeE%]")
+stale = []
+for k in en:
+    pieces = [c for c in placeholder.split(k) if hangul.search(c)]
+    if pieces and not all(c in text or c in text_un for c in pieces):
+        stale.append(f"Resources/en.json: {k!r} — no longer used (remove it)")
+
+for title, items in (("Missing in en.json", missing), ("Cached translations", cached), ("Stale keys", stale)):
     if items:
         print(f"== {title} ({len(items)})")
         print("\n".join(items))
-sys.exit(1 if missing or cached else 0)
+sys.exit(1 if missing or cached or stale else 0)

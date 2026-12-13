@@ -152,7 +152,6 @@ struct EQBand: Codable, Equatable {
 /// Bands 1–3 default to the old 3-slider EQ (low shelf 100 Hz, bell 1 kHz Q 0.9, high shelf 8 kHz):
 /// their gains are the simple view's Low / Mid / High.
 struct ParametricEQ: Codable, Equatable {
-    static let bandCount = 4
     /// Band `i` as it starts (and as "reset" / a double-click puts it back). No array: AudioFX() is made on the render thread.
     static func defaultBand(_ i: Int) -> EQBand {
         switch i {

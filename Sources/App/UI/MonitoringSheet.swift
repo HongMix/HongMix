@@ -1,46 +1,6 @@
 import SwiftUI
 import AppKit
 
-/// "상황판": SRT link dashboard + blackbox (incident) log.
-struct MonitoringButton: View {
-    @Environment(SwitcherEngine.self) var engine
-    @ViewState private var show = false
-
-    var body: some View {
-        MonitoringButtonLabel(srt: engine.srtMonitor, box: engine.blackbox) { show = true }
-            .sheet(isPresented: $show) { MonitoringSheet(srt: engine.srtMonitor, box: engine.blackbox).environment(engine) }
-    }
-}
-
-private struct MonitoringButtonLabel: View {
-    @ObservedObject var srt: SRTMonitor
-    @ObservedObject var box: Blackbox
-    let action: () -> Void
-
-    var body: some View {
-        let worst = srt.links.map { $0.level }.max() ?? 0
-        Button(action: action) {
-            ZStack(alignment: .topTrailing) {
-                Image(systemName: "waveform.path.ecg")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(.white)
-                    .frame(width: 34, height: 30)
-                    .background(srt.links.isEmpty ? Theme.button : (worst == 2 ? Color.red : (worst == 1 ? Color.orange : Theme.program)))
-                    .clipShape(RoundedRectangle(cornerRadius: 3))
-                    .hmBevel(cornerRadius: 3)
-                if !box.incidents.isEmpty {
-                    Text("\(box.incidents.count)")
-                        .font(.system(size: 9, weight: .bold)).foregroundColor(.white)
-                        .padding(.horizontal, 3).background(Capsule().fill(Color.red))
-                        .offset(x: 4, y: -4)
-                }
-            }
-        }
-        .buttonStyle(.plain)
-        .help(L("상황판 — SRT 링크 신호등·추천 지연값, 사고 기록(블랙박스)"))
-    }
-}
-
 struct MonitoringSheet: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var srt: SRTMonitor

@@ -1396,10 +1396,6 @@ final class ReplayEngine: ObservableObject {
         if let e = events.last { deleteEvent(e.id) }
     }
 
-    func renameEvent(_ id: UUID, _ name: String) {
-        if let i = events.firstIndex(where: { $0.id == id }) { events[i].name = name }
-    }
-
     func setEventCamera(_ id: UUID, _ cam: Int) {
         guard let i = events.firstIndex(where: { $0.id == id }), events[i].camera != cam else { return }
         events[i].camera = cam

@@ -635,7 +635,6 @@ final class SwitcherEngine {
     @ObservationIgnored private var outputWatchIDs = Set<UUID>()
     @ObservationIgnored private(set) var uiUpdateReport = ""
     @ObservationIgnored private var engineChangeCount = 0
-    @ObservationIgnored private var engineChangeSub: AnyCancellable?
     @ObservationIgnored private var audioOutputSub: AnyCancellable?
 
     private func unwatch(_ id: UUID) {
@@ -740,8 +739,6 @@ final class SwitcherEngine {
         apiStatus = (httpOK ? addr : L("HTTP 8088 사용 불가")) +
             (tcpOK ? " · TCP 8099" : L(" · TCP 8099 사용 불가"))
     }
-
-    var remoteControlOn: Bool { api.isRunning || tcpAPI.isRunning }
 
     private func startRenderThread() {
         VideoSlot.programFPS = format.fps
@@ -1713,10 +1710,6 @@ final class SwitcherEngine {
         guard (0..<SwitcherEngine.displaySlotCount).contains(index) else { return }
         withState { $0.displaySources[index] = src }
         if src == nil { displaySlots[index].clear() }
-    }
-
-    func busSlot(_ bus: Int) -> VideoSlot {
-        busSlots[max(1, min(4, bus)) - 1]
     }
 
     // MARK: Outputs

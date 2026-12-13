@@ -220,7 +220,6 @@ int mc_output_last_warning(mc_output *out, char *buf, int len);
 /* ------------------------------------------------------------------ */
 typedef struct mc_replay_store mc_replay_store;
 /* streams: number of streams (cameras + audio). seg_frames: frames per segment file (e.g. 60 s). */
-mc_replay_store *mc_replay_store_open(const char *dir, int streams, int seg_frames);
 /* Disk I/O runs on the store's own writer thread; writes are copied into a preallocated queue of
    queue_bytes (0 = 64 MB). Queue full: block_when_full = 0 drops the packet (counted in stats; for
    real-time callers), 1 waits for room (offline renders). */
@@ -264,7 +263,6 @@ void mc_replay_sink_cb(void *user, const uint8_t *data, int size, int64_t frame,
 
 /* Decoder for stored (intra) video packets → BGRA. */
 typedef struct mc_replay_dec mc_replay_dec;
-mc_replay_dec *mc_replay_dec_open(void);
 mc_replay_dec *mc_replay_dec_open_codec(int codec_kind);   /* 0 = H.264 intra, 1 = ProRes, 2 = HEVC intra */
 mc_replay_dec *mc_replay_dec_open_hw(int codec_kind);      /* VideoToolbox hardware decode (decode_pb) */
 /* Decodes one intra frame into a +1 retained CVPixelBuffer (*out_pb): the hardware NV12 surface, or a

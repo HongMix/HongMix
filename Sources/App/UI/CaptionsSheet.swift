@@ -2,36 +2,6 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 
-/// Live captions control (bottom bar "CC").
-struct CaptionsButton: View {
-    @Environment(SwitcherEngine.self) var engine
-    @ViewState private var show = false
-
-    var body: some View {
-        CaptionsButtonLabel(captions: engine.captions) { show = true }
-            .sheet(isPresented: $show) { CaptionsSheet(captions: engine.captions).environment(engine) }
-    }
-}
-
-private struct CaptionsButtonLabel: View {
-    @ObservedObject var captions: CaptionEngine
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text("CC")
-                .font(.system(size: 12, weight: .heavy))
-                .foregroundColor(.white)
-                .frame(width: 36, height: 30)
-                .background(captions.running ? Theme.live : Theme.button)
-                .clipShape(RoundedRectangle(cornerRadius: 3))
-                .hmBevel(cornerRadius: 3)
-        }
-        .buttonStyle(.plain)
-        .help(L("실시간 자막 — 방송 오디오를 맥 안에서 글자로 바꿔 자막 입력에 띄우고, 번역·SRT 파일 저장"))
-    }
-}
-
 struct CaptionsSheet: View {
     @Environment(SwitcherEngine.self) var engine
     @Environment(\.dismiss) private var dismiss

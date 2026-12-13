@@ -60,24 +60,3 @@ struct PreflightSheet: View {
             .clipShape(Capsule())
     }
 }
-
-/// Bottom-bar "점검" button.
-struct PreflightButton: View {
-    @Environment(SwitcherEngine.self) var engine
-    @ViewState private var show = false
-
-    var body: some View {
-        Button { show = true } label: {
-            Image(systemName: "checklist")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.white)
-                .frame(width: 34, height: 30)
-                .background(Theme.button)
-                .clipShape(RoundedRectangle(cornerRadius: 3))
-                .hmBevel(cornerRadius: 3)
-        }
-        .buttonStyle(.plain)
-        .help(L("송출 전 점검 — 신호·백업·SRT·송출 주소·디스크·오디오·렌더를 한 번에 확인"))
-        .sheet(isPresented: $show) { PreflightSheet().environment(engine) }
-    }
-}

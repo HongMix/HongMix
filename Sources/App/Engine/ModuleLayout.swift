@@ -35,9 +35,6 @@ enum ModuleKind: String, Codable, CaseIterable, Identifiable {
     /// Scoreboard and PTZ can be added more than once (two matches, two cameras).
     var allowsSeveral: Bool { self == .scoreboard || self == .ptz }
 
-    /// The audio mixer gives up its width only after every other module is at its minimum.
-    var shrinksLast: Bool { self == .audioMixer }
-
     /// Narrowest width the module still works at, and its width when added.
     var minWidth: Double {
         switch self {

@@ -745,26 +745,6 @@ struct ReplaySettingsSheet: View {
     }
 }
 
-/// Bottom-bar button that opens the replay window.
-struct ReplayButton: View {
-    @Environment(\.openWindow) private var openWindow
-    @ObservedObject var replay = ReplayEngine.shared
-
-    var body: some View {
-        Button { openWindow(id: "replay") } label: {
-            Image(systemName: "gobackward")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.white)
-                .frame(width: 34, height: 30)
-                .background(replay.recording ? Theme.live.opacity(0.7) : Theme.button)
-                .clipShape(RoundedRectangle(cornerRadius: 3))
-                .hmBevel(cornerRadius: 3)
-        }
-        .buttonStyle(.plain)
-        .help(L("Instant Replay — 녹화 · 마크 · 슬로모션 재생"))
-    }
-}
-
 
 /// Replay window keys: in the hardware look dark raised keys (same as the switcher), else the flat buttons.
 enum ReplayKey {

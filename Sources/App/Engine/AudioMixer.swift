@@ -185,7 +185,6 @@ final class AudioMixer: ObservableObject {
     /// Render thread: when this tick started picking input frames (set before `mix`), and the tick length.
     /// 2.9.5: under a lock, because with `audioOwnClock` the mix reads it on the audio clock thread.
     private let videoPick = OSAllocatedUnfairLock(initialState: (time: CFTimeInterval(0), tick: 0.0))
-    var videoPickTime: CFTimeInterval { videoPick.withLock { $0.time } }
     func setVideoPick(_ t: CFTimeInterval, tickSeconds: Double) { videoPick.withLock { $0 = (t, tickSeconds) } }
 
     /// 2.8.9 lip sync: how much earlier (> 0) or later (< 0) than its picture a file's next sample would play,
@@ -356,13 +355,6 @@ final class AudioMixer: ObservableObject {
         lock.unlock()
         let box = busAU[index], slots = s.fx.au
         if Thread.isMainThread { AUHost.shared.sync(box, slots) } else { DispatchQueue.main.async { AUHost.shared.sync(box, slots) } }
-    }
-
-    func setMaster(volume: Float, muted: Bool) {
-        lock.lock()
-        buses[0].volume = volume
-        buses[0].muted = muted
-        lock.unlock()
     }
 
     func setDucking(_ d: DuckSettings) {

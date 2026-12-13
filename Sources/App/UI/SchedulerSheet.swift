@@ -1,29 +1,5 @@
 import SwiftUI
 
-struct SchedulerButton: View {
-    @Environment(SwitcherEngine.self) var engine
-    @ViewState private var show = false
-
-    var body: some View {
-        Button { show = true } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "alarm")
-                Text(L("스케줄"))
-            }
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundColor(.white)
-            .padding(.horizontal, 12)
-            .frame(height: 30)
-            .background(Theme.button)
-            .clipShape(RoundedRectangle(cornerRadius: 3))
-            .hmBevel(cornerRadius: 3)
-        }
-        .buttonStyle(.plain)
-        .help(L("스케줄러 — 정해진 시각/요일에 송출 시작·녹화·컷·오버레이 등 아무 기능이나 자동 실행"))
-        .sheet(isPresented: $show) { SchedulerSheet(scheduler: engine.scheduler).environment(engine) }
-    }
-}
-
 struct SchedulerSheet: View {
     @Environment(SwitcherEngine.self) var engine
     @Environment(\.dismiss) private var dismiss

@@ -208,26 +208,3 @@ struct RundownView: View {
         return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60) : String(format: "%02d:%02d", t / 60, t % 60)
     }
 }
-
-/// Bottom-bar button that opens the rundown window.
-struct RundownButton: View {
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some View {
-        Button { openWindow(id: "rundown") } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "list.number")
-                Text(L("큐시트"))
-            }
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundColor(.white)
-            .padding(.horizontal, 12)
-            .frame(height: 30)
-            .background(Theme.button)
-            .clipShape(RoundedRectangle(cornerRadius: 3))
-            .hmBevel(cornerRadius: 3)
-        }
-        .buttonStyle(.plain)
-        .help(L("런다운(큐시트) — 방송 순서를 NEXT 한 번으로 진행"))
-    }
-}

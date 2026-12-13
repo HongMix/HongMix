@@ -455,13 +455,6 @@ enum ProjectIO {
         termSource = src
     }
 
-    /// An open sheet (settings, captions …) blocks NSApp.terminate — close them first so Quit always works.
-    static func closeSheets() {
-        for w in NSApp.windows {
-            while let sheet = w.attachedSheet { w.endSheet(sheet); sheet.orderOut(nil) }
-        }
-    }
-
     weak static var engineRef: SwitcherEngine?
 
     /// Quit (menu ⌘Q, Dock, AppleScript, SIGTERM). A SwiftUI sheet that is open makes AppKit ignore

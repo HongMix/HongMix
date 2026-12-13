@@ -168,10 +168,6 @@ mc_replay_store *mc_replay_store_open2(const char *dir, int streams, int seg_fra
     return st;
 }
 
-mc_replay_store *mc_replay_store_open(const char *dir, int streams, int seg_frames) {
-    return mc_replay_store_open2(dir, streams, seg_frames, 0, 0);
-}
-
 /* Caller holds w_lock and lock. */
 static void drop_segment_locked(mc_replay_store *st, int seg) {
     char p[1100];
@@ -651,7 +647,6 @@ struct mc_replay_dec {
 #endif
 };
 
-mc_replay_dec *mc_replay_dec_open(void) { return mc_replay_dec_open_codec(0); }
 
 static enum AVPixelFormat replay_hw_format(AVCodecContext *c, const enum AVPixelFormat *fmts) {
     (void)c;

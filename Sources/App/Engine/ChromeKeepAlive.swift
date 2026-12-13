@@ -76,11 +76,6 @@ enum ChromeKeepAlive {
         NSRunningApplication.runningApplications(withBundleIdentifier: b.bundleID).first { !$0.isTerminated }
     }
 
-    /// A supported browser is running without the keep-drawing switches (UI: show "Relaunch Chrome").
-    static func isRunningWithoutFlags() -> Bool {
-        browsers.contains { needsRelaunch(bundleID: $0.bundleID) }
-    }
-
     /// This browser is running and its main process lacks the switches. Unknown arguments
     /// (process not readable) count as "needs relaunch" so the operator still gets the fix.
     static func needsRelaunch(bundleID: String) -> Bool {

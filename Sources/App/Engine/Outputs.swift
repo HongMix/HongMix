@@ -455,11 +455,6 @@ enum RecordDisk {
         return UInt64(bitPattern: Int64(sb.st_dev))
     }
 
-    static func sameVolume(_ a: String, _ b: String) -> Bool {
-        guard let x = volumeID(a), let y = volumeID(b) else { return false }
-        return x == y
-    }
-
     /// "38분" / "1시간 12분"
     static func durationText(_ seconds: Double) -> String {
         let m = max(0, Int(seconds / 60))
@@ -794,8 +789,6 @@ final class OutputChannel: ObservableObject, Identifiable {
         self.config = config
         syncRouting()
     }
-
-    var isActiveForTally: Bool { running }
 
     /// Thread-safe: an encoder/sender is attached (render thread uses this to decide what to render).
     var hasHandle: Bool {
@@ -1221,6 +1214,12 @@ final class OutputChannel: ObservableObject, Identifiable {
         // 2.9.5: the turn, the recording's scale and the own-size scale (GPU) run outside the lock too, so the main
         // thread (routing, stats, crop) never waits on them. They are only ever replaced whole (under the lock),
         // never changed in place; a frame whose tools were replaced meanwhile is skipped.
+        if let n = ndiOut, ndiReceivers <= 0 {   // a receiver that just connected gets pictures within ~0.1 s
+            ndiIdleTicks &+= 1
+            weaveHasFirst = false
+            if ndiIdleTicks % 6 == 0 { ndiReceivers = mc_ndi_send_connections(n) }
+        }
+        // (the receiver count is read first: the frame a new receiver triggers is scaled like the ones after it)
         let rot = reframer == nil ? rotator : nil
         let fit = fitter, sc = scaler, conv = convScaler
         let fitWanted = dlOut != nil || ndiOut != nil
@@ -1248,11 +1247,6 @@ final class OutputChannel: ObservableObject, Identifiable {
         }
         if let f = ffOut, wantsFF, let pb = ffFrame {
             mc_output_push_pixelbuffer(f, Unmanaged.passUnretained(pb).toOpaque(), tick / Int64(frameDivisor))
-        }
-        if let n = ndiOut, ndiReceivers <= 0 {   // a receiver that just connected gets pictures within ~0.1 s
-            ndiIdleTicks &+= 1
-            weaveHasFirst = false
-            if ndiIdleTicks % 6 == 0 { ndiReceivers = mc_ndi_send_connections(n) }
         }
         if wantsConv {
             guard let pb = convFrame else { lock.unlock(); return }
@@ -1528,14 +1522,6 @@ final class RecordingSafety: ObservableObject {
     static func remainingText(_ s: Double?) -> String {
         guard let s = s else { return "" }
         return Lf("%@ 남음", RecordDisk.durationText(s))
-    }
-
-    /// REC button text: "REC 1:02:14 · 38 min left" (time left only while it is worth showing).
-    func recLabel(elapsed: TimeInterval) -> String {
-        let t = Int(max(0, elapsed))
-        var s = String(format: "REC %d:%02d:%02d", t / 3600, t / 60 % 60, t % 60)
-        if let r = lowestRemainingSeconds, r < 24 * 3600 { s += " · " + RecordingSafety.remainingText(r) }
-        return s
     }
 
     private func level(_ seconds: Double?, key: String) -> Int {

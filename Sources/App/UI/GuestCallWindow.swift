@@ -347,11 +347,12 @@ struct QRInvite: View {
         .padding(14)
     }
 
-    static func image(_ text: String) -> NSImage? {
+    /// QR code of `text` (error correction M), `scale` pixels per module. Also the teleprompter's link QR.
+    static func image(_ text: String, scale: CGFloat = 10) -> NSImage? {
         let f = CIFilter.qrCodeGenerator()
         f.message = Data(text.utf8)
         f.correctionLevel = "M"
-        guard let out = f.outputImage?.transformed(by: CGAffineTransform(scaleX: 10, y: 10)),
+        guard let out = f.outputImage?.transformed(by: CGAffineTransform(scaleX: scale, y: scale)),
               let cg = CIContext().createCGImage(out, from: out.extent) else { return nil }
         return NSImage(cgImage: cg, size: NSSize(width: out.extent.width, height: out.extent.height))
     }

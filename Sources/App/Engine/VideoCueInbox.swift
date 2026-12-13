@@ -54,10 +54,9 @@ enum VideoCueInbox {
     }
     /// An upload with nothing arriving for this long is dropped (a sender that stalls without closing).
     static let idleTimeout: Double = 30
-    private static func freeSpace(_ dir: String) -> Int64 {
-        (try? URL(fileURLWithPath: dir).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
-            .volumeAvailableCapacityForImportantUsage ?? 0
-    }
+    /// 2.9.5: the shared helper (exFAT / FAT report 0 for "important usage": it falls back to plain free space,
+    /// so an inbox on an exFAT disk no longer refuses every upload as "disk full")
+    private static func freeSpace(_ dir: String) -> Int64 { DiskSpace.freeBytes(at: dir) ?? 0 }
 
     /// The page (GET /videocue/inbox).
     static func route(_ path: String, _ q: [String: String]) -> (String, String, String)? {

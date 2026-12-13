@@ -115,47 +115,6 @@ struct StatisticsSheet: View {
             + engine.outputs.compactMap { $0.srtStats() }
     }
 
-    private var broadcastHealthSection: some View {
-        let budget = engine.format.frameDuration * 1000
-        let renderer: PreflightItem.Level = engine.droppedTicks > 0 || engine.renderMsPeak > budget ? .warn : .ok
-        let audioPeak = max(engine.audioMixer.master.0, engine.audioMixer.master.1)
-        let audio: PreflightItem.Level = audioPeak < 0.003 || audioPeak > 0.99 ? .warn : .ok
-        let inputs: PreflightItem.Level = engine.inputs.contains(where: { $0.isLiveSource && $0.signalLost }) ? .fail : .ok
-        let srt = allSRTStats
-        let network: PreflightItem.Level = srt.contains(where: { $0.lossPercent > 1 || $0.dropped > 0 }) ? .fail
-            : (srt.contains(where: { $0.lossPercent > 0.3 || ($0.latencyMs > 0 && $0.rttMs * 4 > Double($0.latencyMs)) }) ? .warn : .ok)
-        let output: PreflightItem.Level = engine.outputs.contains(where: { $0.state == Int32(MC_STATE_ERROR) }) ? .fail : .ok
-        let diskGB = freeDiskGB
-        let storage: PreflightItem.Level = diskGB.map { $0 < 5 ? .fail : ($0 < 50 ? .warn : .ok) } ?? .ok
-        return GroupBox(L("방송 시스템")) {
-            HStack(spacing: 8) {
-                healthCard(L("렌더러"), renderer, renderer == .ok ? L("정상") : L("확인 필요"))
-                healthCard(L("오디오"), audio, audio == .ok ? L("정상") : L("레벨 확인"))
-                healthCard(L("입력"), inputs, inputs == .ok ? Lf("%@개 정상", "\(engine.inputs.count)") : L("신호 끊김"))
-                healthCard(L("네트워크"), network, srt.isEmpty ? L("SRT 연결 없음") : (network == .ok ? L("정상") : L("확인 필요")))
-                healthCard(L("출력"), output, engine.outputs.contains(where: { $0.running }) ? L("실행 중") : L("대기"))
-                healthCard(L("저장 공간"), storage, diskGB.map { String(format: L("%.0f GB 남음"), $0) } ?? "—")
-            }
-            .padding(4)
-        }
-    }
-
-    private func healthCard(_ title: String, _ level: PreflightItem.Level, _ detail: String) -> some View {
-        let color: Color = level == .ok ? .green : (level == .warn ? .orange : .red)
-        return HStack(alignment: .top, spacing: 7) {
-            Circle().fill(color).frame(width: 9, height: 9).padding(.top, 3)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                Text(detail).font(.system(size: 10)).foregroundColor(.secondary).lineLimit(1)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 6).fill(color.opacity(0.10)))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(color.opacity(0.25)))
-    }
-
     private var connectedDevicesSection: some View {
         GroupBox(L("연결된 방송 장비")) {
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 5) {
@@ -197,79 +156,9 @@ struct StatisticsSheet: View {
         return rows
     }
 
-    private var systemResourcesSection: some View {
-        let info = ProcessInfo.processInfo
-        let memoryGB = Double(info.physicalMemory) / 1_073_741_824
-        let thermal: String
-        let thermalColor: Color
-        switch info.thermalState {
-        case .nominal: thermal = L("정상"); thermalColor = .green
-        case .fair: thermal = L("주의"); thermalColor = .yellow
-        case .serious: thermal = L("높음"); thermalColor = .orange
-        case .critical: thermal = L("위험"); thermalColor = .red
-        @unknown default: thermal = "—"; thermalColor = .secondary
-        }
-        return GroupBox(L("시스템 자원")) {
-            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 9) {
-                resourceRow("GPU", MetalContext.shared.device.name)
-                resourceRow(L("CPU 코어"), "\(info.processorCount)")
-                resourceRow(L("메모리"), String(format: "%.1f GB", memoryGB))
-                resourceRow(L("SSD 여유"), freeDiskGB.map { String(format: "%.0f GB", $0) } ?? "—")
-                GridRow {
-                    Text(L("온도 상태")).foregroundColor(.secondary)
-                    HStack(spacing: 5) { Circle().fill(thermalColor).frame(width: 8, height: 8); Text(thermal) }
-                }
-            }
-            .font(.system(size: 11))
-            .padding(4)
-        }
-        .frame(width: 300, alignment: .topLeading)
-    }
-
-    private func resourceRow(_ label: String, _ value: String) -> some View {
-        GridRow { Text(label).foregroundColor(.secondary); Text(value).lineLimit(1) }
-    }
-
     private var freeDiskPath: String {
         let configured = engine.outputs.first(where: { $0.config.kind == .record })?.config.recordFolder ?? "~/Movies"
         return (configured as NSString).expandingTildeInPath
-    }
-
-    /// Read in the view body: cached, measured in the background (the volume query can block the main thread
-    /// for hundreds of ms on a busy disk). nil until the first measurement is in.
-    private var freeDiskGB: Double? {
-        DiskSpace.cachedFreeBytes(at: freeDiskPath).map { Double($0) / 1e9 }
-    }
-
-    private var overviewActions: some View {
-        HStack(spacing: 10) {
-            Button(L("전체 점검 실행")) { runFullCheck() }
-            Button(L("진단 보고서 저장…")) { saveDiagnosticReport() }
-            Spacer()
-            if let date = lastFullCheck {
-                Text(Lf("마지막 전체 점검: %@", date.formatted(date: .omitted, time: .standard)))
-                    .font(.caption).foregroundColor(.secondary)
-            }
-        }
-    }
-
-    private var preflightIssuesSection: some View {
-        GroupBox(L("점검 결과")) {
-            VStack(spacing: 5) {
-                ForEach(checkItems.filter { $0.level != .ok }) { item in
-                    HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: item.level == .warn ? "exclamationmark.triangle.fill" : "xmark.octagon.fill")
-                            .foregroundColor(item.level == .warn ? .orange : .red)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(item.title).font(.system(size: 12, weight: .semibold))
-                            Text(item.detail).font(.system(size: 11)).foregroundColor(.secondary)
-                        }
-                        Spacer()
-                    }
-                }
-            }
-            .padding(4)
-        }
     }
 
     private var networkSummarySection: some View {

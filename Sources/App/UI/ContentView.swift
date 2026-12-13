@@ -1268,42 +1268,6 @@ struct ToolBarWindowButton: View {
     }
 }
 
-struct MultiCorderBarButton: View {
-    @Environment(SwitcherEngine.self) var engine
-    @ViewState private var showSettings = false
-
-    var body: some View {
-        HStack(spacing: 0) {
-            Button {
-                if engine.multiCorderOn { engine.stopMultiCorder() } else { engine.startMultiCorder() }
-            } label: {
-                Text("MultiCorder")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 14)
-                    .frame(height: 30)
-                    .background(engine.multiCorderOn ? (engine.multiCorderError != nil ? Color.orange : Theme.live) : Theme.button)
-            }
-            .buttonStyle(.plain)
-            .help(engine.multiCorderError ?? "")
-            Button {
-                showSettings = true
-            } label: {
-                Image(systemName: "gearshape.fill")
-                    .font(.system(size: 10))
-                    .foregroundColor(.white.opacity(0.8))
-                    .frame(width: 22, height: 30)
-                    .background(Theme.button.opacity(0.8))
-            }
-            .buttonStyle(.plain)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-        .sheet(isPresented: $showSettings) {
-            MultiCorderSheet().environment(engine)
-        }
-    }
-}
-
 struct MultiCorderSheet: View {
     @Environment(SwitcherEngine.self) var engine
     @Environment(\.dismiss) private var dismiss
