@@ -110,6 +110,8 @@ void mc_audio_ring_reset_diagnostics(mc_audio_ring *ring);
 /* Opens a media file and decodes its first picture (run in a separate process: HongMix --probe). One JSON
    line in out. 0 = usable, -1 = not (reason in the JSON). */
 int mc_probe_file(const char *path, char *out, int outlen);
+/* 2.9.5: FFmpeg error line logged on the calling thread (mc_log.c → mc_output.c, per output thread). */
+void mc_output_note_av_error(const char *line);
 /* FFmpeg errors (av_log level <= AV_LOG_ERROR) to `sink`, from any thread; NULL restores the default. */
 void mc_log_set_sink(void (*sink)(const char *line));
 

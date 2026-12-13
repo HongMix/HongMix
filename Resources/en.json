@@ -3650,5 +3650,17 @@
   "맞춤 결과가 불확실합니다. 그래도 적용할까요?": "The match result is uncertain. Apply it anyway?",
   "그래도 적용": "Apply anyway",
   "오디오 자체 클럭 (실험적)": "Audio on its own clock (experimental)",
-  "오디오 믹스를 영상 렌더와 따로 10ms마다 돌립니다. 영상 렌더가 잠깐 멈춰도 출력 소리가 끊기지 않습니다. 리플레이·MultiCorder ISO 소리는 약 10–20ms 늦을 수 있습니다. 앱을 다시 시작하면 적용됩니다.": "Runs the audio mix every 10 ms, apart from the video render, so output sound keeps going when the video render stalls briefly. Replay and MultiCorder ISO sound may be about 10–20 ms late. Applies after restarting the app."
+  "오디오 믹스를 영상 렌더와 따로 10ms마다 돌립니다. 영상 렌더가 잠깐 멈춰도 출력 소리가 끊기지 않습니다. 리플레이·MultiCorder ISO 소리는 약 10–20ms 늦을 수 있습니다. 앱을 다시 시작하면 적용됩니다.": "Runs the audio mix every 10 ms, apart from the video render, so output sound keeps going when the video render stalls briefly. Replay and MultiCorder ISO sound may be about 10–20 ms late. Applies after restarting the app.",
+  "%@ · 인터넷에 연결되어 있지 않아 업데이트를 확인할 수 없습니다": "%@ · No internet connection — can't check for updates",
+  "인터넷에 연결되어 있지 않아 업데이트를 확인할 수 없습니다": "No internet connection — can't check for updates",
+  "실행할 때마다, 녹화·송출 중이 아닐 때만 확인하고, 결과는 시작 전 점검 창에 보입니다. 인터넷이 끊겨 있으면 다시 연결될 때 한 번 더 확인합니다. 시작 전 점검의 '인터넷 속도 측정'을 끄면 확인하지 않습니다.": "It checks at every launch, only when not recording or streaming, and shows the result in the pre-show check. With no internet it checks once more when the connection is back. Turning off 'Measure internet speed' in the pre-show check stops it.",
+  "서버가 스트림 키를 거부했습니다 — 키(만료·1회용)와 라이브 준비(Facebook Live Producer 등)를 확인하세요": "The server refused the stream key — check the key (expired or single-use) and that the live is set up (e.g. Facebook Live Producer)",
+  "보안 연결(RTMPS) 실패": "Secure connection (RTMPS) failed",
+  "서버 주소를 찾을 수 없음": "Can't find the server address",
+  "서버에 연결할 수 없음 (포트/방화벽)": "Can't reach the server (port/firewall)",
+  "%@ — 재연결 중": "%@ — reconnecting",
+  "서버가 스트림 키를 거부했습니다 — 키(만료·1회용)와 라이브 준비(Facebook Live Producer 등)를 확인하세요 — 재연결 중": "The server refused the stream key — check the key (expired or single-use) and that the live is set up (e.g. Facebook Live Producer) — reconnecting",
+  "보안 연결(RTMPS) 실패 — 재연결 중": "Secure connection (RTMPS) failed — reconnecting",
+  "서버 주소를 찾을 수 없음 — 재연결 중": "Can't find the server address — reconnecting",
+  "서버에 연결할 수 없음 (포트/방화벽) — 재연결 중": "Can't reach the server (port/firewall) — reconnecting"
 }

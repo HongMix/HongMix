@@ -4,6 +4,7 @@
 #include "mc_util.h"
 #define MC_SRT_INTERNAL 1
 #include "mc_srt.h"
+#include "mc_stream_err.h"
 
 #include <libavformat/avformat.h>
 #include <libavcodec/avcodec.h>
@@ -224,7 +225,7 @@ static void vq_clear(mc_output *o) {
 }
 
 static void ostatus(mc_output *o, int state, const char *fmt, ...) {
-    char buf[512];
+    char buf[1024];
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(buf, sizeof(buf), fmt, ap);
@@ -233,6 +234,26 @@ static void ostatus(mc_output *o, int state, const char *fmt, ...) {
     o->stats.state = state;
     pthread_mutex_unlock(&o->lock);
     if (o->status_cb) o->status_cb(o->user, state, buf);
+}
+
+/* 2.9.5 (#124): FFmpeg error lines logged on this output thread since the connect began (mc_log.c). */
+static __thread char t_avlog[400];
+void mc_output_note_av_error(const char *line) {
+    size_t have = strlen(t_avlog), add = strlen(line);
+    if (have + add + 4 >= sizeof t_avlog) { t_avlog[0] = 0; have = 0; }   /* keep the newest */
+    if (add >= sizeof t_avlog - 4) return;
+    if (have) { memcpy(t_avlog + have, " · ", 4); have += strlen(" · "); }
+    memcpy(t_avlog + have, line, add + 1);
+}
+
+/* "<class>\n<raw>" when the class is known, else `raw` alone (the app shows the first line, the rest on hover). */
+static void stream_err_msg(mc_output *o, char *err, size_t errlen, const char *raw, int averr, int stage, double secs) {
+    int deadline = averr == MC_SE_AVERROR_EXIT && !atomic_load(&o->abort_io) && !atomic_load(&o->stop);
+    int c = o->is_network ? mc_stream_err_class(o->url, averr, t_avlog, deadline, stage, secs) : MC_SE_NONE;
+    const char *t = mc_stream_err_text(c);
+    if (!t) { snprintf(err, errlen, "%s", raw); return; }
+    if (t_avlog[0]) snprintf(err, errlen, "%s\n%s · %s", t, raw, t_avlog);
+    else snprintf(err, errlen, "%s\n%s", t, raw);
 }
 
 static int ointerrupt(void *opaque) {
@@ -976,6 +997,7 @@ static int osession_open(mc_output *o, osession *s, char *err, int errlen) {
     } else if (!(s->oc->oformat->flags & AVFMT_NOFILE)) {
         int listener = strstr(o->url, "mode=listener") != NULL || strstr(o->url, "listen=1") != NULL;
         o->io_deadline_us = (o->is_network && !listener) ? mc_now_us() + 15000000 : 0;
+        t_avlog[0] = 0;
         ret = avio_open2(&s->oc->pb, o->url, AVIO_FLAG_WRITE, &s->oc->interrupt_callback, NULL);
         o->io_deadline_us = 0;
         if (!o->is_network) s->path = strdup(o->url);
@@ -998,9 +1020,10 @@ static int osession_open(mc_output *o, osession *s, char *err, int errlen) {
             }
         }
         if (ret < 0) {
-            char e[128];
+            char e[128], raw[200];
             av_strerror(ret, e, sizeof(e));
-            snprintf(err, errlen, o->is_network ? "연결 실패: %s" : "녹화 파일을 만들 수 없음: %s", e);
+            snprintf(raw, sizeof raw, o->is_network ? "연결 실패: %s" : "녹화 파일을 만들 수 없음: %s", e);
+            stream_err_msg(o, err, (size_t)errlen, raw, ret, MC_SE_STAGE_OPEN, 0);
             return -1;
         }
     }
@@ -1011,9 +1034,10 @@ static int osession_open(mc_output *o, osession *s, char *err, int errlen) {
     o->io_deadline_us = 0;
     av_dict_free(&mopts);
     if (ret < 0) {
-        char e[128];
+        char e[128], raw[200];
         av_strerror(ret, e, sizeof(e));
-        snprintf(err, errlen, "헤더 쓰기 실패: %s", e);
+        snprintf(raw, sizeof raw, "헤더 쓰기 실패: %s", e);
+        stream_err_msg(o, err, (size_t)errlen, raw, ret, MC_SE_STAGE_OPEN, 0);
         return -1;
     }
     if (s->path && s->oc->pb) {
@@ -1743,7 +1767,7 @@ static void *output_thread(void *arg) {
     int attempt = 0;
     while (!atomic_load(&o->stop)) {
         osession s;
-        char err[256] = {0};
+        char err[768] = {0};
         ostatus(o, MC_STATE_CONNECTING, o->is_network ? "연결 중…" : "녹화 준비 중…");
         if (osession_open(o, &s, err, sizeof(err)) < 0) {
             osession_close(o, &s, 0, o->is_network && o->cfg.reconnect);
@@ -1787,6 +1811,9 @@ static void *output_thread(void *arg) {
         ostatus(o, MC_STATE_RUNNING, "%s", o->is_network ? "송출 중" : "녹화 중");
 
         int failed = 0;
+        int keyed = 0;                          /* 2.9.5: err holds "<class>\n<raw>" */
+        int64_t session_us = mc_now_us();       /* connected at (a hang-up soon after = key refused) */
+        t_avlog[0] = 0;
         for (;;) {
             pthread_mutex_lock(&o->lock);
             while (!atomic_load(&o->stop) && o->vq_count == 0 && o->afifo.count < s.achunk_frames) {
@@ -1890,6 +1917,11 @@ static void *output_thread(void *arg) {
                 char e[128];
                 av_strerror(ret, e, sizeof(e));
                 snprintf(err, sizeof(err), "%s", e);
+                if (o->is_network) {   /* 2.9.5: a hang-up right after publish = the key was refused */
+                    char cls[512];
+                    stream_err_msg(o, cls, sizeof cls, e, ret, MC_SE_STAGE_WRITE, (mc_now_us() - session_us) / 1e6);
+                    if (strchr(cls, '\n')) { snprintf(err, sizeof(err), "%s", cls); keyed = 1; }
+                }
                 failed = 1;
                 break;
             }
@@ -1903,6 +1935,19 @@ static void *output_thread(void *arg) {
                        failed && o->is_network && o->cfg.reconnect && !atomic_load(&o->stop));
         if (atomic_load(&o->stop)) break;
         if (failed) {
+            if (keyed) {   /* "<class>\n<raw>": the class first, so it stays readable */
+                char *nl = strchr(err, '\n');
+                *nl = 0;
+                if (o->is_network && o->cfg.reconnect) {
+                    ostatus(o, MC_STATE_ERROR, "%s — 재연결 중\n%s", err, nl + 1);
+                    int64_t until = mc_now_us() + 2000000;
+                    while (!atomic_load(&o->stop) && mc_now_us() < until) mc_sleep_us(50000);
+                    continue;
+                }
+                ostatus(o, MC_STATE_ERROR, "%s\n%s", err, nl + 1);
+                free(local);
+                return NULL;
+            }
             if (o->is_network && o->cfg.reconnect) {
                 ostatus(o, MC_STATE_ERROR, "전송 오류: %s — 재연결 중", err);
                 int64_t until = mc_now_us() + 2000000;

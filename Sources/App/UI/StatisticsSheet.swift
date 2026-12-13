@@ -1005,8 +1005,10 @@ private struct OutputStatRow: View {
         GridRow {
             Text(output.config.name)
             Text(output.config.kind.label).foregroundColor(.secondary)
-            Text(output.running ? (output.message.isEmpty ? L("실행 중") : output.message) : L("중지"))
+            Text(output.running ? (output.message.isEmpty ? L("실행 중")
+                                   : String(output.message.split(separator: "\n", maxSplits: 1).first ?? "")) : L("중지"))
                 .foregroundColor(output.state == Int32(MC_STATE_ERROR) ? .orange : (output.running ? .green : .secondary))
+                .help(output.message)
             Text(output.statsText.isEmpty ? "—" : output.statsText).monospacedDigit()
         }
         .font(.system(size: 12))

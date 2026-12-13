@@ -32,4 +32,15 @@ check(UpdateCheck.parse(j(#"{"message":"Not Found"}"#)) == nil, "no tag")
 check(UpdateCheck.parse(j("not json")) == nil, "garbage")
 
 print(fails == 0 ? "updatecheck: all passed" : "updatecheck: \(fails) failed")
+
+// 2.9.5: offline is told apart from other failures
+check(UpdateCheck.isOffline(URLError(.notConnectedToInternet)), "offline: not connected")
+check(UpdateCheck.isOffline(URLError(.networkConnectionLost)), "offline: connection lost")
+check(UpdateCheck.isOffline(URLError(.cannotFindHost)), "offline: no DNS")
+check(!UpdateCheck.isOffline(URLError(.timedOut)), "timeout is a failure, not offline")
+check(!UpdateCheck.isOffline(URLError(.badServerResponse)), "server error is a failure")
+check(!UpdateCheck.isOffline(nil), "no error")
+check(UpdateCheck.keepKnown(.upToDate, else: .offline) == .upToDate, "known result kept")
+check(UpdateCheck.keepKnown(.failed, else: .offline) == .offline, "failed → offline")
+
 exit(fails == 0 ? 0 : 1)

@@ -734,19 +734,24 @@ final class OutputChannel: ObservableObject, Identifiable {
     }
 
     private let lock = OSAllocatedUnfairLock()   // 2.9.4 A17: render thread pushes; owner boost, never held across a close
-    private var ffOut: OpaquePointer?
+    private var ffOut: OpaquePointer? { didSet { let v = ffOut; audioTargets.withLock { $0.ff = v } } }
     /// Status-callback context of ffOut (released after mc_output_close returns).
     private var ffBox: Unmanaged<OutputStatusBox>?
     /// Bumped on every start/stop. A status callback carries the generation it was opened with, so a
     /// late "중지됨" from a closing encoder can never overwrite the state of the one that replaced it.
     private var generation = 0
-    private var ndiOut: OpaquePointer?
+    private var ndiOut: OpaquePointer? { didSet { let v = ndiOut; audioTargets.withLock { $0.ndi = v } } }
     /// Receivers of the NDI output (lock; refreshed once a second, and every 6th frame while there are none). With
     /// none, neither the frame nor the audio is copied into the sender (~400 MB/s at 1080p50 for nobody). Starts at 1
     /// so a new sender sends until it is counted.
-    private var ndiReceivers: Int32 = 1
+    private var ndiReceivers: Int32 = 1 { didSet { let v = ndiReceivers > 0; audioTargets.withLock { $0.ndiLive = v } } }
+    /// 2.9.5 (review): the audio handles under their own short lock, so pushAudio (the audio clock thread when
+    /// audioOwnClock is on) never waits behind pushVideo's scaling and weaving, which holds `lock`. A handle is
+    /// set to nil here (waiting for a push in progress) before it is closed.
+    private struct AudioTargets { var ff: OpaquePointer?; var ndi: OpaquePointer?; var ndiLive = true; var dl: OpaquePointer? }
+    private let audioTargets = OSAllocatedUnfairLock(initialState: AudioTargets())
     private var ndiIdleTicks = 0
-    private var dlOut: OpaquePointer?
+    private var dlOut: OpaquePointer? { didSet { let v = dlOut; audioTargets.withLock { $0.dl = v } } }
     /// 2.8.9 interlaced DeckLink/NDI: two output frames (fields) woven into one (lock). nil = progressive.
     private var weavePool: CVPixelBufferPool?
     private var weavePoolW = 0, weavePoolH = 0
@@ -959,7 +964,7 @@ final class OutputChannel: ObservableObject, Identifiable {
                     // ignore late messages after stop() and from an earlier start (split / restart)
                     guard let me = b.channel, me.running, me.generation == b.generation else { return }
                     me.state = state
-                    me.message = L(text)
+                    me.message = text.contains("\n") ? text.split(separator: "\n").map { L(String($0)) }.joined(separator: "\n") : L(text)
                     me.noteState(state)
                     me.noteRecordState(state)
                 }
@@ -1306,18 +1311,18 @@ final class OutputChannel: ObservableObject, Identifiable {
 
     /// Render thread: push the master audio for this tick.
     func pushAudio(_ samples: UnsafePointer<Float>, extra: [UnsafePointer<Float>?] = [], frames: Int) {
-        lock.lock()
-        if let f = ffOut {
-            if extra.isEmpty { mc_output_push_audio(f, samples, Int32(frames)) } else {
-                extra.withUnsafeBufferPointer { b in
-                    mc_output_push_audio_tracks(f, samples, b.baseAddress, Int32(b.count), Int32(frames))
+        audioTargets.withLock { t in
+            if let f = t.ff {
+                if extra.isEmpty { mc_output_push_audio(f, samples, Int32(frames)) } else {
+                    extra.withUnsafeBufferPointer { b in
+                        mc_output_push_audio_tracks(f, samples, b.baseAddress, Int32(b.count), Int32(frames))
+                    }
                 }
             }
+            // no receiver: no audio either, or up to 1 s of old sound would go out with the first picture
+            if let n = t.ndi, t.ndiLive { mc_ndi_send_audio(n, samples, Int32(frames)) }
+            if let d = t.dl { mc_decklink_out_audio(d, samples, Int32(frames)) }
         }
-        // no receiver: no audio either, or up to 1 s of old sound would go out with the first picture
-        if let n = ndiOut, ndiReceivers > 0 { mc_ndi_send_audio(n, samples, Int32(frames)) }
-        if let d = dlOut { mc_decklink_out_audio(d, samples, Int32(frames)) }
-        lock.unlock()
     }
 
     /// Main thread, ~1 Hz.
@@ -1722,8 +1727,14 @@ enum DeckLinkCloser {
         }
     }
 
-    static func drain() {
+    /// Waits for earlier closes, at most `timeout` (a close stuck in the SDK on a removed card must not freeze
+    /// the main thread for good; the open then goes ahead as it did before 2.9.5).
+    static func drain(timeout: TimeInterval = 3) {
         guard pending.withLock({ $0 }) > 0 else { return }
-        queue.sync {}
+        let done = DispatchSemaphore(value: 0)
+        queue.async { done.signal() }
+        if done.wait(timeout: .now() + timeout) == .timedOut {
+            NSLog("HongMix: DeckLink close still running after %.0f s; opening anyway", timeout)
+        }
     }
 }

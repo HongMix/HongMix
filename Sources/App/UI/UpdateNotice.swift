@@ -56,6 +56,7 @@ struct UpdateCheckSection: View {
         case .checking: return Lf("%@ · 확인 중…", cur)
         case .unknown: return Lf("%@ · 잠시 뒤 확인", cur)
         case .failed: return Lf("%@ · 확인 못 함 (방송에는 영향 없음)", cur)
+        case .offline: return Lf("%@ · 인터넷에 연결되어 있지 않아 업데이트를 확인할 수 없습니다", cur)
         }
     }
 
@@ -104,6 +105,13 @@ struct AboutUpdateHint: View {
                     NSWorkspace.shared.open(URL(string: n.url) ?? URL(string: UpdateCheck.fallbackPage)!)
                 }
                 .buttonStyle(.link)
+            }
+            .font(.caption)
+        } else if UpdateCheck.enabled, UpdateCheck.outsideNetworkAllowed, upd.shown == .offline {
+            // 2.9.5: no internet: say so (it checks again by itself when the connection is back)
+            HStack(spacing: 6) {
+                Image(systemName: "wifi.slash").foregroundColor(.orange)
+                Text(L("인터넷에 연결되어 있지 않아 업데이트를 확인할 수 없습니다")).foregroundColor(.secondary)
             }
             .font(.caption)
         }

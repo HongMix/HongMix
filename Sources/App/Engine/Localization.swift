@@ -46,6 +46,7 @@ extension AppLanguage {
     /// HongMix is in English; text that is already English is left alone.
     static func localizedStatus(_ s: String) -> String {
         guard current == .en, s.unicodeScalars.contains(where: { (0xAC00...0xD7A3).contains($0.value) }) else { return s }
+        if s.contains("\n") { return s.split(separator: "\n").map { L(String($0)) }.joined(separator: "\n") }   // 2.9.5: message + raw
         return L(s)
     }
     /// The caption label left at its default ("AI 자막" / "AI Captions") follows the HongMix language.

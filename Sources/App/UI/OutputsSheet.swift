@@ -218,10 +218,14 @@ struct OutputRow: View {
                 .frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
                 Text(output.config.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                Text(output.message.isEmpty ? output.config.kind.label : output.message)
+                // 2.9.5 (#124): an error wraps (two lines) and the whole text, with FFmpeg's own words, is on hover
+                Text(output.message.isEmpty ? output.config.kind.label
+                     : String(output.message.split(separator: "\n", maxSplits: 1).first ?? ""))
                     .font(.system(size: 11))
                     .foregroundColor(output.state == Int32(MC_STATE_ERROR) ? .orange : .secondary)
-                    .lineLimit(1)
+                    .lineLimit(output.state == Int32(MC_STATE_ERROR) ? 3 : 1)
+                    .fixedSize(horizontal: false, vertical: output.state == Int32(MC_STATE_ERROR))
+                    .help(output.message)
                 if !output.statsText.isEmpty {
                     Text(output.statsText)
                         .font(.system(size: 10).monospacedDigit())
