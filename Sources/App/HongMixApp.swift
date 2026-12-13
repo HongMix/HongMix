@@ -378,11 +378,18 @@ enum ProjectIO {
     }
 
     static func autosave(_ engine: SwitcherEngine) {
-        if let data = encode(engine) { try? data.write(to: ProjectFile.autosaveURL, options: .atomic) }
+        // after any autosave still writing (else that older snapshot could land last)
+        guard let data = encode(engine) else { return }
+        autosaveQueue.sync {
+            try? data.write(to: ProjectFile.autosaveURL, options: .atomic)
+            lastSavedBG = data
+        }
     }
 
     private static var autosaveTimer: Timer?
-    private static var lastSaved: Data?
+    private static let autosaveQueue = DispatchQueue(label: "hongmix.autosave", qos: .utility)
+    nonisolated(unsafe) private static var lastSavedBG: Data?       // autosaveQueue only
+    private static var autosaveBusy = false                         // main: one write at a time
     private static var termSource: DispatchSourceSignal?
     /// SIGTERM (e.g. a script restarting the app): quit cleanly without the "outputs running" prompt.
     static var terminatingFromSignal = false
@@ -391,10 +398,21 @@ enum ProjectIO {
     /// so a crash or forced quit never loses the input list.
     static func startAutosave(_ engine: SwitcherEngine) {
         autosaveTimer?.invalidate()
+        // 2.9.3: only the snapshot (makeProject) runs on the main thread; the JSON encoding, the compare and the
+        // write (a slow disk!) run on a serial queue, so a big project or a stalled disk can't stall the UI.
         autosaveTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak engine] _ in
-            guard let engine = engine, let data = encode(engine), data != lastSaved else { return }
-            try? data.write(to: ProjectFile.autosaveURL, options: .atomic)
-            lastSaved = data
+            guard let engine = engine, !autosaveBusy else { return }
+            let project = engine.makeProject()
+            autosaveBusy = true
+            autosaveQueue.async {
+                let enc = JSONEncoder()
+                enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+                if let data = try? enc.encode(project), data != lastSavedBG {
+                    try? data.write(to: ProjectFile.autosaveURL, options: .atomic)
+                    lastSavedBG = data
+                }
+                DispatchQueue.main.async { autosaveBusy = false }
+            }
         }
         signal(SIGTERM, SIG_IGN)
         let src = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
