@@ -212,12 +212,31 @@ struct OutputRow: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var output: OutputChannel
 
+    /// "Program", "Output 2: Preview", "3. Camera 2", "MultiView": the picture this output sends.
+    private var sourceText: String {
+        func name(_ src: BusSource) -> String {
+            if case .input(let id) = src { return engine.input(withID: id).map { "\(engine.number(of: $0)). \($0.name)" } ?? L("입력 (없음)") }
+            if src == .program { return "Program" }
+            if let n = engine.multiViewName(src), !n.isEmpty { return n }
+            return src.label
+        }
+        if let src = output.config.source { return name(src) }
+        let b = output.config.bus
+        guard b > 1, engine.busSources.indices.contains(b - 2) else { return "Program" }
+        return "Output \(b): " + name(engine.busSources[b - 2])
+    }
+
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: output.config.kind.symbol)
                 .frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
-                Text(output.config.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                HStack(spacing: 5) {
+                    Text(output.config.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    // what it sends, so five NDI outputs read at a glance
+                    Text("→ " + sourceText).font(.system(size: 11, weight: .semibold)).foregroundColor(.accentColor)
+                        .lineLimit(1).layoutPriority(1)
+                }
                 Text(output.message.isEmpty ? output.config.kind.label : output.message)
                     .font(.system(size: 11))
                     .foregroundColor(output.state == Int32(MC_STATE_ERROR) ? .orange : .secondary)
