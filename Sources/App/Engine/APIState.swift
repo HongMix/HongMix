@@ -181,7 +181,8 @@ final class StateWebSocket {
     private let queue: DispatchQueue
     private var buffer = Data()
     private var sub: StatePush.Sub?
-    private var closed = false
+    private let closedLock = OSAllocatedUnfairLock(initialState: false)   // set once, from any thread
+    private var closed: Bool { closedLock.withLock { $0 } }
     private let inFlight = OSAllocatedUnfairLock(initialState: 0)   // sends not yet taken by the network
     private static var open = 0   // main
 
@@ -194,7 +195,7 @@ final class StateWebSocket {
         conn.send(content: Data(head.utf8), completion: .contentProcessed { _ in })
         receive()
         DispatchQueue.main.async {
-            guard StateWebSocket.open < 16 else { self.close(); return }
+            guard StateWebSocket.open < 16 else { self.close(polite: false); return }
             StateWebSocket.open += 1
             let s = StatePush.Sub { [weak self] _, json in self?.sendText(json) }
             self.sub = s
@@ -205,10 +206,10 @@ final class StateWebSocket {
     private func sendText(_ s: String) {
         guard !closed else { return }
         // a client that stopped reading: close it rather than queue its messages without end (~4 s at 15 Hz)
-        guard inFlight.withLock({ n in n += 1; return n }) <= 64 else { queue.async { self.close() }; return }
+        guard inFlight.withLock({ n in n += 1; return n }) <= 64 else { close(polite: false); return }
         conn.send(content: WebSocketFrame.text(s), completion: .contentProcessed { [weak self] err in
             self?.inFlight.withLock { $0 -= 1 }
-            if err != nil { self?.queue.async { self?.close() } }
+            if err != nil { self?.close(polite: false) }
         })
     }
 
@@ -218,24 +219,30 @@ final class StateWebSocket {
             if let data { self.buffer.append(data) }
             while true {
                 let r = WebSocketFrame.decode(self.buffer)
-                if r.tooBig { self.close(); return }
+                if r.tooBig { self.close(polite: false); return }
                 guard let f = r.frame else { break }
                 self.buffer.removeFirst(f.length)
                 switch f.opcode {
-                case 0x8: self.close(); return                                                    // close
+                case 0x8: self.close(polite: true); return                                        // close
                 case 0x9: self.conn.send(content: WebSocketFrame.encode(opcode: 0xA, f.payload), completion: .idempotent)   // ping → pong
                 default: break
                 }
             }
-            if done || err != nil { self.close(); return }
+            if done || err != nil { self.close(polite: false); return }
             self.receive()
         }
     }
 
-    private func close() {
-        guard !closed else { return }
-        closed = true
-        conn.send(content: WebSocketFrame.encode(opcode: 0x8, Data()), completion: .contentProcessed { [conn] _ in conn.cancel() })
+    /// polite: the client asked to close (it reads, so the close frame reaches it). Otherwise (stalled reader,
+    /// error, too big) the connection is cancelled at once: a close frame queued behind unread data never completes.
+    private func close(polite: Bool) {
+        guard closedLock.withLock({ was in defer { was = true }; return !was }) else { return }
+        if polite {
+            conn.send(content: WebSocketFrame.encode(opcode: 0x8, Data()), completion: .contentProcessed { [conn] _ in conn.cancel() })
+            queue.asyncAfter(deadline: .now() + 2) { [conn] in conn.cancel() }   // never left half-closed
+        } else {
+            conn.cancel()
+        }
         DispatchQueue.main.async {
             if let s = self.sub {
                 StatePush.shared.remove(s.id)

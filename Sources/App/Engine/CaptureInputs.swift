@@ -639,6 +639,8 @@ final class BrowserInput: InputSource {
     /// Below the desktop picture: on screen for WindowServer/WebKit (no throttling), invisible to the user.
     private static let hiddenLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) - 1)
     private var busy = false
+    /// 2.9.5: bumped by stop(); a snapshot drawn off main stores its frame only if it is still the same run
+    private let drawGen = OSAllocatedUnfairLock(initialState: 0)
     private var pool: CVPixelBufferPool?
 
     override var alphaPremultiplied: Bool { true }
@@ -1129,11 +1131,12 @@ final class BrowserInput: InputSource {
             guard let image = image,
                   let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { self.busy = false; return }
             // 2.9.5: the scale-and-draw into the frame runs off the main thread; the next snapshot waits for it
+            let gen = self.drawGen.withLock { $0 }
             Self.drawQueue.async { [weak self] in
                 defer { DispatchQueue.main.async { self?.busy = false } }
                 guard let self, let pb = PixelBufferFactory.makeBuffer(pool: pool) else { return }
                 self.draw(cg, into: pb)
-                self.video.store(pb)
+                self.drawGen.withLock { if $0 == gen { self.video.store(pb) } }   // not after a stop
             }
         }
     }
@@ -1172,7 +1175,7 @@ final class BrowserInput: InputSource {
             self.window?.contentView = nil
             self.webView = nil
             self.window = nil
-            self.video.clear()
+            self.drawGen.withLock { $0 += 1; self.video.clear() }
         }
         if Thread.isMainThread { teardown() } else { DispatchQueue.main.sync(execute: teardown) }
     }

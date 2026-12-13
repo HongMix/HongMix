@@ -3,6 +3,7 @@ import Network
 import Combine
 import CoreImage
 import CoreVideo
+import os
 
 // MARK: - Access control (Settings › Network › Remote control)
 
@@ -638,7 +639,11 @@ final class TCPAPIServer {
     }
 
     private func send(_ client: TCPClient, _ text: String) {
-        client.conn.send(content: Data(text.utf8), completion: .contentProcessed { _ in })
+        // 2.9.5: a client that stopped reading (socket open, zero window) is closed instead of queuing pushes without end
+        guard client.inFlight.withLock({ n in n += 1; return n }) <= 256 else { client.conn.cancel(); return }
+        client.conn.send(content: Data(text.utf8), completion: .contentProcessed { [weak client] _ in
+            client?.inFlight.withLock { $0 -= 1 }
+        })
     }
 
     private func sendData(_ client: TCPClient, header: String, body: Data) {
@@ -837,5 +842,6 @@ final class TCPClient {
     var auth = APIRules.TCPAuthSession(required: false)   // 2.9.4: AUTH state and scope
     var closed = false         // an AUTH failure is closing it: ignore the lines after
     var stateSub: UUID?        // 2.9.5: SUBSCRIBE STATE (StatePush)
+    let inFlight = OSAllocatedUnfairLock(initialState: 0)   // 2.9.5: sends not yet taken by the network
     init(conn: NWConnection) { self.conn = conn }
 }
