@@ -548,7 +548,7 @@ private struct CCUCorrection: View {
                 }
             }
             ccuSection("Lift / Gamma / Gain", reset: { PlacementHistory.push(input); input.adjust.resetColor() }) {
-                grid {
+                grid(columns: 3) {
                     knob("Gain R", \.gainR, 0...2, "%.2f", color: red)
                     knob("Gain G", \.gainG, 0...2, "%.2f", color: green)
                     knob("Gain B", \.gainB, 0...2, "%.2f", color: blue)
@@ -564,8 +564,8 @@ private struct CCUCorrection: View {
         }
     }
 
-    private func grid(@ViewBuilder _ content: () -> some View) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(78), spacing: 6), count: 4), spacing: 12) { content() }
+    private func grid(columns: Int = 4, @ViewBuilder _ content: () -> some View) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(78), spacing: 6), count: columns), spacing: 12) { content() }
             .frame(maxWidth: .infinity)
     }
 
