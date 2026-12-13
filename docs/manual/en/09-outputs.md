@@ -344,3 +344,6 @@ Latency must be at least 4 times the RTT to avoid dropouts (orange = too low).
 ---
 
 [← 8. Titles and MultiView](08-titles-multiview.md) · [Contents](README.md) · [10. Replay and live captions →](10-replay-captions.md)
+
+## AUX video matrix (2.9.4)
+**Tools › AUX Video Matrix (⌥⌘A)**: each Output 2–4 row has PGM / CLEAN / PVW / MV / input keys; a press switches that output's source at once. The source going out is orange and an output on air shows ON AIR. A locked row needs a second press within 2 s. **Always on top** keeps the window above the others.

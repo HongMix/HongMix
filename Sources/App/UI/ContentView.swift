@@ -958,6 +958,8 @@ struct BottomBar: View {
                 Button(L("MultiCorder 설정…")) { utilitySheet = .multiCorder }
                 Button(L("모든 출력 보기…")) { utilitySheet = .allOutputs }
                 Divider()
+                ToolWindowToggles()     // 2.9.4 v2: AUX / audio matrix / colour match / Stinger (✓ = open)
+                Divider()
                 Button(L("Overlay 설정…")) { utilitySheet = .overlay }
                 Button(L("Rundown / 큐시트")) { openWindow(id: "rundown") }
                 Button(L("스케줄러…")) { utilitySheet = .scheduler }
@@ -1379,6 +1381,10 @@ struct KeyboardShortcuts: View {
                 Button("Transition \(n)") { engine.transition(slot: n) }
                     .keyboardShortcut(KeyEquivalent(Character("\(n)")), modifiers: [.option])
             }
+            ForEach(1..<5) { n in    // 2.9.4: Stinger 1–4 (⌥1–4 are the transitions; ⇧ changes the digit)
+                Button("Stinger \(n)") { engine.stinger(n) }
+                    .keyboardShortcut(KeyEquivalent(Character("\(n)")), modifiers: [.control, .option])
+            }
             ForEach(1..<10) { n in
                 Button("Preview \(n)") {
                     if engine.inputs.count >= n { engine.setPreview(engine.inputs[n - 1].id) }
@@ -1552,3 +1558,4 @@ private struct MixerLinkButton: View {
             }
     }
 }
+

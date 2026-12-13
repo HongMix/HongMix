@@ -62,7 +62,8 @@ run core bash scripts/test-core.sh
 if [ $QUICK = 0 ] && [ $TIMED = 1 ]; then
   run loop_gap bash tests/loop_gap_test.sh
   run split bash tests/split_test.sh
-elif [ $TIMED = 0 ]; then skip loop_gap; skip split
+  run dump_delay bash tests/dump_delay_test.sh     # 2.9.4: delay dump keeps the timeline continuous (10 s, real time)
+elif [ $TIMED = 0 ]; then skip loop_gap; skip split; skip dump_delay
 fi
 
 if [ ${#FAILED[@]} -gt 0 ]; then echo "FAILED: ${FAILED[*]} (logs kept in $OUT)"; exit 1; fi

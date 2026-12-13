@@ -320,9 +320,7 @@ final class MetalMixer {
         guard !batch.isEmpty, let cmd = queue.makeCommandBuffer() else { return batch.map { _ in nil } }
         var keep: [CVMetalTexture] = []
         let outs = batch.map { encodeCompose($0, cmd, &keep) }
-        cmd.commit()
-        cmd.waitUntilCompleted()
-        keep.removeAll()
+        submit(cmd, keep: keep)
         return outs
     }
 
@@ -405,9 +403,7 @@ final class MetalMixer {
         enc.dispatchThreadgroups(MTLSize(width: (w + tg.width - 1) / tg.width, height: (h + tg.height - 1) / tg.height, depth: 1),
                                  threadsPerThreadgroup: tg)
         enc.endEncoding()
-        cmd.commit()
-        cmd.waitUntilCompleted()
-        _ = src.keep
+        submit(cmd, keep: src.keep)
         return out
     }
 
@@ -454,10 +450,7 @@ final class MetalMixer {
         enc.dispatchThreadgroups(MTLSize(width: (w + tg.width - 1) / tg.width, height: (h + tg.height - 1) / tg.height, depth: 1),
                                  threadsPerThreadgroup: tg)
         enc.endEncoding()
-        cmd.commit()
-        cmd.waitUntilCompleted()
-        _ = src.keep
-        _ = k?.keep
+        submit(cmd, keep: src.keep + (k?.keep ?? []))
         return out
     }
 
@@ -466,14 +459,10 @@ final class MetalMixer {
     private lazy var chromaKeyPass = ChromaKeyPass(device: ctx.device, library: ctx.library)
 
     /// Source → keyed, despilled, premultiplied BGRA frame the size of the source (ChromaKey.swift).
-    /// The last advanced-key command buffer not waited for yet (render thread). Same queue = in order, so waiting
-    /// for the last one waits for all of them.
-    private var pendingChroma: MTLCommandBuffer?
-
-    /// Wait once for every advanced key committed this frame (`applyChromaKey(…, wait: false)`).
+    /// Wait once for every advanced key committed this frame (`applyChromaKey(…, wait: false)`), and for every
+    /// pass committed in deferred mode so far.
     func finishChromaKeys() {
-        pendingChroma?.waitUntilCompleted()
-        pendingChroma = nil
+        waitPending()
     }
 
     func applyChromaKey(_ srcBuf: CVPixelBuffer, premultiplied: Bool, settings: ChromaKeySettings, wait: Bool = true) -> CVPixelBuffer? {
@@ -492,13 +481,53 @@ final class MetalMixer {
         lp.srcW = Float(w); lp.srcH = Float(h)
         pass.encode(enc, luma: src.luma, chroma: src.chroma, layer: lp, out: outTex, settings: settings)
         enc.endEncoding()
-        let keep = src.keep                      // the CVMetalTexture must live until the GPU has read it
-        if !wait { cmd.addCompletedHandler { _ in _ = keep } }   // (handlers go on before commit)
-        cmd.commit()
         // the engine keys several inputs in a row: one wait at the end (finishChromaKeys) instead of one per input,
         // so the GPU runs them back to back (4 keyed 4K inputs: 27 ms render ticks with a wait per input)
-        if wait { cmd.waitUntilCompleted(); _ = keep } else { pendingChroma = cmd }
+        submit(cmd, keep: src.keep, wait: wait && !deferWaits)
         return out
+    }
+
+    // MARK: GPU waits (B-1)
+
+    /// Deferred mode (render thread; off by default = every public call blocks until its GPU work is done, as
+    /// before). Between `beginDeferredWaits()` and `endDeferredWaits()` passes are committed without a CPU wait,
+    /// in order on this mixer's one queue (Metal's hazard tracking orders a pass that reads an earlier pass's
+    /// output after it), and `endDeferredWaits()` waits once for all of them. Only for stretches whose results
+    /// are read by later passes of this mixer alone — nothing on the CPU, another queue or another thread may
+    /// see a frame returned in deferred mode before `endDeferredWaits()` (or `finishChromaKeys()`) returns.
+    private(set) var deferWaits = false
+    /// Committed command buffers nobody has waited for yet (render thread).
+    private var pending: [MTLCommandBuffer] = []
+
+    func beginDeferredWaits() { deferWaits = true }
+
+    /// Ends deferred mode and waits once for everything committed since it began. Safe to call when not deferred.
+    func endDeferredWaits() {
+        deferWaits = false
+        waitPending()
+    }
+
+    /// Waits for every committed, not yet waited-for command buffer. On one queue they finish in order, so the
+    /// first wait takes the time and the rest return at once; each is still checked, never assumed.
+    private func waitPending() {
+        guard !pending.isEmpty else { return }
+        for c in pending { c.waitUntilCompleted() }
+        pending.removeAll(keepingCapacity: true)
+    }
+
+    /// Commits `cmd`. `wait` (default: not in deferred mode) blocks until it and everything before it is done;
+    /// otherwise it joins `pending`. `keep` (the CVMetalTextures the GPU reads) stays alive until the GPU is done.
+    private func submit(_ cmd: MTLCommandBuffer, keep: [CVMetalTexture], wait: Bool? = nil) {
+        let mustWait = wait ?? !deferWaits
+        if !mustWait, !keep.isEmpty { cmd.addCompletedHandler { _ in withExtendedLifetime(keep) {} } }  // before commit
+        cmd.commit()
+        if mustWait {
+            cmd.waitUntilCompleted()
+            withExtendedLifetime(keep) {}
+            waitPending()          // earlier ones are done by now (same queue): only empties the list
+        } else {
+            pending.append(cmd)
+        }
     }
 
     private func outputTexture(_ pb: CVPixelBuffer) -> MTLTexture? {
@@ -556,9 +585,7 @@ final class MetalMixer {
         enc.dispatchThreads(MTLSize(width: format.width, height: format.height, depth: 1),
                             threadsPerThreadgroup: threadgroup(mixPipeline))
         enc.endEncoding()
-        cmd.commit()
-        cmd.waitUntilCompleted()
-        keep.removeAll()
+        submit(cmd, keep: keep)
         return out
     }
 
@@ -579,9 +606,8 @@ final class MetalMixer {
             }
             return out
         }
-        cmd.commit()
-        cmd.waitUntilCompleted()
-        keep.removeAll()
+        // labels drawn on the CPU need the tiles finished first: always wait then, deferred mode or not
+        submit(cmd, keep: keep, wait: cpuLabels.isEmpty ? !deferWaits : true)
         for (out, labeled) in cpuLabels { drawLabels(labeled, into: out) }
         return outs
     }
@@ -779,6 +805,7 @@ final class MetalMixer {
     }
 
     func flushCache() {
+        waitPending()          // nothing in flight may still use a texture the flush lets go
         CVMetalTextureCacheFlush(readCache, 0)
         // a texture keeps its buffer's memory alive: drop the ones not used since the last flush (the pool
         // freed those buffers, e.g. a MultiView switched off), instead of holding up to 64 until a mass purge

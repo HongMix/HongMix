@@ -36,17 +36,12 @@ struct OverlaySettingsSheet: View {
             Text(L("Overlay 설정")).font(.headline).padding()
             Picker(L("번호"), selection: $number) {
                 ForEach(1...SwitcherEngine.overlayCount, id: \.self) { Text("Overlay \($0)").tag($0) }
-                Text("Stinger 1").tag(SwitcherEngine.overlayCount + 1)
             }
             .pickerStyle(.menu)
             .frame(width: 260)
 
             Form {
-                if number <= SwitcherEngine.overlayCount {
-                    overlaySection(number - 1)
-                } else {
-                    stingerSection(0)
-                }
+                overlaySection(max(0, min(SwitcherEngine.overlayCount, number) - 1))
             }
             .formStyle(.grouped)
             .textFieldStyle(.roundedBorder)
@@ -106,17 +101,4 @@ struct OverlaySettingsSheet: View {
         engine.overlaySettings[i].pipY = y
     }
 
-    @ViewBuilder private func stingerSection(_ i: Int) -> some View {
-        Section("Stinger \(i + 1)") {
-            Picker(L("Stinger 입력"), selection: Bindable(engine).stingers[i].inputID) {
-                Text(L("없음")).tag(UUID?.none)
-                ForEach(engine.inputs.filter { $0.kind == .media }) { input in
-                    Text("\(engine.number(of: input)). \(input.name)").tag(UUID?.some(input.id))
-                }
-            }
-            NumberField("Cut Point", value: Bindable(engine).stingers[i].cutPointMs, in: 0...10000, unit: "ms", step: 50)
-            Text(L("투명 배경 애니메이션(ProRes 4444 MOV 등)을 미디어 입력으로 추가한 뒤 지정하세요. Stinger 1 버튼을 누르면 설정한 컷 지점에서 Preview가 Output으로 전환됩니다."))
-                .font(.caption).foregroundColor(.secondary)
-        }
-    }
 }

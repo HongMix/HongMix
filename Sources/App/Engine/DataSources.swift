@@ -114,6 +114,11 @@ final class DataSource: ObservableObject, Identifiable {
     /// (or relative to a web source's address).
     func resolvePath(_ v: String) -> String {
         let t = v.trimmingCharacters(in: .whitespacesAndNewlines)
+        if config.addedRemotely {
+            // a sheet set up from another device can't make this Mac show its own files
+            if t.hasPrefix("/") || t.hasPrefix("~") || t.lowercased().hasPrefix("file:") { return "" }
+            if t.contains("://") { return t.lowercased().hasPrefix("http://") || t.lowercased().hasPrefix("https://") ? t : "" }
+        }
         if t.isEmpty || t.hasPrefix("/") || t.hasPrefix("~") || t.contains("://") { return t }
         guard let base = DataSource.resolvedURL(config.url) else { return t }
         if base.isFileURL { return base.deletingLastPathComponent().appendingPathComponent(t).path }

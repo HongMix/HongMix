@@ -143,6 +143,37 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 600, height: 760)
+        // 2.9.4: audio matrix as its own window
+        Window(L("오디오 매트릭스"), id: "audiomatrix") {
+            BusManagerSheet(floating: true)
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 900, height: 470)
+        // 2.9.4 v2: AUX video matrix and Stinger settings windows
+        Window(L("AUX 영상 매트릭스"), id: "auxmatrix") {
+            AuxMatrixWindow()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 900, height: 420)
+        Window(L("Stinger 설정"), id: "stingers") {
+            StingerSettingsWindow()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 680, height: 900)
+        // 2.9.4: camera colour match
+        Window(L("카메라 색 맞춤"), id: "colormatch") {
+            ColorMatchWindow()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 940, height: 980)
         Window("Videohub", id: "videohub") {
             VideohubWindow()
                 .id(language + skin + look)
@@ -163,7 +194,7 @@ struct HongMixApp: App {
                 .environment(engine)
                 .preferredColorScheme(.dark)
         }
-        .defaultSize(width: 900, height: 600)
+        .defaultSize(width: 900, height: 470)
         Window("Scripts", id: "scripts") {
             ScriptsWindow()
                 .id(language + skin + look)
@@ -803,6 +834,8 @@ private struct ToolsMenuItems: View {
         Divider()
         Button(L("통계 및 모니터링")) { openWindow(id: "statistics") }
         Button(L("A/V 싱크 측정…")) { openWindow(id: "avsync") }
+        Divider()
+        ToolWindowToggles(shortcuts: true)   // 2.9.4 v2: ⌥⌘A / ⌥⌘U / ⌥⌘C / ⌥⌘S
     }
 }
 

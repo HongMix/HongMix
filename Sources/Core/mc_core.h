@@ -325,6 +325,8 @@ mc_ndi_send *mc_ndi_send_open(const char *name, int fps_num, int fps_den);
 /* 2.8.9: frames sent are interleaved fields (fps = frame rate) instead of progressive. */
 void mc_ndi_send_set_interlaced(mc_ndi_send *s, int interlaced);
 void mc_ndi_send_video(mc_ndi_send *s, const uint8_t *bgra, int width, int height, int stride);
+/* 2.9.4: hand over a BGRA CVPixelBufferRef (retained here); the send thread copies it, not the caller. */
+void mc_ndi_send_pixelbuffer(mc_ndi_send *s, void *pixel_buffer);
 void mc_ndi_send_audio(mc_ndi_send *s, const float *stereo, int frames);
 int mc_ndi_send_connections(mc_ndi_send *s);
 void mc_ndi_send_close(mc_ndi_send *s);
@@ -359,7 +361,15 @@ typedef struct mc_dl_out mc_dl_out;
    SDI. Frames are then sent as BGRA with alpha (straight or premultiplied as the output bus delivers them). */
 mc_dl_out *mc_decklink_out_open(int device_index, int width, int height, int fps_num, int fps_den, int external_key, int interlaced,
                                 char *err, int errlen);
+/* flags for mc_decklink_out_open2 */
+#define MC_DL_OUT_SCHEDULED 1   /* opt-in: ScheduleVideoFrame clocked by the card (3-frame preroll, last frame repeats
+                                   on underrun) instead of DisplayVideoFrameSync. Falls back to sync if refused. */
+mc_dl_out *mc_decklink_out_open2(int device_index, int width, int height, int fps_num, int fps_den, int external_key,
+                                 int interlaced, int flags, char *err, int errlen);
 void mc_decklink_out_video(mc_dl_out *o, const uint8_t *bgra, int stride);
+/* Takes a retained BGRA CVPixelBufferRef (output size); the output thread converts out of it, then releases it.
+   Replaces a pending one not yet taken. Non-BGRA or wrong-size buffers are skipped (use mc_decklink_out_video). */
+void mc_decklink_out_pixelbuffer(mc_dl_out *o, void *pixel_buffer);
 void mc_decklink_out_audio(mc_dl_out *o, const float *stereo, int frames);
 /* Audio clock lock (card SDI clock vs render clock), for diagnostics. */
 typedef struct {
@@ -369,9 +379,25 @@ typedef struct {
     int64_t samples_inserted;   // single samples repeated (card clock faster)
     int64_t resyncs;            // large jumps: silence padded (start/underrun) or backlog skipped
     int64_t short_writes;       // card took fewer samples than offered (remainder kept for the next write)
+    // scheduled playback only (MC_DL_OUT_SCHEDULED); all 0 in sync mode
+    int scheduled;              // 1 = the card clocks the output
+    int64_t frames_late;        // completed late (card reported DisplayedLate)
+    int64_t frames_dropped;     // card dropped a scheduled frame
+    int64_t frames_repeated;    // no new picture in time: the last one went out again
+    int64_t frames_skipped;     // a new picture found no free card frame (all queued)
+    int64_t schedule_resyncs;   // the card ran past the schedule; moved ahead
 } mc_dl_out_stats;
 void mc_decklink_out_stats(mc_dl_out *o, mc_dl_out_stats *stats);
 void mc_decklink_out_close(mc_dl_out *o);
+
+/* DeckLink hotplug (opt-in, decklinkHotplugRecover): arrival/removal of devices. `name` is the display name as
+   mc_decklink_list shows it after "N: ". Called on a DeckLink thread; installing reports every present device
+   as arrived once. start returns 1 when installed (0 without SDK/driver); stop blocks until no callback runs. */
+typedef void (*mc_decklink_hotplug_cb)(void *user, int arrived, const char *name);
+int mc_decklink_hotplug_start(mc_decklink_hotplug_cb cb, void *user);
+void mc_decklink_hotplug_stop(void);
+/* Index of the device called `name` now (several with that name: prev_index if it is one, else the first); -1 = none. */
+int mc_decklink_find_device(const char *name, int prev_index);
 
 /* ------------------------------------------------------------------ */
 /* Pixel / sample helpers (exposed for tests)                           */

@@ -19,6 +19,11 @@ enum RemotePaths {
         guard let root = roots.first(where: { path == $0 || path.hasPrefix($0 + "/") }) else { return false }
         let below = path.dropFirst(root.count).split(separator: "/")
         if root == "/Volumes", below.isEmpty { return false }   // /Volumes itself is not a disk
+        // 2.9.4: never a Time Machine backup (old HFS "Backups.backupdb", APFS "Backups of …" volumes)
+        if root == "/Volumes", let v = below.first {
+            if below.contains("Backups.backupdb") || v.hasPrefix("Backups of ") { return false }
+            if FileManager.default.fileExists(atPath: "/Volumes/\(v)/Backups.backupdb") { return false }
+        }
         return !below.contains { $0.hasPrefix(".") }
     }
 

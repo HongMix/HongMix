@@ -58,7 +58,7 @@ const char *mc_web_version(void) { return "내장 브라우저 엔진 없음"; }
 int mc_web_init(void) { return 0; }
 int mc_web_preload(void) { return 0; }
 void mc_web_shutdown(void) {}
-mc_web *mc_web_open(const char *, int, int, int, int, mc_web_callbacks cb) {
+mc_web *mc_web_open(const char *, int, int, int, int, int, mc_web_callbacks cb) {
     if (cb.on_closed) cb.on_closed(cb.user);
     return nullptr;
 }
@@ -86,8 +86,24 @@ namespace {
 CefScopedLibraryLoader *g_loader = nullptr;
 bool g_inited = false;
 bool g_failed = false;
-NSTimer *g_pumpTimer = nil;
+NSTimer *g_pumpTimer = nil;          // watchdog (main thread)
 std::string g_version;
+
+// ---- External message pump (main thread unless noted)
+// Chromium asks for each slice of work through OnScheduleMessagePumpWork (any thread). Delayed work uses ONE
+// reusable run-loop timer whose fire date is moved — per the CEF contract a new request replaces the pending
+// one — instead of a new timer per request piling up on the main run loop. Immediate requests queue at most
+// one block. After each slice, if nothing is scheduled, the next slice comes within kMaxPumpDelay (CEF's
+// cefclient pattern); a 250 ms watchdog pumps only if no slice ran at all for that long.
+CFRunLoopTimerRef g_workTimer = nullptr;
+std::atomic<bool> g_immediatePending{false};
+double g_lastPump = 0;
+bool g_inPump = false;
+bool g_reentered = false;
+constexpr double kMaxPumpDelay = 1.0 / 30.0;
+constexpr double kWatchdogInterval = 0.25;
+constexpr double kFarFuture = 1.0e9;      // "not armed": the timer repeats with this interval, so it stays valid
+void doPump();
 
 uint32_t cefModifiers(int mac) {
     uint32_t m = 0;
@@ -128,8 +144,42 @@ void installCefAppProtocol() {
     class_addProtocol(c, @protocol(CefAppProtocol));
 }
 
+bool workTimerArmed() {
+    return g_workTimer && CFRunLoopTimerGetNextFireDate(g_workTimer) - CFAbsoluteTimeGetCurrent() < kFarFuture / 2;
+}
+
+// Any thread (CFRunLoopPerformBlock / CFRunLoopTimerSetNextFireDate are thread-safe).
+void scheduleWork(double delaySeconds) {
+    CFRunLoopRef main = CFRunLoopGetMain();
+    if (delaySeconds <= 0 || !g_workTimer) {
+        if (!g_immediatePending.exchange(true)) {
+            CFRunLoopPerformBlock(main, kCFRunLoopCommonModes, ^{
+                g_immediatePending = false;
+                doPump();
+            });
+        }
+        CFRunLoopWakeUp(main);
+        return;
+    }
+    CFRunLoopTimerSetNextFireDate(g_workTimer, CFAbsoluteTimeGetCurrent() + delaySeconds);
+}
+
 void doPump() {
-    if (g_inited) CefDoMessageLoopWork();
+    if (!g_inited) return;
+    // CefDoMessageLoopWork must not nest (a nested run loop inside it may run our block or timer): note it and
+    // pump again right after, as cefclient does
+    if (g_inPump) { g_reentered = true; return; }
+    g_inPump = true;
+    CefDoMessageLoopWork();
+    g_inPump = false;
+    g_lastPump = CFAbsoluteTimeGetCurrent();
+    if (!g_inited) return;
+    if (g_reentered) {
+        g_reentered = false;
+        scheduleWork(0);
+    } else if (!workTimerArmed()) {
+        scheduleWork(kMaxPumpDelay);
+    }
 }
 
 class App : public CefApp, public CefBrowserProcessHandler {
@@ -152,17 +202,7 @@ public:
     // other timers, and with the main window on screen Chromium's frame work then ran late: a Browser input
     // playing YouTube delivered 25 of 30 frames per second. Delayed work uses a timer with no tolerance.
     void OnScheduleMessagePumpWork(int64_t delay_ms) override {
-        CFRunLoopRef main = CFRunLoopGetMain();
-        if (delay_ms <= 0) {
-            CFRunLoopPerformBlock(main, kCFRunLoopCommonModes, ^{ doPump(); });
-            CFRunLoopWakeUp(main);
-            return;
-        }
-        CFRunLoopTimerRef t = CFRunLoopTimerCreateWithHandler(kCFAllocatorDefault,
-            CFAbsoluteTimeGetCurrent() + delay_ms / 1000.0, 0, 0, 0, ^(CFRunLoopTimerRef) { doPump(); });
-        CFRunLoopTimerSetTolerance(t, 0);
-        CFRunLoopAddTimer(main, t, kCFRunLoopCommonModes);
-        CFRelease(t);
+        scheduleWork(delay_ms <= 0 ? 0 : delay_ms / 1000.0);
     }
     IMPLEMENT_REFCOUNTING(App);
 };
@@ -186,7 +226,7 @@ class Client : public CefClient,
                public CefDisplayHandler,
                public CefRequestHandler {
 public:
-    Client(int w, int h, mc_web_callbacks cb) : w_(w), h_(h), cb_(cb) {}
+    Client(int w, int h, int popups, mc_web_callbacks cb) : w_(w), h_(h), popups_(popups), cb_(cb) {}
     // CEF drops its last reference only after every render / audio / status callback has returned, so
     // this is the one safe moment to let the input go (GitHub #6: a page with audio, e.g. Suno, could
     // deliver a packet on the audio thread while the input was being torn down).
@@ -257,7 +297,9 @@ public:
     bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, int, const CefString &target_url,
                        const CefString &, WindowOpenDisposition, bool, const CefPopupFeatures &, CefWindowInfo &,
                        CefRefPtr<CefClient> &, CefBrowserSettings &, CefRefPtr<CefDictionaryValue> &, bool *) override {
-        // like vMix: open popups / target=_blank in the same input
+        // MC_WEB_POPUPS_BLOCK: the page stays as it is (an ad or a login window can't take over the input)
+        if (popups_ == MC_WEB_POPUPS_BLOCK) return true;
+        // default, like vMix: open popups / target=_blank in the same input
         browser->GetMainFrame()->LoadURL(target_url);
         return true;
     }
@@ -316,6 +358,7 @@ public:
 
 private:
     int w_, h_;
+    int popups_;                        // MC_WEB_POPUPS_*
     mc_web_callbacks cb_;
     CefRefPtr<CefBrowser> browser_;
     std::string pendingURL_;
@@ -414,6 +457,15 @@ int mc_web_init(void) {
     CefString(&s.cache_path) = std::string([[cache stringByAppendingPathComponent:@"Default"] UTF8String]);
     CefString(&s.locale) = "ko";
 
+    // the one delayed-work timer, before CefInitialize (which may already ask for work): created disarmed (far
+    // future), armed by moving its fire date
+    if (!g_workTimer) {
+        g_workTimer = CFRunLoopTimerCreateWithHandler(kCFAllocatorDefault, CFAbsoluteTimeGetCurrent() + kFarFuture,
+                                                      kFarFuture, 0, 0, ^(CFRunLoopTimerRef) { doPump(); });
+        CFRunLoopTimerSetTolerance(g_workTimer, 0);
+        CFRunLoopAddTimer(CFRunLoopGetMain(), g_workTimer, kCFRunLoopCommonModes);
+    }
+
     CefRefPtr<App> app(new App());
     if (!CefInitialize(main_args, s, app.get(), nullptr)) {
         NSLog(@"[mc_web] CefInitialize failed");
@@ -421,9 +473,14 @@ int mc_web_init(void) {
         return 0;
     }
     g_inited = true;
-    // backup pump in case a scheduled wake-up is missed
-    g_pumpTimer = [NSTimer timerWithTimeInterval:1.0 / 60.0 repeats:YES block:^(NSTimer *) { doPump(); }];
+    // watchdog in case a scheduled wake-up is ever missed: pumps only when no slice ran for 250 ms
+    // (it was a fixed 60 Hz pump on top of the scheduled ones)
+    g_lastPump = CFAbsoluteTimeGetCurrent();
+    g_pumpTimer = [NSTimer timerWithTimeInterval:kWatchdogInterval repeats:YES block:^(NSTimer *) {
+        if (CFAbsoluteTimeGetCurrent() - g_lastPump >= kWatchdogInterval) doPump();
+    }];
     [[NSRunLoop mainRunLoop] addTimer:g_pumpTimer forMode:NSRunLoopCommonModes];
+    scheduleWork(0);
     return 1;
 }
 
@@ -441,17 +498,24 @@ void mc_web_shutdown(void) {
     g_pumpTimer = nil;
     g_inited = false;
     CefShutdown();
+    // after CefShutdown: no Chromium thread can be inside scheduleWork using the timer any more
+    if (g_workTimer) {
+        CFRunLoopTimerInvalidate(g_workTimer);
+        CFRelease(g_workTimer);
+        g_workTimer = nullptr;
+    }
     delete g_loader;
     g_loader = nullptr;
 }
 
-mc_web *mc_web_open(const char *url, int width, int height, int fps, int transparent, mc_web_callbacks cb) {
+mc_web *mc_web_open(const char *url, int width, int height, int fps, int transparent, int popups,
+                    mc_web_callbacks cb) {
     if (!mc_web_init()) {
         if (cb.on_closed) cb.on_closed(cb.user);      // no Client: hand `user` back right away
         return nullptr;
     }
     mc_web *w = new mc_web();
-    w->client = new Client(width, height, cb);
+    w->client = new Client(width, height, popups, cb);
     g_clients.insert(w->client.get());
     CefWindowInfo wi;
     wi.SetAsWindowless(nullptr);
