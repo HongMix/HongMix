@@ -10,14 +10,16 @@ final class AudioPlayerEngine: ObservableObject {
     static let shared = AudioPlayerEngine()
     private init() {}
 
-    /// Tracks and settings (saved in the project).
+    /// Playlists and settings (saved in the project).
     @Published var doc = AudioPlayerDoc() {
         didSet {
-            if doc.tracks.map(\.id) != oldValue.tracks.map(\.id) || doc.shuffle != oldValue.shuffle { reorder() }
-            if let c = current, !doc.tracks.contains(where: { $0.id == c }) { stop() }      // the playing track was removed
+            if let c = current, !doc.allTracks.contains(where: { $0.id == c }) { stop() }   // the playing track was removed
+            syncOrder()
             checkFiles()
         }
     }
+    /// The playlist the track on air comes from (its order decides what's next, whichever tab is shown).
+    private var playingList: UUID?
     /// The track on air (playing or paused); nil = stopped.
     @Published private(set) var current: UUID?
     @Published private(set) var paused = false
@@ -33,10 +35,12 @@ final class AudioPlayerEngine: ObservableObject {
     @Published private(set) var lengths: [String: Double] = [:]
 
     var playing: Bool { current != nil && !paused }
-    func track(_ id: UUID?) -> AudioTrack? { id.flatMap { i in doc.tracks.first { $0.id == i } } }
+    func track(_ id: UUID?) -> AudioTrack? { id.flatMap { i in doc.allTracks.first { $0.id == i } } }
+    /// The selection if it is in the shown playlist.
+    private var shownSelection: UUID? { selected.flatMap { s in doc.tracks.contains { $0.id == s } ? s : nil } }
     /// What plays after the current track (or what ▶ starts when stopped).
     var upNext: UUID? {
-        guard current != nil else { return selected ?? order.first }
+        guard current != nil else { return shownSelection ?? order.first }
         return AudioPlayOrder.next(after: current, in: order, repeatMode: doc.repeatMode, manual: false)
     }
 
@@ -44,15 +48,20 @@ final class AudioPlayerEngine: ObservableObject {
 
     /// ▶ / ⏸: start the selected (or first) track, pause, or resume.
     func togglePlay() {
-        if current == nil { play(selected ?? order.first) } else if paused { resume() } else { pause() }
+        if current == nil { play(shownSelection ?? order.first) } else if paused { resume() } else { pause() }
     }
 
     /// Plays `id` now: crossfades from the track on air, or starts from silence.
     /// `auto` = the end of the previous track (skipping a bad file then follows repeat off: no wrap-around).
     func play(_ id: UUID?, auto: Bool = false) {
         guard var id else { return }
+        // the track's playlist becomes the one that plays (its order: next / previous / shuffle)
+        if let l = doc.lists.first(where: { $0.tracks.contains { $0.id == id } })?.id, l != playingList {
+            playingList = l
+            syncOrder()
+        }
         // skip files that are gone or failed the check (at most once round the list)
-        for _ in 0..<doc.tracks.count {
+        for _ in 0..<order.count {
             guard let t = track(id) else { return }
             if !isUnusable(t.path) { break }
             guard let n = AudioPlayOrder.next(after: id, in: order, repeatMode: auto ? doc.repeatMode : .all, manual: true),
@@ -109,6 +118,8 @@ final class AudioPlayerEngine: ObservableObject {
         }
         live = nil
         current = nil
+        playingList = nil
+        syncOrder()          // stopped: ▶ plays from the shown playlist
         paused = false
         pauseAt = nil
         position = 0
@@ -137,6 +148,34 @@ final class AudioPlayerEngine: ObservableObject {
 
     // MARK: List
 
+    // MARK: Playlists (tabs: click = show, ▶ from stopped plays from it; what plays keeps playing)
+
+    func showList(_ k: Int) { if doc.lists.indices.contains(k) { doc.shown = k } }
+    func addList(name: String) { doc.lists.append(AudioPlaylist(name: name)); doc.shown = doc.lists.count - 1 }
+    func renameList(_ k: Int, _ name: String) {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        if doc.lists.indices.contains(k), !n.isEmpty { doc.lists[k].name = n }
+    }
+    /// The last playlist stays; removing the one that plays stops it (fade).
+    func removeList(_ k: Int) {
+        guard doc.lists.count > 1, doc.lists.indices.contains(k) else { return }
+        doc.lists.remove(at: k)
+        doc.shown = min(doc.shown, doc.lists.count - 1)
+    }
+    func saveList(_ k: Int, to url: URL) throws {
+        let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try enc.encode(doc.lists[k]).write(to: url, options: .atomic)
+    }
+    /// A saved playlist as a new tab (new ids: the same file opened twice is two lists).
+    func openList(from url: URL) throws {
+        var l = try JSONDecoder().decode(AudioPlaylist.self, from: Data(contentsOf: url))
+        l.id = UUID()
+        l.tracks = l.tracks.map { AudioTrack(path: $0.path) }
+        if l.name.isEmpty { l.name = url.deletingPathExtension().lastPathComponent }
+        doc.lists.append(l)
+        doc.shown = doc.lists.count - 1
+    }
+
     func add(paths: [String], at index: Int? = nil) {
         let new = paths.map { AudioTrack(path: $0) }
         guard !new.isEmpty else { return }
@@ -156,6 +195,7 @@ final class AudioPlayerEngine: ObservableObject {
     func load(_ new: AudioPlayerDoc?) {
         stop()
         doc = new ?? AudioPlayerDoc()
+        reorder()
         selected = doc.tracks.first?.id
     }
 
@@ -196,9 +236,24 @@ final class AudioPlayerEngine: ObservableObject {
     private var timer: Timer?
     private let closeQueue = DispatchQueue(label: "audioplayer.close", qos: .userInitiated)
 
+    /// The playlist whose order counts: the playing one, else the shown one.
+    private var orderTracks: [AudioTrack] {
+        if let p = playingList, let l = doc.lists.first(where: { $0.id == p }) { return l.tracks }
+        return doc.tracks
+    }
+    private var orderKey: ([UUID], Bool) = ([], false)
+
+    /// Rebuilds the order only when its playlist's tracks or shuffle changed (a reshuffle on every edit would jump).
+    private func syncOrder() {
+        let key = (orderTracks.map(\.id), doc.shuffle)
+        if key != orderKey { reorder() }
+    }
+
     private func reorder() {
         var rng = SystemRandomNumberGenerator()
-        order = AudioPlayOrder.order(doc.tracks.map(\.id), shuffle: doc.shuffle, first: current, using: &rng)
+        let ids = orderTracks.map(\.id)
+        orderKey = (ids, doc.shuffle)
+        order = AudioPlayOrder.order(ids, shuffle: doc.shuffle, first: current, using: &rng)
     }
 
     private func isUnusable(_ path: String) -> Bool {
@@ -207,7 +262,7 @@ final class AudioPlayerEngine: ObservableObject {
     }
 
     private func checkFiles() {
-        for t in doc.tracks where checks[t.path] == nil {
+        for t in doc.allTracks where checks[t.path] == nil {
             let path = t.path
             checks[path] = MediaProbe.cached(path) ?? .usable("")       // asked once; the answer replaces it
             MediaProbe.check(path) { [weak self] v in if self?.checks[path] != v { self?.checks[path] = v } }

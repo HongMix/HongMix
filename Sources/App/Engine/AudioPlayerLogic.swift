@@ -16,21 +16,59 @@ enum AudioRepeat: String, Codable, CaseIterable {
     var next: AudioRepeat { self == .off ? .all : self == .all ? .one : .off }
 }
 
+/// One playlist (a tab in the player).
+struct AudioPlaylist: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var name: String
+    var tracks: [AudioTrack] = []
+    static let fileExtension = "hmaudiolist"
+
+    init(name: String, tracks: [AudioTrack] = []) { self.name = name; self.tracks = tracks }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decodeIfPresent(UUID.self, forKey: .id)) ?? UUID()
+        name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? "Playlist"
+        tracks = (try? c.decodeIfPresent([AudioTrack].self, forKey: .tracks)) ?? []
+    }
+}
+
 /// What the project saves (`audioPlayer`): never the position or whether it plays.
 struct AudioPlayerDoc: Codable, Equatable {
-    var tracks: [AudioTrack] = []
+    var lists: [AudioPlaylist] = [AudioPlaylist(name: "Playlist 1")]
+    var shown = 0                      // the tab on screen (▶ from stopped plays from it)
     var shuffle = false
     var repeatMode: AudioRepeat = .off
     var crossfade: Double = 3          // seconds; 0 = straight cut
     static let maxCrossfade: Double = 12
 
+    /// The shown playlist's tracks.
+    var tracks: [AudioTrack] {
+        get { lists.indices.contains(shown) ? lists[shown].tracks : [] }
+        set { if lists.indices.contains(shown) { lists[shown].tracks = newValue } }
+    }
+    var allTracks: [AudioTrack] { lists.flatMap(\.tracks) }
+
     init() {}
+    private enum CodingKeys: String, CodingKey { case lists, shown, shuffle, repeatMode, crossfade, tracks }
     init(from decoder: Decoder) throws {   // every field optional: older / newer files load
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        tracks = (try? c.decodeIfPresent([AudioTrack].self, forKey: .tracks)) ?? []
+        if let l = try? c.decodeIfPresent([AudioPlaylist].self, forKey: .lists), !l.isEmpty {
+            lists = l
+        } else {                            // first version: one list of tracks
+            lists = [AudioPlaylist(name: "Playlist 1", tracks: (try? c.decodeIfPresent([AudioTrack].self, forKey: .tracks)) ?? [])]
+        }
+        shown = min(max(0, (try? c.decodeIfPresent(Int.self, forKey: .shown)) ?? 0), lists.count - 1)
         shuffle = (try? c.decodeIfPresent(Bool.self, forKey: .shuffle)) ?? false
         repeatMode = (try? c.decodeIfPresent(AudioRepeat.self, forKey: .repeatMode)) ?? .off
         crossfade = min(Self.maxCrossfade, max(0, (try? c.decodeIfPresent(Double.self, forKey: .crossfade)) ?? 3))
+    }
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(lists, forKey: .lists)
+        try c.encode(shown, forKey: .shown)
+        try c.encode(shuffle, forKey: .shuffle)
+        try c.encode(repeatMode, forKey: .repeatMode)
+        try c.encode(crossfade, forKey: .crossfade)
     }
 }
 

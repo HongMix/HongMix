@@ -1,51 +1,170 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Tools › Audio Player: the music player (design: docs/research/audio-player-design.md). The window and the module
-/// in the module dock are the same view; its sound is the "Audio Player" strip in the audio mixer.
+/// Tools › Audio Player: the music player (design: docs/research/audio-player-design.md), laid out like the Video Cue
+/// window: what plays, the time and the keys on the left, the playlists (tabs) and their tracks on the right.
+/// The module in the module dock is the narrow version. Its sound is the "Audio Player" strip in the audio mixer.
 struct AudioPlayerWindow: View {
+    @ObservedObject private var player = AudioPlayerEngine.shared
+
     var body: some View {
-        AudioPlayerPanel(player: .shared, compact: false)
-            .padding(10)
-            .background(BrushedMetal(base: AppLook.hardware ? Theme.window : Color(white: 0.08)))
+        HStack(alignment: .top, spacing: 0) {
+            VStack(alignment: .leading, spacing: 12) {
+                AudioPlayerNowPlaying(player: player, clock: player.clock, compact: false)
+                AudioPlayerKeys(player: player, compact: false)
+                Spacer(minLength: 0)
+            }
+            .padding(14)
+            .frame(width: 380)
+            Divider()
+            VStack(spacing: 0) {
+                AudioPlaylistTabs(player: player, compact: false)
+                HStack {
+                    Text(L("곡 목록")).font(.system(size: 11, weight: .bold)).foregroundColor(.secondary)
+                    Spacer()
+                    Button(L("파일 추가…")) { addFiles() }.cueKey()
+                }
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                AudioTrackList(player: player, compact: false)
+                    .padding(.horizontal, 6).padding(.bottom, 8)
+            }
+        }
+        .frame(minWidth: 820, minHeight: 480)
+        .background(BrushedMetal(base: AppLook.hardware ? Theme.window : Color(white: 0.08)))
+    }
+
+    private func addFiles() {
+        let p = NSOpenPanel()
+        p.allowsMultipleSelection = true; p.canChooseDirectories = true
+        p.allowedContentTypes = [.audio, .folder]
+        guard p.runModal() == .OK else { return }
+        let urls = p.urls
+        DispatchQueue.global(qos: .userInitiated).async {      // a NAS folder is listed off the main thread
+            let paths = AudioPlayOrder.audioFiles(in: urls)
+            DispatchQueue.main.async { player.add(paths: paths) }
+        }
     }
 }
 
-/// Module dock version (narrow column).
+/// Module dock version: tabs (with more than one playlist), what plays, the tracks, the keys.
 struct AudioPlayerModule: View {
-    var body: some View { AudioPlayerPanel(player: .shared, compact: true).padding(6) }
+    @ObservedObject private var player = AudioPlayerEngine.shared
+
+    var body: some View {
+        VStack(spacing: 6) {
+            if player.doc.lists.count > 1 { AudioPlaylistTabs(player: player, compact: true) }
+            AudioPlayerNowPlaying(player: player, clock: player.clock, compact: true).padding(.horizontal, 8)
+            AudioTrackList(player: player, compact: true).padding(.horizontal, 6)
+            AudioPlayerKeys(player: player, compact: true).padding(.horizontal, 6)
+        }
+        .padding(.vertical, 6)
+    }
 }
 
-struct AudioPlayerPanel: View {
+// MARK: - Playlist tabs
+
+/// Playlists as tabs, as in Video Cue: click = show (▶ plays from it; what plays keeps playing), + = new,
+/// right-click = rename / save / delete, folder = open a saved playlist.
+struct AudioPlaylistTabs: View {
+    @ObservedObject var player: AudioPlayerEngine
+    let compact: Bool
+    @ViewState private var renaming: Int? = nil
+    @ViewState private var name = ""
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 4) {
+                ForEach(player.doc.lists.indices, id: \.self) { k in
+                    if renaming == k {
+                        TextField("", text: $name).textFieldStyle(.roundedBorder).frame(width: 140)
+                            .onSubmit { player.renameList(k, name); renaming = nil }
+                            .onExitCommand { renaming = nil }
+                    } else {
+                        tab(k)
+                    }
+                }
+                if !compact {
+                    small("plus", L("새 재생목록")) { player.addList(name: Lf("재생목록 %@", "\(player.doc.lists.count + 1)")) }
+                    small("folder", L("저장한 재생목록 열기")) { open() }
+                }
+            }
+            .padding(.horizontal, compact ? 6 : 10).padding(.top, compact ? 0 : 8)
+        }
+        .onChange(of: player.doc.lists.count) { _, _ in renaming = nil }
+    }
+
+    private func tab(_ k: Int) -> some View {
+        let shown = k == player.doc.shown
+        let playing = player.current.map { c in player.doc.lists[k].tracks.contains { $0.id == c } } ?? false
+        return Button { player.showList(k) } label: {
+            HStack(spacing: 4) {
+                if playing { Image(systemName: "speaker.wave.2.fill").font(.system(size: 9)) }
+                Text(player.doc.lists[k].name).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+            }
+            .padding(.horizontal, compact ? 8 : 10).frame(height: compact ? 22 : 24)
+            .foregroundColor(shown ? .white : .secondary)
+            .replayKey(shown ? Theme.accent : ReplayKey.neutral, radius: 4)
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button(L("이름 바꾸기…")) { name = player.doc.lists[k].name; renaming = k }
+            Button(L("파일로 저장…")) { save(k) }
+            Button(L("재생목록 삭제"), role: .destructive) { player.removeList(k) }.disabled(player.doc.lists.count < 2)
+        }
+        .help(L("재생목록 — 클릭: 보기 (▶는 이 목록에서 재생) · 우클릭: 이름 · 저장 · 삭제 (재생 중인 곡은 계속)"))
+    }
+
+    private func small(_ symbol: String, _ help: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 11, weight: .bold)).frame(width: 24, height: 24)
+                .replayKey(ReplayKey.neutral, radius: 4)
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+
+    private func save(_ k: Int) {
+        let p = NSSavePanel()
+        p.allowedContentTypes = [UTType(filenameExtension: AudioPlaylist.fileExtension) ?? .json]
+        p.nameFieldStringValue = player.doc.lists[k].name + "." + AudioPlaylist.fileExtension
+        guard p.runModal() == .OK, let url = p.url else { return }
+        do { try player.saveList(k, to: url) } catch { NSAlert(error: error).runModal() }
+    }
+
+    private func open() {
+        let p = NSOpenPanel()
+        p.allowedContentTypes = [UTType(filenameExtension: AudioPlaylist.fileExtension) ?? .json]
+        guard p.runModal() == .OK, let url = p.url else { return }
+        do { try player.openList(from: url) } catch { NSAlert(error: error).runModal() }
+    }
+}
+
+// MARK: - Track list
+
+/// The shown playlist: drop files / folders (where dropped, or last), drag to reorder, ⌫ removes,
+/// double-click / Enter plays now (crossfades when something plays).
+struct AudioTrackList: View {
     @ObservedObject var player: AudioPlayerEngine
     let compact: Bool
     @ViewState private var selection = Set<UUID>()
     @ViewState private var dropTargeted = false
 
     var body: some View {
-        VStack(spacing: compact ? 6 : 10) {
-            AudioPlayerNowPlaying(player: player, clock: player.clock, compact: compact)
-            list
-            transport
-        }
-    }
-
-    // MARK: List
-
-    private var list: some View {
         let next = player.upNext       // once per redraw, not per row
         return List(selection: $selection) {
             ForEach(Array(player.doc.tracks.enumerated()), id: \.element.id) { i, t in
                 row(i, t, next: next).tag(t.id)
+                    .listRowInsets(EdgeInsets(top: 1, leading: 0, bottom: 1, trailing: 0))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
             }
             .onMove { player.move($0, to: $1) }
             .onInsert(of: [.fileURL]) { index, providers in
-                AudioPlayerPanel.loadURLs(providers) { player.add(paths: $0, at: index) }
+                Self.loadPaths(providers) { player.add(paths: $0, at: index) }
             }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .background(RoundedRectangle(cornerRadius: Theme.radius).fill(Color.black.opacity(0.25)))
         .overlay {
             if player.doc.tracks.isEmpty {
                 VStack(spacing: 6) {
@@ -55,20 +174,21 @@ struct AudioPlayerPanel: View {
                 .allowsHitTesting(false)
             }
         }
-        .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.accent, lineWidth: dropTargeted ? 2 : 0))
+        .overlay(RoundedRectangle(cornerRadius: 4).stroke(Theme.accent, lineWidth: dropTargeted ? 2 : 0))
         // drops on the empty list / below the rows: files go last
         .onDrop(of: [.fileURL], isTargeted: Binding(get: { dropTargeted }, set: { dropTargeted = $0 })) { providers in
-            AudioPlayerPanel.loadURLs(providers) { player.add(paths: $0) }
+            Self.loadPaths(providers) { player.add(paths: $0) }
             return true
         }
         .contextMenu(forSelectionType: UUID.self) { ids in
             if let id = ids.first, ids.count == 1 { Button(L("지금 재생")) { player.play(id) } }
             Button(L("목록에서 빼기")) { player.remove(ids) }
         } primaryAction: { ids in
-            if let id = ids.first { player.play(id) }      // double-click / Enter: play now (crossfades)
+            if let id = ids.first { player.play(id) }
         }
         .onDeleteCommand { player.remove(selection) }
         .onChange(of: selection) { _, s in if s.count == 1 { player.selected = s.first } }
+        .onChange(of: player.doc.shown) { _, _ in selection = [] }
     }
 
     private func row(_ i: Int, _ t: AudioTrack, next upNext: UUID?) -> some View {
@@ -76,34 +196,36 @@ struct AudioPlayerPanel: View {
         let next = !live && upNext == t.id
         // only the stored check: no disk access while drawing (a gone file is found off the main thread)
         let bad: String? = { if case .unusable(let why)? = player.checks[t.path] { return why } else { return nil } }()
-        return HStack(spacing: 6) {
+        return HStack(spacing: compact ? 6 : 8) {
+            Text("\(i + 1)").font(.system(size: compact ? 11 : 12, weight: .bold).monospacedDigit())
+                .foregroundColor(compact ? .secondary : .primary).frame(width: compact ? 20 : 26, alignment: .trailing)
             Button {
                 if live { player.togglePlay() } else { player.play(t.id) }
             } label: {
                 Image(systemName: live && player.playing ? "pause.fill" : "play.fill")
-                    .font(.system(size: 11)).foregroundColor(.white)
-                    .frame(width: 28, height: 22)
-                    .replayKey(live && player.paused ? Theme.accent : ReplayKey.neutral, radius: Theme.radius)
+                    .font(.system(size: 11)).foregroundColor(live ? .white : Theme.preview)
+                    .frame(width: 26, height: 22)
+                    .replayKey(live && player.paused ? Theme.accent : ReplayKey.neutral, radius: 4)
             }
             .buttonStyle(.plain)
             .disabled(bad != nil)
-            Text("\(i + 1)").font(.system(size: 11, weight: .bold).monospacedDigit()).foregroundColor(.secondary)
-                .frame(width: 22, alignment: .trailing)
-            if bad != nil { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10)).foregroundColor(.orange) }
-            Text(t.name).font(.system(size: 12, weight: live ? .bold : .regular)).lineLimit(1)
+            if let bad {
+                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10)).foregroundColor(.orange).help(bad)
+            }
+            Text(t.name).font(.system(size: compact ? 12 : 13, weight: live ? .bold : .regular)).lineLimit(1)
                 .foregroundColor(bad != nil ? .secondary : .primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text(player.lengths[t.path].map(AudioPlayerNowPlaying.time) ?? "")
                 .font(.system(size: 11).monospacedDigit()).foregroundColor(.secondary)
         }
-        .padding(.horizontal, 4).padding(.vertical, 1)
-        .listRowBackground(RoundedRectangle(cornerRadius: Theme.radius)
-            .fill(live ? Theme.live.opacity(0.55) : (next ? Theme.preview.opacity(0.22) : Color.clear)).padding(.horizontal, 2))
+        .padding(.horizontal, compact ? 4 : 8).padding(.vertical, compact ? 3 : 6)
+        .background(RoundedRectangle(cornerRadius: 4).fill(live ? Theme.live.opacity(0.35) : Color.white.opacity(0.03)))
+        .overlay(RoundedRectangle(cornerRadius: 4).stroke(next ? Theme.preview : .clear, lineWidth: 1.5))
         .help(bad ?? t.path)
     }
 
     /// Dropped files / folders → audio file paths; folders are listed off the main thread (a NAS folder could stall the UI).
-    static func loadURLs(_ providers: [NSItemProvider], _ done: @escaping ([String]) -> Void) {
+    static func loadPaths(_ providers: [NSItemProvider], _ done: @escaping ([String]) -> Void) {
         var urls = [URL?](repeating: nil, count: providers.count)
         let wait = DispatchGroup(), lock = NSLock()
         for (k, p) in providers.enumerated() {
@@ -115,35 +237,66 @@ struct AudioPlayerPanel: View {
             DispatchQueue.main.async { done(found) }
         }
     }
+}
 
-    // MARK: Transport
+// MARK: - Keys
 
-    private var transport: some View {
-        HStack(spacing: 6) {
-            key("backward.end.fill", L("이전 곡 (3초가 지났으면 처음부터)")) { player.previous() }
-            Button { player.togglePlay() } label: {
-                Image(systemName: player.playing ? "pause.fill" : "play.fill")
-                    .font(.system(size: 18, weight: .heavy)).foregroundColor(.white)
-                    .frame(maxWidth: .infinity, minHeight: 36)
-                    .replayKey(player.playing ? Theme.quickPlay : (player.paused ? Theme.accent : Theme.quickPlay), radius: Theme.radius)
+/// Window: a big PLAY / PAUSE key like Video Cue's GO, ⏮ STOP ⏭ under it, then shuffle / repeat / crossfade.
+/// Module: one row of small keys.
+struct AudioPlayerKeys: View {
+    @ObservedObject var player: AudioPlayerEngine
+    let compact: Bool
+
+    var body: some View {
+        if compact {
+            HStack(spacing: 4) {
+                small("backward.end.fill", L("이전 곡 (3초가 지났으면 처음부터)")) { player.previous() }
+                playKey(height: 36, size: 18)
+                small("stop.fill", L("정지 (짧게 페이드아웃)")) { player.stop() }
+                small("forward.end.fill", L("다음 곡 (크로스페이드)")) { player.next() }
+                shuffleKey(width: 30); repeatKey(width: 30); crossfadeMenu(width: 46)
             }
-            .buttonStyle(.plain)
-            .keyboardShortcut(compact ? nil : KeyboardShortcut(.space, modifiers: []))   // window only: Space in the main window stays the switcher's
-            .disabled(player.doc.tracks.isEmpty)
-            .help(L("재생 / 일시정지 (Space)"))
-            key("stop.fill", L("정지 (짧게 페이드아웃)")) { player.stop() }
-            key("forward.end.fill", L("다음 곡 (크로스페이드)")) { player.next() }
-            Divider().frame(height: 24)
-            key("shuffle", L("셔플"), lit: player.doc.shuffle) { player.doc.shuffle.toggle() }
-            key(player.doc.repeatMode == .one ? "repeat.1" : "repeat",
-                player.doc.repeatMode == .off ? L("반복 꺼짐 — 누르면 목록 반복")
-                    : player.doc.repeatMode == .all ? L("목록 반복 — 누르면 한 곡 반복") : L("한 곡 반복 — 누르면 반복 꺼짐"),
-                lit: player.doc.repeatMode != .off) { player.doc.repeatMode = player.doc.repeatMode.next }
-            crossfadeMenu
+        } else {
+            VStack(spacing: 8) {
+                playKey(height: 84, size: 34)
+                    .keyboardShortcut(.space, modifiers: [])      // window only: Space in the main window stays the switcher's
+                HStack(spacing: 8) {
+                    wide("backward.end.fill", L("이전 곡 (3초가 지났으면 처음부터)")) { player.previous() }
+                    wide("stop.fill", L("정지 (짧게 페이드아웃)")) { player.stop() }
+                    wide("forward.end.fill", L("다음 곡 (크로스페이드)")) { player.next() }
+                }
+                HStack(spacing: 8) {
+                    shuffleKey(width: nil); repeatKey(width: nil); crossfadeMenu(width: nil)
+                }
+            }
         }
     }
 
-    private var crossfadeMenu: some View {
+    private func playKey(height: CGFloat, size: CGFloat) -> some View {
+        Button { player.togglePlay() } label: {
+            Image(systemName: player.playing ? "pause.fill" : "play.fill")
+                .font(.system(size: size, weight: .heavy)).foregroundColor(.white)
+                .frame(maxWidth: .infinity, minHeight: height)
+                .replayKey(player.playing ? Theme.live : Color(red: 0.16, green: 0.55, blue: 0.25), radius: compact ? 4 : 8)
+        }
+        .buttonStyle(.plain)
+        .disabled(player.doc.tracks.isEmpty && player.current == nil)
+        .help(L("재생 / 일시정지 (Space)"))
+    }
+
+    private func shuffleKey(width: CGFloat?) -> some View {
+        toggleKey("shuffle", L("셔플"), title: compact ? nil : L("셔플"), lit: player.doc.shuffle, width: width) { player.doc.shuffle.toggle() }
+    }
+
+    private func repeatKey(width: CGFloat?) -> some View {
+        let r = player.doc.repeatMode
+        return toggleKey(r == .one ? "repeat.1" : "repeat",
+                         r == .off ? L("반복 꺼짐 — 누르면 목록 반복") : r == .all ? L("목록 반복 — 누르면 한 곡 반복") : L("한 곡 반복 — 누르면 반복 꺼짐"),
+                         title: compact ? nil : (r == .off ? L("반복") : r == .all ? L("목록 반복") : L("한 곡 반복")),
+                         lit: r != .off, width: width) { player.doc.repeatMode = r.next }
+    }
+
+    private func crossfadeMenu(width: CGFloat?) -> some View {
         Menu {
             ForEach([0.0, 1, 2, 3, 5, 8, 12], id: \.self) { s in
                 Button((player.doc.crossfade == s ? "✓ " : "") + (s == 0 ? L("크로스페이드 없음 (바로 이어서)") : Lf("%@초", "\(Int(s))"))) {
@@ -151,28 +304,54 @@ struct AudioPlayerPanel: View {
                 }
             }
         } label: {
-            HStack(spacing: 3) {
-                Image(systemName: "arrow.left.arrow.right").font(.system(size: 10, weight: .bold))
-                Text(player.doc.crossfade == 0 ? L("컷") : "\(Int(player.doc.crossfade)) s").font(.system(size: 11, weight: .semibold))
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.left.arrow.right").font(.system(size: 11, weight: .bold))
+                Text(player.doc.crossfade == 0 ? L("컷") : "\(Int(player.doc.crossfade)) s").font(.system(size: compact ? 11 : 13, weight: .bold))
             }
-            .foregroundColor(.white).frame(width: compact ? 48 : 58, height: 36)
-            .replayKey(player.doc.crossfade > 0 ? Theme.accent : ReplayKey.neutral, radius: Theme.radius)
+            .foregroundColor(.white).frame(maxWidth: width == nil ? .infinity : width, minHeight: 36)
+            .frame(width: width)
+            .replayKey(player.doc.crossfade > 0 ? Theme.accent : ReplayKey.neutral, radius: compact ? 4 : 6)
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.borderlessButton).menuIndicator(.hidden)
         .help(L("크로스페이드: 다음 곡이 이만큼 겹쳐서 들어옵니다"))
     }
 
-    private func key(_ symbol: String, _ help: String, lit: Bool = false, _ action: @escaping () -> Void) -> some View {
+    private func toggleKey(_ symbol: String, _ help: String, title: String?, lit: Bool, width: CGFloat?, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: symbol).font(.system(size: 12, weight: .bold))
+                if let title { Text(title).font(.system(size: 12, weight: .bold)).lineLimit(1) }
+            }
+            .foregroundColor(.white).frame(maxWidth: width == nil ? .infinity : width, minHeight: 36)
+            .frame(width: width)
+            .replayKey(lit ? Theme.accent : ReplayKey.neutral, radius: compact ? 4 : 6)
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+
+    private func wide(_ symbol: String, _ help: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 14, weight: .bold)).foregroundColor(.white)
+                .frame(maxWidth: .infinity, minHeight: 36).replayKey(ReplayKey.neutral, radius: 6)
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+
+    private func small(_ symbol: String, _ help: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 12, weight: .bold)).foregroundColor(.white)
-                .frame(width: compact ? 30 : 36, height: 36).replayKey(lit ? Theme.accent : ReplayKey.neutral, radius: Theme.radius)
+                .frame(width: 30, height: 36).replayKey(ReplayKey.neutral, radius: 4)
         }
         .buttonStyle(.plain)
         .help(help)
     }
 }
 
-/// Title, remaining time and seek bar: the only part that redraws while a track plays.
+// MARK: - Now playing
+
+/// What plays, the remaining time, the seek bar and what's next: the only part that redraws while a track plays.
 struct AudioPlayerNowPlaying: View {
     @ObservedObject var player: AudioPlayerEngine
     @ObservedObject var clock: AudioPlayerClock
@@ -183,13 +362,19 @@ struct AudioPlayerNowPlaying: View {
 
     var body: some View {
         let remaining = clock.duration > 0 ? clock.duration - clock.position : nil
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(player.track(player.current)?.name ?? "—").font(.system(size: compact ? 12 : 14, weight: .semibold)).lineLimit(1)
-                Spacer(minLength: 4)
-                Text(remaining.map { "−" + Self.time($0) } ?? "0:00")
-                    .font(.system(size: compact ? 22 : 28, weight: .bold, design: .monospaced))
-                    .foregroundColor(player.current == nil ? Color.white.opacity(0.18) : (remaining ?? 99) < 10 ? Theme.live : .white)
+        let big = Text(remaining.map { "−" + VideoCuePlayerWindow.clock($0) } ?? VideoCuePlayerWindow.clock(0))
+            .font(.system(size: compact ? 22 : 54, weight: .bold, design: .monospaced))
+            .foregroundColor(player.current == nil ? Color.white.opacity(0.18) : (remaining ?? 99) < 10 ? Theme.live : .white)
+        VStack(alignment: .leading, spacing: compact ? 3 : 6) {
+            if compact {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(player.track(player.current)?.name ?? "—").font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                    Spacer(minLength: 4)
+                    big
+                }
+            } else {
+                line(L("재생 중"), player.track(player.current)?.name ?? "—", color: .primary)
+                big
             }
             HStack(spacing: 6) {
                 Slider(value: Binding(get: { scrub ?? clock.position }, set: { scrub = $0 }),
@@ -201,11 +386,15 @@ struct AudioPlayerNowPlaying: View {
                 Text("\(Self.time(scrub ?? clock.position)) / \(Self.time(clock.duration))")
                     .font(.system(size: 10).monospacedDigit()).foregroundColor(.secondary)
             }
-            HStack(spacing: 6) {
-                Text(L("다음")).textCase(.uppercase).font(.system(size: 9, weight: .bold)).foregroundColor(.secondary)
-                Text(player.track(player.upNext)?.name ?? "—").font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.preview).lineLimit(1)
-            }
+            line(L("다음"), player.track(player.upNext)?.name ?? "—", color: Theme.preview)
         }
-        .padding(.horizontal, compact ? 2 : 4)
+    }
+
+    private func line(_ label: String, _ text: String, color: Color) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(label).textCase(.uppercase).font(.system(size: compact ? 9 : 10, weight: .bold)).foregroundColor(.secondary)
+                .frame(width: compact ? nil : 64, alignment: .leading)
+            Text(text).font(.system(size: compact ? 11 : 15, weight: .semibold)).foregroundColor(color).lineLimit(1)
+        }
     }
 }

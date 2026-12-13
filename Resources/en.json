@@ -3661,5 +3661,13 @@
   "한 곡 반복 — 누르면 반복 꺼짐": "Repeat one track: click to turn repeat off",
   "크로스페이드 없음 (바로 이어서)": "No crossfade (straight on)",
   "크로스페이드: 다음 곡이 이만큼 겹쳐서 들어옵니다": "Crossfade: the next track comes in overlapping by this much",
-  "음악 재생 입력입니다 (소리만). 곡 목록, 재생·셔플·반복·크로스페이드는 Audio Player 창이나 모듈에서 다룹니다. 볼륨·음소거·버스는 오디오 믹서의 이 채널에서 정합니다.": "Music player input (sound only). Tracks, play, shuffle, repeat and crossfade are in the Audio Player window or module. Volume, mute and buses are on this channel in the audio mixer."
+  "음악 재생 입력입니다 (소리만). 곡 목록, 재생·셔플·반복·크로스페이드는 Audio Player 창이나 모듈에서 다룹니다. 볼륨·음소거·버스는 오디오 믹서의 이 채널에서 정합니다.": "Music player input (sound only). Tracks, play, shuffle, repeat and crossfade are in the Audio Player window or module. Volume, mute and buses are on this channel in the audio mixer.",
+  "곡 목록": "Tracks",
+  "새 재생목록": "New playlist",
+  "재생목록 %@": "Playlist %@",
+  "저장한 재생목록 열기": "Open a saved playlist",
+  "재생목록 삭제": "Delete playlist",
+  "재생목록 — 클릭: 보기 (▶는 이 목록에서 재생) · 우클릭: 이름 · 저장 · 삭제 (재생 중인 곡은 계속)": "Playlist: click = show (▶ plays from this list) · right-click: rename · save · delete (the playing track keeps playing)",
+  "목록 반복": "Repeat list",
+  "한 곡 반복": "Repeat one"
 }

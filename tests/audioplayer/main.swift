@@ -55,6 +55,12 @@ check(doc.tracks.isEmpty && !doc.shuffle && doc.repeatMode == .off && doc.crossf
 var full = AudioPlayerDoc(); full.tracks = [AudioTrack(path: "/x/Song.mp3")]; full.shuffle = true; full.repeatMode = .one; full.crossfade = 5
 let back = try! JSONDecoder().decode(AudioPlayerDoc.self, from: JSONEncoder().encode(full))
 check(back == full && back.tracks[0].name == "Song.mp3", "doc round trip")
+full.lists.append(AudioPlaylist(name: "Break", tracks: [AudioTrack(path: "/x/B.wav")])); full.shown = 1
+let back2 = try! JSONDecoder().decode(AudioPlayerDoc.self, from: JSONEncoder().encode(full))
+check(back2 == full && back2.tracks.map(\.name) == ["B.wav"] && back2.allTracks.count == 2, "two playlists round trip, shown one's tracks")
+let old = try! JSONDecoder().decode(AudioPlayerDoc.self, from: #"{"tracks":[{"id":"6F1C2D3E-1111-2222-3333-444455556666","path":"/x/Old.mp3"}],"shown":7}"#.data(using: .utf8)!)
+check(old.lists.count == 1 && old.lists[0].name == "Playlist 1" && old.tracks.first?.name == "Old.mp3" && old.shown == 0,
+      "first-version file: one playlist with its tracks, shown clamped")
 
 // dropped files and folders
 let tmp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ap-test-\(UUID().uuidString)")
