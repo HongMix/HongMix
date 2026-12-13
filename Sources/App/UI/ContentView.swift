@@ -930,6 +930,8 @@ struct BottomBar: View {
                                 help: L("Talent Cue — 발표자 화면: 메시지 · 타이머 · 사회자 원격"))
             ToolBarWindowButton(title: "Video Cue", symbol: "play.rectangle.on.rectangle", windowID: "videocue",
                                 help: L("Video Cue — 큐 목록 재생: GO · STOP · 페이드"))
+            ToolBarWindowButton(title: "Title Desk", symbol: "captions.bubble", windowID: "titledesk",
+                                help: L("Title Desk — 이름·순위·프로그램 타이틀을 한 화면에서 준비하고 TAKE"))
             ToolBarWindowButton(title: "MultiLayouts", symbol: "rectangle.3.group", windowID: "multilayouts",
                                 help: L("MultiLayouts — 상자 8개 레이아웃 · 장면 · 애니메이션 (SuperSource)"))
             if remoteGuests {

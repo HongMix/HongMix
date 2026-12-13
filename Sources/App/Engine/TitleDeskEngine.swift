@@ -1,0 +1,144 @@
+import Foundation
+import Combine
+
+/// Title Desk on the live engine (main thread). The desk's cards keep their own text; TAKE writes it into the title
+/// input and keys it on the group's overlay. On air is read from the engine every time: it is the only truth.
+final class TitleDeskEngine: ObservableObject {
+    static let shared = TitleDeskEngine()
+
+    @Published var doc = TitleDeskDoc()
+    /// The card TAKE puts on air next (green in the desk).
+    @Published var next: UUID?
+    /// A take waiting for the overlay to finish keying out (card id, per channel).
+    private var pending: [Int: UUID] = [:]
+
+    func find(_ card: UUID) -> (group: Int, card: Int)? {
+        for g in doc.groups.indices {
+            if let c = doc.groups[g].cards.firstIndex(where: { $0.id == card }) { return (g, c) }
+        }
+        return nil
+    }
+
+    func channel(_ overlay: Int, _ e: SwitcherEngine) -> TitleDeskChannel {
+        let c = overlay - 1
+        guard (0..<SwitcherEngine.overlayCount).contains(c) else { return TitleDeskChannel(input: nil, on: false) }
+        return TitleDeskChannel(input: e.overlayIDs[c], on: e.overlayOn[c])
+    }
+
+    /// The title's editable text fields now (field id → text).
+    static func texts(_ t: TitleInput) -> [String: String] {
+        var out: [String: String] = [:]
+        for f in t.document.fields where f.kind == .text && f.mode == .plain { out[f.id] = f.text }
+        return out
+    }
+
+    func isOnAir(_ card: TitleDeskCard, overlay: Int, _ e: SwitcherEngine) -> Bool {
+        guard let t = e.input(withID: card.title) as? TitleInput else { return false }
+        return TitleDeskPlan.isOnAir(card, channel: channel(overlay, e), current: Self.texts(t))
+    }
+
+    /// TAKE the NEXT card (or `id`). Then NEXT moves on to the following card of its group.
+    func take(_ id: UUID? = nil, _ e: SwitcherEngine) {
+        guard let id = id ?? next, let at = find(id) else { return }
+        let group = doc.groups[at.group], card = group.cards[at.card]
+        guard let t = e.input(withID: card.title) as? TitleInput else {
+            e.lastMessage = L("Title Desk: 이 카드의 타이틀 입력이 없습니다")
+            return
+        }
+        let ch = channel(group.overlay, e)
+        // the text is written into the input: refuse if that input is also on air somewhere else (Program, another overlay)
+        let elsewhere = e.programID == t.id || (0..<SwitcherEngine.overlayCount).contains {
+            $0 != group.overlay - 1 && e.overlayOn[$0] && e.overlayIDs[$0] == t.id
+        }
+        switch TitleDeskPlan.take(card, channel: ch, current: Self.texts(t)) {
+        case .nothing:
+            break
+        case .writeAndIn:
+            guard !elsewhere || TitleDeskPlan.isOnAir(card, channel: TitleDeskChannel(input: t.id, on: true), current: Self.texts(t)) else {
+                e.lastMessage = L("Title Desk: 이 타이틀이 다른 곳에서 방송 중이라 글자를 바꾸지 않았습니다")
+                return
+            }
+            write(card, into: t)
+            e.overlayIn(group.overlay, t.id)
+        case .outThenIn:
+            if elsewhere {
+                e.lastMessage = L("Title Desk: 이 타이틀이 다른 곳에서 방송 중이라 글자를 바꾸지 않았습니다")
+                return
+            }
+            // a second TAKE during the key-out: the newest card wins, still one key-in
+            let waiting = pending[group.overlay] != nil
+            pending[group.overlay] = card.id
+            if !waiting {
+                e.overlayOut(group.overlay)
+                let ms = e.overlaySettings[group.overlay - 1].effect == .cut ? 0 : e.overlaySettings[group.overlay - 1].durationMs
+                DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(ms + 40)) { [weak self, weak e] in
+                    guard let self, let e else { return }
+                    self.finishTake(group.overlay, e)
+                }
+            }
+        }
+        if let n = doc.groups[at.group].card(after: id) { next = n }
+    }
+
+    private func finishTake(_ overlay: Int, _ e: SwitcherEngine) {
+        guard let id = pending.removeValue(forKey: overlay), let at = find(id) else { return }
+        let card = doc.groups[at.group].cards[at.card]
+        // someone keyed the channel in meanwhile (a Stream Deck, the main window): leave it alone
+        guard !e.overlayOn[overlay - 1], let t = e.input(withID: card.title) as? TitleInput else { return }
+        write(card, into: t)
+        e.overlayIn(overlay, t.id)
+    }
+
+    /// OUT: key out the overlay of the NEXT card's group (or `overlay`).
+    func out(_ overlay: Int? = nil, _ e: SwitcherEngine) {
+        guard let o = overlay ?? next.flatMap({ find($0) }).map({ doc.groups[$0.group].overlay }) else { return }
+        pending[o] = nil
+        e.overlayOut(o)
+    }
+
+    /// All the desk's overlays out.
+    func allOut(_ e: SwitcherEngine) {
+        for o in Set(doc.groups.map(\.overlay)) { out(o, e) }
+    }
+
+    func select(next forward: Bool) {
+        guard let id = next, let at = find(id) else { next = doc.groups.first?.cards.first?.id; return }
+        let g = doc.groups[at.group]
+        if let n = forward ? g.card(after: id) : g.card(before: id) { next = n }
+    }
+
+    private func write(_ card: TitleDeskCard, into t: TitleInput) {
+        var d = t.document
+        for i in d.fields.indices where d.fields[i].kind == .text && d.fields[i].mode == .plain {
+            if let v = card.values[d.fields[i].id] { d.fields[i].text = v }
+        }
+        if d != t.document { t.document = d }
+    }
+
+    /// A new card for `title`, filled with the title's text now.
+    func addCard(group: Int, title: TitleInput) {
+        guard doc.groups.indices.contains(group) else { return }
+        var c = TitleDeskCard(name: title.name, title: title.id, values: Self.texts(title))
+        c.titleName = title.name
+        doc.groups[group].cards.append(c)
+        next = c.id
+    }
+
+    func load(_ d: TitleDeskDoc?, inputs: [InputSource]) {
+        doc = TitleDeskPlan.relinked(d ?? TitleDeskDoc(), inputs: inputs.map { ($0.id, $0.name) })
+        pending = [:]
+        next = doc.groups.first?.cards.first?.id
+    }
+
+    /// For saving: each card remembers its title's current name (re-linking after an import).
+    func saved(inputs: [InputSource]) -> TitleDeskDoc? {
+        guard !doc.groups.isEmpty else { return nil }
+        var d = doc
+        for g in d.groups.indices {
+            for c in d.groups[g].cards.indices {
+                if let i = inputs.first(where: { $0.id == d.groups[g].cards[c].title }) { d.groups[g].cards[c].titleName = i.name }
+            }
+        }
+        return d
+    }
+}

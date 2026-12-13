@@ -198,6 +198,13 @@ struct HongMixApp: App {
                 .environment(engine)
                 .preferredColorScheme(.dark)
         }
+        Window("Title Desk", id: "titledesk") {
+            TitleDeskWindow()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 1280, height: 760)
         .defaultSize(width: 1100, height: 700)
         Window("MultiLayouts", id: "multilayouts") {
             MultiLayoutWindow()
@@ -799,6 +806,7 @@ private struct ToolsMenuItems: View {
         if hyperdeck { Button("HyperDeck") { openWindow(id: "hyperdeck") } }
         Button("Scripts") { openWindow(id: "scripts") }
         Button("Video Cue") { openWindow(id: "videocue") }
+        Button("Title Desk") { openWindow(id: "titledesk") }
         Button("MultiLayouts") { openWindow(id: "multilayouts") }
         Divider()
         Button(L("통계 및 모니터링")) { openWindow(id: "statistics") }
