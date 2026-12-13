@@ -957,7 +957,6 @@ struct AVSyncCurveLayer: NSViewRepresentable {
         override init(frame: NSRect) {
             super.init(frame: frame)
             let root = CALayer()
-            root.isGeometryFlipped = true            // y down, like the SwiftUI drawing
             layer = root                             // layer-hosting: AppKit leaves the sublayers alone
             wantsLayer = true
             track.fillColor = NSColor.white.withAlphaComponent(0.045).cgColor
@@ -982,6 +981,9 @@ struct AVSyncCurveLayer: NSViewRepresentable {
             let s = window?.backingScaleFactor ?? 2
             for l in [track, ticks, fill, line, line2, gradientMask] as [CALayer] { l.contentsScale = s }
         }
+
+        /// y down like the face/mouth rects and the curves: AppKit sets the hosted layer's flip from this
+        override var isFlipped: Bool { true }
 
         override func layout() {
             super.layout()
@@ -1108,7 +1110,6 @@ struct AVSyncBoxesLayer: NSViewRepresentable {
         override init(frame: NSRect) {
             super.init(frame: frame)
             let root = CALayer()
-            root.isGeometryFlipped = true
             layer = root
             wantsLayer = true
             faceL.strokeColor = NSColor.systemGreen.cgColor; faceL.lineWidth = 2
@@ -1117,6 +1118,9 @@ struct AVSyncBoxesLayer: NSViewRepresentable {
         }
         required init?(coder: NSCoder) { fatalError() }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        /// y down like the face/mouth rects and the curves: AppKit sets the hosted layer's flip from this
+        override var isFlipped: Bool { true }
 
         override func layout() {
             super.layout()
