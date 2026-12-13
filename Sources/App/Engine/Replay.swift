@@ -404,7 +404,7 @@ final class ReplayEngine: ObservableObject {
             let mark = hooksMark()
             encoderCloses.enter()
             DispatchQueue.global(qos: .userInitiated).async {
-                if self.waitForHooks(mark) {
+                if self.waitForHooks(mark, store: st) {
                     for (o, s) in closing { mc_output_close(o); if let s = s { mc_replay_sink_free(s) } }
                 }
                 self.encoderCloses.leave()
@@ -447,8 +447,13 @@ final class ReplayEngine: ObservableObject {
             && format.fpsNum == fmt.fpsNum && format.fpsDen == fmt.fpsDen
         lock.unlock()
         // 2.9.3: never wait long on the main thread for encoders still closing (a stuck one: up to 10 s)
+        // 2.9.5: the old buffer is closed and deleted in the background (closeStore): never waits here. New
+        // encoders still wait until the old ones have closed (hardware encoder sessions): the caller retries.
         if !sameSetup {
-            guard closeStore(wait: 0.3) else { startBusy = true; return L("리플레이 인코더를 정리하는 중 — 잠시 뒤 다시 누르세요") }
+            guard encoderCloses.wait(timeout: .now()) == .success else {
+                startBusy = true; return L("리플레이 인코더를 정리하는 중 — 잠시 뒤 다시 누르세요")
+            }
+            closeStore()
         }
         startBusy = false
         format = fmt
@@ -459,8 +464,9 @@ final class ReplayEngine: ObservableObject {
         }
         if !sameSetup {
             // 2.9.3: after a store was left open (abandoned encoder) its writer may still use "session":
-            // the next one gets a folder of its own
-            let dir = (folder as NSString).appendingPathComponent(nextSessionDir)
+            // the next one gets a folder of its own. 2.9.5: the same while the old one is still being deleted
+            // in the background (it would delete the new files of the same name).
+            let dir = sessionDir(in: folder)
             // The store's writer thread does the disk I/O; this queue absorbs disk stalls (~2.5 s at full
             // bitrate for all CAM slots, which can be added live) before packets get dropped.
             let perSecond = settings.kbpsPerCamera(width: fmt.width, height: fmt.height, fps: fmt.fps) * 1000 / 8
@@ -469,6 +475,7 @@ final class ReplayEngine: ObservableObject {
             guard let st = mc_replay_store_open2(dir, Self.streamCount, Int32((60 * fps).rounded()), queueBytes, 0) else {
                 return L("리플레이 저장소를 열 수 없음")
             }
+            storeDir = dir
             lock.lock()
             store = st
             reportedDrops = 0
@@ -515,11 +522,12 @@ final class ReplayEngine: ObservableObject {
         outs = Array(repeating: nil, count: Self.cams)
         sinks = Array(repeating: nil, count: Self.cams)
         let mark = hooksStarted
+        let st = store
         lock.unlock()
         recording = false
         encoderCloses.enter()
         DispatchQueue.global(qos: .userInitiated).async {
-            if self.waitForHooks(mark) {
+            if self.waitForHooks(mark, store: st) {
                 for h in o.compactMap({ $0 }) { mc_output_close(h) }      // flushes the last frames into the store
                 for k in s.compactMap({ $0 }) { mc_replay_sink_free(k) }
             }
@@ -529,28 +537,30 @@ final class ReplayEngine: ObservableObject {
     }
 
     /// Deletes all recorded footage and events.
+    /// 2.9.5: the buffer is detached at once and deleted in the background (closeStore); a restarted recording
+    /// writes into a folder of its own meanwhile, so it never waits for the old encoders or a slow disk.
     func clearAll() {
         if clearing { return }
         let was = recording
         stopRecording()
         clearing = true
+        closeStore()
+        clearing = false
+        events.removeAll()
+        pendingIn = nil
+        refreshStatus()
+        if was { restartRecording() }
+    }
+
+    /// Starts recording again once the old encoders have closed (retried every 0.5 s for up to ~15 s, never
+    /// blocking the main thread). `failure`: message format for a start that did not work.
+    private func restartRecording(failure: String = "%@") {
         func attempt(_ left: Int) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                // encoders still closing: try again shortly instead of blocking the main thread
-                let closed = self.closeStore(wait: 0.05)
-                if !closed && left > 0 { attempt(left - 1); return }
-                self.clearing = false
-                if !closed {
-                    // 2.9.4: never cleared, but the events were removed and recording went on as if it had been
-                    self.engine?.lastMessage = L("리플레이 버퍼를 지우지 못했습니다 — 인코더가 닫히지 않음. 녹화는 계속됩니다")
-                    if was { _ = self.startRecording() }
-                    self.refreshStatus()
-                    return
-                }
-                self.events.removeAll()
-                self.pendingIn = nil
-                self.refreshStatus()
-                if was { _ = self.startRecording() }
+                if self.recording { return }
+                let err = self.startRecording()
+                if err != nil, self.startBusy, left > 0 { attempt(left - 1); return }
+                if let err { self.engine?.lastMessage = String(format: failure, err) }
             }
         }
         attempt(30)
@@ -577,7 +587,9 @@ final class ReplayEngine: ObservableObject {
     /// the buffer files. Called after the render loop stopped, so nothing writes into the store any more.
     func finishForQuit() {
         stopRecording()
-        closeStore(wait: 10)
+        closeStore()
+        // quit only: the files must be gone before the process exits (bounded, as before: encoders up to ~10 s)
+        if storeCloses.wait(timeout: .now() + 12) == .timedOut { NSLog("[replay] quit: buffer still closing after 12 s") }
     }
 
     /// A replay buffer is open (recording, or footage kept for playback).
@@ -586,20 +598,16 @@ final class ReplayEngine: ObservableObject {
         return store != nil
     }
 
-    /// false = encoders still closing after `wait` s: nothing was closed (try again later).
-    @discardableResult
-    private func closeStore(wait: Double) -> Bool {
-        // Encoders still flushing write into the store from their threads: let them finish first.
-        if encoderCloses.wait(timeout: .now() + wait) == .timedOut { return false }
+    /// 2.9.5: closes the replay buffer without blocking the main thread (before: up to 0.3 s / 10 s on main, plus
+    /// a running clip export and the file deletion on a stalled disk). The store is detached here at once (the
+    /// render hook and the player stop using it under `lock`); the rest runs in order on `closeQueue`:
+    /// player decoders closed, running AI renders / exports end (epoch), encoders still flushing into the store
+    /// finish (`encoderCloses`), then the store and its files go. A store an encoder was abandoned on (stuck
+    /// render hook, see waitForHooks) is still never freed (leaked by design) and its folder is never reused.
+    private func closeStore() {
         lock.lock()
-        var st = store
+        let st = store
         store = nil
-        if storeHasAbandonedEncoder {       // an open encoder may still write into it: leak, never free
-            NSLog("[replay] store kept open (an encoder could not be closed)")
-            st = nil
-            storeHasAbandonedEncoder = false
-            nextSessionDir = "session-\(Int(Date().timeIntervalSince1970))"
-        }
         recCameras = Array(repeating: nil, count: Self.cams)
         liveFrames = Array(repeating: nil, count: Self.cams)
         head = -1
@@ -610,19 +618,51 @@ final class ReplayEngine: ObservableObject {
         for i in 0..<2 { ch[i] = ChannelState() }
         lock.unlock()
         aiClips = [:]
-        aiQueue.sync {}      // a running clip render sees the new epoch within one frame and stops
-        exportQueue.sync {}  // a running clip export too (same epoch check)
-        queue.sync {
-            for c in 0..<2 {
-                if let d = decoders[c] { mc_replay_dec_close(d) }
-                if let d = aiDecoders[c] { mc_replay_dec_close(d) }
-                decoders[c] = nil; aiDecoders[c] = nil
-                frameCache[c] = []
-            }
+        let dir = storeDir
+        if st != nil { closingDirs.insert(dir) }
+        storeCloses.enter()
+        closeQueue.async {
+            // decoders first: a long export must not leave the player on the old buffer's decoders
+            self.queue.sync { self.closeDecoders() }
+            self.aiQueue.sync {}      // a running clip render sees the new epoch within one frame and stops
+            self.exportQueue.sync {}  // a running clip export too (same epoch check)
+            self.queue.sync { self.closeDecoders() }   // (one the player opened meanwhile from an AI clip)
             for clip in clips { mc_replay_store_close(clip.store, 1) }
-            if let st = st { mc_replay_store_close(st, 1) }
+            var leaked = false
+            if let st {
+                // encoders still flushing write into the store from their threads: let them finish first
+                while self.encoderCloses.wait(timeout: .now() + 10) == .timedOut {
+                    NSLog("[replay] buffer close: encoders still closing after 10 s — waiting")
+                }
+                self.lock.lock(); leaked = self.abandonedStores.remove(st) != nil; self.lock.unlock()
+                if leaked { NSLog("[replay] store kept open (an encoder could not be closed)") }
+                else { mc_replay_store_close(st, 1) }
+            }
+            self.storeCloses.leave()
+            DispatchQueue.main.async {
+                if st != nil && !leaked { self.closingDirs.remove(dir) }   // leaked: that folder is never reused
+            }
         }
-        return true
+    }
+
+    /// Player queue only.
+    private func closeDecoders() {
+        for c in 0..<2 {
+            if let d = decoders[c] { mc_replay_dec_close(d) }
+            if let d = aiDecoders[c] { mc_replay_dec_close(d) }
+            decoders[c] = nil; aiDecoders[c] = nil
+            frameCache[c] = []
+        }
+    }
+
+    /// Main thread: "session", or a folder of its own while "session" is still being closed (or was leaked).
+    private func sessionDir(in folder: String) -> String {
+        var name = "session"
+        if closingDirs.contains((folder as NSString).appendingPathComponent(name)) {
+            sessionSerial += 1
+            name = "session-\(Int(Date().timeIntervalSince1970))-\(sessionSerial)"
+        }
+        return (folder as NSString).appendingPathComponent(name)
     }
 
     /// Render thread, once per tick (after the audio mix).
@@ -681,16 +721,22 @@ final class ReplayEngine: ObservableObject {
     /// Off the main thread: waits until every render hook started before `mark` has finished. 2.9.3: closing an
     /// encoder a hook is still writing into would crash, so after 1 s it keeps waiting (logged) up to 10 s and
     /// then answers false: the caller leaves that encoder open (a small leak instead of a crash on air).
-    /// 2.9.3: an encoder was left open (stuck render hook): it may still write into the store, so that store is
-    /// never freed (closeStore leaks it instead). lock.
-    private var storeHasAbandonedEncoder = false
-    /// 2.9.3: Clear is deleting the buffer (0.5 s): Record waits for it (it reused the store being deleted).
+    /// 2.9.3: an encoder was left open (stuck render hook): it may still write into its store, so that store is
+    /// never freed (closeStore leaks it instead). 2.9.5: per store (a close now runs in the background, while a
+    /// new recording may already have its own encoders). lock.
+    private var abandonedStores: Set<OpaquePointer> = []
+    /// Clear is detaching the buffer (re-entry guard).
     private var clearing = false
-    /// 2.9.3: the last startRecording gave up because encoders were still closing
+    /// 2.9.3: the last startRecording gave up because encoders were still closing (2.9.5: no longer happens)
     private var startBusy = false
-    private var nextSessionDir = "session"
+    /// 2.9.5 (main): folder of the open store; folders whose store is still closing in the background (or leaked)
+    private var storeDir = ""
+    private var closingDirs: Set<String> = []
+    private var sessionSerial = 0
+    private let closeQueue = DispatchQueue(label: "replay.close", qos: .utility)
+    private let storeCloses = DispatchGroup()
 
-    private func waitForHooks(_ mark: UInt64) -> Bool {
+    private func waitForHooks(_ mark: UInt64, store st: OpaquePointer?) -> Bool {
         let start = CACurrentMediaTime()
         var logged = false
         while true {
@@ -703,7 +749,7 @@ final class ReplayEngine: ObservableObject {
             }
             if waited > 10 {
                 NSLog("[replay] encoder close: render hook stuck 10 s — encoder left open (not closed under it)")
-                lock.lock(); storeHasAbandonedEncoder = true; lock.unlock()
+                if let st { lock.lock(); abandonedStores.insert(st); lock.unlock() }
                 return false
             }
             usleep(1000)
