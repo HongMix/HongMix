@@ -3648,5 +3648,18 @@
   "브라우저 입력의 페이지가 새 창을 열 때의 동작입니다. 페이지를 다시 열면 적용됩니다.": "What happens when a page in a Browser input opens a new window. Applies when the page reopens.",
   "실장비 확인 전": "untested on hardware",
   "맞춤 결과가 불확실합니다. 그래도 적용할까요?": "The match result is uncertain. Apply it anyway?",
-  "그래도 적용": "Apply anyway"
+  "그래도 적용": "Apply anyway",
+  "음악 파일이나 폴더를 여기로 끌어 오세요": "Drag music files or folders here",
+  "지금 재생": "Play now",
+  "파일이 없습니다": "File not found",
+  "이전 곡 (3초가 지났으면 처음부터)": "Previous track (after 3 s: from the start)",
+  "정지 (짧게 페이드아웃)": "Stop (short fade-out)",
+  "다음 곡 (크로스페이드)": "Next track (crossfade)",
+  "셔플": "Shuffle",
+  "반복 꺼짐 — 누르면 목록 반복": "Repeat off: click to repeat the list",
+  "목록 반복 — 누르면 한 곡 반복": "Repeat list: click to repeat one track",
+  "한 곡 반복 — 누르면 반복 꺼짐": "Repeat one track: click to turn repeat off",
+  "크로스페이드 없음 (바로 이어서)": "No crossfade (straight on)",
+  "크로스페이드: 다음 곡이 이만큼 겹쳐서 들어옵니다": "Crossfade: the next track comes in overlapping by this much",
+  "음악 재생 입력입니다 (소리만). 곡 목록, 재생·셔플·반복·크로스페이드는 Audio Player 창이나 모듈에서 다룹니다. 볼륨·음소거·버스는 오디오 믹서의 이 채널에서 정합니다.": "Music player input (sound only). Tracks, play, shuffle, repeat and crossfade are in the Audio Player window or module. Volume, mute and buses are on this channel in the audio mixer."
 }

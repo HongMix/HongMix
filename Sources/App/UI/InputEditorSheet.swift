@@ -28,6 +28,7 @@ struct InputEditorSheet: View {
         case virtualSet = "Virtual Set"
         case replay = "Instant Replay"
         case videoCue = "Video Cue"
+        case audioPlayer = "Audio Player"
         case multiLayout = "MultiLayout"
         case clock = "Clock"
         case prompter = "Teleprompter"
@@ -52,7 +53,7 @@ struct InputEditorSheet: View {
         var group: Group {
             switch self {
             case .camera, .desktop: return .video
-            case .audio: return .audio
+            case .audio, .audioPlayer: return .audio
             case .video, .list, .image, .photos, .powerpoint: return .media
             case .ndiDesktop, .omt, .stream, .browser, .videoCall: return .network
             case .title, .colour, .testSignal, .virtualSet, .multiLayout: return .content
@@ -60,7 +61,7 @@ struct InputEditorSheet: View {
             }
         }
         /// Order inside a group.
-        static let order: [Category] = [.camera, .desktop, .audio, .video, .list, .image, .photos, .powerpoint,
+        static let order: [Category] = [.camera, .desktop, .audio, .audioPlayer, .video, .list, .image, .photos, .powerpoint,
                                         .ndiDesktop, .omt, .stream, .browser, .videoCall, .title, .colour, .testSignal, .virtualSet,
                                         .multiLayout, .replay, .videoCue, .clock]
 
@@ -90,6 +91,7 @@ struct InputEditorSheet: View {
             case .virtualSet: return "cube"
             case .replay: return "gobackward"
             case .videoCue: return "play.rectangle.on.rectangle"
+            case .audioPlayer: return "music.note.list"
             case .multiLayout: return "rectangle.3.group"
             case .clock: return "clock"
             case .prompter: return "text.alignleft"
@@ -111,6 +113,7 @@ struct InputEditorSheet: View {
             case .audio: return .audio
             case .replay: return .replay
             case .videoCue: return .videoCue
+            case .audioPlayer: return .audioPlayer
             case .photos: return .photos            // SlideInputs.swift (editor UI pending)
             case .pdfSlides: return .powerpoint
             case .virtualSet: return .virtualSet
@@ -203,6 +206,7 @@ struct InputEditorSheet: View {
         case .audio: return "Audio Input"
         case .replay: return "Replay A"
         case .videoCue: return "Video Cue"
+        case .audioPlayer: return "Audio Player"
         case .photos: return "Photos"                // SlideInputs.swift (editor UI pending)
         case .pdfSlides: return "Slides"
         case .virtualSet: return "Virtual Set"
@@ -229,6 +233,7 @@ struct InputEditorSheet: View {
         case .audio: return .audio
         case .replay: return .replay
         case .videoCue: return .videoCue
+        case .audioPlayer: return .audioPlayer
         case .photos: return .photos
         case .powerpoint: return .pdfSlides
         case .virtualSet: return .virtualSet
@@ -318,6 +323,11 @@ struct InputEditorSheet: View {
         case .browser: browserSection
         case .audio: audioSection
         case .replay: replaySection
+        case .audioPlayer:
+            Section("Audio Player") {
+                Text(L("음악 재생 입력입니다 (소리만). 곡 목록, 재생·셔플·반복·크로스페이드는 Audio Player 창이나 모듈에서 다룹니다. 볼륨·음소거·버스는 오디오 믹서의 이 채널에서 정합니다."))
+                    .font(.caption).foregroundColor(.secondary)
+            }
         case .videoCue:
             Section("Video Cue") {
                 // every player made so far, and one new (each has its own cue lists and decks)
@@ -1155,6 +1165,7 @@ struct InputEditorSheet: View {
         var c = cfg
         c.kind = kind
         if kind != .audio { c.hiddenInInputs = false }
+        if editing == nil, kind == .audioPlayer { c.audioFollowsVideo = false }   // music: always heard, not only on air
         switch kind {
         case .stream:
             c.url = buildStreamURL()

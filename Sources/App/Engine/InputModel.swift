@@ -10,6 +10,10 @@ enum InputKind: String, Codable, CaseIterable {
     case clock                              // ClockInput.swift
     case prompter                           // Prompter.swift (teleprompter text)
     case omt                                // OMT (Open Media Transport), Inputs.swift
+    case audioPlayer                        // AudioPlayer.swift (music player: sound only)
+
+    /// Sound only, no picture (audio device input, Audio Player): no tile picture, never a video source.
+    var isAudioOnly: Bool { self == .audio || self == .audioPlayer }
 
     var label: String {
         switch self {
@@ -27,6 +31,7 @@ enum InputKind: String, Codable, CaseIterable {
         case .audio: return L("오디오 입력")
         case .replay: return "Instant Replay"
         case .videoCue: return "Video Cue"
+        case .audioPlayer: return "Audio Player"
         case .photos: return L("사진 (슬라이드쇼)")
         case .pdfSlides: return L("PDF 슬라이드")
         case .virtualSet: return L("가상 세트")
@@ -53,6 +58,7 @@ enum InputKind: String, Codable, CaseIterable {
         case .audio: return "mic"
         case .replay: return "gobackward"
         case .videoCue: return "play.rectangle.on.rectangle"
+        case .audioPlayer: return "music.note.list"
         case .photos: return "photo.on.rectangle.angled"
         case .pdfSlides: return "doc.richtext"
         case .virtualSet: return "person.crop.rectangle"
@@ -614,7 +620,7 @@ struct InputConfig: Codable, Identifiable, Equatable {
     init(kind: InputKind, name: String) {
         self.kind = kind
         self.name = name
-        collapsed = kind == .audio          // audio-only inputs start collapsed (no empty picture box)
+        collapsed = kind.isAudioOnly          // audio-only inputs start collapsed (no empty picture box)
         neverOnAir = kind == .clock         // a clock is for the MultiView / monitors, not for Program
         if kind == .clock { clock = ClockSettings() }
         if kind == .pdfSlides { slides.transition = .cut }   // presentations: Cut by default
@@ -1317,6 +1323,7 @@ class InputSource: ObservableObject, Identifiable {
         case .audio: return AudioDeviceInput(config: config)
         case .replay: return ReplayInput(config: config)
         case .videoCue: return VideoCueInput(config: config)
+        case .audioPlayer: return AudioPlayerInput(config: config)
         case .photos: return PhotosInput(config: config)
         case .pdfSlides: return PDFSlidesInput(config: config)
         case .virtualSet: return VirtualSetInput(config: config)

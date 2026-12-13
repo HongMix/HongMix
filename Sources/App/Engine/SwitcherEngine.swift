@@ -674,6 +674,12 @@ final class SwitcherEngine {
         uiMaxGap = 0
         uiStallMs = 0
         ReplayEngine.shared.engine = self
+        AudioPlayerEngine.ensureInput = { [weak self] in
+            guard let self, !self.inputs.contains(where: { $0.kind == .audioPlayer }) else { return }
+            var c = InputConfig(kind: .audioPlayer, name: "Audio Player")
+            c.audioFollowsVideo = false        // music: always to its buses, not only while "on air"
+            self.addInput(c)
+        }
         audioMixer.setOutputRoutes(audioOutputRoutes)
         let hp = audioOutputRoutes[8]
         audioMixer.setMonitoringDevice(uid: hp.deviceUID, firstChannel: hp.firstChannel)
@@ -938,7 +944,7 @@ final class SwitcherEngine {
     @discardableResult
     func createVirtualInput(of original: InputSource) -> InputSource? {
         let root = (original as? VirtualInput)?.source ?? original
-        guard !(root is VirtualInput), root.kind != .audio else { return nil }
+        guard !(root is VirtualInput), !root.kind.isAudioOnly else { return nil }
         // vMix: "copies the settings and contents of this input" — position, crop, colour, key, layers …
         var c = root.currentConfig()
         c.id = UUID()
@@ -2701,6 +2707,7 @@ final class SwitcherEngine {
         for p in VideoCueEngine.players {   // also with no output: the decks never back up
             p.pumpAudio(into: cueIns.filter { $0.player === p }.map { (output: $0.id, ring: $0.audio) }, frames: frames)
         }
+        AudioPlayerEngine.shared.pumpAudio(into: ins.compactMap { ($0 as? AudioPlayerInput)?.audio }, frames: frames)
         minusScratch.removeAll(keepingCapacity: true)
         for o in liveOuts {
             let r = o.routing
@@ -3062,6 +3069,8 @@ final class SwitcherEngine {
         p.videoCueLists = vcLists.count > 1 ? vcLists : nil      // one list: as before (older builds read videoCue)
         p.videoCueShown = vcLists.count > 1 ? VideoCueEngine.shared.shown : nil
         p.videoCuePlayers = VideoCuePlayerFile.save(VideoCueEngine.players.dropFirst().map { ($0.allLists, $0.shown, !$0.outputs.isEmpty) })
+        let ap = AudioPlayerEngine.shared.doc
+        p.audioPlayer = ap == AudioPlayerDoc() ? nil : ap       // unused: not written (older builds ignore it anyway)
         let pr = PrompterEngine.shared.doc
         p.prompter = pr          // always: profile settings (and the view links' ids) survive with an empty script
         p.busSources = busSources
@@ -3117,6 +3126,7 @@ final class SwitcherEngine {
         ducking = project.ducking ?? DuckSettings()
         if let r = project.replay { ReplayEngine.shared.settings = r }
         VideoCueEngine.shared.load(project.videoCue ?? VideoCueList(), lists: project.videoCueLists, shown: project.videoCueShown ?? 0)
+        AudioPlayerEngine.shared.load(project.audioPlayer)       // stopped: nothing plays on load
         let more = project.videoCuePlayers ?? []
         // players the file doesn't have (made in the last project) start empty
         // … and so do players only an input names (each player gets its backdrop from load)
@@ -3204,6 +3214,8 @@ struct ProjectFile: Codable {
     var videoCueShown: Int? = nil
     /// Video Cue players 2, 3, … (player 1 is `videoCue` / `videoCueLists`); nil = only player 1.
     var videoCuePlayers: [VideoCuePlayerFile]? = nil
+    /// Audio Player tracks and settings (AudioPlayerLogic.swift); nil = not used.
+    var audioPlayer: AudioPlayerDoc? = nil
     /// Teleprompter script, speed and display profiles (PrompterLogic.swift); nil = not used.
     var prompter: PrompterDoc? = nil
     /// Module columns + mixer width (nil = none, automatic mixer).

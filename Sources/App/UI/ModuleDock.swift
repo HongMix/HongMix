@@ -256,6 +256,7 @@ struct ModuleColumn: View {
         case .replay: ReplayModule()
         case .ptz: PTZModule(module: module)
         case .prompter: PrompterModule()
+        case .audioPlayer: AudioPlayerModule()
         default:
             Text(L("곧 제공됩니다")).font(.caption).foregroundColor(.secondary).padding()
         }
@@ -268,6 +269,7 @@ struct ModuleColumn: View {
         case .replay: openWindow(id: "replay")
         case .ptz: openWindow(id: "ptz")
         case .prompter: openWindow(id: "prompter")
+        case .audioPlayer: openWindow(id: "audioplayer")
         case .scoreboard, .audioMixer: break
         }
     }

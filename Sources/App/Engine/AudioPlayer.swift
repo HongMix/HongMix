@@ -1,0 +1,309 @@
+import Foundation
+import QuartzCore
+import AVFoundation
+
+/// Audio Player: a music player whose sound is one mixer strip (input "Audio Player"). Plays the track list on two
+/// private decks (plain FFmpeg inputs, not in the input list, as Video Cue does) so the next track can crossfade in.
+/// Play order rules: AudioPlayerLogic.swift. Main thread, except `pumpAudio` (render thread, under `lock`).
+/// Nothing starts by itself: loading a project or adding files never plays.
+final class AudioPlayerEngine: ObservableObject {
+    static let shared = AudioPlayerEngine()
+    private init() {}
+
+    /// Tracks and settings (saved in the project).
+    @Published var doc = AudioPlayerDoc() {
+        didSet {
+            if doc.tracks.map(\.id) != oldValue.tracks.map(\.id) || doc.shuffle != oldValue.shuffle { reorder() }
+            if let c = current, !doc.tracks.contains(where: { $0.id == c }) { stop() }      // the playing track was removed
+            checkFiles()
+        }
+    }
+    /// The track on air (playing or paused); nil = stopped.
+    @Published private(set) var current: UUID?
+    @Published private(set) var paused = false
+    /// The track the play key starts when stopped (a click selects it).
+    @Published var selected: UUID?
+    /// Position and length, in their own object: only the time display redraws 20×/s, not the list.
+    let clock = AudioPlayerClock()
+    private(set) var position: Double { get { clock.position } set { if clock.position != newValue { clock.position = newValue } } }
+    private(set) var duration: Double { get { clock.duration } set { if clock.duration != newValue { clock.duration = newValue } } }
+    /// MediaProbe verdict per file (an unusable file is skipped, never opened).
+    @Published private(set) var checks: [String: MediaProbe.Verdict] = [:]
+    /// Track lengths for the list (read from the file headers off the main thread).
+    @Published private(set) var lengths: [String: Double] = [:]
+
+    var playing: Bool { current != nil && !paused }
+    func track(_ id: UUID?) -> AudioTrack? { id.flatMap { i in doc.tracks.first { $0.id == i } } }
+    /// What plays after the current track (or what ▶ starts when stopped).
+    var upNext: UUID? {
+        guard current != nil else { return selected ?? order.first }
+        return AudioPlayOrder.next(after: current, in: order, repeatMode: doc.repeatMode, manual: false)
+    }
+
+    // MARK: Keys
+
+    /// ▶ / ⏸: start the selected (or first) track, pause, or resume.
+    func togglePlay() {
+        if current == nil { play(selected ?? order.first) } else if paused { resume() } else { pause() }
+    }
+
+    /// Plays `id` now: crossfades from the track on air, or starts from silence.
+    func play(_ id: UUID?) {
+        guard var id else { return }
+        // skip files that are gone or failed the check (at most once round the list)
+        for _ in 0..<doc.tracks.count {
+            guard let t = track(id) else { return }
+            if FileManager.default.fileExists(atPath: t.path), !isUnusable(t.path) { break }
+            guard let n = AudioPlayOrder.next(after: id, in: order, repeatMode: .all, manual: true), n != id else { return }
+            id = n
+        }
+        guard let t = track(id) else { return }
+        AudioPlayerEngine.ensureInput?()
+        let now = CACurrentMediaTime()
+        let old = live
+        let d = old.map { 1 - $0 } ?? 0
+        load(deck: d, path: t.path)
+        let fade = old == nil || paused ? 0.02 : max(0.02, doc.crossfade)
+        lock.lock()
+        fades[d] = Fade(from: 0, to: 1, start: now, seconds: fade)
+        if let o = old { fades[o] = Fade(from: fades[o]?.level(at: now) ?? 1, to: 0, start: now, seconds: paused ? 0.02 : fade) }
+        lock.unlock()
+        decks[d]?.playing = true
+        if let o = old { closing[o] = now + fade }
+        live = d
+        advanced = false
+        current = id
+        selected = id
+        paused = false
+        position = 0
+        duration = 0
+        startTimer()
+    }
+
+    func pause() {
+        guard let d = live, !paused else { return }
+        setFade(d, to: 0, seconds: 0.05)
+        pauseAt = CACurrentMediaTime() + 0.05
+        paused = true
+    }
+
+    func resume() {
+        guard let d = live, paused else { return }
+        pauseAt = nil
+        decks[d]?.playing = true
+        setFade(d, to: 1, seconds: 0.05)
+        paused = false
+    }
+
+    /// ■: a quick fade (no click), then both decks close. The selection stays on the stopped track.
+    func stop() {
+        let now = CACurrentMediaTime()
+        for d in 0..<2 where decks[d] != nil {
+            setFade(d, to: 0, seconds: 0.3)
+            closing[d] = now + 0.3
+        }
+        live = nil
+        current = nil
+        paused = false
+        pauseAt = nil
+        position = 0
+    }
+
+    /// ⏭ (crossfades like the end of a track; at the end of the list with repeat off nothing happens).
+    func next() {
+        guard current != nil else { selected = AudioPlayOrder.next(after: selected, in: order, repeatMode: .all, manual: true); return }
+        if let n = AudioPlayOrder.next(after: current, in: order, repeatMode: doc.repeatMode, manual: true) { play(n) }
+    }
+
+    /// ⏮: restart the track (more than 3 s in), or the one before.
+    func previous() {
+        guard current != nil else { selected = AudioPlayOrder.previous(before: selected, position: 0, in: order, repeatMode: .all); return }
+        guard let p = AudioPlayOrder.previous(before: current, position: position, in: order, repeatMode: doc.repeatMode) else { return }
+        if p == current { seek(0) } else { play(p) }
+    }
+
+    func seek(_ seconds: Double) {
+        guard let d = live, let deck = decks[d] else { return }
+        deck.seek(seconds: max(0, min(seconds, max(0, duration - 0.1))))
+        position = seconds
+        advanced = false
+    }
+
+    // MARK: List
+
+    func add(paths: [String], at index: Int? = nil) {
+        let new = paths.map { AudioTrack(path: $0) }
+        guard !new.isEmpty else { return }
+        let i = min(max(0, index ?? doc.tracks.count), doc.tracks.count)
+        doc.tracks.insert(contentsOf: new, at: i)
+        if selected == nil { selected = new[0].id }
+    }
+
+    func remove(_ ids: Set<UUID>) {
+        doc.tracks.removeAll { ids.contains($0.id) }
+        if let s = selected, ids.contains(s) { selected = nil }
+    }
+
+    func move(_ from: IndexSet, to: Int) { doc.tracks.move(fromOffsets: from, toOffset: to) }
+
+    /// Loads a project's player: stopped, nothing plays.
+    func load(_ new: AudioPlayerDoc?) {
+        stop()
+        doc = new ?? AudioPlayerDoc()
+        selected = doc.tracks.first?.id
+    }
+
+    /// API: AudioPlayerAdd (Value = file or folder) / Play / Pause / PlayPause / Stop / Next / Previous. nil = done, else the error.
+    func api(_ fn: String, _ value: String = "") -> String? {
+        // the HTTP/TCP API calls in on its own queues; the decks belong to the main thread
+        guard Thread.isMainThread else { return DispatchQueue.main.sync { api(fn, value) } }
+        switch fn {
+        case "audioplayeradd":          // Value = an audio file or a folder (its audio files by name)
+            let paths = AudioPlayOrder.audioFiles(in: [URL(fileURLWithPath: (value as NSString).expandingTildeInPath)])
+            guard !paths.isEmpty else { return "No audio file at \(value)" }
+            add(paths: paths)
+        case "audioplayerplay": if current == nil { play(selected ?? order.first) } else if paused { resume() }
+        case "audioplayerpause": pause()
+        case "audioplayerplaypause": togglePlay()
+        case "audioplayerstop": stop()
+        case "audioplayernext": next()
+        case "audioplayerprevious": previous()
+        default: return "Unknown Audio Player function"
+        }
+        return nil
+    }
+
+    /// Set by SwitcherEngine: adds the "Audio Player" input when the first track starts and there is none.
+    static var ensureInput: (() -> Void)?
+
+    // MARK: Decks
+
+    private let lock = NSLock()
+    private var decks: [InputSource?] = [nil, nil]
+    private var fades: [Fade?] = [nil, nil]          // read by the render thread under `lock`
+    private var closing: [Double?] = [nil, nil]      // close the deck at this time (faded out)
+    private var live: Int?                           // the deck on air
+    private var advanced = false                     // the next track already started for this one
+    private var pauseAt: Double?
+    private var order: [UUID] = []
+    private var timer: Timer?
+    private let closeQueue = DispatchQueue(label: "audioplayer.close", qos: .userInitiated)
+
+    private func reorder() {
+        var rng = SystemRandomNumberGenerator()
+        order = AudioPlayOrder.order(doc.tracks.map(\.id), shuffle: doc.shuffle, first: current, using: &rng)
+    }
+
+    private func isUnusable(_ path: String) -> Bool {
+        if case .unusable? = MediaProbe.cached(path) { return true }
+        return false
+    }
+
+    private func checkFiles() {
+        for t in doc.tracks where checks[t.path] == nil {
+            let path = t.path
+            checks[path] = MediaProbe.cached(path) ?? .usable("")       // asked once; the answer replaces it
+            MediaProbe.check(path) { [weak self] v in if self?.checks[path] != v { self?.checks[path] = v } }
+            Task.detached { [weak self] in
+                guard let d = try? await AVURLAsset(url: URL(fileURLWithPath: path)).load(.duration), d.seconds.isFinite else { return }
+                await MainActor.run { self?.lengths[path] = d.seconds }
+            }
+        }
+    }
+
+    private func setFade(_ d: Int, to: Double, seconds: Double) {
+        let now = CACurrentMediaTime()
+        lock.lock()
+        fades[d] = Fade(from: fades[d]?.level(at: now) ?? 0, to: to, start: now, seconds: seconds)
+        lock.unlock()
+    }
+
+    private func load(deck d: Int, path: String) {
+        close(deck: d)
+        var cfg = InputConfig(kind: .media, name: "Audio Player \(d + 1)")
+        cfg.url = path
+        let deck = FFmpegInput(config: cfg)
+        deck.playing = false
+        deck.start()
+        lock.lock(); decks[d] = deck; fades[d] = nil; lock.unlock()
+    }
+
+    /// Silent at once; the decoder closes off the main thread (it can block).
+    private func close(deck d: Int) {
+        closing[d] = nil
+        lock.lock(); let old = decks[d]; decks[d] = nil; fades[d] = nil; lock.unlock()
+        if let old { closeQueue.async { old.stop() } }
+    }
+
+    private func startTimer() {
+        guard timer == nil else { return }
+        let t = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in self?.tick() }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    /// 20×/s: position, crossfade into the next track before the end, closing faded decks.
+    private func tick() {
+        let now = CACurrentMediaTime()
+        for d in 0..<2 { if let c = closing[d], now >= c { close(deck: d) } }
+        if let p = pauseAt, now >= p, let d = live { decks[d]?.playing = false; pauseAt = nil }
+        if let d = live, let deck = decks[d], !paused {
+            deck.pollPosition()
+            position = deck.position
+            duration = deck.duration
+            let ended = !deck.playing && deck.duration > 0
+            if !advanced && (ended || deck.position >= AudioPlayOrder.crossfadeStart(duration: deck.duration, crossfade: doc.crossfade)) {
+                advanced = true
+                if let n = AudioPlayOrder.next(after: current, in: order, repeatMode: doc.repeatMode, manual: false) {
+                    play(n)
+                } else if ended {
+                    stop()
+                    selected = order.first
+                }
+            }
+        }
+        if decks.allSatisfy({ $0 == nil }) { timer?.invalidate(); timer = nil }
+    }
+
+    // MARK: Render thread
+
+    private var deckBuf = [[Float]](repeating: [Float](repeating: 0, count: AudioMixer.rate * 2), count: 2)
+    private var mixBuf = [Float](repeating: 0, count: AudioMixer.rate * 2)
+
+    /// The player's sound into each Audio Player input's ring, every deck at its (equal-power) fade level, ramped
+    /// across the block. Always exactly `frames`, silence when idle, so the mixer channel never starves.
+    func pumpAudio(into rings: [AudioRing], frames: Int) {
+        guard frames > 0 else { return }
+        let now = CACurrentMediaTime(), dt = Double(frames) / Double(AudioMixer.rate)
+        lock.lock(); let ds = decks, fs = fades; lock.unlock()
+        if mixBuf.count < frames * 2 {
+            mixBuf = [Float](repeating: 0, count: frames * 2)
+            deckBuf = [mixBuf, mixBuf]
+        }
+        for k in 0..<(frames * 2) { mixBuf[k] = 0 }
+        for d in 0..<2 {      // read each deck once, whatever the number of inputs
+            guard let deck = ds[d] else { continue }
+            let got = deckBuf[d].withUnsafeMutableBufferPointer { deck.audio.read(into: $0.baseAddress!, frames: frames, diagnose: false) }
+            let a = Float(sin((fs[d]?.level(at: now) ?? 0) * .pi / 2)), b = Float(sin((fs[d]?.level(at: now + dt) ?? 0) * .pi / 2))
+            guard got > 0, a > 0 || b > 0 else { continue }
+            for k in 0..<got {
+                let g = a + (b - a) * Float(k) / Float(frames)
+                mixBuf[2 * k] += deckBuf[d][2 * k] * g
+                mixBuf[2 * k + 1] += deckBuf[d][2 * k + 1] * g
+            }
+        }
+        for ring in rings { mixBuf.withUnsafeBufferPointer { ring.write($0.baseAddress!, frames: frames) } }
+    }
+}
+
+final class AudioPlayerClock: ObservableObject {
+    @Published var position: Double = 0
+    @Published var duration: Double = 0
+}
+
+/// The mixer input "Audio Player": sound only, whatever the player plays.
+final class AudioPlayerInput: InputSource {
+    // always a mixer strip: silent until the first track plays
+    override func start() { postStatus(Int32(MC_STATE_RUNNING), "Audio Player"); noteAudioTrack(true) }
+    override func stop() { audio.clear() }
+}

@@ -2686,6 +2686,76 @@
   "hongmix_extension": false
  },
  {
+  "name": "AudioPlayerAdd",
+  "section": "Lists & Media",
+  "params": "Value=file or folder",
+  "en": "Adds an audio file, or a folder's audio files (by name), to the end of the Audio Player list.",
+  "ko": "오디오 파일 또는 폴더의 오디오 파일(이름순)을 Audio Player 목록 끝에 추가합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "AudioPlayerPlay",
+  "section": "Lists & Media",
+  "params": "",
+  "en": "Plays the selected (or first) track; resumes when paused.",
+  "ko": "선택한(또는 첫) 곡을 재생합니다. 일시정지 중이면 이어서 재생합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "AudioPlayerPause",
+  "section": "Lists & Media",
+  "params": "",
+  "en": "Pauses the Audio Player (short fade).",
+  "ko": "Audio Player를 일시정지합니다 (짧은 페이드).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "AudioPlayerPlayPause",
+  "section": "Lists & Media",
+  "params": "",
+  "en": "Play / pause toggle of the Audio Player.",
+  "ko": "Audio Player 재생 / 일시정지 전환.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "AudioPlayerStop",
+  "section": "Lists & Media",
+  "params": "",
+  "en": "Stops the Audio Player (0.3 s fade-out).",
+  "ko": "Audio Player를 정지합니다 (0.3초 페이드아웃).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "AudioPlayerNext",
+  "section": "Lists & Media",
+  "params": "",
+  "en": "Next track (crossfade).",
+  "ko": "다음 곡 (크로스페이드).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "AudioPlayerPrevious",
+  "section": "Lists & Media",
+  "params": "",
+  "en": "Previous track; more than 3 s in restarts the track.",
+  "ko": "이전 곡. 3초가 지났으면 처음부터 다시.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
   "name": "VideoCueGo",
   "section": "Lists & Media",
   "params": "[Player=n or Input=Video Cue]",
