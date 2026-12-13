@@ -34,6 +34,8 @@ struct ReplaySettings: Codable, Equatable {
     var preRoll: Double = 0               // seconds added before Mark In when playing events
     var toVideoCue = false                // every new clip (Mark Out) also goes to Video Cue › "Replays"
     var videoCuePlayer = 1                // … of this Video Cue player
+    var stingerSlot = 0                   // 0 = cut; 1–4 = "Replay → Program" runs that stinger
+    var stingerOnReturn = true            // … and the automatic return too
 
     static let maxCameras = 4
 
@@ -106,6 +108,8 @@ struct ReplaySettings: Codable, Equatable {
         preRoll = c.value(.preRoll, d.preRoll)
         toVideoCue = c.value(.toVideoCue, d.toVideoCue)
         videoCuePlayer = c.value(.videoCuePlayer, d.videoCuePlayer)
+        stingerSlot = c.value(.stingerSlot, d.stingerSlot)
+        stingerOnReturn = c.value(.stingerOnReturn, d.stingerOnReturn)
     }
 }
 struct ReplayEvent: Identifiable, Equatable {
@@ -1434,15 +1438,24 @@ final class ReplayEngine: ObservableObject {
         }
         if e.programID != a.id { returnToID = e.programID }
         playEvent(ev, channels: [0])
-        if e.programID != a.id { e.cutDirect(a.id) }
+        if e.programID != a.id { take(a.id, e, stinger: true) }
         return nil
+    }
+
+    /// Cut, or the stinger chosen in Replay settings (falls back to a cut when it has no media or a transition runs).
+    private func take(_ id: UUID, _ e: SwitcherEngine, stinger: Bool) {
+        let slot = stinger ? settings.stingerSlot : 0
+        guard e.stingers.indices.contains(slot - 1), e.stingers[slot - 1].inputID != nil,
+              e.stingerActive == nil, !e.transitioning else { e.cutDirect(id); return }
+        e.setPreview(id)
+        e.stinger(slot)
     }
 
     private func eventFinished(channels: [Int]) {
         guard channels.contains(0), settings.autoReturn, let back = returnToID, let e = engine,
               let a = e.inputs.first(where: { ($0 as? ReplayInput)?.channel == 0 }), e.programID == a.id else { return }
         returnToID = nil
-        if e.input(withID: back) != nil { e.cutDirect(back) }
+        if e.input(withID: back) != nil { take(back, e, stinger: settings.stingerOnReturn) }
     }
 
     // MARK: Timecode

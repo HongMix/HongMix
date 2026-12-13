@@ -719,6 +719,12 @@ struct ReplaySettingsSheet: View {
                 }
                 Section(L("재생 설정")) {
                     Toggle(L("REPLAY → 프로그램: 이벤트가 끝나면 원래 화면으로 돌아가기"), isOn: $replay.settings.autoReturn)
+                    Picker(L("REPLAY → 프로그램 전환"), selection: $replay.settings.stingerSlot) {
+                        Text(L("컷")).tag(0)
+                        ForEach(1...SwitcherEngine.stingerCount, id: \.self) { Text("Stinger \($0)").tag($0) }
+                    }
+                    Toggle(L("돌아갈 때도 Stinger 사용"), isOn: $replay.settings.stingerOnReturn)
+                        .disabled(replay.settings.stingerSlot == 0 || !replay.settings.autoReturn)
                     Toggle(L("새 클립을 자동으로 Video Cue 'Replays' 목록에 추가"), isOn: $replay.settings.toVideoCue)
                     Stepper(value: $replay.settings.videoCuePlayer, in: 1...VideoCueEngine.maxPlayers) {
                         Text(Lf("Video Cue 플레이어 %@", "\(replay.settings.videoCuePlayer)"))

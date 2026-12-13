@@ -1798,6 +1798,8 @@
  "ProRes 4444 · 애니메이션 · PNG 시퀀스 · VP9 알파 파일의 알파를 그대로 씁니다.": "Uses the alpha of ProRes 4444, Animation, PNG sequence and VP9-alpha files as is.",
  "REPLAY → 프로그램": "REPLAY → PROGRAM",
  "REPLAY → 프로그램: 이벤트가 끝나면 원래 화면으로 돌아가기": "REPLAY → PROGRAM: cut back to the previous input when the event ends",
+ "REPLAY → 프로그램 전환": "REPLAY → PROGRAM transition",
+ "돌아갈 때도 Stinger 사용": "Use the stinger on the way back too",
  "Replay A 입력이 없습니다 — 입력 추가 › Instant Replay": "No Replay A input — Add Input › Instant Replay",
  "Replay B 입력이 없습니다 — 입력 추가 › Instant Replay": "No Replay B input — Add Input › Instant Replay",
  "SDI에는 알파가 없습니다 — Key 신호가 들어오는 다른 DeckLink 입력을 'Key 입력'으로 지정하세요.": "SDI has no alpha — set the DeckLink input that carries the key signal as 'Key input'.",
