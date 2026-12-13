@@ -5,6 +5,7 @@ import AppKit
 struct GeneralSettings: View {
     @AppStorage(AppLanguage.defaultsKey) private var language = AppLanguage.current.rawValue
     @AppStorage(FFmpegInput.rateConformKey) private var rateConform = true
+    @AppStorage(InputConfig.prompterNeverOnAirKey) private var prompterNeverOnAir = false
     @AppStorage(GuestCallEngine.enabledKey) private var remoteGuests = false
     @AppStorage(VideohubEngine.enabledKey) private var videohub = false
     @AppStorage(HyperDeckEngine.enabledKey) private var hyperdeck = false
@@ -101,6 +102,9 @@ struct GeneralSettings: View {
                     .font(.caption).foregroundColor(.secondary)
             }
             Section(L("실수 방지")) {
+                Toggle(L("새 텔레프롬프터 입력은 송출 안 함"), isOn: $prompterNeverOnAir)
+                Text(L("새로 만든 텔레프롬프터 입력에 '송출 안 함'이 켜진 채로 시작합니다 (진행자 모니터용, Program에는 안 나감). 이미 있는 입력은 그대로입니다."))
+                    .font(.caption).foregroundColor(.secondary)
                 Toggle(L("입력을 닫을 때 확인"), isOn: $confirmClose)
                 Text(L("입력 타일의 ✕나 메뉴로 닫을 때 한 번 더 묻습니다. 닫은 입력은 위쪽 Undo로 되돌릴 수 있습니다."))
                     .font(.caption).foregroundColor(.secondary)

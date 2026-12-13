@@ -611,11 +611,15 @@ struct InputConfig: Codable, Identifiable, Equatable {
     /// Virtual input (vMix Virtual Input, VirtualInput.swift): id of the input whose picture it shares; "" = normal input
     var virtualOf: String = ""
 
+    /// Settings › Mistake prevention: new Teleprompter inputs start with "Never on air" on (default off).
+    static let prompterNeverOnAirKey = "prompterNeverOnAir"
+
     init(kind: InputKind, name: String) {
         self.kind = kind
         self.name = name
         collapsed = kind == .audio          // audio-only inputs start collapsed (no empty picture box)
-        neverOnAir = kind == .clock || kind == .prompter   // a clock / prompter text is for the MultiView / monitors, not for Program
+        // a clock (and, if chosen, a prompter) is for the MultiView / monitors, not for Program
+        neverOnAir = kind == .clock || (kind == .prompter && UserDefaults.standard.bool(forKey: Self.prompterNeverOnAirKey))
         if kind == .clock { clock = ClockSettings() }
         if kind == .pdfSlides { slides.transition = .cut }   // presentations: Cut by default
     }

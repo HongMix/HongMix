@@ -3648,5 +3648,7 @@
   "브라우저 입력의 페이지가 새 창을 열 때의 동작입니다. 페이지를 다시 열면 적용됩니다.": "What happens when a page in a Browser input opens a new window. Applies when the page reopens.",
   "실장비 확인 전": "untested on hardware",
   "맞춤 결과가 불확실합니다. 그래도 적용할까요?": "The match result is uncertain. Apply it anyway?",
-  "그래도 적용": "Apply anyway"
+  "그래도 적용": "Apply anyway",
+  "새 텔레프롬프터 입력은 송출 안 함": "New Teleprompter inputs: Never on air",
+  "새로 만든 텔레프롬프터 입력에 '송출 안 함'이 켜진 채로 시작합니다 (진행자 모니터용, Program에는 안 나감). 이미 있는 입력은 그대로입니다.": "A new Teleprompter input starts with \"Never on air\" on (it is for the talent's monitor, not Program). Existing inputs keep their setting."
 }
