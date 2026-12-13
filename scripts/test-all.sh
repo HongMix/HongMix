@@ -63,7 +63,8 @@ if [ $QUICK = 0 ] && [ $TIMED = 1 ]; then
   run loop_gap bash tests/loop_gap_test.sh
   run split bash tests/split_test.sh
   run dump_delay bash tests/dump_delay_test.sh     # 2.9.4: delay dump keeps the timeline continuous (10 s, real time)
-elif [ $TIMED = 0 ]; then skip loop_gap; skip split; skip dump_delay
+  run websnapshot_soak bash tests/websnapshot_soak/soak.sh   # 2.9.5: WebKit snapshot fallback stays flat (90 s)
+elif [ $TIMED = 0 ]; then skip loop_gap; skip split; skip dump_delay; skip websnapshot_soak
 fi
 
 if [ ${#FAILED[@]} -gt 0 ]; then echo "FAILED: ${FAILED[*]} (logs kept in $OUT)"; exit 1; fi
