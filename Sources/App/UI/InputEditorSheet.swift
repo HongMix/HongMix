@@ -1164,7 +1164,7 @@ struct InputEditorSheet: View {
         }
         var c = cfg
         c.kind = kind
-        if kind != .audio { c.hiddenInInputs = false }
+        if !kind.isAudioOnly { c.hiddenInInputs = false }
         if editing == nil, kind == .audioPlayer { c.audioFollowsVideo = false }   // music: always heard, not only on air
         switch kind {
         case .stream:

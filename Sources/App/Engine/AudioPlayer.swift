@@ -48,20 +48,24 @@ final class AudioPlayerEngine: ObservableObject {
     }
 
     /// Plays `id` now: crossfades from the track on air, or starts from silence.
-    func play(_ id: UUID?) {
+    /// `auto` = the end of the previous track (skipping a bad file then follows repeat off: no wrap-around).
+    func play(_ id: UUID?, auto: Bool = false) {
         guard var id else { return }
         // skip files that are gone or failed the check (at most once round the list)
         for _ in 0..<doc.tracks.count {
             guard let t = track(id) else { return }
-            if FileManager.default.fileExists(atPath: t.path), !isUnusable(t.path) { break }
-            guard let n = AudioPlayOrder.next(after: id, in: order, repeatMode: .all, manual: true), n != id else { return }
+            if !isUnusable(t.path) { break }
+            guard let n = AudioPlayOrder.next(after: id, in: order, repeatMode: auto ? doc.repeatMode : .all, manual: true),
+                  n != id else { if auto { stop() }; return }
             id = n
         }
         guard let t = track(id) else { return }
         AudioPlayerEngine.ensureInput?()
         let now = CACurrentMediaTime()
         let old = live
-        let d = old.map { 1 - $0 } ?? 0
+        let wasStopped = current == nil
+        // the deck not on air; from stopped a free one, so a deck still fading out after ■ isn't cut (a click)
+        let d = old.map { 1 - $0 } ?? (decks[0] == nil ? 0 : decks[1] == nil ? 1 : 0)
         load(deck: d, path: t.path)
         let fade = old == nil || paused ? 0.02 : max(0.02, doc.crossfade)
         lock.lock()
@@ -74,6 +78,7 @@ final class AudioPlayerEngine: ObservableObject {
         advanced = false
         current = id
         selected = id
+        if wasStopped && doc.shuffle { reorder() }       // the shuffle starts with this track: every other one still follows
         paused = false
         position = 0
         duration = 0
@@ -155,12 +160,13 @@ final class AudioPlayerEngine: ObservableObject {
     }
 
     /// API: AudioPlayerAdd (Value = file or folder) / Play / Pause / PlayPause / Stop / Next / Previous. nil = done, else the error.
-    func api(_ fn: String, _ value: String = "") -> String? {
+    func api(_ fn: String, _ value: String = "", listed: [String]? = nil) -> String? {
+        // a folder is listed before the hop: a NAS folder must not stall the main thread
+        let paths = listed ?? (fn == "audioplayeradd" ? AudioPlayOrder.audioFiles(in: [URL(fileURLWithPath: (value as NSString).expandingTildeInPath)]) : [])
         // the HTTP/TCP API calls in on its own queues; the decks belong to the main thread
-        guard Thread.isMainThread else { return DispatchQueue.main.sync { api(fn, value) } }
+        guard Thread.isMainThread else { return DispatchQueue.main.sync { api(fn, value, listed: paths) } }
         switch fn {
         case "audioplayeradd":          // Value = an audio file or a folder (its audio files by name)
-            let paths = AudioPlayOrder.audioFiles(in: [URL(fileURLWithPath: (value as NSString).expandingTildeInPath)])
             guard !paths.isEmpty else { return "No audio file at \(value)" }
             add(paths: paths)
         case "audioplayerplay": if current == nil { play(selected ?? order.first) } else if paused { resume() }
@@ -206,6 +212,11 @@ final class AudioPlayerEngine: ObservableObject {
             checks[path] = MediaProbe.cached(path) ?? .usable("")       // asked once; the answer replaces it
             MediaProbe.check(path) { [weak self] v in if self?.checks[path] != v { self?.checks[path] = v } }
             Task.detached { [weak self] in
+                if !FileManager.default.fileExists(atPath: path) {      // off the main thread (a sleeping disk / NAS)
+                    let why = L("파일이 없습니다")
+                    await MainActor.run { self?.checks[path] = .unusable(why) }
+                    return
+                }
                 guard let d = try? await AVURLAsset(url: URL(fileURLWithPath: path)).load(.duration), d.seconds.isFinite else { return }
                 await MainActor.run { self?.lengths[path] = d.seconds }
             }
@@ -257,7 +268,7 @@ final class AudioPlayerEngine: ObservableObject {
             // the next track crossfades in before the end (once per track)
             if !advanced && (ended || deck.position >= AudioPlayOrder.crossfadeStart(duration: deck.duration, crossfade: doc.crossfade)) {
                 advanced = true
-                if let n = AudioPlayOrder.next(after: current, in: order, repeatMode: doc.repeatMode, manual: false) { play(n) }
+                if let n = AudioPlayOrder.next(after: current, in: order, repeatMode: doc.repeatMode, manual: false) { play(n, auto: true) }
             }
             // nothing came after it (end of the list, repeat off): stopped once the track really ended
             if ended && live == d {

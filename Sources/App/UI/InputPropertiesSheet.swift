@@ -527,7 +527,7 @@ struct InputPropertiesSheet: View {
                 }
                 AudioDelayField(input: input)
                 Toggle(L("믹서에 표시"), isOn: $input.audioFX.visibleInMixer)
-                if input.kind == .audio {
+                if input.kind.isAudioOnly {
                     Toggle(L("입력 목록에 표시 안 함"), isOn: $input.hiddenInInputs)
                 }
             }

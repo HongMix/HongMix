@@ -33,9 +33,10 @@ struct AudioPlayerPanel: View {
     // MARK: List
 
     private var list: some View {
-        List(selection: $selection) {
+        let next = player.upNext       // once per redraw, not per row
+        return List(selection: $selection) {
             ForEach(Array(player.doc.tracks.enumerated()), id: \.element.id) { i, t in
-                row(i, t).tag(t.id)
+                row(i, t, next: next).tag(t.id)
             }
             .onMove { player.move($0, to: $1) }
             .onInsert(of: [.fileURL]) { index, providers in
@@ -70,14 +71,11 @@ struct AudioPlayerPanel: View {
         .onChange(of: selection) { _, s in if s.count == 1 { player.selected = s.first } }
     }
 
-    private func row(_ i: Int, _ t: AudioTrack) -> some View {
+    private func row(_ i: Int, _ t: AudioTrack, next upNext: UUID?) -> some View {
         let live = player.current == t.id
-        let next = !live && player.upNext == t.id
-        let bad: String? = {
-            if !FileManager.default.fileExists(atPath: t.path) { return L("파일이 없습니다") }
-            if case .unusable(let why)? = player.checks[t.path] { return why }
-            return nil
-        }()
+        let next = !live && upNext == t.id
+        // only the stored check: no disk access while drawing (a gone file is found off the main thread)
+        let bad: String? = { if case .unusable(let why)? = player.checks[t.path] { return why } else { return nil } }()
         return HStack(spacing: 6) {
             Button {
                 if live { player.togglePlay() } else { player.play(t.id) }
