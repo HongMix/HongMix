@@ -387,7 +387,8 @@ enum DataFormats {
                 if col >= row.count { row += Array(repeating: "", count: col - row.count + 1) }
                 row[col] = v
             }
-            let r = rowNode.attrs["r"].flatMap(Int.init).map { $0 - 1 } ?? rows.count
+            let r = min(maxRows, max(rows.count, rowNode.attrs["r"].flatMap(Int.init).map { $0 - 1 } ?? rows.count))
+            if r >= maxRows { break }
             while rows.count < r { rows.append([]) }       // keep empty rows where the sheet has them
             rows.append(row)
         }
@@ -395,12 +396,17 @@ enum DataFormats {
         return rows.map { r in r.allSatisfy({ $0.isEmpty }) ? [] : r }.filter { !$0.isEmpty }
     }
 
+    /// 2.9.3: limits for a damaged or hostile .xlsx (Excel's own: 16 384 columns, 1 048 576 rows).
+    static let maxColumns = 16_384, maxRows = 1_048_576
+    static let maxZipEntry = 256 << 20                         // 256 MB unpacked per part
+
     /// "C12" → 2 (column letters, 0-based).
     static func columnIndex(_ ref: String) -> Int {
         var n = 0
         for ch in ref.uppercased() {
             guard let a = ch.asciiValue, a >= 65, a <= 90 else { break }
             n = n * 26 + Int(a - 64)
+            if n > maxColumns { return maxColumns - 1 }       // 2.9.3: "ZZZZZZZZZZZZZZ1" overflowed Int (crash)
         }
         return max(0, n - 1)
     }
@@ -471,6 +477,7 @@ enum DataFormats {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(identifier: "UTC")!
         let base = cal.date(from: DateComponents(year: 1899, month: 12, day: 30))!
+        guard serial.isFinite, abs(serial) < 3_000_000 else { return String(serial) }   // 2.9.3: year ≤ ~10 000
         let date = base.addingTimeInterval((serial * 86400).rounded())
         let f = DateFormatter()
         f.timeZone = cal.timeZone
@@ -933,6 +940,7 @@ struct Zip {
         case 0: return Data(raw)
         case 8:
             guard e.rawSize > 0 else { return Data() }
+            guard e.rawSize <= DataFormats.maxZipEntry else { return nil }   // 2.9.3: a zip bomb / damaged size
             var out = Data(count: e.rawSize)
             let written = out.withUnsafeMutableBytes { dst in
                 Data(raw).withUnsafeBytes { src in

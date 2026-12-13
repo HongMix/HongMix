@@ -158,4 +158,10 @@ check(tick.value(rows: [], selected: 0) == nil, "no rows yet: keep what the tick
 let oldBind = try! JSONDecoder().decode(DataBinding.self, from: d(#"{"inputID":"\#(UUID().uuidString)","fieldID":"f","sourceID":"\#(UUID().uuidString)","column":0}"#))
 check(oldBind.separator == "  •  ", "older projects: the default separator")
 
+// 2.9.3: damaged / hostile .xlsx values never crash
+check(DataFormats.columnIndex("ZZZZZZZZZZZZZZZZZZZZ1") == DataFormats.maxColumns - 1, "column overflow capped")
+check(DataFormats.columnIndex("C12") == 2, "column C")
+check(!DataFormats.excelDate(.infinity, .date).isEmpty && !DataFormats.excelDate(1e300, .dateTime).isEmpty, "date overflow")
+check((try? DataFormats.parseXLSX(Data(repeating: 0x50, count: 100), sheet: "")) == nil, "garbage is not Excel")
+
 if failures == 0 { print("datasources test: PASS") } else { print("datasources test: \(failures) FAILED"); exit(1) }
