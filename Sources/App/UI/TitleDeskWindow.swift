@@ -14,8 +14,11 @@ struct TitleDeskWindow: View {
     @ViewState private var arBusy = false
     @ViewState private var arCamera: UUID?
     @ViewState private var linking: UUID?   // the group whose data link sheet is open
-    @ViewState private var tick = 0          // redraws on-air marks (the engine's overlays are not observable here)
-    private let timer = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
+    /// Redraws on-air marks: the engine's overlays aren't observable, so on every key in / out / cut (switchEvents)
+    /// and once a second for the slow things (countdown, data rows, text changed elsewhere).
+    @ViewState private var tick = 0
+    private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+    private let arTimer = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
     private let images = TitleImageCache()
 
     var body: some View {
@@ -38,7 +41,9 @@ struct TitleDeskWindow: View {
         }
         .frame(minWidth: 1100, minHeight: 700)
         .background(TitleDeskKeys(engine: engine))
-        .onReceive(timer) { _ in tick &+= 1; if tick % 2 == 0 { findAR() } }
+        .onReceive(timer) { _ in tick &+= 1 }
+        .onReceive(engine.switchEvents.receive(on: DispatchQueue.main)) { tick &+= 1 }
+        .onReceive(arTimer) { _ in if nextCard.map({ desk.doc.groups[$0.group].cards[$0.card].ar != nil }) == true { findAR() } }
         .onChange(of: desk.next) { desk.arPick = nil; arPeople = []; arOther = []; drawPreview() }
         .onChange(of: desk.doc) { drawPreview() }
         .onAppear { drawPreview() }
@@ -133,11 +138,11 @@ struct TitleDeskWindow: View {
 
     private func card(_ c: TitleDeskCard, group: UUID) -> some View {
         let gi = desk.doc.groups.firstIndex { $0.id == group } ?? 0
-        let onAir = desk.isOnAir(c, group: gi, engine)
+        let eff = desk.effective(c, group: gi, engine), shown = eff.values   // the data row, resolved once
+        let onAir = desk.isOnAir(c, effective: eff, group: gi, engine)
         let missing = engine.input(withID: c.title) == nil
         let empty = !desk.emptyFields(c, group: gi, engine).isEmpty
         let isNext = desk.next == c.id
-        let eff = desk.effective(c, group: gi, engine), shown = eff.values
         // on air, but edited since: TAKE again puts the new text on air
         let changed = onAir && (engine.input(withID: c.title) as? TitleInput).map {
             !TitleDeskPlan.isOnAir(eff, channel: TitleDeskChannel(input: $0.id, on: true), current: TitleDeskEngine.texts($0))

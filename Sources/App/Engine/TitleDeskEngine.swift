@@ -116,10 +116,15 @@ final class TitleDeskEngine: ObservableObject {
     /// On air: the desk keyed this card and its title is still on the channel; otherwise (keyed elsewhere, after a
     /// restart) the title on the channel shows the card's text. Editing a card on air keeps it on air.
     func isOnAir(_ card: TitleDeskCard, group g: Int, _ e: SwitcherEngine) -> Bool {
+        isOnAir(card, effective: nil, group: g, e)
+    }
+
+    /// `effective`: the card with its data row already resolved (the desk's card list passes it: saves a lookup).
+    func isOnAir(_ card: TitleDeskCard, effective eff: TitleDeskCard?, group g: Int, _ e: SwitcherEngine) -> Bool {
         guard doc.groups.indices.contains(g), let t = e.input(withID: card.title) as? TitleInput else { return false }
         let o = doc.groups[g].overlay, ch = channel(o, e)
         if let k = taken[o], ch.on, ch.input == card.title { return k.card == card.id }
-        return TitleDeskPlan.isOnAir(effective(card, group: g, e), channel: ch, current: Self.texts(t))
+        return TitleDeskPlan.isOnAir(eff ?? effective(card, group: g, e), channel: ch, current: Self.texts(t))
     }
 
     /// ms until channel `o` has faded out (0 = not fading).
