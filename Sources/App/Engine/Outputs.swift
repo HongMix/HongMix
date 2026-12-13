@@ -570,6 +570,162 @@ final class OutputChannel: ObservableObject, Identifiable {
         }
     }
 
+    // MARK: recording auto-retry (eng/core)
+    /// UserDefaults key (Bool, default ON): a recording whose file fails (write error, disk gone) starts again into a
+    /// NEW file after 2 / 5 / 10 / 10 / 10 s, at most 5 tries per incident. A stop by the user ends it.
+    static let recordAutoRetryKey = "recordAutoRetry"
+    static var recordAutoRetry: Bool { UserDefaults.standard.object(forKey: recordAutoRetryKey) as? Bool ?? true }
+    static let retryDelays: [Double] = [2, 5, 10, 10, 10]
+    /// A recording that ran this long since its last (re)start counts as healthy: the next failure is a new incident.
+    static let retryHealthySeconds: Double = 60
+    private var retryAttempt = 0
+    private var retryWork: DispatchWorkItem?
+    private var recordRunningSince: Date?
+
+    /// Status callback (main thread), record outputs: schedule a restart into a new file after a failure.
+    private func noteRecordState(_ s: Int32) {
+        guard config.kind == .record, running else { return }
+        if s == Int32(MC_STATE_RUNNING) {
+            recordRunningSince = Date()
+            return
+        }
+        guard s == Int32(MC_STATE_ERROR), Self.recordAutoRetry, retryWork == nil else { return }
+        if let since = recordRunningSince, Date().timeIntervalSince(since) >= Self.retryHealthySeconds { retryAttempt = 0 }
+        recordRunningSince = nil
+        guard retryAttempt < Self.retryDelays.count else {
+            let m = Lf("녹화 자동 재시작을 %@번 시도했지만 실패했습니다. 디스크를 확인하세요.", "\(Self.retryDelays.count)")
+            pendingSafetyMessages.append(m)
+            message += " · " + m
+            return
+        }
+        let delay = Self.retryDelays[retryAttempt]
+        retryAttempt += 1
+        let note = Lf("녹화 오류 — %@초 후 새 파일로 다시 시작합니다 (%@/%@)", "\(Int(delay))", "\(retryAttempt)",
+                      "\(Self.retryDelays.count)")
+        pendingSafetyMessages.append(note)
+        message += " · " + note
+        let gen = generation
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.retryWork = nil
+            // stopped by the user, or started again meanwhile: nothing to do
+            guard self.running, self.generation == gen, self.config.kind == .record else { return }
+            self.restartRecordingFile()
+        }
+        retryWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    /// Main thread: closes the failed encoder and starts the same recording into a new file. REC stays on.
+    private func restartRecordingFile() {
+        lock.lock()
+        let f = ffOut, box = ffBox
+        ffOut = nil
+        ffBox = nil
+        lock.unlock()
+        generation += 1   // late callbacks of the failed encoder are stale
+        if let f {
+            DispatchQueue.global(qos: .userInitiated).async {
+                mc_output_close(f)
+                box?.release()
+            }
+        } else {
+            box?.release()
+        }
+        let keepStarted = startedAt
+        running = false
+        if let err = start(format: format) {
+            // could not even open the new file: stay "recording" in error and try again (bounded by retryAttempt)
+            running = true
+            state = Int32(MC_STATE_ERROR)
+            AppLog.info("Output \(config.name): auto-restart failed: \(err)")
+            noteRecordState(Int32(MC_STATE_ERROR))
+            return
+        }
+        startedAt = keepStarted   // the REC timer keeps counting; the new file has its own start
+        let m = Lf("녹화를 새 파일로 다시 시작했습니다: %@", "\((lastFile as NSString).lastPathComponent)")
+        pendingSafetyMessages.append(m)
+        AppLog.info("Output \(config.name): \(m)")
+    }
+
+    // MARK: DeckLink options (eng/core; both default OFF = old behaviour)
+    /// Bool: DeckLink output scheduled by the card's clock (ScheduleVideoFrame, 3-frame preroll) instead of
+    /// DisplayVideoFrameSync. Read at start.
+    static let deckLinkScheduledKey = "decklinkScheduledOutput"
+    private var lastDLBad: Int64 = 0
+    /// Hotplug recovery (DeckLinkHotplug.key): the device this output opened (name as listed, index used).
+    private var dlDeviceName: String?
+    private var dlUsedIndex = 0
+    private var dlIndexOverride: Int?
+    /// The device was unplugged while this output ran; it re-opens when a device of that name arrives.
+    private(set) var dlLost = false
+    private var dlRecoverWork: DispatchWorkItem?
+    private var dlRecoverTries = 0
+
+    /// Display name of DeckLink device `index` (without the "N: " prefix of mc_decklink_list).
+    static func deckLinkName(at index: Int) -> String? {
+        var buf = [CChar](repeating: 0, count: 8192)
+        mc_decklink_list(&buf, Int32(buf.count))
+        let lines = String(cString: buf).split(separator: "\n", omittingEmptySubsequences: true)
+        guard index >= 0, index < lines.count else { return nil }
+        let line = String(lines[index])
+        if let r = line.range(of: ": ") { return String(line[r.upperBound...]) }
+        return line
+    }
+
+    /// Main thread (DeckLinkHotplug): a device arrived or was removed.
+    func deckLinkHotplug(arrived: Bool, name: String) {
+        guard config.kind == .decklink, running, let mine = dlDeviceName, mine == name else { return }
+        if !arrived {
+            guard !dlLost else { return }
+            lock.lock()
+            let d = dlOut
+            dlOut = nil
+            lock.unlock()
+            dlLost = true
+            dlRecoverTries = 0
+            state = Int32(MC_STATE_ERROR)
+            message = L("DeckLink 장치 분리됨 — 다시 연결되면 자동으로 복구합니다")
+            // the card is gone: close off the main thread (the SDK may take a moment to give up on it)
+            if let d { DispatchQueue.global(qos: .userInitiated).async { mc_decklink_out_close(d) } }
+            return
+        }
+        guard dlLost, dlRecoverWork == nil else { return }
+        scheduleDeckLinkRecover(after: 1.0)   // let the driver settle
+    }
+
+    private func scheduleDeckLinkRecover(after delay: Double) {
+        let gen = generation
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.dlRecoverWork = nil
+            guard self.running, self.dlLost, self.generation == gen, let name = self.dlDeviceName else { return }
+            self.dlRecoverTries += 1
+            let idx = Int(mc_decklink_find_device(name, Int32(self.dlUsedIndex)))
+            var err: String? = L("DeckLink 장치를 찾을 수 없음")
+            if idx >= 0 {
+                let keepStarted = self.startedAt
+                self.running = false
+                self.dlIndexOverride = idx
+                err = self.start(format: self.format)
+                self.dlIndexOverride = nil
+                if err == nil {
+                    self.startedAt = keepStarted
+                    self.dlLost = false
+                    self.message += " · " + L("DeckLink 장치가 다시 연결되어 출력을 복구했습니다")
+                    return
+                }
+                self.running = true
+                self.state = Int32(MC_STATE_ERROR)
+            }
+            AppLog.info("Output \(self.config.name): DeckLink recovery try \(self.dlRecoverTries) failed: \(err ?? "")")
+            if self.dlRecoverTries < 3 { self.scheduleDeckLinkRecover(after: 2.0) }   // else wait for the next arrival
+            else { self.dlRecoverTries = 0 }
+        }
+        dlRecoverWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
     /// Throw the delayed part away and go live (profanity/accident button).
     func dumpDelay() {
         lock.lock(); let f = ffOut; lock.unlock()
@@ -591,8 +747,10 @@ final class OutputChannel: ObservableObject, Identifiable {
     private var ndiIdleTicks = 0
     private var dlOut: OpaquePointer?
     /// 2.8.9 interlaced DeckLink/NDI: two output frames (fields) woven into one (lock). nil = progressive.
-    private var weaveBuf: UnsafeMutablePointer<UInt8>?
-    private var weaveBytes = 0
+    private var weavePool: CVPixelBufferPool?
+    private var weavePoolW = 0, weavePoolH = 0
+    /// The buffer the current pair is woven into (lock); handed to the senders with the second field.
+    private var weavePB: CVPixelBuffer?
     private var weaveOn = false
     private var weaveUpperFirst = true
     /// A first field has been woven since the buffer was made / sending resumed (no half-old first frame).
@@ -624,8 +782,6 @@ final class OutputChannel: ObservableObject, Identifiable {
         if config.kind == .record && state == Int32(MC_STATE_ERROR) { return nil }
         return startedAt
     }
-
-    deinit { weaveBuf?.deallocate() }
 
     init(config: OutputConfig) {
         self.id = config.id
@@ -804,6 +960,7 @@ final class OutputChannel: ObservableObject, Identifiable {
                     me.state = state
                     me.message = L(text)
                     me.noteState(state)
+                    me.noteRecordState(state)
                 }
             }, box.toOpaque())
             guard let h = handle else {
@@ -846,11 +1003,17 @@ final class OutputChannel: ObservableObject, Identifiable {
                 return fail(L("출력 크기가 너무 작음"))
             }
             let dlInter = x.interlaced
-            guard let h = mc_decklink_out_open(Int32(c.deckLinkIndex), Int32(x.width), Int32(x.height),
-                                               Int32(x.num), Int32(x.den * (dlInter ? 2 : 1)), keyOutput ? 1 : 0,
-                                               dlInter ? 1 : 0, &err, Int32(err.count)) else {
+            // hotplug recovery re-opens on the index the device has now; otherwise the configured one
+            let dlIndex = dlIndexOverride ?? c.deckLinkIndex
+            let dlFlags: Int32 = UserDefaults.standard.bool(forKey: Self.deckLinkScheduledKey) ? MC_DL_OUT_SCHEDULED : 0
+            guard let h = mc_decklink_out_open2(Int32(dlIndex), Int32(x.width), Int32(x.height),
+                                                Int32(x.num), Int32(x.den * (dlInter ? 2 : 1)), keyOutput ? 1 : 0,
+                                                dlInter ? 1 : 0, dlFlags, &err, Int32(err.count)) else {
                 return fail(String(cString: err))
             }
+            dlUsedIndex = dlIndex
+            dlDeviceName = Self.deckLinkName(at: dlIndex)
+            if DeckLinkHotplug.enabled { DeckLinkHotplug.shared.register(self) }
             lock.lock()
             weaveOn = dlInter
             weaveUpperFirst = CanvasFormat.upperFieldFirst(height: x.height)
@@ -941,9 +1104,23 @@ final class OutputChannel: ObservableObject, Identifiable {
     /// `closeDeadline` (with waitForClose): give up waiting then — the output thread is left to finish on its own
     /// (2.9.4: a recording on a stalled disk or NAS hung the quit for ever and the app never exited).
     func stop(waitForClose: Bool = false, closeDeadline: DispatchTime? = nil) {
-        let failedBefore = state == Int32(MC_STATE_ERROR)    // 2.9.3: keep the error, don't say "Saved"
+        var failedBefore = state == Int32(MC_STATE_ERROR)    // 2.9.3: keep the error, don't say "Saved"
+        retryWork?.cancel(); retryWork = nil   // a stop ends any pending auto-retry
+        dlRecoverWork?.cancel(); dlRecoverWork = nil
+        dlLost = false
+        dlRecoverTries = 0
+        DeckLinkHotplug.shared.unregister(self)
+        retryAttempt = 0
+        recordRunningSince = nil
         lock.lock()
         let f = ffOut, n = ndiOut, d = dlOut, box = ffBox
+        if let f {
+            // The async status callback may not have delivered an error yet: ask the encoder itself, so a failed
+            // recording never shows "Saved".
+            var st = mc_output_stats()
+            mc_output_get_stats(f, &st)
+            if st.state == Int32(MC_STATE_ERROR) { failedBefore = true }
+        }
         ffOut = nil
         scaler = nil          // its buffer pool goes with it
         previewStore = nil
@@ -955,7 +1132,7 @@ final class OutputChannel: ObservableObject, Identifiable {
         ndiOut = nil
         dlOut = nil
         weaveOn = false
-        weaveBuf?.deallocate(); weaveBuf = nil; weaveBytes = 0
+        weavePool = nil; weavePB = nil; weavePoolW = 0; weavePoolH = 0
         convA = 0; convB = 0; convScaler = nil
         lock.unlock()
         generation += 1   // callbacks still queued from this encoder are now stale
@@ -1060,44 +1237,67 @@ final class OutputChannel: ObservableObject, Identifiable {
             width = CVPixelBufferGetWidth(frame); height = CVPixelBufferGetHeight(frame)
         }
         // 2.9.4: NDI (progressive, BGRA) takes the pixel buffer itself and its send thread copies it: the render
-        // thread copied every frame here (about a third of its time with one NDI output)
-        var ndiDone = false
-        if let n = ndiOut, ndiReceivers > 0, !weaveOn, CVPixelBufferGetPixelFormatType(frame) == kCVPixelFormatType_32BGRA {
-            mc_ndi_send_pixelbuffer(n, Unmanaged.passUnretained(frame).toOpaque())
-            ndiDone = true
-        }
-        if (ndiOut != nil && ndiReceivers > 0 && !ndiDone) || dlOut != nil {
+        // thread copied every frame here (about a third of its time with one NDI output). DeckLink does the same:
+        // its output thread converts straight out of the retained buffer (the pool can't reuse it until then).
+        // Interlaced: the two fields are woven into a pooled buffer that is handed over the same way.
+        let isBGRA = CVPixelBufferGetPixelFormatType(frame) == kCVPixelFormatType_32BGRA
+        let ndiWants = ndiOut != nil && ndiReceivers > 0
+        if isBGRA, ndiWants || dlOut != nil {
+            var send: CVPixelBuffer? = frame
+            if weaveOn { send = weaveField(frame, width: width, height: height, outIndex: outIndex) }
+            if let pb = send {
+                if ndiWants, let n = ndiOut { mc_ndi_send_pixelbuffer(n, Unmanaged.passUnretained(pb).toOpaque()) }
+                if let d = dlOut { mc_decklink_out_pixelbuffer(d, Unmanaged.passUnretained(pb).toOpaque()) }
+            }
+        } else if ndiWants || dlOut != nil {
+            // not BGRA (not expected from the canvas): the old CPU copy path, progressive only
             CVPixelBufferLockBaseAddress(frame, .readOnly)
-            if let raw = CVPixelBufferGetBaseAddress(frame) {
-                var base = UnsafePointer(raw.assumingMemoryBound(to: UInt8.self))
-                var stride = CVPixelBufferGetBytesPerRow(frame)
-                var send = true
-                if weaveOn {
-                    // Interlaced: the earlier output frame of each pair gives the first field, the later one the
-                    // second; the woven frame goes out with the second (the canvas runs at the field rate).
-                    let rowBytes = width * 4
-                    if weaveBytes != rowBytes * height {   // first frame, or the size changed: not per frame
-                        weaveBuf?.deallocate()
-                        weaveBuf = .allocate(capacity: rowBytes * height)
-                        weaveBuf!.initialize(repeating: 0, count: rowBytes * height)
-                        weaveBytes = rowBytes * height
-                        weaveHasFirst = false
-                    }
-                    let field = Int(outIndex & 1)
-                    CanvasFormat.weave(into: weaveBuf!, dstStride: rowBytes, from: base, srcStride: stride, rowBytes: rowBytes,
-                                       height: height, rowParity: CanvasFormat.weaveRowParity(field: field, upperFirst: weaveUpperFirst))
-                    // 2.8.10: the second field pairs only with the first field of the frame just before it (a frame
-                    // skipped by an early return must not weave in a field two frames old)
-                    if field == 0 { weaveHasFirst = true; weaveFirstIndex = outIndex }
-                    send = field == 1 && weaveHasFirst && outIndex == weaveFirstIndex &+ 1
-                    base = UnsafePointer(weaveBuf!); stride = rowBytes
-                }
-                if send, !ndiDone, let n = ndiOut, ndiReceivers > 0 { mc_ndi_send_video(n, base, Int32(width), Int32(height), Int32(stride)) }
-                if send, let d = dlOut { mc_decklink_out_video(d, base, Int32(stride)) }
+            if !weaveOn, let raw = CVPixelBufferGetBaseAddress(frame) {
+                let base = UnsafePointer(raw.assumingMemoryBound(to: UInt8.self))
+                let stride = CVPixelBufferGetBytesPerRow(frame)
+                if ndiWants, let n = ndiOut { mc_ndi_send_video(n, base, Int32(width), Int32(height), Int32(stride)) }
+                if let d = dlOut { mc_decklink_out_video(d, base, Int32(stride)) }
             }
             CVPixelBufferUnlockBaseAddress(frame, .readOnly)
         }
         lock.unlock()
+    }
+
+    /// Render thread, lock held. Interlaced: the earlier output frame of each pair gives the first field, the later
+    /// one the second; the woven frame (a pooled buffer, handed to the senders and never written again) is returned
+    /// with the second (the canvas runs at the field rate), nil otherwise.
+    private func weaveField(_ frame: CVPixelBuffer, width: Int, height: Int, outIndex: Int64) -> CVPixelBuffer? {
+        if weavePool == nil || weavePoolW != width || weavePoolH != height {   // first frame, or the size changed
+            weavePool = PixelBufferFactory.makePool(width: width, height: height)
+            weavePoolW = width; weavePoolH = height
+            weavePB = nil
+            weaveHasFirst = false
+        }
+        let field = Int(outIndex & 1)
+        if field == 0 {
+            // a fresh buffer per pair: the previous one may still be read by a sender
+            weavePB = weavePool.flatMap { PixelBufferFactory.makeBuffer(pool: $0) }
+            weaveHasFirst = false
+        }
+        guard let dst = weavePB else { return nil }
+        CVPixelBufferLockBaseAddress(frame, .readOnly)
+        CVPixelBufferLockBaseAddress(dst, [])
+        var woven = false
+        if let s = CVPixelBufferGetBaseAddress(frame), let d = CVPixelBufferGetBaseAddress(dst) {
+            CanvasFormat.weave(into: d.assumingMemoryBound(to: UInt8.self), dstStride: CVPixelBufferGetBytesPerRow(dst),
+                               from: UnsafePointer(s.assumingMemoryBound(to: UInt8.self)),
+                               srcStride: CVPixelBufferGetBytesPerRow(frame), rowBytes: width * 4, height: height,
+                               rowParity: CanvasFormat.weaveRowParity(field: field, upperFirst: weaveUpperFirst))
+            woven = true
+        }
+        CVPixelBufferUnlockBaseAddress(dst, [])
+        CVPixelBufferUnlockBaseAddress(frame, .readOnly)
+        guard woven else { weavePB = nil; weaveHasFirst = false; return nil }
+        // 2.8.10: the second field pairs only with the first field of the frame just before it (a frame
+        // skipped by an early return must not weave in a field two frames old)
+        if field == 0 { weaveHasFirst = true; weaveFirstIndex = outIndex; return nil }
+        defer { weavePB = nil; weaveHasFirst = false }
+        return weaveHasFirst && outIndex == weaveFirstIndex &+ 1 ? dst : nil
     }
 
     /// Render thread: push the master audio for this tick.
@@ -1194,6 +1394,16 @@ final class OutputChannel: ObservableObject, Identifiable {
             // card audio clock lock: buffered level vs target, and how often it had to correct
             statsText = Lf("오디오 버퍼 %@/%@ · 보정 −%@ +%@ · 재동기 %@", "\(dl.buffered_audio)", "\(dl.target_audio)",
                            "\(dl.samples_dropped)", "\(dl.samples_inserted)", "\(dl.resyncs)")
+            if dl.scheduled != 0 {
+                // scheduled playback (opt-in): what the card reported, and how often the last frame had to repeat
+                statsText += " · " + Lf("예약 출력: 늦음 %@ · 드롭 %@ · 반복 %@", "\(dl.frames_late)", "\(dl.frames_dropped)",
+                                        "\(dl.frames_repeated)")
+                let bad = dl.frames_late + dl.frames_dropped
+                if bad > lastDLBad {
+                    AppLog.info("Output \(config.name): DeckLink scheduled late \(dl.frames_late) dropped \(dl.frames_dropped) repeated \(dl.frames_repeated) skipped \(dl.frames_skipped) resyncs \(dl.schedule_resyncs)")
+                }
+                lastDLBad = bad
+            }
         }
     }
 }
@@ -1448,5 +1658,33 @@ final class OutputScaler {
     /// Frame divisor that still leaves a sensible rate (≥ 23.976 fps): 50 → 25, 59.94 → 29.97; 25 stays 25.
     static func divisor(_ d: Int, programFPS: Double) -> Int {
         d >= 2 && programFPS / Double(d) >= 23.9 ? d : 1
+    }
+}
+
+/// DeckLink hotplug (opt-in, `decklinkHotplugRecover`, default OFF): DeckLink outputs whose device is unplugged
+/// wait in error and re-open when a device of the same name arrives. Main thread only.
+final class DeckLinkHotplug {
+    static let key = "decklinkHotplugRecover"
+    static var enabled: Bool { UserDefaults.standard.bool(forKey: key) }
+    static let shared = DeckLinkHotplug()
+    private let channels = NSHashTable<OutputChannel>.weakObjects()
+    private var installed = false
+
+    func register(_ c: OutputChannel) {
+        channels.add(c)
+        guard !installed else { return }
+        installed = mc_decklink_hotplug_start({ _, arrived, name in
+            guard let name else { return }
+            let n = String(cString: name), a = arrived != 0
+            DispatchQueue.main.async { DeckLinkHotplug.shared.notify(arrived: a, name: n) }
+        }, nil) != 0
+        if installed { AppLog.info("DeckLink hotplug notifications on") }
+    }
+
+    func unregister(_ c: OutputChannel) { channels.remove(c) }
+
+    private func notify(arrived: Bool, name: String) {
+        AppLog.info("DeckLink device \(arrived ? "arrived" : "removed"): \(name)")
+        for c in channels.allObjects { c.deckLinkHotplug(arrived: arrived, name: name) }
     }
 }
