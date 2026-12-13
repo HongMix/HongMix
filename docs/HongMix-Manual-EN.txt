@@ -2084,7 +2084,7 @@ A Companion module or your own tool can read HongMix's whole state at once and t
 | TCP SUBSCRIBE STATE | First STATE FULL {…} on one line, then only changed paths: STATE PATCH {"inputs.2.muted":true} (at most 15 times a second, levels 10). Removed paths are null |
 | ws://<Mac IP>:8088/api/ws | The same over WebSocket ({"state":…}, then {"patch":…}). With a password set, use Basic auth or the X-HongMix-Key header. Not open in "links only" mode |
 
-- For machines, docs/api/functions.json now gives each function's parameters (args), category, the state paths that show its result (state), and safe (doesn't change program picture, sound or outputs).
+- For machines, docs/api/functions.json now gives each function's parameters (args), category (Companion grouping), the state paths that show its result (state), and safe (false = dangerous on air: removing an input, resets, clears… a module should ask first).
 - /companion.json and the vMix XML are unchanged. Their values now come from one place, so they can't disagree.
 - With no subscriber, the push doesn't run at all.
 

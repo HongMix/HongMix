@@ -11,18 +11,18 @@
   "args": [
    {
     "name": "Input",
-    "required": false,
-    "type": "input"
+    "type": "input",
+    "optional": true
    }
   ],
-  "category": "transition",
+  "category": "Transitions",
   "state": [
    "program",
    "preview",
    "transitioning"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "{Fade,Merge,Wipe,Slide,Fly,CrossZoom,Zoom}",
@@ -36,24 +36,24 @@
   "args": [
    {
     "name": "Input",
-    "required": false,
-    "type": "input"
+    "type": "input",
+    "optional": true
    },
    {
     "name": "Duration",
-    "required": false,
-    "type": "ms",
+    "type": "duration",
+    "optional": true,
     "format": "ms"
    }
   ],
-  "category": "transition",
+  "category": "Transitions",
   "state": [
    "program",
    "preview",
    "transitioning"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "QuickPlay",
@@ -67,18 +67,18 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "transition",
+  "category": "Transitions",
   "state": [
    "program",
    "preview",
    "transitioning"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "CutDirect",
@@ -94,18 +94,18 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "transition",
+  "category": "Transitions",
   "state": [
    "program",
    "preview",
    "transitioning"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PreviewInput",
@@ -119,11 +119,11 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "transition",
+  "category": "Transitions",
   "state": [
    "preview"
   ],
@@ -140,7 +140,7 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "transition",
+  "category": "Transitions",
   "state": [
    "preview"
   ],
@@ -157,7 +157,7 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "transition",
+  "category": "Transitions",
   "state": [
    "preview"
   ],
@@ -176,18 +176,18 @@
   "args": [
    {
     "name": "Input",
-    "required": false,
-    "type": "input"
+    "type": "input",
+    "optional": true
    }
   ],
-  "category": "transition",
+  "category": "Transitions",
   "state": [
    "program",
    "preview",
    "transitioning"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetTransitionEffect1–4",
@@ -201,8 +201,8 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
     "type": "enum",
+    "optional": false,
     "values": [
      "Fade",
      "Merge",
@@ -215,12 +215,12 @@
     ]
    }
   ],
-  "category": "transition",
+  "category": "Transitions",
   "state": [
    "transitions"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetTransitionDuration1–4",
@@ -234,17 +234,16 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "number",
-    "unit": "ms"
+    "type": "duration",
+    "optional": false
    }
   ],
-  "category": "transition",
+  "category": "Transitions",
   "state": [
    "transitions"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "Stinger1–4",
@@ -258,18 +257,18 @@
   "args": [
    {
     "name": "Input",
-    "required": false,
-    "type": "input"
+    "type": "input",
+    "optional": true
    }
   ],
-  "category": "transition",
+  "category": "Stinger",
   "state": [
    "program",
    "preview",
    "transitioning"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetStinger",
@@ -285,23 +284,23 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "media input"
    },
    {
     "name": "Value",
-    "required": false,
-    "type": "string",
+    "type": "text",
+    "optional": true,
     "format": "cut point ms"
    }
   ],
-  "category": "transition",
+  "category": "Stinger",
   "state": [
    "stingers"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetFader",
@@ -315,20 +314,20 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": 0,
     "max": 255
    }
   ],
-  "category": "transition",
+  "category": "Transitions",
   "state": [
    "program",
    "preview",
    "transitioning"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "FadeToBlack",
@@ -342,12 +341,12 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "transition",
+  "category": "Transitions",
   "state": [
    "ftb"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "OverlayInput1–8",
@@ -363,16 +362,16 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "overlay",
+  "category": "Overlays",
   "state": [
    "overlays"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "OverlayInput1–8In",
@@ -386,16 +385,16 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "overlay",
+  "category": "Overlays",
   "state": [
    "overlays"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "OverlayInput1–8Out",
@@ -407,12 +406,12 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "overlay",
+  "category": "Overlays",
   "state": [
    "overlays"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "OverlayInput1–8Off",
@@ -424,12 +423,12 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "overlay",
+  "category": "Overlays",
   "state": [
    "overlays"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "OverlayInput1–8Last",
@@ -441,12 +440,12 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "overlay",
+  "category": "Overlays",
   "state": [
    "overlays"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "OverlayInputAllOff",
@@ -458,12 +457,12 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "overlay",
+  "category": "Overlays",
   "state": [
    "overlays"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "StartRecording",
@@ -475,13 +474,13 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "output-recording",
+  "category": "Recording",
   "state": [
    "recording",
    "outputs"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "StopRecording",
@@ -493,13 +492,13 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "output-recording",
+  "category": "Recording",
   "state": [
    "recording",
    "outputs"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "StartStopRecording",
@@ -511,13 +510,13 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "output-recording",
+  "category": "Recording",
   "state": [
    "recording",
    "outputs"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "StartExternal",
@@ -529,13 +528,13 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "output-recording",
+  "category": "Recording",
   "state": [
    "external",
    "outputs"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "StopExternal",
@@ -547,13 +546,13 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "output-recording",
+  "category": "Recording",
   "state": [
    "external",
    "outputs"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "StartStopExternal",
@@ -565,13 +564,13 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "output-recording",
+  "category": "Recording",
   "state": [
    "external",
    "outputs"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "StartMultiCorder",
@@ -583,12 +582,12 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "output-recording",
+  "category": "Recording",
   "state": [
    "multiCorder"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "StopMultiCorder",
@@ -600,12 +599,12 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "output-recording",
+  "category": "Recording",
   "state": [
    "multiCorder"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "StartStopMultiCorder",
@@ -617,12 +616,12 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "output-recording",
+  "category": "Recording",
   "state": [
    "multiCorder"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetMultiCorder",
@@ -636,23 +635,23 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "enum",
+    "type": "bool",
+    "optional": false,
     "values": [
      "On",
      "Off"
     ]
    }
   ],
-  "category": "output-recording",
+  "category": "Recording",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetOutput2–4",
@@ -666,8 +665,8 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
     "type": "enum",
+    "optional": false,
     "values": [
      "Output",
      "Preview",
@@ -678,16 +677,16 @@
    },
    {
     "name": "Input",
-    "required": false,
-    "type": "input"
+    "type": "input",
+    "optional": true
    }
   ],
-  "category": "output-recording",
+  "category": "AUX",
   "state": [
    "aux"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetOutputSource",
@@ -701,17 +700,17 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "output,source"
    }
   ],
-  "category": "output-recording",
+  "category": "AUX",
   "state": [
    "aux"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetOutputOverlays",
@@ -725,15 +724,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "output[,overlay,…]"
    }
   ],
-  "category": "output-recording",
+  "category": "AUX",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetOutputOrientation",
@@ -747,15 +746,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "output,0|90|180|270[,h][,v]"
    }
   ],
-  "category": "output-recording",
+  "category": "Recording",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetOutputCrop",
@@ -769,15 +768,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "output,left|center|right|0–1"
    }
   ],
-  "category": "output-recording",
+  "category": "Recording",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetOutputExternal2",
@@ -791,15 +790,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "Output|Output2–4"
    }
   ],
-  "category": "output-recording",
+  "category": "Recording",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetCanvas",
@@ -813,15 +812,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "WxH[@num/den]"
    }
   ],
-  "category": "output-recording",
+  "category": "Recording",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetRecordingFormat",
@@ -835,15 +834,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "[recording name,]Project|1080p|720p50…"
    }
   ],
-  "category": "output-recording",
+  "category": "Recording",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetRecordAudioTracks",
@@ -857,15 +856,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "bus letters, e.g. AB (empty = off)"
    }
   ],
-  "category": "output-recording",
+  "category": "Recording",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetRecordBackup",
@@ -879,15 +878,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "folder (empty = off)"
    }
   ],
-  "category": "output-recording",
+  "category": "Recording",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetRecordSpill",
@@ -901,15 +900,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "on|off[,folder]"
    }
   ],
-  "category": "output-recording",
+  "category": "Recording",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "RecordDiskWarning",
@@ -923,8 +922,8 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
     "type": "enum",
+    "optional": false,
     "values": [
      "10",
      "30",
@@ -933,10 +932,10 @@
     ]
    }
   ],
-  "category": "output-recording",
+  "category": "Recording",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetDelay",
@@ -950,15 +949,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
     "type": "number",
-    "unit": "seconds"
+    "optional": false,
+    "unit": "s"
    }
   ],
-  "category": "output-recording",
+  "category": "Recording",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "DelayDump",
@@ -970,10 +969,10 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "output-recording",
+  "category": "Recording",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "Snapshot",
@@ -987,12 +986,12 @@
   "args": [
    {
     "name": "Value",
-    "required": false,
-    "type": "string",
+    "type": "file",
+    "optional": true,
     "format": "file"
    }
   ],
-  "category": "output-recording",
+  "category": "Recording",
   "state": [],
   "since": "2.9.4",
   "safe": true
@@ -1009,17 +1008,17 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": false,
-    "type": "string",
+    "type": "file",
+    "optional": true,
     "format": "file"
    }
   ],
-  "category": "output-recording",
+  "category": "Recording",
   "state": [],
   "since": "2.9.4",
   "safe": true
@@ -1036,18 +1035,19 @@
   "args": [
    {
     "name": "Value",
-    "required": false,
-    "type": "int"
+    "type": "number",
+    "optional": true,
+    "step": 1
    }
   ],
-  "category": "streaming",
+  "category": "Streaming",
   "state": [
    "streaming",
    "streamConnected",
    "outputs"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "StopStreaming",
@@ -1061,18 +1061,19 @@
   "args": [
    {
     "name": "Value",
-    "required": false,
-    "type": "int"
+    "type": "number",
+    "optional": true,
+    "step": 1
    }
   ],
-  "category": "streaming",
+  "category": "Streaming",
   "state": [
    "streaming",
    "streamConnected",
    "outputs"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "StartStopStreaming",
@@ -1086,18 +1087,19 @@
   "args": [
    {
     "name": "Value",
-    "required": false,
-    "type": "int"
+    "type": "number",
+    "optional": true,
+    "step": 1
    }
   ],
-  "category": "streaming",
+  "category": "Streaming",
   "state": [
    "streaming",
    "streamConnected",
    "outputs"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "StartSRTOutput",
@@ -1111,19 +1113,19 @@
   "args": [
    {
     "name": "Value",
-    "required": false,
-    "type": "string",
+    "type": "text",
+    "optional": true,
     "format": "Output number"
    }
   ],
-  "category": "streaming",
+  "category": "Streaming",
   "state": [
    "streaming",
    "streamConnected",
    "outputs"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "StopSRTOutput",
@@ -1137,19 +1139,19 @@
   "args": [
    {
     "name": "Value",
-    "required": false,
-    "type": "string",
+    "type": "text",
+    "optional": true,
     "format": "Output number"
    }
   ],
-  "category": "streaming",
+  "category": "Streaming",
   "state": [
    "streaming",
    "streamConnected",
    "outputs"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "StartStopSRTOutput",
@@ -1163,19 +1165,19 @@
   "args": [
    {
     "name": "Value",
-    "required": false,
-    "type": "string",
+    "type": "text",
+    "optional": true,
     "format": "Output number"
    }
   ],
-  "category": "streaming",
+  "category": "Streaming",
   "state": [
    "streaming",
    "streamConnected",
    "outputs"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "StreamingSetURL",
@@ -1189,15 +1191,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "URL or index,URL"
    }
   ],
-  "category": "streaming",
+  "category": "Streaming",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "StreamingSetKey",
@@ -1211,15 +1213,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "key or index,key"
    }
   ],
-  "category": "streaming",
+  "category": "Streaming",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "StreamingSetUsername",
@@ -1233,15 +1235,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "name or index,name"
    }
   ],
-  "category": "streaming",
+  "category": "Streaming",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "StreamingSetPassword",
@@ -1255,15 +1257,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "password or index,password"
    }
   ],
-  "category": "streaming",
+  "category": "Streaming",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "Audio",
@@ -1277,16 +1279,16 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [
    "inputs.*.muted"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "AudioOn",
@@ -1300,16 +1302,16 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [
    "inputs.*.muted"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "AudioOff",
@@ -1323,16 +1325,16 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [
    "inputs.*.muted"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "AudioAuto",
@@ -1346,14 +1348,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "AudioAutoOn",
@@ -1367,14 +1369,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "AudioAutoOff",
@@ -1388,14 +1390,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "AudioBus",
@@ -1409,21 +1411,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
+    "type": "text",
+    "optional": false,
     "default": "M",
-    "type": "string",
     "format": "M,A,B…"
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "AudioBusOn",
@@ -1437,20 +1439,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "M,A,B…"
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "AudioBusOff",
@@ -1464,20 +1466,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "M,A,B…"
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetVolume",
@@ -1491,23 +1493,23 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": 0,
     "max": 100
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [
    "inputs.*.volume"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetVolumeFade",
@@ -1521,22 +1523,22 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "volume,ms"
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [
    "inputs.*.volume"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetVolumeChannel1–2",
@@ -1550,21 +1552,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": 0,
     "max": 100
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetGain",
@@ -1578,22 +1580,22 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": 0,
     "max": 24,
     "unit": "dB"
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetGainChannel1–2",
@@ -1607,22 +1609,22 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": 0,
     "max": 24,
     "unit": "dB"
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetBalance",
@@ -1636,21 +1638,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": -1,
     "max": 1
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "Solo",
@@ -1664,14 +1666,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SoloOn",
@@ -1685,14 +1687,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SoloOff",
@@ -1706,14 +1708,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetMasterVolume",
@@ -1727,18 +1729,18 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": 0,
     "max": 100
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [
    "buses"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetHeadphonesVolume",
@@ -1752,16 +1754,16 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": 0,
     "max": 100
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "MasterAudio",
@@ -1773,12 +1775,12 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "audio",
+  "category": "Audio",
   "state": [
    "buses"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "MasterAudioOn",
@@ -1790,12 +1792,12 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "audio",
+  "category": "Audio",
   "state": [
    "buses"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "MasterAudioOff",
@@ -1807,12 +1809,12 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "audio",
+  "category": "Audio",
   "state": [
    "buses"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "AudioMixerShowHide",
@@ -1824,7 +1826,7 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
   "safe": true
@@ -1841,21 +1843,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "audio input"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "13/14 | 5 | 1/2"
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PluginOn",
@@ -1869,23 +1871,23 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
+    "type": "input",
+    "optional": false,
     "alt": [
      "Value"
-    ],
-    "type": "input"
+    ]
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "[bus,]denoise|gate|eq|comp"
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PluginOff",
@@ -1899,15 +1901,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "same as PluginOn"
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PluginOnOff",
@@ -1921,15 +1923,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "same as PluginOn"
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetPlugin",
@@ -1943,15 +1945,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "[bus,]plugin,parameter,value"
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "AudioPluginAdd",
@@ -1965,23 +1967,23 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
+    "type": "input",
+    "optional": false,
     "alt": [
      "Value"
-    ],
-    "type": "input"
+    ]
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "[bus,]type:subtype:maker or name"
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "AudioPluginRemove",
@@ -1995,12 +1997,12 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "[bus,]slot"
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -2017,15 +2019,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "[bus,]slot[,on|off]"
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "AudioPluginParam",
@@ -2039,15 +2041,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "[bus,]slot,parameter,value"
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "AudioPluginShow",
@@ -2061,12 +2063,12 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "[bus,]slot"
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
   "safe": true
@@ -2081,7 +2083,7 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
   "safe": true
@@ -2096,10 +2098,10 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "DuckingOff",
@@ -2111,10 +2113,10 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetDuckTrigger",
@@ -2128,20 +2130,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "On|Off (empty = On)"
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetDucked",
@@ -2155,20 +2157,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "On|Off (empty = On)"
    }
   ],
-  "category": "audio",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "Bus[A–G]Audio",
@@ -2180,12 +2182,12 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "audio-bus",
+  "category": "Audio",
   "state": [
    "buses"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "Bus[A–G]AudioOn",
@@ -2197,12 +2199,12 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "audio-bus",
+  "category": "Audio",
   "state": [
    "buses"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "Bus[A–G]AudioOff",
@@ -2214,12 +2216,12 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "audio-bus",
+  "category": "Audio",
   "state": [
    "buses"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "BusXAudio",
@@ -2233,17 +2235,17 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "A–G (M = Master)"
    }
   ],
-  "category": "audio-bus",
+  "category": "Audio",
   "state": [
    "buses"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "BusXAudioOn",
@@ -2257,17 +2259,17 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "A–G"
    }
   ],
-  "category": "audio-bus",
+  "category": "Audio",
   "state": [
    "buses"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "BusXAudioOff",
@@ -2281,17 +2283,17 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "A–G"
    }
   ],
-  "category": "audio-bus",
+  "category": "Audio",
   "state": [
    "buses"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "Bus[A–G]SendToMaster",
@@ -2303,10 +2305,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "audio-bus",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "Bus[A–G]SendToMasterOn",
@@ -2318,10 +2320,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "audio-bus",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "Bus[A–G]SendToMasterOff",
@@ -2333,10 +2335,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "audio-bus",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "BusXSendToMaster",
@@ -2350,15 +2352,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "A–G"
    }
   ],
-  "category": "audio-bus",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "BusXSendToMasterOn",
@@ -2372,15 +2374,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "A–G"
    }
   ],
-  "category": "audio-bus",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "BusXSendToMasterOff",
@@ -2394,15 +2396,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "A–G"
    }
   ],
-  "category": "audio-bus",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "Bus[A–G]Solo",
@@ -2414,10 +2416,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "audio-bus",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "Bus[A–G]SoloOn",
@@ -2429,10 +2431,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "audio-bus",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "Bus[A–G]SoloOff",
@@ -2444,10 +2446,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "audio-bus",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "BusXSolo",
@@ -2461,15 +2463,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "A–G"
    }
   ],
-  "category": "audio-bus",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "BusXSoloOn",
@@ -2483,15 +2485,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "A–G"
    }
   ],
-  "category": "audio-bus",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "BusXSoloOff",
@@ -2505,15 +2507,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "A–G"
    }
   ],
-  "category": "audio-bus",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetBus[A–G]Volume",
@@ -2527,18 +2529,18 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": 0,
     "max": 100
    }
   ],
-  "category": "audio-bus",
+  "category": "Audio",
   "state": [
    "buses"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetBusSend",
@@ -2552,20 +2554,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "bus,0–100"
    }
   ],
-  "category": "audio-bus",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetBusSendFollow",
@@ -2579,20 +2581,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "bus"
    }
   ],
-  "category": "audio-bus",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetBusSendOwn",
@@ -2606,20 +2608,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "bus"
    }
   ],
-  "category": "audio-bus",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetBusName",
@@ -2633,17 +2635,17 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "bus,name (empty = default)"
    }
   ],
-  "category": "audio-bus",
+  "category": "Audio",
   "state": [
    "buses"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetBusColor",
@@ -2659,15 +2661,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "bus,#RRGGBB (empty = default)"
    }
   ],
-  "category": "audio-bus",
+  "category": "Audio",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "AddInput",
@@ -2681,20 +2683,20 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
     "type": "enum",
+    "optional": false,
     "values": [
      "Type",
      "path"
     ]
    }
   ],
-  "category": "input",
+  "category": "Inputs",
   "state": [
    "inputs"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "RemoveInput",
@@ -2708,11 +2710,11 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "input",
+  "category": "Inputs",
   "state": [
    "inputs"
   ],
@@ -2731,22 +2733,22 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "new number"
    }
   ],
-  "category": "input",
+  "category": "Inputs",
   "state": [
    "inputs"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetInputName",
@@ -2760,22 +2762,22 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "name"
    }
   ],
-  "category": "input",
+  "category": "Inputs",
   "state": [
    "inputs.*.name"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "CreateVirtualInput",
@@ -2789,14 +2791,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "input",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ResetInput",
@@ -2810,11 +2812,11 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "input",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -2831,21 +2833,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": 0,
     "max": 255
    }
   ],
-  "category": "input",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "MirrorOn",
@@ -2859,14 +2861,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "input",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "MirrorOff",
@@ -2880,14 +2882,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "input",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "DeinterlaceOn",
@@ -2901,14 +2903,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "input",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "DeinterlaceOff",
@@ -2922,14 +2924,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "input",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SharpenOn",
@@ -2943,14 +2945,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "input",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SharpenOff",
@@ -2964,14 +2966,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "input",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetCCGain{R,G,B,RGB}",
@@ -2985,21 +2987,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": 0,
     "max": 4
    }
   ],
-  "category": "input",
+  "category": "Color",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetCCGamma{R,G,B,RGB}",
@@ -3013,21 +3015,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": 0.1,
     "max": 4
    }
   ],
-  "category": "input",
+  "category": "Color",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetCCLift{R,G,B,RGB}",
@@ -3041,21 +3043,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": -1,
     "max": 1
    }
   ],
-  "category": "input",
+  "category": "Color",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetCCHue",
@@ -3069,21 +3071,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": -180,
     "max": 180
    }
   ],
-  "category": "input",
+  "category": "Color",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetCCSaturation",
@@ -3097,22 +3099,22 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": 0,
     "max": 3,
     "unit": "1 = original"
    }
   ],
-  "category": "input",
+  "category": "Color",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetCCExposure",
@@ -3126,22 +3128,22 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": -3,
     "max": 3,
     "unit": "stops"
    }
   ],
-  "category": "input",
+  "category": "Color",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetCC{Contrast,Highlights,Shadows,Blacks}",
@@ -3155,21 +3157,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": -100,
     "max": 100
    }
   ],
-  "category": "input",
+  "category": "Color",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetCC{Temperature,Tint}",
@@ -3183,21 +3185,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": -100,
     "max": 100
    }
   ],
-  "category": "input",
+  "category": "Color",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ColourCorrectionReset",
@@ -3213,11 +3215,11 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "input",
+  "category": "Color",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -3234,20 +3236,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "file",
+    "optional": false,
     "format": ".cube file (empty = off)"
    }
   ],
-  "category": "input",
+  "category": "Color",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetLUTStrength",
@@ -3261,21 +3263,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": 0,
     "max": 1
    }
   ],
-  "category": "input",
+  "category": "Color",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "BackgroundRemovalOn",
@@ -3289,14 +3291,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "input",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "BackgroundRemovalOff",
@@ -3310,14 +3312,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "input",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "BackgroundRemovalOnOff",
@@ -3331,14 +3333,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "input",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetBackgroundRemoval",
@@ -3352,20 +3354,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "transparent|blur|image[,fast|balanced|accurate]"
    }
   ],
-  "category": "input",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "UpscaleOn",
@@ -3379,14 +3381,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "input",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "UpscaleOff",
@@ -3400,14 +3402,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "input",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "Upscale",
@@ -3421,14 +3423,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "input",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetNeverOnAir",
@@ -3442,23 +3444,23 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "enum",
+    "type": "bool",
+    "optional": false,
     "values": [
      "On",
      "Off"
     ]
    }
   ],
-  "category": "input",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetBackupInput",
@@ -3472,20 +3474,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "backup input (empty = none)"
    }
   ],
-  "category": "input",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ChangesLiveOn",
@@ -3497,10 +3499,10 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "input",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ChangesLiveOff",
@@ -3512,10 +3514,10 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "input",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ChangesLiveOnOff",
@@ -3527,10 +3529,10 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "input",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ApplyChanges",
@@ -3542,10 +3544,10 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "input",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "DesktopCaptureAudio",
@@ -3559,21 +3561,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "Desktop Capture"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "on|off (empty = toggle)"
    }
   ],
-  "category": "input",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "RelaunchChromeKeepDrawing",
@@ -3587,12 +3589,12 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "confirm, [Browser=chrome|edge|brave]"
    }
   ],
-  "category": "input",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -3609,21 +3611,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": 0.01,
     "max": 5
    }
   ],
-  "category": "input-layers-position",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetZoomX",
@@ -3637,21 +3639,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": 0.01,
     "max": 5
    }
   ],
-  "category": "input-layers-position",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetZoomY",
@@ -3665,21 +3667,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": 0.01,
     "max": 5
    }
   ],
-  "category": "input-layers-position",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetPanX",
@@ -3693,21 +3695,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": -2,
     "max": 2
    }
   ],
-  "category": "input-layers-position",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetPanY",
@@ -3721,21 +3723,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": -2,
     "max": 2
    }
   ],
-  "category": "input-layers-position",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetFitMode",
@@ -3751,13 +3753,13 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
     "type": "enum",
+    "optional": false,
     "values": [
      "fit",
      "fill",
@@ -3765,10 +3767,10 @@
     ]
    }
   ],
-  "category": "input-layers-position",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetCrop{X1,X2,Y1,Y2}",
@@ -3782,21 +3784,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": 0,
     "max": 1
    }
   ],
-  "category": "input-layers-position",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetCrop",
@@ -3810,20 +3812,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "X1,Y1,X2,Y2"
    }
   ],
-  "category": "input-layers-position",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetLayer",
@@ -3839,20 +3841,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "layer (1–10),input (empty = none)"
    }
   ],
-  "category": "input-layers-position",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "LayerOn",
@@ -3868,20 +3870,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "layer"
    }
   ],
-  "category": "input-layers-position",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "LayerOff",
@@ -3897,20 +3899,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "layer"
    }
   ],
-  "category": "input-layers-position",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "LayerOnOff",
@@ -3926,20 +3928,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "layer"
    }
   ],
-  "category": "input-layers-position",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "MoveLayer",
@@ -3955,20 +3957,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "from,to"
    }
   ],
-  "category": "input-layers-position",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetLayerOpacity",
@@ -3982,20 +3984,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "layer,0–100"
    }
   ],
-  "category": "input-layers-position",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetLayerRotation",
@@ -4009,20 +4011,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "layer,-180–180"
    }
   ],
-  "category": "input-layers-position",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetLayerRect",
@@ -4036,20 +4038,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "layer,x,y,width,height"
    }
   ],
-  "category": "input-layers-position",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "LayerPreset",
@@ -4063,20 +4065,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "layer,preset name"
    }
   ],
-  "category": "input-layers-position",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "LayerPresetSave",
@@ -4090,20 +4092,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "layer,preset name"
    }
   ],
-  "category": "input-layers-position",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "LayerTrim",
@@ -4117,20 +4119,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "layer"
    }
   ],
-  "category": "input-layers-position",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "LayerLayout",
@@ -4144,13 +4146,13 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
     "type": "enum",
+    "optional": false,
     "values": [
      "split2",
      "split2Fit",
@@ -4168,10 +4170,10 @@
     ]
    }
   ],
-  "category": "input-layers-position",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "VirtualSetPresenter",
@@ -4185,21 +4187,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "Virtual Set"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "presenter input (empty/0 = none)"
    }
   ],
-  "category": "input-layers-position",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "VirtualSetPreset",
@@ -4213,14 +4215,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "Virtual Set"
    },
    {
     "name": "Value",
-    "required": true,
     "type": "enum",
+    "optional": false,
     "values": [
      "centre",
      "leftThird",
@@ -4229,10 +4231,10 @@
     ]
    }
   ],
-  "category": "input-layers-position",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetText",
@@ -4246,27 +4248,27 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "SelectedName",
-    "required": true,
+    "type": "text",
+    "optional": false,
     "alt": [
      "SelectedIndex"
-    ],
-    "type": "string"
+    ]
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string"
+    "type": "text",
+    "optional": false
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetTextColour",
@@ -4282,25 +4284,25 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "SelectedName",
-    "required": true,
-    "type": "string"
+    "type": "text",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "#RRGGBB or color name"
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetTextVisible",
@@ -4314,19 +4316,19 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "SelectedName",
-    "required": true,
-    "type": "string"
+    "type": "text",
+    "optional": false
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetTextVisibleOn",
@@ -4340,19 +4342,19 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "SelectedName",
-    "required": true,
-    "type": "string"
+    "type": "text",
+    "optional": false
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetTextVisibleOff",
@@ -4366,19 +4368,19 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "SelectedName",
-    "required": true,
-    "type": "string"
+    "type": "text",
+    "optional": false
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetImage",
@@ -4392,25 +4394,25 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "SelectedName",
-    "required": true,
-    "type": "string"
+    "type": "text",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "file",
+    "optional": false,
     "format": "file or URL"
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetImageVisible",
@@ -4424,19 +4426,19 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "SelectedName",
-    "required": true,
-    "type": "string"
+    "type": "text",
+    "optional": false
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetImageVisibleOn",
@@ -4450,19 +4452,19 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "SelectedName",
-    "required": true,
-    "type": "string"
+    "type": "text",
+    "optional": false
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetImageVisibleOff",
@@ -4476,19 +4478,19 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "SelectedName",
-    "required": true,
-    "type": "string"
+    "type": "text",
+    "optional": false
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetColor",
@@ -4504,25 +4506,25 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "SelectedName",
-    "required": false,
-    "type": "string",
+    "type": "text",
+    "optional": true,
     "format": "Background.Fill"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string"
+    "type": "text",
+    "optional": false
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetTablePage",
@@ -4536,19 +4538,19 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "SelectedName",
-    "required": false,
-    "type": "string",
+    "type": "text",
+    "optional": true,
     "format": "table"
    },
    {
     "name": "Value",
-    "required": true,
     "type": "enum",
+    "optional": false,
     "values": [
      "N",
      "Next",
@@ -4556,10 +4558,10 @@
     ]
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetCountdown",
@@ -4573,20 +4575,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "ss, mm:ss or hh:mm:ss"
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "StartCountdown",
@@ -4600,14 +4602,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "StopCountdown",
@@ -4621,14 +4623,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PauseCountdown",
@@ -4642,14 +4644,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SuspendCountdown",
@@ -4663,14 +4665,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "AdjustCountdown",
@@ -4684,20 +4686,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "seconds (+/-)"
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ChangeCountdown",
@@ -4711,20 +4713,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "time"
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetTickerSpeed",
@@ -4738,19 +4740,19 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string"
+    "type": "text",
+    "optional": false
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PauseRender",
@@ -4764,14 +4766,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ResumeRender",
@@ -4785,14 +4787,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SelectTitlePreset",
@@ -4806,20 +4808,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "index"
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "NextTitlePreset",
@@ -4833,14 +4835,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PreviousTitlePreset",
@@ -4854,14 +4856,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "TitleBeginAnimation",
@@ -4875,23 +4877,23 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
     "type": "enum",
+    "optional": false,
     "values": [
      "TransitionIn",
      "TransitionOut"
     ]
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "DataSourceSelectRow",
@@ -4905,15 +4907,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "name,table,row"
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "DataSourceNextRow",
@@ -4927,15 +4929,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "name[,table]"
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "DataSourcePreviousRow",
@@ -4949,15 +4951,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "name[,table]"
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "DataSourceAutoNextOn",
@@ -4971,15 +4973,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "name"
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "DataSourceAutoNextOff",
@@ -4993,15 +4995,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "name"
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "DataSourceAutoNextOnOff",
@@ -5015,15 +5017,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "name"
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "DataSourceLoopOn",
@@ -5037,15 +5039,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "name"
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "DataSourceLoopOff",
@@ -5059,15 +5061,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "name"
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "DataSourceLoopOnOff",
@@ -5081,15 +5083,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "name"
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "DataSourceTransposeOn",
@@ -5103,15 +5105,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "name"
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "DataSourceTransposeOff",
@@ -5125,15 +5127,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "name"
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "DataSourceAdd",
@@ -5147,15 +5149,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "file",
+    "optional": false,
     "format": "name,URL or path"
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "DataSourceBind",
@@ -5169,36 +5171,36 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "SelectedName",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "field"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "name,column[,text|image|color|visible|table|allrows[,+N|-N|N]]"
    },
    {
     "name": "Format",
-    "required": false,
-    "type": "string"
+    "type": "text",
+    "optional": true
    },
    {
     "name": "Separator",
-    "required": false,
-    "type": "string"
+    "type": "text",
+    "optional": true
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ClockStart",
@@ -5212,15 +5214,15 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "Clock"
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ClockStop",
@@ -5234,15 +5236,15 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "Clock"
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ClockStartStop",
@@ -5256,15 +5258,15 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "Clock"
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ClockReset",
@@ -5278,12 +5280,12 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "Clock"
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -5300,21 +5302,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "Clock"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "mm:ss, seconds or 'to HH:mm'"
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "StartCaptions",
@@ -5326,12 +5328,12 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [
    "captions"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "StopCaptions",
@@ -5343,12 +5345,12 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [
    "captions"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "StartStopCaptions",
@@ -5360,12 +5362,12 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [
    "captions"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "CaptionsTest",
@@ -5377,10 +5379,10 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ClearCaptions",
@@ -5392,7 +5394,7 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -5409,8 +5411,8 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
     "type": "enum",
+    "optional": false,
     "values": [
      "right",
      "bottom",
@@ -5418,10 +5420,10 @@
     ]
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "CaptionLabelOn",
@@ -5433,10 +5435,10 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "CaptionLabelOff",
@@ -5448,10 +5450,10 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "CaptionLabelOnOff",
@@ -5463,10 +5465,10 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetCaptionLines",
@@ -5480,16 +5482,16 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": 1,
     "max": 6
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetCaptionSize",
@@ -5503,16 +5505,16 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": 16,
     "max": 96
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetCaptionLetterSpacing",
@@ -5526,16 +5528,16 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": -4,
     "max": 16
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetCaptionLineSpacing",
@@ -5549,17 +5551,17 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": 90,
     "max": 200,
     "unit": "%"
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetCaptionChars",
@@ -5573,16 +5575,16 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": 6,
     "max": 40
    }
   ],
-  "category": "titles-data",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "Play",
@@ -5596,16 +5598,16 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [
    "inputs.*.playing"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "Pause",
@@ -5619,16 +5621,16 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [
    "inputs.*.playing"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PlayPause",
@@ -5642,16 +5644,16 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [
    "inputs.*.playing"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "Restart",
@@ -5665,16 +5667,16 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [
    "inputs.*.playing"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "Loop",
@@ -5688,16 +5690,16 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [
    "inputs.*.loop"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "LoopOn",
@@ -5711,16 +5713,16 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [
    "inputs.*.loop"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "LoopOff",
@@ -5734,16 +5736,16 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [
    "inputs.*.loop"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetPosition",
@@ -5757,22 +5759,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "number",
-    "unit": "ms"
+    "type": "duration",
+    "optional": false
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [
    "inputs.*.position"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetRate",
@@ -5788,21 +5789,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": 0.05,
     "max": 4
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "MarkIn",
@@ -5816,14 +5817,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "MarkOut",
@@ -5837,14 +5838,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "MarkReset",
@@ -5858,11 +5859,11 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -5879,11 +5880,11 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -5900,11 +5901,11 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -5921,14 +5922,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "AutoPlayOff",
@@ -5942,14 +5943,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "AutoPauseOn",
@@ -5963,14 +5964,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "AutoPauseOff",
@@ -5984,14 +5985,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "AutoRestartOn",
@@ -6005,14 +6006,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "AutoRestartOff",
@@ -6026,14 +6027,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "NextItem",
@@ -6047,15 +6048,15 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "list"
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PreviousItem",
@@ -6069,15 +6070,15 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "list"
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SelectIndex",
@@ -6091,20 +6092,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "n (1-based)"
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ListAdd",
@@ -6118,21 +6119,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "list"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "file",
+    "optional": false,
     "format": "file path"
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ListRemove",
@@ -6146,17 +6147,18 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "list"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "int"
+    "type": "number",
+    "optional": false,
+    "step": 1
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -6173,12 +6175,12 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "list"
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -6195,15 +6197,15 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "list"
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "NextPicture",
@@ -6217,14 +6219,14 @@
   "args": [
    {
     "name": "Input",
-    "required": false,
-    "type": "input"
+    "type": "input",
+    "optional": true
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PreviousPicture",
@@ -6238,14 +6240,14 @@
   "args": [
    {
     "name": "Input",
-    "required": false,
-    "type": "input"
+    "type": "input",
+    "optional": true
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "VideoCueGo",
@@ -6259,21 +6261,22 @@
   "args": [
    {
     "name": "Player",
-    "required": false,
+    "type": "number",
+    "optional": true,
     "alt": [
      "Input"
     ],
-    "type": "int",
+    "step": 1,
     "format": "n"
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [
    "videoCue",
    "videoCuePlayers"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "VideoCueStop",
@@ -6287,21 +6290,22 @@
   "args": [
    {
     "name": "Player",
-    "required": false,
+    "type": "number",
+    "optional": true,
     "alt": [
      "Input"
     ],
-    "type": "int",
+    "step": 1,
     "format": "n"
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [
    "videoCue",
    "videoCuePlayers"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "VideoCuePanic",
@@ -6315,15 +6319,16 @@
   "args": [
    {
     "name": "Player",
-    "required": false,
+    "type": "number",
+    "optional": true,
     "alt": [
      "Input"
     ],
-    "type": "int",
+    "step": 1,
     "format": "n"
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [
    "videoCue",
    "videoCuePlayers"
@@ -6343,21 +6348,22 @@
   "args": [
    {
     "name": "Player",
-    "required": false,
+    "type": "number",
+    "optional": true,
     "alt": [
      "Input"
     ],
-    "type": "int",
+    "step": 1,
     "format": "n"
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [
    "videoCue",
    "videoCuePlayers"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "VideoCuePrevious",
@@ -6371,21 +6377,22 @@
   "args": [
    {
     "name": "Player",
-    "required": false,
+    "type": "number",
+    "optional": true,
     "alt": [
      "Input"
     ],
-    "type": "int",
+    "step": 1,
     "format": "n"
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [
    "videoCue",
    "videoCuePlayers"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "VideoCueSelect",
@@ -6399,27 +6406,28 @@
   "args": [
    {
     "name": "Player",
-    "required": false,
+    "type": "number",
+    "optional": true,
     "alt": [
      "Input"
     ],
-    "type": "int",
+    "step": 1,
     "format": "n"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "cue number"
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [
    "videoCue",
    "videoCuePlayers"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "VideoCuePause",
@@ -6433,21 +6441,22 @@
   "args": [
    {
     "name": "Player",
-    "required": false,
+    "type": "number",
+    "optional": true,
     "alt": [
      "Input"
     ],
-    "type": "int",
+    "step": 1,
     "format": "n"
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [
    "videoCue",
    "videoCuePlayers"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "VideoCueAdd",
@@ -6461,27 +6470,28 @@
   "args": [
    {
     "name": "Player",
-    "required": false,
+    "type": "number",
+    "optional": true,
     "alt": [
      "Input"
     ],
-    "type": "int",
+    "step": 1,
     "format": "n"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "file",
+    "optional": false,
     "format": "file path"
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [
    "videoCue",
    "videoCuePlayers"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "VideoCueBackground",
@@ -6495,27 +6505,28 @@
   "args": [
    {
     "name": "Player",
-    "required": false,
+    "type": "number",
+    "optional": true,
     "alt": [
      "Input"
     ],
-    "type": "int",
+    "step": 1,
     "format": "n"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "file",
+    "optional": false,
     "format": "none|color,#RRGGBB|image,path|video,path"
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [
    "videoCue",
    "videoCuePlayers"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "VideoCueFrame",
@@ -6529,27 +6540,28 @@
   "args": [
    {
     "name": "Player",
-    "required": false,
+    "type": "number",
+    "optional": true,
     "alt": [
      "Input"
     ],
-    "type": "int",
+    "step": 1,
     "format": "n"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "file",
+    "optional": false,
     "format": "output,path|none"
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [
    "videoCue",
    "videoCuePlayers"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "VideoCueList",
@@ -6563,27 +6575,28 @@
   "args": [
    {
     "name": "Player",
-    "required": false,
+    "type": "number",
+    "optional": true,
     "alt": [
      "Input"
     ],
-    "type": "int",
+    "step": 1,
     "format": "n"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "list number or name"
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [
    "videoCue",
    "videoCuePlayers"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "VideoCueListAdd",
@@ -6597,27 +6610,28 @@
   "args": [
    {
     "name": "Player",
-    "required": false,
+    "type": "number",
+    "optional": true,
     "alt": [
      "Input"
     ],
-    "type": "int",
+    "step": 1,
     "format": "n"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "name"
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [
    "videoCue",
    "videoCuePlayers"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "VideoCueListSave",
@@ -6631,27 +6645,28 @@
   "args": [
    {
     "name": "Player",
-    "required": false,
+    "type": "number",
+    "optional": true,
     "alt": [
      "Input"
     ],
-    "type": "int",
+    "step": 1,
     "format": "n"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "file",
+    "optional": false,
     "format": "file (.hmcues)"
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [
    "videoCue",
    "videoCuePlayers"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "VideoCueListLoad",
@@ -6665,21 +6680,22 @@
   "args": [
    {
     "name": "Player",
-    "required": false,
+    "type": "number",
+    "optional": true,
     "alt": [
      "Input"
     ],
-    "type": "int",
+    "step": 1,
     "format": "n"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "file",
+    "optional": false,
     "format": "file"
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [
    "videoCue",
    "videoCuePlayers"
@@ -6699,27 +6715,28 @@
   "args": [
    {
     "name": "Player",
-    "required": false,
+    "type": "number",
+    "optional": true,
     "alt": [
      "Input"
     ],
-    "type": "int",
+    "step": 1,
     "format": "n"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "name,first-last[,0]"
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [
    "videoCue",
    "videoCuePlayers"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "VideoCueGroupGo",
@@ -6733,27 +6750,28 @@
   "args": [
    {
     "name": "Player",
-    "required": false,
+    "type": "number",
+    "optional": true,
     "alt": [
      "Input"
     ],
-    "type": "int",
+    "step": 1,
     "format": "n"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "group name or number"
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [
    "videoCue",
    "videoCuePlayers"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "VideoCueSwitch",
@@ -6767,27 +6785,28 @@
   "args": [
    {
     "name": "Player",
-    "required": false,
+    "type": "number",
+    "optional": true,
     "alt": [
      "Input"
     ],
-    "type": "int",
+    "step": 1,
     "format": "n"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "start,on|off or leave,nothing|pause|stop"
    }
   ],
-  "category": "lists-media",
+  "category": "Inputs",
   "state": [
    "videoCue",
    "videoCuePlayers"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "BrowserNavigate",
@@ -6801,20 +6820,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "URL"
    }
   ],
-  "category": "browser",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "BrowserReload",
@@ -6828,14 +6847,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "browser",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "BrowserBack",
@@ -6849,14 +6868,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "browser",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "BrowserForward",
@@ -6870,14 +6889,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "browser",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "BrowserKeyboardEnabled",
@@ -6891,14 +6910,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "browser",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "BrowserKeyboardDisabled",
@@ -6912,14 +6931,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "browser",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "BrowserMouseEnabled",
@@ -6933,14 +6952,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "browser",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "BrowserMouseDisabled",
@@ -6954,14 +6973,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "browser",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "BrowserClick",
@@ -6975,20 +6994,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "x,y (0–1)"
    }
   ],
-  "category": "browser",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "NDISelectSourceByName",
@@ -7002,21 +7021,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "NDI"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "source name"
    }
   ],
-  "category": "ndi-srt-omt",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "NDISelectSourceByIndex",
@@ -7030,21 +7049,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "NDI"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "index (0-based)"
    }
   ],
-  "category": "ndi-srt-omt",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "OMTSelectSourceByName",
@@ -7058,21 +7077,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "OMT"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "HOST (Source) or omt://host:port"
    }
   ],
-  "category": "ndi-srt-omt",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "Fullscreen",
@@ -7084,10 +7103,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "multiview",
+  "category": "MultiView",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "FullscreenOn",
@@ -7099,10 +7118,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "multiview",
+  "category": "MultiView",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "FullscreenOff",
@@ -7114,10 +7133,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "multiview",
+  "category": "MultiView",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetOutputFullscreen",
@@ -7133,20 +7152,20 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "Output|Preview|MultiView|Clean|Input|Output2–4"
    },
    {
     "name": "Input",
-    "required": false,
-    "type": "input"
+    "type": "input",
+    "optional": true
    }
   ],
-  "category": "multiview",
+  "category": "MultiView",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "DisplayOutputMode",
@@ -7160,18 +7179,18 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
     "type": "enum",
+    "optional": false,
     "values": [
      "window",
      "fullscreen"
     ]
    }
   ],
-  "category": "multiview",
+  "category": "MultiView",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "DisplayOutputDisplay",
@@ -7185,15 +7204,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "display ID (0 = automatic)"
    }
   ],
-  "category": "multiview",
+  "category": "MultiView",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "SetMonitorOutput",
@@ -7209,15 +7228,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "monitor[,Output|Preview|Clean|MultiView|Aux1–3|Output2–4|Off|input]"
    }
   ],
-  "category": "multiview",
+  "category": "MultiView",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "MonitorOutputOff",
@@ -7231,15 +7250,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "monitor"
    }
   ],
-  "category": "multiview",
+  "category": "MultiView",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "IdentifyMonitors",
@@ -7251,10 +7270,10 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "multiview",
+  "category": "MultiView",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "MultiLayoutScene",
@@ -7268,23 +7287,23 @@
   "args": [
    {
     "name": "Input",
-    "required": false,
     "type": "input",
+    "optional": true,
     "format": "MultiLayout"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "scene number or name"
    }
   ],
-  "category": "multiview",
+  "category": "MultiView",
   "state": [
    "multiLayouts"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "MultiLayoutNext",
@@ -7298,17 +7317,17 @@
   "args": [
    {
     "name": "Input",
-    "required": false,
     "type": "input",
+    "optional": true,
     "format": "MultiLayout"
    }
   ],
-  "category": "multiview",
+  "category": "MultiView",
   "state": [
    "multiLayouts"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "MultiLayoutPrevious",
@@ -7322,17 +7341,17 @@
   "args": [
    {
     "name": "Input",
-    "required": false,
     "type": "input",
+    "optional": true,
     "format": "MultiLayout"
    }
   ],
-  "category": "multiview",
+  "category": "MultiView",
   "state": [
    "multiLayouts"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "MultiLayoutBoxInput",
@@ -7346,23 +7365,23 @@
   "args": [
    {
     "name": "Input",
-    "required": false,
     "type": "input",
+    "optional": true,
     "format": "MultiLayout"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "box (1–8),input (empty/0 = none)"
    }
   ],
-  "category": "multiview",
+  "category": "MultiView",
   "state": [
    "multiLayouts"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "MultiLayoutBoxOn",
@@ -7376,23 +7395,23 @@
   "args": [
    {
     "name": "Input",
-    "required": false,
     "type": "input",
+    "optional": true,
     "format": "MultiLayout"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "box (1–8)"
    }
   ],
-  "category": "multiview",
+  "category": "MultiView",
   "state": [
    "multiLayouts"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "MultiLayoutBoxOff",
@@ -7406,23 +7425,23 @@
   "args": [
    {
     "name": "Input",
-    "required": false,
     "type": "input",
+    "optional": true,
     "format": "MultiLayout"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "box (1–8)"
    }
   ],
-  "category": "multiview",
+  "category": "MultiView",
   "state": [
    "multiLayouts"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplaySetSource",
@@ -7436,21 +7455,21 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "Input (empty = none)"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "CAM 1–4"
    }
   ],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplayStartRecording",
@@ -7462,12 +7481,12 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "replay",
+  "category": "Replay",
   "state": [
    "replayRecording"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplayStopRecording",
@@ -7479,12 +7498,12 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "replay",
+  "category": "Replay",
   "state": [
    "replayRecording"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplayStartStopRecording",
@@ -7496,12 +7515,12 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "replay",
+  "category": "Replay",
   "state": [
    "replayRecording"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplayMarkIn",
@@ -7515,10 +7534,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplayMarkOut",
@@ -7530,10 +7549,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplayMarkInOut",
@@ -7549,15 +7568,15 @@
   "args": [
    {
     "name": "Value",
-    "required": false,
-    "type": "string",
+    "type": "text",
+    "optional": true,
     "format": "seconds, default 5"
    }
   ],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplayPlay",
@@ -7569,10 +7588,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplayPause",
@@ -7584,10 +7603,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplayPlayPause",
@@ -7599,10 +7618,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplayLive",
@@ -7614,10 +7633,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplayRecorded",
@@ -7629,10 +7648,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplayPlayLastEvent",
@@ -7644,10 +7663,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplayPlayEvent",
@@ -7663,15 +7682,15 @@
   "args": [
    {
     "name": "Value",
-    "required": false,
-    "type": "string",
+    "type": "text",
+    "optional": true,
     "format": "event number"
    }
   ],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplayPlayLastEventToOutput",
@@ -7685,10 +7704,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplayDeleteLastEvent",
@@ -7700,7 +7719,7 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -7717,8 +7736,8 @@
   "args": [
    {
     "name": "Value",
-    "required": false,
     "type": "enum",
+    "optional": true,
     "values": [
      "horizontal",
      "vertical",
@@ -7726,10 +7745,10 @@
     ]
    }
   ],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplayExportEvent",
@@ -7743,21 +7762,21 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "Value2 or Selection=event number"
    },
    {
     "name": "Value",
-    "required": false,
-    "type": "string",
+    "type": "text",
+    "optional": true,
     "format": "aspect"
    }
   ],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplayToVideoCue",
@@ -7771,15 +7790,15 @@
   "args": [
    {
     "name": "Value",
-    "required": false,
-    "type": "string",
+    "type": "text",
+    "optional": true,
     "format": "event number"
    }
   ],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplaySetSpeed",
@@ -7793,15 +7812,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "speed (1 = normal; above 4 = percent)"
    }
   ],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplayChangeSpeed",
@@ -7815,15 +7834,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "change"
    }
   ],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplayJumpFrames",
@@ -7837,15 +7856,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "frames (+/-)"
    }
   ],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplayJumpSeconds",
@@ -7859,15 +7878,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "seconds (+/-)"
    }
   ],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplayFastForward",
@@ -7879,10 +7898,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplayFastBackward",
@@ -7894,10 +7913,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplayForward",
@@ -7909,10 +7928,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplayReverse",
@@ -7924,10 +7943,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplaySelectChannelA",
@@ -7939,10 +7958,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplaySelectChannelB",
@@ -7954,10 +7973,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplaySelectChannelAB",
@@ -7969,10 +7988,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplayCamera1–4",
@@ -7984,10 +8003,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplayACamera1–4",
@@ -7999,10 +8018,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ReplayBCamera1–4",
@@ -8014,10 +8033,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "replay",
+  "category": "Replay",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "TalentStart",
@@ -8029,12 +8048,12 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "talent-prompter",
+  "category": "System",
   "state": [
    "talent"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "TalentPause",
@@ -8046,12 +8065,12 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "talent-prompter",
+  "category": "System",
   "state": [
    "talent"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "TalentStartPause",
@@ -8063,12 +8082,12 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "talent-prompter",
+  "category": "System",
   "state": [
    "talent"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "TalentReset",
@@ -8080,7 +8099,7 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "talent-prompter",
+  "category": "System",
   "state": [
    "talent"
   ],
@@ -8099,17 +8118,17 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "seconds (negative = less)"
    }
   ],
-  "category": "talent-prompter",
+  "category": "System",
   "state": [
    "talent"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "TalentMessage",
@@ -8123,17 +8142,17 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "message number (0 = hide)"
    }
   ],
-  "category": "talent-prompter",
+  "category": "System",
   "state": [
    "talent"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "TalentBlackout",
@@ -8145,12 +8164,12 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "talent-prompter",
+  "category": "System",
   "state": [
    "talent"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "TalentBlackoutOn",
@@ -8162,12 +8181,12 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "talent-prompter",
+  "category": "System",
   "state": [
    "talent"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "TalentBlackoutOff",
@@ -8179,12 +8198,12 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "talent-prompter",
+  "category": "System",
   "state": [
    "talent"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PrompterPlay",
@@ -8196,10 +8215,10 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "talent-prompter",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PrompterPause",
@@ -8211,10 +8230,10 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "talent-prompter",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PrompterPlayPause",
@@ -8226,10 +8245,10 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "talent-prompter",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PrompterFaster",
@@ -8241,10 +8260,10 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "talent-prompter",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PrompterSlower",
@@ -8256,10 +8275,10 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "talent-prompter",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PrompterSpeed",
@@ -8273,15 +8292,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "words per minute"
    }
   ],
-  "category": "talent-prompter",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PrompterNext",
@@ -8293,10 +8312,10 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "talent-prompter",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PrompterPrevious",
@@ -8308,10 +8327,10 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "talent-prompter",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PrompterLineForward",
@@ -8323,10 +8342,10 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "talent-prompter",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PrompterLineBack",
@@ -8338,10 +8357,10 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "talent-prompter",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PrompterBlack",
@@ -8355,15 +8374,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "on|off (empty = toggle)"
    }
   ],
-  "category": "talent-prompter",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ScoreboardScore",
@@ -8377,21 +8396,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "scoreboard title"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "A|B,+N|-N|N"
    }
   ],
-  "category": "scoreboard",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ScoreboardPeriod",
@@ -8405,21 +8424,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
+    "type": "text",
+    "optional": false,
     "default": "+1",
-    "type": "string",
     "format": "+N|-N|N"
    }
   ],
-  "category": "scoreboard",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ScoreboardClock",
@@ -8433,20 +8452,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "start|stop|startstop|reset|set,10:00|up|down"
    }
   ],
-  "category": "scoreboard",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ScoreboardReset",
@@ -8460,11 +8479,11 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    }
   ],
-  "category": "scoreboard",
+  "category": "Inputs",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -8479,10 +8498,10 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "rundown-schedule",
+  "category": "Rundown",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "RundownPrevious",
@@ -8494,10 +8513,10 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "rundown-schedule",
+  "category": "Rundown",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "RundownGo",
@@ -8511,15 +8530,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "item number"
    }
   ],
-  "category": "rundown-schedule",
+  "category": "Rundown",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "RundownReset",
@@ -8531,7 +8550,7 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "rundown-schedule",
+  "category": "Rundown",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -8548,33 +8567,33 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "HH:MM[:SS],Function["
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "Input["
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "Value]]"
    },
    {
     "name": "SelectedName",
-    "required": false,
-    "type": "string",
+    "type": "text",
+    "optional": true,
     "format": "name"
    }
   ],
-  "category": "rundown-schedule",
+  "category": "Rundown",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ScheduleRemove",
@@ -8588,12 +8607,12 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "name or number (empty = all)"
    }
   ],
-  "category": "rundown-schedule",
+  "category": "Rundown",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -8610,15 +8629,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "script name"
    }
   ],
-  "category": "rundown-schedule",
+  "category": "Rundown",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ScriptStop",
@@ -8632,15 +8651,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "script name"
    }
   ],
-  "category": "rundown-schedule",
+  "category": "Rundown",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "ScriptStopAll",
@@ -8652,10 +8671,10 @@
   "scope": "all",
   "hongmix_extension": false,
   "args": [],
-  "category": "rundown-schedule",
+  "category": "Rundown",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "OpenWindow",
@@ -8669,8 +8688,8 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
     "type": "enum",
+    "optional": false,
     "values": [
      "rundown",
      "replay",
@@ -8694,7 +8713,7 @@
     ]
    }
   ],
-  "category": "windows-ui",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": true
@@ -8711,12 +8730,12 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "window title or OpenWindow id"
    }
   ],
-  "category": "windows-ui",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": true
@@ -8733,8 +8752,8 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
     "type": "enum",
+    "optional": false,
     "values": [
      "audioMixer",
      "videoCue",
@@ -8746,7 +8765,7 @@
     ]
    }
   ],
-  "category": "windows-ui",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": true
@@ -8763,12 +8782,12 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "module"
    }
   ],
-  "category": "windows-ui",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": true
@@ -8785,12 +8804,12 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "module"
    }
   ],
-  "category": "windows-ui",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": true
@@ -8807,12 +8826,12 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "points (empty/auto = automatic)"
    }
   ],
-  "category": "windows-ui",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": true
@@ -8829,8 +8848,8 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
     "type": "enum",
+    "optional": false,
     "values": [
      "on",
      "off",
@@ -8838,7 +8857,7 @@
     ]
    }
   ],
-  "category": "windows-ui",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": true
@@ -8855,17 +8874,17 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "tab (0 General, 3 Position, 6 Layers…)"
    }
   ],
-  "category": "windows-ui",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": true
@@ -8882,12 +8901,12 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "up to 4 tools, e.g. videoCue,audioMixer"
    }
   ],
-  "category": "windows-ui",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": true
@@ -8904,12 +8923,12 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "tool or place 1–4 (empty = grid)"
    }
   ],
-  "category": "windows-ui",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": true
@@ -8924,7 +8943,7 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "windows-ui",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": true
@@ -8939,7 +8958,7 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "windows-ui",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": true
@@ -8954,7 +8973,7 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "windows-ui",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": true
@@ -8969,7 +8988,7 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "windows-ui",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": true
@@ -8984,7 +9003,7 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "windows-ui",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": true
@@ -9001,7 +9020,7 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "windows-ui",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": true
@@ -9018,12 +9037,12 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "width,height"
    }
   ],
-  "category": "windows-ui",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": true
@@ -9038,10 +9057,10 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "remote",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "GuestCallStop",
@@ -9053,10 +9072,10 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "remote",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "GuestCallAdmit",
@@ -9070,15 +9089,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "guest"
    }
   ],
-  "category": "remote",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "GuestCallAssign",
@@ -9092,15 +9111,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "guest,slot (0 = off the inputs)"
    }
   ],
-  "category": "remote",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "GuestCallLive",
@@ -9114,15 +9133,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "guest"
    }
   ],
-  "category": "remote",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "GuestCallOffAir",
@@ -9136,15 +9155,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "guest"
    }
   ],
-  "category": "remote",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "GuestCallReady",
@@ -9158,15 +9177,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "guest"
    }
   ],
-  "category": "remote",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "GuestCallNotReady",
@@ -9180,15 +9199,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "guest"
    }
   ],
-  "category": "remote",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "GuestCallMute",
@@ -9202,15 +9221,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "guest"
    }
   ],
-  "category": "remote",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "GuestCallUnmute",
@@ -9224,15 +9243,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "guest"
    }
   ],
-  "category": "remote",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "GuestCallHangUp",
@@ -9246,12 +9265,12 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "guest"
    }
   ],
-  "category": "remote",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -9268,15 +9287,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "text or guest,text"
    }
   ],
-  "category": "remote",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "GuestCallPin",
@@ -9290,15 +9309,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "text or guest,text"
    }
   ],
-  "category": "remote",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "GuestCallName",
@@ -9312,15 +9331,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "name"
    }
   ],
-  "category": "remote",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "GuestCallReturnVideo",
@@ -9334,8 +9353,8 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
     "type": "enum",
+    "optional": false,
     "values": [
      "program",
      "preview",
@@ -9343,10 +9362,10 @@
     ]
    }
   ],
-  "category": "remote",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "GuestCallReturnAudio",
@@ -9360,15 +9379,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "minus|off|master|A–G"
    }
   ],
-  "category": "remote",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "RemoteStudioConnect",
@@ -9382,15 +9401,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "link name (empty = first)"
    }
   ],
-  "category": "remote",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "RemoteStudioDisconnect",
@@ -9404,15 +9423,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "link name"
    }
   ],
-  "category": "remote",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "RemoteStudioToggle",
@@ -9426,15 +9445,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "link name"
    }
   ],
-  "category": "remote",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PTZMove{Up,Down,Left,Right,UpLeft,UpRight,DownLeft,DownRight}",
@@ -9448,21 +9467,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "camera"
    },
    {
     "name": "Value",
-    "required": false,
-    "type": "string",
+    "type": "text",
+    "optional": true,
     "format": "speed 0–1"
    }
   ],
-  "category": "remote",
+  "category": "PTZ",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PTZMoveStop",
@@ -9476,15 +9495,15 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "camera"
    }
   ],
-  "category": "remote",
+  "category": "PTZ",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PTZHome",
@@ -9498,15 +9517,15 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "camera"
    }
   ],
-  "category": "remote",
+  "category": "PTZ",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PTZZoomIn",
@@ -9520,21 +9539,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "camera"
    },
    {
     "name": "Value",
-    "required": false,
-    "type": "string",
+    "type": "text",
+    "optional": true,
     "format": "speed 0–1"
    }
   ],
-  "category": "remote",
+  "category": "PTZ",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PTZZoomOut",
@@ -9548,21 +9567,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "camera"
    },
    {
     "name": "Value",
-    "required": false,
-    "type": "string",
+    "type": "text",
+    "optional": true,
     "format": "speed 0–1"
    }
   ],
-  "category": "remote",
+  "category": "PTZ",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PTZZoomStop",
@@ -9576,15 +9595,15 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "camera"
    }
   ],
-  "category": "remote",
+  "category": "PTZ",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PTZFocusAuto",
@@ -9598,15 +9617,15 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "camera"
    }
   ],
-  "category": "remote",
+  "category": "PTZ",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PTZFocusManual",
@@ -9620,15 +9639,15 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "camera"
    }
   ],
-  "category": "remote",
+  "category": "PTZ",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PTZFocusNear",
@@ -9642,21 +9661,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "camera"
    },
    {
     "name": "Value",
-    "required": false,
-    "type": "string",
+    "type": "text",
+    "optional": true,
     "format": "speed 0–1"
    }
   ],
-  "category": "remote",
+  "category": "PTZ",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PTZFocusFar",
@@ -9670,21 +9689,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "camera"
    },
    {
     "name": "Value",
-    "required": false,
-    "type": "string",
+    "type": "text",
+    "optional": true,
     "format": "speed 0–1"
    }
   ],
-  "category": "remote",
+  "category": "PTZ",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PTZFocusStop",
@@ -9698,15 +9717,15 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "camera"
    }
   ],
-  "category": "remote",
+  "category": "PTZ",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PTZPresetRecall",
@@ -9720,21 +9739,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "camera"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "preset (0–255)"
    }
   ],
-  "category": "remote",
+  "category": "PTZ",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PTZPresetStore",
@@ -9748,21 +9767,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "camera"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "preset (0–255)"
    }
   ],
-  "category": "remote",
+  "category": "PTZ",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PTZMoveToVirtualInputPosition",
@@ -9776,15 +9795,15 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "camera"
    }
   ],
-  "category": "remote",
+  "category": "PTZ",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PTZMoveToVirtualInputPositionByIndex",
@@ -9798,21 +9817,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "camera"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "index (0-based)"
    }
   ],
-  "category": "remote",
+  "category": "PTZ",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PTZCreateVirtualInput",
@@ -9826,15 +9845,15 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "camera"
    }
   ],
-  "category": "remote",
+  "category": "PTZ",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PTZUpdateVirtualInput",
@@ -9848,15 +9867,15 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "camera"
    }
   ],
-  "category": "remote",
+  "category": "PTZ",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PTZSetCamera",
@@ -9870,21 +9889,21 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "camera"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "viscaIP|viscaTCP|viscaUDP|ndi,host[,port[,address]]"
    }
   ],
-  "category": "remote",
+  "category": "PTZ",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PTZTrackStart",
@@ -9898,14 +9917,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "camera"
    },
    {
     "name": "Value",
-    "required": false,
     "type": "enum",
+    "optional": true,
     "values": [
      "Close",
      "Waist",
@@ -9914,12 +9933,12 @@
     ]
    }
   ],
-  "category": "remote",
+  "category": "PTZ",
   "state": [
    "inputs.*.ptzTracking"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PTZTrackToggle",
@@ -9933,23 +9952,23 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "camera"
    },
    {
     "name": "Value",
-    "required": false,
-    "type": "string",
+    "type": "text",
+    "optional": true,
     "format": "shot"
    }
   ],
-  "category": "remote",
+  "category": "PTZ",
   "state": [
    "inputs.*.ptzTracking"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PTZTrackShot",
@@ -9963,14 +9982,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "camera"
    },
    {
     "name": "Value",
-    "required": true,
     "type": "enum",
+    "optional": false,
     "values": [
      "Close",
      "Waist",
@@ -9979,12 +9998,12 @@
     ]
    }
   ],
-  "category": "remote",
+  "category": "PTZ",
   "state": [
    "inputs.*.ptzTracking"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PTZTrackStop",
@@ -9998,17 +10017,17 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "camera"
    }
   ],
-  "category": "remote",
+  "category": "PTZ",
   "state": [
    "inputs.*.ptzTracking"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PTZTrackZoom",
@@ -10022,14 +10041,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "camera"
    },
    {
     "name": "Value",
-    "required": true,
     "type": "enum",
+    "optional": false,
     "values": [
      "On",
      "Off",
@@ -10037,12 +10056,12 @@
     ]
    }
   ],
-  "category": "remote",
+  "category": "PTZ",
   "state": [
    "inputs.*.ptzTracking"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PTZTrackPanLock",
@@ -10056,14 +10075,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "camera"
    },
    {
     "name": "Value",
-    "required": true,
     "type": "enum",
+    "optional": false,
     "values": [
      "On",
      "Off",
@@ -10071,12 +10090,12 @@
     ]
    }
   ],
-  "category": "remote",
+  "category": "PTZ",
   "state": [
    "inputs.*.ptzTracking"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "PTZTrackTiltLock",
@@ -10090,14 +10109,14 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "camera"
    },
    {
     "name": "Value",
-    "required": true,
     "type": "enum",
+    "optional": false,
     "values": [
      "On",
      "Off",
@@ -10105,12 +10124,12 @@
     ]
    }
   ],
-  "category": "remote",
+  "category": "PTZ",
   "state": [
    "inputs.*.ptzTracking"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "HyperDeckPlay",
@@ -10124,17 +10143,17 @@
   "args": [
    {
     "name": "Device",
-    "required": false,
-    "type": "device",
+    "type": "text",
+    "optional": true,
     "format": "number or name"
    }
   ],
-  "category": "remote",
+  "category": "HyperDeck",
   "state": [
    "hyperdecks"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "HyperDeckStop",
@@ -10148,17 +10167,17 @@
   "args": [
    {
     "name": "Device",
-    "required": false,
-    "type": "device",
+    "type": "text",
+    "optional": true,
     "format": "number or name"
    }
   ],
-  "category": "remote",
+  "category": "HyperDeck",
   "state": [
    "hyperdecks"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "HyperDeckPlayPause",
@@ -10172,17 +10191,17 @@
   "args": [
    {
     "name": "Device",
-    "required": false,
-    "type": "device",
+    "type": "text",
+    "optional": true,
     "format": "number or name"
    }
   ],
-  "category": "remote",
+  "category": "HyperDeck",
   "state": [
    "hyperdecks"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "HyperDeckRecord",
@@ -10196,17 +10215,17 @@
   "args": [
    {
     "name": "Device",
-    "required": false,
-    "type": "device",
+    "type": "text",
+    "optional": true,
     "format": "number or name"
    }
   ],
-  "category": "remote",
+  "category": "HyperDeck",
   "state": [
    "hyperdecks"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "HyperDeckRecordToggle",
@@ -10220,17 +10239,17 @@
   "args": [
    {
     "name": "Device",
-    "required": false,
-    "type": "device",
+    "type": "text",
+    "optional": true,
     "format": "number or name"
    }
   ],
-  "category": "remote",
+  "category": "HyperDeck",
   "state": [
    "hyperdecks"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "HyperDeckRewind",
@@ -10244,17 +10263,17 @@
   "args": [
    {
     "name": "Device",
-    "required": false,
-    "type": "device",
+    "type": "text",
+    "optional": true,
     "format": "number or name"
    }
   ],
-  "category": "remote",
+  "category": "HyperDeck",
   "state": [
    "hyperdecks"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "HyperDeckNext",
@@ -10268,17 +10287,17 @@
   "args": [
    {
     "name": "Device",
-    "required": false,
-    "type": "device",
+    "type": "text",
+    "optional": true,
     "format": "number or name"
    }
   ],
-  "category": "remote",
+  "category": "HyperDeck",
   "state": [
    "hyperdecks"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "HyperDeckPrevious",
@@ -10292,17 +10311,17 @@
   "args": [
    {
     "name": "Device",
-    "required": false,
-    "type": "device",
+    "type": "text",
+    "optional": true,
     "format": "number or name"
    }
   ],
-  "category": "remote",
+  "category": "HyperDeck",
   "state": [
    "hyperdecks"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "HyperDeckCue",
@@ -10316,23 +10335,23 @@
   "args": [
    {
     "name": "Device",
-    "required": false,
-    "type": "device",
+    "type": "text",
+    "optional": true,
     "format": "number or name"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "clip number"
    }
   ],
-  "category": "remote",
+  "category": "HyperDeck",
   "state": [
    "hyperdecks"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "HyperDeckRecordAll",
@@ -10344,12 +10363,12 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "remote",
+  "category": "HyperDeck",
   "state": [
    "hyperdecks"
   ],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "HyperDeckStopAll",
@@ -10361,7 +10380,7 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "remote",
+  "category": "HyperDeck",
   "state": [
    "hyperdecks"
   ],
@@ -10380,20 +10399,20 @@
   "args": [
    {
     "name": "Device",
-    "required": false,
-    "type": "device"
+    "type": "text",
+    "optional": true
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "output,input (number or label)"
    }
   ],
-  "category": "remote",
+  "category": "Videohub",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "VideohubSetInputLabel",
@@ -10407,20 +10426,20 @@
   "args": [
    {
     "name": "Device",
-    "required": false,
-    "type": "device"
+    "type": "text",
+    "optional": true
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "number,name"
    }
   ],
-  "category": "remote",
+  "category": "Videohub",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "VideohubSetOutputLabel",
@@ -10434,20 +10453,20 @@
   "args": [
    {
     "name": "Device",
-    "required": false,
-    "type": "device"
+    "type": "text",
+    "optional": true
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "number,name"
    }
   ],
-  "category": "remote",
+  "category": "Videohub",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "MIDILearn",
@@ -10461,12 +10480,12 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "Function|Input|Value (empty/cancel = stop)"
    }
   ],
-  "category": "remote",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": true
@@ -10483,15 +10502,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "on|off (empty = toggle)"
    }
   ],
-  "category": "remote",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
-  "safe": false
+  "safe": true
  },
  {
   "name": "BrowserEvalJS",
@@ -10505,18 +10524,18 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "browser"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "JavaScript"
    }
   ],
-  "category": "test-hooks",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -10533,17 +10552,17 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "file",
+    "optional": false,
     "format": "path"
    }
   ],
-  "category": "test-hooks",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -10560,15 +10579,15 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
     "type": "enum",
+    "optional": false,
     "values": [
      "1",
      "2"
     ]
    }
   ],
-  "category": "test-hooks",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -10585,12 +10604,12 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "folder"
    }
   ],
-  "category": "test-hooks",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -10607,12 +10626,12 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "file",
+    "optional": false,
     "format": "name,path"
    }
   ],
-  "category": "test-hooks",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -10629,20 +10648,20 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
-    "type": "input"
+    "type": "input",
+    "optional": false
    },
    {
     "name": "Value",
-    "required": true,
     "type": "enum",
+    "optional": false,
     "values": [
      "face",
      "flash"
     ]
    }
   ],
-  "category": "test-hooks",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -10657,7 +10676,7 @@
   "scope": "this Mac only",
   "hongmix_extension": true,
   "args": [],
-  "category": "test-hooks",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -10674,12 +10693,12 @@
   "args": [
    {
     "name": "Value",
-    "required": false,
-    "type": "string",
+    "type": "file",
+    "optional": true,
     "format": "path"
    }
   ],
-  "category": "test-hooks",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -10696,12 +10715,12 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "title|sheet,x,y"
    }
   ],
-  "category": "test-hooks",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -10718,12 +10737,12 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "title|sheet,x,y,x2,y2"
    }
   ],
-  "category": "test-hooks",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -10738,7 +10757,7 @@
   "scope": "this Mac only",
   "hongmix_extension": true,
   "args": [],
-  "category": "test-hooks",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -10753,7 +10772,7 @@
   "scope": "this Mac only",
   "hongmix_extension": true,
   "args": [],
-  "category": "test-hooks",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -10770,12 +10789,12 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "title,x,y"
    }
   ],
-  "category": "test-hooks",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -10792,12 +10811,12 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "url,9:16|1:1|original,crop|blur|black[,height][,fx][,start]"
    }
   ],
-  "category": "test-hooks",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -10812,7 +10831,7 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "test-hooks",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -10827,7 +10846,7 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "test-hooks",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -10842,7 +10861,7 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "test-hooks",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -10857,7 +10876,7 @@
   "scope": "all",
   "hongmix_extension": true,
   "args": [],
-  "category": "test-hooks",
+  "category": "System",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -10874,18 +10893,18 @@
   "args": [
    {
     "name": "Input",
-    "required": true,
     "type": "input",
+    "optional": false,
     "format": "reference"
    },
    {
     "name": "Value",
-    "required": true,
-    "type": "string",
+    "type": "text",
+    "optional": false,
     "format": "targets[;chart|scene|face[;parade|vector|wave]]"
    }
   ],
-  "category": "test-hooks",
+  "category": "Color",
   "state": [],
   "since": "2.9.4",
   "safe": false
@@ -10902,13 +10921,13 @@
   "args": [
    {
     "name": "Value",
-    "required": true,
     "type": "number",
+    "optional": false,
     "min": 1,
     "max": 4
    }
   ],
-  "category": "test-hooks",
+  "category": "Stinger",
   "state": [],
   "since": "2.9.4",
   "safe": false

@@ -1,11 +1,14 @@
 """2.9.5: typed fields of docs/api/functions.json, made from each entry's `params` text and name (used by
 scripts/gen-functions.py: `--type` writes them, `--check` fails when one is missing or stale).
 
-  args      [{name, type, required, alt?, values?, min?, max?, unit?, format?}] — query parameters of the call
-  category  machine name of the section ("output-recording")
+  args      [{name, type, optional, alt?, values?, min?, max?, step?, unit?, default?, format?}] — query parameters;
+            type: input | number | enum | text | bool | file | duration
+  category  Companion grouping: Transitions, Inputs, Overlays, Audio, Stinger, AUX, Replay, Recording, Streaming,
+            HyperDeck, Videohub, PTZ, MultiView, Color, Rundown, System
   state     paths of /api/state (and TCP STATE) that show the result, e.g. ["overlays"], ["inputs.*.muted"]
   since     first version with this typed entry ("2.9.4" = there in 2.9.4 or earlier)
-  safe      true = cannot change what is on air (picture, sound, outputs): preview, snapshots, windows
+  safe      false = dangerous on air (removes, resets, deletes, clears, panics, hangs up, loads over, test hooks);
+            a module should ask before running it
 """
 import re
 
@@ -14,12 +17,32 @@ PARAM_NAMES = ["Input", "Value", "Duration", "SelectedName", "SelectedIndex", "P
 _SPLIT = re.compile(r"[,;]\s*(?=\[?(?:%s)\b)" % "|".join(PARAM_NAMES))
 _RANGE = re.compile(r"^(-?\d+(?:\.\d+)?)\s*[–-]\s*(-?\d+(?:\.\d+)?)(?:\s*\((.+)\))?$")
 _ENUM = re.compile(r"^[A-Za-z0-9#]+(?:\|[A-Za-z0-9#]+)+$")
-FIXED_TYPES = {"Input": "input", "Duration": "ms", "SelectedIndex": "int", "SelectedName": "string", "Player": "int",
-               "Device": "device", "Mix": "int", "Format": "string", "Separator": "string"}
+FIXED_TYPES = {"Input": "input", "Duration": "duration", "SelectedIndex": "number", "SelectedName": "text",
+               "Player": "number", "Device": "text", "Mix": "number", "Format": "text", "Separator": "text"}
 
 
-def category(section):
-    return re.sub(r"[^a-z0-9]+", "-", section.lower()).strip("-")
+SECTION_CATEGORY = {
+    "Transition": "Transitions", "Overlay": "Overlays", "Output & Recording": "Recording", "Streaming": "Streaming",
+    "Audio": "Audio", "Audio Bus": "Audio", "Input": "Inputs", "Input Layers & Position": "Inputs",
+    "Titles & Data": "Inputs", "Lists & Media": "Inputs", "Browser": "Inputs", "NDI/SRT/OMT": "Inputs",
+    "MultiView": "MultiView", "Replay": "Replay", "Talent/Prompter": "System", "Scoreboard": "Inputs",
+    "Rundown & Schedule": "Rundown", "Windows & UI": "System", "Remote": "System", "Test hooks": "System",
+}
+NAME_CATEGORY = [   # first match wins, before the section
+    (r"(Set)?Stinger.*", "Stinger"),
+    (r"SetOutput(\d.*|Source|Overlays)", "AUX"),
+    (r"SetCC.*|Colou?rCorrection.*|SetLUT.*|ColorMatch.*", "Color"),
+    (r"HyperDeck.*", "HyperDeck"),
+    (r"Videohub.*", "Videohub"),
+    (r"PTZ.*", "PTZ"),
+]
+
+
+def category(section, names):
+    for pat, cat in NAME_CATEGORY:
+        if all(re.fullmatch(pat, n, re.I) for n in names):
+            return cat
+    return SECTION_CATEGORY.get(section, "System")
 
 
 def args(params):
@@ -41,7 +64,7 @@ def args(params):
         name = name.strip()
         if name not in PARAM_NAMES:
             name, desc = "Value", first          # free text with no parameter name: it is the Value
-        a = {"name": name, "required": not optional}
+        a = {"name": name, "type": "text", "optional": optional}
         others = [x.partition("=")[0].strip() for x in alts[1:]]
         if others:
             a["alt"] = others
@@ -52,6 +75,8 @@ def args(params):
             desc = desc[:default.start()].strip()
         if name in FIXED_TYPES and name != "Value":
             a["type"] = FIXED_TYPES[name]
+            if a["type"] == "number":
+                a["step"] = 1
             if desc:
                 a["format"] = desc
         else:
@@ -65,15 +90,19 @@ def args(params):
                 if m.group(3):
                     a["unit"] = m.group(3)
             elif _ENUM.match(desc):
-                a["type"] = "enum"
-                a["values"] = desc.split("|")
-            elif desc in ("ms", "seconds"):
+                vals = desc.split("|")
+                a["type"] = "bool" if sorted(v.lower() for v in vals) == ["off", "on"] else "enum"
+                a["values"] = vals
+            elif desc == "ms":
+                a["type"] = "duration"
+            elif desc == "seconds":
                 a["type"] = "number"
-                a["unit"] = desc
+                a["unit"] = "s"
             elif desc in ("n", "number"):
-                a["type"] = "int"
+                a["type"] = "number"
+                a["step"] = 1
             else:
-                a["type"] = "string"
+                a["type"] = "file" if re.search(r"\b(file|path)\b", desc, re.I) else "text"
                 if desc:
                     a["format"] = desc
         out.append(a)
@@ -111,9 +140,10 @@ STATE_RULES = [
     (r"PTZTrack.*", ["inputs.*.ptzTracking"]),
 ]
 
-SAFE_RULES = [r"PreviewInput.*", r"Snapshot(Input)?", r"AudioMixerShowHide", r"AudioPluginShow", r"AudioPluginManager",
-              r"MIDILearn"]
-SAFE_SECTIONS = {"Windows & UI"}
+# dangerous on air: takes something away, resets or clears it, stops everything at once, or replaces a list
+UNSAFE_RULES = [r"Quit", r".*Remove.*", r".*Reset.*", r".*Delete.*", r"Clear.*", r".*Panic", r".*HangUp",
+                r".*ListLoad", r"HyperDeckStopAll", r"Relaunch.*"]
+UNSAFE_SECTIONS = {"Test hooks"}
 
 
 def state(names):
@@ -127,16 +157,17 @@ def state(names):
 
 
 def safe(section, names):
-    if section in SAFE_SECTIONS:
-        return True
-    return all(any(re.fullmatch(p, n, re.I) for p in SAFE_RULES) for n in names)
+    if section in UNSAFE_SECTIONS:
+        return False
+    # case-sensitive: "Reset" is a word of its own, "Preset" is not one
+    return not any(re.fullmatch(p, n) for p in UNSAFE_RULES for n in names)
 
 
 def typed(entry, expand):
     names = expand(entry["name"])
     return {
         "args": args(entry["params"]),
-        "category": category(entry["section"]),
+        "category": category(entry["section"], names),
         "state": state(names),
         "since": entry.get("since") or "2.9.4",
         "safe": safe(entry["section"], names),

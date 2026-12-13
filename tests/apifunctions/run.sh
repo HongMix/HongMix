@@ -19,6 +19,13 @@ for e in json.load(open("docs/api/functions.json", encoding="utf-8")):
         for part in p.split("."):
             if part != "*" and part not in keys:
                 bad.append(f"{e['name']}: state path {p} ('{part}' is not in /api/state)")
+# state JSON schema: the fields a Companion module relies on (2.9.5 spec); removing one fails here
+required = ["version", "apiVersion", "program", "preview", "programKey", "previewKey", "overlays", "inputs", "number",
+            "key", "title", "type", "state", "playing", "position", "duration", "loop", "muted", "volume", "meterL",
+            "meterR", "tally", "transitions", "stingers", "stingerActive", "ftb", "recording", "streaming",
+            "streamConnected", "external", "multiCorder", "replayRecording", "outputs", "error", "aux", "buses",
+            "hyperdecks", "videohubs", "colorMatched", "masterMeterL", "masterMeterR"]
+bad += [f"/api/state lacks '{k}'" for k in required if k not in keys]
 for b in bad: print("  " + b)
 print(f"apifunctions: state paths {'OK' if not bad else str(len(bad)) + ' unknown'}")
 sys.exit(1 if bad else 0)

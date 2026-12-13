@@ -55,6 +55,8 @@ enum APIState {
     static func state(_ e: SwitcherEngine) -> [String: Any] {
         var d = CompanionState.dict(e)
         d["apiVersion"] = apiVersion
+        d["programKey"] = e.programID?.uuidString ?? ""
+        d["previewKey"] = e.previewID?.uuidString ?? ""
         // inputs: the companion fields plus key, title, loop and meters (dBFS)
         if var ins = d["inputs"] as? [[String: Any]] {
             for (k, i) in e.inputs.enumerated() where k < ins.count {

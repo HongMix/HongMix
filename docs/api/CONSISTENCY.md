@@ -32,4 +32,5 @@ Levels are in dBFS (`-90` = silence). Field names are never renamed; a changed m
 
 ## Checking
 `bash tests/apifunctions/run.sh` fails when a function in the code has no entry, an entry has no function, or a
-typed field (`args`, `category`, `state`, `safe`) is out of step with the entry's text.
+typed field (`args`, `category`, `state`, `safe`) is out of step with the entry's text, or `/api/state` lacks a
+field a module relies on.

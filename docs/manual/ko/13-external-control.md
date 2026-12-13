@@ -128,6 +128,6 @@ Companion 모듈이나 직접 만든 도구가 HongMix 상태를 한 번에 읽�
 | TCP `SUBSCRIBE STATE` | 처음에 `STATE FULL {…}` 한 줄, 그다음 바뀐 경로만 `STATE PATCH {"inputs.2.muted":true}` (초당 최대 15번, 레벨은 10번). 지워진 경로는 `null` |
 | `ws://<맥 IP>:8088/api/ws` | 같은 내용을 WebSocket으로 (`{"state":…}` 다음 `{"patch":…}`). 비밀번호가 있으면 Basic 인증 또는 `X-HongMix-Key` 헤더. "링크만" 모드에서는 열리지 않음 |
 
-- 함수 목록은 기계가 읽을 수 있게 `docs/api/functions.json`에 매개변수 형식(`args`), 분류(`category`), 결과가 보이는 상태 경로(`state`), `safe`(방송 화면·소리·출력을 바꾸지 않음)를 담았습니다.
+- 함수 목록은 기계가 읽을 수 있게 `docs/api/functions.json`에 매개변수 형식(`args`), 분류(`category`, Companion 묶음), 결과가 보이는 상태 경로(`state`), `safe`(`false` = 방송 중 위험: 입력 삭제·초기화·지우기 등, 모듈이 먼저 묻기)를 담았습니다.
 - `/companion.json`과 vMix XML은 예전과 똑같습니다. 같은 값을 한곳에서 만들어 서로 어긋나지 않습니다.
 - 아무도 구독하지 않으면 푸시는 전혀 돌지 않습니다.
