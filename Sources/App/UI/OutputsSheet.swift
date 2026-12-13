@@ -141,6 +141,7 @@ struct OutputsSheet: View {
 struct BusSourcesBar: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject private var map = DisplayMap.shared
+    @AppStorage(AuxMatrixBar.shownKey) private var auxShown = false
 
     var body: some View {
         // Fallback to horizontal scrolling instead of overflowing (and clipping) both sheet edges.
@@ -190,6 +191,8 @@ struct BusSourcesBar: View {
                 }
             }
             Spacer()
+            Toggle(L("메인 창에 AUX 매트릭스"), isOn: $auxShown).toggleStyle(.checkbox).fixedSize()
+                .help(L("메인 창 아래에 Output 2–4 × 소스 매트릭스를 보여 줍니다 (보기 메뉴에도 있음)"))
         }
     }
 
@@ -813,6 +816,7 @@ struct RemoteControlSection: View {
                     .id(tcpRuleTick)
                 Text(APIAccess.tcpNeedsList ? L("다른 웹사이트가 브라우저를 통해 명령을 보내는 것은 항상 차단됩니다. 비밀번호를 정하면 웹 리모트·HTTP API 접속 때 묻습니다(사용자 이름은 아무거나). 카메라 탤리(/tally)는 보기만 할 수 있어 비밀번호 없이 열립니다. TCP 8099(Companion vMix 모듈)는 비밀번호를 물을 수 없어서, 비밀번호를 정하면 이 맥과 허용한 IP에서만 열립니다. 바꾼 설정은 바로 적용됩니다.") : L("다른 웹사이트가 브라우저를 통해 명령을 보내는 것은 항상 차단됩니다. 비밀번호를 정하면 웹 리모트·HTTP API 접속 때 묻습니다(사용자 이름은 아무거나). 카메라 탤리(/tally)는 보기만 할 수 있어 비밀번호 없이 열립니다. TCP 8099(Companion vMix 모듈)는 IP 제한만 적용됩니다. 바꾼 설정은 바로 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
+                TCPWarning(apiMode: apiMode, apiPassword: apiPassword, apiAllowed: apiAllowed, tick: $tcpRuleTick)
                 Toggle(L("웹페이지 연결 허용 (이 맥의 브라우저, 비밀번호 필요)"), isOn: $webPages)
                 if webPages {
                     HStack {
@@ -836,6 +840,59 @@ struct RemoteControlSection: View {
                 }
                 LabeledContent(L("상태"), value: engine.apiStatus)
             }
+        }
+    }
+}
+
+/// 2.9.4: password set, TCP 8099 open to the whole network: say so and offer the fixes. "Allow the devices
+/// connected now" keeps a Companion that is already working (its address goes on a TCP-only list).
+private struct TCPWarning: View {
+    @Environment(SwitcherEngine.self) var engine
+    let apiMode: String
+    let apiPassword: String
+    let apiAllowed: String
+    @Binding var tick: Int
+    @AppStorage(APIAccess.tcpWarnKeptKey) private var kept = false
+
+    var body: some View {
+        let _ = tick
+        if APIAccess.tcpOpenWithPassword {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L("⚠︎ TCP 8099는 비밀번호 없이 열려 있습니다"))
+                    .font(.callout.weight(.semibold)).foregroundColor(.orange)
+                Text(L("Companion의 vMix 모듈은 비밀번호를 보낼 수 없어, 같은 네트워크의 어떤 기기든 8099로 HongMix를 조작할 수 있습니다."))
+                    .font(.caption).foregroundColor(.secondary)
+                Ticker(every: 2) { _ in
+                    let peers = engine.tcpAPI.remotePeers
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(peers.isEmpty ? L("지금 연결된 다른 기기: 없음")
+                                           : Lf("지금 연결된 다른 기기: %@", SnapshotPrivacy.text(peers.joined(separator: ", "))))
+                            .font(.caption.monospacedDigit()).foregroundColor(.secondary)
+                        HStack {
+                            Button(L("지금 연결된 기기만 허용 (추천)")) {
+                                // added to the list (a device allowed earlier stays allowed)
+                                let all = Array(Set(APIAccess.tcpAllowed + peers)).sorted()
+                                UserDefaults.standard.set(all.joined(separator: ", "), forKey: APIAccess.tcpAllowKey)
+                                UserDefaults.standard.set(true, forKey: APIAccess.tcpNeedsListKey)
+                                tick += 1
+                            }
+                            .disabled(peers.isEmpty)
+                            Button(L("이 맥에서만")) {
+                                UserDefaults.standard.set("", forKey: APIAccess.tcpAllowKey)
+                                UserDefaults.standard.set(true, forKey: APIAccess.tcpNeedsListKey)
+                                tick += 1
+                            }
+                            Button(kept ? L("경고 다시 보기") : L("그대로 두기")) { kept.toggle() }
+                        }
+                    }
+                }
+                Text(L("이미 연결된 기기는 끊지 않습니다. 새로 연결할 때부터 적용됩니다."))
+                    .font(.caption2).foregroundColor(.secondary)
+            }
+            .padding(.vertical, 2)
+        } else if APIAccess.tcpNeedsList && !APIAccess.tcpAllowed.isEmpty {
+            Text(Lf("TCP 8099만 허용한 기기: %@", SnapshotPrivacy.text(APIAccess.tcpAllowed.joined(separator: ", "))))
+                .font(.caption).foregroundColor(.secondary)
         }
     }
 }

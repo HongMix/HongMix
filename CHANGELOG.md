@@ -2,6 +2,32 @@
 
 Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix/releases). Back to the [README](README.md) · [한국어](CHANGELOG.ko.md)
 
+## 2.9.4 — Stinger 1–4, AUX and audio matrix, camera color match
+
+_Not released yet_
+
+**New**
+- **Stinger 1–4.** Four stingers instead of one, each with a name, cut point and sound on/off. Settings (Overlay › Stinger 1–4) show a filmstrip of the clip and find the cut point automatically (the frame that covers the most of the picture); click the filmstrip to set it. API `Stinger1`–`Stinger4`, `SetStinger2`–`SetStinger4`, shortcuts and rundown actions. An older project's stinger stays Stinger 1.
+- **AUX output matrix.** View › AUX Output Matrix (off by default) puts Output 2–4 × PGM / CLEAN / PVW / MV / inputs at the bottom of the main window. A row whose output is running needs a second press within 2 s, and each row can be locked.
+- **Audio matrix.** The bus manager became a matrix: send level and Pre/Post per cell (right-click), bus meters, and which bus (or mix-minus) each output carries. Opens as its own window too.
+- **Camera color match.** Tools › Camera Color Match: pick a reference camera, measure the whole picture, a gray card / chart in the center or faces, check the before / after, then apply. Only the RGB gains change; a camera on air changes over one second; Undo puts them back.
+- **TCP 8099 warning.** With a password set, TCP 8099 (Companion's vMix module can't send one) is still open to the network: a top-bar chip and Settings › Network say so and offer "allow only the devices connected now" (a TCP-only list; the web remote's list stays as it is) or "this Mac only".
+
+**Safety and security**
+- File audio queues at most 8 s ahead (a fast-decoding file can't fill memory); network inputs give up a stalled read after 15 s; quitting waits at most about 12 s for outputs to close.
+- TCP 8099 closes a connection that sends an HTTP request (a web page can't use it), and the web remote's password has a per-device guess limit.
+- Calls from other devices can't store actions that run later with this Mac's rights (schedules, MIDI learn, rundown items, cue lists, data sources from local files).
+- A rundown action that moves the rundown (RundownNext …) runs after the item instead of being skipped.
+
+**Fixes**
+- Replay: a failed Clear or format change says so and keeps recording.
+- The Incidents folder prune only touches HongMix's own incident folders.
+- A huge Excel sheet is read up to 2 million cells.
+- Talent Cue settings changed in Backstage are kept when the old file is read.
+
+**Performance**
+- NDI output no longer copies every frame on the render thread (about a third of its time with one NDI output); its send thread does.
+
 ## 2.9.3 — safety fixes
 
 _Released 2026-12-13_

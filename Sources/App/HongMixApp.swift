@@ -143,6 +143,22 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 600, height: 760)
+        // 2.9.4: audio matrix as its own window
+        Window(L("오디오 매트릭스"), id: "audiomatrix") {
+            BusManagerSheet(floating: true)
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 900, height: 600)
+        // 2.9.4: camera colour match
+        Window(L("카메라 색 맞춤"), id: "colormatch") {
+            ColorMatchWindow()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 760, height: 600)
         Window("Videohub", id: "videohub") {
             VideohubWindow()
                 .id(language + skin + look)
@@ -626,10 +642,12 @@ enum WindowCloser {
 struct ModuleCommands: Commands {
     let engine: SwitcherEngine
     @AppStorage(ModulesLayout.key) private var on = false
+    @AppStorage(AuxMatrixBar.shownKey) private var aux = false
 
     var body: some Commands {
         CommandGroup(after: .sidebar) {
             if on { Menu(L("모듈")) { ModuleMenuItems(engine: engine) } }
+            Toggle(L("AUX 출력 매트릭스"), isOn: $aux)   // 2.9.4
         }
     }
 }
@@ -786,6 +804,7 @@ private struct ToolsMenuItems: View {
         Button("Rundown") { openWindow(id: "rundown") }
         Button("Data Sources") { openWindow(id: "datasources") }
         Button("Audio Mixer") { openWindow(id: "audiomixer") }
+        Button(L("오디오 매트릭스")) { openWindow(id: "audiomatrix") }   // 2.9.4
         Button("Replay") { openWindow(id: "replay") }
         Button("Scopes") { openWindow(id: "scopes") }
         Button("PTZ") { openWindow(id: "ptz") }
@@ -803,6 +822,7 @@ private struct ToolsMenuItems: View {
         Divider()
         Button(L("통계 및 모니터링")) { openWindow(id: "statistics") }
         Button(L("A/V 싱크 측정…")) { openWindow(id: "avsync") }
+        Button(L("카메라 색 맞춤…")) { openWindow(id: "colormatch") }
     }
 }
 

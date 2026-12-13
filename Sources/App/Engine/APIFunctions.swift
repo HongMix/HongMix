@@ -214,14 +214,17 @@ enum APIProcessor {
             e.transition(slot: n)
             return nil
         }
-        if fn == "setstinger" {      // Input = media input for Stinger 1, Value = cut point in ms (optional) — 2.3.5
+        // Input = media input for the stinger, Value = cut point in ms (optional) — 2.3.5; 2.9.4: SetStinger2…4
+        if fn == "setstinger" || numberSuffix(fn, "setstinger") != nil {
+            let n = fn == "setstinger" ? 1 : numberSuffix(fn, "setstinger")!
+            guard (1...SwitcherEngine.stingerCount).contains(n) else { return "Stinger 1…\(SwitcherEngine.stingerCount)" }
             guard let i = input, i.kind == .media else { return "Input = a media (video) input" }
-            e.stingers[0].inputID = i.id
-            if let ms = Int(value) { e.stingers[0].cutPointMs = max(0, ms) }
+            e.stingers[n - 1].inputID = i.id
+            if let ms = Int(value) { e.stingers[n - 1].cutPointMs = max(0, ms) }
             return nil
         }
         if let n = numberSuffix(fn, "stinger") {
-            guard n == 1 else { return "Only Stinger1 is available" }
+            guard (1...SwitcherEngine.stingerCount).contains(n) else { return "Stinger 1…\(SwitcherEngine.stingerCount)" }
             if let i = input { e.setPreview(i.id) }
             e.stinger(n)
             return nil

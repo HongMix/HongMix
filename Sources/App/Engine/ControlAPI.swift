@@ -68,7 +68,21 @@ enum APIAccess {
     static func tcpPermits(_ conn: NWConnection) -> Bool {
         guard permits(conn), let h = host(of: conn) else { return false }
         guard tcpNeedsList else { return APIRules.fullAccess(peer: h, mode: mode) }
-        return APIRules.tcpAllowed(peer: h, mode: mode, password: password, allowed: allowed)
+        return APIRules.tcpAllowed(peer: h, mode: mode, password: password, allowed: allowed + tcpAllowed)
+    }
+
+    /// 2.9.4: devices allowed on TCP 8099 only (the "allow the devices connected now" button), so the web
+    /// remote's IP list stays as it is.
+    static let tcpAllowKey = "apiTCPAllowedIPs"
+    /// 2.9.4: "Keep as it is" on the TCP warning (hides the top-bar chip)
+    static let tcpWarnKeptKey = "apiTCPWarnKept"
+    static var tcpAllowed: [String] {
+        (UserDefaults.standard.string(forKey: tcpAllowKey) ?? "").split(whereSeparator: { $0 == "," || $0 == " " || $0 == "\n" })
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+    /// 2.9.4: a password is set but TCP 8099 still takes any device on the network without one.
+    static var tcpOpenWithPassword: Bool {
+        enabled && mode == "lan" && !password.isEmpty && !tcpNeedsList && allowed.isEmpty
     }
 
     /// Paths that check their own link key, plus the view-only tally.
@@ -473,6 +487,10 @@ final class TCPAPIServer {
     private var lastActs: [String: String] = [:]                // activator key -> value
 
     var isRunning: Bool { listener != nil }
+    /// 2.9.4: addresses of the devices connected now (not this Mac), for Settings › Network.
+    var remotePeers: [String] {
+        Array(Set(clients.values.compactMap { $0.local ? nil : APIAccess.host(of: $0.conn) })).sorted()
+    }
 
     func start(port: UInt16) -> Bool {
         let params = NWParameters.tcp

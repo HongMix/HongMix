@@ -159,6 +159,12 @@ enum UISnapshots {
         case "avsync", "avsync:face":   // B1: A/V sync window offscreen (nothing measured, no tap)
             return view(AVSyncWindow(snapshot: true, snapshotMode: name.lowercased() == "avsync" ? .flash : .face)
                             .environment(engine).frame(width: 600, height: 760), size: NSSize(width: 600, height: 760), to: path)
+        case "audiomatrix":   // 2.9.4
+            return view(BusManagerSheet(floating: true).environment(engine).frame(width: 900, height: 600),
+                        size: NSSize(width: 900, height: 600), to: path)
+        case "colormatch":   // 2.9.4
+            return view(ColorMatchWindow(snapshot: true).environment(engine).frame(width: 760, height: 600),
+                        size: NSSize(width: 760, height: 600), to: path)
         case "hyperdecktile":   // the first input linked to a HyperDeck, its tile with the deck strip
             guard let id = HyperDeckEngine.shared.devices.compactMap(\.linkedInput).first,
                   let k = engine.inputs.firstIndex(where: { $0.id == id }) else { return "No input linked to a HyperDeck" }

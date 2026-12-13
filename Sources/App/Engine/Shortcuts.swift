@@ -32,7 +32,7 @@ final class ShortcutManager: ObservableObject {
     private weak var engine: SwitcherEngine?
 
     static let commonFunctions = [
-        "Cut", "Fade", "Merge", "Wipe", "Slide", "Fly", "CrossZoom", "Zoom", "Stinger1",
+        "Cut", "Fade", "Merge", "Wipe", "Slide", "Fly", "CrossZoom", "Zoom", "Stinger1", "Stinger2", "Stinger3", "Stinger4",
         "QuickPlay", "PreviewInput", "CutDirect", "PreviewInputNext", "PreviewInputPrevious",
         "OverlayInput1", "OverlayInput1In", "OverlayInput1Out", "OverlayInput2", "OverlayInput2In", "OverlayInput2Out",
         "OverlayInput3", "OverlayInput4", "OverlayInput5", "OverlayInput6", "OverlayInput7", "OverlayInput8",

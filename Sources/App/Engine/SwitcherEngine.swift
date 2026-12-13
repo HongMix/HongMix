@@ -98,6 +98,18 @@ enum BusSource: Codable, Equatable, Hashable {
 struct StingerConfig: Codable, Equatable {
     var inputID: UUID?
     var cutPointMs: Int = 500
+    /// 2.9.4: a name for the button ("" = the media input's name), and whether its sound goes out
+    var name = ""
+    var audio = true
+
+    init() {}
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        inputID = try c.decodeIfPresent(UUID.self, forKey: .inputID)
+        cutPointMs = (try? c.decodeIfPresent(Int.self, forKey: .cutPointMs)) ?? 500
+        name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? ""
+        audio = (try? c.decodeIfPresent(Bool.self, forKey: .audio)) ?? true
+    }
 }
 
 struct MultiCorderSettings: Codable, Equatable {
@@ -171,6 +183,7 @@ private struct StingerState {
     var id: UUID
     var start: CFTimeInterval
     var cutMs: Int
+    var audio = true
     var cutDone = false
 }
 
@@ -288,7 +301,9 @@ final class SwitcherEngine {
     var autoSlot: Int = min(3, max(0, UserDefaults.standard.integer(forKey: "autoTransitionSlot"))) {
         didSet { UserDefaults.standard.set(autoSlot, forKey: "autoTransitionSlot") }
     }
-    var stingers: [StingerConfig] = [StingerConfig()]
+    /// 2.9.4: Stinger 1–4 (up to 2.9.3 only Stinger 1)
+    static let stingerCount = 4
+    var stingers: [StingerConfig] = Array(repeating: StingerConfig(), count: SwitcherEngine.stingerCount)
     private(set) var stingerActive: Int? = nil
     var busSources: [BusSource] = [.preview, .multiview, .clean] {
         didSet { withState { $0.busSources = busSources } }
@@ -1377,7 +1392,7 @@ final class SwitcherEngine {
 
     func stinger(_ slot: Int) {
         cancelLayoutExit()
-        guard slot == 1, let sid = stingers[0].inputID, let s = input(withID: sid), previewID != nil else {
+        guard stingers.indices.contains(slot - 1), let sid = stingers[slot - 1].inputID, let s = input(withID: sid), previewID != nil else {
             lastMessage = Lf("Stinger %@: 미디어 입력이 지정되지 않음", "\(slot)")
             return
         }
@@ -1385,7 +1400,8 @@ final class SwitcherEngine {
         var ok = false
         withState { st in
             guard st.stinger == nil, !st.transitionActive else { return }
-            st.stinger = StingerState(slot: 1, id: sid, start: CACurrentMediaTime(), cutMs: stingers[0].cutPointMs)
+            let cfg = stingers[slot - 1]
+            st.stinger = StingerState(slot: slot, id: sid, start: CACurrentMediaTime(), cutMs: cfg.cutPointMs, audio: cfg.audio)
             ok = true
         }
         guard ok else { return }
@@ -2609,7 +2625,7 @@ final class SwitcherEngine {
         for o in st.overlays where o.alpha > 0 {
             if let id = o.id { weights[id] = max(weights[id] ?? 0, o.alpha) }
         }
-        if let sg = st.stinger { weights[sg.id] = 1 }
+        if let sg = st.stinger, sg.audio { weights[sg.id] = 1 }      // 2.9.4: a stinger can be silent
         // A MultiLayout on air brings in the sound of the inputs in its boxes, so an input that was on
         // Program keeps its audio when the switch goes to a MultiLayout showing it (before virtual inputs:
         // a box may show one).
@@ -3049,8 +3065,11 @@ final class SwitcherEngine {
         GuestCallEngine.shared.load(project.guestRoom)
         PrompterEngine.shared.load(project.prompter)        // opens paused at the start
         masterVolume = project.masterVolume ?? masterVolume
-        if let s = project.stingers, let first = s.first { stingers = [first] }
-        else { stingers = [StingerConfig()] }
+        // 2.9.4: four stingers; an older project's single one stays Stinger 1
+        var st = project.stingers ?? []
+        if st.count > Self.stingerCount { st = Array(st.prefix(Self.stingerCount)) }
+        while st.count < Self.stingerCount { st.append(StingerConfig()) }
+        stingers = st
         if var m = project.multiCorder {
             m.folder = DefaultsMigration.modernize(m.folder)
             multiCorderSettings = m

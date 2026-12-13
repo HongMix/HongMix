@@ -303,6 +303,7 @@ struct ContentView: View {
     @AppStorage("monitorFraction") private var monitorFraction = 0.58
     @AppStorage("audioInputStripsCollapsed") private var audioInputStripsCollapsed = false
     @AppStorage("inputDockLeft") private var inputDockLeft = false
+    @AppStorage(AuxMatrixBar.shownKey) private var auxMatrixShown = false
     @AppStorage(AppSkin.defaultsKey) private var appSkin = AppSkin.mono.rawValue
     @ViewState private var dragStartFraction: Double? = nil
 
@@ -392,6 +393,7 @@ struct ContentView: View {
                 }
             }
 
+            if auxMatrixShown { AuxMatrixBar() }
             BottomBar(sheet: $sheet, outputsSheet: $outputsSheet)
         }
         .background(
@@ -517,6 +519,7 @@ struct TopBar: View {
                     .background(Theme.live)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
             }
+            TCPOpenChip()
             FocusChip()
             SettingsLink {
                 Image(systemName: "gearshape")
@@ -529,6 +532,33 @@ struct TopBar: View {
         .modifier(TopBarBand())
         .padding(.horizontal, AppSkin.isMono ? 8 : 0)
         .padding(.vertical, AppSkin.isMono ? 5 : 0)
+    }
+}
+
+/// 2.9.4: a password is set but TCP 8099 (Companion's vMix module, which can't send one) still takes any device on
+/// the network. Click = Settings › Network. "Keep as it is" there hides it.
+struct TCPOpenChip: View {
+    @AppStorage(APIAccess.modeKey) private var apiMode = "lan"
+    @AppStorage(APIAccess.passwordKey) private var apiPassword = ""
+    @AppStorage(APIAccess.allowKey) private var apiAllowed = ""
+    @AppStorage(APIAccess.tcpNeedsListKey) private var tcpNeedsList = false
+    @AppStorage(APIAccess.tcpWarnKeptKey) private var kept = false
+    @AppStorage(APIAccess.enabledKey) private var enabled = false
+
+    var body: some View {
+        // the @AppStorage values above only make the chip redraw; APIAccess has the rules (legacy "enabled" too)
+        let _ = (apiMode, apiPassword, apiAllowed, tcpNeedsList, enabled)
+        if APIAccess.tcpOpenWithPassword && !kept {
+            SettingsLink {
+                Text(L("⚠︎ TCP 8099 비밀번호 없음"))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(.orange)
+                    .padding(.horizontal, 8).frame(height: 20)
+                    .background(Capsule().fill(Color.orange.opacity(0.16)))
+            }
+            .buttonStyle(.plain)
+            .help(L("비밀번호를 정했지만 TCP 8099(Companion)는 같은 네트워크의 모든 기기에서 비밀번호 없이 조작할 수 있습니다. 설정 › 네트워크에서 정하세요."))
+        }
     }
 }
 
@@ -964,6 +994,7 @@ struct BottomBar: View {
                 Button(L("자막…")) { utilitySheet = .captions }
                 Button(L("송출 전 점검…")) { utilitySheet = .preflight }
                 Button(L("A/V 싱크 측정…")) { openWindow(id: "avsync") }
+                Button(L("카메라 색 맞춤…")) { openWindow(id: "colormatch") }
                 Button(L("상황판 / 블랙박스…")) { utilitySheet = .monitoring }
                 Divider()
                 Button(L("스냅샷 저장")) { engine.snapshot() }
