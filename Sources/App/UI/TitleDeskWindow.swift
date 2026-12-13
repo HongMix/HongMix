@@ -12,6 +12,7 @@ struct TitleDeskWindow: View {
     @ViewState private var arPeople: [CGRect] = []       // AR: what the finder sees in the camera
     @ViewState private var arOther: [CGRect] = []
     @ViewState private var arBusy = false
+    @ViewState private var arCamera: UUID?
     @ViewState private var linking: UUID?   // the group whose data link sheet is open
     @ViewState private var tick = 0          // redraws on-air marks (the engine's overlays are not observable here)
     private let timer = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
@@ -266,12 +267,17 @@ struct TitleDeskWindow: View {
 
     /// AR: twice a second, recognise people / subjects in the NEXT card's camera (Vision off the main thread).
     private func findAR() {
-        guard !arBusy, let card = nextCardValue, card.ar != nil, let cam = desk.arCamera(card, engine),
-              cam.video.age < 0.5, let pb = cam.video.latest() else { return }
+        guard !arBusy, let card = nextCardValue, card.ar != nil, let cam = desk.arCamera(card, engine) else { return }
+        // another camera (a cut with "Program camera") or no picture: the old boxes would point at nothing
+        if cam.id != arCamera { arCamera = cam.id; arPeople = []; arOther = []; desk.arPick = nil }
+        guard cam.video.age < 0.5, let pb = cam.video.latest() else { arPeople = []; arOther = []; return }
         arBusy = true
         DispatchQueue.global(qos: .userInitiated).async {
             let f = ARFinder.find(pb)
-            DispatchQueue.main.async { arPeople = f.people; arOther = f.other; arBusy = false }
+            DispatchQueue.main.async {
+                if arCamera == cam.id { arPeople = f.people; arOther = f.other }
+                arBusy = false
+            }
         }
     }
 
@@ -279,7 +285,7 @@ struct TitleDeskWindow: View {
 
     private func monitor(_ label: String, color: Color, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.system(size: 10, weight: .heavy)).foregroundColor(color)
+            Text(label).font(.system(size: 10, weight: .heavy)).foregroundColor(color).lineLimit(1).truncationMode(.middle)
             content().aspectRatio(16 / 9, contentMode: .fit).clipped()
                 .overlay(Rectangle().stroke(color, lineWidth: 2))
         }
