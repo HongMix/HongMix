@@ -2442,6 +2442,8 @@
  "이 그룹의 오버레이를 내립니다 (Esc) · 모두 내리기 ⇧Esc": "Takes this group's overlay out (Esc) · all out ⇧Esc",
  "다음 카드 (↓)": "Next card (↓)",
  "Title Desk: 파일을 읽지 못했습니다": "Title Desk: couldn't read the file",
+ "Title Desk: 이 카드의 데이터 행이 없어 TAKE하지 않았습니다": "Title Desk: this card's data row is gone, not taken",
+ "방송 중인 글자와 다릅니다. TAKE를 누르면 새 글자가 나갑니다": "Differs from the text on air. TAKE puts the new text on air",
  "켜기/끄기 버튼 (점수판·로고)": "On/Off Buttons (scoreboard, logo)",
  "눌러서 켜고 끕니다": "Click to switch it on and off",
  "방송 시간": "On air for",

@@ -60,8 +60,8 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [런다운 · 예약 · 스크립트 (Rundown & Schedule)](#런다운--예약--스크립트-rundown--schedule) | 9 | 9 | 6 |
 | [창 · 화면 (Windows & UI)](#창--화면-windows--ui) | 17 | 18 | 18 |
 | [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 60 | 67 | 45 |
-| [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 18 | 18 | 18 |
-| **합계** | **484** | **660** | **256** |
+| [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 21 | 21 | 21 |
+| **합계** | **487** | **663** | **259** |
 
 ## 전환 (Transition)
 
@@ -685,6 +685,9 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `AVSyncClose` <sup>HM</sup> |  | A/V 싱크 측정 창을 ⌘W처럼 닫습니다 (측정·검사가 멈춥니다). | 이 맥만 |
 | `SnapshotWindow` <sup>HM</sup> | [Value=path] | 모니터를 포함한 메인 창을 PNG로 저장합니다. | 이 맥만 |
 | `ClickWindow` <sup>HM</sup> | Value=title\|sheet,x,y | 그 창에 클릭을 보냅니다 (실제 포인터는 움직이지 않음). | 이 맥만 |
+| `DoubleClickWindow` <sup>HM</sup> | Value=title,x,y | 그 창에 더블클릭을 보냅니다 (실제 포인터는 움직이지 않음). | 이 맥만 |
+| `KeyWindow` <sup>HM</sup> | Value=title,keycode[,shift\|cmd] | 그 창에 키 누름을 보냅니다. 실제 키보드처럼 처리됩니다 (키보드는 건드리지 않음). | 이 맥만 |
+| `TypeWindow` <sup>HM</sup> | Value=title,text | 그 창의 선택된 칸에 글자를 입력합니다. | 이 맥만 |
 | `DragWindow` <sup>HM</sup> | Value=title\|sheet,x,y,x2,y2 | 그 창에 드래그를 보냅니다. | 이 맥만 |
 | `TestScreensChanged` <sup>HM</sup> |  | macOS 화면 구성 변경 알림을 흉내 냅니다. | 이 맥만 |
 | `ShowFocusApproval` <sup>HM</sup> |  | 방해금지 승인 시트를 보입니다. | 이 맥만 |

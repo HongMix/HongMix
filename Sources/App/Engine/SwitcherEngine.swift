@@ -1480,6 +1480,7 @@ final class SwitcherEngine {
         guard overlayOn[c] else { return }
         withState { $0.overlays[c].target = 0 }
         overlayOn[c] = false
+        overlayOutAt[c] = CACurrentMediaTime()
         leftLive(overlayIDs[c], overlay: true)
         switchEvents.send()
     }
@@ -1494,6 +1495,7 @@ final class SwitcherEngine {
         }
         let was = overlayOn[c]
         overlayOn[c] = false
+        overlayOutAt[c] = 0
         if was { leftLive(overlayIDs[c], overlay: true) }
         switchEvents.send()
     }
@@ -1989,6 +1991,8 @@ final class SwitcherEngine {
     }
     @ObservationIgnored private var programChangeHandled = false
     @ObservationIgnored private var overlayOnSince: [CFTimeInterval] = Array(repeating: 0, count: overlayCount)
+    /// When each channel last started keying out (the Title Desk waits for the fade before a new TAKE).
+    @ObservationIgnored private(set) var overlayOutAt: [CFTimeInterval] = Array(repeating: 0, count: overlayCount)
     @ObservationIgnored private var multiCorderStarted: CFTimeInterval = 0
 
     // MARK: Render loop (render thread)

@@ -60,8 +60,8 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Rundown, Schedule & Scripts](#rundown-schedule--scripts) | 9 | 9 | 6 |
 | [Windows & UI](#windows--ui) | 17 | 18 | 18 |
 | [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 60 | 67 | 45 |
-| [Test hooks](#appendix-test-hooks) | 18 | 18 | 18 |
-| **Total** | **484** | **660** | **256** |
+| [Test hooks](#appendix-test-hooks) | 21 | 21 | 21 |
+| **Total** | **487** | **663** | **259** |
 
 ## Transition
 
@@ -685,6 +685,9 @@ For development and screenshots; don't use them on air. Functions marked “this
 | `AVSyncClose` <sup>HM</sup> |  | Closes the A/V Sync Measure window like ⌘W (the measurement or check stops). | this Mac only |
 | `SnapshotWindow` <sup>HM</sup> | [Value=path] | PNG of the main window including the monitors. | this Mac only |
 | `ClickWindow` <sup>HM</sup> | Value=title\|sheet,x,y | Sends a click to that window (never moves the pointer). | this Mac only |
+| `DoubleClickWindow` <sup>HM</sup> | Value=title,x,y | Sends a double click to that window (never moves the pointer). | this Mac only |
+| `KeyWindow` <sup>HM</sup> | Value=title,keycode[,shift\|cmd] | Sends a key press to that window, as from a real keyboard (never touches the keyboard). | this Mac only |
+| `TypeWindow` <sup>HM</sup> | Value=title,text | Types text into that window's focused field. | this Mac only |
 | `DragWindow` <sup>HM</sup> | Value=title\|sheet,x,y,x2,y2 | Sends a drag to that window. | this Mac only |
 | `TestScreensChanged` <sup>HM</sup> |  | Fakes the macOS screen-parameters-changed notification. | this Mac only |
 | `ShowFocusApproval` <sup>HM</sup> |  | Shows the Do Not Disturb approval sheet. | this Mac only |

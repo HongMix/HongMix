@@ -198,6 +198,7 @@ struct HongMixApp: App {
                 .environment(engine)
                 .preferredColorScheme(.dark)
         }
+        .defaultSize(width: 1100, height: 700)
         Window("Title Desk", id: "titledesk") {
             TitleDeskWindow()
                 .id(language + skin + look)
@@ -205,7 +206,6 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 1280, height: 760)
-        .defaultSize(width: 1100, height: 700)
         Window("MultiLayouts", id: "multilayouts") {
             MultiLayoutWindow()
                 .id(language + skin + look)

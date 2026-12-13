@@ -1,6 +1,7 @@
 import Foundation
 import Combine
 import CoreGraphics
+import QuartzCore
 
 /// Title Desk on the live engine (main thread). The desk's cards keep their own text; TAKE writes it into the title
 /// input and keys it on the group's overlay. On air is read from the engine every time: it is the only truth.
@@ -10,8 +11,11 @@ final class TitleDeskEngine: ObservableObject {
     @Published var doc = TitleDeskDoc()
     /// The card TAKE puts on air next (green in the desk).
     @Published var next: UUID?
-    /// A take waiting for the overlay to finish keying out (card id, per channel).
-    private var pending: [Int: UUID] = [:]
+    /// A take waiting for the overlay to finish keying out, or (AR) for the camera to be searched: per channel, the
+    /// card and the object the operator picked. Only the newest one keys in; OUT clears it.
+    private var pending: [Int: (card: UUID, pick: CGRect?)] = [:]
+    /// Channels with a key-in timer running (one per channel).
+    private var timed: Set<Int> = []
     /// What the desk keyed in, per overlay: the card and (AR) the camera it follows. For "out on the next cut".
     private var taken: [Int: (card: UUID, camera: UUID?)] = [:]
     /// AR: the object the operator clicked in the PREVIEW (picture 0…1, top left); nil = the biggest person.
@@ -109,9 +113,36 @@ final class TitleDeskEngine: ObservableObject {
         return out
     }
 
+    /// On air: the desk keyed this card and its title is still on the channel; otherwise (keyed elsewhere, after a
+    /// restart) the title on the channel shows the card's text. Editing a card on air keeps it on air.
     func isOnAir(_ card: TitleDeskCard, group g: Int, _ e: SwitcherEngine) -> Bool {
         guard doc.groups.indices.contains(g), let t = e.input(withID: card.title) as? TitleInput else { return false }
-        return TitleDeskPlan.isOnAir(effective(card, group: g, e), channel: channel(doc.groups[g].overlay, e), current: Self.texts(t))
+        let o = doc.groups[g].overlay, ch = channel(o, e)
+        if let k = taken[o], ch.on, ch.input == card.title { return k.card == card.id }
+        return TitleDeskPlan.isOnAir(effective(card, group: g, e), channel: ch, current: Self.texts(t))
+    }
+
+    /// ms until channel `o` has faded out (0 = not fading).
+    private func fadeLeftMs(_ o: Int, _ e: SwitcherEngine) -> Int {
+        let c = o - 1
+        guard !e.overlayOn[c], e.overlayOutAt[c] > 0 else { return 0 }
+        let left = fadeMs(o, e) - Int((CACurrentMediaTime() - e.overlayOutAt[c]) * 1000)
+        return max(0, left)
+    }
+
+    private func fadeMs(_ o: Int, _ e: SwitcherEngine) -> Int {
+        e.overlaySettings[o - 1].effect == .cut ? 0 : e.overlaySettings[o - 1].durationMs
+    }
+
+    /// Key `card` in once the channel has faded out (after `ms`); a later TAKE in the meantime replaces it.
+    private func queue(_ card: UUID, pick: CGRect?, _ o: Int, afterMs ms: Int, _ e: SwitcherEngine) {
+        pending[o] = (card, pick)
+        guard timed.insert(o).inserted else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(ms + 40)) { [weak self, weak e] in
+            guard let self, let e else { return }
+            self.timed.remove(o)
+            self.finishTake(o, e)
+        }
     }
 
     /// TAKE the NEXT card (or `id`). Then NEXT moves on to the following card of its group.
@@ -129,6 +160,10 @@ final class TitleDeskEngine: ObservableObject {
             e.lastMessage = L("Title Desk: 이 카드의 타이틀 입력이 없습니다")
             return
         }
+        if TitleDeskPlan.rowMissing(group.cards[at.card], rows: source(group: at.group, e)?.rows) {
+            e.lastMessage = L("Title Desk: 이 카드의 데이터 행이 없어 TAKE하지 않았습니다")
+            return
+        }
         let ch = channel(group.overlay, e)
         // the text is written into the input: refuse if that input is also on air somewhere else (Program, another overlay)
         let elsewhere = e.programID == t.id || (0..<SwitcherEngine.overlayCount).contains {
@@ -142,39 +177,36 @@ final class TitleDeskEngine: ObservableObject {
                 e.lastMessage = L("Title Desk: 이 타이틀이 다른 곳에서 방송 중이라 글자를 바꾸지 않았습니다")
                 return
             }
-            keyIn(card, overlay: group.overlay, t, e)
+            // still fading out (an OUT, a timer, an earlier TAKE): writing now would change the fading title
+            let left = fadeLeftMs(group.overlay, e)
+            if left > 0 { queue(card.id, pick: arPick, group.overlay, afterMs: left, e) }
+            else { keyIn(card, pick: arPick, overlay: group.overlay, t, e) }
         case .outThenIn:
             if elsewhere {
                 e.lastMessage = L("Title Desk: 이 타이틀이 다른 곳에서 방송 중이라 글자를 바꾸지 않았습니다")
                 return
             }
-            // a second TAKE during the key-out: the newest card wins, still one key-in
-            let waiting = pending[group.overlay] != nil
-            pending[group.overlay] = card.id
-            if !waiting {
-                e.overlayOut(group.overlay)
-                let ms = e.overlaySettings[group.overlay - 1].effect == .cut ? 0 : e.overlaySettings[group.overlay - 1].durationMs
-                DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(ms + 40)) { [weak self, weak e] in
-                    guard let self, let e else { return }
-                    self.finishTake(group.overlay, e)
-                }
-            }
+            e.overlayOut(group.overlay)
+            queue(card.id, pick: arPick, group.overlay, afterMs: fadeMs(group.overlay, e), e)
         }
         if advance, !group.toggle, let n = doc.groups[at.group].card(after: id) { next = n }
     }
 
     private func finishTake(_ overlay: Int, _ e: SwitcherEngine) {
-        guard let id = pending.removeValue(forKey: overlay), let at = find(id) else { return }
+        let left = fadeLeftMs(overlay, e)   // an earlier timer, and the channel went out again since: wait on
+        if left > 0, let p = pending[overlay] { queue(p.card, pick: p.pick, overlay, afterMs: left, e); return }
+        guard let p = pending.removeValue(forKey: overlay), let at = find(p.card) else { return }
         let card = effective(doc.groups[at.group].cards[at.card], group: at.group, e)   // the data as it is now
         // someone keyed the channel in meanwhile (a Stream Deck, the main window): leave it alone
         guard !e.overlayOn[overlay - 1], let t = e.input(withID: card.title) as? TitleInput else { return }
-        keyIn(card, overlay: overlay, t, e)
+        keyIn(card, pick: p.pick, overlay: overlay, t, e)
     }
 
     /// Write the card's text and key it in. AR: first find the object in the camera (now, it moves) and start
     /// following it; nothing found = no TAKE (a title floating nowhere is worse than none).
-    private func keyIn(_ card: TitleDeskCard, overlay: Int, _ t: TitleInput, _ e: SwitcherEngine) {
+    private func keyIn(_ card: TitleDeskCard, pick: CGRect?, overlay: Int, _ t: TitleInput, _ e: SwitcherEngine) {
         guard card.ar != nil else {
+            pending[overlay] = nil
             ARFollowEngine.shared.stop(graphic: t.id)   // the title may have followed an earlier AR card
             write(card, into: t)
             e.overlayIn(overlay, t.id)
@@ -186,11 +218,13 @@ final class TitleDeskEngine: ObservableObject {
             e.lastMessage = L("Title Desk AR: 카메라 화면이 없습니다")
             return
         }
-        let picked = arPick
+        let picked = pick
+        pending[overlay] = (card.id, pick)   // while the camera is searched: OUT or a newer TAKE cancels this one
         DispatchQueue.global(qos: .userInitiated).async { [weak self, weak e, weak t, weak cam] in
             let f = ARFinder.find(pb)
             DispatchQueue.main.async {
-                guard let self, let e, let t, let cam else { return }
+                guard let self, let e, let t, let cam, self.pending[overlay]?.card == card.id else { return }
+                self.pending[overlay] = nil
                 guard let box = TitleDeskPlan.arTarget(picked: picked, people: f.people, other: f.other) else {
                     e.lastMessage = L("Title Desk AR: 카메라에서 따라갈 대상을 찾지 못해 TAKE하지 않았습니다")
                     return
@@ -206,7 +240,6 @@ final class TitleDeskEngine: ObservableObject {
                 e.overlayIn(overlay, t.id)
                 self.taken[overlay] = (card.id, cam.id)
                 self.startHold(card, overlay, e)
-                self.arPick = nil
             }
         }
     }
@@ -231,11 +264,12 @@ final class TitleDeskEngine: ObservableObject {
         taken[o] = nil
         holdUntil[o] = nil
         let title = e.overlayIDs[o - 1]
+        // a second OUT while it fades: gone at once
+        if !e.overlayOn[o - 1], fadeLeftMs(o, e) > 0 { e.overlayOffImmediate(o) }
         e.overlayOut(o)
         // AR: stop following once the fade is over (stopping now would jump the title back while it fades)
         guard let title, ARFollowEngine.shared.follows[title] != nil else { return }
-        let ms = e.overlaySettings[o - 1].effect == .cut ? 0 : e.overlaySettings[o - 1].durationMs
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(ms + 40)) { [weak e] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(fadeMs(o, e) + 40)) { [weak e] in
             guard let e, !(e.overlayOn[o - 1] && e.overlayIDs[o - 1] == title) else { return }
             ARFollowEngine.shared.stop(graphic: title)
         }

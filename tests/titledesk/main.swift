@@ -183,5 +183,22 @@ do {
     check(!old.toggle && old.cards[0].holdSeconds == 0, "older files: a list group; a negative time becomes 'until OUT'")
 }
 
+// MARK: review fixes
+do {
+    var c = TitleDeskCard(name: "r", title: lowerThird); c.row = 4
+    check(TitleDeskPlan.rowMissing(c, rows: [["a"], ["b"]]), "the card's row is gone from the data: TAKE refuses")
+    check(!TitleDeskPlan.rowMissing(c, rows: Array(repeating: ["x"], count: 5)), "the row is there")
+    check(TitleDeskPlan.rowMissing(c, rows: nil), "the data source itself is gone")
+    var plain = c; plain.row = nil
+    check(!TitleDeskPlan.rowMissing(plain, rows: nil), "a card without data never misses a row")
+
+    var ar = TitleDeskCard(name: "a", title: lowerThird); ar.ar = TitleDeskAR(); ar.ar?.camera = UUID()
+    let here = UUID(); var mine = ar; mine.ar?.camera = here
+    let d = TitleDeskPlan.relinked({ var d = TitleDeskDoc(); d.groups = [TitleDeskGroup(name: "g", cards: [ar, mine])]; return d }(),
+                                   inputs: [(lowerThird, "LT"), (here, "CAM 1")])
+    check(d.groups[0].cards[0].ar?.camera == nil, "import: an AR camera this project doesn't have follows Program")
+    check(d.groups[0].cards[1].ar?.camera == here, "import: a camera that is here stays")
+}
+
 print("\n\(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

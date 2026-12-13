@@ -103,7 +103,12 @@ final class ARFollowEngine: ObservableObject {
         var content: CGRect?   // the graphic's visible part within its frame
         var glide = ARGlide(), glidedAt = 0.0   // render side: the smoothed position
     }
-    private var lock = os_unfair_lock()
+    /// On the heap: `&` on a stored os_unfair_lock has no stable address (the lock may not work).
+    private let lock: UnsafeMutablePointer<os_unfair_lock> = {
+        let p = UnsafeMutablePointer<os_unfair_lock>.allocate(capacity: 1)
+        p.initialize(to: os_unfair_lock())
+        return p
+    }()
     private var slots = [Slot](repeating: Slot(), count: maxFollows)
     private var trackers: [UUID: ARObjectTracker] = [:]
 
@@ -112,10 +117,10 @@ final class ARFollowEngine: ObservableObject {
     func follow(graphic: InputSource, camera: InputSource, box: CGRect, settings: ARFollowSettings? = nil) -> Bool {
         let s = settings ?? follows[graphic.id] ?? ARFollowSettings(camera: camera.id)
         var cfg = s; cfg.camera = camera.id
-        os_unfair_lock_lock(&lock)
+        os_unfair_lock_lock(lock)
         let k = slots.firstIndex { $0.graphic == graphic.id } ?? slots.firstIndex { $0.graphic == nil }
         if let k { slots[k] = Slot(graphic: graphic.id, settings: cfg) }
-        os_unfair_lock_unlock(&lock)
+        os_unfair_lock_unlock(lock)
         guard k != nil else { return false }
         trackers[graphic.id]?.stop()
         trackers[graphic.id] = ARObjectTracker(graphic: graphic, camera: camera, box: box, engine: self)
@@ -126,9 +131,9 @@ final class ARFollowEngine: ObservableObject {
 
     func stop(graphic: UUID) {
         trackers.removeValue(forKey: graphic)?.stop()
-        os_unfair_lock_lock(&lock)
+        os_unfair_lock_lock(lock)
         for k in slots.indices where slots[k].graphic == graphic { slots[k] = Slot() }
-        os_unfair_lock_unlock(&lock)
+        os_unfair_lock_unlock(lock)
         follows[graphic] = nil
         status[graphic] = nil
     }
@@ -140,25 +145,25 @@ final class ARFollowEngine: ObservableObject {
         guard follows[graphic] != nil else { return }
         var cfg = s; cfg.camera = follows[graphic]!.camera
         follows[graphic] = cfg
-        os_unfair_lock_lock(&lock)
+        os_unfair_lock_lock(lock)
         for k in slots.indices where slots[k].graphic == graphic { slots[k].settings = cfg }
-        os_unfair_lock_unlock(&lock)
+        os_unfair_lock_unlock(lock)
     }
 
     // MARK: tracker queues
 
     fileprivate func measure(_ graphic: UUID, _ box: CGRect?, confidence: Float, at t: Double) -> (lost: Bool, last: CGRect?) {
-        os_unfair_lock_lock(&lock)
-        defer { os_unfair_lock_unlock(&lock) }
+        os_unfair_lock_lock(lock)
+        defer { os_unfair_lock_unlock(lock) }
         guard let k = slots.firstIndex(where: { $0.graphic == graphic }) else { return (false, nil) }
         slots[k].track.measure(box, confidence: confidence, at: t)
         return (slots[k].track.lost(at: t), slots[k].track.box(at: t) ?? box)
     }
 
     fileprivate func setContent(_ graphic: UUID, _ r: CGRect?) {
-        os_unfair_lock_lock(&lock)
+        os_unfair_lock_lock(lock)
         for k in slots.indices where slots[k].graphic == graphic { slots[k].content = r }
-        os_unfair_lock_unlock(&lock)
+        os_unfair_lock_unlock(lock)
     }
 
     fileprivate func report(_ graphic: UUID, lost: Bool) {
@@ -171,9 +176,9 @@ final class ARFollowEngine: ObservableObject {
     /// For an overlay showing `graphic`: how far to move it (picture fractions, +y down) and how much of it to
     /// show. Nil = not an AR follow (draw as usual). Shown only while its camera is `onAir` (Program).
     func shift(graphic: UUID, onAir: UUID?, at t: Double) -> (dx: CGFloat, dy: CGFloat, alpha: CGFloat)? {
-        os_unfair_lock_lock(&lock)
-        guard let k = slots.firstIndex(where: { $0.graphic == graphic }) else { os_unfair_lock_unlock(&lock); return nil }
-        defer { os_unfair_lock_unlock(&lock) }
+        os_unfair_lock_lock(lock)
+        guard let k = slots.firstIndex(where: { $0.graphic == graphic }) else { os_unfair_lock_unlock(lock); return nil }
+        defer { os_unfair_lock_unlock(lock) }
         let s = slots[k]
         guard s.settings.camera == onAir, let box = s.track.box(at: t), let content = s.content else {
             slots[k].glide.reset()   // next time on air it starts where it belongs, not gliding in from the old spot

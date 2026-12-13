@@ -63,7 +63,6 @@ struct TitleDeskWindow: View {
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .background(Capsule().fill(ch.on ? Theme.program : Color.gray.opacity(0.3)))
                     .foregroundColor(.white)
-                    .id(tick)
             }
             Menu {
                 Button(L("내보내기…")) { exportDesk() }
@@ -138,7 +137,11 @@ struct TitleDeskWindow: View {
         let missing = engine.input(withID: c.title) == nil
         let empty = !desk.emptyFields(c, group: gi, engine).isEmpty
         let isNext = desk.next == c.id
-        let shown = desk.effective(c, group: gi, engine).values
+        let eff = desk.effective(c, group: gi, engine), shown = eff.values
+        // on air, but edited since: TAKE again puts the new text on air
+        let changed = onAir && (engine.input(withID: c.title) as? TitleInput).map {
+            !TitleDeskPlan.isOnAir(eff, channel: TitleDeskChannel(input: $0.id, on: true), current: TitleDeskEngine.texts($0))
+        } ?? false
         return HStack(spacing: 6) {
             Rectangle().fill(onAir ? Theme.program : .clear).frame(width: 4)
             VStack(alignment: .leading, spacing: 1) {
@@ -160,6 +163,10 @@ struct TitleDeskWindow: View {
                     if onAir, let h = desk.holdUntil[desk.doc.groups[gi].overlay], h.card == c.id {
                         Text("\(max(0, Int(h.until.timeIntervalSinceNow.rounded(.up)))) s")
                             .font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundColor(Theme.program)
+                    }
+                    if changed {
+                        Circle().fill(Color.orange).frame(width: 7, height: 7)
+                            .help(L("방송 중인 글자와 다릅니다. TAKE를 누르면 새 글자가 나갑니다"))
                     }
                     if c.ar != nil { Text("AR").font(.system(size: 9, weight: .heavy)).foregroundColor(.yellow) }
                     if isNext { Text("NEXT").font(.system(size: 9, weight: .heavy)).foregroundColor(Theme.preview) }
@@ -191,7 +198,6 @@ struct TitleDeskWindow: View {
                 if let k = desk.doc.groups.firstIndex(where: { $0.id == group }) { desk.doc.groups[k].cards.removeAll { $0.id == c.id } }
             }
         }
-        .id("\(c.id)\(tick)")
     }
 
     /// The card's first text in the title's own field order (the name, not "Description").
@@ -434,7 +440,6 @@ struct TitleDeskWindow: View {
                     Text(L("이 카드의 타이틀 입력이 없습니다")).foregroundColor(.red)
                 }
             }
-            .id(tick / 4)
         } else {
             Text(L("카드를 클릭하면 여기서 글자를 고칩니다. 바꾼 글자는 TAKE를 눌러야 방송에 나갑니다."))
                 .font(.system(size: 11)).foregroundColor(.secondary)

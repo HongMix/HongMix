@@ -157,8 +157,17 @@ enum TitleDeskPlan {
             for c in d.groups[g].cards.indices where !ids.contains(d.groups[g].cards[c].title) {
                 if let m = inputs.first(where: { $0.name == d.groups[g].cards[c].titleName }) { d.groups[g].cards[c].title = m.id }
             }
+            for c in d.groups[g].cards.indices {   // a camera from another project: follow whatever is on Program
+                if let cam = d.groups[g].cards[c].ar?.camera, !ids.contains(cam) { d.groups[g].cards[c].ar?.camera = nil }
+            }
         }
         return d
+    }
+
+    /// A data card whose row (or whole source, `rows` nil) is gone: TAKE would show the previous card's text.
+    static func rowMissing(_ card: TitleDeskCard, rows: [[String]]?) -> Bool {
+        guard let r = card.row else { return false }
+        return !(rows?.indices.contains(r) ?? false)
     }
 
     /// The text a card shows: its own values, with the linked fields from its data row (unless typed by hand).

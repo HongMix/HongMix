@@ -4750,6 +4750,36 @@
   "hongmix_extension": true
  },
  {
+  "name": "DoubleClickWindow",
+  "section": "Test hooks",
+  "params": "Value=title,x,y",
+  "en": "Sends a double click to that window (never moves the pointer).",
+  "ko": "그 창에 더블클릭을 보냅니다 (실제 포인터는 움직이지 않음).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true
+ },
+ {
+  "name": "KeyWindow",
+  "section": "Test hooks",
+  "params": "Value=title,keycode[,shift|cmd]",
+  "en": "Sends a key press to that window, as from a real keyboard (never touches the keyboard).",
+  "ko": "그 창에 키 누름을 보냅니다. 실제 키보드처럼 처리됩니다 (키보드는 건드리지 않음).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true
+ },
+ {
+  "name": "TypeWindow",
+  "section": "Test hooks",
+  "params": "Value=title,text",
+  "en": "Types text into that window's focused field.",
+  "ko": "그 창의 선택된 칸에 글자를 입력합니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true
+ },
+ {
   "name": "DragWindow",
   "section": "Test hooks",
   "params": "Value=title|sheet,x,y,x2,y2",

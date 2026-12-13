@@ -36,9 +36,10 @@ enum ARPlace {
             case .left, .right: return p.x >= margin && p.x + content.width <= 1 - margin
             }
         }
-        let opposite: [ARAnchor: ARAnchor] = [.above: .below, .below: .above, .left: .right, .right: .left]
+        let o: ARAnchor   // the other side (a switch: this runs on the render thread, no allocation)
+        switch anchor { case .above: o = .below; case .below: o = .above; case .left: o = .right; case .right: o = .left }
         var p = place(anchor)
-        if !fitsAcross(anchor, p), let o = opposite[anchor], fitsAcross(o, place(o)) { p = place(o) }
+        if !fitsAcross(anchor, p), fitsAcross(o, place(o)) { p = place(o) }
         if !fits(p) {   // slide along the edge; a graphic wider than the picture stays centred
             p.x = content.width > 1 - 2 * margin ? (1 - content.width) / 2 : min(max(p.x, margin), 1 - margin - content.width)
             p.y = content.height > 1 - 2 * margin ? (1 - content.height) / 2 : min(max(p.y, margin), 1 - margin - content.height)
