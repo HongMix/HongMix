@@ -57,14 +57,12 @@ struct AuxMatrixWindow: View {
                 Spacer()
                 Toggle(L("항상 위"), isOn: $onTop).toggleStyle(.checkbox).fixedSize()
             }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    ForEach(2...4, id: \.self) { b in row(b) }
-                }
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(2...4, id: \.self) { b in row(b) }
             }
         }
         .padding(14)
-        .frame(minWidth: 640, minHeight: 300)
+        .fittedToolWindow(width: 900, minWidth: 640)
         .background(WindowGrabber { w in window = w; w.level = onTop ? .floating : .normal })
         .onChange(of: onTop) { _, v in window?.level = v ? .floating : .normal }
         .toolWindow("auxmatrix")

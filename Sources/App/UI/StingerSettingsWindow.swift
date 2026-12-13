@@ -39,7 +39,7 @@ struct StingerSettingsWindow: View {
             }
         }
         .padding(16)
-        .frame(minWidth: 620, minHeight: 600)
+        .fittedToolWindow(width: 680, minWidth: 620)
         .toolWindow("stingers")
     }
 
@@ -88,8 +88,8 @@ private struct StingerSlotEditor: View {
     private var path: String { engine.input(withID: engine.stingers[i].inputID)?.config.url ?? "" }
 
     var body: some View {
-        Form {
-            Section("Stinger \(slot)") {
+        VStack(alignment: .leading, spacing: 10) {
+            sec("Stinger \(slot)") {
                 TextField(L("이름"), text: Bindable(engine).stingers[i].name, prompt: Text(L("비우면 미디어 이름")))
                 Picker(L("미디어 입력"), selection: Bindable(engine).stingers[i].inputID) {
                     Text(L("없음")).tag(UUID?.none)
@@ -101,7 +101,7 @@ private struct StingerSlotEditor: View {
                     LabeledContent(L("길이"), value: Lf("%@초 · %@프레임", String(format: "%.2f", info.duration), "\(info.frames)"))
                 }
             }
-            Section(L("컷 지점")) {
+            sec(L("컷 지점")) {
                 if let r = result, analyzedPath == path { filmstrip(r) }
                 let dur = result.map { $0.info.duration } ?? infos[path]?.duration ?? 10
                 // the full width of the filmstrip, so the knob sits under the marker
@@ -125,7 +125,7 @@ private struct StingerSlotEditor: View {
                     Text(L("투명 부분 없음, 컷 지점을 직접 정하세요")).font(.caption).foregroundColor(.orange)
                 }
             }
-            Section(L("소리")) {
+            sec(L("소리")) {
                 Toggle(L("Stinger 소리 내보내기"), isOn: Bindable(engine).stingers[i].audio)
                 HStack {
                     Text(L("음량"))
@@ -141,16 +141,25 @@ private struct StingerSlotEditor: View {
                         .font(.caption).foregroundColor(.orange)
                 }
             }
-            Section(L("단축키 / API")) {
+            sec(L("단축키 / API")) {
                 LabeledContent(L("단축키")) { Text("⌃⌥\(slot)").font(BC.mono(12, .bold)) }
                 LabeledContent("API", value: "Stinger\(slot) · SetStinger\(slot)")
                 LabeledContent(L("런다운 동작"), value: "Stinger\(slot)")
             }
         }
-        .formStyle(.grouped)
         .textFieldStyle(.roundedBorder)
         .onAppear { loadInfos(); analyze(apply: false) }
         .onChange(of: path) { _, _ in result = nil; badge = ""; analyze(apply: false) }
+    }
+
+    /// One group of settings on a dark panel (the window scrolls as a whole; no inner Form scrolling).
+    private func sec<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title.uppercased()).font(.system(size: 10, weight: .heavy)).tracking(0.5).foregroundColor(.secondary)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .bcPanel()
     }
 
     private func itemLabel(_ m: InputSource) -> String {

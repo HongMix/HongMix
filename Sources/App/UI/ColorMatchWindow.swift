@@ -299,21 +299,19 @@ struct ColorMatchWindow: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                pickers
-                KeyPicker(selection: $m.area, items: ColorMatch.Area.allCases.map { ($0, $0.label) })
-                pictures.bcPanel()
-                scopes.bcPanel()
-                metrics
-                table.bcPanel()
-                options
-                buttons
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
+        VStack(alignment: .leading, spacing: 12) {
+            pickers
+            KeyPicker(selection: $m.area, items: ColorMatch.Area.allCases.map { ($0, $0.label) })
+            pictures.bcPanel()
+            scopes.bcPanel()
+            metrics
+            table.bcPanel()
+            options
+            buttons
         }
-        .frame(minWidth: 860, minHeight: 600)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .fittedToolWindow(width: 940, minWidth: 860)
         .onAppear {
             m.engine = engine
             if m.referenceID == nil {

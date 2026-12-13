@@ -76,3 +76,76 @@ struct ToolWindowToggles: View {
         }
     }
 }
+
+// MARK: window size fitted to the content
+
+private struct ContentHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// A tool window's content in a vertical scroll view whose window is sized to the content's ideal height
+/// (so nothing is hidden at the default size), never smaller than that (minimum size), and clamped to the visible
+/// screen (then it scrolls). A saved frame is kept unless it is smaller than the minimum. Width: `width` is the
+/// default content width, `minWidth` the narrowest that keeps every label whole.
+private struct FittedToolWindow<Content: View>: View {
+    let width: CGFloat
+    let minWidth: CGFloat
+    let content: Content
+    @Environment(\.toolSnapshot) private var snapshot
+    @ViewState private var window: NSWindow?
+    @ViewState private var contentHeight: CGFloat = 0
+    @ViewState private var sizedOnce = false
+
+    var body: some View {
+        if snapshot {
+            content.fixedSize(horizontal: false, vertical: true)
+        } else {
+            ScrollView(.vertical) {
+                content
+                    .fixedSize(horizontal: false, vertical: true)
+                    .background(GeometryReader { g in Color.clear.preference(key: ContentHeightKey.self, value: g.size.height) })
+            }
+            .frame(minWidth: minWidth, idealWidth: width, maxWidth: .infinity, maxHeight: .infinity)
+            .onPreferenceChange(ContentHeightKey.self) { h in
+                guard abs(h - contentHeight) > 0.5 else { return }
+                contentHeight = h
+                DispatchQueue.main.async { fit() }
+            }
+            .background(WindowGrabber { w in window = w; DispatchQueue.main.async { fit() } })
+        }
+    }
+
+    private func fit() {
+        guard let w = window, contentHeight > 0 else { return }
+        let visible = (w.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let chrome = max(0, w.frame.height - w.contentLayoutRect.height)
+        let maxContentH = max(200, visible.height - chrome)
+        let wantH = min(ceil(contentHeight), maxContentH)
+        let wantMinW = min(minWidth, visible.width)
+        w.contentMinSize = NSSize(width: wantMinW, height: wantH)
+        let cur = w.contentLayoutRect.size
+        var size = NSSize(width: max(cur.width, wantMinW), height: max(cur.height, wantH))
+        if !sizedOnce && cur.width < width { size.width = min(width, visible.width) }   // first show: the default width
+        size.height = min(size.height, maxContentH)
+        size.width = min(size.width, visible.width)
+        sizedOnce = true
+        guard abs(size.width - cur.width) > 0.5 || abs(size.height - cur.height) > 0.5
+                || !visible.contains(w.frame) else { return }
+        var f = w.frameRect(forContentRect: NSRect(origin: .zero, size: size))
+        // keep the top-left corner, then pull the frame onto the visible screen
+        f.origin = NSPoint(x: w.frame.minX, y: w.frame.maxY - f.height)
+        if f.maxX > visible.maxX { f.origin.x = visible.maxX - f.width }
+        if f.minX < visible.minX { f.origin.x = visible.minX }
+        if f.minY < visible.minY { f.origin.y = visible.minY }
+        if f.maxY > visible.maxY { f.origin.y = visible.maxY - f.height }
+        w.setFrame(f, display: true, animate: false)
+    }
+}
+
+extension View {
+    /// Wraps a tool window's content: window sized to fit it (see FittedToolWindow).
+    func fittedToolWindow(width: CGFloat, minWidth: CGFloat) -> some View {
+        FittedToolWindow(width: width, minWidth: minWidth, content: self)
+    }
+}

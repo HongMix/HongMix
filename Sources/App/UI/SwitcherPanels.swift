@@ -2108,7 +2108,7 @@ struct BusManagerSheet: View {
             }
             Text(L("칸 클릭 = 켜기/끄기 · 위아래로 끌기 = 보내는 음량 · ⌥클릭 = Pre/Post. 버스를 쓰기 시작하면 믹서에 자동으로 나타납니다."))
                 .font(.caption).foregroundColor(.secondary)
-            ScrollView([.vertical, .horizontal]) {
+            ScrollView(floating ? [.horizontal] : [.vertical, .horizontal]) {
                 Grid(alignment: .center, horizontalSpacing: 6, verticalSpacing: 4) {
                     GridRow {
                         Text(L("입력")).font(.caption.bold()).frame(width: 180, alignment: .leading)
@@ -2172,6 +2172,7 @@ struct BusManagerSheet: View {
         .frame(minWidth: 820, minHeight: 460)
         .frame(width: floating ? nil : 900, height: floating ? nil : 600)
         .modifier(ToolWindowMark(id: floating ? "audiomatrix" : nil))
+        .modifier(FitIfFloating(floating: floating))
     }
 
     private func legend(_ c: Color, _ t: String, _ d: String) -> some View {
@@ -2180,6 +2181,13 @@ struct BusManagerSheet: View {
                 .clipShape(RoundedRectangle(cornerRadius: 2))
             Text(d).font(.caption2).foregroundColor(.secondary)
         }
+    }
+}
+
+private struct FitIfFloating: ViewModifier {
+    let floating: Bool
+    func body(content: Content) -> some View {
+        if floating { content.fittedToolWindow(width: 960, minWidth: 720) } else { content }
     }
 }
 
