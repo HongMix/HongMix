@@ -7,7 +7,7 @@ for ok in ["~/Movies/a.mp4", "/Users/op/Desktop/show/b.mov", "~/Pictures/x.png",
 }
 for bad in ["~/Documents/tax.pdf", "~/Library/Preferences/x.plist", "/etc/passwd", "~/.ssh/id_rsa",
             "~/Movies/../Documents/a.pdf", "~/Movies/.hidden/a.mp4", "file:///Users/op/Movies/a.mp4",
-            "relative/a.mp4", "/Volumes", "/Volumes/Macintosh HD/../Users/op/Documents/a.txt", "/etc/passwd\u{0}/../../Users/op/Movies/x", "~/Movies/a\nb.mp4", "/Volumes/../etc/hosts", "/Users/op/MoviesX/a.mp4"] {
+            "relative/a.mp4", "/Volumes", "/Volumes/Macintosh HD/../Users/op/Documents/a.txt", "/etc/passwd\u{0}/../../Users/op/Movies/x", "~/Movies/a\nb.mp4", "/Volumes/../etc/hosts", "/Users/op/MoviesX/a.mp4", "/Volumes/TM/Backups.backupdb/Mac/x.mov", "/Volumes/Backups of Mac/x.mov"] {
     check(!RemotePaths.allowed(bad, home: h), "refuse \(bad)")
 }
 // a symlink out of a media folder is followed

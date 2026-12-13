@@ -439,12 +439,24 @@ final class VideoCueEngine: ObservableObject {
         case "videocuelistsave":    // Value = file path (.hmcues) — the shown playlist
             guard !value.isEmpty else { return "Value=file path" }
             guard APIProcessor.remotePathOK(value) else { return "From another device only files in Movies, Pictures, Music, Desktop, Downloads or an external disk" }
+            // 2.9.4: from another device only a cue list file (.hmcues) — any other file in the media folders
+            // (a video, a photo) was overwritten with the list
+            if APIProcessor.isRemoteCall, (value as NSString).pathExtension.lowercased() != "hmcues" {
+                return "From another device only a .hmcues file"
+            }
             do { try saveList(shown, to: URL(fileURLWithPath: (value as NSString).expandingTildeInPath)) } catch { return error.localizedDescription }
         case "videocuelistload":    // Value = file path — a saved cue list as a new playlist
             guard APIProcessor.remotePathOK(value) else { return "From another device only files in Movies, Pictures, Music, Desktop, Downloads or an external disk" }
             guard !value.isEmpty, FileManager.default.fileExists(atPath: (value as NSString).expandingTildeInPath) else { return "File not found" }
             do {
-                let missing = try loadList(from: URL(fileURLWithPath: (value as NSString).expandingTildeInPath))
+                let url = URL(fileURLWithPath: (value as NSString).expandingTildeInPath)
+                // 2.9.4: from another device the media inside the list must pass the same check as VideoCueAdd
+                if APIProcessor.isRemoteCall {
+                    let (l, _) = try VideoCueEngine.readList(from: url)
+                    let paths = l.cues.map(\.path) + [l.background?.path ?? ""] + (l.frames ?? [:]).values.map(\.path)
+                    guard paths.filter({ !$0.isEmpty }).allSatisfy(APIProcessor.remotePathOK) else { return "From another device only files in Movies, Pictures, Music, Desktop, Downloads or an external disk" }
+                }
+                let missing = try loadList(from: url)
                 if missing > 0 { return "Loaded; \(missing) media file(s) not found on this Mac" }
             } catch { return "Not a cue list file" }
         case "videocuelistadd":     // Value = name (shows the new playlist)
@@ -469,8 +481,9 @@ final class VideoCueEngine: ObservableObject {
                     ?? gs.first(where: { $0.name.caseInsensitiveCompare(v) == .orderedSame }) else { return "Group not found" }
             goGroup(g.id)
         case "videocueadd":
-            guard !value.isEmpty, FileManager.default.fileExists(atPath: value) else { return "Value=file path" }
-            guard APIProcessor.remotePathOK(value) else { return "From another device only files in Movies, Pictures, Music, Desktop, Downloads or an external disk" }
+            // 2.9.4: the path check first, so another device can't learn which files exist elsewhere
+            guard !value.isEmpty, APIProcessor.remotePathOK(value) else { return value.isEmpty ? "Value=file path" : "From another device only files in Movies, Pictures, Music, Desktop, Downloads or an external disk" }
+            guard FileManager.default.fileExists(atPath: value) else { return "Value=file path" }
             add(paths: [value])
         default: return "Unknown Video Cue function"
         }

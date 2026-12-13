@@ -50,4 +50,9 @@ check(APIRules.basicPassword("Basic " + Data(":geheim".utf8).base64EncodedString
 check(APIRules.basicPassword("Basic " + Data("x:a:b".utf8).base64EncodedString()) == "a:b", "password with colon")
 check(APIRules.basicPassword("Bearer abc") == nil && APIRules.basicPassword(nil) == nil, "no basic header")
 
+for l in ["POST / HTTP/1.1", "GET /api HTTP/1.0", "options * http/1.1", "Host: 127.0.0.1:8099", "Origin: https://evil.example",
+          "Content-Type: text/plain", "Sec-Fetch-Site: cross-site"] { check(APIRules.looksLikeHTTP(l), "HTTP line: \(l)") }
+for l in ["FUNCTION Cut", "FUNCTION SetText Input=1&Value=Time: 10:00", "TALLY", "XMLTEXT vmix/inputs/input[1]/@title",
+          "SUBSCRIBE TALLY", "QUIT", "FUNCTION StartStreaming", "ACTS Input 1"] { check(!APIRules.looksLikeHTTP(l), "TCP command: \(l)") }
+
 if fails == 0 { print("apirules: all tests passed") } else { print("apirules: \(fails) failed"); exit(1) }

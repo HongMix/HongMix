@@ -38,6 +38,16 @@ enum APIRules {
         mutating func succeeded() { failures = [] }
     }
 
+    /// 2.9.4: a line of an HTTP request (request line or header) arriving on the TCP API port.
+    static func looksLikeHTTP(_ line: String) -> Bool {
+        let first = line.prefix { $0 != " " }
+        let methods: Set<String> = ["GET", "POST", "PUT", "HEAD", "OPTIONS", "DELETE", "PATCH", "CONNECT", "TRACE"]
+        if methods.contains(first.uppercased()), line.range(of: " HTTP/", options: .caseInsensitive) != nil { return true }
+        // "Host: …", "Origin: …", "Content-Type: …": a header name followed by ": " (no TCP command looks like that)
+        if first.count > 1, first.hasSuffix(":"), first.dropLast().allSatisfy({ $0.isLetter || $0 == "-" }) { return true }
+        return false
+    }
+
     /// The password from an "Authorization: Basic …" header (any user name).
     static func basicPassword(_ header: String?) -> String? {
         guard let a = header, a.lowercased().hasPrefix("basic "), let d = Data(base64Encoded: String(a.dropFirst(6))),

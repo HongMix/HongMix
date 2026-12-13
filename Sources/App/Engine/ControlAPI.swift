@@ -99,6 +99,8 @@ final class HTTPAPIServer {
     private let queue = DispatchQueue(label: "HongMix.http")
     private let thumbQueue = DispatchQueue(label: "HongMix.http.thumbs", qos: .utility)   // JPEG work never delays commands
     private var webGuard = APIRules.WebPageGuard()   // queue
+    /// 2.9.4: wrong web/HTTP passwords per device: 5 in a minute → that device waits a minute (queue)
+    private var basicGuards: [String: APIRules.WebPageGuard] = [:]
 
     var isRunning: Bool { listener != nil }
     /// Only the Talent Cue paths answer (the Backstage helper) — 2.8.5.
@@ -202,9 +204,20 @@ final class HTTPAPIServer {
                     return
                 }
                 self.webGuard.succeeded()
-            } else if let deny = HTTPAPIServer.reject(headers, path: authPath) {
-                self.reply(conn, deny.0, "text/plain; charset=utf-8", Data(deny.1.utf8), extra: deny.2)
-                return
+            } else {
+                let now = ProcessInfo.processInfo.systemUptime
+                if self.basicGuards[peer]?.blocked(now: now) == true {
+                    self.reply(conn, "429 Too Many Requests", "text/plain; charset=utf-8", Data("too many wrong passwords, wait a minute".utf8))
+                    return
+                }
+                if let deny = HTTPAPIServer.reject(headers, path: authPath) {
+                    if deny.0.hasPrefix("401"), headers["authorization"] != nil {     // a password was sent, and it was wrong
+                        if self.basicGuards.count > 256 { self.basicGuards = self.basicGuards.filter { $0.value.blocked(now: now) } }
+                        self.basicGuards[peer, default: APIRules.WebPageGuard()].failed(now: now)
+                    }
+                    self.reply(conn, deny.0, "text/plain; charset=utf-8", Data(deny.1.utf8), extra: deny.2)
+                    return
+                }
             }
             // 2.8.10: web remote status badge — which other remotes are open / just sent a command (tokens only, in memory)
             if let tok = RemoteClients.token(headers) {
@@ -525,6 +538,13 @@ final class TCPAPIServer {
             let lineData = client.buffer.subdata(in: client.buffer.startIndex..<r.lowerBound)
             client.buffer.removeSubrange(client.buffer.startIndex..<r.upperBound)
             let line = String(decoding: lineData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            // 2.9.4: an HTTP request (a web page's fetch to 127.0.0.1:8099) is never a TCP API client: its body
+            // lines would otherwise run as commands from this Mac. Close at the first request or header line.
+            if APIRules.looksLikeHTTP(line) {
+                client.buffer.removeAll()
+                client.conn.cancel()
+                return
+            }
             if !line.isEmpty { handle(line, client) }
         }
     }

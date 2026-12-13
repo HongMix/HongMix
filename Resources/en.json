@@ -3474,5 +3474,6 @@
   "웹 페이지가 1분에 3번 넘게 멈춰 다시 불러오기를 멈췄습니다 — 입력을 다시 시작하세요": "The web page stopped more than 3 times in a minute, so reloading has stopped — restart the input",
   "런다운 항목 안의 런다운 이동 동작은 건너뜁니다": "Rundown moves inside a rundown item's actions are skipped",
   "리플레이를 지우는 중입니다 — 잠시 뒤 다시 누르세요": "Clearing the replay buffer — press again in a moment",
-  "리플레이 인코더를 정리하는 중 — 잠시 뒤 다시 누르세요": "Replay encoders are still closing — press again in a moment"
+  "리플레이 인코더를 정리하는 중 — 잠시 뒤 다시 누르세요": "Replay encoders are still closing — press again in a moment",
+  "런다운 이동이 8번 이어져 멈췄습니다 (항목끼리 서로 이동하는지 확인하세요)": "The rundown stopped after 8 moves in a row (check for items that move to each other)"
 }

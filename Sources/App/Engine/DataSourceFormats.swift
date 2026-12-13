@@ -26,6 +26,8 @@ struct DataSourceConfig: Codable, Identifiable, Equatable {
     var loop = true
     /// Rows ↔ columns: for sheets laid out as "label | value" lines (the first column becomes the column names).
     var transpose = false
+    /// 2.9.4: added from another device (API): its image cells may name web pictures only, not this Mac's files.
+    var addedRemotely = false
 
     init(name: String, url: String) {
         self.name = name
@@ -47,6 +49,7 @@ struct DataSourceConfig: Codable, Identifiable, Equatable {
         autoNextSeconds = v(.autoNextSeconds, 10)
         loop = v(.loop, true)
         transpose = v(.transpose, false)
+        addedRemotely = v(.addedRemotely, false)
     }
 
     /// The row after `current` moved by `d` among `count` rows: wraps when `wrap`, else stops at the ends.

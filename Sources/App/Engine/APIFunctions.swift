@@ -110,6 +110,32 @@ enum APIProcessor {
         return perform(function, q, e)
     }
 
+    /// True while a call from another device runs.
+    static var isRemoteCall: Bool { remoteCaller }
+
+    /// 2.9.4: runs `body` with this Mac's rights — for actions the operator stored here (a rundown item's
+    /// actions run as the operator made them, also when NEXT came from Companion on another device).
+    @discardableResult
+    static func asLocal<T>(_ body: () -> T) -> T {
+        let was = remoteCaller
+        remoteCaller = false
+        defer { remoteCaller = was }
+        return body()
+    }
+
+    /// 2.9.4: functions another device may not store for later (a schedule, a MIDI mapping): stored actions
+    /// run with this Mac's rights, so storing one of these would get round the file and test-hook limits.
+    static let remoteStoreRefused: Set<String> = localOnly.union([
+        "addinput", "browsernavigate", "snapshot", "snapshotinput", "listadd", "setlut", "setimage",
+        "setrecordbackup", "setrecordspill", "streamingseturl", "streamingsetkey", "datasourceadd",
+        "videocuebackground", "videocueframe", "videocuelistsave", "videocuelistload", "videocueadd",
+        "scheduleadd", "midilearn"])
+    private static func storeRefused(_ function: String) -> String? {
+        guard remoteCaller, remoteStoreRefused.contains(function.trimmingCharacters(in: .whitespaces).lowercased())
+        else { return nil }
+        return "From another device this function can't be stored (schedule / MIDI): set it up on this Mac"
+    }
+
     /// From another device only web addresses: file:// would read the operator's files.
     private static func remoteURLOK(_ s: String) -> Bool {
         guard remoteCaller else { return true }
@@ -1026,6 +1052,7 @@ enum APIProcessor {
             let parts = value.split(separator: ",", maxSplits: 3, omittingEmptySubsequences: false).map { String($0).trimmingCharacters(in: .whitespaces) }
             let t = (parts.first ?? "").split(separator: ":").compactMap { Int($0) }
             guard parts.count >= 2, t.count >= 2, (0...23).contains(t[0]), (0...59).contains(t[1]) else { return "Value=HH:MM[:SS],Function[,Input[,Value]]" }
+            if let refused = storeRefused(parts[1]) { return refused }
             var a = ScheduledAction()
             a.hour = t[0]; a.minute = t[1]; a.second = t.count > 2 ? min(59, max(0, t[2])) : 0
             a.function = parts[1]
@@ -1091,7 +1118,9 @@ enum APIProcessor {
             let parts = value.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
             guard parts.count == 2 else { return "Value=Name,URL" }
             guard remoteURLOK(parts[1]) else { return "Value=Name,http(s) address" }
-            e.dataSources.add(DataSourceConfig(name: parts[0], url: parts[1]))
+            var cfg = DataSourceConfig(name: parts[0], url: parts[1])
+            cfg.addedRemotely = remoteCaller
+            e.dataSources.add(cfg)
         case "datasourcebind":    // HongMix extension: Input=title SelectedName=field
                                   // Value="Name,ColumnIndex-or-ColumnName[,text|image|color|visible|table[,+N|-N|N]]"
                                   // Format="Naam: {0}" (text; {0} = the cell, {Column} = another column of the row)
@@ -1135,6 +1164,7 @@ enum APIProcessor {
             i.multiCorder = value.lowercased() != "off"
         // HongMix MIDI extensions (MIDIControl.swift)
         case "midilearn":        // Value=Function|Input|Value — next MIDI message maps to it ("" / cancel = stop)
+            if let fn = value.split(separator: "|").first, let refused = storeRefused(String(fn)) { return refused }
             return e.midi.apiLearn(value)
         case "midienable":       // Value=on|off (empty = toggle)
             let v = value.lowercased()
@@ -1618,6 +1648,9 @@ enum APIProcessor {
         let o = streams[idx]
         switch fn {
         case "streamingseturl":
+            // 2.9.4: from another device a network address only — a file path here was overwritten with the
+            // stream (the output wrote to it) once streaming started
+            guard remoteStreamOK(text) else { return "Value=rtmp(s):// or srt:// address" }
             if text.lowercased().hasPrefix("srt://") {
                 o.config.proto = .custom
                 o.config.customURL = text
