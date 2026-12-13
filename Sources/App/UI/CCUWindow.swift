@@ -10,6 +10,8 @@ struct CCUWindow: View {
     @ViewState private var mode = WallMode.grid
     @ViewState private var panelRight = true
     @ViewState private var tick = 0
+    /// Panel tab: what the camera itself does, or HongMix's colour correction on the input.
+    @ViewState private var correction = false
 
     enum WallMode { case grid, solo, compare }
 
@@ -26,13 +28,25 @@ struct CCUWindow: View {
                 HStack(spacing: 0) {
                     wall
                     Divider()
-                    ScrollView { VStack(spacing: 10) { panelSections }.padding(10) }.frame(width: 390)
+                    VStack(spacing: 10) {
+                        cameraBar
+                        panelTabs
+                        if correction { correctionPanel } else { ScrollView { VStack(spacing: 10) { cameraSections } } }
+                    }
+                    .padding(10).frame(width: 390)
                 }
             } else {
                 VStack(spacing: 0) {
                     wall
                     Divider()
-                    ScrollView(.horizontal) { HStack(alignment: .top, spacing: 10) { panelSections }.padding(10) }.frame(height: 330)
+                    HStack(alignment: .top, spacing: 10) {
+                        VStack(spacing: 10) { cameraBar; panelTabs }.frame(width: 360)
+                        if correction { correctionPanel.frame(width: 480) } else {
+                            ScrollView(.horizontal) { HStack(alignment: .top, spacing: 10) { cameraSections } }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(10).frame(height: 330)
                 }
             }
             Divider()
@@ -254,8 +268,31 @@ struct CCUWindow: View {
 
     // MARK: panel
 
-    @ViewBuilder private var panelSections: some View {
-        cameraBar
+    /// Camera Control | HongMix Correction: one clear switch above the controls.
+    private var panelTabs: some View {
+        HStack(spacing: 6) {
+            tabKey(L("카메라 제어"), "camera.aperture", !correction) { correction = false }
+            tabKey(L("HongMix 보정"), "slider.horizontal.3", correction) { correction = true }
+        }
+    }
+
+    @ViewBuilder private func tabKey(_ title: String, _ symbol: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
+        let label = Label(title, systemImage: symbol).font(.system(size: 13, weight: .bold)).frame(maxWidth: .infinity, minHeight: 32)
+        if AppLook.hardware {
+            Button(action: action) { label }.buttonStyle(HWKeyStyle(fill: on ? Theme.quickPlay : ReplayKey.neutral))
+        } else {
+            Button(action: action) { label }.buttonStyle(.borderedProminent).tint(on ? .accentColor : Color.white.opacity(0.12))
+        }
+    }
+
+    /// HongMix's own colour correction on the input (the same form as Input ⚙ › Colour): works on every camera.
+    @ViewBuilder private var correctionPanel: some View {
+        if let id = ccu.selected, let i = engine.input(withID: id) {
+            InputColorForm(input: i).id(id).frame(maxHeight: .infinity)
+        }
+    }
+
+    @ViewBuilder private var cameraSections: some View {
         if let id = ccu.selected, let i = engine.input(withID: id) {
             if ccu.controllable(i) {
                 exposure(id)
