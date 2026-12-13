@@ -3475,5 +3475,7 @@
   "런다운 항목 안의 런다운 이동 동작은 건너뜁니다": "Rundown moves inside a rundown item's actions are skipped",
   "리플레이를 지우는 중입니다 — 잠시 뒤 다시 누르세요": "Clearing the replay buffer — press again in a moment",
   "리플레이 인코더를 정리하는 중 — 잠시 뒤 다시 누르세요": "Replay encoders are still closing — press again in a moment",
-  "런다운 이동이 8번 이어져 멈췄습니다 (항목끼리 서로 이동하는지 확인하세요)": "The rundown stopped after 8 moves in a row (check for items that move to each other)"
+  "런다운 이동이 8번 이어져 멈췄습니다 (항목끼리 서로 이동하는지 확인하세요)": "The rundown stopped after 8 moves in a row (check for items that move to each other)",
+  "리플레이 버퍼를 지우지 못했습니다 — 인코더가 닫히지 않음. 녹화는 계속됩니다": "Couldn't clear the replay buffer — an encoder didn't close. Recording goes on",
+  "리플레이를 새 포맷으로 다시 시작하지 못했습니다: %@": "Couldn't restart replay in the new format: %@"
 }

@@ -537,8 +537,16 @@ final class ReplayEngine: ObservableObject {
         func attempt(_ left: Int) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 // encoders still closing: try again shortly instead of blocking the main thread
-                if !self.closeStore(wait: 0.05) && left > 0 { attempt(left - 1); return }
+                let closed = self.closeStore(wait: 0.05)
+                if !closed && left > 0 { attempt(left - 1); return }
                 self.clearing = false
+                if !closed {
+                    // 2.9.4: never cleared, but the events were removed and recording went on as if it had been
+                    self.engine?.lastMessage = L("리플레이 버퍼를 지우지 못했습니다 — 인코더가 닫히지 않음. 녹화는 계속됩니다")
+                    if was { _ = self.startRecording() }
+                    self.refreshStatus()
+                    return
+                }
                 self.events.removeAll()
                 self.pendingIn = nil
                 self.refreshStatus()
@@ -557,7 +565,9 @@ final class ReplayEngine: ObservableObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 if self.recording { return }
                 let err = self.startRecording()
-                if err != nil, self.startBusy, left > 0 { attempt(left - 1) }
+                if err != nil, self.startBusy, left > 0 { attempt(left - 1); return }
+                // 2.9.4: say so when replay could not start again in the new format (it stayed off silently)
+                if let err { self.engine?.lastMessage = Lf("리플레이를 새 포맷으로 다시 시작하지 못했습니다: %@", err) }
             }
         }
         attempt(30)
