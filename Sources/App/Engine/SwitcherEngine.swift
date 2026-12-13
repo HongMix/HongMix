@@ -3241,7 +3241,8 @@ final class SwitcherEngine {
         // which hook malloc, and a decoder thread freeing memory at that moment crashed in them (EXC_BREAKPOINT in
         // CEF, ~1 launch in 12 with a browser input). The Video Cue lists below start their background / deck
         // decoders, so this must come first (2.6.0 had it after them).
-        if Thread.isMainThread, project.inputs.contains(where: { $0.kind == .browser && !$0.browserUseWebKit }) {
+        // 2.9.5: mc_web_init only starts a Chromium loaded at launch (never loads it now); otherwise WebKit is used
+        if Thread.isMainThread, ChromiumLoad.loaded, project.inputs.contains(where: { $0.kind == .browser && !$0.browserUseWebKit }) {
             _ = mc_web_init()
         }
         for o in outputs { o.stop() }

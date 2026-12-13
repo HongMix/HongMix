@@ -97,7 +97,13 @@ if [ -f "$CEF_WRAPPER" ] && [ -d "$CEF_FW" ]; then
   clang++ "${CEFFLAGS[@]}" -I"$CEF" Sources/Core/mc_web_helper.cpp "$CEF_WRAPPER" -o "$OBJ/HongMix Helper" >>"$LOG" 2>&1 || fail
   HAVE_CEF=1
 else
-  echo "== 내장 브라우저 엔진 없음 (scripts/fetch-cef.sh 로 받으면 포함됩니다)"
+  # 2.9.5: soak / release-like builds must not silently lose Chromium (a no-CEF build also has no CEF allocator,
+  # so it is not comparable with a release in A/B soaks). HONGMIX_REQUIRE_CEF=1 stops here instead.
+  if [ "${HONGMIX_REQUIRE_CEF:-0}" = 1 ]; then
+    echo "중단: HONGMIX_REQUIRE_CEF=1 인데 $CEF_FW 또는 $CEF_WRAPPER 가 없습니다 (ThirdParty/cef 위치 확인: ThirdParty/ThirdParty/cef 처럼 한 단계 깊으면 안 됨)"
+    exit 1
+  fi
+  echo "== 내장 브라우저 엔진 없음 (scripts/fetch-cef.sh 로 받으면 포함됩니다) — 릴리스와 다른 빌드 (A/B 시험에 쓰지 말 것)"
   clang++ "${CEFFLAGS[@]}" -c Sources/Core/mc_web.mm -o "$OBJ/mc_web.o" >>"$LOG" 2>&1 || fail
   OBJS+=("$OBJ/mc_web.o")
   HAVE_CEF=0

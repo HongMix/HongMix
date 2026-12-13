@@ -776,6 +776,11 @@ struct InputEditorSheet: View {
                  ? L("Chromium: 권한 없이 60fps, 소리는 오디오 믹서로. 단 H.264/AAC 영상(일부 사이트)은 재생되지 않으니 그런 페이지는 Safari/WebKit을 고르세요 (화면 기록 권한 필요).")
                  : L("이 빌드에는 내장 Chromium이 없어 Safari/WebKit으로 표시됩니다."))
                 .font(.caption).foregroundColor(.secondary)
+            if !cfg.browserUseWebKit && ChromiumLoad.afterRestart {
+                // 2.9.5: Chromium loads only at launch (when the session has a Chromium input)
+                Label(L("Chromium은 HongMix를 다시 시작하면 적용됩니다. 그때까지 Safari/WebKit으로 표시합니다."), systemImage: "arrow.clockwise")
+                    .font(.caption).foregroundColor(BC.warn)
+            }
             Text(L("출력보다 작게 지정하면 가운데에 그 크기로 표시됩니다. 위치는 입력 설정 → Position에서 옮깁니다. 페이지는 Preview/Output 화면에서 바로 클릭·스크롤·입력해서 조작합니다 (Esc로 해제)."))
                 .font(.caption).foregroundColor(.secondary)
         }

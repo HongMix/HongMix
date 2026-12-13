@@ -705,6 +705,10 @@ final class BrowserInput: InputSource {
 
     private func startEngine() -> Bool {
         guard mc_web_available() != 0 else { return false }
+        guard ChromiumLoad.loaded else {     // 2.9.5: not loaded at launch → WebKit until the next launch
+            AppLog.info("Browser input \(config.name): Chromium not loaded this session, using WebKit until restart")
+            return false
+        }
         let w = Int32(max(320, config.browserWidth)), h = Int32(max(180, config.browserHeight))
         var cb = mc_web_callbacks()
         // The engine keeps this input alive until its browser is fully closed (on_closed), so a frame or

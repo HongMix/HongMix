@@ -57,6 +57,7 @@ int mc_web_available(void) { return 0; }
 const char *mc_web_version(void) { return "내장 브라우저 엔진 없음"; }
 int mc_web_init(void) { return 0; }
 int mc_web_preload(void) { return 0; }
+int mc_web_loaded(void) { return 0; }
 void mc_web_shutdown(void) {}
 mc_web *mc_web_open(const char *, int, int, int, int, int, mc_web_callbacks cb) {
     if (cb.on_closed) cb.on_closed(cb.user);
@@ -437,9 +438,14 @@ int mc_web_preload(void) {
     return 1;
 }
 
+int mc_web_loaded(void) { return g_loader != nullptr; }
+
 int mc_web_init(void) {
     if (g_inited) return 1;
     if (g_failed || !mc_web_available()) return 0;
+    // 2.9.5: Chromium is loaded only at launch (its malloc hook can't safely go in while engine threads run, and
+    // once in, every allocation of the process goes through it). Not loaded then = not this session.
+    if (!g_loader) return 0;
     installCefAppProtocol();
     if (![NSApp conformsToProtocol:@protocol(CefAppProtocol)]) {
         NSLog(@"[mc_web] NSApp (%@) is not a CefAppProtocol application — check NSPrincipalClass", [NSApp class]);

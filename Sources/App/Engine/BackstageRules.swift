@@ -19,3 +19,20 @@ struct RelaunchBudget {
         return true
     }
 }
+
+/// 2.9.5: HongMix gone twice within `window` seconds = a crash loop (e.g. one NDI source that trips it at every
+/// start). The next start then connects NDI inputs one by one (`NDIStagger`) and records it in Incidents.
+struct CrashLoopGuard {
+    var window: TimeInterval = 30
+    private var last: Date?
+
+    /// Counts one exit; true when the one before was less than `window` ago.
+    mutating func noteExit(at now: Date) -> Bool {
+        defer { last = now }
+        guard let l = last else { return false }
+        return now.timeIntervalSince(l) < window
+    }
+
+    /// The command-line flag Backstage adds to the restart.
+    static let flag = "--stagger-ndi"
+}

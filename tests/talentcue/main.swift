@@ -59,4 +59,10 @@ check(budget.allow(at: at(0)) && budget.allow(at: at(10)) && budget.allow(at: at
 check(!budget.allow(at: at(30)), "fourth within 2 minutes refused")
 check(budget.allow(at: at(125)), "allowed again once the first one is older than 2 minutes")
 
+var loop = CrashLoopGuard()
+check(!loop.noteExit(at: at(0)), "first crash is not a loop")
+check(loop.noteExit(at: at(20)), "second crash within 30 s is a loop")
+check(!loop.noteExit(at: at(60)), "a crash 40 s after the last is not a loop")
+check(loop.noteExit(at: at(61)), "and one right after it is")
+
 if failures == 0 { print("talentcue: all checks passed") } else { print("talentcue: \(failures) failed"); exit(1) }

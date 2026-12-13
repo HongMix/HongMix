@@ -2235,6 +2235,7 @@ Press a key to attach a function. You can also set an input number or name and a
 - **Recover DeckLink outputs when the device is reconnected** (off, untested on hardware): outputs and inputs reopen on the device with the same name.
 - **Input frame sync** (off): moves the pick point when input frames land on the tick boundary and repeat or skip. Applies after restarting the app.
 - **Audio on its own clock** (off, 2.9.5): the audio mix runs every 10 ms apart from the video render, so output sound keeps going when the render stalls briefly. Replay and ISO sound may be about 10–20 ms late. Applies after restarting the app.
+- **Always prepare Chromium** (off, 2.9.5): when off, Chromium is prepared at launch only if the last session has a Chromium browser input; otherwise browser inputs show in Safari/WebKit until the next launch (Chromium changes how the whole app manages memory, so it is safer not to load it when unused). Applies after restarting the app.
 - **Browser popups**: open in this input (default, as before) or block. Applies when the page reopens.
 
 ---

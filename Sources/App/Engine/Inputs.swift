@@ -363,9 +363,27 @@ final class FFmpegInput: CallbackInput {
 
 // MARK: - NDI
 
+/// 2.9.5: started by Backstage after a crash loop (`CrashLoopGuard.flag`): during the first minute, NDI inputs
+/// connect one at a time, 1 s apart, instead of all at once. Main thread.
+enum NDIStagger {
+    static let active = CommandLine.arguments.contains(CrashLoopGuard.flag)
+    private static let launched = CACurrentMediaTime()
+    nonisolated(unsafe) private static var nextSlot: CFTimeInterval = 0   // main thread only
+
+    /// Seconds this start waits (0 = now).
+    static func claimDelay() -> Double {
+        let now = CACurrentMediaTime()
+        guard active, now - launched < 60 else { return 0 }
+        let slot = max(now, nextSlot)
+        nextSlot = slot + 1
+        return slot - now
+    }
+}
+
 final class NDIInput: CallbackInput {
     private var handle: OpaquePointer?
     private let tallyLock = NSLock()
+    private var startToken = 0          // main: bumped by stop(), so a staggered start that is due later is dropped
 
     override var alphaPremultiplied: Bool { false }
 
@@ -375,11 +393,26 @@ final class NDIInput: CallbackInput {
             postStatus(Int32(MC_STATE_ERROR), L("NDI 런타임이 설치되어 있지 않음"))
             return
         }
+        let wait = Thread.isMainThread ? NDIStagger.claimDelay() : 0
+        if wait > 0.05 {
+            let token = startToken
+            postStatus(Int32(MC_STATE_CONNECTING), L("충돌 반복 후 안전 시작: NDI를 하나씩 연결하는 중"))
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+                guard let self, self.startToken == token, self.handle == nil else { return }
+                self.openReceiver()
+            }
+            return
+        }
+        openReceiver()
+    }
+
+    private func openReceiver() {
         handle = mc_ndi_recv_open(config.ndiSource, config.ndiLowBandwidth ? 1 : 0, makeCallbacks())
         if handle == nil { postStatus(Int32(MC_STATE_ERROR), L("NDI 수신을 시작할 수 없음")) }
     }
 
     override func stop() {
+        if Thread.isMainThread { startToken &+= 1 }
         tallyLock.lock()
         let h = handle
         handle = nil

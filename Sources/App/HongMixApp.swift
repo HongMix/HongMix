@@ -12,7 +12,8 @@ enum HongMixMain {
             // Chromium's framework hooks malloc when it loads: do it now, before any decoder thread exists, so a
             // browser input added later (even during a show) can't race a decoder freeing memory (EXC_BREAKPOINT)
             StorageManager.beforeLaunch()      // a browser cache clear asked for last time (before Chromium loads)
-            _ = mc_web_preload()
+            // 2.9.5: only when the saved session uses Chromium (or the option says always): see ChromiumLoad
+            if ChromiumLoad.shouldPreload() { _ = mc_web_preload() }
             HongMixApp.main()
         }
     }
@@ -59,6 +60,10 @@ struct HongMixApp: App {
                     mc_ndi_set_extra_ips(UserDefaults.standard.string(forKey: "ndiExtraIPs") ?? "")
                     engine.startEngine()
                     ProjectIO.restoreLastSession(into: engine)
+                    if NDIStagger.active {      // 2.9.5: Backstage saw two crashes within 30 s
+                        AppLog.error("Crash loop: restarted with NDI inputs connecting one by one")
+                        engine.blackbox.record(.crashLoop, L("30초 안에 두 번 종료되어 다시 시작했습니다. NDI 입력을 1초 간격으로 하나씩 연결합니다."))
+                    }
                     ProjectIO.startAutosave(engine)
                     StorageManager.shared.start(engine: engine)     // replay leftovers, automatic log cleanup
                     RecoveryWriter.shared.sync(engine: engine)      // heartbeat + live state (crash safety net)

@@ -57,6 +57,7 @@ private final class BackstageController {
     private var watchedPID: Int32 = 0
     private var exitSource: DispatchSourceProcess?
     private var budget = RelaunchBudget()
+    private var crashLoop = CrashLoopGuard()
     private let freeze = FreezeWatch()           // 2.8.4: a frozen HongMix is restarted too (option)
     private var tick: Timer?
 
@@ -115,6 +116,7 @@ private final class BackstageController {
     private func mainGone() {
         exitSource?.cancel()
         exitSource = nil
+        let looping = crashLoop.noteExit(at: Date())          // 2.9.5: twice within 30 s → careful start
         guard budget.allow(at: Date()) else { return }       // keep the Talent screen; stop restarting
         // HongMix.app is three folders up: …/HongMix.app/Contents/Helpers/HongMix Backstage.app
         let app = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -122,6 +124,7 @@ private final class BackstageController {
             let c = NSWorkspace.OpenConfiguration()
             c.activates = true
             c.arguments = [RecoverySettings.relaunchedFlag]      // HongMix brings back what was live (option)
+                + (looping ? [CrashLoopGuard.flag] : [])            // NDI inputs one by one, noted in Incidents
             NSWorkspace.shared.openApplication(at: app, configuration: c)
         }
     }
