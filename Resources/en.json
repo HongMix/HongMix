@@ -3503,5 +3503,6 @@
   "위·아래로 끌기 · 더블클릭: 0": "Drag up / down · double-click: 0",
   "Camera Control (CCU) — 카메라 벽 · 노출 · 화이트밸런스 · PTZ": "Camera Control (CCU) — camera wall · exposure · white balance · PTZ",
   "지금 위치를 새 프리셋으로 저장": "Save the current position as a new preset",
-  "HongMix 보정": "HongMix Correction"
+  "HongMix 보정": "HongMix Correction",
+  "LUT 및 키: 입력의 ⚙ › 색 / 키": "LUT and key: the input's ⚙ › Colour / Key"
 }

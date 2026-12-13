@@ -17,7 +17,7 @@ struct CCUWindow: View {
 
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
     /// The camera being controlled: orange in the hardware look (red / green are tally), white otherwise.
-    private var controlColor: Color { AppSkin.isMono ? Color(red: 1.0, green: 0.55, blue: 0.12) : .white }
+    private var controlColor: Color { ccuAccent }
 
     var body: some View {
         let _ = tick
@@ -288,10 +288,7 @@ struct CCUWindow: View {
     /// HongMix's own colour correction on the input (the same form as Input ⚙ › Colour): works on every camera.
     @ViewBuilder private var correctionPanel: some View {
         if let id = ccu.selected, let i = engine.input(withID: id) {
-            InputColorForm(input: i).id(id)
-                .scrollContentBackground(.hidden)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.04)))
-                .frame(maxHeight: .infinity)
+            ScrollView { CCUCorrection(input: i).id(id) }.frame(maxHeight: .infinity)
         }
     }
 
@@ -360,19 +357,7 @@ struct CCUWindow: View {
     }
 
     private func section(_ title: String, reset: (() -> Void)? = nil, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Circle().fill(controlColor).frame(width: 5, height: 5)
-                Text(title.uppercased()).font(.system(size: 11, weight: .heavy)).tracking(1)
-                Spacer()
-                if let reset { Button(L("초기화"), action: reset).controlSize(.small) }
-            }
-            Divider()
-            content()
-        }
-        .padding(10)
-        .frame(width: 350, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.04)))
+        ccuSection(title, reset: reset, content: content)
     }
 
     /// Mode keys: lit key = current mode (hardware look), the segmented control otherwise.
@@ -429,12 +414,7 @@ struct CCUWindow: View {
         }
     }
 
-    private func readout(_ t: String) -> some View {
-        Text(t).font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundColor(controlColor)
-            .frame(minWidth: 62).padding(.vertical, 3)
-            .background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.7)))
-            .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.white.opacity(0.06), lineWidth: 1))
-    }
+    private func readout(_ t: String) -> some View { ccuReadout(t) }
 
     private func whiteBalance(_ id: UUID) -> some View {
         let s = ccu.states[id] ?? CCUState()
@@ -511,6 +491,103 @@ struct CCUWindow: View {
             }
             .opacity(0.4)
         }
+    }
+}
+
+/// The camera being controlled: orange in the hardware look (red / green are tally), white otherwise.
+private var ccuAccent: Color { AppSkin.isMono ? Color(red: 1.0, green: 0.55, blue: 0.12) : .white }
+
+private func ccuSection(_ title: String, reset: (() -> Void)? = nil, @ViewBuilder content: () -> some View) -> some View {
+    VStack(alignment: .leading, spacing: 10) {
+        HStack {
+            Circle().fill(ccuAccent).frame(width: 5, height: 5)
+            Text(title.uppercased()).font(.system(size: 11, weight: .heavy)).tracking(1)
+            Spacer()
+            if let reset { Button(L("초기화"), action: reset).controlSize(.small) }
+        }
+        Divider()
+        content()
+    }
+    .padding(10)
+    .frame(width: 350, alignment: .leading)
+    .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.04)))
+}
+
+private func ccuReadout(_ t: String) -> some View {
+    Text(t).font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundColor(ccuAccent)
+        .frame(minWidth: 62).padding(.vertical, 3)
+        .background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.7)))
+        .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.white.opacity(0.06), lineWidth: 1))
+}
+
+/// HongMix Correction: the input's own colour correction (the same values as Input ⚙ › Colour) as CCU knobs.
+/// Works on every camera; double-click a knob for its default; undo like the Properties sheet.
+private struct CCUCorrection: View {
+    @ObservedObject var input: InputSource
+    private typealias K = WritableKeyPath<VideoAdjust, Float>
+    private let red = Color(red: 1, green: 0.41, blue: 0.39), green = Color(red: 0.4, green: 0.85, blue: 0.45)
+    private let blue = Color(red: 0.38, green: 0.67, blue: 1)
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ccuSection(L("빛"), reset: { reset([\.exposure, \.contrast, \.highlights, \.shadows, \.blacks]) }) {
+                grid {
+                    knob(L("노출 (EV)"), \.exposure, -3...3, "%+.2f")
+                    knob(L("대비"), \.contrast, -100...100, "%+.0f")
+                    knob(L("하이라이트"), \.highlights, -100...100, "%+.0f")
+                    knob(L("섀도"), \.shadows, -100...100, "%+.0f")
+                    knob(L("블랙"), \.blacks, -100...100, "%+.0f")
+                }
+            }
+            ccuSection(L("색"), reset: { reset([\.temperature, \.tint, \.saturation, \.hue]) }) {
+                grid {
+                    knob(L("색온도"), \.temperature, -100...100, "%+.0f", color: Color(red: 1, green: 0.7, blue: 0.35))
+                    knob(L("틴트"), \.tint, -100...100, "%+.0f", color: Color(red: 0.9, green: 0.5, blue: 0.9))
+                    knob(L("채도"), \.saturation, 0...2, "%.2f")
+                    knob("Hue", \.hue, -180...180, "%+.0f°")
+                }
+            }
+            ccuSection("Lift / Gamma / Gain", reset: { PlacementHistory.push(input); input.adjust.resetColor() }) {
+                grid {
+                    knob("Gain R", \.gainR, 0...2, "%.2f", color: red)
+                    knob("Gain G", \.gainG, 0...2, "%.2f", color: green)
+                    knob("Gain B", \.gainB, 0...2, "%.2f", color: blue)
+                    knob("Gamma R", \.gammaR, 0.2...3, "%.2f", color: red)
+                    knob("Gamma G", \.gammaG, 0.2...3, "%.2f", color: green)
+                    knob("Gamma B", \.gammaB, 0.2...3, "%.2f", color: blue)
+                    knob("Lift R", \.liftR, -0.5...0.5, "%+.2f", color: red)
+                    knob("Lift G", \.liftG, -0.5...0.5, "%+.2f", color: green)
+                    knob("Lift B", \.liftB, -0.5...0.5, "%+.2f", color: blue)
+                }
+            }
+            Text(L("LUT 및 키: 입력의 ⚙ › 색 / 키")).font(.system(size: 10)).foregroundColor(.secondary)
+        }
+    }
+
+    private func grid(@ViewBuilder _ content: () -> some View) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(78), spacing: 6), count: 4), spacing: 12) { content() }
+            .frame(maxWidth: .infinity)
+    }
+
+    private func knob(_ label: String, _ kp: K, _ range: ClosedRange<Float>, _ fmt: String, color: Color = Color(white: 0.72)) -> some View {
+        let def = VideoAdjust()[keyPath: kp]
+        return VStack(spacing: 6) {
+            Text(label.uppercased()).font(.system(size: 10, weight: .bold)).tracking(0.8).foregroundColor(color)
+                .lineLimit(1).minimumScaleFactor(0.7)
+            PTZValueKnob(value: Binding(get: { Double(input.adjust[keyPath: kp]) },
+                                        set: { PlacementHistory.push(input, coalesce: true); input.adjust[keyPath: kp] = Float($0) }),
+                         range: Double(range.lowerBound)...Double(range.upperBound))
+                .onTapGesture(count: 2) { PlacementHistory.push(input); input.adjust[keyPath: kp] = def }
+                .opacity(input.adjust[keyPath: kp] == def ? 0.75 : 1)
+                .help(L("위·아래로 끌기 · 더블클릭: 0"))
+            ccuReadout(String(format: fmt, input.adjust[keyPath: kp]))
+        }
+    }
+
+    private func reset(_ keys: [K]) {
+        PlacementHistory.push(input)
+        let d = VideoAdjust()
+        for k in keys { input.adjust[keyPath: k] = d[keyPath: k] }
     }
 }
 
