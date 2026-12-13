@@ -20,6 +20,8 @@ struct TitleDeskCard: Codable, Equatable, Identifiable {
     var ar: TitleDeskAR?
     /// Taken out by itself at the next cut on Program (default for AR cards).
     var outOnCut = false
+    /// Seconds on air, then out by itself (0 = until OUT).
+    var holdSeconds = 0.0
 
     init(name: String, title: UUID, values: [String: String] = [:]) {
         self.name = name; self.title = title; self.values = values
@@ -36,6 +38,7 @@ struct TitleDeskCard: Codable, Equatable, Identifiable {
         typed = (try? c.decode(Set<String>.self, forKey: .typed)) ?? []
         ar = try? c.decode(TitleDeskAR.self, forKey: .ar)
         outOnCut = (try? c.decode(Bool.self, forKey: .outOnCut)) ?? (ar != nil)
+        holdSeconds = max(0, (try? c.decode(Double.self, forKey: .holdSeconds)) ?? 0)
     }
 }
 
@@ -74,6 +77,8 @@ struct TitleDeskGroup: Codable, Equatable, Identifiable {
     var overlay: Int = 1
     var cards: [TitleDeskCard] = []
     var data: TitleDeskData?
+    /// On/off buttons (a scoreboard, a logo bug): each card switches itself in and out, NEXT is not used.
+    var toggle = false
 
     init(name: String, overlay: Int = 1, cards: [TitleDeskCard] = []) {
         self.name = name; self.overlay = overlay; self.cards = cards
@@ -87,6 +92,7 @@ struct TitleDeskGroup: Codable, Equatable, Identifiable {
         overlay = (1...8).contains(o) ? o : 1
         cards = (try? c.decode([TitleDeskCard].self, forKey: .cards)) ?? []
         data = try? c.decode(TitleDeskData.self, forKey: .data)
+        toggle = (try? c.decode(Bool.self, forKey: .toggle)) ?? false
     }
 
     func card(after id: UUID) -> UUID? {

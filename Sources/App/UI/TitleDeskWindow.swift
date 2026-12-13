@@ -112,6 +112,7 @@ struct TitleDeskWindow: View {
                     }
                     Divider()
                     Button(g.wrappedValue.data == nil ? L("데이터 연결…") : L("데이터 연결 바꾸기…")) { linking = g.wrappedValue.id }
+                    Toggle(L("켜기/끄기 버튼 (점수판·로고)"), isOn: g.toggle)
                     Divider()
                     Button(L("그룹 삭제"), role: .destructive) { desk.doc.groups.removeAll { $0.id == g.wrappedValue.id } }
                 } label: { Image(systemName: "plus.circle") }
@@ -146,8 +147,20 @@ struct TitleDeskWindow: View {
                     .font(.system(size: 10)).foregroundColor(missing ? .red : .secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
+            if desk.doc.groups[gi].toggle {
+                Button { desk.toggle(c.id, engine) } label: {
+                    Text(onAir ? L("켜짐") : L("꺼짐")).font(.system(size: 10, weight: .heavy)).foregroundColor(.white)
+                        .frame(width: 44, height: 22)
+                        .background(RoundedRectangle(cornerRadius: 4).fill(onAir ? Theme.program : Color.gray.opacity(0.35)))
+                }
+                .buttonStyle(.plain).help(L("눌러서 켜고 끕니다"))
+            }
             VStack(alignment: .trailing, spacing: 2) {
                 HStack(spacing: 4) {
+                    if onAir, let h = desk.holdUntil[desk.doc.groups[gi].overlay], h.card == c.id {
+                        Text("\(max(0, Int(h.until.timeIntervalSinceNow.rounded(.up)))) s")
+                            .font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundColor(Theme.program)
+                    }
                     if c.ar != nil { Text("AR").font(.system(size: 9, weight: .heavy)).foregroundColor(.yellow) }
                     if isNext { Text("NEXT").font(.system(size: 9, weight: .heavy)).foregroundColor(Theme.preview) }
                 }
@@ -350,6 +363,11 @@ struct TitleDeskWindow: View {
                     }
                 }
                 HStack(spacing: 10) {
+                    Picker(L("방송 시간"), selection: card.holdSeconds) {
+                        Text(L("OUT까지")).tag(0.0)
+                        ForEach([5.0, 8, 10, 15, 30], id: \.self) { Text("\(Int($0)) s").tag($0) }
+                    }
+                    .fixedSize().help(L("이 시간이 지나면 타이틀이 저절로 내려갑니다"))
                     Toggle(L("다음 컷에 내리기"), isOn: card.outOnCut)
                         .help(L("Program이 바뀌면 이 타이틀을 자동으로 내립니다 (AR: 따라가는 카메라에서 벗어날 때)"))
                     Toggle("AR", isOn: Binding(get: { card.wrappedValue.ar != nil }, set: { on in

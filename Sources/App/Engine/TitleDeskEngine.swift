@@ -16,6 +16,8 @@ final class TitleDeskEngine: ObservableObject {
     private var taken: [Int: (card: UUID, camera: UUID?)] = [:]
     /// AR: the object the operator clicked in the PREVIEW (picture 0…1, top left); nil = the biggest person.
     @Published var arPick: CGRect?
+    /// On-air time: when a card with "show for N s" goes out by itself (per overlay; the token ignores old timers).
+    private(set) var holdUntil: [Int: (card: UUID, until: Date, token: UUID)] = [:]
     private var cutWatch: AnyCancellable?
     private var lastProgram: UUID?
 
@@ -113,7 +115,14 @@ final class TitleDeskEngine: ObservableObject {
     }
 
     /// TAKE the NEXT card (or `id`). Then NEXT moves on to the following card of its group.
-    func take(_ id: UUID? = nil, _ e: SwitcherEngine) {
+    /// An on/off card: in if it isn't on air, out if it is. NEXT stays where it is.
+    func toggle(_ id: UUID, _ e: SwitcherEngine) {
+        guard let at = find(id) else { return }
+        if isOnAir(doc.groups[at.group].cards[at.card], group: at.group, e) { out(doc.groups[at.group].overlay, e) }
+        else { take(id, e, advance: false) }
+    }
+
+    func take(_ id: UUID? = nil, _ e: SwitcherEngine, advance: Bool = true) {
         guard let id = id ?? next, let at = find(id) else { return }
         let group = doc.groups[at.group], card = effective(group.cards[at.card], group: at.group, e)
         guard let t = e.input(withID: card.title) as? TitleInput else {
@@ -151,7 +160,7 @@ final class TitleDeskEngine: ObservableObject {
                 }
             }
         }
-        if let n = doc.groups[at.group].card(after: id) { next = n }
+        if advance, !group.toggle, let n = doc.groups[at.group].card(after: id) { next = n }
     }
 
     private func finishTake(_ overlay: Int, _ e: SwitcherEngine) {
@@ -170,6 +179,7 @@ final class TitleDeskEngine: ObservableObject {
             write(card, into: t)
             e.overlayIn(overlay, t.id)
             taken[overlay] = (card.id, nil)
+            startHold(card, overlay, e)
             return
         }
         guard let cam = arCamera(card, e), cam.id != t.id, let pb = cam.video.latest() else {
@@ -195,8 +205,22 @@ final class TitleDeskEngine: ObservableObject {
                 self.write(card, into: t)
                 e.overlayIn(overlay, t.id)
                 self.taken[overlay] = (card.id, cam.id)
+                self.startHold(card, overlay, e)
                 self.arPick = nil
             }
+        }
+    }
+
+    /// "Show for N s": out by itself after the time, if this card is still what the overlay shows.
+    private func startHold(_ card: TitleDeskCard, _ overlay: Int, _ e: SwitcherEngine) {
+        guard card.holdSeconds > 0 else { holdUntil[overlay] = nil; return }
+        let token = UUID()
+        holdUntil[overlay] = (card.id, Date().addingTimeInterval(card.holdSeconds), token)
+        DispatchQueue.main.asyncAfter(deadline: .now() + card.holdSeconds) { [weak self, weak e] in
+            guard let self, let e, self.holdUntil[overlay]?.token == token else { return }
+            self.holdUntil[overlay] = nil
+            guard e.overlayOn[overlay - 1], e.overlayIDs[overlay - 1] == card.title else { return }
+            self.out(overlay, e)
         }
     }
 
@@ -205,6 +229,7 @@ final class TitleDeskEngine: ObservableObject {
         guard let o = overlay ?? next.flatMap({ find($0) }).map({ doc.groups[$0.group].overlay }) else { return }
         pending[o] = nil
         taken[o] = nil
+        holdUntil[o] = nil
         let title = e.overlayIDs[o - 1]
         e.overlayOut(o)
         // AR: stop following once the fade is over (stopping now would jump the title back while it fades)

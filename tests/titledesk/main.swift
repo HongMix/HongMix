@@ -171,5 +171,17 @@ do {
     check(!TitleDeskPlan.outOnCut(ar, followed: cam, from: a, to: b), "AR: cuts between other cameras don't matter")
 }
 
+// MARK: on-air time and on/off groups
+do {
+    var c = TitleDeskCard(name: "t", title: lowerThird)
+    check(c.holdSeconds == 0, "a new card stays until OUT")
+    c.holdSeconds = 8
+    var g = TitleDeskGroup(name: "Score", overlay: 3, cards: [c]); g.toggle = true
+    let back = try! JSONDecoder().decode(TitleDeskGroup.self, from: try! JSONEncoder().encode(g))
+    check(back == g && back.toggle && back.cards[0].holdSeconds == 8, "on-air time and on/off group save and load")
+    let old = try! JSONDecoder().decode(TitleDeskGroup.self, from: Data("{\"name\":\"x\",\"cards\":[{\"name\":\"y\",\"holdSeconds\":-3}]}".utf8))
+    check(!old.toggle && old.cards[0].holdSeconds == 0, "older files: a list group; a negative time becomes 'until OUT'")
+}
+
 print("\n\(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

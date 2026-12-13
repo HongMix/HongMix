@@ -1453,6 +1453,9 @@ enum APIProcessor {
             TitleDeskEngine.shared.stepRow(1, e)
         case "titledeskpreviousrow":
             TitleDeskEngine.shared.stepRow(-1, e)
+        case "titledesktoggle":    // HongMix extension: Value = card name: in if it isn't on air, out if it is
+            guard let c = TitleDeskEngine.shared.card(named: value) else { return "Card not found" }
+            TitleDeskEngine.shared.toggle(c, e)
         case "titledeskselect":    // HongMix extension: Value = card name
             guard let c = TitleDeskEngine.shared.card(named: value) else { return "Card not found" }
             TitleDeskEngine.shared.next = c
