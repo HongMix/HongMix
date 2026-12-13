@@ -1269,6 +1269,9 @@ struct InputBox: View {
             Button(L("미리보기로 선택")) { engine.setPreview(input.id) }
             Button(L("속성…")) { sheet = SheetRequest(kind: input.kind, editing: input, mode: .properties) }
             Button(L("크게 보기 (별도 창)")) { InputMonitorWindow.show(input, engine: engine) }
+            Button(L("AR: 그래픽이 따라가게…")) { ARFollowWindow.show(input, engine: engine) }
+                .disabled(input.kind == .audio)
+                .help(L("이 카메라에서 사람·말·차를 고르면 이름 타이틀 같은 그래픽이 그 위나 아래에 붙어 따라갑니다"))
             MultiLayoutBoxMenu(input: input)
             Divider()
             Button(L("가상 입력 복사")) { engine.createVirtualInput(of: input) }

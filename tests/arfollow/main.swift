@@ -1,0 +1,118 @@
+// Standalone test of AR follow: where the title goes next to a followed object, smoothing, prediction, lost.
+// Run: bash tests/arfollow/run.sh
+import Foundation
+import CoreGraphics
+
+var failures = 0, passes = 0
+func check(_ ok: Bool, _ what: String, _ detail: @autoclosure () -> String = "") {
+    if ok { passes += 1; print("PASS  \(what)") } else { failures += 1; print("FAIL  \(what) \(detail())") }
+}
+func near(_ a: CGFloat, _ b: CGFloat, _ eps: CGFloat = 0.001) -> Bool { abs(a - b) < eps }
+
+// MARK: placement
+// A lower third drawn at the bottom left of its frame; a rider in the middle of the picture.
+let lowerThird = CGRect(x: 0.1, y: 0.8, width: 0.3, height: 0.1)
+let rider = CGRect(x: 0.45, y: 0.4, width: 0.1, height: 0.3)
+do {
+    let s = ARPlace.shift(content: lowerThird, box: rider, anchor: .above, gap: 0.02)
+    check(near(s.dx, 0.25) && near(s.dy, -0.52), "above: centred over the rider, its bottom a gap above the head", "\(s)")
+    let b = ARPlace.shift(content: lowerThird, box: rider, anchor: .below, gap: 0.02)
+    check(near(b.dx, 0.25) && near(b.dy, -0.08), "below: centred under the rider, its top a gap below", "\(b)")
+    let l = ARPlace.shift(content: lowerThird, box: rider, anchor: .left, gap: 0.02)
+    check(near(l.dx, 0.03) && near(l.dy, -0.30), "left: its right edge a gap left of the rider, centred in height", "\(l)")
+    let r = ARPlace.shift(content: lowerThird, box: rider, anchor: .right, gap: 0.02)
+    check(near(r.dx, 0.47) && near(r.dy, -0.30), "right: its left edge a gap right of the rider", "\(r)")
+}
+do {
+    // the rider's head at the top of the picture: no room above, so the title goes below instead of covering them
+    let high = CGRect(x: 0.45, y: 0.05, width: 0.1, height: 0.3)
+    let s = ARPlace.shift(content: lowerThird, box: high, anchor: .above, gap: 0.02)
+    check(near(s.dy, 0.37 - 0.8), "above without room: flips below", "\(s)")
+    // at the left edge: the title slides right to stay in the picture (margin 0.02)
+    let edge = CGRect(x: 0.0, y: 0.4, width: 0.1, height: 0.3)
+    let e = ARPlace.shift(content: lowerThird, box: edge, anchor: .above, gap: 0.02)
+    check(near(0.1 + e.dx, 0.02), "near the edge: kept a margin inside the picture", "\(e)")
+    // a huge object filling the picture: no side has room, stays inside (no NaN, no flying off)
+    let all = CGRect(x: 0, y: 0, width: 1, height: 1)
+    let f = ARPlace.shift(content: lowerThird, box: all, anchor: .above, gap: 0.02)
+    let top = 0.8 + f.dy
+    check(top >= 0.02 - 0.0001 && top + 0.1 <= 0.98 + 0.0001, "object fills the picture: title stays inside", "\(f)")
+}
+
+// MARK: track (smoothing, prediction, lost)
+let rate = 1.0 / 25   // the tracker's measurements
+func centre(_ r: CGRect?) -> CGPoint { r.map { CGPoint(x: $0.midX, y: $0.midY) } ?? CGPoint(x: -9, y: -9) }
+do {
+    var t = ARTrack()
+    check(t.box(at: 0) == nil, "nothing measured yet: no box")
+    for k in 0..<10 { t.measure(rider, confidence: 0.9, at: Double(k) * rate) }
+    let b = t.box(at: 9 * rate)
+    check(b.map { near($0.midX, rider.midX) && near($0.midY, rider.midY) && near($0.width, rider.width) } ?? false,
+          "a still object: the box stays where it is", "\(String(describing: b))")
+}
+do {
+    // the tracker wobbles ±0.01 around a still rider: the title must not shake
+    var t = ARTrack(), worst: CGFloat = 0
+    for k in 0..<75 {
+        let wobble: CGFloat = k % 2 == 0 ? 0.01 : -0.01
+        t.measure(rider.offsetBy(dx: wobble, dy: wobble), confidence: 0.9, at: Double(k) * rate)
+        if k > 25 { worst = max(worst, abs(centre(t.box(at: Double(k) * rate)).x - rider.midX)) }
+    }
+    check(worst < 0.004, "jitter of ±0.01 shrinks to under 0.004", "worst \(worst)")
+}
+do {
+    // a horse cantering left to right at 0.2 picture widths a second; the picture on air is 0.1 s newer than the
+    // measurement, so the title is drawn where the horse is now, not where it was
+    var t = ARTrack()
+    var x: CGFloat = 0.2
+    for k in 0..<50 {
+        x = 0.2 + 0.2 * CGFloat(Double(k) * rate)
+        t.measure(CGRect(x: x - 0.05, y: 0.4, width: 0.1, height: 0.3), confidence: 0.9, at: Double(k) * rate)
+    }
+    let ahead = centre(t.box(at: 49 * rate + 0.1)).x
+    check(near(ahead, x + 0.02, 0.006), "moving object: predicted 0.1 s ahead", "got \(ahead), want \(x + 0.02)")
+    // a sudden turn: it follows a jump of 0.2 within 0.4 s
+    for k in 50..<60 { t.measure(CGRect(x: 0.75, y: 0.4, width: 0.1, height: 0.3), confidence: 0.9, at: Double(k) * rate) }
+    let settled = centre(t.box(at: 59 * rate)).x
+    check(abs(settled - 0.8) < 0.03, "a sudden jump is followed within 0.4 s", "got \(settled)")
+}
+do {
+    var t = ARTrack()
+    for k in 0..<10 { t.measure(rider, confidence: 0.9, at: Double(k) * rate) }
+    let last = 9 * rate
+    t.measure(rider, confidence: 0.1, at: last + rate)   // unsure: counts as not seen
+    t.measure(nil, confidence: 0, at: last + 2 * rate)
+    check(t.box(at: last + 0.3) != nil, "briefly not seen (0.3 s): still shown, held in place")
+    check(t.lost(at: last + 0.7), "not seen for 0.7 s: lost")
+    let v = t.visibility(at: last + 0.65)
+    check(t.box(at: last + 0.65) != nil && v > 0.2 && v < 0.8, "while lost the title fades out in place", "\(v)")
+    check(t.box(at: last + 0.9) == nil && t.visibility(at: last + 0.9) == 0, "faded out after 0.3 s: gone")
+    t.measure(rider, confidence: 0.9, at: last + 0.8)
+    check(t.box(at: last + 0.8) != nil && !t.lost(at: last + 0.8), "seen again: back at once")
+    check(t.visibility(at: last + 0.8) == 0 && abs(t.visibility(at: last + 0.95) - 0.5) < 0.01
+          && t.visibility(at: last + 1.2) == 1, "and fades in over 0.3 s", "\(t.visibility(at: last + 0.95))")
+    let held = centre(t.box(at: last + 0.8 + 0.4)).x
+    check(near(held, rider.midX, 0.01), "a hold does not fly off with an old speed", "\(held)")
+}
+
+// MARK: picking and finding again
+do {
+    let horse = CGRect(x: 0.2, y: 0.4, width: 0.2, height: 0.3), car = CGRect(x: 0.6, y: 0.5, width: 0.3, height: 0.2)
+    let riderOnHorse = CGRect(x: 0.27, y: 0.3, width: 0.06, height: 0.2)
+    check(ARPick.at(CGPoint(x: 0.7, y: 0.6), in: [horse, car]) == car, "click inside a suggestion picks it")
+    check(ARPick.at(CGPoint(x: 0.3, y: 0.35), in: [horse, riderOnHorse]) == riderOnHorse,
+          "click where two overlap picks the smaller (the rider, not the horse)")
+    check(ARPick.at(CGPoint(x: 0.05, y: 0.05), in: [horse, car]) == nil, "click on nothing picks nothing")
+
+    // lost behind a fence at `last`; the finder now sees these
+    let last = CGRect(x: 0.5, y: 0.4, width: 0.1, height: 0.3)
+    let same = CGRect(x: 0.53, y: 0.41, width: 0.11, height: 0.29)
+    let other = CGRect(x: 0.1, y: 0.4, width: 0.1, height: 0.3)
+    check(ARPick.again(last, in: [other, same]) == same, "found again: the one near where it was lost, of its size")
+    check(ARPick.again(last, in: [other]) == nil, "someone else far away is not taken for it")
+    let giant = CGRect(x: 0.3, y: 0.2, width: 0.6, height: 0.7)
+    check(ARPick.again(last, in: [giant]) == nil, "a much bigger thing around it is not taken for it")
+}
+
+print("\n\(passes) passed, \(failures) failed")
+exit(failures == 0 ? 0 : 1)
