@@ -112,7 +112,9 @@ struct ReplayView: View {
                                 sub: replay.selectedClock(), subColor: ReplayColors.clock)
                     .help(L("선택한 덱 위치의 TC와 그 장면이 실제로 녹화된 시각"))
             }
-            TimelineView(.periodic(from: .now, by: 1.0 / max(1, engine.format.fps))) { context in
+            // 2.9.5: at most 25 redraws a second (was the frame rate: 60 SwiftUI updates a second at 59.94 for a
+            // readout no one reads frame by frame); the frame field still shows the right frame at each redraw
+            TimelineView(.periodic(from: .now, by: 1.0 / min(25, max(1, engine.format.fps)))) { context in
                 timecodeReadout(label: "SYSTEM TC", value: replay.systemTimecode(context.date), color: .green,
                                 sub: "REC START  \(replay.recordingStartText())", subColor: .secondary)
             }

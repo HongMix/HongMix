@@ -1217,31 +1217,45 @@ final class OutputChannel: ObservableObject, Identifiable {
             }
             frame = shaped
             width = CVPixelBufferGetWidth(frame); height = CVPixelBufferGetHeight(frame)
-        } else if let r = rotator {
-            guard let t = r.apply(source) else { lock.unlock(); return }
-            frame = t
-            if let f = fitter, dlOut != nil || ndiOut != nil, let fitted = f.scale(t) { frame = fitted }
-            width = CVPixelBufferGetWidth(frame); height = CVPixelBufferGetHeight(frame)
         }
-        if let f = ffOut, tick % Int64(frameDivisor) == 0 {
+        // 2.9.5: the turn, the recording's scale and the own-size scale (GPU) run outside the lock too, so the main
+        // thread (routing, stats, crop) never waits on them. They are only ever replaced whole (under the lock),
+        // never changed in place; a frame whose tools were replaced meanwhile is skipped.
+        let rot = reframer == nil ? rotator : nil
+        let fit = fitter, sc = scaler, conv = convScaler
+        let fitWanted = dlOut != nil || ndiOut != nil
+        let wantsFF = ffOut != nil && tick % Int64(frameDivisor) == 0
+        let wantsConv = conv != nil && ((ndiOut != nil && ndiReceivers > 0) || dlOut != nil)
+        var ffFrame: CVPixelBuffer? = frame            // what the encoder gets (nil = skip: the scale failed)
+        var convFrame: CVPixelBuffer? = nil
+        if rot != nil || (wantsFF && sc != nil) || wantsConv {
+            lock.unlock()
+            var f: CVPixelBuffer? = frame
+            if let rot {
+                // turned picture (rotation / mirror); a frame whose turn failed is skipped, never sent unturned
+                f = rot.apply(frame)
+                if let t = f, let fit, fitWanted, let fitted = fit.scale(t) { f = fitted }
+            }
             // a smaller recording whose scale failed skips the frame: the full-size picture in the smaller
             // encoder would come out cropped (top left)
-            if let sc = scaler {
-                if let pb = sc.scale(frame) {
-                    mc_output_push_pixelbuffer(f, Unmanaged.passUnretained(pb).toOpaque(), tick / Int64(frameDivisor))
-                }
-            } else {
-                mc_output_push_pixelbuffer(f, Unmanaged.passUnretained(frame).toOpaque(), tick / Int64(frameDivisor))
-            }
+            if let t = f, wantsFF, let sc { ffFrame = sc.scale(t) } else { ffFrame = f }
+            if let t = f, wantsConv, let conv { convFrame = conv.scale(t) }   // own output size (2.8.9)
+            lock.lock()
+            guard let t = f, reframer == nil || rot == nil, rotator === rot || rot == nil, fitter === fit,
+                  scaler === sc, convScaler === conv else { lock.unlock(); return }
+            frame = t
+            width = CVPixelBufferGetWidth(frame); height = CVPixelBufferGetHeight(frame)
+        }
+        if let f = ffOut, wantsFF, let pb = ffFrame {
+            mc_output_push_pixelbuffer(f, Unmanaged.passUnretained(pb).toOpaque(), tick / Int64(frameDivisor))
         }
         if let n = ndiOut, ndiReceivers <= 0 {   // a receiver that just connected gets pictures within ~0.1 s
             ndiIdleTicks &+= 1
             weaveHasFirst = false
             if ndiIdleTicks % 6 == 0 { ndiReceivers = mc_ndi_send_connections(n) }
         }
-        // own output size (2.8.9), scaled on the GPU
-        if let sc = convScaler, (ndiOut != nil && ndiReceivers > 0) || dlOut != nil {
-            guard let pb = sc.scale(frame) else { lock.unlock(); return }
+        if wantsConv {
+            guard let pb = convFrame else { lock.unlock(); return }
             frame = pb
             width = CVPixelBufferGetWidth(frame); height = CVPixelBufferGetHeight(frame)
         }

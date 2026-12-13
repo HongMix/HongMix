@@ -49,7 +49,6 @@ struct PTZZoomFader: View {
     /// Resets by itself when the drag ends or is cancelled (window lost focus, sheet, …): the keep-alive can never
     /// go on zooming after a drag that never reported its end.
     @GestureState private var dragging = false
-    private let keepAlive = Timer.publish(every: 0.2, on: .main, in: .common).autoconnect()
 
     var body: some View {
         VStack(spacing: 6) {
@@ -81,7 +80,13 @@ struct PTZZoomFader: View {
                     withAnimation(.easeOut(duration: 0.15)) { y = 0 }
                     ptz.zoomStop()
                 }
-                .onReceive(keepAlive) { _ in if dragging { ptz.zoom(Double(-y / (half - cap / 2))) } }
+                // 2.9.5: the 200 ms keep-alive runs only while a drag is held (was a timer firing all the time)
+            .task(id: dragging) {
+                while dragging, !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(200))
+                    if dragging, !Task.isCancelled { ptz.zoom(Double(-y / (half - cap / 2))) }
+                }
+            }
             }
             Text("W").font(.system(size: 13, weight: .bold)).foregroundColor(Color(white: 0.75))
         }

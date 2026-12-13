@@ -150,6 +150,7 @@ struct InputEditorSheet: View {
     @ViewState private var audioChans = 0
     @ViewState private var confirmChrome = false
     @ViewState private var chromeMessage = ""
+    @ViewState private var chromeNeedsRelaunch = false   // 2.9.5: read off main (.task below)
 
     // stream
     @ViewState private var streamType: StreamType = .srtListener
@@ -562,15 +563,21 @@ struct InputEditorSheet: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(Lf("숨겨져도 %@ 계속 그리기", b.name))
-                            Text(ChromeKeepAlive.needsRelaunch(bundleID: b.bundleID)
+                            Text(chromeNeedsRelaunch
                                  ? L("다른 데스크탑에 있으면 브라우저가 화면 그리기를 멈춥니다. 계속 그리기 모드로 다시 열면 탭은 복원됩니다.")
                                  : L("계속 그리기 모드로 실행 중입니다."))
                                 .font(.caption).foregroundColor(.secondary)
                         }
                         Spacer()
-                        if ChromeKeepAlive.needsRelaunch(bundleID: b.bundleID) {
+                        if chromeNeedsRelaunch {
                             Button(Lf("%@ 다시 실행", b.name)) { confirmChrome = true }
                         }
+                    }
+                    // 2.9.5: the browser's arguments (sysctl, or `ps` as fallback) are read off the main thread once per
+                    // browser and after a relaunch, not on every redraw of the sheet
+                    .task(id: "\(b.bundleID)|\(chromeMessage)") {
+                        let id = b.bundleID
+                        chromeNeedsRelaunch = await Task.detached(priority: .utility) { ChromeKeepAlive.needsRelaunch(bundleID: id) }.value
                     }
                     if !chromeMessage.isEmpty { Text(chromeMessage).font(.caption) }
                 }

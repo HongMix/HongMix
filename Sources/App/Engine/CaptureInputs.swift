@@ -1126,25 +1126,34 @@ final class BrowserInput: InputSource {
         snap.snapshotWidth = NSNumber(value: Double(web.bounds.width))
         web.takeSnapshot(with: snap) { [weak self] image, _ in
             guard let self = self else { return }
-            self.busy = false
             guard let image = image,
-                  let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
-                  let pb = PixelBufferFactory.makeBuffer(pool: pool) else { return }
-            CVPixelBufferLockBaseAddress(pb, [])
-            if let base = CVPixelBufferGetBaseAddress(pb) {
-                let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb)
-                memset(base, 0, CVPixelBufferGetBytesPerRow(pb) * h)
-                let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-                if let ctx = CGContext(data: base, width: w, height: h, bitsPerComponent: 8,
-                                       bytesPerRow: CVPixelBufferGetBytesPerRow(pb),
-                                       space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info) {
-                    ctx.interpolationQuality = .high
-                    ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
-                }
+                  let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { self.busy = false; return }
+            // 2.9.5: the scale-and-draw into the frame runs off the main thread; the next snapshot waits for it
+            Self.drawQueue.async { [weak self] in
+                defer { DispatchQueue.main.async { self?.busy = false } }
+                guard let self, let pb = PixelBufferFactory.makeBuffer(pool: pool) else { return }
+                self.draw(cg, into: pb)
+                self.video.store(pb)
             }
-            CVPixelBufferUnlockBaseAddress(pb, [])
-            self.video.store(pb)
         }
+    }
+
+    private static let drawQueue = DispatchQueue(label: "HongMix.webcapture.draw", qos: .userInitiated)
+
+    private func draw(_ cg: CGImage, into pb: CVPixelBuffer) {
+        CVPixelBufferLockBaseAddress(pb, [])
+        if let base = CVPixelBufferGetBaseAddress(pb) {
+            let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb)
+            memset(base, 0, CVPixelBufferGetBytesPerRow(pb) * h)
+            let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+            if let ctx = CGContext(data: base, width: w, height: h, bitsPerComponent: 8,
+                                   bytesPerRow: CVPixelBufferGetBytesPerRow(pb),
+                                   space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info) {
+                ctx.interpolationQuality = .high
+                ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            }
+        }
+        CVPixelBufferUnlockBaseAddress(pb, [])
     }
 
     override func stop() {

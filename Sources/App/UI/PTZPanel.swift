@@ -111,7 +111,6 @@ struct PTZJoystick: View {
     @ObservedObject var ptz: PTZController
     @ViewState private var offset: CGSize = .zero
     @ViewState private var dragging = false
-    private let keepAlive = Timer.publish(every: 0.2, on: .main, in: .common).autoconnect()
 
     var body: some View {
         GeometryReader { g in
@@ -132,7 +131,13 @@ struct PTZJoystick: View {
                     offset = .zero
                     ptz.stopMove()
                 })
-            .onReceive(keepAlive) { _ in if dragging { send(r * 0.75) } }
+            // 2.9.5: the 200 ms keep-alive runs only while a drag is held (was a timer firing all the time)
+            .task(id: dragging) {
+                while dragging, !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(200))
+                    if dragging, !Task.isCancelled { send(r * 0.75) }
+                }
+            }
         }
     }
 
@@ -146,7 +151,6 @@ struct PTZZoomRocker: View {
     @ObservedObject var ptz: PTZController
     @ViewState private var x: CGFloat = 0
     @ViewState private var dragging = false
-    private let keepAlive = Timer.publish(every: 0.2, on: .main, in: .common).autoconnect()
 
     var body: some View {
         GeometryReader { g in
@@ -168,7 +172,13 @@ struct PTZZoomRocker: View {
                     x = 0
                     ptz.zoomStop()
                 })
-            .onReceive(keepAlive) { _ in if dragging { ptz.zoom(Double(x / (half - 18))) } }
+            // 2.9.5: the 200 ms keep-alive runs only while a drag is held (was a timer firing all the time)
+            .task(id: dragging) {
+                while dragging, !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(200))
+                    if dragging, !Task.isCancelled { ptz.zoom(Double(x / (half - 18))) }
+                }
+            }
         }
     }
 }

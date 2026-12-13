@@ -960,7 +960,8 @@ class InputSource: ObservableObject, Identifiable {
     /// Render thread: last LUT result, reused while the source frame doesn't change.
     var lutCacheSrc: CVPixelBuffer?
     var lutCacheOut: CVPixelBuffer?
-    var lutCacheKey = ""
+    var lutCachePath = ""
+    var lutCacheStrength: Float = -1
     /// Engine hook for trigger events (main thread).
     static var eventSink: ((InputSource, TriggerEvent) -> Void)?
     func emit(_ e: TriggerEvent) {

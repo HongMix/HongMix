@@ -2309,11 +2309,11 @@ final class SwitcherEngine {
                 if i.lutCacheOut != nil { i.lutCacheOut = nil; i.lutCacheSrc = nil }
                 continue
             }
-            let key = "\(path)|\(strength)"
-            if let o = i.lutCacheOut, i.lutCacheSrc === src, i.lutCacheKey == key {
+            // 2.9.5: compared field by field (a "path|strength" string was built for every LUT input on every frame)
+            if let o = i.lutCacheOut, i.lutCacheSrc === src, i.lutCachePath == path, i.lutCacheStrength == strength {
                 lutOut[i.id] = o
             } else if let o = mixer.applyLUT(src, lut: lut, strength: strength, premultiplied: i.alphaPremultiplied) {
-                i.lutCacheSrc = src; i.lutCacheOut = o; i.lutCacheKey = key
+                i.lutCacheSrc = src; i.lutCacheOut = o; i.lutCachePath = path; i.lutCacheStrength = strength
                 lutOut[i.id] = o
             }
         }
@@ -2324,7 +2324,8 @@ final class SwitcherEngine {
                 if i.keyCacheOut != nil { i.keyCacheOut = nil; i.keyCacheFill = nil; i.keyCacheKey = nil }
                 continue
             }
-            let keySrc: InputSource? = ak.mode == "key" ? ins.first { $0.id.uuidString == ak.keyInputID && $0.id != i.id } : nil
+            let keyID = ak.mode == "key" ? UUID(uuidString: ak.keyInputID) : nil   // parsed once, not a string per input
+            let keySrc: InputSource? = keyID.flatMap { k in ins.first { $0.id == k && $0.id != i.id } }
             let keyBuf = keySrc?.video.latest()
             if let o = i.keyCacheOut, i.keyCacheFill === fill, i.keyCacheKey === keyBuf, i.keyCacheSettings == ak {
                 lutOut[i.id] = o

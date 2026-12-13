@@ -267,6 +267,7 @@ struct OutputRow: View {
 struct OutputEditor: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var output: OutputChannel
+    @ViewState private var deckLinkNames: [String]? = nil   // 2.9.5: nil until read (off main)
 
     /// Video Source as one choice: an Output bus ("bus:n") or a source picked directly ("src:…").
     /// The output shows Program (Output 1, possibly with some overlays left off).
@@ -380,17 +381,21 @@ struct OutputEditor: View {
                 OutputFormatSection(output: output).disabled(output.running)
             case .decklink:
                 Section("DeckLink") {
-                    if deckLinkDevices().isEmpty {
+                    if deckLinkNames == nil {
+                        ProgressView().controlSize(.small)
+                    } else if deckLinkNames?.isEmpty == true {
                         Label(L("감지된 DeckLink 장치 없음"), systemImage: "exclamationmark.triangle.fill")
                             .foregroundColor(.orange)
                     } else {
                         Picker(L("출력 장치"), selection: $output.config.deckLinkIndex) {
-                            ForEach(Array(deckLinkDevices().enumerated()), id: \.offset) { index, name in
+                            ForEach(Array((deckLinkNames ?? []).enumerated()), id: \.offset) { index, name in
                                 Text("\(index + 1). \(name)").tag(index)
                             }
                         }
                     }
                     Text(L("기본은 프로그램 포맷과 같은 해상도/프레임레이트입니다. 아래 출력 포맷에서 따로 정할 수 있습니다 (8-bit YUV, 48kHz 2ch)."))
+                        // 2.9.5: the driver is asked once when the section shows, off the main thread (was every redraw)
+                        .task { deckLinkNames = await Task.detached(priority: .utility) { Self.deckLinkDevices() }.value }
                         .font(.caption)
                         .foregroundColor(.secondary)
                     Picker(L("출력 방식"), selection: $output.config.deckLinkAlphaMode) {
@@ -700,7 +705,7 @@ struct OutputEditor: View {
         return Lf("%@분", "\(s / 60)")
     }
 
-    private func deckLinkDevices() -> [String] {
+    nonisolated private static func deckLinkDevices() -> [String] {
         var buf = [CChar](repeating: 0, count: 4096)
         let n = mc_decklink_list(&buf, Int32(buf.count))
         guard n > 0 else { return [] }
