@@ -6,11 +6,13 @@ Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix
 
 - **Curves glide.** Mouth open / Sound level scroll continuously instead of jumping every 0.25 s; new points slide in at the NOW line. The motion runs on Core Animation (the curve is redrawn only when new data arrives, and only while the window can be seen). Points sit on fixed 0.1 s slots and the scale eases, so the shape no longer shimmers. Analysis cost is unchanged (≤ 5 looks, ≤ 4 updates a second).
 - **Steady result.** The big number is the median of the last 3 results, eased over about 1.2 s and rounded to 10 ms, with a rolling-digit change. Frames and Apply use the same number.
-- **Boxes ease** to the new face/mouth position (0.15 s). The "1 person talking" badge holds 0.5 s before switching.
+- **Live picture.** While checking, the preview shows the source at the program frame rate (the same zero-copy monitor as the input tiles) instead of a still 4 times a second. It stops drawing when the window is hidden or covered.
+- **Boxes ease** to the new face/mouth position (0.15 s), drawn the right way up on the face and mouth. The "1 person talking" badge holds 0.5 s before switching.
 - **Consistent "last value".** A judged result counts as current for 2 s, so one unjudgeable update no longer shows "last value · 0 s ago". When someone is talking but there isn't enough clear speech yet, the note says so.
 - **Apply waits for a settled number**, so the value applied is the one shown.
 
 **Stability**
+- **Web Browser (Chromium) page sound closer to its picture.** Page audio now waits 50 ms (like file inputs) instead of the 120 ms meant for capture cards. Measured with a flash-and-beep page: about 180 ms → 85 ms late, steady over 5 minutes.
 - **Web Browser (Chromium) inputs recover by themselves** when the page process stops: the input shows "reloading (1/3)" and reloads after 1, 2 and 4 s. More than 3 stops in a minute: it stops retrying and asks you to restart the input.
 - **Scheduler:** an action that removes scheduled actions (ScheduleRemove) no longer crashes the app.
 - **Replay:** changing slots or stopping no longer closes an encoder while a frame may still be written to it (rare crash).
