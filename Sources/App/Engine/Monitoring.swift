@@ -223,6 +223,7 @@ final class Blackbox: ObservableObject {
         let now = Date()
         lastOf[kind] = now
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd_HH-mm-ss"
+        f.locale = Locale(identifier: "en_US_POSIX"); f.calendar = Calendar(identifier: .gregorian)   // 2.9.3: pruning reads it back
         let folder = (Blackbox.folder as NSString).appendingPathComponent("\(f.string(from: now))_\(kind.rawValue)")
         try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         for (k, t) in thumbs.enumerated() { write(t.1, to: folder, name: String(format: "before_%02d.jpg", k + 1)) }
@@ -250,6 +251,7 @@ final class Blackbox: ObservableObject {
         let fm = FileManager.default
         guard let names = try? fm.contentsOfDirectory(atPath: dir) else { return }
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd_HH-mm-ss"; f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = Calendar(identifier: .gregorian)
         let ours = names.compactMap { n -> (String, Date)? in
             guard n.count > 20, let d = f.date(from: String(n.prefix(19))) else { return nil }
             var isDir: ObjCBool = false

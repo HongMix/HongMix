@@ -980,7 +980,7 @@ final class OutputChannel: ObservableObject, Identifiable {
         if failedBefore && config.kind == .record {
             // the error message stays (it says why); the file, if any, may be incomplete
         } else {
-            let saved = config.kind == .record && !lastFile.isEmpty && FileManager.default.fileExists(atPath: lastFile)
+            let saved = config.kind == .record && !lastFile.isEmpty     // (no stat on main: a hung NAS would stall the UI)
             message = saved ? Lf("저장됨: %@", "\((lastFile as NSString).lastPathComponent)") : L("중지됨")
         }
         statsText = ""
