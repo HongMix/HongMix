@@ -1,28 +1,63 @@
 import AVFoundation
 import CoreGraphics
 
-/// 2.9.4: Stinger settings — a filmstrip of the clip and the moment it covers the most of the picture
-/// (the cut point: the switch underneath is hidden best there). Runs off the main thread.
+/// 2.9.4: Stinger settings — a filmstrip of the clip with how much of the picture each frame covers, the clip's
+/// codec / alpha / length, and the moment it covers the most (the cut point). Runs off the main thread.
 enum StingerAnalysis {
+    struct Info: Equatable {
+        var codec: String             // e.g. "ProRes 4444", "H.264"
+        var alphaCodec: Bool          // the codec can carry alpha
+        var duration: Double          // seconds
+        var fps: Double
+        var frames: Int { fps > 0 ? Int((duration * fps).rounded()) : 0 }
+    }
+
     struct Result {
-        var duration: Double                 // seconds
+        var info: Info
         var frames: [(time: Double, image: CGImage, coverage: Double)]   // coverage 0…1 (alpha), in time order
-        var hasAlpha: Bool                   // false = every sampled frame is opaque: no cut point to find
-        /// Time (s) of the frame with the most coverage; nil without alpha.
-        var bestCut: Double? {
-            guard hasAlpha, let best = frames.max(by: { $0.coverage < $1.coverage }) else { return nil }
-            return best.time
+        var hasAlpha: Bool                   // some sampled frame is transparent somewhere
+        /// The frame with the most coverage; nil without alpha.
+        var best: (time: Double, coverage: Double)? {
+            guard hasAlpha, let b = frames.max(by: { $0.coverage < $1.coverage }) else { return nil }
+            return (b.time, b.coverage)
         }
     }
 
-    /// Samples `count` frames evenly (the first a little after 0, the last a little before the end).
-    static func analyze(path: String, count: Int = 24) async -> Result? {
+    static func codecName(_ fourCC: FourCharCode) -> (String, Bool) {
+        switch fourCC {
+        case kCMVideoCodecType_AppleProRes4444: return ("ProRes 4444", true)
+        case kCMVideoCodecType_AppleProRes4444XQ: return ("ProRes 4444 XQ", true)
+        case kCMVideoCodecType_AppleProRes422, kCMVideoCodecType_AppleProRes422HQ,
+             kCMVideoCodecType_AppleProRes422LT, kCMVideoCodecType_AppleProRes422Proxy: return ("ProRes 422", false)
+        case kCMVideoCodecType_H264: return ("H.264", false)
+        case kCMVideoCodecType_HEVC: return ("HEVC", false)
+        case kCMVideoCodecType_HEVCWithAlpha: return ("HEVC + alpha", true)
+        case kCMVideoCodecType_Animation: return ("Animation", true)
+        default:
+            let c = String([24, 16, 8, 0].map { Character(UnicodeScalar(UInt8((fourCC >> $0) & 0xff))) })
+            let s = c.trimmingCharacters(in: .whitespaces)
+            return (s.isEmpty ? "?" : s, ["png ", "VP8A", "VP9A"].contains(c))
+        }
+    }
+
+    static func info(path: String) async -> Info? {
         let asset = AVURLAsset(url: URL(fileURLWithPath: (path as NSString).expandingTildeInPath))
-        guard let d = try? await asset.load(.duration), d.seconds.isFinite, d.seconds > 0 else { return nil }
-        let dur = d.seconds
+        guard let d = try? await asset.load(.duration), d.seconds.isFinite, d.seconds > 0,
+              let track = try? await asset.loadTracks(withMediaType: .video).first else { return nil }
+        let fps = Double((try? await track.load(.nominalFrameRate)) ?? 0)
+        var codec = ("?", false)
+        if let f = try? await track.load(.formatDescriptions).first { codec = codecName(CMFormatDescriptionGetMediaSubType(f)) }
+        return Info(codec: codec.0, alphaCodec: codec.1, duration: d.seconds, fps: fps)
+    }
+
+    /// Samples `count` frames evenly (the middle of each slice).
+    static func analyze(path: String, count: Int = 12) async -> Result? {
+        guard let info = await info(path: path) else { return nil }
+        let asset = AVURLAsset(url: URL(fileURLWithPath: (path as NSString).expandingTildeInPath))
+        let dur = info.duration
         let gen = AVAssetImageGenerator(asset: asset)
         gen.appliesPreferredTrackTransform = true
-        gen.maximumSize = CGSize(width: 160, height: 90)
+        gen.maximumSize = CGSize(width: 192, height: 108)
         let tol = CMTime(seconds: 0.5 / Double(count), preferredTimescale: 600)
         gen.requestedTimeToleranceBefore = tol
         gen.requestedTimeToleranceAfter = tol
@@ -36,7 +71,7 @@ enum StingerAnalysis {
             frames.append((t, img, cov))
         }
         guard !frames.isEmpty else { return nil }
-        return Result(duration: dur, frames: frames.map { (time: $0.0, image: $0.1, coverage: $0.2) }, hasAlpha: anyAlpha)
+        return Result(info: info, frames: frames.map { (time: $0.0, image: $0.1, coverage: $0.2) }, hasAlpha: anyAlpha)
     }
 
     /// Mean alpha of a small copy of the image, and whether it has any transparency at all.
@@ -59,4 +94,5 @@ enum StingerAnalysis {
         }
         return (Double(sum) / Double(w * h * 255), transparent)
     }
+
 }

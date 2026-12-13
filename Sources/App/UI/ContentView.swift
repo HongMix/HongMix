@@ -303,7 +303,6 @@ struct ContentView: View {
     @AppStorage("monitorFraction") private var monitorFraction = 0.58
     @AppStorage("audioInputStripsCollapsed") private var audioInputStripsCollapsed = false
     @AppStorage("inputDockLeft") private var inputDockLeft = false
-    @AppStorage(AuxMatrixBar.shownKey) private var auxMatrixShown = false
     @AppStorage(AppSkin.defaultsKey) private var appSkin = AppSkin.mono.rawValue
     @ViewState private var dragStartFraction: Double? = nil
 
@@ -393,7 +392,6 @@ struct ContentView: View {
                 }
             }
 
-            if auxMatrixShown { AuxMatrixBar() }
             BottomBar(sheet: $sheet, outputsSheet: $outputsSheet)
         }
         .background(
@@ -519,7 +517,6 @@ struct TopBar: View {
                     .background(Theme.live)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
             }
-            TCPOpenChip()
             FocusChip()
             SettingsLink {
                 Image(systemName: "gearshape")
@@ -532,53 +529,6 @@ struct TopBar: View {
         .modifier(TopBarBand())
         .padding(.horizontal, AppSkin.isMono ? 8 : 0)
         .padding(.vertical, AppSkin.isMono ? 5 : 0)
-    }
-}
-
-/// 2.9.4: one click shows / hides the AUX output matrix at the bottom (hidden = no height; the input area keeps it).
-struct AuxToggleButton: View {
-    @AppStorage(AuxMatrixBar.shownKey) private var shown = false
-
-    var body: some View {
-        Button { shown.toggle() } label: {
-            Text("AUX")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(shown ? .white : Theme.buttonText)
-                .padding(.horizontal, 10)
-                .frame(height: 30)
-                .background(shown ? Theme.brand.opacity(0.85) : Theme.button)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-                .hmBevel(cornerRadius: Theme.radius)
-        }
-        .buttonStyle(.plain)
-        .help(shown ? L("AUX 출력 매트릭스 숨기기") : L("AUX 출력 매트릭스 보기 (Output 2–4 소스 바꾸기)"))
-    }
-}
-
-/// 2.9.4: a password is set but TCP 8099 (Companion's vMix module, which can't send one) still takes any device on
-/// the network. Click = Settings › Network. "Keep as it is" there hides it.
-struct TCPOpenChip: View {
-    @AppStorage(APIAccess.modeKey) private var apiMode = "lan"
-    @AppStorage(APIAccess.passwordKey) private var apiPassword = ""
-    @AppStorage(APIAccess.allowKey) private var apiAllowed = ""
-    @AppStorage(APIAccess.tcpNeedsListKey) private var tcpNeedsList = false
-    @AppStorage(APIAccess.tcpWarnKeptKey) private var kept = false
-    @AppStorage(APIAccess.enabledKey) private var enabled = false
-
-    var body: some View {
-        // the @AppStorage values above only make the chip redraw; APIAccess has the rules (legacy "enabled" too)
-        let _ = (apiMode, apiPassword, apiAllowed, tcpNeedsList, enabled)
-        if APIAccess.tcpOpenWithPassword && !kept {
-            SettingsLink {
-                Text(L("⚠︎ TCP 8099 비밀번호 없음"))
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.orange)
-                    .padding(.horizontal, 8).frame(height: 20)
-                    .background(Capsule().fill(Color.orange.opacity(0.16)))
-            }
-            .buttonStyle(.plain)
-            .help(L("비밀번호를 정했지만 TCP 8099(Companion)는 같은 네트워크의 모든 기기에서 비밀번호 없이 조작할 수 있습니다. 설정 › 네트워크에서 정하세요."))
-        }
     }
 }
 
@@ -968,7 +918,6 @@ struct BottomBar: View {
 
             OutputBarButton(title: "Record", kind: .record, outputsSheet: $outputsSheet)
             OutputBarButton(title: "External", kind: .ndi, alsoKind: .decklink, outputsSheet: $outputsSheet)
-            AuxToggleButton()
             OutputBarButton(title: "Stream", kind: .stream, outputsSheet: $outputsSheet)
             FullscreenBarButton()
             ToolBarWindowButton(title: "Replay", symbol: "gobackward", windowID: "replay",
@@ -1009,13 +958,14 @@ struct BottomBar: View {
                 Button(L("MultiCorder 설정…")) { utilitySheet = .multiCorder }
                 Button(L("모든 출력 보기…")) { utilitySheet = .allOutputs }
                 Divider()
+                ToolWindowToggles()     // 2.9.4 v2: AUX / audio matrix / colour match / Stinger (✓ = open)
+                Divider()
                 Button(L("Overlay 설정…")) { utilitySheet = .overlay }
                 Button(L("Rundown / 큐시트")) { openWindow(id: "rundown") }
                 Button(L("스케줄러…")) { utilitySheet = .scheduler }
                 Button(L("자막…")) { utilitySheet = .captions }
                 Button(L("송출 전 점검…")) { utilitySheet = .preflight }
                 Button(L("A/V 싱크 측정…")) { openWindow(id: "avsync") }
-                Button(L("카메라 색 맞춤…")) { openWindow(id: "colormatch") }
                 Button(L("상황판 / 블랙박스…")) { utilitySheet = .monitoring }
                 Divider()
                 Button(L("스냅샷 저장")) { engine.snapshot() }
@@ -1431,6 +1381,10 @@ struct KeyboardShortcuts: View {
                 Button("Transition \(n)") { engine.transition(slot: n) }
                     .keyboardShortcut(KeyEquivalent(Character("\(n)")), modifiers: [.option])
             }
+            ForEach(1..<5) { n in    // 2.9.4: Stinger 1–4 (⌥1–4 are the transitions; ⇧ changes the digit)
+                Button("Stinger \(n)") { engine.stinger(n) }
+                    .keyboardShortcut(KeyEquivalent(Character("\(n)")), modifiers: [.control, .option])
+            }
             ForEach(1..<10) { n in
                 Button("Preview \(n)") {
                     if engine.inputs.count >= n { engine.setPreview(engine.inputs[n - 1].id) }
@@ -1604,3 +1558,4 @@ private struct MixerLinkButton: View {
             }
     }
 }
+

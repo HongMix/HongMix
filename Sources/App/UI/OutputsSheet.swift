@@ -141,7 +141,6 @@ struct OutputsSheet: View {
 struct BusSourcesBar: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject private var map = DisplayMap.shared
-    @AppStorage(AuxMatrixBar.shownKey) private var auxShown = false
 
     var body: some View {
         // Fallback to horizontal scrolling instead of overflowing (and clipping) both sheet edges.
@@ -191,8 +190,6 @@ struct BusSourcesBar: View {
                 }
             }
             Spacer()
-            Toggle(L("메인 창에 AUX 매트릭스"), isOn: $auxShown).toggleStyle(.checkbox).fixedSize()
-                .help(L("메인 창 아래에 Output 2–4 × 소스 매트릭스를 보여 줍니다 (보기 메뉴에도 있음)"))
         }
     }
 

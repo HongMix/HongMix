@@ -101,6 +101,9 @@ struct StingerConfig: Codable, Equatable {
     /// 2.9.4: a name for the button ("" = the media input's name), and whether its sound goes out
     var name = ""
     var audio = true
+    /// 2.9.4 v2: the stinger's sound level (dB, -40…0) and "program −10 dB while it plays"
+    var levelDB: Float = 0
+    var duckProgram = false
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -109,6 +112,8 @@ struct StingerConfig: Codable, Equatable {
         cutPointMs = (try? c.decodeIfPresent(Int.self, forKey: .cutPointMs)) ?? 500
         name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? ""
         audio = (try? c.decodeIfPresent(Bool.self, forKey: .audio)) ?? true
+        levelDB = (try? c.decodeIfPresent(Float.self, forKey: .levelDB)) ?? 0
+        duckProgram = (try? c.decodeIfPresent(Bool.self, forKey: .duckProgram)) ?? false
     }
 }
 
@@ -184,6 +189,8 @@ private struct StingerState {
     var start: CFTimeInterval
     var cutMs: Int
     var audio = true
+    var level: Float = 1          // linear
+    var duck = false
     var cutDone = false
 }
 
@@ -648,7 +655,9 @@ final class SwitcherEngine {
             return (i.name, max(0, end - i.position) / i.rate)
         }
         InputSource.holdOnAir = { [weak self] i in
-            guard let self, !self.changesDirectLive else { return false }
+            guard let self else { return false }
+            if InputSource.forceHold.contains(i.id) { return self.isAirRoot(i.id) }   // 2.9.4 colour match
+            guard !self.changesDirectLive else { return false }
             // only Program and overlay roots: layer compositing reads the input's own look, so a layer child's
             // change would go on air at once anyway (and its "Waiting" badge would be wrong)
             return self.isAirRoot(i.id)
@@ -1401,7 +1410,8 @@ final class SwitcherEngine {
         withState { st in
             guard st.stinger == nil, !st.transitionActive else { return }
             let cfg = stingers[slot - 1]
-            st.stinger = StingerState(slot: slot, id: sid, start: CACurrentMediaTime(), cutMs: cfg.cutPointMs, audio: cfg.audio)
+            st.stinger = StingerState(slot: slot, id: sid, start: CACurrentMediaTime(), cutMs: cfg.cutPointMs, audio: cfg.audio,
+                                      level: powf(10, max(-60, min(0, cfg.levelDB)) / 20), duck: cfg.duckProgram)
             ok = true
         }
         guard ok else { return }
@@ -1415,6 +1425,40 @@ final class SwitcherEngine {
         stingerActive = slot
         transitioning = true
     }
+
+    /// 2.9.4 v2 (Stinger settings › "Play in Preview"): the stinger's clip from the start on Preview, never on air.
+    @discardableResult
+    func previewStinger(_ slot: Int) -> String? {
+        guard stingers.indices.contains(slot - 1), let sid = stingers[slot - 1].inputID, let s = input(withID: sid) else {
+            return Lf("Stinger %@: 미디어 입력이 지정되지 않음", "\(slot)")
+        }
+        guard stingerActive == nil, !isOnAir(sid) else { return L("Stinger 미디어가 지금 방송에 나가고 있어 재생하지 않음") }
+        guard !transitioning, tbar <= 0.0001 || tbar >= 0.9999 else { return L("전환 중에는 재생하지 않음") }
+        let before = previewID
+        setPreview(sid)
+        s.restart()
+        s.playing = true
+        // Preview goes back to what it was when the clip ends (unless the operator changed Preview meanwhile)
+        stingerPreviewTimer?.invalidate()
+        let start = CACurrentMediaTime()
+        let t = Timer(timeInterval: 0.1, repeats: true) { [weak self, weak s] t in
+            MainActor.assumeIsolated {
+                guard let self, let s else { t.invalidate(); return }
+                let elapsed = CACurrentMediaTime() - start
+                let ended = elapsed > 0.5 && (!s.playing || (s.duration > 0 && s.position >= s.duration - 0.05)) || elapsed > 30
+                guard ended else { return }
+                t.invalidate(); self.stingerPreviewTimer = nil
+                if self.previewID == sid, !self.transitioning, !self.isOnAir(sid) {
+                    s.playing = false
+                    self.setPreview(before)
+                }
+            }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        stingerPreviewTimer = t
+        return nil
+    }
+    @ObservationIgnored private var stingerPreviewTimer: Timer?
 
     @ObservationIgnored private var stingerRestoreLoop: (UUID, Bool)?
     @ObservationIgnored private var stingerStoppedAt: CFTimeInterval?
@@ -2625,7 +2669,11 @@ final class SwitcherEngine {
         for o in st.overlays where o.alpha > 0 {
             if let id = o.id { weights[id] = max(weights[id] ?? 0, o.alpha) }
         }
-        if let sg = st.stinger, sg.audio { weights[sg.id] = 1 }      // 2.9.4: a stinger can be silent
+        if let sg = st.stinger {
+            // 2.9.4 v2: "program −10 dB while the stinger plays" (everything else on air), then its own level
+            if sg.duck { for k in weights.keys where k != sg.id { weights[k] = (weights[k] ?? 0) * 0.316 } }
+            if sg.audio { weights[sg.id] = sg.level }
+        }
         // A MultiLayout on air brings in the sound of the inputs in its boxes, so an input that was on
         // Program keeps its audio when the switch goes to a MultiLayout showing it (before virtual inputs:
         // a box may show one).

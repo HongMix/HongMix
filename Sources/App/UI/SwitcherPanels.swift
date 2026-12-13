@@ -117,7 +117,7 @@ struct TransitionColumn: View {
             HTBar(value: Binding(get: { engine.tbar }, set: { engine.setTBar($0) }))
                 .frame(height: 24)
             OverlayBank()
-            StingerBank()
+            StingerRow()
             FlatButton(title: "FTB", active: engine.ftbOn, height: 26, fontSize: 12, weight: .bold) {
                 engine.toggleFTB()
             }
@@ -343,58 +343,75 @@ private struct OverlayBank: View {
     }
 }
 
-/// 2.9.4: Stinger 1–4 in one row. Click = run; right-click = media input and cut point; the Overlay
-/// settings (Stinger 1–4) hold the name, sound and the automatic cut point.
-private struct StingerBank: View {
+/// Stinger: the 2.9.3 picker + STINGER button. 2.9.4: the picker chooses Stinger 1–4 (by name) and, as before, the
+/// chosen one's media input and cut point; STINGER runs the chosen one. Its full settings are in Tools › Stinger
+/// Settings, which opens on the chosen one.
+private struct StingerRow: View {
     @Environment(SwitcherEngine.self) var engine
+    @ObservedObject private var model = StingerSettingsModel.shared
 
-    var body: some View {
-        HStack(spacing: 4) {
-            ForEach(1...SwitcherEngine.stingerCount, id: \.self) { slot in
-                StingerSlotButton(slot: slot)
-            }
-        }
+    private func title(_ n: Int) -> String? {
+        let c = engine.stingers[n - 1]
+        if !c.name.isEmpty { return c.name }
+        return engine.input(withID: c.inputID)?.name
     }
-}
-
-private struct StingerSlotButton: View {
-    @Environment(SwitcherEngine.self) var engine
-    let slot: Int
 
     var body: some View {
+        let slot = model.tab
         let cfg = engine.stingers[slot - 1]
-        let media = engine.input(withID: cfg.inputID)?.name
-        let title = cfg.name.isEmpty ? (media ?? "") : cfg.name
-        let on = engine.stingerActive == slot
-        let pink = Theme.overlayChannel(5)
-        Button { engine.stinger(slot) } label: {
-            VStack(spacing: 0) {
-                Text("STINGER \(slot)").font(.system(size: 8, weight: .heavy))
-                Text(title.isEmpty ? "—" : title).font(.system(size: 9)).lineLimit(1).truncationMode(.middle)
-            }
-            .foregroundColor(on ? .white : (media == nil ? pink.opacity(0.45) : pink))
-            .frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28)
-            .background(on ? pink : Color.clear)
-            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).stroke(pink.opacity(media == nil ? 0.4 : 1), lineWidth: 1.5))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(media == nil)
-        .contextMenu {
-            Section(L("미디어 입력")) {
-                ForEach(engine.inputs.filter { $0.kind == .media }) { i in
-                    Button((cfg.inputID == i.id ? "✓ " : "") + i.name) { engine.stingers[slot - 1].inputID = i.id }
+        let name = engine.input(withID: cfg.inputID)?.name
+        HStack(spacing: 4) {
+            Menu {
+                Section("Stinger") {
+                    ForEach(1...SwitcherEngine.stingerCount, id: \.self) { n in
+                        Button((slot == n ? "✓ " : "") + "Stinger \(n)" + (title(n).map { " · \($0)" } ?? " · " + L("비어 있음"))
+                               + "  ⌃⌥\(n)") { model.tab = n }
+                    }
                 }
-            }
-            Section(L("컷 지점")) {
-                ForEach([250, 500, 750, 1000, 1500, 2000], id: \.self) { ms in
-                    Button((cfg.cutPointMs == ms ? "✓ " : "") + "\(ms) ms") { engine.stingers[slot - 1].cutPointMs = ms }
+                Section(L("미디어 입력")) {
+                    ForEach(engine.inputs.filter { $0.kind == .media }) { i in
+                        Button((cfg.inputID == i.id ? "✓ " : "") + i.name) { engine.stingers[slot - 1].inputID = i.id }
+                    }
                 }
+                Section(L("컷 지점")) {
+                    ForEach([250, 500, 750, 1000, 1500, 2000], id: \.self) { ms in
+                        Button((cfg.cutPointMs == ms ? "✓ " : "") + "\(ms) ms") { engine.stingers[slot - 1].cutPointMs = ms }
+                    }
+                }
+            } label: {
+                HStack(spacing: 2) {
+                    Text(slot == 1 ? (name ?? "Stinger 1") : "\(slot) · " + (title(slot) ?? "Stinger \(slot)"))
+                        .lineLimit(1).truncationMode(.middle)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
+                }
+                .font(.system(size: 10))
+                .foregroundColor(Theme.buttonText)
+                .padding(.horizontal, 6)
+                .frame(height: 24)
+                .background(AppLook.hardware ? HWLook.key : Theme.button)
+                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .hmBevel(cornerRadius: 5)
             }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .help(name.map { Lf("%@ · 컷 지점 %@ms", "\($0)", "\(cfg.cutPointMs)") } ?? L("미디어 입력을 지정하세요 (▾)"))
+            let on = engine.stingerActive == slot
+            let pink = Theme.overlayChannel(5)
+            Button { engine.stinger(slot) } label: {
+                Text("STINGER")
+                    .font(.system(size: 10, weight: .heavy))
+                    .foregroundColor(on ? .white : pink)
+                    .frame(width: 62, height: 24)
+                    .background(on ? pink : Color.clear)
+                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).stroke(pink, lineWidth: 1.5))
+            }
+            .buttonStyle(.plain)
+            .disabled(name == nil)
+            .help(L("스팅어 실행"))
         }
-        .help(media.map { Lf("Stinger %@ · %@ · 컷 지점 %@ms (우클릭 = 바꾸기)", "\(slot)", $0, "\(cfg.cutPointMs)") }
-              ?? L("미디어 입력을 지정하세요 (우클릭)"))
     }
 }
 
@@ -2089,19 +2106,26 @@ struct BusManagerSheet: View {
                     Button(L("창으로 띄우기")) { openWindow(id: "audiomatrix"); dismiss() }
                 }
             }
-            Text(L("칸을 누르면 입력을 버스에 보내거나 뺍니다. 우클릭으로 보내는 레벨과 Pre(자기 레벨)/Post(페이더 따라감)를 정합니다. 버스를 쓰기 시작하면 믹서에 자동으로 나타납니다."))
+            Text(L("칸 클릭 = 켜기/끄기 · 위아래로 끌기 = 보내는 음량 · ⌥클릭 = Pre/Post. 버스를 쓰기 시작하면 믹서에 자동으로 나타납니다."))
                 .font(.caption).foregroundColor(.secondary)
             ScrollView([.vertical, .horizontal]) {
                 Grid(alignment: .center, horizontalSpacing: 6, verticalSpacing: 4) {
                     GridRow {
                         Text(L("입력")).font(.caption.bold()).frame(width: 180, alignment: .leading)
-                        ForEach(AudioBus.all, id: \.self) { b in
-                            Text(b == "M" ? "Master" : b).font(.caption.bold()).frame(width: 52)
+                        ForEach(Array(AudioBus.all.enumerated()), id: \.offset) { k, b in
+                            VStack(spacing: 3) {
+                                Text(b == "M" ? "MASTER" : "BUS \(b)").font(BC.mono(10, .heavy))
+                                if k > 0 {
+                                    TextField("", text: Bindable(engine).busSettings[k].name, prompt: Text("Bus \(b)"))
+                                        .textFieldStyle(.plain).font(.system(size: 9)).multilineTextAlignment(.center)
+                                        .frame(width: 60)
+                                } else {
+                                    Text(" ").font(.system(size: 9))
+                                }
+                                BusMeterCell(index: k)
+                            }
+                            .frame(width: 64)
                         }
-                    }
-                    GridRow {
-                        Text(L("버스 레벨")).font(.caption).foregroundColor(.secondary).frame(width: 180, alignment: .leading)
-                        ForEach(0..<AudioMixer.busCount, id: \.self) { k in BusMeterCell(index: k).frame(width: 52) }
                     }
                     Divider()
                     ForEach(engine.inputs.filter { $0.audioFX.visibleInMixer }) { i in
@@ -2110,17 +2134,17 @@ struct BusManagerSheet: View {
                     Divider()
                     GridRow {
                         Text(L("믹서에 항상 표시")).font(.caption).frame(width: 180, alignment: .leading)
-                        Text("—").frame(width: 52).foregroundColor(.secondary)
+                        Text("—").frame(width: 64).foregroundColor(.secondary)
                         ForEach(1..<AudioMixer.busCount, id: \.self) { b in
                             Toggle("", isOn: Bindable(engine).busSettings[b].enabled).labelsHidden().toggleStyle(.checkbox)
-                                .frame(width: 52)
+                                .frame(width: 64)
                         }
                     }
                     if !engine.outputs.isEmpty {
                         Divider()
                         GridRow {
                             Text(L("출력 ← 버스")).font(.caption.bold()).frame(width: 180, alignment: .leading)
-                            ForEach(AudioBus.all, id: \.self) { _ in Color.clear.frame(width: 52, height: 1) }
+                            ForEach(AudioBus.all, id: \.self) { _ in Color.clear.frame(width: 64, height: 1) }
                             Text(L("믹스마이너스")).font(.caption.bold()).frame(width: 110)
                         }
                         ForEach(engine.outputs) { o in OutputBusRow(output: o) }
@@ -2128,16 +2152,34 @@ struct BusManagerSheet: View {
                 }
                 .padding(.trailing, 4)
             }
-            if !floating {
-                HStack {
-                    Spacer()
-                    Button(L("닫기")) { dismiss() }.keyboardShortcut(.defaultAction)
-                }
+            .bcPanel(padding: 8)
+            HStack(spacing: 12) {
+                legend(BC.pre, "PRE", L("자기 음량 (페이더와 상관없음)"))
+                legend(BC.ok, "POST", L("채널 페이더를 따라감"))
+                Text(L("숫자 = 보내는 음량 (dB)")).font(.caption2).foregroundColor(.secondary)
+                Spacer()
+                if !floating { Button(L("닫기")) { dismiss() }.keyboardShortcut(.defaultAction) }
             }
         }
         .padding()
         .frame(minWidth: 820, minHeight: 460)
-        .frame(width: floating ? nil : 860, height: floating ? nil : 560)
+        .frame(width: floating ? nil : 900, height: floating ? nil : 600)
+        .modifier(ToolWindowMark(id: floating ? "audiomatrix" : nil))
+    }
+
+    private func legend(_ c: Color, _ t: String, _ d: String) -> some View {
+        HStack(spacing: 4) {
+            Text(t).font(.system(size: 8, weight: .heavy)).foregroundColor(.black).padding(.horizontal, 3).background(c)
+                .clipShape(RoundedRectangle(cornerRadius: 2))
+            Text(d).font(.caption2).foregroundColor(.secondary)
+        }
+    }
+}
+
+private struct ToolWindowMark: ViewModifier {
+    let id: String?
+    func body(content: Content) -> some View {
+        if let id { content.toolWindow(id) } else { content }
     }
 }
 
@@ -2153,9 +2195,9 @@ private struct BusMeterCell: View {
             let f = CGFloat(max(0, min(1, (db + 60) / 60)))
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.black.opacity(0.5))
-                Capsule().fill(db > -3 ? Color.red : (db > -12 ? Color.yellow : Color.green)).frame(width: 44 * f)
+                Capsule().fill(db > -3 ? Color.red : (db > -12 ? Color.yellow : Color.green)).frame(width: 56 * f)
             }
-            .frame(width: 44, height: 6)
+            .frame(width: 56, height: 6)
             .help(p > 0 ? String(format: "%.1f dBFS", db) : "−∞")
         }
     }
@@ -2169,48 +2211,82 @@ private struct BusManagerRow: View {
     var body: some View {
         GridRow {
             Text("\(number). \(input.name)").lineLimit(1).frame(width: 180, alignment: .leading)
-            ForEach(AudioBus.all, id: \.self) { b in
-                let on = input.onBus(b)
-                let send = input.send(b)
-                let aux = b != "M"
-                Button {
-                    input.setBus(b, !on)
-                    if !on, let i = AudioBus.index(b), i > 0 { engine.busSettings[i].enabled = true }
-                } label: {
-                    VStack(spacing: 0) {
-                        Text(on ? (aux && send.level < 1 ? "\(Int((send.level * 100).rounded()))" : "●") : "")
-                            .font(.system(size: aux && on && send.level < 1 ? 10 : 12, weight: .bold).monospacedDigit())
-                        if on && aux && !send.followsFader {
-                            Text("PRE").font(.system(size: 7, weight: .heavy))
+            ForEach(AudioBus.all, id: \.self) { b in SendCell(input: input, bus: b) }
+        }
+    }
+}
+
+/// One cell: click = on/off · drag up/down = send level · ⌥click = Pre/Post. Shows the level in dB and a bar;
+/// Pre blue with "PRE", Post amber.
+private struct SendCell: View {
+    @Environment(SwitcherEngine.self) var engine
+    @ObservedObject var input: InputSource
+    let bus: String
+    @ViewState private var dragStart: Float?
+
+    static let pre = BC.pre, post = BC.ok      // v3: on = green, Pre = blue
+
+    static func db(_ level: Float) -> String {
+        let g = level * level
+        guard g > 0.00001 else { return "−∞" }
+        let d = 20 * log10(g)
+        return abs(d) < 0.05 ? "0" : String(format: "%.0f", d)
+    }
+
+    var body: some View {
+        let on = input.onBus(bus)
+        let send = input.send(bus)
+        let aux = bus != "M"
+        let tint = aux ? (send.followsFader ? Self.post : Self.pre) : BC.ok
+        VStack(spacing: 1) {
+            if on {
+                if aux {
+                    HStack(spacing: 2) {
+                        Text(Self.db(send.level)).font(BC.mono(10, .bold))
+                        if !send.followsFader { Text("PRE").font(.system(size: 7, weight: .heavy)) }
+                    }
+                    GeometryReader { g in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.black.opacity(0.35))
+                            Capsule().fill(Color.black.opacity(0.75)).frame(width: g.size.width * CGFloat(send.level))
                         }
                     }
-                    .foregroundColor(.white)
-                    .frame(width: 52, height: 24)
-                    .background(on ? Theme.accent.opacity(aux ? Double(0.45 + 0.55 * send.level) : 1) : Theme.button)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-                    .hmBevel(cornerRadius: Theme.radius)
-                }
-                .buttonStyle(.plain)
-                .help(aux ? Lf("%@ → 버스 %@ · 레벨 %@ · %@", input.name, b, "\(Int((send.level * 100).rounded()))",
-                               send.followsFader ? L("Post (페이더 따라감)") : L("Pre (자기 레벨)")) : "")
-                .contextMenu {
-                    if aux {
-                        Section(L("보내는 레벨")) {
-                            ForEach([100, 90, 80, 70, 60, 50, 40, 30, 20, 10], id: \.self) { v in
-                                Button((Int((send.level * 100).rounded()) == v ? "✓ " : "") + "\(v)") {
-                                    var s = send; s.level = Float(v) / 100; input.setSend(b, s)
-                                    if !on { input.setBus(b, true); if let i = AudioBus.index(b) { engine.busSettings[i].enabled = true } }
-                                }
-                            }
-                        }
-                        Section {
-                            Button((send.followsFader ? "✓ " : "") + L("Post (페이더 따라감)")) { var s = send; s.followsFader = true; input.setSend(b, s) }
-                            Button((!send.followsFader ? "✓ " : "") + L("Pre (자기 레벨)")) { var s = send; s.followsFader = false; input.setSend(b, s) }
-                        }
-                    }
+                    .frame(height: 3).padding(.horizontal, 6)
+                } else {
+                    Text("●").font(.system(size: 12, weight: .bold))
                 }
             }
         }
+        .foregroundColor(on ? .black : .clear)
+        .frame(width: 64, height: 28)
+        .background(on ? tint : Theme.button)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+        .hmBevel(cornerRadius: Theme.radius)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if aux && NSEvent.modifierFlags.contains(.option) {
+                var s = send; s.followsFader.toggle(); input.setSend(bus, s)
+                if !on { turnOn() }
+                return
+            }
+            if on { input.setBus(bus, false) } else { turnOn() }
+        }
+        .gesture(DragGesture(minimumDistance: 3)
+            .onChanged { g in
+                guard aux else { return }
+                if dragStart == nil { dragStart = send.level; if !on { turnOn() } }
+                var s = input.send(bus)
+                s.level = max(0, min(1, (dragStart ?? 1) - Float(g.translation.height) / 150))
+                input.setSend(bus, s)
+            }
+            .onEnded { _ in dragStart = nil })
+        .help(aux ? Lf("%@ → 버스 %@ · %@ dB · %@", input.name, bus, Self.db(send.level),
+                       send.followsFader ? L("Post (페이더 따라감)") : L("Pre (자기 레벨)")) : "")
+    }
+
+    private func turnOn() {
+        input.setBus(bus, true)
+        if let i = AudioBus.index(bus), i > 0 { engine.busSettings[i].enabled = true }
     }
 }
 
@@ -2235,7 +2311,7 @@ private struct OutputBusRow: View {
                 } label: {
                     Text(on ? "◉" : "○").font(.system(size: 12))
                         .foregroundColor(on ? .white : .secondary)
-                        .frame(width: 52, height: 22)
+                        .frame(width: 64, height: 22)
                         .background(on ? Theme.program.opacity(0.7) : Color.clear)
                         .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
                 }

@@ -1,188 +1,541 @@
+import AppKit
 import CoreImage
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// 2.9.4: Tools › Camera Color Match. Pick a reference camera and the cameras to match, measure, look at the
-/// before / after, then apply (on air: over one second). Undo puts the gains back as they were.
-struct ColorMatchWindow: View {
-    @Environment(SwitcherEngine.self) var engine
-    @ViewState private var referenceID: UUID?
-    @ViewState private var area = ColorMatch.Area.scene
-    @ViewState private var matchBrightness = true
-    @ViewState private var targets: Set<UUID> = []
-    @ViewState private var rows: [UUID: Row] = [:]
-    @ViewState private var refThumb: CGImage?
-    @ViewState private var note = ""
-    @ViewState private var undoGains: [UUID: ColorMatch.Gains] = [:]
-    var snapshot = false
+/// 2.9.4 v2: camera colour match state (the window and the ColorMatchTest hook share it).
+@MainActor
+final class ColorMatchModel: ObservableObject {
+    static let shared = ColorMatchModel()
 
-    struct Row {
-        var before: CGImage?
-        var after: CGImage?
-        var gains: ColorMatch.Gains?
-        var problem: String?
+    struct TargetResult {
+        var grade: ColorMatch.Grade
+        var before: (avg: Float, max: Float)
+        var after: (avg: Float, max: Float)
+        var area: CGRect?
     }
 
+    @Published var referenceID: UUID? { didSet { if referenceID != oldValue { clearResults() } } }
+    @Published var targets: [UUID] = [] { didSet { if targets != oldValue { clearResults(keepFor: targets) } } }
+    @Published var area = ColorMatch.Area.scene { didSet { if area != oldValue { clearResults() } } }
+    @Published var matchBrightness = true { didSet { if matchBrightness != oldValue { clearResults() } } }
+    @Published var previewFirst = true
+    @Published var saveCube = false
+    @Published var selected: UUID?
+    @Published private(set) var results: [UUID: TargetResult] = [:]
+    @Published private(set) var problems: [UUID: String] = [:]
+    @Published private(set) var refArea: CGRect?
+    @Published private(set) var measuring = false
+    @Published var note = ""
+    @Published private(set) var undo: [UUID: ColorMatch.Grade] = [:]
+    // live pictures
+    @Published private(set) var refImage: CGImage?
+    @Published private(set) var beforeImage: CGImage?
+    @Published private(set) var afterImage: CGImage?
+    // scopes under the pictures (v3): reference | target before (grey) + after (colour)
+    enum ScopeMode: String, CaseIterable { case parade, vector, wave }
+    @Published var scopeMode = ScopeMode.parade
+    @Published private(set) var refScope: CGImage?
+    @Published private(set) var beforeScope: CGImage?
+    @Published private(set) var afterScope: CGImage?
+
+    weak var engine: SwitcherEngine?
+    private var timer: Timer?
+    private var viewers = 0
+    private var rendering = false
+    private var lastChartLook = 0.0
+    private let queue = DispatchQueue(label: "HongMix.colormatch", qos: .utility)
+    // as encoded, like the renderer's colour stage (no colour management in between)
+    private static let ci = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull(), .cacheIntermediates: false])
+    nonisolated(unsafe) private static var cubes: [(VideoAdjust, Data)] = []    // only touched on `queue`
+
+    private var generation = 0
+
+    private func clearResults(keepFor: [UUID]? = nil) {
+        generation += 1
+        measuring = false
+        if let keep = keepFor { results = results.filter { keep.contains($0.key) }; problems = problems.filter { keep.contains($0.key) } }
+        else { results = [:]; problems = [:]; refArea = nil }
+        if let s = selected, !targets.contains(s) { selected = targets.first }
+        if selected == nil { selected = targets.first }
+    }
+
+    // MARK: live pictures (5 a second while the window is open)
+
+    func startLive(_ e: SwitcherEngine) {
+        engine = e
+        viewers += 1
+        guard timer == nil else { return }
+        // 10 a second; the work runs on a utility queue, never the render thread
+        let t = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tickLive() } }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+        tickLive()
+    }
+
+    func stopLive() {
+        viewers = max(0, viewers - 1)
+        guard viewers == 0 else { return }
+        timer?.invalidate(); timer = nil
+        // "changes go live directly" (default): nothing else releases these, so a closed window leaves no waiting look
+        if let e = engine, e.changesDirectLive {
+            for id in targets { if let i = e.input(withID: id), i.hasHeld { ColorMatchApply.dropWaiting(i) } }
+        }
+    }
+
+    private func tickLive() {
+        guard !rendering, let e = engine else { return }
+        let ref = referenceID.flatMap { e.input(withID: $0) }
+        let tgt = (selected ?? targets.first).flatMap { e.input(withID: $0) }
+        let refPB = ref?.currentFrame(), tgtPB = tgt?.currentFrame()
+        let refA = ref.map { $0.heldAdjust ?? $0.adjust } ?? VideoAdjust()   // the reference as it is on air
+        let nowA = tgt?.adjust ?? VideoAdjust()                              // the target's look the match builds on
+        let newA = tgt.flatMap { t in results[t.id].map { $0.grade.applied(to: t.adjust) } }
+        let lookChart = area == .chart && results.isEmpty && CACurrentMediaTime() - lastChartLook > 1
+        if lookChart { lastChartLook = CACurrentMediaTime() }
+        rendering = true
+        let mode = scopeMode
+        queue.async {
+            let r = refPB.flatMap { Self.graded($0, refA, mode, slot: 0) }
+            let b = tgtPB.flatMap { Self.graded($0, nowA, mode, slot: 1) }
+            let a = newA == nil ? b : tgtPB.flatMap { Self.graded($0, newA!, mode, slot: 2) }
+            let chart = lookChart ? refPB.flatMap { ColorMatch.findChart($0) } : nil
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.rendering = false
+                    self.refImage = r?.0; self.beforeImage = b?.0; self.afterImage = a?.0
+                    self.refScope = r?.1; self.beforeScope = b?.1; self.afterScope = a?.1
+                    if lookChart { self.refArea = chart }
+                }
+            }
+        }
+    }
+
+    /// The picture through the colour stage and its scope (the Scopes window's analyser, on a 480-wide copy).
+    nonisolated(unsafe) private static var scopeBuffers: [Int: CVPixelBuffer] = [:]     // one per picture, only on `queue`
+
+    nonisolated private static func graded(_ pb: CVPixelBuffer, _ a: VideoAdjust, _ mode: ScopeMode, slot: Int) -> (CGImage?, CGImage?)? {
+        guard let img = image(pb, a) else { return nil }
+        var scope: CGImage?
+        let w = img.width, h = img.height
+        var out = scopeBuffers[slot]
+        if out.map({ CVPixelBufferGetWidth($0) != w || CVPixelBufferGetHeight($0) != h }) ?? true {
+            out = nil
+            CVPixelBufferCreate(nil, w, h, kCVPixelFormatType_32BGRA, nil, &out)
+            scopeBuffers[slot] = out
+        }
+        if let out {
+            // the CGImage (sRGB-tagged, values as encoded) drawn back without conversion
+            ci.render(CIImage(cgImage: img), to: out, bounds: CGRect(x: 0, y: 0, width: w, height: h), colorSpace: nil)
+            if let r = ScopeAnalyzer.analyze(out, gain: 1.5) {
+                switch mode {
+                case .parade: scope = r.parade
+                case .vector: scope = r.vector
+                case .wave: scope = r.wave
+                }
+            }
+        }
+        return (img, scope)
+    }
+
+    /// The picture through the input's colour stage (a 33³ cube of ColorMatch.correct, cached per look).
+    nonisolated private static func image(_ pb: CVPixelBuffer, _ a: VideoAdjust) -> CGImage? {
+        var img = CIImage(cvPixelBuffer: pb)
+        let s = 480 / max(1, img.extent.width)
+        img = img.transformed(by: CGAffineTransform(scaleX: s, y: s))
+        let data: Data
+        if let hit = cubes.first(where: { $0.0 == a }) { data = hit.1 } else {
+            data = ColorMatch.cubeData(a)
+            cubes.append((a, data))
+            if cubes.count > 6 { cubes.removeFirst() }
+        }
+        img = img.applyingFilter("CIColorCube", parameters: ["inputCubeDimension": 33, "inputCubeData": data])
+        return ci.createCGImage(img, from: img.extent, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+    }
+
+    // MARK: measure
+
+    func measure() {
+        guard let e = engine ?? ColorMatchModel.shared.engine else { return }
+        guard let rid = referenceID, let ref = e.input(withID: rid), let rpb = ref.currentFrame() else {
+            note = L("기준 카메라의 화면이 없습니다"); return
+        }
+        let area = self.area, bright = matchBrightness
+        let refA = ref.heldAdjust ?? ref.adjust
+        let frames = targets.filter { $0 != rid }.compactMap { id in e.input(withID: id).map { (id, $0.currentFrame(), $0.adjust) } }
+        generation += 1
+        let gen = generation
+        measuring = true
+        note = L("측정 중…")
+        queue.async {
+            let refM = ColorMatch.measure(rpb, area: area)
+            var res: [UUID: TargetResult] = [:], probs: [UUID: String] = [:]
+            var refArea: CGRect?
+            var refProblem: String?
+            switch refM {
+            case .failure(let f): refProblem = Self.text(f, reference: true)
+            case .success(let m):
+                refArea = m.area
+                for (id, pb, now) in frames {
+                    guard let pb else { probs[id] = L("화면 없음"); continue }
+                    switch ColorMatch.measure(pb, area: area) {
+                    case .failure(let f): probs[id] = Self.text(f, reference: false)
+                    case .success(let t):
+                        guard let g = ColorMatch.solve(reference: m.patches, referenceAdjust: refA, target: t.patches, targetAdjust: now,
+                                                       area: area, matchBrightness: bright) else { probs[id] = L("측정할 수 없음"); continue }
+                        res[id] = TargetResult(grade: g,
+                                               before: ColorMatch.deltaE(reference: m.patches, referenceAdjust: refA, target: t.patches, adjust: now),
+                                               after: ColorMatch.deltaE(reference: m.patches, referenceAdjust: refA, target: t.patches, adjust: g.applied(to: now)),
+                                               area: t.area)
+                    }
+                }
+            }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard gen == self.generation else { return }   // settings changed meanwhile: a stale result
+                    self.measuring = false
+                    self.results = res; self.problems = probs
+                    self.refArea = refArea
+                    self.note = refProblem ?? (res.isEmpty && !probs.isEmpty ? L("측정하지 못함") : "")
+                    if self.selected == nil { self.selected = self.targets.first }
+                }
+            }
+        }
+    }
+
+    nonisolated private static func text(_ f: ColorMatch.Failure, reference: Bool) -> String {
+        switch f {
+        case .noPicture: return reference ? L("기준 카메라의 화면이 없습니다") : L("화면 없음")
+        case .noChart: return reference ? L("기준 카메라에서 차트를 찾지 못함") : L("차트를 찾지 못함")
+        case .noFace: return reference ? L("기준 카메라에서 얼굴을 찾지 못함") : L("얼굴을 찾지 못함")
+        case .tooDark: return L("측정할 수 없음 (너무 어두움)")
+        }
+    }
+
+    // MARK: apply / undo
+
+    /// Inputs that are on air: Program / overlays, or carried by a running AUX output.
+    func onAir(_ id: UUID) -> Bool {
+        guard let e = engine else { return false }
+        if e.isOnAir(id) { return true }
+        return (2...4).contains { b in e.busSources[b - 2] == .input(id) && e.outputs.contains { $0.running && $0.config.bus == b && $0.config.source == nil } }
+    }
+
+    func apply(undoManager: UndoManager?) {
+        guard let e = engine else { return }
+        var firsts: [UUID: ColorMatch.Grade] = [:]
+        var n = 0
+        var cubes: [(String, VideoAdjust)] = []
+        for id in targets where id != referenceID {
+            guard let g = results[id]?.grade, let i = e.input(withID: id) else { continue }
+            firsts[id] = ColorMatchApply.target(of: i)
+            ColorMatchApply.apply(g, to: i, previewFirst: previewFirst)
+            cubes.append((i.name, g.applied(to: i.adjust)))
+            n += 1
+        }
+        guard n > 0 else { return }
+        undo.merge(firsts) { old, _ in old }          // "Original" goes back to the first values
+        let back = firsts
+        undoManager?.registerUndo(withTarget: self) { m in MainActor.assumeIsolated { m.restore(back) } }
+        undoManager?.setActionName(L("카메라 색 맞춤"))
+        let liveNow = targets.contains { id in onAir(id) && e.input(withID: id)?.hasHeld != true }
+        note = liveNow ? L("AUX 출력 등에 나가는 카메라는 1초에 걸쳐 바로 바뀌었습니다")
+            : previewFirst && targets.contains(where: { e.input(withID: $0)?.hasHeld == true })
+            ? L("미리보기에만 적용함 — '방송에 내보내기'를 누르면 1초에 걸쳐 바뀝니다") : Lf("%@대에 적용함", "\(n)")
+        if saveCube { saveCubes(cubes) }
+    }
+
+    var waitingForAir: Bool { targets.contains { engine?.input(withID: $0)?.hasHeld == true } }
+
+    func sendToAir() {
+        for id in targets { if let i = engine?.input(withID: id) { ColorMatchApply.sendToAir(i) } }
+        note = L("방송에 1초에 걸쳐 내보냄")
+    }
+
+    func revertAll() {
+        restore(undo)
+        undo = [:]
+        note = L("원래대로 돌려놓음")
+    }
+
+    private func restore(_ g: [UUID: ColorMatch.Grade]) {
+        for (id, v) in g { if let i = engine?.input(withID: id) { ColorMatchApply.apply(v, to: i, previewFirst: false) } }
+    }
+
+    private func saveCubes(_ list: [(String, VideoAdjust)]) {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true
+        p.prompt = L("저장")
+        p.message = L(".cube LUT를 저장할 폴더")
+        guard p.runModal() == .OK, let dir = p.url else { return }
+        for (name, g) in list {
+            let safe = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+            try? ColorMatch.cube(g, title: "HongMix color match \(name)")
+                .write(to: dir.appendingPathComponent("\(safe)-colormatch.cube"), atomically: true, encoding: .utf8)
+        }
+    }
+
+    /// API ColorMatchTest (this Mac only): set reference / targets / mode and measure — never applies.
+    func test(reference: UUID, targets t: [UUID], area a: ColorMatch.Area?, scope: ScopeMode? = nil, engine e: SwitcherEngine) {
+        engine = e
+        if let scope { scopeMode = scope }
+        referenceID = reference
+        targets = t.filter { $0 != reference }
+        if let a { area = a }
+        selected = targets.first
+        measure()
+    }
+}
+
+struct ColorMatchWindow: View {
+    @Environment(SwitcherEngine.self) var engine
+    @Environment(\.undoManager) private var undoManager
+    @ObservedObject private var m = ColorMatchModel.shared
+    @ViewState private var split: CGFloat = 0.5
+    var snapshot = false
+
     private var videoInputs: [InputSource] {
-        engine.inputs.filter { [.camera, .ndi, .decklink, .stream, .screen, .media].contains($0.kind) }
+        engine.inputs.filter { [.camera, .ndi, .decklink, .stream, .screen, .media, .replay].contains($0.kind) }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                Picker(L("기준 카메라"), selection: $referenceID) {
-                    Text(L("고르세요")).tag(UUID?.none)
-                    ForEach(videoInputs) { i in Text("\(engine.number(of: i)). \(i.name)").tag(UUID?.some(i.id)) }
-                }
-                .frame(width: 300)
-                Picker(L("맞출 곳"), selection: $area) {
-                    ForEach(ColorMatch.Area.allCases) { Text($0.label).tag($0) }
-                }
-                .frame(width: 300)
-            }
-            Toggle(L("밝기도 맞추기"), isOn: $matchBrightness)
-            HStack(alignment: .top, spacing: 12) {
-                VStack(spacing: 4) {
-                    thumb(refThumb).overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.yellow, lineWidth: 2))
-                    Text(L("기준")).font(.caption.weight(.semibold)).foregroundColor(.yellow)
-                }
-                Text(L("필요한 카메라에 체크하고 측정을 누르세요. 바꾸는 값은 RGB 게인뿐이며, 송출 중인 카메라는 1초에 걸쳐 바뀝니다."))
-                    .font(.caption).foregroundColor(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            Divider()
-            ScrollView {
-                VStack(spacing: 8) {
-                    ForEach(videoInputs.filter { $0.id != referenceID }) { i in row(i) }
-                }
-            }
-            HStack {
-                Button(L("측정")) { measure() }.disabled(referenceID == nil || targets.isEmpty)
-                Button(L("적용")) { apply() }
-                    .disabled(!targets.contains { rows[$0]?.gains != nil })
-                    .keyboardShortcut(.defaultAction)
-                Button(L("되돌리기")) { revert() }.disabled(undoGains.isEmpty)
-                if !note.isEmpty { Text(note).font(.caption).foregroundColor(.secondary) }
-                Spacer()
-            }
+            pickers
+            KeyPicker(selection: $m.area, items: ColorMatch.Area.allCases.map { ($0, $0.label) })
+            pictures.bcPanel()
+            scopes.bcPanel()
+            metrics
+            table.bcPanel()
+            options
+            buttons
         }
         .padding(16)
-        .frame(minWidth: 760, minHeight: 520)
-        .onChange(of: referenceID) { rows = [:]; refThumb = nil; note = "" }
-        .onChange(of: area) { rows = [:]; note = "" }
-        .onChange(of: matchBrightness) { rows = [:]; note = "" }
+        .frame(minWidth: 860, minHeight: 900)
         .onAppear {
-            if referenceID == nil { referenceID = videoInputs.first(where: { $0.kind == .camera || $0.kind == .decklink || $0.kind == .ndi })?.id }
+            m.engine = engine
+            if m.referenceID == nil {
+                m.referenceID = videoInputs.first(where: { [.camera, .decklink, .ndi].contains($0.kind) })?.id ?? videoInputs.first?.id
+            }
+            if !snapshot { m.startLive(engine) }
         }
+        .onDisappear { if !snapshot { m.stopLive() } }
+        .toolWindow("colormatch")
     }
 
-    @ViewBuilder private func row(_ i: InputSource) -> some View {
-        let r = rows[i.id]
-        HStack(spacing: 10) {
-            Toggle("", isOn: Binding(get: { targets.contains(i.id) }, set: { if $0 { targets.insert(i.id) } else { targets.remove(i.id) } }))
-                .labelsHidden()
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(engine.number(of: i)). \(i.name)").font(.callout.weight(.semibold)).lineLimit(1)
-                if engine.isOnAir(i.id) { Text(L("송출 중")).font(.caption2.weight(.bold)).foregroundColor(.red) }
+    private func name(_ id: UUID?) -> String { id.flatMap { engine.input(withID: $0) }.map { "\(engine.number(of: $0)). \($0.name)" } ?? "—" }
+
+    private var pickers: some View {
+        HStack(spacing: 14) {
+            Picker(L("기준 카메라"), selection: $m.referenceID) {
+                Text(L("고르세요")).tag(UUID?.none)
+                ForEach(videoInputs) { i in Text("\(engine.number(of: i)). \(i.name)").tag(UUID?.some(i.id)) }
             }
-            .frame(width: 150, alignment: .leading)
-            VStack(spacing: 2) { thumb(r?.before); Text(L("지금")).font(.caption2).foregroundColor(.secondary) }
-            Image(systemName: "arrow.right").foregroundColor(.secondary)
-            VStack(spacing: 2) { thumb(r?.after); Text(L("맞춘 뒤")).font(.caption2).foregroundColor(.secondary) }
-            VStack(alignment: .leading, spacing: 2) {
-                if let g = r?.gains {
-                    Text(String(format: "R %.2f  G %.2f  B %.2f", g.r, g.g, g.b)).font(.caption.monospacedDigit())
-                    let now = ColorMatch.Gains(r: i.adjust.gainR, g: i.adjust.gainG, b: i.adjust.gainB)
-                    Text(String(format: L("지금 R %.2f  G %.2f  B %.2f"), now.r, now.g, now.b))
-                        .font(.caption2.monospacedDigit()).foregroundColor(.secondary)
-                    if ColorMatch.hasOtherCorrection(i.adjust) || (referenceID.flatMap { engine.input(withID: $0) }.map { ColorMatch.hasOtherCorrection($0.adjust) } ?? false) {
-                        Text(L("다른 색 보정(노출·색온도·리프트)이 있어 결과가 다를 수 있음")).font(.caption2).foregroundColor(.orange)
-                    }
-                } else if let p = r?.problem {
-                    Text(p).font(.caption).foregroundColor(.orange)
+            .frame(width: 300)
+            Menu {
+                ForEach(videoInputs.filter { $0.id != m.referenceID }) { i in
+                    Toggle("\(engine.number(of: i)). \(i.name)", isOn: Binding(
+                        get: { m.targets.contains(i.id) },
+                        set: { on in if on { m.targets.append(i.id) } else { m.targets.removeAll { $0 == i.id } } }))
                 }
+            } label: {
+                Text(m.targets.isEmpty ? L("맞출 카메라 고르기") : m.targets.map { name($0) }.joined(separator: ", ")).lineLimit(1)
             }
-            Spacer(minLength: 0)
+            .frame(width: 300)
+            Spacer()
         }
     }
 
-    private func thumb(_ img: CGImage?) -> some View {
-        ZStack {
-            Color.black
-            if let img { Image(decorative: img, scale: 1).resizable().aspectRatio(contentMode: .fit) }
+    // MARK: pictures
+
+    private var pictures: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(Lf("기준 · %@", name(m.referenceID))).font(.caption.weight(.semibold)).foregroundColor(.yellow)
+                live(m.refImage, placeholder: m.referenceID == nil ? L("기준 카메라를 고르세요") : L("화면 없음"))
+                    .overlay(GeometryReader { g in
+                        if let r = m.refArea, m.area != .scene {
+                            Rectangle().stroke(Color.orange, lineWidth: 2)
+                                .frame(width: r.width * g.size.width, height: r.height * g.size.height)
+                                .offset(x: r.minX * g.size.width, y: (1 - r.maxY) * g.size.height)
+                        }
+                    })
+                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.yellow, lineWidth: 2))
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(Lf("대상 · %@", name(m.selected ?? m.targets.first))).font(.caption.weight(.semibold))
+                    Spacer()
+                    Text(L("왼쪽 원래 · 오른쪽 맞춘 뒤")).font(.caption2).foregroundColor(.secondary)
+                }
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        live(m.beforeImage, placeholder: m.targets.isEmpty ? L("맞출 카메라를 고르세요") : L("화면 없음"))
+                        live(m.afterImage, placeholder: "")
+                            .mask(Rectangle().frame(width: g.size.width * (1 - split)).frame(maxWidth: .infinity, alignment: .trailing))
+                        Rectangle().fill(Color.white).frame(width: 2).offset(x: g.size.width * split - 1)
+                        Circle().fill(Color.white).frame(width: 14, height: 14)
+                            .offset(x: g.size.width * split - 7, y: g.size.height / 2 - 7)
+                    }
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0).onChanged { v in split = min(0.95, max(0.05, v.location.x / max(1, g.size.width))) })
+                }
+                .aspectRatio(16 / 9, contentMode: .fit)
+            }
         }
-        .frame(width: 128, height: 72)
+    }
+
+    private func live(_ img: CGImage?, placeholder: String) -> some View {
+        ZStack {
+            Color(white: 0.12)
+            if let img { Image(decorative: img, scale: 1).resizable().aspectRatio(contentMode: .fit) }
+            else if !placeholder.isEmpty { Text(placeholder).font(.caption).foregroundColor(.secondary) }
+        }
+        .aspectRatio(16 / 9, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 4))
     }
 
-    // MARK: measure / apply
+    // MARK: scopes (v3)
 
-    private static let ciContext = CIContext(options: [.cacheIntermediates: false])
-
-    private static func image(_ pb: CVPixelBuffer, gains: (Float, Float, Float)? = nil) -> CGImage? {
-        var img = CIImage(cvPixelBuffer: pb)
-        let s = 256 / max(1, img.extent.width)
-        img = img.transformed(by: CGAffineTransform(scaleX: s, y: s))
-        if let g = gains {
-            img = img.applyingFilter("CIColorMatrix", parameters: [
-                "inputRVector": CIVector(x: CGFloat(g.0), y: 0, z: 0, w: 0),
-                "inputGVector": CIVector(x: 0, y: CGFloat(g.1), z: 0, w: 0),
-                "inputBVector": CIVector(x: 0, y: 0, z: CGFloat(g.2), w: 0)])
-        }
-        return ciContext.createCGImage(img, from: img.extent)
-    }
-
-    private func measure() {
-        guard let rid = referenceID, let ref = engine.input(withID: rid), let rpb = ref.currentFrame() else {
-            note = L("기준 카메라의 화면이 없습니다"); return
-        }
-        let area = self.area, keep = !matchBrightness
-        let refGains = ColorMatch.Gains(r: ref.adjust.gainR, g: ref.adjust.gainG, b: ref.adjust.gainB)
-        let ts = videoInputs.filter { targets.contains($0.id) && $0.id != rid }
-        let frames = ts.map { ($0.id, $0.currentFrame(), ColorMatch.Gains(r: $0.adjust.gainR, g: $0.adjust.gainG, b: $0.adjust.gainB)) }
-        note = L("측정 중…")
-        Task.detached(priority: .userInitiated) {
-            let refImg = Self.image(rpb, gains: (refGains.r, refGains.g, refGains.b))
-            let refAvg = ColorMatch.measure(rpb, area: area)
-            var out: [UUID: Row] = [:]
-            for (id, pb, now) in frames {
-                guard let pb else { out[id] = Row(problem: L("화면 없음")); continue }
-                var row = Row(before: Self.image(pb, gains: (now.r, now.g, now.b)))
-                if let refAvg, let t = ColorMatch.measure(pb, area: area) {
-                    let g = ColorMatch.gains(reference: refAvg, referenceGains: refGains, target: t, keepBrightness: keep, targetGains: now)
-                    row.gains = g
-                    row.after = Self.image(pb, gains: (g.r, g.g, g.b))
-                } else {
-                    row.problem = area == .face ? L("얼굴을 찾지 못함") : L("측정할 수 없음 (너무 어두움)")
+    private var scopes: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                KeyPicker(selection: $m.scopeMode, items: [(.parade, L("RGB 퍼레이드")), (.vector, L("벡터스코프")), (.wave, L("웨이브폼"))])
+                Spacer()
+                Text(L("대상: 회색 = 원래 · 색 = 맞춘 뒤")).font(.caption2).foregroundColor(.secondary)
+            }
+            HStack(spacing: 12) {
+                scopePane(Lf("기준 · %@", name(m.referenceID))) {
+                    if let r = m.refScope { scopeImage(r) }
                 }
-                out[id] = row
-            }
-            let result = out
-            await MainActor.run {
-                refThumb = refImg
-                rows = result
-                note = refAvg == nil ? (area == .face ? L("기준 카메라에서 얼굴을 찾지 못함") : L("기준 카메라를 측정할 수 없음")) : ""
+                scopePane(Lf("대상 · %@", name(m.selected ?? m.targets.first))) {
+                    ZStack {
+                        if let b = m.beforeScope { scopeImage(b).saturation(0).opacity(0.45) }
+                        if let a = m.afterScope, !m.results.isEmpty { scopeImage(a).blendMode(.screen) }
+                    }
+                }
             }
         }
     }
 
-    private func apply() {
-        var undo: [UUID: ColorMatch.Gains] = [:]
-        var n = 0
-        for id in targets where id != referenceID {
-            guard let g = rows[id]?.gains, let i = engine.input(withID: id) else { continue }
-            undo[id] = ColorMatchApply.target(of: i)      // the value it is heading to, not a mid-fade one
-            ColorMatchApply.apply(g, to: i, fade: true)  // always fade: an AUX output or recording may carry it
-            n += 1
-        }
-        undoGains.merge(undo) { old, _ in old }           // Undo goes back to the first values
-        note = Lf("%@대에 적용함", "\(n)")
+    private func scopeImage(_ img: CGImage) -> some View {
+        Image(decorative: img, scale: 1).resizable().interpolation(.high)
+            .aspectRatio(m.scopeMode == .vector ? 1 : nil, contentMode: .fit)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func revert() {
-        for (id, g) in undoGains {
-            if let i = engine.input(withID: id) { ColorMatchApply.apply(g, to: i, fade: true) }
+    private func scopePane<V: View>(_ title: String, @ViewBuilder _ content: () -> V) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(BC.mono(10, .semibold)).foregroundColor(.secondary).lineLimit(1)
+            ZStack { Color.black; content() }
+                .frame(height: 150)
+                .clipShape(RoundedRectangle(cornerRadius: 3))
         }
-        undoGains = [:]
-        note = L("되돌림")
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: metrics and values
+
+    private var current: ColorMatchModel.TargetResult? { (m.selected ?? m.targets.first).flatMap { m.results[$0] } }
+
+    private var metrics: some View {
+        HStack(spacing: 10) {
+            card(L("색 차이 ΔE 평균"), current.map { String(format: "%.1f → %.1f", $0.before.avg, $0.after.avg) } ?? "—")
+            card(L("가장 큰 차이"), current.map { String(format: "%.1f → %.1f", $0.before.max, $0.after.max) } ?? "—")
+            let v = current.map { ColorMatch.verdict(avg: $0.after.avg, max: $0.after.max) }
+            card(L("판정"), v.map { v -> String in
+                switch v {
+                case .good: return L("잘 맞음")
+                case .slight: return L("조금 다름")
+                case .check: return m.area == .chart ? L("차트를 확인하세요") : L("장면을 확인하세요")
+                }
+            } ?? "—", tint: v.map { $0 == .good ? BC.ok : ($0 == .slight ? BC.amber : BC.onAir) })
+        }
+    }
+
+    private func card(_ title: String, _ value: String, tint: Color? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title.uppercased()).font(.system(size: 9, weight: .heavy)).tracking(0.5).foregroundColor(.secondary)
+            Text(value).font(BC.mono(18, .bold)).foregroundColor(tint ?? .primary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .bcPanel()
+    }
+
+    @ViewBuilder private var table: some View {
+        if m.targets.count > 1 {
+            Picker("", selection: Binding(get: { m.selected ?? m.targets.first }, set: { m.selected = $0 })) {
+                ForEach(m.targets, id: \.self) { id in Text(name(id)).tag(UUID?.some(id)) }
+            }
+            .pickerStyle(.segmented).labelsHidden()
+        }
+        if let id = m.selected ?? m.targets.first, let i = engine.input(withID: id) {
+            let a = i.adjust
+            let g = m.results[id].map { $0.grade.applied(to: a) }
+            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 4) {
+                GridRow {
+                    Text("").frame(width: 130, alignment: .leading)
+                    Text(L("지금")).font(.caption.bold())
+                    Text(L("맞춘 뒤")).font(.caption.bold())
+                }
+                Divider()
+                row(L("색온도 / 틴트"), a, g) { String(format: "%.0f / %.0f", $0.temperature, $0.tint) }
+                row("Gain RGB", a, g) { String(format: "%.2f  %.2f  %.2f", $0.gainR, $0.gainG, $0.gainB) }
+                row("Gamma RGB", a, g) { String(format: "%.2f  %.2f  %.2f", $0.gammaR, $0.gammaG, $0.gammaB) }
+                row("Lift", a, g) { String(format: "%.3f  %.3f  %.3f", $0.liftR, $0.liftG, $0.liftB) }
+                row(L("채도"), a, g) { String(format: "%.2f", $0.saturation) }
+            }
+            .font(BC.mono(12))
+            if let p = m.problems[id] { Text(p).font(.caption).foregroundColor(.orange) }
+            if !i.lutPath.isEmpty || (m.referenceID.flatMap { engine.input(withID: $0) }.map { !$0.lutPath.isEmpty } ?? false) {
+                Text(L("3D LUT를 쓰는 입력이 있어 결과가 조금 다를 수 있음 (LUT는 맞춤에 넣지 않음)")).font(.caption).foregroundColor(.orange)
+            }
+        }
+    }
+
+    private func row(_ t: String, _ now: VideoAdjust, _ after: VideoAdjust?, _ f: (VideoAdjust) -> String) -> some View {
+        let n = f(now), a = after.map(f)
+        return GridRow {
+            Text(t).foregroundColor(.secondary).frame(width: 130, alignment: .leading)
+            Text(n)
+            Text(a ?? "—").foregroundColor(a != nil && a != n ? BC.amber : .primary)
+        }
+    }
+
+    // MARK: options and buttons
+
+    private var options: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 18) {
+                Toggle(L("미리보기(PVW)와 이 창에서만 먼저 보기"), isOn: $m.previewFirst)
+                Toggle(L(".cube LUT로도 저장"), isOn: $m.saveCube)
+                Toggle(L("밝기도 맞추기"), isOn: $m.matchBrightness)
+            }
+            .toggleStyle(.checkbox)
+            if m.targets.contains(where: { m.onAir($0) }) {
+                Text(L("⚠︎ 방송 중인 카메라가 있습니다. 1초에 걸쳐 바뀌며, 되돌리려면 '원래대로' 또는 ⌘Z."))
+                    .font(.caption.weight(.bold)).foregroundColor(.black)
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 4).fill(BC.warn))
+            }
+        }
+    }
+
+    private var buttons: some View {
+        HStack {
+            Button(L("원래대로")) { m.revertAll() }.disabled(m.undo.isEmpty).buttonStyle(HardwareKey())
+            Button(m.measuring ? L("측정 중…") : (m.results.isEmpty ? L("분석") : L("다시 분석"))) { m.measure() }
+                .disabled(m.referenceID == nil || m.targets.isEmpty || m.measuring)
+                .buttonStyle(HardwareKey(lit: m.measuring ? BC.amber : nil))
+            if m.waitingForAir {
+                Button(L("방송에 내보내기 (1초)")) { m.sendToAir() }.buttonStyle(HardwareKey(lit: BC.onAir))
+            }
+            if !m.note.isEmpty { Text(m.note).font(.caption).foregroundColor(.secondary).lineLimit(2) }
+            Spacer()
+            let names = m.targets.filter { m.results[$0] != nil }.compactMap { engine.input(withID: $0)?.name }
+            Button(names.isEmpty ? L("적용") : Lf("%@에 적용", names.joined(separator: "·"))) { m.apply(undoManager: undoManager) }
+                .disabled(names.isEmpty || m.measuring)
+                .buttonStyle(HardwareKey(lit: names.isEmpty ? nil : BC.ok))
+        }
     }
 }

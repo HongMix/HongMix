@@ -98,7 +98,7 @@ enum APIProcessor {
     static let localOnly: Set<String> = ["browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
                                          "snapshotview", "clickwindow", "dragwindow", "snapshotwindow",
                                          "testscreenschanged", "showfocusapproval", "avsyncopen", "avsyncclose",
-                                         "testreframeoutput"]
+                                         "testreframeoutput", "colormatchtest", "stingersettingstab"]
     /// Set while a call from another device runs (main thread): no local files, no test hooks.
     private static var remoteCaller = false
 
@@ -1284,6 +1284,19 @@ enum APIProcessor {
             guard let open = ContentView.apiOpenWindow, !value.isEmpty else { return "Value=window id" }
             if value.lowercased() == "videocall" && !GuestCallEngine.enabled { return "Remote Guests is off (Settings)" }
             open(value.lowercased())
+        case "colormatchtest":   // 2.9.4 test hook (this Mac): Input=reference, Value=targets[;chart|scene|face[;parade|vector|wave]]
+            guard let ref = input else { return needInput() }
+            let parts = value.split(separator: ";").map(String.init)
+            let ts = (parts.first ?? "").split(separator: ",").compactMap { resolveInput($0.trimmingCharacters(in: .whitespaces), e)?.id }
+            guard !ts.isEmpty else { return "Value=targets (numbers or names, comma separated)[;chart|scene|face]" }
+            let mode = parts.count > 1 ? ColorMatch.Area(rawValue: parts[1].lowercased()) : nil
+            let scope = parts.count > 2 ? ColorMatchModel.ScopeMode(rawValue: parts[2].lowercased()) : nil
+            ContentView.apiOpenWindow?("colormatch")
+            MainActor.assumeIsolated { ColorMatchModel.shared.test(reference: ref.id, targets: ts, area: mode, scope: scope, engine: e) }
+        case "stingersettingstab":   // 2.9.4 test hook (this Mac): Value=1…4 — opens Stinger settings on that tab
+            guard let n = Int(value), (1...SwitcherEngine.stingerCount).contains(n) else { return "Value=1…4" }
+            MainActor.assumeIsolated { StingerSettingsModel.shared.tab = n }
+            ContentView.apiOpenWindow?("stingers")
         case "avsyncopen":   // HongMix extension (test hook): Input=… Value=face|flash — opens A/V Sync on that input
             guard let i = input else { return needInput() }
             AVSyncModel.open(input: i.id, face: value.lowercased() == "face")
