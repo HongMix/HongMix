@@ -1765,6 +1765,7 @@ static void *output_thread(void *arg) {
     size_t fsize = (size_t)o->cfg.width * o->cfg.height * 4;
     uint8_t *local = o->cfg.pixelbuffer_input ? NULL : (uint8_t *)malloc(fsize);
     int attempt = 0;
+    int sessions = 0;   /* 2.9.5: connections made since start (a hang-up after a reconnect is not the key) */
     while (!atomic_load(&o->stop)) {
         osession s;
         char err[768] = {0};
@@ -1813,6 +1814,7 @@ static void *output_thread(void *arg) {
         int failed = 0;
         int keyed = 0;                          /* 2.9.5: err holds "<class>\n<raw>" */
         int64_t session_us = mc_now_us();       /* connected at (a hang-up soon after = key refused) */
+        sessions++;
         t_avlog[0] = 0;
         for (;;) {
             pthread_mutex_lock(&o->lock);
@@ -1919,7 +1921,7 @@ static void *output_thread(void *arg) {
                 snprintf(err, sizeof(err), "%s", e);
                 if (o->is_network) {   /* 2.9.5: a hang-up right after publish = the key was refused */
                     char cls[512];
-                    stream_err_msg(o, cls, sizeof cls, e, ret, MC_SE_STAGE_WRITE, (mc_now_us() - session_us) / 1e6);
+                    stream_err_msg(o, cls, sizeof cls, e, ret, MC_SE_STAGE_WRITE, sessions == 1 ? (mc_now_us() - session_us) / 1e6 : -1);
                     if (strchr(cls, '\n')) { snprintf(err, sizeof(err), "%s", cls); keyed = 1; }
                 }
                 failed = 1;

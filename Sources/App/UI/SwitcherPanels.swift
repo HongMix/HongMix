@@ -1025,7 +1025,6 @@ struct InputBox: View {
     @AppStorage(ReplaySlotChip.tidyKey) private var tidyTiles = false   // option, off by default
     @ViewState private var hovering = false
     /// A HyperDeck linked to this input puts its clip and buttons under the picture (option, off by default).
-    @ObservedObject private var hyperdecks = HyperDeckEngine.shared
     @AppStorage(HyperDeckEngine.enabledKey) private var hyperdeckOn = false
 
     private var isProgram: Bool { engine.programID == input.id }
@@ -1243,7 +1242,7 @@ struct InputBox: View {
     private var inputMonitor: some View {
         ZStack(alignment: .center) {
             MonitorView(fps: tileFPS, onActiveChange: { input.setInputTileVisible($0) },
-                        placement: { [weak input] in input?.videoAdjust }) { input.monitorFrame() }
+                        placement: { [weak input] in input?.videoAdjust }, tile: true) { input.monitorFrame() }
                 .background(Color.black)
             // vMix habit: click = Preview at once, double-click = Input Settings (the first click has
             // already previewed it). Simultaneous so the single click never waits for a possible second one.
@@ -1341,7 +1340,7 @@ struct InputBox: View {
                     }
                 listNowPlaying
                 if let deck = input as? SlideDeckInput { TileSlideStrip(deck: deck) }
-                if hyperdeckOn, let hd = hyperdecks.device(linkedTo: input.id) { TileHyperDeckStrip(deck: hd) }
+                if hyperdeckOn { TileHyperDeckSlot(inputID: input.id) }
                 if let ml = input as? MultiLayoutInput { TileSceneStrip(ml: ml) }
             }
             .padding(.bottom, 3)
@@ -1353,7 +1352,7 @@ struct InputBox: View {
                     .overlay(alignment: .topTrailing) { if input is TestSignalInput { TestSignalBadge(onAir: isProgram) } }
                 listNowPlaying
                 if let deck = input as? SlideDeckInput { TileSlideStrip(deck: deck) }
-                if hyperdeckOn, let hd = hyperdecks.device(linkedTo: input.id) { TileHyperDeckStrip(deck: hd) }
+                if hyperdeckOn { TileHyperDeckSlot(inputID: input.id) }
                 if let ml = input as? MultiLayoutInput { TileSceneStrip(ml: ml) }
                 tileControls
             }
@@ -3032,6 +3031,15 @@ private struct TileSlideStrip: View {
 
 /// Under a tile whose input shows a HyperDeck: which deck, the clip (click = the deck's clip list), the time
 /// left, and ⏮ ▶/⏸ ⏭ ● like a video file's buttons. The deck itself plays when the input goes on Program.
+/// 2.9.5: only this small view follows the HyperDeck device list (not the whole tile).
+private struct TileHyperDeckSlot: View {
+    let inputID: UUID
+    @ObservedObject private var hyperdecks = HyperDeckEngine.shared
+    var body: some View {
+        if let hd = hyperdecks.device(linkedTo: inputID) { TileHyperDeckStrip(deck: hd) }
+    }
+}
+
 private struct TileHyperDeckStrip: View {
     @ObservedObject var deck: HyperDeckDevice
 

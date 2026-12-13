@@ -1,4 +1,5 @@
 import AppKit
+import os
 import CoreImage
 import SwiftUI
 import UniformTypeIdentifiers
@@ -16,6 +17,9 @@ final class ColorMatchModel: ObservableObject {
         /// 2.9.5: white balance and gain only, at reduced strength (the full fit was uncertain or a check said so)
         var safe = false
         var warnings: [String] = []
+        /// why the safe fit was used: the scenes differ (scene mode) or the fit was uncertain (chart / face)
+        var safeText: String { sceneSafe ? L("장면이 달라 화이트밸런스와 게인만 맞췄습니다") : L("결과가 불확실해 화이트밸런스와 게인만 맞췄습니다") }
+        var sceneSafe = true
         /// ΔE average under about 3 before: the cameras already match
         var alreadyClose: Bool { before.avg < 3 }
     }
@@ -165,9 +169,14 @@ final class ColorMatchModel: ObservableObject {
     /// Frames taken for one analysis: about one second (flicker shows, noise averages out). Each frame is cut to a
     /// small grid on the colour match queue at once, so no camera buffer is held (no pool pressure on the inputs).
     private static let captureFrames = 6, captureGap = 0.18
+    /// Frames are cut to grids here, apart from the live scopes on `queue` (a camera buffer is held for one grid only).
+    private static let grabQueue = DispatchQueue(label: "HongMix.colormatch.grab", qos: .userInitiated)
 
     /// Queue-only state of one analysis.
     private final class Capture: @unchecked Sendable {
+        /// inputs with a frame still waiting on the queue: the next grab of that input is skipped (one buffer
+        /// per input at most, so the inputs' pools never run short)
+        let inFlight = OSAllocatedUnfairLock(initialState: Set<UUID>())
         var grids: [UUID: [[Float]]] = [:]
         var located: [UUID: Result<ColorMatch.Located, ColorMatch.Failure>] = [:]
     }
@@ -188,18 +197,27 @@ final class ColorMatchModel: ObservableObject {
         note = L("측정 중…")
         let cap = Capture()
         func grab(_ k: Int) {
-            guard gen == generation, let e = engine else { return }
+            guard gen == generation else { return }
+            guard let e = engine else { measuring = false; note = ""; return }
             for id in ids {
-                guard let pb = e.input(withID: id)?.currentFrame() else { continue }
-                queue.async {
-                    if k == 0 { cap.located[id] = ColorMatch.locate(pb, area: area) }
-                    if let g = ColorMatch.grid(pb) { cap.grids[id, default: []].append(g) }
+                guard cap.inFlight.withLock({ $0.insert(id).inserted }), let pb = e.input(withID: id)?.currentFrame() else {
+                    continue   // the previous frame of this input is still being read: skip this one
+                }
+                Self.grabQueue.async {
+                    let g = ColorMatch.grid(pb)
+                    let at = k == 0 ? ColorMatch.locate(pb, area: area) : nil
+                    cap.inFlight.withLock { _ = $0.remove(id) }   // the buffer is let go here
+                    self.queue.async {
+                        if let at { cap.located[id] = at }
+                        if let g { cap.grids[id, default: []].append(g) }
+                    }
                 }
             }
             if k + 1 < Self.captureFrames {
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.captureGap) { MainActor.assumeIsolated { grab(k + 1) } }
             } else {
-                queue.async { self.analyse(cap, rid: rid, tids: tids, refA: refA, nows: nows, area: area, bright: bright, gen: gen) }
+                // after the grab queue has emptied, then on the analysis queue (after the last grid is stored)
+                Self.grabQueue.async { self.queue.async { self.analyse(cap, rid: rid, tids: tids, refA: refA, nows: nows, area: area, bright: bright, gen: gen) } }
             }
         }
         grab(0)
@@ -230,7 +248,11 @@ final class ColorMatchModel: ObservableObject {
                     var warnings = v.warnings.map(Self.text)
                     if m.angled { warnings.append(L("기준") + ": " + L("차트가 기울어져 있습니다 — 카메라와 마주 보게 놓으세요")) }
                     if t.angled { warnings.append(L("대상") + ": " + L("차트가 기울어져 있습니다 — 카메라와 마주 보게 놓으세요")) }
-                    if v.noFit { probs[id] = warnings.first { $0.contains("LOG") } ?? L("측정할 수 없음"); continue }
+                    if v.noFit {   // log footage: say so (and keep the other findings) instead of fitting
+                        let logText = v.warnings.first { if case .log = $0 { return true }; return false }.map(Self.text)
+                        probs[id] = ([logText ?? L("측정할 수 없음")] + warnings.filter { $0 != logText }).joined(separator: "\n")
+                        continue
+                    }
                     // patches usable on both sides only (clipped ones are left out)
                     let pairs = zip(m.patches, t.patches).compactMap { a, b in a.flatMap { a in b.map { (a, $0) } } }
                     guard !pairs.isEmpty else { probs[id] = L("측정할 수 없음"); continue }
@@ -253,7 +275,7 @@ final class ColorMatchModel: ObservableObject {
                     res[id] = TargetResult(grade: g,
                                            before: ColorMatch.deltaE(reference: rp, referenceAdjust: refA, target: tp, adjust: now),
                                            after: ColorMatch.deltaE(reference: rp, referenceAdjust: refA, target: tp, adjust: g.applied(to: now)),
-                                           area: t.area, safe: safe, warnings: warnings)
+                                           area: t.area, safe: safe, warnings: warnings, sceneSafe: area == .scene)
                 }
             }
         }
@@ -597,7 +619,7 @@ struct ColorMatchWindow: View {
             if let c = current, c.alreadyClose {
                 card(L("판정"), L("이미 비슷합니다 — 바꿀 필요 없음"), tint: BC.ok, small: true)
             } else if let c = current, c.safe {
-                card(L("판정"), L("장면이 달라 화이트밸런스와 게인만 맞췄습니다"), tint: BC.amber, small: true)
+                card(L("판정"), c.safeText, tint: BC.amber, small: true)
             } else {
                 card(L("판정"), v.map { v -> String in
                     switch v {
@@ -651,7 +673,7 @@ struct ColorMatchWindow: View {
                 }
                 if r.safe && m.area != .chart {
                     HStack(spacing: 8) {
-                        Text(L("장면이 달라 화이트밸런스와 게인만 맞췄습니다")).font(.caption).foregroundColor(BC.amber)
+                        Text(r.safeText).font(.caption).foregroundColor(BC.amber)
                         Menu(L("컬러 차트나 얼굴 피부톤으로 다시 맞추세요")) {
                             Button(ColorMatch.Area.chart.label) { m.area = .chart }
                             Button(ColorMatch.Area.face.label) { m.area = .face }
@@ -659,7 +681,7 @@ struct ColorMatchWindow: View {
                         .menuStyle(.borderlessButton).fixedSize()
                     }
                 } else if r.safe {
-                    Text(L("장면이 달라 화이트밸런스와 게인만 맞췄습니다")).font(.caption).foregroundColor(BC.amber)
+                    Text(r.safeText).font(.caption).foregroundColor(BC.amber)
                 }
             }
             if !i.lutPath.isEmpty || (m.referenceID.flatMap { engine.input(withID: $0) }.map { !$0.lutPath.isEmpty } ?? false) {

@@ -3,6 +3,7 @@ import AppKit
 import Metal
 import QuartzCore
 import CoreVideo
+import os
 
 /// On-screen monitors (Preview, Output, input thumbnails, fullscreen) are drawn by one background
 /// display thread straight into CAMetalLayers. Nothing here runs on the main thread, so the UI,
@@ -50,6 +51,8 @@ final class MonitorRenderer {
         get { lock.lock(); defer { lock.unlock() }; return _showMatte }
         set { lock.lock(); _showMatte = newValue; lock.unlock() }
     }
+    /// 2.9.5: input tiles hold their picture while the tile area scrolls (option, TileScroll).
+    var pausesWhileScrolling = false
     private var _size: CGSize = .zero
     private var lastFrame: CVPixelBuffer?
     private var lastSize: CGSize = .zero
@@ -100,6 +103,7 @@ final class MonitorRenderer {
         lock.unlock()
         guard size.width >= 2, size.height >= 2, let pipeline = MonitorRenderer.sharedPipeline else { return nil }
         if fps < 50 && now - lastDraw < 1.0 / Double(max(1, fps)) - 0.002 { return nil }
+        if pausesWhileScrolling, lastFrame != nil, size == lastSize, TileScroll.holding(now) { return nil }
         let frame = src()
         let placement = placementSource?().flatMap { $0.isIdentityPlacement && !full ? nil : $0 }
         if let f = frame, f === lastFrame, size == lastSize, placement == lastPlacement, matte == lastShowMatte { return nil }   // nothing new
@@ -310,6 +314,25 @@ final class MonitorLayerView: NSView {
         super.viewDidMoveToWindow()
         updateSize()
         updateMonitorVisibility()
+        observeScrolling()
+    }
+
+    /// 2.9.5: visibility is checked again whenever the enclosing scroll view scrolls, so a tile scrolled out of
+    /// sight leaves the display loop and drops its thumbnail demand (and one scrolled in comes back at once).
+    private weak var observedClip: NSClipView?
+    private func observeScrolling() {
+        let clip = window == nil ? nil : enclosingScrollView?.contentView
+        guard clip !== observedClip else { return }
+        if let old = observedClip { NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: old) }
+        observedClip = clip
+        guard let clip else { return }
+        clip.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(clipScrolled), name: NSView.boundsDidChangeNotification, object: clip)
+    }
+
+    @objc private func clipScrolled(_ n: Notification) {
+        if renderer?.pausesWhileScrolling == true { TileScroll.scrolled() }
+        updateMonitorVisibility()
     }
 
     private func updateMonitorVisibility() {
@@ -323,6 +346,8 @@ final class MonitorLayerView: NSView {
         if visible { MonitorDisplayLoop.shared.add(renderer) }
         else { MonitorDisplayLoop.shared.remove(renderer) }
     }
+
+    deinit { NotificationCenter.default.removeObserver(self) }
 
     func stopMonitoring() {
         if isMonitorVisible { isMonitorVisible = false; visibilityChange?(false) }
@@ -352,6 +377,8 @@ struct MonitorView: NSViewRepresentable {
     var premultiplied: (() -> Bool)? = nil
     /// Key tab: the alpha as black / white.
     var showMatte = false
+    /// Input tiles: hold the picture while scrolling when TileScroll.key is on.
+    var tile = false
     let source: () -> CVPixelBuffer?
 
     func makeNSView(context: Context) -> MonitorLayerView {
@@ -362,6 +389,7 @@ struct MonitorView: NSViewRepresentable {
         r.fullLook = fullLook
         r.premultiplied = premultiplied
         r.showMatte = showMatte
+        r.pausesWhileScrolling = tile
         v.renderer = r
         v.visibilityChange = onActiveChange
         return v
@@ -380,4 +408,19 @@ struct MonitorView: NSViewRepresentable {
     static func dismantleNSView(_ v: MonitorLayerView, coordinator: ()) {
         v.stopMonitoring()
     }
+}
+
+/// 2.9.5 option "스크롤 중 썸네일 잠시 멈춤" (off by default): input tile pictures hold still while the tile area
+/// scrolls and go on about 150 ms after it stops. Tally, names and meters are SwiftUI and keep updating.
+enum TileScroll {
+    static let key = "tileScrollPause"
+    private static let last = OSAllocatedUnfairLock(initialState: CFTimeInterval(0))
+    /// Main thread, on each scroll step of the tile area.
+    static func scrolled() {
+        guard UserDefaults.standard.bool(forKey: key) else { return }
+        let now = CACurrentMediaTime()
+        last.withLock { $0 = now }
+    }
+    /// Display thread.
+    static func holding(_ now: CFTimeInterval) -> Bool { now - last.withLock { $0 } < 0.15 }
 }

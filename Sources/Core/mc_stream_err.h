@@ -24,10 +24,12 @@ static inline int mc_se_has(const char *s, const char *needle) {
 
 /* url: the output URL; averr: the FFmpeg error code; avlog: FFmpeg error lines since the connect began (may be
  * NULL); deadline_hit: our connect deadline stopped it; stage: open (connect/handshake/header) or write;
- * secs: seconds since the connection opened (write stage). */
+ * secs: seconds since the connection opened (write stage; negative = not the first connection of this start,
+ * where a drop is the network, not the key). */
 static inline int mc_stream_err_class(const char *url, int averr, const char *avlog, int deadline_hit, int stage, double secs) {
     if (!url) return MC_SE_NONE;
-    int rtmp = strncasecmp(url, "rtmp://", 7) == 0 || strncasecmp(url, "rtmps://", 8) == 0;
+    int rtmps = strncasecmp(url, "rtmps://", 8) == 0;
+    int rtmp = strncasecmp(url, "rtmp://", 7) == 0 || rtmps;
     int eio_like = averr == -EIO || averr == MC_SE_AVERROR_EOF || averr == -EPIPE || averr == -ECONNRESET;
     if (stage == MC_SE_STAGE_WRITE) {
         /* a server that takes publish and then hangs up within seconds is refusing the key */
@@ -40,8 +42,9 @@ static inline int mc_stream_err_class(const char *url, int averr, const char *av
         averr == -ENETDOWN || (deadline_hit && averr == MC_SE_AVERROR_EXIT) || mc_se_has(avlog, "Connection refused"))
         return MC_SE_UNREACHABLE;
     int hangup = mc_se_has(avlog, "End of file") || mc_se_has(avlog, "Server error") || mc_se_has(avlog, "NetStream.Publish");
-    if (!hangup && (mc_se_has(avlog, "handshake") || mc_se_has(avlog, "certificate") || mc_se_has(avlog, "SSL") ||
-                    mc_se_has(avlog, "TLS") || mc_se_has(avlog, "negotiat")))
+    /* "handshake" alone is also plain RTMP's own handshake: TLS only on rtmps:// or with TLS words in the log */
+    if (!hangup && (mc_se_has(avlog, "certificate") || mc_se_has(avlog, "SSL") || mc_se_has(avlog, "TLS") ||
+                    (rtmps && (mc_se_has(avlog, "handshake") || mc_se_has(avlog, "negotiat")))))
         return MC_SE_TLS;
     if (rtmp && (hangup || eio_like)) return MC_SE_KEY_REJECTED;
     return MC_SE_NONE;

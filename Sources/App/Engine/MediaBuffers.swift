@@ -414,8 +414,9 @@ final class VideoSlot {
         } else {
             monitorConsumers = max(0, monitorConsumers - 1)
             if monitorConsumers == 0 {
+                // 2.9.5: keep the last thumbnail (a scrolled-off tile of a paused file, a still or a stopped input
+                // comes back with its picture at once, never black); a job still running is dropped
                 monitorGeneration &+= 1
-                monitorBuffer = nil
             }
         }
         monitorLock.unlock()

@@ -15,6 +15,7 @@ _Not released yet_
 **Performance**
 - Program, Preview, buses 2–4, fullscreen and displays wait for the GPU once per frame instead of once per pass. The mixer's passes are chained on the GPU so a pass that reads an earlier one's output always sees it finished. `defaults write <bundle id> legacyGPUWaits -bool true` brings back the old path.
 - A stinger that ducks Program no longer copies the audio weights every frame.
+- Input tiles scrolled out of sight stop drawing and stop making thumbnails (checked on every scroll step, not only on resize) and show their last picture at once when they come back; HyperDeck status no longer redraws every tile. New option, off by default: Settings › General › **Pause thumbnails while scrolling**.
 
 **Fixes**
 - Streams (#124): a failed connection says why — the server refused the stream key (expired or single-use key, live not set up, e.g. Facebook Live Producer), secure connection (RTMPS) failed, server address not found, or server unreachable (port/firewall). FFmpeg's own words stay on the line below and on hover; the output list shows the whole message.

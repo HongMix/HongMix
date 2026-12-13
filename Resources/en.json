@@ -3681,5 +3681,8 @@
   "피부톤": "Skin",
   "이미 비슷합니다 — 바꿀 필요 없음": "Already close — no change needed",
   "장면이 달라 화이트밸런스와 게인만 맞췄습니다": "Scenes differ: matched white balance and gain only",
-  "컬러 차트나 얼굴 피부톤으로 다시 맞추세요": "Match again with a color chart or skin tones"
+  "컬러 차트나 얼굴 피부톤으로 다시 맞추세요": "Match again with a color chart or skin tones",
+  "스크롤 중 썸네일 잠시 멈춤": "Pause thumbnails while scrolling",
+  "입력이 많을 때 입력 칸을 스크롤하는 동안 작은 화면을 멈췄다가, 스크롤이 끝나면 약 0.15초 뒤 다시 움직입니다. 탈리·이름은 계속 바뀝니다. Program·출력에는 영향이 없습니다.": "With many inputs, the small pictures hold still while you scroll the input area and move again about 0.15 s after scrolling stops. Tally and names keep updating. Program and outputs are not affected.",
+  "결과가 불확실해 화이트밸런스와 게인만 맞췄습니다": "Uncertain fit: matched white balance and gain only"
 }

@@ -49,6 +49,7 @@ You can change it after stopping all outputs. Inputs are scaled to the program f
 | | **First click acts in windows in the back** | Buttons in a back window such as Video Cue act on the first click | Off |
 | **Playback** | **File frame-rate conform (60 ↔ 59.94)** | Plays a 60.00 file 0.1% slower in a 59.94 program to remove the drop that happened about every 17 seconds (sound is matched too) | |
 | | **Input thumbnail smoothness** | Only the small pictures on input tiles run at 6, 15 or 30 fps. Program, stream and recording always run at full speed | |
+| | **Pause thumbnails while scrolling** (2.9.5, off) | With many inputs, the small pictures hold still while you scroll the input area and move again about 0.15 s after scrolling stops. Tally and names keep updating. Tiles scrolled out of sight are never drawn, with or without this option, and show their last picture at once when they come back | |
 | | **Loop new video inputs** | The default Loop value for new videos | Off |
 | | **Lighten unseen inputs** | Web pages that aren't visible anywhere at 5 fps, AI background removal on 1 frame in 6 | Off |
 | **On-Air Safety** | **One tally rule** | Inputs in layers and MultiLayout boxes light red too | Off |

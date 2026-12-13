@@ -21,6 +21,8 @@ int main(void) {
     CHECK(mc_stream_err_class(fb, -EIO, NULL, 0, MC_SE_STAGE_WRITE, 2.0) == MC_SE_KEY_REJECTED, "early hang-up → key");
     CHECK(mc_stream_err_class(fb, -EIO, NULL, 0, MC_SE_STAGE_WRITE, 600.0) == MC_SE_NONE, "drop after 10 min is not the key");
     CHECK(mc_stream_err_class(fb, -ETIMEDOUT, NULL, 0, MC_SE_STAGE_WRITE, 2.0) == MC_SE_NONE, "write timeout generic");
+    CHECK(mc_stream_err_class("rtmp://a.example/live", -EIO, "[rtmp @ 0x1] Cannot read RTMP handshake response", 0, 0, 0) != MC_SE_TLS, "plain rtmp handshake is not TLS");
+    CHECK(mc_stream_err_class(fb, -EIO, NULL, 0, MC_SE_STAGE_WRITE, -1) == MC_SE_NONE, "drop after a reconnect is not the key");
     for (int c = 1; c <= 4; c++) CHECK(mc_stream_err_text(c) != NULL, "text");
     CHECK(mc_stream_err_text(0) == NULL, "none text");
     printf(fails ? "streamerr: %d failed\n" : "streamerr: all passed\n", fails);
