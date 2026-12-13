@@ -107,6 +107,7 @@ final class AudioPlayerEngine: ObservableObject {
         paused = false
         pauseAt = nil
         position = 0
+        duration = 0
     }
 
     /// ⏭ (crossfades like the end of a track; at the end of the list with repeat off nothing happens).
