@@ -736,7 +736,9 @@ final class SwitcherEngine {
     }
 
     func shutdown() {
-        for o in outputs + remoteOutputs where o.running { o.stop(waitForClose: true) }
+        // 2.9.4: one shared deadline for all outputs (each still closes cleanly when it can)
+        let closeDeadline = DispatchTime.now() + 12
+        for o in outputs + remoteOutputs where o.running { o.stop(waitForClose: true, closeDeadline: closeDeadline) }
         stopMultiCorder(wait: true)
         stopRenderLoop()
         for i in inputs { i.stop() }
@@ -1798,7 +1800,12 @@ final class SwitcherEngine {
             handles.values.forEach { mc_output_close($0) }   // joins the output threads → no more callbacks
             boxes.values.forEach { $0.release() }
         }
-        if wait { close() } else { DispatchQueue.global(qos: .userInitiated).async(execute: close) }
+        if wait {
+            // 2.9.4: at quit, don't hang for ever on an ISO file stuck on a stalled disk
+            let done = DispatchSemaphore(value: 0)
+            DispatchQueue.global(qos: .userInitiated).async { close(); done.signal() }
+            if done.wait(timeout: .now() + 10) == .timedOut { NSLog("[multicorder] close still running at quit — not waiting") }
+        } else { DispatchQueue.global(qos: .userInitiated).async(execute: close) }
         switchEvents.send()
     }
 

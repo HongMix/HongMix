@@ -938,7 +938,9 @@ final class OutputChannel: ObservableObject, Identifiable {
         return message
     }
 
-    func stop(waitForClose: Bool = false) {
+    /// `closeDeadline` (with waitForClose): give up waiting then — the output thread is left to finish on its own
+    /// (2.9.4: a recording on a stalled disk or NAS hung the quit for ever and the app never exited).
+    func stop(waitForClose: Bool = false, closeDeadline: DispatchTime? = nil) {
         let failedBefore = state == Int32(MC_STATE_ERROR)    // 2.9.3: keep the error, don't say "Saved"
         lock.lock()
         let f = ffOut, n = ndiOut, d = dlOut, box = ffBox
@@ -960,8 +962,20 @@ final class OutputChannel: ObservableObject, Identifiable {
         // Closing can take a moment (flush + trailer); do it off the main thread for streams,
         // but synchronously enough that the handles are gone before we report "stopped".
         if let f = f, waitForClose {
-            mc_output_close(f)
-            box?.release()
+            if let deadline = closeDeadline {
+                let done = DispatchSemaphore(value: 0)
+                DispatchQueue.global(qos: .userInitiated).async {
+                    mc_output_close(f)
+                    box?.release()
+                    done.signal()
+                }
+                if done.wait(timeout: deadline) == .timedOut {
+                    NSLog("[output] %@: close still running at quit (stalled disk or network?) — not waiting", config.name)
+                }
+            } else {
+                mc_output_close(f)
+                box?.release()
+            }
         } else if let f = f {
             DispatchQueue.global(qos: .userInitiated).async {
                 mc_output_close(f)   // joins the output thread → no more callbacks
