@@ -82,7 +82,29 @@ enum APIAccess {
     }
     /// 2.9.4: a password is set but TCP 8099 still takes any device on the network without one.
     static var tcpOpenWithPassword: Bool {
-        enabled && mode == "lan" && !password.isEmpty && !tcpNeedsList && allowed.isEmpty
+        enabled && mode == "lan" && !password.isEmpty && !tcpNeedsList && allowed.isEmpty && !tcpAuthRequired
+    }
+
+    /// 2.9.4 option (off): TCP 8099 clients sign in first with "AUTH <password or token>" — also from this Mac
+    /// (a web page in a browser here can reach 8099). Off = as before, no sign-in.
+    static let tcpRequirePasswordKey = "apiTCPRequirePassword"
+    static var tcpRequirePassword: Bool { UserDefaults.standard.bool(forKey: tcpRequirePasswordKey) }
+    /// 2.9.4: TCP tokens [{name, token, scope: "switch" | "full"}] (APIRules.TCPToken). Never logged.
+    static let tcpTokensKey = "apiTCPTokens"
+    static var tcpTokens: [APIRules.TCPToken] {
+        get { APIRules.tcpTokens(from: UserDefaults.standard.array(forKey: tcpTokensKey)) }
+        set { UserDefaults.standard.set(APIRules.plist(newValue), forKey: tcpTokensKey) }
+    }
+    /// Makes, stores and returns a new token (for the Settings "Add token" button).
+    @discardableResult
+    static func addTCPToken(name: String, scope: APIRules.TCPScope) -> APIRules.TCPToken {
+        let t = APIRules.TCPToken(name: name, token: APIRules.newTCPToken(), scope: scope)
+        tcpTokens = tcpTokens + [t]
+        return t
+    }
+    static func removeTCPToken(_ token: String) { tcpTokens = tcpTokens.filter { $0.token != token } }
+    static var tcpAuthRequired: Bool {
+        APIRules.tcpAuthRequired(option: tcpRequirePassword, password: password, tokens: tcpTokens)
     }
 
     /// Paths that check their own link key, plus the view-only tally.
@@ -485,6 +507,8 @@ final class TCPAPIServer {
     private var clients: [ObjectIdentifier: TCPClient] = [:]   // main thread
     private var eventSub: AnyCancellable?
     private var lastActs: [String: String] = [:]                // activator key -> value
+    /// 2.9.4: wrong AUTH lines per device: 5 in a minute → that device waits a minute (main thread)
+    private var authGuards: [String: APIRules.WebPageGuard] = [:]
 
     var isRunning: Bool { listener != nil }
     /// 2.9.4: addresses of the devices connected now (not this Mac), for Settings › Network.
@@ -511,6 +535,16 @@ final class TCPAPIServer {
         clients.removeAll()
     }
 
+    /// 2.9.4: call after the TCP sign-in option, the password or the tokens change. Connections that didn't sign
+    /// in are closed when sign-in is now needed (Companion reconnects and sends AUTH); signed-in ones are closed
+    /// when their password / token no longer exists. With sign-in off, nothing is closed.
+    func applyAuthSettings() {
+        guard APIAccess.tcpAuthRequired else { return }
+        for c in clients.values where !c.auth.signedIn || c.auth.secretGone(password: APIAccess.password, tokens: APIAccess.tcpTokens) {
+            c.conn.cancel()
+        }
+    }
+
     private func subscribeToEngine() {
         eventSub = engine?.switchEvents
             .receive(on: DispatchQueue.main)
@@ -521,8 +555,14 @@ final class TCPAPIServer {
         guard APIAccess.tcpPermits(conn), clients.count < 32 else { conn.cancel(); return }
         let client = TCPClient(conn: conn)
         client.local = APIAccess.host(of: conn).map(APIRules.isLoopback) ?? false
+        client.auth = APIRules.TCPAuthSession(required: APIAccess.tcpAuthRequired)
         let key = ObjectIdentifier(client)
         clients[key] = client
+        if client.auth.scope == nil {        // a client that never signs in doesn't keep one of the 32 places
+            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak client] in
+                if let c = client, c.auth.scope == nil { c.conn.cancel() }
+            }
+        }
         conn.stateUpdateHandler = { [weak self] state in
             switch state {
             case .failed, .cancelled:
@@ -564,6 +604,7 @@ final class TCPAPIServer {
                 return
             }
             if !line.isEmpty { handle(line, client) }
+            if client.closed { client.buffer.removeAll(); return }
         }
     }
 
@@ -577,13 +618,42 @@ final class TCPAPIServer {
         client.conn.send(content: d, completion: .contentProcessed { _ in })
     }
 
+    private func close(_ client: TCPClient, after text: String) {
+        client.closed = true
+        client.conn.send(content: Data(text.utf8), completion: .contentProcessed { _ in client.conn.cancel() })
+    }
+
     private func handle(_ line: String, _ client: TCPClient) {
-        guard let e = engine else { return }
+        guard let e = engine, !client.closed else { return }
         let parts = line.split(separator: " ", maxSplits: 2).map(String.init)
         let cmd = parts[0].uppercased()
+        // 2.9.4: sign-in (APIRules.TCPAuthSession). The secret is the rest of the line; it is never logged.
+        let secret = cmd == "AUTH" ? String(line.dropFirst(4)).trimmingCharacters(in: .whitespaces) : ""
+        let step: APIRules.TCPAuthSession.Step
+        if cmd == "AUTH" {          // settings are read only here: polling lines (TALLY, XMLTEXT) stay cheap
+            let peer = APIAccess.host(of: client.conn) ?? "?", now = Date().timeIntervalSince1970
+            if authGuards.count > 256 { authGuards = authGuards.filter { $0.value.blocked(now: now) } }
+            var g = authGuards[peer] ?? APIRules.WebPageGuard()
+            step = client.auth.next(command: cmd, argument: secret, password: APIAccess.password, tokens: APIAccess.tcpTokens,
+                                    guard: &g, now: now)
+            authGuards[peer] = g
+        } else {
+            var unused = APIRules.WebPageGuard()
+            step = client.auth.next(command: cmd, argument: "", password: "", tokens: [], guard: &unused, now: 0)
+        }
+        let scope: APIRules.TCPScope
+        switch step {
+        case .authOK: send(client, "AUTH OK\r\n"); return
+        case .authFailed(let why): close(client, after: "AUTH ER \(why)\r\n"); return
+        case .refused(let why): close(client, after: "\(cmd) ER \(why)\r\n"); return
+        case .run(let s): scope = s
+        }
         switch cmd {
         case "FUNCTION":
             guard parts.count >= 2 else { send(client, "FUNCTION ER Missing function\r\n"); return }
+            guard APIRules.tcpScopePermits(scope, function: parts[1]) else {
+                send(client, "FUNCTION ER Not allowed with this token\r\n"); return
+            }
             let q = parts.count > 2 ? APIProcessor.parseQuery(parts[2]) : [:]
             if let err = APIProcessor.performRemote(parts[1], q, e, local: client.local) {
                 send(client, "FUNCTION ER \(err)\r\n")
@@ -717,5 +787,7 @@ final class TCPClient {
     var buffer = Data()
     var subs = Set<String>()
     var local = false          // connected from this Mac (test hooks, file paths)
+    var auth = APIRules.TCPAuthSession(required: false)   // 2.9.4: AUTH state and scope
+    var closed = false         // an AUTH failure is closing it: ignore the lines after
     init(conn: NWConnection) { self.conn = conn }
 }
