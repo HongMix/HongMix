@@ -41,18 +41,29 @@ final class Rundown: ObservableObject {
     /// Planned start offset of item i (seconds from the top of the show).
     func plannedStart(_ i: Int) -> Int { items.prefix(i).reduce(0) { $0 + $1.durationSec } }
 
+    /// 2.9.3: an item whose actions move the rundown (RundownNext / RundownGo …) would call go() inside go()
+    /// without end — stack overflow, the app quits on air. Rundown moves inside an item's actions are skipped.
+    private var going = false
+
     func go(_ index: Int, _ engine: SwitcherEngine) {
         guard items.indices.contains(index) else { return }
+        if going {
+            engine.lastMessage = L("런다운 항목 안의 런다운 이동 동작은 건너뜁니다")
+            return
+        }
+        going = true
+        defer { going = false }
         current = index
         let now = Date()
         itemStarted = now
         if showStarted == nil { showStarted = now }
         var errs: [String] = []
-        for a in items[index].actions {
+        let item = items[index]          // the actions may edit the list
+        for a in item.actions {
             if let e = APIProcessor.perform(a.function, a.query, engine) { errs.append("\(a.function): \(e)") }
         }
         let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
-        log.insert("\(f.string(from: now))  \(index + 1). \(items[index].title)" + (errs.isEmpty ? "" : "  ⚠︎ " + errs.joined(separator: ", ")), at: 0)
+        log.insert("\(f.string(from: now))  \(index + 1). \(item.title)" + (errs.isEmpty ? "" : "  ⚠︎ " + errs.joined(separator: ", ")), at: 0)
         if log.count > 100 { log.removeLast(log.count - 100) }
         if !errs.isEmpty { engine.lastMessage = Lf("런다운 %@: %@", "\(index + 1)", errs.joined(separator: ", ")) }
     }
