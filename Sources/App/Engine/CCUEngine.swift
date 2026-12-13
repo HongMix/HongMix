@@ -26,6 +26,7 @@ final class CCUEngine: ObservableObject {
         var restUntil = Date.distantPast
     }
     private var polls: [UUID: Poll] = [:]
+    private var sonyAt: [UUID: Date] = [:]
     private var timer: AnyCancellable?
     private weak var engine: SwitcherEngine?
 
@@ -50,10 +51,13 @@ final class CCUEngine: ObservableObject {
         objectWillChange.send()
     }
 
-    /// The camera can be shaded from here now: VISCA over its PTZ link (the other makes connect in later versions).
+    /// The camera can be shaded from here over VISCA (its PTZ link).
     func controllable(_ i: InputSource) -> Bool {
         brand(i) == .visca && (i.config.ptz.map { $0.transport != .ndi } ?? false)
     }
+
+    /// A Sony camera picked for this input (Camera Remote SDK, SonyLink).
+    func isSony(_ i: InputSource) -> Bool { brand(i) == .sony && i.config.sonyCamera != nil }
 
     /// The window is open: poll the cameras on the wall. Idempotent.
     func start(_ e: SwitcherEngine) {
@@ -92,7 +96,9 @@ final class CCUEngine: ObservableObject {
         guard let e = engine else { return }
         let now = Date()
         for id in wall.slots {
-            guard let i = e.input(withID: id), controllable(i) else { continue }
+            guard let i = e.input(withID: id) else { continue }
+            if isSony(i) { pollSony(i, now); continue }
+            guard controllable(i) else { continue }
             let p = polls[id] ?? attach(i)
             if let w = p.waiting {
                 guard now.timeIntervalSince(p.sentAt) > 0.6 else { continue }
@@ -114,6 +120,18 @@ final class CCUEngine: ObservableObject {
             p.sentAt = now
             PTZManager.shared.controller(for: i).sendVISCA(CCUVISCA.inquiry(q, address: i.config.ptz?.address ?? 1))
         }
+    }
+
+    /// Sony: connect once when the window opens (an SSH camera without its password fails and asks for it), then
+    /// read on the same rhythm as VISCA.
+    private func pollSony(_ i: InputSource, _ now: Date) {
+        let sony = SonyLink.shared
+        guard sony.available else { return }
+        if sony.status[i.id] == nil, SonyLink.consented { sony.connect(i, password: nil) }
+        let every: TimeInterval = i.id == selected ? 0.5 : 2
+        guard now.timeIntervalSince(sonyAt[i.id] ?? .distantPast) >= every else { return }
+        sonyAt[i.id] = now
+        sony.poll(i.id)
     }
 
     private func attach(_ i: InputSource) -> Poll {
@@ -193,6 +211,14 @@ final class CCUEngine: ObservableObject {
 
     /// "f4 · 0 dB · 1/50 · AWB": what the camera reported, for its tile.
     func summary(_ id: UUID, _ e: SwitcherEngine) -> String {
+        if let p = SonyLink.shared.props[id] {
+            var parts = [SonyParam.iris, .iso, .shutter].compactMap { k in p[k].map { k.label($0.current) } }
+            if let wb = p[.whiteBalance] {
+                parts.append(wb.current == 0x100 ? p[.kelvin].map { SonyParam.kelvin.label($0.current) } ?? "K" : SonyParam.whiteBalance.label(wb.current))
+            }
+            if p[.recording]?.current == 1 { parts.insert("● REC", at: 0) }
+            return parts.joined(separator: "  ·  ")
+        }
         guard let s = states[id] else { return "" }
         var parts: [String] = []
         for p in [CCUParam.iris, .gain, .shutter] { if let v = s.values[p] { parts.append(CCUScale.label(p, v, fifty: fifty(e))) } }

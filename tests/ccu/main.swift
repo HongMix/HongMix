@@ -84,5 +84,22 @@ do {
     check(CameraBrand.effective(chosen: .blackmagic, ptzSpeaksVISCA: true) == .blackmagic, "the chosen make wins")
 }
 
+// MARK: Sony values
+do {
+    check(SonyParam.iris.label(280) == "f2.8" && SonyParam.iris.label(400) == "f4" && SonyParam.iris.label(0xFFFE) == "--", "Sony f-number")
+    check(SonyParam.iso.label(800) == "ISO 800" && SonyParam.iso.label(0xFFFFFF) == "ISO AUTO", "Sony ISO and auto")
+    check(SonyParam.iso.label(0x1000_0C80) == "ISO 3200", "Sony ISO ignores the flag bits")
+    check(SonyParam.shutter.label(0x0001_0032) == "1/50" && SonyParam.shutter.label(0x0002_0001) == "2\"", "Sony shutter")
+    check(SonyParam.shutter.label(0x000D_000A) == "1.3\"" && SonyParam.shutter.label(0) == "Bulb", "Sony long shutter, bulb")
+    check(SonyParam.whiteBalance.label(0x100) == "K" && SonyParam.kelvin.label(5600) == "5600K", "Sony WB")
+    check(SonyParam.tint.label(-3) == "-3" && SonyParam.tint.label(4) == "+4", "Sony tint signed")
+    check(SonyParam.exposureMode.label(0x8053) == "M", "Sony movie M = M")
+    let l: [Int64] = [100, 200, 400, 800]
+    check(SonyParam.step(l, from: 200, up: true) == 400 && SonyParam.step(l, from: 200, up: false) == 100, "Sony step up / down")
+    check(SonyParam.step(l, from: 800, up: true) == 800, "Sony step stays at the top")
+    check(SonyParam.step(l, from: 300, up: true) == 200 || SonyParam.step(l, from: 300, up: true) == 400, "Sony step from a value not in the list")
+    check(SonyParam.step([], from: 1, up: true) == nil, "Sony step with no list")
+}
+
 print("\n\(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

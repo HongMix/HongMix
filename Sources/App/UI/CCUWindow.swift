@@ -191,7 +191,7 @@ struct CCUWindow: View {
                 }
                 .padding(7)
                 Spacer()
-                let text = i.map { ccu.controllable($0) ? ccu.summary(id, engine) : L("카메라 제어 없음") } ?? ""
+                let text = i.map { ccu.controllable($0) || ccu.isSony($0) ? ccu.summary(id, engine) : L("카메라 제어 없음") } ?? ""
                 if !text.isEmpty {
                     Text(text).font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundColor(.white)
                         .lineLimit(1).padding(.horizontal, 8).padding(.vertical, 4)
@@ -222,6 +222,7 @@ struct CCUWindow: View {
         let b = ccu.brand(i)
         if b == .visca, let p = i.config.ptz, p.transport != .ndi { return "VISCA · \(p.transport.label) \(p.host)" }
         if b == .none, i.config.ptz?.transport == .ndi { return L("PTZ · NDI (노출·화이트밸런스 제어 없음)") }
+        if b == .sony { return "Sony · " + (i.config.sonyCamera ?? L("카메라 선택 안 됨")) }
         return Self.brandName(b)
     }
 
@@ -239,6 +240,14 @@ struct CCUWindow: View {
     }
 
     private func linkColor(_ i: InputSource) -> Color {
+        if ccu.brand(i) == .sony {
+            switch SonyLink.shared.status[i.id] {
+            case .connected?: return .green
+            case .connecting?: return .yellow
+            case .failed?: return .orange
+            default: return .gray
+            }
+        }
         guard i.config.ptz != nil else { return .gray }
         let c = PTZManager.shared.controller(for: i)
         if c.cameraError != nil { return .orange }
@@ -294,7 +303,9 @@ struct CCUWindow: View {
 
     @ViewBuilder private var cameraSections: some View {
         if let id = ccu.selected, let i = engine.input(withID: id) {
-            if ccu.controllable(i) {
+            if ccu.brand(i) == .sony {
+                CCUSonyPanel(input: i).id(id)
+            } else if ccu.controllable(i) {
                 exposure(id)
                 whiteBalance(id)
             } else {
@@ -497,7 +508,7 @@ struct CCUWindow: View {
 /// The camera being controlled: orange in the hardware look (red / green are tally), white otherwise.
 private var ccuAccent: Color { AppSkin.isMono ? Color(red: 1.0, green: 0.55, blue: 0.12) : .white }
 
-private func ccuSection(_ title: String, reset: (() -> Void)? = nil, @ViewBuilder content: () -> some View) -> some View {
+func ccuSection(_ title: String, reset: (() -> Void)? = nil, @ViewBuilder content: () -> some View) -> some View {
     VStack(alignment: .leading, spacing: 10) {
         HStack {
             Circle().fill(ccuAccent).frame(width: 5, height: 5)
@@ -513,7 +524,7 @@ private func ccuSection(_ title: String, reset: (() -> Void)? = nil, @ViewBuilde
     .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.04)))
 }
 
-private func ccuReadout(_ t: String) -> some View {
+func ccuReadout(_ t: String) -> some View {
     Text(t).font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundColor(ccuAccent)
         .frame(minWidth: 62).padding(.vertical, 3)
         .background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.7)))
@@ -630,7 +641,7 @@ private struct CCUIrisFader: View {
 }
 
 /// A stepped value on the PTZ window's knob: drag up / down (or scroll) moves through the camera's codes.
-private struct CCUStepKnob: View {
+struct CCUStepKnob: View {
     let codes: [Int]
     let value: Int
     var pixelsPerStep: CGFloat = 12

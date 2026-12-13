@@ -610,6 +610,10 @@ struct InputConfig: Codable, Identifiable, Equatable {
     var ptz: PTZCameraConfig? = nil
     /// CCU: the camera's make / protocol (CameraControl.swift); nil = VISCA when the PTZ link speaks it, else none
     var cameraBrand: CameraBrand? = nil
+    /// CCU Sony: the camera picked from the search (IP address or USB serial) and its SSH fingerprint the operator
+    /// accepted on the first connect (the camera password is never saved)
+    var sonyCamera: String? = nil
+    var sonyFingerprint: String? = nil
     /// Virtual input (vMix Virtual Input, VirtualInput.swift): id of the input whose picture it shares; "" = normal input
     var virtualOf: String = ""
 
@@ -702,6 +706,8 @@ struct InputConfig: Codable, Identifiable, Equatable {
         prompterProfile = c.value(.prompterProfile, d.prompterProfile)
         ptz = c.value(.ptz, d.ptz)
         cameraBrand = c.value(.cameraBrand, d.cameraBrand)
+        sonyCamera = c.value(.sonyCamera, d.sonyCamera)
+        sonyFingerprint = c.value(.sonyFingerprint, d.sonyFingerprint)
         virtualOf = c.value(.virtualOf, d.virtualOf)
         busSends = c.value(.busSends, d.busSends)
         if let b: String = try? c.decodeIfPresent(String.self, forKey: .buses) {

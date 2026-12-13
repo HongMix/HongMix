@@ -19,7 +19,7 @@ enum CameraBrand: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     /// Built and working in this version (the others are chosen ahead and connect in a later version).
-    var works: Bool { self == .visca }
+    var works: Bool { self == .visca || self == .sony }
 
     /// What the camera's make is when nobody chose one: a PTZ link with VISCA, else nothing.
     static func effective(chosen: CameraBrand?, ptzSpeaksVISCA: Bool) -> CameraBrand {
@@ -201,5 +201,65 @@ struct CCUWall: Codable, Equatable {
     mutating func set(_ i: Int, to id: UUID) {
         guard slots.indices.contains(i) else { return }
         if let j = slots.firstIndex(of: id) { slots.swapAt(i, j) } else { slots[i] = id }
+    }
+}
+
+/// Sony Camera Remote SDK values (mc_sony.h) as an operator reads them. Raw values stay as the camera sends them.
+enum SonyParam: Int32, CaseIterable {
+    case exposureMode, iris, iso, shutter, whiteBalance, kelvin, tint, recording   // order = MC_SONY_* in mc_sony.h
+
+    func label(_ v: Int64) -> String {
+        switch self {
+        case .exposureMode:
+            switch v {
+            case 0x1, 0x8053: return "M"
+            case 0x2, 0x8050: return "P"
+            case 0x3, 0x8051: return "A"
+            case 0x4, 0x8052: return "S"
+            case 0x8000, 0x8054: return "AUTO"
+            default: return String(format: "0x%llX", v)
+            }
+        case .iris:
+            if v == 0 || v >= 0xFFFE { return "--" }
+            return v % 100 == 0 ? "f\(v / 100)" : String(format: "f%.1f", Double(v) / 100)
+        case .iso:
+            let iso = v & 0xFFFFFF
+            return iso == 0xFFFFFF ? "ISO AUTO" : "ISO \(iso)"
+        case .shutter:
+            if v == 0 { return "Bulb" }
+            if v == 0xFFFFFFFF { return "--" }
+            let n = (v >> 16) & 0xFFFF, d = v & 0xFFFF
+            guard d > 0 else { return "--" }
+            if n == 1 { return "1/\(d)" }
+            return n % d == 0 ? "\(n / d)\"" : String(format: "%.1f\"", Double(n) / Double(d))
+        case .whiteBalance:
+            switch v {
+            case 0x00: return "AWB"
+            case 0x01: return "AWB UW"
+            case 0x11: return "Daylight"
+            case 0x12: return "Shade"
+            case 0x13: return "Cloudy"
+            case 0x14: return "Tungsten"
+            case 0x20...0x24: return "Fluor."
+            case 0x30: return "Flash"
+            case 0x100: return "K"
+            case 0x101...0x103: return "Custom \(v - 0x100)"
+            case 0x104: return "Custom"
+            default: return String(format: "0x%llX", v)
+            }
+        case .kelvin: return "\(v)K"
+        case .tint: return v == 0 ? "0" : String(format: "%+lld", v)
+        case .recording: return v == 1 ? "REC" : v == 2 ? "REC ERR" : "STBY"
+        }
+    }
+
+    /// The next value the camera accepts, one step up or down its list (stays at the ends; current not in the
+    /// list: the nearest one).
+    static func step(_ values: [Int64], from current: Int64, up: Bool) -> Int64? {
+        guard !values.isEmpty else { return nil }
+        guard let i = values.firstIndex(of: current) else {
+            return values.min { abs($0 - current) < abs($1 - current) }
+        }
+        return values[max(0, min(values.count - 1, i + (up ? 1 : -1)))]
     }
 }

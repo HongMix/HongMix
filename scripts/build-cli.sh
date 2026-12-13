@@ -103,6 +103,24 @@ else
   HAVE_CEF=0
 fi
 
+# ---- Sony Camera Remote SDK (CCU, Sources/Core/mc_sony.cpp): only when it is on this Mac. Sony's licence forbids
+# sharing the SDK, so it never goes in the repo; without it the bridge answers "not available".
+CRSDK="${CRSDK:-$HOME/SDKs/CrSDK/RemoteCli}"
+SONY_LINK=()
+if [ -f "$CRSDK/external/crsdk/libCr_Core.dylib" ] && [ -f "$CRSDK/app/CRSDK/CameraRemote_SDK.h" ]; then
+  echo "== Sony Camera Remote SDK ($CRSDK)"
+  clang++ -std=c++17 "${CFLAGS[@]}" -I"$CRSDK/app/CRSDK" -DMC_HAVE_CRSDK=1 -c Sources/Core/mc_sony.cpp -o "$OBJ/mc_sony.o" >>"$LOG" 2>&1 || fail
+  # rpaths: the app, and the Backstage helper (the same binary inside Contents/Helpers/…app)
+  SONY_LINK=(-L"$CRSDK/external/crsdk" -lCr_Core -Xlinker -rpath -Xlinker @executable_path/../Frameworks
+             -Xlinker -rpath -Xlinker @executable_path/../../../../Frameworks)
+  HAVE_SONY=1
+else
+  echo "== Sony SDK 없음 (~/SDKs/CrSDK/RemoteCli 에 두면 Sony 카메라 제어가 포함됩니다)"
+  clang++ -std=c++17 "${CFLAGS[@]}" -c Sources/Core/mc_sony.cpp -o "$OBJ/mc_sony.o" >>"$LOG" 2>&1 || fail
+  HAVE_SONY=0
+fi
+OBJS+=("$OBJ/mc_sony.o")
+
 echo "== Swift 컴파일 + 링크"
 SWIFT_OPT=-Onone
 [ "$MODE" = "release" ] && SWIFT_OPT=-O
@@ -121,6 +139,7 @@ swiftc -j "$(sysctl -n hw.ncpu)" -parse-as-library -swift-version 5 $SWIFT_OPT -
   "${SWIFT_FILES[@]}" "${OBJS[@]}" \
   -L"$FF/lib" -lavformat -lavcodec -lavutil -lswscale -lswresample -lc++ \
   -L"$SRT_DIR/lib" -lsrt -Xlinker -rpath -Xlinker "$SRT_DIR/lib" \
+  "${SONY_LINK[@]}" \
   -framework VideoToolbox -framework CoreVideo -framework CoreMedia -framework CoreFoundation \
   -framework AppKit -framework IOSurface \
   -Xlinker -rpath -Xlinker "$FF/lib" \
@@ -198,6 +217,15 @@ if [ -f ThirdParty/omt/libomt.dylib ] && [ -f ThirdParty/omt/libvmx.dylib ]; the
   codesign --force --sign "$SIGN_ID" "$APP/Contents/Frameworks/libvmx.dylib" "$APP/Contents/Frameworks/libomt.dylib" >>"$LOG" 2>&1
 else
   echo "  (OMT 라이브러리 없음 — scripts/fetch-omt.sh 로 받으면 OMT 입력이 동작합니다)"
+fi
+if [ "$HAVE_SONY" = 1 ]; then
+  # Sony's libraries next to the app's; the SDK loads its network / USB adapters from Frameworks/CrAdapter
+  mkdir -p "$APP/Contents/Frameworks/CrAdapter"
+  cp "$CRSDK"/external/crsdk/*.dylib "$APP/Contents/Frameworks/"
+  cp "$CRSDK"/external/crsdk/CrAdapter/*.dylib "$APP/Contents/Frameworks/CrAdapter/"
+  for L in "$APP/Contents/Frameworks/CrAdapter/"*.dylib "$APP/Contents/Frameworks/"lib{Cr_Core,monitor_protocol,monitor_protocol_pf}.dylib; do
+    codesign --force --sign "$SIGN_ID" "$L" >>"$LOG" 2>&1
+  done
 fi
 if [ "$HAVE_CEF" = 1 ]; then
   codesign --force --sign "$SIGN_ID" "$APP/Contents/Frameworks/Chromium Embedded Framework.framework" >>"$LOG" 2>&1
