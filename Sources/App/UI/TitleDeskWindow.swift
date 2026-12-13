@@ -66,16 +66,19 @@ struct TitleDeskWindow: View {
     // MARK: groups of cards
 
     private var groups: some View {
-        ScrollView([.horizontal, .vertical]) {
-            HStack(alignment: .top, spacing: 10) {
-                ForEach($desk.doc.groups) { $g in group($g) }
-                Button { desk.doc.groups.append(TitleDeskGroup(name: L("새 그룹"), overlay: desk.doc.groups.last?.overlay ?? 1)) } label: {
-                    Label(L("그룹 추가"), systemImage: "plus").frame(width: 180, height: 44)
+        GeometryReader { geo in
+            ScrollView([.horizontal, .vertical]) {
+                HStack(alignment: .top, spacing: 10) {
+                    ForEach($desk.doc.groups) { $g in group($g) }
+                    Button { desk.doc.groups.append(TitleDeskGroup(name: L("새 그룹"), overlay: desk.doc.groups.last?.overlay ?? 1)) } label: {
+                        Label(L("그룹 추가"), systemImage: "plus").frame(width: 180, height: 44)
+                    }
+                    .buttonStyle(.bordered)
                 }
-                .buttonStyle(.bordered)
+                .padding(10)
+                // a scroll view centres content smaller than itself: pin the groups to the top left
+                .frame(minWidth: geo.size.width, minHeight: geo.size.height, alignment: .topLeading)
             }
-            .padding(10)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 
