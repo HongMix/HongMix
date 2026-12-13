@@ -459,7 +459,7 @@ final class VISCAClient: PTZBackend {
     func sendRaw(_ payload: [UInt8]) {
         q.async {
             if payload.count < 2 || payload[1] != 0x09 { self.lastMotion.removeAll() }   // a command, not an inquiry
-            else { self.inquiriesOut += 1 }
+            else { self.inquiriesOut = min(self.inquiriesOut + 1, 2) }   // lost UDP answers must not pile up
             self.sendPayload(payload, queueIfNotReady: true)
         }
     }

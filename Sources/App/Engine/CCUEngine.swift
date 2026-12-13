@@ -22,6 +22,8 @@ final class CCUEngine: ObservableObject {
         var queue: [CCUInquiry] = []
         var cycleAt = Date.distantPast
         var misses: [CCUInquiry: Int] = [:]
+        /// After a timeout: ask nothing until then, so a late answer finds nothing waiting (answers carry no tag).
+        var restUntil = Date.distantPast
     }
     private var polls: [UUID: Poll] = [:]
     private var timer: AnyCancellable?
@@ -96,7 +98,9 @@ final class CCUEngine: ObservableObject {
                 guard now.timeIntervalSince(p.sentAt) > 0.6 else { continue }
                 p.misses[w, default: 0] += 1   // no answer: try again next cycle, skip after a few
                 p.waiting = nil
+                p.restUntil = now.addingTimeInterval(0.3)
             }
+            guard now >= p.restUntil else { continue }
             if p.queue.isEmpty {
                 let every: TimeInterval = id == selected ? 0.5 : 2
                 guard now.timeIntervalSince(p.cycleAt) >= every else { continue }

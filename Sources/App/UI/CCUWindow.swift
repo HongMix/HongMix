@@ -288,7 +288,10 @@ struct CCUWindow: View {
     /// HongMix's own colour correction on the input (the same form as Input ⚙ › Colour): works on every camera.
     @ViewBuilder private var correctionPanel: some View {
         if let id = ccu.selected, let i = engine.input(withID: id) {
-            InputColorForm(input: i).id(id).frame(maxHeight: .infinity)
+            InputColorForm(input: i).id(id)
+                .scrollContentBackground(.hidden)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.04)))
+                .frame(maxHeight: .infinity)
         }
     }
 
@@ -543,10 +546,6 @@ private struct CCUIrisFader: View {
                 let c = codes[Int((f * n).rounded())]
                 if c != value { set(c) }
             })
-            .onScrollWheel { d in
-                let i = (codes.firstIndex(of: value) ?? 0) + (d > 0 ? 1 : -1)
-                if codes.indices.contains(i) { set(codes[i]) }
-            }
         }
     }
 }
@@ -571,31 +570,6 @@ private struct CCUStepKnob: View {
                     if codes[n] != value { set(codes[n]) }
                 }
                 .onEnded { _ in start = nil })
-            .onScrollWheel { d in
-                let n = i + (d > 0 ? 1 : -1)
-                if codes.indices.contains(n) { set(codes[n]) }
-            }
-    }
-}
-
-private extension View {
-    /// Scroll wheel over the view (iris fader).
-    func onScrollWheel(_ action: @escaping (CGFloat) -> Void) -> some View {
-        background(ScrollCatcher(action: action))
-    }
-}
-
-private struct ScrollCatcher: NSViewRepresentable {
-    let action: (CGFloat) -> Void
-    func makeNSView(context: Context) -> V { let v = V(); v.action = action; return v }
-    func updateNSView(_ v: V, context: Context) { v.action = action }
-    final class V: NSView {
-        var action: ((CGFloat) -> Void)?
-        private var acc: CGFloat = 0
-        override func scrollWheel(with e: NSEvent) {
-            acc += e.scrollingDeltaY
-            if abs(acc) >= (e.hasPreciseScrollingDeltas ? 12 : 1) { action?(acc); acc = 0 }
-        }
     }
 }
 
