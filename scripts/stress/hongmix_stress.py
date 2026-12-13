@@ -332,6 +332,8 @@ class Runner:
         self.act("SetOutput4", value="Input", input="02_h264_720p5994.mp4")
         self.ndi_ok = self.act("StartExternal")
         names = [f"{NDI_NAME} {k}" for k in range(1, NDI_COUNT + 1)]
+        if self.args.obs_like:
+            names += self.start_obs_like()
         external = []
         found = ndi_find(names, others=external) if self.ndi_ok else {}
         self.log.write("check", msg="NDI sources found", found=list(found.values()), external=external)
@@ -355,6 +357,20 @@ class Runner:
             raise SetupError(f"LoopOn did not take: {not_looping}")
         self.act("CutDirect", input="04_h264_1080p50_bars.mp4")
         self.act("PreviewInput", input="01_h264_1080p2997_stereo48k.mp4")
+
+    def start_obs_like(self):
+        """2.9.5: two local senders shaped like OBS's NDI output (UYVY/UYVA 1080p60 + audio; optional flapping and
+        format changes), instead of devices on the LAN. Returns their NDI source names."""
+        exe = os.path.join(ROOT, "build", "ndi_obs_sender")
+        if not os.path.exists(exe):
+            subprocess.run(["bash", os.path.join(ROOT, "tests", "ndi_obs_sender", "build.sh")], check=True,
+                           stdout=subprocess.DEVNULL)
+        modes = [m for m in self.args.obs_like.split(",") if m and m != "plain"]
+        cmd = [exe, "--seed", str(self.seed)] + [f"--{m}" for m in modes if m in ("alpha", "flap", "change")]
+        self.helper(cmd, "obs-like-sender")
+        self.log.write("note", msg="OBS-like NDI sender started", modes=modes or ["uyvy"])
+        time.sleep(2)
+        return ["HongMix OBS-like PGM", "HongMix OBS-like Preview"]
 
     def helper(self, cmd, name, **kw):
         p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=open(os.path.join(self.dir, name + ".log"), "a"), **kw)
@@ -759,7 +775,11 @@ def main():
     ap.add_argument("--interval", type=float, default=2.0, help="seconds between samples")
     ap.add_argument("--max-steps", type=int, default=15, help="stress: load steps before giving up")
     ap.add_argument("--keep", action="store_true", help="keep recordings even when the run passes")
-    ap.add_argument("--ndi-external", type=int, default=4, help="also receive up to N NDI sources from other senders")
+    ap.add_argument("--ndi-external", type=int, default=0,
+                    help="also receive up to N NDI sources from other senders on the LAN (default 0: no outside devices)")
+    ap.add_argument("--obs-like", nargs="?", const="plain", default=None, metavar="MODES",
+                    help="start the local OBS-like NDI sender (tests/ndi_obs_sender) and add its PGM + Preview; "
+                         "MODES: comma list of alpha, flap, change (e.g. --obs-like flap,change); no value = UYVY 1080p60")
     args = ap.parse_args()
     run = Runner(args)
     print(f"run folder: {run.dir}  seed: {run.seed}", flush=True)
