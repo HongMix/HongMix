@@ -114,5 +114,16 @@ do {
     check(ARPick.again(last, in: [giant]) == nil, "a much bigger thing around it is not taken for it")
 }
 
+// MARK: the graphic's own position (input zoom / pan)
+do {
+    // the operator shrank the title to 70 %: its visible part is smaller and nearer the middle
+    let shown = ARPlace.shown(lowerThird, zoomX: 0.7, zoomY: 0.7, panX: 0, panY: 0)
+    check(near(shown.minX, 0.5 + (0.1 - 0.5) * 0.7) && near(shown.width, 0.21) && near(shown.minY, 0.5 + 0.3 * 0.7),
+          "a zoomed title: placed by the part that is really shown", "\(shown)")
+    // pan 1 moves the picture half a frame right; panY 1 moves it half a frame up (as the mixer draws it)
+    let moved = ARPlace.shown(lowerThird, zoomX: 1, zoomY: 1, panX: 1, panY: 1)
+    check(near(moved.minX, 0.6) && near(moved.minY, 0.3), "a panned title: placed by where it really is", "\(moved)")
+}
+
 print("\n\(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

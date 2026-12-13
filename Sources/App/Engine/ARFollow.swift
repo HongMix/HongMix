@@ -8,6 +8,13 @@ import CoreGraphics
 enum ARAnchor: String, Codable, CaseIterable { case above, below, left, right }
 
 enum ARPlace {
+    /// Where `content` (0…1 of the graphic's own frame) appears in the picture once the input's own zoom and
+    /// pan are applied, the way the mixer draws it (same aspect as the picture).
+    static func shown(_ content: CGRect, zoomX: CGFloat, zoomY: CGFloat, panX: CGFloat, panY: CGFloat) -> CGRect {
+        CGRect(x: (content.minX - 0.5) * zoomX + 0.5 + panX / 2, y: (content.minY - 0.5) * zoomY + 0.5 - panY / 2,
+               width: content.width * zoomX, height: content.height * zoomY)
+    }
+
     /// How far to move the whole graphic (fractions of the picture, +x right, +y down) so that `content`, its
     /// visible part, sits `gap` away from `box` on the `anchor` side. A side without room flips to the opposite
     /// side (a title never covers the rider because the head is near the top); then kept `margin` inside.

@@ -224,8 +224,13 @@ final class ARObjectTracker {
         let now = CACurrentMediaTime()
         if now >= nextContent, let g = graphic {   // where the graphic's visible part is (titles change)
             nextContent = now + 0.5
-            let c = AlphaTrim.crop(of: g).map { CGRect(x: CGFloat($0.0), y: CGFloat($0.1),
-                                                       width: CGFloat(1 - $0.0 - $0.2), height: CGFloat(1 - $0.1 - $0.3)) }
+            // its visible part, then where the input's own zoom and pan put it (a title shrunk to 70 %…)
+            // shortcut: assumes the graphic has the picture's aspect and ignores its crop; fine for titles
+            let a = g.airAdjust
+            let c = AlphaTrim.crop(of: g).map {
+                ARPlace.shown(CGRect(x: CGFloat($0.0), y: CGFloat($0.1), width: CGFloat(1 - $0.0 - $0.2), height: CGFloat(1 - $0.1 - $0.3)),
+                              zoomX: CGFloat(a.zoom * a.zoomX), zoomY: CGFloat(a.zoom * a.zoomY), panX: CGFloat(a.panX), panY: CGFloat(a.panY))
+            }
             engine.setContent(graphicID, c)
         }
         let age = camera.video.age
