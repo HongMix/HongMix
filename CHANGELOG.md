@@ -12,7 +12,7 @@ Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix
 - **Apply waits for a settled number**, so the value applied is the one shown.
 
 **Stability**
-- **Web Browser (Chromium) page sound closer to its picture.** Page audio now waits 50 ms (like file inputs) instead of the 120 ms meant for capture cards. Measured with a flash-and-beep page: about 180 ms → 85 ms late, steady over 5 minutes.
+- **Web Browser (Chromium) page sound closer to its picture.** Page audio now waits 50 ms (like file inputs) instead of the 120 ms meant for capture cards. While the page plays sound, its picture is also held back 80 ms so the two line up; silent pages (graphics) are not delayed. Measured with a flash-and-beep page: sound about 180 ms late → within ±35 ms (a file input: +9 ms), steady over 5 minutes.
 - **Web Browser (Chromium) inputs recover by themselves** when the page process stops: the input shows "reloading (1/3)" and reloads after 1, 2 and 4 s. More than 3 stops in a minute: it stops retrying and asks you to restart the input.
 - **Scheduler:** an action that removes scheduled actions (ScheduleRemove) no longer crashes the app.
 - **Replay:** changing slots or stopping no longer closes an encoder while a frame may still be written to it (rare crash).
