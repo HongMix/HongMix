@@ -312,7 +312,7 @@ struct AudioPlayerKeys: View {
             .frame(width: width)
             .replayKey(player.doc.crossfade > 0 ? Theme.accent : ReplayKey.neutral, radius: compact ? 4 : 6)
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden)
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
         .help(L("크로스페이드: 다음 곡이 이만큼 겹쳐서 들어옵니다"))
     }
 
