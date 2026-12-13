@@ -438,6 +438,7 @@ final class ReplayEngine: ObservableObject {
     func startRecording() -> String? {
         guard let e = engine else { return "Engine not ready" }
         if recording { return nil }
+        if clearing { return L("리플레이를 지우는 중입니다 — 잠시 뒤 다시 누르세요") }
         let slots = settings.slots.map { id in id.flatMap { e.input(withID: $0) != nil ? $0 : nil } }
         guard slots.contains(where: { $0 != nil }) else { return L("리플레이 소스(CAM 1–4)를 먼저 고르세요") }
         let fmt = e.format
@@ -523,9 +524,12 @@ final class ReplayEngine: ObservableObject {
 
     /// Deletes all recorded footage and events.
     func clearAll() {
+        if clearing { return }
         let was = recording
         stopRecording()
+        clearing = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            self.clearing = false
             self.closeStore()
             self.events.removeAll()
             self.pendingIn = nil
@@ -551,8 +555,13 @@ final class ReplayEngine: ObservableObject {
         // Encoders still flushing write into the store from their threads: let them finish first.
         encoderCloses.wait()
         lock.lock()
-        let st = store
+        var st = store
         store = nil
+        if storeHasAbandonedEncoder {       // an open encoder may still write into it: leak, never free
+            NSLog("[replay] store kept open (an encoder could not be closed)")
+            st = nil
+            storeHasAbandonedEncoder = false
+        }
         recCameras = Array(repeating: nil, count: Self.cams)
         liveFrames = Array(repeating: nil, count: Self.cams)
         head = -1
@@ -633,6 +642,12 @@ final class ReplayEngine: ObservableObject {
     /// Off the main thread: waits until every render hook started before `mark` has finished. 2.9.3: closing an
     /// encoder a hook is still writing into would crash, so after 1 s it keeps waiting (logged) up to 10 s and
     /// then answers false: the caller leaves that encoder open (a small leak instead of a crash on air).
+    /// 2.9.3: an encoder was left open (stuck render hook): it may still write into the store, so that store is
+    /// never freed (closeStore leaks it instead). lock.
+    private var storeHasAbandonedEncoder = false
+    /// 2.9.3: Clear is deleting the buffer (0.5 s): Record waits for it (it reused the store being deleted).
+    private var clearing = false
+
     private func waitForHooks(_ mark: UInt64) -> Bool {
         let start = CACurrentMediaTime()
         var logged = false
@@ -646,6 +661,7 @@ final class ReplayEngine: ObservableObject {
             }
             if waited > 10 {
                 NSLog("[replay] encoder close: render hook stuck 10 s — encoder left open (not closed under it)")
+                lock.lock(); storeHasAbandonedEncoder = true; lock.unlock()
                 return false
             }
             usleep(1000)
