@@ -12,7 +12,7 @@ final class CCUEngine: ObservableObject {
     /// The camera selected before (Compare shows it next to the selected one).
     @Published private(set) var previous: UUID?
     @Published var wall = CCUWall(slots: [])
-    @Published var tileCount: Int = max(1, UserDefaults.standard.integer(forKey: "ccuTiles")) {
+    @Published var tileCount: Int = max(1, UserDefaults.standard.object(forKey: "ccuTiles") as? Int ?? 4) {
         didSet { UserDefaults.standard.set(tileCount, forKey: "ccuTiles") }
     }
 

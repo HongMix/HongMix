@@ -295,11 +295,11 @@ struct CCUWindow: View {
                 }
             }
             if let id = ccu.selected, let i = engine.input(withID: id) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("CAM \(number(id))  ·  \(i.name)").font(.system(size: 13, weight: .bold)).lineLimit(1)
+                    Text(protocolText(i)).font(.system(size: 10)).foregroundColor(.secondary).lineLimit(1)
+                }
                 HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("CAM \(number(id))  ·  \(i.name)").font(.system(size: 13, weight: .bold))
-                        Text(protocolText(i)).font(.system(size: 10)).foregroundColor(.secondary)
-                    }
                     Picker("", selection: Binding(get: { ccu.brand(i) }, set: { ccu.setBrand($0, for: i) })) {
                         ForEach(CameraBrand.allCases) { b in Text(Self.brandName(b) + (b.works || b == .none ? "" : " ·")).tag(b) }
                     }
