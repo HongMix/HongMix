@@ -1,0 +1,579 @@
+import SwiftUI
+import AppKit
+
+/// CCU (camera control): a wall of live camera pictures with what each camera reports (iris, gain, shutter, WB),
+/// and the control panel for the selected camera (exposure, white balance, PTZ). Tiles are chosen per tile (its
+/// name is a menu) or swapped by dragging one onto another, so two cameras sit side by side to match them.
+struct CCUWindow: View {
+    @Environment(SwitcherEngine.self) var engine
+    @ObservedObject private var ccu = CCUEngine.shared
+    @ViewState private var mode = WallMode.grid
+    @ViewState private var panelRight = true
+    @ViewState private var tick = 0
+
+    enum WallMode { case grid, solo, compare }
+
+    private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+    /// The camera being controlled: orange in the hardware look (red / green are tally), white otherwise.
+    private var controlColor: Color { AppSkin.isMono ? Color(red: 1.0, green: 0.55, blue: 0.12) : .white }
+
+    var body: some View {
+        let _ = tick
+        VStack(spacing: 0) {
+            header
+            Divider()
+            if panelRight {
+                HStack(spacing: 0) {
+                    wall
+                    Divider()
+                    ScrollView { VStack(spacing: 10) { panelSections }.padding(10) }.frame(width: 390)
+                }
+            } else {
+                VStack(spacing: 0) {
+                    wall
+                    Divider()
+                    ScrollView(.horizontal) { HStack(alignment: .top, spacing: 10) { panelSections }.padding(10) }.frame(height: 330)
+                }
+            }
+            Divider()
+            statusBar
+        }
+        .frame(minWidth: 1000, minHeight: 640)
+        .background(Color(white: 0.06))
+        .background(CCUKeys(window: self))
+        .onAppear { ccu.start(engine) }
+        .onDisappear { ccu.stop() }
+        .onReceive(timer) { _ in tick &+= 1 }
+        .onReceive(engine.switchEvents.receive(on: DispatchQueue.main)) { tick &+= 1 }
+        .onChange(of: ccu.tileCount) { ccu.refreshWall(engine) }
+        .onChange(of: engine.inputs.map(\.id)) { ccu.refreshWall(engine) }
+    }
+
+    // MARK: header / status
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Text("CAMERA CONTROL").font(.system(size: 13, weight: .heavy))
+            Spacer()
+            Text("MULTIVIEW").font(.system(size: 10, weight: .bold)).foregroundColor(.secondary)
+            Picker("", selection: $ccu.tileCount) {
+                ForEach(1...max(1, min(16, ccu.cameras(engine).count)), id: \.self) { Text(Lf("%@개 입력", String($0))).tag($0) }
+            }
+            .labelsHidden().fixedSize()
+            Picker("", selection: $mode) {
+                Text(L("전체")).tag(WallMode.grid)
+                Text(L("크게")).tag(WallMode.solo)
+                Text(L("비교")).tag(WallMode.compare)
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            .help(L("크게: 선택한 카메라만 (스페이스) · 비교: 선택한 카메라와 이전 카메라를 나란히 (C)"))
+            Picker("", selection: $panelRight) {
+                Label(L("아래"), systemImage: "rectangle.bottomthird.inset.filled").tag(false)
+                Label(L("오른쪽"), systemImage: "rectangle.righthalf.inset.filled").tag(true)
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            Button { NSApp.keyWindow?.toggleFullScreen(nil) } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
+                .help(L("전체 화면"))
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+    }
+
+    private var statusBar: some View {
+        HStack(spacing: 14) {
+            if let id = ccu.selected, let i = engine.input(withID: id) {
+                Circle().fill(linkColor(i)).frame(width: 7, height: 7)
+                Text("CAM \(number(id))  ·  \(i.name)  ·  \(protocolText(i))").lineLimit(1)
+            }
+            Spacer()
+            Text(L("1–9 선택 · ←→ 이전/다음 · 스페이스 크게 · C 비교 · 타일을 끌어 자리 바꾸기")).foregroundColor(.secondary)
+            Text("\(Int(engine.format.fps.rounded()))p").foregroundColor(.secondary)
+        }
+        .font(.system(size: 10, weight: .semibold))
+        .padding(.horizontal, 12).padding(.vertical, 5)
+    }
+
+    // MARK: wall
+
+    private var shown: [(slot: Int, id: UUID)] {
+        let all = ccu.wall.slots.enumerated().map { ($0.offset, $0.element) }
+        switch mode {
+        case .grid: return all
+        case .solo: return ccu.selected.map { [(ccu.wall.slots.firstIndex(of: $0) ?? -1, $0)] } ?? []
+        case .compare:
+            let ids = [ccu.previous, ccu.selected].compactMap { $0 }
+            return ids.map { id in (ccu.wall.slots.firstIndex(of: id) ?? -1, id) }
+        }
+    }
+
+    private var wall: some View {
+        GeometryReader { g in
+            let items = shown
+            let (cols, w) = Self.fit(items.count, in: CGSize(width: g.size.width - 16, height: g.size.height - 16))
+            VStack(spacing: 6) {
+                ForEach(0..<max(1, (items.count + cols - 1) / max(1, cols)), id: \.self) { r in
+                    HStack(spacing: 6) {
+                        ForEach(items[min(items.count, r * cols)..<min(items.count, r * cols + cols)], id: \.id) { it in
+                            tile(it.slot, it.id).frame(width: w, height: w * 9 / 16)
+                        }
+                    }
+                }
+                if items.isEmpty {
+                    Text(L("카메라 입력이 없습니다. 카메라·NDI·DeckLink·스트림 입력이나 PTZ를 설정한 입력이 여기 나옵니다."))
+                        .foregroundColor(.secondary)
+                }
+            }
+            .frame(width: g.size.width, height: g.size.height)
+        }
+    }
+
+    /// Columns and tile width that make `n` 16:9 tiles as big as possible.
+    static func fit(_ n: Int, in s: CGSize) -> (Int, CGFloat) {
+        guard n > 0 else { return (1, 0) }
+        var best: CGFloat = 0, cols = 1
+        for c in 1...n {
+            let rows = (n + c - 1) / c
+            let w = min((s.width - 6 * CGFloat(c - 1)) / CGFloat(c), (s.height - 6 * CGFloat(rows - 1)) / CGFloat(rows) * 16 / 9)
+            if w > best { best = w; cols = c }
+        }
+        return (cols, max(0, best))
+    }
+
+    private func tile(_ slot: Int, _ id: UUID) -> some View {
+        let i = engine.input(withID: id)
+        let onPgm = engine.programID == id, onPvw = engine.previewID == id, sel = ccu.selected == id
+        return ZStack {
+            if let i {
+                MonitorView(fps: 25) { [weak i] in i?.currentFrame() }
+            } else {
+                Color.black
+            }
+            Color.clear.contentShape(Rectangle())   // clicks and drags land here, not in the Metal view
+                .onTapGesture(count: 2) { ccu.select(id); mode = mode == .solo ? .grid : .solo }
+                .onTapGesture { ccu.select(id) }
+                .draggable("ccu-slot:\(slot)")
+                .dropDestination(for: String.self) { items, _ in
+                    guard let s = items.first, s.hasPrefix("ccu-slot:"), let from = Int(s.dropFirst(9)), slot >= 0 else { return false }
+                    ccu.wall.swap(from, slot)
+                    return true
+                }
+            VStack(spacing: 0) {
+                HStack(spacing: 6) {
+                    Text(number(id)).font(.system(size: 11, weight: .heavy, design: .monospaced))
+                        .padding(.horizontal, 5).padding(.vertical, 2)
+                        .background(RoundedRectangle(cornerRadius: 3).fill(Color.black.opacity(0.7)))
+                    Menu {
+                        ForEach(ccu.cameras(engine), id: \.id) { c in
+                            Button("\(number(c.id))  \(c.name)") { if slot >= 0 { ccu.wall.set(slot, to: c.id) } }
+                        }
+                    } label: {
+                        Text(i?.name ?? "—").font(.system(size: 12, weight: .bold)).foregroundColor(.white).shadow(radius: 2)
+                    }
+                    .menuStyle(.borderlessButton).fixedSize()
+                    .help(L("이 칸에 보여줄 카메라 (다른 칸에 있으면 자리를 바꿉니다)"))
+                    Spacer()
+                    if onPgm { tag("PGM", Theme.program) }
+                    if onPvw { tag("PVW", Theme.preview) }
+                    if sel { tag("CONTROL", controlColor, dark: !AppSkin.isMono) }
+                }
+                .padding(7)
+                Spacer()
+                let text = i.map { ccu.controllable($0) ? ccu.summary(id, engine) : L("카메라 제어 없음") } ?? ""
+                if !text.isEmpty {
+                    Text(text).font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundColor(.white)
+                        .lineLimit(1).padding(.horizontal, 8).padding(.vertical, 4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.black.opacity(0.6))
+                }
+            }
+            .allowsHitTesting(true)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 5))
+        .overlay(RoundedRectangle(cornerRadius: 5)
+            .stroke(sel ? controlColor : onPgm ? Theme.program : onPvw ? Theme.preview : Color.white.opacity(0.12), lineWidth: sel || onPgm || onPvw ? 3 : 1))
+    }
+
+    private func tag(_ t: String, _ c: Color, dark: Bool = false) -> some View {
+        Text(t).font(.system(size: 10, weight: .heavy)).foregroundColor(dark ? .black : .white)
+            .padding(.horizontal, 6).padding(.vertical, 2).background(RoundedRectangle(cornerRadius: 3).fill(c))
+    }
+
+    // MARK: helpers
+
+    /// "05": the camera's number among the cameras (keys 1–9 pick it).
+    func number(_ id: UUID) -> String {
+        String(format: "%02d", (ccu.cameras(engine).firstIndex { $0.id == id } ?? -1) + 1)
+    }
+
+    private func protocolText(_ i: InputSource) -> String {
+        let b = ccu.brand(i)
+        if b == .visca, let p = i.config.ptz, p.transport != .ndi { return "VISCA · \(p.transport.label) \(p.host)" }
+        if b == .none, i.config.ptz?.transport == .ndi { return L("PTZ · NDI (노출·화이트밸런스 제어 없음)") }
+        return Self.brandName(b)
+    }
+
+    static func brandName(_ b: CameraBrand) -> String {
+        switch b {
+        case .visca: return L("PTZ (VISCA)")
+        case .blackmagic: return "Blackmagic"
+        case .panasonicPTZ: return "Panasonic AW (PTZ)"
+        case .lumix: return "Panasonic LUMIX"
+        case .canon: return "Canon"
+        case .sony: return "Sony (Alpha / Cinema Line)"
+        case .zcam: return "Z CAM"
+        case .none: return L("카메라 제어 없음")
+        }
+    }
+
+    private func linkColor(_ i: InputSource) -> Color {
+        guard i.config.ptz != nil else { return .gray }
+        let c = PTZManager.shared.controller(for: i)
+        if c.cameraError != nil { return .orange }
+        return c.isConnected ? .green : .gray
+    }
+
+    func selectCamera(_ n: Int) {
+        let cams = ccu.cameras(engine)
+        guard cams.indices.contains(n) else { return }
+        let id = cams[n].id
+        if !ccu.wall.slots.contains(id), !ccu.wall.slots.isEmpty, mode == .grid {   // not on the wall: take the selected tile's place
+            if let s = ccu.selected.flatMap({ ccu.wall.slots.firstIndex(of: $0) }) { ccu.wall.set(s, to: id) }
+        }
+        ccu.select(id)
+    }
+
+    func stepCamera(_ d: Int) {
+        let cams = ccu.cameras(engine)
+        guard !cams.isEmpty else { return }
+        let i = ccu.selected.flatMap { s in cams.firstIndex { $0.id == s } } ?? 0
+        selectCamera((i + d + cams.count) % cams.count)
+    }
+
+    func toggleSolo() { mode = mode == .solo ? .grid : .solo }
+    func toggleCompare() { mode = mode == .compare ? .grid : .compare }
+    func backToGrid() { mode = .grid }
+
+    // MARK: panel
+
+    @ViewBuilder private var panelSections: some View {
+        cameraBar
+        if let id = ccu.selected, let i = engine.input(withID: id) {
+            if ccu.controllable(i) {
+                exposure(id)
+                whiteBalance(id)
+            } else {
+                section(L("카메라 제어")) {
+                    Text(controlHint(i)).font(.system(size: 11)).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            ptz(i)
+        }
+    }
+
+    private func controlHint(_ i: InputSource) -> String {
+        let b = ccu.brand(i)
+        if b == .visca { return L("PTZ (VISCA): 입력의 ⚙ › PTZ에서 카메라 IP와 VISCA (IP/TCP/UDP)를 설정하면 여기서 조정합니다.") }
+        if b == .none { return L("카메라 종류를 고르면 그 프로토콜로 노출·화이트밸런스를 조정합니다.") }
+        return Lf("%@ 제어는 다음 버전에서 연결됩니다. 카메라 종류는 지금 저장해 둡니다.", Self.brandName(b))
+    }
+
+    private var cameraBar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            let cams = ccu.cameras(engine)
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(30), spacing: 6), count: 9), alignment: .leading, spacing: 6) {
+                ForEach(Array(cams.enumerated()), id: \.element.id) { n, c in
+                    Button { selectCamera(n) } label: {
+                        Text("\(n + 1)").font(.system(size: 13, weight: .bold))
+                            .frame(width: 30, height: 28)
+                            .background(RoundedRectangle(cornerRadius: 4).fill(ccu.selected == c.id ? controlColor : Color.white.opacity(0.1)))
+                            .foregroundColor(ccu.selected == c.id && !AppSkin.isMono ? .black : .white)
+                            .overlay(alignment: .top) {
+                                let led = engine.programID == c.id ? Theme.program : engine.previewID == c.id ? Theme.preview : .clear
+                                Capsule().fill(led).frame(width: 12, height: 3).padding(.top, 2)
+                            }
+                    }
+                    .buttonStyle(.plain).help(c.name)
+                }
+            }
+            if let id = ccu.selected, let i = engine.input(withID: id) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("CAM \(number(id))  ·  \(i.name)").font(.system(size: 13, weight: .bold))
+                        Text(protocolText(i)).font(.system(size: 10)).foregroundColor(.secondary)
+                    }
+                    Picker("", selection: Binding(get: { ccu.brand(i) }, set: { ccu.setBrand($0, for: i) })) {
+                        ForEach(CameraBrand.allCases) { b in Text(Self.brandName(b) + (b.works || b == .none ? "" : " ·")).tag(b) }
+                    }
+                    .labelsHidden().fixedSize()
+                    .help(L("카메라 종류 (프로토콜). · 표시는 다음 버전에서 연결됩니다"))
+                    Spacer()
+                    Button(mode == .solo ? L("전체") : L("크게")) { toggleSolo() }
+                }
+                if engine.programID == id {   // shading the camera on air is the job; just make it obvious
+                    Text(L("ON AIR — 바꾸는 값이 바로 방송에 보입니다")).font(.system(size: 10, weight: .heavy)).foregroundColor(.white)
+                        .frame(maxWidth: .infinity).padding(.vertical, 3).background(Theme.program)
+                }
+            }
+        }
+        .padding(10)
+        .frame(minWidth: 340, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.04)))
+    }
+
+    private func section(_ title: String, reset: (() -> Void)? = nil, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Circle().fill(controlColor).frame(width: 5, height: 5)
+                Text(title.uppercased()).font(.system(size: 11, weight: .heavy)).tracking(1)
+                Spacer()
+                if let reset { Button(L("초기화"), action: reset).controlSize(.small) }
+            }
+            Divider()
+            content()
+        }
+        .padding(10)
+        .frame(width: 350, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.04)))
+    }
+
+    private func exposure(_ id: UUID) -> some View {
+        let s = ccu.states[id] ?? CCUState()
+        return section(L("노출"), reset: { ccu.setExposure(.auto, camera: id) }) {
+            if let m = s.exposure {
+                Picker("", selection: Binding(get: { m }, set: { ccu.setExposure($0, camera: id) })) {
+                    Text(L("자동")).tag(CCUExposureMode.auto)
+                    Text(L("수동")).tag(CCUExposureMode.manual)
+                    Text(L("조리개 우선")).tag(CCUExposureMode.irisPriority)
+                    Text(L("셔터 우선")).tag(CCUExposureMode.shutterPriority)
+                    if m == .bright { Text("Bright").tag(CCUExposureMode.bright) }
+                }
+                .pickerStyle(.segmented).labelsHidden()
+            }
+            HStack(alignment: .top, spacing: 14) {
+                if let v = s.values[.iris] {
+                    VStack(spacing: 6) {
+                        Text("IRIS").font(.system(size: 10, weight: .bold)).foregroundColor(.secondary)
+                        CCUFader(codes: CCUScale.codes(.iris), value: v) { ccu.set(.iris, $0, camera: id) }
+                            .frame(width: 44, height: 130)
+                        readout(CCUScale.label(.iris, v))
+                    }
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    if let v = s.values[.gain] { stepSlider("GAIN", .gain, v, id) }
+                    if let v = s.values[.shutter] { stepSlider("SHUTTER", .shutter, v, id) }
+                    if s.values.isEmpty {
+                        Text(L("카메라에서 값을 읽는 중…")).font(.system(size: 11)).foregroundColor(.secondary)
+                    }
+                }
+            }
+        }
+    }
+
+    private func stepSlider(_ label: String, _ p: CCUParam, _ v: Int, _ id: UUID) -> some View {
+        let codes = CCUScale.codes(p)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(label).font(.system(size: 10, weight: .bold)).foregroundColor(.secondary)
+                Spacer()
+                Button { ccu.step(p, up: false, camera: id) } label: { Image(systemName: "minus") }.buttonStyle(.borderless)
+                readout(CCUScale.label(p, v, fifty: ccu.fifty(engine)))
+                Button { ccu.step(p, up: true, camera: id) } label: { Image(systemName: "plus") }.buttonStyle(.borderless)
+            }
+            Slider(value: Binding(get: { Double(codes.firstIndex(of: v) ?? 0) },
+                                  set: { let k = Int($0.rounded()); if codes.indices.contains(k), codes[k] != v { ccu.set(p, codes[k], camera: id) } }),
+                   in: 0...Double(codes.count - 1), step: 1)
+        }
+    }
+
+    private func readout(_ t: String) -> some View {
+        Text(t).font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundColor(controlColor)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.6)))
+    }
+
+    private func whiteBalance(_ id: UUID) -> some View {
+        let s = ccu.states[id] ?? CCUState()
+        return section(L("화이트밸런스"), reset: { ccu.setWhiteBalance(.auto, camera: id) }) {
+            if let m = s.whiteBalance {
+                HStack {
+                    Picker("", selection: Binding(get: { m }, set: { ccu.setWhiteBalance($0, camera: id) })) {
+                        Text(L("자동")).tag(CCUWhiteBalance.auto)
+                        Text("3200K").tag(CCUWhiteBalance.indoor)
+                        Text("5600K").tag(CCUWhiteBalance.outdoor)
+                        Text(L("원푸시")).tag(CCUWhiteBalance.onePush)
+                        Text(L("수동")).tag(CCUWhiteBalance.manual)
+                    }
+                    .pickerStyle(.segmented).labelsHidden()
+                    Button("AWB") { ccu.onePushWB(camera: id) }
+                        .help(L("원푸시: 카메라가 지금 흰색을 맞춥니다 (흰 종이를 화면에 채우고 누르세요)"))
+                }
+            }
+            if s.values[.redGain] != nil || s.values[.blueGain] != nil {
+                HStack(spacing: 30) {
+                    Spacer()
+                    if let v = s.values[.redGain] {
+                        CCUKnob(label: "RED", color: Color(red: 1, green: 0.41, blue: 0.39), value: v) { ccu.set(.redGain, $0, camera: id) }
+                    }
+                    if let v = s.values[.blueGain] {
+                        CCUKnob(label: "BLUE", color: Color(red: 0.38, green: 0.67, blue: 1), value: v) { ccu.set(.blueGain, $0, camera: id) }
+                    }
+                    Spacer()
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func ptz(_ i: InputSource) -> some View {
+        if i.config.ptz != nil {
+            let c = PTZManager.shared.controller(for: i)
+            section(L("팬 / 틸트 / 줌")) {
+                HStack(alignment: .center, spacing: 16) {
+                    PTZJoystick(ptz: c).frame(width: 130, height: 130)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("ZOOM").font(.system(size: 10, weight: .bold)).foregroundColor(.secondary)
+                        PTZZoomRocker(ptz: c).frame(height: 26)
+                        Text("PRESET").font(.system(size: 10, weight: .bold)).foregroundColor(.secondary)
+                        HStack(spacing: 6) {
+                            ForEach(1...4, id: \.self) { n in
+                                Button("\(n)") {
+                                    if NSEvent.modifierFlags.contains(.shift) { c.storePreset(n) } else { c.recallPreset(n) }
+                                }
+                                .help(L("클릭: 불러오기 · ⇧ 클릭: 지금 위치 저장"))
+                            }
+                            Button(L("홈")) { c.home() }
+                        }
+                    }
+                }
+            }
+        } else {
+            section(L("팬 / 틸트 / 줌")) {
+                Text(L("고정 카메라 (PTZ 없음)")).font(.system(size: 11)).foregroundColor(.secondary)
+            }
+            .opacity(0.4)
+        }
+    }
+}
+
+/// Iris: a vertical fader over the camera's codes (up = more open).
+private struct CCUFader: View {
+    let codes: [Int]
+    let value: Int
+    let set: (Int) -> Void
+
+    var body: some View {
+        GeometryReader { g in
+            let k = CGFloat(codes.firstIndex(of: value) ?? 0) / CGFloat(max(1, codes.count - 1))
+            ZStack(alignment: .top) {
+                RoundedRectangle(cornerRadius: 2).fill(Color.black).frame(width: 6)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                ForEach(0..<codes.count, id: \.self) { n in
+                    Rectangle().fill(Color.white.opacity(0.25)).frame(width: 22, height: 1)
+                        .offset(y: (g.size.height - 1) * (1 - CGFloat(n) / CGFloat(max(1, codes.count - 1))))
+                }
+                RoundedRectangle(cornerRadius: 3).fill(LinearGradient(colors: [.white, Color(white: 0.6)], startPoint: .top, endPoint: .bottom))
+                    .frame(width: 40, height: 16)
+                    .offset(y: (g.size.height - 16) * (1 - k))
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                let f = 1 - min(max(v.location.y / g.size.height, 0), 1)
+                let n = Int((f * CGFloat(codes.count - 1)).rounded())
+                if codes[n] != value { set(codes[n]) }
+            })
+            .onScrollWheel { d in
+                let n = (codes.firstIndex(of: value) ?? 0) + (d > 0 ? 1 : -1)
+                if codes.indices.contains(n) { set(codes[n]) }
+            }
+        }
+    }
+}
+
+/// R / B gain: a knob turned by dragging up / down; double-click puts it back to the middle.
+private struct CCUKnob: View {
+    let label: String
+    let color: Color
+    let value: Int
+    let set: (Int) -> Void
+    @ViewState private var start: Int?
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Text(label).font(.system(size: 10, weight: .bold)).foregroundColor(color)
+            ZStack {
+                Circle().fill(Color(white: 0.12)).overlay(Circle().stroke(color, lineWidth: 2))
+                Rectangle().fill(color).frame(width: 3, height: 16).offset(y: -14)
+                    .rotationEffect(.degrees(Double(value - 0x80) / 128 * 135))
+            }
+            .frame(width: 56, height: 56)
+            .contentShape(Circle())
+            .gesture(DragGesture(minimumDistance: 1)
+                .onChanged { v in
+                    let s = start ?? value
+                    if start == nil { start = value }
+                    let n = max(0, min(0xFF, s - Int(v.translation.height / 2)))
+                    if n != value { set(n) }
+                }
+                .onEnded { _ in start = nil })
+            .onTapGesture(count: 2) { set(0x80) }
+            .help(L("위·아래로 끌기 · 더블클릭: 0"))
+            Text(CCUScale.label(.redGain, value)).font(.system(size: 12, weight: .bold, design: .monospaced))
+        }
+    }
+}
+
+private extension View {
+    /// Scroll wheel over the view (iris fader).
+    func onScrollWheel(_ action: @escaping (CGFloat) -> Void) -> some View {
+        background(ScrollCatcher(action: action))
+    }
+}
+
+private struct ScrollCatcher: NSViewRepresentable {
+    let action: (CGFloat) -> Void
+    func makeNSView(context: Context) -> V { let v = V(); v.action = action; return v }
+    func updateNSView(_ v: V, context: Context) { v.action = action }
+    final class V: NSView {
+        var action: ((CGFloat) -> Void)?
+        private var acc: CGFloat = 0
+        override func scrollWheel(with e: NSEvent) {
+            acc += e.scrollingDeltaY
+            if abs(acc) >= (e.hasPreciseScrollingDeltas ? 12 : 1) { action?(acc); acc = 0 }
+        }
+    }
+}
+
+/// Keys: 1–9 camera, ←/→ previous / next, Space big, C compare, Esc back to the wall. Ignored while typing.
+private struct CCUKeys: NSViewRepresentable {
+    let window: CCUWindow
+
+    func makeNSView(context: Context) -> KeyView { let v = KeyView(); v.owner = window; return v }
+    func updateNSView(_ v: KeyView, context: Context) { v.owner = window }
+
+    final class KeyView: NSView {
+        var owner: CCUWindow?
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let m = monitor { NSEvent.removeMonitor(m) }
+            monitor = nil
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] ev in
+                guard let self, let w = self.window, ev.window === w, w.isKeyWindow, let o = self.owner else { return ev }
+                if w.firstResponder is NSText { return ev }
+                if !ev.modifierFlags.intersection([.command, .control, .option]).isEmpty { return ev }
+                if let ch = ev.charactersIgnoringModifiers, let n = Int(ch), (1...9).contains(n) { o.selectCamera(n - 1); return nil }
+                switch ev.keyCode {
+                case 123: o.stepCamera(-1)
+                case 124: o.stepCamera(1)
+                case 49: o.toggleSolo()
+                case 8: o.toggleCompare()     // C
+                case 53: o.backToGrid()
+                default: return ev
+                }
+                return nil
+            }
+        }
+
+        deinit { if let m = monitor { NSEvent.removeMonitor(m) } }
+    }
+}

@@ -926,6 +926,8 @@ struct BottomBar: View {
                                 help: L("스코프 — 파형 · 벡터스코프 · 히스토그램"))
             ToolBarWindowButton(title: "PTZ", symbol: "camera.metering.center.weighted", windowID: "ptz",
                                 help: L("PTZ 컨트롤 — 1~9 카메라 · WASD 이동 · Q/E 줌 · Z/X 포커스"))
+            ToolBarWindowButton(title: "CCU", symbol: "camera.aperture", windowID: "ccu",
+                                help: L("Camera Control (CCU) — 카메라 벽 · 노출 · 화이트밸런스 · PTZ"))
             ToolBarWindowButton(title: "Talent Cue", symbol: "timer", windowID: "talentcue",
                                 help: L("Talent Cue — 발표자 화면: 메시지 · 타이머 · 사회자 원격"))
             ToolBarWindowButton(title: "Video Cue", symbol: "play.rectangle.on.rectangle", windowID: "videocue",

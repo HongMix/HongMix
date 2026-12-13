@@ -608,6 +608,8 @@ struct InputConfig: Codable, Identifiable, Equatable {
     var prompterProfile: UUID? = nil
     /// PTZ camera control (PTZ.swift); nil = not configured
     var ptz: PTZCameraConfig? = nil
+    /// CCU: the camera's make / protocol (CameraControl.swift); nil = VISCA when the PTZ link speaks it, else none
+    var cameraBrand: CameraBrand? = nil
     /// Virtual input (vMix Virtual Input, VirtualInput.swift): id of the input whose picture it shares; "" = normal input
     var virtualOf: String = ""
 
@@ -699,6 +701,7 @@ struct InputConfig: Codable, Identifiable, Equatable {
         cuePlayer = min(max(1, c.value(.cuePlayer, d.cuePlayer)), VideoCueEngine.maxPlayers)
         prompterProfile = c.value(.prompterProfile, d.prompterProfile)
         ptz = c.value(.ptz, d.ptz)
+        cameraBrand = c.value(.cameraBrand, d.cameraBrand)
         virtualOf = c.value(.virtualOf, d.virtualOf)
         busSends = c.value(.busSends, d.busSends)
         if let b: String = try? c.decodeIfPresent(String.self, forKey: .buses) {
