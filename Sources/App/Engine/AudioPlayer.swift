@@ -222,6 +222,7 @@ final class AudioPlayerEngine: ObservableObject {
         close(deck: d)
         var cfg = InputConfig(kind: .media, name: "Audio Player \(d + 1)")
         cfg.url = path
+        cfg.loop = false             // a track ends (InputConfig loops by default); repeat is the player's job
         let deck = FFmpegInput(config: cfg)
         deck.playing = false
         deck.start()
