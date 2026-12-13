@@ -28,10 +28,6 @@ final class ColorMatchModel: ObservableObject {
     @Published private(set) var measuring = false
     @Published var note = ""
     @Published private(set) var undo: [UUID: ColorMatch.Grade] = [:]
-    // live pictures
-    @Published private(set) var refImage: CGImage?
-    @Published private(set) var beforeImage: CGImage?
-    @Published private(set) var afterImage: CGImage?
     // scopes under the pictures (v3): reference | target before (grey) + after (colour)
     enum ScopeMode: String, CaseIterable { case parade, vector, wave }
     @Published var scopeMode = ScopeMode.parade
@@ -40,6 +36,8 @@ final class ColorMatchModel: ObservableObject {
     @Published private(set) var afterScope: CGImage?
 
     weak var engine: SwitcherEngine?
+    /// Looks the Metal previews draw with (read on the monitor display thread; set on main at 10 Hz).
+    let refLook = LookBox(), beforeLook = LookBox(), afterLook = LookBox()
     private var timer: Timer?
     private var viewers = 0
     private var rendering = false
@@ -85,12 +83,16 @@ final class ColorMatchModel: ObservableObject {
 
     private func tickLive() {
         guard !rendering, let e = engine else { return }
+        // nothing while the window is hidden behind others / minimized / on another Space
+        guard NSApp.windows.contains(where: { ($0.identifier?.rawValue.hasPrefix("colormatch") ?? false) && $0.occlusionState.contains(.visible) })
+        else { return }
         let ref = referenceID.flatMap { e.input(withID: $0) }
         let tgt = (selected ?? targets.first).flatMap { e.input(withID: $0) }
         let refPB = ref?.currentFrame(), tgtPB = tgt?.currentFrame()
         let refA = ref.map { $0.heldAdjust ?? $0.adjust } ?? VideoAdjust()   // the reference as it is on air
         let nowA = tgt?.adjust ?? VideoAdjust()                              // the target's look the match builds on
         let newA = tgt.flatMap { t in results[t.id].map { $0.grade.applied(to: t.adjust) } }
+        refLook.set(ref == nil ? nil : refA); beforeLook.set(tgt == nil ? nil : nowA); afterLook.set(tgt == nil ? nil : (newA ?? nowA))
         let lookChart = area == .chart && results.isEmpty && CACurrentMediaTime() - lastChartLook > 1
         if lookChart { lastChartLook = CACurrentMediaTime() }
         rendering = true
@@ -103,7 +105,7 @@ final class ColorMatchModel: ObservableObject {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     self.rendering = false
-                    self.refImage = r?.0; self.beforeImage = b?.0; self.afterImage = a?.0
+                    _ = (r?.0, b?.0, a?.0)    // pictures: drawn by Metal previews, not these images
                     self.refScope = r?.1; self.beforeScope = b?.1; self.afterScope = a?.1
                     if lookChart { self.refArea = chart }
                 }
@@ -361,7 +363,8 @@ struct ColorMatchWindow: View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(Lf("기준 · %@", name(m.referenceID))).font(.caption.weight(.semibold)).foregroundColor(.yellow)
-                live(m.refImage, placeholder: m.referenceID == nil ? L("기준 카메라를 고르세요") : L("영상 없음"))
+                preview(m.referenceID, m.refLook, hasPicture: m.refScope != nil,
+                        placeholder: m.referenceID == nil ? L("기준 카메라를 고르세요") : L("영상 없음"))
                     .overlay(GeometryReader { g in
                         if let r = m.refArea, m.area != .scene {
                             Rectangle().stroke(Color.orange, lineWidth: 2)
@@ -379,9 +382,17 @@ struct ColorMatchWindow: View {
                 }
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
-                        live(m.beforeImage, placeholder: m.targets.isEmpty ? L("맞출 카메라를 고르세요") : L("영상 없음"))
-                        live(m.afterImage, placeholder: "")
-                            .mask(Rectangle().frame(width: g.size.width * (1 - split)).frame(maxWidth: .infinity, alignment: .trailing))
+                        let tid = m.selected ?? m.targets.first
+                        preview(tid, m.beforeLook, hasPicture: m.beforeScope != nil,
+                                placeholder: m.targets.isEmpty ? L("맞출 카메라를 고르세요") : L("영상 없음"))
+                        // the "after" view, full size, clipped to the right of the split (no per-frame image)
+                        let sx = g.size.width * split
+                        preview(tid, m.afterLook, hasPicture: true, placeholder: "")
+                            .frame(width: g.size.width, height: g.size.height)
+                            .offset(x: -sx)
+                            .frame(width: max(1, g.size.width - sx), height: g.size.height, alignment: .leading)
+                            .clipped()
+                            .offset(x: sx)
                         Rectangle().fill(Color.white).frame(width: 2).offset(x: g.size.width * split - 1)
                         Circle().fill(Color.white).frame(width: 14, height: 14)
                             .offset(x: g.size.width * split - 7, y: g.size.height / 2 - 7)
@@ -391,6 +402,28 @@ struct ColorMatchWindow: View {
                 }
                 .aspectRatio(16 / 9, contentMode: .fit)
             }
+        }
+    }
+
+    /// Live picture through a look: the app's Metal monitor view (display rate, own display thread, paused when
+    /// hidden); the colour stage runs in its shader (the same maths as Program). Offscreen snapshots have no layer.
+    @ViewBuilder private func preview(_ id: UUID?, _ look: LookBox, hasPicture: Bool, placeholder: String) -> some View {
+        if snapshot || id == nil {
+            live(nil, placeholder: placeholder)
+        } else if let input = engine.input(withID: id!) {
+            ZStack {
+                Color(white: 0.12)
+                MonitorView(fps: 60, placement: { look.get() }, fullLook: true,
+                            premultiplied: { [weak input] in input.map { $0.composed != nil || $0.alphaPremultiplied } ?? false }) { [weak input] in
+                    input?.currentFrame()
+                }
+                .id(id)
+                if !hasPicture && !placeholder.isEmpty { Text(placeholder).font(.caption).foregroundColor(.secondary) }
+            }
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: 4))
+        } else {
+            live(nil, placeholder: placeholder)
         }
     }
 
@@ -551,5 +584,28 @@ struct ColorMatchWindow: View {
                 .disabled(names.isEmpty || m.measuring)
                 .buttonStyle(HardwareKey(lit: names.isEmpty ? nil : BC.ok))
         }
+    }
+}
+
+
+/// A look shared with the monitor display thread: only the colour stage of `VideoAdjust` (placement, crop, key
+/// and opacity left at their defaults, so the picture is the whole source).
+final class LookBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: VideoAdjust?
+    func set(_ a: VideoAdjust?) {
+        let v = a.map(Self.colorOnly)
+        lock.lock(); value = v; lock.unlock()
+    }
+    func get() -> VideoAdjust? { lock.lock(); defer { lock.unlock() }; return value }
+    static func colorOnly(_ a: VideoAdjust) -> VideoAdjust {
+        var v = VideoAdjust()
+        v.gainR = a.gainR; v.gainG = a.gainG; v.gainB = a.gainB
+        v.gammaR = a.gammaR; v.gammaG = a.gammaG; v.gammaB = a.gammaB
+        v.liftR = a.liftR; v.liftG = a.liftG; v.liftB = a.liftB
+        v.saturation = a.saturation; v.hue = a.hue
+        v.exposure = a.exposure; v.contrast = a.contrast; v.highlights = a.highlights; v.shadows = a.shadows; v.blacks = a.blacks
+        v.temperature = a.temperature; v.tint = a.tint
+        return v
     }
 }

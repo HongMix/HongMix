@@ -110,3 +110,8 @@ Test every assignment before the show.
 ---
 
 [← 12. Web remote and Web server](12-web-remote.md) · [Contents](README.md) · [14. HyperDeck and Videohub →](14-hyperdeck-videohub.md)
+
+## TCP sign-in and tokens (2.9.4)
+Turn on **Settings › Network › Require password on TCP too** and TCP 8099 clients must send `AUTH <password or token>` as their first line (reply `AUTH OK` / `AUTH ER`). A client that sends nothing within 10 s, or another command first, is disconnected. After 5 wrong tries in a minute, that device waits a minute. This Mac isn't exempt.
+**TCP tokens** can be used instead of the password. A "Switch only" token can cut, run transitions, stingers and overlays, set volume and mute, and go to the next/previous rundown item; files, settings and output start/stop are refused (`FUNCTION ER Not allowed with this token`). "Full" equals the password. A token is shown in full only when it's made, so copy it then.
+- Note: Companion's vMix module doesn't send AUTH. Check your Companion setup before turning this on. Off = as before, no sign-in.

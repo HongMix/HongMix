@@ -515,9 +515,11 @@ final class DeckLinkInput: CallbackInput {
             guard let self, self.waitingForDevice, self.handle == nil else { return }
             let idx = Int(mc_decklink_find_device(name, Int32(self.config.deckLinkIndex)))
             guard idx >= 0 else { return }
-            self.waitingForDevice = false
             self.open(index: idx)     // config.deckLinkIndex stays as saved
-            if self.handle != nil { AppLog.info("DeckLink input reopened: \(name)") }
+            if self.handle != nil {
+                self.waitingForDevice = false     // a failed reopen keeps waiting for the next arrival
+                AppLog.info("DeckLink input reopened: \(name)")
+            }
         }
     }
 

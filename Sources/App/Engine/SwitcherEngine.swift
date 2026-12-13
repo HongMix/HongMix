@@ -2269,6 +2269,9 @@ final class SwitcherEngine {
             kp.shaped = ak.shaped ? 1 : 0
             kp.clipLow = ak.clipLow; kp.clipHigh = max(ak.clipLow + 0.001, ak.clipHigh)
             let fillPremul = lutOut[i.id] != nil || i.alphaPremultiplied
+            // The fill is this tick's LUT output: its write and this read go through different MTLTexture objects
+            // over one IOSurface, which Metal hazard tracking does not order. Wait for the LUT pass first.
+            if lutOut[i.id] != nil { mixer.endDeferredWaits(); mixer.beginDeferredWaits() }
             if let o = mixer.applyAlphaKey(fill: fill, fillPremultiplied: fillPremul, key: keyBuf,
                                            keyPremultiplied: keySrc?.alphaPremultiplied ?? false, params: kp) {
                 i.keyCacheFill = fill; i.keyCacheKey = keyBuf; i.keyCacheOut = o; i.keyCacheSettings = ak
