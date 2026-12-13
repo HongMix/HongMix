@@ -164,6 +164,16 @@ enum TitleDeskPlan {
         return d
     }
 
+    /// A name no input has yet: "Lower Third", "Lower Third 2", …
+    static func uniqueName(_ base: String, taken: [String]) -> String {
+        let b = base.trimmingCharacters(in: .whitespaces).isEmpty ? "Title" : base.trimmingCharacters(in: .whitespaces)
+        let used = Set(taken)
+        guard used.contains(b) else { return b }
+        var n = 2
+        while used.contains("\(b) \(n)") { n += 1 }
+        return "\(b) \(n)"
+    }
+
     /// A data card whose row (or whole source, `rows` nil) is gone: TAKE would show the previous card's text.
     static func rowMissing(_ card: TitleDeskCard, rows: [[String]]?) -> Bool {
         guard let r = card.row else { return false }

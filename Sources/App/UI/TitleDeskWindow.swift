@@ -14,6 +14,7 @@ struct TitleDeskWindow: View {
     @ViewState private var arBusy = false
     @ViewState private var arCamera: UUID?
     @ViewState private var linking: UUID?   // the group whose data link sheet is open
+    @ViewState private var fromLibrary: UUID?   // the group whose "new title from the library" sheet is open
     /// Redraws on-air marks: the engine's overlays aren't observable, so on every key in / out / cut (switchEvents)
     /// and once a second for the slow things (countdown, data rows, text changed elsewhere).
     @ViewState private var tick = 0
@@ -50,6 +51,14 @@ struct TitleDeskWindow: View {
         .sheet(isPresented: Binding(get: { linking != nil }, set: { if !$0 { linking = nil } })) {
             if let id = linking, let k = desk.doc.groups.firstIndex(where: { $0.id == id }) {
                 TitleDeskDataSheet(group: $desk.doc.groups[k], groupIndex: k) { linking = nil }
+            }
+        }
+        .sheet(isPresented: Binding(get: { fromLibrary != nil }, set: { if !$0 { fromLibrary = nil } })) {
+            if let id = fromLibrary, let k = desk.doc.groups.firstIndex(where: { $0.id == id }) {
+                TitleDeskLibrarySheet(groupName: desk.doc.groups[k].name) { design, name in
+                    desk.addTitle(design, name: name, group: k, engine)
+                    fromLibrary = nil
+                } cancel: { fromLibrary = nil }
             }
         }
     }
@@ -107,6 +116,8 @@ struct TitleDeskWindow: View {
                 .labelsHidden().fixedSize()
                 .help(L("이 그룹의 타이틀이 나가는 오버레이. 같은 오버레이의 그룹끼리는 새 TAKE가 이전 타이틀을 바꿉니다"))
                 Menu {
+                    Button(L("라이브러리에서 새 타이틀…")) { fromLibrary = g.wrappedValue.id }
+                    Divider()
                     let titles = engine.inputs.compactMap { $0 as? TitleInput }
                     if titles.isEmpty { Text(L("타이틀 입력이 없습니다 (입력 추가 › 타이틀)")) }
                     ForEach(titles, id: \.id) { t in
@@ -552,6 +563,35 @@ private struct TitleDeskKeys: NSViewRepresentable {
 }
 
 /// Link a group to a Data Source: which column fills which title field, and make a card for every row.
+/// Pick a design from HongMix's title library (built-in designs + ★ templates): a new title input and a card for it.
+private struct TitleDeskLibrarySheet: View {
+    let groupName: String
+    let add: (TitleDocument, String) -> Void
+    let cancel: () -> Void
+    @ViewState private var pick: TitleDocument?
+    @ViewState private var name = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(Lf("새 타이틀 → %@", groupName)).font(.headline)
+            TitleGallery(selection: $pick) { name = $0.displayName }
+                .frame(minHeight: 380)
+            HStack {
+                Text(L("이름")).foregroundColor(.secondary)
+                TextField(L("이름"), text: $name).textFieldStyle(.roundedBorder).frame(maxWidth: 260)
+                Spacer()
+                Button(L("취소"), action: cancel).keyboardShortcut(.cancelAction)
+                Button(L("추가")) { if let p = pick { add(p, name) } }
+                    .keyboardShortcut(.defaultAction).disabled(pick == nil)
+            }
+            Text(L("새 타이틀 입력이 만들어지고 이 그룹에 카드가 생깁니다. 방송에는 TAKE로만 나갑니다."))
+                .font(.caption).foregroundColor(.secondary)
+        }
+        .padding(16)
+        .frame(width: 760, height: 560)
+    }
+}
+
 private struct TitleDeskDataSheet: View {
     @Environment(SwitcherEngine.self) var engine
     @Binding var group: TitleDeskGroup

@@ -200,5 +200,12 @@ do {
     check(d.groups[0].cards[1].ar?.camera == here, "import: a camera that is here stays")
 }
 
+// MARK: a new title from the library gets a name no other input has (import re-links cards by name)
+do {
+    check(TitleDeskPlan.uniqueName("Lower Third", taken: ["Clock"]) == "Lower Third", "a free name stays")
+    check(TitleDeskPlan.uniqueName("Lower Third", taken: ["Lower Third", "Lower Third 2"]) == "Lower Third 3", "taken: the next number")
+    check(TitleDeskPlan.uniqueName("  ", taken: []) == "Title", "an empty name becomes Title")
+}
+
 print("\n\(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

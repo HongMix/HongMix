@@ -299,6 +299,16 @@ final class TitleDeskEngine: ObservableObject {
         if d != t.document { t.document = d }
     }
 
+    /// A new title input from the library (a built-in design or a ★ template) and a card for it in `group`.
+    /// Added like Add Input does; it is not keyed anywhere.
+    func addTitle(_ design: TitleDocument, name: String, group: Int, _ e: SwitcherEngine) {
+        guard doc.groups.indices.contains(group) else { return }
+        var c = InputConfig(kind: .title, name: TitleDeskPlan.uniqueName(name, taken: e.inputs.map(\.name)))
+        c.title = design
+        e.addInput(c)
+        if let t = e.input(withID: c.id) as? TitleInput { addCard(group: group, title: t) }
+    }
+
     /// A new card for `title`, filled with the title's text now.
     func addCard(group: Int, title: TitleInput) {
         guard doc.groups.indices.contains(group) else { return }
