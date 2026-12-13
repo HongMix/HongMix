@@ -548,7 +548,7 @@ private struct CCUCorrection: View {
                 }
             }
             ccuSection("Lift / Gamma / Gain", reset: { PlacementHistory.push(input); input.adjust.resetColor() }) {
-                grid(columns: 3) {
+                grid {
                     knob("Gain R", \.gainR, 0...2, "%.2f", color: red)
                     knob("Gain G", \.gainG, 0...2, "%.2f", color: green)
                     knob("Gain B", \.gainB, 0...2, "%.2f", color: blue)
@@ -564,24 +564,26 @@ private struct CCUCorrection: View {
         }
     }
 
-    private func grid(columns: Int = 4, @ViewBuilder _ content: () -> some View) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(78), spacing: 6), count: columns), spacing: 12) { content() }
-            .frame(maxWidth: .infinity)
+    private func grid(@ViewBuilder _ content: () -> some View) -> some View {
+        VStack(spacing: 6) { content() }
     }
 
+    /// One correction value: label, the house slider (groove in the hardware look), value, back to default.
     private func knob(_ label: String, _ kp: K, _ range: ClosedRange<Float>, _ fmt: String, color: Color = Color(white: 0.72)) -> some View {
-        let def = VideoAdjust()[keyPath: kp]
-        return VStack(spacing: 6) {
+        let def = VideoAdjust()[keyPath: kp], v = input.adjust[keyPath: kp]
+        return HStack(spacing: 8) {
             Text(label.uppercased()).font(.system(size: 10, weight: .bold)).tracking(0.8).foregroundColor(color)
-                .lineLimit(1).minimumScaleFactor(0.7)
-            PTZValueKnob(value: Binding(get: { Double(input.adjust[keyPath: kp]) },
+                .lineLimit(1).minimumScaleFactor(0.7).frame(width: 84, alignment: .leading)
+            ReplaySlider(value: Binding(get: { Double(input.adjust[keyPath: kp]) },
                                         set: { PlacementHistory.push(input, coalesce: true); input.adjust[keyPath: kp] = Float($0) }),
                          range: Double(range.lowerBound)...Double(range.upperBound))
-                .onTapGesture(count: 2) { PlacementHistory.push(input); input.adjust[keyPath: kp] = def }
-                .opacity(input.adjust[keyPath: kp] == def ? 0.75 : 1)
-                .help(L("위·아래로 끌기 · 더블클릭: 0"))
-            ccuReadout(String(format: fmt, input.adjust[keyPath: kp]))
+            ccuReadout(String(format: fmt, v))
+            Button { PlacementHistory.push(input); input.adjust[keyPath: kp] = def } label: {
+                Image(systemName: "arrow.counterclockwise").font(.caption).frame(width: 18, height: 18).contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless).opacity(v == def ? 0.3 : 1).help(L("초기값"))
         }
+        .frame(height: 26)
     }
 
     private func reset(_ keys: [K]) {
