@@ -101,6 +101,7 @@ final class ARFollowEngine: ObservableObject {
         var settings = ARFollowSettings(camera: UUID())
         var track = ARTrack()
         var content: CGRect?   // the graphic's visible part within its frame
+        var glide = ARGlide(), glidedAt = 0.0   // render side: the smoothed position
     }
     private var lock = os_unfair_lock()
     private var slots = [Slot](repeating: Slot(), count: maxFollows)
@@ -172,11 +173,17 @@ final class ARFollowEngine: ObservableObject {
     func shift(graphic: UUID, onAir: UUID?, at t: Double) -> (dx: CGFloat, dy: CGFloat, alpha: CGFloat)? {
         os_unfair_lock_lock(&lock)
         guard let k = slots.firstIndex(where: { $0.graphic == graphic }) else { os_unfair_lock_unlock(&lock); return nil }
+        defer { os_unfair_lock_unlock(&lock) }
         let s = slots[k]
-        os_unfair_lock_unlock(&lock)
-        guard s.settings.camera == onAir, let box = s.track.box(at: t), let content = s.content else { return (0, 0, 0) }
+        guard s.settings.camera == onAir, let box = s.track.box(at: t), let content = s.content else {
+            slots[k].glide.reset()   // next time on air it starts where it belongs, not gliding in from the old spot
+            return (0, 0, 0)
+        }
         let v = ARPlace.shift(content: content, box: box, anchor: s.settings.anchor, gap: s.settings.gap)
-        return (v.dx, v.dy, s.track.visibility(at: t))
+        // several outputs draw the same frame: only the first call per tick moves it on
+        let p = slots[k].glide.step(to: CGPoint(x: v.dx, y: v.dy), speed: s.track.speed, dt: t - s.glidedAt)
+        slots[k].glidedAt = max(t, s.glidedAt)
+        return (p.x, p.y, s.track.visibility(at: t))
     }
 }
 

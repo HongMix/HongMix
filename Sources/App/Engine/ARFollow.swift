@@ -60,6 +60,8 @@ struct ARTrack {
     /// Predicted at most this far past the last measurement; after that it holds.
     var maxLead = 0.25
     private var pos = CGPoint.zero, vel = CGVector.zero, size = CGSize.zero
+    /// The object's speed (picture widths/heights a second).
+    var speed: CGVector { vel }
     private var updated: Double?   // time of the last measurement used
     private var found: Double?     // when it was (last) found: the fade in starts there
     private static let alpha: CGFloat = 0.35, beta: CGFloat = 0.05, sizeAlpha: CGFloat = 0.2
@@ -119,4 +121,27 @@ enum ARPick {
             return ratio > 0.5 && ratio < 2 && hypot(b.midX - last.midX, b.midY - last.midY) < reach
         }.min { hypot($0.midX - last.midX, $0.midY - last.midY) < hypot($1.midX - last.midX, $1.midY - last.midY) }
     }
+}
+
+/// Moves the graphic smoothly each rendered frame: a critically damped spring (no overshoot) towards where it
+/// should be, carried along at the object's own speed so a steadily moving object gets no lag. Measurement
+/// wobble and jumps (a re-lock, flipping to the other side) become a glide instead of a step.
+struct ARGlide {
+    var stiffness = 10.0   // rad/s: settles a jump in about 0.7 s
+    private var p: CGPoint?, v = CGVector.zero
+
+    mutating func step(to target: CGPoint, speed: CGVector, dt: Double) -> CGPoint {
+        guard let cur = p else { p = target; v = speed; return target }
+        let h = CGFloat(min(max(dt, 0), 0.1)), w = CGFloat(stiffness)   // a hitch longer than 0.1 s is not followed
+        guard h > 0 else { return cur }
+        // spring on where it would be now (`target` is a now-position) and on the speed relative to the object
+        let ax = -w * w * (cur.x + v.dx * h - target.x) - 2 * w * (v.dx - speed.dx)
+        let ay = -w * w * (cur.y + v.dy * h - target.y) - 2 * w * (v.dy - speed.dy)
+        v.dx += ax * h; v.dy += ay * h
+        let n = CGPoint(x: cur.x + v.dx * h, y: cur.y + v.dy * h)
+        p = n
+        return n
+    }
+
+    mutating func reset() { p = nil; v = .zero }
 }

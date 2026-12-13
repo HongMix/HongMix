@@ -125,5 +125,37 @@ do {
     check(near(moved.minX, 0.6) && near(moved.minY, 0.3), "a panned title: placed by where it really is", "\(moved)")
 }
 
+// MARK: glide (per rendered frame, 50 a second)
+do {
+    let frame = 1.0 / 50
+    // the target steps 25× a second (each tracker measurement); the graphic glides without stepping
+    var g = ARGlide(), worstStep: CGFloat = 0, last = CGPoint.zero
+    var target = CGPoint(x: 0.3, y: 0.3)
+    _ = g.step(to: target, speed: .zero, dt: frame)
+    last = g.step(to: target, speed: .zero, dt: frame)
+    for k in 0..<100 {
+        if k % 2 == 0 { target.x += k % 4 == 0 ? 0.01 : -0.01 }   // measurement wobble, ±0.01
+        let p = g.step(to: target, speed: .zero, dt: frame)
+        if k > 10 { worstStep = max(worstStep, abs(p.x - last.x)) }
+        last = p
+    }
+    check(worstStep < 0.004, "a wobbling target: the graphic moves under 0.004 a frame", "\(worstStep)")
+    // a still target after a jump: arrives without overshooting
+    var h = ARGlide(); _ = h.step(to: CGPoint(x: 0, y: 0), speed: .zero, dt: frame)
+    var maxX: CGFloat = 0, p = CGPoint.zero
+    for _ in 0..<50 { p = h.step(to: CGPoint(x: 0.2, y: 0), speed: .zero, dt: frame); maxX = max(maxX, p.x) }
+    check(abs(p.x - 0.2) < 0.002 && maxX <= 0.2 + 0.002, "a jump (e.g. flipping below): slides over in about a second, no overshoot", "end \(p.x) max \(maxX)")
+    // an object moving at a steady speed: the graphic keeps up (no trailing behind)
+    var m = ARGlide(); var x: CGFloat = 0.2; var q = CGPoint.zero
+    for _ in 0..<100 { x += 0.2 * CGFloat(frame); q = m.step(to: CGPoint(x: x, y: 0.5), speed: CGVector(dx: 0.2, dy: 0), dt: frame) }
+    check(abs(q.x - x) < 0.003, "steady motion: no lag", "lag \(x - q.x)")
+    // a frame drawn twice (two outputs in the same tick): no extra step
+    let a = m.step(to: CGPoint(x: x, y: 0.5), speed: CGVector(dx: 0.2, dy: 0), dt: 0)
+    check(a == q, "dt 0: stays put")
+    // first frame: starts where the target is (no glide in from the corner)
+    var n = ARGlide()
+    check(n.step(to: CGPoint(x: 0.7, y: 0.2), speed: .zero, dt: frame) == CGPoint(x: 0.7, y: 0.2), "first frame: at the target")
+}
+
 print("\n\(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)
