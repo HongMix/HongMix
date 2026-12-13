@@ -253,7 +253,9 @@ final class Blackbox: ObservableObject {
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd_HH-mm-ss"; f.locale = Locale(identifier: "en_US_POSIX")
         f.calendar = Calendar(identifier: .gregorian)
         let ours = names.compactMap { n -> (String, Date)? in
-            guard n.count > 20, let d = f.date(from: String(n.prefix(19))) else { return nil }
+            // 2.9.4: only "<date>_<kind>" with a kind HongMix writes — not a user's own dated folder
+            guard n.count > 20, let d = f.date(from: String(n.prefix(19))), n[n.index(n.startIndex, offsetBy: 19)] == "_",
+                  Kind(rawValue: String(n.dropFirst(20))) != nil else { return nil }
             var isDir: ObjCBool = false
             guard fm.fileExists(atPath: (dir as NSString).appendingPathComponent(n), isDirectory: &isDir), isDir.boolValue
             else { return nil }

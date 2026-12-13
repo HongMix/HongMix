@@ -117,7 +117,7 @@ struct TransitionColumn: View {
             HTBar(value: Binding(get: { engine.tbar }, set: { engine.setTBar($0) }))
                 .frame(height: 24)
             OverlayBank()
-            StingerRow(slot: 1)
+            StingerRow()
             FlatButton(title: "FTB", active: engine.ftbOn, height: 26, fontSize: 12, weight: .bold) {
                 engine.toggleFTB()
             }
@@ -343,16 +343,31 @@ private struct OverlayBank: View {
     }
 }
 
-/// Stinger: small picker (media input, cut point) + the STINGER button.
+/// Stinger: the 2.9.3 picker + STINGER button. 2.9.4: the picker chooses Stinger 1–4 (by name) and, as before, the
+/// chosen one's media input and cut point; STINGER runs the chosen one. Its full settings are in Tools › Stinger
+/// Settings, which opens on the chosen one.
 private struct StingerRow: View {
     @Environment(SwitcherEngine.self) var engine
-    let slot: Int
+    @ObservedObject private var model = StingerSettingsModel.shared
+
+    private func title(_ n: Int) -> String? {
+        let c = engine.stingers[n - 1]
+        if !c.name.isEmpty { return c.name }
+        return engine.input(withID: c.inputID)?.name
+    }
 
     var body: some View {
+        let slot = model.tab
         let cfg = engine.stingers[slot - 1]
         let name = engine.input(withID: cfg.inputID)?.name
         HStack(spacing: 4) {
             Menu {
+                Section("Stinger") {
+                    ForEach(1...SwitcherEngine.stingerCount, id: \.self) { n in
+                        Button((slot == n ? "✓ " : "") + "Stinger \(n)" + (title(n).map { " · \($0)" } ?? " · " + L("비어 있음"))
+                               + "  ⌃⌥\(n)") { model.tab = n }
+                    }
+                }
                 Section(L("미디어 입력")) {
                     ForEach(engine.inputs.filter { $0.kind == .media }) { i in
                         Button((cfg.inputID == i.id ? "✓ " : "") + i.name) { engine.stingers[slot - 1].inputID = i.id }
@@ -365,7 +380,8 @@ private struct StingerRow: View {
                 }
             } label: {
                 HStack(spacing: 2) {
-                    Text(name ?? "Stinger \(slot)").lineLimit(1).truncationMode(.middle)
+                    Text(slot == 1 ? (name ?? "Stinger 1") : "\(slot) · " + (title(slot) ?? "Stinger \(slot)"))
+                        .lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
                 }
@@ -2073,45 +2089,146 @@ struct BusManagerButton: View {
     }
 }
 
+/// Audio matrix (2.9.4, was the bus manager): inputs × Master/A–G with the send level and Pre/Post per cell,
+/// bus meters, and which bus each output carries. Also opens as its own window (Window › Audio Matrix).
 struct BusManagerSheet: View {
     @Environment(SwitcherEngine.self) var engine
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openWindow) private var openWindow
+    var floating = false
+    @ViewState private var rowsHeight: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(L("오디오 버스 매니저")).font(.headline)
-            Text(L("칸을 눌러 입력을 버스에 보내거나 뺍니다. 버스를 쓰기 시작하면 믹서에 자동으로 나타납니다."))
+            HStack {
+                Text(L("오디오 매트릭스")).font(.headline)
+                Spacer()
+                if !floating {
+                    Button(L("창으로 띄우기")) { openWindow(id: "audiomatrix"); dismiss() }
+                }
+            }
+            Text(L("칸 클릭 = 켜기/끄기 · 위아래로 끌기 = 보내는 음량 · ⌥클릭 = Pre/Post. 버스를 쓰기 시작하면 믹서에 자동으로 나타납니다."))
                 .font(.caption).foregroundColor(.secondary)
-            ScrollView {
+            // Header, "always in the mixer", outputs and legend stay in view; only the input rows scroll
+            // (all cells have fixed widths, so the three grids line up).
+            ScrollView(.horizontal) {
+              VStack(alignment: .leading, spacing: 4) {
                 Grid(alignment: .center, horizontalSpacing: 6, verticalSpacing: 4) {
                     GridRow {
                         Text(L("입력")).font(.caption.bold()).frame(width: 180, alignment: .leading)
-                        ForEach(AudioBus.all, id: \.self) { b in
-                            Text(b == "M" ? "Master" : b).font(.caption.bold()).frame(width: 46)
+                        ForEach(Array(AudioBus.all.enumerated()), id: \.offset) { k, b in
+                            VStack(spacing: 3) {
+                                if k > 0 {
+                                    // the editable name once; the letter as a small tag when the name is custom
+                                    HStack(spacing: 3) {
+                                        if !engine.busSettings[k].name.isEmpty {
+                                            Text(b).font(BC.mono(8, .heavy)).foregroundColor(.black)
+                                                .padding(.horizontal, 3).background(RoundedRectangle(cornerRadius: 2).fill(Color(white: 0.6)))
+                                        }
+                                        TextField("", text: Bindable(engine).busSettings[k].name, prompt: Text("Bus \(b)"))
+                                            .textFieldStyle(.plain).font(.system(size: 11, weight: .bold))
+                                            .multilineTextAlignment(.center)
+                                    }
+                                    .frame(width: 62)
+                                } else {
+                                    Text("Master").font(.system(size: 11, weight: .bold))
+                                }
+                                BusMeterCell(index: k)
+                            }
+                            .frame(width: 64)
                         }
                     }
                     Divider()
-                    ForEach(engine.inputs.filter { $0.audioFX.visibleInMixer }) { i in
-                        BusManagerRow(input: i, number: engine.number(of: i))
+                }
+                ScrollView(.vertical) {
+                    Grid(alignment: .center, horizontalSpacing: 6, verticalSpacing: 4) {
+                        ForEach(engine.inputs.filter { $0.audioFX.visibleInMixer }) { i in
+                            BusManagerRow(input: i, number: engine.number(of: i))
+                        }
                     }
+                    .background(GeometryReader { g in Color.clear.preference(key: RowsHeightKey.self, value: g.size.height) })
+                }
+                // exactly as tall as the rows, up to about 10; then they scroll
+                .frame(height: min(max(rowsHeight, 1), 320))
+                .onPreferenceChange(RowsHeightKey.self) { rowsHeight = $0 }
+                Grid(alignment: .center, horizontalSpacing: 6, verticalSpacing: 4) {
                     Divider()
                     GridRow {
                         Text(L("믹서에 항상 표시")).font(.caption).frame(width: 180, alignment: .leading)
-                        Text("—").frame(width: 46).foregroundColor(.secondary)
+                        Text("—").frame(width: 64).foregroundColor(.secondary)
                         ForEach(1..<AudioMixer.busCount, id: \.self) { b in
                             Toggle("", isOn: Bindable(engine).busSettings[b].enabled).labelsHidden().toggleStyle(.checkbox)
-                                .frame(width: 46)
+                                .frame(width: 64)
                         }
                     }
+                    if !engine.outputs.isEmpty {
+                        Divider()
+                        GridRow {
+                            Text(L("출력 ← 버스")).font(.caption.bold()).frame(width: 180, alignment: .leading)
+                            ForEach(AudioBus.all, id: \.self) { _ in Color.clear.frame(width: 64, height: 1) }
+                            Text(L("믹스마이너스")).font(.caption.bold()).frame(width: 110)
+                        }
+                        ForEach(engine.outputs) { o in OutputBusRow(output: o) }
+                    }
                 }
+              }
+              .padding(.trailing, 4)
             }
-            HStack {
+            .bcPanel(padding: 8)
+            HStack(spacing: 12) {
+                legend(BC.pre, "PRE", L("자기 음량 (페이더와 상관없음)"))
+                legend(BC.ok, "POST", L("채널 페이더를 따라감"))
+                Text(L("숫자 = 보내는 음량 (dB)")).font(.caption2).foregroundColor(.secondary)
                 Spacer()
-                Button(L("닫기")) { dismiss() }.keyboardShortcut(.defaultAction)
+                if !floating { Button(L("닫기")) { dismiss() }.keyboardShortcut(.defaultAction) }
             }
         }
         .padding()
-        .frame(width: 660, height: 460)
+        .frame(minWidth: 820, minHeight: 460)
+        .frame(width: floating ? nil : 900, height: floating ? nil : 600)
+        .modifier(ToolWindowMark(id: floating ? "audiomatrix" : nil))
+        .modifier(FitIfFloating(floating: floating))
+    }
+
+    private func legend(_ c: Color, _ t: String, _ d: String) -> some View {
+        HStack(spacing: 4) {
+            Text(t).font(.system(size: 8, weight: .heavy)).foregroundColor(.black).padding(.horizontal, 3).background(c)
+                .clipShape(RoundedRectangle(cornerRadius: 2))
+            Text(d).font(.caption2).foregroundColor(.secondary)
+        }
+    }
+}
+
+private struct RowsHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+private struct FitIfFloating: ViewModifier {
+    let floating: Bool
+    func body(content: Content) -> some View {
+        if floating { content.fittedToolWindow(width: 960, minWidth: 720) } else { content }
+    }
+}
+
+private struct ToolWindowMark: ViewModifier {
+    let id: String?
+    func body(content: Content) -> some View {
+        if let id { content.toolWindow(id) } else { content }
+    }
+}
+
+private struct BusMeterCell: View {
+    @Environment(SwitcherEngine.self) var engine
+    let index: Int
+
+    /// Core Animation meter on the app's shared 30 Hz meter clock (the same as the mixer strips); a TimelineView
+    /// here never redrew inside the tool window.
+    var body: some View {
+        let mixer = engine.audioMixer, b = index
+        LayerMeter(meter: { mixer.busMeter(b) }, horizontal: true)
+            .frame(width: 56, height: 7)
+            .clipShape(RoundedRectangle(cornerRadius: 2))
     }
 }
 
@@ -2123,21 +2240,121 @@ private struct BusManagerRow: View {
     var body: some View {
         GridRow {
             Text("\(number). \(input.name)").lineLimit(1).frame(width: 180, alignment: .leading)
+            ForEach(AudioBus.all, id: \.self) { b in SendCell(input: input, bus: b) }
+        }
+    }
+}
+
+/// One cell: click = on/off · drag up/down = send level · ⌥click = Pre/Post. Shows the level in dB and a bar;
+/// Pre blue with "PRE", Post amber.
+private struct SendCell: View {
+    @Environment(SwitcherEngine.self) var engine
+    @ObservedObject var input: InputSource
+    let bus: String
+    @ViewState private var dragStart: Float?
+
+    static let pre = BC.pre, post = BC.ok      // v3: on = green, Pre = blue
+
+    static func db(_ level: Float) -> String {
+        let g = level * level
+        guard g > 0.00001 else { return "−∞" }
+        let d = 20 * log10(g)
+        return abs(d) < 0.05 ? "0.0" : String(format: "%.1f", d).replacingOccurrences(of: "-", with: "−")
+    }
+
+    var body: some View {
+        let on = input.onBus(bus)
+        let send = input.send(bus)
+        let aux = bus != "M"
+        let tint = aux ? (send.followsFader ? Self.post : Self.pre) : BC.ok
+        VStack(spacing: 1) {
+            if on {
+                // Master follows the channel fader; a bus send has its own level
+                let level = aux ? send.level : input.volume
+                Text(aux && !send.followsFader ? "PRE " + Self.db(level).replacingOccurrences(of: ".0", with: "") : Self.db(level))
+                    .font(BC.mono(10, .bold))
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.black.opacity(0.35))
+                        Capsule().fill(Color.black.opacity(0.75)).frame(width: g.size.width * CGFloat(min(1, max(0, level))))
+                    }
+                }
+                .frame(height: 3).padding(.horizontal, 6)
+            }
+        }
+        .foregroundColor(on ? .black : .clear)
+        .frame(width: 64, height: 28)
+        .background(on ? tint : Theme.button)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+        .hmBevel(cornerRadius: Theme.radius)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if aux && NSEvent.modifierFlags.contains(.option) {
+                var s = send; s.followsFader.toggle(); input.setSend(bus, s)
+                if !on { turnOn() }
+                return
+            }
+            if on { input.setBus(bus, false) } else { turnOn() }
+        }
+        .gesture(DragGesture(minimumDistance: 3)
+            .onChanged { g in
+                guard aux else { return }
+                if dragStart == nil { dragStart = send.level; if !on { turnOn() } }
+                var s = input.send(bus)
+                s.level = max(0, min(1, (dragStart ?? 1) - Float(g.translation.height) / 150))
+                input.setSend(bus, s)
+            }
+            .onEnded { _ in dragStart = nil })
+        .help(aux ? Lf("%@ → 버스 %@ · %@ dB · %@", input.name, bus, Self.db(send.level),
+                       send.followsFader ? L("Post (페이더 따라감)") : L("Pre (자기 레벨)")) : "")
+    }
+
+    private func turnOn() {
+        input.setBus(bus, true)
+        if let i = AudioBus.index(bus), i > 0 { engine.busSettings[i].enabled = true }
+    }
+}
+
+/// One output: which bus it carries (or the mix-minus of an input).
+private struct OutputBusRow: View {
+    @Environment(SwitcherEngine.self) var engine
+    @ObservedObject var output: OutputChannel
+
+    var body: some View {
+        let minus = output.config.audioMinusInput
+        GridRow {
+            HStack(spacing: 4) {
+                Image(systemName: output.config.kind.symbol).font(.caption)
+                Text(output.config.name).lineLimit(1)
+            }
+            .frame(width: 180, alignment: .leading)
             ForEach(AudioBus.all, id: \.self) { b in
-                let on = input.onBus(b)
+                let on = (minus == nil || output.config.kind != .stream) && output.config.audioBus == b
                 Button {
-                    input.setBus(b, !on)
-                    if !on, let i = AudioBus.index(b), i > 0 { engine.busSettings[i].enabled = true }
+                    output.config.audioMinusInput = nil; output.config.audioMinusInput2 = nil
+                    output.config.audioBus = b
                 } label: {
-                    Text(on ? "●" : "")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(.white)
-                        .frame(width: 46, height: 22)
-                        .background(on ? Theme.accent : Theme.button)
+                    Text(on ? "◉" : "○").font(.system(size: 12))
+                        .foregroundColor(on ? .white : .secondary)
+                        .frame(width: 64, height: 22)
+                        .background(on ? Theme.program.opacity(0.7) : Color.clear)
                         .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-                        .hmBevel(cornerRadius: Theme.radius)
                 }
                 .buttonStyle(.plain)
+            }
+            if output.config.kind == .stream {     // mix-minus is used by stream outputs only (syncRouting)
+            Menu {
+                Button((minus == nil ? "✓ " : "") + L("끔")) { output.config.audioMinusInput = nil; output.config.audioMinusInput2 = nil }
+                ForEach(engine.inputs.filter(\.hasAudio)) { i in
+                    Button((minus == i.id ? "✓ " : "") + Lf("Master − %@", i.name)) { output.config.audioMinusInput = i.id }
+                }
+            } label: {
+                Text(minus.flatMap { engine.input(withID: $0)?.name }.map { "− " + $0 } ?? L("끔")).lineLimit(1)
+            }
+            .menuStyle(.borderlessButton)
+            .frame(width: 110)
+            } else {
+                Text("—").foregroundColor(.secondary).frame(width: 110)
             }
         }
     }

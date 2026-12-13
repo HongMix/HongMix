@@ -50,4 +50,91 @@ check(APIRules.basicPassword("Basic " + Data(":geheim".utf8).base64EncodedString
 check(APIRules.basicPassword("Basic " + Data("x:a:b".utf8).base64EncodedString()) == "a:b", "password with colon")
 check(APIRules.basicPassword("Bearer abc") == nil && APIRules.basicPassword(nil) == nil, "no basic header")
 
+for l in ["POST / HTTP/1.1", "GET /api HTTP/1.0", "options * http/1.1", "Host: 127.0.0.1:8099", "Origin: https://evil.example",
+          "Content-Type: text/plain", "Sec-Fetch-Site: cross-site"] { check(APIRules.looksLikeHTTP(l), "HTTP line: \(l)") }
+for l in ["FUNCTION Cut", "FUNCTION SetText Input=1&Value=Time: 10:00", "TALLY", "XMLTEXT vmix/inputs/input[1]/@title",
+          "SUBSCRIBE TALLY", "QUIT", "FUNCTION StartStreaming", "ACTS Input 1"] { check(!APIRules.looksLikeHTTP(l), "TCP command: \(l)") }
+
+// TCP sign-in (2.9.4): option + AUTH state machine
+let tokS = APIRules.TCPToken(name: "Stream Deck", token: "switchtoken-0123456789AB", scope: .switch)
+let tokF = APIRules.TCPToken(name: "Companion", token: "fulltoken-0123456789ABCD", scope: .full)
+check(!APIRules.tcpAuthRequired(option: false, password: "pw", tokens: [tokS]), "option off: no sign-in (old behaviour)")
+check(!APIRules.tcpAuthRequired(option: true, password: "", tokens: []), "option on, nothing to check: no sign-in")
+check(APIRules.tcpAuthRequired(option: true, password: "pw", tokens: []), "option on + password: sign-in")
+check(APIRules.tcpAuthRequired(option: true, password: "", tokens: [tokS]), "option on + token: sign-in")
+
+check(APIRules.tcpScope(forSecret: "pw", password: "pw", tokens: [tokS]) == .full, "password = full")
+check(APIRules.tcpScope(forSecret: tokS.token, password: "pw", tokens: [tokS, tokF]) == .switch, "switch token")
+check(APIRules.tcpScope(forSecret: tokF.token, password: "", tokens: [tokS, tokF]) == .full, "full token")
+check(APIRules.tcpScope(forSecret: "", password: "", tokens: []) == nil, "empty secret never matches empty password")
+check(APIRules.tcpScope(forSecret: "pw2", password: "pw", tokens: [tokS]) == nil, "wrong secret")
+check(APIRules.tcpScope(forSecret: "p", password: "pw", tokens: []) == nil, "prefix of the password is wrong")
+
+do {   // required: commands before AUTH are refused
+    var s = APIRules.TCPAuthSession(required: true), g = APIRules.WebPageGuard()
+    check(s.scope == nil, "required: not signed in")
+    if case .refused = s.next(command: "FUNCTION", argument: "", password: "pw", tokens: [], guard: &g, now: 0) {} else { check(false, "command before AUTH refused") }
+    if case .refused = s.next(command: "TALLY", argument: "", password: "pw", tokens: [], guard: &g, now: 0) {} else { check(false, "TALLY before AUTH refused") }
+    check(s.next(command: "auth", argument: "pw", password: "pw", tokens: [], guard: &g, now: 0) == .authOK, "AUTH password OK")
+    check(s.next(command: "FUNCTION", argument: "", password: "pw", tokens: [], guard: &g, now: 0) == .run(.full), "then full")
+    check(s.signedIn && !s.secretGone(password: "pw", tokens: []), "signed in, password still valid")
+    check(s.secretGone(password: "new", tokens: []), "password changed: secret gone")
+}
+do {   // token maps the scope
+    var s = APIRules.TCPAuthSession(required: true), g = APIRules.WebPageGuard()
+    check(s.next(command: "AUTH", argument: tokS.token, password: "pw", tokens: [tokS], guard: &g, now: 0) == .authOK, "AUTH token OK")
+    check(s.next(command: "FUNCTION", argument: "", password: "pw", tokens: [tokS], guard: &g, now: 0) == .run(.switch), "token scope switch")
+    check(s.secretGone(password: "pw", tokens: []), "token removed: secret gone")
+}
+do {   // wrong AUTH, lockout after 5 in a minute (shared per device)
+    var g = APIRules.WebPageGuard()
+    for i in 0..<5 {
+        var s = APIRules.TCPAuthSession(required: true)
+        if case .authFailed = s.next(command: "AUTH", argument: "nope", password: "pw", tokens: [], guard: &g, now: Double(i)) {} else { check(false, "wrong AUTH fails") }
+        check(s.scope == nil, "wrong AUTH: still not signed in")
+    }
+    var s = APIRules.TCPAuthSession(required: true)
+    check(s.next(command: "AUTH", argument: "pw", password: "pw", tokens: [], guard: &g, now: 10)
+          == .authFailed("Too many wrong passwords, wait a minute"), "locked out: even the right password waits")
+    check(s.next(command: "AUTH", argument: "pw", password: "pw", tokens: [], guard: &g, now: 70) == .authOK, "after a minute: OK")
+}
+do {   // not required: old behaviour (full), AUTH with a token narrows
+    var s = APIRules.TCPAuthSession(required: false), g = APIRules.WebPageGuard()
+    check(s.next(command: "FUNCTION", argument: "", password: "", tokens: [], guard: &g, now: 0) == .run(.full), "option off: full without AUTH")
+    check(s.next(command: "AUTH", argument: tokS.token, password: "", tokens: [tokS], guard: &g, now: 0) == .authOK, "option off: AUTH token")
+    check(s.scope == .switch, "option off: token narrows to switch")
+}
+
+// Scope table
+for f in ["Cut", "cutdirect", "PreviewInput", "Fade", "Merge", "Stinger1", "Stinger4", "Transition2", "FadeToBlack", "SetFader",
+          "OverlayInput1", "OverlayInput2In", "OverlayInput4Out", "overlayinput3off", "OverlayInput1Last", "OverlayInputAllOff",
+          "SetVolume", "AudioOn", "SetMasterVolume", "MasterAudioOff", "BusAAudio", "BusBAudioOn", "SetBusAVolume",
+          "RundownNext", "RundownPrevious", " cut "] {
+    check(APIRules.tcpRequiredScope(f) == .switch, "switch scope: \(f)")
+    check(APIRules.tcpScopePermits(.switch, function: f), "switch token may: \(f)")
+}
+for f in ["StartStreaming", "StopRecording", "StartExternal", "AddInput", "RemoveInput", "SetStinger", "SetStinger2", "Stinger5",
+          "Transition5", "SetTransitionDuration1", "OverlayInput5", "OverlayInput1Foo", "StreamingSetKey", "BrowserEvalJS",
+          "TestReplaceFile", "SnapshotWindow", "SetText", "ScriptStart", "ReplayPlay", "HyperDeckRecord", "VideohubRoute",
+          "SetOutput2", "SetLUT", "BusASendToMaster", "SetGain", "Snapshot", "RundownGo", "SomethingNew", ""] {
+    check(APIRules.tcpRequiredScope(f) == .full, "full scope: \(f)")
+    check(!APIRules.tcpScopePermits(.switch, function: f), "switch token may not: \(f)")
+    check(APIRules.tcpScopePermits(.full, function: f), "full token may: \(f)")
+}
+
+// Token store and generator
+let gen = Set((0..<200).map { _ in APIRules.newTCPToken() })
+check(gen.count == 200, "tokens are unique")
+check(gen.allSatisfy { $0.count == 32 && $0.allSatisfy { $0.isLetter || $0.isNumber } }, "32 letters/digits")
+check(APIRules.newTCPToken(length: 8).count == 24, "never shorter than 24")
+let stored: [[String: Any]] = [["name": "A", "token": tokS.token, "scope": "switch"], ["name": "B", "token": tokF.token, "scope": "FULL"],
+                               ["name": "C", "token": "short", "scope": "full"], ["name": "D", "token": "weird-scope-0123456789", "scope": "admin"],
+                               ["name": "E"]]
+let parsed = APIRules.tcpTokens(from: stored)
+check(parsed.count == 3, "short / missing tokens ignored")
+check(parsed.first?.scope == .switch && parsed[1].scope == .full, "scopes read")
+check(parsed.last?.scope == .switch, "unknown scope = switch (smaller right)")
+check(APIRules.tcpTokens(from: APIRules.plist(parsed)) == parsed, "plist round trip")
+check(APIRules.tcpTokens(from: nil).isEmpty && APIRules.tcpTokens(from: "x").isEmpty, "no store = no tokens")
+
 if fails == 0 { print("apirules: all tests passed") } else { print("apirules: \(fails) failed"); exit(1) }

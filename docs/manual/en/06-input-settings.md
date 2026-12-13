@@ -94,3 +94,7 @@ Runs functions automatically when an input enters or leaves Program, enters or l
 ---
 
 [← 5. Overlays 1–8](05-overlays.md) · [Contents](README.md) · [7. Audio mixer →](07-audio-mixer.md)
+
+## Camera color match (2.9.4)
+**Tools › Camera Color Match (⌥⌘C)**: choose the **reference camera** and the **cameras to match**, pick a method (color chart, same scene or skin tones) and **Measure**. The reference is on the left; on the right, drag the line to compare the target before / after (live). In the scopes below (RGB parade, vectorscope, waveform) the target's original is grey and the match is in color. It shows ΔE average and largest, a verdict and the table of values (temp/tint, gain, gamma, lift, saturation).
+**Apply** shows the change in Preview and this window first by default, then takes it on air over one second. **Original** or ⌘Z puts it back. Optionally save a .cube LUT.

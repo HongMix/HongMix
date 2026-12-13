@@ -10,9 +10,12 @@ struct LayerMeter: NSViewRepresentable {
     var dim: (() -> Bool)? = nil
     /// LED height in points: the bar lights whole LEDs only (cells counted from the top, like MeterSegments). 0 = smooth.
     var segment: CGFloat = 0
+    /// 2.9.4: left-to-right bars (L above R), for the audio matrix header.
+    var horizontal = false
 
     func makeNSView(context: Context) -> LayerMeterView {
         let v = LayerMeterView()
+        v.horizontal = horizontal
         v.source = meter
         v.dimSource = dim
         v.segment = segment
@@ -29,6 +32,16 @@ final class LayerMeterView: NSView {
     var source: () -> (Float, Float) = { (0, 0) }
     var dimSource: (() -> Bool)?
     var segment: CGFloat = 0
+    var horizontal = false {
+        didSet {
+            guard horizontal != oldValue else { return }
+            for b in bars {
+                b.startPoint = horizontal ? CGPoint(x: 0, y: 0.5) : CGPoint(x: 0.5, y: 0)
+                b.endPoint = horizontal ? CGPoint(x: 1, y: 0.5) : CGPoint(x: 0.5, y: 1)
+            }
+            needsLayout = true
+        }
+    }
     private var dimmed = false
     private static let liveColors = [NSColor.systemGreen.cgColor, NSColor.systemYellow.cgColor,
                                      NSColor.systemOrange.cgColor, NSColor.systemRed.cgColor]
@@ -61,9 +74,15 @@ final class LayerMeterView: NSView {
     override func layout() {
         super.layout()
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        let w = (bounds.width - 1) / 2
-        bars[0].frame = CGRect(x: 0, y: 0, width: w, height: bounds.height)
-        bars[1].frame = CGRect(x: w + 1, y: 0, width: w, height: bounds.height)
+        if horizontal {
+            let h = (bounds.height - 1) / 2
+            bars[0].frame = CGRect(x: 0, y: h + 1, width: bounds.width, height: h)
+            bars[1].frame = CGRect(x: 0, y: 0, width: bounds.width, height: h)
+        } else {
+            let w = (bounds.width - 1) / 2
+            bars[0].frame = CGRect(x: 0, y: 0, width: w, height: bounds.height)
+            bars[1].frame = CGRect(x: w + 1, y: 0, width: w, height: bounds.height)
+        }
         CATransaction.commit()
         last = (-1, -1)
         refresh()
@@ -92,10 +111,16 @@ final class LayerMeterView: NSView {
         let m = source()
         let f = (Self.frac(m.0), Self.frac(m.1))
         // skip work when nothing moved by more than half a pixel
-        let h = bounds.height
+        let h = horizontal ? bounds.width : bounds.height
         if abs(f.0 - last.0) * h < 0.5 && abs(f.1 - last.1) * h < 0.5 { return }
         last = f
         CATransaction.begin(); CATransaction.setDisableActions(true)
+        if horizontal {
+            masks[0].frame = CGRect(x: 0, y: 0, width: h * f.0, height: bars[0].bounds.height)
+            masks[1].frame = CGRect(x: 0, y: 0, width: h * f.1, height: bars[1].bounds.height)
+            CATransaction.commit()
+            return
+        }
         masks[0].frame = CGRect(x: 0, y: 0, width: bars[0].bounds.width, height: lit(h * f.0, h))
         masks[1].frame = CGRect(x: 0, y: 0, width: bars[1].bounds.width, height: lit(h * f.1, h))
         CATransaction.commit()

@@ -41,14 +41,18 @@ final class Rundown: ObservableObject {
     /// Planned start offset of item i (seconds from the top of the show).
     func plannedStart(_ i: Int) -> Int { items.prefix(i).reduce(0) { $0 + $1.durationSec } }
 
-    /// 2.9.3: an item whose actions move the rundown (RundownNext / RundownGo …) would call go() inside go()
-    /// without end — stack overflow, the app quits on air. Rundown moves inside an item's actions are skipped.
+    /// 2.9.3: an item whose actions move the rundown (RundownNext / RundownGo …) called go() inside go()
+    /// without end — stack overflow, the app quits on air. 2.9.4: such a move is no longer dropped (a last item
+    /// that jumps back to item 1 works again): it runs right after this item, at most 8 chained moves per press.
     private var going = false
+    private var pendingMove: Int?
 
-    func go(_ index: Int, _ engine: SwitcherEngine) {
+    func go(_ index: Int, _ engine: SwitcherEngine) { go(index, engine, chain: 0) }
+
+    private func go(_ index: Int, _ engine: SwitcherEngine, chain: Int) {
         guard items.indices.contains(index) else { return }
         if going {
-            engine.lastMessage = L("런다운 항목 안의 런다운 이동 동작은 건너뜁니다")
+            pendingMove = index           // the last move asked for wins
             return
         }
         going = true
@@ -59,8 +63,20 @@ final class Rundown: ObservableObject {
         if showStarted == nil { showStarted = now }
         var errs: [String] = []
         let item = items[index]          // the actions may edit the list
-        for a in item.actions {
-            if let e = APIProcessor.perform(a.function, a.query, engine) { errs.append("\(a.function): \(e)") }
+        // 2.9.4: the actions run with this Mac's rights — the operator made them here. NEXT from Companion on
+        // another device ran them as a remote call, and actions using files outside the media folders failed on air.
+        APIProcessor.asLocal {
+            for a in item.actions {
+                if let e = APIProcessor.perform(a.function, a.query, engine) { errs.append("\(a.function): \(e)") }
+            }
+        }
+        if let next = pendingMove {
+            pendingMove = nil
+            if chain < 8 {
+                DispatchQueue.main.async { [weak self] in self?.go(next, engine, chain: chain + 1) }
+            } else {
+                errs.append(L("런다운 이동이 8번 이어져 멈췄습니다 (항목끼리 서로 이동하는지 확인하세요)"))
+            }
         }
         let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
         log.insert("\(f.string(from: now))  \(index + 1). \(item.title)" + (errs.isEmpty ? "" : "  ⚠︎ " + errs.joined(separator: ", ")), at: 0)

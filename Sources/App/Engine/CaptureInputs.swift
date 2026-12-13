@@ -7,6 +7,7 @@ import ScreenCaptureKit
 import WebKit
 import Metal
 import IOSurface
+import os
 
 // MARK: - Desktop / window capture (ScreenCaptureKit)
 
@@ -680,10 +681,18 @@ final class BrowserInput: InputSource {
     /// reaches the mix later (mixer cushion + output). Measured with a flash-and-beep page: sound ~85 ms behind the
     /// picture, a file input ~9 ms; ±30 ms run to run (Chromium). Pages without sound (graphics) are not delayed.
     static let soundPictureDelay = 0.080
-    private let avLock = NSLock()
-    private var lastPageSound: CFTimeInterval = 0     // avLock
-    private var frameSeq: UInt64 = 0                  // avLock: numbered as made
-    private var storedSeq: UInt64 = 0                 // avLock: never store an older frame over a newer one
+    /// Picture/sound bookkeeping shared by Chromium's main-thread paints, its audio thread and the delay queue.
+    /// An unfair lock (a few loads and stores inside, twice per frame): no NSLock object round trip.
+    private struct AVState {
+        var lastPageSound: CFTimeInterval = 0
+        var frameSeq: UInt64 = 0                      // numbered as made
+        var storedSeq: UInt64 = 0                     // never store an older frame over a newer one
+    }
+    private let avState = OSAllocatedUnfairLock(initialState: AVState())
+    /// Metal views of Chromium's pooled IOSurfaces, built once per surface instead of every paint (main thread).
+    /// The texture holds its IOSurface, so a cached surface can't be freed and its address reused by another;
+    /// the pixels are still only read inside the paint callback, as CEF requires.
+    private var engineSrcTextures: [(surf: IOSurface, tex: MTLTexture)] = []
     private let delayQueue = DispatchQueue(label: "browser.av-delay", qos: .userInteractive)
     private var enginePoolSize = (0, 0)
     private let blitQueue = MetalContext.shared.device.makeCommandQueue()
@@ -738,7 +747,10 @@ final class BrowserInput: InputSource {
         var url = config.browserURL.trimmingCharacters(in: .whitespaces)
         if url.isEmpty { url = "about:blank" } else if !url.contains("://") && !url.hasPrefix("about:") && !url.hasPrefix("data:") { url = "https://" + url }
         let fps = paintFPS
-        guard let h0 = mc_web_open(url, w, h, fps, config.browserTransparent ? 1 : 0, cb) else { return false }
+        // popups (window.open / target=_blank): 0 = load in this input (default, as before), 1 = block. App-wide
+        // setting for now (UserDefaults `browserPopupMode`); read when the page opens.
+        let popups: Int32 = UserDefaults.standard.integer(forKey: "browserPopupMode") == 1 ? 1 : 0
+        guard let h0 = mc_web_open(url, w, h, fps, config.browserTransparent ? 1 : 0, popups, cb) else { return false }
         engine = h0
         captureMode = "engine"
         postStatus(Int32(MC_STATE_CONNECTING), Lf("불러오는 중: %@", "\(url)"))
@@ -753,25 +765,36 @@ final class BrowserInput: InputSource {
         if enginePool == nil || enginePoolSize != (w, h) {
             enginePool = PixelBufferFactory.makePool(width: w, height: h, minimumCount: 8)   // + frames held back
             enginePoolSize = (w, h)
+            engineSrcTextures.removeAll()             // new size: Chromium's pool is new too
         }
         guard let pool = enginePool, let pb = PixelBufferFactory.makeBuffer(pool: pool),
               let dst = ctx.writableTexture(for: pb), let q = blitQueue else { return }
-        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
-        d.usage = [.shaderRead]
-        d.storageMode = .shared
-        guard let src = ctx.device.makeTexture(descriptor: d, iosurface: surf, plane: 0),
-              let cmd = q.makeCommandBuffer(), let blit = cmd.makeBlitCommandEncoder() else { return }
+        let src: MTLTexture
+        if let hit = engineSrcTextures.first(where: { $0.surf === surf }), hit.tex.width == w, hit.tex.height == h {
+            src = hit.tex
+        } else {
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
+            d.usage = [.shaderRead]
+            d.storageMode = .shared
+            guard let t = ctx.device.makeTexture(descriptor: d, iosurface: surf, plane: 0) else { return }
+            engineSrcTextures.removeAll { $0.surf === surf }
+            // Chromium's frame pool is a handful of surfaces; more than this = it replaced its pool, start over
+            if engineSrcTextures.count >= 12 { engineSrcTextures.removeAll() }
+            engineSrcTextures.append((surf, t))
+            src = t
+        }
+        guard let cmd = q.makeCommandBuffer(), let blit = cmd.makeBlitCommandEncoder() else { return }
         blit.copy(from: src, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
                   sourceSize: MTLSize(width: min(w, dst.width), height: min(h, dst.height), depth: 1),
                   to: dst, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin(x: 0, y: 0, z: 0))
         blit.endEncoding()
         cmd.commit()
         cmd.waitUntilCompleted()
-        avLock.lock()
-        frameSeq &+= 1
-        let seq = frameSeq
-        let sounding = ProcessInfo.processInfo.systemUptime - lastPageSound < 3   // speech pauses keep it on
-        avLock.unlock()
+        let now = ProcessInfo.processInfo.systemUptime
+        let (seq, sounding) = avState.withLock { st -> (UInt64, Bool) in
+            st.frameSeq &+= 1
+            return (st.frameSeq, now - st.lastPageSound < 3)   // speech pauses keep it on
+        }
         if sounding {
             delayQueue.asyncAfter(deadline: .now() + Self.soundPictureDelay) { [weak self] in self?.storeInOrder(pb, seq) }
         } else {
@@ -780,10 +803,11 @@ final class BrowserInput: InputSource {
     }
 
     private func storeInOrder(_ pb: CVPixelBuffer, _ seq: UInt64) {
-        avLock.lock()
-        let newer = seq > storedSeq
-        if newer { storedSeq = seq }
-        avLock.unlock()
+        let newer = avState.withLock { st -> Bool in
+            guard seq > st.storedSeq else { return false }
+            st.storedSeq = seq
+            return true
+        }
         if newer { video.store(pb) }
     }
 
@@ -800,7 +824,7 @@ final class BrowserInput: InputSource {
         noteAudioFrame()
         var loud = false
         for i in stride(from: 0, to: frames * 2, by: 8) where abs(audioScratch[i]) > 0.0005 { loud = true; break }
-        if loud { avLock.lock(); lastPageSound = ProcessInfo.processInfo.systemUptime; avLock.unlock() }
+        if loud { let now = ProcessInfo.processInfo.systemUptime; avState.withLock { $0.lastPageSound = now } }
         audioScratch.withUnsafeBufferPointer { audio.write($0.baseAddress!, frames: frames) }
         _ = rate   // requested 48 kHz from Chromium
     }

@@ -23,7 +23,9 @@
 > [!WARNING]
 > 비밀번호가 없으면 같은 네트워크의 누구나 송출을 전환할 수 있다는 경고가 나옵니다. 행사장 와이파이처럼 여러 사람이 쓰는 네트워크에서는 비밀번호를 꼭 정하세요.
 
-**다른 기기에서 여는 파일 (2.9.3)**: 다른 기기가 파일·폴더를 지정하면(AddInput Video/Image/PDF/Photos, ListAdd, SetLUT, SetImage, VideoCueAdd, 녹화 백업·이어쓰기 폴더) **동영상(Movies)·사진(Pictures)·음악(Music)·데스크탑·다운로드** 폴더나 **외장 디스크**(/Volumes) 안에 있어야 합니다. 문서·라이브러리·숨은 폴더·시스템 폴더는 거절하고, 스트림 입력은 네트워크 주소(rtmp, srt, rtsp, http…)만 받습니다. 이 맥에서 하는 조작은 그대로입니다. 예전처럼 모든 폴더를 허용하려면 `defaults write com.hongseunghoon.HongMix remoteAnyFilePath -bool true` 후 HongMix를 다시 켜세요.
+**다른 기기에서 여는 파일 (2.9.3)**: 다른 기기가 파일·폴더를 지정하면(AddInput Video/Image/PDF/Photos, ListAdd, SetLUT, SetImage, VideoCueAdd, 녹화 백업·이어쓰기 폴더) **동영상(Movies)·사진(Pictures)·음악(Music)·데스크탑·다운로드** 폴더나 **외장 디스크**(/Volumes) 안에 있어야 합니다. 문서·라이브러리·숨은 폴더·시스템 폴더는 거절하고, 스트림 입력은 네트워크 주소(rtmp, srt, rtsp, http…)만 받습니다. 이 맥에서 하는 조작은 그대로입니다. 예전처럼 모든 폴더를 허용하려면 `defaults write com.hongseunghoon.HongMix remoteAnyFilePath -bool true`를 실행하세요 (바로 적용).
+
+**다른 기기의 제한 (2.9.4)**: 다른 기기는 파일·주소·테스트 기능을 예약(ScheduleAdd)이나 MIDI 학습(MIDILearn)에 저장할 수 없습니다(저장된 동작은 이 맥 권한으로 실행되기 때문). StreamingSetURL은 네트워크 주소만, VideoCueListSave는 .hmcues 파일만 받고, 불러온 큐 목록 안의 파일도 같은 폴더 규칙을 따릅니다. 다른 기기가 추가한 데이터 소스의 이미지 칸은 웹 이미지만 씁니다. Time Machine 백업 디스크는 거절합니다. 런다운 항목의 동작은 NEXT를 어디서 눌렀든 이 맥 권한으로 실행됩니다. TCP 8099로 웹 요청(HTTP)이 들어오면 바로 연결을 끊고, 웹/HTTP 비밀번호를 한 기기에서 1분에 5번 틀리면 그 기기는 1분 동안 막힙니다.
 
 **웹페이지 연결 허용 (이 맥의 브라우저, 비밀번호 필요)**: 기본 꺼짐. 다른 웹사이트가 브라우저를 통해 보내는 명령은 원래 **항상 차단**됩니다. 이 옵션을 켜면 **이 맥의 브라우저**에서 연 웹페이지(예: 웨비나 플랫폼)가 비밀번호를 `X-HongMix-Key` 헤더로 보낼 때만 조작을 허용합니다. 다른 기기의 브라우저는 안 되고, 비밀번호가 5번 틀리면 1분 동안 막습니다.
 

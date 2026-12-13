@@ -37,7 +37,13 @@ int mc_web_preload(void);              /* load the framework only (at launch, be
 int mc_web_init(void);                 /* lazy, idempotent; 1 = ready */
 void mc_web_shutdown(void);
 
-mc_web *mc_web_open(const char *url, int width, int height, int fps, int transparent, mc_web_callbacks cb);
+/* What window.open / target=_blank do. */
+enum {
+    MC_WEB_POPUPS_SAME_INPUT = 0,   /* load the popup's URL in this input (default, like vMix) */
+    MC_WEB_POPUPS_BLOCK = 1         /* ignore it: the page stays */
+};
+mc_web *mc_web_open(const char *url, int width, int height, int fps, int transparent, int popups,
+                    mc_web_callbacks cb);
 void mc_web_close(mc_web *w);
 void mc_web_navigate(mc_web *w, const char *url);
 void mc_web_reload(mc_web *w);

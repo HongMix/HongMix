@@ -26,6 +26,8 @@ struct DataSourceConfig: Codable, Identifiable, Equatable {
     var loop = true
     /// Rows ↔ columns: for sheets laid out as "label | value" lines (the first column becomes the column names).
     var transpose = false
+    /// 2.9.4: added from another device (API): its image cells may name web pictures only, not this Mac's files.
+    var addedRemotely = false
 
     init(name: String, url: String) {
         self.name = name
@@ -47,6 +49,7 @@ struct DataSourceConfig: Codable, Identifiable, Equatable {
         autoNextSeconds = v(.autoNextSeconds, 10)
         loop = v(.loop, true)
         transpose = v(.transpose, false)
+        addedRemotely = v(.addedRemotely, false)
     }
 
     /// The row after `current` moved by `d` among `count` rows: wraps when `wrap`, else stops at the ends.
@@ -367,6 +370,7 @@ enum DataFormats {
         let dateStyles = xlsxDateStyles(zip)
 
         var rows: [[String]] = []
+        var cells = 0
         for rowNode in ws.all("row") {
             var row: [String] = []
             for c in rowNode.children where c.name == "c" {
@@ -390,6 +394,9 @@ enum DataFormats {
             let r = min(maxRows, max(rows.count, rowNode.attrs["r"].flatMap(Int.init).map { $0 - 1 } ?? rows.count))
             if r >= maxRows { break }
             while rows.count < r { rows.append([]) }       // keep empty rows where the sheet has them
+            // 2.9.4: total cells too — far-right cells in many rows padded every row to that width (GBs of "")
+            cells += row.count
+            if cells > maxCells { break }
             rows.append(row)
         }
         while let last = rows.last, last.allSatisfy({ $0.isEmpty }) { rows.removeLast() }
@@ -397,7 +404,7 @@ enum DataFormats {
     }
 
     /// 2.9.3: limits for a damaged or hostile .xlsx (Excel's own: 16 384 columns, 1 048 576 rows).
-    static let maxColumns = 16_384, maxRows = 1_048_576
+    static let maxColumns = 16_384, maxRows = 1_048_576, maxCells = 2_000_000
     static let maxZipEntry = 256 << 20                         // 256 MB unpacked per part
 
     /// "C12" → 2 (column letters, 0-based).

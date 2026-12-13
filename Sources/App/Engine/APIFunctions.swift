@@ -98,7 +98,7 @@ enum APIProcessor {
     static let localOnly: Set<String> = ["browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
                                          "snapshotview", "clickwindow", "dragwindow", "snapshotwindow",
                                          "testscreenschanged", "showfocusapproval", "avsyncopen", "avsyncclose",
-                                         "testreframeoutput"]
+                                         "testreframeoutput", "colormatchtest", "stingersettingstab"]
     /// Set while a call from another device runs (main thread): no local files, no test hooks.
     private static var remoteCaller = false
 
@@ -108,6 +108,32 @@ enum APIProcessor {
         remoteCaller = !local
         defer { remoteCaller = false }
         return perform(function, q, e)
+    }
+
+    /// True while a call from another device runs.
+    static var isRemoteCall: Bool { remoteCaller }
+
+    /// 2.9.4: runs `body` with this Mac's rights — for actions the operator stored here (a rundown item's
+    /// actions run as the operator made them, also when NEXT came from Companion on another device).
+    @discardableResult
+    static func asLocal<T>(_ body: () -> T) -> T {
+        let was = remoteCaller
+        remoteCaller = false
+        defer { remoteCaller = was }
+        return body()
+    }
+
+    /// 2.9.4: functions another device may not store for later (a schedule, a MIDI mapping): stored actions
+    /// run with this Mac's rights, so storing one of these would get round the file and test-hook limits.
+    static let remoteStoreRefused: Set<String> = localOnly.union([
+        "addinput", "browsernavigate", "snapshot", "snapshotinput", "listadd", "setlut", "setimage",
+        "setrecordbackup", "setrecordspill", "streamingseturl", "streamingsetkey", "datasourceadd",
+        "videocuebackground", "videocueframe", "videocuelistsave", "videocuelistload", "videocueadd",
+        "scheduleadd", "midilearn"])
+    private static func storeRefused(_ function: String) -> String? {
+        guard remoteCaller, remoteStoreRefused.contains(function.trimmingCharacters(in: .whitespaces).lowercased())
+        else { return nil }
+        return "From another device this function can't be stored (schedule / MIDI): set it up on this Mac"
     }
 
     /// From another device only web addresses: file:// would read the operator's files.
@@ -188,14 +214,17 @@ enum APIProcessor {
             e.transition(slot: n)
             return nil
         }
-        if fn == "setstinger" {      // Input = media input for Stinger 1, Value = cut point in ms (optional) — 2.3.5
+        // Input = media input for the stinger, Value = cut point in ms (optional) — 2.3.5; 2.9.4: SetStinger2…4
+        if fn == "setstinger" || numberSuffix(fn, "setstinger") != nil {
+            let n = fn == "setstinger" ? 1 : numberSuffix(fn, "setstinger")!
+            guard (1...SwitcherEngine.stingerCount).contains(n) else { return "Stinger 1…\(SwitcherEngine.stingerCount)" }
             guard let i = input, i.kind == .media else { return "Input = a media (video) input" }
-            e.stingers[0].inputID = i.id
-            if let ms = Int(value) { e.stingers[0].cutPointMs = max(0, ms) }
+            e.stingers[n - 1].inputID = i.id
+            if let ms = Int(value) { e.stingers[n - 1].cutPointMs = max(0, ms) }
             return nil
         }
         if let n = numberSuffix(fn, "stinger") {
-            guard n == 1 else { return "Only Stinger1 is available" }
+            guard (1...SwitcherEngine.stingerCount).contains(n) else { return "Stinger 1…\(SwitcherEngine.stingerCount)" }
             if let i = input { e.setPreview(i.id) }
             e.stinger(n)
             return nil
@@ -1026,6 +1055,7 @@ enum APIProcessor {
             let parts = value.split(separator: ",", maxSplits: 3, omittingEmptySubsequences: false).map { String($0).trimmingCharacters(in: .whitespaces) }
             let t = (parts.first ?? "").split(separator: ":").compactMap { Int($0) }
             guard parts.count >= 2, t.count >= 2, (0...23).contains(t[0]), (0...59).contains(t[1]) else { return "Value=HH:MM[:SS],Function[,Input[,Value]]" }
+            if let refused = storeRefused(parts[1]) { return refused }
             var a = ScheduledAction()
             a.hour = t[0]; a.minute = t[1]; a.second = t.count > 2 ? min(59, max(0, t[2])) : 0
             a.function = parts[1]
@@ -1091,7 +1121,9 @@ enum APIProcessor {
             let parts = value.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
             guard parts.count == 2 else { return "Value=Name,URL" }
             guard remoteURLOK(parts[1]) else { return "Value=Name,http(s) address" }
-            e.dataSources.add(DataSourceConfig(name: parts[0], url: parts[1]))
+            var cfg = DataSourceConfig(name: parts[0], url: parts[1])
+            cfg.addedRemotely = remoteCaller
+            e.dataSources.add(cfg)
         case "datasourcebind":    // HongMix extension: Input=title SelectedName=field
                                   // Value="Name,ColumnIndex-or-ColumnName[,text|image|color|visible|table[,+N|-N|N]]"
                                   // Format="Naam: {0}" (text; {0} = the cell, {Column} = another column of the row)
@@ -1135,6 +1167,7 @@ enum APIProcessor {
             i.multiCorder = value.lowercased() != "off"
         // HongMix MIDI extensions (MIDIControl.swift)
         case "midilearn":        // Value=Function|Input|Value — next MIDI message maps to it ("" / cancel = stop)
+            if let fn = value.split(separator: "|").first, let refused = storeRefused(String(fn)) { return refused }
             return e.midi.apiLearn(value)
         case "midienable":       // Value=on|off (empty = toggle)
             let v = value.lowercased()
@@ -1251,6 +1284,19 @@ enum APIProcessor {
             guard let open = ContentView.apiOpenWindow, !value.isEmpty else { return "Value=window id" }
             if value.lowercased() == "videocall" && !GuestCallEngine.enabled { return "Remote Guests is off (Settings)" }
             open(value.lowercased())
+        case "colormatchtest":   // 2.9.4 test hook (this Mac): Input=reference, Value=targets[;chart|scene|face[;parade|vector|wave]]
+            guard let ref = input else { return needInput() }
+            let parts = value.split(separator: ";").map(String.init)
+            let ts = (parts.first ?? "").split(separator: ",").compactMap { resolveInput($0.trimmingCharacters(in: .whitespaces), e)?.id }
+            guard !ts.isEmpty else { return "Value=targets (numbers or names, comma separated)[;chart|scene|face]" }
+            let mode = parts.count > 1 ? ColorMatch.Area(rawValue: parts[1].lowercased()) : nil
+            let scope = parts.count > 2 ? ColorMatchModel.ScopeMode(rawValue: parts[2].lowercased()) : nil
+            ContentView.apiOpenWindow?("colormatch")
+            MainActor.assumeIsolated { ColorMatchModel.shared.test(reference: ref.id, targets: ts, area: mode, scope: scope, engine: e) }
+        case "stingersettingstab":   // 2.9.4 test hook (this Mac): Value=1…4 — opens Stinger settings on that tab
+            guard let n = Int(value), (1...SwitcherEngine.stingerCount).contains(n) else { return "Value=1…4" }
+            MainActor.assumeIsolated { StingerSettingsModel.shared.tab = n }
+            ContentView.apiOpenWindow?("stingers")
         case "avsyncopen":   // HongMix extension (test hook): Input=… Value=face|flash — opens A/V Sync on that input
             guard let i = input else { return needInput() }
             AVSyncModel.open(input: i.id, face: value.lowercased() == "face")
@@ -1618,6 +1664,9 @@ enum APIProcessor {
         let o = streams[idx]
         switch fn {
         case "streamingseturl":
+            // 2.9.4: from another device a network address only — a file path here was overwritten with the
+            // stream (the output wrote to it) once streaming started
+            guard remoteStreamOK(text) else { return "Value=rtmp(s):// or srt:// address" }
             if text.lowercased().hasPrefix("srt://") {
                 o.config.proto = .custom
                 o.config.customURL = text

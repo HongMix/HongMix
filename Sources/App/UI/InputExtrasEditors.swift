@@ -66,7 +66,7 @@ struct TriggersEditor: View {
     static let common = ["Fade", "Cut", "CutDirect", "PreviewInput", "OverlayInput1In", "OverlayInput1Out", "OverlayInput2In",
                          "OverlayInput2Out", "OverlayInputAllOff", "Play", "Pause", "Restart", "NextItem", "AudioOn", "AudioOff",
                          "SetVolume", "StartCountdown", "StopCountdown", "SetText", "StartRecording", "StopRecording",
-                         "Stinger1", "FadeToBlack", "RundownNext"]
+                         "Stinger1", "Stinger2", "Stinger3", "Stinger4", "FadeToBlack", "RundownNext"]
 
     var body: some View {
         Form {
