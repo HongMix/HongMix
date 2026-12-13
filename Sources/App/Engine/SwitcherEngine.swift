@@ -2548,11 +2548,22 @@ final class SwitcherEngine {
         if let sg = st.stinger { layers[10] = layer(find(sg.id)) }
         if avs?.testToPGM == true, let tsig = avs?.test { for i in layers.indices { layers[i] = i == 0 ? layer(tsig) : LayerInput.empty } }
         let code = st.transitionActive && avs?.testToPGM != true ? st.transition.shaderCode : 0
+        // 2.9.5: one GPU wait for Program, Preview, buses 2–4, fullscreen and displays. The mixer chains its
+        // passes on the GPU (MetalMixer.gpuOrder); nothing these passes return reaches another thread (slots,
+        // A/V tap, rotators, MultiView scopes) before `publishRendered()`, which waits once and then stores.
+        let gpuDefer = !SwitcherEngine.legacyGPUWaits
+        if gpuDefer { mixer?.beginDeferredWaits() }
+        pendingStores.removeAll(keepingCapacity: true)
+        func publish(_ slot: VideoSlot, _ f: CVPixelBuffer) {
+            if gpuDefer { pendingStores.append((slot, f)) } else { slot.store(f) }
+        }
+        /// A step that hands a frame to the CPU or another thread mid-stage: everything before it is finished first.
+        func finishGPU() { if gpuDefer { mixer?.endDeferredWaits(); mixer?.beginDeferredWaits() } }
         let program = mixer?.render(layers: layers, t: t, transition: code, ftb: st.ftb)
-        if let avs, avs.rxPGM { AVSyncTap.shared.captureVideo(avs, program) }
+        if let avs, avs.rxPGM { finishGPU(); AVSyncTap.shared.captureVideo(avs, program) }
         if let program = program {
-            programSlot.store(program)
-            busSlots[0].store(program)
+            publish(programSlot, program)
+            publish(busSlots[0], program)
         }
         if tick % 300 == 0 { mixer?.flushCache() }
 
@@ -2611,6 +2622,7 @@ final class SwitcherEngine {
                 } else {
                     var mv = st.multiViews[0]
                     if case .multiviewID(let id) = src, let m = st.multiViews.first(where: { $0.id == id }) { mv = m }
+                    finishGPU()      // MultiView scopes / meters may read Program on the CPU
                     f = renderMultiView(mv, ins: ins, st: st, onAir: unifiedTally ? onAir : nil, program: program, pvw: pvw, fmt: fmt)
                     mvLastFrames[src] = f
                 }
@@ -2640,20 +2652,29 @@ final class SwitcherEngine {
         // input directly (saves a full GPU pass + wait every frame).
         let composePreview = pvw.map { !$0.videoAdjust.isIdentityPlacement } ?? false
         previewComposed = composePreview
-        if composePreview, let f = frame(for: .preview) { previewSlot.store(f) }
+        if composePreview, let f = frame(for: .preview) { publish(previewSlot, f) }
         for b in 2...4 where neededBuses.contains(b) {
             if let f = frame(for: st.busSources[b - 2]) {
                 busFrames[b] = f
-                busSlots[b - 1].store(f)
+                publish(busSlots[b - 1], f)
             }
         }
-        if let fsrc = st.fullscreenSource, let f = frame(for: fsrc), let o = oriented(f, st.fullscreenOrientation, key: -1) {
-            fullscreenSlot.store(o)
+        // a turned display (VideoToolbox rotation reads the frame outside Metal): finish the GPU work first
+        if let fsrc = st.fullscreenSource, let f = frame(for: fsrc) {
+            if !st.fullscreenOrientation.isIdentity { finishGPU() }
+            if let o = oriented(f, st.fullscreenOrientation, key: -1) { publish(fullscreenSlot, o) }
         }
         for (k, dsrc) in st.displaySources.enumerated() {
-            if let dsrc = dsrc, let f = frame(for: dsrc), let o = oriented(f, st.displayOrientations[k], key: k) {
-                displaySlots[k].store(o)
+            if let dsrc = dsrc, let f = frame(for: dsrc) {
+                if !st.displayOrientations[k].isIdentity { finishGPU() }
+                if let o = oriented(f, st.displayOrientations[k], key: k) { publish(displaySlots[k], o) }
             }
+        }
+        // the one wait, then the frames go out (slots now; outputs, replay and ISO below see finished frames)
+        if gpuDefer {
+            mixer?.endDeferredWaits()
+            for (slot, f) in pendingStores { slot.store(f) }
+            pendingStores.removeAll(keepingCapacity: true)
         }
 
         tickMarks.append(("buses", CACurrentMediaTime()))
@@ -3028,7 +3049,11 @@ final class SwitcherEngine {
             }
         }
     }
-    @ObservationIgnored private var tickMarks: [(String, CFTimeInterval)] = []      // render thread
+    @ObservationIgnored private var tickMarks: [(String, CFTimeInterval)] = []
+    /// 2.9.5: slot stores held back until the tick's single GPU wait (render thread).
+    @ObservationIgnored private var pendingStores: [(VideoSlot, CVPixelBuffer)] = { var a: [(VideoSlot, CVPixelBuffer)] = []; a.reserveCapacity(16); return a }()
+    /// `defaults write … legacyGPUWaits -bool true`: the 2.9.4 path (a wait after every pass). Read at launch.
+    static let legacyGPUWaits = UserDefaults.standard.bool(forKey: "legacyGPUWaits")      // render thread
     @ObservationIgnored private var slowTickMarks: [(String, CFTimeInterval)] = { var a: [(String, CFTimeInterval)] = []; a.reserveCapacity(16); return a }()   // stateLock
     @ObservationIgnored private var slowTickStart: CFTimeInterval = 0   // stateLock
     @ObservationIgnored private var slowTickEnd: CFTimeInterval = 0     // stateLock

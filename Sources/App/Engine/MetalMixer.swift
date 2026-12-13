@@ -266,6 +266,11 @@ final class MetalMixer {
     /// Own command queue: the mix never waits behind the UI monitors' draw calls.
     private let queue: MTLCommandQueue
     private let readCache: CVMetalTextureCache
+    /// 2.9.5: every command buffer of this mixer waits (on the GPU) for the one before it. A pass reads an earlier
+    /// pass's output through a different MTLTexture over the same IOSurface, which Metal's hazard tracking does
+    /// not see; with deferred waits the CPU no longer orders them, so the GPU must.
+    private let gpuOrder: MTLEvent
+    private var gpuOrderValue: UInt64 = 0
     /// Writable textures for the pool's IOSurfaces (the pool recycles a handful of surfaces,
     /// so we build each MTLTexture once instead of every frame).
     /// Output texture per pool buffer, with the flush round it was last used in (render thread only).
@@ -284,6 +289,8 @@ final class MetalMixer {
         guard let q = ctx.device.makeCommandQueue() else { return nil }
         q.label = "HongMix.mixer"
         queue = q
+        guard let ev = ctx.device.makeEvent() else { return nil }
+        gpuOrder = ev
         var cache: CVMetalTextureCache?
         CVMetalTextureCacheCreate(kCFAllocatorDefault, nil, ctx.device, nil, &cache)
         guard let rc = cache else { return nil }
@@ -317,7 +324,7 @@ final class MetalMixer {
     /// Several compositions in one command buffer — the render thread waits for the GPU once per frame
     /// instead of once per input with layers.
     func compose(batch: [[ComposeLayer]]) -> [CVPixelBuffer?] {
-        guard !batch.isEmpty, let cmd = queue.makeCommandBuffer() else { return batch.map { _ in nil } }
+        guard !batch.isEmpty, let cmd = orderedCommand() else { return batch.map { _ in nil } }
         var keep: [CVMetalTexture] = []
         let outs = batch.map { encodeCompose($0, cmd, &keep) }
         submit(cmd, keep: keep)
@@ -384,7 +391,7 @@ final class MetalMixer {
             lutPools[key] = PixelBufferFactory.makePool(width: w, height: h, minimumCount: 4)
         }
         guard let pool = lutPools[key], let out = PixelBufferFactory.makeBuffer(pool: pool),
-              let outTex = outputTexture(out), let cmd = queue.makeCommandBuffer(),
+              let outTex = outputTexture(out), let cmd = orderedCommand(),
               let enc = cmd.makeComputeCommandEncoder() else { return nil }
         var lp = LayerParams()
         lp.has = 1; lp.yuv = src.yuv
@@ -425,7 +432,7 @@ final class MetalMixer {
             lutPools[poolKey] = PixelBufferFactory.makePool(width: w, height: h, minimumCount: 4)
         }
         guard let pool = lutPools[poolKey], let out = PixelBufferFactory.makeBuffer(pool: pool),
-              let outTex = outputTexture(out), let cmd = queue.makeCommandBuffer(),
+              let outTex = outputTexture(out), let cmd = orderedCommand(),
               let enc = cmd.makeComputeCommandEncoder() else { return nil }
         var lf = LayerParams()
         lf.has = 1; lf.yuv = src.yuv; lf.premul = fillPremultiplied ? 1 : 0
@@ -474,7 +481,7 @@ final class MetalMixer {
             lutPools[poolKey] = PixelBufferFactory.makePool(width: w, height: h, minimumCount: 4)
         }
         guard let pool = lutPools[poolKey], let out = PixelBufferFactory.makeBuffer(pool: pool),
-              let outTex = outputTexture(out), let cmd = queue.makeCommandBuffer(),
+              let outTex = outputTexture(out), let cmd = orderedCommand(),
               let enc = cmd.makeComputeCommandEncoder() else { return nil }
         var lp = LayerParams()
         lp.has = 1; lp.yuv = src.yuv; lp.premul = premultiplied ? 1 : 0
@@ -517,7 +524,16 @@ final class MetalMixer {
 
     /// Commits `cmd`. `wait` (default: not in deferred mode) blocks until it and everything before it is done;
     /// otherwise it joins `pending`. `keep` (the CVMetalTextures the GPU reads) stays alive until the GPU is done.
+    /// A command buffer that starts only after every earlier one of this mixer has finished (see `gpuOrder`).
+    private func orderedCommand() -> MTLCommandBuffer? {
+        guard let c = queue.makeCommandBuffer() else { return nil }
+        if gpuOrderValue > 0 { c.encodeWaitForEvent(gpuOrder, value: gpuOrderValue) }
+        return c
+    }
+
     private func submit(_ cmd: MTLCommandBuffer, keep: [CVMetalTexture], wait: Bool? = nil) {
+        gpuOrderValue &+= 1
+        cmd.encodeSignalEvent(gpuOrder, value: gpuOrderValue)
         let mustWait = wait ?? !deferWaits
         if !mustWait, !keep.isEmpty { cmd.addCompletedHandler { _ in withExtendedLifetime(keep) {} } }  // before commit
         cmd.commit()
@@ -552,7 +568,7 @@ final class MetalMixer {
     /// Program mix. `layers` must have `layerCount` entries. Blocks until the GPU is done.
     func render(layers: [LayerInput], t: Float, transition: Int32, ftb: Float, alphaOut: Int32 = 0) -> CVPixelBuffer? {
         guard let out = PixelBufferFactory.makeBuffer(pool: pool), let outTex = outputTexture(out),
-              let cmd = queue.makeCommandBuffer(), let enc = cmd.makeComputeCommandEncoder() else {
+              let cmd = orderedCommand(), let enc = cmd.makeComputeCommandEncoder() else {
             return nil
         }
         var keep: [CVMetalTexture] = []
@@ -595,7 +611,7 @@ final class MetalMixer {
     /// Several tile frames in one command buffer: the render thread waits for the GPU once per batch
     /// instead of once per frame (MultiCorder ISO recordings).
     func renderTiles(batch: [[TileSpec]]) -> [CVPixelBuffer?] {
-        guard !batch.isEmpty, let cmd = queue.makeCommandBuffer() else { return batch.map { _ in nil } }
+        guard !batch.isEmpty, let cmd = orderedCommand() else { return batch.map { _ in nil } }
         var keep: [CVMetalTexture] = []
         var cpuLabels: [(CVPixelBuffer, [TileSpec])] = []
         let outs = batch.map { tiles -> CVPixelBuffer? in
