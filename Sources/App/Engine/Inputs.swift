@@ -495,6 +495,7 @@ final class DeckLinkInput: CallbackInput {
 
     private func open(index: Int) {
         var err = [CChar](repeating: 0, count: 256)
+        DeckLinkCloser.drain()     // an unplug close still running finishes first
         handle = mc_decklink_in_open(Int32(index), makeCallbacks(), &err, Int32(err.count))
         if handle == nil { postStatus(Int32(MC_STATE_ERROR), String(cString: err)) }
     }
@@ -504,8 +505,9 @@ final class DeckLinkInput: CallbackInput {
     func deckLinkHotplug(arrived: Bool, name: String) {
         guard DeckLinkHotplug.enabled, name == deviceName else { return }
         if !arrived {
-            guard handle != nil else { return }
-            closeHandle()
+            guard let h = handle else { return }
+            handle = nil
+            DeckLinkCloser.close { mc_decklink_in_close(h) }     // 2.9.5: the card is gone; the SDK may be slow to let go
             waitingForDevice = true
             postStatus(Int32(MC_STATE_ERROR), L("DeckLink 장치 분리됨 — 다시 연결되면 자동으로 복구합니다"))
             return

@@ -2458,6 +2458,7 @@ final class SwitcherEngine {
     }
 
     private func renderTick(_ tick: Int64) {
+        VideoSlot.renderTickID &+= 1      // inputFrameSync: one pick decision per tick
         let fmt = renderFormat
         let now = CACurrentMediaTime()
         // 1. Snapshot + advance animated state
@@ -2677,7 +2678,14 @@ final class SwitcherEngine {
         }
         if let sg = st.stinger {
             // 2.9.4 v2: "program −10 dB while the stinger plays" (everything else on air), then its own level
-            if sg.duck { for k in weights.keys where k != sg.id { weights[k] = (weights[k] ?? 0) * 0.316 } }
+            if sg.duck {
+                // in place, by index: iterating `weights.keys` while writing copied the dictionary every tick
+                var i = weights.startIndex
+                while i != weights.endIndex {
+                    if weights.keys[i] != sg.id { weights.values[i] *= 0.316 }
+                    i = weights.index(after: i)
+                }
+            }
             if sg.audio { weights[sg.id] = sg.level }
         }
         // A MultiLayout on air brings in the sound of the inputs in its boxes, so an input that was on

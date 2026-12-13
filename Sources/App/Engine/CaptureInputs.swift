@@ -692,7 +692,8 @@ final class BrowserInput: InputSource {
     /// Metal views of Chromium's pooled IOSurfaces, built once per surface instead of every paint (main thread).
     /// The texture holds its IOSurface, so a cached surface can't be freed and its address reused by another;
     /// the pixels are still only read inside the paint callback, as CEF requires.
-    private var engineSrcTextures: [(surf: IOSurface, tex: MTLTexture)] = []
+    private var engineSrcTextures: [(surf: IOSurface, tex: MTLTexture, seen: Int)] = []
+    private var enginePaints = 0
     private let delayQueue = DispatchQueue(label: "browser.av-delay", qos: .userInteractive)
     private var enginePoolSize = (0, 0)
     private let blitQueue = MetalContext.shared.device.makeCommandQueue()
@@ -770,8 +771,11 @@ final class BrowserInput: InputSource {
         guard let pool = enginePool, let pb = PixelBufferFactory.makeBuffer(pool: pool),
               let dst = ctx.writableTexture(for: pb), let q = blitQueue else { return }
         let src: MTLTexture
-        if let hit = engineSrcTextures.first(where: { $0.surf === surf }), hit.tex.width == w, hit.tex.height == h {
-            src = hit.tex
+        enginePaints &+= 1
+        if let k = engineSrcTextures.firstIndex(where: { $0.surf === surf }), engineSrcTextures[k].tex.width == w,
+           engineSrcTextures[k].tex.height == h {
+            src = engineSrcTextures[k].tex
+            engineSrcTextures[k].seen = enginePaints
         } else {
             let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
             d.usage = [.shaderRead]
@@ -780,7 +784,10 @@ final class BrowserInput: InputSource {
             engineSrcTextures.removeAll { $0.surf === surf }
             // Chromium's frame pool is a handful of surfaces; more than this = it replaced its pool, start over
             if engineSrcTextures.count >= 12 { engineSrcTextures.removeAll() }
-            engineSrcTextures.append((surf, t))
+            // 2.9.5: a surface Chromium hasn't painted into for 60 paints left its pool (e.g. a GPU-process
+            // restart at the same size): let it go now instead of holding it until the list fills
+            engineSrcTextures.removeAll { enginePaints &- $0.seen > 60 }
+            engineSrcTextures.append((surf, t, enginePaints))
             src = t
         }
         guard let cmd = q.makeCommandBuffer(), let blit = cmd.makeBlitCommandEncoder() else { return }

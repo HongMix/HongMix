@@ -172,6 +172,12 @@ final class VideoSlot {
     private var syncInterval: Double = 0      // smoothed arrival interval
     private var syncDanger: Double = 0        // smoothed share of ticks whose newest frame is near the pick time
     private var syncGuard = false
+    /// 2.9.5: the pick is decided once per render tick (Program, Preview, MultiView all get the same frame and
+    /// the hysteresis advances once a tick, not once per call).
+    private var syncPickTick: UInt64 = .max
+    private var syncPick: (pb: CVPixelBuffer, at: CFTimeInterval)?
+    /// Render tick number, set by the render loop at the start of each tick (render thread only).
+    nonisolated(unsafe) static var renderTickID: UInt64 = 0
 
     /// lock held (store).
     private func noteSyncFrameLocked(_ pb: CVPixelBuffer, at now: CFTimeInterval, previous: CFTimeInterval) {
@@ -186,6 +192,14 @@ final class VideoSlot {
 
     /// lock held (render thread). nil = use the newest frame (option has nothing to add here).
     private func pickSyncedLocked() -> (pb: CVPixelBuffer, at: CFTimeInterval)? {
+        let t = VideoSlot.renderTickID
+        if t == syncPickTick { return syncPick }
+        syncPickTick = t
+        syncPick = decidePickLocked()
+        return syncPick
+    }
+
+    private func decidePickLocked() -> (pb: CVPixelBuffer, at: CFTimeInterval)? {
         guard buffer != nil, syncFrames[syncIndex] != nil else { return nil }
         let tick = 1 / max(1, VideoSlot.programFPS)
         let now = CACurrentMediaTime()
@@ -211,6 +225,7 @@ final class VideoSlot {
     /// lock held.
     private func clearSyncLocked() {
         for i in 0..<syncFrames.count { syncFrames[i] = nil; syncTimes[i] = 0 }
+        syncPick = nil; syncPickTick = .max
         syncGuard = false
         syncDanger = 0
     }

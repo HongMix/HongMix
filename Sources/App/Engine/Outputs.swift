@@ -688,7 +688,7 @@ final class OutputChannel: ObservableObject, Identifiable {
             state = Int32(MC_STATE_ERROR)
             message = L("DeckLink 장치 분리됨 — 다시 연결되면 자동으로 복구합니다")
             // the card is gone: close off the main thread (the SDK may take a moment to give up on it)
-            if let d { DispatchQueue.global(qos: .userInitiated).async { mc_decklink_out_close(d) } }
+            if let d { DeckLinkCloser.close { mc_decklink_out_close(d) } }
             return
         }
         guard dlLost, dlRecoverWork == nil else { return }
@@ -1007,6 +1007,7 @@ final class OutputChannel: ObservableObject, Identifiable {
             // hotplug recovery re-opens on the index the device has now; otherwise the configured one
             let dlIndex = dlIndexOverride ?? c.deckLinkIndex
             let dlFlags: Int32 = UserDefaults.standard.bool(forKey: Self.deckLinkScheduledKey) ? MC_DL_OUT_SCHEDULED : 0
+            DeckLinkCloser.drain()     // a close still running (stop just before) frees the device first
             guard let h = mc_decklink_out_open2(Int32(dlIndex), Int32(x.width), Int32(x.height),
                                                 Int32(x.num), Int32(x.den * (dlInter ? 2 : 1)), keyOutput ? 1 : 0,
                                                 dlInter ? 1 : 0, dlFlags, &err, Int32(err.count)) else {
@@ -1163,7 +1164,9 @@ final class OutputChannel: ObservableObject, Identifiable {
             box?.release()
         }
         if let n = n { mc_ndi_send_close(n) }
-        if let d = d { mc_decklink_out_close(d) }
+        // 2.9.5: a scheduled DeckLink output waits up to 1 s for playback to stop: close it off the main thread
+        // (serial, and the next DeckLink open waits for it, so the device is free again). At quit: as before.
+        if let d = d { if waitForClose { DeckLinkCloser.drain(); mc_decklink_out_close(d) } else { DeckLinkCloser.close { mc_decklink_out_close(d) } } }
         running = false
         remainingSeconds = nil
         backupRemainingSeconds = nil
@@ -1700,5 +1703,27 @@ final class DeckLinkHotplug {
         AppLog.info("DeckLink device \(arrived ? "arrived" : "removed"): \(name)")
         for c in channels.allObjects { c.deckLinkHotplug(arrived: arrived, name: name) }
         for i in inputs.allObjects { i.deckLinkHotplug(arrived: arrived, name: name) }
+    }
+}
+
+
+/// 2.9.5: DeckLink closes run here, one at a time, off the main thread (a scheduled output's close waits up to
+/// 1 s; a removed card can make the SDK slow). An open first waits for closes still running (`drain`), so a stop
+/// followed by a start never finds the device busy. `drain` returns at once when nothing is closing.
+enum DeckLinkCloser {
+    private static let queue = DispatchQueue(label: "HongMix.decklink.close", qos: .userInitiated)
+    private static let pending = OSAllocatedUnfairLock(initialState: 0)
+
+    static func close(_ work: @escaping () -> Void) {
+        pending.withLock { $0 += 1 }
+        queue.async {
+            work()
+            pending.withLock { $0 -= 1 }
+        }
+    }
+
+    static func drain() {
+        guard pending.withLock({ $0 }) > 0 else { return }
+        queue.sync {}
     }
 }

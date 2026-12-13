@@ -144,8 +144,18 @@ void installCefAppProtocol() {
     class_addProtocol(c, @protocol(CefAppProtocol));
 }
 
-bool workTimerArmed() {
-    return g_workTimer && CFRunLoopTimerGetNextFireDate(g_workTimer) - CFAbsoluteTimeGetCurrent() < kFarFuture / 2;
+// 2.9.5: setting the timer's fire date and the "arm only if nothing sooner is set" check (after a slice) happen
+// under one lock, so a short delay Chromium asks for from another thread can't be pushed out to kMaxPumpDelay.
+std::mutex g_timerLock;
+
+// Main thread, after a slice: arm the next slice within `delaySeconds` unless one is already due sooner.
+void armWorkIfIdle(double delaySeconds) {
+    if (!g_workTimer) { return; }
+    std::lock_guard<std::mutex> l(g_timerLock);
+    double now = CFAbsoluteTimeGetCurrent();
+    double next = CFRunLoopTimerGetNextFireDate(g_workTimer);
+    if (next - now < kFarFuture / 2 && next <= now + delaySeconds) return;   // armed, and at least as soon
+    CFRunLoopTimerSetNextFireDate(g_workTimer, now + delaySeconds);
 }
 
 // Any thread (CFRunLoopPerformBlock / CFRunLoopTimerSetNextFireDate are thread-safe).
@@ -161,6 +171,7 @@ void scheduleWork(double delaySeconds) {
         CFRunLoopWakeUp(main);
         return;
     }
+    std::lock_guard<std::mutex> l(g_timerLock);
     CFRunLoopTimerSetNextFireDate(g_workTimer, CFAbsoluteTimeGetCurrent() + delaySeconds);
 }
 
@@ -177,8 +188,8 @@ void doPump() {
     if (g_reentered) {
         g_reentered = false;
         scheduleWork(0);
-    } else if (!workTimerArmed()) {
-        scheduleWork(kMaxPumpDelay);
+    } else {
+        armWorkIfIdle(kMaxPumpDelay);
     }
 }
 

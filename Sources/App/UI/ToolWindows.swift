@@ -127,6 +127,7 @@ private struct FittedToolWindow<Content: View>: View {
         let cur = w.contentLayoutRect.size
         var size = NSSize(width: max(cur.width, wantMinW), height: max(cur.height, wantH))
         if !sizedOnce && cur.width < width { size.width = min(width, visible.width) }   // first show: the default width
+        if !sizedOnce { size.height = wantH }   // 2.9.5 first show: exactly the content's height (no empty space)
         size.height = min(size.height, maxContentH)
         size.width = min(size.width, visible.width)
         sizedOnce = true

@@ -2184,7 +2184,7 @@ struct BusManagerSheet: View {
             }
         }
         .padding()
-        .frame(minWidth: 820, minHeight: 460)
+        .frame(minWidth: 820, minHeight: floating ? nil : 460)     // floating: as tall as its content (2.9.5)
         .frame(width: floating ? nil : 900, height: floating ? nil : 600)
         .modifier(ToolWindowMark(id: floating ? "audiomatrix" : nil))
         .modifier(FitIfFloating(floating: floating))
