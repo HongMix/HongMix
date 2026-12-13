@@ -137,7 +137,7 @@ struct TitleDeskWindow: View {
             Rectangle().fill(onAir ? Theme.program : .clear).frame(width: 4)
             VStack(alignment: .leading, spacing: 1) {
                 Text(c.name.isEmpty ? L("(이름 없음)") : c.name).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                Text(missing ? L("타이틀 입력 없음") : (shown.sorted { $0.key < $1.key }.first?.value ?? ""))
+                Text(missing ? L("타이틀 입력 없음") : subtitle(shown, title: c.title))
                     .font(.system(size: 10)).foregroundColor(missing ? .red : .secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -171,6 +171,12 @@ struct TitleDeskWindow: View {
             }
         }
         .id("\(c.id)\(tick)")
+    }
+
+    /// The card's first text in the title's own field order (the name, not "Description").
+    private func subtitle(_ values: [String: String], title: UUID) -> String {
+        let order = (engine.input(withID: title) as? TitleInput)?.document.fields.map(\.id) ?? values.keys.sorted()
+        return order.lazy.compactMap { values[$0] }.first { !$0.isEmpty } ?? ""
     }
 
     private func duplicate(_ c: TitleDeskCard, group: UUID) {
