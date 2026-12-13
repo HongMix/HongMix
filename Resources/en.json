@@ -3471,5 +3471,7 @@
   "끌어서 오디오 지연을 바꿉니다 (10 ms 단위)": "Drag to change the audio delay (10 ms steps)",
   "새 결과를 낼 만큼 말하는 장면이 아직 부족해 마지막 값을 보여 줍니다 · %@초 전": "Not enough clear speech yet for a new result, so this is the last value · %@ s ago",
   "웹 페이지 프로세스가 멈춰 다시 불러옵니다 (%@/3)": "The web page process stopped — reloading (%@/3)",
-  "웹 페이지가 1분에 3번 넘게 멈춰 다시 불러오기를 멈췄습니다 — 입력을 다시 시작하세요": "The web page stopped more than 3 times in a minute, so reloading has stopped — restart the input"
+  "웹 페이지가 1분에 3번 넘게 멈춰 다시 불러오기를 멈췄습니다 — 입력을 다시 시작하세요": "The web page stopped more than 3 times in a minute, so reloading has stopped — restart the input",
+  "런다운 항목 안의 런다운 이동 동작은 건너뜁니다": "Rundown moves inside a rundown item's actions are skipped",
+  "리플레이를 지우는 중입니다 — 잠시 뒤 다시 누르세요": "Clearing the replay buffer — press again in a moment"
 }
