@@ -171,7 +171,18 @@ typedef struct osession_s {
     struct kpkt *keep;        // packets written since the last checkpoint (spill replay)
     int nkeep, ckeep;
     int is_prev;              // old file being finished after a split
+    // Delay dump: the content skipped by a dump is cut out of the timeline. Subtracted (µs, converted to
+    // each stream's time base) from every packet written after the dump, so receivers and files see a
+    // continuous timeline instead of a multi-second jump.
+    int64_t dump_off_us;
 } osession;
+
+static void apply_dump_off(const osession *s, AVPacket *p, AVRational tb) {
+    if (!s->dump_off_us) return;
+    int64_t off = av_rescale_q(s->dump_off_us, AV_TIME_BASE_Q, tb);
+    if (p->pts != AV_NOPTS_VALUE) p->pts -= off;
+    if (p->dts != AV_NOPTS_VALUE) p->dts -= off;
+}
 
 static void open_timing_bsf(mc_output *o, osession *s);
 
@@ -1196,6 +1207,38 @@ static int dq_flush(mc_output *o, osession *s, int all) {
             if (s->vst && e->stream_index == s->vst->index && (e->flags & AV_PKT_FLAG_KEY)) { keep_from = i; break; }
         }
         int drop = keep_from < 0 ? o->dq_count : keep_from;
+        // Timeline gap the dump creates, measured on one reference stream (video, else audio) and applied
+        // to all streams, so A/V stay in sync. Only when something already went out: before that there is
+        // no timeline to continue. Small overlaps after the shift are dropped by mux_write's dts check.
+        AVStream *ref = s->vst ? s->vst : s->ast;
+        int ri = ref ? ref->index : -1;
+        if (drop > 0 && ri >= 0 && ri < (int)(sizeof(s->last_dts) / sizeof(s->last_dts[0])) &&
+            s->last_dts[ri] != INT64_MIN) {
+            int64_t first_us = INT64_MIN, dur_us = 0;
+            if (keep_from >= 0) {      // the kept keyframe is what airs next
+                dq_ent *e = &o->dq[(o->dq_head + keep_from) % o->dq_cap];
+                int64_t t = e->dts != AV_NOPTS_VALUE ? e->dts : e->pts;
+                if (t != AV_NOPTS_VALUE && e->tb.den > 0) {
+                    first_us = av_rescale_q(t, e->tb, AV_TIME_BASE_Q);
+                    dur_us = e->duration > 0 ? av_rescale_q(e->duration, e->tb, AV_TIME_BASE_Q) : 0;
+                }
+            } else {                   // all dropped: live packets continue right after the newest held one
+                for (int i = o->dq_count - 1; i >= 0; i--) {
+                    dq_ent *e = &o->dq[(o->dq_head + i) % o->dq_cap];
+                    int64_t t = e->dts != AV_NOPTS_VALUE ? e->dts : e->pts;
+                    if (e->stream_index != ri || t == AV_NOPTS_VALUE || e->tb.den <= 0) continue;
+                    dur_us = e->duration > 0 ? av_rescale_q(e->duration, e->tb, AV_TIME_BASE_Q) : 0;
+                    first_us = av_rescale_q(t, e->tb, AV_TIME_BASE_Q) + dur_us;
+                    break;
+                }
+            }
+            if (first_us != INT64_MIN) {
+                // last_dts is what was written (already shifted); first_us is a held, unshifted timestamp
+                int64_t last_us = av_rescale_q(s->last_dts[ri], ref->time_base, AV_TIME_BASE_Q);
+                int64_t gap = first_us - s->dump_off_us - (last_us + dur_us);
+                if (gap > 0) s->dump_off_us += gap;
+            }
+        }
         for (int i = 0; i < drop; i++) dq_pop(o, 0);
         o->delay_off = 1;
         all = 1;
@@ -1210,6 +1253,7 @@ static int dq_flush(mc_output *o, osession *s, int all) {
         if (p) {   // held from an earlier session: its time base may differ from this muxer's
             AVRational stb = s->oc->streams[p->stream_index]->time_base;
             if (etb.den > 0 && av_cmp_q(etb, stb) != 0) av_packet_rescale_ts(p, etb, stb);
+            apply_dump_off(s, p, stb);
         }
         popped = 1;
         if (!p) {   // unreadable from disk: skip it (decoder recovers at the next keyframe)
@@ -1322,6 +1366,7 @@ static int write_packets(mc_output *o, osession *s, AVCodecContext *enc, AVStrea
             if (pkt->pts != AV_NOPTS_VALUE) pkt->pts += off;
             if (pkt->dts != AV_NOPTS_VALUE) pkt->dts += off;
         }
+        if (dst == s) apply_dump_off(s, pkt, st->time_base);   // after a delay dump (0 otherwise)
         {
             int64_t t = pkt->dts != AV_NOPTS_VALUE ? pkt->dts : pkt->pts;
             if (pkt->pts != AV_NOPTS_VALUE && pkt->pts > t) t = pkt->pts;

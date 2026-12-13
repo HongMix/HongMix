@@ -144,6 +144,13 @@ final class TalentCue: ObservableObject {
            Date().timeIntervalSince(m) > maxAge {
             // too old to bring back: remember it as seen, so the 0.25 s sync doesn't apply it a moment later
             lastLive = try? Data(contentsOf: Self.liveURL)
+            // 2.9.4: but the settings and messages are kept — the file is the newest copy of them (either side
+            // writes it on every change), and edits made in Backstage while HongMix was gone were lost otherwise.
+            // What was on air (message, flash, blackout, timer) stays off.
+            if let d = lastLive, let l = try? JSONDecoder().decode(Live.self, from: d) {
+                if settings != l.settings { settings = l.settings }
+                if messages != l.messages { messages = l.messages }
+            }
             return
         }
         guard let d = try? Data(contentsOf: Self.liveURL), d != lastLive,

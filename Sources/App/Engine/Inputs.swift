@@ -91,7 +91,7 @@ final class FFmpegInput: CallbackInput {
         playlistIndex = index
         config.url = playlist[index]
         let old: OpaquePointer?
-        handleLock.lock(); old = handle; handle = nil; handleLock.unlock()
+        handleLock.lock(); old = handle; handle = nil; pendingSeekUs = nil; handleLock.unlock()
         position = 0
         // strong self until the old handle is closed: its threads call back into self (passUnretained)
         listQueue.async { [self] in
@@ -182,11 +182,20 @@ final class FFmpegInput: CallbackInput {
         withHandle { h in mc_input_set_audio_lead_us(h, lead) }
     }
 
-    private func withHandle(_ body: (OpaquePointer) -> Void) {
+    @discardableResult
+    private func withHandle(_ body: (OpaquePointer) -> Void) -> Bool {
         handleLock.lock()
-        if let h = handle { body(h) }
-        handleLock.unlock()
+        defer { handleLock.unlock() }
+        guard let h = handle else { return false }
+        body(h)
+        return true
     }
+
+    /// 2.9.5 (A15): a seek asked for while there is no decoder yet (List item switching: the old one closes in
+    /// the background before `start`) was dropped. Kept here and given to the decoder `start` opens. Play /
+    /// Pause / Loop / marks / rate need no queue: they are stored properties `start` applies (applyTransport).
+    /// handleLock.
+    private var pendingSeekUs: Int64?
 
     /// After a restart request the C thread still reports "finished" until it wakes up; ignore it briefly
     /// so the poll doesn't pause the clip again (that left a finished clip frozen on air).
@@ -299,7 +308,9 @@ final class FFmpegInput: CallbackInput {
         if isList, queuedListIndex != nil { listAdvanceHoldUntil = CACurrentMediaTime() + 1.5 }
         let us = Int64(max(0, seconds) * 1_000_000)
         audio.clear() // discard pre-seek PCM; the C scheduler restarts from the requested media PTS
-        withHandle { h in mc_input_seek(h, us) }
+        handleLock.lock()
+        if let h = handle { mc_input_seek(h, us); pendingSeekUs = nil } else { pendingSeekUs = us }
+        handleLock.unlock()
     }
 
     override func start() {
@@ -322,6 +333,8 @@ final class FFmpegInput: CallbackInput {
         }
         handleLock.lock()
         handle = h
+        // a seek asked for before the decoder existed (see pendingSeekUs); a new handle starts unpaused at 0
+        if let h, let us = pendingSeekUs { mc_input_seek(h, us); pendingSeekUs = nil }
         handleLock.unlock()
         if h == nil { postStatus(Int32(MC_STATE_ERROR), L("입력을 시작할 수 없음")) }
         applyTransport()
@@ -332,6 +345,7 @@ final class FFmpegInput: CallbackInput {
         handleLock.lock()
         let h = handle
         handle = nil
+        pendingSeekUs = nil
         handleLock.unlock()
         if let h = h { mc_input_close(h) }
         video.clear()
@@ -341,7 +355,8 @@ final class FFmpegInput: CallbackInput {
     override func restart() {
         if isList, queuedListIndex != nil { listAdvanceHoldUntil = CACurrentMediaTime() + 1.5 }
         restartGraceUntil = CACurrentMediaTime() + 1.0
-        withHandle { h in mc_input_restart(h) }
+        // no decoder yet: the one `start` opens begins at the start point anyway; drop an older queued seek
+        if !withHandle({ h in mc_input_restart(h) }) { handleLock.lock(); pendingSeekUs = nil; handleLock.unlock() }
         if supportsTransport && !playing { playing = true }
     }
 }
@@ -467,19 +482,58 @@ final class OMTInput: CallbackInput {
 
 final class DeckLinkInput: CallbackInput {
     private var handle: OpaquePointer?
+    private var deviceName: String?
+    private var waitingForDevice = false
 
     override func start() {
         guard handle == nil else { return }
+        waitingForDevice = false
+        open(index: config.deckLinkIndex)
+        deviceName = OutputChannel.deckLinkName(at: config.deckLinkIndex)
+        if DeckLinkHotplug.enabled { DeckLinkHotplug.shared.register(input: self) }
+    }
+
+    private func open(index: Int) {
         var err = [CChar](repeating: 0, count: 256)
-        handle = mc_decklink_in_open(Int32(config.deckLinkIndex), makeCallbacks(), &err, Int32(err.count))
+        handle = mc_decklink_in_open(Int32(index), makeCallbacks(), &err, Int32(err.count))
         if handle == nil { postStatus(Int32(MC_STATE_ERROR), String(cString: err)) }
     }
 
-    override func stop() {
+    /// 2.9.4 (`decklinkHotplugRecover`, off by default, untested on hardware): the device was unplugged → close and
+    /// wait; a device with the same name arrives → open it again (its index may have changed). Main thread.
+    func deckLinkHotplug(arrived: Bool, name: String) {
+        guard DeckLinkHotplug.enabled, name == deviceName else { return }
+        if !arrived {
+            guard handle != nil else { return }
+            closeHandle()
+            waitingForDevice = true
+            postStatus(Int32(MC_STATE_ERROR), L("DeckLink 장치 분리됨 — 다시 연결되면 자동으로 복구합니다"))
+            return
+        }
+        guard waitingForDevice else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, self.waitingForDevice, self.handle == nil else { return }
+            let idx = Int(mc_decklink_find_device(name, Int32(self.config.deckLinkIndex)))
+            guard idx >= 0 else { return }
+            self.open(index: idx)     // config.deckLinkIndex stays as saved
+            if self.handle != nil {
+                self.waitingForDevice = false     // a failed reopen keeps waiting for the next arrival
+                AppLog.info("DeckLink input reopened: \(name)")
+            }
+        }
+    }
+
+    private func closeHandle() {
         if let h = handle {
             handle = nil
             mc_decklink_in_close(h)
         }
+    }
+
+    override func stop() {
+        waitingForDevice = false
+        DeckLinkHotplug.shared.unregister(input: self)
+        closeHandle()
         video.clear()
         audio.clear()
     }

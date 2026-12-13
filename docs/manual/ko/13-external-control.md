@@ -110,3 +110,8 @@ Function=OverlayInput2In&Input=이름 자막
 ---
 
 [← 12. 웹 리모트와 웹 서버](12-web-remote.md) · [목차](README.md) · [14. HyperDeck과 Videohub →](14-hyperdeck-videohub.md)
+
+## TCP 로그인과 토큰 (2.9.4)
+**설정 › 네트워크 › TCP에도 비밀번호 요구**를 켜면 TCP 8099 클라이언트는 첫 줄에 `AUTH <비밀번호 또는 토큰>`을 보내야 합니다 (응답 `AUTH OK` / `AUTH ER`). 10초 안에 보내지 않거나 다른 명령을 먼저 보내면 연결을 끊습니다. 1분에 5번 틀리면 그 기기는 1분 기다립니다. 이 맥도 예외가 아닙니다.
+**TCP 토큰**은 비밀번호 대신 씁니다. "전환만" 토큰은 컷·전환·스팅어·오버레이·볼륨·음소거·런다운 다음/이전만 되고, 파일·설정·출력 시작/정지는 `FUNCTION ER Not allowed with this token`으로 거절됩니다. "전체"는 비밀번호와 같습니다. 토큰은 만들 때 한 번만 전체가 보이니 복사해 두세요.
+- 주의: Companion vMix 모듈은 AUTH를 보내지 않습니다. 켜기 전에 Companion 쪽 설정을 확인하세요. 끄면 예전처럼 로그인 없이 됩니다.

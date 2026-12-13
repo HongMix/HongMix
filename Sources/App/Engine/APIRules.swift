@@ -38,6 +38,16 @@ enum APIRules {
         mutating func succeeded() { failures = [] }
     }
 
+    /// 2.9.4: a line of an HTTP request (request line or header) arriving on the TCP API port.
+    static func looksLikeHTTP(_ line: String) -> Bool {
+        let first = line.prefix { $0 != " " }
+        let methods: Set<String> = ["GET", "POST", "PUT", "HEAD", "OPTIONS", "DELETE", "PATCH", "CONNECT", "TRACE"]
+        if methods.contains(first.uppercased()), line.range(of: " HTTP/", options: .caseInsensitive) != nil { return true }
+        // "Host: …", "Origin: …", "Content-Type: …": a header name followed by ": " (no TCP command looks like that)
+        if first.count > 1, first.hasSuffix(":"), first.dropLast().allSatisfy({ $0.isLetter || $0 == "-" }) { return true }
+        return false
+    }
+
     /// The password from an "Authorization: Basic …" header (any user name).
     static func basicPassword(_ header: String?) -> String? {
         guard let a = header, a.lowercased().hasPrefix("basic "), let d = Data(base64Encoded: String(a.dropFirst(6))),
@@ -52,5 +62,138 @@ enum APIRules {
         if h == "localhost" || h.hasSuffix(".local") { return true }
         let parts = h.split(separator: ".", omittingEmptySubsequences: false)
         return parts.count == 4 && parts.allSatisfy { UInt8($0) != nil }
+    }
+
+    // MARK: TCP 8099 sign-in (2.9.4): "AUTH <password or token>" and scoped tokens
+
+    /// What a TCP connection may do. `switch`: switching, transitions, overlays, audio levels, rundown next —
+    /// no files, settings, outputs start/stop or test hooks. `full`: everything (as before).
+    enum TCPScope: String { case `switch`, full }
+
+    /// A token from Settings › Network (defaults `apiTCPTokens`: [{name, token, scope}]).
+    struct TCPToken: Equatable { var name: String; var token: String; var scope: TCPScope }
+
+    /// Shorter stored tokens are ignored (a typed "1234" must not open the switcher).
+    static let tcpTokenMinLength = 16
+
+    /// The stored token list; an unknown scope counts as `switch` (the smaller right).
+    static func tcpTokens(from plist: Any?) -> [TCPToken] {
+        guard let list = plist as? [[String: Any]] else { return [] }
+        return list.compactMap { d in
+            guard let t = (d["token"] as? String)?.trimmingCharacters(in: .whitespaces), t.count >= tcpTokenMinLength else { return nil }
+            let scope = TCPScope(rawValue: ((d["scope"] as? String) ?? "").lowercased()) ?? .switch
+            return TCPToken(name: (d["name"] as? String) ?? "", token: t, scope: scope)
+        }
+    }
+    static func plist(_ tokens: [TCPToken]) -> [[String: String]] {
+        tokens.map { ["name": $0.name, "token": $0.token, "scope": $0.scope.rawValue] }
+    }
+
+    /// A new random token: 32 letters/digits (about 190 bits) from the system's secure generator.
+    static func newTCPToken(length: Int = 32) -> String {
+        let chars = Array("ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789")
+        var rng = SystemRandomNumberGenerator()
+        return String((0..<max(length, 24)).map { _ in chars[Int.random(in: 0..<chars.count, using: &rng)] })
+    }
+
+    /// Constant-time compare: the time taken doesn't tell how much of a guess was right.
+    static func secretMatches(_ a: String, _ b: String) -> Bool {
+        guard !a.isEmpty, !b.isEmpty else { return false }
+        let x = Array(a.utf8), y = Array(b.utf8)
+        var diff = x.count ^ y.count
+        for i in 0..<max(x.count, y.count) { diff |= Int((i < x.count ? x[i] : 0) ^ (i < y.count ? y[i] : 0)) }
+        return diff == 0
+    }
+
+    /// TCP needs "AUTH …" first only with the option on and something to check (a password or a token).
+    /// Option off (default) = as before: no sign-in, full rights; a client may still AUTH with a token to narrow itself.
+    static func tcpAuthRequired(option: Bool, password: String, tokens: [TCPToken]) -> Bool {
+        option && (!password.isEmpty || !tokens.isEmpty)
+    }
+
+    /// The scope a secret opens: the API password = full, a token = its scope, anything else = nil.
+    static func tcpScope(forSecret secret: String, password: String, tokens: [TCPToken]) -> TCPScope? {
+        var found: TCPScope?
+        if secretMatches(secret, password) { found = .full }
+        for t in tokens where found == nil && secretMatches(secret, t.token) { found = t.scope }
+        return found
+    }
+
+    /// One TCP connection's sign-in state. Every line goes through `next`; the server does what it says.
+    struct TCPAuthSession {
+        enum Step: Equatable {
+            case authOK                  // reply "AUTH OK"
+            case authFailed(String)      // reply "AUTH ER <why>" and close
+            case refused(String)         // reply "<CMD> ER <why>" and close (a command before AUTH)
+            case run(TCPScope)           // run the command with this scope
+        }
+        private(set) var scope: TCPScope?           // nil = not signed in yet
+        private(set) var signedIn = false           // sent a right AUTH
+        private var secret = ""                     // kept only to notice a removed token (never logged)
+        init(required: Bool) { scope = required ? nil : .full }
+
+        /// The password / token this connection signed in with no longer opens the same scope.
+        func secretGone(password: String, tokens: [TCPToken]) -> Bool {
+            signedIn && APIRules.tcpScope(forSecret: secret, password: password, tokens: tokens) != scope
+        }
+
+        mutating func next(command: String, argument: String, password: String, tokens: [TCPToken],
+                           guard g: inout WebPageGuard, now: Double) -> Step {
+            if command.uppercased() == "AUTH" {
+                if g.blocked(now: now) { return .authFailed("Too many wrong passwords, wait a minute") }
+                guard let s = APIRules.tcpScope(forSecret: argument, password: password, tokens: tokens) else {
+                    g.failed(now: now)
+                    return .authFailed("Wrong password")
+                }
+                g.succeeded()
+                scope = s
+                signedIn = true
+                secret = argument
+                return .authOK
+            }
+            guard let s = scope else { return .refused("Send AUTH <password> first") }
+            return .run(s)
+        }
+    }
+
+    /// Per-function scope table (the one place): functions a `switch` token may run. Everything else needs `full`.
+    static let tcpSwitchFunctions: Set<String> = [
+        // switching / transitions (by effect name: TransitionType labels)
+        "cut", "cutdirect", "activeinput", "previewinput", "previewinputnext", "previewinputprevious", "quickplay",
+        "fadetoblack", "ftb", "setfader",
+        "fade", "merge", "wipe", "slide", "fly", "crosszoom", "zoom",
+        // overlays
+        "overlayinputalloff",
+        // audio levels and mute
+        "setvolume", "setvolumefade", "setbalance", "audio", "audioon", "audiooff",
+        "setmastervolume", "setheadphonesvolume", "masteraudio", "masteraudioon", "masteraudiooff",
+        // rundown
+        "rundownnext", "rundownprevious",
+    ]
+
+    /// The scope a function needs; unknown functions need `full`.
+    static func tcpRequiredScope(_ function: String) -> TCPScope {
+        let fn = function.trimmingCharacters(in: .whitespaces).lowercased()
+        if tcpSwitchFunctions.contains(fn) { return .switch }
+        func digitSuffix(_ prefix: String) -> Bool {         // Transition1…4, Stinger1…4
+            guard fn.hasPrefix(prefix) else { return false }
+            let r = fn.dropFirst(prefix.count)
+            return r.count == 1 && ("1"..."4").contains(String(r))
+        }
+        if digitSuffix("transition") || digitSuffix("stinger") { return .switch }
+        if fn.hasPrefix("overlayinput") {                    // OverlayInput1…4[In|Out|Off|Last|Zoom]
+            let r = fn.dropFirst("overlayinput".count)
+            if let c = r.first, ("1"..."4").contains(String(c)), ["", "in", "out", "off", "last", "zoom"].contains(String(r.dropFirst())) {
+                return .switch
+            }
+        }
+        if fn.hasPrefix("setbus"), fn.hasSuffix("volume"), (1...2).contains(fn.count - 12) { return .switch }   // SetBusAVolume
+        if fn.hasPrefix("bus"), fn.count > 3, ["audio", "audioon", "audiooff"].contains(String(fn.dropFirst(4))),
+           fn.dropFirst(3).first?.isLetter == true { return .switch }                                            // BusAAudioOn
+        return .full
+    }
+
+    static func tcpScopePermits(_ have: TCPScope, function: String) -> Bool {
+        have == .full || tcpRequiredScope(function) == .switch
     }
 }

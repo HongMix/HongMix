@@ -2,6 +2,7 @@
 // Build requires the NDI SDK headers (NDI SDK for Apple: "/Library/NDI SDK for Apple/include").
 #include "mc_core.h"
 #include "mc_util.h"
+#include <CoreVideo/CoreVideo.h>
 
 #include <dlfcn.h>
 #include <stdio.h>
@@ -569,6 +570,10 @@ struct mc_ndi_send {
     mc_mailbox box;
     pthread_mutex_t alock;
     mc_audio_fifo afifo;
+    /* 2.9.4: a retained CVPixelBufferRef handed over by the render thread (mc_ndi_send_pixelbuffer),
+       under box.lock. The send thread copies it out itself, so the render thread no longer copies
+       the whole frame (≈1 ms per 1080p frame, waiting on this lock while the sender copied too). */
+    CVPixelBufferRef pending_pb;
 };
 
 static void *ndi_send_thread(void *arg) {
@@ -583,24 +588,51 @@ static void *ndi_send_thread(void *arg) {
     int abuf_frames = 0;
     for (;;) {
         pthread_mutex_lock(&s->box.lock);
-        while (!s->box.has_frame && !s->box.stop) pthread_cond_wait(&s->box.cond, &s->box.lock);
+        while (!s->box.has_frame && !s->pending_pb && !s->box.stop) pthread_cond_wait(&s->box.cond, &s->box.lock);
         if (s->box.stop) {
             pthread_mutex_unlock(&s->box.lock);
             break;
         }
-        if (!bufs[0] || lw != s->box.width || lh != s->box.height) {
+        CVPixelBufferRef pb = s->pending_pb;
+        s->pending_pb = NULL;
+        int fw = s->box.width, fh = s->box.height;
+        if (pb) {
+            fw = (int)CVPixelBufferGetWidth(pb);
+            fh = (int)CVPixelBufferGetHeight(pb);
+            if (s->box.has_frame) s->box.dropped++;      // the newer frame wins
+            s->box.has_frame = 0;
+            pthread_mutex_unlock(&s->box.lock);          // copy out of the pixel buffer without the lock
+        }
+        if (!bufs[0] || lw != fw || lh != fh) {
             if (bufs[0] || bufs[1]) g_ndi->send_send_video_async_v2(s->send, NULL);   // flush before freeing
             free(bufs[0]);
             free(bufs[1]);
-            lw = s->box.width;
-            lh = s->box.height;
+            lw = fw;
+            lh = fh;
             bufs[0] = (uint8_t *)malloc((size_t)lw * lh * 4);
             bufs[1] = (uint8_t *)malloc((size_t)lw * lh * 4);
         }
         local = bufs[cur];
-        if (local) memcpy(local, s->box.data, (size_t)lw * lh * 4);
-        s->box.has_frame = 0;
-        pthread_mutex_unlock(&s->box.lock);
+        if (pb) {
+            int ok = 0;
+            if (local && CVPixelBufferGetPixelFormatType(pb) == kCVPixelFormatType_32BGRA &&
+                CVPixelBufferLockBaseAddress(pb, kCVPixelBufferLock_ReadOnly) == kCVReturnSuccess) {
+                const uint8_t *src = (const uint8_t *)CVPixelBufferGetBaseAddress(pb);
+                size_t st = CVPixelBufferGetBytesPerRow(pb), row = (size_t)lw * 4;
+                if (src) {
+                    if (st == row) memcpy(local, src, row * lh);
+                    else for (int y = 0; y < lh; y++) memcpy(local + (size_t)y * row, src + (size_t)y * st, row);
+                    ok = 1;
+                }
+                CVPixelBufferUnlockBaseAddress(pb, kCVPixelBufferLock_ReadOnly);
+            }
+            CVPixelBufferRelease(pb);
+            if (!ok) continue;
+        } else {
+            if (local) memcpy(local, s->box.data, (size_t)lw * lh * 4);
+            s->box.has_frame = 0;
+            pthread_mutex_unlock(&s->box.lock);
+        }
         if (!local) continue;
 
         // audio accumulated since last video frame
@@ -682,6 +714,18 @@ void mc_ndi_send_video(mc_ndi_send *s, const uint8_t *bgra, int width, int heigh
     if (s && bgra) mc_mailbox_put(&s->box, bgra, width, height, stride);
 }
 
+void mc_ndi_send_pixelbuffer(mc_ndi_send *s, void *pixel_buffer) {
+    if (!s || !pixel_buffer) return;
+    CVPixelBufferRef pb = CVPixelBufferRetain((CVPixelBufferRef)pixel_buffer);
+    pthread_mutex_lock(&s->box.lock);
+    CVPixelBufferRef old = s->pending_pb;
+    if (old) s->box.dropped++;
+    s->pending_pb = pb;
+    pthread_cond_signal(&s->box.cond);
+    pthread_mutex_unlock(&s->box.lock);
+    if (old) CVPixelBufferRelease(old);
+}
+
 void mc_ndi_send_audio(mc_ndi_send *s, const float *stereo, int frames) {
     if (!s || !stereo) return;
     pthread_mutex_lock(&s->alock);
@@ -701,6 +745,7 @@ void mc_ndi_send_close(mc_ndi_send *s) {
     pthread_cond_signal(&s->box.cond);
     pthread_mutex_unlock(&s->box.lock);
     pthread_join(s->thread, NULL);
+    if (s->pending_pb) { CVPixelBufferRelease(s->pending_pb); s->pending_pb = NULL; }
     g_ndi->send_destroy(s->send);
     mc_mailbox_destroy(&s->box);
     mc_afifo_free(&s->afifo);
@@ -737,6 +782,7 @@ mc_ndi_send *mc_ndi_send_open(const char *n, int a, int b) {
     return NULL;
 }
 void mc_ndi_send_video(mc_ndi_send *s, const uint8_t *p, int w, int h, int st) { (void)s; (void)p; (void)w; (void)h; (void)st; }
+void mc_ndi_send_pixelbuffer(mc_ndi_send *s, void *pb) { (void)s; (void)pb; }
 void mc_ndi_send_audio(mc_ndi_send *s, const float *p, int f) { (void)s; (void)p; (void)f; }
 int mc_ndi_send_connections(mc_ndi_send *s) { (void)s; return 0; }
 void mc_ndi_send_close(mc_ndi_send *s) { (void)s; }

@@ -834,6 +834,8 @@ class InputSource: ObservableObject, Identifiable {
     static var heldChanged: (() -> Void)?
     /// Engine hook: should a change to this input wait for the next take? (main thread)
     static var holdOnAir: ((InputSource) -> Bool)?
+    /// 2.9.4: inputs whose next look change waits for the take even with "changes direct live" on (colour match)
+    static var forceHold: Set<UUID> = []
     /// Something waits for the next take (look; a MultiLayout also its box changes).
     var hasHeld: Bool { heldAdjust != nil }
 

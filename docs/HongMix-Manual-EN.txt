@@ -772,6 +772,12 @@ The small button in the Preview monitor's title bar chooses when changes to the 
 > [!TIP]
 > Use it when you need to fine-tune a PIP position or color on air without letting viewers watch you adjust it — set it to On take.
 
+Stinger 1–4 (2.9.4)
+--------------------------------------
+Pick Stinger 1–4 by name in the transition column's Stinger picker and run it with STINGER. ⌃⌥1–4 run each stinger directly (⌥1–4 pick transitions 1–4).
+Tools › Stinger Settings (⌥⌘S): for each tab 1–4 set the name, media (codec, alpha), length, a 12-frame filmstrip with how much each frame covers, Find automatically (cut point), sound and level, and "program −10 dB during the stinger". Play in Preview plays it in Preview only and puts the previous Preview back when it ends (not on air).
+- Tip: the level and −10 dB affect Audio Auto (AFV) channels only.
+
 5. Overlays 1–8
 ==============================
 
@@ -953,6 +959,11 @@ Person tracking
 > [!WARNING]
 > Tracking is computed on the Mac with Vision. Always test it with the real camera and lighting before the show.
 
+Camera color match (2.9.4)
+----------------------------------------------------
+Tools › Camera Color Match (⌥⌘C): choose the reference camera and the cameras to match, pick a method (color chart, same scene or skin tones) and Measure. The reference is on the left; on the right, drag the line to compare the target before / after (live). In the scopes below (RGB parade, vectorscope, waveform) the target's original is grey and the match is in color. It shows ΔE average and largest, a verdict and the table of values (temp/tint, gain, gamma, lift, saturation).
+Apply shows the change in Preview and this window first by default, then takes it on air over one second. Original or ⌘Z puts it back. Optionally save a .cube LUT.
+
 7. Audio mixer
 ============================
 
@@ -1088,6 +1099,10 @@ Plug in a Behringer X-Touch (or a Mackie Control-compatible device) and its moto
 
 > [!NOTE]
 > The X-Touch was tested with a simulator, not real hardware. Please try it on a real unit and let us know.
+
+Audio matrix (2.9.4)
+----------------------------------------
+Tools › Audio Matrix (⌥⌘U): inputs × Master and buses A–G. Click a cell to turn a send on/off, drag up/down for the send level (dB), ⌥-click for Pre (blue, ignores the fader) / Post (green, follows the fader). Bus names (editable) and bus meters are at the top; "Always in the mixer" and the bus each output carries (mix-minus for stream outputs) are at the bottom. With many inputs only the input rows scroll.
 
 8. Titles and MultiView
 ==============================================
@@ -1559,6 +1574,10 @@ Snapshot
 
 ⋯ Tools › Save Snapshot: saves the current Program as a PNG.
 
+AUX video matrix (2.9.4)
+------------------------------------------------
+Tools › AUX Video Matrix (⌥⌘A): each Output 2–4 row has PGM / CLEAN / PVW / MV / input keys; a press switches that output's source at once. The source going out is orange and an output on air shows ON AIR. A locked row needs a second press within 2 s. Always on top keeps the window above the others.
+
 10. Replay and live captions
 ========================================================
 
@@ -1786,6 +1805,10 @@ Changes apply immediately.
 
 > [!WARNING]
 > Without a password, you get a warning that anyone on the same network can switch the stream. On a network shared by many people, such as venue Wi-Fi, always set a password.
+
+Files from other devices (2.9.3): when another device names a file or folder (AddInput Video/Image/PDF/Photos, ListAdd, SetLUT, SetImage, VideoCueAdd, record backup / spill folder), it must be in Movies, Pictures, Music, Desktop, Downloads or on an external disk (/Volumes). Documents, Library, hidden folders and system folders are refused; stream inputs take only network addresses (rtmp, srt, rtsp, http…). On this Mac nothing changes. To allow every folder as before: defaults write com.hongseunghoon.HongMix remoteAnyFilePath -bool true (takes effect at once).
+
+Limits for other devices (2.9.4): another device can't store file, address or test functions in a schedule (ScheduleAdd) or a MIDI mapping (MIDILearn), because stored actions run with this Mac's rights. StreamingSetURL takes network addresses only, VideoCueListSave saves .hmcues files only, and the media inside a loaded cue list follow the same folder rule. Image cells of a data source added from another device use web pictures only. Time Machine backup disks are refused. A rundown item's actions run with this Mac's rights wherever NEXT was pressed. An HTTP request arriving on TCP 8099 closes the connection at once, and 5 wrong web/HTTP passwords in a minute from one device block that device for a minute.
 
 Web pages may connect (browser on this Mac, password required): off by default. Commands that another website sends through a browser are always blocked. When you turn this option on, a web page opened in a browser on this Mac (for example a webinar platform) is allowed to operate HongMix only when it sends the password in an X-HongMix-Key header. Browsers on other devices don't work, and after 5 wrong passwords it is blocked for a minute.
 
@@ -2022,6 +2045,12 @@ Settings › MIDI:
 
 Test every assignment before the show.
 
+TCP sign-in and tokens (2.9.4)
+------------------------------------------------------------
+Turn on Settings › Network › Require password on TCP too and TCP 8099 clients must send AUTH <password or token> as their first line (reply AUTH OK / AUTH ER). A client that sends nothing within 10 s, or another command first, is disconnected. After 5 wrong tries in a minute, that device waits a minute. This Mac isn't exempt.
+TCP tokens can be used instead of the password. A "Switch only" token can cut, run transitions, stingers and overlays, set volume and mute, and go to the next/previous rundown item; files, settings and output start/stop are refused (FUNCTION ER Not allowed with this token). "Full" equals the password. A token is shown in full only when it's made, so copy it then.
+- Note: Companion's vMix module doesn't send AUTH. Check your Companion setup before turning this on. Off = as before, no sign-in.
+
 14. HyperDeck and Videohub
 ====================================================
 
@@ -2180,6 +2209,14 @@ Shortcuts
 ------------------
 
 Press a key to attach a function. You can also set an input number or name and a value. Some functions, such as NextPicture / PreviousPicture, control Program (or Preview if there is none) when the input is left empty.
+
+Engine (2.9.4)
+----------------------------
+- Auto-restart a failed recording into a new file (on by default): if a disk write error stops a recording, it restarts into a new file after 2, 5 or 10 s (up to 5 times). A recording you stop yourself isn't restarted.
+- DeckLink scheduled playback (off, untested on hardware): outputs run on the card's clock. Applies when the output restarts.
+- Recover DeckLink outputs when the device is reconnected (off, untested on hardware): outputs and inputs reopen on the device with the same name.
+- Input frame sync (off): moves the pick point when input frames land on the tick boundary and repeat or skip. Applies after restarting the app.
+- Browser popups: open in this input (default, as before) or block. Applies when the page reopens.
 
 16. Troubleshooting and known limits
 ================================================================

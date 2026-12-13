@@ -201,7 +201,7 @@ struct RundownView: View {
     static let common = ["Cut", "Fade", "CutDirect", "PreviewInput", "OverlayInput1In", "OverlayInput1Out",
                          "OverlayInput2In", "OverlayInput2Out", "OverlayInputAllOff", "SetText", "Play", "Pause",
                          "Restart", "AudioOn", "AudioOff", "SetVolume", "StartRecording", "StopRecording",
-                         "StartStreaming", "StopStreaming", "StartCountdown", "FadeToBlack", "Stinger1"]
+                         "StartStreaming", "StopStreaming", "StartCountdown", "FadeToBlack", "Stinger1", "Stinger2", "Stinger3", "Stinger4"]
 
     static func clock(_ s: Double) -> String {
         let t = Int(s.rounded(.down))

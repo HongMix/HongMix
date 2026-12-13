@@ -60,3 +60,8 @@ The small button in the Preview monitor's title bar chooses when changes to the 
 ---
 
 [← 3. Adding inputs](03-inputs.md) · [Contents](README.md) · [5. Overlays 1–8 →](05-overlays.md)
+
+## Stinger 1–4 (2.9.4)
+Pick **Stinger 1–4** by name in the transition column's Stinger picker and run it with **STINGER**. **⌃⌥1–4** run each stinger directly (⌥1–4 pick transitions 1–4).
+**Tools › Stinger Settings (⌥⌘S)**: for each tab 1–4 set the name, media (codec, alpha), length, a 12-frame filmstrip with how much each frame covers, **Find automatically** (cut point), sound and level, and "program −10 dB during the stinger". **Play in Preview** plays it in Preview only and puts the previous Preview back when it ends (not on air).
+- Tip: the level and −10 dB affect Audio Auto (AFV) channels only.

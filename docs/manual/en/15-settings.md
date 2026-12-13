@@ -102,3 +102,10 @@ Press a key to attach a function. You can also set an input number or name and a
 ---
 
 [← 14. HyperDeck and Videohub](14-hyperdeck-videohub.md) · [Contents](README.md) · [16. Troubleshooting and known limits →](16-troubleshooting.md)
+
+## Engine (2.9.4)
+- **Auto-restart a failed recording into a new file** (on by default): if a disk write error stops a recording, it restarts into a new file after 2, 5 or 10 s (up to 5 times). A recording you stop yourself isn't restarted.
+- **DeckLink scheduled playback** (off, untested on hardware): outputs run on the card's clock. Applies when the output restarts.
+- **Recover DeckLink outputs when the device is reconnected** (off, untested on hardware): outputs and inputs reopen on the device with the same name.
+- **Input frame sync** (off): moves the pick point when input frames land on the tick boundary and repeat or skip. Applies after restarting the app.
+- **Browser popups**: open in this input (default, as before) or block. Applies when the page reopens.

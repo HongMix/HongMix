@@ -130,3 +130,6 @@ Plug in a Behringer X-Touch (or a Mackie Control-compatible device) and its moto
 ---
 
 [← 6. Input settings](06-input-settings.md) · [Contents](README.md) · [8. Titles and MultiView →](08-titles-multiview.md)
+
+## Audio matrix (2.9.4)
+**Tools › Audio Matrix (⌥⌘U)**: inputs × Master and buses A–G. Click a cell to turn a send on/off, drag up/down for the send level (dB), ⌥-click for Pre (blue, ignores the fader) / Post (green, follows the fader). Bus names (editable) and bus meters are at the top; "Always in the mixer" and the bus each output carries (mix-minus for stream outputs) are at the bottom. With many inputs only the input rows scroll.

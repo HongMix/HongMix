@@ -4,6 +4,7 @@ import QuartzCore
 import VideoToolbox
 import CoreGraphics
 import CoreText
+import os
 
 /// Program/output video format.
 struct VideoFormat: Codable, Hashable, Identifiable {
@@ -92,9 +93,45 @@ enum InputTileRate {
     }
 }
 
+/// 2.9.5 (A17): the per-frame locks (VideoSlot, AudioRing) are os_unfair_lock instead of NSLock: no Objective-C
+/// message per lock, and the kernel boosts the holder (no priority inversion against the render / mixer thread).
+/// Same semantics as before: not recursive, always unlocked on the thread that locked it.
+typealias FrameLock = OSAllocatedUnfairLock<Void>
+
+/// 2.9.5 B-6: optional input frame sync (see VideoSlot.pickSyncedLocked). Read once at launch.
+enum InputFrameSync {
+    static let key = "inputFrameSync"
+    static let enabled = UserDefaults.standard.bool(forKey: key)
+
+    struct Decision: Equatable {
+        var minAge: Double      // 0 = newest frame (unchanged behaviour)
+        var danger: Double
+        var guarding: Bool
+    }
+
+    /// Pure decision for one render pick. `age`: how long ago the newest frame arrived; `tick`: program frame
+    /// duration; `inputInterval`: smoothed source frame interval (0 = unknown). Two pick boundaries: a frame
+    /// is taken once it is 0 old (as without the option) or half a tick old (`guarding`). When most recent
+    /// arrivals fall within 20 % of a tick of the boundary in use, it switches to the other one (one repeated
+    /// or skipped frame, then stable again), so the pick never flips with every bit of jitter.
+    static func decide(age: Double, tick: Double, inputInterval: Double, danger: Double, guarding: Bool) -> Decision {
+        // only sources not faster than the program (60 fps into 30 always has a fresh frame) and still live
+        guard tick > 0, inputInterval >= tick * 0.9, age >= 0, age < max(inputInterval, tick) * 1.5 else {
+            return Decision(minAge: 0, danger: 0, guarding: false)
+        }
+        var phase = age.truncatingRemainder(dividingBy: tick) / tick       // 0…1 of a tick
+        if guarding { phase = (phase + 0.5).truncatingRemainder(dividingBy: 1) }   // relative to the boundary in use
+        let near = phase < 0.2 || phase > 0.8
+        var d = danger + 0.1 * ((near ? 1 : 0) - danger)
+        var g = guarding
+        if d > 0.5 { g.toggle(); d = 0 }
+        return Decision(minAge: g ? tick / 2 : 0, danger: d, guarding: g)
+    }
+}
+
 final class VideoSlot {
-    private let lock = NSLock()
-    private let monitorLock = NSLock()
+    private let lock = FrameLock()
+    private let monitorLock = FrameLock()
     private let monitorQueue = DispatchQueue(label: "hongmix.monitor-proxy", qos: .userInitiated)
     private var buffer: CVPixelBuffer?
     private var pool: CVPixelBufferPool?
@@ -114,8 +151,68 @@ final class VideoSlot {
         lock.lock()
         defer { lock.unlock() }
         if let s = _substitute { renderedArrival = 0; return s }
+        if InputFrameSync.enabled, !followsProgramRate, let picked = pickSyncedLocked() {
+            renderedArrival = picked.at
+            return picked.pb
+        }
         renderedArrival = buffer == nil ? 0 : lastTime
         return buffer
+    }
+
+    // MARK: 2.9.5 B-6 input frame sync (off by default: defaults `inputFrameSync`)
+    // A source on its own clock whose frames arrive right around the render tick flips between "this tick"
+    // and "next tick" with every bit of arrival jitter: a doubled frame followed by a skipped one (judder).
+    // With the option on, the slot keeps its last 3 frames with their arrival times; while the arrival phase
+    // sits within 20 % of a tick of the pick time, a frame must be at least half a tick old to be picked, so
+    // the choice is stable (the same frame age every tick). Costs up to one program frame of extra video
+    // latency only while that is the case; otherwise the newest frame is picked exactly as before.
+    private var syncFrames: [CVPixelBuffer?] = [nil, nil, nil]
+    private var syncTimes: [CFTimeInterval] = [0, 0, 0]
+    private var syncIndex = 0
+    private var syncInterval: Double = 0      // smoothed arrival interval
+    private var syncDanger: Double = 0        // smoothed share of ticks whose newest frame is near the pick time
+    private var syncGuard = false
+
+    /// lock held (store).
+    private func noteSyncFrameLocked(_ pb: CVPixelBuffer, at now: CFTimeInterval, previous: CFTimeInterval) {
+        if previous > 0 {
+            let d = now - previous
+            if d > 0 && d < 1 { syncInterval = syncInterval == 0 ? d : syncInterval + 0.05 * (d - syncInterval) }
+        }
+        syncIndex = (syncIndex + 1) % syncFrames.count
+        syncFrames[syncIndex] = pb
+        syncTimes[syncIndex] = now
+    }
+
+    /// lock held (render thread). nil = use the newest frame (option has nothing to add here).
+    private func pickSyncedLocked() -> (pb: CVPixelBuffer, at: CFTimeInterval)? {
+        guard buffer != nil, syncFrames[syncIndex] != nil else { return nil }
+        let tick = 1 / max(1, VideoSlot.programFPS)
+        let now = CACurrentMediaTime()
+        let age = now - syncTimes[syncIndex]
+        let decision = InputFrameSync.decide(age: age, tick: tick, inputInterval: syncInterval,
+                                             danger: syncDanger, guarding: syncGuard)
+        syncDanger = decision.danger
+        syncGuard = decision.guarding
+        guard decision.minAge > 0 else { return nil }
+        // newest kept frame at least `minAge` old; none old enough: the oldest kept one
+        var best: Int?
+        var oldest: Int?
+        for k in 0..<syncFrames.count {
+            let i = (syncIndex - k + syncFrames.count) % syncFrames.count
+            guard syncFrames[i] != nil else { break }
+            oldest = i
+            if now - syncTimes[i] >= decision.minAge { best = i; break }
+        }
+        guard let i = best ?? oldest, let pb = syncFrames[i] else { return nil }
+        return (pb, syncTimes[i])
+    }
+
+    /// lock held.
+    private func clearSyncLocked() {
+        for i in 0..<syncFrames.count { syncFrames[i] = nil; syncTimes[i] = 0 }
+        syncGuard = false
+        syncDanger = 0
     }
     // Low-resolution frame used only by input thumbnails. Program/Preview keep `buffer` untouched.
     private var monitorBuffer: CVPixelBuffer?
@@ -163,6 +260,7 @@ final class VideoSlot {
             let avg = averageInterval()
             if avg > 0, now - lastTime > avg * 1.5, now - lastTime < 1 { lateFrames += 1 }
         }
+        if InputFrameSync.enabled && !followsProgramRate { noteSyncFrameLocked(pb, at: now, previous: lastTime) }
         buffer = pb
         frames &+= 1
         lastStoredSequence &+= 1
@@ -182,7 +280,7 @@ final class VideoSlot {
 
     // MARK: Virtual inputs (vMix Virtual Input): the same decoded frame, no second decoder
 
-    private let mirrorLock = NSLock()
+    private let mirrorLock = FrameLock()
     private var mirrors: [ObjectIdentifier: WeakSlot] = [:]
     private struct WeakSlot { weak var slot: VideoSlot? }
 
@@ -486,6 +584,7 @@ final class VideoSlot {
     func clear() {
         lock.lock()
         buffer = nil
+        clearSyncLocked()
         lock.unlock()
         for m in currentMirrors() { m.clear() }
         monitorLock.lock()
@@ -572,7 +671,7 @@ final class VideoSlot {
 
 /// Thread-safe interleaved stereo float ring buffer (48 kHz).
 final class AudioRing {
-    private let lock = NSLock()
+    private let lock = FrameLock()
     private var capacity: Int  // frames (grows with a long audio delay: ensureCapacity)
     private var data: UnsafeMutablePointer<Float>
     private var readPos = 0
@@ -787,6 +886,108 @@ final class AudioRing {
         let g = maxWriteGapMs
         maxWriteGapMs = 0
         return g
+    }
+}
+
+/// 2.9.5 B-4 (off by default: defaults `audioOwnClock`): a clock of its own for the audio mix, so a stalled
+/// video render (more than ~3 frames) no longer starves the DeckLink / NDI audio. A real-time thread wakes
+/// every `blockFrames` at 48 kHz on absolute deadlines (no drift: block k is due at start + k × block) and calls
+/// `body(frames)`. Late by more than `maxCatchUp` blocks (machine asleep, debugger) it resyncs instead of
+/// bursting. No allocation, lock or Objective-C call per block in the loop itself.
+final class AudioBlockClock {
+    static let key = "audioOwnClock"
+    /// Read once at launch (as the other engine switches): changing it needs a restart.
+    static let enabled = UserDefaults.standard.bool(forKey: key)
+
+    /// Pure scheduling (tested in tests/audioclock): which blocks are due at `now` (seconds since start).
+    struct Schedule: Equatable {
+        let blockSeconds: Double
+        let maxCatchUp: Int
+        private(set) var next: Int64 = 0        // index of the next block to produce
+        private(set) var resyncs = 0
+        init(blockFrames: Int, rate: Int = 48000, maxCatchUp: Int = 4) {
+            blockSeconds = Double(blockFrames) / Double(rate)
+            self.maxCatchUp = maxCatchUp
+        }
+        /// Blocks to run now (0…maxCatchUp); advances the schedule. A gap longer than `maxCatchUp` blocks
+        /// skips the missed ones (counted in `resyncs`): the outputs' own cushions absorb the rest.
+        mutating func due(at now: Double) -> Int {
+            let reached = Int64((now / blockSeconds).rounded(.down)) + 1     // blocks whose start time passed
+            var count = Int(max(0, reached - next))
+            if count > maxCatchUp {
+                resyncs += 1
+                next = reached - Int64(maxCatchUp)
+                count = maxCatchUp
+            }
+            next += Int64(count)
+            return count
+        }
+        /// Seconds since start when the next block is due.
+        var nextDeadline: Double { Double(next) * blockSeconds }
+    }
+
+    let blockFrames: Int
+    private let body: (Int) -> Void
+    private var thread: Thread?
+    private let state = OSAllocatedUnfairLock(initialState: (running: false, generation: 0))
+
+    init(blockFrames: Int = 480, body: @escaping (Int) -> Void) {
+        self.blockFrames = max(16, blockFrames)
+        self.body = body
+    }
+
+    var isRunning: Bool { state.withLock { $0.running } }
+
+    func start() {
+        let gen: Int? = state.withLock { s in
+            guard !s.running else { return nil }
+            s.running = true; s.generation += 1
+            return s.generation
+        }
+        guard let gen else { return }
+        let t = Thread { [self] in self.run(generation: gen) }
+        t.name = "HongMix audio clock"
+        t.qualityOfService = .userInteractive
+        t.stackSize = 1 << 20
+        thread = t
+        t.start()
+    }
+
+    /// Returns at once; the thread ends after its current block.
+    func stop() {
+        state.withLock { $0.running = false; $0.generation += 1 }
+        thread = nil
+    }
+
+    private func run(generation: Int) {
+        var tb = mach_timebase_info_data_t()
+        mach_timebase_info(&tb)
+        let ticksPerSecond = 1e9 * Double(tb.denom) / Double(tb.numer)
+        Self.makeRealtime(periodSeconds: Double(blockFrames) / 48000, ticksPerSecond: ticksPerSecond)
+        let start = mach_absolute_time()
+        var schedule = Schedule(blockFrames: blockFrames)
+        while state.withLock({ $0.running && $0.generation == generation }) {
+            let now = Double(mach_absolute_time() - start) / ticksPerSecond
+            let n = schedule.due(at: now)
+            for _ in 0..<n { body(blockFrames) }
+            mach_wait_until(start + UInt64(schedule.nextDeadline * ticksPerSecond))
+        }
+    }
+
+    /// Mach time-constraint policy (as CoreAudio's I/O threads): the scheduler runs it on time even when
+    /// every core is busy with video. Falls back silently to the QoS above.
+    private static func makeRealtime(periodSeconds: Double, ticksPerSecond: Double) {
+        var policy = thread_time_constraint_policy_data_t(
+            period: UInt32(periodSeconds * ticksPerSecond),
+            computation: UInt32(periodSeconds * 0.25 * ticksPerSecond),
+            constraint: UInt32(periodSeconds * 0.75 * ticksPerSecond),
+            preemptible: 1)
+        let count = mach_msg_type_number_t(MemoryLayout<thread_time_constraint_policy_data_t>.size / MemoryLayout<integer_t>.size)
+        _ = withUnsafeMutablePointer(to: &policy) { p in
+            p.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                thread_policy_set(pthread_mach_thread_np(pthread_self()), thread_policy_flavor_t(THREAD_TIME_CONSTRAINT_POLICY), $0, count)
+            }
+        }
     }
 }
 

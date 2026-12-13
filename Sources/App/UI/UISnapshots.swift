@@ -159,6 +159,18 @@ enum UISnapshots {
         case "avsync", "avsync:face":   // B1: A/V sync window offscreen (nothing measured, no tap)
             return view(AVSyncWindow(snapshot: true, snapshotMode: name.lowercased() == "avsync" ? .flash : .face)
                             .environment(engine).frame(width: 600, height: 760), size: NSSize(width: 600, height: 760), to: path)
+        case "audiomatrix":   // 2.9.4
+            return view(BusManagerSheet(floating: true).environment(engine).frame(width: 900, height: 600),
+                        size: NSSize(width: 900, height: 600), to: path)
+        case "colormatch":   // 2.9.4
+            return view(ColorMatchWindow(snapshot: true).environment(engine).frame(width: 940, height: 980),
+                        size: NSSize(width: 940, height: 980), to: path)
+        case "auxmatrix":    // 2.9.4 v2
+            return view(AuxMatrixWindow().environment(engine).frame(width: 900, height: 420),
+                        size: NSSize(width: 900, height: 420), to: path)
+        case "stingers":     // 2.9.4 v2 (tab: StingerSettingsTab)
+            return view(StingerSettingsWindow().environment(engine).frame(width: 680, height: 900),
+                        size: NSSize(width: 680, height: 900), to: path)
         case "hyperdecktile":   // the first input linked to a HyperDeck, its tile with the deck strip
             guard let id = HyperDeckEngine.shared.devices.compactMap(\.linkedInput).first,
                   let k = engine.inputs.firstIndex(where: { $0.id == id }) else { return "No input linked to a HyperDeck" }
@@ -486,7 +498,8 @@ enum UISnapshots {
     }
 
     private static func view<V: View>(_ v: V, size: NSSize?, to path: String) -> String? {
-        let host = NSHostingView(rootView: v.preferredColorScheme(.dark))
+        // 2.9.4: an opaque dark background (the cached bitmap has none: white text came out on white)
+        let host = NSHostingView(rootView: v.preferredColorScheme(.dark).background(Color(nsColor: NSColor(white: 0.11, alpha: 1))).environment(\.toolSnapshot, true))
         let sz = size ?? host.fittingSize
         let w = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: sz.width, height: sz.height),
                          styleMask: [.borderless], backing: .buffered, defer: false)
