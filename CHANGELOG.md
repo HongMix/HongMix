@@ -2,7 +2,9 @@
 
 Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix/releases). Back to the [README](README.md) · [한국어](CHANGELOG.ko.md)
 
-## 2.9.3 (unreleased) — safety fixes
+## 2.9.3 — safety fixes
+
+_Released 2026-12-13_
 
 **Security**
 - **Files from other devices:** API calls from another device (web remote, TCP, Companion) may only name files and folders in Movies, Pictures, Music, Desktop, Downloads or on an external disk. Documents, Library, hidden and system folders are refused, and stream inputs take only network addresses. Calls on this Mac are unchanged. `remoteAnyFilePath` (defaults) allows every folder as before.
