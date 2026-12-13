@@ -130,6 +130,7 @@ struct TitleDeskWindow: View {
             if isNext { Text("NEXT").font(.system(size: 9, weight: .heavy)).foregroundColor(Theme.preview) }
         }
         .padding(.vertical, 5).padding(.trailing, 6)
+        .fixedSize(horizontal: false, vertical: true)   // the on-air bar would stretch the card to the whole column
         .background(RoundedRectangle(cornerRadius: 4).fill(Color.white.opacity(onAir ? 0.12 : 0.06)))
         .overlay(RoundedRectangle(cornerRadius: 4).stroke(isNext ? Theme.preview : .clear, lineWidth: 2))
         .contentShape(Rectangle())
@@ -310,7 +311,9 @@ private struct TitleDeskKeys: NSViewRepresentable {
             super.viewDidMoveToWindow()
             if let m = monitor { NSEvent.removeMonitor(m) }
             monitor = nil
-            guard window != nil else { return }
+            guard let win = window else { return }
+            // the window opens with no field focused, so Space is TAKE and not a space in a group name
+            DispatchQueue.main.async { [weak win] in win?.makeFirstResponder(nil) }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] ev in
                 guard let self, let w = self.window, ev.window === w, w.isKeyWindow, let e = self.engine else { return ev }
                 if w.firstResponder is NSText {
