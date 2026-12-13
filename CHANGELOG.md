@@ -2,6 +2,16 @@
 
 Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix/releases). Back to the [README](README.md) · [한국어](CHANGELOG.ko.md)
 
+## 2.9.3 (unreleased) — safety fixes
+
+**Security**
+- **Files from other devices:** API calls from another device (web remote, TCP, Companion) may only name files and folders in Movies, Pictures, Music, Desktop, Downloads or on an external disk. Documents, Library, hidden and system folders are refused, and stream inputs take only network addresses. Calls on this Mac are unchanged. `remoteAnyFilePath` (defaults) allows every folder as before.
+
+**Stability**
+- Replay no longer closes an encoder while a render is still writing into it (it waits, and leaves it open rather than risk a crash).
+- Input Monitor windows no longer leave a listener behind when closed.
+- Lip Sync Check no longer counts a paused input (frozen picture, silence) as usable talking time.
+
 ## 2.9.2 — smooth Lip Sync Check, crash and stall fixes
 
 _Released 2026-12-13_

@@ -23,6 +23,8 @@ Changes apply immediately.
 > [!WARNING]
 > Without a password, you get a warning that anyone on the same network can switch the stream. On a network shared by many people, such as venue Wi-Fi, always set a password.
 
+**Files from other devices (2.9.3)**: when another device names a file or folder (AddInput Video/Image/PDF/Photos, ListAdd, SetLUT, SetImage, VideoCueAdd, record backup / spill folder), it must be in **Movies, Pictures, Music, Desktop, Downloads** or on an **external disk** (/Volumes). Documents, Library, hidden folders and system folders are refused; stream inputs take only network addresses (rtmp, srt, rtsp, http…). On this Mac nothing changes. To allow every folder as before: `defaults write com.hongseunghoon.HongMix remoteAnyFilePath -bool true` and restart HongMix.
+
 **Web pages may connect (browser on this Mac, password required)**: off by default. Commands that another website sends through a browser are **always blocked**. When you turn this option on, a web page opened in a **browser on this Mac** (for example a webinar platform) is allowed to operate HongMix only when it sends the password in an `X-HongMix-Key` header. Browsers on other devices don't work, and after 5 wrong passwords it is blocked for a minute.
 
 ## Web server tab — every page on one screen
