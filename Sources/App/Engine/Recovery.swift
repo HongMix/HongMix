@@ -99,6 +99,7 @@ final class RecoveryWriter {
         s.pid = getpid()
         s.outputs = e.outputs.filter { $0.running }.map(\.id)
         s.multiCorder = e.multiCorderOn
+        s.replay = ReplayEngine.shared.recording
         for c in 0..<SwitcherEngine.overlayCount where e.overlayOn[c] {
             if let id = e.overlayIDs[c] { s.overlays[c + 1] = id }
         }
@@ -146,6 +147,7 @@ final class RecoveryModel: ObservableObject {
     private(set) var pending: LiveState?
     private var started: [UUID] = []
     private var startedMultiCorder = false
+    private var startedReplay = false
     private var cancelled = false
     /// seconds to let inputs reconnect before outputs start again
     var settle: TimeInterval = 2
@@ -202,6 +204,11 @@ final class RecoveryModel: ObservableObject {
             startedMultiCorder = true
             parts.append("MultiCorder")
         }
+        // 2.9.3: instant replay recording comes back too (it was left off after a crash)
+        if s.replay && !ReplayEngine.shared.recording {
+            if let err = ReplayEngine.shared.startRecording() { failed.append("Replay: \(err)") }
+            else { startedReplay = true; parts.append("Replay") }
+        }
         pending = nil
         let text = parts.isEmpty ? L("되살릴 출력이 없습니다") : parts.joined(separator: " · ")
         AppLog.info("Recovery: restored \(text)" + (failed.isEmpty ? "" : " — failed: \(failed.joined(separator: "; "))"))
@@ -220,6 +227,8 @@ final class RecoveryModel: ObservableObject {
             if let o = engine.outputs.first(where: { $0.id == id }), o.running { engine.stopOutput(o) }
         }
         if startedMultiCorder && engine.multiCorderOn { engine.stopMultiCorder() }
+        if startedReplay && ReplayEngine.shared.recording { ReplayEngine.shared.stopRecording() }
+        startedReplay = false
         started = []
         startedMultiCorder = false
         AppLog.info("Recovery: cancelled by the operator")

@@ -86,6 +86,14 @@ do {
     check(a.hasLive, "outputs → something to restore")
     var b = a; b.media[i]!.position = 40
     check(a.sameLive(as: b), "playhead moved only → same live set")
+    var r = LiveState(); r.replay = true
+    check(r.hasLive, "replay recording → something to restore")
+    var m = LiveState(); m.multiCorder = true; m.overlays = [1: UUID()]
+    var obj = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(m))) as? [String: Any] ?? [:]
+    obj["replay"] = nil                                       // as written by 2.9.2
+    let old = (try? JSONSerialization.data(withJSONObject: obj)) ?? Data()
+    let dec = try? JSONDecoder().decode(LiveState.self, from: old)
+    check(dec?.multiCorder == true && dec?.replay == false, "2.9.2 state file still decodes")
     b.overlays = [:]
     check(!a.sameLive(as: b), "overlay off → changed")
     let d = try! JSONEncoder().encode(a)
