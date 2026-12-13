@@ -901,6 +901,18 @@ struct BottomBar: View {
     var body: some View {
         HStack(spacing: 6) {
             Button {
+                openWindow(id: "statistics")
+            } label: {
+                Image(systemName: "chart.bar.xaxis")
+                    .foregroundColor(.white)
+                    .frame(width: 30, height: 30)
+                    .background(Theme.button)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+                    .hmBevel(cornerRadius: Theme.radius)
+            }
+            .buttonStyle(.plain)
+            .help(L("Statistics — 별도 모니터링 창 열기 (다른 디스플레이·데스크톱으로 이동 가능)"))
+            Button {
                 sheet = SheetRequest(kind: .media, editing: nil)
             } label: {
                 Text("Add Input")
@@ -984,31 +996,7 @@ struct BottomBar: View {
             .help(L("도구: MultiCorder, 모든 출력, Overlay, 큐시트, 스케줄, 자막, 상황판, 스냅샷"))
 
             Spacer()
-            Button {
-                openWindow(id: "statistics")
-            } label: {
-                Image(systemName: "chart.bar.xaxis")
-                    .foregroundColor(.white)
-                    .frame(width: 30, height: 30)
-                    .background(Theme.button)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-                    .hmBevel(cornerRadius: Theme.radius)
-            }
-            .buttonStyle(.plain)
-            .help(L("Statistics — 별도 모니터링 창 열기 (다른 디스플레이·데스크톱으로 이동 가능)"))
-            VStack(alignment: .trailing, spacing: 1) {
-                // 2.8.5: the Web/API address left the bar (more room for the buttons) — Settings › Web server
-                if !engine.lastMessage.isEmpty {
-                    Text(engine.lastMessage)
-                        .font(.system(size: 10))
-                        .foregroundColor(.orange)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .frame(maxWidth: 360, alignment: .trailing)
-                        .help(engine.lastMessage)
-                }
-            }
-            .layoutPriority(-1)
+            // 2.9.5 (승훈): no orange status text in the bar; Statistics moved to the far left
         }
         .padding(.horizontal, AppSkin.isMono ? 10 : 8)
         .padding(.vertical, 5)
