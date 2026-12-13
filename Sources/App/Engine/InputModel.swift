@@ -615,7 +615,7 @@ struct InputConfig: Codable, Identifiable, Equatable {
         self.kind = kind
         self.name = name
         collapsed = kind == .audio          // audio-only inputs start collapsed (no empty picture box)
-        neverOnAir = kind == .clock         // a clock is for the MultiView / monitors, not for Program
+        neverOnAir = kind == .clock || kind == .prompter   // a clock / prompter text is for the MultiView / monitors, not for Program
         if kind == .clock { clock = ClockSettings() }
         if kind == .pdfSlides { slides.transition = .cut }   // presentations: Cut by default
     }
