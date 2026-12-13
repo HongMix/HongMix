@@ -2868,7 +2868,7 @@ struct ClassicVerticalFader: View {
                 value = Float(max(0, min(1, v)))
             })
             .simultaneousGesture(TapGesture(count: 2).onEnded { value = 1 })
-            .onTapGesture { }      // a click on the fader stays here (the strip's own click switches Master / bus faders)
+            .onTapGesture { }      // a click on the groove / cap stays here (the strip's own click switches Master / bus faders)
         }
     }
 }
@@ -2921,13 +2921,15 @@ struct VerticalFader: View {
                     .frame(width: capW, height: capH)
                     .offset(y: y)
             }
-            .contentShape(Rectangle())
+            // only the groove and the cap belong to the fader: a click on the dB scale or the strip's empty sides
+            // goes to the strip (Master / bus strips: does what the name plate does)
+            .contentShape(Path(CGRect(x: 0, y: 0, width: capW + 2, height: h)))
             .gesture(DragGesture(minimumDistance: 1).onChanged { g in
                 let v = 1 - (g.location.y - top - capH / 2) / travel
                 value = Float(max(0, min(1, v)))
             })
             .simultaneousGesture(TapGesture(count: 2).onEnded { value = 1 })
-            .onTapGesture { }      // a click on the fader stays here (the strip's own click switches Master / bus faders)
+            .onTapGesture { }      // a click on the groove / cap stays here (the strip's own click switches Master / bus faders)
         }
     }
 }
