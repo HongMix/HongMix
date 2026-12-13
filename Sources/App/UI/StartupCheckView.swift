@@ -112,7 +112,7 @@ struct StartupCheckView: View {
             Toggle(L("인터넷 속도 측정"), isOn: Binding(get: { check.internetCheck }, set: { check.internetCheck = $0 }))
                 .help(L("속도 측정과 외부 IP 확인은 Cloudflare 속도 측정 서버에 접속합니다. 끄면 맥과 내부 네트워크 정보만 봅니다."))
             Spacer()
-            Button(L("다시 검사")) { check.run(recordFolder: StartupCheckWindow.recordFolder(engine)) }
+            Button(L("다시 검사")) { check.run(recordFolder: StartupCheckWindow.recordFolder(engine)); UpdateCheck.shared.checkIfDue(force: true) }
             Button(L("닫기")) { onClose() }.keyboardShortcut(.cancelAction)
         }
         .toggleStyle(.checkbox)

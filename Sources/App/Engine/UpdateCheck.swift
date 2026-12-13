@@ -88,25 +88,25 @@ final class UpdateCheck: ObservableObject {
         scheduled = true
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.launchDelay) { [weak self] in
             self?.scheduled = false
-            self?.checkIfDue()
+            self?.checkIfDue(force: true)   // every launch asks GitHub (one GET), not once per 24 h
         }
     }
 
-    /// Runs a check only if allowed and due; otherwise keeps the cached result.
-    func checkIfDue() {
+    /// Runs a check only if allowed and due (or `force`: launch, Pre-show Check again); otherwise keeps the cached result.
+    func checkIfDue(force: Bool = false) {
         dispatchPrecondition(condition: .onQueue(.main))
         guard Self.enabled, Self.outsideNetworkAllowed, !running else { return }
         let d = UserDefaults.standard
         let last = d.double(forKey: Self.lastAttemptKey)
         let wait = d.bool(forKey: Self.lastOKKey) ? Self.interval : Self.retryAfterFailure
         let now = Date().timeIntervalSince1970
-        guard last <= 0 || now - last >= wait || now < last else { return }
+        guard force || last <= 0 || now - last >= wait || now < last else { return }
         if isLive() {     // on air: no network work at all, look again in 10 minutes
             guard !scheduled else { return }
             scheduled = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 600) { [weak self] in
                 self?.scheduled = false
-                self?.checkIfDue()
+                self?.checkIfDue(force: force)
             }
             return
         }
