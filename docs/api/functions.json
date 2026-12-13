@@ -2394,6 +2394,66 @@
   "hongmix_extension": true
  },
  {
+  "name": "TitleDeskTake",
+  "section": "Titles & Data",
+  "params": "Value (optional)",
+  "en": "Title Desk: puts the NEXT card on its group's overlay (Value = a card name: that card). Something else on that overlay goes out first.",
+  "ko": "Title Desk: 다음 카드를 그룹의 오버레이에 냅니다 (Value = 카드 이름: 그 카드). 그 오버레이에 다른 것이 있으면 먼저 내립니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "TitleDeskOut",
+  "section": "Titles & Data",
+  "params": "Value (optional)",
+  "en": "Title Desk: takes the NEXT card's overlay out (Value = 1–8: that overlay).",
+  "ko": "Title Desk: 다음 카드의 오버레이를 내립니다 (Value = 1~8: 그 오버레이).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "TitleDeskAllOut",
+  "section": "Titles & Data",
+  "params": "",
+  "en": "Title Desk: takes every overlay the desk uses out.",
+  "ko": "Title Desk: 데스크가 쓰는 모든 오버레이를 내립니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "TitleDeskNext",
+  "section": "Titles & Data",
+  "params": "",
+  "en": "Title Desk: selects the next card of the group as NEXT.",
+  "ko": "Title Desk: 그룹의 다음 카드를 NEXT로 고릅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "TitleDeskPrevious",
+  "section": "Titles & Data",
+  "params": "",
+  "en": "Title Desk: selects the previous card of the group as NEXT.",
+  "ko": "Title Desk: 그룹의 이전 카드를 NEXT로 고릅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "TitleDeskSelect",
+  "section": "Titles & Data",
+  "params": "Value",
+  "en": "Title Desk: selects the card with this name as NEXT.",
+  "ko": "Title Desk: 이 이름의 카드를 NEXT로 고릅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
   "name": "Play",
   "section": "Lists & Media",
   "params": "Input",
@@ -4706,7 +4766,7 @@
   "en": "Adds or reconfigures a stream output named Reframe Test.",
   "ko": "'Reframe Test' 송출 출력을 만들거나 다시 설정합니다.",
   "aliases": [],
-  "scope": "all",
+  "scope": "this Mac only",
   "hongmix_extension": true
  },
  {

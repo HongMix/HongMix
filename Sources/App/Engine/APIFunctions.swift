@@ -1433,6 +1433,26 @@ enum APIProcessor {
             guard p.count == 2, !p[1].isEmpty, let n = Int(p[0]), i.layers.indices.contains(n - 1) else { return "Value=layer,preset name" }
             LayerPresetStore.shared.add(LayerPreset(name: String(p[1].prefix(60)), from: i.layers[n - 1]))
 
+        case "titledesktake":      // HongMix extension: TAKE the NEXT card (or Value = card name)
+            let d = TitleDeskEngine.shared
+            if !value.isEmpty {
+                guard let c = d.card(named: value) else { return "Card not found" }
+                d.next = c
+            }
+            guard d.next != nil else { return "No card" }
+            d.take(nil, e)
+        case "titledeskout":       // HongMix extension: OUT the NEXT card's overlay (Value = 1…8: that overlay)
+            TitleDeskEngine.shared.out(Int(value).flatMap { (1...SwitcherEngine.overlayCount).contains($0) ? $0 : nil }, e)
+        case "titledeskallout":    // HongMix extension: every overlay the desk uses out
+            TitleDeskEngine.shared.allOut(e)
+        case "titledesknext":      // HongMix extension: select the next card of the group
+            TitleDeskEngine.shared.select(next: true)
+        case "titledeskprevious":
+            TitleDeskEngine.shared.select(next: false)
+        case "titledeskselect":    // HongMix extension: Value = card name
+            guard let c = TitleDeskEngine.shared.card(named: value) else { return "Card not found" }
+            TitleDeskEngine.shared.next = c
+
         case "layertrim":
             // HongMix extension: Value = layer — "Trim Transparent Background" (crop the layer to the visible
             // pixels of its source; titles / PNGs with alpha)

@@ -49,7 +49,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [오디오 버스 (Audio Bus)](#오디오-버스-audio-bus) | 24 | 85 | 6 |
 | [입력 (Input)](#입력-input) | 39 | 52 | 24 |
 | [레이어 · 위치 (Input Layers & Position)](#레이어--위치-input-layers--position) | 22 | 31 | 11 |
-| [타이틀 · 데이터 · 시계 · 자막 (Titles & Data)](#타이틀--데이터--시계--자막-titles--data) | 57 | 59 | 27 |
+| [타이틀 · 데이터 · 시계 · 자막 (Titles & Data)](#타이틀--데이터--시계--자막-titles--data) | 63 | 65 | 33 |
 | [목록 · 미디어 · Video Cue (Lists & Media)](#목록--미디어--video-cue-lists--media) | 46 | 47 | 17 |
 | [웹 브라우저 (Browser)](#웹-브라우저-browser) | 9 | 9 | 1 |
 | [NDI / SRT / OMT](#ndi--srt--omt) | 3 | 3 | 1 |
@@ -61,7 +61,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [창 · 화면 (Windows & UI)](#창--화면-windows--ui) | 17 | 18 | 18 |
 | [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 60 | 67 | 45 |
 | [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 18 | 18 | 18 |
-| **합계** | **471** | **647** | **243** |
+| **합계** | **477** | **653** | **249** |
 
 ## 전환 (Transition)
 
@@ -344,6 +344,12 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `SetCaptionLetterSpacing` <sup>HM</sup> | Value=-4–16 | 자간을 정합니다. |
 | `SetCaptionLineSpacing` <sup>HM</sup> | Value=90–200 (%) | 줄 간격을 정합니다. |
 | `SetCaptionChars` <sup>HM</sup> | Value=6–40 | 줄당 글자 수를 정합니다. |
+| `TitleDeskTake` <sup>HM</sup> | Value (optional) | Title Desk: 다음 카드를 그룹의 오버레이에 냅니다 (Value = 카드 이름: 그 카드). 그 오버레이에 다른 것이 있으면 먼저 내립니다. |
+| `TitleDeskOut` <sup>HM</sup> | Value (optional) | Title Desk: 다음 카드의 오버레이를 내립니다 (Value = 1~8: 그 오버레이). |
+| `TitleDeskAllOut` <sup>HM</sup> |  | Title Desk: 데스크가 쓰는 모든 오버레이를 내립니다. |
+| `TitleDeskNext` <sup>HM</sup> |  | Title Desk: 그룹의 다음 카드를 NEXT로 고릅니다. |
+| `TitleDeskPrevious` <sup>HM</sup> |  | Title Desk: 그룹의 이전 카드를 NEXT로 고릅니다. |
+| `TitleDeskSelect` <sup>HM</sup> | Value | Title Desk: 이 이름의 카드를 NEXT로 고릅니다. |
 
 ## 목록 · 미디어 · Video Cue (Lists & Media)
 
@@ -676,7 +682,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `TestScreensChanged` <sup>HM</sup> |  | macOS 화면 구성 변경 알림을 흉내 냅니다. | 이 맥만 |
 | `ShowFocusApproval` <sup>HM</sup> |  | 방해금지 승인 시트를 보입니다. | 이 맥만 |
 | `TestHitTest` <sup>HM</sup> | Value=title,x,y | 그 위치에 있는 뷰 클래스 이름을 돌려줍니다. | 모든 기기 |
-| `TestReframeOutput` <sup>HM</sup> | Value=url,9:16\|1:1\|original,crop\|blur\|black[,height][,fx][,start] | 'Reframe Test' 송출 출력을 만들거나 다시 설정합니다. | 모든 기기 |
+| `TestReframeOutput` <sup>HM</sup> | Value=url,9:16\|1:1\|original,crop\|blur\|black[,height][,fx][,start] | 'Reframe Test' 송출 출력을 만들거나 다시 설정합니다. | 이 맥만 |
 | `OutputWindowFill` <sup>HM</sup> |  | 출력 창의 초록 버튼(채우기) 동작을 실행합니다. | 모든 기기 |
 | `OutputWindowZoomButton` <sup>HM</sup> |  | 출력 창의 초록 버튼을 실제로 클릭합니다. | 모든 기기 |
 | `OutputWindowSystemFullScreen` <sup>HM</sup> |  | 출력 창에 ⌃⌘F를 실행합니다. | 모든 기기 |

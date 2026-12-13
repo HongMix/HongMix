@@ -19,6 +19,11 @@ final class TitleDeskEngine: ObservableObject {
         return nil
     }
 
+    /// A card by its name (case-insensitive; the first one when names repeat).
+    func card(named n: String) -> UUID? {
+        doc.groups.lazy.flatMap(\.cards).first { $0.name.caseInsensitiveCompare(n.trimmingCharacters(in: .whitespaces)) == .orderedSame }?.id
+    }
+
     func channel(_ overlay: Int, _ e: SwitcherEngine) -> TitleDeskChannel {
         let c = overlay - 1
         guard (0..<SwitcherEngine.overlayCount).contains(c) else { return TitleDeskChannel(input: nil, on: false) }

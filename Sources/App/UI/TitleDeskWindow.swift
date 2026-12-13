@@ -75,6 +75,7 @@ struct TitleDeskWindow: View {
                 .buttonStyle(.bordered)
             }
             .padding(10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 
