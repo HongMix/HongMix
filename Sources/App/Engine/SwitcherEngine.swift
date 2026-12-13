@@ -661,6 +661,7 @@ final class SwitcherEngine {
         startRenderThread()
         watchSystemSleep()
         dataSources.start(engine: self)
+        TitleDeskEngine.shared.attach(self)
         ScoreboardClocks.shared.engine = self
         captions.engine = self
         midi.start(engine: self)   // MIDI: CoreMIDI client, mappings, LED tally
@@ -3065,6 +3066,7 @@ final class SwitcherEngine {
         }
         dataSources.load(project.dataSources ?? [], project.dataBindings ?? [])
         TitleDeskEngine.shared.load(project.titleDesk, inputs: inputs)
+        TitleDeskEngine.shared.attach(self)
         scheduler.load(project.schedule ?? [])
         rundown.load(project.rundown ?? [])
         bottomLayout = project.bottomLayout ?? .standard      // before modules: just the mixer

@@ -8,6 +8,10 @@ struct TitleDeskWindow: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject private var desk = TitleDeskEngine.shared
     @ViewState private var preview: CGImage?
+    @ViewState private var previewContent: CGRect?       // the visible part of the staged title (0…1 of its frame)
+    @ViewState private var arPeople: [CGRect] = []       // AR: what the finder sees in the camera
+    @ViewState private var arOther: [CGRect] = []
+    @ViewState private var arBusy = false
     @ViewState private var linking: UUID?   // the group whose data link sheet is open
     @ViewState private var tick = 0          // redraws on-air marks (the engine's overlays are not observable here)
     private let timer = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
@@ -33,8 +37,8 @@ struct TitleDeskWindow: View {
         }
         .frame(minWidth: 1100, minHeight: 700)
         .background(TitleDeskKeys(engine: engine))
-        .onReceive(timer) { _ in tick &+= 1 }
-        .onChange(of: desk.next) { drawPreview() }
+        .onReceive(timer) { _ in tick &+= 1; if tick % 2 == 0 { findAR() } }
+        .onChange(of: desk.next) { desk.arPick = nil; arPeople = []; arOther = []; drawPreview() }
         .onChange(of: desk.doc) { drawPreview() }
         .onAppear { drawPreview() }
         .sheet(isPresented: Binding(get: { linking != nil }, set: { if !$0 { linking = nil } })) {
@@ -142,7 +146,10 @@ struct TitleDeskWindow: View {
             }
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 2) {
-                if isNext { Text("NEXT").font(.system(size: 9, weight: .heavy)).foregroundColor(Theme.preview) }
+                HStack(spacing: 4) {
+                    if c.ar != nil { Text("AR").font(.system(size: 9, weight: .heavy)).foregroundColor(.yellow) }
+                    if isNext { Text("NEXT").font(.system(size: 9, weight: .heavy)).foregroundColor(Theme.preview) }
+                }
                 if let r = c.row {
                     Text(String(format: L("행 %d"), r + 1)).font(.system(size: 9, weight: .semibold))
                         .foregroundColor(empty ? .orange : .secondary)
@@ -192,16 +199,13 @@ struct TitleDeskWindow: View {
 
     private var monitors: some View {
         HStack(spacing: 10) {
-            monitor(L("PREVIEW (다음)"), color: Theme.preview) {
-                ZStack {
-                    MonitorView(fps: 25, source: { [weak engine] in engine?.programSlot.latest() })
-                    if let p = preview, let t = nextTitle {
-                        let a = t.airAdjust
-                        GeometryReader { geo in
-                            Image(decorative: p, scale: 1).resizable()
-                                .scaleEffect(x: CGFloat(a.zoom * a.zoomX), y: CGFloat(a.zoom * a.zoomY))
-                                .offset(x: CGFloat(a.panX) / 2 * geo.size.width, y: -CGFloat(a.panY) / 2 * geo.size.height)
-                        }
+            if let card = nextCardValue, card.ar != nil, let cam = desk.arCamera(card, engine) {
+                monitor(String(format: L("PREVIEW · AR · %@ (따라갈 대상을 클릭)"), cam.name), color: Theme.preview) { arPreview(card, cam) }
+            } else {
+                monitor(L("PREVIEW (다음)"), color: Theme.preview) {
+                    ZStack {
+                        MonitorView(fps: 25, source: { [weak engine] in engine?.programSlot.latest() })
+                        stagedTitle(shift: .zero)
                     }
                 }
             }
@@ -210,6 +214,68 @@ struct TitleDeskWindow: View {
             }
         }
     }
+
+    /// The NEXT card's title, drawn with its own text where the input's zoom / pan put it, moved by `shift`.
+    @ViewBuilder private func stagedTitle(shift: CGVector) -> some View {
+        if let p = preview, let t = nextTitle {
+            let a = t.airAdjust
+            GeometryReader { geo in
+                Image(decorative: p, scale: 1).resizable()
+                    .scaleEffect(x: CGFloat(a.zoom * a.zoomX), y: CGFloat(a.zoom * a.zoomY))
+                    .offset(x: (CGFloat(a.panX) / 2 + shift.dx) * geo.size.width, y: (-CGFloat(a.panY) / 2 + shift.dy) * geo.size.height)
+            }
+            .allowsHitTesting(false)
+        }
+    }
+
+    /// AR card: the camera with what HongMix recognises; the target (clicked, else the biggest person) in green
+    /// with the title already where it will follow.
+    private func arPreview(_ card: TitleDeskCard, _ cam: InputSource) -> some View {
+        let target = TitleDeskPlan.arTarget(picked: desk.arPick, people: arPeople, other: arOther)
+        let ar = card.ar ?? TitleDeskAR()
+        var shift = CGVector.zero
+        if let target, let c = previewContent, let t = nextTitle {
+            let a = t.airAdjust
+            let shown = ARPlace.shown(c, zoomX: CGFloat(a.zoom * a.zoomX), zoomY: CGFloat(a.zoom * a.zoomY),
+                                      panX: CGFloat(a.panX), panY: CGFloat(a.panY))
+            shift = ARPlace.shift(content: shown, box: target, anchor: ARAnchor(rawValue: ar.anchor) ?? .above, gap: CGFloat(ar.gap))
+        }
+        return ZStack {
+            MonitorView(fps: 25, source: { [weak cam] in cam?.video.latest() })
+            GeometryReader { geo in
+                ForEach(Array((arPeople + arOther).enumerated()), id: \.offset) { _, b in
+                    let on = b == target
+                    Rectangle()
+                        .stroke(on ? Theme.preview : Color.yellow, style: StrokeStyle(lineWidth: on ? 3 : 1.5, dash: on ? [] : [5, 3]))
+                        .frame(width: b.width * geo.size.width, height: b.height * geo.size.height)
+                        .position(x: b.midX * geo.size.width, y: b.midY * geo.size.height)
+                }
+                Color.clear.contentShape(Rectangle())
+                    .gesture(SpatialTapGesture().onEnded { v in
+                        let p = CGPoint(x: v.location.x / geo.size.width, y: v.location.y / geo.size.height)
+                        desk.arPick = ARPick.at(p, in: arPeople + arOther)
+                    })
+            }
+            if target != nil { stagedTitle(shift: shift) }
+            if arPeople.isEmpty && arOther.isEmpty {
+                Text(L("찾는 중… (아무도 없으면 TAKE하지 않습니다)")).font(.system(size: 11, weight: .semibold))
+                    .padding(6).background(Color.black.opacity(0.6)).allowsHitTesting(false)
+            }
+        }
+    }
+
+    /// AR: twice a second, recognise people / subjects in the NEXT card's camera (Vision off the main thread).
+    private func findAR() {
+        guard !arBusy, let card = nextCardValue, card.ar != nil, let cam = desk.arCamera(card, engine),
+              cam.video.age < 0.5, let pb = cam.video.latest() else { return }
+        arBusy = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            let f = ARFinder.find(pb)
+            DispatchQueue.main.async { arPeople = f.people; arOther = f.other; arBusy = false }
+        }
+    }
+
+    private var nextCardValue: TitleDeskCard? { nextCard.map { desk.doc.groups[$0.group].cards[$0.card] } }
 
     private func monitor(_ label: String, color: Color, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -239,8 +305,24 @@ struct TitleDeskWindow: View {
             TitleRenderer.draw(doc, in: cg, width: CGFloat(w), height: CGFloat(h), anim: 1,
                                countdown: TitleInput.formatCountdown(doc.countdownSeconds), tickerTime: 0, images: images)
             let img = cg.makeImage()
-            DispatchQueue.main.async { if TitleDeskEngine.shared.next == want { preview = img } }   // a newer card won
+            let content = Self.visible(cg, w, h)
+            DispatchQueue.main.async { if TitleDeskEngine.shared.next == want { preview = img; previewContent = content } }   // a newer card won
         }
+    }
+
+    /// The non-transparent part of a drawn title (0…1, top left), every 4th pixel.
+    private static func visible(_ cg: CGContext, _ w: Int, _ h: Int) -> CGRect? {
+        guard let base = cg.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        let row = cg.bytesPerRow
+        var x0 = w, y0 = h, x1 = -1, y1 = -1
+        for y in stride(from: 0, to: h, by: 4) {
+            for x in stride(from: 0, to: w, by: 4) where base[y * row + x * 4 + 3] > 8 {   // BGRA: alpha last
+                x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y)
+            }
+        }
+        guard x1 >= 0 else { return nil }
+        return CGRect(x: CGFloat(x0) / CGFloat(w), y: CGFloat(y0) / CGFloat(h),
+                      width: CGFloat(x1 - x0 + 4) / CGFloat(w), height: CGFloat(y1 - y0 + 4) / CGFloat(h))
     }
 
     // MARK: edit the NEXT card
@@ -261,6 +343,33 @@ struct TitleDeskWindow: View {
                         Text(L("방송 중: 바꾼 글자는 다음 TAKE에 나갑니다")).font(.system(size: 10)).foregroundColor(Theme.program)
                     }
                 }
+                HStack(spacing: 10) {
+                    Toggle(L("다음 컷에 내리기"), isOn: card.outOnCut)
+                        .help(L("Program이 바뀌면 이 타이틀을 자동으로 내립니다 (AR: 따라가는 카메라에서 벗어날 때)"))
+                    Toggle("AR", isOn: Binding(get: { card.wrappedValue.ar != nil }, set: { on in
+                        card.wrappedValue.ar = on ? TitleDeskAR() : nil
+                        if on { card.wrappedValue.outOnCut = true }
+                    }))
+                    .help(L("TAKE 하면 타이틀이 카메라 속 사람·말·차를 따라갑니다"))
+                    if card.wrappedValue.ar != nil {
+                        Picker("", selection: Binding(get: { card.wrappedValue.ar?.camera }, set: { card.wrappedValue.ar?.camera = $0 })) {
+                            Text(L("Program 카메라")).tag(UUID?.none)
+                            ForEach(engine.inputs.filter { !($0 is TitleInput) && $0.id != card.wrappedValue.title }, id: \.id) {
+                                Text($0.name).tag(Optional($0.id))
+                            }
+                        }
+                        .labelsHidden().frame(maxWidth: 160)
+                        Picker("", selection: Binding(get: { card.wrappedValue.ar?.anchor ?? "above" }, set: { card.wrappedValue.ar?.anchor = $0 })) {
+                            Text(L("위")).tag("above")
+                            Text(L("아래")).tag("below")
+                            Text(L("왼쪽")).tag("left")
+                            Text(L("오른쪽")).tag("right")
+                        }
+                        .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 220)
+                    }
+                    Spacer()
+                }
+                .font(.system(size: 11))
                 if let r = card.wrappedValue.row {
                     let src = desk.source(group: at.group, engine)
                     HStack(spacing: 6) {

@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import CoreGraphics
 
 /// Title Desk on the live engine (main thread). The desk's cards keep their own text; TAKE writes it into the title
 /// input and keys it on the group's overlay. On air is read from the engine every time: it is the only truth.
@@ -11,6 +12,37 @@ final class TitleDeskEngine: ObservableObject {
     @Published var next: UUID?
     /// A take waiting for the overlay to finish keying out (card id, per channel).
     private var pending: [Int: UUID] = [:]
+    /// What the desk keyed in, per overlay: the card and (AR) the camera it follows. For "out on the next cut".
+    private var taken: [Int: (card: UUID, camera: UUID?)] = [:]
+    /// AR: the object the operator clicked in the PREVIEW (picture 0…1, top left); nil = the biggest person.
+    @Published var arPick: CGRect?
+    private var cutWatch: AnyCancellable?
+    private var lastProgram: UUID?
+
+    /// Watches Program for "out on the next cut" (once).
+    func attach(_ e: SwitcherEngine) {
+        guard cutWatch == nil else { return }
+        lastProgram = e.programID
+        cutWatch = e.programIDSubject.receive(on: DispatchQueue.main).sink { [weak self, weak e] now in
+            guard let self, let e else { return }
+            let before = self.lastProgram
+            self.lastProgram = now
+            for (o, t) in self.taken {
+                guard let at = self.find(t.card) else { continue }
+                let card = self.doc.groups[at.group].cards[at.card]
+                // only while it is still on its overlay (not taken out or replaced meanwhile)
+                guard e.overlayOn[o - 1], e.overlayIDs[o - 1] == card.title,
+                      TitleDeskPlan.outOnCut(card, followed: t.camera, from: before, to: now) else { continue }
+                self.out(o, e)
+            }
+        }
+    }
+
+    /// The camera an AR card follows: its own, or whatever is on Program.
+    func arCamera(_ card: TitleDeskCard, _ e: SwitcherEngine) -> InputSource? {
+        guard let ar = card.ar else { return nil }
+        return e.input(withID: ar.camera ?? e.programID)
+    }
 
     func find(_ card: UUID) -> (group: Int, card: Int)? {
         for g in doc.groups.indices {
@@ -101,8 +133,7 @@ final class TitleDeskEngine: ObservableObject {
                 e.lastMessage = L("Title Desk: 이 타이틀이 다른 곳에서 방송 중이라 글자를 바꾸지 않았습니다")
                 return
             }
-            write(card, into: t)
-            e.overlayIn(group.overlay, t.id)
+            keyIn(card, overlay: group.overlay, t, e)
         case .outThenIn:
             if elsewhere {
                 e.lastMessage = L("Title Desk: 이 타이틀이 다른 곳에서 방송 중이라 글자를 바꾸지 않았습니다")
@@ -128,15 +159,61 @@ final class TitleDeskEngine: ObservableObject {
         let card = effective(doc.groups[at.group].cards[at.card], group: at.group, e)   // the data as it is now
         // someone keyed the channel in meanwhile (a Stream Deck, the main window): leave it alone
         guard !e.overlayOn[overlay - 1], let t = e.input(withID: card.title) as? TitleInput else { return }
-        write(card, into: t)
-        e.overlayIn(overlay, t.id)
+        keyIn(card, overlay: overlay, t, e)
+    }
+
+    /// Write the card's text and key it in. AR: first find the object in the camera (now, it moves) and start
+    /// following it; nothing found = no TAKE (a title floating nowhere is worse than none).
+    private func keyIn(_ card: TitleDeskCard, overlay: Int, _ t: TitleInput, _ e: SwitcherEngine) {
+        guard card.ar != nil else {
+            ARFollowEngine.shared.stop(graphic: t.id)   // the title may have followed an earlier AR card
+            write(card, into: t)
+            e.overlayIn(overlay, t.id)
+            taken[overlay] = (card.id, nil)
+            return
+        }
+        guard let cam = arCamera(card, e), cam.id != t.id, let pb = cam.video.latest() else {
+            e.lastMessage = L("Title Desk AR: 카메라 화면이 없습니다")
+            return
+        }
+        let picked = arPick
+        DispatchQueue.global(qos: .userInitiated).async { [weak self, weak e, weak t, weak cam] in
+            let f = ARFinder.find(pb)
+            DispatchQueue.main.async {
+                guard let self, let e, let t, let cam else { return }
+                guard let box = TitleDeskPlan.arTarget(picked: picked, people: f.people, other: f.other) else {
+                    e.lastMessage = L("Title Desk AR: 카메라에서 따라갈 대상을 찾지 못해 TAKE하지 않았습니다")
+                    return
+                }
+                guard !e.overlayOn[overlay - 1] else { return }   // keyed meanwhile by someone else
+                let ar = card.ar ?? TitleDeskAR()
+                let s = ARFollowSettings(camera: cam.id, anchor: ARAnchor(rawValue: ar.anchor) ?? .above, gap: CGFloat(ar.gap))
+                guard ARFollowEngine.shared.follow(graphic: t, camera: cam, box: box, settings: s) else {
+                    e.lastMessage = L("Title Desk AR: 동시에 따라갈 수 있는 수를 넘었습니다")
+                    return
+                }
+                self.write(card, into: t)
+                e.overlayIn(overlay, t.id)
+                self.taken[overlay] = (card.id, cam.id)
+                self.arPick = nil
+            }
+        }
     }
 
     /// OUT: key out the overlay of the NEXT card's group (or `overlay`).
     func out(_ overlay: Int? = nil, _ e: SwitcherEngine) {
         guard let o = overlay ?? next.flatMap({ find($0) }).map({ doc.groups[$0.group].overlay }) else { return }
         pending[o] = nil
+        taken[o] = nil
+        let title = e.overlayIDs[o - 1]
         e.overlayOut(o)
+        // AR: stop following once the fade is over (stopping now would jump the title back while it fades)
+        guard let title, ARFollowEngine.shared.follows[title] != nil else { return }
+        let ms = e.overlaySettings[o - 1].effect == .cut ? 0 : e.overlaySettings[o - 1].durationMs
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(ms + 40)) { [weak e] in
+            guard let e, !(e.overlayOn[o - 1] && e.overlayIDs[o - 1] == title) else { return }
+            ARFollowEngine.shared.stop(graphic: title)
+        }
     }
 
     /// All the desk's overlays out.
@@ -170,6 +247,7 @@ final class TitleDeskEngine: ObservableObject {
     func load(_ d: TitleDeskDoc?, inputs: [InputSource]) {
         doc = TitleDeskPlan.relinked(d ?? TitleDeskDoc(), inputs: inputs.map { ($0.id, $0.name) })
         pending = [:]
+        taken = [:]
         next = doc.groups.first?.cards.first?.id
     }
 

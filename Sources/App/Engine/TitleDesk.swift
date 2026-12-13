@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 // Title Desk: the operator's rundown of titles, grouped by kind (names, standings, programme…). Each group keys its
 // cards on one overlay channel (a downstream key). Text edited in the desk stays in the card until TAKE.
@@ -15,6 +16,10 @@ struct TitleDeskCard: Codable, Equatable, Identifiable {
     var row: Int?
     /// Data cards: linked fields typed by hand (their text wins over the data).
     var typed: Set<String> = []
+    /// AR: the title follows a person / horse / car in a camera.
+    var ar: TitleDeskAR?
+    /// Taken out by itself at the next cut on Program (default for AR cards).
+    var outOnCut = false
 
     init(name: String, title: UUID, values: [String: String] = [:]) {
         self.name = name; self.title = title; self.values = values
@@ -29,6 +34,24 @@ struct TitleDeskCard: Codable, Equatable, Identifiable {
         values = (try? c.decode([String: String].self, forKey: .values)) ?? [:]
         row = try? c.decode(Int.self, forKey: .row)
         typed = (try? c.decode(Set<String>.self, forKey: .typed)) ?? []
+        ar = try? c.decode(TitleDeskAR.self, forKey: .ar)
+        outOnCut = (try? c.decode(Bool.self, forKey: .outOnCut)) ?? (ar != nil)
+    }
+}
+
+/// An AR card: which camera (nil = whatever is on Program at TAKE) and on which side of the object the title sits.
+struct TitleDeskAR: Codable, Equatable {
+    var camera: UUID?
+    var anchor = "above"          // ARAnchor raw value
+    var gap = 0.02
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        camera = try? c.decode(UUID.self, forKey: .camera)
+        anchor = (try? c.decode(String.self, forKey: .anchor)) ?? "above"
+        gap = (try? c.decode(Double.self, forKey: .gap)) ?? 0.02
     }
 }
 
@@ -163,5 +186,21 @@ enum TitleDeskPlan {
             if c.name.isEmpty { c.name = "#\(r + 1)" }
             return c
         }
+    }
+
+    /// Who an AR card follows: the operator's pick found again (it moves), else the biggest person, else the
+    /// biggest other subject. Nil: nothing found, no TAKE.
+    static func arTarget(picked: CGRect?, people: [CGRect], other: [CGRect]) -> CGRect? {
+        if let p = picked, let again = ARPick.again(p, in: people + other) { return again }
+        let area = { (a: CGRect, b: CGRect) in a.width * a.height < b.width * b.height }
+        return people.max(by: area) ?? other.max(by: area)
+    }
+
+    /// Does the cut from `from` to `to` take this on-air card out? AR cards go when Program leaves the camera they
+    /// follow (they may be taken while that camera is still on Preview); other cards go on any cut.
+    static func outOnCut(_ card: TitleDeskCard, followed: UUID?, from: UUID?, to: UUID?) -> Bool {
+        guard card.outOnCut, from != to else { return false }
+        if card.ar != nil, let cam = followed { return from == cam }
+        return true
     }
 }

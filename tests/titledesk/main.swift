@@ -1,6 +1,7 @@
 // Standalone test of the Title Desk logic: what TAKE does, which card is on air, the next card, the export file.
 // Run: bash tests/titledesk/run.sh
 import Foundation
+import CoreGraphics
 
 var failures = 0, passes = 0
 func check(_ ok: Bool, _ what: String, _ detail: @autoclosure () -> String = "") {
@@ -127,6 +128,47 @@ do {
     var g = TitleDeskGroup(name: "Namen", cards: made); g.data = link
     let back = try! JSONDecoder().decode(TitleDeskGroup.self, from: try! JSONEncoder().encode(g))
     check(back == g, "a group with a data link saves and loads")
+}
+
+// MARK: AR cards (the title follows a rider) and out on the next cut
+do {
+    var c = TitleDeskCard(name: "AR", title: lowerThird)
+    check(!c.outOnCut, "an ordinary card stays on air after a cut")
+    c.ar = TitleDeskAR()
+    c.outOnCut = true
+    let back = try! JSONDecoder().decode(TitleDeskCard.self, from: try! JSONEncoder().encode(c))
+    check(back == c && back.ar?.anchor == "above" && back.ar?.camera == nil, "an AR card saves and loads (camera nil = Program)")
+    let old = try! JSONDecoder().decode(TitleDeskCard.self, from: Data("{\"name\":\"x\",\"ar\":{}}".utf8))
+    check(old.outOnCut && old.ar != nil, "an AR card without the setting: out on the next cut (the default)")
+    let plain = try! JSONDecoder().decode(TitleDeskCard.self, from: Data("{\"name\":\"x\"}".utf8))
+    check(!plain.outOnCut && plain.ar == nil, "an ordinary card without the setting: stays")
+
+    // who to follow: the operator's pick (found again as it moves), else the biggest person
+    let rider = CGRect(x: 0.40, y: 0.30, width: 0.08, height: 0.25)
+    let walker = CGRect(x: 0.10, y: 0.20, width: 0.12, height: 0.40)
+    let movedRider = rider.offsetBy(dx: 0.03, dy: 0)
+    check(TitleDeskPlan.arTarget(picked: rider, people: [walker, movedRider], other: []) == movedRider,
+          "the picked rider, found again after moving")
+    check(TitleDeskPlan.arTarget(picked: nil, people: [rider, walker], other: []) == walker, "nothing picked: the biggest person")
+    check(TitleDeskPlan.arTarget(picked: rider, people: [walker], other: []) == walker,
+          "the pick is gone: the biggest person (never a stale box)")
+    let horse = CGRect(x: 0.3, y: 0.3, width: 0.3, height: 0.3)
+    check(TitleDeskPlan.arTarget(picked: nil, people: [], other: [horse]) == horse, "no people: the biggest subject")
+    check(TitleDeskPlan.arTarget(picked: nil, people: [], other: []) == nil, "nothing found: nil (no TAKE)")
+}
+
+// MARK: which cut takes a card out
+do {
+    let a = UUID(), b = UUID(), cam = UUID()
+    var plain = TitleDeskCard(name: "p", title: lowerThird); plain.outOnCut = true
+    check(TitleDeskPlan.outOnCut(plain, followed: nil, from: a, to: b), "an ordinary card: any cut takes it out")
+    var kept = plain; kept.outOnCut = false
+    check(!TitleDeskPlan.outOnCut(kept, followed: nil, from: a, to: b), "the box unticked: it stays")
+    var ar = plain; ar.ar = TitleDeskAR()
+    check(TitleDeskPlan.outOnCut(ar, followed: cam, from: cam, to: b), "AR: cutting away from the followed camera takes it out")
+    check(!TitleDeskPlan.outOnCut(ar, followed: cam, from: a, to: cam),
+          "AR taken ready on another camera: cutting to that camera does not take it out")
+    check(!TitleDeskPlan.outOnCut(ar, followed: cam, from: a, to: b), "AR: cuts between other cameras don't matter")
 }
 
 print("\n\(passes) passed, \(failures) failed")
