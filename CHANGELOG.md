@@ -4,7 +4,7 @@ Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix
 
 ## 2.9.4 — Stinger 1–4, AUX and audio matrix, camera color match
 
-_Not released yet_
+_Released 2026-12-13_
 
 **New**
 - **Stinger 1–4.** Four stingers. The main window looks as before: the picker under the T-bar now chooses Stinger 1–4 by name (plus its media and cut point, as before) and STINGER runs the chosen one; ⌃⌥1–4 run each directly. Tools › Stinger Settings (⌥⌘S, opens on the chosen one): tabs 1–4 with name, media (codec, alpha), length, a 12-frame filmstrip with how much each frame covers, automatic cut point, sound and level, "program −10 dB during the stinger", and Play in Preview (not on air). API `Stinger1`–`Stinger4`, `SetStinger2`–`SetStinger4`, rundown actions. An older project's stinger stays Stinger 1. Stingers use ⌃⌥1–4 because ⌥1–4 already pick transitions 1–4.
