@@ -748,12 +748,13 @@ final class VideoCueEngine: ObservableObject {
             mixBuf = [Float](repeating: 0, count: frames * 2)
             deckBuf = [mixBuf, mixBuf]
         }
-        var got = [0, 0]
+        // 2.9.5: SIMD2 values live on the stack (small arrays here were heap allocations on the audio thread)
+        var got = SIMD2<Int>(0, 0)
         for d in 0..<2 {      // read each deck once, whatever the number of outputs
             guard let deck = ds[d] else { continue }
             got[d] = deckBuf[d].withUnsafeMutableBufferPointer { deck.audio.read(into: $0.baseAddress!, frames: frames, diagnose: false) }
         }
-        var g0: [Float] = [1, 1], g1: [Float] = [1, 1]
+        var g0 = SIMD2<Float>(1, 1), g1 = SIMD2<Float>(1, 1)
         for d in 0..<2 {
             let target = ls[d]?.gain ?? 1          // the cue's own gain (+dB for a quiet clip)
             if ls[d]?.id != heardCue[d] { heardCue[d] = ls[d]?.id; heardGain[d] = target }

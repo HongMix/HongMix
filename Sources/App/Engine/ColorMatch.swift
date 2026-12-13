@@ -355,7 +355,16 @@ enum ColorMatch {
             if !improved { break }
         }
         guard p.allSatisfy(\.isFinite) else { return nil }
-        let atLimit = free.contains { k in (p[k] - lo[k] < 1e-3 && lo[k] < prior[k] - 1e-3) || (hi[k] - p[k] < 1e-3 && hi[k] > prior[k] + 1e-3) }
+        // at a bound and the fit would still go past it (one step beyond lowers the cost): it wanted more than it may
+        // do. 2.9.5: also when the bound is the current value itself (a prior outside the normal range)
+        let atLimit = free.contains { k in
+            for (edge, dir) in [(lo[k], Float(-1)), (hi[k], Float(1))] where abs(p[k] - edge) < 1e-3 {
+                var q = p; q[k] = edge + dir * 0.01
+                let cq = cost(residual(q))
+                if cq.isFinite, cq < c - 1e-7 { return true }
+            }
+            return false
+        }
         if safe {   // reduced strength: 60 % of the way from the current values
             for k in free { p[k] = prior[k] + (p[k] - prior[k]) * 0.6 }
         }

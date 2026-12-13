@@ -1164,7 +1164,12 @@ final class OutputChannel: ObservableObject, Identifiable {
         if let n = n { mc_ndi_send_close(n) }
         // 2.9.5: a scheduled DeckLink output waits up to 1 s for playback to stop: close it off the main thread
         // (serial, and the next DeckLink open waits for it, so the device is free again). At quit: as before.
-        if let d = d { if waitForClose { DeckLinkCloser.drain(); mc_decklink_out_close(d) } else { DeckLinkCloser.close { mc_decklink_out_close(d) } } }
+        // At quit (waitForClose) too: on the closer's queue, waited for until the shared quit deadline (or 3 s), so a card
+        // stuck in the SDK can't hang Quit
+        if let d = d {
+            DeckLinkCloser.close { mc_decklink_out_close(d) }
+            if waitForClose { DeckLinkCloser.drain(until: closeDeadline ?? .now() + 3) }
+        }
         running = false
         remainingSeconds = nil
         backupRemainingSeconds = nil
@@ -1729,12 +1734,14 @@ enum DeckLinkCloser {
 
     /// Waits for earlier closes, at most `timeout` (a close stuck in the SDK on a removed card must not freeze
     /// the main thread for good; the open then goes ahead as it did before 2.9.5).
-    static func drain(timeout: TimeInterval = 3) {
+    static func drain(timeout: TimeInterval = 3) { drain(until: .now() + timeout) }
+
+    static func drain(until deadline: DispatchTime) {
         guard pending.withLock({ $0 }) > 0 else { return }
         let done = DispatchSemaphore(value: 0)
         queue.async { done.signal() }
-        if done.wait(timeout: .now() + timeout) == .timedOut {
-            NSLog("HongMix: DeckLink close still running after %.0f s; opening anyway", timeout)
+        if done.wait(timeout: deadline) == .timedOut {
+            NSLog("HongMix: DeckLink close still running; not waiting longer")
         }
     }
 }

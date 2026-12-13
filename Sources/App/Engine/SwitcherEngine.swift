@@ -839,11 +839,22 @@ final class SwitcherEngine {
             } else if r.extra.isEmpty {
                 o.pushAudio(UnsafePointer(audioMixer.bus(r.audioBus)), frames: got)
             } else {
-                o.pushAudio(UnsafePointer(audioMixer.bus(r.audioBus)),
-                            extra: r.extra.map { UnsafePointer(audioMixer.bus($0)) }, frames: got)
+                // 2.9.5: a buffer kept for this thread (r.extra.map made a new array every 10 ms)
+                clockExtra.removeAll(keepingCapacity: true)
+                for b in r.extra { clockExtra.append(UnsafePointer(audioMixer.bus(b))) }
+                o.pushAudio(UnsafePointer(audioMixer.bus(r.audioBus)), extra: clockExtra, frames: got)
             }
         }
+        clockExtra.removeAll(keepingCapacity: true)   // pushAudio's copy, if any, is gone: unique again next block
     }
+    /// Render thread only: the same for the render loop's audio push (audio clock off).
+    @ObservationIgnored private var renderExtra: [UnsafePointer<Float>?] = {
+        var a = [UnsafePointer<Float>?](); a.reserveCapacity(32); return a
+    }()
+    /// Audio clock thread only: the extra-track pointers of one output (capacity kept between blocks).
+    @ObservationIgnored private var clockExtra: [UnsafePointer<Float>?] = {
+        var a = [UnsafePointer<Float>?](); a.reserveCapacity(32); return a
+    }()
 
     @discardableResult
     func setFormat(_ f: VideoFormat) -> Bool {
@@ -2878,8 +2889,10 @@ final class SwitcherEngine {
             } else if r.extra.isEmpty {
                 o.pushAudio(UnsafePointer(audioMixer.bus(r.audioBus)), frames: n)
             } else {
-                o.pushAudio(UnsafePointer(audioMixer.bus(r.audioBus)),
-                            extra: r.extra.map { UnsafePointer(audioMixer.bus($0)) }, frames: n)
+                renderExtra.removeAll(keepingCapacity: true)      // 2.9.5: no new array per tick
+                for b in r.extra { renderExtra.append(UnsafePointer(audioMixer.bus(b))) }
+                o.pushAudio(UnsafePointer(audioMixer.bus(r.audioBus)), extra: renderExtra, frames: n)
+                renderExtra.removeAll(keepingCapacity: true)
             }
         }
 

@@ -162,8 +162,9 @@ final class UpdateCheck: ObservableObject {
                 case .none:
                     d.set(false, forKey: Self.lastOKKey)
                     // keep a known result from earlier; otherwise "확인 못 함" / "인터넷에 연결되어 있지 않음"
-                    if offline { self.recheckWhenOnline = true }
-                    self.state = Self.keepKnown(previous, else: offline ? .offline : .failed)
+                    let off = offline || !self.pathSatisfied     // the network path went away meanwhile
+                    if off { self.recheckWhenOnline = true }
+                    self.state = Self.keepKnown(previous, else: off ? .offline : .failed)
                 }
             }
         }
@@ -181,8 +182,10 @@ final class UpdateCheck: ObservableObject {
     static func isOffline(_ error: Error?) -> Bool {
         guard let e = error as? URLError else { return false }
         switch e.code {
-        case .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .dnsLookupFailed,
-             .dataNotAllowed, .internationalRoamingOff:
+        // 2.9.5: only "no connection" counts. cannotFindHost / dnsLookupFailed with a working network is a name that
+        // doesn't resolve (DNS, filter, captive portal): a failed check, not offline. A missing network path is
+        // caught before the request (pathSatisfied) and after it (fetch completion).
+        case .notConnectedToInternet, .networkConnectionLost:
             return true
         default:
             return false

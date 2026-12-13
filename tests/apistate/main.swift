@@ -47,5 +47,44 @@ var key = up; key["x-hongmix-key"] = "pw"
 check(APIRules.webSocket(key, fullAccess: true, password: "pw") == .accept, "X-HongMix-Key")
 check(APIRules.webSocket(["upgrade": "h2c"], fullAccess: true, password: "") == .notUpgrade, "not a websocket")
 
+// Cost of one StatePush tick with 30 inputs (2.9.5 budget: ≤ 1 ms on main): build a document the size of
+// /api/state, flatten, diff against the last one, serialize the patch.
+func synthetic(_ t: Int) -> [String: Any] {
+    var d: [String: Any] = ["version": "2.9.5", "apiVersion": "1", "program": 1 + t % 30, "preview": 2, "ftb": false,
+                            "recording": true, "streaming": true, "programKey": UUID().uuidString, "format": "1080p 59.94"]
+    var ins: [[String: Any]] = []
+    for k in 0..<30 {
+        var i: [String: Any] = [:]
+        i["number"] = k + 1; i["key"] = "00000000-0000-0000-0000-0000000000\(10 + k)"
+        i["title"] = "Camera \(k + 1)"; i["name"] = "Camera \(k + 1)"; i["type"] = "Capture"
+        i["tally"] = k == t % 30 ? 1 : 0; i["muted"] = false; i["volume"] = 100; i["playing"] = k % 3 == 0
+        i["position"] = Double(t) * 0.066; i["duration"] = 120.0; i["state"] = 2; i["loop"] = false
+        i["ptzTracking"] = false; i["signalLost"] = false
+        i["meterL"] = -20.0 - Double((k + t) % 17); i["meterR"] = -21.0 - Double((k + t) % 13)
+        ins.append(i)
+    }
+    d["inputs"] = ins
+    d["overlays"] = (0..<8).map { ["channel": $0 + 1, "input": 0, "on": false] }
+    d["outputs"] = (0..<6).map { ["name": "Out \($0)", "kind": "stream", "running": true, "state": 2, "error": "", "output": 1] }
+    d["buses"] = (0..<8).map { ["bus": "\($0)", "name": "", "volume": 100, "muted": false, "enabled": true] }
+    d["hyperdecks"] = (0..<10).map { ["number": $0 + 1, "name": "HD \($0)", "status": "record", "timecode": "01:00:0\(t % 10):00"] }
+    return d
+}
+var lastFlat: [String: Any] = [:]
+let ticks = 150
+let t0 = Date()
+var bytes = 0
+for t in 0..<ticks {
+    let doc = synthetic(t)
+    let flat = StateDiff.flatten(doc)
+    let patch = StateDiff.diff(lastFlat, flat)
+    lastFlat = flat
+    bytes += (StateDiff.line(["patch": patch]) ?? "").utf8.count
+}
+let perTick = Date().timeIntervalSince(t0) / Double(ticks) * 1000
+print(String(format: "apistate: StatePush tick with 30 inputs %.3f ms (avg patch %d bytes)", perTick, bytes / ticks))
+// runs off main since 2.9.5 (StatePush.work); the bound only catches a blow-up, a loaded machine stays well under it
+check(perTick < 5.0, "StatePush tick under 5 ms with 30 inputs (was \(perTick) ms)")
+
 print(fails == 0 ? "apistate: all passed" : "apistate: \(fails) failed")
 exit(fails == 0 ? 0 : 1)

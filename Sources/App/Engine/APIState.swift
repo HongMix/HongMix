@@ -127,8 +127,6 @@ final class StatePush {
 
     private var subs: [UUID: Sub] = [:]
     private var timer: Timer?
-    private var last: [String: Any] = [:]
-    private var lastMeters: CFTimeInterval = 0
     weak var engine: SwitcherEngine?
 
     var count: Int { subs.count }
@@ -140,40 +138,66 @@ final class StatePush {
             let t = Timer(timeInterval: 1.0 / 15, repeats: true) { [weak self] _ in self?.tick() }
             RunLoop.main.add(t, forMode: .common)
             timer = t
-            last = [:]
+            resetBase = true
         }
         tick()
     }
 
     func remove(_ id: UUID) {
         subs[id] = nil
-        if subs.isEmpty { timer?.invalidate(); timer = nil; last = [:] }   // nothing runs with no subscriber
+        if subs.isEmpty { timer?.invalidate(); timer = nil; resetBase = true }   // nothing runs with no subscriber
     }
 
+    private let work = DispatchQueue(label: "HongMix.statepush", qos: .utility)
+    private var busy = false                                       // main: a tick is still on `work`
+    private var resetBase = false                                  // main → work: the subscriber set emptied
+
+    /// Main: the state is read here (engine objects are main-thread); flattening, the diff and JSON run on `work`
+    /// (2.9.5: ~0.7 ms with 30 inputs, kept off the main thread). A tick still running skips this one.
     private func tick() {
-        guard let e = engine, !subs.isEmpty else { return }
+        guard let e = engine, !subs.isEmpty, !busy else { return }
+        busy = true
         let doc = APIState.state(e)
+        var full: [Sub] = [], patch: [Sub] = []
+        for s in subs.values {
+            if s.needsFull { s.needsFull = false; full.append(s) } else { patch.append(s) }
+        }
+        let reset = resetBase
+        resetBase = false
+        let box = UncheckedBox(value: doc)
+        work.async { [weak self] in
+            guard let self else { return }
+            self.send(box.value, reset: reset, full: full, patch: patch)
+            DispatchQueue.main.async { self.busy = false }
+        }
+    }
+
+    // work queue only
+    private var last: [String: Any] = [:]
+    private var lastMeters: CFTimeInterval = 0
+
+    private func send(_ doc: [String: Any], reset: Bool, full: [Sub], patch: [Sub]) {
+        if reset { last = [:] }
         var flat = StateDiff.flatten(doc)
         let now = CACurrentMediaTime()
         if now - lastMeters < 0.1 {   // meters at 10 Hz: keep the values last sent
             for k in flat.keys where StateDiff.isMeter(k) { flat[k] = last[k] ?? flat[k] }
         } else { lastMeters = now }
-        let patch = StateDiff.diff(last, flat)
         let hadBase = !last.isEmpty
+        let p = hadBase ? StateDiff.diff(last, flat) : [:]
         last = flat
-        var fullLine: String?
-        var patchLine: String?
-        for s in subs.values {
-            if s.needsFull || !hadBase {
-                if fullLine == nil { fullLine = StateDiff.line(["state": doc]) }
-                if let l = fullLine { s.send(true, l); s.needsFull = false }
-            } else if !patch.isEmpty {
-                if patchLine == nil { patchLine = StateDiff.line(["patch": patch]) }
-                if let l = patchLine { s.send(false, l) }
-            }
+        let fullLine = (!full.isEmpty || !hadBase) ? StateDiff.line(["state": doc]) : nil
+        if let l = fullLine { for s in full { s.send(true, l) } }
+        if !hadBase {
+            if let l = fullLine { for s in patch { s.send(true, l) } }
+        } else if !p.isEmpty, !patch.isEmpty, let l = StateDiff.line(["patch": p]) {
+            for s in patch { s.send(false, l) }
         }
     }
 }
+
+/// A value handed to another queue unchanged (JSON-like dictionaries of immutable Foundation values).
+private struct UncheckedBox<T>: @unchecked Sendable { let value: T }
 
 /// One state WebSocket (after the upgrade). Reads only control frames (ping, close); text from the client is ignored.
 final class StateWebSocket {
