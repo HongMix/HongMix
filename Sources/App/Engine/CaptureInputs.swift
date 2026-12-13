@@ -1132,20 +1132,25 @@ final class BrowserInput: InputSource {
         snap.snapshotWidth = NSNumber(value: Double(web.bounds.width))
         web.takeSnapshot(with: snap) { [weak self] image, _ in
             guard let self = self else { return }
-            guard let image = image,
-                  let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { self.busy = false; return }
+            // 2.9.5: the snapshot's NSImage and its bitmap go when this block ends, not when main next drains
+            let cg: CGImage? = autoreleasepool { image?.cgImage(forProposedRect: nil, context: nil, hints: nil) }
+            guard let cg else { self.busy = false; return }
             // 2.9.5: the scale-and-draw into the frame runs off the main thread; the next snapshot waits for it
             let gen = self.drawGen.withLock { $0 }
             Self.drawQueue.async { [weak self] in
                 defer { DispatchQueue.main.async { self?.busy = false } }
-                guard let self, let pb = PixelBufferFactory.makeBuffer(pool: pool) else { return }
-                self.draw(cg, into: pb)
-                self.drawGen.withLock { if $0 == gen { self.video.store(pb) } }   // not after a stop
+                autoreleasepool {      // whatever the draw autoreleases (snapshot bitmap) goes with this frame
+                    guard let self, let pb = PixelBufferFactory.makeBuffer(pool: pool) else { return }
+                    self.draw(cg, into: pb)
+                    self.drawGen.withLock { if $0 == gen { self.video.store(pb) } }   // not after a stop
+                }
             }
         }
     }
 
-    private static let drawQueue = DispatchQueue(label: "HongMix.webcapture.draw", qos: .userInitiated)
+    /// .workItem: a pool per frame (a busy queue whose thread never idles would otherwise keep every snapshot)
+    private static let drawQueue = DispatchQueue(label: "HongMix.webcapture.draw", qos: .userInitiated,
+                                                 autoreleaseFrequency: .workItem)
 
     private func draw(_ cg: CGImage, into pb: CVPixelBuffer) {
         CVPixelBufferLockBaseAddress(pb, [])
