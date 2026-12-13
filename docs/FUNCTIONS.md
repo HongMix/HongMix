@@ -49,7 +49,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [오디오 버스 (Audio Bus)](#오디오-버스-audio-bus) | 24 | 85 | 6 |
 | [입력 (Input)](#입력-input) | 39 | 52 | 24 |
 | [레이어 · 위치 (Input Layers & Position)](#레이어--위치-input-layers--position) | 22 | 31 | 11 |
-| [타이틀 · 데이터 · 시계 · 자막 (Titles & Data)](#타이틀--데이터--시계--자막-titles--data) | 63 | 65 | 33 |
+| [타이틀 · 데이터 · 시계 · 자막 (Titles & Data)](#타이틀--데이터--시계--자막-titles--data) | 65 | 67 | 35 |
 | [목록 · 미디어 · Video Cue (Lists & Media)](#목록--미디어--video-cue-lists--media) | 46 | 47 | 17 |
 | [웹 브라우저 (Browser)](#웹-브라우저-browser) | 9 | 9 | 1 |
 | [NDI / SRT / OMT](#ndi--srt--omt) | 3 | 3 | 1 |
@@ -61,7 +61,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [창 · 화면 (Windows & UI)](#창--화면-windows--ui) | 17 | 18 | 18 |
 | [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 60 | 67 | 45 |
 | [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 18 | 18 | 18 |
-| **합계** | **477** | **653** | **249** |
+| **합계** | **479** | **655** | **251** |
 
 ## 전환 (Transition)
 
@@ -350,6 +350,8 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `TitleDeskNext` <sup>HM</sup> |  | Title Desk: 그룹의 다음 카드를 NEXT로 고릅니다. |
 | `TitleDeskPrevious` <sup>HM</sup> |  | Title Desk: 그룹의 이전 카드를 NEXT로 고릅니다. |
 | `TitleDeskSelect` <sup>HM</sup> | Value | Title Desk: 이 이름의 카드를 NEXT로 고릅니다. |
+| `TitleDeskNextRow` <sup>HM</sup> |  | Title Desk: 다음 카드가 데이터 카드이면 다음 행(다음 선수)을 보여 줍니다. |
+| `TitleDeskPreviousRow` <sup>HM</sup> |  | Title Desk: 다음 데이터 카드가 이전 행을 보여 줍니다. |
 
 ## 목록 · 미디어 · Video Cue (Lists & Media)
 

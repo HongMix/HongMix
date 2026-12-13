@@ -2454,6 +2454,26 @@
   "hongmix_extension": true
  },
  {
+  "name": "TitleDeskNextRow",
+  "section": "Titles & Data",
+  "params": "",
+  "en": "Title Desk: the NEXT card, if it comes from data, shows the next row (the next rider).",
+  "ko": "Title Desk: 다음 카드가 데이터 카드이면 다음 행(다음 선수)을 보여 줍니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "TitleDeskPreviousRow",
+  "section": "Titles & Data",
+  "params": "",
+  "en": "Title Desk: the NEXT data card shows the previous row.",
+  "ko": "Title Desk: 다음 데이터 카드가 이전 행을 보여 줍니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
   "name": "Play",
   "section": "Lists & Media",
   "params": "Input",

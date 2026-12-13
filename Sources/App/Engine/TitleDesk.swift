@@ -11,6 +11,10 @@ struct TitleDeskCard: Codable, Equatable, Identifiable {
     var title: UUID
     var titleName = ""   // the title input's name when saved: an imported desk finds its titles by it
     var values: [String: String] = [:]
+    /// Data cards: the row of the group's data source (0 = first row after the header); nil = an ordinary card.
+    var row: Int?
+    /// Data cards: linked fields typed by hand (their text wins over the data).
+    var typed: Set<String> = []
 
     init(name: String, title: UUID, values: [String: String] = [:]) {
         self.name = name; self.title = title; self.values = values
@@ -23,7 +27,21 @@ struct TitleDeskCard: Codable, Equatable, Identifiable {
         title = (try? c.decode(UUID.self, forKey: .title)) ?? UUID()
         titleName = (try? c.decode(String.self, forKey: .titleName)) ?? ""
         values = (try? c.decode([String: String].self, forKey: .values)) ?? [:]
+        row = try? c.decode(Int.self, forKey: .row)
+        typed = (try? c.decode(Set<String>.self, forKey: .typed)) ?? []
     }
+}
+
+/// A title field filled from a data column (by its header name, so a re-ordered sheet still fits).
+struct TitleDeskColumn: Codable, Equatable {
+    var field: String
+    var column: String
+}
+
+/// A group's data link: a Data Source (by name) and which column fills which field.
+struct TitleDeskData: Codable, Equatable {
+    var source: String
+    var columns: [TitleDeskColumn] = []
 }
 
 /// A kind of title (names, standings…) and the overlay channel (1…8) its cards go on.
@@ -32,6 +50,7 @@ struct TitleDeskGroup: Codable, Equatable, Identifiable {
     var name: String
     var overlay: Int = 1
     var cards: [TitleDeskCard] = []
+    var data: TitleDeskData?
 
     init(name: String, overlay: Int = 1, cards: [TitleDeskCard] = []) {
         self.name = name; self.overlay = overlay; self.cards = cards
@@ -44,6 +63,7 @@ struct TitleDeskGroup: Codable, Equatable, Identifiable {
         let o = (try? c.decode(Int.self, forKey: .overlay)) ?? 1
         overlay = (1...8).contains(o) ? o : 1
         cards = (try? c.decode([TitleDeskCard].self, forKey: .cards)) ?? []
+        data = try? c.decode(TitleDeskData.self, forKey: .data)
     }
 
     func card(after id: UUID) -> UUID? {
@@ -110,5 +130,38 @@ enum TitleDeskPlan {
             }
         }
         return d
+    }
+
+    /// The text a card shows: its own values, with the linked fields from its data row (unless typed by hand).
+    /// A missing row, column or cell leaves the card's own text: never another row's text.
+    static func resolved(_ card: TitleDeskCard, data: TitleDeskData?, headers: [String], rows: [[String]]) -> [String: String] {
+        var v = card.values
+        guard let data, let r = card.row, rows.indices.contains(r) else { return v }
+        for c in data.columns where !card.typed.contains(c.field) {
+            if let k = headers.firstIndex(of: c.column), rows[r].indices.contains(k) { v[c.field] = rows[r][k] }
+        }
+        return v
+    }
+
+    /// Linked fields with nothing to show (empty cell, missing column or row), sorted. Typed fields don't count.
+    static func emptyFields(_ card: TitleDeskCard, data: TitleDeskData?, headers: [String], rows: [[String]]) -> [String] {
+        guard let data, let r = card.row else { return [] }
+        return data.columns.filter { c in
+            guard !card.typed.contains(c.field) else { return false }
+            guard rows.indices.contains(r), let k = headers.firstIndex(of: c.column), rows[r].indices.contains(k) else { return true }
+            return rows[r][k].trimmingCharacters(in: .whitespaces).isEmpty
+        }.map(\.field).sorted()
+    }
+
+    /// A card for every data row, named after its first linked column.
+    static func cardsFromData(_ data: TitleDeskData, title: UUID, titleName: String, headers: [String], rows: [[String]]) -> [TitleDeskCard] {
+        rows.indices.map { r in
+            var c = TitleDeskCard(name: "", title: title)
+            c.titleName = titleName
+            c.row = r
+            if let first = data.columns.first, let k = headers.firstIndex(of: first.column), rows[r].indices.contains(k) { c.name = rows[r][k] }
+            if c.name.isEmpty { c.name = "#\(r + 1)" }
+            return c
+        }
     }
 }

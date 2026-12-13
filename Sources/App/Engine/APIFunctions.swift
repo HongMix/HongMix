@@ -1449,6 +1449,10 @@ enum APIProcessor {
             TitleDeskEngine.shared.select(next: true)
         case "titledeskprevious":
             TitleDeskEngine.shared.select(next: false)
+        case "titledesknextrow":   // HongMix extension: the NEXT data card shows the next row (the next rider)
+            TitleDeskEngine.shared.stepRow(1, e)
+        case "titledeskpreviousrow":
+            TitleDeskEngine.shared.stepRow(-1, e)
         case "titledeskselect":    // HongMix extension: Value = card name
             guard let c = TitleDeskEngine.shared.card(named: value) else { return "Card not found" }
             TitleDeskEngine.shared.next = c

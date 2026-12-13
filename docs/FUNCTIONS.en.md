@@ -49,7 +49,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Audio Bus](#audio-bus) | 24 | 85 | 6 |
 | [Input](#input) | 39 | 52 | 24 |
 | [Input Layers & Position](#input-layers--position) | 22 | 31 | 11 |
-| [Titles, Data, Clocks & Captions](#titles-data-clocks--captions) | 63 | 65 | 33 |
+| [Titles, Data, Clocks & Captions](#titles-data-clocks--captions) | 65 | 67 | 35 |
 | [Lists, Media & Video Cue](#lists-media--video-cue) | 46 | 47 | 17 |
 | [Browser](#browser) | 9 | 9 | 1 |
 | [NDI / SRT / OMT](#ndi--srt--omt) | 3 | 3 | 1 |
@@ -61,7 +61,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Windows & UI](#windows--ui) | 17 | 18 | 18 |
 | [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 60 | 67 | 45 |
 | [Test hooks](#appendix-test-hooks) | 18 | 18 | 18 |
-| **Total** | **477** | **653** | **249** |
+| **Total** | **479** | **655** | **251** |
 
 ## Transition
 
@@ -350,6 +350,8 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `TitleDeskNext` <sup>HM</sup> |  | Title Desk: selects the next card of the group as NEXT. |
 | `TitleDeskPrevious` <sup>HM</sup> |  | Title Desk: selects the previous card of the group as NEXT. |
 | `TitleDeskSelect` <sup>HM</sup> | Value | Title Desk: selects the card with this name as NEXT. |
+| `TitleDeskNextRow` <sup>HM</sup> |  | Title Desk: the NEXT card, if it comes from data, shows the next row (the next rider). |
+| `TitleDeskPreviousRow` <sup>HM</sup> |  | Title Desk: the NEXT data card shows the previous row. |
 
 ## Lists, Media & Video Cue
 

@@ -87,5 +87,47 @@ do {
     check(none.groups[0].cards[0].title == card.title, "no title with that name: the card stays (shown as missing)")
 }
 
+// MARK: data (a start list or standings sheet)
+do {
+    let headers = ["Nr", "Naam", "Stal"]
+    let rows = [["12", "Emma de Vries", "De Heuvel"], ["14", "Tom Bakker", ""], ["21", "Lisa Jansen", "Maarsbergen"]]
+    let link = TitleDeskData(source: "Startlijst", columns: [TitleDeskColumn(field: "Headline.Text", column: "Naam"),
+                                                            TitleDeskColumn(field: "Description.Text", column: "Stal")])
+    var c = TitleDeskCard(name: "r", title: lowerThird, values: ["Headline.Text": "old", "Logo.Text": "HMT"])
+    c.row = 0
+    let v = TitleDeskPlan.resolved(c, data: link, headers: headers, rows: rows)
+    check(v == ["Headline.Text": "Emma de Vries", "Description.Text": "De Heuvel", "Logo.Text": "HMT"],
+          "a data card: its row fills the linked fields, the rest stays", "\(v)")
+    c.row = 2
+    check(TitleDeskPlan.resolved(c, data: link, headers: headers, rows: rows)["Headline.Text"] == "Lisa Jansen", "another row")
+    // typed by hand: the operator's text wins over the data for that field
+    c.typed = ["Headline.Text"]; c.values["Headline.Text"] = "Lisa J. (NED)"
+    let t = TitleDeskPlan.resolved(c, data: link, headers: headers, rows: rows)
+    check(t["Headline.Text"] == "Lisa J. (NED)" && t["Description.Text"] == "Maarsbergen", "a field typed by hand keeps its text")
+    // empty in the data, a missing row, a missing column: warn, never fill with something wrong
+    var e = TitleDeskCard(name: "e", title: lowerThird); e.row = 1
+    check(TitleDeskPlan.emptyFields(e, data: link, headers: headers, rows: rows) == ["Description.Text"], "an empty cell is reported")
+    e.row = 9
+    check(TitleDeskPlan.emptyFields(e, data: link, headers: headers, rows: rows) == ["Description.Text", "Headline.Text"],
+          "a row that no longer exists: all linked fields reported")
+    check(TitleDeskPlan.resolved(e, data: link, headers: headers, rows: rows)["Headline.Text"] == nil,
+          "a row that no longer exists: the card's own text stays (here none)")
+    let renamed = TitleDeskData(source: "S", columns: [TitleDeskColumn(field: "Headline.Text", column: "Rider")])
+    var r = TitleDeskCard(name: "x", title: lowerThird); r.row = 0
+    check(TitleDeskPlan.emptyFields(r, data: renamed, headers: headers, rows: rows) == ["Headline.Text"], "a column that no longer exists is reported")
+    // a card without a row is an ordinary card
+    let plain = TitleDeskCard(name: "p", title: lowerThird, values: ["Headline.Text": "Hi"])
+    check(TitleDeskPlan.resolved(plain, data: link, headers: headers, rows: rows) == plain.values
+          && TitleDeskPlan.emptyFields(plain, data: link, headers: headers, rows: rows).isEmpty, "a card without a row ignores the data")
+    // a card per row, named after the first linked column
+    let made = TitleDeskPlan.cardsFromData(link, title: lowerThird, titleName: "LT", headers: headers, rows: rows)
+    check(made.map(\.name) == ["Emma de Vries", "Tom Bakker", "Lisa Jansen"] && made.map(\.row) == [0, 1, 2]
+          && made.allSatisfy { $0.title == lowerThird && $0.titleName == "LT" }, "a card for every row", "\(made.map(\.name))")
+    // saved and loaded
+    var g = TitleDeskGroup(name: "Namen", cards: made); g.data = link
+    let back = try! JSONDecoder().decode(TitleDeskGroup.self, from: try! JSONEncoder().encode(g))
+    check(back == g, "a group with a data link saves and loads")
+}
+
 print("\n\(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

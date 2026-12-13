@@ -19,6 +19,44 @@ final class TitleDeskEngine: ObservableObject {
         return nil
     }
 
+    /// The group's data source (nil = no data link, or the source is gone).
+    func source(group g: Int, _ e: SwitcherEngine) -> DataSource? {
+        guard doc.groups.indices.contains(g), let d = doc.groups[g].data else { return nil }
+        return e.dataSources.source(named: d.source)
+    }
+
+    /// The card as it goes on air: data cards with the text of their row now.
+    func effective(_ card: TitleDeskCard, group g: Int, _ e: SwitcherEngine) -> TitleDeskCard {
+        guard card.row != nil, let src = source(group: g, e) else { return card }
+        var c = card
+        c.values = TitleDeskPlan.resolved(card, data: doc.groups[g].data, headers: src.headers, rows: src.rows)
+        return c
+    }
+
+    /// Linked fields that are empty in the data (warning before TAKE).
+    func emptyFields(_ card: TitleDeskCard, group g: Int, _ e: SwitcherEngine) -> [String] {
+        guard card.row != nil, doc.groups.indices.contains(g) else { return [] }
+        let src = source(group: g, e)
+        return TitleDeskPlan.emptyFields(card, data: doc.groups[g].data, headers: src?.headers ?? [], rows: src?.rows ?? [])
+    }
+
+    /// ←/→: the NEXT data card shows the previous / next row (hand-typed text is for one row: it is dropped).
+    func stepRow(_ d: Int, _ e: SwitcherEngine) {
+        guard let id = next, let at = find(id), let r = doc.groups[at.group].cards[at.card].row else { return }
+        let count = source(group: at.group, e)?.rows.count ?? 0
+        guard count > 0 else { return }
+        doc.groups[at.group].cards[at.card].row = max(0, min(count - 1, r + d))
+        doc.groups[at.group].cards[at.card].typed = []
+    }
+
+    /// A card for every row of the group's data, after the cards it has.
+    func addCardsFromData(group g: Int, title: TitleInput, _ e: SwitcherEngine) {
+        guard let d = doc.groups.indices.contains(g) ? doc.groups[g].data : nil, let src = source(group: g, e) else { return }
+        let made = TitleDeskPlan.cardsFromData(d, title: title.id, titleName: title.name, headers: src.headers, rows: src.rows)
+        doc.groups[g].cards += made
+        if next == nil { next = made.first?.id }
+    }
+
     /// A card by its name (case-insensitive; the first one when names repeat).
     func card(named n: String) -> UUID? {
         doc.groups.lazy.flatMap(\.cards).first { $0.name.caseInsensitiveCompare(n.trimmingCharacters(in: .whitespaces)) == .orderedSame }?.id
@@ -37,15 +75,15 @@ final class TitleDeskEngine: ObservableObject {
         return out
     }
 
-    func isOnAir(_ card: TitleDeskCard, overlay: Int, _ e: SwitcherEngine) -> Bool {
-        guard let t = e.input(withID: card.title) as? TitleInput else { return false }
-        return TitleDeskPlan.isOnAir(card, channel: channel(overlay, e), current: Self.texts(t))
+    func isOnAir(_ card: TitleDeskCard, group g: Int, _ e: SwitcherEngine) -> Bool {
+        guard doc.groups.indices.contains(g), let t = e.input(withID: card.title) as? TitleInput else { return false }
+        return TitleDeskPlan.isOnAir(effective(card, group: g, e), channel: channel(doc.groups[g].overlay, e), current: Self.texts(t))
     }
 
     /// TAKE the NEXT card (or `id`). Then NEXT moves on to the following card of its group.
     func take(_ id: UUID? = nil, _ e: SwitcherEngine) {
         guard let id = id ?? next, let at = find(id) else { return }
-        let group = doc.groups[at.group], card = group.cards[at.card]
+        let group = doc.groups[at.group], card = effective(group.cards[at.card], group: at.group, e)
         guard let t = e.input(withID: card.title) as? TitleInput else {
             e.lastMessage = L("Title Desk: 이 카드의 타이틀 입력이 없습니다")
             return
@@ -87,7 +125,7 @@ final class TitleDeskEngine: ObservableObject {
 
     private func finishTake(_ overlay: Int, _ e: SwitcherEngine) {
         guard let id = pending.removeValue(forKey: overlay), let at = find(id) else { return }
-        let card = doc.groups[at.group].cards[at.card]
+        let card = effective(doc.groups[at.group].cards[at.card], group: at.group, e)   // the data as it is now
         // someone keyed the channel in meanwhile (a Stream Deck, the main window): leave it alone
         guard !e.overlayOn[overlay - 1], let t = e.input(withID: card.title) as? TitleInput else { return }
         write(card, into: t)
