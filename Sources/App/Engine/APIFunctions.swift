@@ -401,7 +401,7 @@ enum APIProcessor {
             let v = value.split(separator: ",").compactMap { float($0) }
             guard v.count == 4 else { return "Value=X1,Y1,X2,Y2" }
             i.adjust.cropL = v[0]; i.adjust.cropT = v[1]; i.adjust.cropR = 1 - v[2]; i.adjust.cropB = 1 - v[3]
-        case "colourcorrectionreset":
+        case "colourcorrectionreset", "colorcorrectionreset":   // 2.9.5: US spelling alias (docs/api/CONSISTENCY.md)
             input?.adjust.resetColor()
         case "setccgainr", "setccgaing", "setccgainb", "setccgainrgb",
              "setccgammar", "setccgammag", "setccgammab", "setccgammargb",

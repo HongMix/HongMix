@@ -196,4 +196,29 @@ enum APIRules {
     static func tcpScopePermits(_ have: TCPScope, function: String) -> Bool {
         have == .full || tcpRequiredScope(function) == .switch
     }
+
+    // MARK: 2.9.5 state WebSocket (ws://…:8088/api/ws)
+
+    enum WebSocketDecision: Equatable { case accept, notUpgrade, forbidden, unauthorized }
+
+    /// The upgrade request, after the HTTP server's own checks (addresses, cross-site, DNS rebinding): the same
+    /// rules as /api — full access (not "links only"), and the HTTP password (Basic or X-HongMix-Key) when one is set.
+    static func webSocket(_ h: [String: String], fullAccess: Bool, password: String) -> WebSocketDecision {
+        guard fullAccess else { return .forbidden }
+        guard (h["upgrade"] ?? "").lowercased() == "websocket", (h["connection"] ?? "").lowercased().contains("upgrade"),
+              let key = h["sec-websocket-key"], !key.isEmpty, h["sec-websocket-version"] == "13" else { return .notUpgrade }
+        if !password.isEmpty {
+            let given = basicPassword(h["authorization"]) ?? h["x-hongmix-key"]
+            guard let given, sameSecret(given, password) else { return .unauthorized }
+        }
+        return .accept
+    }
+
+    /// Constant time (the time taken doesn't tell how much of a guess was right).
+    static func sameSecret(_ a: String, _ b: String) -> Bool {
+        let x = Array(a.utf8), y = Array(b.utf8)
+        var d = x.count ^ y.count
+        for i in 0..<max(x.count, y.count) { d |= Int((i < x.count ? x[i] : 0) ^ (i < y.count ? y[i] : 0)) }
+        return d == 0 && !b.isEmpty
+    }
 }

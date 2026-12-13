@@ -1982,6 +1982,8 @@ TCP API는 Companion 등 컨트롤러가 즉시 피드백을 받는 데 쓰는 v
 | XML · XMLTEXT vmix/active | 전체 XML 상태, 또는 그중 값 하나 |
 | TALLY | 모든 입력의 탤리(0 꺼짐 · 1 프로그램 · 2 프리뷰) |
 | SUBSCRIBE TALLY · SUBSCRIBE ACTS | 탤리·액티베이터가 바뀔 때마다 보냄(UNSUBSCRIBE로 중지) |
+| STATE · SUBSCRIBE STATE | JSON 상태 한 줄, 또는 바뀐 부분만 계속 받기 (2.9.5, 아래 참고) |
+| HELLO | 이 HongMix가 지원하는 것 (2.9.5) |
 | VERSION · QUIT | 버전, 연결 끊기 |
 
 > [!IMPORTANT]
@@ -2071,6 +2073,20 @@ TCP 로그인과 토큰 (2.9.4)
 설정 › 네트워크 › TCP에도 비밀번호 요구를 켜면 TCP 8099 클라이언트는 첫 줄에 AUTH <비밀번호 또는 토큰>을 보내야 합니다 (응답 AUTH OK / AUTH ER). 10초 안에 보내지 않거나 다른 명령을 먼저 보내면 연결을 끊습니다. 1분에 5번 틀리면 그 기기는 1분 기다립니다. 이 맥도 예외가 아닙니다.
 TCP 토큰은 비밀번호 대신 씁니다. "전환만" 토큰은 컷·전환·스팅어·오버레이·볼륨·음소거·런다운 다음/이전만 되고, 파일·설정·출력 시작/정지는 FUNCTION ER Not allowed with this token으로 거절됩니다. "전체"는 비밀번호와 같습니다. 토큰은 만들 때 한 번만 전체가 보이니 복사해 두세요.
 - 주의: Companion vMix 모듈은 AUTH를 보내지 않습니다. 켜기 전에 Companion 쪽 설정을 확인하세요. 끄면 예전처럼 로그인 없이 됩니다.
+
+상태 API와 실시간 푸시 (2.9.5)
+--------------------------------------------
+Companion 모듈이나 직접 만든 도구가 HongMix 상태를 한 번에 읽고, 바뀐 것만 받을 수 있습니다. 인증은 기존과 같습니다 (HTTP는 웹/HTTP 비밀번호, TCP는 AUTH).
+
+| 주소 / 명령 | 내용 |
+| GET /api/state · TCP STATE | 전체 상태 JSON. /companion.json의 모든 항목 + 입력 키·레벨(dBFS)·출력과 오류·버스·HyperDeck·Videohub·전환·스팅어 |
+| GET /api/info · TCP HELLO | 앱 버전, apiVersion(지금 "1"), 지원 기능 목록 |
+| TCP SUBSCRIBE STATE | 처음에 STATE FULL {…} 한 줄, 그다음 바뀐 경로만 STATE PATCH {"inputs.2.muted":true} (초당 최대 15번, 레벨은 10번). 지워진 경로는 null |
+| ws://<맥 IP>:8088/api/ws | 같은 내용을 WebSocket으로 ({"state":…} 다음 {"patch":…}). 비밀번호가 있으면 Basic 인증 또는 X-HongMix-Key 헤더. "링크만" 모드에서는 열리지 않음 |
+
+- 함수 목록은 기계가 읽을 수 있게 docs/api/functions.json에 매개변수 형식(args), 분류(category), 결과가 보이는 상태 경로(state), safe(방송 화면·소리·출력을 바꾸지 않음)를 담았습니다.
+- /companion.json과 vMix XML은 예전과 똑같습니다. 같은 값을 한곳에서 만들어 서로 어긋나지 않습니다.
+- 아무도 구독하지 않으면 푸시는 전혀 돌지 않습니다.
 
 14. HyperDeck과 Videohub
 ==============================================

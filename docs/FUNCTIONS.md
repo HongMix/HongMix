@@ -41,13 +41,13 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 
 | 범주 | 항목 | 부를 수 있는 이름 | 그중 HongMix 전용 |
 |---|---:|---:|---:|
-| [전환 (Transition)](#전환-transition) | 14 | 34 | 1 |
+| [전환 (Transition)](#전환-transition) | 14 | 38 | 5 |
 | [오버레이 (Overlay)](#오버레이-overlay) | 6 | 49 | 0 |
 | [출력 · 녹화 (Output & Recording)](#출력--녹화-output--recording) | 26 | 28 | 13 |
 | [송출 (Streaming)](#송출-streaming) | 10 | 10 | 3 |
 | [오디오 (Audio)](#오디오-audio) | 39 | 41 | 14 |
 | [오디오 버스 (Audio Bus)](#오디오-버스-audio-bus) | 24 | 85 | 6 |
-| [입력 (Input)](#입력-input) | 39 | 52 | 24 |
+| [입력 (Input)](#입력-input) | 39 | 53 | 24 |
 | [레이어 · 위치 (Input Layers & Position)](#레이어--위치-input-layers--position) | 22 | 31 | 11 |
 | [타이틀 · 데이터 · 시계 · 자막 (Titles & Data)](#타이틀--데이터--시계--자막-titles--data) | 57 | 59 | 27 |
 | [목록 · 미디어 · Video Cue (Lists & Media)](#목록--미디어--video-cue-lists--media) | 46 | 47 | 17 |
@@ -60,8 +60,8 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [런다운 · 예약 · 스크립트 (Rundown & Schedule)](#런다운--예약--스크립트-rundown--schedule) | 9 | 9 | 6 |
 | [창 · 화면 (Windows & UI)](#창--화면-windows--ui) | 17 | 18 | 18 |
 | [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 60 | 67 | 45 |
-| [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 18 | 18 | 18 |
-| **합계** | **471** | **647** | **243** |
+| [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 20 | 20 | 20 |
+| **합계** | **473** | **654** | **249** |
 
 ## 전환 (Transition)
 
@@ -77,8 +77,8 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `Transition1–4` | [Input] | 전환 버튼 1~4를 그 효과와 시간으로 실행합니다. Input을 주면 먼저 Preview에 올립니다. |
 | `SetTransitionEffect1–4` | Value=Fade\|Merge\|Wipe\|Slide\|Fly\|CrossZoom\|Zoom\|FadeToBlack | 전환 버튼 1~4의 효과를 바꿉니다 (FadeToBlack은 검은 화면을 거치는 전환입니다). |
 | `SetTransitionDuration1–4` | Value=ms | 전환 버튼 1~4의 시간을 바꿉니다. |
-| `Stinger1–4` | [Input] | Stinger 미디어를 위에 재생하면서 컷 지점에서 전환합니다. Stinger1만 있으며 Stinger2~4는 오류를 돌려줍니다. |
-| `SetStinger` <sup>HM</sup> | Input=media input, [Value=cut point ms] | Stinger 1의 미디어 입력과 (선택) 컷 지점을 정합니다. |
+| `Stinger1–4` | [Input] | 해당 Stinger 미디어를 위에 재생하면서 컷 지점에서 전환합니다 (Stinger 1–4, Stinger 설정이나 SetStinger1–4로 지정). |
+| `SetStinger` <sup>HM</sup><br>같은 함수: `SetStinger1–4` | Input=media input, [Value=cut point ms] | Stinger 1의 미디어 입력과 (선택) 컷 지점을 정합니다. SetStinger2~4는 Stinger 2~4를 정합니다. |
 | `SetFader` | Value=0–255 | T-바 위치를 정합니다. 255에 닿으면 전환이 끝납니다. |
 | `FadeToBlack`<br>같은 함수: `FTB` |  | 블랙 페이드를 켜고 끕니다. |
 
@@ -237,7 +237,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `SetCCExposure` <sup>HM</sup> | Input, Value=-3–3 (stops) | 노출(스톱)을 바꿉니다. |
 | `SetCCContrast/Highlights/Shadows/Blacks` <sup>HM</sup> | Input, Value=-100–100 | 대비·하이라이트·섀도·블랙을 바꿉니다. |
 | `SetCCTemperature/Tint` <sup>HM</sup> | Input, Value=-100–100 | 색온도(+ 따뜻하게)·틴트(+ 마젠타)를 바꿉니다. |
-| `ColourCorrectionReset` | Input | 색보정만 초기화합니다. |
+| `ColourCorrectionReset`<br>같은 함수: `ColorCorrectionReset` | Input | 색보정만 초기화합니다. |
 | `SetLUT` <sup>HM</sup> | Input, Value=.cube file (empty = off) | 입력에 LUT를 적용합니다 (빈 값 = 끔). |
 | `SetLUTStrength` <sup>HM</sup> | Input, Value=0–1 | LUT 적용 강도를 정합니다. |
 | `BackgroundRemovalOn` <sup>HM</sup> | Input | AI 배경 제거를 켭니다. |
@@ -676,8 +676,10 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `TestScreensChanged` <sup>HM</sup> |  | macOS 화면 구성 변경 알림을 흉내 냅니다. | 이 맥만 |
 | `ShowFocusApproval` <sup>HM</sup> |  | 방해금지 승인 시트를 보입니다. | 이 맥만 |
 | `TestHitTest` <sup>HM</sup> | Value=title,x,y | 그 위치에 있는 뷰 클래스 이름을 돌려줍니다. | 모든 기기 |
-| `TestReframeOutput` <sup>HM</sup> | Value=url,9:16\|1:1\|original,crop\|blur\|black[,height][,fx][,start] | 'Reframe Test' 송출 출력을 만들거나 다시 설정합니다. | 모든 기기 |
+| `TestReframeOutput` <sup>HM</sup> | Value=url,9:16\|1:1\|original,crop\|blur\|black[,height][,fx][,start] | 'Reframe Test' 송출 출력을 만들거나 다시 설정합니다. | 이 맥만 |
 | `OutputWindowFill` <sup>HM</sup> |  | 출력 창의 초록 버튼(채우기) 동작을 실행합니다. | 모든 기기 |
 | `OutputWindowZoomButton` <sup>HM</sup> |  | 출력 창의 초록 버튼을 실제로 클릭합니다. | 모든 기기 |
 | `OutputWindowSystemFullScreen` <sup>HM</sup> |  | 출력 창에 ⌃⌘F를 실행합니다. | 모든 기기 |
 | `OutputWindowExit` <sup>HM</sup> |  | 출력 창에 Esc를 실행합니다. | 모든 기기 |
+| `ColorMatchTest` <sup>HM</sup> | Input=reference, Value=targets[;chart\|scene\|face[;parade\|vector\|wave]] | 그 기준·대상으로 카메라 색 맞춤 창을 엽니다 (시험용). | 이 맥만 |
+| `StingerSettingsTab` <sup>HM</sup> | Value=1–4 | Stinger 설정을 그 탭으로 엽니다 (시험용). | 이 맥만 |

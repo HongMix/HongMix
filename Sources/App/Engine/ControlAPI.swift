@@ -300,6 +300,23 @@ final class HTTPAPIServer {
                 }
                 return
             }
+            if path == "/api/ws" {
+                // 2.9.5: state push (APIState). Past the checks above (addresses, cross-site, password); the upgrade
+                // itself asks for full access and the password again, so a "links only" device can't open it.
+                switch APIRules.webSocket(headers, fullAccess: full, password: APIAccess.password) {
+                case .accept:
+                    guard let engine = self.engine, let key = headers["sec-websocket-key"] else { conn.cancel(); return }
+                    StateWebSocket(conn, queue: self.queue).start(key: key, engine: engine)
+                case .notUpgrade:
+                    self.reply(conn, "426 Upgrade Required", "text/plain; charset=utf-8", Data("WebSocket only".utf8), extra: "Upgrade: websocket\r\n")
+                case .forbidden:
+                    self.reply(conn, "403 Forbidden", "text/plain; charset=utf-8", Data("forbidden".utf8))
+                case .unauthorized:
+                    self.reply(conn, "401 Unauthorized", "text/plain; charset=utf-8", Data("password required".utf8),
+                               extra: "WWW-Authenticate: Basic realm=\"HongMix\"\r\n")
+                }
+                return
+            }
             if path == "/events" {
                 // 2.8.10: push updates (option, off by default) — the connection stays open on WebEvents' own queue;
                 // off, unknown page or too many clients → an error reply and the page keeps polling
@@ -450,6 +467,12 @@ final class HTTPAPIServer {
         if path == "/tally.json" {
             return ("200 OK", "application/json; charset=utf-8", WebRemote.tallyState(engine))
         }
+        if path == "/api/state" {          // 2.9.5: /companion.json's fields + more (APIState)
+            return ("200 OK", "application/json; charset=utf-8", APIState.stateJSON(engine))
+        }
+        if path == "/api/info" {
+            return ("200 OK", "application/json; charset=utf-8", StateDiff.line(APIState.info()) ?? "{}")
+        }
         if path == "/api" || path == "/api/" {
             if let fn = q["function"], !fn.isEmpty {
                 if let err = APIProcessor.performRemote(fn, q, engine, local: local) {
@@ -457,7 +480,7 @@ final class HTTPAPIServer {
                 }
                 return ("200 OK", "text/plain; charset=utf-8", "Function completed successfully.")
             }
-            return ("200 OK", "text/xml; charset=utf-8", APIProcessor.stateXML(engine))
+            return ("200 OK", "text/xml; charset=utf-8", APIState.xml(engine))
         }
         if (path == "/tally" || path == "/tally/" || path == "/tally.txt") && !WebFeature.tally.isOn {
             return ("404 Not Found", "text/plain; charset=utf-8", "the tally page is off (HongMix › Settings › Web server)")
@@ -531,7 +554,10 @@ final class TCPAPIServer {
     func stop() {
         listener?.cancel()
         listener = nil
-        for c in clients.values { c.conn.cancel() }
+        for c in clients.values {
+            if let id = c.stateSub { StatePush.shared.remove(id) }
+            c.conn.cancel()
+        }
         clients.removeAll()
     }
 
@@ -566,7 +592,10 @@ final class TCPAPIServer {
         conn.stateUpdateHandler = { [weak self] state in
             switch state {
             case .failed, .cancelled:
-                DispatchQueue.main.async { self?.clients[key] = nil }
+                DispatchQueue.main.async {
+                    if let id = self?.clients[key]?.stateSub { StatePush.shared.remove(id) }
+                    self?.clients[key] = nil
+                }
             default: break
             }
         }
@@ -661,7 +690,7 @@ final class TCPAPIServer {
                 send(client, "FUNCTION OK \(parts[1])\r\n")
             }
         case "XML":
-            let body = Data(APIProcessor.stateXML(e).utf8)
+            let body = Data(APIState.xml(e).utf8)
             sendData(client, header: "XML \(body.count)\r\n", body: body)
         case "XMLTEXT":
             guard parts.count >= 2 else { send(client, "XMLTEXT ER Missing path\r\n"); return }
@@ -676,12 +705,30 @@ final class TCPAPIServer {
         case "SUBSCRIBE", "UNSUBSCRIBE":
             guard parts.count >= 2 else { send(client, "\(cmd) ER Missing\r\n"); return }
             let what = parts[1].uppercased()
-            guard what == "TALLY" || what == "ACTS" else { send(client, "\(cmd) ER Unknown\r\n"); return }
+            guard what == "TALLY" || what == "ACTS" || what == "STATE" else { send(client, "\(cmd) ER Unknown\r\n"); return }
             if cmd == "SUBSCRIBE" { client.subs.insert(what) } else { client.subs.remove(what) }
             send(client, "\(cmd) OK \(what)\r\n")
+            // 2.9.5: the whole state once ("STATE FULL {…}"), then the changed paths ("STATE PATCH {…}"), ≤ 15 Hz
+            if what == "STATE" {
+                if cmd == "SUBSCRIBE", client.stateSub == nil {
+                    let sub = StatePush.Sub { [weak self, weak client] full, json in
+                        guard let self, let client else { return }
+                        self.send(client, (full ? "STATE FULL " : "STATE PATCH ") + json + "\r\n")
+                    }
+                    client.stateSub = sub.id
+                    StatePush.shared.add(sub, engine: e)
+                } else if cmd == "UNSUBSCRIBE", let id = client.stateSub {
+                    StatePush.shared.remove(id)
+                    client.stateSub = nil
+                }
+            }
             if cmd == "SUBSCRIBE" && what == "TALLY" { send(client, "TALLY OK \(APIProcessor.tallyString(e))\r\n") }
         case "VERSION":
             send(client, "VERSION OK 27.0.0.0\r\n")
+        case "STATE":    // 2.9.5: the /api/state JSON on one line
+            send(client, "STATE OK \(APIState.stateJSON(e))\r\n")
+        case "HELLO":    // 2.9.5: what this HongMix offers (= GET /api/info)
+            send(client, "HELLO OK \(StateDiff.line(APIState.info()) ?? "{}")\r\n")
         case "QUIT":
             send(client, "QUIT OK Bye\r\n")
             client.conn.cancel()
@@ -789,5 +836,6 @@ final class TCPClient {
     var local = false          // connected from this Mac (test hooks, file paths)
     var auth = APIRules.TCPAuthSession(required: false)   // 2.9.4: AUTH state and scope
     var closed = false         // an AUTH failure is closing it: ignore the lines after
+    var stateSub: UUID?        // 2.9.5: SUBSCRIBE STATE (StatePush)
     init(conn: NWConnection) { self.conn = conn }
 }

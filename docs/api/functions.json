@@ -7,7 +7,22 @@
   "ko": "Preview를 Output으로 바로 전환합니다. Input을 주면 그 입력을 먼저 Preview에 올립니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": false,
+    "type": "input"
+   }
+  ],
+  "category": "transition",
+  "state": [
+   "program",
+   "preview",
+   "transitioning"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "{Fade,Merge,Wipe,Slide,Fly,CrossZoom,Zoom}",
@@ -17,7 +32,28 @@
   "ko": "해당 효과로 Preview를 Output으로 전환합니다. Input을 주면 먼저 Preview에 올리고, Duration을 생략하면 기본 전환 시간을 씁니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": false,
+    "type": "input"
+   },
+   {
+    "name": "Duration",
+    "required": false,
+    "type": "ms",
+    "format": "ms"
+   }
+  ],
+  "category": "transition",
+  "state": [
+   "program",
+   "preview",
+   "transitioning"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "QuickPlay",
@@ -27,7 +63,22 @@
   "ko": "입력을 Preview에 올린 뒤 1번 전환 버튼으로 Output에 보냅니다. 이미 Output이면 아무것도 하지 않습니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "transition",
+  "state": [
+   "program",
+   "preview",
+   "transitioning"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "CutDirect",
@@ -39,7 +90,22 @@
    "ActiveInput"
   ],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "transition",
+  "state": [
+   "program",
+   "preview",
+   "transitioning"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PreviewInput",
@@ -49,7 +115,20 @@
   "ko": "입력을 Preview에 올립니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "transition",
+  "state": [
+   "preview"
+  ],
+  "since": "2.9.4",
+  "safe": true
  },
  {
   "name": "PreviewInputNext",
@@ -59,7 +138,14 @@
   "ko": "다음 번호의 입력을 Preview에 올립니다. 끝에서는 첫 입력으로 돌아갑니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "transition",
+  "state": [
+   "preview"
+  ],
+  "since": "2.9.4",
+  "safe": true
  },
  {
   "name": "PreviewInputPrevious",
@@ -69,7 +155,14 @@
   "ko": "이전 번호의 입력을 Preview에 올립니다. 처음에서는 마지막 입력으로 돌아갑니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "transition",
+  "state": [
+   "preview"
+  ],
+  "since": "2.9.4",
+  "safe": true
  },
  {
   "name": "Transition1–4",
@@ -79,7 +172,22 @@
   "ko": "전환 버튼 1~4를 그 효과와 시간으로 실행합니다. Input을 주면 먼저 Preview에 올립니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": false,
+    "type": "input"
+   }
+  ],
+  "category": "transition",
+  "state": [
+   "program",
+   "preview",
+   "transitioning"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetTransitionEffect1–4",
@@ -89,7 +197,30 @@
   "ko": "전환 버튼 1~4의 효과를 바꿉니다 (FadeToBlack은 검은 화면을 거치는 전환입니다).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "enum",
+    "values": [
+     "Fade",
+     "Merge",
+     "Wipe",
+     "Slide",
+     "Fly",
+     "CrossZoom",
+     "Zoom",
+     "FadeToBlack"
+    ]
+   }
+  ],
+  "category": "transition",
+  "state": [
+   "transitions"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetTransitionDuration1–4",
@@ -99,27 +230,78 @@
   "ko": "전환 버튼 1~4의 시간을 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "unit": "ms"
+   }
+  ],
+  "category": "transition",
+  "state": [
+   "transitions"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "Stinger1–4",
   "section": "Transition",
   "params": "[Input]",
-  "en": "Plays the Stinger media over Program and switches at its cut point. Only Stinger1 exists; Stinger2–4 return an error.",
-  "ko": "Stinger 미디어를 위에 재생하면서 컷 지점에서 전환합니다. Stinger1만 있으며 Stinger2~4는 오류를 돌려줍니다.",
+  "en": "Plays that Stinger's media over Program and switches at its cut point (Stinger 1–4, set up in Stinger settings or with SetStinger1–4).",
+  "ko": "해당 Stinger 미디어를 위에 재생하면서 컷 지점에서 전환합니다 (Stinger 1–4, Stinger 설정이나 SetStinger1–4로 지정).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": false,
+    "type": "input"
+   }
+  ],
+  "category": "transition",
+  "state": [
+   "program",
+   "preview",
+   "transitioning"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetStinger",
   "section": "Transition",
   "params": "Input=media input, [Value=cut point ms]",
-  "en": "Sets the media input (and optionally the cut point) of Stinger 1.",
-  "ko": "Stinger 1의 미디어 입력과 (선택) 컷 지점을 정합니다.",
-  "aliases": [],
+  "en": "Sets the media input (and optionally the cut point) of Stinger 1; SetStinger2–4 set Stinger 2–4.",
+  "ko": "Stinger 1의 미디어 입력과 (선택) 컷 지점을 정합니다. SetStinger2~4는 Stinger 2~4를 정합니다.",
+  "aliases": [
+   "SetStinger1–4"
+  ],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "media input"
+   },
+   {
+    "name": "Value",
+    "required": false,
+    "type": "string",
+    "format": "cut point ms"
+   }
+  ],
+  "category": "transition",
+  "state": [
+   "stingers"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetFader",
@@ -129,7 +311,24 @@
   "ko": "T-바 위치를 정합니다. 255에 닿으면 전환이 끝납니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": 0,
+    "max": 255
+   }
+  ],
+  "category": "transition",
+  "state": [
+   "program",
+   "preview",
+   "transitioning"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "FadeToBlack",
@@ -141,7 +340,14 @@
    "FTB"
   ],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "transition",
+  "state": [
+   "ftb"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "OverlayInput1–8",
@@ -153,7 +359,20 @@
    "OverlayInput1–8Zoom"
   ],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "overlay",
+  "state": [
+   "overlays"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "OverlayInput1–8In",
@@ -163,7 +382,20 @@
   "ko": "오버레이 채널 1~8에 입력을 넣습니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "overlay",
+  "state": [
+   "overlays"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "OverlayInput1–8Out",
@@ -173,7 +405,14 @@
   "ko": "오버레이 채널 1~8을 전환 효과로 뺍니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "overlay",
+  "state": [
+   "overlays"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "OverlayInput1–8Off",
@@ -183,7 +422,14 @@
   "ko": "오버레이 채널 1~8을 전환 없이 즉시 뺍니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "overlay",
+  "state": [
+   "overlays"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "OverlayInput1–8Last",
@@ -193,7 +439,14 @@
   "ko": "그 채널에 마지막으로 올렸던 입력을 다시 넣습니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "overlay",
+  "state": [
+   "overlays"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "OverlayInputAllOff",
@@ -203,7 +456,14 @@
   "ko": "오버레이 8개 채널을 모두 뺍니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "overlay",
+  "state": [
+   "overlays"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "StartRecording",
@@ -213,7 +473,15 @@
   "ko": "모든 녹화 출력을 시작합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "output-recording",
+  "state": [
+   "recording",
+   "outputs"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "StopRecording",
@@ -223,7 +491,15 @@
   "ko": "모든 녹화 출력을 멈춥니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "output-recording",
+  "state": [
+   "recording",
+   "outputs"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "StartStopRecording",
@@ -233,7 +509,15 @@
   "ko": "녹화를 시작하고, 하나라도 녹화 중이면 멈춥니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "output-recording",
+  "state": [
+   "recording",
+   "outputs"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "StartExternal",
@@ -243,7 +527,15 @@
   "ko": "NDI·DeckLink 출력을 켭니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "output-recording",
+  "state": [
+   "external",
+   "outputs"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "StopExternal",
@@ -253,7 +545,15 @@
   "ko": "NDI·DeckLink 출력을 끕니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "output-recording",
+  "state": [
+   "external",
+   "outputs"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "StartStopExternal",
@@ -263,7 +563,15 @@
   "ko": "NDI·DeckLink 출력을 함께 켜고 끕니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "output-recording",
+  "state": [
+   "external",
+   "outputs"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "StartMultiCorder",
@@ -273,7 +581,14 @@
   "ko": "MultiCorder 체크된 입력의 ISO 녹화를 시작합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "output-recording",
+  "state": [
+   "multiCorder"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "StopMultiCorder",
@@ -283,7 +598,14 @@
   "ko": "MultiCorder 녹화를 멈춥니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "output-recording",
+  "state": [
+   "multiCorder"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "StartStopMultiCorder",
@@ -293,7 +615,14 @@
   "ko": "MultiCorder 녹화를 켜고 끕니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "output-recording",
+  "state": [
+   "multiCorder"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetMultiCorder",
@@ -303,7 +632,27 @@
   "ko": "입력의 'MultiCorder 녹화' 체크를 켜거나 끕니다 (Off가 아니면 켭니다).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "enum",
+    "values": [
+     "On",
+     "Off"
+    ]
+   }
+  ],
+  "category": "output-recording",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetOutput2–4",
@@ -313,7 +662,32 @@
   "ko": "Output 2~4의 소스를 정합니다. Input을 고르거나 Input=을 함께 주면 그 입력을 보냅니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "enum",
+    "values": [
+     "Output",
+     "Preview",
+     "Clean",
+     "MultiView",
+     "Input"
+    ]
+   },
+   {
+    "name": "Input",
+    "required": false,
+    "type": "input"
+   }
+  ],
+  "category": "output-recording",
+  "state": [
+   "aux"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetOutputSource",
@@ -323,7 +697,21 @@
   "ko": "출력 하나의 소스를 정합니다: Output/Output2~4, Preview, Clean, MultiView, MultiView2… 또는 이름, 입력(이름·번호 또는 Input=).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "output,source"
+   }
+  ],
+  "category": "output-recording",
+  "state": [
+   "aux"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetOutputOverlays",
@@ -333,7 +721,19 @@
   "ko": "Program을 내보내는 출력에서 적은 오버레이(1~8)를 뺍니다. 목록이 없으면 모든 오버레이를 보냅니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "output[,overlay,…]"
+   }
+  ],
+  "category": "output-recording",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetOutputOrientation",
@@ -343,7 +743,19 @@
   "ko": "출력을 회전하고, h·v를 주면 좌우·상하로 뒤집습니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "output,0|90|180|270[,h][,v]"
+   }
+  ],
+  "category": "output-recording",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetOutputCrop",
@@ -353,7 +765,19 @@
   "ko": "9:16·1:1 출력의 자르는 위치를 송출 중에 옮깁니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "output,left|center|right|0–1"
+   }
+  ],
+  "category": "output-recording",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetOutputExternal2",
@@ -363,7 +787,19 @@
   "ko": "두 번째 NDI/DeckLink 출력이 보낼 Output 버스를 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "Output|Output2–4"
+   }
+  ],
+  "category": "output-recording",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetCanvas",
@@ -373,7 +809,19 @@
   "ko": "프로젝트 해상도와 프레임레이트(1~120)를 바꿉니다 (예: 1080x1920, 1920x1080@50/1). 모든 출력이 꺼져 있어야 합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "WxH[@num/den]"
+   }
+  ],
+  "category": "output-recording",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetRecordingFormat",
@@ -383,7 +831,19 @@
   "ko": "녹화별 해상도(프로젝트보다 작게)와 프레임레이트(같게·절반)를 정합니다. 다음 녹화부터 적용됩니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "[recording name,]Project|1080p|720p50…"
+   }
+  ],
+  "category": "output-recording",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetRecordAudioTracks",
@@ -393,7 +853,19 @@
   "ko": "모든 녹화에 적은 버스를 추가 오디오 트랙으로 넣습니다 (빈 값 = 끔).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "bus letters, e.g. AB (empty = off)"
+   }
+  ],
+  "category": "output-recording",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetRecordBackup",
@@ -403,7 +875,19 @@
   "ko": "모든 녹화 출력의 백업 녹화 폴더를 정합니다 (다음 녹화부터, 빈 값 = 끔).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "folder (empty = off)"
+   }
+  ],
+  "category": "output-recording",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetRecordSpill",
@@ -413,7 +897,19 @@
   "ko": "주 디스크가 가득 차면 다른 디스크에서 이어서 녹화합니다 (다음 녹화부터).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "on|off[,folder]"
+   }
+  ],
+  "category": "output-recording",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "RecordDiskWarning",
@@ -423,7 +919,24 @@
   "ko": "남은 녹화 시간이 그 분 수보다 적어지면 경고합니다 (0 = 끔).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "enum",
+    "values": [
+     "10",
+     "30",
+     "60",
+     "0"
+    ]
+   }
+  ],
+  "category": "output-recording",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetDelay",
@@ -433,7 +946,19 @@
   "ko": "모든 송출·녹화 출력의 방송 지연을 정합니다 (최대 6시간, 다음 시작부터).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "unit": "seconds"
+   }
+  ],
+  "category": "output-recording",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "DelayDump",
@@ -443,7 +968,12 @@
   "ko": "지연 중인 출력의 지연분을 버리고 바로 실시간으로 내보냅니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "output-recording",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "Snapshot",
@@ -453,7 +983,19 @@
   "ko": "Output을 PNG로 저장합니다 (기본 위치 ~/Pictures/HongMix). 다른 기기에서는 ~/Pictures/HongMix 안의 파일 이름만 씁니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": false,
+    "type": "string",
+    "format": "file"
+   }
+  ],
+  "category": "output-recording",
+  "state": [],
+  "since": "2.9.4",
+  "safe": true
  },
  {
   "name": "SnapshotInput",
@@ -463,7 +1005,24 @@
   "ko": "입력 화면을 PNG로 저장합니다 (Snapshot과 같은 규칙).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": false,
+    "type": "string",
+    "format": "file"
+   }
+  ],
+  "category": "output-recording",
+  "state": [],
+  "since": "2.9.4",
+  "safe": true
  },
  {
   "name": "StartStreaming",
@@ -473,7 +1032,22 @@
   "ko": "송출 출력을 시작합니다. Value를 주면 맞는 출력(이름이 n으로 끝나거나 Output n+1을 보내는 출력)만 시작합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": false,
+    "type": "int"
+   }
+  ],
+  "category": "streaming",
+  "state": [
+   "streaming",
+   "streamConnected",
+   "outputs"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "StopStreaming",
@@ -483,7 +1057,22 @@
   "ko": "송출 출력을 멈춥니다 (Value는 StartStreaming과 같음).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": false,
+    "type": "int"
+   }
+  ],
+  "category": "streaming",
+  "state": [
+   "streaming",
+   "streamConnected",
+   "outputs"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "StartStopStreaming",
@@ -493,7 +1082,22 @@
   "ko": "맞는 송출이 켜져 있으면 끄고, 아니면 켭니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": false,
+    "type": "int"
+   }
+  ],
+  "category": "streaming",
+  "state": [
+   "streaming",
+   "streamConnected",
+   "outputs"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "StartSRTOutput",
@@ -503,7 +1107,23 @@
   "ko": "SRT 송출 출력만 시작합니다 (Value를 주면 그 Output을 보내는 것만). 설정된 SRT 출력이 없으면 오류입니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": false,
+    "type": "string",
+    "format": "Output number"
+   }
+  ],
+  "category": "streaming",
+  "state": [
+   "streaming",
+   "streamConnected",
+   "outputs"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "StopSRTOutput",
@@ -513,7 +1133,23 @@
   "ko": "SRT 송출 출력을 멈춥니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": false,
+    "type": "string",
+    "format": "Output number"
+   }
+  ],
+  "category": "streaming",
+  "state": [
+   "streaming",
+   "streamConnected",
+   "outputs"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "StartStopSRTOutput",
@@ -523,7 +1159,23 @@
   "ko": "SRT 송출 출력을 켜고 끕니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": false,
+    "type": "string",
+    "format": "Output number"
+   }
+  ],
+  "category": "streaming",
+  "state": [
+   "streaming",
+   "streamConnected",
+   "outputs"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "StreamingSetURL",
@@ -533,7 +1185,19 @@
   "ko": "송출 출력(0부터, 기본 0)의 서버를 바꿉니다. srt://는 SRT 주소, 그 밖에는 RTMP 서버로 설정합니다. 송출 출력이 없으면 하나 만듭니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "URL or index,URL"
+   }
+  ],
+  "category": "streaming",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "StreamingSetKey",
@@ -543,7 +1207,19 @@
   "ko": "스트림 키를 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "key or index,key"
+   }
+  ],
+  "category": "streaming",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "StreamingSetUsername",
@@ -553,7 +1229,19 @@
   "ko": "RTMP 사용자 이름을 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "name or index,name"
+   }
+  ],
+  "category": "streaming",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "StreamingSetPassword",
@@ -563,7 +1251,19 @@
   "ko": "RTMP 암호를 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "password or index,password"
+   }
+  ],
+  "category": "streaming",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "Audio",
@@ -573,7 +1273,20 @@
   "ko": "입력 음소거를 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "audio",
+  "state": [
+   "inputs.*.muted"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "AudioOn",
@@ -583,7 +1296,20 @@
   "ko": "입력 음소거를 풉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "audio",
+  "state": [
+   "inputs.*.muted"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "AudioOff",
@@ -593,7 +1319,20 @@
   "ko": "입력을 음소거합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "audio",
+  "state": [
+   "inputs.*.muted"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "AudioAuto",
@@ -603,7 +1342,18 @@
   "ko": "Audio Auto(오디오가 비디오를 따라감)를 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "AudioAutoOn",
@@ -613,7 +1363,18 @@
   "ko": "Audio Auto를 켭니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "AudioAutoOff",
@@ -623,7 +1384,18 @@
   "ko": "Audio Auto를 끕니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "AudioBus",
@@ -633,7 +1405,25 @@
   "ko": "입력을 적은 버스마다 보내기/빼기로 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "default": "M",
+    "type": "string",
+    "format": "M,A,B…"
+   }
+  ],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "AudioBusOn",
@@ -643,7 +1433,24 @@
   "ko": "입력을 적은 버스로 보냅니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "M,A,B…"
+   }
+  ],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "AudioBusOff",
@@ -653,7 +1460,24 @@
   "ko": "입력을 적은 버스에서 뺍니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "M,A,B…"
+   }
+  ],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetVolume",
@@ -663,7 +1487,27 @@
   "ko": "입력 볼륨을 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": 0,
+    "max": 100
+   }
+  ],
+  "category": "audio",
+  "state": [
+   "inputs.*.volume"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetVolumeFade",
@@ -673,7 +1517,26 @@
   "ko": "입력 볼륨을 지정한 시간 동안 그 값으로 페이드합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "volume,ms"
+   }
+  ],
+  "category": "audio",
+  "state": [
+   "inputs.*.volume"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetVolumeChannel1–2",
@@ -683,7 +1546,25 @@
   "ko": "왼쪽(1)·오른쪽(2) 채널 레벨을 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": 0,
+    "max": 100
+   }
+  ],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetGain",
@@ -693,7 +1574,26 @@
   "ko": "입력 게인을 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": 0,
+    "max": 24,
+    "unit": "dB"
+   }
+  ],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetGainChannel1–2",
@@ -703,7 +1603,26 @@
   "ko": "채널 1·2 레벨을 dB 게인으로 정합니다 (SetVolumeChannel과 같은 채널 레벨을 씁니다).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": 0,
+    "max": 24,
+    "unit": "dB"
+   }
+  ],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetBalance",
@@ -713,7 +1632,25 @@
   "ko": "입력 밸런스를 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": -1,
+    "max": 1
+   }
+  ],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "Solo",
@@ -723,7 +1660,18 @@
   "ko": "입력의 헤드폰 Solo를 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SoloOn",
@@ -733,7 +1681,18 @@
   "ko": "Solo를 켭니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SoloOff",
@@ -743,7 +1702,18 @@
   "ko": "Solo를 끕니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetMasterVolume",
@@ -753,7 +1723,22 @@
   "ko": "마스터 볼륨을 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": 0,
+    "max": 100
+   }
+  ],
+  "category": "audio",
+  "state": [
+   "buses"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetHeadphonesVolume",
@@ -763,7 +1748,20 @@
   "ko": "헤드폰 볼륨을 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": 0,
+    "max": 100
+   }
+  ],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "MasterAudio",
@@ -773,7 +1771,14 @@
   "ko": "마스터 음소거를 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "audio",
+  "state": [
+   "buses"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "MasterAudioOn",
@@ -783,7 +1788,14 @@
   "ko": "마스터 음소거를 풉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "audio",
+  "state": [
+   "buses"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "MasterAudioOff",
@@ -793,7 +1805,14 @@
   "ko": "마스터를 음소거합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "audio",
+  "state": [
+   "buses"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "AudioMixerShowHide",
@@ -803,7 +1822,12 @@
   "ko": "오디오 믹서를 보이거나 숨깁니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": true
  },
  {
   "name": "SetAudioChannels",
@@ -813,7 +1837,25 @@
   "ko": "오디오 입력이 쓸 인터페이스 채널을 고릅니다: 스테레오 쌍 또는 채널 하나(모노). 1/2가 기본입니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "audio input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "13/14 | 5 | 1/2"
+   }
+  ],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PluginOn",
@@ -823,7 +1865,27 @@
   "ko": "입력·버스(A~G)·Master의 내장 플러그인을 켭니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "alt": [
+     "Value"
+    ],
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "[bus,]denoise|gate|eq|comp"
+   }
+  ],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PluginOff",
@@ -833,7 +1895,19 @@
   "ko": "내장 플러그인을 끕니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "same as PluginOn"
+   }
+  ],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PluginOnOff",
@@ -843,7 +1917,19 @@
   "ko": "내장 플러그인을 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "same as PluginOn"
+   }
+  ],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetPlugin",
@@ -853,7 +1939,19 @@
   "ko": "denoise amount, gate threshold, eq low/mid/high, comp threshold/ratio 값을 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "[bus,]plugin,parameter,value"
+   }
+  ],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "AudioPluginAdd",
@@ -863,7 +1961,27 @@
   "ko": "Audio Unit 효과를 채널 끝에 추가합니다 (최대 8개). 컴포넌트 id나 이름을 씁니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "alt": [
+     "Value"
+    ],
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "[bus,]type:subtype:maker or name"
+   }
+  ],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "AudioPluginRemove",
@@ -873,7 +1991,19 @@
   "ko": "그 슬롯(1부터)의 Audio Unit을 뺍니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "[bus,]slot"
+   }
+  ],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "AudioPluginBypass",
@@ -883,7 +2013,19 @@
   "ko": "슬롯을 바이패스합니다. on/off가 없으면 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "[bus,]slot[,on|off]"
+   }
+  ],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "AudioPluginParam",
@@ -893,7 +2035,19 @@
   "ko": "그 슬롯 Audio Unit의 파라미터를 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "[bus,]slot,parameter,value"
+   }
+  ],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "AudioPluginShow",
@@ -903,7 +2057,19 @@
   "ko": "플러그인 자체 창을 엽니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "[bus,]slot"
+   }
+  ],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": true
  },
  {
   "name": "AudioPluginManager",
@@ -913,7 +2079,12 @@
   "ko": "Audio Unit 플러그인 관리자를 엽니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": true
  },
  {
   "name": "DuckingOn",
@@ -923,7 +2094,12 @@
   "ko": "자동 더킹을 켭니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "DuckingOff",
@@ -933,7 +2109,12 @@
   "ko": "자동 더킹을 끕니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetDuckTrigger",
@@ -943,7 +2124,24 @@
   "ko": "입력을 더킹 트리거로 정합니다 (이 소리가 나면 다른 소리를 줄입니다).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "On|Off (empty = On)"
+   }
+  ],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetDucked",
@@ -953,7 +2151,24 @@
   "ko": "트리거가 울릴 때 이 입력을 줄이게 합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "On|Off (empty = On)"
+   }
+  ],
+  "category": "audio",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "Bus[A–G]Audio",
@@ -963,7 +2178,14 @@
   "ko": "버스 음소거를 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "audio-bus",
+  "state": [
+   "buses"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "Bus[A–G]AudioOn",
@@ -973,7 +2195,14 @@
   "ko": "버스 음소거를 풉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "audio-bus",
+  "state": [
+   "buses"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "Bus[A–G]AudioOff",
@@ -983,7 +2212,14 @@
   "ko": "버스를 음소거합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "audio-bus",
+  "state": [
+   "buses"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "BusXAudio",
@@ -993,7 +2229,21 @@
   "ko": "Value로 지정한 버스의 음소거를 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "A–G (M = Master)"
+   }
+  ],
+  "category": "audio-bus",
+  "state": [
+   "buses"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "BusXAudioOn",
@@ -1003,7 +2253,21 @@
   "ko": "Value로 지정한 버스의 음소거를 풉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "A–G"
+   }
+  ],
+  "category": "audio-bus",
+  "state": [
+   "buses"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "BusXAudioOff",
@@ -1013,7 +2277,21 @@
   "ko": "Value로 지정한 버스를 음소거합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "A–G"
+   }
+  ],
+  "category": "audio-bus",
+  "state": [
+   "buses"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "Bus[A–G]SendToMaster",
@@ -1023,7 +2301,12 @@
   "ko": "버스를 Master로 보내기를 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "audio-bus",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "Bus[A–G]SendToMasterOn",
@@ -1033,7 +2316,12 @@
   "ko": "버스를 Master로 보냅니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "audio-bus",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "Bus[A–G]SendToMasterOff",
@@ -1043,7 +2331,12 @@
   "ko": "버스를 Master로 보내지 않습니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "audio-bus",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "BusXSendToMaster",
@@ -1053,7 +2346,19 @@
   "ko": "Value 버스의 Master 보내기를 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "A–G"
+   }
+  ],
+  "category": "audio-bus",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "BusXSendToMasterOn",
@@ -1063,7 +2368,19 @@
   "ko": "Value 버스를 Master로 보냅니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "A–G"
+   }
+  ],
+  "category": "audio-bus",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "BusXSendToMasterOff",
@@ -1073,7 +2390,19 @@
   "ko": "Value 버스를 Master로 보내지 않습니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "A–G"
+   }
+  ],
+  "category": "audio-bus",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "Bus[A–G]Solo",
@@ -1083,7 +2412,12 @@
   "ko": "버스 Solo를 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "audio-bus",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "Bus[A–G]SoloOn",
@@ -1093,7 +2427,12 @@
   "ko": "버스 Solo를 켭니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "audio-bus",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "Bus[A–G]SoloOff",
@@ -1103,7 +2442,12 @@
   "ko": "버스 Solo를 끕니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "audio-bus",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "BusXSolo",
@@ -1113,7 +2457,19 @@
   "ko": "Value 버스의 Solo를 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "A–G"
+   }
+  ],
+  "category": "audio-bus",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "BusXSoloOn",
@@ -1123,7 +2479,19 @@
   "ko": "Value 버스의 Solo를 켭니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "A–G"
+   }
+  ],
+  "category": "audio-bus",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "BusXSoloOff",
@@ -1133,7 +2501,19 @@
   "ko": "Value 버스의 Solo를 끕니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "A–G"
+   }
+  ],
+  "category": "audio-bus",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetBus[A–G]Volume",
@@ -1143,7 +2523,22 @@
   "ko": "버스 볼륨을 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": 0,
+    "max": 100
+   }
+  ],
+  "category": "audio-bus",
+  "state": [
+   "buses"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetBusSend",
@@ -1153,7 +2548,24 @@
   "ko": "입력이 그 버스로 보내는 레벨을 정합니다 (100 = Master와 같음).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "bus,0–100"
+   }
+  ],
+  "category": "audio-bus",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetBusSendFollow",
@@ -1163,7 +2575,24 @@
   "ko": "그 버스로 가는 레벨이 채널 페이더를 따라갑니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "bus"
+   }
+  ],
+  "category": "audio-bus",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetBusSendOwn",
@@ -1173,7 +2602,24 @@
   "ko": "그 버스로 가는 레벨을 따로 둡니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "bus"
+   }
+  ],
+  "category": "audio-bus",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetBusName",
@@ -1183,7 +2629,21 @@
   "ko": "버스(A~G) 이름을 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "bus,name (empty = default)"
+   }
+  ],
+  "category": "audio-bus",
+  "state": [
+   "buses"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetBusColor",
@@ -1195,7 +2655,19 @@
    "SetBusColour"
   ],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "bus,#RRGGBB (empty = default)"
+   }
+  ],
+  "category": "audio-bus",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "AddInput",
@@ -1205,7 +2677,24 @@
   "ko": "입력을 추가합니다. Type: Video(AudioFile, Media), Image, Photos(폴더), PDF(Slides, PowerPoint), Colour, TestSignal[|json], NDI, OMT, Stream(SRT, RTMP), Browser, DesktopCapture, Audio, Title|템플릿, Clock[|모드], VirtualSet, VideoCue, MultiLayout, VideoCall|슬롯.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "enum",
+    "values": [
+     "Type",
+     "path"
+    ]
+   }
+  ],
+  "category": "input",
+  "state": [
+   "inputs"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "RemoveInput",
@@ -1215,7 +2704,20 @@
   "ko": "입력을 삭제합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "input",
+  "state": [
+   "inputs"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "MoveInput",
@@ -1225,7 +2727,26 @@
   "ko": "입력을 그 번호 자리로 옮깁니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "new number"
+   }
+  ],
+  "category": "input",
+  "state": [
+   "inputs"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetInputName",
@@ -1235,7 +2756,26 @@
   "ko": "입력 이름을 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "name"
+   }
+  ],
+  "category": "input",
+  "state": [
+   "inputs.*.name"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "CreateVirtualInput",
@@ -1245,7 +2785,18 @@
   "ko": "원본을 다시 디코딩하지 않고 위치·자르기·레이어가 따로인 가상 입력을 만듭니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ResetInput",
@@ -1255,7 +2806,18 @@
   "ko": "입력의 모든 영상 설정(위치·자르기·색)을 초기화합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetAlpha",
@@ -1265,7 +2827,25 @@
   "ko": "입력의 불투명도를 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": 0,
+    "max": 255
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "MirrorOn",
@@ -1275,7 +2855,18 @@
   "ko": "화면을 좌우 반전합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "MirrorOff",
@@ -1285,7 +2876,18 @@
   "ko": "좌우 반전을 끕니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "DeinterlaceOn",
@@ -1295,7 +2897,18 @@
   "ko": "디인터레이스를 켭니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "DeinterlaceOff",
@@ -1305,7 +2918,18 @@
   "ko": "디인터레이스를 끕니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SharpenOn",
@@ -1315,7 +2939,18 @@
   "ko": "샤프닝을 켭니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SharpenOff",
@@ -1325,7 +2960,18 @@
   "ko": "샤프닝을 끕니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetCCGain{R,G,B,RGB}",
@@ -1335,7 +2981,25 @@
   "ko": "색보정 Gain(채널 하나 또는 RGB 모두)을 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": 0,
+    "max": 4
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetCCGamma{R,G,B,RGB}",
@@ -1345,7 +3009,25 @@
   "ko": "색보정 Gamma를 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": 0.1,
+    "max": 4
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetCCLift{R,G,B,RGB}",
@@ -1355,7 +3037,25 @@
   "ko": "색보정 Lift를 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": -1,
+    "max": 1
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetCCHue",
@@ -1365,7 +3065,25 @@
   "ko": "색상(도)을 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": -180,
+    "max": 180
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetCCSaturation",
@@ -1375,7 +3093,26 @@
   "ko": "채도를 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": 0,
+    "max": 3,
+    "unit": "1 = original"
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetCCExposure",
@@ -1385,7 +3122,26 @@
   "ko": "노출(스톱)을 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": -3,
+    "max": 3,
+    "unit": "stops"
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetCC{Contrast,Highlights,Shadows,Blacks}",
@@ -1395,7 +3151,25 @@
   "ko": "대비·하이라이트·섀도·블랙을 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": -100,
+    "max": 100
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetCC{Temperature,Tint}",
@@ -1405,7 +3179,25 @@
   "ko": "색온도(+ 따뜻하게)·틴트(+ 마젠타)를 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": -100,
+    "max": 100
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ColourCorrectionReset",
@@ -1413,9 +3205,22 @@
   "params": "Input",
   "en": "Resets the color correction only.",
   "ko": "색보정만 초기화합니다.",
-  "aliases": [],
+  "aliases": [
+   "ColorCorrectionReset"
+  ],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetLUT",
@@ -1425,7 +3230,24 @@
   "ko": "입력에 LUT를 적용합니다 (빈 값 = 끔).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": ".cube file (empty = off)"
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetLUTStrength",
@@ -1435,7 +3257,25 @@
   "ko": "LUT 적용 강도를 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": 0,
+    "max": 1
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "BackgroundRemovalOn",
@@ -1445,7 +3285,18 @@
   "ko": "AI 배경 제거를 켭니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "BackgroundRemovalOff",
@@ -1455,7 +3306,18 @@
   "ko": "AI 배경 제거를 끕니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "BackgroundRemovalOnOff",
@@ -1465,7 +3327,18 @@
   "ko": "AI 배경 제거를 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetBackgroundRemoval",
@@ -1475,7 +3348,24 @@
   "ko": "배경과 처리 품질을 정하고 배경 제거를 켭니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "transparent|blur|image[,fast|balanced|accurate]"
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "UpscaleOn",
@@ -1485,7 +3375,18 @@
   "ko": "저해상도 입력의 AI 화질 올리기를 켭니다 (지원되는 macOS만).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "UpscaleOff",
@@ -1495,7 +3396,18 @@
   "ko": "AI 화질 올리기를 끕니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "Upscale",
@@ -1505,7 +3417,18 @@
   "ko": "AI 화질 올리기를 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetNeverOnAir",
@@ -1515,7 +3438,27 @@
   "ko": "방송에 내보내지 않음: Preview·Program·오버레이·레이어를 거부하고 MultiView·모니터에는 보입니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "enum",
+    "values": [
+     "On",
+     "Off"
+    ]
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetBackupInput",
@@ -1525,7 +3468,24 @@
   "ko": "이 입력이 끊기면 대신 나갈 백업 입력을 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "backup input (empty = none)"
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ChangesLiveOn",
@@ -1535,7 +3495,12 @@
   "ko": "송출 중인 입력의 변경을 바로 반영합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ChangesLiveOff",
@@ -1545,7 +3510,12 @@
   "ko": "송출 중인 입력의 변경을 다음 전환까지 보류합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ChangesLiveOnOff",
@@ -1555,7 +3525,12 @@
   "ko": "두 방식을 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ApplyChanges",
@@ -1565,7 +3540,12 @@
   "ko": "보류한 변경을 지금 송출에 반영합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "DesktopCaptureAudio",
@@ -1575,7 +3555,25 @@
   "ko": "화면 캡처에 소리도 함께 받습니다 (캡처가 다시 시작됩니다).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "Desktop Capture"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "on|off (empty = toggle)"
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "RelaunchChromeKeepDrawing",
@@ -1585,7 +3583,19 @@
   "ko": "가려진 창도 계속 그리도록 브라우저를 종료 후 다시 엽니다 (탭은 복원). Value=confirm이 필요합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "confirm, [Browser=chrome|edge|brave]"
+   }
+  ],
+  "category": "input",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetZoom",
@@ -1595,7 +3605,25 @@
   "ko": "입력을 줌합니다 (1 = 100%). X/Y 줌은 비례로 되돌립니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": 0.01,
+    "max": 5
+   }
+  ],
+  "category": "input-layers-position",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetZoomX",
@@ -1605,7 +3633,25 @@
   "ko": "가로 줌을 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": 0.01,
+    "max": 5
+   }
+  ],
+  "category": "input-layers-position",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetZoomY",
@@ -1615,7 +3661,25 @@
   "ko": "세로 줌을 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": 0.01,
+    "max": 5
+   }
+  ],
+  "category": "input-layers-position",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetPanX",
@@ -1625,7 +3689,25 @@
   "ko": "가로 위치를 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": -2,
+    "max": 2
+   }
+  ],
+  "category": "input-layers-position",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetPanY",
@@ -1635,7 +3717,25 @@
   "ko": "세로 위치를 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": -2,
+    "max": 2
+   }
+  ],
+  "category": "input-layers-position",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetFitMode",
@@ -1647,7 +3747,28 @@
    "SetPositionFit"
   ],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "enum",
+    "values": [
+     "fit",
+     "fill",
+     "stretch"
+    ]
+   }
+  ],
+  "category": "input-layers-position",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetCrop{X1,X2,Y1,Y2}",
@@ -1657,7 +3778,25 @@
   "ko": "가장자리 하나를 자릅니다 (X1 왼쪽, X2 오른쪽, Y1 위, Y2 아래; X2·Y2는 화면이 끝나는 위치).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": 0,
+    "max": 1
+   }
+  ],
+  "category": "input-layers-position",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetCrop",
@@ -1667,7 +3806,24 @@
   "ko": "네 가장자리를 한 번에 자릅니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "X1,Y1,X2,Y2"
+   }
+  ],
+  "category": "input-layers-position",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetLayer",
@@ -1679,7 +3835,24 @@
    "SetMultiViewOverlay"
   ],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "layer (1–10),input (empty = none)"
+   }
+  ],
+  "category": "input-layers-position",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "LayerOn",
@@ -1691,7 +3864,24 @@
    "MultiViewOverlayOn"
   ],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "layer"
+   }
+  ],
+  "category": "input-layers-position",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "LayerOff",
@@ -1703,7 +3893,24 @@
    "MultiViewOverlayOff"
   ],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "layer"
+   }
+  ],
+  "category": "input-layers-position",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "LayerOnOff",
@@ -1715,7 +3922,24 @@
    "MultiViewOverlay"
   ],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "layer"
+   }
+  ],
+  "category": "input-layers-position",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "MoveLayer",
@@ -1727,7 +3951,24 @@
    "MoveMultiViewOverlay"
   ],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "from,to"
+   }
+  ],
+  "category": "input-layers-position",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetLayerOpacity",
@@ -1737,7 +3978,24 @@
   "ko": "레이어 불투명도를 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "layer,0–100"
+   }
+  ],
+  "category": "input-layers-position",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetLayerRotation",
@@ -1747,7 +4005,24 @@
   "ko": "레이어를 시계 방향 각도로 회전합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "layer,-180–180"
+   }
+  ],
+  "category": "input-layers-position",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetLayerRect",
@@ -1757,7 +4032,24 @@
   "ko": "레이어 사각형을 출력 픽셀 단위로 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "layer,x,y,width,height"
+   }
+  ],
+  "category": "input-layers-position",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "LayerPreset",
@@ -1767,7 +4059,24 @@
   "ko": "저장된 레이어 프리셋을 적용합니다. 레이어의 입력은 그대로입니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "layer,preset name"
+   }
+  ],
+  "category": "input-layers-position",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "LayerPresetSave",
@@ -1777,7 +4086,24 @@
   "ko": "레이어 배치를 앱 전체 프리셋으로 저장합니다 (같은 이름은 교체, 최대 60자).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "layer,preset name"
+   }
+  ],
+  "category": "input-layers-position",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "LayerTrim",
@@ -1787,7 +4113,24 @@
   "ko": "레이어를 소스의 보이는 픽셀만큼 잘라냅니다 (알파가 있는 타이틀·PNG). 투명 가장자리가 없으면 오류입니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "layer"
+   }
+  ],
+  "category": "input-layers-position",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "LayerLayout",
@@ -1797,7 +4140,38 @@
   "ko": "레이어를 레이아웃으로 배치하고 빈 칸은 다른 입력으로 채웁니다. none은 레이어를 모두 지웁니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "enum",
+    "values": [
+     "split2",
+     "split2Fit",
+     "split3",
+     "quad",
+     "nine",
+     "sixteen",
+     "onePlus3",
+     "onePlus5",
+     "pipBR",
+     "pipBL",
+     "pipTR",
+     "twoPip",
+     "none"
+    ]
+   }
+  ],
+  "category": "input-layers-position",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "VirtualSetPresenter",
@@ -1807,7 +4181,25 @@
   "ko": "Virtual Set의 진행자 입력을 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "Virtual Set"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "presenter input (empty/0 = none)"
+   }
+  ],
+  "category": "input-layers-position",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "VirtualSetPreset",
@@ -1817,7 +4209,30 @@
   "ko": "진행자를 프리셋 위치에 놓습니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "Virtual Set"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "enum",
+    "values": [
+     "centre",
+     "leftThird",
+     "rightThird",
+     "full"
+    ]
+   }
+  ],
+  "category": "input-layers-position",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetText",
@@ -1827,7 +4242,31 @@
   "ko": "타이틀 필드의 텍스트를 바꿉니다 (예: Headline.Text).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "SelectedName",
+    "required": true,
+    "alt": [
+     "SelectedIndex"
+    ],
+    "type": "string"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetTextColour",
@@ -1839,7 +4278,29 @@
    "SetTextColor"
   ],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "SelectedName",
+    "required": true,
+    "type": "string"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "#RRGGBB or color name"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetTextVisible",
@@ -1849,7 +4310,23 @@
   "ko": "텍스트를 보이기/숨기기로 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "SelectedName",
+    "required": true,
+    "type": "string"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetTextVisibleOn",
@@ -1859,7 +4336,23 @@
   "ko": "텍스트를 보입니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "SelectedName",
+    "required": true,
+    "type": "string"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetTextVisibleOff",
@@ -1869,7 +4362,23 @@
   "ko": "텍스트를 숨깁니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "SelectedName",
+    "required": true,
+    "type": "string"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetImage",
@@ -1879,7 +4388,29 @@
   "ko": "이미지를 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "SelectedName",
+    "required": true,
+    "type": "string"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "file or URL"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetImageVisible",
@@ -1889,7 +4420,23 @@
   "ko": "이미지를 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "SelectedName",
+    "required": true,
+    "type": "string"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetImageVisibleOn",
@@ -1899,7 +4446,23 @@
   "ko": "이미지를 보입니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "SelectedName",
+    "required": true,
+    "type": "string"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetImageVisibleOff",
@@ -1909,7 +4472,23 @@
   "ko": "이미지를 숨깁니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "SelectedName",
+    "required": true,
+    "type": "string"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetColor",
@@ -1921,7 +4500,29 @@
    "SetColour"
   ],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "SelectedName",
+    "required": false,
+    "type": "string",
+    "format": "Background.Fill"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetTablePage",
@@ -1931,7 +4532,34 @@
   "ko": "표 필드의 N번째 페이지(1부터)를 보입니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "SelectedName",
+    "required": false,
+    "type": "string",
+    "format": "table"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "enum",
+    "values": [
+     "N",
+     "Next",
+     "Previous"
+    ]
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetCountdown",
@@ -1941,7 +4569,24 @@
   "ko": "카운트다운 시간을 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "ss, mm:ss or hh:mm:ss"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "StartCountdown",
@@ -1951,7 +4596,18 @@
   "ko": "카운트다운을 시작합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "StopCountdown",
@@ -1961,7 +4617,18 @@
   "ko": "카운트다운을 멈추고 처음으로 되돌립니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PauseCountdown",
@@ -1971,7 +4638,18 @@
   "ko": "카운트다운을 일시정지하거나 다시 진행합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SuspendCountdown",
@@ -1981,7 +4659,18 @@
   "ko": "카운트다운을 일시정지합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "AdjustCountdown",
@@ -1991,7 +4680,24 @@
   "ko": "카운트다운에 시간을 더하거나 뺍니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "seconds (+/-)"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ChangeCountdown",
@@ -2001,7 +4707,24 @@
   "ko": "남은 시간을 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "time"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetTickerSpeed",
@@ -2011,7 +4734,23 @@
   "ko": "티커 속도를 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PauseRender",
@@ -2021,7 +4760,18 @@
   "ko": "타이틀 갱신을 멈춥니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ResumeRender",
@@ -2031,7 +4781,18 @@
   "ko": "타이틀 갱신을 다시 시작합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SelectTitlePreset",
@@ -2041,7 +4802,24 @@
   "ko": "저장한 타이틀 프리셋을 적용합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "index"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "NextTitlePreset",
@@ -2051,7 +4829,18 @@
   "ko": "다음 프리셋을 적용합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PreviousTitlePreset",
@@ -2061,7 +4850,18 @@
   "ko": "이전 프리셋을 적용합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "TitleBeginAnimation",
@@ -2071,7 +4871,27 @@
   "ko": "인/아웃 애니메이션을 재생합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "enum",
+    "values": [
+     "TransitionIn",
+     "TransitionOut"
+    ]
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "DataSourceSelectRow",
@@ -2081,7 +4901,19 @@
   "ko": "데이터 소스의 행을 고릅니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "name,table,row"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "DataSourceNextRow",
@@ -2091,7 +4923,19 @@
   "ko": "다음 행을 고릅니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "name[,table]"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "DataSourcePreviousRow",
@@ -2101,7 +4945,19 @@
   "ko": "이전 행을 고릅니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "name[,table]"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "DataSourceAutoNextOn",
@@ -2111,7 +4967,19 @@
   "ko": "자동 다음 행을 켭니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "name"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "DataSourceAutoNextOff",
@@ -2121,7 +4989,19 @@
   "ko": "자동 다음 행을 끕니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "name"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "DataSourceAutoNextOnOff",
@@ -2131,7 +5011,19 @@
   "ko": "자동 다음 행을 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "name"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "DataSourceLoopOn",
@@ -2141,7 +5033,19 @@
   "ko": "자동 다음 행이 끝에서 첫 행으로 돌아갑니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "name"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "DataSourceLoopOff",
@@ -2151,7 +5055,19 @@
   "ko": "반복을 끕니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "name"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "DataSourceLoopOnOff",
@@ -2161,7 +5077,19 @@
   "ko": "반복을 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "name"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "DataSourceTransposeOn",
@@ -2171,7 +5099,19 @@
   "ko": "행과 열을 바꿔서 읽습니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "name"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "DataSourceTransposeOff",
@@ -2181,7 +5121,19 @@
   "ko": "행과 열을 그대로 읽습니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "name"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "DataSourceAdd",
@@ -2191,7 +5143,19 @@
   "ko": "데이터 소스를 추가합니다 (다른 기기에서는 http(s) 주소만).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "name,URL or path"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "DataSourceBind",
@@ -2201,7 +5165,40 @@
   "ko": "타이틀 필드를 열(번호·이름)에 연결합니다. 행은 선택을 따라가거나(+N/-N) 고정(N)입니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "SelectedName",
+    "required": true,
+    "type": "string",
+    "format": "field"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "name,column[,text|image|color|visible|table|allrows[,+N|-N|N]]"
+   },
+   {
+    "name": "Format",
+    "required": false,
+    "type": "string"
+   },
+   {
+    "name": "Separator",
+    "required": false,
+    "type": "string"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ClockStart",
@@ -2211,7 +5208,19 @@
   "ko": "시계 입력의 타이머를 시작합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "Clock"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ClockStop",
@@ -2221,7 +5230,19 @@
   "ko": "타이머를 멈춥니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "Clock"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ClockStartStop",
@@ -2231,7 +5252,19 @@
   "ko": "타이머를 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "Clock"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ClockReset",
@@ -2241,7 +5274,19 @@
   "ko": "타이머를 리셋합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "Clock"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetClockCountdown",
@@ -2251,7 +5296,25 @@
   "ko": "시계를 그 시간(또는 그 시각까지)의 카운트다운으로 바꾸고 리셋합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "Clock"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "mm:ss, seconds or 'to HH:mm'"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "StartCaptions",
@@ -2261,7 +5324,14 @@
   "ko": "실시간 자막을 시작합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "titles-data",
+  "state": [
+   "captions"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "StopCaptions",
@@ -2271,7 +5341,14 @@
   "ko": "실시간 자막을 멈춥니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "titles-data",
+  "state": [
+   "captions"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "StartStopCaptions",
@@ -2281,7 +5358,14 @@
   "ko": "실시간 자막을 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "titles-data",
+  "state": [
+   "captions"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "CaptionsTest",
@@ -2291,7 +5375,12 @@
   "ko": "시험 문장을 보냅니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ClearCaptions",
@@ -2301,7 +5390,12 @@
   "ko": "현재 자막을 지웁니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetCaptionLayout",
@@ -2311,7 +5405,23 @@
   "ko": "자막 레이아웃 프리셋을 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "enum",
+    "values": [
+     "right",
+     "bottom",
+     "band"
+    ]
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "CaptionLabelOn",
@@ -2321,7 +5431,12 @@
   "ko": "AI 자막 라벨을 보입니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "CaptionLabelOff",
@@ -2331,7 +5446,12 @@
   "ko": "AI 자막 라벨을 숨깁니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "CaptionLabelOnOff",
@@ -2341,7 +5461,12 @@
   "ko": "AI 자막 라벨을 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetCaptionLines",
@@ -2351,7 +5476,20 @@
   "ko": "자막 줄 수를 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": 1,
+    "max": 6
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetCaptionSize",
@@ -2361,7 +5499,20 @@
   "ko": "자막 글자 크기를 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": 16,
+    "max": 96
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetCaptionLetterSpacing",
@@ -2371,7 +5522,20 @@
   "ko": "자간을 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": -4,
+    "max": 16
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetCaptionLineSpacing",
@@ -2381,7 +5545,21 @@
   "ko": "줄 간격을 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": 90,
+    "max": 200,
+    "unit": "%"
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetCaptionChars",
@@ -2391,7 +5569,20 @@
   "ko": "줄당 글자 수를 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": 6,
+    "max": 40
+   }
+  ],
+  "category": "titles-data",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "Play",
@@ -2401,7 +5592,20 @@
   "ko": "입력을 재생합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "lists-media",
+  "state": [
+   "inputs.*.playing"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "Pause",
@@ -2411,7 +5615,20 @@
   "ko": "입력을 일시정지합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "lists-media",
+  "state": [
+   "inputs.*.playing"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PlayPause",
@@ -2421,7 +5638,20 @@
   "ko": "재생·일시정지를 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "lists-media",
+  "state": [
+   "inputs.*.playing"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "Restart",
@@ -2431,7 +5661,20 @@
   "ko": "처음으로 되돌립니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "lists-media",
+  "state": [
+   "inputs.*.playing"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "Loop",
@@ -2441,7 +5684,20 @@
   "ko": "반복 재생을 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "lists-media",
+  "state": [
+   "inputs.*.loop"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "LoopOn",
@@ -2451,7 +5707,20 @@
   "ko": "반복 재생을 켭니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "lists-media",
+  "state": [
+   "inputs.*.loop"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "LoopOff",
@@ -2461,7 +5730,20 @@
   "ko": "반복 재생을 끕니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "lists-media",
+  "state": [
+   "inputs.*.loop"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetPosition",
@@ -2471,7 +5753,26 @@
   "ko": "그 재생 위치로 이동합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "unit": "ms"
+   }
+  ],
+  "category": "lists-media",
+  "state": [
+   "inputs.*.position"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetRate",
@@ -2483,7 +5784,25 @@
    "SetRateSlowMotion"
   ],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": 0.05,
+    "max": 4
+   }
+  ],
+  "category": "lists-media",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "MarkIn",
@@ -2493,7 +5812,18 @@
   "ko": "현재 위치를 구간 시작으로 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "lists-media",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "MarkOut",
@@ -2503,7 +5833,18 @@
   "ko": "현재 위치를 구간 끝으로 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "lists-media",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "MarkReset",
@@ -2513,7 +5854,18 @@
   "ko": "구간 시작·끝을 모두 해제합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "lists-media",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "MarkResetIn",
@@ -2523,7 +5875,18 @@
   "ko": "구간 시작을 해제합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "lists-media",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "MarkResetOut",
@@ -2533,7 +5896,18 @@
   "ko": "구간 끝을 해제합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "lists-media",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "AutoPlayOn",
@@ -2543,7 +5917,18 @@
   "ko": "Output에 들어가면 자동 재생합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "lists-media",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "AutoPlayOff",
@@ -2553,7 +5938,18 @@
   "ko": "자동 재생을 끕니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "lists-media",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "AutoPauseOn",
@@ -2563,7 +5959,18 @@
   "ko": "Output에서 빠지면 자동으로 일시정지합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "lists-media",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "AutoPauseOff",
@@ -2573,7 +5980,18 @@
   "ko": "자동 일시정지를 끕니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "lists-media",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "AutoRestartOn",
@@ -2583,7 +6001,18 @@
   "ko": "Output에서 빠지면 처음으로 되돌립니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "lists-media",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "AutoRestartOff",
@@ -2593,7 +6022,18 @@
   "ko": "자동 처음으로를 끕니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "lists-media",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "NextItem",
@@ -2603,7 +6043,19 @@
   "ko": "List 입력의 다음 항목으로 갑니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "list"
+   }
+  ],
+  "category": "lists-media",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PreviousItem",
@@ -2613,7 +6065,19 @@
   "ko": "이전 항목으로 가서 실행합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "list"
+   }
+  ],
+  "category": "lists-media",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SelectIndex",
@@ -2623,7 +6087,24 @@
   "ko": "List 입력의 n번째 항목, 또는 Photos·PDF 슬라이드의 n번째 장을 고릅니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "n (1-based)"
+   }
+  ],
+  "category": "lists-media",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ListAdd",
@@ -2633,7 +6114,25 @@
   "ko": "목록에 파일을 추가합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "list"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "file path"
+   }
+  ],
+  "category": "lists-media",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ListRemove",
@@ -2643,7 +6142,24 @@
   "ko": "n번째 항목을 뺍니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "list"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "int"
+   }
+  ],
+  "category": "lists-media",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ListRemoveAll",
@@ -2653,7 +6169,19 @@
   "ko": "송출 중인 항목만 남기고 모두 뺍니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "list"
+   }
+  ],
+  "category": "lists-media",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ListShuffle",
@@ -2663,7 +6191,19 @@
   "ko": "목록을 섞습니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "list"
+   }
+  ],
+  "category": "lists-media",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "NextPicture",
@@ -2673,7 +6213,18 @@
   "ko": "다음 사진·슬라이드로 넘깁니다. Input이 없으면 Program, 다음으로 Preview의 Photos·PDF 입력을 씁니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": false,
+    "type": "input"
+   }
+  ],
+  "category": "lists-media",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PreviousPicture",
@@ -2683,7 +6234,18 @@
   "ko": "이전 사진·슬라이드로 넘깁니다 (Input은 NextPicture와 같음).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": false,
+    "type": "input"
+   }
+  ],
+  "category": "lists-media",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "VideoCueGo",
@@ -2693,7 +6255,25 @@
   "ko": "다음 큐를 시작합니다 (크로스페이드). Player=n 또는 Video Cue 입력으로 플레이어를 고릅니다 (기본 1).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Player",
+    "required": false,
+    "alt": [
+     "Input"
+    ],
+    "type": "int",
+    "format": "n"
+   }
+  ],
+  "category": "lists-media",
+  "state": [
+   "videoCue",
+   "videoCuePlayers"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "VideoCueStop",
@@ -2703,7 +6283,25 @@
   "ko": "재생 중인 큐를 페이드아웃합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Player",
+    "required": false,
+    "alt": [
+     "Input"
+    ],
+    "type": "int",
+    "format": "n"
+   }
+  ],
+  "category": "lists-media",
+  "state": [
+   "videoCue",
+   "videoCuePlayers"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "VideoCuePanic",
@@ -2713,7 +6311,25 @@
   "ko": "즉시 검은 화면과 무음으로 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Player",
+    "required": false,
+    "alt": [
+     "Input"
+    ],
+    "type": "int",
+    "format": "n"
+   }
+  ],
+  "category": "lists-media",
+  "state": [
+   "videoCue",
+   "videoCuePlayers"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "VideoCueNext",
@@ -2723,7 +6339,25 @@
   "ko": "GO로 시작할 다음 큐를 고릅니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Player",
+    "required": false,
+    "alt": [
+     "Input"
+    ],
+    "type": "int",
+    "format": "n"
+   }
+  ],
+  "category": "lists-media",
+  "state": [
+   "videoCue",
+   "videoCuePlayers"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "VideoCuePrevious",
@@ -2733,7 +6367,25 @@
   "ko": "이전 큐를 고릅니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Player",
+    "required": false,
+    "alt": [
+     "Input"
+    ],
+    "type": "int",
+    "format": "n"
+   }
+  ],
+  "category": "lists-media",
+  "state": [
+   "videoCue",
+   "videoCuePlayers"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "VideoCueSelect",
@@ -2743,7 +6395,31 @@
   "ko": "큐를 고릅니다 (1부터).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Player",
+    "required": false,
+    "alt": [
+     "Input"
+    ],
+    "type": "int",
+    "format": "n"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "cue number"
+   }
+  ],
+  "category": "lists-media",
+  "state": [
+   "videoCue",
+   "videoCuePlayers"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "VideoCuePause",
@@ -2753,7 +6429,25 @@
   "ko": "재생 중인 큐를 일시정지하거나 다시 재생합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Player",
+    "required": false,
+    "alt": [
+     "Input"
+    ],
+    "type": "int",
+    "format": "n"
+   }
+  ],
+  "category": "lists-media",
+  "state": [
+   "videoCue",
+   "videoCuePlayers"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "VideoCueAdd",
@@ -2763,7 +6457,31 @@
   "ko": "큐 목록 끝에 영상·이미지·오디오 파일을 추가합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Player",
+    "required": false,
+    "alt": [
+     "Input"
+    ],
+    "type": "int",
+    "format": "n"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "file path"
+   }
+  ],
+  "category": "lists-media",
+  "state": [
+   "videoCue",
+   "videoCuePlayers"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "VideoCueBackground",
@@ -2773,7 +6491,31 @@
   "ko": "큐가 없을 때 보이는 배경을 정합니다 (영상은 소리 없이 반복).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Player",
+    "required": false,
+    "alt": [
+     "Input"
+    ],
+    "type": "int",
+    "format": "n"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "none|color,#RRGGBB|image,path|video,path"
+   }
+  ],
+  "category": "lists-media",
+  "state": [
+   "videoCue",
+   "videoCuePlayers"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "VideoCueFrame",
@@ -2783,7 +6525,31 @@
   "ko": "Video Cue 출력 하나에 프레임 이미지를 씌웁니다 (1 = 첫 Video Cue 입력).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Player",
+    "required": false,
+    "alt": [
+     "Input"
+    ],
+    "type": "int",
+    "format": "n"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "output,path|none"
+   }
+  ],
+  "category": "lists-media",
+  "state": [
+   "videoCue",
+   "videoCuePlayers"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "VideoCueList",
@@ -2793,7 +6559,31 @@
   "ko": "보이는 큐 목록(탭)을 바꿉니다. 다른 목록의 큐는 계속 재생됩니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Player",
+    "required": false,
+    "alt": [
+     "Input"
+    ],
+    "type": "int",
+    "format": "n"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "list number or name"
+   }
+  ],
+  "category": "lists-media",
+  "state": [
+   "videoCue",
+   "videoCuePlayers"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "VideoCueListAdd",
@@ -2803,7 +6593,31 @@
   "ko": "큐 목록을 새로 만들고 보입니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Player",
+    "required": false,
+    "alt": [
+     "Input"
+    ],
+    "type": "int",
+    "format": "n"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "name"
+   }
+  ],
+  "category": "lists-media",
+  "state": [
+   "videoCue",
+   "videoCuePlayers"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "VideoCueListSave",
@@ -2813,7 +6627,31 @@
   "ko": "보이는 큐 목록을 파일로 저장합니다 (미디어 파일은 제자리에 둡니다).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Player",
+    "required": false,
+    "alt": [
+     "Input"
+    ],
+    "type": "int",
+    "format": "n"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "file (.hmcues)"
+   }
+  ],
+  "category": "lists-media",
+  "state": [
+   "videoCue",
+   "videoCuePlayers"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "VideoCueListLoad",
@@ -2823,7 +6661,31 @@
   "ko": "저장한 큐 목록을 새 탭으로 엽니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Player",
+    "required": false,
+    "alt": [
+     "Input"
+    ],
+    "type": "int",
+    "format": "n"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "file"
+   }
+  ],
+  "category": "lists-media",
+  "state": [
+   "videoCue",
+   "videoCuePlayers"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "VideoCueGroupAdd",
@@ -2833,7 +6695,31 @@
   "ko": "큐 번호 범위로 그룹을 만듭니다 (0 = 이어서 재생 안 함).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Player",
+    "required": false,
+    "alt": [
+     "Input"
+    ],
+    "type": "int",
+    "format": "n"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "name,first-last[,0]"
+   }
+  ],
+  "category": "lists-media",
+  "state": [
+   "videoCue",
+   "videoCuePlayers"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "VideoCueGroupGo",
@@ -2843,7 +6729,31 @@
   "ko": "그룹의 첫 큐부터 시작합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Player",
+    "required": false,
+    "alt": [
+     "Input"
+    ],
+    "type": "int",
+    "format": "n"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "group name or number"
+   }
+  ],
+  "category": "lists-media",
+  "state": [
+   "videoCue",
+   "videoCuePlayers"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "VideoCueSwitch",
@@ -2853,7 +6763,31 @@
   "ko": "보이는 목록의 모든 큐: Program으로 가면 다음 큐 시작 여부, Program에서 빠질 때의 동작을 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Player",
+    "required": false,
+    "alt": [
+     "Input"
+    ],
+    "type": "int",
+    "format": "n"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "start,on|off or leave,nothing|pause|stop"
+   }
+  ],
+  "category": "lists-media",
+  "state": [
+   "videoCue",
+   "videoCuePlayers"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "BrowserNavigate",
@@ -2863,7 +6797,24 @@
   "ko": "페이지를 엽니다 (다른 기기에서는 http(s)만).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "URL"
+   }
+  ],
+  "category": "browser",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "BrowserReload",
@@ -2873,7 +6824,18 @@
   "ko": "새로고침합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "browser",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "BrowserBack",
@@ -2883,7 +6845,18 @@
   "ko": "뒤로 갑니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "browser",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "BrowserForward",
@@ -2893,7 +6866,18 @@
   "ko": "앞으로 갑니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "browser",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "BrowserKeyboardEnabled",
@@ -2903,7 +6887,18 @@
   "ko": "페이지가 키보드 입력을 받게 합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "browser",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "BrowserKeyboardDisabled",
@@ -2913,7 +6908,18 @@
   "ko": "페이지의 키보드 입력을 막습니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "browser",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "BrowserMouseEnabled",
@@ -2923,7 +6929,18 @@
   "ko": "페이지가 마우스 입력을 받게 합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "browser",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "BrowserMouseDisabled",
@@ -2933,7 +6950,18 @@
   "ko": "페이지의 마우스 입력을 막습니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "browser",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "BrowserClick",
@@ -2943,7 +6971,24 @@
   "ko": "그 위치를 클릭합니다 (Preview 클릭과 같음).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "x,y (0–1)"
+   }
+  ],
+  "category": "browser",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "NDISelectSourceByName",
@@ -2953,7 +6998,25 @@
   "ko": "NDI 입력의 소스를 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "NDI"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "source name"
+   }
+  ],
+  "category": "ndi-srt-omt",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "NDISelectSourceByIndex",
@@ -2963,7 +7026,25 @@
   "ko": "찾은 NDI 소스 목록의 n번째(0부터)로 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "NDI"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "index (0-based)"
+   }
+  ],
+  "category": "ndi-srt-omt",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "OMTSelectSourceByName",
@@ -2973,7 +7054,25 @@
   "ko": "OMT 입력의 소스를 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "OMT"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "HOST (Source) or omt://host:port"
+   }
+  ],
+  "category": "ndi-srt-omt",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "Fullscreen",
@@ -2983,7 +7082,12 @@
   "ko": "풀스크린 출력을 켜고 끕니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "multiview",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "FullscreenOn",
@@ -2993,7 +7097,12 @@
   "ko": "풀스크린 출력을 켭니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "multiview",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "FullscreenOff",
@@ -3003,7 +7112,12 @@
   "ko": "풀스크린 출력을 끕니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "multiview",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetOutputFullscreen",
@@ -3015,7 +7129,24 @@
    "SetOutputFullscreen2"
   ],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "Output|Preview|MultiView|Clean|Input|Output2–4"
+   },
+   {
+    "name": "Input",
+    "required": false,
+    "type": "input"
+   }
+  ],
+  "category": "multiview",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "DisplayOutputMode",
@@ -3025,7 +7156,22 @@
   "ko": "디스플레이 출력을 창 또는 전체화면으로 보입니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "enum",
+    "values": [
+     "window",
+     "fullscreen"
+    ]
+   }
+  ],
+  "category": "multiview",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "DisplayOutputDisplay",
@@ -3035,7 +7181,19 @@
   "ko": "디스플레이 출력이 쓸 모니터를 고릅니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "display ID (0 = automatic)"
+   }
+  ],
+  "category": "multiview",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SetMonitorOutput",
@@ -3047,7 +7205,19 @@
    "MonitorOutput"
   ],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "monitor[,Output|Preview|Clean|MultiView|Aux1–3|Output2–4|Off|input]"
+   }
+  ],
+  "category": "multiview",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "MonitorOutputOff",
@@ -3057,7 +7227,19 @@
   "ko": "그 모니터의 출력을 닫습니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "monitor"
+   }
+  ],
+  "category": "multiview",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "IdentifyMonitors",
@@ -3067,7 +7249,12 @@
   "ko": "연결된 화면에 모니터 번호를 잠시 표시합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "multiview",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "MultiLayoutScene",
@@ -3077,7 +7264,27 @@
   "ko": "장면으로 바꿉니다. 상자들이 그 장면의 시간과 방식으로 움직입니다. Input이 없으면 Program, Preview, 첫 MultiLayout 순으로 씁니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": false,
+    "type": "input",
+    "format": "MultiLayout"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "scene number or name"
+   }
+  ],
+  "category": "multiview",
+  "state": [
+   "multiLayouts"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "MultiLayoutNext",
@@ -3087,7 +7294,21 @@
   "ko": "다음 장면으로 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": false,
+    "type": "input",
+    "format": "MultiLayout"
+   }
+  ],
+  "category": "multiview",
+  "state": [
+   "multiLayouts"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "MultiLayoutPrevious",
@@ -3097,7 +7318,21 @@
   "ko": "이전 장면으로 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": false,
+    "type": "input",
+    "format": "MultiLayout"
+   }
+  ],
+  "category": "multiview",
+  "state": [
+   "multiLayouts"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "MultiLayoutBoxInput",
@@ -3107,7 +7342,27 @@
   "ko": "상자의 입력을 바꿉니다 (크로스페이드).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": false,
+    "type": "input",
+    "format": "MultiLayout"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "box (1–8),input (empty/0 = none)"
+   }
+  ],
+  "category": "multiview",
+  "state": [
+   "multiLayouts"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "MultiLayoutBoxOn",
@@ -3117,7 +7372,27 @@
   "ko": "지금 장면에서 상자를 애니메이션으로 보입니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": false,
+    "type": "input",
+    "format": "MultiLayout"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "box (1–8)"
+   }
+  ],
+  "category": "multiview",
+  "state": [
+   "multiLayouts"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "MultiLayoutBoxOff",
@@ -3127,7 +7402,27 @@
   "ko": "상자를 애니메이션으로 숨깁니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": false,
+    "type": "input",
+    "format": "MultiLayout"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "box (1–8)"
+   }
+  ],
+  "category": "multiview",
+  "state": [
+   "multiLayouts"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplaySetSource",
@@ -3137,7 +7432,25 @@
   "ko": "입력을 리플레이 카메라 슬롯에 지정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "Input (empty = none)"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "CAM 1–4"
+   }
+  ],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayStartRecording",
@@ -3147,7 +7460,14 @@
   "ko": "리플레이 녹화를 시작합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "replay",
+  "state": [
+   "replayRecording"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayStopRecording",
@@ -3157,7 +7477,14 @@
   "ko": "리플레이 녹화를 멈춥니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "replay",
+  "state": [
+   "replayRecording"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayStartStopRecording",
@@ -3167,7 +7494,14 @@
   "ko": "리플레이 녹화를 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "replay",
+  "state": [
+   "replayRecording"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayMarkIn",
@@ -3179,7 +7513,12 @@
    "ReplayMarkInLive"
   ],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayMarkOut",
@@ -3189,7 +7528,12 @@
   "ko": "이벤트 끝을 표시해 이벤트를 만듭니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayMarkInOut",
@@ -3201,7 +7545,19 @@
    "ReplayMarkInOutLive"
   ],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": false,
+    "type": "string",
+    "format": "seconds, default 5"
+   }
+  ],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayPlay",
@@ -3211,7 +7567,12 @@
   "ko": "선택한 채널을 재생합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayPause",
@@ -3221,7 +7582,12 @@
   "ko": "일시정지합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayPlayPause",
@@ -3231,7 +7597,12 @@
   "ko": "재생·일시정지를 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayLive",
@@ -3241,7 +7612,12 @@
   "ko": "라이브로 돌아갑니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayRecorded",
@@ -3251,7 +7627,12 @@
   "ko": "라이브에서 나와 지금 장면에 멈춥니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayPlayLastEvent",
@@ -3261,7 +7642,12 @@
   "ko": "마지막 이벤트를 재생합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayPlayEvent",
@@ -3273,7 +7659,19 @@
    "ReplayPlaySelectedEventToOutput"
   ],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": false,
+    "type": "string",
+    "format": "event number"
+   }
+  ],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayPlayLastEventToOutput",
@@ -3285,7 +7683,12 @@
    "ReplayPlayToOutput"
   ],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayDeleteLastEvent",
@@ -3295,7 +7698,12 @@
   "ko": "마지막 이벤트를 지웁니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayExportLastEvent",
@@ -3305,7 +7713,23 @@
   "ko": "마지막 이벤트를 파일로 내보냅니다 (기본: 마지막으로 쓴 비율).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": false,
+    "type": "enum",
+    "values": [
+     "horizontal",
+     "vertical",
+     "square"
+    ]
+   }
+  ],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayExportEvent",
@@ -3315,7 +7739,25 @@
   "ko": "지정한 이벤트를 내보냅니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "Value2 or Selection=event number"
+   },
+   {
+    "name": "Value",
+    "required": false,
+    "type": "string",
+    "format": "aspect"
+   }
+  ],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayToVideoCue",
@@ -3325,7 +7767,19 @@
   "ko": "이벤트(기본: 마지막)를 Video Cue의 Replays 목록으로 보냅니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": false,
+    "type": "string",
+    "format": "event number"
+   }
+  ],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplaySetSpeed",
@@ -3335,7 +7789,19 @@
   "ko": "리플레이 속도를 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "speed (1 = normal; above 4 = percent)"
+   }
+  ],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayChangeSpeed",
@@ -3345,7 +7811,19 @@
   "ko": "속도를 그만큼 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "change"
+   }
+  ],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayJumpFrames",
@@ -3355,7 +7833,19 @@
   "ko": "프레임 단위로 이동합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "frames (+/-)"
+   }
+  ],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayJumpSeconds",
@@ -3365,7 +7855,19 @@
   "ko": "초 단위로 이동합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "seconds (+/-)"
+   }
+  ],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayFastForward",
@@ -3375,7 +7877,12 @@
   "ko": "2배속으로 앞으로 재생합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayFastBackward",
@@ -3385,7 +7892,12 @@
   "ko": "2배속으로 거꾸로 재생합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayForward",
@@ -3395,7 +7907,12 @@
   "ko": "재생 방향을 앞으로 합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayReverse",
@@ -3405,7 +7922,12 @@
   "ko": "재생 방향을 거꾸로 합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplaySelectChannelA",
@@ -3415,7 +7937,12 @@
   "ko": "채널 A를 선택합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplaySelectChannelB",
@@ -3425,7 +7952,12 @@
   "ko": "채널 B를 선택합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplaySelectChannelAB",
@@ -3435,7 +7967,12 @@
   "ko": "두 채널을 모두 선택합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayCamera1–4",
@@ -3445,7 +7982,12 @@
   "ko": "선택한 채널을 카메라 1~4로 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayACamera1–4",
@@ -3455,7 +7997,12 @@
   "ko": "채널 A를 카메라 1~4로 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ReplayBCamera1–4",
@@ -3465,7 +8012,12 @@
   "ko": "채널 B를 카메라 1~4로 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "replay",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "TalentStart",
@@ -3475,7 +8027,14 @@
   "ko": "Talent Cue 타이머를 시작합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "talent-prompter",
+  "state": [
+   "talent"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "TalentPause",
@@ -3485,7 +8044,14 @@
   "ko": "타이머를 일시정지합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "talent-prompter",
+  "state": [
+   "talent"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "TalentStartPause",
@@ -3495,7 +8061,14 @@
   "ko": "타이머를 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "talent-prompter",
+  "state": [
+   "talent"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "TalentReset",
@@ -3505,7 +8078,14 @@
   "ko": "타이머를 리셋합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "talent-prompter",
+  "state": [
+   "talent"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "TalentAddTime",
@@ -3515,7 +8095,21 @@
   "ko": "시간을 더하거나 뺍니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "seconds (negative = less)"
+   }
+  ],
+  "category": "talent-prompter",
+  "state": [
+   "talent"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "TalentMessage",
@@ -3525,7 +8119,21 @@
   "ko": "준비한 메시지를 보입니다 (0 = 숨김).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "message number (0 = hide)"
+   }
+  ],
+  "category": "talent-prompter",
+  "state": [
+   "talent"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "TalentBlackout",
@@ -3535,7 +8143,14 @@
   "ko": "출연자 화면 암전을 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "talent-prompter",
+  "state": [
+   "talent"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "TalentBlackoutOn",
@@ -3545,7 +8160,14 @@
   "ko": "출연자 화면을 암전합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "talent-prompter",
+  "state": [
+   "talent"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "TalentBlackoutOff",
@@ -3555,7 +8177,14 @@
   "ko": "암전을 끝냅니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "talent-prompter",
+  "state": [
+   "talent"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PrompterPlay",
@@ -3565,7 +8194,12 @@
   "ko": "프롬프터 스크롤을 시작합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "talent-prompter",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PrompterPause",
@@ -3575,7 +8209,12 @@
   "ko": "스크롤을 멈춥니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "talent-prompter",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PrompterPlayPause",
@@ -3585,7 +8224,12 @@
   "ko": "스크롤을 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "talent-prompter",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PrompterFaster",
@@ -3595,7 +8239,12 @@
   "ko": "분당 10단어 빠르게 합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "talent-prompter",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PrompterSlower",
@@ -3605,7 +8254,12 @@
   "ko": "분당 10단어 느리게 합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "talent-prompter",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PrompterSpeed",
@@ -3615,7 +8269,19 @@
   "ko": "속도를 정합니다 (5 단위, 최대 1000).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "words per minute"
+   }
+  ],
+  "category": "talent-prompter",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PrompterNext",
@@ -3625,7 +8291,12 @@
   "ko": "다음 블록으로 갑니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "talent-prompter",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PrompterPrevious",
@@ -3635,7 +8306,12 @@
   "ko": "이전 블록으로 갑니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "talent-prompter",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PrompterLineForward",
@@ -3645,7 +8321,12 @@
   "ko": "한 줄 앞으로 갑니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "talent-prompter",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PrompterLineBack",
@@ -3655,7 +8336,12 @@
   "ko": "한 줄 뒤로 갑니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "talent-prompter",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PrompterBlack",
@@ -3665,7 +8351,19 @@
   "ko": "프롬프터 화면을 검게 합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "on|off (empty = toggle)"
+   }
+  ],
+  "category": "talent-prompter",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ScoreboardScore",
@@ -3675,7 +8373,25 @@
   "ko": "팀 점수를 더하거나 빼거나 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "scoreboard title"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "A|B,+N|-N|N"
+   }
+  ],
+  "category": "scoreboard",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ScoreboardPeriod",
@@ -3685,7 +8401,25 @@
   "ko": "피리어드를 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "default": "+1",
+    "type": "string",
+    "format": "+N|-N|N"
+   }
+  ],
+  "category": "scoreboard",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ScoreboardClock",
@@ -3695,7 +8429,24 @@
   "ko": "경기 시계를 제어합니다 (up/down = 세는 방향).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "start|stop|startstop|reset|set,10:00|up|down"
+   }
+  ],
+  "category": "scoreboard",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ScoreboardReset",
@@ -3705,7 +8456,18 @@
   "ko": "두 점수를 0, 피리어드를 1로 하고 시계를 리셋합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   }
+  ],
+  "category": "scoreboard",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "RundownNext",
@@ -3715,7 +8477,12 @@
   "ko": "런다운의 다음 항목으로 가서 실행합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "rundown-schedule",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "RundownPrevious",
@@ -3725,7 +8492,12 @@
   "ko": "이전 항목으로 가서 실행합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "rundown-schedule",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "RundownGo",
@@ -3735,7 +8507,19 @@
   "ko": "그 항목으로 가서 동작을 실행합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "item number"
+   }
+  ],
+  "category": "rundown-schedule",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "RundownReset",
@@ -3745,7 +8529,12 @@
   "ko": "런다운을 처음 상태로 되돌립니다 (현재 항목·시간 초기화).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "rundown-schedule",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ScheduleAdd",
@@ -3755,7 +8544,37 @@
   "ko": "매일 실행할 예약 함수를 추가합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "HH:MM[:SS],Function["
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "Input["
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "Value]]"
+   },
+   {
+    "name": "SelectedName",
+    "required": false,
+    "type": "string",
+    "format": "name"
+   }
+  ],
+  "category": "rundown-schedule",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ScheduleRemove",
@@ -3765,7 +8584,19 @@
   "ko": "예약 동작을 지웁니다 (빈 값 = 모두).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "name or number (empty = all)"
+   }
+  ],
+  "category": "rundown-schedule",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ScriptStart",
@@ -3775,7 +8606,19 @@
   "ko": "스크립트를 시작합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "script name"
+   }
+  ],
+  "category": "rundown-schedule",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ScriptStop",
@@ -3785,7 +8628,19 @@
   "ko": "스크립트를 멈춥니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "script name"
+   }
+  ],
+  "category": "rundown-schedule",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ScriptStopAll",
@@ -3795,7 +8650,12 @@
   "ko": "모든 스크립트를 멈춥니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [],
+  "category": "rundown-schedule",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "OpenWindow",
@@ -3805,7 +8665,39 @@
   "ko": "도구 창을 엽니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "enum",
+    "values": [
+     "rundown",
+     "replay",
+     "scopes",
+     "remotestudio",
+     "avsync",
+     "videohub",
+     "hyperdeck",
+     "datasources",
+     "scripts",
+     "audiomixer",
+     "prompter",
+     "talentcue",
+     "videocue",
+     "multilayouts",
+     "toolviewer",
+     "videocall",
+     "multiview",
+     "ptz",
+     "statistics"
+    ]
+   }
+  ],
+  "category": "windows-ui",
+  "state": [],
+  "since": "2.9.4",
+  "safe": true
  },
  {
   "name": "CloseWindow",
@@ -3815,7 +8707,19 @@
   "ko": "제목이나 id가 맞는 창을 ⌘W처럼 닫습니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "window title or OpenWindow id"
+   }
+  ],
+  "category": "windows-ui",
+  "state": [],
+  "since": "2.9.4",
+  "safe": true
  },
  {
   "name": "ModuleAdd",
@@ -3825,7 +8729,27 @@
   "ko": "메인 창에 모듈 열을 추가합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "enum",
+    "values": [
+     "audioMixer",
+     "videoCue",
+     "talentCue",
+     "scoreboard",
+     "replay",
+     "ptz",
+     "prompter"
+    ]
+   }
+  ],
+  "category": "windows-ui",
+  "state": [],
+  "since": "2.9.4",
+  "safe": true
  },
  {
   "name": "ModuleClose",
@@ -3835,7 +8759,19 @@
   "ko": "모듈 열을 닫습니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "module"
+   }
+  ],
+  "category": "windows-ui",
+  "state": [],
+  "since": "2.9.4",
+  "safe": true
  },
  {
   "name": "ModuleToggle",
@@ -3845,7 +8781,19 @@
   "ko": "모듈 열을 열거나 닫습니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "module"
+   }
+  ],
+  "category": "windows-ui",
+  "state": [],
+  "since": "2.9.4",
+  "safe": true
  },
  {
   "name": "SetMixerWidth",
@@ -3855,7 +8803,19 @@
   "ko": "오디오 믹서 열 너비를 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "points (empty/auto = automatic)"
+   }
+  ],
+  "category": "windows-ui",
+  "state": [],
+  "since": "2.9.4",
+  "safe": true
  },
  {
   "name": "MainWindowFullscreen",
@@ -3865,7 +8825,23 @@
   "ko": "스위처 창을 macOS 전체화면으로 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "enum",
+    "values": [
+     "on",
+     "off",
+     "toggle"
+    ]
+   }
+  ],
+  "category": "windows-ui",
+  "state": [],
+  "since": "2.9.4",
+  "safe": true
  },
  {
   "name": "ShowInputProperties",
@@ -3875,7 +8851,24 @@
   "ko": "입력 설정을 그 탭으로 엽니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "tab (0 General, 3 Position, 6 Layers…)"
+   }
+  ],
+  "category": "windows-ui",
+  "state": [],
+  "since": "2.9.4",
+  "safe": true
  },
  {
   "name": "ToolViewerTools",
@@ -3885,7 +8878,19 @@
   "ko": "ToolViewer에 보일 도구를 정합니다 (최대 4개).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "up to 4 tools, e.g. videoCue,audioMixer"
+   }
+  ],
+  "category": "windows-ui",
+  "state": [],
+  "since": "2.9.4",
+  "safe": true
  },
  {
   "name": "ToolViewerLarge",
@@ -3895,7 +8900,19 @@
   "ko": "도구 하나를 크게 보입니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "tool or place 1–4 (empty = grid)"
+   }
+  ],
+  "category": "windows-ui",
+  "state": [],
+  "since": "2.9.4",
+  "safe": true
  },
  {
   "name": "ToolViewerGrid",
@@ -3905,7 +8922,12 @@
   "ko": "격자 보기로 돌아갑니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "windows-ui",
+  "state": [],
+  "since": "2.9.4",
+  "safe": true
  },
  {
   "name": "ToolViewerFullscreen",
@@ -3915,7 +8937,12 @@
   "ko": "ToolViewer 전체화면을 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "windows-ui",
+  "state": [],
+  "since": "2.9.4",
+  "safe": true
  },
  {
   "name": "DoNotDisturbOn",
@@ -3925,7 +8952,12 @@
   "ko": "방해금지를 켭니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "windows-ui",
+  "state": [],
+  "since": "2.9.4",
+  "safe": true
  },
  {
   "name": "DoNotDisturbOff",
@@ -3935,7 +8967,12 @@
   "ko": "방해금지를 끕니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "windows-ui",
+  "state": [],
+  "since": "2.9.4",
+  "safe": true
  },
  {
   "name": "DoNotDisturbOnOff",
@@ -3945,7 +8982,12 @@
   "ko": "방해금지를 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "windows-ui",
+  "state": [],
+  "since": "2.9.4",
+  "safe": true
  },
  {
   "name": "StartupCheck",
@@ -3957,7 +8999,12 @@
    "ShowStartupCheck"
   ],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "windows-ui",
+  "state": [],
+  "since": "2.9.4",
+  "safe": true
  },
  {
   "name": "ResizeWindow",
@@ -3967,7 +9014,19 @@
   "ko": "첫 번째 창의 내용 크기를 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "width,height"
+   }
+  ],
+  "category": "windows-ui",
+  "state": [],
+  "since": "2.9.4",
+  "safe": true
  },
  {
   "name": "GuestCallStart",
@@ -3977,7 +9036,12 @@
   "ko": "게스트 통화를 시작합니다 (설정에서 원격 게스트가 켜져 있어야 함).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "GuestCallStop",
@@ -3987,7 +9051,12 @@
   "ko": "게스트 통화를 끝냅니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "GuestCallAdmit",
@@ -3997,7 +9066,19 @@
   "ko": "대기 중인(또는 다시 들어온) 게스트를 들입니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "guest"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "GuestCallAssign",
@@ -4007,7 +9088,19 @@
   "ko": "게스트를 게스트 입력에 올립니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "guest,slot (0 = off the inputs)"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "GuestCallLive",
@@ -4017,7 +9110,19 @@
   "ko": "입력에 있는 게스트를 온에어로 표시합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "guest"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "GuestCallOffAir",
@@ -4027,7 +9132,19 @@
   "ko": "게스트를 오프에어로 표시합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "guest"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "GuestCallReady",
@@ -4037,7 +9154,19 @@
   "ko": "게스트를 준비됨으로 표시합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "guest"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "GuestCallNotReady",
@@ -4047,7 +9176,19 @@
   "ko": "게스트를 준비 안 됨으로 표시합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "guest"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "GuestCallMute",
@@ -4057,7 +9198,19 @@
   "ko": "게스트를 음소거합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "guest"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "GuestCallUnmute",
@@ -4067,7 +9220,19 @@
   "ko": "게스트 음소거를 풉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "guest"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "GuestCallHangUp",
@@ -4077,7 +9242,19 @@
   "ko": "게스트 연결을 끊습니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "guest"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "GuestCallChat",
@@ -4087,7 +9264,19 @@
   "ko": "모두 또는 게스트 한 명에게 채팅을 보냅니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "text or guest,text"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "GuestCallPin",
@@ -4097,7 +9286,19 @@
   "ko": "모두 또는 게스트 한 명에게 고정 메시지를 보냅니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "text or guest,text"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "GuestCallName",
@@ -4107,7 +9308,19 @@
   "ko": "통화 이름을 정합니다 (통화 중에는 불가).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "name"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "GuestCallReturnVideo",
@@ -4117,7 +9330,23 @@
   "ko": "게스트에게 돌려보낼 영상을 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "enum",
+    "values": [
+     "program",
+     "preview",
+     "input"
+    ]
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "GuestCallReturnAudio",
@@ -4127,7 +9356,19 @@
   "ko": "게스트에게 돌려보낼 소리를 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "minus|off|master|A–G"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "RemoteStudioConnect",
@@ -4137,7 +9378,19 @@
   "ko": "Remote Studio 연결을 켭니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "link name (empty = first)"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "RemoteStudioDisconnect",
@@ -4147,7 +9400,19 @@
   "ko": "Remote Studio 연결을 끊습니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "link name"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "RemoteStudioToggle",
@@ -4157,7 +9422,19 @@
   "ko": "Remote Studio 연결을 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "link name"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PTZMove{Up,Down,Left,Right,UpLeft,UpRight,DownLeft,DownRight}",
@@ -4167,7 +9444,25 @@
   "ko": "PTZMoveStop까지 PTZ 카메라를 움직입니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "camera"
+   },
+   {
+    "name": "Value",
+    "required": false,
+    "type": "string",
+    "format": "speed 0–1"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PTZMoveStop",
@@ -4177,7 +9472,19 @@
   "ko": "움직임을 멈춥니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "camera"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PTZHome",
@@ -4187,7 +9494,19 @@
   "ko": "홈 위치로 갑니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "camera"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PTZZoomIn",
@@ -4197,7 +9516,25 @@
   "ko": "줌인합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "camera"
+   },
+   {
+    "name": "Value",
+    "required": false,
+    "type": "string",
+    "format": "speed 0–1"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PTZZoomOut",
@@ -4207,7 +9544,25 @@
   "ko": "줌아웃합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "camera"
+   },
+   {
+    "name": "Value",
+    "required": false,
+    "type": "string",
+    "format": "speed 0–1"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PTZZoomStop",
@@ -4217,7 +9572,19 @@
   "ko": "줌을 멈춥니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "camera"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PTZFocusAuto",
@@ -4227,7 +9594,19 @@
   "ko": "자동 초점으로 합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "camera"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PTZFocusManual",
@@ -4237,7 +9616,19 @@
   "ko": "수동 초점으로 합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "camera"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PTZFocusNear",
@@ -4247,7 +9638,25 @@
   "ko": "초점을 가깝게 합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "camera"
+   },
+   {
+    "name": "Value",
+    "required": false,
+    "type": "string",
+    "format": "speed 0–1"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PTZFocusFar",
@@ -4257,7 +9666,25 @@
   "ko": "초점을 멀게 합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "camera"
+   },
+   {
+    "name": "Value",
+    "required": false,
+    "type": "string",
+    "format": "speed 0–1"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PTZFocusStop",
@@ -4267,7 +9694,19 @@
   "ko": "초점 이동을 멈춥니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "camera"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PTZPresetRecall",
@@ -4277,7 +9716,25 @@
   "ko": "카메라 프리셋을 불러옵니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "camera"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "preset (0–255)"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PTZPresetStore",
@@ -4287,7 +9744,25 @@
   "ko": "지금 위치를 프리셋으로 저장합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "camera"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "preset (0–255)"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PTZMoveToVirtualInputPosition",
@@ -4297,7 +9772,19 @@
   "ko": "HongMix에는 PTZ 가상 입력이 없어 카메라의 Preview 프리셋(없으면 첫 프리셋)을 불러옵니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "camera"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PTZMoveToVirtualInputPositionByIndex",
@@ -4307,7 +9794,25 @@
   "ko": "카메라 프리셋 목록의 n번째(0부터)를 불러옵니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "camera"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "index (0-based)"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PTZCreateVirtualInput",
@@ -4317,7 +9822,19 @@
   "ko": "오류를 돌려줍니다. PTZPresetStore를 쓰세요.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "camera"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PTZUpdateVirtualInput",
@@ -4327,7 +9844,19 @@
   "ko": "오류를 돌려줍니다. PTZPresetStore를 쓰세요.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": false
+  "hongmix_extension": false,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "camera"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PTZSetCamera",
@@ -4337,7 +9866,25 @@
   "ko": "입력 카메라의 제어 방식과 주소를 정하고 다시 연결합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "camera"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "viscaIP|viscaTCP|viscaUDP|ndi,host[,port[,address]]"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PTZTrackStart",
@@ -4347,7 +9894,32 @@
   "ko": "가운데에 가까운 사람을 따라가기 시작합니다 (Value는 샷, None = 줌 안 함).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "camera"
+   },
+   {
+    "name": "Value",
+    "required": false,
+    "type": "enum",
+    "values": [
+     "Close",
+     "Waist",
+     "Full",
+     "None"
+    ]
+   }
+  ],
+  "category": "remote",
+  "state": [
+   "inputs.*.ptzTracking"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PTZTrackToggle",
@@ -4357,7 +9929,27 @@
   "ko": "추적을 시작하거나 멈춥니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "camera"
+   },
+   {
+    "name": "Value",
+    "required": false,
+    "type": "string",
+    "format": "shot"
+   }
+  ],
+  "category": "remote",
+  "state": [
+   "inputs.*.ptzTracking"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PTZTrackShot",
@@ -4367,7 +9959,32 @@
   "ko": "추적 샷만 정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "camera"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "enum",
+    "values": [
+     "Close",
+     "Waist",
+     "Full",
+     "None"
+    ]
+   }
+  ],
+  "category": "remote",
+  "state": [
+   "inputs.*.ptzTracking"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PTZTrackStop",
@@ -4377,7 +9994,21 @@
   "ko": "추적을 멈춥니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "camera"
+   }
+  ],
+  "category": "remote",
+  "state": [
+   "inputs.*.ptzTracking"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PTZTrackZoom",
@@ -4387,7 +10018,31 @@
   "ko": "사람이 가까워지거나 멀어지면 줌을 따라 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "camera"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "enum",
+    "values": [
+     "On",
+     "Off",
+     "Toggle"
+    ]
+   }
+  ],
+  "category": "remote",
+  "state": [
+   "inputs.*.ptzTracking"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PTZTrackPanLock",
@@ -4397,7 +10052,31 @@
   "ko": "추적 중 좌우 이동을 고정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "camera"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "enum",
+    "values": [
+     "On",
+     "Off",
+     "Toggle"
+    ]
+   }
+  ],
+  "category": "remote",
+  "state": [
+   "inputs.*.ptzTracking"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "PTZTrackTiltLock",
@@ -4407,7 +10086,31 @@
   "ko": "추적 중 상하 이동을 고정합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "camera"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "enum",
+    "values": [
+     "On",
+     "Off",
+     "Toggle"
+    ]
+   }
+  ],
+  "category": "remote",
+  "state": [
+   "inputs.*.ptzTracking"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "HyperDeckPlay",
@@ -4417,7 +10120,21 @@
   "ko": "HyperDeck을 재생합니다 (Device, 없으면 Input=에 연결된 덱, 없으면 첫 덱).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Device",
+    "required": false,
+    "type": "device",
+    "format": "number or name"
+   }
+  ],
+  "category": "remote",
+  "state": [
+   "hyperdecks"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "HyperDeckStop",
@@ -4427,7 +10144,21 @@
   "ko": "덱을 멈춥니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Device",
+    "required": false,
+    "type": "device",
+    "format": "number or name"
+   }
+  ],
+  "category": "remote",
+  "state": [
+   "hyperdecks"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "HyperDeckPlayPause",
@@ -4437,7 +10168,21 @@
   "ko": "재생을 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Device",
+    "required": false,
+    "type": "device",
+    "format": "number or name"
+   }
+  ],
+  "category": "remote",
+  "state": [
+   "hyperdecks"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "HyperDeckRecord",
@@ -4447,7 +10192,21 @@
   "ko": "녹화를 시작합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Device",
+    "required": false,
+    "type": "device",
+    "format": "number or name"
+   }
+  ],
+  "category": "remote",
+  "state": [
+   "hyperdecks"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "HyperDeckRecordToggle",
@@ -4457,7 +10216,21 @@
   "ko": "녹화를 토글합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Device",
+    "required": false,
+    "type": "device",
+    "format": "number or name"
+   }
+  ],
+  "category": "remote",
+  "state": [
+   "hyperdecks"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "HyperDeckRewind",
@@ -4467,7 +10240,21 @@
   "ko": "클립 처음으로 갑니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Device",
+    "required": false,
+    "type": "device",
+    "format": "number or name"
+   }
+  ],
+  "category": "remote",
+  "state": [
+   "hyperdecks"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "HyperDeckNext",
@@ -4477,7 +10264,21 @@
   "ko": "다음 클립으로 갑니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Device",
+    "required": false,
+    "type": "device",
+    "format": "number or name"
+   }
+  ],
+  "category": "remote",
+  "state": [
+   "hyperdecks"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "HyperDeckPrevious",
@@ -4487,7 +10288,21 @@
   "ko": "이전 클립으로 갑니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Device",
+    "required": false,
+    "type": "device",
+    "format": "number or name"
+   }
+  ],
+  "category": "remote",
+  "state": [
+   "hyperdecks"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "HyperDeckCue",
@@ -4497,7 +10312,27 @@
   "ko": "클립을 큐합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Device",
+    "required": false,
+    "type": "device",
+    "format": "number or name"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "clip number"
+   }
+  ],
+  "category": "remote",
+  "state": [
+   "hyperdecks"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "HyperDeckRecordAll",
@@ -4507,7 +10342,14 @@
   "ko": "모든 덱에서 녹화를 시작합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "remote",
+  "state": [
+   "hyperdecks"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "HyperDeckStopAll",
@@ -4517,7 +10359,14 @@
   "ko": "모든 덱을 멈춥니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "remote",
+  "state": [
+   "hyperdecks"
+  ],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "VideohubRoute",
@@ -4527,7 +10376,24 @@
   "ko": "Videohub 입력을 출력으로 연결합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Device",
+    "required": false,
+    "type": "device"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "output,input (number or label)"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "VideohubSetInputLabel",
@@ -4537,7 +10403,24 @@
   "ko": "Videohub 입력 이름을 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Device",
+    "required": false,
+    "type": "device"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "number,name"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "VideohubSetOutputLabel",
@@ -4547,7 +10430,24 @@
   "ko": "Videohub 출력 이름을 바꿉니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Device",
+    "required": false,
+    "type": "device"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "number,name"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "MIDILearn",
@@ -4557,7 +10457,19 @@
   "ko": "다음 MIDI 메시지를 그 함수에 연결합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "Function|Input|Value (empty/cancel = stop)"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": true
  },
  {
   "name": "MIDIEnable",
@@ -4567,7 +10479,19 @@
   "ko": "MIDI 제어를 켜고 끕니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "on|off (empty = toggle)"
+   }
+  ],
+  "category": "remote",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "BrowserEvalJS",
@@ -4577,7 +10501,25 @@
   "ko": "페이지에서 JavaScript를 실행하고 결과를 상태 줄에 보입니다.",
   "aliases": [],
   "scope": "this Mac only",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "browser"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "JavaScript"
+   }
+  ],
+  "category": "test-hooks",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "TestReplaceFile",
@@ -4587,7 +10529,24 @@
   "ko": "Finder ⌘-드롭 파일 교체를 실행합니다 (먼저 묻습니다).",
   "aliases": [],
   "scope": "this Mac only",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "path"
+   }
+  ],
+  "category": "test-hooks",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "DismissSheet",
@@ -4597,7 +10556,22 @@
   "ko": "열린 시트를 버튼 1·2로 답합니다.",
   "aliases": [],
   "scope": "this Mac only",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "enum",
+    "values": [
+     "1",
+     "2"
+    ]
+   }
+  ],
+  "category": "test-hooks",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SnapshotAllWindows",
@@ -4607,7 +10581,19 @@
   "ko": "보이는 HongMix 창마다 PNG로 저장합니다.",
   "aliases": [],
   "scope": "this Mac only",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "folder"
+   }
+  ],
+  "category": "test-hooks",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SnapshotView",
@@ -4617,7 +10603,19 @@
   "ko": "화면 밖에서 뷰를 그려 저장합니다 (잠긴 화면에서도).",
   "aliases": [],
   "scope": "this Mac only",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "name,path"
+   }
+  ],
+  "category": "test-hooks",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "AVSyncOpen",
@@ -4627,7 +10625,27 @@
   "ko": "그 입력으로 A/V 싱크 측정 창을 엽니다 (face = 얼굴 싱크 검사, flash = 정밀).",
   "aliases": [],
   "scope": "this Mac only",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "enum",
+    "values": [
+     "face",
+     "flash"
+    ]
+   }
+  ],
+  "category": "test-hooks",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "AVSyncClose",
@@ -4637,7 +10655,12 @@
   "ko": "A/V 싱크 측정 창을 ⌘W처럼 닫습니다 (측정·검사가 멈춥니다).",
   "aliases": [],
   "scope": "this Mac only",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "test-hooks",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "SnapshotWindow",
@@ -4647,7 +10670,19 @@
   "ko": "모니터를 포함한 메인 창을 PNG로 저장합니다.",
   "aliases": [],
   "scope": "this Mac only",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": false,
+    "type": "string",
+    "format": "path"
+   }
+  ],
+  "category": "test-hooks",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ClickWindow",
@@ -4657,7 +10692,19 @@
   "ko": "그 창에 클릭을 보냅니다 (실제 포인터는 움직이지 않음).",
   "aliases": [],
   "scope": "this Mac only",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "title|sheet,x,y"
+   }
+  ],
+  "category": "test-hooks",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "DragWindow",
@@ -4667,7 +10714,19 @@
   "ko": "그 창에 드래그를 보냅니다.",
   "aliases": [],
   "scope": "this Mac only",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "title|sheet,x,y,x2,y2"
+   }
+  ],
+  "category": "test-hooks",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "TestScreensChanged",
@@ -4677,7 +10736,12 @@
   "ko": "macOS 화면 구성 변경 알림을 흉내 냅니다.",
   "aliases": [],
   "scope": "this Mac only",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "test-hooks",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "ShowFocusApproval",
@@ -4687,7 +10751,12 @@
   "ko": "방해금지 승인 시트를 보입니다.",
   "aliases": [],
   "scope": "this Mac only",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "test-hooks",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "TestHitTest",
@@ -4697,7 +10766,19 @@
   "ko": "그 위치에 있는 뷰 클래스 이름을 돌려줍니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "title,x,y"
+   }
+  ],
+  "category": "test-hooks",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "TestReframeOutput",
@@ -4706,8 +10787,20 @@
   "en": "Adds or reconfigures a stream output named Reframe Test.",
   "ko": "'Reframe Test' 송출 출력을 만들거나 다시 설정합니다.",
   "aliases": [],
-  "scope": "all",
-  "hongmix_extension": true
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "url,9:16|1:1|original,crop|blur|black[,height][,fx][,start]"
+   }
+  ],
+  "category": "test-hooks",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "OutputWindowFill",
@@ -4717,7 +10810,12 @@
   "ko": "출력 창의 초록 버튼(채우기) 동작을 실행합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "test-hooks",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "OutputWindowZoomButton",
@@ -4727,7 +10825,12 @@
   "ko": "출력 창의 초록 버튼을 실제로 클릭합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "test-hooks",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "OutputWindowSystemFullScreen",
@@ -4737,7 +10840,12 @@
   "ko": "출력 창에 ⌃⌘F를 실행합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "test-hooks",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  },
  {
   "name": "OutputWindowExit",
@@ -4747,6 +10855,62 @@
   "ko": "출력 창에 Esc를 실행합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "test-hooks",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
+ },
+ {
+  "name": "ColorMatchTest",
+  "section": "Test hooks",
+  "params": "Input=reference, Value=targets[;chart|scene|face[;parade|vector|wave]]",
+  "en": "Opens Color Match with that reference and targets (test hook).",
+  "ko": "그 기준·대상으로 카메라 색 맞춤 창을 엽니다 (시험용).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "required": true,
+    "type": "input",
+    "format": "reference"
+   },
+   {
+    "name": "Value",
+    "required": true,
+    "type": "string",
+    "format": "targets[;chart|scene|face[;parade|vector|wave]]"
+   }
+  ],
+  "category": "test-hooks",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
+ },
+ {
+  "name": "StingerSettingsTab",
+  "section": "Test hooks",
+  "params": "Value=1–4",
+  "en": "Opens Stinger settings on that tab (test hook).",
+  "ko": "Stinger 설정을 그 탭으로 엽니다 (시험용).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "required": true,
+    "type": "number",
+    "min": 1,
+    "max": 4
+   }
+  ],
+  "category": "test-hooks",
+  "state": [],
+  "since": "2.9.4",
+  "safe": false
  }
 ]

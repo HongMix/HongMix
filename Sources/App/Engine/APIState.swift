@@ -1,0 +1,245 @@
+import Foundation
+import Combine
+import Network
+import QuartzCore
+import os
+
+/// 2.9.5: one place for the API's state documents, so the vMix XML, /companion.json and /api/state never disagree.
+/// - The XML and the JSON documents are cached per switch revision for at most 0.1 s (they were rebuilt on the main
+///   thread for every poll); a cut, preview change or overlay change makes the next request build them fresh.
+/// - /api/state = /companion.json's fields + HongMix extras (keys, meters in dBFS, outputs and their errors, buses,
+///   HyperDeck / Videohub summaries, color match). Numbers are 1-based like the vMix API.
+/// - Push: TCP `SUBSCRIBE STATE` and ws://…:8088/api/ws get the whole state once, then only the changed paths,
+///   at most 15 times a second (meters 10). Nothing runs while no one subscribes.
+/// Main thread only.
+enum APIState {
+    static let apiVersion = "1"
+
+    // MARK: cache
+
+    private static var revision = 0
+    private static var cache: [String: (rev: Int, at: CFTimeInterval, value: String)] = [:]
+    private static var revisionSub: AnyCancellable?
+
+    private static func watch(_ e: SwitcherEngine) {
+        guard revisionSub == nil else { return }
+        revisionSub = e.switchEvents.receive(on: DispatchQueue.main).sink { _ in revision &+= 1 }
+    }
+
+    private static func cached(_ key: String, _ e: SwitcherEngine, maxAge: CFTimeInterval = 0.1, _ build: () -> String) -> String {
+        dispatchPrecondition(condition: .onQueue(.main))
+        watch(e)
+        let now = CACurrentMediaTime()
+        if let c = cache[key], c.rev == revision, now - c.at < maxAge { return c.value }
+        let v = build()
+        cache[key] = (revision, now, v)
+        return v
+    }
+
+    static func xml(_ e: SwitcherEngine) -> String { cached("xml", e) { APIProcessor.stateXML(e) } }
+    static func companion(_ e: SwitcherEngine) -> String { cached("companion", e) { CompanionState.json(e) } }
+    static func stateJSON(_ e: SwitcherEngine) -> String {
+        cached("state", e) { StateDiff.line(state(e)) ?? "{}" }
+    }
+
+    // MARK: documents
+
+    static func dBFS(_ v: Float) -> Double {
+        guard v.isFinite, v > 0.0000316 else { return -90 }
+        return max(-90, (20 * log10(Double(v)) * 10).rounded() / 10)
+    }
+
+    private static func busName(_ b: Int) -> String { b == 0 ? "Master" : String(UnicodeScalar(UInt8(64 + b))) }
+
+    /// /api/state: a superset of /companion.json.
+    static func state(_ e: SwitcherEngine) -> [String: Any] {
+        var d = CompanionState.dict(e)
+        d["apiVersion"] = apiVersion
+        // inputs: the companion fields plus key, title, loop and meters (dBFS)
+        if var ins = d["inputs"] as? [[String: Any]] {
+            for (k, i) in e.inputs.enumerated() where k < ins.count {
+                let m = e.audioMixer.meter(for: i.id)
+                ins[k]["key"] = i.id.uuidString
+                ins[k]["title"] = i.name
+                ins[k]["loop"] = i.looping
+                ins[k]["meterL"] = dBFS(m.0)
+                ins[k]["meterR"] = dBFS(m.1)
+                ins[k]["signalLost"] = i.signalLost
+            }
+            d["inputs"] = ins
+        }
+        d["transitions"] = e.transitionSlots.enumerated().map { k, t -> [String: Any] in
+            ["number": k + 1, "effect": t.type.label, "duration": t.durationMs]
+        }
+        d["stingers"] = e.stingers.enumerated().map { k, s -> [String: Any] in
+            ["number": k + 1, "input": e.number(ofID: s.inputID), "cutPointMs": s.cutPointMs]
+        }
+        d["stingerActive"] = e.stingerActive.map { $0 + 1 } ?? 0
+        d["outputs"] = e.outputs.map { o -> [String: Any] in
+            let failed = o.state == Int32(MC_STATE_ERROR)
+            return ["name": o.config.name, "kind": o.config.kind.rawValue, "running": o.running,
+                    "state": Int(o.state), "error": failed ? o.message : "", "output": o.config.bus]
+        }
+        d["buses"] = e.busSettings.enumerated().map { b, s -> [String: Any] in
+            ["bus": busName(b), "name": s.name, "volume": Int((CompanionState.fin(Double(s.volume)) * 100).rounded()),
+             "muted": s.muted, "enabled": b == 0 || s.enabled]
+        }
+        let mm = e.audioMixer.busMeter(0)
+        d["masterMeterL"] = dBFS(mm.0); d["masterMeterR"] = dBFS(mm.1)
+        d["hyperdecks"] = HyperDeckEngine.shared.devices.map { h -> [String: Any] in
+            ["number": h.number, "name": h.name, "enabled": h.enabled, "connection": "\(h.status)",
+             "status": h.state.status, "timecode": h.state.timecode, "error": h.state.lastError,
+             "input": e.number(ofID: h.linkedInput)]
+        }
+        d["videohubs"] = VideohubEngine.shared.devices.map { v -> [String: Any] in
+            ["number": v.number, "name": v.name, "enabled": v.enabled, "connection": "\(v.status)"]
+        }
+        let matched = MainActor.assumeIsolated { Set(ColorMatchModel.shared.undo.keys) }
+        d["colorMatched"] = e.inputs.enumerated().compactMap { k, i in matched.contains(i.id) ? k + 1 : nil }
+        return d
+    }
+
+    /// GET /api/info, TCP HELLO: what this HongMix offers, so a control module can adapt.
+    static func info() -> [String: Any] {
+        ["app": "HongMix", "version": AppInfo.version, "apiVersion": apiVersion,
+         "vmixCompatible": true,
+         "capabilities": ["functions", "xml", "xmltext", "tally", "acts", "companionJson", "state", "subscribeState",
+                          "websocket", "info", "auth", "tokens"],
+         "endpoints": ["state": "/api/state", "info": "/api/info", "websocket": "/api/ws", "functions": "/api/?Function=",
+                       "xml": "/api", "companion": "/companion.json"],
+         "push": ["maxHz": 15, "meterHz": 10]]
+    }
+}
+
+/// Subscribers of the pushed state: TCP clients (SUBSCRIBE STATE) and WebSockets. Main thread.
+final class StatePush {
+    static let shared = StatePush()
+
+    /// A subscriber: `send` takes one message (a whole JSON line).
+    final class Sub {
+        let id = UUID()
+        let send: (_ full: Bool, _ json: String) -> Void
+        var needsFull = true
+        init(send: @escaping (Bool, String) -> Void) { self.send = send }
+    }
+
+    private var subs: [UUID: Sub] = [:]
+    private var timer: Timer?
+    private var last: [String: Any] = [:]
+    private var lastMeters: CFTimeInterval = 0
+    weak var engine: SwitcherEngine?
+
+    var count: Int { subs.count }
+
+    func add(_ s: Sub, engine e: SwitcherEngine) {
+        engine = e
+        subs[s.id] = s
+        if timer == nil {
+            let t = Timer(timeInterval: 1.0 / 15, repeats: true) { [weak self] _ in self?.tick() }
+            RunLoop.main.add(t, forMode: .common)
+            timer = t
+            last = [:]
+        }
+        tick()
+    }
+
+    func remove(_ id: UUID) {
+        subs[id] = nil
+        if subs.isEmpty { timer?.invalidate(); timer = nil; last = [:] }   // nothing runs with no subscriber
+    }
+
+    private func tick() {
+        guard let e = engine, !subs.isEmpty else { return }
+        let doc = APIState.state(e)
+        var flat = StateDiff.flatten(doc)
+        let now = CACurrentMediaTime()
+        if now - lastMeters < 0.1 {   // meters at 10 Hz: keep the values last sent
+            for k in flat.keys where StateDiff.isMeter(k) { flat[k] = last[k] ?? flat[k] }
+        } else { lastMeters = now }
+        let patch = StateDiff.diff(last, flat)
+        let hadBase = !last.isEmpty
+        last = flat
+        var fullLine: String?
+        var patchLine: String?
+        for s in subs.values {
+            if s.needsFull || !hadBase {
+                if fullLine == nil { fullLine = StateDiff.line(["state": doc]) }
+                if let l = fullLine { s.send(true, l); s.needsFull = false }
+            } else if !patch.isEmpty {
+                if patchLine == nil { patchLine = StateDiff.line(["patch": patch]) }
+                if let l = patchLine { s.send(false, l) }
+            }
+        }
+    }
+}
+
+/// One state WebSocket (after the upgrade). Reads only control frames (ping, close); text from the client is ignored.
+final class StateWebSocket {
+    private let conn: NWConnection
+    private let queue: DispatchQueue
+    private var buffer = Data()
+    private var sub: StatePush.Sub?
+    private var closed = false
+    private let inFlight = OSAllocatedUnfairLock(initialState: 0)   // sends not yet taken by the network
+    private static var open = 0   // main
+
+    init(_ conn: NWConnection, queue: DispatchQueue) { self.conn = conn; self.queue = queue }
+
+    /// HTTP queue: answer the upgrade, then subscribe on main.
+    func start(key: String, engine: SwitcherEngine) {
+        let head = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+            + "Sec-WebSocket-Accept: \(WebSocketFrame.acceptKey(key))\r\n\r\n"
+        conn.send(content: Data(head.utf8), completion: .contentProcessed { _ in })
+        receive()
+        DispatchQueue.main.async {
+            guard StateWebSocket.open < 16 else { self.close(); return }
+            StateWebSocket.open += 1
+            let s = StatePush.Sub { [weak self] _, json in self?.sendText(json) }
+            self.sub = s
+            StatePush.shared.add(s, engine: engine)
+        }
+    }
+
+    private func sendText(_ s: String) {
+        guard !closed else { return }
+        // a client that stopped reading: close it rather than queue its messages without end (~4 s at 15 Hz)
+        guard inFlight.withLock({ n in n += 1; return n }) <= 64 else { queue.async { self.close() }; return }
+        conn.send(content: WebSocketFrame.text(s), completion: .contentProcessed { [weak self] err in
+            self?.inFlight.withLock { $0 -= 1 }
+            if err != nil { self?.queue.async { self?.close() } }
+        })
+    }
+
+    private func receive() {
+        // strong: the pending read is what keeps this object alive; it ends with the connection
+        conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, done, err in
+            if let data { self.buffer.append(data) }
+            while true {
+                let r = WebSocketFrame.decode(self.buffer)
+                if r.tooBig { self.close(); return }
+                guard let f = r.frame else { break }
+                self.buffer.removeFirst(f.length)
+                switch f.opcode {
+                case 0x8: self.close(); return                                                    // close
+                case 0x9: self.conn.send(content: WebSocketFrame.encode(opcode: 0xA, f.payload), completion: .idempotent)   // ping → pong
+                default: break
+                }
+            }
+            if done || err != nil { self.close(); return }
+            self.receive()
+        }
+    }
+
+    private func close() {
+        guard !closed else { return }
+        closed = true
+        conn.send(content: WebSocketFrame.encode(opcode: 0x8, Data()), completion: .contentProcessed { [conn] _ in conn.cancel() })
+        DispatchQueue.main.async {
+            if let s = self.sub {
+                StatePush.shared.remove(s.id)
+                StateWebSocket.open = max(0, StateWebSocket.open - 1)
+                self.sub = nil
+            }
+        }
+    }
+}

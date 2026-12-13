@@ -41,13 +41,13 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 
 | Section | Entries | Callable names | HongMix-only |
 |---|---:|---:|---:|
-| [Transition](#transition) | 14 | 34 | 1 |
+| [Transition](#transition) | 14 | 38 | 5 |
 | [Overlay](#overlay) | 6 | 49 | 0 |
 | [Output & Recording](#output--recording) | 26 | 28 | 13 |
 | [Streaming](#streaming) | 10 | 10 | 3 |
 | [Audio](#audio) | 39 | 41 | 14 |
 | [Audio Bus](#audio-bus) | 24 | 85 | 6 |
-| [Input](#input) | 39 | 52 | 24 |
+| [Input](#input) | 39 | 53 | 24 |
 | [Input Layers & Position](#input-layers--position) | 22 | 31 | 11 |
 | [Titles, Data, Clocks & Captions](#titles-data-clocks--captions) | 57 | 59 | 27 |
 | [Lists, Media & Video Cue](#lists-media--video-cue) | 46 | 47 | 17 |
@@ -60,8 +60,8 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Rundown, Schedule & Scripts](#rundown-schedule--scripts) | 9 | 9 | 6 |
 | [Windows & UI](#windows--ui) | 17 | 18 | 18 |
 | [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 60 | 67 | 45 |
-| [Test hooks](#appendix-test-hooks) | 18 | 18 | 18 |
-| **Total** | **471** | **647** | **243** |
+| [Test hooks](#appendix-test-hooks) | 20 | 20 | 20 |
+| **Total** | **473** | **654** | **249** |
 
 ## Transition
 
@@ -77,8 +77,8 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `Transition1–4` | [Input] | Runs transition button 1–4 with its effect and duration. With Input, that input goes to Preview first. |
 | `SetTransitionEffect1–4` | Value=Fade\|Merge\|Wipe\|Slide\|Fly\|CrossZoom\|Zoom\|FadeToBlack | Sets the effect of transition button 1–4 (FadeToBlack = dip through black). |
 | `SetTransitionDuration1–4` | Value=ms | Sets the duration of transition button 1–4. |
-| `Stinger1–4` | [Input] | Plays the Stinger media over Program and switches at its cut point. Only Stinger1 exists; Stinger2–4 return an error. |
-| `SetStinger` <sup>HM</sup> | Input=media input, [Value=cut point ms] | Sets the media input (and optionally the cut point) of Stinger 1. |
+| `Stinger1–4` | [Input] | Plays that Stinger's media over Program and switches at its cut point (Stinger 1–4, set up in Stinger settings or with SetStinger1–4). |
+| `SetStinger` <sup>HM</sup><br>also: `SetStinger1–4` | Input=media input, [Value=cut point ms] | Sets the media input (and optionally the cut point) of Stinger 1; SetStinger2–4 set Stinger 2–4. |
 | `SetFader` | Value=0–255 | Moves the T-bar; 255 completes the transition. |
 | `FadeToBlack`<br>also: `FTB` |  | Turns Fade to Black on or off. |
 
@@ -237,7 +237,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `SetCCExposure` <sup>HM</sup> | Input, Value=-3–3 (stops) | Exposure. |
 | `SetCCContrast/Highlights/Shadows/Blacks` <sup>HM</sup> | Input, Value=-100–100 | Contrast, highlights, shadows or blacks. |
 | `SetCCTemperature/Tint` <sup>HM</sup> | Input, Value=-100–100 | Color temperature (+ warmer) or tint (+ magenta). |
-| `ColourCorrectionReset` | Input | Resets the color correction only. |
+| `ColourCorrectionReset`<br>also: `ColorCorrectionReset` | Input | Resets the color correction only. |
 | `SetLUT` <sup>HM</sup> | Input, Value=.cube file (empty = off) | Applies a LUT to the input. |
 | `SetLUTStrength` <sup>HM</sup> | Input, Value=0–1 | Sets how strongly the LUT applies. |
 | `BackgroundRemovalOn` <sup>HM</sup> | Input | Turns AI background removal on. |
@@ -676,8 +676,10 @@ For development and screenshots; don't use them on air. Functions marked “this
 | `TestScreensChanged` <sup>HM</sup> |  | Fakes the macOS screen-parameters-changed notification. | this Mac only |
 | `ShowFocusApproval` <sup>HM</sup> |  | Shows the Do Not Disturb approval sheet. | this Mac only |
 | `TestHitTest` <sup>HM</sup> | Value=title,x,y | Returns the view classes under that point. | any device |
-| `TestReframeOutput` <sup>HM</sup> | Value=url,9:16\|1:1\|original,crop\|blur\|black[,height][,fx][,start] | Adds or reconfigures a stream output named Reframe Test. | any device |
+| `TestReframeOutput` <sup>HM</sup> | Value=url,9:16\|1:1\|original,crop\|blur\|black[,height][,fx][,start] | Adds or reconfigures a stream output named Reframe Test. | this Mac only |
 | `OutputWindowFill` <sup>HM</sup> |  | The output window's green button (fill). | any device |
 | `OutputWindowZoomButton` <sup>HM</sup> |  | A real click on the output window's green button. | any device |
 | `OutputWindowSystemFullScreen` <sup>HM</sup> |  | ⌃⌘F on the output window. | any device |
 | `OutputWindowExit` <sup>HM</sup> |  | Esc on the output window. | any device |
+| `ColorMatchTest` <sup>HM</sup> | Input=reference, Value=targets[;chart\|scene\|face[;parade\|vector\|wave]] | Opens Color Match with that reference and targets (test hook). | this Mac only |
+| `StingerSettingsTab` <sup>HM</sup> | Value=1–4 | Opens Stinger settings on that tab (test hook). | this Mac only |

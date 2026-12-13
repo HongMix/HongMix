@@ -23,6 +23,8 @@ The TCP API is the vMix TCP protocol that Companion and other controllers use fo
 | `XML` · `XMLTEXT vmix/active` | Returns the full XML status, or one value from it |
 | `TALLY` | Returns the tally of every input (0 off · 1 program · 2 preview) |
 | `SUBSCRIBE TALLY` · `SUBSCRIBE ACTS` | Sends tally or activator changes as they happen (`UNSUBSCRIBE` stops) |
+| `STATE` · `SUBSCRIBE STATE` | The JSON state on one line, or a stream of only what changed (2.9.5, see below) |
+| `HELLO` | What this HongMix supports (2.9.5) |
 | `VERSION` · `QUIT` | Version, close the connection |
 
 > [!IMPORTANT]
@@ -115,3 +117,17 @@ Test every assignment before the show.
 Turn on **Settings › Network › Require password on TCP too** and TCP 8099 clients must send `AUTH <password or token>` as their first line (reply `AUTH OK` / `AUTH ER`). A client that sends nothing within 10 s, or another command first, is disconnected. After 5 wrong tries in a minute, that device waits a minute. This Mac isn't exempt.
 **TCP tokens** can be used instead of the password. A "Switch only" token can cut, run transitions, stingers and overlays, set volume and mute, and go to the next/previous rundown item; files, settings and output start/stop are refused (`FUNCTION ER Not allowed with this token`). "Full" equals the password. A token is shown in full only when it's made, so copy it then.
 - Note: Companion's vMix module doesn't send AUTH. Check your Companion setup before turning this on. Off = as before, no sign-in.
+
+## State API and live push (2.9.5)
+A Companion module or your own tool can read HongMix's whole state at once and then receive only what changes. Sign-in is as before (the web/HTTP password for HTTP, AUTH for TCP).
+
+| Address / command | What you get |
+|---|---|
+| `GET /api/state` · TCP `STATE` | The whole state as JSON: everything in `/companion.json` plus input keys, levels (dBFS), outputs and their errors, buses, HyperDeck, Videohub, transitions and stingers |
+| `GET /api/info` · TCP `HELLO` | App version, `apiVersion` (now `"1"`), list of capabilities |
+| TCP `SUBSCRIBE STATE` | First `STATE FULL {…}` on one line, then only changed paths: `STATE PATCH {"inputs.2.muted":true}` (at most 15 times a second, levels 10). Removed paths are `null` |
+| `ws://<Mac IP>:8088/api/ws` | The same over WebSocket (`{"state":…}`, then `{"patch":…}`). With a password set, use Basic auth or the `X-HongMix-Key` header. Not open in "links only" mode |
+
+- For machines, `docs/api/functions.json` now gives each function's parameters (`args`), `category`, the state paths that show its result (`state`), and `safe` (doesn't change program picture, sound or outputs).
+- `/companion.json` and the vMix XML are unchanged. Their values now come from one place, so they can't disagree.
+- With no subscriber, the push doesn't run at all.

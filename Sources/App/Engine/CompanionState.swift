@@ -5,6 +5,16 @@ import Foundation
 /// Numbers are 1-based like the vMix API; 0 = none.
 enum CompanionState {
     static func json(_ e: SwitcherEngine) -> String {
+        let d = dict(e)
+        // NaN / inf (a file whose length isn't known yet) would make JSONSerialization raise an exception that
+        // `try?` doesn't catch — and Companion polls 4× a second: check first
+        guard JSONSerialization.isValidJSONObject(d),
+              let data = try? JSONSerialization.data(withJSONObject: d, options: [.sortedKeys]) else { return "{}" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    /// 2.9.5: the fields as a dictionary — /companion.json as before, and the base of /api/state (APIState).
+    static func dict(_ e: SwitcherEngine) -> [String: Any] {
         let now = Date()
         var d: [String: Any] = [:]
         d["version"] = AppInfo.version
@@ -75,18 +85,14 @@ enum CompanionState {
         d["captions"] = e.captions.running
         d["replayRecording"] = ReplayEngine.shared.recording
         extra(e, &d)
-        // NaN / inf (a file whose length isn't known yet) would make JSONSerialization raise an exception that
-        // `try?` doesn't catch — and Companion polls 4× a second: check first
-        guard JSONSerialization.isValidJSONObject(d),
-              let data = try? JSONSerialization.data(withJSONObject: d, options: [.sortedKeys]) else { return "{}" }
-        return String(decoding: data, as: UTF8.self)
+        return d
     }
 
     /// Features that live on other branches add their fields here.
     static func extra(_ e: SwitcherEngine, _ d: inout [String: Any]) {}
 
     /// "-1:05" in overtime, "12:30" otherwise.
-    private static func fin(_ v: Double, or z: Double = 0) -> Double { v.isFinite ? v : z }
+    static func fin(_ v: Double, or z: Double = 0) -> Double { v.isFinite ? v : z }
 
     static func timerText(_ seconds: Double) -> String {
         guard seconds.isFinite else { return "0:00" }
