@@ -374,32 +374,37 @@ struct TitleDeskWindow: View {
                         ForEach([5.0, 8, 10, 15, 30], id: \.self) { Text("\(Int($0)) s").tag($0) }
                     }
                     .fixedSize().help(L("이 시간이 지나면 타이틀이 저절로 내려갑니다"))
-                    Toggle(L("다음 컷에 내리기"), isOn: card.outOnCut)
+                    Toggle(L("다음 컷에 내리기"), isOn: card.outOnCut).fixedSize()
                         .help(L("Program이 바뀌면 이 타이틀을 자동으로 내립니다 (AR: 따라가는 카메라에서 벗어날 때)"))
                     Toggle("AR", isOn: Binding(get: { card.wrappedValue.ar != nil }, set: { on in
                         card.wrappedValue.ar = on ? TitleDeskAR() : nil
                         if on { card.wrappedValue.outOnCut = true }
                     }))
-                    .help(L("TAKE 하면 타이틀이 카메라 속 사람·말·차를 따라갑니다"))
-                    if card.wrappedValue.ar != nil {
+                    .fixedSize().help(L("TAKE 하면 타이틀이 카메라 속 사람·말·차를 따라갑니다"))
+                    Spacer()
+                }
+                .font(.system(size: 11))
+                if card.wrappedValue.ar != nil {   // own line: next to the other options it got squeezed into letters
+                    HStack(spacing: 10) {
+                        Text("AR").font(.system(size: 10, weight: .heavy)).foregroundColor(.yellow)
                         Picker("", selection: Binding(get: { card.wrappedValue.ar?.camera }, set: { card.wrappedValue.ar?.camera = $0 })) {
                             Text(L("Program 카메라")).tag(UUID?.none)
                             ForEach(engine.inputs.filter { !($0 is TitleInput) && $0.id != card.wrappedValue.title }, id: \.id) {
                                 Text($0.name).tag(Optional($0.id))
                             }
                         }
-                        .labelsHidden().frame(maxWidth: 160)
+                        .labelsHidden().frame(minWidth: 150, maxWidth: 200)
                         Picker("", selection: Binding(get: { card.wrappedValue.ar?.anchor ?? "above" }, set: { card.wrappedValue.ar?.anchor = $0 })) {
                             Text(L("위")).tag("above")
                             Text(L("아래")).tag("below")
                             Text(L("왼쪽")).tag("left")
                             Text(L("오른쪽")).tag("right")
                         }
-                        .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 220)
+                        .pickerStyle(.segmented).labelsHidden().fixedSize()
+                        Spacer()
                     }
-                    Spacer()
+                    .font(.system(size: 11))
                 }
-                .font(.system(size: 11))
                 if let r = card.wrappedValue.row {
                     let src = desk.source(group: at.group, engine)
                     HStack(spacing: 6) {

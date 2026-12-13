@@ -1331,7 +1331,9 @@ enum APIProcessor {
             let pt = cv.convert(NSPoint(x: x, y: cv.isFlipped ? y : cv.bounds.height - y), to: nil)
             for (t, n) in [(NSEvent.EventType.leftMouseDown, 1), (.leftMouseUp, 1), (.leftMouseDown, 2), (.leftMouseUp, 2)] {
                 if let ev = NSEvent.mouseEvent(with: t, location: pt, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                               windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: n, pressure: 1) { w.sendEvent(ev) }
+                                               windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: n, pressure: 1) {
+                    NSApp.postEvent(ev, atStart: false)   // queued: a control that tracks the mouse would wait forever on sendEvent
+                }
             }
         case "keywindow", "typewindow":
             // HongMix test hook: KeyWindow Value=title,keycode[,shift|cmd] · TypeWindow Value=title,text — key presses
