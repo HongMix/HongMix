@@ -46,6 +46,8 @@ final class AVSyncModel: ObservableObject {
 
     private var run: AVSyncFlashRun?
     private var analyzer: AVSyncFaceAnalyzer?
+    /// 2.9.2: the face check is analysing (the window then shows the source live)
+    var faceAnalysing: Bool { analyzer != nil }
     private var budgetTimer: Timer?
     private weak var engine: SwitcherEngine?
 
@@ -572,6 +574,14 @@ struct AVSyncWindow: View {
 
     // MARK: Mode 2
 
+    /// 2.9.2: the live picture for the face check — the same zero-copy Metal path as the input tiles
+    private var faceFrameSource: () -> CVPixelBuffer? {
+        // resolved here (main thread); the monitor's draw loop then only touches the slot / input
+        if m.facePGM { let slot = engine.programSlot; return { slot.latest() } }
+        let input = engine.input(withID: m.faceInput)
+        return { [weak input] in input?.currentFrame() }
+    }
+
     private var faceBody: some View {
         let s = m.snapshot
         let input = m.facePGM ? nil : engine.input(withID: m.faceInput)
@@ -598,7 +608,7 @@ struct AVSyncWindow: View {
             .padding(14)
             Divider()
             HStack(alignment: .top, spacing: 14) {
-                AVSyncFaceLive(offscreen: snapshot)
+                AVSyncFaceLive(offscreen: snapshot, frame: m.faceAnalysing ? faceFrameSource : nil)
             }
             .padding(14)
             Divider()
@@ -727,6 +737,8 @@ struct AVSyncFaceLive: View {
     @ObservedObject private var live = AVSyncLive.shared
     /// offscreen screenshot: plain SwiftUI drawing (Core Animation layers don't show in cacheDisplay)
     var offscreen = false
+    /// 2.9.2: the source's frames, drawn live at the program rate (nil: the analysed still, ≤ 4 a second)
+    var frame: (() -> CVPixelBuffer?)? = nil
     /// 2.9.2: the curves glide only while the window can be seen (not hidden, minimised or covered)
     @ViewState private var visible = true
 
@@ -765,7 +777,11 @@ struct AVSyncFaceLive: View {
         GeometryReader { g in
             ZStack(alignment: .topLeading) {
                 Rectangle().fill(Color(white: 0.16))
-                if let t = s.thumb {
+                if !offscreen, visible, let frame {
+                    // only while the window can be seen: the monitor stops drawing when it is hidden or covered
+                    MonitorView(fps: min(60, max(24, Int(VideoSlot.programFPS.rounded()))), source: frame)
+                        .frame(width: g.size.width, height: g.size.height)
+                } else if let t = s.thumb {
                     Image(decorative: t, scale: 1).resizable().aspectRatio(contentMode: .fit)
                         .frame(width: g.size.width, height: g.size.height)
                 }
