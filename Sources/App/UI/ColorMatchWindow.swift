@@ -84,8 +84,8 @@ final class ColorMatchModel: ObservableObject {
     private func tickLive() {
         guard !rendering, let e = engine else { return }
         // nothing while the window is hidden behind others / minimized / on another Space
-        guard NSApp.windows.contains(where: { ($0.identifier?.rawValue.hasPrefix("colormatch") ?? false) && $0.occlusionState.contains(.visible) })
-        else { return }
+        let mine = NSApp.windows.filter { $0.identifier?.rawValue.hasPrefix("colormatch") ?? false }
+        if !mine.isEmpty && !mine.contains(where: { $0.isVisible && !$0.isMiniaturized && $0.occlusionState.contains(.visible) }) { return }
         let ref = referenceID.flatMap { e.input(withID: $0) }
         let tgt = (selected ?? targets.first).flatMap { e.input(withID: $0) }
         let refPB = ref?.currentFrame(), tgtPB = tgt?.currentFrame()
@@ -294,6 +294,7 @@ struct ColorMatchWindow: View {
     @Environment(\.undoManager) private var undoManager
     @ObservedObject private var m = ColorMatchModel.shared
     @ViewState private var split: CGFloat = 0.5
+    @ViewState private var confirmUnsure = false
     var snapshot = false
 
     private var videoInputs: [InputSource] {
@@ -418,7 +419,6 @@ struct ColorMatchWindow: View {
                     input?.currentFrame()
                 }
                 .id(id)
-                if !hasPicture && !placeholder.isEmpty { Text(placeholder).font(.caption).foregroundColor(.secondary) }
             }
             .aspectRatio(16 / 9, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 4))
@@ -580,9 +580,17 @@ struct ColorMatchWindow: View {
             if !m.note.isEmpty { Text(m.note).font(.caption).foregroundColor(.secondary).lineLimit(2) }
             Spacer()
             let names = m.targets.filter { m.results[$0] != nil }.compactMap { engine.input(withID: $0)?.name }
-            Button(names.isEmpty ? L("적용") : Lf("%@에 적용", names.joined(separator: "·"))) { m.apply(undoManager: undoManager) }
+            // a fit marked "check the scene / chart" (or hitting its limits) asks first and shows in warning colour
+            let unsure = m.targets.contains { id in m.results[id].map { ColorMatch.verdict(avg: $0.after.avg, max: $0.after.max) == .check } ?? false }
+            Button(names.isEmpty ? L("적용") : Lf("%@에 적용", names.joined(separator: "·"))) {
+                if unsure { confirmUnsure = true } else { m.apply(undoManager: undoManager) }
+            }
                 .disabled(names.isEmpty || m.measuring)
-                .buttonStyle(HardwareKey(lit: names.isEmpty ? nil : BC.ok))
+                .buttonStyle(HardwareKey(lit: names.isEmpty ? nil : (unsure ? BC.warn : BC.ok)))
+                .confirmationDialog(L("맞춤 결과가 불확실합니다. 그래도 적용할까요?"), isPresented: $confirmUnsure) {
+                    Button(L("그래도 적용")) { m.apply(undoManager: undoManager) }
+                    Button(L("취소"), role: .cancel) {}
+                }
         }
     }
 }

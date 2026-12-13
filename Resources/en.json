@@ -3646,5 +3646,7 @@
   "같은 입력에서 열기": "Open in this input",
   "막기": "Block",
   "브라우저 입력의 페이지가 새 창을 열 때의 동작입니다. 페이지를 다시 열면 적용됩니다.": "What happens when a page in a Browser input opens a new window. Applies when the page reopens.",
-  "실장비 확인 전": "untested on hardware"
+  "실장비 확인 전": "untested on hardware",
+  "맞춤 결과가 불확실합니다. 그래도 적용할까요?": "The match result is uncertain. Apply it anyway?",
+  "그래도 적용": "Apply anyway"
 }

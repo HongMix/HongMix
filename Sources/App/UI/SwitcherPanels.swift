@@ -2096,6 +2096,7 @@ struct BusManagerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
     var floating = false
+    @ViewState private var rowsHeight: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -2145,8 +2146,11 @@ struct BusManagerSheet: View {
                             BusManagerRow(input: i, number: engine.number(of: i))
                         }
                     }
+                    .background(GeometryReader { g in Color.clear.preference(key: RowsHeightKey.self, value: g.size.height) })
                 }
-                .frame(maxHeight: 320)      // about 10 inputs before the rows scroll
+                // exactly as tall as the rows, up to about 10; then they scroll
+                .frame(height: min(max(rowsHeight, 1), 320))
+                .onPreferenceChange(RowsHeightKey.self) { rowsHeight = $0 }
                 Grid(alignment: .center, horizontalSpacing: 6, verticalSpacing: 4) {
                     Divider()
                     GridRow {
@@ -2193,6 +2197,11 @@ struct BusManagerSheet: View {
             Text(d).font(.caption2).foregroundColor(.secondary)
         }
     }
+}
+
+private struct RowsHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
 private struct FitIfFloating: ViewModifier {
