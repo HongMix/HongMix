@@ -30,7 +30,7 @@ If the next item uses the **same title input** that is on air, TAKE does: key ou
 (the normal "take next" of a broadcast CG). A cross-fade between two lower thirds of the same design needs a
 second copy of that title. The desk can make one itself (A/B), behind an option.
 
-## States (per desk)
+## States (per overlay)
 
 ```
             select / edit (any state)
@@ -55,37 +55,45 @@ remote shows in the desk at once. The desk never keeps its own copy of "on air".
 
 ## Screen layout (macOS window, min 1100×700)
 
+**Everything on one screen.** The rundown is split into **groups** by kind of title: Names, Standings
+(interim / final), Programme, Sponsors… Each group is a column of cards. Each group has its own overlay. By default
+all groups share one overlay (the DSK): taking "Final standings" replaces the name title on air (out → in).
+Give a group another overlay and its titles can be on air **at the same time** as the others (for example the
+scoreboard bug in a corner while names come and go).
+
 ```
-┌───────────────────────────────────────────────────────────────────────────────────────────┐
-│ TITLE DESK   Overlay [ 2 ▾ ]   Effect [Fade ▾ 300 ms]          ● ON AIR  "12 Emma de Vries" │
-├──────────────────────────────┬────────────────────────────────────────────────────────────┤
-│ RUNDOWN                [+ ▾] │   PREVIEW (next, over live program)     PROGRAM (live)      │
-│ ┌──────────────────────────┐ │  ┌───────────────────────────┐  ┌───────────────────────────┐│
-│ │▶ 1 Lower third  Emma … ● │ │  │                           │  │                           ││
-│ │  2 Lower third  Tom …    │ │  │     ▬▬▬ 14 Tom Bakker      │  │   ▬▬▬ 12 Emma de Vries     ││
-│ │  3 AR name  (follows) ◎  │ │  │                           │  │                           ││
-│ │  4 Scoreboard            │ │  └───────────────────────────┘  └───────────────────────────┘│
-│ │  5 Full screen  Sponsor  │ │  ─────────────────────────────────────────────────────────── │
-│ │  …                       │ │   EDIT  item 2 · Lower third                                 │
-│ └──────────────────────────┘ │   Name    [ 14 Tom Bakker               ]                   │
-│ DATA  Startlijst.xlsx ▾      │   Line 2  [ Ruiter · Stal De Heuvel      ]                   │
-│  row 14 / 62   ◀  ▶  🔍      │   From data:  row 14 ▾   (columns linked: Nr, Naam, Stal)    │
-│                              │   Show for [ 8 s ▾ ]  (empty = until OUT)                    │
-├──────────────────────────────┴────────────────────────────────────────────────────────────┤
-│  [  ◀ PREV  ]     [        T A K E   (space)        ]     [ OUT (esc) ]     [  NEXT ▶  ]    │
-└───────────────────────────────────────────────────────────────────────────────────────────┘
+┌ TITLE DESK   Effect [Fade 300 ms]                       ● ON AIR  Ov2: "12 Emma de Vries"  Ov3: Score ┐
+├─────────────────────────────────────────────────────┬──────────────────────────────────────────────┤
+│ NAMES   ov 2 ▾     STANDINGS  ov 2 ▾  PROGRAMME ov 2│  PREVIEW (next, over live)  PROGRAM (live)    │
+│ ┌──────────────┐   ┌──────────────┐   ┌───────────┐ │  ┌────────────────────┐   ┌──────────────────┐│
+│ │● 12 Emma     │   │ Interim      │   │ Today     │ │  │  ▬▬ 14 Tom Bakker   │   │ ▬▬ 12 Emma de V. ││
+│ │  14 Tom  NEXT│   │ after round 1│   │ 13:00 …   │ │  └────────────────────┘   └──────────────────┘│
+│ │  15 Lisa     │   │ Final        │   │ Next up   │ │  EDIT  14 Tom · Lower third                    │
+│ │  data ◀14/62▶│   └──────────────┘   └───────────┘ │  Name [14 Tom Bakker      ]  row 14 ▾          │
+│ └──────────────┘   SCORE  ov 3 ▾  [● ON ]           │  Line [Stal De Heuvel     ]   Show for [8 s ▾] │
+│                    SPONSORS ov 4 ▾  …               │                                                │
+├─────────────────────────────────────────────────────┴──────────────────────────────────────────────┤
+│  [ ◀ PREV ]          [         T A K E   (space)          ]          [ OUT (esc) ]       [ NEXT ▶ ] │
+└────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
+- **One click** selects a card as NEXT (PREVIEW shows it); **TAKE** puts it on its group's overlay.
+  **Double-click** a card = select + TAKE in one go (option, on).
+- **OUT** takes out what the selected card's overlay shows. **⇧Esc** = all titles out.
+- A group can be a **toggle** instead of a list (Score, a logo bug): one ON/OFF button, no rundown.
+- A card on air has a red bar; NEXT a green outline (same colours as Program and Preview).
+- Groups can be collapsed and reordered. Number keys 1–9 jump to a group.
+
 **Hierarchy** (what the eye finds first):
-1. **TAKE bar** (bottom, full width, TAKE twice as wide as the others) and the **on-air pill** (top right, red).
+1. **TAKE bar** (bottom, full width, TAKE twice as wide as the others) and the **on-air pill** per overlay (top right, red).
 2. **PREVIEW | PROGRAM**, side by side, the same size, labels as on the main window (green PREVIEW, red PROGRAM).
-3. Rundown (left), the selected item highlighted. Edit panel under the monitors.
+3. The groups with cards. The edit panel sits under the monitors.
 4. Data and settings: smallest, out of the way.
 
 **Look**: same tokens as the main window (dark panels, tally red/green, mono for numbers). TAKE red when
 the next take puts something on air, grey when nothing is ready. No new colours.
 
-**Narrow window (< 1100)**: the rundown collapses to a drawer (⌘1), the monitors stack, the TAKE bar stays.
+**Narrow window (< 1100)**: the groups become one list with group headers, the monitors stack, the TAKE bar stays.
 
 ## Micro-interactions
 
@@ -169,8 +177,8 @@ iPad (landscape)                              Phone (portrait)
 
 ## Decisions (owner, 13-12-2026)
 
-1. **Several desks at once**, each with its own overlay, rundown and TAKE (for example names on overlay 2 and the
-   scoreboard on overlay 3). They are tabs in one window, and a tab can be torn off into its own window. An overlay belongs to at most one desk.
+1. **One desk, all title kinds on one screen** (names, interim/final standings, programme, sponsors…) as groups.
+   Groups share one overlay by default (a new take replaces the old one); a group with its own overlay can be on air at the same time.
 2. **The rundown is saved in the project**, and it can also be **exported and imported** as a separate file (`.hmrundown`, JSON)
    for the next event.
 3. **The remote works on the local network only.** Use from a distance goes through the user's own VPN or Tailscale, not via a server of ours.
