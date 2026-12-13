@@ -253,14 +253,15 @@ final class AudioPlayerEngine: ObservableObject {
             position = deck.position
             duration = deck.duration
             let ended = !deck.playing && deck.duration > 0
+            // the next track crossfades in before the end (once per track)
             if !advanced && (ended || deck.position >= AudioPlayOrder.crossfadeStart(duration: deck.duration, crossfade: doc.crossfade)) {
                 advanced = true
-                if let n = AudioPlayOrder.next(after: current, in: order, repeatMode: doc.repeatMode, manual: false) {
-                    play(n)
-                } else if ended {
-                    stop()
-                    selected = order.first
-                }
+                if let n = AudioPlayOrder.next(after: current, in: order, repeatMode: doc.repeatMode, manual: false) { play(n) }
+            }
+            // nothing came after it (end of the list, repeat off): stopped once the track really ended
+            if ended && live == d {
+                stop()
+                selected = order.first
             }
         }
         if decks.allSatisfy({ $0 == nil }) { timer?.invalidate(); timer = nil }
