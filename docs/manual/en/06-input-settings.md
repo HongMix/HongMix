@@ -98,3 +98,24 @@ Runs functions automatically when an input enters or leaves Program, enters or l
 ## Camera color match (2.9.4)
 **Tools › Camera Color Match (⌥⌘C)**: choose the **reference camera** and the **cameras to match**, pick a method (color chart, same scene or skin tones) and **Measure**. The reference is on the left; on the right, drag the line to compare the target before / after (live). In the scopes below (RGB parade, vectorscope, waveform) the target's original is grey and the match is in color. It shows ΔE average and largest, a verdict and the table of values (temp/tint, gain, gamma, lift, saturation).
 **Apply** shows the change in Preview and this window first by default, then takes it on air over one second. **Original** or ⌘Z puts it back. Optionally save a .cube LUT.
+
+**Safe matching (2.9.5).** Cameras set up once are usually close already, so color match never pushes big changes on its own. Nothing is applied automatically: **Apply** always needs a click.
+- It analyses about one second (6 frames) and averages them. Clipped highlights and crushed blacks are left out of the fit.
+- Limits: lift ±0.05, gamma 0.8–1.25, temperature ±40 (every method).
+- **Already close — no change needed**: shown when the ΔE average before matching is under 3; Apply is not highlighted then.
+- When the fit is uncertain (verdict "check the scene/chart", a value at its limit, some of the warnings below) it matches **white balance (temp/tint) and gain only, at reduced strength** and says "Scenes differ: matched white balance and gain only". Lift, gamma and saturation stay as they are. The menu beside it, **Match again with a color chart or skin tones**, switches the method. Such a result asks once more before it is applied.
+- The vectorscope shows the skin-tone line in every method.
+
+**Checks before matching (2.9.5).** It looks first, as a broadcast engineer would, and shows each finding as a warning line ("Reference:" / "Target:" says which camera).
+- **Highlights are clipped (fix iris/exposure first)**: about 2 % or more of the picture is at the top. Clipped pixels are left out of the fit.
+- **Blacks are crushed (fix iris/exposure first)**: the same at the bottom.
+- **Large exposure gap — match iris/ND on the camera first**: the two pictures' median brightness differs by more than one stop. It matches color only and does not use gain to make up the brightness.
+- **Looks like log footage — apply a conversion LUT first**: very low contrast with no blacks or whites. It does not fit.
+- **Range mismatch (Legal/Full)**: one picture's blacks sit near 16 (16–235), the other's near 0 (0–255). Set the camera's or input's range first.
+- **Color cast: warm (orange) / cool (blue) / green / magenta (pink)**: judged from the near-grey parts of the picture.
+- **Mixed lighting**: the light on the left and right of the picture differs in color. It matches white balance and gain only.
+- **Flicker (shutter / light frequency)**: brightness swings during the one-second analysis. Set the shutter to the mains frequency (50/60 Hz).
+- **Framing or scene differs** (same-scene method): the two pictures show different framing or content, so a scene comparison is not reliable. It matches white balance and gain only.
+- **Chart not found / too small**, **The chart is at an angle** (chart method): show the chart large and square to the camera.
+- **No face found** (skin-tone method): with no face in either picture it does not fit.
+The analysis runs in the background of the color match window only; with the window closed it costs the render nothing.

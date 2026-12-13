@@ -9,12 +9,15 @@ _Not released yet_
 **New**
 - **Audio on its own clock** (Settings › Engine, off by default, experimental, applies after a restart). The audio mix runs every 10 ms on its own real-time thread, apart from the video render, so output sound keeps going when the video render stalls briefly. File lip sync, Video Cue, captions, FTB, mix-minus and the A/V sync measure's test beep all run on that clock. Replay and MultiCorder ISO take their sound from it through lock-free rings and may be about 10–20 ms late. Off = exactly as before.
 - The update check asks GitHub on every launch and on Pre-show "Check again" (was once a day).
+- With no internet the update check says "No internet connection — can't check for updates" (Pre-show check, Settings › About) instead of "couldn't check", and checks once more when the connection comes back (never on air).
+- **Camera color match, safer** — it never pushes big changes on its own: lift ±0.05, gamma 0.8–1.25, temperature ±40; an uncertain fit matches white balance and gain only, at reduced strength ("Scenes differ: matched white balance and gain only", with a menu to switch to chart or skin tones); "Already close — no change needed" under ΔE 3. It analyses about one second of frames and first checks the pictures like a broadcast engineer: clipping, crushed blacks, exposure gap, log footage, legal/full range, color cast and mixed light, flicker, framing, chart and face found. The vectorscope shows the skin-tone line.
 
 **Performance**
 - Program, Preview, buses 2–4, fullscreen and displays wait for the GPU once per frame instead of once per pass. The mixer's passes are chained on the GPU so a pass that reads an earlier one's output always sees it finished. `defaults write <bundle id> legacyGPUWaits -bool true` brings back the old path.
 - A stinger that ducks Program no longer copies the audio weights every frame.
 
 **Fixes**
+- Streams (#124): a failed connection says why — the server refused the stream key (expired or single-use key, live not set up, e.g. Facebook Live Producer), secure connection (RTMPS) failed, server address not found, or server unreachable (port/firewall). FFmpeg's own words stay on the line below and on hover; the output list shows the whole message.
 - Stopping a DeckLink output with scheduled playback no longer holds the window for about a second; DeckLink closes run off the main thread (also an input whose card is unplugged), and the next open waits for them.
 - Browser inputs: a rare late frame when the page asked for work at the same moment as the idle pump; surfaces from an old Chromium frame pool are let go at once.
 - Input frame sync (option) decides once per frame, so Program, Preview and MultiView always show the same frame.

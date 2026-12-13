@@ -13,6 +13,11 @@ final class ColorMatchModel: ObservableObject {
         var before: (avg: Float, max: Float)
         var after: (avg: Float, max: Float)
         var area: CGRect?
+        /// 2.9.5: white balance and gain only, at reduced strength (the full fit was uncertain or a check said so)
+        var safe = false
+        var warnings: [String] = []
+        /// ΔE average under about 3 before: the cameras already match
+        var alreadyClose: Bool { before.avg < 3 }
     }
 
     @Published var referenceID: UUID? { didSet { if referenceID != oldValue { clearResults() } } }
@@ -157,59 +162,142 @@ final class ColorMatchModel: ObservableObject {
 
     // MARK: measure
 
+    /// Frames taken for one analysis: about one second (flicker shows, noise averages out). Each frame is cut to a
+    /// small grid on the colour match queue at once, so no camera buffer is held (no pool pressure on the inputs).
+    private static let captureFrames = 6, captureGap = 0.18
+
+    /// Queue-only state of one analysis.
+    private final class Capture: @unchecked Sendable {
+        var grids: [UUID: [[Float]]] = [:]
+        var located: [UUID: Result<ColorMatch.Located, ColorMatch.Failure>] = [:]
+    }
+
     func measure() {
         guard let e = engine ?? ColorMatchModel.shared.engine else { return }
-        guard let rid = referenceID, let ref = e.input(withID: rid), let rpb = ref.currentFrame() else {
+        guard let rid = referenceID, let ref = e.input(withID: rid), ref.currentFrame() != nil else {
             note = L("기준 카메라의 화면이 없습니다"); return
         }
         let area = self.area, bright = matchBrightness
         let refA = ref.heldAdjust ?? ref.adjust
-        let frames = targets.filter { $0 != rid }.compactMap { id in e.input(withID: id).map { (id, $0.currentFrame(), $0.adjust) } }
+        let tids = targets.filter { $0 != rid }
+        let nows = Dictionary(uniqueKeysWithValues: tids.compactMap { id in e.input(withID: id).map { (id, $0.adjust) } })
+        let ids = [rid] + tids
         generation += 1
         let gen = generation
         measuring = true
         note = L("측정 중…")
-        queue.async {
-            let refM = ColorMatch.measure(rpb, area: area)
-            var res: [UUID: TargetResult] = [:], probs: [UUID: String] = [:]
-            var refArea: CGRect?
-            var refProblem: String?
-            switch refM {
-            case .failure(let f): refProblem = Self.text(f, reference: true)
-            case .success(let m):
-                refArea = m.area
-                for (id, pb, now) in frames {
-                    guard let pb else { probs[id] = L("영상 없음"); continue }
-                    switch ColorMatch.measure(pb, area: area) {
-                    case .failure(let f): probs[id] = Self.text(f, reference: false)
-                    case .success(let t):
-                        guard let g = ColorMatch.solve(reference: m.patches, referenceAdjust: refA, target: t.patches, targetAdjust: now,
-                                                       area: area, matchBrightness: bright) else { probs[id] = L("측정할 수 없음"); continue }
-                        res[id] = TargetResult(grade: g,
-                                               before: ColorMatch.deltaE(reference: m.patches, referenceAdjust: refA, target: t.patches, adjust: now),
-                                               after: ColorMatch.deltaE(reference: m.patches, referenceAdjust: refA, target: t.patches, adjust: g.applied(to: now)),
-                                               area: t.area)
+        let cap = Capture()
+        func grab(_ k: Int) {
+            guard gen == generation, let e = engine else { return }
+            for id in ids {
+                guard let pb = e.input(withID: id)?.currentFrame() else { continue }
+                queue.async {
+                    if k == 0 { cap.located[id] = ColorMatch.locate(pb, area: area) }
+                    if let g = ColorMatch.grid(pb) { cap.grids[id, default: []].append(g) }
+                }
+            }
+            if k + 1 < Self.captureFrames {
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.captureGap) { MainActor.assumeIsolated { grab(k + 1) } }
+            } else {
+                queue.async { self.analyse(cap, rid: rid, tids: tids, refA: refA, nows: nows, area: area, bright: bright, gen: gen) }
+            }
+        }
+        grab(0)
+    }
+
+    nonisolated private func analyse(_ cap: Capture, rid: UUID, tids: [UUID], refA: VideoAdjust, nows: [UUID: VideoAdjust],
+                                     area: ColorMatch.Area, bright: Bool, gen: Int) {
+        func measured(_ id: UUID) -> Result<ColorMatch.Measurement, ColorMatch.Failure> {
+            guard let l = cap.located[id], let g = cap.grids[id], !g.isEmpty else { return .failure(.noPicture) }
+            switch l {
+            case .failure(let f): return .failure(f)
+            case .success(let at): return ColorMatch.measure(grids: g, at: at, area: area)
+            }
+        }
+        var res: [UUID: TargetResult] = [:], probs: [UUID: String] = [:]
+        var refArea: CGRect?
+        var refProblem: String?
+        switch measured(rid) {
+        case .failure(let f): refProblem = Self.text(f, reference: true)
+        case .success(let m):
+            refArea = m.area
+            for id in tids {
+                guard let now = nows[id] else { continue }
+                switch measured(id) {
+                case .failure(let f): probs[id] = Self.text(f, reference: false)
+                case .success(let t):
+                    let v = ColorCheck.check(reference: m.stats, target: t.stats, sceneMode: area == .scene)
+                    var warnings = v.warnings.map(Self.text)
+                    if m.angled { warnings.append(L("기준") + ": " + L("차트가 기울어져 있습니다 — 카메라와 마주 보게 놓으세요")) }
+                    if t.angled { warnings.append(L("대상") + ": " + L("차트가 기울어져 있습니다 — 카메라와 마주 보게 놓으세요")) }
+                    if v.noFit { probs[id] = warnings.first { $0.contains("LOG") } ?? L("측정할 수 없음"); continue }
+                    // patches usable on both sides only (clipped ones are left out)
+                    let pairs = zip(m.patches, t.patches).compactMap { a, b in a.flatMap { a in b.map { (a, $0) } } }
+                    guard !pairs.isEmpty else { probs[id] = L("측정할 수 없음"); continue }
+                    let rp = pairs.map(\.0), tp = pairs.map(\.1)
+                    let fewPatches = pairs.count * 2 < m.patches.count
+                    let brightness = bright && !v.colorOnly
+                    var safe = v.safe || m.angled || t.angled || fewPatches
+                    var g: ColorMatch.Grade?
+                    if !safe, let full = ColorMatch.fit(reference: rp, referenceAdjust: refA, target: tp, targetAdjust: now,
+                                                         area: area, matchBrightness: brightness, safe: false) {
+                        let e = ColorMatch.deltaE(reference: rp, referenceAdjust: refA, target: tp, adjust: full.grade.applied(to: now))
+                        if !full.atLimit && ColorMatch.verdict(avg: e.avg, max: e.max) != .check { g = full.grade } else { safe = true }
                     }
+                    if g == nil {
+                        safe = true
+                        g = ColorMatch.fit(reference: rp, referenceAdjust: refA, target: tp, targetAdjust: now,
+                                           area: area, matchBrightness: brightness, safe: true)?.grade
+                    }
+                    guard let g else { probs[id] = L("측정할 수 없음"); continue }
+                    res[id] = TargetResult(grade: g,
+                                           before: ColorMatch.deltaE(reference: rp, referenceAdjust: refA, target: tp, adjust: now),
+                                           after: ColorMatch.deltaE(reference: rp, referenceAdjust: refA, target: tp, adjust: g.applied(to: now)),
+                                           area: t.area, safe: safe, warnings: warnings)
                 }
             }
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard gen == self.generation else { return }   // settings changed meanwhile: a stale result
-                    self.measuring = false
-                    self.results = res; self.problems = probs
-                    self.refArea = refArea
-                    self.note = refProblem ?? (res.isEmpty && !probs.isEmpty ? L("측정하지 못함") : "")
-                    if self.selected == nil { self.selected = self.targets.first }
+        }
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                guard gen == self.generation else { return }   // settings changed meanwhile: a stale result
+                self.measuring = false
+                self.results = res; self.problems = probs
+                self.refArea = refArea
+                self.note = refProblem ?? (res.isEmpty && !probs.isEmpty ? L("측정하지 못함") : "")
+                if self.selected == nil { self.selected = self.targets.first }
+            }
+        }
+    }
+
+    nonisolated private static func text(_ w: ColorCheck.Warning) -> String {
+        func who(_ ref: Bool) -> String { (ref ? L("기준") : L("대상")) + ": " }
+        switch w {
+        case .clipped(let r): return who(r) + L("하이라이트가 잘려 있습니다 (조리개/노출 먼저)")
+        case .crushed(let r): return who(r) + L("블랙이 뭉개져 있습니다 (조리개/노출 먼저)")
+        case .exposureGap(let st): return L("노출 차이가 큽니다 — 카메라에서 조리개/ND로 먼저 맞추세요") + String(format: " (%+.1f EV)", st)
+        case .log(let r): return who(r) + L("로그(LOG) 영상으로 보입니다 — 변환 LUT를 먼저 적용하세요")
+        case .range: return L("범위(Legal/Full) 차이 — 한쪽은 16–235, 다른 쪽은 0–255로 보입니다")
+        case .cast(let r, let c):
+            let words = c.map { c -> String in
+                switch c {
+                case .warm: return L("따뜻함(주황)")
+                case .cool: return L("차가움(파랑)")
+                case .green: return L("초록")
+                case .magenta: return L("마젠타(분홍)")
                 }
             }
+            return who(r) + Lf("색이 치우쳐 있습니다: %@", words.joined(separator: "·"))
+        case .mixedLight(let r): return who(r) + L("조명이 섞여 있습니다 (화면 왼쪽·오른쪽 색이 다름)")
+        case .flicker(let r): return who(r) + L("깜빡임 (셔터/조명 주파수)")
+        case .framing: return L("구도/장면이 다릅니다")
         }
     }
 
     nonisolated private static func text(_ f: ColorMatch.Failure, reference: Bool) -> String {
         switch f {
         case .noPicture: return reference ? L("기준 카메라의 화면이 없습니다") : L("영상 없음")
-        case .noChart: return reference ? L("기준 카메라에서 차트를 찾지 못함") : L("차트를 찾지 못함")
-        case .noFace: return reference ? L("기준 카메라에서 얼굴을 찾지 못함") : L("얼굴을 찾지 못함")
+        case .noChart: return (reference ? L("기준") : L("대상")) + ": " + L("차트를 찾지 못했습니다 / 너무 작습니다")
+        case .noFace: return (reference ? L("기준") : L("대상")) + ": " + L("얼굴을 찾지 못했습니다")
         case .tooDark: return L("측정할 수 없음 (너무 어두움)")
         }
     }
@@ -468,6 +556,23 @@ struct ColorMatchWindow: View {
         Image(decorative: img, scale: 1).resizable().interpolation(.high)
             .aspectRatio(m.scopeMode == .vector ? 1 : nil, contentMode: .fit)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay { if m.scopeMode == .vector { skinLine } }
+    }
+
+    /// 2.9.5: the skin-tone (I) line on the vectorscope, plain to see in every mode (the scope's own is dim).
+    private var skinLine: some View {
+        GeometryReader { g in
+            let side = min(g.size.width, g.size.height), c = CGPoint(x: g.size.width / 2, y: g.size.height / 2)
+            let a = 123.0 * Double.pi / 180, r = side / 2
+            Path { p in
+                p.move(to: c)
+                p.addLine(to: CGPoint(x: c.x - cos(a) * r, y: c.y - sin(a) * r))
+            }
+            .stroke(Color(red: 1, green: 0.72, blue: 0.5).opacity(0.75), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            Text(L("피부톤")).font(.system(size: 9, weight: .semibold)).foregroundColor(Color(red: 1, green: 0.72, blue: 0.5))
+                .position(x: c.x - cos(a) * r * 0.8 + 18, y: c.y - sin(a) * r * 0.8)
+        }
+        .allowsHitTesting(false)
     }
 
     private func scopePane<V: View>(_ title: String, @ViewBuilder _ content: () -> V) -> some View {
@@ -489,20 +594,27 @@ struct ColorMatchWindow: View {
             card(L("색 차이 ΔE 평균"), current.map { String(format: "%.1f → %.1f", $0.before.avg, $0.after.avg) } ?? "—")
             card(L("가장 큰 차이"), current.map { String(format: "%.1f → %.1f", $0.before.max, $0.after.max) } ?? "—")
             let v = current.map { ColorMatch.verdict(avg: $0.after.avg, max: $0.after.max) }
-            card(L("판정"), v.map { v -> String in
-                switch v {
-                case .good: return L("잘 맞음")
-                case .slight: return L("조금 다름")
-                case .check: return m.area == .chart ? L("차트를 확인하세요") : L("장면을 확인하세요")
-                }
-            } ?? "—", tint: v.map { $0 == .good ? BC.ok : ($0 == .slight ? BC.amber : BC.onAir) })
+            if let c = current, c.alreadyClose {
+                card(L("판정"), L("이미 비슷합니다 — 바꿀 필요 없음"), tint: BC.ok, small: true)
+            } else if let c = current, c.safe {
+                card(L("판정"), L("장면이 달라 화이트밸런스와 게인만 맞췄습니다"), tint: BC.amber, small: true)
+            } else {
+                card(L("판정"), v.map { v -> String in
+                    switch v {
+                    case .good: return L("잘 맞음")
+                    case .slight: return L("조금 다름")
+                    case .check: return m.area == .chart ? L("차트를 확인하세요") : L("장면을 확인하세요")
+                    }
+                } ?? "—", tint: v.map { $0 == .good ? BC.ok : ($0 == .slight ? BC.amber : BC.onAir) })
+            }
         }
     }
 
-    private func card(_ title: String, _ value: String, tint: Color? = nil) -> some View {
+    private func card(_ title: String, _ value: String, tint: Color? = nil, small: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title.uppercased()).font(.system(size: 9, weight: .heavy)).tracking(0.5).foregroundColor(.secondary)
-            Text(value).font(BC.mono(18, .bold)).foregroundColor(tint ?? .primary)
+            Text(value).font(small ? .system(size: 12, weight: .bold) : BC.mono(18, .bold)).foregroundColor(tint ?? .primary)
+                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .bcPanel()
@@ -533,6 +645,23 @@ struct ColorMatchWindow: View {
             }
             .font(BC.mono(12))
             if let p = m.problems[id] { Text(p).font(.caption).foregroundColor(.orange) }
+            if let r = m.results[id] {
+                ForEach(Array(r.warnings.enumerated()), id: \.offset) { _, w in
+                    Text("⚠︎ " + w).font(.caption).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
+                }
+                if r.safe && m.area != .chart {
+                    HStack(spacing: 8) {
+                        Text(L("장면이 달라 화이트밸런스와 게인만 맞췄습니다")).font(.caption).foregroundColor(BC.amber)
+                        Menu(L("컬러 차트나 얼굴 피부톤으로 다시 맞추세요")) {
+                            Button(ColorMatch.Area.chart.label) { m.area = .chart }
+                            Button(ColorMatch.Area.face.label) { m.area = .face }
+                        }
+                        .menuStyle(.borderlessButton).fixedSize()
+                    }
+                } else if r.safe {
+                    Text(L("장면이 달라 화이트밸런스와 게인만 맞췄습니다")).font(.caption).foregroundColor(BC.amber)
+                }
+            }
             if !i.lutPath.isEmpty || (m.referenceID.flatMap { engine.input(withID: $0) }.map { !$0.lutPath.isEmpty } ?? false) {
                 Text(L("3D LUT를 쓰는 입력이 있어 결과가 조금 다를 수 있음 (LUT는 맞춤에 넣지 않음)")).font(.caption).foregroundColor(.orange)
             }
@@ -581,12 +710,14 @@ struct ColorMatchWindow: View {
             Spacer()
             let names = m.targets.filter { m.results[$0] != nil }.compactMap { engine.input(withID: $0)?.name }
             // a fit marked "check the scene / chart" (or hitting its limits) asks first and shows in warning colour
-            let unsure = m.targets.contains { id in m.results[id].map { ColorMatch.verdict(avg: $0.after.avg, max: $0.after.max) == .check } ?? false }
+            let unsure = m.targets.contains { id in m.results[id].map { $0.safe || ColorMatch.verdict(avg: $0.after.avg, max: $0.after.max) == .check } ?? false }
+            // all already close: Apply stays plain (nothing needs changing)
+            let allClose = m.targets.allSatisfy { id in m.results[id].map(\.alreadyClose) ?? true }
             Button(names.isEmpty ? L("적용") : Lf("%@에 적용", names.joined(separator: "·"))) {
                 if unsure { confirmUnsure = true } else { m.apply(undoManager: undoManager) }
             }
                 .disabled(names.isEmpty || m.measuring)
-                .buttonStyle(HardwareKey(lit: names.isEmpty ? nil : (unsure ? BC.warn : BC.ok)))
+                .buttonStyle(HardwareKey(lit: names.isEmpty || allClose ? nil : (unsure ? BC.warn : BC.ok)))
                 .confirmationDialog(L("맞춤 결과가 불확실합니다. 그래도 적용할까요?"), isPresented: $confirmUnsure) {
                     Button(L("그래도 적용")) { m.apply(undoManager: undoManager) }
                     Button(L("취소"), role: .cancel) {}

@@ -22,18 +22,25 @@ enum ColorMatch {
     }
 
     /// Patch averages (0…1, as encoded) and the measured area (normalised, origin bottom-left; nil = whole picture).
+    /// 2.9.5: patches are averaged over about a second of frames, leaving clipped and crushed pixels out; a patch
+    /// that is mostly clipped is nil (left out of the fit on both sides). `stats` feeds the pre-checks.
     struct Measurement {
-        var patches: [SIMD3<Float>]
+        var patches: [SIMD3<Float>?]
         var area: CGRect?
+        var stats = ColorCheck.Stats()
+        var angled = false
     }
+
+    /// Where to measure, found on one frame (Vision) before the frames are averaged.
+    struct Located { var rect: CGRect?; var angled = false; var pixelWidth = 0, pixelHeight = 0 }
 
     enum Failure: Error { case noPicture, noChart, noFace, tooDark }
 
     private static let ctx = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull(), .cacheIntermediates: false])
-    private static let gridW = 192, gridH = 108
+    static let gridW = 192, gridH = 108
 
     /// The picture scaled to 192×108 RGBA float, as encoded (no colour management).
-    private static func grid(_ pb: CVPixelBuffer) -> [Float]? {
+    static func grid(_ pb: CVPixelBuffer) -> [Float]? {
         let img = CIImage(cvPixelBuffer: pb)
         let e = img.extent
         guard e.width > 0, e.height > 0 else { return nil }
@@ -43,6 +50,27 @@ enum ColorMatch {
         ctx.render(s, toBitmap: &px, rowBytes: gridW * 16, bounds: CGRect(x: 0, y: 0, width: gridW, height: gridH),
                    format: .RGBAf, colorSpace: nil)
         return px
+    }
+
+    /// Average of a normalised rect over several grids, without clipped / crushed pixels; nil when fewer than a
+    /// third of its pixels are usable.
+    private static func average(_ grids: [[Float]], _ r: CGRect) -> SIMD3<Float>? {
+        let x0 = max(0, Int((r.minX * CGFloat(gridW)).rounded(.down))), x1 = min(gridW, Int((r.maxX * CGFloat(gridW)).rounded(.up)))
+        let y0 = max(0, Int(((1 - r.maxY) * CGFloat(gridH)).rounded(.down))), y1 = min(gridH, Int(((1 - r.minY) * CGFloat(gridH)).rounded(.up)))
+        guard x1 > x0, y1 > y0 else { return nil }
+        var sum = SIMD3<Float>(0, 0, 0), n: Float = 0, all: Float = 0
+        for px in grids where px.count >= gridW * gridH * 4 {
+            for y in y0..<y1 {
+                for x in x0..<x1 {
+                    let i = (y * gridW + x) * 4
+                    all += 1
+                    let c = SIMD3(px[i], px[i + 1], px[i + 2])
+                    if c.max() >= ColorCheck.clipLevel || ColorCheck.luma(c.x, c.y, c.z) <= ColorCheck.crushLevel { continue }
+                    sum += c; n += 1
+                }
+            }
+        }
+        return n > 0 && n >= all / 3 ? sum / n : nil
     }
 
     /// Average of a normalised rect (origin bottom-left) of the grid.
@@ -62,7 +90,9 @@ enum ColorMatch {
     }
 
     /// The largest chart-like rectangle (normalised, origin bottom-left).
-    static func findChart(_ pb: CVPixelBuffer) -> CGRect? {
+    static func findChart(_ pb: CVPixelBuffer) -> CGRect? { findChartObservation(pb)?.boundingBox }
+
+    static func findChartObservation(_ pb: CVPixelBuffer) -> VNRectangleObservation? {
         let req = VNDetectRectanglesRequest()
         req.minimumAspectRatio = 0.4
         req.maximumAspectRatio = 1.0
@@ -71,7 +101,65 @@ enum ColorMatch {
         req.maximumObservations = 4
         req.quadratureTolerance = 20
         try? VNImageRequestHandler(cvPixelBuffer: pb, options: [:]).perform([req])
-        return (req.results ?? []).max(by: { $0.boundingBox.width * $0.boundingBox.height < $1.boundingBox.width * $1.boundingBox.height })?.boundingBox
+        return (req.results ?? []).max(by: { $0.boundingBox.width * $0.boundingBox.height < $1.boundingBox.width * $1.boundingBox.height })
+    }
+
+    /// Finds the chart or face on one frame. A chart smaller than about 3 % of the picture counts as not found; one
+    /// seen at an angle (edges far from parallel) is marked.
+    static func locate(_ pb: CVPixelBuffer, area: Area) -> Result<Located, Failure> {
+        var l = Located(pixelWidth: CVPixelBufferGetWidth(pb), pixelHeight: CVPixelBufferGetHeight(pb))
+        switch area {
+        case .scene: break
+        case .chart:
+            guard let o = findChartObservation(pb), o.boundingBox.width * o.boundingBox.height >= 0.03 else { return .failure(.noChart) }
+            l.rect = o.boundingBox
+            let W = CGFloat(l.pixelWidth), H = CGFloat(l.pixelHeight)
+            func v(_ a: CGPoint, _ b: CGPoint) -> CGVector { CGVector(dx: (b.x - a.x) * W, dy: (b.y - a.y) * H) }
+            func len(_ d: CGVector) -> CGFloat { (d.dx * d.dx + d.dy * d.dy).squareRoot() }
+            let top = v(o.topLeft, o.topRight), bottom = v(o.bottomLeft, o.bottomRight)
+            let left = v(o.bottomLeft, o.topLeft), right = v(o.bottomRight, o.topRight)
+            let ratioTB = min(len(top), len(bottom)) / max(1, max(len(top), len(bottom)))
+            let ratioLR = min(len(left), len(right)) / max(1, max(len(left), len(right)))
+            let tilt = abs(atan2(top.dy, top.dx)) * 180 / .pi
+            l.angled = ratioTB < 0.85 || ratioLR < 0.85 || (tilt > 12 && tilt < 168)
+        case .face:
+            guard let f = findFace(pb) else { return .failure(.noFace) }
+            l.rect = f
+        }
+        return .success(l)
+    }
+
+    /// Patches from about a second of frames (`grids`, made by `grid`) at the place `locate` found.
+    static func measure(grids: [[Float]], at l: Located, area: Area) -> Result<Measurement, Failure> {
+        guard !grids.isEmpty else { return .failure(.noPicture) }
+        var rects: [CGRect] = []
+        switch area {
+        case .scene:
+            for j in 0..<4 { for i in 0..<4 {
+                rects.append(CGRect(x: 0.05 + 0.225 * CGFloat(i), y: 0.05 + 0.225 * CGFloat(j), width: 0.225, height: 0.225))
+            } }
+        case .chart:
+            guard let c = l.rect else { return .failure(.noChart) }
+            let wide = c.width * CGFloat(l.pixelWidth) >= c.height * CGFloat(l.pixelHeight)
+            let cols = wide ? 6 : 4, rows = wide ? 4 : 6
+            let cw = c.width / CGFloat(cols), ch = c.height / CGFloat(rows)
+            for j in 0..<rows { for i in 0..<cols {
+                rects.append(CGRect(x: c.minX + cw * (CGFloat(i) + 0.3), y: c.minY + ch * (CGFloat(j) + 0.3), width: cw * 0.4, height: ch * 0.4))
+            } }
+        case .face:
+            guard let f = l.rect else { return .failure(.noFace) }
+            for j in 0..<2 { for i in 0..<2 {
+                rects.append(CGRect(x: f.minX + f.width * (0.25 + 0.25 * CGFloat(i)), y: f.minY + f.height * (0.3 + 0.2 * CGFloat(j)),
+                                    width: f.width * 0.25, height: f.height * 0.2))
+            } }
+        }
+        let patches = rects.map { average(grids, $0) }
+        let usable = patches.compactMap { $0 }
+        guard !usable.isEmpty else { return .failure(.tooDark) }
+        let mean = usable.reduce(SIMD3<Float>(0, 0, 0), +) / Float(usable.count)
+        guard min(mean.x, mean.y, mean.z) > 0.02 else { return .failure(.tooDark) }
+        return .success(Measurement(patches: patches, area: l.rect, stats: ColorCheck.stats(grids: grids, width: gridW, height: gridH),
+                                    angled: l.angled))
     }
 
     static func findFace(_ pb: CVPixelBuffer) -> CGRect? {
@@ -111,7 +199,7 @@ enum ColorMatch {
         guard patches.count == rects.count else { return .failure(.noPicture) }
         let mean = patches.reduce(SIMD3<Float>(0, 0, 0), +) / Float(patches.count)
         guard min(mean.x, mean.y, mean.z) > 0.02 else { return .failure(.tooDark) }
-        return .success(Measurement(patches: patches, area: shown))
+        return .success(Measurement(patches: patches, area: shown, stats: ColorCheck.stats(grids: [px], width: gridW, height: gridH)))
     }
     // MARK: the grade (the values the window changes) and a copy of the renderer's colour stage
 
@@ -156,8 +244,9 @@ enum ColorMatch {
             gain = SIMD3(p[2], p[3], p[4]); lift = SIMD3(p[5], p[6], p[7]) / 4
             gamma = SIMD3(p[8], p[9], p[10]); saturation = p[11]
         }
-        fileprivate static let lower: [Float] = [-1, -1, 0.5, 0.5, 0.5, -1, -1, -1, 0.5, 0.5, 0.5, 0.5]
-        fileprivate static let upper: [Float] = [1, 1, 2, 2, 2, 1, 1, 1, 2, 2, 2, 1.5]
+        // 2.9.5: temperature ±40, lift ±0.05 (0.25 turned blacks grey), gamma 0.8–1.25 in every mode
+        fileprivate static let lower: [Float] = [-0.4, -1, 0.5, 0.5, 0.5, -0.2, -0.2, -0.2, 0.8, 0.8, 0.8, 0.5]
+        fileprivate static let upper: [Float] = [0.4, 1, 2, 2, 2, 0.2, 0.2, 0.2, 1.25, 1.25, 1.25, 1.5]
     }
 
     /// The renderer's per-input colour stage (Mixer.metal colorCorrect), on one encoded colour.
@@ -205,6 +294,14 @@ enum ColorMatch {
     /// gain and saturation only (too few patches for lift / gamma).
     static func solve(reference: [SIMD3<Float>], referenceAdjust: VideoAdjust, target: [SIMD3<Float>], targetAdjust: VideoAdjust,
                       area: Area, matchBrightness: Bool) -> Grade? {
+        fit(reference: reference, referenceAdjust: referenceAdjust, target: target, targetAdjust: targetAdjust,
+            area: area, matchBrightness: matchBrightness, safe: false)?.grade
+    }
+
+    /// `safe`: white balance and gain only (lift, gamma, saturation stay), at reduced strength. `atLimit`: a fitted
+    /// value ended at one of its bounds (the fit wanted more than it may do: uncertain).
+    static func fit(reference: [SIMD3<Float>], referenceAdjust: VideoAdjust, target: [SIMD3<Float>], targetAdjust: VideoAdjust,
+                    area: Area, matchBrightness: Bool, safe: Bool) -> (grade: Grade, atLimit: Bool)? {
         guard reference.count == target.count, !target.isEmpty else { return nil }
         var goal = reference.map { correct($0, referenceAdjust) }
         if !matchBrightness {
@@ -212,7 +309,7 @@ enum ColorMatch {
             if want > 0.0001 { goal = goal.map { simd_min($0 * (now / want), SIMD3(repeating: 1)) } }
         }
         let prior = Grade(targetAdjust).params
-        let free: [Int] = area == .face ? [0, 1, 2, 3, 4, 11] : Array(0..<12)
+        let free: [Int] = safe ? [0, 1, 2, 3, 4] : (area == .face ? [0, 1, 2, 3, 4, 11] : Array(0..<12))
         let ridge: Float = 0.03     // pull toward the current values (keeps redundant controls apart, avoids wild values)
         func residual(_ p: [Float]) -> [Float] {
             let a = Grade(params: p).applied(to: targetAdjust)
@@ -257,8 +354,12 @@ enum ColorMatch {
             }
             if !improved { break }
         }
-        let g = Grade(params: p)
-        return p.allSatisfy(\.isFinite) ? g : nil
+        guard p.allSatisfy(\.isFinite) else { return nil }
+        let atLimit = free.contains { k in (p[k] - lo[k] < 1e-3 && lo[k] < prior[k] - 1e-3) || (hi[k] - p[k] < 1e-3 && hi[k] > prior[k] + 1e-3) }
+        if safe {   // reduced strength: 60 % of the way from the current values
+            for k in free { p[k] = prior[k] + (p[k] - prior[k]) * 0.6 }
+        }
+        return (Grade(params: p), atLimit)
     }
 
     /// Small dense solve (Gaussian elimination with partial pivoting).
@@ -286,15 +387,7 @@ enum ColorMatch {
 
     // MARK: colour difference
 
-    private static func lab(_ v: SIMD3<Float>) -> SIMD3<Float> {
-        func lin(_ c: Float) -> Float { let x = min(1, max(0, c)); return x <= 0.04045 ? x / 12.92 : powf((x + 0.055) / 1.055, 2.4) }
-        let r = lin(v.x), g = lin(v.y), b = lin(v.z)
-        let X = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047
-        let Y = 0.2126 * r + 0.7152 * g + 0.0722 * b
-        let Z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883
-        func f(_ t: Float) -> Float { t > 0.008856 ? cbrtf(t) : 7.787 * t + 16 / 116 }
-        return SIMD3(116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z)))
-    }
+    private static func lab(_ v: SIMD3<Float>) -> SIMD3<Float> { ColorCheck.lab(v) }
 
     /// ΔE (CIE76) average and largest over the patches, both pictures through their colour stage.
     static func deltaE(reference: [SIMD3<Float>], referenceAdjust: VideoAdjust, target: [SIMD3<Float>], adjust: VideoAdjust) -> (avg: Float, max: Float) {
