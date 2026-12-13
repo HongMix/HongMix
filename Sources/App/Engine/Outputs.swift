@@ -1059,7 +1059,14 @@ final class OutputChannel: ObservableObject, Identifiable {
             frame = pb
             width = CVPixelBufferGetWidth(frame); height = CVPixelBufferGetHeight(frame)
         }
-        if (ndiOut != nil && ndiReceivers > 0) || dlOut != nil {
+        // 2.9.4: NDI (progressive, BGRA) takes the pixel buffer itself and its send thread copies it: the render
+        // thread copied every frame here (about a third of its time with one NDI output)
+        var ndiDone = false
+        if let n = ndiOut, ndiReceivers > 0, !weaveOn, CVPixelBufferGetPixelFormatType(frame) == kCVPixelFormatType_32BGRA {
+            mc_ndi_send_pixelbuffer(n, Unmanaged.passUnretained(frame).toOpaque())
+            ndiDone = true
+        }
+        if (ndiOut != nil && ndiReceivers > 0 && !ndiDone) || dlOut != nil {
             CVPixelBufferLockBaseAddress(frame, .readOnly)
             if let raw = CVPixelBufferGetBaseAddress(frame) {
                 var base = UnsafePointer(raw.assumingMemoryBound(to: UInt8.self))
@@ -1085,7 +1092,7 @@ final class OutputChannel: ObservableObject, Identifiable {
                     send = field == 1 && weaveHasFirst && outIndex == weaveFirstIndex &+ 1
                     base = UnsafePointer(weaveBuf!); stride = rowBytes
                 }
-                if send, let n = ndiOut, ndiReceivers > 0 { mc_ndi_send_video(n, base, Int32(width), Int32(height), Int32(stride)) }
+                if send, !ndiDone, let n = ndiOut, ndiReceivers > 0 { mc_ndi_send_video(n, base, Int32(width), Int32(height), Int32(stride)) }
                 if send, let d = dlOut { mc_decklink_out_video(d, base, Int32(stride)) }
             }
             CVPixelBufferUnlockBaseAddress(frame, .readOnly)

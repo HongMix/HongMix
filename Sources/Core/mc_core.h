@@ -325,6 +325,8 @@ mc_ndi_send *mc_ndi_send_open(const char *name, int fps_num, int fps_den);
 /* 2.8.9: frames sent are interleaved fields (fps = frame rate) instead of progressive. */
 void mc_ndi_send_set_interlaced(mc_ndi_send *s, int interlaced);
 void mc_ndi_send_video(mc_ndi_send *s, const uint8_t *bgra, int width, int height, int stride);
+/* 2.9.4: hand over a BGRA CVPixelBufferRef (retained here); the send thread copies it, not the caller. */
+void mc_ndi_send_pixelbuffer(mc_ndi_send *s, void *pixel_buffer);
 void mc_ndi_send_audio(mc_ndi_send *s, const float *stereo, int frames);
 int mc_ndi_send_connections(mc_ndi_send *s);
 void mc_ndi_send_close(mc_ndi_send *s);
