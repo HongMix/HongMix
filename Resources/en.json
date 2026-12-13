@@ -3491,8 +3491,8 @@
   "ON AIR — 바꾸는 값이 바로 방송에 보입니다": "ON AIR — changes show on air right away",
   "노출": "Exposure",
   "수동": "Manual",
-  "조리개 우선": "Iris Priority",
-  "셔터 우선": "Shutter Priority",
+  "조리개 우선": "Iris Pri.",
+  "셔터 우선": "Shutter Pri.",
   "카메라에서 값을 읽는 중…": "Reading values from the camera…",
   "화이트밸런스": "White Balance",
   "원푸시": "One Push",
@@ -3501,5 +3501,6 @@
   "클릭: 불러오기 · ⇧ 클릭: 지금 위치 저장": "Click: recall · ⇧ click: save the position now",
   "고정 카메라 (PTZ 없음)": "Fixed camera (no PTZ)",
   "위·아래로 끌기 · 더블클릭: 0": "Drag up / down · double-click: 0",
-  "Camera Control (CCU) — 카메라 벽 · 노출 · 화이트밸런스 · PTZ": "Camera Control (CCU) — camera wall · exposure · white balance · PTZ"
+  "Camera Control (CCU) — 카메라 벽 · 노출 · 화이트밸런스 · PTZ": "Camera Control (CCU) — camera wall · exposure · white balance · PTZ",
+  "지금 위치를 새 프리셋으로 저장": "Save the current position as a new preset"
 }

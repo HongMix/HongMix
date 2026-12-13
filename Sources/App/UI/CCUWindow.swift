@@ -335,90 +335,100 @@ struct CCUWindow: View {
         .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.04)))
     }
 
+    /// Mode keys: lit key = current mode (hardware look), the segmented control otherwise.
+    @ViewBuilder private func modeRow<T: Hashable>(_ items: [(String, T)], _ current: T, _ pick: @escaping (T) -> Void) -> some View {
+        if AppLook.hardware {
+            HStack(spacing: 5) {
+                ForEach(items, id: \.1) { t, v in
+                    Button(t) { pick(v) }.buttonStyle(HWKeyStyle(fill: v == current ? Theme.quickPlay : ReplayKey.neutral))
+                }
+            }
+        } else {
+            Picker("", selection: Binding(get: { current }, set: pick)) {
+                ForEach(items, id: \.1) { Text($0.0).tag($0.1) }
+            }
+            .pickerStyle(.segmented).labelsHidden()
+        }
+    }
+
     private func exposure(_ id: UUID) -> some View {
         let s = ccu.states[id] ?? CCUState()
         return section(L("노출"), reset: { ccu.setExposure(.auto, camera: id) }) {
             if let m = s.exposure {
-                Picker("", selection: Binding(get: { m }, set: { ccu.setExposure($0, camera: id) })) {
-                    Text(L("자동")).tag(CCUExposureMode.auto)
-                    Text(L("수동")).tag(CCUExposureMode.manual)
-                    Text(L("조리개 우선")).tag(CCUExposureMode.irisPriority)
-                    Text(L("셔터 우선")).tag(CCUExposureMode.shutterPriority)
-                    if m == .bright { Text("Bright").tag(CCUExposureMode.bright) }
-                }
-                .pickerStyle(.segmented).labelsHidden()
+                modeRow([(L("자동"), CCUExposureMode.auto), (L("수동"), .manual), (L("조리개 우선"), .irisPriority),
+                         (L("셔터 우선"), .shutterPriority)] + (m == .bright ? [("Bright", .bright)] : []), m) { ccu.setExposure($0, camera: id) }
             }
-            HStack(alignment: .top, spacing: 14) {
+            HStack(alignment: .top, spacing: 18) {
                 if let v = s.values[.iris] {
-                    VStack(spacing: 6) {
-                        Text("IRIS").font(.system(size: 10, weight: .bold)).foregroundColor(.secondary)
-                        CCUFader(codes: CCUScale.codes(.iris), value: v) { ccu.set(.iris, $0, camera: id) }
-                            .frame(width: 44, height: 130)
+                    VStack(spacing: 8) {
+                        PTZHWLabel("Iris")
+                        CCUIrisFader(value: v) { ccu.set(.iris, $0, camera: id) }.frame(width: 76, height: 180)
                         readout(CCUScale.label(.iris, v))
                     }
                 }
-                VStack(alignment: .leading, spacing: 12) {
-                    if let v = s.values[.gain] { stepSlider("GAIN", .gain, v, id) }
-                    if let v = s.values[.shutter] { stepSlider("SHUTTER", .shutter, v, id) }
-                    if s.values.isEmpty {
-                        Text(L("카메라에서 값을 읽는 중…")).font(.system(size: 11)).foregroundColor(.secondary)
-                    }
+                if let v = s.values[.gain] { stepKnob("Gain", .gain, v, id) }
+                if let v = s.values[.shutter] { stepKnob("Shutter", .shutter, v, id) }
+                if s.values.isEmpty {
+                    Text(L("카메라에서 값을 읽는 중…")).font(.system(size: 11)).foregroundColor(.secondary)
                 }
             }
+            .frame(maxWidth: .infinity)
         }
     }
 
-    private func stepSlider(_ label: String, _ p: CCUParam, _ v: Int, _ id: UUID) -> some View {
-        let codes = CCUScale.codes(p)
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(label).font(.system(size: 10, weight: .bold)).foregroundColor(.secondary)
-                Spacer()
-                Button { ccu.step(p, up: false, camera: id) } label: { Image(systemName: "minus") }.buttonStyle(.borderless)
-                readout(CCUScale.label(p, v, fifty: ccu.fifty(engine)))
-                Button { ccu.step(p, up: true, camera: id) } label: { Image(systemName: "plus") }.buttonStyle(.borderless)
+    /// Gain / shutter: a stepped knob (drag up / down, scroll) with − / + keys under the value.
+    private func stepKnob(_ label: String, _ p: CCUParam, _ v: Int, _ id: UUID) -> some View {
+        VStack(spacing: 8) {
+            PTZHWLabel(label)
+            CCUStepKnob(codes: CCUScale.codes(p), value: v) { ccu.set(p, $0, camera: id) }
+            readout(CCUScale.label(p, v, fifty: ccu.fifty(engine)))
+            HStack(spacing: 5) {
+                Button { ccu.step(p, up: false, camera: id) } label: { Image(systemName: "minus").frame(width: 14) }.cueKey()
+                Button { ccu.step(p, up: true, camera: id) } label: { Image(systemName: "plus").frame(width: 14) }.cueKey()
             }
-            Slider(value: Binding(get: { Double(codes.firstIndex(of: v) ?? 0) },
-                                  set: { let k = Int($0.rounded()); if codes.indices.contains(k), codes[k] != v { ccu.set(p, codes[k], camera: id) } }),
-                   in: 0...Double(codes.count - 1), step: 1)
         }
     }
 
     private func readout(_ t: String) -> some View {
         Text(t).font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundColor(controlColor)
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.6)))
+            .frame(minWidth: 62).padding(.vertical, 3)
+            .background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.7)))
+            .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.white.opacity(0.06), lineWidth: 1))
     }
 
     private func whiteBalance(_ id: UUID) -> some View {
         let s = ccu.states[id] ?? CCUState()
         return section(L("화이트밸런스"), reset: { ccu.setWhiteBalance(.auto, camera: id) }) {
             if let m = s.whiteBalance {
-                HStack {
-                    Picker("", selection: Binding(get: { m }, set: { ccu.setWhiteBalance($0, camera: id) })) {
-                        Text(L("자동")).tag(CCUWhiteBalance.auto)
-                        Text("3200K").tag(CCUWhiteBalance.indoor)
-                        Text("5600K").tag(CCUWhiteBalance.outdoor)
-                        Text(L("원푸시")).tag(CCUWhiteBalance.onePush)
-                        Text(L("수동")).tag(CCUWhiteBalance.manual)
-                    }
-                    .pickerStyle(.segmented).labelsHidden()
-                    Button("AWB") { ccu.onePushWB(camera: id) }
+                modeRow([(L("자동"), CCUWhiteBalance.auto), ("3200K", .indoor), ("5600K", .outdoor), (L("원푸시"), .onePush),
+                         (L("수동"), .manual)], m) { ccu.setWhiteBalance($0, camera: id) }
+            }
+            HStack(alignment: .top, spacing: 26) {
+                if let v = s.values[.redGain] {
+                    colorKnob("Red", Color(red: 1, green: 0.41, blue: 0.39), v) { ccu.set(.redGain, $0, camera: id) }
+                }
+                if let v = s.values[.blueGain] {
+                    colorKnob("Blue", Color(red: 0.38, green: 0.67, blue: 1), v) { ccu.set(.blueGain, $0, camera: id) }
+                }
+                VStack(spacing: 8) {
+                    PTZHWLabel("AWB")
+                    Button { ccu.onePushWB(camera: id) } label: { Text(L("원푸시")).frame(width: 64, height: 40) }
+                        .cueKey(Theme.quickPlay)
                         .help(L("원푸시: 카메라가 지금 흰색을 맞춥니다 (흰 종이를 화면에 채우고 누르세요)"))
                 }
             }
-            if s.values[.redGain] != nil || s.values[.blueGain] != nil {
-                HStack(spacing: 30) {
-                    Spacer()
-                    if let v = s.values[.redGain] {
-                        CCUKnob(label: "RED", color: Color(red: 1, green: 0.41, blue: 0.39), value: v) { ccu.set(.redGain, $0, camera: id) }
-                    }
-                    if let v = s.values[.blueGain] {
-                        CCUKnob(label: "BLUE", color: Color(red: 0.38, green: 0.67, blue: 1), value: v) { ccu.set(.blueGain, $0, camera: id) }
-                    }
-                    Spacer()
-                }
-            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func colorKnob(_ label: String, _ color: Color, _ v: Int, _ set: @escaping (Int) -> Void) -> some View {
+        VStack(spacing: 8) {
+            Text(label.uppercased()).font(.system(size: 12, weight: .bold)).tracking(1.2).foregroundColor(color)
+            CCUStepKnob(codes: Array(0...0xFF), value: v, pixelsPerStep: 2, set: set)
+                .overlay(Circle().stroke(color.opacity(0.8), lineWidth: 2).padding(-3))
+                .onTapGesture(count: 2) { set(0x80) }
+                .help(L("위·아래로 끌기 · 더블클릭: 0"))
+            readout(CCUScale.label(.redGain, v))
         }
     }
 
@@ -426,22 +436,33 @@ struct CCUWindow: View {
         if i.config.ptz != nil {
             let c = PTZManager.shared.controller(for: i)
             section(L("팬 / 틸트 / 줌")) {
-                HStack(alignment: .center, spacing: 16) {
-                    PTZJoystick(ptz: c).frame(width: 130, height: 130)
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("ZOOM").font(.system(size: 10, weight: .bold)).foregroundColor(.secondary)
-                        PTZZoomRocker(ptz: c).frame(height: 26)
-                        Text("PRESET").font(.system(size: 10, weight: .bold)).foregroundColor(.secondary)
-                        HStack(spacing: 6) {
-                            ForEach(1...4, id: \.self) { n in
-                                Button("\(n)") {
-                                    if NSEvent.modifierFlags.contains(.shift) { c.storePreset(n) } else { c.recallPreset(n) }
-                                }
-                                .help(L("클릭: 불러오기 · ⇧ 클릭: 지금 위치 저장"))
-                            }
-                            Button(L("홈")) { c.home() }
-                        }
+                HStack(alignment: .top, spacing: 18) {
+                    VStack(spacing: 8) {
+                        PTZJoystick(ptz: c).frame(width: 170, height: 170)
+                        PTZHWLabel(L("팬 / 틸트"))
                     }
+                    VStack(spacing: 8) {
+                        PTZZoomFader(ptz: c).frame(width: 56, height: 170)
+                        PTZHWLabel(L("줌"))
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                PTZHWLabel(L("프리셋"))
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+                    ForEach(c.config.presets.prefix(8)) { p in
+                        Button { c.recallPreset(p.number) } label: {
+                            VStack(spacing: 1) {
+                                Text("\(p.number)").font(.system(size: 15, weight: .bold))
+                                if !p.name.isEmpty { Text(p.name).font(.system(size: 9)).lineLimit(1) }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 34)
+                        }
+                        .cueKey(c.activePreset == p.number ? Theme.quickPlay : nil)
+                    }
+                    Button { c.home() } label: { Text(L("홈")).frame(maxWidth: .infinity, minHeight: 34) }.cueKey()
+                    Button { _ = c.saveNewPreset(name: nil) } label: { Text(L("저장")).frame(maxWidth: .infinity, minHeight: 34) }
+                        .cueKey()
+                        .help(L("지금 위치를 새 프리셋으로 저장"))
                 }
             }
         } else {
@@ -453,70 +474,70 @@ struct CCUWindow: View {
     }
 }
 
-/// Iris: a vertical fader over the camera's codes (up = more open).
-private struct CCUFader: View {
-    let codes: [Int]
+/// Iris: the mixer's fader cap in a slot, f-stops beside it (up = more open).
+private struct CCUIrisFader: View {
     let value: Int
     let set: (Int) -> Void
+    private var codes: [Int] { CCUScale.codes(.iris) }
 
     var body: some View {
         GeometryReader { g in
-            let k = CGFloat(codes.firstIndex(of: value) ?? 0) / CGFloat(max(1, codes.count - 1))
-            ZStack(alignment: .top) {
-                RoundedRectangle(cornerRadius: 2).fill(Color.black).frame(width: 6)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                ForEach(0..<codes.count, id: \.self) { n in
-                    Rectangle().fill(Color.white.opacity(0.25)).frame(width: 22, height: 1)
-                        .offset(y: (g.size.height - 1) * (1 - CGFloat(n) / CGFloat(max(1, codes.count - 1))))
+            let cap: CGFloat = 22, travel = g.size.height - cap
+            let n = CGFloat(max(1, codes.count - 1))
+            let k = CGFloat(codes.firstIndex(of: value) ?? 0) / n
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(codes.enumerated()), id: \.offset) { idx, c in
+                    let y = cap / 2 + travel * (1 - CGFloat(idx) / n)
+                    if idx % 2 == codes.count % 2 || idx == codes.count - 1 {
+                        Text(CCUScale.label(.iris, c).replacingOccurrences(of: "F", with: ""))
+                            .font(.system(size: 8, weight: .semibold, design: .monospaced)).foregroundColor(Color(white: 0.55))
+                            .frame(width: 26, alignment: .trailing).position(x: 13, y: y)
+                    }
+                    Rectangle().fill(Color.white.opacity(0.22)).frame(width: 10, height: 1).position(x: 35, y: y)
                 }
-                RoundedRectangle(cornerRadius: 3).fill(LinearGradient(colors: [.white, Color(white: 0.6)], startPoint: .top, endPoint: .bottom))
-                    .frame(width: 40, height: 16)
-                    .offset(y: (g.size.height - 16) * (1 - k))
+                Capsule().fill(Color.black.opacity(0.85)).frame(width: 6, height: travel)
+                    .overlay(Capsule().stroke(Color.white.opacity(0.06), lineWidth: 1))
+                    .position(x: 56, y: g.size.height / 2)
+                FaderCap().frame(width: 34, height: cap).position(x: 56, y: cap / 2 + travel * (1 - k))
             }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { v in
-                let f = 1 - min(max(v.location.y / g.size.height, 0), 1)
-                let n = Int((f * CGFloat(codes.count - 1)).rounded())
-                if codes[n] != value { set(codes[n]) }
+                let f = 1 - min(max((v.location.y - cap / 2) / travel, 0), 1)
+                let c = codes[Int((f * n).rounded())]
+                if c != value { set(c) }
             })
             .onScrollWheel { d in
-                let n = (codes.firstIndex(of: value) ?? 0) + (d > 0 ? 1 : -1)
-                if codes.indices.contains(n) { set(codes[n]) }
+                let i = (codes.firstIndex(of: value) ?? 0) + (d > 0 ? 1 : -1)
+                if codes.indices.contains(i) { set(codes[i]) }
             }
         }
     }
 }
 
-/// R / B gain: a knob turned by dragging up / down; double-click puts it back to the middle.
-private struct CCUKnob: View {
-    let label: String
-    let color: Color
+/// A stepped value on the PTZ window's knob: drag up / down (or scroll) moves through the camera's codes.
+private struct CCUStepKnob: View {
+    let codes: [Int]
     let value: Int
+    var pixelsPerStep: CGFloat = 12
     let set: (Int) -> Void
     @ViewState private var start: Int?
 
     var body: some View {
-        VStack(spacing: 6) {
-            Text(label).font(.system(size: 10, weight: .bold)).foregroundColor(color)
-            ZStack {
-                Circle().fill(Color(white: 0.12)).overlay(Circle().stroke(color, lineWidth: 2))
-                Rectangle().fill(color).frame(width: 3, height: 16).offset(y: -14)
-                    .rotationEffect(.degrees(Double(value - 0x80) / 128 * 135))
-            }
-            .frame(width: 56, height: 56)
+        let i = codes.firstIndex(of: value) ?? 0
+        PTZKnobFace(turn: Double(i) / Double(max(1, codes.count - 1)) * 2 - 1)
             .contentShape(Circle())
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { v in
-                    let s = start ?? value
-                    if start == nil { start = value }
-                    let n = max(0, min(0xFF, s - Int(v.translation.height / 2)))
-                    if n != value { set(n) }
+                    let s = start ?? i
+                    if start == nil { start = i }
+                    let n = max(0, min(codes.count - 1, s - Int(v.translation.height / pixelsPerStep)))
+                    if codes[n] != value { set(codes[n]) }
                 }
                 .onEnded { _ in start = nil })
-            .onTapGesture(count: 2) { set(0x80) }
-            .help(L("위·아래로 끌기 · 더블클릭: 0"))
-            Text(CCUScale.label(.redGain, value)).font(.system(size: 12, weight: .bold, design: .monospaced))
-        }
+            .onScrollWheel { d in
+                let n = i + (d > 0 ? 1 : -1)
+                if codes.indices.contains(n) { set(codes[n]) }
+            }
     }
 }
 
