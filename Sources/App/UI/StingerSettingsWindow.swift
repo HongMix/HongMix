@@ -104,15 +104,16 @@ private struct StingerSlotEditor: View {
             Section(L("컷 지점")) {
                 if let r = result, analyzedPath == path { filmstrip(r) }
                 let dur = result.map { $0.info.duration } ?? infos[path]?.duration ?? 10
+                // the full width of the filmstrip, so the knob sits under the marker
+                Slider(value: Binding(get: { Double(engine.stingers[i].cutPointMs) / 1000 },
+                                      set: { engine.stingers[i].cutPointMs = Int(($0 * 1000).rounded()); badge = "" }),
+                       in: 0...max(0.1, dur))
+                    .labelsHidden()
+                    .frame(maxWidth: .infinity)
                 HStack {
-                    Slider(value: Binding(get: { Double(engine.stingers[i].cutPointMs) / 1000 },
-                                          set: { engine.stingers[i].cutPointMs = Int(($0 * 1000).rounded()); badge = "" }),
-                           in: 0...max(0.1, dur))
                     NumberField("", value: Binding(get: { engine.stingers[i].cutPointMs },
                                                           set: { engine.stingers[i].cutPointMs = $0; badge = "" }),
                                 in: 0...600_000, unit: "ms")
-                }
-                HStack {
                     Button(busy ? L("분석 중…") : L("자동으로 찾기")) { analyze(apply: true) }
                         .disabled(path.isEmpty)
                     if !badge.isEmpty {

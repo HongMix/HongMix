@@ -150,7 +150,7 @@ struct HongMixApp: App {
                 .environment(engine)
                 .preferredColorScheme(.dark)
         }
-        .defaultSize(width: 900, height: 600)
+        .defaultSize(width: 900, height: 470)
         // 2.9.4 v2: AUX video matrix and Stinger settings windows
         Window(L("AUX 영상 매트릭스"), id: "auxmatrix") {
             AuxMatrixWindow()
@@ -165,7 +165,7 @@ struct HongMixApp: App {
                 .environment(engine)
                 .preferredColorScheme(.dark)
         }
-        .defaultSize(width: 680, height: 720)
+        .defaultSize(width: 680, height: 900)
         // 2.9.4: camera colour match
         Window(L("카메라 색 맞춤"), id: "colormatch") {
             ColorMatchWindow()
@@ -194,7 +194,7 @@ struct HongMixApp: App {
                 .environment(engine)
                 .preferredColorScheme(.dark)
         }
-        .defaultSize(width: 900, height: 600)
+        .defaultSize(width: 900, height: 470)
         Window("Scripts", id: "scripts") {
             ScriptsWindow()
                 .id(language + skin + look)

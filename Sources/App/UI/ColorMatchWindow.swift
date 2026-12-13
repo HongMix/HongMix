@@ -177,7 +177,7 @@ final class ColorMatchModel: ObservableObject {
             case .success(let m):
                 refArea = m.area
                 for (id, pb, now) in frames {
-                    guard let pb else { probs[id] = L("화면 없음"); continue }
+                    guard let pb else { probs[id] = L("영상 없음"); continue }
                     switch ColorMatch.measure(pb, area: area) {
                     case .failure(let f): probs[id] = Self.text(f, reference: false)
                     case .success(let t):
@@ -205,7 +205,7 @@ final class ColorMatchModel: ObservableObject {
 
     nonisolated private static func text(_ f: ColorMatch.Failure, reference: Bool) -> String {
         switch f {
-        case .noPicture: return reference ? L("기준 카메라의 화면이 없습니다") : L("화면 없음")
+        case .noPicture: return reference ? L("기준 카메라의 화면이 없습니다") : L("영상 없음")
         case .noChart: return reference ? L("기준 카메라에서 차트를 찾지 못함") : L("차트를 찾지 못함")
         case .noFace: return reference ? L("기준 카메라에서 얼굴을 찾지 못함") : L("얼굴을 찾지 못함")
         case .tooDark: return L("측정할 수 없음 (너무 어두움)")
@@ -299,18 +299,21 @@ struct ColorMatchWindow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            pickers
-            KeyPicker(selection: $m.area, items: ColorMatch.Area.allCases.map { ($0, $0.label) })
-            pictures.bcPanel()
-            scopes.bcPanel()
-            metrics
-            table.bcPanel()
-            options
-            buttons
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                pickers
+                KeyPicker(selection: $m.area, items: ColorMatch.Area.allCases.map { ($0, $0.label) })
+                pictures.bcPanel()
+                scopes.bcPanel()
+                metrics
+                table.bcPanel()
+                options
+                buttons
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .padding(16)
-        .frame(minWidth: 860, minHeight: 900)
+        .frame(minWidth: 860, minHeight: 600)
         .onAppear {
             m.engine = engine
             if m.referenceID == nil {
@@ -331,6 +334,7 @@ struct ColorMatchWindow: View {
                 ForEach(videoInputs) { i in Text("\(engine.number(of: i)). \(i.name)").tag(UUID?.some(i.id)) }
             }
             .frame(width: 300)
+            Text(L("맞출 카메라"))
             Menu {
                 ForEach(videoInputs.filter { $0.id != m.referenceID }) { i in
                     Toggle("\(engine.number(of: i)). \(i.name)", isOn: Binding(
@@ -351,7 +355,7 @@ struct ColorMatchWindow: View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(Lf("기준 · %@", name(m.referenceID))).font(.caption.weight(.semibold)).foregroundColor(.yellow)
-                live(m.refImage, placeholder: m.referenceID == nil ? L("기준 카메라를 고르세요") : L("화면 없음"))
+                live(m.refImage, placeholder: m.referenceID == nil ? L("기준 카메라를 고르세요") : L("영상 없음"))
                     .overlay(GeometryReader { g in
                         if let r = m.refArea, m.area != .scene {
                             Rectangle().stroke(Color.orange, lineWidth: 2)
@@ -369,7 +373,7 @@ struct ColorMatchWindow: View {
                 }
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
-                        live(m.beforeImage, placeholder: m.targets.isEmpty ? L("맞출 카메라를 고르세요") : L("화면 없음"))
+                        live(m.beforeImage, placeholder: m.targets.isEmpty ? L("맞출 카메라를 고르세요") : L("영상 없음"))
                         live(m.afterImage, placeholder: "")
                             .mask(Rectangle().frame(width: g.size.width * (1 - split)).frame(maxWidth: .infinity, alignment: .trailing))
                         Rectangle().fill(Color.white).frame(width: 2).offset(x: g.size.width * split - 1)
@@ -406,11 +410,15 @@ struct ColorMatchWindow: View {
             HStack(spacing: 12) {
                 scopePane(Lf("기준 · %@", name(m.referenceID))) {
                     if let r = m.refScope { scopeImage(r) }
+                    else { Text(m.referenceID == nil ? L("기준 카메라를 고르세요") : L("영상 없음")).font(.caption).foregroundColor(.secondary) }
                 }
                 scopePane(Lf("대상 · %@", name(m.selected ?? m.targets.first))) {
                     ZStack {
                         if let b = m.beforeScope { scopeImage(b).saturation(0).opacity(0.45) }
                         if let a = m.afterScope, !m.results.isEmpty { scopeImage(a).blendMode(.screen) }
+                        if m.beforeScope == nil {
+                            Text(m.targets.isEmpty ? L("맞출 카메라를 고르세요") : L("영상 없음")).font(.caption).foregroundColor(.secondary)
+                        }
                     }
                 }
             }
@@ -425,7 +433,7 @@ struct ColorMatchWindow: View {
 
     private func scopePane<V: View>(_ title: String, @ViewBuilder _ content: () -> V) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(BC.mono(10, .semibold)).foregroundColor(.secondary).lineLimit(1)
+            Text(title).font(.system(size: 11, weight: .semibold)).foregroundColor(.secondary).lineLimit(1)
             ZStack { Color.black; content() }
                 .frame(height: 150)
                 .clipShape(RoundedRectangle(cornerRadius: 3))
@@ -473,8 +481,8 @@ struct ColorMatchWindow: View {
             let g = m.results[id].map { $0.grade.applied(to: a) }
             Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 4) {
                 GridRow {
-                    Text("").frame(width: 130, alignment: .leading)
-                    Text(L("지금")).font(.caption.bold())
+                    Text("").frame(width: 160, alignment: .leading)
+                    Text(L("지금 값")).font(.caption.bold())
                     Text(L("맞춘 뒤")).font(.caption.bold())
                 }
                 Divider()
@@ -495,7 +503,7 @@ struct ColorMatchWindow: View {
     private func row(_ t: String, _ now: VideoAdjust, _ after: VideoAdjust?, _ f: (VideoAdjust) -> String) -> some View {
         let n = f(now), a = after.map(f)
         return GridRow {
-            Text(t).foregroundColor(.secondary).frame(width: 130, alignment: .leading)
+            Text(t).font(.system(size: 12)).foregroundColor(.secondary).frame(width: 160, alignment: .leading)
             Text(n)
             Text(a ?? "—").foregroundColor(a != nil && a != n ? BC.amber : .primary)
         }

@@ -48,7 +48,7 @@ struct HardwareKey: ButtonStyle {
         let lit = enabled ? self.lit : nil       // a disabled key is never lit
         return configuration.label
             .font(.system(size: 11, weight: .bold))
-            .foregroundColor(lit == nil ? BC.keyText : .black)
+            .foregroundColor(!enabled ? Color(white: 0.55) : (lit == nil ? BC.keyText : .black))
             .padding(.horizontal, 10)
             .frame(minHeight: height)
             .background(
@@ -59,7 +59,7 @@ struct HardwareKey: ButtonStyle {
                 }
             )
             .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Color.black.opacity(0.6)))
-            .opacity(enabled ? (configuration.isPressed ? 0.75 : 1) : 0.4)
+            .opacity(enabled ? (configuration.isPressed ? 0.75 : 1) : 0.8)   // dimmed but readable
             .contentShape(Rectangle())
         }
     }

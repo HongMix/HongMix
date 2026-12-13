@@ -3569,7 +3569,7 @@
   "조금 다름": "Slightly off",
   "차트를 확인하세요": "Check the chart",
   "장면을 확인하세요": "Check the scene",
-  "색온도 / 틴트": "Temperature / tint",
+  "색온도 / 틴트": "Temp / tint",
   "미리보기(PVW)와 이 창에서만 먼저 보기": "Show in Preview (PVW) and this window first",
   ".cube LUT로도 저장": "Also save as .cube LUT",
   "⚠︎ 방송 중인 카메라가 있습니다. 1초에 걸쳐 바뀌며, 되돌리려면 '원래대로' 또는 ⌘Z.": "⚠︎ A camera is on air. It changes over one second; to undo, use Original or ⌘Z.",
@@ -3610,5 +3610,8 @@
   "전환 중에는 재생하지 않음": "Not played during a transition",
   "3D LUT를 쓰는 입력이 있어 결과가 조금 다를 수 있음 (LUT는 맞춤에 넣지 않음)": "An input uses a 3D LUT, so the result may differ a little (LUTs are not part of the match)",
   "AUX 출력 등에 나가는 카메라는 1초에 걸쳐 바로 바뀌었습니다": "Cameras going out on an AUX output or the like changed right away, over one second",
-  "대상: 회색 = 원래 · 색 = 맞춘 뒤": "Target: grey = original · color = matched"
+  "대상: 회색 = 원래 · 색 = 맞춘 뒤": "Target: grey = original · color = matched",
+  "영상 없음": "No picture",
+  "맞출 카메라": "Match cameras",
+  "지금 값": "Now"
 }

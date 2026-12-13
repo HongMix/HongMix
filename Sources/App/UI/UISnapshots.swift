@@ -169,8 +169,8 @@ enum UISnapshots {
             return view(AuxMatrixWindow().environment(engine).frame(width: 900, height: 420),
                         size: NSSize(width: 900, height: 420), to: path)
         case "stingers":     // 2.9.4 v2 (tab: StingerSettingsTab)
-            return view(StingerSettingsWindow().environment(engine).frame(width: 680, height: 720),
-                        size: NSSize(width: 680, height: 720), to: path)
+            return view(StingerSettingsWindow().environment(engine).frame(width: 680, height: 900),
+                        size: NSSize(width: 680, height: 900), to: path)
         case "hyperdecktile":   // the first input linked to a HyperDeck, its tile with the deck strip
             guard let id = HyperDeckEngine.shared.devices.compactMap(\.linkedInput).first,
                   let k = engine.inputs.firstIndex(where: { $0.id == id }) else { return "No input linked to a HyperDeck" }

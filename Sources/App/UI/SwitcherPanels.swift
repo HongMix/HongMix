@@ -2114,13 +2114,20 @@ struct BusManagerSheet: View {
                         Text(L("입력")).font(.caption.bold()).frame(width: 180, alignment: .leading)
                         ForEach(Array(AudioBus.all.enumerated()), id: \.offset) { k, b in
                             VStack(spacing: 3) {
-                                Text(b == "M" ? "MASTER" : "BUS \(b)").font(BC.mono(10, .heavy))
                                 if k > 0 {
-                                    TextField("", text: Bindable(engine).busSettings[k].name, prompt: Text("Bus \(b)"))
-                                        .textFieldStyle(.plain).font(.system(size: 9)).multilineTextAlignment(.center)
-                                        .frame(width: 60)
+                                    // the editable name once; the letter as a small tag when the name is custom
+                                    HStack(spacing: 3) {
+                                        if !engine.busSettings[k].name.isEmpty {
+                                            Text(b).font(BC.mono(8, .heavy)).foregroundColor(.black)
+                                                .padding(.horizontal, 3).background(RoundedRectangle(cornerRadius: 2).fill(Color(white: 0.6)))
+                                        }
+                                        TextField("", text: Bindable(engine).busSettings[k].name, prompt: Text("Bus \(b)"))
+                                            .textFieldStyle(.plain).font(.system(size: 11, weight: .bold))
+                                            .multilineTextAlignment(.center)
+                                    }
+                                    .frame(width: 62)
                                 } else {
-                                    Text(" ").font(.system(size: 9))
+                                    Text("Master").font(.system(size: 11, weight: .bold))
                                 }
                                 BusMeterCell(index: k)
                             }
@@ -2188,7 +2195,8 @@ private struct BusMeterCell: View {
     let index: Int
 
     var body: some View {
-        Ticker(every: 0.1) { _ in
+        TimelineView(.periodic(from: .now, by: 1.0 / 15)) { ctx in   // 15 a second while the window shows
+            let _ = ctx.date
             let m = engine.audioMixer.busMeter(index)
             let p = max(m.0, m.1)
             let db = p > 0 ? 20 * log10(p) : -90
@@ -2230,7 +2238,7 @@ private struct SendCell: View {
         let g = level * level
         guard g > 0.00001 else { return "−∞" }
         let d = 20 * log10(g)
-        return abs(d) < 0.05 ? "0" : String(format: "%.0f", d)
+        return abs(d) < 0.05 ? "0.0" : String(format: "%.1f", d).replacingOccurrences(of: "-", with: "−")
     }
 
     var body: some View {
@@ -2240,21 +2248,17 @@ private struct SendCell: View {
         let tint = aux ? (send.followsFader ? Self.post : Self.pre) : BC.ok
         VStack(spacing: 1) {
             if on {
-                if aux {
-                    HStack(spacing: 2) {
-                        Text(Self.db(send.level)).font(BC.mono(10, .bold))
-                        if !send.followsFader { Text("PRE").font(.system(size: 7, weight: .heavy)) }
+                // Master follows the channel fader; a bus send has its own level
+                let level = aux ? send.level : input.volume
+                Text(aux && !send.followsFader ? "PRE " + Self.db(level).replacingOccurrences(of: ".0", with: "") : Self.db(level))
+                    .font(BC.mono(10, .bold))
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.black.opacity(0.35))
+                        Capsule().fill(Color.black.opacity(0.75)).frame(width: g.size.width * CGFloat(min(1, max(0, level))))
                     }
-                    GeometryReader { g in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Color.black.opacity(0.35))
-                            Capsule().fill(Color.black.opacity(0.75)).frame(width: g.size.width * CGFloat(send.level))
-                        }
-                    }
-                    .frame(height: 3).padding(.horizontal, 6)
-                } else {
-                    Text("●").font(.system(size: 12, weight: .bold))
                 }
+                .frame(height: 3).padding(.horizontal, 6)
             }
         }
         .foregroundColor(on ? .black : .clear)
