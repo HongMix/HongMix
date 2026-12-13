@@ -200,6 +200,9 @@ final class AudioMixer: ObservableObject {
     }
     static let liveInputCushion = 5760 // 120 ms for capture/HDMI/aggregate clock jitter (also the Test Signal lead)
     private let fileInputCushion = 2400 // 50 ms; file audio feeder schedules 100 ms ahead
+    /// 2.9.2: Chromium (Web Browser input) hands over steady 10 ms packets and shows its picture at once, so the
+    /// 120 ms capture cushion only made page sound late (measured: ~140 ms behind the same clip as a file input)
+    static let browserInputCushion = 2400
     private let maxLatency = 14400   // files: cap excess source latency at 300 ms; trim back to the cushion
     private let liveSkipExcess = 24000   // live: hard-skip only beyond 500 ms over target (gross error, not drift)
     private let liveRetargetStep = 2400  // live: delay changes > 50 ms re-prime / trim instead of slow resampling
@@ -542,7 +545,8 @@ final class AudioMixer: ObservableObject {
             // priming requirement exceeds that lookahead and can make file inputs starve.
             // Use 50 ms for files while preserving the larger live-device safety margin.
             // Video Cue: its ring gets exactly one block right before each mix, so no cushion (no added delay)
-            let cushion = input.kind == .media ? fileInputCushion : input.kind == .videoCue ? 0 : Self.liveInputCushion
+            let cushion = input.kind == .media ? fileInputCushion : input.kind == .videoCue ? 0
+                : input.kind == .browser ? Self.browserInputCushion : Self.liveInputCushion
             let sourceBuffer = ring.mixSnapshot
             if input.mixBufferGeneration != sourceBuffer.generation {
                 // Pause, seek, or source reset cleared the PCM ring. Discard the stale
