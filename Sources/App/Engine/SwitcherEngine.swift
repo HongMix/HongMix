@@ -752,7 +752,16 @@ final class SwitcherEngine {
         renderFormat = format
         stateLock.lock()
         running = true
+        clockSnap = nil; clockTaps = nil
         stateLock.unlock()
+        if AudioBlockClock.enabled {
+            // 2.9.5: the audio mix on its own clock (option, off by default; read at launch)
+            audioMixer.setOwnClockActive(true)
+            ownAudioClock = true
+            let c = AudioBlockClock(blockFrames: 480) { [weak self] n in self?.audioBlock(frames: n) }
+            audioClock = c
+            c.start()
+        }
         let t = Thread { [weak self] in self?.renderLoop() }
         t.name = "HongMix.render"
         t.qualityOfService = .userInteractive
@@ -778,6 +787,65 @@ final class SwitcherEngine {
         stateLock.unlock()
         while renderThread?.isFinished == false { usleep(2000) }
         renderThread = nil
+        if let c = audioClock {
+            c.stopAndWait()               // its last block is done before a new render / clock may start
+            audioClock = nil
+            audioMixer.setOwnClockActive(false)
+            ownAudioClock = false
+        }
+    }
+
+    // MARK: 2.9.5 audioOwnClock
+
+    struct ClockSnapshot {
+        var ins: [InputSource]
+        var weights: [UUID: Float]
+        var isoIDs: Set<UUID>
+        var minus: [UUID: UUID]
+        var outs: [OutputChannel]
+        var ftb: Float
+        var avs: AVSyncTap.Tick?
+        var cuePumps: [(VideoCueEngine, [(output: UUID, ring: AudioRing)])]
+    }
+
+    /// Audio clock thread, one 10 ms block: the whole audio path the render loop runs per tick without the clock
+    /// (VideoCue pump, mix, A/V test beep, captions, FTB, outputs), plus the rings replay / ISO / A/V analysis
+    /// read on the render thread. The newest render state is used (a cut is heard ≤ 10 ms later).
+    private func audioBlock(frames n: Int) {
+        stateLock.lock()
+        let snap = clockSnap, taps = clockTaps
+        stateLock.unlock()
+        guard let snap, let taps else { return }
+        for (p, rings) in snap.cuePumps { p.pumpAudio(into: rings, frames: n) }
+        let got = audioMixer.mix(inputs: snap.ins, weights: snap.weights, frames: n, isoIDs: snap.isoIDs,
+                                 minus: snap.minus, fromOwnClock: true)
+        guard got > 0 else { return }
+        if let avs = snap.avs { AVSyncTap.shared.injectTest(avs, mixer: audioMixer, frames: got) }
+        captions.feed(UnsafePointer(audioMixer.bus(captions.feedBus)), frames: got)
+        taps.put(mixer: audioMixer, frames: got, post: false)
+        if snap.ftb > 0 {
+            let g = 1 - snap.ftb
+            for b in 0..<AudioMixer.busCount {
+                let p = audioMixer.bus(b)
+                for i in 0..<(got * 2) { p[i] *= g }
+            }
+        }
+        taps.put(mixer: audioMixer, frames: got, post: true)
+        for o in snap.outs {
+            if let avs = snap.avs, let tsig = AVSyncTap.shared.override(avs, o) {
+                if let p = audioMixer.iso(tsig.id) { o.pushAudio(p, frames: got) }
+                continue
+            }
+            let r = o.routing
+            if let id = r.minus, let p = audioMixer.minus(id) {
+                o.pushAudio(UnsafePointer(p), frames: got)
+            } else if r.extra.isEmpty {
+                o.pushAudio(UnsafePointer(audioMixer.bus(r.audioBus)), frames: got)
+            } else {
+                o.pushAudio(UnsafePointer(audioMixer.bus(r.audioBus)),
+                            extra: r.extra.map { UnsafePointer(audioMixer.bus($0)) }, frames: got)
+            }
+        }
     }
 
     @discardableResult
@@ -2499,7 +2567,7 @@ final class SwitcherEngine {
         if rs.ftb < rs.ftbTarget { rs.ftb = min(rs.ftbTarget, rs.ftb + ftbStep) }
         if rs.ftb > rs.ftbTarget { rs.ftb = max(rs.ftbTarget, rs.ftb - ftbStep) }
         let st = rs
-        audioMixer.videoPickTime = CACurrentMediaTime()   // 2.8.9 lip sync: input frames are picked after this
+        audioMixer.setVideoPick(CACurrentMediaTime(), tickSeconds: fmt.frameDuration)   // 2.8.9 lip sync: frames are picked after this
         let ins = renderInputs
         let outs = renderOutputs
         let isos = isoOutputs
@@ -2527,7 +2595,8 @@ final class SwitcherEngine {
         let pvw = find(st.previewID)
         let avs = AVSyncTap.shared.tickState()     // A/V sync measure (B1): nil = idle; dropped if REC/STREAM… started
             .flatMap { AVSyncTap.shared.renderGuard($0, outs: outs, isoRecording: !isos.isEmpty) }
-        if let avs, let rx = avs.rx { AVSyncTap.shared.captureVideo(avs, find(rx)?.video.latest()) }
+        let clockLead = ownAudioClock ? (tickTaps?.lead(at: CACurrentMediaTime()) ?? 0) : 0
+        if let avs, let rx = avs.rx { AVSyncTap.shared.captureVideo(avs, find(rx)?.video.latest(), audioLead: clockLead) }
 
         // Track what the program renderer actually consumed. Input arrival statistics alone
         // cannot tell a fresh frame from a repeated stale frame during a presentation hitch.
@@ -2560,7 +2629,7 @@ final class SwitcherEngine {
         /// A step that hands a frame to the CPU or another thread mid-stage: everything before it is finished first.
         func finishGPU() { if gpuDefer { mixer?.endDeferredWaits(); mixer?.beginDeferredWaits() } }
         let program = mixer?.render(layers: layers, t: t, transition: code, ftb: st.ftb)
-        if let avs, avs.rxPGM { finishGPU(); AVSyncTap.shared.captureVideo(avs, program) }
+        if let avs, avs.rxPGM { finishGPU(); AVSyncTap.shared.captureVideo(avs, program, audioLead: clockLead) }
         if let program = program {
             publish(programSlot, program)
             publish(busSlots[0], program)
@@ -2726,35 +2795,73 @@ final class SwitcherEngine {
         audioAccumulator -= frames * fmt.fpsNum
         tickMarks.append(("tally", CACurrentMediaTime()))
         let replayAudioIDs = ReplayEngine.shared.sourceAudioIDs
-        let cueIns = ins.compactMap { $0 as? VideoCueInput }
-        for p in VideoCueEngine.players {   // also with no output: the decks never back up
-            p.pumpAudio(into: cueIns.filter { $0.player === p }.map { (output: $0.id, ring: $0.audio) }, frames: frames)
-        }
-        minusScratch.removeAll(keepingCapacity: true)
-        for o in liveOuts {
-            let r = o.routing
-            if let id = r.minus { minusScratch[id] = r.minus2 ?? id }
-        }
-        let n = audioMixer.mix(inputs: avs?.test.map { ins + [$0 as InputSource] } ?? ins, weights: weights, frames: frames,
-                               isoIDs: avs.map { Set(isos.keys).union(replayAudioIDs).union($0.isoIDs) } ?? Set(isos.keys).union(replayAudioIDs),
-                                minus: minusScratch)
-        if let avs { AVSyncTap.shared.afterMix(avs, mixer: audioMixer, frames: n) }
-        tickMarks.append(("audio", CACurrentMediaTime()))
-        captions.feed(UnsafePointer(audioMixer.bus(captions.feedBus)), frames: n)
-        // Instant replay: record the selected cameras (program format) + master audio, feed live angles
-        if ReplayEngine.shared.wantsFrames {
-            // every replay camera in one GPU pass (one wait, not one per camera), reusing frames already drawn
-            let replayFrames = fullFrames(ReplayEngine.shared.renderCameraIDs)
-            ReplayEngine.shared.renderHook(tick: tick, audio: UnsafePointer(audioMixer.bus(0)), frames: n,
-                                           sourceAudio: { [audioMixer] id in audioMixer.iso(id) }) { id in
-                replayFrames[id]
+        let n: Int
+        if ownAudioClock {
+            // 2.9.5 audioOwnClock: the audio clock thread mixes (audioBlock); here only the newest state goes to
+            // it, and replay / ISO / the A/V analysis take this tick's `frames` from the rings it fills.
+            minusScratch.removeAll(keepingCapacity: true)
+            for o in liveOuts {
+                let r = o.routing
+                if let id = r.minus { minusScratch[id] = r.minus2 ?? id }
             }
-        }
-        if st.ftb > 0 {
-            let g = 1 - st.ftb
-            for b in 0..<AudioMixer.busCount {
-                let p = audioMixer.bus(b)
-                for i in 0..<(n * 2) { p[i] *= g }
+            let cueIns = ins.compactMap { $0 as? VideoCueInput }
+            let isoIDs = avs.map { Set(isos.keys).union(replayAudioIDs).union($0.isoIDs) } ?? Set(isos.keys).union(replayAudioIDs)
+            let snap = ClockSnapshot(
+                ins: avs?.test.map { ins + [$0 as InputSource] } ?? ins, weights: weights, isoIDs: isoIDs, minus: minusScratch,
+                outs: liveOuts, ftb: st.ftb, avs: avs,
+                cuePumps: VideoCueEngine.players.map { p in (p, cueIns.filter { $0.player === p }.map { (output: $0.id, ring: $0.audio) }) })
+            let tapIDs = isoIDs
+            let wantPost = !isos.isEmpty && st.isoMasterAudio
+            stateLock.lock()
+            clockSnap = snap
+            if clockTaps == nil || clockTaps!.ids != tapIDs || clockTaps!.hasPost != wantPost {
+                clockTaps = ClockTaps(ids: tapIDs, post: wantPost)    // only when the set changes
+            }
+            let taps = clockTaps!
+            stateLock.unlock()
+            n = taps.take(frames: frames)
+            if let avs { AVSyncTap.shared.recordAnalysed(avs, src: avs.rxPGM ? UnsafePointer(taps.masterPreOut) : avs.rx.flatMap { taps.isoOut($0) }, frames: n) }
+            tickMarks.append(("audio", CACurrentMediaTime()))
+            if ReplayEngine.shared.wantsFrames {
+                let replayFrames = fullFrames(ReplayEngine.shared.renderCameraIDs)
+                ReplayEngine.shared.renderHook(tick: tick, audio: UnsafePointer(taps.masterPreOut), frames: n,
+                                               sourceAudio: { id in taps.isoOut(id) }) { id in
+                    replayFrames[id]
+                }
+            }
+            tickTaps = taps
+        } else {
+            let replayAudioIDs = ReplayEngine.shared.sourceAudioIDs
+            let cueIns = ins.compactMap { $0 as? VideoCueInput }
+            for p in VideoCueEngine.players {   // also with no output: the decks never back up
+                p.pumpAudio(into: cueIns.filter { $0.player === p }.map { (output: $0.id, ring: $0.audio) }, frames: frames)
+            }
+            minusScratch.removeAll(keepingCapacity: true)
+            for o in liveOuts {
+                let r = o.routing
+                if let id = r.minus { minusScratch[id] = r.minus2 ?? id }
+            }
+            n = audioMixer.mix(inputs: avs?.test.map { ins + [$0 as InputSource] } ?? ins, weights: weights, frames: frames,
+                                   isoIDs: avs.map { Set(isos.keys).union(replayAudioIDs).union($0.isoIDs) } ?? Set(isos.keys).union(replayAudioIDs),
+                                    minus: minusScratch)
+            if let avs { AVSyncTap.shared.afterMix(avs, mixer: audioMixer, frames: n) }
+            tickMarks.append(("audio", CACurrentMediaTime()))
+            captions.feed(UnsafePointer(audioMixer.bus(captions.feedBus)), frames: n)
+            // Instant replay: record the selected cameras (program format) + master audio, feed live angles
+            if ReplayEngine.shared.wantsFrames {
+                // every replay camera in one GPU pass (one wait, not one per camera), reusing frames already drawn
+                let replayFrames = fullFrames(ReplayEngine.shared.renderCameraIDs)
+                ReplayEngine.shared.renderHook(tick: tick, audio: UnsafePointer(audioMixer.bus(0)), frames: n,
+                                               sourceAudio: { [audioMixer] id in audioMixer.iso(id) }) { id in
+                    replayFrames[id]
+                }
+            }
+            if st.ftb > 0 {
+                let g = 1 - st.ftb
+                for b in 0..<AudioMixer.busCount {
+                    let p = audioMixer.bus(b)
+                    for i in 0..<(n * 2) { p[i] *= g }
+                }
             }
         }
 
@@ -2762,7 +2869,7 @@ final class SwitcherEngine {
         for o in liveOuts {
             if let avs, let tsig = AVSyncTap.shared.override(avs, o) {   // A/V sync measure: flash + beep on this output only
                 if let f = tsig.video.latest() { push(frame: f, to: o, fmt: fmt, tick: tick) }
-                if let p = audioMixer.iso(tsig.id) { o.pushAudio(p, frames: n) }
+                if !ownAudioClock, let p = audioMixer.iso(tsig.id) { o.pushAudio(p, frames: n) }
                 continue
             }
             let r = o.routing
@@ -2770,7 +2877,9 @@ final class SwitcherEngine {
             if let f = r.source.flatMap({ frame(for: $0) }) ?? busFrames[r.bus] ?? program {
                 push(frame: f, to: o, fmt: fmt, tick: tick)
             }
-            if let id = r.minus, let p = audioMixer.minus(id) {
+            if ownAudioClock {
+                // the audio clock pushes this output's sound
+            } else if let id = r.minus, let p = audioMixer.minus(id) {
                 o.pushAudio(UnsafePointer(p), frames: n)
             } else if r.extra.isEmpty {
                 o.pushAudio(UnsafePointer(audioMixer.bus(r.audioBus)), frames: n)
@@ -2788,7 +2897,10 @@ final class SwitcherEngine {
             for (id, h) in list {
                 guard let f = isoFrames[id] else { continue }
                 mc_output_push_pixelbuffer(h, Unmanaged.passUnretained(f).toOpaque(), tick)
-                if st.isoMasterAudio {
+                if let taps = ownAudioClock ? tickTaps : nil {
+                    if st.isoMasterAudio, let p = taps.masterPostOut { mc_output_push_audio(h, UnsafePointer(p), Int32(n)) }
+                    else if !st.isoMasterAudio, let a = taps.isoOut(id) { mc_output_push_audio(h, a, Int32(n)) }
+                } else if st.isoMasterAudio {
                     mc_output_push_audio(h, UnsafePointer(audioMixer.bus(0)), Int32(n))
                 } else if let a = audioMixer.iso(id) {
                     mc_output_push_audio(h, a, Int32(n))
@@ -3050,6 +3162,12 @@ final class SwitcherEngine {
         }
     }
     @ObservationIgnored private var tickMarks: [(String, CFTimeInterval)] = []
+    @ObservationIgnored private var audioClock: AudioBlockClock?                     // main
+    /// Set before the render thread starts and cleared after it ended: constant while it runs.
+    @ObservationIgnored private var ownAudioClock = false
+    @ObservationIgnored private var clockSnap: ClockSnapshot?                         // stateLock
+    @ObservationIgnored private var clockTaps: ClockTaps?                             // stateLock
+    @ObservationIgnored private var tickTaps: ClockTaps?                              // render thread
     /// 2.9.5: slot stores held back until the tick's single GPU wait (render thread).
     @ObservationIgnored private var pendingStores: [(VideoSlot, CVPixelBuffer)] = { var a: [(VideoSlot, CVPixelBuffer)] = []; a.reserveCapacity(16); return a }()
     /// `defaults write … legacyGPUWaits -bool true`: the 2.9.4 path (a wait after every pass). Read at launch.

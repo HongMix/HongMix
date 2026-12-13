@@ -2,6 +2,24 @@
 
 Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix/releases). Back to the [README](README.md) · [한국어](CHANGELOG.ko.md)
 
+## 2.9.5 — audio on its own clock, one GPU wait per frame
+
+_Not released yet_
+
+**New**
+- **Audio on its own clock** (Settings › Engine, off by default, experimental, applies after a restart). The audio mix runs every 10 ms on its own real-time thread, apart from the video render, so output sound keeps going when the video render stalls briefly. File lip sync, Video Cue, captions, FTB, mix-minus and the A/V sync measure's test beep all run on that clock. Replay and MultiCorder ISO take their sound from it through lock-free rings and may be about 10–20 ms late. Off = exactly as before.
+- The update check asks GitHub on every launch and on Pre-show "Check again" (was once a day).
+
+**Performance**
+- Program, Preview, buses 2–4, fullscreen and displays wait for the GPU once per frame instead of once per pass. The mixer's passes are chained on the GPU so a pass that reads an earlier one's output always sees it finished. `defaults write <bundle id> legacyGPUWaits -bool true` brings back the old path.
+- A stinger that ducks Program no longer copies the audio weights every frame.
+
+**Fixes**
+- Stopping a DeckLink output with scheduled playback no longer holds the window for about a second; DeckLink closes run off the main thread (also an input whose card is unplugged), and the next open waits for them.
+- Browser inputs: a rare late frame when the page asked for work at the same moment as the idle pump; surfaces from an old Chromium frame pool are let go at once.
+- Input frame sync (option) decides once per frame, so Program, Preview and MultiView always show the same frame.
+- The audio matrix window, and the other tool windows when first opened, are exactly as tall as their content.
+
 ## 2.9.4 — Stinger 1–4, AUX and audio matrix, camera color match
 
 _Released 2026-12-13_

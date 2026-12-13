@@ -182,20 +182,33 @@ final class AudioMixer: ObservableObject {
     }
     /// File lip sync: the sample mixed now is the one due this much later (measured, see 2.8.9 notes).
     static let fileSyncOffset = 0.0
-    /// Render thread: when this tick started picking input frames (set before `mix`).
-    var videoPickTime: CFTimeInterval = 0
+    /// Render thread: when this tick started picking input frames (set before `mix`), and the tick length.
+    /// 2.9.5: under a lock, because with `audioOwnClock` the mix reads it on the audio clock thread.
+    private let videoPick = OSAllocatedUnfairLock(initialState: (time: CFTimeInterval(0), tick: 0.0))
+    var videoPickTime: CFTimeInterval { videoPick.withLock { $0.time } }
+    func setVideoPick(_ t: CFTimeInterval, tickSeconds: Double) { videoPick.withLock { $0 = (t, tickSeconds) } }
 
     /// 2.8.9 lip sync: how much earlier (> 0) or later (< 0) than its picture a file's next sample would play,
     /// or nil when this tick cannot tell (no due time yet, or the picture did not change this tick).
-    private func fileSyncError(_ input: InputSource, _ ring: AudioRing, frames n: Int, delay: Int, now: CFTimeInterval) -> Double? {
+    private func fileSyncError(_ input: InputSource, _ ring: AudioRing, frames n: Int, delay: Int, now: CFTimeInterval,
+                               ownClock: Bool = false) -> Double? {
         guard let due = ring.headPresentation else { return nil }
         var ref = now
         var shown = input.video.arrivalOfRendered
         if now - shown >= 0.25 { shown = input.video.lastArrival }      // not drawn lately (off air)
         if shown > 0 && now - shown < 0.25 {
-            // the picture is moving: judge only on a tick that shows a new frame (a held one says nothing)
-            guard videoPickTime - shown < Double(n) / 48000 + 0.002 else { return nil }
-            ref = shown
+            let pick = videoPick.withLock { $0 }
+            if ownClock {
+                // 2.9.5 audioOwnClock: this block is mixed `now`, not when the render picked. The picture on air
+                // now is the one picked at `pick.time` (due `shown`), held since: the sample due with it is
+                // `shown` plus the time since the pick. Judged only while that pick showed a new frame.
+                guard pick.time - shown < pick.tick + 0.002 else { return nil }
+                ref = shown + max(0, now - pick.time)
+            } else {
+                // the picture is moving: judge only on a tick that shows a new frame (a held one says nothing)
+                guard pick.time - shown < Double(n) / 48000 + 0.002 else { return nil }
+                ref = shown
+            }
         }
         return due - (ref + Self.fileSyncOffset - Double(delay) / 48000)
     }
@@ -528,7 +541,7 @@ final class AudioMixer: ObservableObject {
                 // can see the source has sound before taking it.
                 // 2.8.9: a playing file is kept in step here too (silently), so a cut to it is in sync at once
                 if input.kind == .media,
-                   let e = fileSyncError(input, ring, frames: n, delay: AudioFX.clampedDelayMs(params.fx.delayMs, file: true) * 48, now: mixNow) {
+                   let e = fileSyncError(input, ring, frames: n, delay: AudioFX.clampedDelayMs(params.fx.delayMs, file: true) * 48, now: mixNow, ownClock: fromOwnClock) {
                     // smoothed: a raw error jitters by up to a tick when the clip and program rates differ
                     let avg = input.mixSyncAvg.map { $0 + 0.06 * (e - $0) } ?? e
                     input.mixSyncAvg = avg
@@ -606,7 +619,7 @@ final class AudioMixer: ObservableObject {
             var fileSync = false
             if input.kind == .media, ring.timed {
                 fileSync = true
-                let err = fileSyncError(input, ring, frames: n, delay: signedDelay, now: mixNow)
+                let err = fileSyncError(input, ring, frames: n, delay: signedDelay, now: mixNow, ownClock: fromOwnClock)
                 var wait = false
                 if !input.mixPrimed {
                     if let e = err {

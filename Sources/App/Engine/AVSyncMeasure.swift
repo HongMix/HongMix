@@ -88,14 +88,14 @@ final class AVSyncTap {
     }
 
     /// Render thread: the analysed picture of this tick (before this tick's sound is written).
-    func captureVideo(_ t: Tick, _ pb: CVPixelBuffer?) {
+    func captureVideo(_ t: Tick, _ pb: CVPixelBuffer?, audioLead: Int = 0) {
         let k = tickCount
         tickCount += 1
         guard k % max(1, t.videoStride) == 0, let pb else { return }
         guard os_unfair_lock_trylock(idx) else { return }
         if vWritten - vRead < Self.vCap {
             vBuf[vWritten % Self.vCap] = pb
-            vAt[vWritten % Self.vCap] = aWritten
+            vAt[vWritten % Self.vCap] = aWritten + Int64(audioLead)    // audioLead: 2.9.5 audioOwnClock only
             vWritten += 1
         } else {
             vDropped += 1
@@ -119,6 +119,27 @@ final class AVSyncTap {
         }
         aWritten = w
         if os_unfair_lock_trylock(idx) { aPublished = w; os_unfair_lock_unlock(idx) }   // else: next tick publishes
+    }
+
+    /// 2.9.5 audioOwnClock, audio clock thread: only the test beep onto Master (the mix runs there).
+    func injectTest(_ t: Tick, mixer: AudioMixer, frames n: Int) {
+        if t.testToPGM, let test = t.test, let p = mixer.iso(test.id) {
+            mixer.bus(0).update(from: p, count: n * 2)
+        }
+    }
+
+    /// 2.9.5 audioOwnClock, render thread: this tick's analysed sound (taken from the clock's rings) into the
+    /// ring, as `afterMix` does on the render-thread path. The writer stays the render thread.
+    func recordAnalysed(_ t: Tick, src: UnsafePointer<Float>?, frames n: Int) {
+        let mask = Int64(Self.audioCap - 1)
+        var w = aWritten
+        if let src {
+            for i in 0..<n { aBuf[Int(w & mask)] = (src[i * 2] + src[i * 2 + 1]) * 0.5; w += 1 }
+        } else {
+            for _ in 0..<n { aBuf[Int(w & mask)] = 0; w += 1 }
+        }
+        aWritten = w
+        if os_unfair_lock_trylock(idx) { aPublished = w; os_unfair_lock_unlock(idx) }
     }
 
     /// Render thread: the hidden test signal if `o` is the measured output.

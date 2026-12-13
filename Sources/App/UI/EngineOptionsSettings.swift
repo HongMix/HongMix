@@ -85,6 +85,7 @@ struct EngineOptionsSettings: View {
     @AppStorage(OutputChannel.deckLinkScheduledKey) private var dlScheduled = false
     @AppStorage(DeckLinkHotplug.key) private var dlHotplug = false
     @AppStorage(InputFrameSync.key) private var frameSync = false
+    @AppStorage(AudioBlockClock.key) private var ownClock = false
     @AppStorage("browserPopupMode") private var popupMode = 0
 
     var body: some View {
@@ -103,6 +104,9 @@ struct EngineOptionsSettings: View {
             Section(L("고급 (엔진)")) {
                 Toggle(isOn: $frameSync) { untested(L("입력 프레임 싱크 (실험적)")) }
                 Text(L("입력 프레임이 틱 경계에 걸려 반복·건너뜀이 생길 때 고르는 시점을 반 프레임 옮깁니다. 입력마다 프레임 2장을 더 씁니다. 앱을 다시 시작하면 적용됩니다."))
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle(isOn: $ownClock) { untested(L("오디오 자체 클럭 (실험적)")) }
+                Text(L("오디오 믹스를 영상 렌더와 따로 10ms마다 돌립니다. 영상 렌더가 잠깐 멈춰도 출력 소리가 끊기지 않습니다. 리플레이·MultiCorder ISO 소리는 약 10–20ms 늦을 수 있습니다. 앱을 다시 시작하면 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
                 Picker(L("브라우저 팝업"), selection: $popupMode) {
                     Text(L("같은 입력에서 열기")).tag(0)
