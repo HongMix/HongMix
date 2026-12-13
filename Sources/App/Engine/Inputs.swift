@@ -91,7 +91,7 @@ final class FFmpegInput: CallbackInput {
         playlistIndex = index
         config.url = playlist[index]
         let old: OpaquePointer?
-        handleLock.lock(); old = handle; handle = nil; handleLock.unlock()
+        handleLock.lock(); old = handle; handle = nil; pendingSeekUs = nil; handleLock.unlock()
         position = 0
         // strong self until the old handle is closed: its threads call back into self (passUnretained)
         listQueue.async { [self] in
@@ -182,11 +182,20 @@ final class FFmpegInput: CallbackInput {
         withHandle { h in mc_input_set_audio_lead_us(h, lead) }
     }
 
-    private func withHandle(_ body: (OpaquePointer) -> Void) {
+    @discardableResult
+    private func withHandle(_ body: (OpaquePointer) -> Void) -> Bool {
         handleLock.lock()
-        if let h = handle { body(h) }
-        handleLock.unlock()
+        defer { handleLock.unlock() }
+        guard let h = handle else { return false }
+        body(h)
+        return true
     }
+
+    /// 2.9.5 (A15): a seek asked for while there is no decoder yet (List item switching: the old one closes in
+    /// the background before `start`) was dropped. Kept here and given to the decoder `start` opens. Play /
+    /// Pause / Loop / marks / rate need no queue: they are stored properties `start` applies (applyTransport).
+    /// handleLock.
+    private var pendingSeekUs: Int64?
 
     /// After a restart request the C thread still reports "finished" until it wakes up; ignore it briefly
     /// so the poll doesn't pause the clip again (that left a finished clip frozen on air).
@@ -299,7 +308,9 @@ final class FFmpegInput: CallbackInput {
         if isList, queuedListIndex != nil { listAdvanceHoldUntil = CACurrentMediaTime() + 1.5 }
         let us = Int64(max(0, seconds) * 1_000_000)
         audio.clear() // discard pre-seek PCM; the C scheduler restarts from the requested media PTS
-        withHandle { h in mc_input_seek(h, us) }
+        handleLock.lock()
+        if let h = handle { mc_input_seek(h, us); pendingSeekUs = nil } else { pendingSeekUs = us }
+        handleLock.unlock()
     }
 
     override func start() {
@@ -322,6 +333,8 @@ final class FFmpegInput: CallbackInput {
         }
         handleLock.lock()
         handle = h
+        // a seek asked for before the decoder existed (see pendingSeekUs); a new handle starts unpaused at 0
+        if let h, let us = pendingSeekUs { mc_input_seek(h, us); pendingSeekUs = nil }
         handleLock.unlock()
         if h == nil { postStatus(Int32(MC_STATE_ERROR), L("입력을 시작할 수 없음")) }
         applyTransport()
@@ -332,6 +345,7 @@ final class FFmpegInput: CallbackInput {
         handleLock.lock()
         let h = handle
         handle = nil
+        pendingSeekUs = nil
         handleLock.unlock()
         if let h = h { mc_input_close(h) }
         video.clear()
@@ -341,7 +355,8 @@ final class FFmpegInput: CallbackInput {
     override func restart() {
         if isList, queuedListIndex != nil { listAdvanceHoldUntil = CACurrentMediaTime() + 1.5 }
         restartGraceUntil = CACurrentMediaTime() + 1.0
-        withHandle { h in mc_input_restart(h) }
+        // no decoder yet: the one `start` opens begins at the start point anyway; drop an older queued seek
+        if !withHandle({ h in mc_input_restart(h) }) { handleLock.lock(); pendingSeekUs = nil; handleLock.unlock() }
         if supportsTransport && !playing { playing = true }
     }
 }

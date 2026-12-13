@@ -137,7 +137,7 @@ static void clear_audio_queue(mc_input *in) {
     while (p) { audio_chunk *n = p->next; free(p->samples); free(p); p = n; }
 }
 
-#define FILE_AUDIO_MAX_QUEUED_S 8
+#define FILE_AUDIO_MAX_QUEUED_S 2
 static void queue_file_audio(mc_input *in, const float *samples, int frames, int64_t pos_us) {
     if (frames <= 0 || atomic_load(&in->stop)) return;
     audio_chunk *c = (audio_chunk *)calloc(1, sizeof(*c));
@@ -150,8 +150,10 @@ static void queue_file_audio(mc_input *in, const float *samples, int frames, int
     // 2.9.4: back-pressure. Only video throttled the demux, so a file whose video stops (cover art in an
     // MP3/M4A, a video track that ends early) decoded its audio at disk speed into this queue (~1.4 GB/h).
     // Wait while more than FILE_AUDIO_MAX_QUEUED_S is queued; a stop, seek or restart ends the wait.
+    // Not while paused: a paused file reads only until its cue frame (the demux halts after it), and
+    // waiting here could keep that first frame from ever arriving (black tile at launch).
     while (in->audio_queue_frames > (int64_t)MC_AUDIO_RATE * FILE_AUDIO_MAX_QUEUED_S &&
-           !atomic_load(&in->stop) && !atomic_load(&in->restart) && atomic_load(&in->seek_req_us) < 0) {
+           !atomic_load(&in->paused) && !atomic_load(&in->stop) && !atomic_load(&in->restart) && atomic_load(&in->seek_req_us) < 0) {
         pthread_mutex_unlock(&in->audio_lock);
         mc_sleep_us(5000);
         pthread_mutex_lock(&in->audio_lock);
@@ -551,6 +553,19 @@ static int session_open(mc_input *in, session *s, const char *url, int publish) 
     if (ret < 0) return ret;
 
     s->vidx = av_find_best_stream(s->fmt, AVMEDIA_TYPE_VIDEO, -1, -1, NULL, 0);
+    // Cover art (MP3/M4A attached picture) is a one-packet "video" stream. Treating it as video leaves
+    // the demux unpaced once that single picture is out, so prefer a real video stream; with none, the
+    // file is audio-only and the audio back-pressure paces it.
+    if (s->vidx >= 0 && (s->fmt->streams[s->vidx]->disposition & AV_DISPOSITION_ATTACHED_PIC)) {
+        s->vidx = -1;
+        for (unsigned i = 0; i < s->fmt->nb_streams; i++) {
+            AVStream *st = s->fmt->streams[i];
+            if (st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO && !(st->disposition & AV_DISPOSITION_ATTACHED_PIC)) {
+                s->vidx = (int)i;
+                break;
+            }
+        }
+    }
     s->aidx = av_find_best_stream(s->fmt, AVMEDIA_TYPE_AUDIO, -1, s->vidx, NULL, 0);
     if (s->vidx >= 0) {
         s->vdec = open_decoder(in, s, s->fmt->streams[s->vidx], 1);

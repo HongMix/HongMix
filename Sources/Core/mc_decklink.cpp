@@ -3,6 +3,7 @@
 // and the Desktop Video driver at runtime. Without the SDK this file compiles to stubs.
 #include "mc_core.h"
 #include "mc_util.h"
+#include "mc_dl_sched.h"
 
 #include <atomic>
 #include <cmath>
@@ -10,6 +11,10 @@
 #include <cstring>
 #include <string>
 #include <vector>
+
+#ifdef __APPLE__
+#include <CoreVideo/CoreVideo.h>
+#endif
 
 #if __has_include("DeckLinkAPI.h")
 #define MC_HAVE_DECKLINK 1
@@ -296,21 +301,99 @@ extern "C" void mc_decklink_in_close(mc_dl_in *o) {
 
 /* ------------------------------ output ----------------------------- */
 
+class OutCallback;
+
 struct mc_dl_out {
     IDeckLink *device = nullptr;
     IDeckLinkOutput *output = nullptr;
-    IDeckLinkMutableVideoFrame *frames[2] = {nullptr, nullptr};
+    // sync mode: frames[0..1] alternate; scheduled mode: nframes slots managed by `sched`
+    IDeckLinkMutableVideoFrame *frames[MC_DL_SCHED_MAX_SLOTS] = {};
+    int nframes = 2;
+    // Scheduled playback (MC_DL_OUT_SCHEDULED, option decklinkScheduledOutput): the card's clock pulls frames.
+    // sched, completions and playback_stopped are guarded by box.lock.
+    bool scheduled = false;
+    mc_dl_sched sched;
+    int completions = 0;          // completion callbacks since the output thread last looked
+    bool playback_stopped = false;
+    BMDTimeValue frame_dur = 1001;
+    BMDTimeScale time_scale = 30000;
+    OutCallback *callback = nullptr;
     IDeckLinkKeyer *keyer = nullptr;   // Fill & Key: frames are BGRA, alpha goes out as the key signal
     int which = 0;
     int width = 0, height = 0;
     int fps_num = 30, fps_den = 1;
     pthread_t thread;
     mc_mailbox box;
+#ifdef __APPLE__
+    /* A retained CVPixelBufferRef handed over by the render thread (mc_decklink_out_pixelbuffer), under
+       box.lock. The output thread converts straight out of it into the card frame and releases it, so the
+       render thread neither copies the frame nor holds its lock while the card is busy. Retaining keeps a
+       pooled buffer from being reused until the copy is done. */
+    CVPixelBufferRef pending_pb = nullptr;
+#endif
     pthread_mutex_t alock;
     mc_audio_fifo afifo;
     // audio clock-lock stats (written by the output thread, read by mc_decklink_out_stats)
     std::atomic<int> st_buffered{0}, st_target{0};
     std::atomic<int64_t> st_dropped{0}, st_inserted{0}, st_resyncs{0}, st_short{0};
+};
+
+/* Scheduled mode: the card reports each frame it finished with (on its own thread). The output thread
+   reuses the slot and schedules the next frame; `owner` is cleared under `m` before the output is freed. */
+class OutCallback : public IDeckLinkVideoOutputCallback {
+  public:
+    explicit OutCallback(mc_dl_out *o) : owner_(o) { pthread_mutex_init(&m_, nullptr); }
+    void detach() {
+        pthread_mutex_lock(&m_);
+        owner_ = nullptr;
+        pthread_mutex_unlock(&m_);
+    }
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID, LPVOID *ppv) override {
+        *ppv = nullptr;
+        return E_NOINTERFACE;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++ref_; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        ULONG r = --ref_;
+        if (r == 0) delete this;
+        return r;
+    }
+    HRESULT STDMETHODCALLTYPE ScheduledFrameCompleted(IDeckLinkVideoFrame *frame, BMDOutputFrameCompletionResult result) override {
+        pthread_mutex_lock(&m_);
+        if (mc_dl_out *o = owner_) {
+            pthread_mutex_lock(&o->box.lock);
+            int slot = -1;
+            for (int i = 0; i < o->nframes; i++)
+                if ((IDeckLinkVideoFrame *)o->frames[i] == frame) slot = i;
+            int r = result == bmdOutputFrameDisplayedLate ? MC_DL_DONE_LATE
+                  : result == bmdOutputFrameDropped       ? MC_DL_DONE_DROPPED
+                  : result == bmdOutputFrameFlushed       ? MC_DL_DONE_FLUSHED
+                                                          : MC_DL_DONE_COMPLETED;
+            mc_dl_sched_completed(&o->sched, slot, r);
+            o->completions++;
+            pthread_cond_signal(&o->box.cond);
+            pthread_mutex_unlock(&o->box.lock);
+        }
+        pthread_mutex_unlock(&m_);
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE ScheduledPlaybackHasStopped() override {
+        pthread_mutex_lock(&m_);
+        if (mc_dl_out *o = owner_) {
+            pthread_mutex_lock(&o->box.lock);
+            o->playback_stopped = true;
+            pthread_cond_signal(&o->box.cond);
+            pthread_mutex_unlock(&o->box.lock);
+        }
+        pthread_mutex_unlock(&m_);
+        return S_OK;
+    }
+
+  private:
+    ~OutCallback() { pthread_mutex_destroy(&m_); }
+    std::atomic<ULONG> ref_{1};
+    pthread_mutex_t m_;
+    mc_dl_out *owner_;
 };
 
 /* Frame index (1…n-1) where removing or repeating one stereo sample is least audible: the flattest spot. */
@@ -405,7 +488,9 @@ struct DlAudioClock {
     void write(mc_dl_out *o) {
         if (pend.empty()) return;
         uint32_t want = (uint32_t)(pend.size() / 2), written = 0;
-        if (o->output->WriteAudioSamplesSync(pend.data(), want, &written) != S_OK) written = 0;
+        HRESULT hr = o->scheduled ? o->output->ScheduleAudioSamples(pend.data(), want, 0, MC_AUDIO_RATE, &written)
+                                  : o->output->WriteAudioSamplesSync(pend.data(), want, &written);
+        if (hr != S_OK) written = 0;
         if (written > want) written = want;
         if (written < want) o->st_short.fetch_add(1, std::memory_order_relaxed);
         pend.erase(pend.begin(), pend.begin() + (size_t)written * 2);
@@ -416,6 +501,140 @@ struct DlAudioClock {
     }
 };
 
+/* Moves the audio that arrived since the last loop to the card (drift-corrected). Output thread. */
+static void dl_audio_step(mc_dl_out *o, std::vector<float> &fbuf, DlAudioClock &clock) {
+    pthread_mutex_lock(&o->alock);
+    int n = o->afifo.count;
+    if ((int)fbuf.size() < (n + 1) * 2) fbuf.resize((size_t)(n + 1) * 2);   // +1: room for a repeated sample
+    if (n > 0) n = mc_afifo_read(&o->afifo, fbuf.data(), n);
+    pthread_mutex_unlock(&o->alock);
+    uint32_t buffered = 0;
+    if (o->output->GetBufferedAudioSampleFrameCount(&buffered) == S_OK) n = clock.correct(o, fbuf, n, buffered);
+    if (n > 0) {
+        size_t at = clock.pend.size();
+        clock.pend.resize(at + (size_t)n * 2);
+        mc_float_to_s32(fbuf.data(), clock.pend.data() + at, n * 2);
+    }
+    clock.write(o);
+}
+
+/* Writes one BGRA picture into a card frame (UYVY, or BGRA with the external keyer). */
+static void dl_fill_frame(mc_dl_out *o, IDeckLinkMutableVideoFrame *f, const uint8_t *src, int src_stride) {
+    FrameAccess access(f, true);
+    uint8_t *dst = (uint8_t *)access.bytes();
+    if (dst && o->keyer) {
+        int rb = (int)f->GetRowBytes();
+        for (int y = 0; y < o->height; y++)
+            memcpy(dst + (size_t)y * rb, src + (size_t)y * src_stride, (size_t)o->width * 4);
+    } else if (dst) {
+        mc_bgra_to_uyvy(src, src_stride, dst, (int)f->GetRowBytes(), o->width, o->height);
+    }
+}
+
+/* Scheduled playback (opt-in): the card's clock decides when frames go out. This thread converts each new
+   picture into a free slot, keeps `preroll` frames queued on the card (repeating the last picture when the
+   render side is late) and moves the schedule ahead if the card ran past it. */
+static void *dl_out_thread_sched(void *arg) {
+    mc_dl_out *o = (mc_dl_out *)arg;
+    std::vector<uint8_t> local((size_t)o->width * o->height * 4);
+    std::vector<float> fbuf;
+    DlAudioClock clock(o->fps_num, o->fps_den);
+    for (;;) {
+        pthread_mutex_lock(&o->box.lock);
+        // also wake every 20 ms: audio keeps flowing and an underrun is refilled even without new pictures
+        struct timespec ts;
+        clock_gettime(CLOCK_REALTIME, &ts);
+        ts.tv_nsec += 20 * 1000000;
+        if (ts.tv_nsec >= 1000000000) { ts.tv_sec++; ts.tv_nsec -= 1000000000; }
+        while (!o->box.has_frame &&
+#ifdef __APPLE__
+               !o->pending_pb &&
+#endif
+               !o->box.stop && o->completions == 0) {
+            if (pthread_cond_timedwait(&o->box.cond, &o->box.lock, &ts) != 0) break;
+        }
+        if (o->box.stop) {
+            pthread_mutex_unlock(&o->box.lock);
+            break;
+        }
+        o->completions = 0;
+        const uint8_t *src = nullptr;
+        int src_stride = o->width * 4;
+        int slot = -1;
+#ifdef __APPLE__
+        CVPixelBufferRef pb = o->pending_pb;
+        o->pending_pb = nullptr;
+        if (pb) {
+            if (o->box.has_frame) o->box.dropped++;
+            o->box.has_frame = 0;
+            slot = mc_dl_sched_free_slot(&o->sched);
+            pthread_mutex_unlock(&o->box.lock);
+            bool ok = slot >= 0 && CVPixelBufferGetPixelFormatType(pb) == kCVPixelFormatType_32BGRA &&
+                      (int)CVPixelBufferGetWidth(pb) == o->width && (int)CVPixelBufferGetHeight(pb) == o->height &&
+                      CVPixelBufferLockBaseAddress(pb, kCVPixelBufferLock_ReadOnly) == kCVReturnSuccess;
+            if (ok) {
+                src = (const uint8_t *)CVPixelBufferGetBaseAddress(pb);
+                src_stride = (int)CVPixelBufferGetBytesPerRow(pb);
+                if (src) dl_fill_frame(o, o->frames[slot], src, src_stride);
+                CVPixelBufferUnlockBaseAddress(pb, kCVPixelBufferLock_ReadOnly);
+            }
+            CVPixelBufferRelease(pb);
+            if (!ok || !src) slot = -1;
+        } else
+#endif
+        if (o->box.has_frame) {
+            bool ok = o->box.width == o->width && o->box.height == o->height;
+            if (ok) memcpy(local.data(), o->box.data, local.size());
+            o->box.has_frame = 0;
+            slot = ok ? mc_dl_sched_free_slot(&o->sched) : -1;
+            pthread_mutex_unlock(&o->box.lock);
+            if (slot >= 0) dl_fill_frame(o, o->frames[slot], local.data(), o->width * 4);
+        } else {
+            pthread_mutex_unlock(&o->box.lock);
+        }
+
+        // SDK calls stay outside box.lock: the completion callback takes it.
+        BMDTimeValue stream_time = 0;
+        double speed = 0;
+        bool have_time = o->sched.started &&
+                         o->output->GetScheduledStreamTime(o->time_scale, &stream_time, &speed) == S_OK;
+        uint32_t buffered = 0;
+        if (o->output->GetBufferedVideoFrameCount(&buffered) != S_OK) buffered = 0;
+        int todo_slot[MC_DL_SCHED_MAX_SLOTS];
+        int64_t todo_index[MC_DL_SCHED_MAX_SLOTS];
+        int ntodo = 0;
+        pthread_mutex_lock(&o->box.lock);
+        if (slot >= 0) mc_dl_sched_set_latest(&o->sched, slot);
+        if (have_time && o->frame_dur > 0) mc_dl_sched_resync(&o->sched, stream_time / o->frame_dur);
+        int b = (int)buffered;
+        while (ntodo < MC_DL_SCHED_MAX_SLOTS && mc_dl_sched_next(&o->sched, b, &todo_slot[ntodo], &todo_index[ntodo])) {
+            ntodo++;
+            b++;
+        }
+        pthread_mutex_unlock(&o->box.lock);
+        for (int i = 0; i < ntodo; i++) {
+            if (o->output->ScheduleVideoFrame(o->frames[todo_slot[i]], todo_index[i] * o->frame_dur, o->frame_dur,
+                                              o->time_scale) != S_OK) {
+                pthread_mutex_lock(&o->box.lock);
+                // undo this and the later ones (their times follow this one)
+                for (int j = ntodo - 1; j >= i; j--) mc_dl_sched_unschedule(&o->sched, todo_slot[j]);
+                pthread_mutex_unlock(&o->box.lock);
+                break;
+            }
+        }
+        pthread_mutex_lock(&o->box.lock);
+        bool start = mc_dl_sched_should_start(&o->sched);
+        pthread_mutex_unlock(&o->box.lock);
+        if (start && o->output->StartScheduledPlayback(0, o->time_scale, 1.0) == S_OK) {
+            pthread_mutex_lock(&o->box.lock);
+            o->sched.started = 1;
+            pthread_mutex_unlock(&o->box.lock);
+        }
+        dl_audio_step(o, fbuf, clock);
+    }
+    return nullptr;
+}
+
 static void *dl_out_thread(void *arg) {
     mc_dl_out *o = (mc_dl_out *)arg;
     std::vector<uint8_t> local((size_t)o->width * o->height * 4);
@@ -423,45 +642,60 @@ static void *dl_out_thread(void *arg) {
     DlAudioClock clock(o->fps_num, o->fps_den);
     for (;;) {
         pthread_mutex_lock(&o->box.lock);
+#ifdef __APPLE__
+        while (!o->box.has_frame && !o->pending_pb && !o->box.stop) pthread_cond_wait(&o->box.cond, &o->box.lock);
+#else
         while (!o->box.has_frame && !o->box.stop) pthread_cond_wait(&o->box.cond, &o->box.lock);
+#endif
         if (o->box.stop) {
             pthread_mutex_unlock(&o->box.lock);
             break;
         }
-        bool ok = o->box.width == o->width && o->box.height == o->height;
-        if (ok) memcpy(local.data(), o->box.data, local.size());
-        o->box.has_frame = 0;
-        pthread_mutex_unlock(&o->box.lock);
-        if (!ok) continue;
+        const uint8_t *src = local.data();
+        int src_stride = o->width * 4;
+#ifdef __APPLE__
+        CVPixelBufferRef pb = o->pending_pb;
+        o->pending_pb = nullptr;
+        if (pb) {
+            if (o->box.has_frame) o->box.dropped++;   // the newer frame wins
+            o->box.has_frame = 0;
+            pthread_mutex_unlock(&o->box.lock);       // read the pixel buffer without the lock
+            bool ok = CVPixelBufferGetPixelFormatType(pb) == kCVPixelFormatType_32BGRA &&
+                      (int)CVPixelBufferGetWidth(pb) == o->width && (int)CVPixelBufferGetHeight(pb) == o->height &&
+                      CVPixelBufferLockBaseAddress(pb, kCVPixelBufferLock_ReadOnly) == kCVReturnSuccess;
+            if (ok) {
+                src = (const uint8_t *)CVPixelBufferGetBaseAddress(pb);
+                src_stride = (int)CVPixelBufferGetBytesPerRow(pb);
+                if (!src) {
+                    CVPixelBufferUnlockBaseAddress(pb, kCVPixelBufferLock_ReadOnly);
+                    ok = false;
+                }
+            }
+            if (!ok) {
+                CVPixelBufferRelease(pb);
+                continue;
+            }
+        } else
+#endif
+        {
+            bool ok = o->box.width == o->width && o->box.height == o->height;
+            if (ok) memcpy(local.data(), o->box.data, local.size());
+            o->box.has_frame = 0;
+            pthread_mutex_unlock(&o->box.lock);
+            if (!ok) continue;
+        }
 
         IDeckLinkMutableVideoFrame *f = o->frames[o->which];
         o->which ^= 1;
-        {
-            FrameAccess access(f, true);
-            uint8_t *dst = (uint8_t *)access.bytes();
-            if (dst && o->keyer) {
-                int rb = (int)f->GetRowBytes();
-                for (int y = 0; y < o->height; y++)
-                    memcpy(dst + (size_t)y * rb, local.data() + (size_t)y * o->width * 4, (size_t)o->width * 4);
-            } else if (dst) {
-                mc_bgra_to_uyvy(local.data(), o->width * 4, dst, (int)f->GetRowBytes(), o->width, o->height);
-            }
+        dl_fill_frame(o, f, src, src_stride);
+#ifdef __APPLE__
+        if (pb) {   // copied into the card frame: the pool may reuse it now
+            CVPixelBufferUnlockBaseAddress(pb, kCVPixelBufferLock_ReadOnly);
+            CVPixelBufferRelease(pb);
         }
+#endif
         o->output->DisplayVideoFrameSync(f);
-
-        pthread_mutex_lock(&o->alock);
-        int n = o->afifo.count;
-        if ((int)fbuf.size() < (n + 1) * 2) fbuf.resize((size_t)(n + 1) * 2);   // +1: room for a repeated sample
-        if (n > 0) n = mc_afifo_read(&o->afifo, fbuf.data(), n);
-        pthread_mutex_unlock(&o->alock);
-        uint32_t buffered = 0;
-        if (o->output->GetBufferedAudioSampleFrameCount(&buffered) == S_OK) n = clock.correct(o, fbuf, n, buffered);
-        if (n > 0) {
-            size_t at = clock.pend.size();
-            clock.pend.resize(at + (size_t)n * 2);
-            mc_float_to_s32(fbuf.data(), clock.pend.data() + at, n * 2);
-        }
-        clock.write(o);
+        dl_audio_step(o, fbuf, clock);
     }
     return nullptr;
 }
@@ -500,6 +734,11 @@ extern "C" int mc_decklink_out_modes(int device_index, char *buf, int bufsize) {
 
 extern "C" mc_dl_out *mc_decklink_out_open(int device_index, int width, int height, int fps_num, int fps_den,
                                            int external_key, int interlaced, char *err, int errlen) {
+    return mc_decklink_out_open2(device_index, width, height, fps_num, fps_den, external_key, interlaced, 0, err, errlen);
+}
+
+extern "C" mc_dl_out *mc_decklink_out_open2(int device_index, int width, int height, int fps_num, int fps_den,
+                                            int external_key, int interlaced, int flags, char *err, int errlen) {
     auto fail = [&](const char *msg) -> mc_dl_out * {
         if (err && errlen > 0) snprintf(err, errlen, "%s", msg);
         return nullptr;
@@ -514,6 +753,8 @@ extern "C" mc_dl_out *mc_decklink_out_open(int device_index, int width, int heig
     // Find a display mode matching the program format; prefer progressive. Interlaced (2.8.9): fps is the
     // frame rate (half the field rate) and only an upper/lower-field-first mode will do.
     BMDDisplayMode chosen = bmdModeUnknown;
+    BMDTimeValue chosen_dur = 0;
+    BMDTimeScale chosen_scale = 0;
     for (int pass = 0; pass < 2 && chosen == bmdModeUnknown; pass++) {
         IDeckLinkDisplayModeIterator *mit = nullptr;
         if (out->GetDisplayModeIterator(&mit) != S_OK || !mit) break;
@@ -526,7 +767,11 @@ extern "C" mc_dl_out *mc_decklink_out_open(int device_index, int width, int heig
             bool rateOk = (int64_t)scale * fps_den == (int64_t)dur * fps_num;
             bool prog = m->GetFieldDominance() == bmdProgressiveFrame;
             bool inter = m->GetFieldDominance() == bmdUpperFieldFirst || m->GetFieldDominance() == bmdLowerFieldFirst;
-            if (sizeOk && rateOk && (interlaced ? inter : (pass == 1 || prog))) chosen = m->GetDisplayMode();
+            if (sizeOk && rateOk && (interlaced ? inter : (pass == 1 || prog))) {
+                chosen = m->GetDisplayMode();
+                chosen_dur = dur;
+                chosen_scale = scale;
+            }
             m->Release();
             if (chosen != bmdModeUnknown) break;
         }
@@ -576,7 +821,15 @@ extern "C" mc_dl_out *mc_decklink_out_open(int device_index, int width, int heig
         keyer->Enable(true);        // external: fill on SDI A, key on SDI B
         keyer->SetLevel(255);
     }
-    for (int i = 0; i < 2; i++) {
+    bool sched = (flags & MC_DL_OUT_SCHEDULED) && chosen_dur > 0 && chosen_scale > 0;
+    o->scheduled = sched;
+    o->nframes = sched ? 6 : 2;
+    if (sched) {
+        o->frame_dur = chosen_dur;
+        o->time_scale = chosen_scale;
+        mc_dl_sched_init(&o->sched, o->nframes, 3);   // 3 frames queued on the card (~50–100 ms)
+    }
+    for (int i = 0; i < o->nframes; i++) {
         BMDPixelFormat pf = keyer ? bmdFormat8BitBGRA : bmdFormat8BitYUV;
         int rowBytes = keyer ? width * 4 : width * 2;
         if (out->CreateVideoFrame(width, height, rowBytes, pf, bmdFrameFlagDefault, &o->frames[i]) != S_OK) {
@@ -590,15 +843,42 @@ extern "C" mc_dl_out *mc_decklink_out_open(int device_index, int width, int heig
             return fail("출력 프레임 생성 실패");
         }
     }
+    if (o->scheduled) {
+        o->callback = new OutCallback(o);
+        if (out->SetScheduledFrameCompletionCallback(o->callback) != S_OK) {
+            // the card refuses: run the classic (synchronous) way rather than not at all
+            o->callback->detach();
+            o->callback->Release();
+            o->callback = nullptr;
+            o->scheduled = false;
+            fprintf(stderr, "[decklink] scheduled playback unavailable, using synchronous output\n");
+        }
+    }
     mc_mailbox_init(&o->box);
     pthread_mutex_init(&o->alock, nullptr);
     mc_afifo_init(&o->afifo, MC_AUDIO_RATE);
-    pthread_create(&o->thread, nullptr, dl_out_thread, o);
+    pthread_create(&o->thread, nullptr, o->scheduled ? dl_out_thread_sched : dl_out_thread, o);
     return o;
 }
 
 extern "C" void mc_decklink_out_video(mc_dl_out *o, const uint8_t *bgra, int stride) {
     if (o && bgra) mc_mailbox_put(&o->box, bgra, o->width, o->height, stride);
+}
+
+extern "C" void mc_decklink_out_pixelbuffer(mc_dl_out *o, void *pixel_buffer) {
+#ifdef __APPLE__
+    if (!o || !pixel_buffer) return;
+    CVPixelBufferRef pb = CVPixelBufferRetain((CVPixelBufferRef)pixel_buffer);
+    pthread_mutex_lock(&o->box.lock);
+    CVPixelBufferRef old = o->pending_pb;
+    if (old) o->box.dropped++;
+    o->pending_pb = pb;
+    pthread_cond_signal(&o->box.cond);
+    pthread_mutex_unlock(&o->box.lock);
+    if (old) CVPixelBufferRelease(old);
+#else
+    (void)o; (void)pixel_buffer;
+#endif
 }
 
 extern "C" void mc_decklink_out_audio(mc_dl_out *o, const float *stereo, int frames) {
@@ -618,6 +898,16 @@ extern "C" void mc_decklink_out_stats(mc_dl_out *o, mc_dl_out_stats *s) {
     s->samples_inserted = o->st_inserted.load(std::memory_order_relaxed);
     s->resyncs = o->st_resyncs.load(std::memory_order_relaxed);
     s->short_writes = o->st_short.load(std::memory_order_relaxed);
+    if (o->scheduled) {
+        pthread_mutex_lock(&o->box.lock);
+        s->scheduled = 1;
+        s->frames_late = o->sched.late;
+        s->frames_dropped = o->sched.dropped;
+        s->frames_repeated = o->sched.repeated;
+        s->frames_skipped = o->sched.skipped;
+        s->schedule_resyncs = o->sched.resyncs;
+        pthread_mutex_unlock(&o->box.lock);
+    }
 }
 
 extern "C" void mc_decklink_out_close(mc_dl_out *o) {
@@ -627,6 +917,29 @@ extern "C" void mc_decklink_out_close(mc_dl_out *o) {
     pthread_cond_signal(&o->box.cond);
     pthread_mutex_unlock(&o->box.lock);
     pthread_join(o->thread, nullptr);
+    if (o->scheduled) {
+        // Stop now, wait (bounded) for the card to confirm, then no more callbacks into this output.
+        bool started = o->sched.started;
+        if (started && o->output->StopScheduledPlayback(0, nullptr, 0) == S_OK) {
+            int64_t until = mc_now_us() + 1000000;
+            pthread_mutex_lock(&o->box.lock);
+            while (!o->playback_stopped && mc_now_us() < until) {
+                pthread_mutex_unlock(&o->box.lock);
+                mc_sleep_us(5000);
+                pthread_mutex_lock(&o->box.lock);
+            }
+            pthread_mutex_unlock(&o->box.lock);
+        }
+        o->output->SetScheduledFrameCompletionCallback(nullptr);
+        if (o->callback) {
+            o->callback->detach();
+            o->callback->Release();
+            o->callback = nullptr;
+        }
+    }
+#ifdef __APPLE__
+    if (o->pending_pb) { CVPixelBufferRelease(o->pending_pb); o->pending_pb = nullptr; }
+#endif
     if (o->keyer) {
         o->keyer->Disable();
         o->keyer->Release();
@@ -643,6 +956,104 @@ extern "C" void mc_decklink_out_close(mc_dl_out *o) {
     delete o;
 }
 
+/* ------------------------------ hotplug ---------------------------- */
+
+namespace {
+class HotplugCallback : public IDeckLinkDeviceNotificationCallback {
+  public:
+    HotplugCallback(mc_decklink_hotplug_cb cb, void *user) : cb_(cb), user_(user) { pthread_mutex_init(&m_, nullptr); }
+    void detach() {   // after this returns, the user callback is never called again
+        pthread_mutex_lock(&m_);
+        cb_ = nullptr;
+        pthread_mutex_unlock(&m_);
+    }
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID, LPVOID *ppv) override {
+        *ppv = nullptr;
+        return E_NOINTERFACE;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++ref_; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        ULONG r = --ref_;
+        if (r == 0) delete this;
+        return r;
+    }
+    HRESULT STDMETHODCALLTYPE DeckLinkDeviceArrived(IDeckLink *dev) override { report(dev, 1); return S_OK; }
+    HRESULT STDMETHODCALLTYPE DeckLinkDeviceRemoved(IDeckLink *dev) override { report(dev, 0); return S_OK; }
+
+  private:
+    ~HotplugCallback() { pthread_mutex_destroy(&m_); }
+    void report(IDeckLink *dev, int arrived) {
+        if (!dev) return;
+#ifdef __APPLE__
+        CFStringRef name = nullptr;
+#else
+        const char *name = nullptr;
+#endif
+        std::string n = (dev->GetDisplayName(&name) == S_OK) ? dl_string(name) : std::string("DeckLink");
+        pthread_mutex_lock(&m_);
+        if (cb_) cb_(user_, arrived, n.c_str());
+        pthread_mutex_unlock(&m_);
+    }
+    std::atomic<ULONG> ref_{1};
+    pthread_mutex_t m_;
+    mc_decklink_hotplug_cb cb_;
+    void *user_;
+};
+
+pthread_mutex_t g_hp_lock = PTHREAD_MUTEX_INITIALIZER;
+IDeckLinkDiscovery *g_hp_discovery = nullptr;
+HotplugCallback *g_hp_cb = nullptr;
+}  // namespace
+
+extern "C" int mc_decklink_hotplug_start(mc_decklink_hotplug_cb cb, void *user) {
+    if (!cb) return 0;
+    pthread_mutex_lock(&g_hp_lock);
+    if (g_hp_discovery) {   // already on
+        pthread_mutex_unlock(&g_hp_lock);
+        return 1;
+    }
+    IDeckLinkDiscovery *d = CreateDeckLinkDiscoveryInstance();
+    if (!d) {
+        pthread_mutex_unlock(&g_hp_lock);
+        return 0;
+    }
+    HotplugCallback *h = new HotplugCallback(cb, user);
+    if (d->InstallDeviceNotifications(h) != S_OK) {
+        h->detach();
+        h->Release();
+        d->Release();
+        pthread_mutex_unlock(&g_hp_lock);
+        return 0;
+    }
+    g_hp_discovery = d;
+    g_hp_cb = h;
+    pthread_mutex_unlock(&g_hp_lock);
+    return 1;
+}
+
+extern "C" void mc_decklink_hotplug_stop(void) {
+    pthread_mutex_lock(&g_hp_lock);
+    IDeckLinkDiscovery *d = g_hp_discovery;
+    HotplugCallback *h = g_hp_cb;
+    g_hp_discovery = nullptr;
+    g_hp_cb = nullptr;
+    pthread_mutex_unlock(&g_hp_lock);
+    if (d) {
+        d->UninstallDeviceNotifications();
+        d->Release();
+    }
+    if (h) {
+        h->detach();
+        h->Release();
+    }
+}
+
+extern "C" int mc_decklink_find_device(const char *name, int prev_index) {
+    std::vector<char> buf(8192);
+    mc_decklink_list(buf.data(), (int)buf.size());
+    return mc_dl_match_device(buf.data(), name, prev_index);
+}
+
 #else /* !MC_HAVE_DECKLINK */
 
 extern "C" int mc_decklink_available(void) { return 0; }
@@ -656,15 +1067,23 @@ extern "C" mc_dl_in *mc_decklink_in_open(int, mc_callbacks, char *err, int errle
 }
 extern "C" void mc_decklink_in_close(mc_dl_in *) {}
 extern "C" int mc_decklink_out_modes(int, char *buf, int bufsize) { if (buf && bufsize > 0) buf[0] = 0; return 0; }
+extern "C" mc_dl_out *mc_decklink_out_open2(int, int, int, int, int, int, int, int, char *err, int errlen) {
+    if (err && errlen > 0) snprintf(err, errlen, "DeckLink SDK 없이 빌드됨");
+    return nullptr;
+}
 extern "C" mc_dl_out *mc_decklink_out_open(int, int, int, int, int, int, int, char *err, int errlen) {
     if (err && errlen > 0) snprintf(err, errlen, "DeckLink SDK 없이 빌드됨");
     return nullptr;
 }
 extern "C" void mc_decklink_out_video(mc_dl_out *, const uint8_t *, int) {}
+extern "C" void mc_decklink_out_pixelbuffer(mc_dl_out *, void *) {}
 extern "C" void mc_decklink_out_audio(mc_dl_out *, const float *, int) {}
 extern "C" void mc_decklink_out_stats(mc_dl_out *, mc_dl_out_stats *s) {
     if (s) memset(s, 0, sizeof(*s));
 }
 extern "C" void mc_decklink_out_close(mc_dl_out *) {}
+extern "C" int mc_decklink_hotplug_start(mc_decklink_hotplug_cb, void *) { return 0; }
+extern "C" void mc_decklink_hotplug_stop(void) {}
+extern "C" int mc_decklink_find_device(const char *, int) { return -1; }
 
 #endif
