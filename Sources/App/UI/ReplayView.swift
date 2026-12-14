@@ -624,6 +624,27 @@ struct ReplaySettingsSheet: View {
     @ObservedObject var replay = ReplayEngine.shared
     @Environment(\.dismiss) private var dismiss
 
+    /// Cut / Mix / Wipe / Stinger 1–4 and, for Mix and Wipe, the duration. A stinger without media says so (it cuts).
+    private func takeRow(_ title: String, _ take: Binding<ReplayTake>, _ ms: Binding<Int>) -> some View {
+        HStack {
+            Picker(title, selection: take) {
+                ForEach(ReplayTake.allCases) { t in
+                    if let slot = t.stingerSlot, engine.input(withID: engine.stingers[slot - 1].inputID) == nil {
+                        Text(t.label + " (" + L("미디어 없음") + ")").foregroundColor(.secondary).tag(t)
+                    } else {
+                        Text(t.label).tag(t)
+                    }
+                }
+            }
+            if take.wrappedValue.hasDuration {
+                Stepper(value: ms, in: 100...5000, step: 100) {
+                    Text(String(format: "%.1fs", Double(ms.wrappedValue) / 1000)).monospacedDigit()
+                }
+                .fixedSize()
+            }
+        }
+    }
+
     private var formatTag: Binding<String> {
         Binding(get: {
                     let st = replay.settings
@@ -721,6 +742,10 @@ struct ReplaySettingsSheet: View {
                 }
                 Section(L("재생 설정")) {
                     Toggle(L("REPLAY → 프로그램: 이벤트가 끝나면 원래 화면으로 돌아가기"), isOn: $replay.settings.autoReturn)
+                    // 2.9.6 (#132, otiumvisuals): the switch used going in and on the automatic return (default: cut)
+                    takeRow(L("REPLAY → 프로그램: 들어갈 때"), $replay.settings.inTransition, $replay.settings.inDurationMs)
+                    takeRow(L("돌아올 때"), $replay.settings.outTransition, $replay.settings.outDurationMs)
+                        .disabled(!replay.settings.autoReturn)
                     Toggle(L("새 클립을 자동으로 Video Cue 'Replays' 목록에 추가"), isOn: $replay.settings.toVideoCue)
                     Stepper(value: $replay.settings.videoCuePlayer, in: 1...VideoCueEngine.maxPlayers) {
                         Text(Lf("Video Cue 플레이어 %@", "\(replay.settings.videoCuePlayer)"))

@@ -1396,6 +1396,75 @@ final class SwitcherEngine {
         switchEvents.send()
     }
 
+    /// 2.9.6 (#132): how `takeDirect` brings an input to Program.
+    enum DirectTake: Equatable { case cut, transition(TransitionType), stinger(Int) }
+
+    /// 2.9.6 (#132, Replay → Program): put `id` on Program with a cut, a transition or a stinger, without
+    /// touching the operator's Preview for good. Transitions run Preview → Program, so Preview shows `id` while
+    /// it runs and gets the operator's input back when it is done (unless the operator changed Preview meanwhile).
+    /// Falls back to a cut when a transition / stinger / T-bar is already moving, the stinger has no media,
+    /// or the input can't go through Preview.
+    func takeDirect(_ id: UUID, _ how: DirectTake, durationMs: Int) {
+        if refusedOffAir(id) || id == programID { return }
+        if how == .cut { cutDirect(id); return }
+        var busy = false
+        withState { busy = $0.transitionActive || $0.stinger != nil || $0.manualT != nil }
+        busy = busy || transitioning || stingerActive != nil || tbar > 0.0001 || layoutExitToken != nil
+            || directTakeTimer != nil || overlayUpdateOnly(id) != nil
+        var noMedia = false
+        if case .stinger(let slot) = how {
+            noMedia = !stingers.indices.contains(slot - 1) || input(withID: stingers[slot - 1].inputID) == nil
+                || stingers[slot - 1].inputID == id
+        }
+        guard !busy, !noMedia else {
+            lastMessage = noMedia ? L("Stinger 미디어가 없어 컷으로 전환했습니다") : L("다른 전환이 진행 중이라 컷으로 전환했습니다")
+            cutDirect(id)
+            return
+        }
+        let keep = previewID, from = programID
+        setPreview(id)
+        guard previewID == id else { cutDirect(id); return }
+        switch how {
+        case .cut: break
+        case .transition(let type): autoTransition(type, durationMs: durationMs)
+        case .stinger(let slot): stinger(slot)
+        }
+        let start = CACurrentMediaTime()
+        // Back to the operator's Preview: only while Preview still holds what this take left there
+        // (`id` before the swap, the old Program after it); an operator's own Preview pick wins.
+        func restore() {
+            guard !transitioning, stingerActive == nil, previewID == id || previewID == from || previewID == nil else { return }
+            setPreview(keep.flatMap { input(withID: $0) != nil ? $0 : nil })
+        }
+        let t = Timer(timeInterval: 0.05, repeats: true) { [weak self] t in
+            MainActor.assumeIsolated {
+                guard let self else { t.invalidate(); return }
+                let elapsed = CACurrentMediaTime() - start
+                let moving = self.transitioning || self.stingerActive != nil
+                var done = false
+                if self.previewID != id && self.previewID != from && self.previewID != nil {
+                    done = true                                         // the operator picked a Preview: leave it
+                } else if self.programID == id && !moving {
+                    restore(); done = true                              // taken
+                } else if !moving && self.programID == from && elapsed > 1.0 {
+                    // the transition never started (Preview changed during the audio wait, stinger refused): cut
+                    let cutTo = self.previewID == id
+                    restore()
+                    if cutTo { self.cutDirect(id) }
+                    done = true
+                } else if !moving && self.programID != from && self.programID != id {
+                    restore(); done = true                              // someone else took Program
+                } else if elapsed > 40 {
+                    restore(); done = true
+                }
+                if done { t.invalidate(); self.directTakeTimer = nil }
+            }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        directTakeTimer = t
+    }
+    @ObservationIgnored private var directTakeTimer: Timer?
+
     func autoTransition(_ type: TransitionType, durationMs: Int) {
         let d = max(0.05, Double(durationMs) / 1000)
         guard stingerActive == nil, let incoming = previewID else { return }

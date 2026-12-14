@@ -3457,5 +3457,10 @@
   "GPU 대기 한 번 (실험적)": "One GPU wait (experimental)",
   "Program·Preview·버스·디스플레이가 패스마다가 아니라 프레임마다 한 번만 GPU를 기다립니다. 렌더는 조금 빨라지지만, 시험에서 NDI로 되돌려 받는 소리의 끊김이 늘었습니다. 앱을 다시 시작하면 적용됩니다.": "Program, Preview, buses and displays wait for the GPU once per frame instead of once per pass. Rendering gets a little faster, but in testing, sound received back over NDI had more dropouts. Takes effect when the app restarts.",
   "외부 출력 목록에 출력마다 소스 표시": "Show each output's source in the External Outputs list",
-  "External Outputs 왼쪽 목록에서 이름 뒤에 보내는 그림을 보여 줍니다 (→ Program, → Output 2: Preview, → 3. 카메라).": "The External Outputs list shows the picture each output sends after its name (→ Program, → Output 2: Preview, → 3. Camera)."
+  "External Outputs 왼쪽 목록에서 이름 뒤에 보내는 그림을 보여 줍니다 (→ Program, → Output 2: Preview, → 3. 카메라).": "The External Outputs list shows the picture each output sends after its name (→ Program, → Output 2: Preview, → 3. Camera).",
+  "REPLAY → 프로그램: 들어갈 때": "REPLAY → PROGRAM: going in",
+  "돌아올 때": "Coming back",
+  "미디어 없음": "no media",
+  "Stinger 미디어가 없어 컷으로 전환했습니다": "The stinger has no media, so it cut instead",
+  "다른 전환이 진행 중이라 컷으로 전환했습니다": "Another transition was running, so it cut instead"
 }

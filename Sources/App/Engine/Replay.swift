@@ -34,6 +34,11 @@ struct ReplaySettings: Codable, Equatable {
     var preRoll: Double = 0               // seconds added before Mark In when playing events
     var toVideoCue = false                // every new clip (Mark Out) also goes to Video Cue › "Replays"
     var videoCuePlayer = 1                // … of this Video Cue player
+    // 2.9.6 (#132, otiumvisuals): how "Replay → Program" goes in and comes back. Default: cut both ways (as before).
+    var inTransition: ReplayTake = .cut
+    var inDurationMs = 500
+    var outTransition: ReplayTake = .cut
+    var outDurationMs = 500
 
     static let maxCameras = 4
 
@@ -106,6 +111,42 @@ struct ReplaySettings: Codable, Equatable {
         preRoll = c.value(.preRoll, d.preRoll)
         toVideoCue = c.value(.toVideoCue, d.toVideoCue)
         videoCuePlayer = c.value(.videoCuePlayer, d.videoCuePlayer)
+        inTransition = c.value(.inTransition, d.inTransition)
+        inDurationMs = c.value(.inDurationMs, d.inDurationMs)
+        outTransition = c.value(.outTransition, d.outTransition)
+        outDurationMs = c.value(.outDurationMs, d.outDurationMs)
+    }
+}
+
+/// 2.9.6 (#132): the switch "Replay → Program" uses (in, and the automatic return).
+enum ReplayTake: String, Codable, CaseIterable, Identifiable {
+    case cut, mix, wipe, stinger1, stinger2, stinger3, stinger4
+    var id: String { rawValue }
+    var stingerSlot: Int? {
+        switch self {
+        case .stinger1: return 1
+        case .stinger2: return 2
+        case .stinger3: return 3
+        case .stinger4: return 4
+        default: return nil
+        }
+    }
+    var label: String {
+        switch self {
+        case .cut: return L("컷")
+        case .mix: return "Mix"
+        case .wipe: return "Wipe"
+        default: return "Stinger \(stingerSlot ?? 1)"
+        }
+    }
+    var hasDuration: Bool { self == .mix || self == .wipe }
+    var direct: SwitcherEngine.DirectTake {
+        switch self {
+        case .cut: return .cut
+        case .mix: return .transition(.fade)
+        case .wipe: return .transition(.wipe)
+        default: return .stinger(stingerSlot ?? 1)
+        }
     }
 }
 struct ReplayEvent: Identifiable, Equatable {
@@ -1430,7 +1471,7 @@ final class ReplayEngine: ObservableObject {
         }
         if e.programID != a.id { returnToID = e.programID }
         playEvent(ev, channels: [0])
-        if e.programID != a.id { e.cutDirect(a.id) }
+        if e.programID != a.id { e.takeDirect(a.id, settings.inTransition.direct, durationMs: settings.inDurationMs) }
         return nil
     }
 
@@ -1438,7 +1479,7 @@ final class ReplayEngine: ObservableObject {
         guard channels.contains(0), settings.autoReturn, let back = returnToID, let e = engine,
               let a = e.inputs.first(where: { ($0 as? ReplayInput)?.channel == 0 }), e.programID == a.id else { return }
         returnToID = nil
-        if e.input(withID: back) != nil { e.cutDirect(back) }
+        if e.input(withID: back) != nil { e.takeDirect(back, settings.outTransition.direct, durationMs: settings.outDurationMs) }
     }
 
     // MARK: Timecode
