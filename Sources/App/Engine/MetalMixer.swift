@@ -527,13 +527,17 @@ final class MetalMixer {
     /// A command buffer that starts only after every earlier one of this mixer has finished (see `gpuOrder`).
     private func orderedCommand() -> MTLCommandBuffer? {
         guard let c = queue.makeCommandBuffer() else { return nil }
-        if gpuOrderValue > 0 { c.encodeWaitForEvent(gpuOrder, value: gpuOrderValue) }
+        // 2.9.5: only with one GPU wait per tick. With the 2.9.4 waits (the default) the CPU waits after every
+        // pass, which already orders them: no event, exactly the 2.9.4 command stream.
+        if !SwitcherEngine.legacyGPUWaits, gpuOrderValue > 0 { c.encodeWaitForEvent(gpuOrder, value: gpuOrderValue) }
         return c
     }
 
     private func submit(_ cmd: MTLCommandBuffer, keep: [CVMetalTexture], wait: Bool? = nil) {
-        gpuOrderValue &+= 1
-        cmd.encodeSignalEvent(gpuOrder, value: gpuOrderValue)
+        if !SwitcherEngine.legacyGPUWaits {
+            gpuOrderValue &+= 1
+            cmd.encodeSignalEvent(gpuOrder, value: gpuOrderValue)
+        }
         let mustWait = wait ?? !deferWaits
         if !mustWait, !keep.isEmpty { cmd.addCompletedHandler { _ in withExtendedLifetime(keep) {} } }  // before commit
         cmd.commit()
