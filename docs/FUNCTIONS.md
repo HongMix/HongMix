@@ -50,7 +50,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [입력 (Input)](#입력-input) | 39 | 53 | 24 |
 | [레이어 · 위치 (Input Layers & Position)](#레이어--위치-input-layers--position) | 22 | 31 | 11 |
 | [타이틀 · 데이터 · 시계 · 자막 (Titles & Data)](#타이틀--데이터--시계--자막-titles--data) | 57 | 59 | 27 |
-| [목록 · 미디어 · Video Cue (Lists & Media)](#목록--미디어--video-cue-lists--media) | 46 | 47 | 17 |
+| [목록 · 미디어 · Video Cue (Lists & Media)](#목록--미디어--video-cue-lists--media) | 53 | 54 | 24 |
 | [웹 브라우저 (Browser)](#웹-브라우저-browser) | 9 | 9 | 1 |
 | [NDI / SRT / OMT](#ndi--srt--omt) | 4 | 4 | 2 |
 | [멀티뷰 · 모니터 · MultiLayout (MultiView)](#멀티뷰--모니터--multilayout-multiview) | 15 | 17 | 12 |
@@ -61,7 +61,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [창 · 화면 (Windows & UI)](#창--화면-windows--ui) | 17 | 18 | 18 |
 | [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 60 | 67 | 45 |
 | [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 20 | 20 | 20 |
-| **합계** | **474** | **655** | **250** |
+| **합계** | **481** | **662** | **257** |
 
 ## 전환 (Transition)
 
@@ -378,6 +378,13 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `ListShuffle` | Input=list | 목록을 섞습니다. |
 | `NextPicture` | [Input] | 다음 사진·슬라이드로 넘깁니다. Input이 없으면 Program, 다음으로 Preview의 Photos·PDF 입력을 씁니다. |
 | `PreviousPicture` | [Input] | 이전 사진·슬라이드로 넘깁니다 (Input은 NextPicture와 같음). |
+| `AudioPlayerAdd` <sup>HM</sup> | Value=file or folder | 오디오 파일 또는 폴더의 오디오 파일(이름순)을 Audio Player 목록 끝에 추가합니다. |
+| `AudioPlayerPlay` <sup>HM</sup> | Value | Value = 보이는 재생목록의 곡 번호(1 = 첫 곡): 바로 재생(크로스페이드). 비우면 선택한(또는 첫) 곡을 재생하고, 일시정지 중이면 이어서 재생합니다. |
+| `AudioPlayerPause` <sup>HM</sup> |  | Audio Player를 일시정지합니다 (짧은 페이드). |
+| `AudioPlayerPlayPause` <sup>HM</sup> |  | Audio Player 재생 / 일시정지 전환. |
+| `AudioPlayerStop` <sup>HM</sup> |  | Audio Player를 정지합니다 (0.3초 페이드아웃). |
+| `AudioPlayerNext` <sup>HM</sup> |  | 다음 곡 (크로스페이드). |
+| `AudioPlayerPrevious` <sup>HM</sup> |  | 이전 곡. 3초가 지났으면 처음부터 다시. |
 | `VideoCueGo` <sup>HM</sup> | [Player=n or Input=Video Cue] | 다음 큐를 시작합니다 (크로스페이드). Player=n 또는 Video Cue 입력으로 플레이어를 고릅니다 (기본 1). |
 | `VideoCueStop` <sup>HM</sup> | [Player=n or Input=Video Cue] | 재생 중인 큐를 페이드아웃합니다. |
 | `VideoCuePanic` <sup>HM</sup> | [Player=n or Input=Video Cue] | 즉시 검은 화면과 무음으로 바꿉니다. |

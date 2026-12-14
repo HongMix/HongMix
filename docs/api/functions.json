@@ -6257,7 +6257,19 @@
   "ko": "오디오 파일 또는 폴더의 오디오 파일(이름순)을 Audio Player 목록 끝에 추가합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "file",
+    "optional": false,
+    "format": "file or folder"
+   }
+  ],
+  "category": "Inputs",
+  "state": [],
+  "since": "2.9.6",
+  "safe": true
  },
  {
   "name": "AudioPlayerPlay",
@@ -6267,7 +6279,18 @@
   "ko": "Value = 보이는 재생목록의 곡 번호(1 = 첫 곡): 바로 재생(크로스페이드). 비우면 선택한(또는 첫) 곡을 재생하고, 일시정지 중이면 이어서 재생합니다.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false
+   }
+  ],
+  "category": "Inputs",
+  "state": [],
+  "since": "2.9.6",
+  "safe": true
  },
  {
   "name": "AudioPlayerPause",
@@ -6277,7 +6300,12 @@
   "ko": "Audio Player를 일시정지합니다 (짧은 페이드).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "Inputs",
+  "state": [],
+  "since": "2.9.6",
+  "safe": true
  },
  {
   "name": "AudioPlayerPlayPause",
@@ -6287,7 +6315,12 @@
   "ko": "Audio Player 재생 / 일시정지 전환.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "Inputs",
+  "state": [],
+  "since": "2.9.6",
+  "safe": true
  },
  {
   "name": "AudioPlayerStop",
@@ -6297,7 +6330,12 @@
   "ko": "Audio Player를 정지합니다 (0.3초 페이드아웃).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "Inputs",
+  "state": [],
+  "since": "2.9.6",
+  "safe": true
  },
  {
   "name": "AudioPlayerNext",
@@ -6307,7 +6345,12 @@
   "ko": "다음 곡 (크로스페이드).",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "Inputs",
+  "state": [],
+  "since": "2.9.6",
+  "safe": true
  },
  {
   "name": "AudioPlayerPrevious",
@@ -6317,7 +6360,12 @@
   "ko": "이전 곡. 3초가 지났으면 처음부터 다시.",
   "aliases": [],
   "scope": "all",
-  "hongmix_extension": true
+  "hongmix_extension": true,
+  "args": [],
+  "category": "Inputs",
+  "state": [],
+  "since": "2.9.6",
+  "safe": true
  },
  {
   "name": "VideoCueGo",

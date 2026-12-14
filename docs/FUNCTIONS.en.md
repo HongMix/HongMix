@@ -50,7 +50,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Input](#input) | 39 | 53 | 24 |
 | [Input Layers & Position](#input-layers--position) | 22 | 31 | 11 |
 | [Titles, Data, Clocks & Captions](#titles-data-clocks--captions) | 57 | 59 | 27 |
-| [Lists, Media & Video Cue](#lists-media--video-cue) | 46 | 47 | 17 |
+| [Lists, Media & Video Cue](#lists-media--video-cue) | 53 | 54 | 24 |
 | [Browser](#browser) | 9 | 9 | 1 |
 | [NDI / SRT / OMT](#ndi--srt--omt) | 4 | 4 | 2 |
 | [MultiView, Monitors & MultiLayout](#multiview-monitors--multilayout) | 15 | 17 | 12 |
@@ -61,7 +61,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Windows & UI](#windows--ui) | 17 | 18 | 18 |
 | [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 60 | 67 | 45 |
 | [Test hooks](#appendix-test-hooks) | 20 | 20 | 20 |
-| **Total** | **474** | **655** | **250** |
+| **Total** | **481** | **662** | **257** |
 
 ## Transition
 
@@ -378,6 +378,13 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `ListShuffle` | Input=list | Shuffles the list. |
 | `NextPicture` | [Input] | Next photo or slide; without Input the Photos / PDF input on Program, else in Preview. |
 | `PreviousPicture` | [Input] | Previous photo or slide (Input as NextPicture). |
+| `AudioPlayerAdd` <sup>HM</sup> | Value=file or folder | Adds an audio file, or a folder's audio files (by name), to the end of the Audio Player list. |
+| `AudioPlayerPlay` <sup>HM</sup> | Value | Value = track number in the shown playlist (1 = first): plays it now (crossfades). Empty: plays the selected (or first) track; resumes when paused. |
+| `AudioPlayerPause` <sup>HM</sup> |  | Pauses the Audio Player (short fade). |
+| `AudioPlayerPlayPause` <sup>HM</sup> |  | Play / pause toggle of the Audio Player. |
+| `AudioPlayerStop` <sup>HM</sup> |  | Stops the Audio Player (0.3 s fade-out). |
+| `AudioPlayerNext` <sup>HM</sup> |  | Next track (crossfade). |
+| `AudioPlayerPrevious` <sup>HM</sup> |  | Previous track; more than 3 s in restarts the track. |
 | `VideoCueGo` <sup>HM</sup> | [Player=n or Input=Video Cue] | Starts the next cue (crossfade). Player=n or a Video Cue Input picks the player (default 1). |
 | `VideoCueStop` <sup>HM</sup> | [Player=n or Input=Video Cue] | Fades the live cue out. |
 | `VideoCuePanic` <sup>HM</sup> | [Player=n or Input=Video Cue] | Black and silence at once. |
