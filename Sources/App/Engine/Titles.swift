@@ -17,6 +17,12 @@ enum TitleTextMode: String, Codable, CaseIterable {
     case plain, countdown, clock, ticker
 }
 
+/// One colour stop of a shape gradient (position 0…1 along the gradient line).
+struct TitleGradientStop: Codable, Equatable {
+    var pos: Double
+    var color: String                   // #RRGGBB or #RRGGBBAA
+}
+
 /// One named element of a title (e.g. "Headline.Text", "Logo.Source", "Background.Fill").
 struct TitleField: Codable, Equatable, Identifiable {
     var id: String                      // element name used by SetText/SelectedName
@@ -39,6 +45,24 @@ struct TitleField: Codable, Equatable, Identifiable {
     var shadow: Bool = false            // text: soft drop shadow
     var strokeColor: String = ""        // text: outline colour ("" = none)
     var strokeWidth: Double = 0         // text: outline width, % of font size
+    // 3.0.0 (vMix GT import): all default to "as before", so existing titles draw exactly as they did
+    var wrap = false                    // text: lay out in the box (line breaks, wrapping, vertical align) instead of one line
+    var valign = ""                     // text: "" = old single line, or top | center | bottom (uses the box layout)
+    var lineSpacing: Double = 0         // text: line height as a multiple of the font's own (0 = the font's own)
+    var weight = ""                     // text: thin … black ("" = the `bold` switch)
+    var uppercase = false               // text: draw in capitals (the stored text stays as typed)
+    var gradient: [TitleGradientStop] = []   // shapes: 2+ colour stops, wins over `color2`
+    var gradX0: Double = 0              // gradient line, fractions of the box
+    var gradY0: Double = 0.5
+    var gradX1: Double = 1
+    var gradY1: Double = 0.5
+    var borderColor = ""                // shapes: outline colour ("" = none)
+    var borderWidth: Double = 0         // shapes: outline width, fraction of frame height
+    var ellipse = false                 // shapes: ellipse instead of rectangle
+    var opacity: Double = 1             // whole element
+    var rotation: Double = 0            // degrees clockwise about the box centre
+    var stretch = false                 // images: fill the box (no aspect ratio)
+    var originalFont = ""               // GT import: the font the file asked for when it isn't installed
     // table: `text` holds CSV (first row = header when tableHeader); font / size / colour / bold / shadow /
     // outline / corner radius as for text
     var tableHeader = true              // first row is the header (drawn in the header style)
@@ -96,6 +120,23 @@ struct TitleField: Codable, Equatable, Identifiable {
         shadow = c.value(.shadow, d.shadow)
         strokeColor = c.value(.strokeColor, d.strokeColor)
         strokeWidth = c.value(.strokeWidth, d.strokeWidth)
+        wrap = c.value(.wrap, d.wrap)
+        valign = c.value(.valign, d.valign)
+        lineSpacing = c.value(.lineSpacing, d.lineSpacing)
+        weight = c.value(.weight, d.weight)
+        uppercase = c.value(.uppercase, d.uppercase)
+        gradient = c.value(.gradient, d.gradient)
+        gradX0 = c.value(.gradX0, d.gradX0)
+        gradY0 = c.value(.gradY0, d.gradY0)
+        gradX1 = c.value(.gradX1, d.gradX1)
+        gradY1 = c.value(.gradY1, d.gradY1)
+        borderColor = c.value(.borderColor, d.borderColor)
+        borderWidth = c.value(.borderWidth, d.borderWidth)
+        ellipse = c.value(.ellipse, d.ellipse)
+        opacity = c.value(.opacity, d.opacity)
+        rotation = c.value(.rotation, d.rotation)
+        stretch = c.value(.stretch, d.stretch)
+        originalFont = c.value(.originalFont, d.originalFont)
         tableHeader = c.value(.tableHeader, d.tableHeader)
         tableColumns = c.value(.tableColumns, d.tableColumns)
         tableRows = c.value(.tableRows, d.tableRows)
@@ -670,17 +711,21 @@ enum TitleRenderer {
         cg.translateBy(x: 0, y: H)
         cg.scaleBy(x: 1, y: -1)
         let visible = doc.fields.filter { $0.visible }
-        let box = visible.reduce(CGRect.null) { $0.union(CGRect(x: $1.x * W, y: $1.y * H, width: $1.w * W, height: $1.h * H)) }
+        var baseAlpha: CGFloat = 1                      // the in/out effect's alpha (per-element opacity multiplies it)
+        let box = visible.reduce(CGRect.null) {
+            // (3.0.0: a shape outline reaches half its width outside the box; 0 for every older title)
+            $0.union(CGRect(x: $1.x * W, y: $1.y * H, width: $1.w * W, height: $1.h * H).insetBy(dx: -$1.borderWidth * H / 2, dy: -$1.borderWidth * H / 2))
+        }
         switch doc.inOutEffect {
         case .fade:
-            cg.setAlpha(e)
+            cg.setAlpha(e); baseAlpha = e
             cg.translateBy(x: 0, y: (1 - e) * H * 0.03)
         case .slideLeft:
-            cg.setAlpha(min(1, e * 2.5))
+            cg.setAlpha(min(1, e * 2.5)); baseAlpha = min(1, e * 2.5)
             let dist = box.isNull ? W * 0.5 : box.maxX + W * 0.02
             cg.translateBy(x: -(1 - e) * dist, y: 0)
         case .slideUp:
-            cg.setAlpha(min(1, e * 2.5))
+            cg.setAlpha(min(1, e * 2.5)); baseAlpha = min(1, e * 2.5)
             let dist = box.isNull ? H * 0.3 : H - box.minY + H * 0.02
             cg.translateBy(x: 0, y: (1 - e) * dist)
         case .wipe:
@@ -689,7 +734,7 @@ enum TitleRenderer {
             }
         case .pop:
             let s = 0.6 + 0.4 * e + 0.06 * sin(e * .pi)     // slight overshoot
-            cg.setAlpha(min(1, e * 1.8))
+            cg.setAlpha(min(1, e * 1.8)); baseAlpha = min(1, e * 1.8)
             if !box.isNull {
                 cg.translateBy(x: box.midX, y: box.midY)
                 cg.scaleBy(x: s, y: s)
@@ -700,14 +745,34 @@ enum TitleRenderer {
 
         for f in visible {
             let rect = CGRect(x: f.x * W, y: f.y * H, width: f.w * W, height: f.h * H)
+            // 3.0.0: per-element opacity / rotation (only when set: untouched titles take no extra step)
+            let wrapped = f.opacity < 1 || f.rotation != 0
+            if wrapped {
+                cg.saveGState()
+                if f.opacity < 1 { cg.setAlpha(baseAlpha * CGFloat(max(0, f.opacity))) }
+                if f.rotation != 0 {
+                    cg.translateBy(x: rect.midX, y: rect.midY)
+                    cg.rotate(by: CGFloat(f.rotation) * .pi / 180)
+                    cg.translateBy(x: -rect.midX, y: -rect.midY)
+                }
+            }
             switch f.kind {
             case .shape:
                 cg.saveGState()
-                let path: CGPath = f.cornerRadius > 0
+                let path: CGPath = f.ellipse
+                    ? CGPath(ellipseIn: rect, transform: nil)
+                    : f.cornerRadius > 0
                     ? CGPath(roundedRect: rect, cornerWidth: min(rect.width / 2, CGFloat(f.cornerRadius) * H),
                              cornerHeight: min(rect.height / 2, CGFloat(f.cornerRadius) * H), transform: nil)
                     : CGPath(rect: rect, transform: nil)
-                if !f.color2.isEmpty, HexColor.parse(f.color2) != nil,
+                if f.gradient.count >= 2, let grad = Self.gradient(f.gradient) {
+                    cg.addPath(path)
+                    cg.clip()
+                    cg.drawLinearGradient(grad,
+                                          start: CGPoint(x: rect.minX + CGFloat(f.gradX0) * rect.width, y: rect.minY + CGFloat(f.gradY0) * rect.height),
+                                          end: CGPoint(x: rect.minX + CGFloat(f.gradX1) * rect.width, y: rect.minY + CGFloat(f.gradY1) * rect.height),
+                                          options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+                } else if !f.color2.isEmpty, HexColor.parse(f.color2) != nil,
                    let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
                                          colors: [HexColor.cgColor(f.color), HexColor.cgColor(f.color2)] as CFArray,
                                          locations: [0, 1]) {
@@ -723,11 +788,21 @@ enum TitleRenderer {
                     cg.fillPath()
                 }
                 cg.restoreGState()
+                if f.borderWidth > 0, HexColor.parse(f.borderColor) != nil {       // 3.0.0: outline
+                    cg.saveGState()
+                    cg.setStrokeColor(HexColor.cgColor(f.borderColor))
+                    cg.setLineWidth(max(0.5, CGFloat(f.borderWidth) * H))
+                    cg.addPath(path)
+                    cg.strokePath()
+                    cg.restoreGState()
+                }
             case .image:
                 if let img = images.image(f.imagePath) {
                     let ia = CGFloat(img.width) / CGFloat(max(1, img.height))
                     var r = rect
-                    if rect.width / max(1, rect.height) > ia {
+                    if f.stretch {
+                        // 3.0.0: fill the box, aspect ratio ignored
+                    } else if rect.width / max(1, rect.height) > ia {
                         r.size.width = rect.height * ia
                         r.origin.x = rect.midX - r.width / 2
                     } else {
@@ -747,11 +822,12 @@ enum TitleRenderer {
                 case .countdown: text = countdown
                 case .clock: text = clock
                 }
-                drawText(text, field: f, rect: rect, frameH: H, in: cg,
+                drawText(f.uppercase ? text.uppercased() : text, field: f, rect: rect, frameH: H, in: cg,
                          ticker: f.mode == .ticker ? doc.tickerSpeed : nil, tickerTime: tickerTime)
             case .table:
                 drawTable(f, rect: rect, frameH: H, in: cg, time: tickerTime)
             }
+            if wrapped { cg.restoreGState() }
         }
         cg.restoreGState()
     }
@@ -820,7 +896,38 @@ enum TitleRenderer {
         }
     }
 
+    /// Gradient from colour stops (sorted by position). nil when a colour doesn't parse.
+    static func gradient(_ stops: [TitleGradientStop]) -> CGGradient? {
+        let sorted = stops.sorted { $0.pos < $1.pos }
+        guard sorted.allSatisfy({ HexColor.parse($0.color) != nil }) else { return nil }
+        return CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                          colors: sorted.map { HexColor.cgColor($0.color) } as CFArray,
+                          locations: sorted.map { CGFloat(max(0, min(1, $0.pos))) })
+    }
+
+    /// CoreText weight (-1…1) for a weight name ("light", "semibold" …); nil = unknown name.
+    static func weightValue(_ name: String) -> CGFloat? {
+        switch name.lowercased() {
+        case "thin": return -0.6
+        case "extralight", "ultralight": return -0.5
+        case "light": return -0.4
+        case "regular", "normal": return 0
+        case "medium": return 0.23
+        case "semibold", "demibold": return 0.3
+        case "bold": return 0.4
+        case "extrabold", "ultrabold", "heavy": return 0.56
+        case "black": return 0.62
+        default: return nil
+        }
+    }
+
     static func font(_ f: TitleField, size: CGFloat) -> CTFont {
+        if let w = weightValue(f.weight) {                      // 3.0.0: named weight
+            let base = CTFontCreateWithName(f.fontName as CFString, size, nil)
+            let attrs: [CFString: Any] = [kCTFontFamilyNameAttribute: CTFontCopyFamilyName(base),
+                                          kCTFontTraitsAttribute: [kCTFontWeightTrait: w]]
+            return CTFontCreateWithFontDescriptor(CTFontDescriptorCreateWithAttributes(attrs as CFDictionary), size, nil)
+        }
         if f.bold {
             let bold = CTFontCreateWithName((f.fontName + " Bold") as CFString, size, nil)
             // fall back to a traits-bold variant when "<name> Bold" doesn't exist
@@ -834,6 +941,10 @@ enum TitleRenderer {
     static func drawText(_ text: String, field f: TitleField, rect: CGRect, frameH: CGFloat, in cg: CGContext,
                          ticker: Double?, tickerTime: Double) {
         guard !text.isEmpty else { return }
+        if ticker == nil && (f.wrap || !f.valign.isEmpty) {     // 3.0.0: box layout (imported GT titles)
+            drawTextBlock(text, field: f, rect: rect, frameH: frameH, in: cg)
+            return
+        }
         var size = CGFloat(f.fontSize) * frameH
         func makeLine(_ s: CGFloat, stroke: Bool) -> CTLine {
             var attrs: [NSAttributedString.Key: Any] = [
@@ -882,6 +993,98 @@ enum TitleRenderer {
             cg.textPosition = .zero
         }
         CTLineDraw(line, cg)
+        cg.restoreGState()
+    }
+
+    /// 3.0.0: text laid out inside its box: explicit line breaks, word wrapping (`wrap`), line spacing and
+    /// vertical alignment. The font shrinks until everything fits, like the single-line path does.
+    static func drawTextBlock(_ text: String, field f: TitleField, rect: CGRect, frameH: CGFloat, in cg: CGContext) {
+        let paragraphs = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+            .components(separatedBy: "\n")
+        let stroked = !f.strokeColor.isEmpty && f.strokeWidth > 0 && HexColor.parse(f.strokeColor) != nil
+        struct Row { var line: CTLine; var strokeLine: CTLine?; var width: CGFloat; var ascent: CGFloat; var pitch: CGFloat }
+        func attrs(_ s: CGFloat, stroke: Bool) -> [NSAttributedString.Key: Any] {
+            var a: [NSAttributedString.Key: Any] = [
+                NSAttributedString.Key(kCTFontAttributeName as String): font(f, size: s),
+                NSAttributedString.Key(kCTForegroundColorAttributeName as String): HexColor.cgColor(f.color),
+            ]
+            if stroke {
+                a[NSAttributedString.Key(kCTStrokeColorAttributeName as String)] = HexColor.cgColor(f.strokeColor)
+                a[NSAttributedString.Key(kCTStrokeWidthAttributeName as String)] = max(1, f.strokeWidth) * 2
+            }
+            return a
+        }
+        func layout(_ s: CGFloat) -> [Row] {
+            var rows: [Row] = []
+            let mult = f.lineSpacing > 0 ? CGFloat(min(4, max(0.5, f.lineSpacing))) : 1
+            for p in paragraphs {
+                let src = p.isEmpty ? " " : p
+                let plain = NSAttributedString(string: src, attributes: attrs(s, stroke: false))
+                let edge = stroked ? NSAttributedString(string: src, attributes: attrs(s, stroke: true)) : nil
+                var ranges: [CFRange] = []
+                if f.wrap {
+                    let ts = CTTypesetterCreateWithAttributedString(plain)
+                    var start = 0
+                    while start < plain.length {
+                        let n = max(1, CTTypesetterSuggestLineBreak(ts, start, Double(max(1, rect.width))))
+                        ranges.append(CFRange(location: start, length: n))
+                        start += n
+                    }
+                } else {
+                    ranges = [CFRange(location: 0, length: plain.length)]
+                }
+                for r in ranges {
+                    let nsr = NSRange(location: r.location, length: r.length)
+                    let line = CTLineCreateWithAttributedString(plain.attributedSubstring(from: nsr))
+                    var a: CGFloat = 0, d: CGFloat = 0, l: CGFloat = 0
+                    let w = CGFloat(CTLineGetTypographicBounds(line, &a, &d, &l)) - CGFloat(CTLineGetTrailingWhitespaceWidth(line))
+                    rows.append(Row(line: line,
+                                    strokeLine: edge.map { CTLineCreateWithAttributedString($0.attributedSubstring(from: nsr)) },
+                                    width: max(0, w), ascent: a, pitch: (a + d + l) * mult))
+                }
+            }
+            return rows
+        }
+        var size = CGFloat(f.fontSize) * frameH
+        var rows = layout(size)
+        var tries = 0
+        func overflows(_ r: [Row]) -> Bool {
+            r.reduce(0) { $0 + $1.pitch } > rect.height + 0.5 || (!f.wrap && (r.map(\.width).max() ?? 0) > rect.width + 0.5)
+        }
+        while overflows(rows) && size > 8 && tries < 30 {
+            size *= 0.92
+            rows = layout(size)
+            tries += 1
+        }
+        let total = rows.reduce(0) { $0 + $1.pitch }
+        var y = rect.minY
+        switch f.valign {
+        case "center": y = rect.midY - total / 2
+        case "bottom": y = rect.maxY - total
+        default: break
+        }
+        cg.saveGState()
+        cg.clip(to: rect.insetBy(dx: -size * 0.25, dy: -size * 0.3))
+        for r in rows {
+            var x = rect.minX
+            if f.align == "center" { x = rect.midX - r.width / 2 } else if f.align == "right" { x = rect.maxX - r.width }
+            cg.saveGState()
+            cg.translateBy(x: x, y: y + r.ascent)
+            cg.scaleBy(x: 1, y: -1)
+            if f.shadow {
+                cg.setShadow(offset: CGSize(width: size * 0.04, height: -size * 0.06), blur: size * 0.18,
+                             color: CGColor(gray: 0, alpha: 0.75))
+            }
+            cg.textPosition = .zero
+            if let sl = r.strokeLine {
+                CTLineDraw(sl, cg)
+                cg.setShadow(offset: .zero, blur: 0, color: nil)
+                cg.textPosition = .zero
+            }
+            CTLineDraw(r.line, cg)
+            cg.restoreGState()
+            y += r.pitch
+        }
         cg.restoreGState()
     }
 
