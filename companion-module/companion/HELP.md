@@ -18,4 +18,6 @@ Control HongMix from Companion, with live feedback.
 
 **More feedback and variables (HongMix 2.9.5+):** *Any state value* lights a key from any field of HongMix's state, e.g. `outputs.0.running` = `true` or `inputs.2.meterL` > `-20`. *Input: a state field is on* covers muted, tally, signal lost, playing and more. Variables: `state_…` for every top-level value, and `input_3_volume`, `input_3_meterL`, `output_1_running`, `bus_A_muted`, `hyperdeck_1_status` and so on.
 
+**ME 2 (HongMix 2.9.6+):** turn ME 2 on in HongMix (Settings › ME 2, three steps) or with the action *ME 2: on / off*. Actions: ME 2 input to Preview / to Program, ME 2 Cut, ME 2 Auto, ME 2 overlays 1–4, ME 2 fade to black, Cut both, Auto both, ME 2 follow ME 1 / own, Master fade to black. Feedbacks: input on ME 2 Program (orange) / ME 2 Preview (green), ME 2 on, ME 2 FTB, Master FTB, ME 2 follows. Variables: `me2_on`, `me2_program`, `me2_preview` (and their `_name`). The preset page *ME 2* has 32 buttons: inputs 1–16 to ME 2 Preview, the ME 2 keys, and the both-ME / Master keys. While ME 2 is off, HongMix ignores ME 2 buttons and every ME 2 feedback stays dark. Turning ME 2 off is refused while an output, stream or recording shows it.
+
 Anything else in the HongMix API: the action "Any API function".

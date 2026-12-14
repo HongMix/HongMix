@@ -113,3 +113,27 @@ test('Video Cue player 2: its own variables, player 1 keeps the old names', () =
 	assert.equal(v.vc2_cue_2_name, 'Ad 2')
 	assert.equal(v.vc1_live_name, undefined, 'player 1 has no second set of names')
 })
+
+test('ME 2: feedbacks and variables follow /api/state, all off while ME 2 is off', () => {
+	const on = {
+		...S,
+		inputs: S.inputs.map((i) => ({ ...i, me2Tally: i.number === 2 ? 1 : i.number === 1 ? 2 : 0 })),
+		me2: { on: true, program: 2, preview: 1, follow: false, ftb: true, overlays: [{ channel: 1, input: 3, on: true }] },
+		master: { ftb: false, overlays: [] },
+	}
+	assert.equal(feedbackState(on, 'me2_on'), true)
+	assert.equal(feedbackState(on, 'me2_program', { input: '2' }), true)
+	assert.equal(feedbackState(on, 'me2_preview', { input: '1' }), true)
+	assert.equal(feedbackState(on, 'me2_program', { input: '3' }), false)
+	assert.equal(feedbackState(on, 'me2_ftb'), true)
+	assert.equal(feedbackState(on, 'master_ftb'), false)
+	const v = variableValues(on)
+	assert.equal(v.me2_on, 'true')
+	assert.equal(v.me2_program, 2)
+	assert.equal(v.me2_preview_name, 'Colour')
+	const off = { ...S, me2: { on: false } }
+	for (const id of ['me2_on', 'me2_ftb', 'master_ftb', 'me2_follow']) assert.equal(feedbackState(off, id), false)
+	assert.equal(feedbackState(off, 'me2_program', { input: '2' }), false)
+	assert.equal(variableValues(off).me2_program, 0)
+	assert.equal(variableValues(S).me2_on, 'false') // HongMix before 2.9.6: no "me2" at all
+})

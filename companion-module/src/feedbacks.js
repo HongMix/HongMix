@@ -47,6 +47,13 @@ export function feedbackDefinitions(self) {
 		]),
 		changes_on_take: fb('Changes: On take (changes wait)', YELLOW),
 		changes_waiting: fb('Changes: some are waiting for a take', YELLOW),
+		// ME 2 (HongMix 2.9.6+): tally colours as in HongMix's ME 2 window
+		me2_program: fb('ME 2: input is on ME 2 Program', ORANGE, [input]),
+		me2_preview: fb('ME 2: input is on ME 2 Preview', GREEN, [input]),
+		me2_on: fb('ME 2 is on', ORANGE),
+		me2_ftb: fb('ME 2: fade to black is on', RED),
+		master_ftb: fb('Master: fade to black is on', RED),
+		me2_follow: fb('ME 2 follows ME 1', YELLOW),
 	}
 	for (const [id, d] of Object.entries(defs)) d.callback = (f) => feedbackState(self.state, id, f.options)
 

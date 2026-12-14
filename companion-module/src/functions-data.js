@@ -8012,5 +8012,190 @@ export default [
 				"format": "Above|Below|Left|Right[,gap]"
 			}
 		]
+	},
+	{
+		"name": "{ME2On,ME2Off,ME2OnOff}",
+		"category": "ME 2",
+		"en": "Turns ME 2 (the second M/E) on or off. ME2On uses Settings › ME 2 (destination, sound bus, multiview). Off is refused while an output, stream, recording or multiview shows ME 2 (`ME 2 in use: …`) unless Value=Force. While ME 2 is off, every ME 2 and Master function answers `ME 2 off` and does nothing. Switching functions take `Mix=1` for ME 2 (compatibility); Companion: use the HongMix module's ME 2 actions.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": true,
+				"format": "Force"
+			}
+		],
+		"state": [
+			"me2"
+		]
+	},
+	{
+		"name": "SetMEName",
+		"category": "ME 2",
+		"en": "ME 2's name (Value=2,name).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "2,name"
+			}
+		],
+		"state": [
+			"me2"
+		]
+	},
+	{
+		"name": "SetME2Transition",
+		"category": "ME 2",
+		"en": "ME 2's AUTO transition (Fade, Merge, Wipe, Slide, Fly, CrossZoom, Zoom) and duration.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "effect[,ms]"
+			}
+		],
+		"state": [
+			"me2"
+		]
+	},
+	{
+		"name": "SetME2AudioBus",
+		"category": "ME 2",
+		"en": "Bus that carries ME 2's sound (follows ME 2's video). Master keeps ME 1's sound. The bus's own sends fade back when ME 2 lets it go.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": false,
+				"values": [
+					"A",
+					"B",
+					"C",
+					"D",
+					"E",
+					"F",
+					"G",
+					"None"
+				]
+			}
+		],
+		"state": [
+			"me2"
+		]
+	},
+	{
+		"name": "{ME2Follow,ME2Own}",
+		"category": "ME 2",
+		"en": "ME 2 follows ME 1 (takes ME 1's Program with its own AUTO) / switches on its own. Switching on ME 2 itself makes it Own.",
+		"scope": "all",
+		"safe": true,
+		"args": [],
+		"state": [
+			"me2"
+		]
+	},
+	{
+		"name": "{CutBoth,AutoBoth}",
+		"category": "ME 2",
+		"en": "ME 1's Preview to both MEs at once, CUT / AUTO. Inputs set to Only ME 1 / Only ME 2 stay off the other ME.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true
+			}
+		],
+		"state": [
+			"program",
+			"preview",
+			"me2"
+		]
+	},
+	{
+		"name": "SetInputDestination",
+		"category": "ME 2",
+		"en": "An input's ME destination (XML: `hmDestination` when not Normal).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": false
+			},
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": false,
+				"values": [
+					"Normal",
+					"Both",
+					"ME1",
+					"ME2"
+				]
+			}
+		],
+		"state": [
+			"me2"
+		]
+	},
+	{
+		"name": "SetME2Stinger",
+		"category": "ME 2",
+		"en": "ME 2's stinger clip (`Stinger1 Mix=1`). None = same as ME 1's Stinger 1. One clip can't play on both MEs at once.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "input[,cut point ms] or None"
+			}
+		],
+		"state": [
+			"me2"
+		]
+	},
+	{
+		"name": "MasterOverlay1–2{,In,Out,Off}",
+		"category": "ME 2",
+		"en": "Master Overlay 1–2, on top of both MEs (ME 2 on only). Without Input: the channel's last input.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true
+			}
+		],
+		"state": [
+			"master"
+		]
+	},
+	{
+		"name": "MasterFadeToBlack",
+		"category": "ME 2",
+		"en": "Both MEs and the Master Overlays to black (toggle; ME 2 on only).",
+		"scope": "all",
+		"safe": true,
+		"args": [],
+		"state": [
+			"master"
+		]
 	}
 ]

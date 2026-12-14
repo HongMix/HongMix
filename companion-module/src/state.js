@@ -43,6 +43,11 @@ export function variableDefinitions(state) {
 		talent_progress: { name: 'Talent Cue: time used (0–100, for a gauge)' },
 		talent_message: { name: 'Talent Cue: message on the display' },
 		held_changes: { name: 'Inputs whose changes wait for a take (On take)' },
+		me2_on: { name: 'ME 2 on (true/false)' },
+		me2_program: { name: 'ME 2 Program input number (0 = none or ME 2 off)' },
+		me2_program_name: { name: 'ME 2 Program input name' },
+		me2_preview: { name: 'ME 2 Preview input number (0 = none or ME 2 off)' },
+		me2_preview_name: { name: 'ME 2 Preview input name' },
 	}
 	for (const i of state?.inputs ?? []) defs[`input_${i.number}_name`] = { name: `Input ${i.number}: name` }
 	;(state?.videoCue?.cues ?? []).forEach((_, k) => (defs[`vc_cue_${k + 1}_name`] = { name: `Video Cue: cue ${k + 1} name` }))
@@ -92,6 +97,11 @@ export function variableValues(state) {
 		talent_progress: t.countUp ? 0 : percentUsed(Math.max(0, t.remaining ?? 0), t.duration),
 		talent_message: t.message ?? '',
 		held_changes: state.heldChanges ?? 0,
+		me2_on: String(!!state.me2?.on),
+		me2_program: state.me2?.on ? (state.me2.program ?? 0) : 0,
+		me2_program_name: state.me2?.on ? inputName(state, state.me2.program) : '',
+		me2_preview: state.me2?.on ? (state.me2.preview ?? 0) : 0,
+		me2_preview_name: state.me2?.on ? inputName(state, state.me2.preview) : '',
 	}
 	for (const i of state.inputs ?? []) v[`input_${i.number}_name`] = i.name
 	;(vc.cues ?? []).forEach((n, k) => (v[`vc_cue_${k + 1}_name`] = n))
@@ -159,6 +169,19 @@ export function feedbackState(state, id, o = {}) {
 			return (state.heldChanges ?? 0) > 0
 		case 'changes_on_take':
 			return state.changesDirectLive === false
+		// ME 2: everything is off while ME 2 is off (older HongMix: no "me2" at all)
+		case 'me2_on':
+			return !!state.me2?.on
+		case 'me2_program':
+			return !!state.me2?.on && state.me2.program === Number(o.input)
+		case 'me2_preview':
+			return !!state.me2?.on && state.me2.preview === Number(o.input)
+		case 'me2_ftb':
+			return !!state.me2?.on && !!state.me2.ftb
+		case 'master_ftb':
+			return !!state.me2?.on && !!state.master?.ftb
+		case 'me2_follow':
+			return !!state.me2?.on && !!state.me2.follow
 		default:
 			return false
 	}
