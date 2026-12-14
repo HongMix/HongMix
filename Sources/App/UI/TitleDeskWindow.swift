@@ -536,7 +536,9 @@ struct TitleDeskWindow: View {
         if cam.id != arCamera { arCamera = cam.id; arPeople = []; arOther = []; desk.arPick = nil }
         guard cam.video.age < 0.5, let pb = cam.video.latest() else { arPeople = []; arOther = []; return }
         arBusy = true
-        DispatchQueue.global(qos: .userInitiated).async {
+        // 3.0.0: utility, like ARFinder's own queue — a userInitiated caller of `ARFinder.queue.sync` raised the
+        // Vision search above the finder's QoS, competing with render / NDI while the desk is open on air.
+        DispatchQueue.global(qos: .utility).async {
             let f = host.find(pb)
             DispatchQueue.main.async {
                 if arCamera == cam.id { arPeople = f.people; arOther = f.other }
