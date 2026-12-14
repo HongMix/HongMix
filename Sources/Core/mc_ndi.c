@@ -147,6 +147,7 @@ struct mc_ndi_recv {
     atomic_int stop;
     atomic_int tally_pgm, tally_pvw, tally_dirty;
     atomic_int link;          // 1 = the NDI connection to the sender is up (even if no new frames arrive)
+    atomic_int reconnect;     // 1 = operator asked to reconnect now (mc_ndi_recv_reconnect): skip the backoff
     float *abuf;
     int abuf_frames;
     NDIlib_recv_instance_t ptz_inst;   // PTZ: live recv instance (guarded by g_ptz_lock), NULL when not connected
@@ -319,18 +320,24 @@ static void *ndi_recv_thread(void *arg) {
     /* reconnect after 5 s down, backing off 10 / 20 / 40 s while a slow source (discovery across subnets)
        never connects, so it isn't torn down before it can come up; back to 5 s once frames arrive */
     int64_t retry_us = 5000000;
+    int manual = 0;  // the next receiver comes from an operator reconnect: show "connecting"
     while (!atomic_load(&r->stop)) {
         NDIlib_recv_instance_t recv = ndi_recv_make(r);
         if (!recv) {
             ndi_rstatus(r, MC_STATE_ERROR, "NDI 수신기 생성 실패");
-            for (int i = 0; i < 10 && !atomic_load(&r->stop); i++) mc_sleep_us(200000);   // retry in 2 s
+            for (int i = 0; i < 10 && !atomic_load(&r->stop); i++) {   // retry in 2 s (at once on a reconnect request)
+                if (atomic_exchange(&r->reconnect, 0)) break;
+                mc_sleep_us(200000);
+            }
             continue;
         }
         pthread_mutex_lock(&g_ptz_lock);   // PTZ: publish the instance for mc_ndi_recv_ptz
         r->ptz_inst = recv;
         pthread_mutex_unlock(&g_ptz_lock);
         atomic_store(&r->tally_dirty, 1);  // a new receiver starts without tally
-        ndi_rstatus(r, MC_STATE_CONNECTING, retry++ ? "NDI 신호 없음 — 대기 중" : "NDI 연결 중");
+        atomic_store(&r->reconnect, 0);    // this new receiver is the reconnect: drop a request made meanwhile
+        ndi_rstatus(r, MC_STATE_CONNECTING, (retry++ && !manual) ? "NDI 신호 없음 — 대기 중" : "NDI 연결 중");
+        manual = 0;
         int connected = 0;
         int64_t last_frame = mc_now_us();
         int64_t last_link_check = 0, link_down_since = 0;
@@ -419,6 +426,13 @@ static void *ndi_recv_thread(void *arg) {
                 connected = 0;
                 ndi_rstatus(r, MC_STATE_CONNECTING, "NDI 신호 없음 — 대기 중");
             }
+            // Operator reconnect (menu / API): start over now with a fresh receiver (the sender's address is
+            // looked up again), and back to the 5 s wait so a source that comes back is picked up quickly.
+            if (atomic_exchange(&r->reconnect, 0)) {
+                retry_us = 5000000;
+                manual = 1;
+                break;
+            }
             // Down for 5 s: start over with a fresh receiver at the sender's current address.
             if (link_down_since && now - link_down_since > retry_us && now - made_at > retry_us) {
                 if (retry_us < 40000000) retry_us *= 2;
@@ -447,6 +461,7 @@ mc_ndi_recv *mc_ndi_recv_open(const char *source_name, int low_bandwidth, mc_cal
     atomic_init(&r->tally_pgm, 0);
     atomic_init(&r->tally_pvw, 0);
     atomic_init(&r->tally_dirty, 0);
+    atomic_init(&r->reconnect, 0);
     if (pthread_create(&r->thread, NULL, ndi_recv_thread, r) != 0) {
         free(r->name);
         free(r);
@@ -517,6 +532,10 @@ void mc_ndi_recv_diag(mc_ndi_recv *r, double *video_cb_ms, double *audio_gap_ms)
     if (!r) { *video_cb_ms = 0; *audio_gap_ms = 0; return; }
     *video_cb_ms = (double)atomic_exchange(&r->diag_video_cb_us, 0) / 1000.0;
     *audio_gap_ms = (double)atomic_exchange(&r->diag_audio_gap_us, 0) / 1000.0;
+}
+
+void mc_ndi_recv_reconnect(mc_ndi_recv *r) {
+    if (r) atomic_store(&r->reconnect, 1);   // the receive thread picks it up within ~200 ms; never blocks
 }
 
 int mc_ndi_recv_link(mc_ndi_recv *r) {
@@ -770,6 +789,7 @@ mc_ndi_recv *mc_ndi_recv_open(const char *n, int l, mc_callbacks cb) {
 void mc_ndi_recv_set_tally(mc_ndi_recv *r, int p, int v) { (void)r; (void)p; (void)v; }
 void mc_ndi_recv_close(mc_ndi_recv *r) { (void)r; }
 int mc_ndi_recv_link(mc_ndi_recv *r) { (void)r; return 0; }
+void mc_ndi_recv_reconnect(mc_ndi_recv *r) { (void)r; }
 void mc_ndi_recv_get_stats(mc_ndi_recv *r, mc_ndi_recv_stats *out) {
     (void)r; if (out) { memset(out, 0, sizeof(*out)); out->frame_age_ms = -1; out->drop_age_ms = -1; }
 }

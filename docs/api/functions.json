@@ -7066,6 +7066,28 @@
   "safe": true
  },
  {
+  "name": "NDIReconnect",
+  "section": "NDI/SRT/OMT",
+  "params": "Input=NDI",
+  "en": "Reconnects an NDI input now: a fresh receiver looks up the sender again, skipping the retry wait. The last picture stays until the new frames arrive.",
+  "ko": "NDI 입력을 바로 다시 연결합니다. 새 수신기가 송신기 주소를 다시 찾고, 재시도 대기를 건너뜁니다. 새 프레임이 올 때까지 마지막 화면이 남습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": false,
+    "format": "NDI"
+   }
+  ],
+  "category": "Inputs",
+  "state": [],
+  "since": "2.9.6",
+  "safe": true
+ },
+ {
   "name": "OMTSelectSourceByName",
   "section": "NDI/SRT/OMT",
   "params": "Input=OMT, Value=HOST (Source) or omt://host:port",

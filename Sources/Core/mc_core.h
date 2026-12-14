@@ -288,6 +288,9 @@ void mc_ndi_recv_set_tally(mc_ndi_recv *r, int program, int preview);
 void mc_ndi_recv_close(mc_ndi_recv *r);
 /* 1 = connected to the sender (frames may still be sparse: screen-capture senders send on change only). */
 int mc_ndi_recv_link(mc_ndi_recv *r);
+/* Ask the receive thread to drop its receiver and make a fresh one now (sender address looked up again),
+ * skipping the 10/20/40 s backoff. Only sets an atomic flag: safe from any thread, never blocks. */
+void mc_ndi_recv_reconnect(mc_ndi_recv *r);
 /* Receive health (read-only; the receive thread refreshes the SDK counters at 2 Hz, so this is cheap to poll).
  * Counters restart at 0 when the receiver is re-created after a reconnect. */
 typedef struct {

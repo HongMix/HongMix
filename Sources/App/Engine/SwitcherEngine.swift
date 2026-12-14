@@ -1768,6 +1768,11 @@ final class SwitcherEngine {
     // MARK: Outputs
 
     func addOutput(_ config: OutputConfig) {
+        var config = config
+        // NDI allows one sender per name: a new NDI output gets a free one ("HongMix Program 2" …)
+        if config.kind == .ndi, outputs.contains(where: { $0.config.kind == .ndi && $0.config.ndiName == config.ndiName }) {
+            config.ndiName = freeNDIName(config.ndiName)
+        }
         let o = OutputChannel(config: config)
         outputs.append(o)
         watch(o.id, o.objectWillChange, output: true)
@@ -1797,6 +1802,7 @@ final class SwitcherEngine {
 
     @discardableResult
     func startOutput(_ o: OutputChannel) -> String? {
+        if let m = ndiNameClash(o) { return o.refuse(m) }
         let r = o.start(format: format)
         switchEvents.send()
         return r
@@ -1813,10 +1819,27 @@ final class SwitcherEngine {
             addOutput(OutputConfig.defaultConfig(kind: .record))
         }
         for o in outputs where o.config.kind == kind && (filter?(o) ?? !o.config.returnFeed) {
-            if on && !o.running { o.start(format: format) }
+            if on && !o.running { if let m = ndiNameClash(o) { _ = o.refuse(m) } else { o.start(format: format) } }
             if !on && o.running { o.stop() }
         }
         switchEvents.send()
+    }
+
+    /// NDI allows one sender per name: a second output with the same NDI name can't start.
+    func ndiNameClash(_ o: OutputChannel) -> String? {
+        guard o.config.kind == .ndi,
+              let other = outputs.first(where: { $0 !== o && $0.running && $0.config.kind == .ndi && $0.config.ndiName == o.config.ndiName })
+        else { return nil }
+        return Lf("NDI 이름 '%@'은(는) '%@' 출력이 이미 쓰고 있습니다. 다른 이름을 고르세요", o.config.ndiName, other.config.name)
+    }
+
+    /// "HongMix Program", then "HongMix Program 2", 3 …: the first NDI name no output uses yet.
+    func freeNDIName(_ base: String = "HongMix Program") -> String {
+        let used = Set(outputs.filter { $0.config.kind == .ndi }.map(\.config.ndiName))
+        if !used.contains(base) { return base }
+        var n = 2
+        while used.contains("\(base) \(n)") { n += 1 }
+        return "\(base) \(n)"
     }
 
     func anyRunning(kind: OutputKind) -> Bool {
@@ -3365,7 +3388,20 @@ final class SwitcherEngine {
             watch(input.id, input.objectWillChange)
             input.start()
         }
-        for c in project.outputs {
+        // NDI allows one sender per name: a saved project with the same NDI name on two outputs still opens;
+        // the later ones are renamed "Name (2)", "Name (3)" … (logged), so each can start.
+        var ndiNames = Set<String>()
+        for var c in project.outputs {
+            if c.kind == .ndi {
+                if ndiNames.contains(c.ndiName) {
+                    let old = c.ndiName
+                    var n = 2
+                    while ndiNames.contains("\(old) (\(n))") { n += 1 }
+                    c.ndiName = "\(old) (\(n))"
+                    AppLog.info("Output \(c.name): NDI name '\(old)' already used by another output, renamed to '\(c.ndiName)'")
+                }
+                ndiNames.insert(c.ndiName)
+            }
             let o = OutputChannel(config: c)
             outputs.append(o)
             watch(o.id, o.objectWillChange, output: true)
