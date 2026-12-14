@@ -3575,7 +3575,6 @@
   "Chromium을 HongMix 안에 올리지 않고 작은 도우미 프로그램(HongMix Web Host)에서 돌립니다. Chromium이 앱 전체의 메모리 관리를 바꾸지 않아 NDI 수신과 함께 쓸 때 더 안전합니다. 도우미가 멈추면 브라우저 입력을 1·2·4초 뒤 다시 엽니다. 화면은 GPU로 넘겨받아 한 번 더 복사합니다. 켜면 브라우저 입력을 언제든 Chromium으로 열 수 있습니다. 앱을 다시 시작하면 적용됩니다.": "Runs Chromium in a small helper program (HongMix Web Host) instead of inside HongMix. Chromium then can't change how the whole app manages memory, which is safer alongside NDI receive. If the helper stops, browser inputs reopen after 1, 2 and 4 seconds. Pages arrive over the GPU with one extra copy. While on, browser inputs can use Chromium at any time. Takes effect when the app restarts.",
   "괄호: 적응형 지터 버퍼가 지금 더한 시간(ms)": "In parentheses: the time (ms) the adaptive jitter buffer adds right now",
   "괄호: 링 부족 / 소스 무음. 링 부족 = 소리는 (늦게) 왔는데 HongMix 버퍼가 비었음 — HongMix 쪽 문제. 소스 무음 = 소스가 그동안 소리를 보내지 않음 (멈춤, 끊김, 손실). 언더런 뒤 약 1.5초에 판정합니다.": "In parentheses: ring starved / source silent. Ring starved = the sound arrived (late) but HongMix's buffer ran dry: a HongMix problem. Source silent = the source sent no sound for that time (stall, dropout, loss). Judged about 1.5 s after each underrun.",
-  "오디오 끊김 메우기 (실험적)": "Fill short audio gaps (experimental)",
   "입력 소리가 잠깐 끊기면 무음 대신 마지막 10ms 소리를 이어 붙여 40ms 안에 서서히 줄입니다. 틱 소리가 줄어듭니다. 바로 적용됩니다.": "When an input's sound briefly drops out, the last 10 ms of sound is continued and faded out within 40 ms instead of cutting to silence. Fewer clicks. Takes effect immediately.",
   "NDI·SRT 적응형 오디오 버퍼 (실험적)": "Adaptive audio buffer for NDI and SRT (experimental)",
   "NDI·네트워크 스트림 입력의 소리가 늦게 와서 버퍼가 비면 버퍼를 최대 1프레임까지 늘리고, 20초 동안 괜찮으면 천천히 줄입니다. 립싱크를 지키려고 1프레임을 넘지 않습니다 (늘어난 시간은 통계에 표시). 바로 적용됩니다.": "When sound from an NDI or network stream input arrives late and its buffer runs dry, the buffer grows by up to one frame and shrinks slowly after 20 s without trouble. It never exceeds one frame, to keep lip sync (the added time is shown in Statistics). Takes effect immediately.",
@@ -3854,5 +3853,10 @@
   "켜면 아래 3단계대로 ME 2를 내보냅니다. 꺼 두면 ME 2 부하는 0입니다.": "On: ME 2 goes out as set in the 3 steps below. Off: ME 2 adds no load.",
   "빨강 = ME 1 PGM": "Red = ME 1 PGM",
   "주황 = ME 2 PGM": "Orange = ME 2 PGM",
-  "초록 = ME 2 PVW": "Green = ME 2 PVW"
+  "초록 = ME 2 PVW": "Green = ME 2 PVW",
+  "오디오 끊김 메우기": "Fill short audio gaps",
+  "NDI·SRT 입력 립싱크": "Lip sync for NDI and SRT inputs",
+  "NDI·OMT·SRT 입력의 소리는 끊기지 않게 120ms 버퍼를 거쳐 나갑니다. 켜면(기본) 그 입력의 영상도 같은 시간만큼 늦춰 소리와 맞춥니다. 끄면 영상이 소리보다 약 7프레임 먼저 나갑니다. 바로 적용됩니다.": "NDI, OMT and SRT inputs pass their sound through a 120 ms buffer so it never breaks up. On (default): the input's picture is held back by the same time, so picture and sound match. Off: the picture runs about 7 frames ahead of the sound. Applies at once.",
+  "캡처 입력 립싱크 (실험적)": "Lip sync for capture inputs (experimental)",
+  "DeckLink·카메라·화면 캡처 입력의 영상도 소리 버퍼만큼(120ms) 늦춥니다. 실제 장비로는 아직 시험하지 못했습니다. 바로 적용됩니다.": "Also holds back the picture of DeckLink, camera and screen capture inputs by their sound buffer (120 ms). Not yet tested with real hardware. Applies at once."
 }

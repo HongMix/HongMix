@@ -6,7 +6,7 @@ import Foundation
 ///    around it. Most of the missing time delivered late (a burst after the gap) = "audio arrived but HongMix's
 ///    ring starved" — the real regression, and what a bigger buffer fixes. Missing for good = "source sent no
 ///    audio" (stall, flap, a source that stopped or dropped its sound).
-/// 2. Concealment (option `audioConcealUnderflow`, off): a short gap is filled with the last 10 ms of sound
+/// 2. Concealment (option `audioConcealUnderflow`, on by default since 248): a short gap is filled with the last 10 ms of sound
 ///    played back and forth (no step at the joins), held 10 ms and faded out by 40 ms, instead of silence.
 /// 3. Adaptive jitter buffer (option `audioAdaptiveJitter`, off, NDI and network streams): each starved
 ///    underflow raises the ring target by up to 40 ms; after 20 s without one it comes down by 2 ms a second;
@@ -20,6 +20,9 @@ import Foundation
 enum AudioUnderflow {
     static let concealKey = "audioConcealUnderflow"
     static let jitterKey = "audioAdaptiveJitter"
+    /// 2.9.6 (248): concealment is on unless the operator turned it off (soak A/B: ring starved 13 -> 1, lip
+    /// sync unchanged). An unset key reads as on.
+    static var concealEnabled: Bool { UserDefaults.standard.object(forKey: concealKey) as? Bool ?? true }
     static let rate = 48000.0
 
     // MARK: 1. judging an underflow

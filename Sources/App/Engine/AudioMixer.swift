@@ -271,22 +271,35 @@ final class AudioMixer: ObservableObject {
     private let minusBuf = UnsafeMutablePointer<Float>.allocate(capacity: 48000 * 2)   // maxFrames stereo
     func setReturnAudio(_ mode: Int) { lock.lock(); returnMode = mode; lock.unlock() }
     private var routeActive = [Bool](repeating: false, count: 8)   // lock; render thread writes these rings
-    /// 2.9.6 options (AudioUnderflow, both off by default): under `lock`, read once per mix.
-    private var concealOn = false
+    /// 2.9.6 options (AudioUnderflow: concealment on by default since 248, adaptive buffer off; LiveLipSync):
+    /// under `lock`, read once per mix.
+    private var concealOn = true
     private var adaptiveJitterOn = false
+    private var lipSyncNetworkOn = true
+    private var lipSyncCaptureOn = false
     private var defaultsObserver: NSObjectProtocol?
+    private struct MixOptions: Equatable {
+        var conceal, jitter, lipNetwork, lipCapture: Bool
+        static func read() -> MixOptions {
+            MixOptions(conceal: AudioUnderflow.concealEnabled,
+                       jitter: UserDefaults.standard.bool(forKey: AudioUnderflow.jitterKey),
+                       lipNetwork: LiveLipSync.networkEnabled, lipCapture: LiveLipSync.captureEnabled)
+        }
+    }
     /// Main thread / any thread: picks up Settings › Engine changes (UserDefaults), no restart needed.
     func refreshUnderflowOptions() {
-        let c = UserDefaults.standard.bool(forKey: AudioUnderflow.concealKey)
-        let j = UserDefaults.standard.bool(forKey: AudioUnderflow.jitterKey)
-        seenUnderflowOptions = (c, j)
-        lock.lock(); concealOn = c; adaptiveJitterOn = j; lock.unlock()
+        let o = MixOptions.read()
+        seenUnderflowOptions = o
+        lock.lock()
+        concealOn = o.conceal; adaptiveJitterOn = o.jitter
+        lipSyncNetworkOn = o.lipNetwork; lipSyncCaptureOn = o.lipCapture
+        lock.unlock()
     }
 
     /// 2.9.6: UserDefaults.didChangeNotification comes on whatever thread wrote any key (a render, network or
-    /// audio queue may write defaults). Hop to main first, and take the mixer lock only when one of the two
-    /// underflow keys really changed.
-    private var seenUnderflowOptions: (Bool, Bool)?     // main (and init)
+    /// audio queue may write defaults). Hop to main first, and take the mixer lock only when one of the
+    /// mixer's option keys really changed.
+    private var seenUnderflowOptions: MixOptions?     // main (and init)
     private var underflowRefreshQueued = false          // main
     private func defaultsChanged() {
         guard !underflowRefreshQueued else { return }
@@ -294,9 +307,7 @@ final class AudioMixer: ObservableObject {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.underflowRefreshQueued = false
-            let now = (UserDefaults.standard.bool(forKey: AudioUnderflow.concealKey),
-                       UserDefaults.standard.bool(forKey: AudioUnderflow.jitterKey))
-            if let seen = self.seenUnderflowOptions, seen == now { return }
+            if let seen = self.seenUnderflowOptions, seen == MixOptions.read() { return }
             self.refreshUnderflowOptions()
         }
     }
@@ -519,8 +530,10 @@ final class AudioMixer: ObservableObject {
         let activeRoutes = routeActive
         let conceal = concealOn
         let adaptiveJitter = adaptiveJitterOn
+        let lipNetwork = lipSyncNetworkOn, lipCapture = lipSyncCaptureOn
         lock.unlock()
-        // 2.9.6 lip sync: the adaptive buffer may hold sound back by one output frame at most (no video delay path)
+        // 2.9.6 lip sync: the adaptive buffer may hold sound back by one output frame at most (248: live lip sync delays
+        // the picture by the same extra, but the cap stays: it also bounds the added latency)
         let jitterCap = adaptiveJitter ? AudioUnderflow.frameCap(tickSeconds: videoPick.withLock { $0.tick }) : 0
         // auto ducking: decide from the trigger inputs' level of the previous tick (≈10–20 ms behind)
         let dt = Float(n) / Float(AudioMixer.rate) * 1000
@@ -660,6 +673,16 @@ final class AudioMixer: ObservableObject {
                 _ = us.jitter.clamp(to: jitterCap)
             }
             let fillTarget = cushion + delay + (adaptiveHere ? us.jitter.extra : 0)
+            // 2.9.6 (248) live lip sync: the picture waits as long as the sound does in this ring (the cushion and
+            // the adaptive extra; not the operator's own audio delay). Only for a source that has sent sound.
+            if live {
+                let on = LiveLipSync.applies(to: input.kind, network: lipNetwork, capture: lipCapture)
+                let want = on && (input.mixVideoDelayFrames > 0 || ring.writtenFrames > 0) ? fillTarget - delay : 0
+                if want != input.mixVideoDelayFrames {
+                    input.mixVideoDelayFrames = want
+                    input.video.setAVDelay(Double(want) / 48000)
+                }
+            }
             if us.jitter.extra / 48 != us.publishedExtraMs {
                 us.publishedExtraMs = us.jitter.extra / 48
                 input.publishJitterExtra(ms: us.publishedExtraMs)
@@ -711,6 +734,11 @@ final class AudioMixer: ObservableObject {
                     else { input.mixSyncOff = abs(avg) > max(0.005, Double(n) / 96000) ? input.mixSyncOff + 1 : 0 }
                     if input.mixSyncOff >= 12 {
                         input.mixSyncOff = 0; input.mixSyncAvg = nil
+                        if !offAir {      // rare (a re-align is heard): say why, for the skip counter
+                            let name = input.nameSnapshot
+                            AppLog.info(String(format: "Audio re-align %@: %@ %.1f ms (raw %.1f, avg %.1f ms)", name,
+                                               e < 0 ? "skip" : "wait", abs(e) * 1000, raw * 1000, avg * 1000))
+                        }
                         // the error is relative to now: reading this block first moves the head and the
                         // picture on by the same n frames, so the same skip / wait applies after it
                         if e < 0 {
@@ -794,10 +822,13 @@ final class AudioMixer: ObservableObject {
                 let k = min(Self.syncRampFrames, got)
                 Self.syncRamp(tmpBuf + (got - k) * 2, frames: k, offset: 0, total: k, out: true)
                 if syncAction == 1 {
-                    ring.skip(frames: min(ring.available, syncSkip))
+                    let skipped = min(ring.available, syncSkip)
+                    ring.skip(frames: skipped)
                     if live { ring.resetDrift(keepRate: true) }
+                    if !offAir && skipped > 0 { input.recordAudioSkip(frames: skipped) }    // 248: heard as a jump
                 } else {
                     input.mixPrimed = false        // the next ticks wait for the due sample (as before)
+                    if !offAir { input.recordAudioRealignWait() }                         // 248: heard as a gap
                 }
                 // 2.8.10: entries of removed inputs never clear themselves; drop all (a lost 5 ms fade-in is harmless) before the reserved capacity could grow
                 if syncFadeIn.count >= 48 { syncFadeIn.removeAll(keepingCapacity: true) }
@@ -1386,4 +1417,26 @@ final class AudioMixer: ObservableObject {
 enum AudioDeviceClock {
     static let key = "audioOutputsFollowDeviceClock"
     static var follows: Bool { UserDefaults.standard.bool(forKey: key) }
+}
+
+/// 2.9.6 (248) live input lip sync. A live source's sound is mixed from a ring that holds the 120 ms cushion
+/// (plus the adaptive buffer's extra), while its picture went on air the moment it arrived: measured 120 ms
+/// (7 frames at 59.94) sound behind picture on an NDI loopback. The input's picture is now held back by the same
+/// time (VideoSlot.setAVDelay), so both leave together.
+/// - `liveLipSyncNetwork` (on): NDI, OMT and network streams (SRT/RTMP/UDP), measured on loopback.
+/// - `liveLipSyncCapture` (off, untested hardware): DeckLink, cameras/capture cards, screen capture.
+/// Browser and Video Call inputs keep their own (shorter) cushion and are not delayed.
+enum LiveLipSync {
+    static let networkKey = "liveLipSyncNetwork"
+    static let captureKey = "liveLipSyncCapture"
+    static var networkEnabled: Bool { UserDefaults.standard.object(forKey: networkKey) as? Bool ?? true }
+    static var captureEnabled: Bool { UserDefaults.standard.bool(forKey: captureKey) }
+
+    static func applies(to kind: InputKind, network: Bool, capture: Bool) -> Bool {
+        switch kind {
+        case .ndi, .omt, .stream: return network
+        case .decklink, .camera, .screen: return capture
+        default: return false
+        }
+    }
 }

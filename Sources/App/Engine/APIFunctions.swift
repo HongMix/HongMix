@@ -2165,6 +2165,11 @@ enum APIProcessor {
             let split = i.underflowSplit
             x += String(format: " mixUnderflowsSourceSilent=\"%lld\" mixUnderflowsRingStarved=\"%lld\" audioJitterExtraMs=\"%d\"",
                         split.silent, split.starved, split.jitterExtraMs)
+            // 2.9.6 (248): sound skipped / held back while audible (lip-sync re-align): heard, but not an underflow.
+            // videoAVDelayMs = how long this live input's picture waits for its sound (live lip sync).
+            let sk = i.audioSkipDiagnostics
+            x += String(format: " audioSkips=\"%lld\" audioSkipMaxMs=\"%.1f\" audioRealignWaits=\"%lld\" videoAVDelayMs=\"%.1f\"",
+                        sk.skips, sk.skipMaxMs, sk.waits, i.video.currentAVDelay * 1000)
             if let n = i as? NDIInput {
                 let d = n.receiveDiagnostics()
                 x += String(format: " ndiVideoCallbackMaxMs=\"%.1f\" ndiAudioGapMaxMs=\"%.1f\"", d.videoCallbackMs, d.audioGapMs)

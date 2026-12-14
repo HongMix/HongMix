@@ -116,7 +116,9 @@ struct EngineOptionsSettings: View {
     @AppStorage(InputFrameSync.key) private var frameSync = false
     @AppStorage(AudioBlockClock.key) private var ownClock = false
     @AppStorage(SwitcherEngine.singleGPUWaitKey) private var singleGPUWait = false
-    @AppStorage(AudioUnderflow.concealKey) private var concealUnderflow = false
+    @AppStorage(AudioUnderflow.concealKey) private var concealUnderflow = true      // 248: on by default
+    @AppStorage(LiveLipSync.networkKey) private var lipSyncNetwork = true
+    @AppStorage(LiveLipSync.captureKey) private var lipSyncCapture = false
     @AppStorage(AudioUnderflow.jitterKey) private var adaptiveJitter = false
     @AppStorage("browserPopupMode") private var popupMode = 0
     @AppStorage(ChromiumLoad.alwaysKey) private var chromiumAlways = false
@@ -176,9 +178,15 @@ struct EngineOptionsSettings: View {
                 Toggle(isOn: $ownClock) { untested(L("오디오 자체 클럭 (실험적)")) }
                 Text(L("오디오 믹스를 영상 렌더와 따로 10ms마다 돌립니다. 영상 렌더가 잠깐 멈춰도 출력 소리가 끊기지 않습니다. 리플레이·MultiCorder ISO 소리는 약 10–20ms 늦을 수 있습니다. 앱을 다시 시작하면 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
-                Toggle(isOn: $concealUnderflow) { untested(L("오디오 끊김 메우기 (실험적)")) }
+                Toggle(L("오디오 끊김 메우기"), isOn: $concealUnderflow)
                 Text(L("입력 소리가 잠깐 끊기면 무음 대신 마지막 10ms 소리를 이어 붙여 40ms 안에 서서히 줄입니다. 틱 소리가 줄어듭니다. 바로 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
+                Toggle(L("NDI·SRT 입력 립싱크"), isOn: $lipSyncNetwork)
+                Text(L("NDI·OMT·SRT 입력의 소리는 끊기지 않게 120ms 버퍼를 거쳐 나갑니다. 켜면(기본) 그 입력의 영상도 같은 시간만큼 늦춰 소리와 맞춥니다. 끄면 영상이 소리보다 약 7프레임 먼저 나갑니다. 바로 적용됩니다."))
+                    .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                Toggle(isOn: $lipSyncCapture) { untested(L("캡처 입력 립싱크 (실험적)")) }
+                Text(L("DeckLink·카메라·화면 캡처 입력의 영상도 소리 버퍼만큼(120ms) 늦춥니다. 실제 장비로는 아직 시험하지 못했습니다. 바로 적용됩니다."))
+                    .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
                 Toggle(isOn: $adaptiveJitter) { untested(L("NDI·SRT 적응형 오디오 버퍼 (실험적)")) }
                 Text(L("NDI·네트워크 스트림 입력의 소리가 늦게 와서 버퍼가 비면 버퍼를 최대 1프레임까지 늘리고, 20초 동안 괜찮으면 천천히 줄입니다. 립싱크를 지키려고 1프레임을 넘지 않습니다 (늘어난 시간은 통계에 표시). 바로 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)

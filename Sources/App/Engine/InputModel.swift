@@ -1131,6 +1131,24 @@ class InputSource: ObservableObject, Identifiable {
         mixDiagnosticsLock.lock(); _mixUnderflowsSilent += Int64(silent); _mixUnderflowsStarved += Int64(starved); mixDiagnosticsLock.unlock()
     }
     func publishJitterExtra(ms: Int) { mixDiagnosticsLock.lock(); _jitterExtraMs = ms; mixDiagnosticsLock.unlock() }
+    /// 2.9.6 (248): sound skipped or held back while audible (lip-sync re-align, safety trim): heard as a short jump
+    /// or gap that no underflow counter sees. `skipMaxMs` = the longest single skip.
+    private var _audioSkips: Int64 = 0
+    private var _audioSkipMaxMs = 0.0
+    private var _audioRealignWaits: Int64 = 0
+    func recordAudioSkip(frames: Int) {
+        mixDiagnosticsLock.lock()
+        _audioSkips += 1
+        _audioSkipMaxMs = max(_audioSkipMaxMs, Double(frames) / 48)
+        mixDiagnosticsLock.unlock()
+    }
+    func recordAudioRealignWait() { mixDiagnosticsLock.lock(); _audioRealignWaits += 1; mixDiagnosticsLock.unlock() }
+    var audioSkipDiagnostics: (skips: Int64, skipMaxMs: Double, waits: Int64) {
+        mixDiagnosticsLock.lock(); defer { mixDiagnosticsLock.unlock() }
+        return (_audioSkips, _audioSkipMaxMs, _audioRealignWaits)
+    }
+    /// 2.9.6 (248) live lip sync: the picture delay (48 kHz frames) last given to `video` (mixer thread).
+    var mixVideoDelayFrames = 0
     var mixAudioDiagnostics: (primes: Int64, underflows: Int64) {
         mixDiagnosticsLock.lock(); defer { mixDiagnosticsLock.unlock() }
         return (_mixPrimeTransitions, _mixUnderflows)
@@ -1146,7 +1164,8 @@ class InputSource: ObservableObject, Identifiable {
         audio.resetDiagnostics()
         (self as? FFmpegInput)?.resetAudioQueueDiagnostics()
         mixDiagnosticsLock.lock(); _mixPrimeTransitions = 0; _mixUnderflows = 0
-        _mixUnderflowsSilent = 0; _mixUnderflowsStarved = 0; mixDiagnosticsLock.unlock()
+        _mixUnderflowsSilent = 0; _mixUnderflowsStarved = 0
+        _audioSkips = 0; _audioSkipMaxMs = 0; _audioRealignWaits = 0; mixDiagnosticsLock.unlock()
     }
     /// Render thread: trim × balance (left, right) used in the last mixed block (nil = not mixed yet), so a change ramps.
     var mixLastTrim: (Float, Float)? = nil

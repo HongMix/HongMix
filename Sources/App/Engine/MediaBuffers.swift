@@ -156,12 +156,92 @@ final class VideoSlot {
         lock.lock()
         defer { lock.unlock() }
         if let s = _substitute { renderedArrival = 0; return s }
+        if avDelay > 0, !followsProgramRate, let picked = pickDelayedLocked() {
+            renderedArrival = picked.at
+            return picked.pb
+        }
         if InputFrameSync.enabled, !followsProgramRate, let picked = pickSyncedLocked() {
             renderedArrival = picked.at
             return picked.pb
         }
         renderedArrival = buffer == nil ? 0 : lastTime
         return buffer
+    }
+
+    // MARK: 2.9.6 (248) live input lip sync (LiveLipSync)
+    // A live input's sound waits in its ring for the 120 ms capture/network cushion before it is mixed, while its
+    // picture went on air the moment it arrived: sound 120 ms (7 frames at 59.94) behind picture. With a delay
+    // set, the slot keeps its last frames and the render shows the one `avDelay` × source rate frames behind the
+    // newest: the picture is held back as long as the sound (to the nearest source frame).
+    // Thumbnails, snapshots and the signal-loss check keep using the newest frame.
+    private var avDelay: Double = 0
+    private var delayFrames: [CVPixelBuffer?] = Array(repeating: nil, count: VideoSlot.delayCapacity)
+    private var delayTimes: [CFTimeInterval] = Array(repeating: 0, count: VideoSlot.delayCapacity)
+    private var delayIndex = 0
+    private var delayPickTick: UInt64 = .max
+    private var delayPick: (pb: CVPixelBuffer, at: CFTimeInterval)?
+    private var delayK = -1          // source frames behind the newest (-1 = rate not known yet)
+    /// 0.5 s at 60 fps: room for the cushion plus the adaptive buffer's extra (never allocated per frame).
+    static let delayCapacity = 32
+
+    /// Seconds the picture is held back (0 = newest frame, as before). Mixer thread; changes rarely.
+    func setAVDelay(_ seconds: Double) {
+        let d = max(0, min(seconds, 0.45))
+        lock.lock()
+        if d != avDelay {
+            avDelay = d
+            delayPickTick = .max; delayPick = nil; delayK = -1
+            if d == 0 { clearDelayLocked() }
+        }
+        lock.unlock()
+    }
+    var currentAVDelay: Double { lock.lock(); defer { lock.unlock() }; return avDelay }
+
+    /// lock held (store). The delay is kept as a whole number of source frames (`delayK` behind the newest), not
+    /// as an age: an age threshold flips between two frames whenever arrivals sit near it (measured: a doubled
+    /// then a skipped frame every few seconds on NDI). Counting frames keeps the newest-frame cadence exactly.
+    private func noteDelayFrameLocked(_ pb: CVPixelBuffer, at now: CFTimeInterval) {
+        delayIndex = (delayIndex + 1) % delayFrames.count
+        delayFrames[delayIndex] = pb
+        delayTimes[delayIndex] = now
+        let interval = averageInterval()
+        if interval > 0.002 {
+            let exact = avDelay / interval
+            // hysteresis: a source whose rate wobbles around the half frame doesn't hop between two delays
+            if delayK < 0 || abs(exact - Double(delayK)) > 0.6 {
+                delayK = min(delayFrames.count - 3, max(0, Int(exact.rounded())))
+            }
+        }
+        // frames older than the one `delayK` back are never needed again: release them (pool buffers go back)
+        let keep = max(0, delayK) + 1
+        for k in (keep + 1)..<delayFrames.count {
+            let i = (delayIndex - k + delayFrames.count) % delayFrames.count
+            guard delayFrames[i] != nil else { break }
+            delayFrames[i] = nil; delayTimes[i] = 0
+        }
+    }
+
+    /// lock held (render thread): one decision per render tick (Program, Preview and MultiView show the same frame).
+    private func pickDelayedLocked() -> (pb: CVPixelBuffer, at: CFTimeInterval)? {
+        let t = VideoSlot.renderTickID
+        if t == delayPickTick { return delayPick }
+        delayPickTick = t
+        guard delayK >= 0 else { delayPick = nil; return nil }     // rate not known yet: newest frame
+        var pick: Int?
+        for k in 0...delayK {
+            let i = (delayIndex - k + delayFrames.count) % delayFrames.count
+            guard delayFrames[i] != nil else { break }
+            pick = i                      // `delayK` back, or the oldest kept while the queue fills
+        }
+        guard let i = pick, let pb = delayFrames[i] else { delayPick = nil; return nil }
+        delayPick = (pb, delayTimes[i])
+        return delayPick
+    }
+
+    /// lock held.
+    private func clearDelayLocked() {
+        for i in 0..<delayFrames.count { delayFrames[i] = nil; delayTimes[i] = 0 }
+        delayPick = nil; delayPickTick = .max; delayK = -1
     }
 
     // MARK: 2.9.5 B-6 input frame sync (off by default: defaults `inputFrameSync`)
@@ -286,6 +366,7 @@ final class VideoSlot {
             if avg > 0, now - lastTime > avg * 1.5, now - lastTime < 1 { lateFrames += 1 }
         }
         if InputFrameSync.enabled && !followsProgramRate { noteSyncFrameLocked(pb, at: now, previous: lastTime) }
+        if avDelay > 0 && !followsProgramRate { noteDelayFrameLocked(pb, at: now) }
         buffer = pb
         frames &+= 1
         lastStoredSequence &+= 1
@@ -622,6 +703,7 @@ final class VideoSlot {
         lock.lock()
         buffer = nil
         clearSyncLocked()
+        clearDelayLocked()
         lock.unlock()
         for m in currentMirrors() { m.clear() }
         monitorLock.lock()

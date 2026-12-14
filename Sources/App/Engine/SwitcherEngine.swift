@@ -2610,7 +2610,7 @@ final class SwitcherEngine {
             }
             let keyID = ak.mode == "key" ? UUID(uuidString: ak.keyInputID) : nil   // parsed once, not a string per input
             let keySrc: InputSource? = keyID.flatMap { k in ins.first { $0.id == k && $0.id != i.id } }
-            let keyBuf = keySrc?.video.latest()
+            let keyBuf = keySrc?.video.latestForRender()
             if let o = i.keyCacheOut, i.keyCacheFill === fill, i.keyCacheKey === keyBuf, i.keyCacheSettings == ak {
                 lutOut[i.id] = o
                 continue
@@ -2716,13 +2716,13 @@ final class SwitcherEngine {
                 continue
             }
             var parts: [ComposeLayer] = []
-            if let base = lutOut[i.id] ?? i.video.latest() {
+            if let base = lutOut[i.id] ?? i.video.latestForRender() {
                 var p = LayerParams(); p.premul = (lutOut[i.id] != nil || i.alphaPremultiplied) ? 1 : 0
                 parts.append(ComposeLayer(buffer: base, params: p, rect: CGRect(x: 0, y: 0, width: W, height: H)))
             }
             for l in ls {
                 guard let src = ins.first(where: { $0.id == l.inputID }), src.id != i.id else { continue }
-                let buf = src.composed ?? src.video.latest()
+                let buf = src.composed ?? src.video.latestForRender()
                 var p = src.videoAdjust.layerParams(premultiplied: src.composed != nil || src.alphaPremultiplied)
                 p.panX = 0; p.panY = 0
                 p.cropL = l.cropL; p.cropT = l.cropT; p.cropR = l.cropR; p.cropB = l.cropB
@@ -2812,7 +2812,7 @@ final class SwitcherEngine {
             return TileSpec(buffer: e, params: a?.layerParams(premultiplied: i.chromaEditPremul) ?? LayerParams(), rect: rect)
         }
         let c = input?.composed
-        return TileSpec(buffer: c ?? input?.video.latest(),
+        return TileSpec(buffer: c ?? input?.video.latestForRender(),
                         params: a?.layerParams(premultiplied: c != nil || (input?.alphaPremultiplied ?? false)) ?? LayerParams(),
                         rect: rect)
     }
@@ -2903,7 +2903,7 @@ final class SwitcherEngine {
         let avs = AVSyncTap.shared.tickState()     // A/V sync measure (B1): nil = idle; dropped if REC/STREAM… started
             .flatMap { AVSyncTap.shared.renderGuard($0, outs: outs, isoRecording: !isos.isEmpty) }
         let clockLead = ownAudioClock ? (tickTaps?.lead(at: CACurrentMediaTime()) ?? 0) : 0
-        if let avs, let rx = avs.rx { AVSyncTap.shared.captureVideo(avs, find(rx)?.video.latest(), audioLead: clockLead) }
+        if let avs, let rx = avs.rx { AVSyncTap.shared.captureVideo(avs, find(rx)?.video.latestForRender(), audioLead: clockLead) }
 
         // Track what the program renderer actually consumed. Input arrival statistics alone
         // cannot tell a fresh frame from a repeated stale frame during a presentation hitch.

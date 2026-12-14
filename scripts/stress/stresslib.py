@@ -61,9 +61,10 @@ def parse_state(xml_text):
     for el in root.iter("inputStats"):
         a = _attrs(el, ints=("number", "late", "sourceDropped", "audioWritten", "audioRead", "audioShortReads",
                              "mixPrimes", "mixUnderflows", "mixUnderflowsSourceSilent", "mixUnderflowsRingStarved",
-                             "audioJitterExtraMs", "w", "h"),
+                             "audioJitterExtraMs", "audioSkips", "audioRealignWaits", "w", "h"),
                    floats=("fps", "measuredFps", "jitterMs", "maxGapMs", "audioBufferMs", "maxProgramFrameAgeMs",
-                           "audioWriteMaxGapMs", "ndiVideoCallbackMaxMs", "ndiAudioGapMaxMs"),
+                           "audioWriteMaxGapMs", "ndiVideoCallbackMaxMs", "ndiAudioGapMaxMs", "audioSkipMaxMs",
+                           "videoAVDelayMs"),
                    bools=("signalLost",))
         s["inputStats"][a.get("number")] = a
     for el in root.iter("audioOutputStats"):

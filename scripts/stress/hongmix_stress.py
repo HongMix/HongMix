@@ -385,6 +385,10 @@ class Runner:
                        "ndiAudioGapMs": {str(k): v.get("ndiAudioGapMaxMs") for k, v in s["inputStats"].items()
                                          if v.get("ndiAudioGapMaxMs") is not None},
                        "underByInput": {str(k): v.get("mixUnderflows") or 0 for k, v in s["inputStats"].items()},
+                       # 2.9.6 (248): sound skipped / held back while audible (re-align), no underflow counter sees it
+                       "skipsByInput": {str(k): (v.get("audioSkips") or 0) + (v.get("audioRealignWaits") or 0)
+                                        for k, v in s["inputStats"].items()},
+                       "skipMaxMs": max([v.get("audioSkipMaxMs") or 0 for v in s["inputStats"].values()] or [0]),
                        "srtBufMs": {str(k): v.get("bufferMs") for k, v in s["srt"].items()},
                        "reconnects": sum((o.get("reconnects") or 0) for o in s["outputs"].values()),
                        "positions": {i["title"]: (i.get("position"), i.get("duration"), i.get("state")) for i in s["inputs"]},
@@ -863,6 +867,17 @@ class Runner:
                     if d > 0:
                         by[k] = by.get(k, 0) + d
             self.results["tests"]["audioRingStarvedByInput"] = by
+            sk = {}
+            for x, y in zip(self.samples, self.samples[1:]):
+                if self.in_restart(x["t"], y["t"]):
+                    continue
+                xs = x.get("skipsByInput") or {}
+                for k, v in (y.get("skipsByInput") or {}).items():
+                    d = (v or 0) - (xs.get(k) or 0)
+                    if d > 0:
+                        sk[k] = sk.get(k, 0) + d
+            self.results["tests"]["audioSkipsByInput"] = sk
+            self.results["tests"]["audioSkipMaxMs"] = max((x.get("skipMaxMs") or 0 for x in self.samples), default=0)
             jx = [v for x in self.samples for v in x.get("jitterExtraMs", {}).values() if v]
             self.results["tests"]["audioJitterExtraMsMax"] = max(jx) if jx else 0
             ng = [v for x in self.samples for v in x.get("ndiAudioGapMs", {}).values() if v]
@@ -944,6 +959,8 @@ class Runner:
                   f"Audio ring starved by input (HongMix side, the verdict): {r['tests'].get('audioRingStarvedByInput')}"
                   f"  ·  adaptive buffer max +{r['tests'].get('audioJitterExtraMsMax')} ms"
                   f"  ·  NDI audio arrival gap max {r['tests'].get('ndiAudioGapMsMax')} ms",
+                  f"Audio skips / re-align gaps by input (heard, no underflow): {r['tests'].get('audioSkipsByInput')}"
+                  f"  ·  longest skip {r['tests'].get('audioSkipMaxMs')} ms",
                   f"Buffers: {r.get('buffers')}",
                   f"Main-thread hangs (API timeouts → /api/ping-bg, `sample` files in the run folder): {r['tests'].get('mainHangs')}",
                   "", "## NOT TESTED", ""] + [f"- {x}" for x in r["notTested"]]
