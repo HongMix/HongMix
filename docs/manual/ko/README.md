@@ -1,4 +1,4 @@
-# HongMix 2.9.1 설명서
+# HongMix 2.9.6 설명서
 
 HongMix는 Apple Silicon 맥용 무료 라이브 프로덕션 스위처입니다. 화면 구성·단축키·원격 API가 vMix와 같아서 vMix에 익숙한 분, Bitfocus Companion·Stream Deck을 쓰는 분은 그대로 옮겨 올 수 있습니다.
 
@@ -22,9 +22,9 @@ HongMix는 Apple Silicon 맥용 무료 라이브 프로덕션 스위처입니다
 | [3. 입력 추가](03-inputs.md) | 카메라, 파일, SRT·RTMP·NDI, 화면 캡처, 웹 페이지, 테스트 신호, Video Cue, MultiLayouts, 백업 |
 | [4. 화면 전환](04-switching.md) | Preview/Program, 전환 효과, Stinger, 단축키, 바로 송출 / 전환 시 송출 |
 | [5. 오버레이 1~8](05-overlays.md) | 오버레이 채널에 입력 올리기와 설정 |
-| [6. 입력 설정](06-input-settings.md) | 위치, 레이어·PIP, 색 보정·LUT, Key, AI 화질 올리기, 트리거, PTZ |
-| [7. 오디오 믹서](07-audio-mixer.md) | 채널, 버스, 입력별 오디오 지연, 플러그인, 상세 EQ, 덕킹, X-Touch |
-| [8. 타이틀과 MultiView](08-titles-multiview.md) | 타이틀, 카운트다운, 점수판, 데이터 소스, 스코프·미터 칸이 있는 MultiView |
+| [6. 입력 설정](06-input-settings.md) | 위치, 레이어·PIP, 색 보정·LUT, Key, AI 화질 올리기, 트리거, PTZ, Camera Control (CCU), AR 따라가기 |
+| [7. 오디오 믹서](07-audio-mixer.md) | 채널, 버스, 입력별 오디오 지연, 플러그인, 상세 EQ, 덕킹, X-Touch, Audio Player, 한 버스만 음소거 |
+| [8. 타이틀과 MultiView](08-titles-multiview.md) | 타이틀, 카운트다운, 점수판, 데이터 소스, 스코프·미터 칸이 있는 MultiView, Title Desk |
 | [9. 출력](09-outputs.md) | 포맷·스캔, 녹화, 송출, NDI·DeckLink, A/V 싱크 측정, 디스플레이, MultiCorder, 무대 도구 |
 | [10. 리플레이와 실시간 자막](10-replay-captions.md) | 카메라 4대 즉시 리플레이, 슬로모션, 실시간 자막·번역 |
 | [11. 방송 안전](11-on-air-safety.md) | 방송 전·직전 점검, 새 버전 알림, 신호 끊김 대비, 블랙박스, 자동 복구 |

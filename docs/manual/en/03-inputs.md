@@ -1,4 +1,4 @@
-<sub>HongMix 2.9.1 Manual · [Contents](README.md)</sub>
+<sub>HongMix 2.9.6 Manual · [Contents](README.md)</sub>
 
 # 3. Adding inputs
 
@@ -419,6 +419,40 @@ For live inputs (SRT, NDI, camera), set what to show when the signal drops and a
 
 > [!TIP]
 > **Use it when** The field SRT drops and you want viewers to see a "Please stand by" image or a looping video instead of black.
+
+
+## NDI: Reconnect and UYVY receive (2.9.6)
+
+**Reconnect NDI** restarts one NDI input's receiver right away, without waiting for the automatic retry.
+
+**Step by step**
+1. Right-click the NDI input's tile › **Reconnect NDI**.
+2. If the input is on air, HongMix asks first ("This NDI input is on air. Reconnect it?"). Choose **Reconnect** only if the picture is already frozen or wrong.
+3. The last picture holds still for a moment, then the live picture comes back. The input, its tally and its settings stay as they are.
+- API: `NDIReconnect` with `Input=` (number or name), so a Companion button can do it.
+
+**Receive NDI as UYVY** (Settings › Engine › Advanced (engine), **off** by default) receives NDI video as 4:2:2 instead of BGRA: half the memory and copying per input. Sources with alpha (key/fill) still arrive as BGRA. Applies when the NDI input restarts (use **Reconnect NDI**).
+
+**Common mistakes**
+- *Reconnect did nothing.* The sender is really gone: check the sender's PC and the network. The status line under the tile says "reconnecting NDI" while it tries.
+- *Colors look slightly different with UYVY.* Turn the option off and reconnect; tell us with a GitHub issue which sender it was.
+
+> [!WARNING]
+> **Experimental (Receive NDI as UYVY) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.**
+
+## Teleprompter: Never on air for new inputs (2.9.6)
+
+Makes every **new** Teleprompter input start with **Never on air** on, so a presenter's script can't be cut to Program by mistake.
+
+**Step by step**
+1. **Settings › General › Safety › New Teleprompter inputs: Never on air**: turn it on.
+2. Add a Teleprompter input as usual (**Add Input › Teleprompter**). It starts with Never on air on; send it to a display or output for the presenter.
+3. To put one Teleprompter input on air anyway, turn **Never on air** off in that input's settings.
+
+**Options and defaults**: off (as before). Existing inputs and saved projects are not changed.
+
+**Common mistakes**
+- *"An old Teleprompter still goes on air."* The option only affects new inputs. Turn Never on air on in the old input's settings.
 
 ---
 

@@ -1,4 +1,4 @@
-<sub>HongMix 2.9.1 Manual · [Contents](README.md)</sub>
+<sub>HongMix 2.9.6 Manual · [Contents](README.md)</sub>
 
 # 14. HyperDeck and Videohub
 

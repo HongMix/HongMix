@@ -1,4 +1,4 @@
-<sub>HongMix 2.9.1 Manual · [Contents](README.md)</sub>
+<sub>HongMix 2.9.6 Manual · [Contents](README.md)</sub>
 
 # 8. Titles and MultiView
 
@@ -114,6 +114,40 @@ In the cell popup, **Scopes · audio** turns a cell into a measuring instrument.
 <img src="../../screenshots/2.9.0/scopes-window-en.png" width="640" alt="Scopes window">
 
 **Scopes** on the bottom bar: view the waveform, RGB parade, vectorscope and histogram in a separate window. Open more windows with **+** to watch each camera separately. On the main window's Preview/Program you can turn on **Safe Areas** (90% action safe / 80% title safe / center mark).
+
+
+## Title Desk (2.9.6)
+
+One window to run every title of the show: see all of them as thumbnails, fix the text, and put the next one on air with one key.
+
+**Step by step**
+1. Make title inputs first (**Add Input › Title**, or in the Title Desk **New Title from Library…**). Each title input gets its own section on the desk ("5 · Lower third"); a new section takes the first free overlay.
+2. Open it: **⋯ Tools › Title Desk** on the bottom bar, or **Tools › Title Desk** in the menu bar. It opens on the **Gallery**: every page as a thumbnail with its real text and page number. Red border = on Program, green = NEXT. Use **Search** (name, number, text), filters and the **Thumbnail size** slider.
+3. Click a card: the **Desk** opens with **PREVIEW (next)** over the Program picture and the card's fields. Type the text; typed text stays in the card and goes on air only with **TAKE**.
+4. **TAKE** puts the NEXT card on air on its section's overlay. **OUT** takes that title out (press twice = cut at once). **All out**: **⇧Esc**. **NEXT ▶** moves to the next card.
+5. Fix a typo on air: edit the field, then **UPDATE** (**⌘↩**). Only the changed text changes, with no out and in.
+6. Jump to a page: type its number and press **↩**: that card becomes NEXT.
+- More pages: **Add page (with the current text)**. Data: **Link Data…** links the section to a Data Source (Window › Data Sources) and **Make a Card for Every Row**; arrows **← →** step rows.
+
+**Keys while the Title Desk is in front**: **F1** TAKE, **F2** OUT, **F3** NEXT (plus **Space** TAKE, **Esc** OUT, **↓ ↑** next/previous card, **← →** rows, number + **↩**, **⌘↩** UPDATE).
+
+**Options and defaults**
+- **F1 TAKE · F2 OUT · F3 NEXT**: on.
+- **Double-click = stage and TAKE** (in the Gallery): off.
+- Per card: hold timer (**until OUT** or a time after which it goes out by itself) and **Out on next cut**: off.
+- Per section: overlay, **On/Off Buttons (scoreboard, logo)**, **AR follow (experimental)**.
+- **Export… / Import…** saves the desk as a file. The desk is saved in the project only once you use it.
+- API: `TitleDeskTake`, `TitleDeskOut`, `TitleDeskAllOut`, `TitleDeskNext`, `TitleDeskPrevious`, `TitleDeskSelect`, `TitleDeskNextRow`, `TitleDeskPreviousRow`, `TitleDeskToggle`, `TitleDeskUpdate`.
+
+**Common mistakes**
+- *Empty desk ("No title inputs").* Add a title input first (step 1).
+- *Typed text doesn't go on air.* Press **TAKE**, or **UPDATE** (⌘↩) for the card already on air.
+- *F1–F3 do nothing.* The Title Desk window must be in front, and the option must be on. On some keyboards press **fn** with F1–F3.
+- *Two titles replace each other.* They share an overlay. Pick another overlay in one section.
+- *"this card's data row is gone, not taken".* The Data Source changed; pick the row again.
+
+> [!WARNING]
+> **Experimental (AR follow in the Title Desk) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.**
 
 ---
 

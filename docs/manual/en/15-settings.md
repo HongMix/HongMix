@@ -1,4 +1,4 @@
-<sub>HongMix 2.9.1 Manual · [Contents](README.md)</sub>
+<sub>HongMix 2.9.6 Manual · [Contents](README.md)</sub>
 
 # 15. Settings tabs
 
@@ -99,6 +99,12 @@ Version and build, credits, contact, and open-source **View notices**.
 ## Shortcuts
 
 Press a key to attach a function. You can also set an input number or name and a value. Some functions, such as **NextPicture** / **PreviousPicture**, control Program (or Preview if there is none) when the input is left empty.
+
+
+## Engine (2.9.6 additions)
+- **Fill short audio gaps** and **Adaptive audio buffer for NDI and SRT** (both off, experimental): see [7. Audio mixer](07-audio-mixer.md#audio-dropouts-from-ndi-and-srt-inputs-296).
+- **Chromium in a separate process** (off, experimental): see [19. Performance and diagnostics](19-performance-and-diagnostics.md#chromium-in-a-separate-process-296).
+- **Settings › General › Safety** adds **New Teleprompter inputs: Never on air** and **Audio key can mute one bus only** (both off). **Settings › Appearance** adds **Show each output's source in the External Outputs list** (off).
 
 ---
 

@@ -1,4 +1,4 @@
-<sub>HongMix 2.9.1 Manual · [Contents](README.md)</sub>
+<sub>HongMix 2.9.6 Manual · [Contents](README.md)</sub>
 
 # 6. Input settings
 
@@ -90,6 +90,58 @@ Runs functions automatically when an input enters or leaves Program, enters or l
 
 > [!WARNING]
 > Tracking is computed on the Mac with Vision. Always test it with the real camera and lighting before the show.
+
+
+## Camera Control (CCU) (2.9.6)
+
+The **Camera Control** window adjusts the camera's own picture (exposure and white balance) for all your cameras from one wall, like a broadcast CCU / RCP.
+
+**How it differs from PTZ**: the **PTZ** window *moves* cameras (pan, tilt, zoom, presets, person tracking). **Camera Control** changes *how the picture looks*: iris, gain, shutter, white balance in the camera, plus **HongMix Correction** (HongMix's own color correction of that input). PTZ cameras also get a joystick, zoom and presets in the panel, so you rarely need both windows.
+
+**Step by step**
+1. Open it: **⋯ Tools › Camera Control (CCU)** on the bottom bar, or **Tools › Camera Control** in the menu bar.
+2. The wall shows Camera, NDI, DeckLink and stream inputs, and inputs with PTZ, with tally borders (red on Program, green on Preview). Click a tile or press **1–9** to select a camera; its panel opens on the right (or at the bottom).
+3. In the panel, pick the **Camera type** (protocol). **VISCA** cameras work now: set the camera's IP and VISCA in the input's **⚙ › PTZ** first. Other types (Blackmagic, Panasonic AW, LUMIX, Canon, Z CAM) are saved now and connect in a later version.
+4. **Camera Control** tab: **Exposure** (Auto / Manual / Iris Pri. / Shutter Pri.), iris fader, gain and shutter; **White Balance** mode, **One Push** (fill the picture with white paper, then press), R / B gain. **HongMix Correction** tab: lift / gamma / gain per R G B, the same as the input's **⚙ › Colour**.
+5. Keys while the window is in front: **1–9** select, **← →** previous / next, **Space** Big (selected camera only), **C** Compare (selected and previous side by side), **Esc** back to the wall. Drag a tile onto another to swap places.
+
+**Options and defaults**
+- 4 tiles by default; the tile menu picks which camera each tile shows.
+- Panel on the right or at the bottom.
+- The scroll wheel never changes a value (scrolling the panel must not change exposure on air).
+- Hidden or minimized, the window stops its live tiles and camera polling.
+
+**Common mistakes**
+- *"No camera inputs."* Add a camera first (**Add Input › Camera**, NDI or DeckLink).
+- *Values are grey / "No camera control".* The camera type is not set, or the camera is not VISCA yet. NDI-only cameras show "PTZ · NDI (no exposure / white balance control)".
+- *Changes appear on air.* The panel says **ON AIR** when the selected camera is on Program: every change shows at once. Adjust on Preview when you can.
+- *Sony control is missing.* Sony Alpha / Cinema Line control needs Sony's Camera Remote SDK at build time; release builds don't include it.
+
+> [!WARNING]
+> **Experimental (camera types other than VISCA, Sony control) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.**
+
+## AR follow (2.9.6)
+
+A graphic (for example a name title) sticks above or below a person, horse or car in one camera and follows it.
+
+**Step by step**
+1. Right-click the camera's tile › **AR: follow with a graphic…**.
+2. Choose the **Graphic**: an input with a transparent background (a Title works well).
+3. Click a yellow box (person, horse, car), or drag a box around what to follow. **Follow the biggest** picks the biggest person.
+4. Put the graphic on air with its overlay button as usual. It shows only while this camera is on Program and fades with a mix.
+5. **Stop** ends the follow.
+
+**Options and defaults**
+- Tracking runs **only while the camera is on Preview or Program** (status **Waiting** otherwise: no load). On Preview it locks on before the cut, so the graphic is already in place.
+- Tracking looks at a small copy of the picture (≤ 640 px); the picture on air is never changed.
+
+**Common mistakes**
+- *Graphic doesn't show.* The camera isn't on Program, or the overlay is off, or the object is lost ("Lost, looking again..."). The graphic comes back when it is found.
+- *Graphic has a black box around it.* The graphic input has no transparency; use a Title or a PNG/ProRes 4444 with alpha.
+- *Status stays "Waiting".* Put the camera on Preview or Program.
+
+> [!WARNING]
+> **Experimental — not yet checked on real equipment. Please tell us how it works with a GitHub issue.**
 
 ---
 

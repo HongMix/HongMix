@@ -1,4 +1,4 @@
-<sub>HongMix 2.9.1 Manual · [Contents](README.md)</sub>
+<sub>HongMix 2.9.6 Manual · [Contents](README.md)</sub>
 
 # 2. The main window
 
@@ -41,8 +41,8 @@ The main window has the same layout as vMix.
 | **Replay** | Instant Replay window |
 | **Scopes** | Waveform, vectorscope and histogram window |
 | **MultiView** | MultiView editor |
-| Slider icon | Show/hide the Audio Mixer |
-| **⋯ Tools** | **Start MultiCorder**, **MultiCorder Settings…**, **All Outputs…**, the windows **PTZ**, **Talent Cue**, **Video Cue**, **MultiLayouts** and **Remote Guests** (only when the option is on), **Overlay Settings…**, **Rundown / Cue Sheet**, **Scheduler…**, **Captions…**, **Pre-flight Check…**, **Status Board / Black Box…**, **Save Snapshot** |
+| Slider icon (right end) | Show/hide the Audio Mixer |
+| **⋯ Tools** (far right) | **Start MultiCorder**, **MultiCorder Settings…**, **All Outputs…**, the windows **PTZ**, **Camera Control (CCU)**, **Talent Cue**, **Video Cue**, **Title Desk**, **MultiLayouts** and **Remote Guests** (only when the option is on), **Overlay Settings…**, **Rundown / Cue Sheet**, **Scheduler…**, **Captions…**, **Pre-flight Check…**, **Status Board / Black Box…**, **Save Snapshot** |
 | Bar-graph icon (far left) | **Statistics & Monitoring** window (fps per input, late frames, 2-minute graph) |
 
 > [!NOTE]
@@ -80,6 +80,21 @@ The main window has the same layout as vMix.
 - In the input header or tile right-click menu, turn on **Tile buttons on hover only** to show just the picture and name until the mouse is over a tile (off by default).
 - **Category**: color-code inputs with ⚙ › **Category**, then filter by the color tabs on the left of the tiles and search by name or number with the magnifier.
 - Since 2.9.1 only the tile that changed redraws (before, every tile redrew up to 10 times a second whenever any file played). Scrolling and dragging stay smooth with many inputs.
+
+
+## Bottom bar in 2.9.6
+
+The Audio Mixer toggle and the **⋯ Tools** menu sit together at the **right end** of the bottom bar, so the output buttons stay in one row on the left.
+
+**Step by step**
+1. Show or hide the mixer: click the slider icon at the right end (second from the right).
+2. Open a tool window: click **⋯ Tools** (far right) › **Camera Control (CCU)**, **Title Desk**, **PTZ**, **Talent Cue**, **Video Cue**, **MultiLayouts** … The **Audio Player** opens from the menu bar: **Tools › Audio Player**.
+
+**Options and defaults**: none; the position is fixed.
+
+**Common mistakes**
+- *"The mixer button is gone."* It moved to the right end, next to **⋯ Tools**.
+- *"Title Desk / Camera Control is not in ⋯ Tools."* Check you are on 2.9.6 (**Settings › About**). Both are also in the menu bar under **Tools**.
 
 ---
 

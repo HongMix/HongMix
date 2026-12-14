@@ -141,8 +141,16 @@ struct CCUWindow: View {
                     }
                 }
                 if items.isEmpty {
-                    Text(L("카메라 입력이 없습니다. 카메라·NDI·DeckLink·스트림 입력이나 PTZ를 설정한 입력이 여기 나옵니다."))
-                        .foregroundColor(.secondary)
+                    VStack(spacing: 6) {
+                        Text(L("카메라 입력이 없습니다. 카메라·NDI·DeckLink·스트림 입력이나 PTZ를 설정한 입력이 여기 나옵니다."))
+                            .foregroundColor(.secondary)
+                        Text(L("먼저 입력 추가 › 카메라 (또는 NDI·DeckLink)로 카메라를 넣으세요. 노출·화이트밸런스는 패널에서 카메라 종류를 고르면 조정됩니다."))
+                            .font(.caption).foregroundColor(.secondary)
+                    }
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 520)
+                    .padding(.horizontal, 16)
                 }
             }
             .frame(width: g.size.width, height: g.size.height)

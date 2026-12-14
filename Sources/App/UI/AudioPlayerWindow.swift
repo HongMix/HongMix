@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import Combine
 
 /// Tools › Audio Player: the music player (design: docs/research/audio-player-design.md), laid out like the Video Cue
 /// window: what plays, the time and the keys on the left, the playlists (tabs) and their tracks on the right.
@@ -12,6 +13,7 @@ struct AudioPlayerWindow: View {
             VStack(alignment: .leading, spacing: 12) {
                 AudioPlayerNowPlaying(player: player, clock: player.clock, compact: false)
                 AudioPlayerKeys(player: player, compact: false)
+                AudioPlayerFaderHint()
                 Spacer(minLength: 0)
             }
             .padding(14)
@@ -44,6 +46,38 @@ struct AudioPlayerWindow: View {
             DispatchQueue.main.async { player.add(paths: paths) }
         }
     }
+}
+
+/// 2.9.6: the "Audio Player" mixer strip starts at −∞ (silent). Until it exists or while its fader is down, a short
+/// caption says where the sound goes and what to raise. Watches only the strip's volume, not the whole input.
+private struct AudioPlayerFaderHint: View {
+    @Environment(SwitcherEngine.self) private var engine
+
+    var body: some View {
+        if let input = engine.inputsForGrid.first(where: { $0.kind == .audioPlayer }) {
+            Silent(input: input)
+        } else {
+            caption(L("첫 곡을 재생하면 오디오 믹서에 'Audio Player' 채널이 생깁니다. 처음에는 −∞(무음)이니 그 페이더를 올리세요."))
+        }
+    }
+
+    private struct Silent: View {
+        let input: InputSource
+        @ViewState private var silent = false
+        var body: some View {
+            Group {
+                if silent { AudioPlayerFaderHint.caption(L("'Audio Player' 채널 페이더가 −∞(무음)입니다. 오디오 믹서에서 올리면 들립니다.")) }
+            }
+            .onReceive(input.$volume.map { $0 <= 0 }.removeDuplicates()) { silent = $0 }
+        }
+    }
+
+    fileprivate static func caption(_ text: String) -> some View {
+        Label(text, systemImage: "speaker.slash")
+            .font(.caption).foregroundColor(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+    private func caption(_ text: String) -> some View { Self.caption(text) }
 }
 
 /// Module dock version: tabs (with more than one playlist), what plays, the tracks, the keys.

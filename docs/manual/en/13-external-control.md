@@ -1,4 +1,4 @@
-<sub>HongMix 2.9.1 Manual · [Contents](README.md)</sub>
+<sub>HongMix 2.9.6 Manual · [Contents](README.md)</sub>
 
 # 13. External control
 
@@ -108,6 +108,30 @@ Function=OverlayInput2In&Input=Name Title
 - **Mackie Control (Behringer X-Touch)**: see [Chapter 7](07-audio-mixer.md#x-touch--mackie-control).
 
 Test every assignment before the show.
+
+
+## HongMix Companion module 0.3.0 (2.9.6)
+
+The HongMix module for Bitfocus Companion: every HongMix function as a button, with feedback pushed live from HongMix.
+
+**Step by step**
+1. Needs Companion 5.1 or later. Get the module `.tgz` from the HongMix release page, then Companion › **Modules › Import module package**.
+2. In Companion, add a **HongMix** connection: the Mac's IP (`127.0.0.1` on the same Mac), port **8088**, and the password if HongMix Remote Control has one. In HongMix, Remote Control must allow **Devices on the network**.
+3. Add buttons: one action per API function (typed fields), plus switching, overlays, Video Cue, MultiLayouts and Talent Cue presets.
+4. Feedback and variables come live over `ws://…:8088/api/ws` (HongMix 2.9.5 and later): only what changed is sent; if the link drops it reconnects in 1–10 s and polls meanwhile.
+
+**Options and defaults**
+- **Dangerous on air**: functions that can disturb the show (stop stream, close input …) only run when this box is ticked on that button. Off by default.
+- **Polling only** (connection setting): off; use it with older HongMix.
+- New feedbacks: **Any state value** (a path in `/api/state`) and **Input: a state field is on**.
+
+**Common mistakes**
+- *Button does nothing, log says "marked dangerous on air".* Tick **Dangerous on air** on that button, if you really want it.
+- *No feedback.* Check the password and that Remote Control allows devices on the network (not **Links only**).
+- *Video Cue button always drove player 1.* Fixed in 0.3.0: set the Player option.
+
+> [!WARNING]
+> **Experimental (module install and live push) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.**
 
 ---
 

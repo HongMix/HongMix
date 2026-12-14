@@ -1,4 +1,4 @@
-<sub>HongMix 2.9.1 Manual · [Contents](README.md)</sub>
+<sub>HongMix 2.9.6 Manual · [Contents](README.md)</sub>
 
 # 19. Performance and diagnostics
 
@@ -141,6 +141,53 @@ Report problems as a GitHub issue. Include:
 
 > [!WARNING]
 > **Read every file before you send it.** Never send passwords, stream keys or `.bmix` project files as they are, and replace IP addresses and device names with placeholders such as `<IP>`. The log and the diagnostic report can contain IP addresses.
+
+
+## Display refresh hint (2.9.6)
+
+When the main display's refresh rate doesn't fit the project frame rate (for example a 120 Hz or 60 Hz screen with a 59.94 or 50 project), **Settings › Engine** shows a note at the top. Set **System Settings › Displays › Refresh Rate** to the suggested value (59.94 Hz, 50 Hz …) and thumbnails and previews move more evenly. Outputs and recordings are not affected. The note is gone once the rates fit.
+
+## Chromium in a separate process (2.9.6)
+
+Runs the built-in Chromium (browser inputs) in a small helper app, **HongMix Web Host**, instead of inside HongMix, so Chromium can't change how the whole app manages memory, which is safer next to many NDI inputs.
+
+**Step by step**
+1. **Settings › Engine › Advanced (engine) › Chromium in a separate process**: turn it on.
+2. Quit and restart HongMix.
+3. Browser inputs work as before. If the helper stops, browser inputs reopen after 1, 2 and 4 s (after more than 3 stops in a minute it gives up; reopen the input).
+
+**Options and defaults**: **off** (Chromium inside HongMix, as in 2.9.5). Pages arrive with one extra GPU copy.
+
+**Common mistakes**
+- *No change after turning it on.* Restart HongMix.
+- *A browser input is black.* Check Activity Monitor for "HongMix Web Host"; turn the option off and restart if it keeps stopping, and tell us.
+
+> [!WARNING]
+> **Experimental (Chromium in a separate process) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.**
+
+## Smoothness options (2.9.6)
+
+Options for a smoother main window with many inputs. Most have no switch in Settings yet: set them in Terminal, then restart HongMix. Program and outputs are not affected by any of them.
+
+| Option | Default | What it does |
+|---|---|---|
+| `statsChipsIsolated` | **on** | The FPS / Render / CPU chips update on their own, so they no longer make the input grid lay out again while you scroll. |
+| `tileMetalGrid` | off | One Metal layer draws every tile's panel and picture (experimental). |
+| `tileLayerThumbs` | off | Tiles show a picture the display thread draws, never waiting on the screen (A/B: no gain, more GPU). |
+| `tileGridEager` | off | Every tile is made once, so scrolling only moves them (experimental). |
+
+**Step by step** (example: turn the Metal tile grid on)
+1. Quit HongMix.
+2. In Terminal: `defaults write com.hongseunghoon.HongMix tileMetalGrid -bool true`
+3. Start HongMix and compare scrolling and the **Statistics** figures.
+4. To go back: the same command with `-bool false` (for `statsChipsIsolated`, `false` turns it off = 2.9.5 behavior).
+
+**Common mistakes**
+- *No change.* The options are read at launch: restart HongMix.
+- *Tiles look wrong or flicker.* Set the option back to `false` and restart.
+
+> [!WARNING]
+> **Experimental (tileMetalGrid, tileGridEager) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.**
 
 ---
 

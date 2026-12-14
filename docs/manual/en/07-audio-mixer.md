@@ -1,4 +1,4 @@
-<sub>HongMix 2.9.1 Manual · [Contents](README.md)</sub>
+<sub>HongMix 2.9.6 Manual · [Contents](README.md)</sub>
 
 # 7. Audio mixer
 
@@ -126,6 +126,69 @@ Plug in a Behringer X-Touch (or a Mackie Control-compatible device) and its moto
 
 > [!NOTE]
 > The X-Touch was tested with a simulator, not real hardware. Please try it on a real unit and let us know.
+
+
+## Audio Player (2.9.6)
+
+A music player for walk-in music, breaks and stings, with playlists, shuffle, repeat and crossfade; its sound is one channel in the Audio Mixer.
+
+**Step by step**
+1. Open it: **Tools › Audio Player** in the menu bar (with the modules column on, also **View › Modules**).
+2. Drag music files or folders into the track list, or click **Add Files…**. Make more lists with **+** (**New playlist**); right-click a playlist tab to rename, save or delete it.
+3. Double-click a track (or right-click › **Play now**) or press **▶** (**Space**). The first track you play adds the **Audio Player** channel to the Audio Mixer (or add it yourself: **Add Input › Audio › Audio Player**).
+4. **Raise the Audio Player fader.** A new Audio Player channel starts at **−∞ (silent)** on purpose, so music never jumps on air by surprise. The window shows a reminder while the fader is down.
+5. **⏮** previous (after 3 s: back to the start of the track), **⏹** stop with a short fade-out, **⏭** next with a crossfade.
+
+**Options and defaults**
+- **Shuffle**: off. **Repeat**: off → whole list → one track (click to step through).
+- **Crossfade**: Cut (none) or a number of seconds the next track overlaps.
+- The channel is not "audio follows video": it always goes to its buses, like a mic. Volume, mute and buses are set on the channel in the mixer.
+- Nothing plays when a project opens. There is only one Audio Player input ("Already added").
+
+**Common mistakes**
+- *"It plays but I hear nothing."* The fader is at −∞. Raise the **Audio Player** channel in the Audio Mixer.
+- *Music also goes to an IFB / mix-minus bus.* Turn that bus off on the Audio Player channel.
+- *"File not found" on a track.* The file moved or the disk is unplugged; add it again.
+
+## Mute on one bus only, and POST / PRE labels (2.9.6)
+
+Lets the audio key mute an input on one bus (or on Master only) while the other buses still get it, for example a host mic muted on the stream but kept in the IFB.
+
+**Step by step**
+1. Turn on **Settings › General › Safety › Audio key can mute one bus only**.
+2. To mute on one bus: choose the bus view at the top of the mixer (**A**, **B** …), then press the input's audio key. It shows an orange **MUTE A**: muted on bus A only; Master and the other buses still get it.
+3. To mute on Master only: in the Master view, right-click the audio key › **MUTE Master only**. The buses still get it; mix-minus feeds follow the Master mute.
+4. Press the key again to un-mute.
+- In a bus view, each strip shows **POST** (green: the bus follows the channel fader) or **PRE** (blue: the bus has its own level). Click it to switch. The labels are always shown; no option needed.
+
+**Options and defaults**: the one-bus mute is **off** (the audio key always mutes everywhere, as before). A one-bus mute never adds or removes a bus routing, so **AUTO / ON** can't put a mic on a bus it didn't feed.
+
+**Common mistakes**
+- *Orange MUTE A, but the audience still hears it.* It's muted on bus A only. Use the Master view key (or **MUTE (everywhere)** in the right-click menu) to mute it everywhere.
+- *Option off, but an old project had bus mutes.* With the option off they are ignored and the key mutes everywhere.
+
+## Fader dB scale selects the strip (2.9.6)
+
+A click on a fader's dB scale, or on the empty sides of a strip, selects that strip (Master or a bus) instead of moving the fader. Only the fader groove and the fader cap move the level, so a stray click no longer changes a level on air. Nothing to set.
+
+## Audio dropouts from NDI and SRT inputs (2.9.6)
+
+Tells HongMix's own audio gaps apart from the source's, and can hide very short gaps.
+
+**Reading it**: **Statistics & Monitoring** (bar-graph icon, far left of the bottom bar) shows the underrun count with **(starved / silent)** after it.
+- **Ring starved** (red): the sound arrived, late, but HongMix's buffer ran dry: a HongMix-side problem. Please report it.
+- **Source silent**: the source sent nothing for that time (sender stall, network loss). Check the sender and the network.
+
+**Options** (both in **Settings › Engine › Advanced (engine)**, **off** by default, take effect at once)
+1. **Fill short audio gaps**: when an input briefly drops out, the last 10 ms is continued and faded out within 40 ms instead of a hard click.
+2. **Adaptive audio buffer for NDI and SRT**: when sound from an NDI or network stream input arrives late and its buffer runs dry, the buffer grows, **never by more than one frame** (to keep lip sync), and shrinks slowly after 20 s without trouble. Statistics shows the added time in parentheses (+n ms).
+
+**Common mistakes**
+- *Many "source silent" counts.* Not fixed by these options: the sender or the network is losing sound.
+- *Lip sync looks off with the adaptive buffer.* It adds at most one frame; turn it off and tell us.
+
+> [!WARNING]
+> **Experimental (Fill short audio gaps, Adaptive audio buffer) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.**
 
 ---
 

@@ -130,6 +130,8 @@ struct TitleDeskWindow: View {
                     Text(L("타이틀 입력이 없습니다")).font(.headline)
                     Text(L("입력 추가 › 타이틀, 또는 라이브러리에서 새 타이틀을 만드세요. 타이틀 입력마다 여기 한 칸이 생깁니다."))
                         .font(.system(size: 12)).foregroundColor(.secondary)
+                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: 520)
                     Button(L("라이브러리에서 새 타이틀…")) { fromLibrary = true }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

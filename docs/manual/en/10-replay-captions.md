@@ -1,4 +1,4 @@
-<sub>HongMix 2.9.1 Manual · [Contents](README.md)</sub>
+<sub>HongMix 2.9.6 Manual · [Contents](README.md)</sub>
 
 # 10. Replay and live captions
 
@@ -69,6 +69,23 @@ These keys work while the Replay window is in front. A key you also assigned in 
 
 > [!TIP]
 > **Use it when** you need accessibility for deaf and hard-of-hearing viewers, a lecture by an overseas speaker (an English → Korean translation line), or an SRT for in-house broadcast records.
+
+
+## Replay → Program transitions (2.9.6)
+
+Choose how a replay goes to Program and how it comes back: Cut, Mix, Wipe or one of Stinger 1–4.
+
+**Step by step**
+1. Press **Replay** on the bottom bar and open the replay settings › **Playback**.
+2. **REPLAY → PROGRAM: going in**: Cut, Mix, Wipe or Stinger 1–4 (Mix / Wipe with a duration).
+3. **Coming back**: the same choices; used when **REPLAY → PROGRAM: cut back to the previous input when the event ends** is on.
+4. Send a replay to Program as before. With Mix, Wipe or a Stinger the replay waits on its first frame and starts playing as it goes out (at the stinger's cut point), so no action is missed.
+
+**Options and defaults**: **Cut** both ways (as before). Your Preview is put back after the take.
+
+**Common mistakes**
+- *It cut instead.* Another transition or the T-bar was already moving ("Another transition was running, so it cut instead"), or the stinger has no media ("no media" next to it). Load the stinger in Tools › Stinger Settings.
+- *Your own CUT / AUTO is never cancelled by a replay arriving*: the replay waits until your take finishes.
 
 ---
 

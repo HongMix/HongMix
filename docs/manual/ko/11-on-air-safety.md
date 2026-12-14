@@ -1,4 +1,4 @@
-<sub>HongMix 2.9.1 설명서 · [목차](README.md)</sub>
+<sub>HongMix 2.9.6 설명서 · [목차](README.md)</sub>
 
 # 11. 방송 안전
 

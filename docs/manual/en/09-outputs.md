@@ -1,4 +1,4 @@
-<sub>HongMix 2.9.1 Manual · [Contents](README.md)</sub>
+<sub>HongMix 2.9.6 Manual · [Contents](README.md)</sub>
 
 # 9. Outputs
 
@@ -340,6 +340,21 @@ Latency must be at least 4 times the RTT to avoid dropouts (orange = too low).
 ### Snapshot
 
 **⋯ Tools › Save Snapshot**: saves the current Program as a PNG.
+
+
+## NDI output names and output sources (2.9.6)
+
+Every NDI output gets its own name, and the External Outputs list can show what each output sends.
+
+**Step by step**
+1. **EXTERNAL**'s gear › External Output Settings › add an NDI output: it takes the first free name ("HongMix Program 2", "… 3").
+2. To see each output's source in the list, turn on **Settings › Appearance › Show each output's source in the External Outputs list**. Each row then shows "→ Program", "→ Output 2: Preview" or "→ 3. Camera" after its name.
+
+**Options and defaults**: source display **off** (list as before). Unique NDI names are always on.
+
+**Common mistakes**
+- *"NDI name '…' is already used by output '…'. Choose another name."* Two outputs can't send under the same NDI name: rename one and start it again.
+- *An old project had two outputs with the same name.* It still opens; the later ones are renamed "Name (2)", "Name (3)". Update the receivers (vMix, OBS, monitors) to the new names.
 
 ---
 

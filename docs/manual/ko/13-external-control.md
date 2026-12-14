@@ -1,4 +1,4 @@
-<sub>HongMix 2.9.1 설명서 · [목차](README.md)</sub>
+<sub>HongMix 2.9.6 설명서 · [목차](README.md)</sub>
 
 # 13. 외부 제어
 
@@ -108,6 +108,30 @@ Function=OverlayInput2In&Input=이름 자막
 - **Mackie Control (Behringer X-Touch)**: [7장](07-audio-mixer.md#x-touch--mackie-control) 참고.
 
 방송 전에 모든 할당을 시험하세요.
+
+
+## HongMix Companion 모듈 0.3.0 (2.9.6)
+
+Bitfocus Companion용 HongMix 모듈입니다. HongMix의 모든 기능을 버튼으로 쓰고, 피드백은 HongMix가 실시간으로 보내 줍니다.
+
+**순서대로**
+1. Companion 5.1 이상이 필요합니다. HongMix 릴리스 페이지에서 모듈 `.tgz`를 받아 Companion › **Modules › Import module package**로 가져옵니다.
+2. Companion에서 **HongMix** 연결을 추가합니다: Mac의 IP (같은 Mac이면 `127.0.0.1`), 포트 **8088**, HongMix 원격 제어에 비밀번호가 있으면 비밀번호. HongMix 원격 제어는 **네트워크의 기기**를 허용해야 합니다.
+3. 버튼 만들기: API 함수마다 액션이 하나씩 있고 (입력 칸 포함), 전환·오버레이·Video Cue·MultiLayouts·Talent Cue 프리셋도 있습니다.
+4. 피드백과 변수는 `ws://…:8088/api/ws`로 실시간으로 옵니다 (HongMix 2.9.5 이상). 바뀐 것만 보내고, 연결이 끊기면 1–10초 안에 다시 연결하며 그동안은 조회합니다.
+
+**옵션과 기본값**
+- **Dangerous on air**: 방송을 흔들 수 있는 함수(송출 정지, 입력 닫기 …)는 그 버튼에서 이 칸을 체크해야만 실행됩니다. 기본 꺼짐.
+- **Polling only** (연결 설정): 꺼짐. 예전 HongMix에 씁니다.
+- 새 피드백: **Any state value** (`/api/state` 경로)와 **Input: a state field is on**.
+
+**자주 하는 실수**
+- *버튼이 안 되고 로그에 "marked dangerous on air".* 정말 필요하면 그 버튼에서 **Dangerous on air**를 체크하세요.
+- *피드백이 안 와요.* 비밀번호, 그리고 원격 제어가 네트워크의 기기를 허용하는지(**링크만**이 아닌지) 확인하세요.
+- *Video Cue 버튼이 늘 플레이어 1만 움직였어요.* 0.3.0에서 고쳤습니다. Player 옵션을 고르세요.
+
+> [!WARNING]
+> **실험적 (모듈 설치와 실시간 피드백) — 실장비 확인 전, GitHub 이슈로 알려 주세요.**
 
 ---
 

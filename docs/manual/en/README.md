@@ -1,4 +1,4 @@
-# HongMix 2.9.1 Manual
+# HongMix 2.9.6 Manual
 
 HongMix is a free live production switcher for Apple Silicon Macs. Its screen layout, shortcuts and remote API match vMix, so if you already know vMix, or use Bitfocus Companion or a Stream Deck, you can move over as-is.
 
@@ -22,9 +22,9 @@ Each chapter follows the same pattern: **where it is → what it does → step b
 | [3. Adding inputs](03-inputs.md) | Cameras, files, SRT/RTMP/NDI, screen capture, web pages, Test Signal, Video Cue, MultiLayouts, backups |
 | [4. Switching scenes](04-switching.md) | Preview/Program, transitions, Stinger, shortcuts, Direct live / On take |
 | [5. Overlays 1–8](05-overlays.md) | Putting inputs on overlay channels and their settings |
-| [6. Input settings](06-input-settings.md) | Position, layers and PIP, color and LUTs, Key, AI upscaling, triggers, PTZ |
-| [7. Audio mixer](07-audio-mixer.md) | Channels, buses, per-input audio delay, plugins, detailed EQ, ducking, X-Touch |
-| [8. Titles and MultiView](08-titles-multiview.md) | Titles, countdowns, scoreboards, Data Sources, MultiView with scope and meter cells |
+| [6. Input settings](06-input-settings.md) | Position, layers and PIP, color and LUTs, Key, AI upscaling, triggers, PTZ, Camera Control (CCU), AR follow |
+| [7. Audio mixer](07-audio-mixer.md) | Channels, buses, per-input audio delay, plugins, detailed EQ, ducking, X-Touch, Audio Player, one-bus mute |
+| [8. Titles and MultiView](08-titles-multiview.md) | Titles, countdowns, scoreboards, Data Sources, MultiView with scope and meter cells, Title Desk |
 | [9. Outputs](09-outputs.md) | Formats and scan, recording, streaming, NDI/DeckLink, A/V Sync Measure, display, MultiCorder, stage tools |
 | [10. Replay and live captions](10-replay-captions.md) | 4-camera instant replay, slow motion, live captions and translation |
 | [11. On-air safety](11-on-air-safety.md) | Pre-show and pre-flight checks, update notice, failover, black box, auto recovery |

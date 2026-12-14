@@ -1,4 +1,4 @@
-HongMix 2.9.1 Manual
+HongMix 2.9.6 Manual
 ========================================
 
 HongMix is a free live production switcher for Apple Silicon Macs. Its screen layout, shortcuts and remote API match vMix, so if you already know vMix, or use Bitfocus Companion or a Stream Deck, you can move over as-is.
@@ -23,9 +23,9 @@ Contents
 | 3. Adding inputs | Cameras, files, SRT/RTMP/NDI, screen capture, web pages, Test Signal, Video Cue, MultiLayouts, backups |
 | 4. Switching scenes | Preview/Program, transitions, Stinger, shortcuts, Direct live / On take |
 | 5. Overlays 1–8 | Putting inputs on overlay channels and their settings |
-| 6. Input settings | Position, layers and PIP, color and LUTs, Key, AI upscaling, triggers, PTZ |
-| 7. Audio mixer | Channels, buses, per-input audio delay, plugins, detailed EQ, ducking, X-Touch |
-| 8. Titles and MultiView | Titles, countdowns, scoreboards, Data Sources, MultiView with scope and meter cells |
+| 6. Input settings | Position, layers and PIP, color and LUTs, Key, AI upscaling, triggers, PTZ, Camera Control (CCU), AR follow |
+| 7. Audio mixer | Channels, buses, per-input audio delay, plugins, detailed EQ, ducking, X-Touch, Audio Player, one-bus mute |
+| 8. Titles and MultiView | Titles, countdowns, scoreboards, Data Sources, MultiView with scope and meter cells, Title Desk |
 | 9. Outputs | Formats and scan, recording, streaming, NDI/DeckLink, A/V Sync Measure, display, MultiCorder, stage tools |
 | 10. Replay and live captions | 4-camera instant replay, slow motion, live captions and translation |
 | 11. On-air safety | Pre-show and pre-flight checks, update notice, failover, black box, auto recovery |
@@ -228,8 +228,8 @@ Bottom bar
 | Replay | Instant Replay window |
 | Scopes | Waveform, vectorscope and histogram window |
 | MultiView | MultiView editor |
-| Slider icon | Show/hide the Audio Mixer |
-| ⋯ Tools | Start MultiCorder, MultiCorder Settings…, All Outputs…, the windows PTZ, Talent Cue, Video Cue, MultiLayouts and Remote Guests (only when the option is on), Overlay Settings…, Rundown / Cue Sheet, Scheduler…, Captions…, Pre-flight Check…, Status Board / Black Box…, Save Snapshot |
+| Slider icon (right end) | Show/hide the Audio Mixer |
+| ⋯ Tools (far right) | Start MultiCorder, MultiCorder Settings…, All Outputs…, the windows PTZ, Camera Control (CCU), Talent Cue, Video Cue, Title Desk, MultiLayouts and Remote Guests (only when the option is on), Overlay Settings…, Rundown / Cue Sheet, Scheduler…, Captions…, Pre-flight Check…, Status Board / Black Box…, Save Snapshot |
 | Bar-graph icon (far left) | Statistics & Monitoring window (fps per input, late frames, 2-minute graph) |
 
 > [!NOTE]
@@ -268,6 +268,21 @@ Working with input tiles
 - In the input header or tile right-click menu, turn on Tile buttons on hover only to show just the picture and name until the mouse is over a tile (off by default).
 - Category: color-code inputs with ⚙ › Category, then filter by the color tabs on the left of the tiles and search by name or number with the magnifier.
 - Since 2.9.1 only the tile that changed redraws (before, every tile redrew up to 10 times a second whenever any file played). Scrolling and dragging stay smooth with many inputs.
+
+Bottom bar in 2.9.6
+--------------------------------------
+
+The Audio Mixer toggle and the ⋯ Tools menu sit together at the right end of the bottom bar, so the output buttons stay in one row on the left.
+
+Step by step
+1. Show or hide the mixer: click the slider icon at the right end (second from the right).
+2. Open a tool window: click ⋯ Tools (far right) › Camera Control (CCU), Title Desk, PTZ, Talent Cue, Video Cue, MultiLayouts … The Audio Player opens from the menu bar: Tools › Audio Player.
+
+Options and defaults: none; the position is fixed.
+
+Common mistakes
+- *"The mixer button is gone."* It moved to the right end, next to ⋯ Tools.
+- *"Title Desk / Camera Control is not in ⋯ Tools."* Check you are on 2.9.6 (Settings › About). Both are also in the menu bar under Tools.
 
 3. Adding inputs
 ================================
@@ -707,6 +722,41 @@ For live inputs (SRT, NDI, camera), set what to show when the signal drops and a
 > [!TIP]
 > Use it when The field SRT drops and you want viewers to see a "Please stand by" image or a looping video instead of black.
 
+NDI: Reconnect and UYVY receive (2.9.6)
+----------------------------------------------------------------
+
+Reconnect NDI restarts one NDI input's receiver right away, without waiting for the automatic retry.
+
+Step by step
+1. Right-click the NDI input's tile › Reconnect NDI.
+2. If the input is on air, HongMix asks first ("This NDI input is on air. Reconnect it?"). Choose Reconnect only if the picture is already frozen or wrong.
+3. The last picture holds still for a moment, then the live picture comes back. The input, its tally and its settings stay as they are.
+- API: NDIReconnect with Input= (number or name), so a Companion button can do it.
+
+Receive NDI as UYVY (Settings › Engine › Advanced (engine), off by default) receives NDI video as 4:2:2 instead of BGRA: half the memory and copying per input. Sources with alpha (key/fill) still arrive as BGRA. Applies when the NDI input restarts (use Reconnect NDI).
+
+Common mistakes
+- *Reconnect did nothing.* The sender is really gone: check the sender's PC and the network. The status line under the tile says "reconnecting NDI" while it tries.
+- *Colors look slightly different with UYVY.* Turn the option off and reconnect; tell us with a GitHub issue which sender it was.
+
+> [!WARNING]
+> Experimental (Receive NDI as UYVY) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.
+
+Teleprompter: Never on air for new inputs (2.9.6)
+----------------------------------------------------------------
+
+Makes every new Teleprompter input start with Never on air on, so a presenter's script can't be cut to Program by mistake.
+
+Step by step
+1. Settings › General › Safety › New Teleprompter inputs: Never on air: turn it on.
+2. Add a Teleprompter input as usual (Add Input › Teleprompter). It starts with Never on air on; send it to a display or output for the presenter.
+3. To put one Teleprompter input on air anyway, turn Never on air off in that input's settings.
+
+Options and defaults: off (as before). Existing inputs and saved projects are not changed.
+
+Common mistakes
+- *"An old Teleprompter still goes on air."* The option only affects new inputs. Turn Never on air on in the old input's settings.
+
 4. Switching scenes
 ======================================
 
@@ -954,6 +1004,59 @@ Person tracking
 > [!WARNING]
 > Tracking is computed on the Mac with Vision. Always test it with the real camera and lighting before the show.
 
+Camera Control (CCU) (2.9.6)
+--------------------------------------------------------
+
+The Camera Control window adjusts the camera's own picture (exposure and white balance) for all your cameras from one wall, like a broadcast CCU / RCP.
+
+How it differs from PTZ: the PTZ window *moves* cameras (pan, tilt, zoom, presets, person tracking). Camera Control changes *how the picture looks*: iris, gain, shutter, white balance in the camera, plus HongMix Correction (HongMix's own color correction of that input). PTZ cameras also get a joystick, zoom and presets in the panel, so you rarely need both windows.
+
+Step by step
+1. Open it: ⋯ Tools › Camera Control (CCU) on the bottom bar, or Tools › Camera Control in the menu bar.
+2. The wall shows Camera, NDI, DeckLink and stream inputs, and inputs with PTZ, with tally borders (red on Program, green on Preview). Click a tile or press 1–9 to select a camera; its panel opens on the right (or at the bottom).
+3. In the panel, pick the Camera type (protocol). VISCA cameras work now: set the camera's IP and VISCA in the input's ⚙ › PTZ first. Other types (Blackmagic, Panasonic AW, LUMIX, Canon, Z CAM) are saved now and connect in a later version.
+4. Camera Control tab: Exposure (Auto / Manual / Iris Pri. / Shutter Pri.), iris fader, gain and shutter; White Balance mode, One Push (fill the picture with white paper, then press), R / B gain. HongMix Correction tab: lift / gamma / gain per R G B, the same as the input's ⚙ › Colour.
+5. Keys while the window is in front: 1–9 select, ← → previous / next, Space Big (selected camera only), C Compare (selected and previous side by side), Esc back to the wall. Drag a tile onto another to swap places.
+
+Options and defaults
+- 4 tiles by default; the tile menu picks which camera each tile shows.
+- Panel on the right or at the bottom.
+- The scroll wheel never changes a value (scrolling the panel must not change exposure on air).
+- Hidden or minimized, the window stops its live tiles and camera polling.
+
+Common mistakes
+- *"No camera inputs."* Add a camera first (Add Input › Camera, NDI or DeckLink).
+- *Values are grey / "No camera control".* The camera type is not set, or the camera is not VISCA yet. NDI-only cameras show "PTZ · NDI (no exposure / white balance control)".
+- *Changes appear on air.* The panel says ON AIR when the selected camera is on Program: every change shows at once. Adjust on Preview when you can.
+- *Sony control is missing.* Sony Alpha / Cinema Line control needs Sony's Camera Remote SDK at build time; release builds don't include it.
+
+> [!WARNING]
+> Experimental (camera types other than VISCA, Sony control) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.
+
+AR follow (2.9.6)
+----------------------------------
+
+A graphic (for example a name title) sticks above or below a person, horse or car in one camera and follows it.
+
+Step by step
+1. Right-click the camera's tile › AR: follow with a graphic….
+2. Choose the Graphic: an input with a transparent background (a Title works well).
+3. Click a yellow box (person, horse, car), or drag a box around what to follow. Follow the biggest picks the biggest person.
+4. Put the graphic on air with its overlay button as usual. It shows only while this camera is on Program and fades with a mix.
+5. Stop ends the follow.
+
+Options and defaults
+- Tracking runs only while the camera is on Preview or Program (status Waiting otherwise: no load). On Preview it locks on before the cut, so the graphic is already in place.
+- Tracking looks at a small copy of the picture (≤ 640 px); the picture on air is never changed.
+
+Common mistakes
+- *Graphic doesn't show.* The camera isn't on Program, or the overlay is off, or the object is lost ("Lost, looking again..."). The graphic comes back when it is found.
+- *Graphic has a black box around it.* The graphic input has no transparency; use a Title or a PNG/ProRes 4444 with alpha.
+- *Status stays "Waiting".* Put the camera on Preview or Program.
+
+> [!WARNING]
+> Experimental — not yet checked on real equipment. Please tell us how it works with a GitHub issue.
+
 Camera color match (2.9.4)
 ----------------------------------------------------
 Tools › Camera Color Match (⌥⌘C): choose the reference camera and the cameras to match, pick a method (color chart, same scene or skin tones) and Measure. The reference is on the left; on the right, drag the line to compare the target before / after (live). In the scopes below (RGB parade, vectorscope, waveform) the target's original is grey and the match is in color. It shows ΔE average and largest, a verdict and the table of values (temp/tint, gain, gamma, lift, saturation).
@@ -1116,6 +1219,72 @@ Plug in a Behringer X-Touch (or a Mackie Control-compatible device) and its moto
 > [!NOTE]
 > The X-Touch was tested with a simulator, not real hardware. Please try it on a real unit and let us know.
 
+Audio Player (2.9.6)
+----------------------------------------
+
+A music player for walk-in music, breaks and stings, with playlists, shuffle, repeat and crossfade; its sound is one channel in the Audio Mixer.
+
+Step by step
+1. Open it: Tools › Audio Player in the menu bar (with the modules column on, also View › Modules).
+2. Drag music files or folders into the track list, or click Add Files…. Make more lists with + (New playlist); right-click a playlist tab to rename, save or delete it.
+3. Double-click a track (or right-click › Play now) or press ▶ (Space). The first track you play adds the Audio Player channel to the Audio Mixer (or add it yourself: Add Input › Audio › Audio Player).
+4. Raise the Audio Player fader. A new Audio Player channel starts at −∞ (silent) on purpose, so music never jumps on air by surprise. The window shows a reminder while the fader is down.
+5. ⏮ previous (after 3 s: back to the start of the track), ⏹ stop with a short fade-out, ⏭ next with a crossfade.
+
+Options and defaults
+- Shuffle: off. Repeat: off → whole list → one track (click to step through).
+- Crossfade: Cut (none) or a number of seconds the next track overlaps.
+- The channel is not "audio follows video": it always goes to its buses, like a mic. Volume, mute and buses are set on the channel in the mixer.
+- Nothing plays when a project opens. There is only one Audio Player input ("Already added").
+
+Common mistakes
+- *"It plays but I hear nothing."* The fader is at −∞. Raise the Audio Player channel in the Audio Mixer.
+- *Music also goes to an IFB / mix-minus bus.* Turn that bus off on the Audio Player channel.
+- *"File not found" on a track.* The file moved or the disk is unplugged; add it again.
+
+Mute on one bus only, and POST / PRE labels (2.9.6)
+----------------------------------------------------------------
+
+Lets the audio key mute an input on one bus (or on Master only) while the other buses still get it, for example a host mic muted on the stream but kept in the IFB.
+
+Step by step
+1. Turn on Settings › General › Safety › Audio key can mute one bus only.
+2. To mute on one bus: choose the bus view at the top of the mixer (A, B …), then press the input's audio key. It shows an orange MUTE A: muted on bus A only; Master and the other buses still get it.
+3. To mute on Master only: in the Master view, right-click the audio key › MUTE Master only. The buses still get it; mix-minus feeds follow the Master mute.
+4. Press the key again to un-mute.
+- In a bus view, each strip shows POST (green: the bus follows the channel fader) or PRE (blue: the bus has its own level). Click it to switch. The labels are always shown; no option needed.
+
+Options and defaults: the one-bus mute is off (the audio key always mutes everywhere, as before). A one-bus mute never adds or removes a bus routing, so AUTO / ON can't put a mic on a bus it didn't feed.
+
+Common mistakes
+- *Orange MUTE A, but the audience still hears it.* It's muted on bus A only. Use the Master view key (or MUTE (everywhere) in the right-click menu) to mute it everywhere.
+- *Option off, but an old project had bus mutes.* With the option off they are ignored and the key mutes everywhere.
+
+Fader dB scale selects the strip (2.9.6)
+----------------------------------------------------------------
+
+A click on a fader's dB scale, or on the empty sides of a strip, selects that strip (Master or a bus) instead of moving the fader. Only the fader groove and the fader cap move the level, so a stray click no longer changes a level on air. Nothing to set.
+
+Audio dropouts from NDI and SRT inputs (2.9.6)
+----------------------------------------------------------------
+
+Tells HongMix's own audio gaps apart from the source's, and can hide very short gaps.
+
+Reading it: Statistics & Monitoring (bar-graph icon, far left of the bottom bar) shows the underrun count with (starved / silent) after it.
+- Ring starved (red): the sound arrived, late, but HongMix's buffer ran dry: a HongMix-side problem. Please report it.
+- Source silent: the source sent nothing for that time (sender stall, network loss). Check the sender and the network.
+
+Options (both in Settings › Engine › Advanced (engine), off by default, take effect at once)
+1. Fill short audio gaps: when an input briefly drops out, the last 10 ms is continued and faded out within 40 ms instead of a hard click.
+2. Adaptive audio buffer for NDI and SRT: when sound from an NDI or network stream input arrives late and its buffer runs dry, the buffer grows, never by more than one frame (to keep lip sync), and shrinks slowly after 20 s without trouble. Statistics shows the added time in parentheses (+n ms).
+
+Common mistakes
+- *Many "source silent" counts.* Not fixed by these options: the sender or the network is losing sound.
+- *Lip sync looks off with the adaptive buffer.* It adds at most one frame; turn it off and tell us.
+
+> [!WARNING]
+> Experimental (Fill short audio gaps, Adaptive audio buffer) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.
+
 Audio matrix (2.9.4)
 ----------------------------------------
 Tools › Audio Matrix (⌥⌘U): inputs × Master and buses A–G. Click a cell to turn a send on/off, drag up/down for the send level (dB), ⌥-click for Pre (blue, ignores the fader) / Post (green, follows the fader). Bus names (editable) and bus meters are at the top; "Always in the mixer" and the bus each output carries (mix-minus for stream outputs) are at the bottom. With many inputs only the input rows scroll.
@@ -1240,6 +1409,40 @@ Scopes window
 <img src="../../screenshots/2.9.0/scopes-window-en.png" width="640" alt="Scopes window">
 
 Scopes on the bottom bar: view the waveform, RGB parade, vectorscope and histogram in a separate window. Open more windows with + to watch each camera separately. On the main window's Preview/Program you can turn on Safe Areas (90% action safe / 80% title safe / center mark).
+
+Title Desk (2.9.6)
+------------------------------------
+
+One window to run every title of the show: see all of them as thumbnails, fix the text, and put the next one on air with one key.
+
+Step by step
+1. Make title inputs first (Add Input › Title, or in the Title Desk New Title from Library…). Each title input gets its own section on the desk ("5 · Lower third"); a new section takes the first free overlay.
+2. Open it: ⋯ Tools › Title Desk on the bottom bar, or Tools › Title Desk in the menu bar. It opens on the Gallery: every page as a thumbnail with its real text and page number. Red border = on Program, green = NEXT. Use Search (name, number, text), filters and the Thumbnail size slider.
+3. Click a card: the Desk opens with PREVIEW (next) over the Program picture and the card's fields. Type the text; typed text stays in the card and goes on air only with TAKE.
+4. TAKE puts the NEXT card on air on its section's overlay. OUT takes that title out (press twice = cut at once). All out: ⇧Esc. NEXT ▶ moves to the next card.
+5. Fix a typo on air: edit the field, then UPDATE (⌘↩). Only the changed text changes, with no out and in.
+6. Jump to a page: type its number and press ↩: that card becomes NEXT.
+- More pages: Add page (with the current text). Data: Link Data… links the section to a Data Source (Window › Data Sources) and Make a Card for Every Row; arrows ← → step rows.
+
+Keys while the Title Desk is in front: F1 TAKE, F2 OUT, F3 NEXT (plus Space TAKE, Esc OUT, ↓ ↑ next/previous card, ← → rows, number + ↩, ⌘↩ UPDATE).
+
+Options and defaults
+- F1 TAKE · F2 OUT · F3 NEXT: on.
+- Double-click = stage and TAKE (in the Gallery): off.
+- Per card: hold timer (until OUT or a time after which it goes out by itself) and Out on next cut: off.
+- Per section: overlay, On/Off Buttons (scoreboard, logo), AR follow (experimental).
+- Export… / Import… saves the desk as a file. The desk is saved in the project only once you use it.
+- API: TitleDeskTake, TitleDeskOut, TitleDeskAllOut, TitleDeskNext, TitleDeskPrevious, TitleDeskSelect, TitleDeskNextRow, TitleDeskPreviousRow, TitleDeskToggle, TitleDeskUpdate.
+
+Common mistakes
+- *Empty desk ("No title inputs").* Add a title input first (step 1).
+- *Typed text doesn't go on air.* Press TAKE, or UPDATE (⌘↩) for the card already on air.
+- *F1–F3 do nothing.* The Title Desk window must be in front, and the option must be on. On some keyboards press fn with F1–F3.
+- *Two titles replace each other.* They share an overlay. Pick another overlay in one section.
+- *"this card's data row is gone, not taken".* The Data Source changed; pick the row again.
+
+> [!WARNING]
+> Experimental (AR follow in the Title Desk) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.
 
 9. Outputs
 ====================
@@ -1590,6 +1793,21 @@ Snapshot
 
 ⋯ Tools › Save Snapshot: saves the current Program as a PNG.
 
+NDI output names and output sources (2.9.6)
+----------------------------------------------------------------
+
+Every NDI output gets its own name, and the External Outputs list can show what each output sends.
+
+Step by step
+1. EXTERNAL's gear › External Output Settings › add an NDI output: it takes the first free name ("HongMix Program 2", "… 3").
+2. To see each output's source in the list, turn on Settings › Appearance › Show each output's source in the External Outputs list. Each row then shows "→ Program", "→ Output 2: Preview" or "→ 3. Camera" after its name.
+
+Options and defaults: source display off (list as before). Unique NDI names are always on.
+
+Common mistakes
+- *"NDI name '…' is already used by output '…'. Choose another name."* Two outputs can't send under the same NDI name: rename one and start it again.
+- *An old project had two outputs with the same name.* It still opens; the later ones are renamed "Name (2)", "Name (3)". Update the receivers (vMix, OBS, monitors) to the new names.
+
 AUX video matrix (2.9.4)
 ------------------------------------------------
 Tools › AUX Video Matrix (⌥⌘A): each Output 2–4 row has PGM / CLEAN / PVW / MV / input keys; a press switches that output's source at once. The source going out is orange and an output on air shows ON AIR. A locked row needs a second press within 2 s. Always on top keeps the window above the others.
@@ -1664,6 +1882,23 @@ Live captions
 
 > [!TIP]
 > Use it when you need accessibility for deaf and hard-of-hearing viewers, a lecture by an overseas speaker (an English → Korean translation line), or an SRT for in-house broadcast records.
+
+Replay → Program transitions (2.9.6)
+----------------------------------------------------------------
+
+Choose how a replay goes to Program and how it comes back: Cut, Mix, Wipe or one of Stinger 1–4.
+
+Step by step
+1. Press Replay on the bottom bar and open the replay settings › Playback.
+2. REPLAY → PROGRAM: going in: Cut, Mix, Wipe or Stinger 1–4 (Mix / Wipe with a duration).
+3. Coming back: the same choices; used when REPLAY → PROGRAM: cut back to the previous input when the event ends is on.
+4. Send a replay to Program as before. With Mix, Wipe or a Stinger the replay waits on its first frame and starts playing as it goes out (at the stinger's cut point), so no action is missed.
+
+Options and defaults: Cut both ways (as before). Your Preview is put back after the take.
+
+Common mistakes
+- *It cut instead.* Another transition or the T-bar was already moving ("Another transition was running, so it cut instead"), or the stinger has no media ("no media" next to it). Load the stinger in Tools › Stinger Settings.
+- *Your own CUT / AUTO is never cancelled by a replay arriving*: the replay waits until your take finishes.
 
 11. On-air safety
 ==================================
@@ -2064,6 +2299,30 @@ Settings › MIDI:
 
 Test every assignment before the show.
 
+HongMix Companion module 0.3.0 (2.9.6)
+----------------------------------------------------------------
+
+The HongMix module for Bitfocus Companion: every HongMix function as a button, with feedback pushed live from HongMix.
+
+Step by step
+1. Needs Companion 5.1 or later. Get the module .tgz from the HongMix release page, then Companion › Modules › Import module package.
+2. In Companion, add a HongMix connection: the Mac's IP (127.0.0.1 on the same Mac), port 8088, and the password if HongMix Remote Control has one. In HongMix, Remote Control must allow Devices on the network.
+3. Add buttons: one action per API function (typed fields), plus switching, overlays, Video Cue, MultiLayouts and Talent Cue presets.
+4. Feedback and variables come live over ws://…:8088/api/ws (HongMix 2.9.5 and later): only what changed is sent; if the link drops it reconnects in 1–10 s and polls meanwhile.
+
+Options and defaults
+- Dangerous on air: functions that can disturb the show (stop stream, close input …) only run when this box is ticked on that button. Off by default.
+- Polling only (connection setting): off; use it with older HongMix.
+- New feedbacks: Any state value (a path in /api/state) and Input: a state field is on.
+
+Common mistakes
+- *Button does nothing, log says "marked dangerous on air".* Tick Dangerous on air on that button, if you really want it.
+- *No feedback.* Check the password and that Remote Control allows devices on the network (not Links only).
+- *Video Cue button always drove player 1.* Fixed in 0.3.0: set the Player option.
+
+> [!WARNING]
+> Experimental (module install and live push) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.
+
 TCP sign-in and tokens (2.9.4)
 ------------------------------------------------------------
 Turn on Settings › Network › Require password on TCP too and TCP 8099 clients must send AUTH <password or token> as their first line (reply AUTH OK / AUTH ER). A client that sends nothing within 10 s, or another command first, is disconnected. After 5 wrong tries in a minute, that device waits a minute. This Mac isn't exempt.
@@ -2243,6 +2502,12 @@ Shortcuts
 ------------------
 
 Press a key to attach a function. You can also set an input number or name and a value. Some functions, such as NextPicture / PreviousPicture, control Program (or Preview if there is none) when the input is left empty.
+
+Engine (2.9.6 additions)
+------------------------------------------------
+- Fill short audio gaps and Adaptive audio buffer for NDI and SRT (both off, experimental): see 7. Audio mixer.
+- Chromium in a separate process (off, experimental): see 19. Performance and diagnostics.
+- Settings › General › Safety adds New Teleprompter inputs: Never on air and Audio key can mute one bus only (both off). Settings › Appearance adds Show each output's source in the External Outputs list (off).
 
 Engine (2.9.4)
 ----------------------------
@@ -2831,6 +3096,54 @@ Report problems as a GitHub issue. Include:
 
 > [!WARNING]
 > Read every file before you send it. Never send passwords, stream keys or .bmix project files as they are, and replace IP addresses and device names with placeholders such as <IP>. The log and the diagnostic report can contain IP addresses.
+
+Display refresh hint (2.9.6)
+--------------------------------------------------------
+
+When the main display's refresh rate doesn't fit the project frame rate (for example a 120 Hz or 60 Hz screen with a 59.94 or 50 project), Settings › Engine shows a note at the top. Set System Settings › Displays › Refresh Rate to the suggested value (59.94 Hz, 50 Hz …) and thumbnails and previews move more evenly. Outputs and recordings are not affected. The note is gone once the rates fit.
+
+Chromium in a separate process (2.9.6)
+----------------------------------------------------------------
+
+Runs the built-in Chromium (browser inputs) in a small helper app, HongMix Web Host, instead of inside HongMix, so Chromium can't change how the whole app manages memory, which is safer next to many NDI inputs.
+
+Step by step
+1. Settings › Engine › Advanced (engine) › Chromium in a separate process: turn it on.
+2. Quit and restart HongMix.
+3. Browser inputs work as before. If the helper stops, browser inputs reopen after 1, 2 and 4 s (after more than 3 stops in a minute it gives up; reopen the input).
+
+Options and defaults: off (Chromium inside HongMix, as in 2.9.5). Pages arrive with one extra GPU copy.
+
+Common mistakes
+- *No change after turning it on.* Restart HongMix.
+- *A browser input is black.* Check Activity Monitor for "HongMix Web Host"; turn the option off and restart if it keeps stopping, and tell us.
+
+> [!WARNING]
+> Experimental (Chromium in a separate process) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.
+
+Smoothness options (2.9.6)
+----------------------------------------------------
+
+Options for a smoother main window with many inputs. Most have no switch in Settings yet: set them in Terminal, then restart HongMix. Program and outputs are not affected by any of them.
+
+| Option | Default | What it does |
+| statsChipsIsolated | on | The FPS / Render / CPU chips update on their own, so they no longer make the input grid lay out again while you scroll. |
+| tileMetalGrid | off | One Metal layer draws every tile's panel and picture (experimental). |
+| tileLayerThumbs | off | Tiles show a picture the display thread draws, never waiting on the screen (A/B: no gain, more GPU). |
+| tileGridEager | off | Every tile is made once, so scrolling only moves them (experimental). |
+
+Step by step (example: turn the Metal tile grid on)
+1. Quit HongMix.
+2. In Terminal: defaults write com.hongseunghoon.HongMix tileMetalGrid -bool true
+3. Start HongMix and compare scrolling and the Statistics figures.
+4. To go back: the same command with -bool false (for statsChipsIsolated, false turns it off = 2.9.5 behavior).
+
+Common mistakes
+- *No change.* The options are read at launch: restart HongMix.
+- *Tiles look wrong or flicker.* Set the option back to false and restart.
+
+> [!WARNING]
+> Experimental (tileMetalGrid, tileGridEager) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.
 
 20. Glossary
 ========================

@@ -2,6 +2,47 @@
 
 Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix/releases). Back to the [README](README.md) · [한국어](CHANGELOG.ko.md)
 
+## 2.9.6 — Title Desk, Camera Control, Audio Player
+
+_Not released yet_
+
+**New tools**
+- **Title Desk** (⋯ Tools or Tools › Title Desk): every title as a thumbnail in a gallery, one section per title input, and a desk with PREVIEW (next) and PROGRAM. Typed text goes on air only with TAKE. Keys while it is in front: **F1 TAKE / F2 OUT / F3 NEXT** (option, on), Space, Esc (twice = cut, ⇧Esc all out), number + Return jumps to a page, **⌘Return UPDATE** fixes the text on air without out and in. Data rows, hold timer, out on next cut, export/import, `TitleDesk*` API. (PR #126, otiumvisuals)
+- **Camera Control (CCU)** (⋯ Tools or Tools › Camera Control): a camera wall with tally and a panel for iris, gain, shutter and white balance, plus HongMix Correction. PTZ moves cameras; Camera Control sets how their picture looks. VISCA works now; other camera types are saved for a later version. (PR #127, otiumvisuals)
+- **Audio Player** (Tools › Audio Player): playlists, shuffle, repeat, crossfade, its own mixer channel. **A new Audio Player channel starts at −∞: raise its fader.** Nothing plays when a project opens. (PR #133, otiumvisuals)
+- **AR follow**: a graphic sticks next to a person, horse or car (tile right-click › AR: follow with a graphic…). It tracks only while the camera is on Preview or Program. Experimental. (PR #125, otiumvisuals)
+- **Companion module 0.3.0**: feedback pushed live from HongMix, one action per API function, and a "Dangerous on air" tick for functions that can disturb the show. Experimental.
+
+**Switching, replay and outputs**
+- Replay → Program: Cut, Mix, Wipe or Stinger 1–4, going in and coming back (default Cut, as before); the replay starts as it goes out, and your own CUT / AUTO is never cancelled by it. (#132)
+- NDI outputs each get their own name; a name clash is refused with a note, and an old project with duplicate names still opens. (#128)
+- Option: show each output's source in the External Outputs list (Settings › Appearance, off). (#129)
+- Option: new Teleprompter inputs start as Never on air (Settings › General › Safety, off). (#134)
+- NDI inputs: **Reconnect NDI** in the tile's right-click menu (asks first when on air) and the `NDIReconnect` API.
+
+**Audio**
+- Option: the audio key mutes one bus only, or Master only (Settings › General › Safety, off). POST / PRE labels on bus sends. (PR #131)
+- A click on a fader's dB scale selects the strip instead of moving the fader. (#130)
+- Statistics splits audio underruns into "ring starved" (HongMix's side) and "source silent" (the sender's side).
+- Options, off, experimental: **Fill short audio gaps** and **Adaptive audio buffer for NDI and SRT** (never more than one frame, to keep lip sync).
+
+**Main window and smoothness**
+- Bottom bar: the Audio Mixer toggle and the ⋯ Tools menu sit at the right end.
+- Input tiles redraw far less: not on every cut or input change, light tiles until the pointer is over them, the stats chips update on their own (`statsChipsIsolated`, on), pre-rendered key faces.
+- Terminal options for testing, off: `tileMetalGrid`, `tileLayerThumbs`, `tileGridEager`.
+- Settings › Engine shows a hint when the display's refresh rate doesn't fit the project frame rate.
+
+**Engine options (off, experimental)**
+- Receive NDI as UYVY: half the memory and copying per NDI input.
+- Chromium in a separate process (HongMix Web Host): Chromium can no longer change the whole app's memory handling next to NDI.
+
+**Help**
+- Manual (KO/EN): a how-to section for every 2.9.6 feature. Camera Control and Audio Player show a short hint when there is nothing to show yet.
+
+**Fixes**
+- API `CloseWindow` with "Video Call" reaches the Remote Guests window again.
+- "탤리" spelling in Korean everywhere.
+
 ## 2.9.5 — stability, Companion API, audio on its own clock
 
 _Released 2026-12-13_
