@@ -2,3 +2,4 @@
 #include "mc_core.h"
 #include "mc_web.h"
 #include "mc_sony.h"
+#include "mc_hang.h"

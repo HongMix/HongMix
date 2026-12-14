@@ -70,6 +70,7 @@ struct HongMixApp: App {
                     RecoveryWriter.shared.sync(engine: engine)      // heartbeat + live state (crash safety net)
                     LaunchModel.shared.onFinished = { [engine] in AfterLaunch.run(engine) }
                     LaunchModel.shared.run(engine: engine)
+                    HangWatchdog.start()                            // 2.9.6: a frozen main thread leaves stacks
                 }
         }
         .commands {
@@ -394,6 +395,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Quit from the menu / Dock / logout: Backstage stops too. Stopped from outside (Force Quit, a signal):
         // Backstage keeps the Talent screen up and starts HongMix again.
         RecoveryWriter.shared.quitting()
+        HangWatchdog.stop()                  // 2.9.6: the last saves on quit aren't a UI hang
         // a quit of any kind (menu, Dock, logout, SIGTERM from a script) means "stop": nothing is resumed
         RecoveryWriter.shared.markClean()
         if !ProjectIO.terminatingFromSignal { BackstageLink.stop() }
@@ -499,6 +501,7 @@ enum ProjectIO {
             alert.addButton(withTitle: L("취소"))
             if alert.runModal() != .alertFirstButtonReturn { return }
         }
+        HangWatchdog.stop()                  // 2.9.6: finishing recordings / saving on quit isn't a UI hang
         autosave(engine)
         RecoveryWriter.shared.quitting()
         RecoveryWriter.shared.markClean()

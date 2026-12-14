@@ -157,7 +157,7 @@ final class SRTMonitor: ObservableObject {
 /// When something goes wrong on air (signal loss, frame drops, silence, SRT loss, output error) this keeps a
 /// record with the Output pictures from ~10 s before to ~10 s after, in ~/Movies/HongMix/Incidents.
 final class Blackbox: ObservableObject {
-    enum Kind: String { case signalLost, frameDrop, silence, srtLoss, outputError, systemSleep, systemCleanup, crashLoop }
+    enum Kind: String { case signalLost, frameDrop, silence, srtLoss, outputError, systemSleep, systemCleanup, crashLoop, uiHang }
     struct Incident: Identifiable {
         let id = UUID()
         let time: Date
@@ -185,6 +185,7 @@ final class Blackbox: ObservableObject {
         case .systemSleep: return L("맥 잠자기")
         case .systemCleanup: return L("맥 정리")
         case .crashLoop: return L("충돌 반복")
+        case .uiHang: return L("UI 멈춤")
         }
     }
 
@@ -304,15 +305,15 @@ final class Blackbox: ObservableObject {
 
     /// `attachment`: a text file written into the incident folder (e.g. "srt.txt" — the link's last 30 s).
     /// `force`: skip the 10 s same-kind limit (a new continuing condition, see `conditionsTick`).
+    /// `folder`: an incident folder that already exists (a UI hang: the watchdog wrote the stacks while main was stuck).
     @discardableResult
-    func record(_ kind: Kind, _ detail: String, attachment: (String, String)? = nil, force: Bool = false) -> Incident? {
+    func record(_ kind: Kind, _ detail: String, attachment: (String, String)? = nil, force: Bool = false,
+                folder existing: String? = nil) -> Incident? {
         // the same kind of problem at most once every 10 s
         if !force, let t = lastOf[kind], Date().timeIntervalSince(t) < 10 { return nil }
         let now = Date()
         lastOf[kind] = now
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd_HH-mm-ss"
-        f.locale = Locale(identifier: "en_US_POSIX"); f.calendar = Calendar(identifier: .gregorian)   // 2.9.3: pruning reads it back
-        let folder = (Blackbox.folder as NSString).appendingPathComponent("\(f.string(from: now))_\(kind.rawValue)")
+        let folder = existing ?? Self.folderPath(kind, at: now)   // 2.9.3: pruning reads the name back
         // 2.9.5: the folder, pictures and log line are written on the blackbox queue (a signal drop is exactly when
         // the main thread must not wait on the disk); the data is taken here
         let before = thumbs.map(\.1)
@@ -330,6 +331,41 @@ final class Blackbox: ObservableObject {
         pendingAfter.append((inc.id, 10))
         Self.pruneSoon()
         return inc
+    }
+
+    /// "<Incidents>/yyyy-MM-dd_HH-mm-ss_<kind>" (the name pruning reads back). Any thread.
+    static func folderPath(_ kind: Kind, at date: Date) -> String {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd_HH-mm-ss"
+        f.locale = Locale(identifier: "en_US_POSIX"); f.calendar = Calendar(identifier: .gregorian)
+        return (folder as NSString).appendingPathComponent("\(f.string(from: date))_\(kind.rawValue)")
+    }
+
+    // MARK: UI hangs (2.9.6, HangWatchdog)
+    private var hangIncident: (folder: String, id: UUID)?
+
+    /// Main thread, when main answers again after a hang. One incident per hang episode (`HangWatchdog` groups hangs
+    /// less than 5 min apart into one folder); later hangs of the same episode update its line and summary.txt.
+    func hangEnded(folder: String, ms: UInt64, count: Int, longestMs: UInt64, totalMs: UInt64, firstStart: Date) {
+        let sec = { (v: UInt64) in String(format: "%.1f", Double(v) / 1000) }
+        let detail = count == 1 ? Lf("메인 스레드가 %@초 동안 응답 없음", sec(ms))
+            : Lf("메인 스레드 응답 없음 · %@회 · 가장 긴 %@초 · 총 %@초", "\(count)", sec(longestMs), sec(totalMs))
+        if let h = hangIncident, h.folder == folder, let k = incidents.firstIndex(where: { $0.id == h.id }) {
+            incidents[k].detail = detail
+            AppLog.warn("\(kindLabel(.uiHang)): \(detail)")
+        } else if let inc = record(.uiHang, detail, force: true, folder: folder) {
+            hangIncident = (folder, inc.id)
+        }
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        let text = """
+            \(kindLabel(.uiHang)): \(detail)
+            \(L("처음 발생")): \(f.string(from: firstStart))
+            \(L("마지막 끝남")): \(f.string(from: Date()))
+            \(L("발생 횟수")): \(count)
+            \(L("가장 긴 멈춤")): \(sec(longestMs)) s
+            \(L("멈춤 시간 합계")): \(sec(totalMs)) s
+
+            """
+        queue.async { if let d = text.data(using: .utf8) { Self.write(d, to: folder, name: "summary.txt") } }
     }
 
     /// 2.9.3: the Incidents folder grew without end (a flapping link adds a folder every 10 s). Keeps the newest

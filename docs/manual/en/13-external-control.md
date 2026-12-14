@@ -149,6 +149,7 @@ A Companion module or your own tool can read HongMix's whole state at once and t
 |---|---|
 | `GET /api/state` · TCP `STATE` | The whole state as JSON: everything in `/companion.json` plus input keys, levels (dBFS), outputs and their errors, buses, HyperDeck, Videohub, transitions and stingers |
 | `GET /api/info` · TCP `HELLO` | App version, `apiVersion` (now `"1"`), list of capabilities |
+| `GET /api/ping-bg` | (2.9.6) Answered off the main thread: `mainHangs` with `count`, `longestMs`, `mainLagMs`, `hungNow`. Tells "the main thread is stuck" from "slow". `/api/state` also has `mainHangs` (`count`, `longestMs`). Each UI hang (no answer for 2 s) leaves an Incidents folder with every thread's stack |
 | TCP `SUBSCRIBE STATE` | First `STATE FULL {…}` on one line, then only changed paths: `STATE PATCH {"inputs.2.muted":true}` (at most 15 times a second, levels 10). Removed paths are `null` |
 | `ws://<Mac IP>:8088/api/ws` | The same over WebSocket (`{"state":…}`, then `{"patch":…}`). With a password set, use Basic auth or the `X-HongMix-Key` header. Not open in "links only" mode |
 

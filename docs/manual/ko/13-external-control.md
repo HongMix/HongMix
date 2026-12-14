@@ -149,6 +149,7 @@ Companion 모듈이나 직접 만든 도구가 HongMix 상태를 한 번에 읽�
 |---|---|
 | `GET /api/state` · TCP `STATE` | 전체 상태 JSON. `/companion.json`의 모든 항목 + 입력 키·레벨(dBFS)·출력과 오류·버스·HyperDeck·Videohub·전환·스팅어 |
 | `GET /api/info` · TCP `HELLO` | 앱 버전, `apiVersion`(지금 `"1"`), 지원 기능 목록 |
+| `GET /api/ping-bg` | (2.9.6) 메인 스레드 밖에서 답합니다: `mainHangs`의 `count`, `longestMs`, `mainLagMs`, `hungNow`. "메인 스레드 멈춤"과 "느림"을 구분합니다. `/api/state`에도 `mainHangs`(`count`, `longestMs`)가 있습니다. UI 멈춤(2초 응답 없음)마다 Incidents 폴더에 모든 스레드의 스택이 남습니다 |
 | TCP `SUBSCRIBE STATE` | 처음에 `STATE FULL {…}` 한 줄, 그다음 바뀐 경로만 `STATE PATCH {"inputs.2.muted":true}` (초당 최대 15번, 레벨은 10번). 지워진 경로는 `null` |
 | `ws://<맥 IP>:8088/api/ws` | 같은 내용을 WebSocket으로 (`{"state":…}` 다음 `{"patch":…}`). 비밀번호가 있으면 Basic 인증 또는 `X-HongMix-Key` 헤더. "링크만" 모드에서는 열리지 않음 |
 
