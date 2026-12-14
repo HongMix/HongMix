@@ -1806,7 +1806,7 @@ enum APIProcessor {
     /// "Stream|srt://…", "Title|LowerThird", "VideoCue", "MultiLayout"
     private static func addInput(_ value: String, _ e: SwitcherEngine) -> String? {
         var parts = value.split(separator: "|", maxSplits: 1).map(String.init)
-        if parts.count == 1, ["videocue", "multilayout", "clock", "videocall", "guest", "testsignal", "audioplayer"].contains(parts[0].lowercased()) { parts.append("") }    // no path needed
+        if parts.count == 1, ["videocue", "multilayout", "clock", "videocall", "guest", "testsignal", "audioplayer", "title", "gt", "xaml"].contains(parts[0].lowercased()) { parts.append("") }    // no path needed (2.9.6: Title| = Lower Third)
         guard parts.count == 2 else { return "Value=Type|Path" }
         let type = parts[0].lowercased(), arg = parts[1]
         // 2.9.3: from another device, local files only from media places, stream / web inputs only network addresses
