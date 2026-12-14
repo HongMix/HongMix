@@ -81,6 +81,8 @@ enum MultiViewSlot: Codable, Hashable {
     case empty
     /// The Talent Cue screen (TalentFrames)
     case talent
+    /// ME 2's Program (black while ME 2 is off)
+    case me2
 }
 
 /// 2.8.7: a cell showing a scope or the audio meters instead of a picture. Saved apart from `slots` (where the
@@ -226,6 +228,7 @@ struct MultiViewConfig: Codable, Identifiable, Equatable {
         case .preview: return simple || (name ?? "").isEmpty ? "PREVIEW" : "PREVIEW  \(name!)"
         case .program: return simple ? "PROGRAM" : "OUTPUT"
         case .talent: return "TALENT"
+        case .me2: return "ME 2"
         case .input: return number.map { "\($0)  \(name ?? "")" }
         case .empty, .auto: return nil
         }

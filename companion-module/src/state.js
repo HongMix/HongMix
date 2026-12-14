@@ -141,7 +141,7 @@ export function feedbackState(state, id, o = {}) {
 		case 'vc_cue_next':
 			return cuePlayer(state, o.player)?.selected === Number(o.cue)
 		case 'aux_source': {
-			// source: an input number, or Program / Preview / Clean / MultiView / Alpha
+			// source: an input number, or Program / Preview / Clean / ME2 / MultiView / Alpha
 			const a = state.aux?.find((x) => x.aux === Number(o.aux))
 			if (!a) return false
 			const s = String(o.source ?? '')

@@ -44,6 +44,7 @@ SECTIONS = [  # (key, English heading, Korean heading)
     ("Browser", "Browser", "웹 브라우저 (Browser)"),
     ("NDI/SRT/OMT", "NDI / SRT / OMT", "NDI / SRT / OMT"),
     ("MultiView", "MultiView, Monitors & MultiLayout", "멀티뷰 · 모니터 · MultiLayout (MultiView)"),
+    ("ME 2", "ME 2 & Master Overlays", "ME 2 · Master Overlay"),
     ("Replay", "Replay", "리플레이 (Replay)"),
     ("Talent/Prompter", "Talent Cue & Prompter", "Talent Cue · 프롬프터 (Talent/Prompter)"),
     ("Scoreboard", "Scoreboard", "스코어보드 (Scoreboard)"),
@@ -172,7 +173,7 @@ def code_names():
         start = int(re.search(r"\d+", rest).group()) if rest else lo
         names |= {f"{p}{n}" for n in range(start, hi + 1)}
     # transitions by effect name (all TransitionType labels / raw values except dip)
-    sw = read(os.path.join(APP, "Engine", "SwitcherEngine.swift"))
+    sw = read(os.path.join(APP, "Engine", "SwitcherEngine.swift")) + read(os.path.join(APP, "Engine", "MixEffects.swift"))
     enum = re.search(r"enum TransitionType[^{]*\{(.*?)\n\}", sw, re.S).group(1)
     for case, label in re.findall(r'case \.(\w+): return "(\w+)"', enum.split("var shaderCode")[0]):
         if case != "dip":
@@ -206,6 +207,11 @@ def code_names():
             for c in re.findall(r'cam\("([a-z]+)"\)', "\n".join(body)):
                 found |= {f"{c}{n}" for n in range(1, mx + 1)}
         names |= found
+    # ME 2, Master Overlays, Master FTB (MixEffectsAPI.perform runs before the routed prefixes)
+    mx = read(os.path.join(APP, "Engine", "MixEffectsAPI.swift"))
+    names |= set(fn_case_labels(func_body(mx.split("\n"), r"static func perform\(")))
+    mo = int(re.search(r"struct MasterState[^{]*\{.*?static let overlayCount = (\d+)", sw, re.S).group(1))
+    names |= {f"masteroverlay{c}{t}" for c in range(1, mo + 1) for t in ("", "in", "out", "off")}
     names.discard("")
     local_only = set(re.findall(r'"([a-z0-9]+)"', re.search(r"static let localOnly: Set<String> = \[(.*?)\]", src, re.S).group(1)))
     unsupported = re.findall(r'"([a-z]+)"', re.search(r"static let unsupportedPrefixes = \[(.*?)\]", src, re.S).group(1))

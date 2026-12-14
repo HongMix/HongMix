@@ -152,7 +152,7 @@ final class MackieControl: ObservableObject {
             sysex.append(("t\(s)", Mackie.lcd(strip: s, row: 0, i?.name ?? "")))
             sysex.append(("b\(s)", Mackie.lcd(strip: s, row: 1, i.map { "\(e.number(of: $0))" } ?? "")))
             // the app's tally (with "one tally rule" on also layers, MultiLayout boxes and virtual inputs)
-            colors.append(i.map { [Mackie.Color.white, .red, .green][e.tally(of: $0)] } ?? .off)
+            colors.append(i.map { e.tallyIsME2($0) ? .yellow : [Mackie.Color.white, .red, .green][e.tally(of: $0)] } ?? .off)
         }
         if !touched.contains(8) { short.append(("f8", Mackie.fader(strip: 8, Double(e.masterVolume)))) }
         sysex.append(("c", Mackie.colors(colors)))

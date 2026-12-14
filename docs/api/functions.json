@@ -11419,5 +11419,105 @@
   "category": "Inputs",
   "state": [],
   "safe": true
+ },
+ {
+  "name": "{ME2On,ME2Off,ME2OnOff}",
+  "section": "ME 2",
+  "params": "",
+  "en": "Turns ME 2 (the second M/E) on or off; it starts with ME 1's Program, Preview and overlay settings. While on, switching functions take `Mix=1` for ME 2 (as vMix; Companion's Mix 2). While off, `Mix=1` answers `ME 2 is off (ME2On)`.",
+  "ko": "ME 2(두 번째 M/E)를 켜고 끕니다. 켤 때 ME 1의 Program·Preview와 오버레이 설정을 가져옵니다. 켜져 있으면 전환 함수에 `Mix=1`을 주면 ME 2에서 실행합니다 (vMix와 같음, Companion의 Mix 2). 꺼져 있으면 `Mix=1`은 `ME 2 is off (ME2On)` 오류입니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetMEName",
+  "section": "ME 2",
+  "params": "Value=2,name",
+  "en": "ME 2's name.",
+  "ko": "ME 2의 이름.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetME2Transition",
+  "section": "ME 2",
+  "params": "Value=effect[,ms]",
+  "en": "ME 2's CUT/AUTO transition (Fade, Merge, Wipe, Slide, Fly, CrossZoom, Zoom).",
+  "ko": "ME 2의 CUT/AUTO 트랜지션 (Fade, Merge, Wipe, Slide, Fly, CrossZoom, Zoom).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetME2AudioBus",
+  "section": "ME 2",
+  "params": "Value=A–G or None",
+  "en": "Bus that carries ME 2's audio (follows video). Master keeps ME 1's sound.",
+  "ko": "ME 2의 오디오(비디오 따라감)를 보낼 버스. Master는 계속 ME 1의 소리입니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "{ME2Follow,ME2Own}",
+  "section": "ME 2",
+  "params": "",
+  "en": "ME 2 follows ME 1 (takes ME 1's Program with its AUTO) / runs on its own. Switching on ME 2 itself makes it Own.",
+  "ko": "ME 2가 ME 1을 따라가기 (ME 1의 Program을 ME 2의 AUTO로 가져옴) / 따로 운용. ME 2에서 직접 전환하면 Own이 됩니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "{CutBoth,AutoBoth}",
+  "section": "ME 2",
+  "params": "[Input]",
+  "en": "ME 1's Preview to both MEs at once, CUT / AUTO. Only ME 1 / Only ME 2 inputs stay off the other ME.",
+  "ko": "ME 1의 Preview를 두 ME에 동시에 CUT / AUTO. 전용 입력은 다른 ME에 올라가지 않습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetInputDestination",
+  "section": "ME 2",
+  "params": "Input, Value=Normal|Both|ME1|ME2",
+  "en": "An input's ME destination (XML: `hmDestination` when not Normal).",
+  "ko": "입력의 ME 대상 (Normal이 아니면 XML에 `hmDestination`).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "SetME2Stinger",
+  "section": "ME 2",
+  "params": "Value=input[,cut point ms] or None",
+  "en": "ME 2's stinger clip (`Stinger1 Mix=1`). None = same as ME 1's Stinger 1. One clip can't play on both MEs at once.",
+  "ko": "ME 2의 스팅어 클립 (`Stinger1 Mix=1`). None = ME 1의 Stinger 1과 같게. 같은 클립을 두 ME에서 동시에 재생할 수 없습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "MasterOverlay1–2{,In,Out,Off}",
+  "section": "ME 2",
+  "params": "[Input]",
+  "en": "Master Overlay 1–2, shown on top of both MEs. Without Input: the channel's last input.",
+  "ko": "두 ME 모두 위에 보이는 Master Overlay 1–2. Input이 없으면 그 채널의 마지막 입력.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
+ },
+ {
+  "name": "MasterFadeToBlack",
+  "section": "ME 2",
+  "params": "",
+  "en": "Every ME and the Master Overlays to black (toggle).",
+  "ko": "모든 ME와 Master Overlay를 검게 (켜기/끄기).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true
  }
 ]

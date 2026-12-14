@@ -37,6 +37,7 @@ Each chapter follows the same pattern: **where it is → what it does → step b
 | [18. Projects and backups](18-projects-and-backups.md) | Save and open, autosave, session backups and recovery, what a project holds, moving to another Mac |
 | [19. Performance and diagnostics](19-performance-and-diagnostics.md) | Top-bar figures, Statistics and Health Graphs, black box, MultiView under load, logs, a test run, problem reports |
 | [20. Glossary](20-glossary.md) | Program/Preview, overlays, buses, ISO, NDI/SRT, 59.94 vs 60, p/i, LUT and the other terms the app uses |
+| [21. ME 2 (second M/E)](21-me2.md) | A second switcher: own Program, overlays, FTB and audio bus; destination per input, tally |
 
 **Appendices** (in chapter 16)
 - [Appendix A. Field checklist](16-troubleshooting.md#appendix-a-field-checklist)
