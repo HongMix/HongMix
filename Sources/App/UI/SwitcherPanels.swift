@@ -637,7 +637,6 @@ struct InputGrid: View {
                         }
                     }
                     .padding(6)
-                    .padding(.bottom, TileGrid.bottomBarInset)   // 2.9.6 (R4): the last row clears the bottom bar
                     .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
                 }
                 .background { if TileGrid.enabled { TileGridHost() } }

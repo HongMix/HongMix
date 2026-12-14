@@ -386,6 +386,10 @@ struct ContentView: View {
                                        strips: 1 + engine.visibleBuses.count + (audioInputStripsCollapsed ? 0 : activeAudioInputs.count),
                                        inputStripsCollapsed: audioInputStripsCollapsed,
                                        topFraction: monitorFraction)
+                // 2.9.6 (R4): the input/mixer row gets exactly the height that is left. With maxHeight .infinity the
+                // mixer's own minimum height made the row taller than the window: the tile scroll view ran on under
+                // the bottom bar, so its last row could never scroll into view.
+                let bottomH = max(0, geo.size.height - (lay.topHeight + SwitcherLayout.gap * 2) - 7)
                 VStack(spacing: 0) {
                     // Preview | transitions | Output — height follows the 16:9 monitors so nothing hangs below them
                     HStack(alignment: .top, spacing: SwitcherLayout.gap) {
@@ -433,8 +437,8 @@ struct ContentView: View {
                     // Inputs | module columns | audio mixer, with draggable dividers (ModuleDock.swift)
                     BottomRow(sheet: $sheet, audioInputStripsCollapsed: $audioInputStripsCollapsed,
                               autoMixerWidth: lay.mixerWidth, inputDockLeft: inputDockLeft)
-                        .frame(width: geo.size.width)
-                        .frame(maxHeight: .infinity)
+                        .frame(width: geo.size.width, height: bottomH)
+                        .clipped()
                     } else {
                     // Inputs (fill the rest) | Audio mixer docked right, same height
                     HStack(spacing: 0) {
@@ -449,8 +453,7 @@ struct ContentView: View {
                                 .frame(maxHeight: .infinity)
                         }
                     }
-                    .frame(width: geo.size.width)
-                    .frame(maxHeight: .infinity)
+                    .frame(width: geo.size.width, height: bottomH)
                     .clipped()
                     }
                 }
