@@ -20,9 +20,9 @@
 </p>
 
 > [!NOTE]
-> **🆕 HongMix 2.9.4 is out (2026-12-13)** — **Stinger 1–4**, an **AUX video matrix**, an **audio matrix** and **camera color match** with scopes, each in its own Tools window (the main window is unchanged). Plus recording auto-restart, TCP sign-in and tokens, and smoother rendering.
+> **🆕 HongMix 2.9.5 is out (2026-12-13)** — **sturdier on air**: Chromium loads only when a browser input needs it, a safe start after a crash loop, clear reasons when a stream fails, a **state API** for Companion and your own tools (`/api/state`, WebSocket push), and **audio on its own clock** (experimental, off). The main window is unchanged and every new option is off by default.
 >
-> **Download:** [PKG installer (recommended)](https://github.com/HongMix/HongMix/releases/download/v2.9.4/HongMix-2.9.4.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v2.9.4/HongMix-2.9.4.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v2.9.4/SHA256.txt) · [Release notes](https://github.com/HongMix/HongMix/releases/tag/v2.9.4)
+> **Download:** [PKG installer (recommended)](https://github.com/HongMix/HongMix/releases/download/v2.9.5/HongMix-2.9.5.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v2.9.5/HongMix-2.9.5.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v2.9.5/SHA256.txt) · [Companion module](https://github.com/HongMix/HongMix/releases/download/v2.9.5/hongmix-switcher-0.2.0.tgz) · [Release notes](https://github.com/HongMix/HongMix/releases/tag/v2.9.5)
 
 <p align="center">
   <img src="docs/screenshots/2.9.4/colormatch-en.png" width="32%" alt="Camera Color Match with scopes">
