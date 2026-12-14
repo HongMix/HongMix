@@ -381,6 +381,9 @@ class Runner:
                        "starvedByInput": {str(k): v.get("mixUnderflowsRingStarved") for k, v in s["inputStats"].items()},
                        "jitterExtraMs": {str(k): v.get("audioJitterExtraMs") for k, v in s["inputStats"].items()},
                        "audioBufMs": {str(k): v.get("audioBufferMs") for k, v in s["inputStats"].items()},
+                       # NDI inputs: longest gap between audio frames since the last read (late sound shows here)
+                       "ndiAudioGapMs": {str(k): v.get("ndiAudioGapMaxMs") for k, v in s["inputStats"].items()
+                                         if v.get("ndiAudioGapMaxMs") is not None},
                        "underByInput": {str(k): v.get("mixUnderflows") or 0 for k, v in s["inputStats"].items()},
                        "srtBufMs": {str(k): v.get("bufferMs") for k, v in s["srt"].items()},
                        "reconnects": sum((o.get("reconnects") or 0) for o in s["outputs"].values()),
@@ -848,11 +851,22 @@ class Runner:
         if self.samples:
             first, last = self.samples[0].get("underByInput", {}), self.samples[-1].get("underByInput", {})
             self.results["tests"]["audioUnderflowsByInput"] = {k: v - first.get(k, 0) for k, v in last.items() if v - first.get(k, 0) > 0}
-            fs, ls = self.samples[0].get("starvedByInput", {}), self.samples[-1].get("starvedByInput", {})
-            self.results["tests"]["audioRingStarvedByInput"] = {k: v - (fs.get(k) or 0) for k, v in ls.items()
-                                                                 if v is not None and v - (fs.get(k) or 0) > 0}
+            # 2.9.6 (246): summed sample to sample with restarts left out, like audioRingStarvedDelta (first vs last
+            # sample lost everything before the last restart, so the rest looked like output underflows)
+            by = {}
+            for x, y in zip(self.samples, self.samples[1:]):
+                if self.in_restart(x["t"], y["t"]):
+                    continue
+                xs = x.get("starvedByInput") or {}
+                for k, v in (y.get("starvedByInput") or {}).items():
+                    d = (v or 0) - (xs.get(k) or 0)
+                    if d > 0:
+                        by[k] = by.get(k, 0) + d
+            self.results["tests"]["audioRingStarvedByInput"] = by
             jx = [v for x in self.samples for v in x.get("jitterExtraMs", {}).values() if v]
             self.results["tests"]["audioJitterExtraMsMax"] = max(jx) if jx else 0
+            ng = [v for x in self.samples for v in x.get("ndiAudioGapMs", {}).values() if v]
+            self.results["tests"]["ndiAudioGapMsMax"] = max(ng) if ng else None
         bufs = [v for x in self.samples for v in x["audioBufMs"].values() if v is not None]
         srt = [v for x in self.samples for v in x["srtBufMs"].values() if v is not None]
         self.results["buffers"] = {"audioBufferMs": [min(bufs), max(bufs)] if bufs else None,
@@ -928,7 +942,8 @@ class Runner:
         lines += ["", f"Clips keep playing: {r['tests'].get('clipsKeepPlaying')}", f"Source loss seen (signalLost): {r['tests'].get('sourceLossSeen')}",
                   f"Audio underflows by input (all): {r['tests'].get('audioUnderflowsByInput')}",
                   f"Audio ring starved by input (HongMix side, the verdict): {r['tests'].get('audioRingStarvedByInput')}"
-                  f"  ·  adaptive buffer max +{r['tests'].get('audioJitterExtraMsMax')} ms",
+                  f"  ·  adaptive buffer max +{r['tests'].get('audioJitterExtraMsMax')} ms"
+                  f"  ·  NDI audio arrival gap max {r['tests'].get('ndiAudioGapMsMax')} ms",
                   f"Buffers: {r.get('buffers')}",
                   f"Main-thread hangs (API timeouts → /api/ping-bg, `sample` files in the run folder): {r['tests'].get('mainHangs')}",
                   "", "## NOT TESTED", ""] + [f"- {x}" for x in r["notTested"]]

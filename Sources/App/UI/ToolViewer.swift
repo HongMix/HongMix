@@ -259,7 +259,10 @@ struct ToolViewer: View {
             .contentShape(Rectangle())
             .onTapGesture(count: 2) { if tools.count > 1 { focus = focus == t ? nil : t } }
             if (tools.firstIndex(of: t) ?? 0) < staged {
-                ScaledTool(kind: t)
+                // 2.9.6 (246): each tool in its own hosting view. In one view graph, building the next tool and every
+                // meter tick laid out all the tools again: opening the ToolViewer held the main thread 450–650 ms
+                // under load (UI stall gate 500 ms). Isolated, a stage costs only its own tool.
+                IsolatedHost(id: t) { ScaledTool(kind: t).environment(engine) }
             } else {
                 Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
             }

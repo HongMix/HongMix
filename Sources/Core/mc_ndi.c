@@ -599,6 +599,13 @@ struct mc_ndi_send {
        under box.lock. The send thread copies it out itself, so the render thread no longer copies
        the whole frame (≈1 ms per 1080p frame, waiting on this lock while the sender copied too). */
     CVPixelBufferRef pending_pb;
+    /* 2.9.6 (246): audio goes out on its own thread. It used to ride with the video frames, after
+       send_send_video_async_v2, which blocks until NDI has compressed the previous frame: when the CPU was
+       busy (a tool window opening, 6 senders at 1080p50) the sound of every NDI output came 100 ms – 3 s late
+       in one burst and the receivers' audio ran dry. Video stays on its thread; audio no longer waits for it. */
+    pthread_t athread;
+    pthread_cond_t acond;   /* under alock */
+    int astop;              /* under alock */
 };
 
 static void *ndi_send_thread(void *arg) {
@@ -660,18 +667,6 @@ static void *ndi_send_thread(void *arg) {
         }
         if (!local) continue;
 
-        // audio accumulated since last video frame
-        pthread_mutex_lock(&s->alock);
-        int n = s->afifo.count;
-        if (n > abuf_frames) {
-            free(abuf);
-            abuf = (float *)malloc((size_t)n * 2 * sizeof(float));
-            abuf_frames = abuf ? n : 0;
-        }
-        if (abuf && n > 0) n = mc_afifo_read(&s->afifo, abuf, n);
-        else n = 0;
-        pthread_mutex_unlock(&s->alock);
-
         NDIlib_video_frame_v2_t v;
         memset(&v, 0, sizeof(v));
         v.xres = lw;
@@ -686,7 +681,34 @@ static void *ndi_send_thread(void *arg) {
         v.line_stride_in_bytes = lw * 4;
         g_ndi->send_send_video_async_v2(s->send, &v);
         cur ^= 1;
+    }
+    if (bufs[0] || bufs[1]) g_ndi->send_send_video_async_v2(s->send, NULL);   // wait until NDI is done with them
+    free(bufs[0]);
+    free(bufs[1]);
+    return NULL;
+}
 
+/* Audio: sent as soon as the render thread has pushed it (once per output tick), never behind a video frame. */
+static void *ndi_send_audio_thread(void *arg) {
+    mc_ndi_send *s = (mc_ndi_send *)arg;
+    float *abuf = NULL;
+    int abuf_frames = 0;
+    for (;;) {
+        pthread_mutex_lock(&s->alock);
+        while (s->afifo.count == 0 && !s->astop) pthread_cond_wait(&s->acond, &s->alock);
+        if (s->astop) {
+            pthread_mutex_unlock(&s->alock);
+            break;
+        }
+        int n = s->afifo.count;
+        if (n > abuf_frames) {
+            free(abuf);
+            abuf = (float *)malloc((size_t)n * 2 * sizeof(float));
+            abuf_frames = abuf ? n : 0;
+        }
+        if (abuf && n > 0) n = mc_afifo_read(&s->afifo, abuf, n);
+        else { mc_afifo_clear(&s->afifo); n = 0; }      // out of memory: drop it rather than spin
+        pthread_mutex_unlock(&s->alock);
         if (n > 0) {
             NDIlib_audio_frame_interleaved_32f_t a;
             memset(&a, 0, sizeof(a));
@@ -698,9 +720,6 @@ static void *ndi_send_thread(void *arg) {
             g_ndi->util_send_send_audio_interleaved_32f(s->send, &a);
         }
     }
-    if (bufs[0] || bufs[1]) g_ndi->send_send_video_async_v2(s->send, NULL);   // wait until NDI is done with them
-    free(bufs[0]);
-    free(bufs[1]);
     free(abuf);
     return NULL;
 }
@@ -726,9 +745,25 @@ mc_ndi_send *mc_ndi_send_open(const char *name, int fps_num, int fps_den) {
     mc_mailbox_init(&s->box);
     pthread_mutex_init(&s->alock, NULL);
     mc_afifo_init(&s->afifo, MC_AUDIO_RATE);
+    pthread_cond_init(&s->acond, NULL);
     if (pthread_create(&s->thread, NULL, ndi_send_thread, s) != 0) {
         g_ndi->send_destroy(s->send);
         mc_mailbox_destroy(&s->box);
+        pthread_cond_destroy(&s->acond);
+        pthread_mutex_destroy(&s->alock);
+        free(s);
+        return NULL;
+    }
+    if (pthread_create(&s->athread, NULL, ndi_send_audio_thread, s) != 0) {
+        pthread_mutex_lock(&s->box.lock);
+        s->box.stop = 1;
+        pthread_cond_signal(&s->box.cond);
+        pthread_mutex_unlock(&s->box.lock);
+        pthread_join(s->thread, NULL);
+        g_ndi->send_destroy(s->send);
+        mc_mailbox_destroy(&s->box);
+        pthread_cond_destroy(&s->acond);
+        pthread_mutex_destroy(&s->alock);
         free(s);
         return NULL;
     }
@@ -755,6 +790,7 @@ void mc_ndi_send_audio(mc_ndi_send *s, const float *stereo, int frames) {
     if (!s || !stereo) return;
     pthread_mutex_lock(&s->alock);
     mc_afifo_write(&s->afifo, stereo, frames);
+    pthread_cond_signal(&s->acond);
     pthread_mutex_unlock(&s->alock);
 }
 
@@ -770,10 +806,16 @@ void mc_ndi_send_close(mc_ndi_send *s) {
     pthread_cond_signal(&s->box.cond);
     pthread_mutex_unlock(&s->box.lock);
     pthread_join(s->thread, NULL);
+    pthread_mutex_lock(&s->alock);
+    s->astop = 1;
+    pthread_cond_signal(&s->acond);
+    pthread_mutex_unlock(&s->alock);
+    pthread_join(s->athread, NULL);
     if (s->pending_pb) { CVPixelBufferRelease(s->pending_pb); s->pending_pb = NULL; }
     g_ndi->send_destroy(s->send);
     mc_mailbox_destroy(&s->box);
     mc_afifo_free(&s->afifo);
+    pthread_cond_destroy(&s->acond);
     pthread_mutex_destroy(&s->alock);
     free(s);
 }
