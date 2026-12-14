@@ -40,7 +40,7 @@ time.sleep(1)
 blue,red,green,yel=[i.get("number") for i in st().find("inputs") if i.get("number") not in before]
 recs=[o.attrib["name"] for o in st().iter("output") if o.get("kind")=="record"]; print("record outputs:", recs)
 
-check(f("CutDirect", Input=green, Mix="1").startswith("ERR ME 2 is off"), "Mix=1 while ME 2 is off is refused")
+check(f("CutDirect", Input=green, Mix="1").startswith("ERR ME 2 off"), "Mix=1 while ME 2 is off is refused")
 check(st().find("mix") is None, "no <mix> block while ME 2 is off")
 f("CutDirect", Input=blue); f("PreviewInput", Input=red); time.sleep(0.3)
 f("ME2On"); time.sleep(0.3)

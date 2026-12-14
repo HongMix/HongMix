@@ -803,6 +803,9 @@ struct SettingsView: View {
             EngineOptionsSettings()
                 .tabItem { Label(L("엔진"), systemImage: "cpu") }
 
+            ME2Settings()
+                .tabItem { Label("ME 2", systemImage: "rectangle.on.rectangle") }
+
             AboutView()
                 .tabItem { Label(L("정보"), systemImage: "info.circle") }
 

@@ -1,8 +1,9 @@
 import Foundation
 
-/// API for ME 2, the Master Overlays and Master FTB, following vMix: switching functions take `Mix=`
-/// (0 = ME 1, 1 = ME 2; overlays also a list, `Mix=0,1` = both), and the XML state has one
-/// `<mix number="2">` block, so Companion's vMix module works unchanged (its "Mix 2" = ME 2).
+/// API for ME 2, the Master Overlays and Master FTB. Switching functions take `Mix=` (0 = ME 1, 1 = ME 2;
+/// overlays also a list, `Mix=0,1` = both), kept for compatibility, and the XML state has one `<mix number="2">`
+/// block. The HongMix Companion module (companion-module/) uses these functions and `me2` in /api/state.
+/// While ME 2 is off every ME 2 and Master command is ignored with the reply "ME 2 off".
 enum MixEffectsAPI {
     struct Outcome { var handled: Bool; var error: String? }
     private static let pass = Outcome(handled: false, error: nil)
@@ -12,9 +13,18 @@ enum MixEffectsAPI {
                         _ e: SwitcherEngine) -> Outcome {
         let value = q["value"] ?? ""
         switch fn {
-        case "me2on": e.setME2Enabled(true); return done()
-        case "me2off": e.setME2Enabled(false); return done()
-        case "me2onoff": e.setME2Enabled(e.me2 == nil); return done()
+        case "me2on":
+            if e.me2 == nil { e.turnOnME2(ME2Setup.load()) }
+            return done()
+        case "me2off", "me2onoff":
+            if fn == "me2onoff" && e.me2 == nil { e.turnOnME2(ME2Setup.load()); return done() }
+            guard e.me2 != nil else { return done() }
+            // in use by an output, stream, recording or monitor: refused unless Value=Force (no confirm on a button)
+            let used = e.me2Usage()
+            if !used.isEmpty && value.lowercased() != "force" {
+                return done("ME 2 in use: " + used.joined(separator: ", ") + " (Value=Force turns it off anyway)")
+            }
+            e.setME2Enabled(false); return done()
         case "setmename":       // Value=2,Name
             let p = value.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
             guard p.count == 2, p[0] == "2", !p[1].isEmpty else { return done("Value=2,Name") }
@@ -27,7 +37,9 @@ enum MixEffectsAPI {
             let ms = p.count > 1 ? Int(p[1]) : cur.transition.durationMs
             guard let ms, ms >= 0 else { return done("Duration in ms") }
             e.setME2Transition(TransitionSlot(type: t, durationMs: ms)); return done()
-        case "masterfadetoblack": e.toggleMasterFTB(); return done()
+        case "masterfadetoblack":
+            guard e.me2 != nil else { return done(me2Off) }
+            e.toggleMasterFTB(); return done()
         case "setme2audiobus":   // Value=A…G or None
             guard e.me2 != nil else { return done(me2Off) }
             let v = value.trimmingCharacters(in: .whitespaces).uppercased()
@@ -62,7 +74,10 @@ enum MixEffectsAPI {
             i.destination = d; return done()
         default: break
         }
-        if fn.hasPrefix("masteroverlay") { return done(masterOverlay(fn.dropFirst("masteroverlay".count), input, e)) }
+        if fn.hasPrefix("masteroverlay") {
+            guard e.me2 != nil else { return done(me2Off) }
+            return done(masterOverlay(fn.dropFirst("masteroverlay".count), input, e))
+        }
 
         guard let raw = q["mix"]?.trimmingCharacters(in: .whitespaces), !raw.isEmpty else { return pass }
         let parts = raw.split(separator: ",").map { Int($0.trimmingCharacters(in: .whitespaces)) }
@@ -78,7 +93,8 @@ enum MixEffectsAPI {
         return done(err)
     }
 
-    private static let me2Off = "ME 2 is off (ME2On)"
+    /// The reply to every ME 2 / Master command while ME 2 is off (nothing happens).
+    static let me2Off = "ME 2 off"
 
     /// One switching function on ME 2. nil = done, else an error.
     private static func me2(_ fn: String, input: InputSource?, durationMs: Int?, _ e: SwitcherEngine) -> String? {
@@ -161,10 +177,33 @@ enum MixEffectsAPI {
         return nil
     }
 
+    /// /companion.json and /api/state (pushed over ws and SUBSCRIBE STATE): `me2` and `master`, plus each input's
+    /// `me2Tally` (1 = ME 2 Program or an ME 2 / Master overlay, 2 = ME 2 Preview, 0 = neither) while ME 2 is on.
+    /// While off only `"me2": {"on": false}`: the rest of the document is exactly as before.
+    static func state(_ e: SwitcherEngine, _ d: inout [String: Any]) {
+        guard let m = e.me2 else { d["me2"] = ["on": false]; return }
+        func overlays(_ ids: [UUID?], _ on: [Bool]) -> [[String: Any]] {
+            ids.indices.map { c in ["channel": c + 1, "input": e.number(ofID: ids[c]), "on": on[c]] }
+        }
+        d["me2"] = [
+            "on": true, "name": m.name, "program": e.number(ofID: m.programID), "preview": e.number(ofID: m.previewID),
+            "follow": m.follow, "ftb": m.ftbOn, "transitioning": m.transitioning,
+            "effect": m.transition.type.label, "duration": m.transition.durationMs,
+            "audioBus": m.audioBus.map { AudioBus.all[$0] } ?? "",
+            "overlays": overlays(m.overlayIDs, m.overlayOn),
+        ] as [String: Any]
+        d["master"] = ["ftb": e.master.ftbOn, "overlays": overlays(e.master.overlayIDs, e.master.overlayOn)] as [String: Any]
+        if var ins = d["inputs"] as? [[String: Any]] {
+            for (k, i) in e.inputs.enumerated() where k < ins.count { ins[k]["me2Tally"] = e.me2Tally(of: i.id) }
+            d["inputs"] = ins
+        }
+    }
+
     /// `<mix number="2">` (as vMix, read by Companion) plus HongMix's own `<hmME>` and `<hmMaster>`.
     static func stateXML(_ e: SwitcherEngine) -> String {
         var x = ""
-        if let m = e.me2 {
+        guard let m = e.me2 else { return x }      // ME 2 off: nothing (the XML is exactly as before ME 2)
+        do {
             let pvw = e.number(ofID: m.previewID), pgm = e.number(ofID: m.programID)
             x += "<mix number=\"2\"><preview>\(pvw)</preview><active>\(pgm)</active></mix>"
             x += "<hmME number=\"2\" name=\"\(esc(m.name))\" follow=\"\(tf(m.follow))\" transitioning=\"\(tf(m.transitioning))\""

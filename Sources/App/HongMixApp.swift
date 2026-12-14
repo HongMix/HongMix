@@ -856,6 +856,7 @@ private struct ToolsMenuItems: View {
         if remoteGuests { Button("Remote Guests") { openWindow(id: "videocall") } }
         Button("Talent Cue") { openWindow(id: "talentcue") }
         Button("ME 2") { openWindow(id: "me2") }
+            .keyboardShortcut("2", modifiers: [.command, .option])      // the only ME 2 default key
         Button("Remote Studio") { openWindow(id: "remotestudio") }
         Button("Teleprompter") { openWindow(id: "prompter") }
         if videohub { Button("Videohub") { openWindow(id: "videohub") } }

@@ -10,6 +10,9 @@ enum MultiViewLayoutKind: String, Codable, CaseIterable, Identifiable {
     case fourBig         // 2 × 2
     case grid9           // 3 × 3
     case grid16          // 4 × 4
+    /// 2.9.6: ME 2 — ME 2 Program large (top left), ME 2 Preview and ME 1 Program on the right, 3 inputs below.
+    /// Listed only while ME 2 is on (`available(me2:)`); an older build reads it as `.bigTop`.
+    case me2
 
     var id: String { rawValue }
 
@@ -22,7 +25,13 @@ enum MultiViewLayoutKind: String, Codable, CaseIterable, Identifiable {
         case .fourBig: return L("4 크게 (2×2)")
         case .grid9: return "3×3"
         case .grid16: return "4×4"
+        case .me2: return L("ME 2 PGM 크게 + PVW + ME 1")
         }
+    }
+
+    /// Layouts to offer: the ME 2 layout only while ME 2 is on (or when this MultiView already uses it).
+    static func available(me2: Bool, current: MultiViewLayoutKind? = nil) -> [MultiViewLayoutKind] {
+        allCases.filter { $0 != .me2 || me2 || current == .me2 }
     }
 
     /// Number of large cells (they come first in `rects`).
@@ -31,6 +40,7 @@ enum MultiViewLayoutKind: String, Codable, CaseIterable, Identifiable {
         case .bigTop, .bigBottom, .bigLeft, .bigRight: return 2
         case .fourBig: return 4
         case .grid9, .grid16: return 0
+        case .me2: return 1
         }
     }
 
@@ -60,6 +70,11 @@ enum MultiViewLayoutKind: String, Codable, CaseIterable, Identifiable {
             return grid(x: 0, y: 0, w: W, h: H, cols: 3, rows: 3)
         case .grid16:
             return grid(x: 0, y: 0, w: W, h: H, cols: 4, rows: 4)
+        case .me2:
+            // every cell keeps the canvas aspect: big = 2/3 × 2/3, the rest 1/3 × 1/3
+            return [CGRect(x: 0, y: 0, width: W * 2 / 3, height: H * 2 / 3)]
+                + grid(x: W * 2 / 3, y: 0, w: W / 3, h: H * 2 / 3, cols: 1, rows: 2)
+                + grid(x: 0, y: H * 2 / 3, w: W, h: H / 3, cols: 3, rows: 1)
         }
     }
 
@@ -67,7 +82,10 @@ enum MultiViewLayoutKind: String, Codable, CaseIterable, Identifiable {
 
     /// What a fresh cell shows: Preview + Output in the first two large cells, inputs in order after that.
     func defaultSlot(_ index: Int) -> MultiViewSlot {
-        index == 0 ? .preview : (index == 1 ? .program : .auto)
+        if self == .me2 {
+            switch index { case 0: return .me2; case 1: return .me2Preview; case 2: return .program; default: return .auto }
+        }
+        return index == 0 ? .preview : (index == 1 ? .program : .auto)
     }
 }
 
@@ -83,6 +101,8 @@ enum MultiViewSlot: Codable, Hashable {
     case talent
     /// ME 2's Program (black while ME 2 is off)
     case me2
+    /// 2.9.6: ME 2's Preview input (black while ME 2 is off)
+    case me2Preview
 }
 
 /// 2.8.7: a cell showing a scope or the audio meters instead of a picture. Saved apart from `slots` (where the
@@ -228,7 +248,8 @@ struct MultiViewConfig: Codable, Identifiable, Equatable {
         case .preview: return simple || (name ?? "").isEmpty ? "PREVIEW" : "PREVIEW  \(name!)"
         case .program: return simple ? "PROGRAM" : "OUTPUT"
         case .talent: return "TALENT"
-        case .me2: return "ME 2"
+        case .me2: return "ME 2 PGM"
+        case .me2Preview: return "ME 2 PVW"
         case .input: return number.map { "\($0)  \(name ?? "")" }
         case .empty, .auto: return nil
         }

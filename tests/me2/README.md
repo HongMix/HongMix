@@ -19,3 +19,7 @@ Needs `ffmpeg` and at least one record output.
 - `python3 tests/me2/ftb_audio_test.py …` (same clips): ME 1 / ME 2 / Master FTB on recorded audio. Needs
   "Record" recording Master as .mp4 and "Record 2" recording Bus A as .mov. The XML meters show the
   level before fade to black, so FTB is measured on the recordings.
+- `python3 tests/me2/regress_me2.py` (2.9.6, start with ME 2 off): the release's ME 2 function cases — off by default,
+  the off-guard (`ME 2 off` for every ME 2 / Master command), ME2On/Off/OnOff, `Mix=1` on PreviewInput / Cut / Fade /
+  CutDirect / OverlayInputN / FadeToBlack, CutBoth, Follow/Own, Master overlay + FTB, `me2Tally` and Master tally,
+  the in-use refusal (`Value=Force`). Never starts or quits HongMix.

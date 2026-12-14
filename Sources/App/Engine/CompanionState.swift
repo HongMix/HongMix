@@ -85,6 +85,7 @@ enum CompanionState {
         ] as [String: Any]
         d["captions"] = e.captions.running
         d["replayRecording"] = ReplayEngine.shared.recording
+        MixEffectsAPI.state(e, &d)          // 2.9.6: "me2" ({"on": false} while off) and "master"
         extra(e, &d)
         return d
     }

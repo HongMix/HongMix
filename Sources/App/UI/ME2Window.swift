@@ -1,9 +1,18 @@
 import SwiftUI
 import AppKit
 
-/// Window "ME 2": the second mix/effects bank for the operator's second screen. Preview | CUT · AUTO ·
-/// overlays · FTB | Program, Follow ME 1 or own, its audio bus, and its own MultiView of 4, 9 or 16 inputs
-/// (click = ME 2 Preview, double-click = straight to ME 2 Program). The MultiView layout belongs to this Mac.
+/// Tally colours of the ME 2 window (fixed, broadcast style, whatever the skin): red = on air on ME 1,
+/// orange = ME 2 Program, green = ME 2 Preview.
+enum ME2Colors {
+    static let me1 = Theme.live
+    static let program = Color(red: 0.92, green: 0.20, blue: 0.20)
+    static let me2Air = Theme.brand
+    static let preview = Color(red: 0.19, green: 0.78, blue: 0.33)
+}
+
+/// Window "ME 2" (Tools › ME 2, ⌥⌘2), the approved v2 layout: ME 2 Program large (red), ME 2 Preview (green) and a
+/// small ME 1 Program on the right, input cells below (click = ME 2 Preview, double-click = straight to ME 2
+/// Program), then ME 2 CUT · AUTO · Overlay 1–4 · FTB. While ME 2 is off it shows the 3 setup steps instead.
 struct ME2Window: View {
     @Environment(SwitcherEngine.self) var engine
 
@@ -13,56 +22,495 @@ struct ME2Window: View {
                 VStack(spacing: 8) {
                     ME2Header(panel: p)
                     ME2Monitors(panel: p)
-                        .frame(height: 300)
-                    ME2MultiView(panel: p)
+                    ME2InputCells(panel: p)
+                    ME2Keys(panel: p)
                 }
                 .padding(10)
             } else {
-                VStack(spacing: 12) {
-                    Text(L("ME 2가 꺼져 있습니다.")).font(.title3)
-                    Text(L("ME 2는 자체 Program·오버레이·FTB를 가진 두 번째 스위처입니다 (예: 홀 화면과 방송을 따로)."))
-                        .foregroundColor(.secondary).multilineTextAlignment(.center).frame(maxWidth: 460)
-                    Button(L("ME 2 켜기")) { engine.setME2Enabled(true) }
-                        .controlSize(.large)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(L("ME 2가 꺼져 있습니다.")).font(.title3.bold())
+                        Text(L("ME 2는 자체 Program·Preview·오버레이·FTB를 가진 두 번째 스위처입니다 (예: 홀 화면과 방송을 따로). 꺼 두면 렌더·CPU·GPU 부하가 0이고, 켜기 전까지 ME 2 명령은 무시됩니다."))
+                            .foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                        ME2SetupSteps()
+                    }
+                    .padding(20)
+                    .frame(maxWidth: 640, alignment: .leading)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .frame(minWidth: 900, minHeight: 600)
-        .background(BrushedMetal(base: AppLook.hardware ? Theme.window : Color(white: 0.08)))
+        .frame(minWidth: 900, minHeight: 640)
+        .background(Color(white: 0.08))
     }
 }
 
-/// Name, Follow ME 1 / Own, audio bus, MultiView size, switch off.
+/// Name, Follow ME 1 / Own, audio bus, and ME 2 off (asks first when something uses ME 2).
 private struct ME2Header: View {
     @Environment(SwitcherEngine.self) var engine
     let panel: MEPanel
-    @AppStorage(ME2MultiView.sizeKey) private var cells = 9
     @ViewState private var name = ""
 
     var body: some View {
         HStack(spacing: 10) {
             TextField("ME 2", text: $name)
-                .textFieldStyle(.roundedBorder).frame(width: 140)
+                .textFieldStyle(.roundedBorder).frame(width: 120)
                 .onAppear { name = panel.name }
                 .onChange(of: panel.name) { _, n in name = n }
                 .onSubmit { engine.setME2Name(name); name = engine.me2?.name ?? name }
                 .onDisappear { engine.setME2Name(name) }
             ME2FollowToggle(follow: panel.follow)
-            Picker(L("오디오"), selection: Binding(get: { panel.audioBus ?? 0 }, set: { engine.setME2AudioBus($0 == 0 ? nil : $0) })) {
+            Picker(L("소리"), selection: Binding(get: { panel.audioBus ?? 0 }, set: { engine.setME2AudioBus($0 == 0 ? nil : $0) })) {
                 Text(L("없음")).tag(0)
                 ForEach(1..<AudioMixer.busCount, id: \.self) { b in Text("Bus \(AudioBus.all[b])").tag(b) }
             }
-            .frame(width: 150)
+            .fixedSize()
             .help(L("ME 2의 오디오(비디오 따라감)를 보낼 버스 — Master는 ME 1 소리"))
-            Picker("MultiView", selection: $cells) {
-                Text("4").tag(4); Text("9").tag(9); Text("16").tag(16)
-            }
-            .pickerStyle(.segmented).frame(width: 150)
-            Spacer()
-            Button(L("ME 2 끄기")) { engine.setME2Enabled(false) }
-                .help(L("ME 2를 끕니다. 그 출력은 검은 화면이 됩니다."))
+            Spacer(minLength: 8)
+            ME2OffButton()
         }
+    }
+}
+
+/// "Turn ME 2 off": straight off when nothing uses ME 2; otherwise a confirmation (a sheet, never a modal loop)
+/// that names what goes black.
+struct ME2OffButton: View {
+    @Environment(SwitcherEngine.self) var engine
+    @ViewState private var used: [String] = []
+    @ViewState private var asking = false
+
+    var body: some View {
+        Button(L("ME 2 끄기")) {
+            used = engine.me2Usage()
+            if used.isEmpty { engine.setME2Enabled(false) } else { asking = true }
+        }
+        .help(L("ME 2를 끕니다. ME 2를 쓰는 출력·녹화·송출이 있으면 먼저 묻습니다."))
+        .confirmationDialog(L("ME 2를 끌까요?"), isPresented: $asking) {
+            Button(L("ME 2 끄기"), role: .destructive) { engine.setME2Enabled(false) }
+            Button(L("취소"), role: .cancel) {}
+        } message: {
+            Text(Lf("%@에 ME 2가 나가고 있습니다. 끄면 검은 화면이 됩니다.", used.joined(separator: ", ")))
+        }
+    }
+}
+
+/// ME 2 Program large (red), ME 2 Preview (green) and ME 1 Program (small, for reference) on the right.
+private struct ME2Monitors: View {
+    @Environment(SwitcherEngine.self) var engine
+    let panel: MEPanel
+
+    var body: some View {
+        GeometryReader { geo in
+            let gap: CGFloat = 6
+            // the big view and the right column share the height; every view keeps 16:9
+            let side = min((geo.size.height - gap) / 2 * 16 / 9, geo.size.width / 3)
+            let bigW = min(geo.size.width - side - gap, geo.size.height * 16 / 9)
+            HStack(alignment: .top, spacing: gap) {
+                ME2Monitor(title: L("ME 2 PROGRAM"), color: ME2Colors.program,
+                           caption: engine.input(withID: panel.programID)?.name) { ME2ProgramView() }
+                    .frame(width: bigW)
+                VStack(spacing: gap) {
+                    let pvw = engine.input(withID: panel.previewID)
+                    ME2Monitor(title: L("ME 2 PREVIEW"), color: ME2Colors.preview, caption: pvw?.name) {
+                        if let pvw {
+                            MonitorView(fps: 30, onActiveChange: { [weak pvw] in pvw?.setInputTileVisible($0) },
+                                        placement: { [weak pvw] in pvw?.videoAdjust }) { [weak pvw] in pvw?.monitorFrame() }
+                                .id(pvw.id)     // a new input = a new view, so its tile demand is raised and lowered in pairs
+                        } else { Color.black }
+                    }
+                    ME2Monitor(title: L("ME 1 PROGRAM"), color: ME2Colors.me1.opacity(0.7),
+                               caption: engine.input(withID: engine.programID)?.name) {
+                        let e = engine
+                        MonitorView(fps: 15) { [weak e] in e?.programSlot.latest() }
+                    }
+                }
+                .frame(width: side)
+                Spacer(minLength: 0)
+            }
+        }
+        .frame(minHeight: 260, maxHeight: .infinity)
+        .layoutPriority(1)
+    }
+}
+
+private struct ME2Monitor<Content: View>: View {
+    let title: String
+    let color: Color
+    let caption: String?
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        content()
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .background(Color.black)
+            .overlay(alignment: .topLeading) {
+                HStack(spacing: 6) {
+                    Text(title).font(.system(size: 10, weight: .heavy))
+                    if let caption { Text(caption).font(.system(size: 10)).lineLimit(1) }
+                }
+                .foregroundColor(.white)
+                .padding(.horizontal, 5).padding(.vertical, 2)
+                .background(color.opacity(0.85))
+            }
+            .overlay(Rectangle().stroke(color, lineWidth: 2))
+    }
+}
+
+/// The input cells: click = ME 2 Preview, double-click = ME 2 Program, right-click / drop an input = what the cell
+/// shows. Tally: red = on air on ME 1, orange = ME 2 Program, green = ME 2 Preview.
+private struct ME2InputCells: View {
+    static let sizeKey = "me2ViewCells"
+    static let cellsKey = "me2ViewInputs"
+    @Environment(SwitcherEngine.self) var engine
+    let panel: MEPanel
+    @AppStorage(sizeKey) private var cells = 4
+    @AppStorage(cellsKey) private var stored = ""
+    private let columns = 4
+
+    private var count: Int { [4, 8, 12, 16].contains(cells) ? cells : 4 }
+
+    /// Chosen inputs per cell; an empty cell shows the next input in order that is not chosen elsewhere.
+    private func ids() -> [UUID?] {
+        let chosen = stored.split(separator: ",", omittingEmptySubsequences: false).map { UUID(uuidString: String($0)) }
+        var out = (0..<count).map { chosen.indices.contains($0) ? chosen[$0].flatMap { id in engine.input(withID: id) != nil ? id : nil } : nil }
+        var rest = engine.inputs.filter { !$0.kind.isAudioOnly }.map(\.id).filter { !out.contains($0) }.makeIterator()
+        for k in out.indices where out[k] == nil { out[k] = rest.next() }
+        return out
+    }
+
+    private func choose(_ k: Int, _ id: UUID?) {
+        var chosen = stored.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
+        while chosen.count < 16 { chosen.append("") }
+        chosen[k] = id?.uuidString ?? ""
+        stored = chosen.joined(separator: ",")
+    }
+
+    var body: some View {
+        let list = ids()
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text(L("입력 — 클릭: ME 2 Preview · 두 번 클릭: ME 2 Program")).font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(.secondary).lineLimit(1).layoutPriority(1)
+                Spacer(minLength: 4)
+                ME2TallyLegend()
+                Picker("", selection: $cells) {
+                    Text("4").tag(4); Text("8").tag(8); Text("12").tag(12); Text("16").tag(16)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                .help(L("칸 수"))
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: columns), spacing: 4) {
+                ForEach(0..<count, id: \.self) { k in
+                    ME2Cell(input: engine.input(withID: list[k]), panel: panel) { choose(k, $0) }
+                }
+            }
+        }
+    }
+}
+
+private struct ME2TallyLegend: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            lamp(ME2Colors.me1, "ME 1")
+            lamp(ME2Colors.me2Air, "ME 2 PGM")
+            lamp(ME2Colors.preview, "ME 2 PVW")
+        }
+        .fixedSize()
+    }
+    private func lamp(_ c: Color, _ t: String) -> some View {
+        HStack(spacing: 3) {
+            Circle().fill(c).frame(width: 8, height: 8)
+            Text(t).font(.system(size: 10)).foregroundColor(.secondary)
+        }
+    }
+}
+
+private struct ME2Cell: View {
+    @Environment(SwitcherEngine.self) var engine
+    let input: InputSource?
+    let panel: MEPanel
+    let choose: (UUID?) -> Void
+
+    /// ME 2 first (this is ME 2's window): 2 = ME 2 Program (or an ME 2 / Master overlay), 3 = ME 2 Preview,
+    /// then 1 = on air on ME 1 only, 0 = none.
+    private var tally: Int {
+        guard let input else { return 0 }
+        switch engine.me2Tally(of: input.id) {
+        case 1: return 2
+        case 2: return 3
+        default: return isOnME1(input.id) ? 1 : 0
+        }
+    }
+    private func isOnME1(_ id: UUID) -> Bool {
+        id == engine.programID || (0..<SwitcherEngine.overlayCount).contains { engine.overlayOn[$0] && engine.overlayIDs[$0] == id }
+    }
+    private var color: Color? {
+        switch tally {
+        case 1: return ME2Colors.me1
+        case 2: return ME2Colors.me2Air
+        case 3: return ME2Colors.preview
+        default: return nil
+        }
+    }
+
+    var body: some View {
+        let c = color
+        VStack(spacing: 0) {
+            ZStack {
+                if let input {
+                    MonitorView(fps: 15, onActiveChange: { [weak input] in input?.setInputTileVisible($0) },
+                                placement: { [weak input] in input?.videoAdjust }) { [weak input] in input?.monitorFrame() }
+                        .id(input.id)
+                        .allowsHitTesting(false)   // the click goes to the cell, not the monitor's AppKit view
+                } else { Color.black }
+            }
+            .aspectRatio(16 / 9, contentMode: .fit)
+            HStack(spacing: 4) {
+                if let c { Circle().fill(c).frame(width: 7, height: 7) }
+                Text(input.map { "\(engine.number(of: $0)). \($0.name)" } ?? L("비어 있음"))
+                    .font(.system(size: 10, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 0)
+                if let d = input?.destination, d != .normal {
+                    Text(d.label).font(.system(size: 8, weight: .bold)).padding(.horizontal, 3)
+                        .background(Color.white.opacity(0.15), in: RoundedRectangle(cornerRadius: 2))
+                        .help(L("이 입력의 ME 대상"))
+                }
+            }
+            .padding(.horizontal, 4).frame(height: 16)
+            .background(Color.black.opacity(0.6))
+        }
+        .contentShape(Rectangle())
+        // click = ME 2 Preview, double-click = straight to ME 2 Program (the first click already previewed it)
+        .onTapGesture {
+            guard let input else { return }
+            if NSApp.safeClickCount >= 2 { engine.me2CutDirect(input.id) } else { engine.me2SetPreview(input.id) }
+        }
+        .overlay(Rectangle().stroke(c ?? Color.white.opacity(0.2), lineWidth: c == nil ? 1 : 3))
+        .dropDestination(for: String.self) { items, _ in
+            guard let id = items.first.flatMap({ UUID(uuidString: $0) }), engine.input(withID: id) != nil else { return false }
+            choose(id)
+            return true
+        }
+        .contextMenu {
+            Menu(L("이 칸에 보여줄 입력")) {
+                ForEach(engine.inputs) { i in Button("\(engine.number(of: i)). \(i.name)") { choose(i.id) } }
+                Divider()
+                Button(L("자동 (입력 순서대로)")) { choose(nil) }
+            }
+            if let input {
+                Divider()
+                ForEach(1...MEPanel.overlayCount, id: \.self) { ch in
+                    Button(Lf("ME 2 오버레이 %@", "\(ch)")) { engine.me2OverlayIn(ch, input.id) }
+                }
+                ForEach(1...MasterState.overlayCount, id: \.self) { ch in
+                    Button(Lf("Master Overlay %@", "\(ch)")) { engine.masterOverlayIn(ch, input.id) }
+                }
+                Divider()
+                ME2DestinationMenu(input: input)
+            }
+        }
+    }
+}
+
+/// ME 2 CUT · AUTO · Overlay 1–4 · FTB (as in the mockup), then STINGER, CUT/AUTO both and the Master keys.
+private struct ME2Keys: View {
+    @Environment(SwitcherEngine.self) var engine
+    let panel: MEPanel
+
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 6) {
+                FlatButton(title: L("ME 2 CUT"), height: 36, fontSize: 13, weight: .bold, style: .primary) { engine.me2Cut() }
+                    .help(L("ME 2 컷: Preview ↔ Program"))
+                FlatButton(title: L("ME 2 AUTO") + "  \(panel.transition.type.label) \(TransitionLength.seconds(panel.transition.durationMs))",
+                           active: panel.transitioning, activeColor: Theme.brand, height: 36, fontSize: 12, weight: .bold, style: .outline) {
+                    engine.me2Auto()
+                }
+                .contextMenu { ME2TransitionMenu(slot: panel.transition) }
+                .help(L("ME 2 AUTO — 우클릭: 효과와 길이"))
+                HStack(spacing: 4) {
+                    ForEach(1...MEPanel.overlayCount, id: \.self) { ch in
+                        ME2OverlayKey(channel: ch, inputID: panel.overlayIDs[ch - 1], on: panel.overlayOn[ch - 1],
+                                      fallbackID: panel.previewID, height: 36) {
+                            // an empty key takes ME 2's Preview (like putting the Preview input on an overlay)
+                            engine.me2ToggleOverlay(ch, engine.input(withID: panel.overlayIDs[ch - 1]) == nil ? panel.previewID : nil)
+                        } assign: { id in engine.me2OverlayIn(ch, id) }
+                    }
+                }
+                FlatButton(title: L("ME 2 FTB"), active: panel.ftbOn, height: 36, fontSize: 12, weight: .bold) { engine.me2ToggleFTB() }
+                    .help(L("ME 2만 Fade To Black"))
+            }
+            HStack(spacing: 6) {
+                FlatButton(title: "STINGER", height: 26, fontSize: 11, weight: .bold) { engine.me2Stinger() }
+                    .contextMenu { ME2StingerMenu(own: panel.stinger) }
+                    .help(engine.input(withID: engine.me2StingerConfig.inputID).map {
+                        Lf("ME 2 Stinger: %@ · 우클릭: 클립과 컷 지점", $0.name) } ?? L("ME 2 Stinger · 우클릭: 클립 지정"))
+                    .frame(width: 100)
+                FlatButton(title: L("CUT 둘 다"), height: 26) { engine.cutBoth() }
+                    .help(L("ME 1의 Preview를 두 ME에 동시에 컷 (전용 입력은 제외)"))
+                FlatButton(title: L("AUTO 둘 다"), height: 26) { engine.autoBoth() }
+                    .help(L("ME 1의 Preview를 두 ME에 동시에 AUTO"))
+                Text("Master").font(.system(size: 10, weight: .bold)).foregroundColor(.secondary).fixedSize()
+                MasterKeys(height: 26).frame(width: 190)
+            }
+        }
+    }
+}
+
+/// Settings › ME 2 and the ME 2 window while off: 3 steps, then "Turn on ME 2". While ME 2 is on the sound bus
+/// still changes at once; the rest applies the next time it is turned on.
+struct ME2SetupSteps: View {
+    @Environment(SwitcherEngine.self) var engine
+    @Environment(\.openWindow) private var openWindow
+    @ViewState private var setup = ME2Setup.load()
+    @ViewState private var notice = ""
+
+    private var screens: [(key: String, name: String)] {
+        NSScreen.screens.map { (MonitorIdentity.of($0).key, DisplayMap.shared.displayName($0)) }
+    }
+
+    private func save(_ change: (inout ME2Setup) -> Void) {
+        change(&setup)
+        setup.save()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            step(1, L("ME 2를 어디로 보낼까요?"), L("출력 2–4 · NDI · 모니터 중 체크 (예: 출력 3 = 홀 스크린)")) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 10) {
+                        ForEach(2...4, id: \.self) { n in
+                            Toggle(Lf("출력 %@", "\(n)"), isOn: Binding(get: { setup.outputs.contains(n) }, set: { on in
+                                save { s in if on { s.outputs = (s.outputs + [n]).sorted() } else { s.outputs.removeAll { $0 == n } } }
+                            }))
+                            .fixedSize()
+                        }
+                        Toggle("NDI", isOn: Binding(get: { setup.ndi }, set: { v in save { $0.ndi = v } }))
+                            .fixedSize()
+                            .help(Lf("NDI 송출 \"%@\"을 만들어 켭니다", ME2Setup.ndiName))
+                    }
+                    Picker(L("모니터"), selection: Binding(get: { setup.monitorKey ?? "" }, set: { v in save { $0.monitorKey = v.isEmpty ? nil : v } })) {
+                        Text(L("없음")).tag("")
+                        ForEach(screens, id: \.key) { s in Text(s.name).tag(s.key) }
+                    }
+                    .fixedSize()
+                }
+            }
+            step(2, L("ME 2 소리"), L("없음 / 버스 A–G (Master는 계속 ME 1)")) {
+                Picker("", selection: Binding(get: { engine.me2?.audioBus ?? setup.audioBus }, set: { v in
+                    save { $0.audioBus = v }
+                    if engine.me2 != nil { engine.setME2AudioBus(v == 0 ? nil : v) }
+                })) {
+                    Text(L("없음")).tag(0)
+                    ForEach(1..<AudioMixer.busCount, id: \.self) { b in Text("Bus \(AudioBus.all[b])").tag(b) }
+                }
+                .labelsHidden().fixedSize()
+            }
+            step(3, L("ME 2 멀티뷰"), L("자동: ME 2 PGM 크게 + PVW + ME 1 + 입력. ME 2 창이나 모니터 하나에 띄우기")) {
+                Picker("", selection: Binding(get: { setup.multiview }, set: { v in save { $0.multiview = v } })) {
+                    Text(L("ME 2 창 (⌥⌘2)")).tag("window")
+                    ForEach(screens, id: \.key) { s in Text(s.name).tag(s.key) }
+                    Text(L("띄우지 않음")).tag("off")
+                }
+                .labelsHidden().fixedSize()
+            }
+            Divider().padding(.vertical, 8)
+            HStack(spacing: 10) {
+                if engine.me2 == nil {
+                    Button {
+                        let done = engine.turnOnME2(setup)
+                        notice = done.isEmpty ? L("ME 2를 켰습니다") : Lf("ME 2를 켰습니다: %@", done.joined(separator: " · "))
+                        if setup.multiview == "window" { openWindow(id: "me2") }
+                    } label: { Text(L("ME 2 켜기")).bold().padding(.horizontal, 8) }
+                    .controlSize(.large)
+                    .keyboardShortcut(.defaultAction)
+                } else {
+                    ME2OffButton()
+                }
+                Button(L("ME 2 창 열기 (⌥⌘2)")) { openWindow(id: "me2") }
+                    .disabled(engine.me2 == nil)
+            }
+            Text(L("끌 때: ME 2가 출력·녹화·송출에 쓰이면 무엇이 검게 되는지 보여 주고 확인합니다."))
+                .font(.caption).foregroundColor(.secondary).padding(.top, 6).fixedSize(horizontal: false, vertical: true)
+            if !notice.isEmpty {
+                Text(notice).font(.caption).foregroundColor(.green).padding(.top, 2).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    @ViewBuilder private func step<C: View>(_ n: Int, _ title: String, _ hint: String, @ViewBuilder _ content: () -> C) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text("\(n)").font(.system(size: 12, weight: .heavy)).foregroundColor(.black)
+                .frame(width: 22, height: 22).background(Circle().fill(Color.orange))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 13, weight: .bold))
+                Text(hint).font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            content()
+        }
+        .padding(.vertical, 8)
+        .overlay(alignment: .top) { Divider() }
+    }
+}
+
+/// Settings › ME 2: the 3 steps, then the finer settings (tally, name, transition, stinger, the main-window row).
+struct ME2Settings: View {
+    @Environment(SwitcherEngine.self) var engine
+    @ViewState private var name = ""
+    @ViewState private var tally = ME2Tally.mode
+    @AppStorage(ME2Strip.key) private var strip = false
+
+    var body: some View {
+        Form {
+            Section(L("ME 2 — 3단계면 끝")) {
+                ME2SetupSteps()
+            }
+            Section(L("탤리 · 메인 창")) {
+                Picker(L("ME 2에만 나가는 입력의 탤리"), selection: Binding(get: { tally }, set: { ME2Tally.set($0); tally = $0 })) {
+                    Text(L("빨강 (ME 1과 같이)")).tag(ME2Tally.red)
+                    Text(L("노랑")).tag(ME2Tally.yellow)
+                    Text(L("없음")).tag(ME2Tally.off)
+                }
+                Text(L("노랑은 X-Touch, 입력 모니터, MultiView 테두리에 보입니다. NDI, MIDI LED, 웹 탤리, API는 빨강으로 표시합니다."))
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle(L("메인 창 아래에 ME 2 줄 보이기"), isOn: $strip)
+                Text(L("꺼 두면 메인 창은 그대로입니다. ME 2는 도구 › ME 2 (⌥⌘2) 창에서 조작합니다."))
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            if let p = engine.me2 {
+                Section(L("ME 2 세부")) {
+                    TextField(L("이름"), text: $name)
+                        .onAppear { name = p.name }
+                        .onChange(of: p.name) { _, n in name = n }
+                        .onSubmit { engine.setME2Name(name) }
+                        .onDisappear { engine.setME2Name(name) }
+                    Toggle(L("ME 1 따라가기 (Follow)"), isOn: Binding(get: { p.follow }, set: { $0 ? engine.me2Follow() : engine.me2Own() }))
+                    Picker(L("트랜지션"), selection: Binding(get: { p.transition.type }, set: { engine.setME2Transition(TransitionSlot(type: $0, durationMs: p.transition.durationMs)) })) {
+                        ForEach(TransitionType.allCases.filter { $0 != .dip }) { Text($0.label).tag($0) }
+                    }
+                    Stepper(Lf("길이: %@", TransitionLength.seconds(p.transition.durationMs)),
+                            value: Binding(get: { p.transition.durationMs }, set: { engine.setME2Transition(TransitionSlot(type: p.transition.type, durationMs: $0)) }),
+                            in: 100...10000, step: 100)
+                    Picker(L("ME 2 Stinger 입력"), selection: Binding(get: { p.stinger.inputID },
+                                                                    set: { engine.setME2Stinger(StingerConfig(inputID: $0, cutPointMs: p.stinger.cutPointMs)) })) {
+                        Text(L("ME 1과 같게 (Stinger 1)")).tag(UUID?.none)
+                        ForEach(engine.inputs.filter { $0.kind == .media }) { i in
+                            Text("\(engine.number(of: i)). \(i.name)").tag(UUID?.some(i.id))
+                        }
+                    }
+                    if p.stinger.inputID != nil {
+                        NumberField("Cut Point", value: Binding(get: { p.stinger.cutPointMs },
+                                                                set: { engine.setME2Stinger(StingerConfig(inputID: p.stinger.inputID, cutPointMs: $0)) }),
+                                    in: 0...10000, unit: "ms", step: 50)
+                    }
+                    Text(L("Master Overlay 1·2는 두 ME 모두 위에, Master FTB는 모든 것을 검게 합니다. ME 2가 켜져 있을 때만 동작합니다."))
+                        .font(.caption).foregroundColor(.secondary)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .textFieldStyle(.roundedBorder)
     }
 }
 
@@ -83,28 +531,6 @@ struct ME2FollowToggle: View {
     }
 }
 
-/// Preview | controls | Program.
-private struct ME2Monitors: View {
-    @Environment(SwitcherEngine.self) var engine
-    let panel: MEPanel
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            let pvw = engine.input(withID: panel.previewID)
-            ME2Monitor(title: "ME 2 Preview", color: Theme.preview, caption: pvw?.name) {
-                if let pvw {
-                    MonitorView(fps: 30, onActiveChange: { [weak pvw] in pvw?.setInputTileVisible($0) },
-                                placement: { [weak pvw] in pvw?.videoAdjust }) { [weak pvw] in pvw?.monitorFrame() }
-                        .id(pvw.id)     // a new input = a new view, so its tile demand is raised and lowered in pairs
-                } else { Color.black }
-            }
-            ME2Controls(panel: panel).frame(width: 190)
-            ME2Monitor(title: "ME 2 Program", color: Theme.program, caption: engine.input(withID: panel.programID)?.name) {
-                ME2ProgramView()
-            }
-        }
-    }
-}
 
 /// ME 2's mixed Program. ME 2 is drawn for this view only while it is on screen.
 struct ME2ProgramView: View {
@@ -118,71 +544,6 @@ struct ME2ProgramView: View {
     }
 }
 
-private struct ME2Monitor<Content: View>: View {
-    let title: String
-    let color: Color
-    let caption: String?
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        VStack(spacing: 2) {
-            HStack {
-                Text(title).font(.system(size: 11, weight: .bold)).foregroundColor(color)
-                Spacer()
-                Text(caption ?? "—").font(.system(size: 11)).foregroundColor(.secondary).lineLimit(1)
-            }
-            content()
-                .aspectRatio(16 / 9, contentMode: .fit)
-                .overlay(Rectangle().stroke(color.opacity(0.8), lineWidth: 1.5))
-        }
-        .frame(maxWidth: .infinity)
-    }
-}
-
-/// CUT, AUTO (right-click = effect and length), Overlay 1–4, FTB, and the both-ME keys.
-private struct ME2Controls: View {
-    @Environment(SwitcherEngine.self) var engine
-    let panel: MEPanel
-
-    var body: some View {
-        VStack(spacing: 6) {
-            Spacer().frame(height: 14)
-            FlatButton(title: "CUT", height: 34, fontSize: 13, weight: .bold, style: .primary) { engine.me2Cut() }
-                .help(L("ME 2 컷: Preview ↔ Program"))
-            FlatButton(title: "AUTO  \(panel.transition.type.label) \(TransitionLength.seconds(panel.transition.durationMs))",
-                       active: panel.transitioning, activeColor: Theme.brand, height: 34, fontSize: 12, weight: .bold, style: .outline) {
-                engine.me2Auto()
-            }
-            .contextMenu { ME2TransitionMenu(slot: panel.transition) }
-            .help(L("ME 2 AUTO — 우클릭: 효과와 길이"))
-            HStack(spacing: 4) {
-                ForEach(1...MEPanel.overlayCount, id: \.self) { ch in
-                    ME2OverlayKey(channel: ch, inputID: panel.overlayIDs[ch - 1], on: panel.overlayOn[ch - 1], fallbackID: panel.previewID) {
-                        // an empty key takes ME 2's Preview (like putting the Preview input on an overlay)
-                        engine.me2ToggleOverlay(ch, engine.input(withID: panel.overlayIDs[ch - 1]) == nil ? panel.previewID : nil)
-                    } assign: { id in engine.me2OverlayIn(ch, id) }
-                }
-            }
-            HStack(spacing: 4) {
-                FlatButton(title: "STINGER", height: 26, fontSize: 11, weight: .bold) { engine.me2Stinger() }
-                    .contextMenu { ME2StingerMenu(own: panel.stinger) }
-                    .help(engine.input(withID: engine.me2StingerConfig.inputID).map {
-                        Lf("ME 2 Stinger: %@ · 우클릭: 클립과 컷 지점", $0.name) } ?? L("ME 2 Stinger · 우클릭: 클립 지정"))
-                FlatButton(title: "FTB", active: panel.ftbOn, height: 26, fontSize: 12, weight: .bold) { engine.me2ToggleFTB() }
-                    .help(L("ME 2만 Fade To Black"))
-            }
-            Divider()
-            Text(L("두 ME 모두")).font(.system(size: 9, weight: .bold)).foregroundColor(.secondary)
-            HStack(spacing: 4) {
-                FlatButton(title: "CUT both", height: 26) { engine.cutBoth() }
-                    .help(L("ME 1의 Preview를 두 ME에 동시에 컷 (전용 입력은 제외)"))
-                FlatButton(title: "AUTO both", height: 26) { engine.autoBoth() }
-                    .help(L("ME 1의 Preview를 두 ME에 동시에 AUTO"))
-            }
-            MasterKeys(height: 24)
-        }
-    }
-}
 
 /// Right-click menu of ME 2's AUTO: effect and length.
 private struct ME2TransitionMenu: View {
@@ -290,110 +651,6 @@ struct MasterKeys: View {
     }
 }
 
-/// ME 2's own MultiView: N cells, each showing an input (right-click = choose). Click = ME 2 Preview,
-/// double-click = straight to ME 2 Program. Red = on ME 2 Program/overlay, green = ME 2 Preview.
-struct ME2MultiView: View {
-    static let sizeKey = "me2ViewCells"
-    static let cellsKey = "me2ViewInputs"
-    @Environment(SwitcherEngine.self) var engine
-    let panel: MEPanel
-    @AppStorage(sizeKey) private var cells = 9
-    @AppStorage(cellsKey) private var stored = ""
-
-    private var count: Int { [4, 9, 16].contains(cells) ? cells : 9 }
-    private var columns: Int { Int(Double(count).squareRoot()) }
-
-    /// Chosen inputs per cell; an empty cell shows the next input in order that is not chosen elsewhere.
-    private func ids() -> [UUID?] {
-        let chosen = stored.split(separator: ",", omittingEmptySubsequences: false).map { UUID(uuidString: String($0)) }
-        var out = (0..<count).map { chosen.indices.contains($0) ? chosen[$0].flatMap { id in engine.input(withID: id) != nil ? id : nil } : nil }
-        var rest = engine.inputs.map(\.id).filter { !out.contains($0) }.makeIterator()
-        for k in out.indices where out[k] == nil { out[k] = rest.next() }
-        return out
-    }
-
-    private func choose(_ k: Int, _ id: UUID?) {
-        var chosen = stored.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
-        while chosen.count < 16 { chosen.append("") }
-        chosen[k] = id?.uuidString ?? ""
-        stored = chosen.joined(separator: ",")
-    }
-
-    var body: some View {
-        let list = ids()
-        let grid = Array(repeating: GridItem(.flexible(), spacing: 4), count: columns)
-        GeometryReader { geo in
-            let rows = CGFloat(count / columns)
-            let h = min((geo.size.height - (rows - 1) * 4) / rows, (geo.size.width - CGFloat(columns - 1) * 4) / CGFloat(columns) * 9 / 16 + 16)
-            LazyVGrid(columns: grid, spacing: 4) {
-                ForEach(0..<count, id: \.self) { k in
-                    ME2Cell(input: engine.input(withID: list[k]), panel: panel, height: max(40, h)) { choose(k, $0) }
-                }
-            }
-        }
-    }
-}
-
-private struct ME2Cell: View {
-    @Environment(SwitcherEngine.self) var engine
-    let input: InputSource?
-    let panel: MEPanel
-    let height: CGFloat
-    let choose: (UUID?) -> Void
-
-    var body: some View {
-        let onPgm = input.map { id in panel.programID == id.id || zip(panel.overlayIDs, panel.overlayOn).contains { $0 == id.id && $1 } } ?? false
-        let onPvw = input?.id == panel.previewID
-        VStack(spacing: 0) {
-            ZStack {
-                if let input {
-                    MonitorView(fps: 15, onActiveChange: { [weak input] in input?.setInputTileVisible($0) },
-                                placement: { [weak input] in input?.videoAdjust }) { [weak input] in input?.monitorFrame() }
-                        .id(input.id)   // see the Preview monitor
-                        .allowsHitTesting(false)   // the click goes to the cell, not the monitor's AppKit view
-                } else { Color.black }
-            }
-            HStack(spacing: 4) {
-                Text(input.map { "\(engine.number(of: $0)). \($0.name)" } ?? L("비어 있음"))
-                    .font(.system(size: 10, weight: .semibold)).lineLimit(1)
-                Spacer(minLength: 0)
-                if let d = input?.destination, d != .normal {
-                    Text(d.label).font(.system(size: 8, weight: .bold)).padding(.horizontal, 3)
-                        .background(Color.white.opacity(0.15), in: RoundedRectangle(cornerRadius: 2))
-                        .help(L("이 입력의 ME 대상"))
-                }
-            }
-            .padding(.horizontal, 4).frame(height: 16)
-            .background(onPgm ? Theme.program : (onPvw ? Theme.preview : Color.black.opacity(0.5)))
-        }
-        .frame(height: height)
-        .contentShape(Rectangle())
-        // click = ME 2 Preview, double-click = straight to ME 2 Program (the first click already previewed it)
-        .onTapGesture {
-            guard let input else { return }
-            if NSApp.safeClickCount >= 2 { engine.me2CutDirect(input.id) } else { engine.me2SetPreview(input.id) }
-        }
-        .overlay(Rectangle().stroke(onPgm ? Theme.program : (onPvw ? Theme.preview : Color.white.opacity(0.2)), lineWidth: onPgm || onPvw ? 2 : 1))
-        .contextMenu {
-            Menu(L("이 칸에 보여줄 입력")) {
-                ForEach(engine.inputs) { i in Button("\(engine.number(of: i)). \(i.name)") { choose(i.id) } }
-                Divider()
-                Button(L("자동 (입력 순서대로)")) { choose(nil) }
-            }
-            if let input {
-                Divider()
-                ForEach(1...MEPanel.overlayCount, id: \.self) { ch in
-                    Button(Lf("ME 2 오버레이 %@", "\(ch)")) { engine.me2OverlayIn(ch, input.id) }
-                }
-                ForEach(1...MasterState.overlayCount, id: \.self) { ch in
-                    Button(Lf("Master Overlay %@", "\(ch)")) { engine.masterOverlayIn(ch, input.id) }
-                }
-                Divider()
-                ME2DestinationMenu(input: input)
-            }
-        }
-    }
-}
 
 /// Destination of an input: where it may go when ME 2 exists.
 struct ME2DestinationMenu: View {
@@ -420,16 +677,20 @@ extension InputDestination {
     }
 }
 
+
 /// Main window: a compact ME 2 row (only while ME 2 is on) — Program thumbnail, Follow/Own, CUT/AUTO both,
 /// ME 2 CUT/AUTO, Master Overlays + Master FTB, and the key that opens the ME 2 window.
 struct ME2Strip: View {
+    /// 2.9.6: the row is an option (Settings › ME 2), off by default: the main window stays as it was.
+    static let key = "me2Strip"
+    @AppStorage(key) private var shown = false
     @Environment(SwitcherEngine.self) var engine
     @Environment(\.openWindow) private var openWindow
     /// Live ME 2 picture in the row: off by default, since it keeps ME 2 rendering while the main window is open.
     @AppStorage("me2StripThumbnail") private var thumbnail = false
 
     var body: some View {
-        if let p = engine.me2 {
+        if shown, let p = engine.me2 {
             HStack(spacing: 8) {
                 Text(p.name).font(.system(size: 11, weight: .bold)).foregroundColor(Theme.program).lineLimit(1)
                     .frame(maxWidth: 80, alignment: .leading)
@@ -464,71 +725,6 @@ struct ME2Strip: View {
     }
 }
 
-/// Settings › ME 2: switch the second ME on or off, and its name, audio bus and transition.
-struct ME2Settings: View {
-    @Environment(SwitcherEngine.self) var engine
-    @ViewState private var name = ""
-    @ViewState private var tally = ME2Tally.mode
-
-    var body: some View {
-        Form {
-            Toggle(L("ME 2 켜기 (두 번째 스위처)"), isOn: Binding(get: { engine.me2 != nil }, set: { engine.setME2Enabled($0) }))
-            Text(L("ME 2는 자체 Preview·Program·오버레이 4개·FTB를 가집니다. 출력·모니터·버스에서 'ME 2'를 소스로 고르세요. 꺼 두면 부하가 전혀 늘지 않습니다."))
-                .font(.caption).foregroundColor(.secondary)
-            Picker(L("ME 2에만 나가는 입력의 탤리"), selection: Binding(get: { tally }, set: { ME2Tally.set($0); tally = $0 })) {
-                Text(L("빨강 (ME 1과 같이)")).tag(ME2Tally.red)
-                Text(L("노랑")).tag(ME2Tally.yellow)
-                Text(L("없음")).tag(ME2Tally.off)
-            }
-            Text(L("노랑은 X-Touch, 입력 모니터, MultiView 테두리에 보입니다. NDI, MIDI LED, 웹 탤리, API는 빨강으로 표시합니다."))
-                .font(.caption).foregroundColor(.secondary)
-            if let p = engine.me2 {
-                TextField(L("이름"), text: $name)
-                    .onAppear { name = p.name }
-                    .onChange(of: p.name) { _, n in name = n }
-                    .onSubmit { engine.setME2Name(name) }
-                    .onDisappear { engine.setME2Name(name) }
-                Toggle(L("ME 1 따라가기 (Follow)"), isOn: Binding(get: { p.follow }, set: { $0 ? engine.me2Follow() : engine.me2Own() }))
-                Picker(L("오디오 버스"), selection: Binding(get: { p.audioBus ?? 0 }, set: { engine.setME2AudioBus($0 == 0 ? nil : $0) })) {
-                    Text(L("없음")).tag(0)
-                    ForEach(1..<AudioMixer.busCount, id: \.self) { b in Text("Bus \(AudioBus.all[b])").tag(b) }
-                }
-                Text(L("ME 2의 소리(비디오 따라감)가 이 버스로 갑니다. Master는 계속 ME 1의 소리입니다."))
-                    .font(.caption).foregroundColor(.secondary)
-                Picker(L("트랜지션"), selection: Binding(get: { p.transition.type }, set: { engine.setME2Transition(TransitionSlot(type: $0, durationMs: p.transition.durationMs)) })) {
-                    ForEach(TransitionType.allCases) { Text($0.label).tag($0) }
-                }
-                Stepper(Lf("길이: %@", TransitionLength.seconds(p.transition.durationMs)),
-                        value: Binding(get: { p.transition.durationMs }, set: { engine.setME2Transition(TransitionSlot(type: p.transition.type, durationMs: $0)) }),
-                        in: 100...10000, step: 100)
-            }
-            if let p = engine.me2 {
-                Section("Stinger") {
-                    Picker(L("ME 2 Stinger 입력"), selection: Binding(get: { p.stinger.inputID },
-                                                                    set: { engine.setME2Stinger(StingerConfig(inputID: $0, cutPointMs: p.stinger.cutPointMs)) })) {
-                        Text(L("ME 1과 같게 (Stinger 1)")).tag(UUID?.none)
-                        ForEach(engine.inputs.filter { $0.kind == .media }) { i in
-                            Text("\(engine.number(of: i)). \(i.name)").tag(UUID?.some(i.id))
-                        }
-                    }
-                    if p.stinger.inputID != nil {
-                        NumberField("Cut Point", value: Binding(get: { p.stinger.cutPointMs },
-                                                                set: { engine.setME2Stinger(StingerConfig(inputID: p.stinger.inputID, cutPointMs: $0)) }),
-                                    in: 0...10000, unit: "ms", step: 50)
-                    }
-                    Text(L("ME 2의 STINGER 버튼(ME 2 창)이나 Stinger1 Mix=1로 실행합니다. 같은 클립을 두 ME에서 동시에 재생할 수는 없습니다."))
-                        .font(.caption).foregroundColor(.secondary)
-                }
-            }
-            Section("Master") {
-                Text(L("Master Overlay 1·2는 두 ME 모두 위에, Master FTB는 모든 것을 검게 합니다. 메인 창 아래 ME 2 줄이나 ME 2 창에서 조작합니다 (우클릭 = 입력 지정)."))
-                    .font(.caption).foregroundColor(.secondary)
-            }
-        }
-        .formStyle(.grouped)
-        .textFieldStyle(.roundedBorder)
-    }
-}
 
 /// Right-click on an input tile's overlay number: put this input on ME 2's overlays or a Master Overlay.
 struct ME2TileOverlayMenu: View {
@@ -537,15 +733,16 @@ struct ME2TileOverlayMenu: View {
 
     var body: some View {
         if let p = engine.me2 {
+            Divider()
             ForEach(1...MEPanel.overlayCount, id: \.self) { ch in
                 let on = p.overlayOn[ch - 1] && p.overlayIDs[ch - 1] == input.id
                 Button((on ? "✓ " : "") + Lf("ME 2 오버레이 %@", "\(ch)")) { engine.me2ToggleOverlay(ch, input.id) }
             }
             Divider()
-        }
-        ForEach(1...MasterState.overlayCount, id: \.self) { ch in
-            let on = engine.master.overlayOn[ch - 1] && engine.master.overlayIDs[ch - 1] == input.id
-            Button((on ? "✓ " : "") + Lf("Master Overlay %@", "\(ch)") + L(" (두 ME 모두)")) { engine.toggleMasterOverlay(ch, input.id) }
+            ForEach(1...MasterState.overlayCount, id: \.self) { ch in
+                let on = engine.master.overlayOn[ch - 1] && engine.master.overlayIDs[ch - 1] == input.id
+                Button((on ? "✓ " : "") + Lf("Master Overlay %@", "\(ch)") + L(" (두 ME 모두)")) { engine.toggleMasterOverlay(ch, input.id) }
+            }
         }
     }
 }
