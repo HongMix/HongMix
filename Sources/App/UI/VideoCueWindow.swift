@@ -1183,7 +1183,7 @@ extension CueListTabs {
                 let a = NSAlert()
                 a.messageText = Lf("미디어 %@개를 다시 연결했습니다.", "\(found)")
                 if missing > 0 { a.informativeText = Lf("아직 찾지 못한 파일: %@개", "\(missing)") }
-                a.runModal()
+                NonModalAlert.show(a, focus: NSApp.isActive)     // 2.9.6: a main-queue block never runs a modal loop
             }
         }
     }
@@ -1206,13 +1206,15 @@ extension CueListTabs {
                     let a = NSAlert()
                     a.messageText = L("패키지를 만들었습니다.")
                     a.informativeText = missing > 0 ? Lf("찾지 못해 빠진 미디어 파일: %@개", "\(missing)") : url.path
-                    a.runModal()
-                    NSWorkspace.shared.activateFileViewerSelecting([url])
+                    // 2.9.6: non-modal (this main-queue block must not hold the API / tally while nobody clicks)
+                    NonModalAlert.show(a, focus: NSApp.isActive) { _ in NSWorkspace.shared.activateFileViewerSelecting([url]) }
                 case .failure(VideoCueList.PackageError.holdsMedia):
-                    let a = NSAlert(); a.messageText = L("이 폴더에 목록의 미디어가 있습니다. 다른 이름이나 위치를 고르세요."); a.runModal()
+                    let a = NSAlert(); a.messageText = L("이 폴더에 목록의 미디어가 있습니다. 다른 이름이나 위치를 고르세요.")
+                    NonModalAlert.show(a, focus: NSApp.isActive)
                 case .failure(VideoCueList.PackageError.notPackage):
-                    let a = NSAlert(); a.messageText = L("이 폴더에는 패키지가 아닌 파일이 있어 바꾸지 않았습니다. 다른 이름이나 위치를 고르세요."); a.runModal()
-                case .failure(let e): NSAlert(error: e).runModal()
+                    let a = NSAlert(); a.messageText = L("이 폴더에는 패키지가 아닌 파일이 있어 바꾸지 않았습니다. 다른 이름이나 위치를 고르세요.")
+                    NonModalAlert.show(a, focus: NSApp.isActive)
+                case .failure(let e): NonModalAlert.show(NSAlert(error: e), focus: NSApp.isActive)
                 }
             }
         }
@@ -1235,10 +1237,12 @@ extension CueListTabs {
                         a.informativeText = L("목록은 열렸습니다. 미디어가 있는 폴더를 고르면 파일 이름으로 찾아 연결합니다.")
                         a.addButton(withTitle: L("폴더 선택…"))
                         a.addButton(withTitle: L("나중에"))
-                        if a.runModal() == .alertFirstButtonReturn { relink() }
+                        // 2.9.6: non-modal (this main-queue block must not hold the API / tally while nobody clicks)
+                        NonModalAlert.show(a, focus: NSApp.isActive) { r in if r == .alertFirstButtonReturn { relink() } }
                     }
                 case .failure:
-                    let a = NSAlert(); a.messageText = L("큐 목록 파일이 아닙니다."); a.runModal()
+                    let a = NSAlert(); a.messageText = L("큐 목록 파일이 아닙니다.")
+                    NonModalAlert.show(a, focus: NSApp.isActive)
                 }
             }
         }
