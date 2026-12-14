@@ -14,6 +14,8 @@ struct CCUWindow: View {
     @ViewState private var correction = false
     /// The window can be seen (not minimized, hidden or fully covered): tiles draw and cameras are polled.
     @ViewState private var windowShown = true
+    /// 2.9.6: the RCP view (one camera, Sony RCP layout) is the default; the wall is "전체".
+    @ViewState private var rcp = true
     @AppStorage(InputTileRate.key) private var tileFPS = 6
     static let maxTileFPS = 15
 
@@ -25,6 +27,30 @@ struct CCUWindow: View {
 
     var body: some View {
         let _ = tick
+        Group {
+            if rcp {
+                CCURCPView(windowShown: windowShown, selectCamera: selectCamera,
+                           showWall: { rcp = false; correction = false }, showCorrection: { rcp = false; correction = true })
+            } else {
+                wallView
+            }
+        }
+        .frame(minWidth: rcp ? 1260 : 1000, minHeight: rcp ? 800 : 640)
+        .background(CCUKeys(window: self))
+        .background(CCUOcclusion { shown in
+            guard shown != windowShown else { return }
+            windowShown = shown
+            if shown { ccu.start(engine) } else { ccu.stop() }
+        })
+        .onAppear { ccu.start(engine) }
+        .onDisappear { ccu.stop() }
+        .onReceive(timer) { _ in tick &+= 1 }
+        .onReceive(engine.switchEvents.receive(on: DispatchQueue.main)) { tick &+= 1 }
+        .onChange(of: ccu.tileCount) { ccu.refreshWall(engine) }
+        .onChange(of: engine.inputs.map(\.id)) { ccu.refreshWall(engine) }
+    }
+
+    private var wallView: some View {
         VStack(spacing: 0) {
             header
             Divider()
@@ -56,26 +82,15 @@ struct CCUWindow: View {
             Divider()
             statusBar
         }
-        .frame(minWidth: 1000, minHeight: 640)
         .background(Color(white: 0.06))
-        .background(CCUKeys(window: self))
-        .background(CCUOcclusion { shown in
-            guard shown != windowShown else { return }
-            windowShown = shown
-            if shown { ccu.start(engine) } else { ccu.stop() }
-        })
-        .onAppear { ccu.start(engine) }
-        .onDisappear { ccu.stop() }
-        .onReceive(timer) { _ in tick &+= 1 }
-        .onReceive(engine.switchEvents.receive(on: DispatchQueue.main)) { tick &+= 1 }
-        .onChange(of: ccu.tileCount) { ccu.refreshWall(engine) }
-        .onChange(of: engine.inputs.map(\.id)) { ccu.refreshWall(engine) }
     }
 
     // MARK: header / status
 
     private var header: some View {
         HStack(spacing: 10) {
+            Button { rcp = true } label: { Label("RCP", systemImage: "slider.vertical.3").font(.system(size: 12, weight: .bold)) }
+                .help(L("RCP 보기: 카메라 한 대씩, 방송용 컨트롤 패널 배치"))
             Text("CAMERA CONTROL").font(.system(size: 13, weight: .heavy))
             Spacer()
             Text("MULTIVIEW").font(.system(size: 10, weight: .bold)).foregroundColor(.secondary)
@@ -108,7 +123,7 @@ struct CCUWindow: View {
                 Text("CAM \(number(id))  ·  \(i.name)  ·  \(protocolText(i))").lineLimit(1)
             }
             Spacer()
-            Text(L("1–9 선택 · ←→ 이전/다음 · 스페이스 크게 · C 비교 · 타일을 끌어 자리 바꾸기")).foregroundColor(.secondary)
+            Text(L("1–9 선택 · ←→ 이전/다음 · 스페이스 크게 · C 비교 · L 잠금 · 타일을 끌어 자리 바꾸기")).foregroundColor(.secondary)
             Text("\(Int(engine.format.fps.rounded()))p").foregroundColor(.secondary)
         }
         .font(.system(size: 10, weight: .semibold))
@@ -302,7 +317,7 @@ struct CCUWindow: View {
         let cams = ccu.cameras(engine)
         guard cams.indices.contains(n) else { return }
         let id = cams[n].id
-        if !ccu.wall.slots.contains(id), !ccu.wall.slots.isEmpty, mode == .grid {   // not on the wall: take the selected tile's place
+        if !rcp, !ccu.wall.slots.contains(id), !ccu.wall.slots.isEmpty, mode == .grid {   // not on the wall: take the selected tile's place
             if let s = ccu.selected.flatMap({ ccu.wall.slots.firstIndex(of: $0) }) { ccu.wall.set(s, to: id) }
         }
         ccu.select(id)
@@ -315,9 +330,10 @@ struct CCUWindow: View {
         selectCamera((i + d + cams.count) % cams.count)
     }
 
-    func toggleSolo() { mode = mode == .solo ? .grid : .solo }
-    func toggleCompare() { mode = mode == .compare ? .grid : .compare }
-    func backToGrid() { mode = .grid }
+    func toggleSolo() { if !rcp { mode = mode == .solo ? .grid : .solo } }
+    func toggleCompare() { if !rcp { mode = mode == .compare ? .grid : .compare } }
+    func backToGrid() { if !rcp { mode = .grid } }
+    func toggleLock() { ccu.locked.toggle() }
 
     // MARK: panel
 
@@ -442,7 +458,7 @@ struct CCUWindow: View {
                 if let v = s.values[.iris] {
                     VStack(spacing: 8) {
                         PTZHWLabel("Iris")
-                        CCUIrisFader(value: v) { ccu.set(.iris, $0, camera: id) }.frame(width: 76, height: 180)
+                        CCUIrisFader(value: v) { ccu.setCoalesced(.iris, $0, camera: id) }.frame(width: 76, height: 180)
                         readout(CCUScale.label(.iris, v))
                     }
                 }
@@ -460,7 +476,7 @@ struct CCUWindow: View {
     private func stepKnob(_ label: String, _ p: CCUParam, _ v: Int, _ id: UUID) -> some View {
         VStack(spacing: 8) {
             PTZHWLabel(label)
-            CCUStepKnob(codes: CCUScale.codes(p), value: v) { ccu.set(p, $0, camera: id) }
+            CCUStepKnob(codes: CCUScale.codes(p), value: v) { ccu.setCoalesced(p, $0, camera: id) }
             readout(CCUScale.label(p, v, fifty: ccu.fifty(engine)))
             HStack(spacing: 5) {
                 Button { ccu.step(p, up: false, camera: id) } label: { Image(systemName: "minus").frame(width: 14) }.cueKey()
@@ -480,10 +496,10 @@ struct CCUWindow: View {
             }
             HStack(alignment: .top, spacing: 26) {
                 if let v = s.values[.redGain] {
-                    colorKnob("Red", Color(red: 1, green: 0.41, blue: 0.39), v) { ccu.set(.redGain, $0, camera: id) }
+                    colorKnob("Red", Color(red: 1, green: 0.41, blue: 0.39), v) { ccu.setCoalesced(.redGain, $0, camera: id) }
                 }
                 if let v = s.values[.blueGain] {
-                    colorKnob("Blue", Color(red: 0.38, green: 0.67, blue: 1), v) { ccu.set(.blueGain, $0, camera: id) }
+                    colorKnob("Blue", Color(red: 0.38, green: 0.67, blue: 1), v) { ccu.setCoalesced(.blueGain, $0, camera: id) }
                 }
                 VStack(spacing: 8) {
                     PTZHWLabel("AWB")
@@ -734,6 +750,7 @@ private struct CCUKeys: NSViewRepresentable {
                 case 49: o.toggleSolo()
                 case 8: o.toggleCompare()     // C
                 case 53: o.backToGrid()
+                case 37: o.toggleLock()       // L: PANEL ACTIVE / LOCKED
                 default: return ev
                 }
                 return nil

@@ -6,7 +6,7 @@ import Combine
 final class CCUEngine: ObservableObject {
     static let shared = CCUEngine()
 
-    @Published private(set) var states: [UUID: CCUState] = [:]
+    @Published var states: [UUID: CCUState] = [:]   // set here and in CCURCP.swift (optimistic RCP values)
     /// The camera the panel controls.
     @Published var selected: UUID?
     /// The camera selected before (Compare shows it next to the selected one).
@@ -26,6 +26,26 @@ final class CCUEngine: ObservableObject {
         var restUntil = Date.distantPast
     }
     private var polls: [UUID: Poll] = [:]
+
+    // MARK: 2.9.6 RCP state (main thread; see CCURCP.swift)
+    /// PANEL ACTIVE / LOCKED: locked = every control off, values are still read.
+    @Published var locked = false
+    /// IRIS LOCK per camera (HongMix only: the iris fader and AUTO IRIS hold still).
+    @Published var irisLocked: Set<UUID> = []
+    /// CALL: the camera whose CAM key and picture blink (until the date).
+    @Published var calling: (id: UUID, until: Date)?
+    /// Value changes waiting to go out, coalesced per camera (≈13 commands / s at most).
+    var coalescers: [UUID: CCUCoalescer] = [:]
+    var flushScheduled: Set<UUID> = []
+    /// When each group of values ("exp", "wb") was last answered by the camera.
+    var readAt: [UUID: [String: Date]] = [:]
+    /// The operator's last change per camera: an answer that differs soon after is our own change, not the body's.
+    var operatorAt: [UUID: Date] = [:]
+    /// Values changed on the camera body (newest first, 4 at most per camera).
+    @Published var bodyChanges: [UUID: [(at: Date, text: String)]] = [:]
+    /// Scene files 1–6 per camera (HongMix's own store: Application Support/HongMix/ccu-scenes.json).
+    @Published var scenes = CCUSceneBook()
+    var scenesLoaded = false
     private var sonyAt: [UUID: Date] = [:]
     private var timer: AnyCancellable?
     private weak var engine: SwitcherEngine?
@@ -65,6 +85,7 @@ final class CCUEngine: ObservableObject {
         refreshWall(e)
         guard timer == nil else { return }
         timer = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect().sink { [weak self] _ in self?.tick() }
+        loadScenes()
     }
 
     /// The window closed: stop polling (the cameras keep their values).
@@ -82,6 +103,11 @@ final class CCUEngine: ObservableObject {
         if w != wall { wall = w }
         if selected.map({ !ids.contains($0) }) ?? true { selected = wall.slots.first }
     }
+
+    var engineRef: SwitcherEngine? { engine }
+
+    /// Ask this camera everything again at the next tick.
+    func pollNow(_ id: UUID) { polls[id]?.cycleAt = .distantPast }
 
     func select(_ id: UUID?) {
         guard id != selected else { return }
@@ -146,8 +172,12 @@ final class CCUEngine: ObservableObject {
         guard let p = polls[id], let q = p.waiting else { return }
         switch r {
         case .completion(0, let data) where !data.isEmpty:
-            var s = states[id] ?? CCUState()
-            if s.apply(q, data: data) { p.misses[q] = 0 }
+            let old = states[id] ?? CCUState()
+            var s = old
+            if s.apply(q, data: data) {
+                p.misses[q] = 0
+                noteRead(id, q, old: old, new: s)
+            }
             if s != states[id] { states[id] = s }
             p.waiting = nil
         case .error(0, let code):
@@ -169,6 +199,8 @@ final class CCUEngine: ObservableObject {
     /// Set a value: the mode it needs first (manual exposure / manual WB), then the value. Shown at once; the next
     /// answer from the camera is the truth.
     func set(_ p: CCUParam, _ v: Int, camera id: UUID) {
+        guard !locked else { return }   // PANEL LOCKED: nothing goes to the camera
+        operatorAt[id] = Date()
         var s = states[id] ?? CCUState()
         switch CCUVISCA.needsMode(p, s) {
         case .exposure(let m)?: send(id) { CCUVISCA.exposure(m, address: $0) }; s.exposure = m
@@ -184,17 +216,22 @@ final class CCUEngine: ObservableObject {
     }
 
     func step(_ p: CCUParam, up: Bool, camera id: UUID) {
+        guard !locked else { return }   // PANEL LOCKED: nothing goes to the camera
         guard let v = states[id]?.values[p] else { return }
         set(p, CCUScale.next(p, from: v, up: up), camera: id)
     }
 
     func setExposure(_ m: CCUExposureMode, camera id: UUID) {
+        guard !locked else { return }   // PANEL LOCKED: nothing goes to the camera
+        operatorAt[id] = Date()
         send(id) { CCUVISCA.exposure(m, address: $0) }
         states[id, default: CCUState()].exposure = m
         polls[id]?.cycleAt = .distantPast
     }
 
     func setWhiteBalance(_ m: CCUWhiteBalance, camera id: UUID) {
+        guard !locked else { return }   // PANEL LOCKED: nothing goes to the camera
+        operatorAt[id] = Date()
         send(id) { CCUVISCA.whiteBalance(m, address: $0) }
         states[id, default: CCUState()].whiteBalance = m
         polls[id]?.cycleAt = .distantPast
@@ -202,6 +239,8 @@ final class CCUEngine: ObservableObject {
 
     /// One-push white balance: the camera measures white now (it switches to one-push mode first).
     func onePushWB(camera id: UUID) {
+        guard !locked else { return }   // PANEL LOCKED: nothing goes to the camera
+        operatorAt[id] = Date()
         if states[id]?.whiteBalance != .onePush { setWhiteBalance(.onePush, camera: id) }
         send(id) { CCUVISCA.onePushTrigger(address: $0) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.polls[id]?.cycleAt = .distantPast }

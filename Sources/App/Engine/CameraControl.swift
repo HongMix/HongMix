@@ -269,3 +269,99 @@ enum SonyParam: Int32, CaseIterable {
         return values[max(0, min(values.count - 1, i + (up ? 1 : -1)))]
     }
 }
+
+// MARK: - 2.9.6 RCP panel (pure parts, tested by tests/ccu)
+
+/// Every control on the RCP panel, whatever the camera speaks. Unsupported ones are shown greyed with a reason.
+enum RCPKind: String, Codable, CaseIterable, Hashable {
+    case exposure, iris, masterBlack, gain, shutter, nd, wb, whiteR, whiteG, whiteB, blackR, blackG, blackB
+
+    /// Mode changes go out before values (a value set by hand needs its mode first).
+    var order: Int { self == .exposure ? 0 : self == .wb ? 1 : 2 }
+    /// Stored in a scene file.
+    var inScene: Bool { ![.masterBlack, .nd, .whiteG, .blackR, .blackG, .blackB].contains(self) }
+}
+
+/// Value changes while dragging: the latest value per control wins, and at most one command goes out every
+/// `interval` (0.075 s ≈ 13 / s), modes first. Pure: the time is passed in.
+struct CCUCoalescer {
+    var interval: TimeInterval = 0.075
+    private(set) var pending: [(kind: RCPKind, value: Int64)] = []
+    private(set) var lastSent: TimeInterval = -1_000_000
+
+    mutating func push(_ k: RCPKind, _ v: Int64) {
+        if let i = pending.firstIndex(where: { $0.kind == k }) { pending[i].value = v; return }
+        let at = pending.firstIndex { $0.kind.order > k.order } ?? pending.count
+        pending.insert((k, v), at: at)
+    }
+
+    /// The change to send now; nil = nothing waiting or too soon (`wait` says how long).
+    mutating func next(now: TimeInterval) -> (kind: RCPKind, value: Int64)? {
+        guard !pending.isEmpty, now - lastSent >= interval else { return nil }
+        lastSent = now
+        return pending.removeFirst()
+    }
+
+    func wait(now: TimeInterval) -> TimeInterval? { pending.isEmpty ? nil : max(0, interval - (now - lastSent)) }
+}
+
+enum RCPQuick {
+    /// Direct step keys: the camera's values whose labels are in `prefer`, in that order (at most `max`).
+    static func pick(_ values: [Int64], label: (Int64) -> String, prefer: [String], max: Int = 6) -> [Int64] {
+        var out: [Int64] = []
+        for want in prefer where out.count < max {
+            if let v = values.first(where: { label($0) == want }), !out.contains(v) { out.append(v) }
+        }
+        return out
+    }
+
+    /// Sony f-numbers (×100) ordered closed → open, without the "no value" codes.
+    static func sonyIrisOrder(_ v: [Int64]) -> [Int64] { v.filter { $0 > 0 && $0 < 0xFFFE }.sorted(by: >) }
+
+    /// Sony shutter values ordered slow → fast (bulb first, "no value" left out).
+    static func sonyShutterOrder(_ v: [Int64]) -> [Int64] {
+        func seconds(_ x: Int64) -> Double {
+            if x == 0 { return .infinity }
+            let n = Double((x >> 16) & 0xFFFF), d = Double(x & 0xFFFF)
+            return d > 0 ? n / d : 0
+        }
+        return v.filter { $0 != 0xFFFFFFFF }.sorted { seconds($0) > seconds($1) }
+    }
+
+    /// Fader position 0 (closed) … 1 (open) of `v` in `values` (closed → open); nil = not in the list.
+    static func position(_ v: Int64, in values: [Int64]) -> Double? {
+        guard values.count > 1, let i = values.firstIndex(of: v) else { return values.count == 1 ? 0.5 : nil }
+        return Double(i) / Double(values.count - 1)
+    }
+
+    /// The list value nearest to fader position `t` (0…1).
+    static func value(at t: Double, in values: [Int64]) -> Int64? {
+        guard !values.isEmpty else { return nil }
+        let i = Int((max(0, min(1, t)) * Double(values.count - 1)).rounded())
+        return values[i]
+    }
+}
+
+/// A scene file: the values a camera took, by control. Only what that camera accepts is stored and recalled.
+struct CCUScene: Codable, Equatable {
+    var savedAt: Date
+    var values: [String: Int64]
+
+    /// Recall: modes first, then the values (each through the coalescer).
+    var recallOrder: [(RCPKind, Int64)] {
+        values.compactMap { k, v in RCPKind(rawValue: k).map { ($0, v) } }
+            .filter { $0.0.inScene }
+            .sorted { ($0.0.order, RCPKind.allCases.firstIndex(of: $0.0)!) < ($1.0.order, RCPKind.allCases.firstIndex(of: $1.0)!) }
+    }
+}
+
+/// Scenes 1–6 per camera input (key: the input's UUID).
+struct CCUSceneBook: Codable, Equatable {
+    var cameras: [String: [String: CCUScene]] = [:]
+
+    func scene(_ n: Int, camera: UUID) -> CCUScene? { cameras[camera.uuidString]?[String(n)] }
+    mutating func store(_ n: Int, camera: UUID, _ s: CCUScene) {
+        guard (1...6).contains(n) else { return }
+        cameras[camera.uuidString, default: [:]][String(n)] = s
+    }
+}
