@@ -13,6 +13,9 @@ import os
 enum TileGrid {
     static let key = "tileMetalGrid"
     static let enabled = UserDefaults.standard.bool(forKey: key)
+    /// 2.9.6: space under the last tile row (both grids): the glass bottom bar floats over the input area's
+    /// bottom edge, so without it the last row's buttons stayed under the bar even scrolled to the end.
+    static let bottomBarInset: CGFloat = 48
 }
 
 /// One input's panel + picture rectangles in the grid view (points, y down), set by its two marker views.

@@ -3668,5 +3668,6 @@
   "마지막 끝남": "Last ended",
   "발생 횟수": "Times",
   "문제 지속 시간 합계": "Total time in trouble",
-  "끝남 · %@회 · 총 %@": "ended · %@× · %@ in total"
+  "끝남 · %@회 · 총 %@": "ended · %@× · %@ in total",
+  "차단 문제 1개": "1 blocking issue"
 }

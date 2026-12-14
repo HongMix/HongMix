@@ -701,7 +701,7 @@ private struct PreflightSafetyDashboard: View {
                         Label(L("프로그램 신뢰 상태"), systemImage: blocked == 0 ? "checkmark.circle.fill" : "xmark.octagon.fill")
                             .font(.headline).foregroundColor(blocked == 0 ? .green : .red)
                         Spacer()
-                        Text(blocked == 0 ? L("차단 문제 없음") : Lf("차단 문제 %@개", "\(blocked)"))
+                        Text(blocked == 0 ? L("차단 문제 없음") : (blocked == 1 ? L("차단 문제 1개") : Lf("차단 문제 %@개", "\(blocked)")))
                             .font(.caption).foregroundColor(.secondary)
                     }
                     HStack(spacing: 6) {

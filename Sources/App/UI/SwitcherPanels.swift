@@ -637,6 +637,7 @@ struct InputGrid: View {
                         }
                     }
                     .padding(6)
+                    .padding(.bottom, TileGrid.bottomBarInset)   // 2.9.6 (R4): the last row clears the bottom bar
                     .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
                 }
                 .background { if TileGrid.enabled { TileGridHost() } }
@@ -2251,12 +2252,17 @@ struct BusManagerSheet: View {
                     }
                     Divider()
                 }
+                // 2.9.6 (R5): at its own width. The grids below are wider (mix-minus column), and this one spread its
+                // columns over that width, so "Bus G" sat over empty space and A–F were shifted.
+                .fixedSize(horizontal: true, vertical: false)
                 ScrollView(.vertical) {
                     Grid(alignment: .center, horizontalSpacing: 6, verticalSpacing: 4) {
                         ForEach(engine.inputs.filter { $0.audioFX.visibleInMixer }) { i in
                             BusManagerRow(input: i, number: engine.number(of: i))
                         }
                     }
+                    .fixedSize(horizontal: true, vertical: false)     // same column widths as the header
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .background(GeometryReader { g in Color.clear.preference(key: RowsHeightKey.self, value: g.size.height) })
                 }
                 // exactly as tall as the rows, up to about 10; then they scroll

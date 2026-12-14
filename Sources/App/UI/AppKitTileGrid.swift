@@ -182,7 +182,8 @@ final class AppKitTileDocView: NSView {
             if r.view.frame != f { r.view.frame = f }
         }
         let contentH = max(gridH, rail != nil ? railIdeal : 0)
-        let total = max(clip.bounds.height, max(120, contentH + pad * 2))
+        // 2.9.6 (R4): room under the last row for the floating bottom bar (as the SwiftUI grid)
+        let total = max(clip.bounds.height, max(120, contentH + pad * 2 + TileGrid.bottomBarInset))
         let size = NSSize(width: width, height: total)
         if frame.size != size { setFrameSize(size) }
         if let b = backdrop, b.view.frame != bounds { b.view.frame = bounds }
