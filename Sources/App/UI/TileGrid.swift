@@ -266,6 +266,8 @@ final class TileGridView: NSView, CAMetalDisplayLinkDelegate {
 
         /// Viewport + scissor for a rect in points; nil when it is off the drawable.
         func clip(_ r: CGRect) -> (MTLViewport, CGSize)? {
+            // a rect from a view mid-layout can be non-finite: Int() below would trap
+            guard r.minX.isFinite, r.minY.isFinite, r.width.isFinite, r.height.isFinite else { return nil }
             let x = Double(r.minX * scale).rounded(), y = Double(r.minY * scale).rounded()
             let w = Double(r.width * scale).rounded(), h = Double(r.height * scale).rounded()
             guard w >= 1, h >= 1 else { return nil }

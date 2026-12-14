@@ -566,7 +566,7 @@ struct TopBar: View {
                     .help(L("녹화 폴더 디스크에 남은 녹화 가능 시간 (현재 비트레이트 기준)"))
             }
             DelayStatusChips()
-            EngineStatsChips(stats: engine.stats)
+            if StatsChipsHost.enabled { StatsChipsHost(engine: engine) } else { EngineStatsChips(stats: engine.stats) }
             if AppSkin.isMono && engine.anyRunning(kind: .stream) {
                 OnAirChip()
             }
@@ -637,6 +637,29 @@ struct EngineStatsChips: View {
             SystemLoadChips()
             SystemLagChip()
         }
+    }
+}
+
+/// 2.9.6 (on by default; `defaults write <bundle id> statsChipsIsolated -bool false` = as before, read at launch): the
+/// FPS / Render / CPU chips in their own NSHostingView. Their once-a-second ObservableObject publish then updates only
+/// that small view graph; in the main window's graph it flushed a transaction that re-placed the whole input
+/// LazyVGrid (measureBackwards over the tiles) during a scroll — the largest main-thread cost in a 2.9.6 profile.
+struct StatsChipsHost: NSViewRepresentable {
+    static let enabled = UserDefaults.standard.object(forKey: "statsChipsIsolated") as? Bool ?? true
+    let engine: SwitcherEngine
+
+    func makeNSView(context: Context) -> NSHostingView<AnyView> {
+        let v = NSHostingView(rootView: AnyView(EngineStatsChips(stats: engine.stats).environment(engine)))
+        v.sizingOptions = [.intrinsicContentSize]
+        v.setContentHuggingPriority(.required, for: .horizontal)
+        v.setContentHuggingPriority(.required, for: .vertical)
+        return v
+    }
+
+    func updateNSView(_ v: NSHostingView<AnyView>, context: Context) {}
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSHostingView<AnyView>, context: Context) -> CGSize? {
+        nsView.intrinsicContentSize
     }
 }
 
