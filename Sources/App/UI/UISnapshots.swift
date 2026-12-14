@@ -190,6 +190,9 @@ enum UISnapshots {
             guard let inp = engine.inputs.first(where: { $0.kind == .media }) ?? engine.inputs.first else { return "No input" }
             return view(Form { AudioDelayField(input: inp) }.formStyle(.grouped).environment(engine)
                             .frame(width: 620, height: 170), size: NSSize(width: 620, height: 170), to: path)
+        case "engine":       // 2.9.5: Settings › Engine (audio clock, Chromium, one GPU wait)
+            return view(EngineOptionsSettings().environment(engine).frame(width: 640, height: 1400),
+                        size: NSSize(width: 640, height: 1400), to: path)
         case "general":
             return view(GeneralSettings().frame(width: 640, height: 900), size: NSSize(width: 640, height: 900), to: path)
         case "topbar":
