@@ -1359,6 +1359,30 @@ Under Title links (column → title field), pick the Title input, what to fill, 
 - With Selected row, the ± stepper reads a few rows below or above (for "next up" lists, or standings built from several fields).
 - When the sheet has real column names, a link follows its column by name even if columns move.
 
+Link a title field to a column (3.0.0)
+
+Open the title (double-click the title input, or Title Desk › card › edit). The data bar under the preview shows the source the title reads, Row n/N, ◀ ▶ and ⟳.
+
+1. Add a source in Window › Data Sources. Try the examples docs/examples/players.csv and players.json (JSON path players).
+2. Click the 🔗 button at the right of a field row, or click a text box on the preview. A popover opens:
+   - Data source: pick the source (or Direct input to unlink).
+   - Column: the column to show. The Current value box shows the real value of the current row and the preview changes at once.
+   - Template: mix several columns and text, for example {{country}} · {{chips}}. Insert column adds a {{column name}}.
+   - Thousands separators: 1234567 reads 1,234,567 (numbers only; other text stays).
+   - Unlink goes back to direct input; the text on screen stays.
+3. Step through the rows with ◀ ▶ (the title changes immediately), or with the API.
+
+Two safety options sit in the data bar (per source):
+
+- Freeze while on air: while a title that reads the source is on air its text does not change. The new row (or new data) is applied when the title goes off air. The bar shows On air · frozen, and Next: row N · applied when it goes off air with an Apply now button (asks first). API: TitleApplyPendingRow.
+- Keep last value on error: on (default) a failed refresh keeps showing the last good value. Off: the linked text goes blank.
+
+A light shows how fresh the data is: green Fresh, amber Stale 1m (no good read for 3 refresh intervals, at least 10 s), red Error (the last refresh failed).
+
+In the Title Desk every card with data shows 🔗 source · row n/N, a lock when frozen and an amber warning with the age when stale. ◀ ▶ on a card move its row; Refresh data in the header reads every source again.
+
+API: DataSourceRefresh (Value=name; empty = all), DataSourceFreezeOn / Off / OnOff, DataSourceKeepLastOn / Off / OnOff, TitleBindField (Input, SelectedName=field, Value=name,column, Format={{country}} · {{chips}}, NumberFormat=true), TitleUnbindField, TitleSetRow / TitleNextRow / TitlePrevRow (Input=title). The state lists each source with stale, failed and ageSeconds. Companion: actions for next / previous row, refresh and freeze toggle, a stale feedback and variables.
+
 Step through rows during the show
 
 - Previous Row / Next Row move the selected row; the window shows Selected row: n / N.
