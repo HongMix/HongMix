@@ -3846,5 +3846,14 @@
   "켜면 입력 썸네일이 디스플레이에 맞춰 고르게 움직입니다. GPU를 약 8% 더 씁니다.": "On: input thumbnails move evenly with the display, at about 8% more GPU.",
   "다시 시작하면 적용": "Applies after restart",
   "지금 다시 시작": "Restart now",
-  "출력이 켜져 있으면 먼저 종료할지 묻습니다.": "If outputs are running, HongMix asks before quitting."
+  "출력이 켜져 있으면 먼저 종료할지 묻습니다.": "If outputs are running, HongMix asks before quitting.",
+  "ME 1 따라가기": "Follow ME 1",
+  "따로": "Own",
+  "ME 2 사용": "Use ME 2",
+  "꺼짐 — 부하 0": "Off — no load",
+  "ME 2 켜짐": "ME 2 on",
+  "켜면 아래 3단계대로 ME 2를 내보냅니다. 꺼 두면 ME 2 부하는 0입니다.": "On: ME 2 goes out as set in the 3 steps below. Off: ME 2 adds no load.",
+  "빨강 = ME 1 PGM": "Red = ME 1 PGM",
+  "주황 = ME 2 PGM": "Orange = ME 2 PGM",
+  "초록 = ME 2 PVW": "Green = ME 2 PVW"
 }

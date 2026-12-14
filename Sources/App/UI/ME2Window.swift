@@ -15,17 +15,20 @@ enum ME2Colors {
 /// Program), then ME 2 CUT · AUTO · Overlay 1–4 · FTB. While ME 2 is off it shows the 3 setup steps instead.
 struct ME2Window: View {
     @Environment(SwitcherEngine.self) var engine
+    /// Width the monitors really use: the rows above and below share their edges.
+    @ViewState private var blockWidth: CGFloat? = nil
 
     var body: some View {
         Group {
             if let p = engine.me2 {
                 VStack(spacing: 8) {
-                    ME2Header(panel: p)
+                    ME2Header(panel: p).frame(maxWidth: blockWidth)
                     ME2Monitors(panel: p)
-                    ME2InputCells(panel: p)
-                    ME2Keys(panel: p)
+                    ME2InputCells(panel: p).frame(maxWidth: blockWidth)
+                    ME2Keys(panel: p).frame(maxWidth: blockWidth)
                 }
                 .padding(10)
+                .onPreferenceChange(ME2BlockWidth.self) { w in if abs(w - (blockWidth ?? 0)) > 0.5 { blockWidth = w } }
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
@@ -35,7 +38,7 @@ struct ME2Window: View {
                         ME2SetupSteps()
                     }
                     .padding(20)
-                    .frame(maxWidth: 640, alignment: .leading)
+                    .frame(maxWidth: 820, alignment: .leading)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -67,6 +70,7 @@ private struct ME2Header: View {
             .fixedSize()
             .help(L("ME 2의 오디오(비디오 따라감)를 보낼 버스 — Master는 ME 1 소리"))
             Spacer(minLength: 8)
+            ME2StatusBadge(on: true, title: L("ME 2 켜짐"))
             ME2OffButton()
         }
     }
@@ -75,6 +79,7 @@ private struct ME2Header: View {
 /// "Turn ME 2 off": straight off when nothing uses ME 2; otherwise a confirmation (a sheet, never a modal loop)
 /// that names what goes black.
 struct ME2OffButton: View {
+    static let askNotification = Notification.Name("HongMix.me2AskOff")
     @Environment(SwitcherEngine.self) var engine
     @ViewState private var used: [String] = []
     @ViewState private var asking = false
@@ -85,6 +90,10 @@ struct ME2OffButton: View {
             if used.isEmpty { engine.setME2Enabled(false) } else { asking = true }
         }
         .help(L("ME 2를 끕니다. ME 2를 쓰는 출력·녹화·송출이 있으면 먼저 묻습니다."))
+        .onReceive(NotificationCenter.default.publisher(for: Self.askNotification)) { _ in   // test hook (screenshots)
+            used = engine.me2Usage()
+            if !used.isEmpty { asking = true }
+        }
         .confirmationDialog(L("ME 2를 끌까요?"), isPresented: $asking) {
             Button(L("ME 2 끄기"), role: .destructive) { engine.setME2Enabled(false) }
             Button(L("취소"), role: .cancel) {}
@@ -92,6 +101,11 @@ struct ME2OffButton: View {
             Text(Lf("%@에 ME 2가 나가고 있습니다. 끄면 검은 화면이 됩니다.", used.joined(separator: ", ")))
         }
     }
+}
+
+struct ME2BlockWidth: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
 /// ME 2 Program large (red), ME 2 Preview (green) and ME 1 Program (small, for reference) on the right.
@@ -118,15 +132,16 @@ private struct ME2Monitors: View {
                                 .id(pvw.id)     // a new input = a new view, so its tile demand is raised and lowered in pairs
                         } else { Color.black }
                     }
-                    ME2Monitor(title: L("ME 1 PROGRAM"), color: ME2Colors.me1.opacity(0.7),
+                    ME2Monitor(title: L("ME 1 PROGRAM"), color: ME2Colors.me1,
                                caption: engine.input(withID: engine.programID)?.name) {
                         let e = engine
                         MonitorView(fps: 15) { [weak e] in e?.programSlot.latest() }
                     }
                 }
                 .frame(width: side)
-                Spacer(minLength: 0)
             }
+            .frame(width: geo.size.width, alignment: .center)   // centred: no dead strip on the right
+            .preference(key: ME2BlockWidth.self, value: bigW + gap + side)
         }
         .frame(minHeight: 260, maxHeight: .infinity)
         .layoutPriority(1)
@@ -211,9 +226,9 @@ private struct ME2InputCells: View {
 private struct ME2TallyLegend: View {
     var body: some View {
         HStack(spacing: 8) {
-            lamp(ME2Colors.me1, "ME 1")
-            lamp(ME2Colors.me2Air, "ME 2 PGM")
-            lamp(ME2Colors.preview, "ME 2 PVW")
+            lamp(ME2Colors.me1, L("빨강 = ME 1 PGM"))
+            lamp(ME2Colors.me2Air, L("주황 = ME 2 PGM"))
+            lamp(ME2Colors.preview, L("초록 = ME 2 PVW"))
         }
         .fixedSize()
     }
@@ -330,7 +345,7 @@ private struct ME2Keys: View {
                 .help(L("ME 2 AUTO — 우클릭: 효과와 길이"))
                 HStack(spacing: 4) {
                     ForEach(1...MEPanel.overlayCount, id: \.self) { ch in
-                        ME2OverlayKey(channel: ch, inputID: panel.overlayIDs[ch - 1], on: panel.overlayOn[ch - 1],
+                        ME2OverlayKey(channel: ch, label: "OV\(ch)", inputID: panel.overlayIDs[ch - 1], on: panel.overlayOn[ch - 1],
                                       fallbackID: panel.previewID, height: 36) {
                             // an empty key takes ME 2's Preview (like putting the Preview input on an overlay)
                             engine.me2ToggleOverlay(ch, engine.input(withID: panel.overlayIDs[ch - 1]) == nil ? panel.previewID : nil)
@@ -357,13 +372,131 @@ private struct ME2Keys: View {
     }
 }
 
-/// Settings › ME 2 and the ME 2 window while off: 3 steps, then "Turn on ME 2". While ME 2 is on the sound bus
-/// still changes at once; the rest applies the next time it is turned on.
+/// Layout of Settings › ME 2: one 2-column grid. Text on the left (after a fixed badge column, so every title starts
+/// at the same x), controls in a fixed column on the right; pickers share one width and one right edge.
+enum ME2Grid {
+    static let controlWidth: CGFloat = 320
+    static let pickerWidth: CGFloat = 220
+    static let badgeWidth: CGFloat = 22
+    static let gap: CGFloat = 10
+    /// x where the text column starts (inside a card).
+    static var textInset: CGFloat { badgeWidth + gap }
+}
+
+/// Step number: orange while ME 2 is off, green with a check while it is on.
+struct ME2StepBadge: View {
+    let n: Int
+    let done: Bool
+    var body: some View {
+        ZStack {
+            Circle().fill(done ? ME2Colors.preview : Color.orange)
+            if done { Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy)).foregroundColor(.black) }
+            else { Text("\(n)").font(.system(size: 12, weight: .heavy)).foregroundColor(.black) }
+        }
+        .frame(width: ME2Grid.badgeWidth, height: ME2Grid.badgeWidth)
+    }
+}
+
+/// One grid row: [badge column] title + hint | control column.
+struct ME2GridRow<C: View>: View {
+    var step: Int? = nil
+    var done = false
+    let title: String
+    var hint: String? = nil
+    var bold = false
+    @ViewBuilder let control: () -> C
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 16) {
+            HStack(alignment: .top, spacing: ME2Grid.gap) {
+                if let step { ME2StepBadge(n: step, done: done) } else { Color.clear.frame(width: ME2Grid.badgeWidth, height: 1) }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.system(size: 13, weight: bold || step != nil ? .bold : .regular))
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let hint {
+                        Text(hint).font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            control().frame(width: ME2Grid.controlWidth, alignment: .leading)
+        }
+        .padding(.vertical, 11)
+    }
+}
+
+/// A rounded card of grid rows with full-width dividers between them.
+struct ME2Card<C: View>: View {
+    @ViewBuilder let content: () -> C
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) { content() }
+            .padding(.horizontal, 14)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.045)))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 1))
+    }
+}
+
+private struct ME2SectionTitle: View {
+    let text: String
+    var body: some View { Text(text).font(.system(size: 13, weight: .bold)).padding(.leading, 2) }
+}
+
+/// A pop-up of the control column: always ME2Grid.pickerWidth wide, on the column's right edge
+/// (a SwiftUI Picker keeps its own width, so pickers would not line up).
+struct ME2Menu<T: Hashable>: View {
+    @Binding var selection: T
+    let options: [(T, String)]
+    var body: some View {
+        Button {
+            // an AppKit pop-up at the pointer: the button keeps our fixed width and look (a SwiftUI Menu would not)
+            let menu = NSMenu()
+            for (value, title) in options {
+                let item = ME2MenuItem(title: title) { selection = value }
+                item.state = value == selection ? .on : .off
+                menu.addItem(item)
+            }
+            menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        } label: {
+            HStack(spacing: 6) {
+                Text(options.first(where: { $0.0 == selection })?.1 ?? "—").lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold)).foregroundColor(.secondary)
+            }
+            .padding(.horizontal, 9)
+            .frame(width: ME2Grid.pickerWidth, height: 24)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(0.10)))
+            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+}
+
+final class ME2MenuItem: NSMenuItem {
+    private let run: () -> Void
+    init(title: String, run: @escaping () -> Void) {
+        self.run = run
+        super.init(title: title, action: #selector(fire), keyEquivalent: "")
+        target = self
+    }
+    required init(coder: NSCoder) { fatalError("not used") }
+    @objc private func fire() { run() }
+}
+
+private extension View {
+    func me2Field() -> some View { frame(width: ME2Grid.pickerWidth).frame(maxWidth: .infinity, alignment: .trailing) }
+}
+
+/// Settings › ME 2 and the ME 2 window while off: the "ME 2 사용" switch with its status, the 3 steps, and
+/// "ME 2 창 열기". While ME 2 is on the sound bus still changes at once; the rest applies the next time it is turned on.
 struct ME2SetupSteps: View {
     @Environment(SwitcherEngine.self) var engine
     @Environment(\.openWindow) private var openWindow
     @ViewState private var setup = ME2Setup.load()
     @ViewState private var notice = ""
+    @ViewState private var used: [String] = []
+    @ViewState private var asking = false
 
     private var screens: [(key: String, name: String)] {
         NSScreen.screens.map { (MonitorIdentity.of($0).key, DisplayMap.shared.displayName($0)) }
@@ -374,87 +507,122 @@ struct ME2SetupSteps: View {
         setup.save()
     }
 
+    private func turnOn() {
+        let done = engine.turnOnME2(setup)
+        notice = done.isEmpty ? L("ME 2를 켰습니다") : Lf("ME 2를 켰습니다: %@", done.joined(separator: " · "))
+        if setup.multiview == "window" { openWindow(id: "me2") }
+    }
+
+    /// Where ME 2 goes, for the status badge: "출력 3 · NDI · Bus A · ME 2 창".
+    private var destinations: String {
+        var parts = setup.outputs.map { Lf("출력 %@", "\($0)") }
+        if setup.ndi { parts.append("NDI") }
+        if let m = setup.monitorKey, let n = screens.first(where: { $0.key == m })?.name { parts.append(n) }
+        let bus = engine.me2?.audioBus ?? (setup.audioBus == 0 ? nil : setup.audioBus)
+        if let bus, AudioBus.all.indices.contains(bus) { parts.append("Bus \(AudioBus.all[bus])") }
+        if setup.multiview == "window" { parts.append(L("ME 2 창")) }
+        else if let n = screens.first(where: { $0.key == setup.multiview })?.name { parts.append(n) }
+        return parts.joined(separator: " · ")
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            step(1, L("ME 2를 어디로 보낼까요?"), L("출력 2–4 · NDI · 모니터 중 체크 (예: 출력 3 = 홀 스크린)")) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 10) {
-                        ForEach(2...4, id: \.self) { n in
-                            Toggle(Lf("출력 %@", "\(n)"), isOn: Binding(get: { setup.outputs.contains(n) }, set: { on in
-                                save { s in if on { s.outputs = (s.outputs + [n]).sorted() } else { s.outputs.removeAll { $0 == n } } }
-                            }))
-                            .fixedSize()
+        let on = engine.me2 != nil
+        VStack(alignment: .leading, spacing: 14) {
+            ME2Card {
+                ME2GridRow(title: L("ME 2 사용"), hint: L("켜면 아래 3단계대로 ME 2를 내보냅니다. 꺼 두면 ME 2 부하는 0입니다."), bold: true) {
+                    VStack(alignment: .trailing, spacing: 8) {
+                        Toggle("", isOn: Binding(get: { engine.me2 != nil }, set: { v in
+                            if v { turnOn() } else {
+                                used = engine.me2Usage()
+                                if used.isEmpty { engine.setME2Enabled(false) } else { asking = true }
+                            }
+                        }))
+                        .toggleStyle(.switch).controlSize(.large).labelsHidden()
+                        .help(L("ME 2를 끕니다. ME 2를 쓰는 출력·녹화·송출이 있으면 먼저 묻습니다."))
+                        .confirmationDialog(L("ME 2를 끌까요?"), isPresented: $asking) {
+                            Button(L("ME 2 끄기"), role: .destructive) { engine.setME2Enabled(false) }
+                            Button(L("취소"), role: .cancel) {}
+                        } message: {
+                            Text(Lf("%@에 ME 2가 나가고 있습니다. 끄면 검은 화면이 됩니다.", used.joined(separator: ", ")))
                         }
-                        Toggle("NDI", isOn: Binding(get: { setup.ndi }, set: { v in save { $0.ndi = v } }))
-                            .fixedSize()
-                            .help(Lf("NDI 송출 \"%@\"을 만들어 켭니다", ME2Setup.ndiName))
+                        ME2StatusBadge(on: on, detail: destinations)
                     }
-                    Picker(L("모니터"), selection: Binding(get: { setup.monitorKey ?? "" }, set: { v in save { $0.monitorKey = v.isEmpty ? nil : v } })) {
-                        Text(L("없음")).tag("")
-                        ForEach(screens, id: \.key) { s in Text(s.name).tag(s.key) }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            }
+            ME2Card {
+                ME2GridRow(step: 1, done: on, title: L("ME 2를 어디로 보낼까요?"), hint: L("출력 2–4 · NDI · 모니터 중 체크 (예: 출력 3 = 홀 스크린)")) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 6) {
+                            GridRow { output(2); output(3) }
+                            GridRow {
+                                output(4)
+                                Toggle("NDI", isOn: Binding(get: { setup.ndi }, set: { v in save { $0.ndi = v } }))
+                                    .help(Lf("NDI 송출 \"%@\"을 만들어 켭니다", ME2Setup.ndiName))
+                            }
+                        }
+                        .toggleStyle(.checkbox)
+                        HStack(spacing: 8) {
+                            Text(L("모니터"))
+                            Spacer(minLength: 4)
+                            ME2Menu(selection: Binding(get: { setup.monitorKey ?? "" }, set: { v in save { $0.monitorKey = v.isEmpty ? nil : v } }),
+                                    options: [("", L("없음"))] + screens.map { ($0.key, $0.name) })
+                        }
                     }
-                    .fixedSize()
                 }
-            }
-            step(2, L("ME 2 소리"), L("없음 / 버스 A–G (Master는 계속 ME 1)")) {
-                Picker("", selection: Binding(get: { engine.me2?.audioBus ?? setup.audioBus }, set: { v in
-                    save { $0.audioBus = v }
-                    if engine.me2 != nil { engine.setME2AudioBus(v == 0 ? nil : v) }
-                })) {
-                    Text(L("없음")).tag(0)
-                    ForEach(1..<AudioMixer.busCount, id: \.self) { b in Text("Bus \(AudioBus.all[b])").tag(b) }
+                Divider()
+                ME2GridRow(step: 2, done: on, title: L("ME 2 소리"), hint: L("없음 / 버스 A–G (Master는 계속 ME 1)")) {
+                    ME2Menu(selection: Binding(get: { engine.me2?.audioBus ?? setup.audioBus }, set: { v in
+                        save { $0.audioBus = v }
+                        if engine.me2 != nil { engine.setME2AudioBus(v == 0 ? nil : v) }
+                    }), options: [(0, L("없음"))] + (1..<AudioMixer.busCount).map { ($0, "Bus \(AudioBus.all[$0])") })
                 }
-                .labelsHidden().fixedSize()
-            }
-            step(3, L("ME 2 멀티뷰"), L("자동: ME 2 PGM 크게 + PVW + ME 1 + 입력. ME 2 창이나 모니터 하나에 띄우기")) {
-                Picker("", selection: Binding(get: { setup.multiview }, set: { v in save { $0.multiview = v } })) {
-                    Text(L("ME 2 창 (⌥⌘2)")).tag("window")
-                    ForEach(screens, id: \.key) { s in Text(s.name).tag(s.key) }
-                    Text(L("띄우지 않음")).tag("off")
+                Divider()
+                ME2GridRow(step: 3, done: on, title: L("ME 2 멀티뷰"), hint: L("자동: ME 2 PGM 크게 + PVW + ME 1 + 입력. ME 2 창이나 모니터 하나에 띄우기")) {
+                    ME2Menu(selection: Binding(get: { setup.multiview }, set: { v in save { $0.multiview = v } }),
+                            options: [("window", L("ME 2 창 (⌥⌘2)"))] + screens.map { ($0.key, $0.name) } + [("off", L("띄우지 않음"))])
                 }
-                .labelsHidden().fixedSize()
-            }
-            Divider().padding(.vertical, 8)
-            HStack(spacing: 10) {
-                if engine.me2 == nil {
-                    Button {
-                        let done = engine.turnOnME2(setup)
-                        notice = done.isEmpty ? L("ME 2를 켰습니다") : Lf("ME 2를 켰습니다: %@", done.joined(separator: " · "))
-                        if setup.multiview == "window" { openWindow(id: "me2") }
-                    } label: { Text(L("ME 2 켜기")).bold().padding(.horizontal, 8) }
-                    .controlSize(.large)
-                    .keyboardShortcut(.defaultAction)
-                } else {
-                    ME2OffButton()
+                Divider()
+                VStack(alignment: .leading, spacing: 6) {
+                    Button(L("ME 2 창 열기 (⌥⌘2)")) { openWindow(id: "me2") }
+                        .disabled(!on)
+                    Text(L("끌 때: ME 2가 출력·녹화·송출에 쓰이면 무엇이 검게 되는지 보여 주고 확인합니다."))
+                        .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if !notice.isEmpty {
+                        Text(notice).font(.caption).foregroundColor(.green).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-                Button(L("ME 2 창 열기 (⌥⌘2)")) { openWindow(id: "me2") }
-                    .disabled(engine.me2 == nil)
-            }
-            Text(L("끌 때: ME 2가 출력·녹화·송출에 쓰이면 무엇이 검게 되는지 보여 주고 확인합니다."))
-                .font(.caption).foregroundColor(.secondary).padding(.top, 6).fixedSize(horizontal: false, vertical: true)
-            if !notice.isEmpty {
-                Text(notice).font(.caption).foregroundColor(.green).padding(.top, 2).fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, ME2Grid.textInset)
+                .padding(.vertical, 11)
             }
         }
     }
 
-    @ViewBuilder private func step<C: View>(_ n: Int, _ title: String, _ hint: String, @ViewBuilder _ content: () -> C) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Text("\(n)").font(.system(size: 12, weight: .heavy)).foregroundColor(.black)
-                .frame(width: 22, height: 22).background(Circle().fill(Color.orange))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13, weight: .bold))
-                Text(hint).font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            content()
-        }
-        .padding(.vertical, 8)
-        .overlay(alignment: .top) { Divider() }
+    private func output(_ n: Int) -> some View {
+        Toggle(Lf("출력 %@", "\(n)"), isOn: Binding(get: { setup.outputs.contains(n) }, set: { on in
+            save { s in if on { s.outputs = (s.outputs + [n]).sorted() } else { s.outputs.removeAll { $0 == n } } }
+        }))
     }
 }
 
-/// Settings › ME 2: the 3 steps, then the finer settings (tally, name, transition, stinger, the main-window row).
+/// Green "● 켜짐 — 출력 3 · Bus A · ME 2 창" or grey "꺼짐 — 부하 0".
+struct ME2StatusBadge: View {
+    let on: Bool
+    var detail = ""
+    var title: String? = nil
+    var body: some View {
+        let state: String = on ? (detail.isEmpty ? "● " + L("켜짐") : "● " + L("켜짐") + " — " + detail) : L("꺼짐 — 부하 0")
+        let text: String = title.map { "● " + $0 } ?? state
+        Text(text)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundColor(on ? ME2Colors.preview : .secondary)
+            .lineLimit(2).multilineTextAlignment(.trailing).fixedSize(horizontal: title != nil, vertical: true)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(Capsule().fill((on ? ME2Colors.preview : Color.gray).opacity(0.16)))
+    }
+}
+
+/// Settings › ME 2: switch + 3 steps, then tally and the main-window row, then the finer ME 2 settings. One grid.
 struct ME2Settings: View {
     @Environment(SwitcherEngine.self) var engine
     @ViewState private var name = ""
@@ -462,55 +630,73 @@ struct ME2Settings: View {
     @AppStorage(ME2Strip.key) private var strip = false
 
     var body: some View {
-        Form {
-            Section(L("ME 2 — 3단계면 끝")) {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                ME2SectionTitle(text: L("ME 2 — 3단계면 끝"))
                 ME2SetupSteps()
-            }
-            Section(L("탤리 · 메인 창")) {
-                Picker(L("ME 2에만 나가는 입력의 탤리"), selection: Binding(get: { tally }, set: { ME2Tally.set($0); tally = $0 })) {
-                    Text(L("빨강 (ME 1과 같이)")).tag(ME2Tally.red)
-                    Text(L("노랑")).tag(ME2Tally.yellow)
-                    Text(L("없음")).tag(ME2Tally.off)
-                }
-                Text(L("노랑은 X-Touch, 입력 모니터, MultiView 테두리에 보입니다. NDI, MIDI LED, 웹 탤리, API는 빨강으로 표시합니다."))
-                    .font(.caption).foregroundColor(.secondary)
-                Toggle(L("메인 창 아래에 ME 2 줄 보이기"), isOn: $strip)
-                Text(L("꺼 두면 메인 창은 그대로입니다. ME 2는 도구 › ME 2 (⌥⌘2) 창에서 조작합니다."))
-                    .font(.caption).foregroundColor(.secondary)
-            }
-            if let p = engine.me2 {
-                Section(L("ME 2 세부")) {
-                    TextField(L("이름"), text: $name)
-                        .onAppear { name = p.name }
-                        .onChange(of: p.name) { _, n in name = n }
-                        .onSubmit { engine.setME2Name(name) }
-                        .onDisappear { engine.setME2Name(name) }
-                    Toggle(L("ME 1 따라가기 (Follow)"), isOn: Binding(get: { p.follow }, set: { $0 ? engine.me2Follow() : engine.me2Own() }))
-                    Picker(L("트랜지션"), selection: Binding(get: { p.transition.type }, set: { engine.setME2Transition(TransitionSlot(type: $0, durationMs: p.transition.durationMs)) })) {
-                        ForEach(TransitionType.allCases.filter { $0 != .dip }) { Text($0.label).tag($0) }
+                ME2SectionTitle(text: L("탤리 · 메인 창")).padding(.top, 12)
+                ME2Card {
+                    ME2GridRow(title: L("ME 2에만 나가는 입력의 탤리"),
+                               hint: L("노랑은 X-Touch, 입력 모니터, MultiView 테두리에 보입니다. NDI, MIDI LED, 웹 탤리, API는 빨강으로 표시합니다.")) {
+                        ME2Menu(selection: Binding(get: { tally }, set: { ME2Tally.set($0); tally = $0 }),
+                                options: [(ME2Tally.red, L("빨강 (ME 1과 같이)")), (ME2Tally.yellow, L("노랑")), (ME2Tally.off, L("없음"))])
                     }
-                    Stepper(Lf("길이: %@", TransitionLength.seconds(p.transition.durationMs)),
-                            value: Binding(get: { p.transition.durationMs }, set: { engine.setME2Transition(TransitionSlot(type: p.transition.type, durationMs: $0)) }),
-                            in: 100...10000, step: 100)
-                    Picker(L("ME 2 Stinger 입력"), selection: Binding(get: { p.stinger.inputID },
-                                                                    set: { engine.setME2Stinger(StingerConfig(inputID: $0, cutPointMs: p.stinger.cutPointMs)) })) {
-                        Text(L("ME 1과 같게 (Stinger 1)")).tag(UUID?.none)
-                        ForEach(engine.inputs.filter { $0.kind == .media }) { i in
-                            Text("\(engine.number(of: i)). \(i.name)").tag(UUID?.some(i.id))
+                    Divider()
+                    ME2GridRow(title: L("메인 창 아래에 ME 2 줄 보이기"),
+                               hint: L("꺼 두면 메인 창은 그대로입니다. ME 2는 도구 › ME 2 (⌥⌘2) 창에서 조작합니다.")) {
+                        Toggle("", isOn: $strip).toggleStyle(.switch).labelsHidden()
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                }
+                if let p = engine.me2 {
+                    ME2SectionTitle(text: L("ME 2 세부")).padding(.top, 12)
+                    ME2Card {
+                        ME2GridRow(title: L("이름")) {
+                            TextField("", text: $name)
+                                .textFieldStyle(.roundedBorder)
+                                .onAppear { name = p.name }
+                                .onChange(of: p.name) { _, n in name = n }
+                                .onSubmit { engine.setME2Name(name) }
+                                .onDisappear { engine.setME2Name(name) }
+                                .me2Field()
+                        }
+                        Divider()
+                        ME2GridRow(title: L("ME 1 따라가기 (Follow)")) {
+                            Toggle("", isOn: Binding(get: { p.follow }, set: { $0 ? engine.me2Follow() : engine.me2Own() }))
+                                .toggleStyle(.switch).labelsHidden().frame(maxWidth: .infinity, alignment: .trailing)
+                        }
+                        Divider()
+                        ME2GridRow(title: L("트랜지션")) {
+                            ME2Menu(selection: Binding(get: { p.transition.type }, set: { engine.setME2Transition(TransitionSlot(type: $0, durationMs: p.transition.durationMs)) }),
+                                    options: TransitionType.allCases.filter { $0 != .dip }.map { ($0, $0.label) })
+                        }
+                        Divider()
+                        ME2GridRow(title: Lf("길이: %@", TransitionLength.seconds(p.transition.durationMs))) {
+                            Stepper("", value: Binding(get: { p.transition.durationMs }, set: { engine.setME2Transition(TransitionSlot(type: p.transition.type, durationMs: $0)) }),
+                                    in: 100...10000, step: 100)
+                                .labelsHidden().frame(maxWidth: .infinity, alignment: .trailing)
+                        }
+                        Divider()
+                        ME2GridRow(title: L("ME 2 Stinger 입력"),
+                                   hint: L("Master Overlay 1·2는 두 ME 모두 위에, Master FTB는 모든 것을 검게 합니다. ME 2가 켜져 있을 때만 동작합니다.")) {
+                            VStack(alignment: .trailing, spacing: 6) {
+                                ME2Menu(selection: Binding(get: { p.stinger.inputID },
+                                                           set: { engine.setME2Stinger(StingerConfig(inputID: $0, cutPointMs: p.stinger.cutPointMs)) }),
+                                        options: [(UUID?.none, L("ME 1과 같게 (Stinger 1)"))]
+                                            + engine.inputs.filter { $0.kind == .media }.map { (UUID?.some($0.id), "\(engine.number(of: $0)). \($0.name)") })
+                                if p.stinger.inputID != nil {
+                                    NumberField("Cut Point", value: Binding(get: { p.stinger.cutPointMs },
+                                                                            set: { engine.setME2Stinger(StingerConfig(inputID: p.stinger.inputID, cutPointMs: $0)) }),
+                                                in: 0...10000, unit: "ms", step: 50)
+                                        .frame(maxWidth: .infinity, alignment: .trailing)
+                                }
+                            }
                         }
                     }
-                    if p.stinger.inputID != nil {
-                        NumberField("Cut Point", value: Binding(get: { p.stinger.cutPointMs },
-                                                                set: { engine.setME2Stinger(StingerConfig(inputID: p.stinger.inputID, cutPointMs: $0)) }),
-                                    in: 0...10000, unit: "ms", step: 50)
-                    }
-                    Text(L("Master Overlay 1·2는 두 ME 모두 위에, Master FTB는 모든 것을 검게 합니다. ME 2가 켜져 있을 때만 동작합니다."))
-                        .font(.caption).foregroundColor(.secondary)
                 }
             }
+            .padding(20)
         }
-        .formStyle(.grouped)
-        .textFieldStyle(.roundedBorder)
     }
 }
 
@@ -522,9 +708,9 @@ struct ME2FollowToggle: View {
 
     var body: some View {
         HStack(spacing: 3) {
-            FlatButton(title: "Follow ME 1", active: follow, activeColor: Theme.brand, height: height, fontSize: 11) { engine.me2Follow() }
+            FlatButton(title: L("ME 1 따라가기"), active: follow, activeColor: Theme.brand, height: height, fontSize: 11) { engine.me2Follow() }
                 .help(L("ME 2가 ME 1을 따라 전환합니다 (ME 1의 Program을 AUTO로 가져옴)"))
-            FlatButton(title: "Own", active: !follow, activeColor: Theme.accent, height: height, fontSize: 11) { engine.me2Own() }
+            FlatButton(title: L("따로"), active: !follow, activeColor: Theme.accent, height: height, fontSize: 11) { engine.me2Own() }
                 .help(L("ME 2를 따로 운용합니다 (ME 1을 따라가지 않음)"))
         }
         .frame(width: 190)
@@ -706,11 +892,11 @@ struct ME2Strip: View {
                     .lineLimit(1).frame(maxWidth: 120, alignment: .leading)
                 ME2FollowToggle(follow: p.follow, height: 24)
                 Group {
-                    FlatButton(title: "ME 2 CUT", height: 24) { engine.me2Cut() }
-                    FlatButton(title: "ME 2 AUTO", active: p.transitioning, activeColor: Theme.brand, height: 24) { engine.me2Auto() }
-                    FlatButton(title: "CUT both", height: 24) { engine.cutBoth() }
+                    FlatButton(title: L("ME 2 CUT"), height: 24) { engine.me2Cut() }
+                    FlatButton(title: L("ME 2 AUTO"), active: p.transitioning, activeColor: Theme.brand, height: 24) { engine.me2Auto() }
+                    FlatButton(title: L("CUT 둘 다"), height: 24) { engine.cutBoth() }
                         .help(L("ME 1의 Preview를 두 ME에 동시에 컷 (전용 입력은 제외)"))
-                    FlatButton(title: "AUTO both", height: 24) { engine.autoBoth() }
+                    FlatButton(title: L("AUTO 둘 다"), height: 24) { engine.autoBoth() }
                         .help(L("ME 1의 Preview를 두 ME에 동시에 AUTO"))
                 }
                 .frame(width: 84)

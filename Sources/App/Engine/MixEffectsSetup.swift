@@ -83,7 +83,8 @@ extension SwitcherEngine {
     @discardableResult
     func ensureME2MultiView() -> UUID {
         if let m = multiViews.first(where: { $0.layout == .me2 }) { return m.id }
-        let m = MultiViewConfig(name: ME2Setup.multiViewName, layout: .me2)
+        var m = MultiViewConfig(name: ME2Setup.multiViewName, layout: .me2)
+        m.labels = ["", "", "ME 1 PGM"]     // cell 3 shows ME 1's Program: say so (not "OUTPUT")
         multiViews.append(m)
         return m.id
     }

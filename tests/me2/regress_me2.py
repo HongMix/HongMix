@@ -142,14 +142,19 @@ if ok(r) and any(o.get("bus") == 2 for o in outs):
     f("SetOutput2", value="Program")
 else:
     f("SetOutput2", value="Program")
-    print("skip ME 2 in-use refusal (no running output on Output 2)")
-    rec("ME2Off", ok(f("ME2Off")))
+    r = f("ME2Off")
+    if r.startswith("ERR ME 2 in use"):      # the saved 3-step setup started an NDI/output: refusal is right
+        rec("ME2Off refused while in use (saved setup)", True, r)
+        r = f("ME2Off", value="Force")
+    rec("ME2Off", ok(r))
 time.sleep(0.4)
 s = state()
 rec("off again: me2 = {on: false}, Master gone, no me2Tally", s.get("me2") == {"on": False} and "master" not in s
     and all("me2Tally" not in i for i in s["inputs"]))
 rec("ME2OnOff toggles on", ok(f("ME2OnOff")) and state()["me2"]["on"])
-rec("ME2OnOff toggles off", ok(f("ME2OnOff")) and not state()["me2"]["on"])
+r = f("ME2OnOff")
+if r.startswith("ERR ME 2 in use"): r = f("ME2Off", value="Force")
+rec("ME2OnOff toggles off", ok(r) and not state()["me2"]["on"], r)
 
 for n in (G, R, B):
     f("RemoveInput", input=n)
