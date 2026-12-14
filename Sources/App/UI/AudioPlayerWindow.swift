@@ -99,6 +99,16 @@ struct AudioPlayerModule: View {
 
 /// Playlists as tabs, as in Video Cue: click = show (▶ plays from it; what plays keeps playing), + = new,
 /// right-click = rename / save / delete, folder = open a saved playlist.
+extension AudioPlaylist {
+    /// 2.9.6: the automatic name ("Playlist 1" / "재생목록 2") follows the UI language; a name the user typed stays.
+    var displayName: String {
+        for prefix in ["Playlist ", "재생목록 "] where name.hasPrefix(prefix) {
+            if let n = Int(name.dropFirst(prefix.count)) { return Lf("재생목록 %@", "\(n)") }
+        }
+        return name
+    }
+}
+
 struct AudioPlaylistTabs: View {
     @ObservedObject var player: AudioPlayerEngine
     let compact: Bool
@@ -133,7 +143,7 @@ struct AudioPlaylistTabs: View {
         return Button { player.showList(k) } label: {
             HStack(spacing: 4) {
                 if playing { Image(systemName: "speaker.wave.2.fill").font(.system(size: 9)) }
-                Text(player.doc.lists[k].name).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                Text(player.doc.lists[k].displayName).font(.system(size: 11, weight: .semibold)).lineLimit(1)
             }
             .padding(.horizontal, compact ? 8 : 10).frame(height: compact ? 22 : 24)
             .foregroundColor(shown ? .white : .secondary)

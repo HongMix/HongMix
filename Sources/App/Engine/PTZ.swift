@@ -51,6 +51,10 @@ struct PTZPreset: Codable, Equatable, Identifiable {
     var number: Int
     var name: String
     var id: Int { number }
+    /// 2.9.6: the automatic name ("프리셋 3" / "Preset 3", stored in the language of the day) follows the UI language.
+    var displayName: String {
+        name == "프리셋 \(number)" || name == "Preset \(number)" ? Lf("프리셋 %@", String(number)) : name
+    }
 }
 
 struct PTZCameraConfig: Codable, Equatable {

@@ -126,7 +126,7 @@ struct InputPropertiesSheet: View {
                 LabeledContent(L("종류"), value: input.kind.label)
                 LabeledContent(L("상태"), value: input.status)
                 if let change = onChangeSource {
-                    Button(L("Change… (소스 바꾸기, 설정 유지)")) { change() }
+                    Button(L("바꾸기… (소스 바꾸기, 설정 유지)")) { change() }
                 }
             }
             Section(L("비디오")) {
@@ -134,7 +134,7 @@ struct InputPropertiesSheet: View {
                 Toggle(L("샤픈"), isOn: $input.adjust.sharpen)
                 Toggle(L("좌우 반전"), isOn: $input.adjust.mirror)
             }
-            Section(L("Audio / 전환")) {
+            Section(L("오디오 / 전환")) {
                 Toggle(L("오디오 자동 믹스 (Audio Auto)"), isOn: $input.audioFollowsVideo)
                 if input.supportsTransport {
                     Toggle(L("전환할 때 자동 재생"), isOn: $input.autoPlay)

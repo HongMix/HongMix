@@ -70,7 +70,7 @@ struct PTZPanel: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
                         ForEach(ptz.config.presets) { p in
-                            Button("\(p.number) \(p.name)") { ptz.recallPreset(p.number) }
+                            Button("\(p.number) \(p.displayName)") { ptz.recallPreset(p.number) }
                                 .buttonStyle(.borderedProminent)
                                 .tint(ptz.activePreset == p.number ? .accentColor : .gray)
                                 .contextMenu {
@@ -92,7 +92,7 @@ struct PTZPanel: View {
                 if ptz.config.recallOnPreview, !ptz.config.presets.isEmpty {
                     Picker(L("이동할 프리셋"), selection: Binding(get: { ptz.config.previewPreset ?? ptz.config.presets[0].number },
                                                              set: { ptz.config.previewPreset = $0 })) {
-                        ForEach(ptz.config.presets) { Text("\($0.number) \($0.name)").tag($0.number) }
+                        ForEach(ptz.config.presets) { Text("\($0.number) \($0.displayName)").tag($0.number) }
                     }
                 }
                 Text(L("Program에 나가 있는 카메라는 움직이지 않습니다. 프리셋은 우클릭으로 다시 저장·삭제합니다."))

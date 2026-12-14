@@ -545,7 +545,7 @@ struct TitleDeskWindow: View {
                     ForEach(t.document.fields.filter { $0.kind == .text && $0.mode == .plain }) { f in
                         let fromData = card.wrappedValue.row != nil && linked.contains(f.id)
                         HStack {
-                            Text(f.id.replacingOccurrences(of: ".Text", with: "")).font(.system(size: 11))
+                            Text(TitleFieldName.display(f.id)).font(.system(size: 11))
                                 .foregroundColor(.secondary).frame(width: 110, alignment: .trailing)
                             TextField(empty.contains(f.id) ? L("데이터에 비어 있음") : "",
                                       text: Binding(get: { shown[f.id] ?? f.text },
@@ -891,7 +891,7 @@ private struct TitleDeskDataSheet: View {
                 if let src, let title {
                     Text(L("어느 열이 어느 칸에 들어갈까요?")).font(.system(size: 11)).foregroundColor(.secondary)
                     ForEach(title.document.fields.filter { $0.kind == .text && $0.mode == .plain }) { f in
-                        Picker(f.id.replacingOccurrences(of: ".Text", with: ""), selection: Binding(
+                        Picker(TitleFieldName.display(f.id), selection: Binding(
                             get: { group.data?.columns.first { $0.field == f.id }?.column ?? "" },
                             set: { col in
                                 guard var d = group.data else { return }
@@ -919,5 +919,21 @@ private struct TitleDeskDataSheet: View {
         }
         .padding(18)
         .frame(width: 460)
+    }
+}
+
+/// 2.9.6: a title field's name in the Title Desk. The id stays the template's (vMix-compatible "Headline.Text");
+/// in Korean the usual ones read in Korean, in English the template's own name.
+enum TitleFieldName {
+    private static let korean: [String: String] = [
+        "Headline": "제목", "Description": "설명", "Label": "라벨", "Time": "시간", "Period": "피리어드",
+        "Translation": "번역", "Ticker": "티커", "ScoreA": "점수 A", "ScoreB": "점수 B", "Clock": "시계",
+        "Caption": "자막", "TeamA": "팀 A", "TeamB": "팀 B", "PlayerA": "선수 A", "PlayerB": "선수 B",
+        "Name": "이름", "Country": "국가", "Level": "레벨", "Now": "지금", "Next1": "다음 1", "Next2": "다음 2",
+        "NextLabel": "다음 라벨", "Blinds": "블라인드", "Chips": "칩", "ChipsLabel": "칩 라벨", "Pot": "팟"]
+    static func display(_ id: String) -> String {
+        let base = id.hasSuffix(".Text") ? String(id.dropLast(5)) : id
+        guard AppLanguage.current == .ko else { return base }
+        return korean[base] ?? base
     }
 }

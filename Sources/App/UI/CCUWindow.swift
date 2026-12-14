@@ -505,7 +505,7 @@ struct CCUWindow: View {
                         Button { c.recallPreset(p.number) } label: {
                             VStack(spacing: 1) {
                                 Text("\(p.number)").font(.system(size: 15, weight: .bold))
-                                if !p.name.isEmpty { Text(p.name).font(.system(size: 9)).lineLimit(1) }
+                                if !p.name.isEmpty { Text(p.displayName).font(.system(size: 9)).lineLimit(1) }
                             }
                             .frame(maxWidth: .infinity, minHeight: 34)
                         }

@@ -188,7 +188,7 @@ private struct PTZControlBody: View {
                             Button { ptz.recallPreset(p.number) } label: {
                                 VStack(spacing: 1) {
                                     Text("\(p.number)").font(.system(size: 18, weight: .bold))
-                                    if !p.name.isEmpty { Text(p.name).font(.system(size: 9)).lineLimit(1) }
+                                    if !p.name.isEmpty { Text(p.displayName).font(.system(size: 9)).lineLimit(1) }
                                 }
                                 .frame(width: 58, height: 40)
                             }
@@ -292,7 +292,7 @@ private struct PTZControlBody: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
                         ForEach(ptz.config.presets) { p in
-                            Button((PTZKeyboard.presetKeyLabel(p.number).map { "[\($0)] " } ?? "") + "\(p.number) \(p.name)") { ptz.recallPreset(p.number) }
+                            Button((PTZKeyboard.presetKeyLabel(p.number).map { "[\($0)] " } ?? "") + "\(p.number) \(p.displayName)") { ptz.recallPreset(p.number) }
                                 .buttonStyle(.borderedProminent)
                                 .tint(ptz.activePreset == p.number ? .accentColor : .gray)
                                 .contextMenu {
