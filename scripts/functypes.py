@@ -4,7 +4,7 @@ scripts/gen-functions.py: `--type` writes them, `--check` fails when one is miss
   args      [{name, type, optional, alt?, values?, min?, max?, step?, unit?, default?, format?}] — query parameters;
             type: input | number | enum | text | bool | file | duration
   category  Companion grouping: Transitions, Inputs, Overlays, Audio, Stinger, AUX, Replay, Recording, Streaming,
-            HyperDeck, Videohub, PTZ, MultiView, Color, Rundown, System
+            HyperDeck, Videohub, PTZ, MultiView, Color, Rundown, ME 2, System
   state     paths of /api/state (and TCP STATE) that show the result, e.g. ["overlays"], ["inputs.*.muted"]
   since     first version with this typed entry ("2.9.4" = there in 2.9.4 or earlier)
   safe      false = dangerous on air (removes, resets, deletes, clears, panics, hangs up, loads over, test hooks);
@@ -26,7 +26,7 @@ SECTION_CATEGORY = {
     "Audio": "Audio", "Audio Bus": "Audio", "Input": "Inputs", "Input Layers & Position": "Inputs",
     "Titles & Data": "Inputs", "Lists & Media": "Inputs", "Browser": "Inputs", "NDI/SRT/OMT": "Inputs",
     "MultiView": "MultiView", "Replay": "Replay", "Talent/Prompter": "System", "Scoreboard": "Inputs",
-    "Rundown & Schedule": "Rundown", "Windows & UI": "System", "Remote": "System", "Test hooks": "System",
+    "Rundown & Schedule": "Rundown", "ME 2": "ME 2", "Windows & UI": "System", "Remote": "System", "Test hooks": "System",
 }
 NAME_CATEGORY = [   # first match wins, before the section
     (r"(Set)?Stinger.*", "Stinger"),
@@ -111,6 +111,9 @@ def args(params):
 
 # function name (regex, case-insensitive, whole name) -> state paths
 STATE_RULES = [
+    (r"ME2(On|Off|OnOff|Follow|Own)|SetME(Name|2Transition|2AudioBus|2Stinger)|SetInputDestination", ["me2"]),
+    (r"(Cut|Auto)Both", ["program", "preview", "me2"]),
+    (r"MasterOverlay.*|MasterFadeToBlack", ["master"]),
     (r"(Cut|CutDirect|QuickPlay|Fade|Merge|Wipe|Slide|Fly|CrossZoom|Zoom|Transition\d|Stinger\d|SetFader)", ["program", "preview", "transitioning"]),
     (r"PreviewInput.*", ["preview"]),
     (r"ActiveInput", ["program"]),

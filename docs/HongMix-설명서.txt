@@ -38,6 +38,7 @@ HongMix는 Apple Silicon 맥용 무료 라이브 프로덕션 스위처입니다
 | 18. 프로젝트와 백업 | 저장과 열기, 자동 저장, 세션 백업과 되살리기, 프로젝트에 들어가는 것, 다른 맥으로 옮기기 |
 | 19. 성능과 진단 | 위쪽 바 수치, 통계와 상태 그래프, 블랙박스, 부하가 높을 때의 MultiView, 로그, 장시간 시험, 문제 알리기 |
 | 20. 용어집 | Program/Preview, 오버레이, 버스, ISO, NDI·SRT, 59.94와 60, p/i, LUT 등 앱에서 쓰는 용어 |
+| 21. ME 2 (두 번째 M/E) | 두 번째 스위처: 자체 Program·오버레이·FTB·오디오 버스, 입력별 대상, 탤리 |
 
 부록 (16장에 있음)
 - 부록 A. 현장 체크리스트
@@ -2336,6 +2337,7 @@ Companion 모듈이나 직접 만든 도구가 HongMix 상태를 한 번에 읽�
 | 주소 / 명령 | 내용 |
 | GET /api/state · TCP STATE | 전체 상태 JSON. /companion.json의 모든 항목 + 입력 키·레벨(dBFS)·출력과 오류·버스·HyperDeck·Videohub·전환·스팅어 |
 | GET /api/info · TCP HELLO | 앱 버전, apiVersion(지금 "1"), 지원 기능 목록 |
+| GET /api/ping-bg | (2.9.6) 메인 스레드 밖에서 답합니다: mainHangs의 count, longestMs, mainLagMs, hungNow. "메인 스레드 멈춤"과 "느림"을 구분합니다. /api/state에도 mainHangs(count, longestMs)가 있습니다. UI 멈춤(2초 응답 없음)마다 Incidents 폴더에 모든 스레드의 스택이 남습니다 |
 | TCP SUBSCRIBE STATE | 처음에 STATE FULL {…} 한 줄, 그다음 바뀐 경로만 STATE PATCH {"inputs.2.muted":true} (초당 최대 15번, 레벨은 10번). 지워진 경로는 null |
 | ws://<맥 IP>:8088/api/ws | 같은 내용을 WebSocket으로 ({"state":…} 다음 {"patch":…}). 비밀번호가 있으면 Basic 인증 또는 X-HongMix-Key 헤더. "링크만" 모드에서는 열리지 않음 |
 
@@ -3236,3 +3238,74 @@ HongMix 화면과 이 설명서에 나오는 말을 짧게 풀었습니다. 용�
 | 데이터 소스 | 값을 타이틀 칸에 채워 넣는 스프레드시트, CSV, JSON 등 (8장) |
 | Talent Cue | 무대 위 사람에게 보여 주는 타이머와 메시지 (9장) |
 | 프로젝트 / 세션 | 프로젝트는 저장한 .bmix 파일, 세션은 지금 열려 있는 상태(자동 저장됨) (18장) |
+
+21. ME 2 (두 번째 M/E)
+======================================
+
+ME 2는 메인 스위처(ME 1) 옆에 있는 두 번째 스위처입니다. 자체 Preview와 Program, 오버레이 4개, 자체 트랜지션과 FTB, 자체 소리 버스를 가집니다. 보통 홀 화면은 ME 1, 라이브 스트림은 ME 2로 보내서 광고나 카운트다운을 한쪽에만 보냅니다.
+
+ME 2는 기본으로 꺼져 있습니다. 꺼져 있으면 아무것도 그리지 않아 CPU·GPU 부하가 없고, 메인 창도 그대로이며, ME 2 명령(키, MIDI, Companion, API)은 모두 무시되고 ME 2 off로 답합니다.
+
+3단계로 켜기
+--------------
+
+설정 › ME 2를 엽니다.
+
+1. ME 2를 어디로 보낼까요? 출력 2–4, NDI, 모니터 중에서 체크합니다 (예: 출력 3 = 홀 스크린). NDI 이름은 "HongMix ME 2"입니다.
+2. 소리. ME 2 소리를 보낼 버스(A–G) 또는 없음. Master는 계속 ME 1의 소리입니다.
+3. ME 2 멀티뷰. 미리 만든 ME 2 레이아웃(큰 ME 2 Program, ME 2 Preview, ME 1 Program과 입력)을 ME 2 창이나 모니터에 띄우거나 띄우지 않습니다.
+
+그다음 ME 2 켜기를 누릅니다. 3단계에서 ME 2 창을 골랐으면 창이 바로 열립니다. 언제든 도구 › ME 2(⌥⌘2)에서 열 수 있습니다.
+
+ME 2 창
+------------
+
+- 모니터. 큰 ME 2 PROGRAM(빨강), ME 2 PREVIEW(초록), 비교용 작은 ME 1 PROGRAM.
+- 입력 칸. 4, 8, 12, 16칸. 클릭 = ME 2 Preview, 두 번 클릭 = ME 2 Program으로 바로, 입력 타일을 칸에 끌어 놓으면 바뀝니다. 색: 주황 = ME 2 Program, 초록 = ME 2 Preview, 빨강 = ME 1 (Program).
+- 키. ME 2 CUT, ME 2 AUTO (우클릭: 효과와 길이), 오버레이 1~4, ME 2 FTB, STINGER (우클릭: 클립과 컷 지점, 기본은 ME 1의 Stinger 1), CUT 둘 다 / AUTO 둘 다 (ME 1의 Preview를 두 ME에 동시에), Master 키.
+- ME 1 따라가기 / 따로. 따라가는 동안 ME 2는 ME 1의 모든 전환을 따라 합니다. ME 2에서 직접 전환하면 따로(Own)가 되고, ME 1 따라가기를 누르면 다시 따라갑니다 (이때 ME 2는 자체 AUTO로 ME 1의 Program을 가져옵니다).
+- ME 2 끄기. 출력·송출·녹화·멀티뷰가 아직 ME 2를 보여 주고 있으면 무엇이 검게 되는지 보여 주고 먼저 묻습니다. ME 2의 오버레이, FTB, Master 키도 함께 꺼지고, 버스 보내기는 부드럽게 돌아옵니다.
+
+메인 창: 그대로입니다. 메인 창에도 ME 2를 두려면 설정 › ME 2에서 메인 창 아래에 ME 2 줄 보이기를 켜세요 (기본 꺼짐).
+
+입력별 ME 대상
+------------------
+
+입력 설정 › 일반 › 대상 (ME 2)에서:
+
+| 대상 | 동작 |
+| 보통 | 전환한 곳으로 갑니다. ME 2가 ME 1을 따라가면 ME 2에도 갑니다. |
+| 항상 두 ME 모두 | ME 2가 따로 운용 중이어도 항상 두 ME에 (예: 인트로 영상). |
+| ME 1 전용 | ME 2에는 절대 가지 않음 (예: 홀용 카운트다운). |
+| ME 2 전용 | ME 1에는 절대 가지 않음: ME 1에서 전환해도 ME 2에만 갑니다 (방송용 광고). 끝나면 ME 2가 다시 ME 1을 따라감을 켜면 클립이 끝날 때 ME 2가 ME 1 화면으로 돌아갑니다. |
+
+오버레이와 Master
+------------------------
+
+- 오버레이 1~4는 두 ME에서 같게 설정되고, 켜기/끄기는 ME마다 따로입니다. ME 2 키를 우클릭하면 ME 2에 다른 입력을 줄 수 있습니다.
+- Master Overlay 1~2는 두 ME 모두에서 동시에 켜지고 꺼지며 가장 위에 보입니다. 도구 › 오버레이 설정…에서 설정합니다 (ME 2가 켜져 있을 때 보임).
+- Master FTB는 두 ME와 Master Overlay를 모두 검게 합니다. 각 ME의 FTB는 그 ME만 어둡게 합니다.
+- 탤리: Master Overlay는 어디서나(타일, 멀티뷰, NDI, MIDI LED, Companion, 웹 탤리) 방송 중으로 셉니다.
+
+ME 2를 보낼 수 있는 다른 곳
+------------------------------------
+
+출력(녹화, 송출, NDI…), 출력 2–4, 출력 창이나 모니터의 소스로 ME 2를 고를 수 있고, 멀티뷰 칸(ME 2 Program, ME 2 Preview)으로도 쓸 수 있습니다. ME 2는 무언가가 보여 줄 때만 그립니다. 출력에 ME 2를 둔 프로젝트도 이전 HongMix에서 열립니다 (그 출력은 Program을 보여 줍니다).
+
+Companion
+------------------
+
+vMix 모듈이 아니라 HongMix 모듈(hongmix-switcher 0.4.0 이상)을 쓰세요. ME 2 동작(Preview 입력, Cut, Auto, 오버레이 1~4, FTB, Cut/Auto 둘 다, 따라가기/따로, Master FTB, ME 2 켜기/끄기), 피드백(주황 = ME 2 Program, 초록 = ME 2 Preview, ME 2 켜짐, ME 2 FTB, Master FTB), 변수 me2_on, me2_program, me2_preview, 32버튼짜리 프리셋 페이지 ME 2가 있습니다. 피드백은 실시간으로 밀어 줍니다.
+
+MIDI와 X-Touch
+--------------------------
+
+- MIDI 학습 (설정 › MIDI): ME 2가 켜져 있으면 기능 목록에 ME 2 묶음이 생깁니다 (ME 2 PreviewInput, Cut, Auto, 오버레이, FTB, Stinger, CutBoth, AutoBoth, Follow/Own, Master Overlay, Master FTB, ME2OnOff). LED는 ME 2 탤리를 보여 줍니다 (빨강 = ME 2 Program, 초록 = ME 2 Preview). 켜기/끄기 키는 켜져 있을 때 불이 들어옵니다.
+- ME 1 / ME 2 레이어: 키 하나를 ME 1 / ME 2 layer로 학습하세요. ME 2 레이어에서는 평소 전환 키(Preview, Cut, Auto, 오버레이, FTB)가 ME 2를 조작하고 LED도 ME 2를 보여 줍니다. ME 2를 끄면 다음 누름은 아무것도 하지 않고 레이어가 ME 1로 돌아갑니다.
+- X-Touch: F1이 ME 2 레이어를 켜고 끕니다. 그동안 SELECT는 입력을 ME 2 Preview에 올리고, 아래 줄에 "ME2 n", 스크리블 색은 ME 2 탤리를 보여 줍니다. 페이더는 그대로 오디오 믹서입니다.
+- ME 2에는 ⌥⌘2(창) 말고 기본 단축키가 없습니다. 설정 › 단축키에서 직접 추가하세요.
+
+API
+--------
+
+FUNCTIONS.md를 보세요: ME2On / ME2Off / ME2OnOff (ME 2를 쓰는 중이면 끄기를 거절, Value=Force면 끔), CutBoth, AutoBoth, ME2Follow, ME2Own, MasterFadeToBlack, MasterOverlay1In … 전환 함수에 Mix=1을 주면 ME 2에서 실행합니다 (호환용). /api/state에는 me2, master가 있고, 입력마다 me2Tally(1 = ME 2 Program, 2 = ME 2 Preview)가 있습니다.
