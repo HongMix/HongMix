@@ -40,6 +40,7 @@ enum CompanionState {
              "position": fin(i.position), "duration": fin(i.duration), "state": Int(i.state),
              "ptzTracking": PTZManager.shared.isTracking(i.id)]
         }
+        d["virtualPTZ"] = VirtualPTZEngine.shared.companionState(e)   // 3.0.0
         d["overlays"] = (0..<SwitcherEngine.overlayCount).map { c -> [String: Any] in
             ["channel": c + 1, "input": e.number(ofID: e.overlayIDs[c]), "on": e.overlayOn[c]]
         }

@@ -10448,6 +10448,339 @@
   "safe": true
  },
  {
+  "name": "VirtualPTZCreate",
+  "section": "Remote",
+  "params": "Input=source, Value=name[,name…][,start=center|full|people]",
+  "en": "Makes Virtual PTZ inputs: each shows a moving region of the source's picture (no second decode). One input per name; start=people frames the people found in the picture (the extra name: a two-shot of everyone).",
+  "ko": "가상 PTZ 입력을 만듭니다. 원본 화면의 일부를 움직이며 보여 줍니다(다시 디코딩하지 않음). 이름마다 입력 하나. start=people이면 화면에서 찾은 사람을 차례로 잡고, 남는 이름은 모두를 잡는 투샷이 됩니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "since": "3.0.0",
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": false,
+    "format": "source"
+   },
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "name[,name…][,start=center|full|people]"
+   }
+  ],
+  "category": "PTZ",
+  "state": [],
+  "safe": true
+ },
+ {
+  "name": "VirtualPTZSelect",
+  "section": "Remote",
+  "params": "Input=Virtual PTZ",
+  "en": "Selects the Virtual PTZ input the window, joystick and functions without Input work on.",
+  "ko": "창·조이스틱과 Input 없는 함수가 다룰 가상 PTZ 입력을 고릅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "since": "3.0.0",
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": false,
+    "format": "Virtual PTZ"
+   }
+  ],
+  "category": "PTZ",
+  "state": [],
+  "safe": true
+ },
+ {
+  "name": "VirtualPTZPan",
+  "section": "Remote",
+  "params": "[Input=Virtual PTZ], [Value=step −1…1]",
+  "en": "Moves the box left (−) or right (+) by a share of its width (default 0.1). Turns auto-follow off.",
+  "ko": "상자를 너비의 비율만큼 왼쪽(−)·오른쪽(+)으로 옮깁니다(기본 0.1). 자동 따라가기는 꺼집니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "since": "3.0.0",
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": true,
+    "format": "Virtual PTZ"
+   },
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": true,
+    "format": "step −1…1"
+   }
+  ],
+  "category": "PTZ",
+  "state": [],
+  "safe": true
+ },
+ {
+  "name": "VirtualPTZTilt",
+  "section": "Remote",
+  "params": "[Input=Virtual PTZ], [Value=step −1…1]",
+  "en": "Moves the box up (−) or down (+) by a share of its height (default 0.1). Turns auto-follow off.",
+  "ko": "상자를 높이의 비율만큼 위(−)·아래(+)로 옮깁니다(기본 0.1). 자동 따라가기는 꺼집니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "since": "3.0.0",
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": true,
+    "format": "Virtual PTZ"
+   },
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": true,
+    "format": "step −1…1"
+   }
+  ],
+  "category": "PTZ",
+  "state": [],
+  "safe": true
+ },
+ {
+  "name": "VirtualPTZZoom",
+  "section": "Remote",
+  "params": "[Input=Virtual PTZ], [Value=step]",
+  "en": "Zooms in (+0.1 = 10 % closer, the default) or out (−). Turns auto-follow off.",
+  "ko": "줌인(+0.1 = 10% 가깝게, 기본) 또는 줌아웃(−)합니다. 자동 따라가기는 꺼집니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "since": "3.0.0",
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": true,
+    "format": "Virtual PTZ"
+   },
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": true,
+    "format": "step"
+   }
+  ],
+  "category": "PTZ",
+  "state": [],
+  "safe": true
+ },
+ {
+  "name": "VirtualPTZSetBox",
+  "section": "Remote",
+  "params": "[Input=Virtual PTZ], Value=x,y,w[,smooth]",
+  "en": "Sets the box: top-left corner and width as 0…1 of the source (the height follows the output's shape). smooth = eased move.",
+  "ko": "상자를 정합니다: 왼쪽 위 모서리와 너비(원본의 0…1, 높이는 출력 비율대로). smooth를 붙이면 부드럽게 움직입니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "since": "3.0.0",
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": true,
+    "format": "Virtual PTZ"
+   },
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "x,y,w[,smooth]"
+   }
+  ],
+  "category": "PTZ",
+  "state": [],
+  "safe": true
+ },
+ {
+  "name": "VirtualPTZRecallPreset",
+  "section": "Remote",
+  "params": "[Input=Virtual PTZ], Value=preset",
+  "en": "Recalls a preset of the input (eased when on air or in one-camera mode).",
+  "ko": "입력의 프리셋을 불러옵니다(방송 중이거나 '한 카메라' 모드면 부드럽게).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "since": "3.0.0",
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": true,
+    "format": "Virtual PTZ"
+   },
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "preset"
+   }
+  ],
+  "category": "PTZ",
+  "state": [],
+  "safe": true
+ },
+ {
+  "name": "VirtualPTZSavePreset",
+  "section": "Remote",
+  "params": "[Input=Virtual PTZ], Value=preset (1–99)[,name]",
+  "en": "Saves the current box as a preset.",
+  "ko": "지금 상자를 프리셋으로 저장합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "since": "3.0.0",
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": true,
+    "format": "Virtual PTZ"
+   },
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "preset (1–99)[,name]"
+   }
+  ],
+  "category": "PTZ",
+  "state": [],
+  "safe": true
+ },
+ {
+  "name": "{VirtualPTZFollowOn,VirtualPTZFollowOff,VirtualPTZFollowOnOff}",
+  "section": "Remote",
+  "params": "[Input=Virtual PTZ]",
+  "en": "Auto-follow of the chosen person on / off / toggle. Never zooms: the box keeps its size.",
+  "ko": "고른 사람 자동 따라가기 켜기 / 끄기 / 전환. 줌은 하지 않고 상자 크기를 그대로 둡니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "since": "3.0.0",
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": true,
+    "format": "Virtual PTZ"
+   }
+  ],
+  "category": "PTZ",
+  "state": [],
+  "safe": true
+ },
+ {
+  "name": "VirtualPTZFollowFace",
+  "section": "Remote",
+  "params": "[Input=Virtual PTZ], Value=A|B|C|D",
+  "en": "Follows person A–D (letters as shown in the Virtual PTZ window) and turns auto-follow on.",
+  "ko": "사람 A–D(가상 PTZ 창에 보이는 글자)를 따라가고 자동 따라가기를 켭니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "since": "3.0.0",
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": true,
+    "format": "Virtual PTZ"
+   },
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": false,
+    "values": [
+     "A",
+     "B",
+     "C",
+     "D"
+    ]
+   }
+  ],
+  "category": "PTZ",
+  "state": [],
+  "safe": true
+ },
+ {
+  "name": "VirtualPTZSpeed",
+  "section": "Remote",
+  "params": "[Input=Virtual PTZ], Value=0–1",
+  "en": "Follow speed: 0 = smooth, 1 = fast.",
+  "ko": "따라가기 속도: 0 = 부드럽게, 1 = 빠르게.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "since": "3.0.0",
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": true,
+    "format": "Virtual PTZ"
+   },
+   {
+    "name": "Value",
+    "type": "number",
+    "optional": false,
+    "min": 0,
+    "max": 1
+   }
+  ],
+  "category": "PTZ",
+  "state": [],
+  "safe": true
+ },
+ {
+  "name": "VirtualPTZMode",
+  "section": "Remote",
+  "params": "[Input=Virtual PTZ], Value=Cut|Glide",
+  "en": "Cut = a separate camera (default). Glide = one camera that moves: taken from another Virtual PTZ input of the same source, the box glides from there.",
+  "ko": "Cut = 따로 있는 카메라(기본). Glide = 움직이는 한 카메라: 같은 원본의 다른 가상 PTZ 입력에서 넘어오면 상자가 그 자리에서 미끄러져 옵니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "since": "3.0.0",
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": true,
+    "format": "Virtual PTZ"
+   },
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": false,
+    "values": [
+     "Cut",
+     "Glide"
+    ]
+   }
+  ],
+  "category": "PTZ",
+  "state": [],
+  "safe": true
+ },
+ {
   "name": "HyperDeckPlay",
   "section": "Remote",
   "params": "[Device=number or name]",

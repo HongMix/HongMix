@@ -33,6 +33,7 @@ struct InputEditorSheet: View {
         case clock = "Clock"
         case prompter = "Teleprompter"
         case testSignal = "Test Signal"
+        case virtualPTZ = "Virtual PTZ"        // 3.0.0: VirtualPTZ.swift (a moving box of another input)
 
         var id: String { rawValue }
 
@@ -57,7 +58,7 @@ struct InputEditorSheet: View {
             case .video, .list, .image, .photos, .powerpoint: return .media
             case .ndiDesktop, .omt, .stream, .browser, .videoCall: return .network
             case .title, .colour, .testSignal, .virtualSet, .multiLayout: return .content
-            case .replay, .videoCue, .clock, .prompter: return .production
+            case .replay, .videoCue, .clock, .prompter, .virtualPTZ: return .production
             }
         }
         /// Order inside a group.
@@ -96,6 +97,7 @@ struct InputEditorSheet: View {
             case .clock: return "clock"
             case .prompter: return "text.alignleft"
             case .testSignal: return "waveform.path.ecg.rectangle"
+            case .virtualPTZ: return "arrow.up.left.and.arrow.down.right"
             }
         }
         static func of(_ k: InputKind) -> Category {
@@ -179,6 +181,7 @@ struct InputEditorSheet: View {
     @ViewState private var cameraSelection = ""  // "av:<uniqueID>" or "dl:<index>"
     @ViewState private var cameraDeviceRefresh = 0
     @ViewState private var colorValue = Color.blue
+    @ViewState private var vptzDraft = VPTZDraft()
 
     init(kind: InputKind, editing: InputSource?) {
         self.editing = editing
@@ -275,8 +278,10 @@ struct InputEditorSheet: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Form {
                         content
-                        Section {
-                            TextField(L("이름"), text: Binding(get: { cfg.name }, set: { cfg.name = $0; nameEdited = true }))
+                        if category != .virtualPTZ {
+                            Section {
+                                TextField(L("이름"), text: Binding(get: { cfg.name }, set: { cfg.name = $0; nameEdited = true }))
+                            }
                         }
                     }
                     .formStyle(.grouped)
@@ -307,6 +312,7 @@ struct InputEditorSheet: View {
     private func select(_ c: Category) {
         category = c
         ndiMode = c == .desktop ? 1 : 0
+        if c == .virtualPTZ, vptzDraft.source == nil { vptzDraft.source = VPTZCreateForm.sources(engine).first?.id }
         if !nameEdited { cfg.name = c == .testSignal ? L("테스트 신호") : InputEditorSheet.defaultName(kind) }
         prepareCategory()
     }
@@ -361,6 +367,8 @@ struct InputEditorSheet: View {
             }
         case .clock:
             ClockSettingsForm(settings: Binding(get: { cfg.clock ?? ClockSettings() }, set: { cfg.clock = $0 }))
+        case .virtualPTZ:
+            VPTZCreateForm(draft: $vptzDraft)
         case .testSignal:
             TestSignalForm(settings: Binding(get: { cfg.testSignal ?? TestSignalSettings() }, set: { cfg.testSignal = $0 }),
                            inputs: engine.inputs.filter { $0.id != cfg.id }.map { ($0.id.uuidString, $0.name) })
@@ -931,6 +939,7 @@ struct InputEditorSheet: View {
 
     private var isValid: Bool {
         guard category.available else { return false }
+        if category == .virtualPTZ { return vptzDraft.source != nil }
         if kind == .audioPlayer && playerExists { return false }
         switch kind {
         case .media: return category == .list ? cfg.playlist.count > 1 : !cfg.url.isEmpty
@@ -1182,6 +1191,12 @@ struct InputEditorSheet: View {
         // channels ticked in the grid: Add makes one strip per pick (as the grid's own button does)
         // only for a new input (editing one: OK saves it, as before); channels of another device are not kept
         let ticked = chanSelected.filter { $0 < audioChans }
+        if editing == nil, category == .virtualPTZ {   // 3.0.0: one input per name (VirtualPTZ.swift)
+            VPTZCreateForm.commit(vptzDraft, engine)
+            ContentView.apiOpenWindow?("virtualptz")
+            dismiss()
+            return
+        }
         if editing == nil, kind == .audio, audioChans > 2, !ticked.isEmpty {
             addChannels(AudioChannelPick.picks(selected: ticked, mono: chanAllMono))
             return

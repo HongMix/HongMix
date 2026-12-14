@@ -2334,6 +2334,7 @@ final class SwitcherEngine {
 
     private func mediaTick() {
         linkVirtualInputs()
+        VirtualPTZEngine.shared.tick(self)     // 3.0.0: source / output shapes, people detectors (once a second)
         checkSignals()
         syncOnAirLayers()
         syncTitleUse()

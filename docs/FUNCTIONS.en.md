@@ -60,9 +60,9 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Scoreboard](#scoreboard) | 4 | 4 | 4 |
 | [Rundown, Schedule & Scripts](#rundown-schedule--scripts) | 9 | 9 | 6 |
 | [Windows & UI](#windows--ui) | 17 | 18 | 18 |
-| [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 60 | 67 | 45 |
+| [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 72 | 81 | 59 |
 | [Test hooks](#appendix-test-hooks) | 23 | 23 | 23 |
-| **Total** | **508** | **700** | **295** |
+| **Total** | **520** | **714** | **309** |
 
 ## Transition
 
@@ -356,7 +356,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `TitleDeskToggle` <sup>HM</sup> | Value | Title Desk: the card with this page number or name goes on air if it isn't, out if it is (scoreboard / logo buttons). NEXT stays. |
 | `TitleDeskUpdate` <sup>HM</sup> |  | Title Desk: the NEXT card is on air and was edited: its new text goes on air at once (no out / in). |
 | `ARFollow` <sup>HM</sup> | Input=graphic, Value=camera,x,y,w,h | AR follow: the graphic (e.g. a name title on an overlay) sticks next to the object in that box (0…1 from the top left) and moves with it. It shows only while the camera is on Program. |
-| `ARFollowAuto` <sup>HM</sup> | Input=graphic, Value=camera[,Any] | Like ARFollow, on the biggest person HongMix finds in the camera. With no person it follows nothing (never a graphic); add `Any` to take the biggest other subject then. After a cut it finds the biggest person again. |
+| `ARFollowAuto` <sup>HM</sup> | Input=graphic, Value=camera | Like ARFollow, on the biggest person HongMix finds in the camera (else the biggest other subject). |
 | `ARFollowStop` <sup>HM</sup> | [Input=graphic] | Stops an AR follow; without Input, all of them. |
 | `ARFollowPosition` <sup>HM</sup> | Input=graphic, Value=Above\|Below\|Left\|Right[,gap] | Where the graphic sits next to its object, and the gap (0–0.3 of the picture). |
 
@@ -632,6 +632,18 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `PTZTrackZoom` <sup>HM</sup> | Input=camera, Value=On\|Off\|Toggle | Zoom along when the person comes closer or goes farther. |
 | `PTZTrackPanLock` <sup>HM</sup> | Input=camera, Value=On\|Off\|Toggle | Holds pan still while tracking. |
 | `PTZTrackTiltLock` <sup>HM</sup> | Input=camera, Value=On\|Off\|Toggle | Holds tilt still while tracking. |
+| `VirtualPTZCreate` <sup>HM</sup> | Input=source, Value=name[,name…][,start=center\|full\|people] | Makes Virtual PTZ inputs: each shows a moving region of the source's picture (no second decode). One input per name; start=people frames the people found in the picture (the extra name: a two-shot of everyone). |
+| `VirtualPTZSelect` <sup>HM</sup> | Input=Virtual PTZ | Selects the Virtual PTZ input the window, joystick and functions without Input work on. |
+| `VirtualPTZPan` <sup>HM</sup> | [Input=Virtual PTZ], [Value=step −1…1] | Moves the box left (−) or right (+) by a share of its width (default 0.1). Turns auto-follow off. |
+| `VirtualPTZTilt` <sup>HM</sup> | [Input=Virtual PTZ], [Value=step −1…1] | Moves the box up (−) or down (+) by a share of its height (default 0.1). Turns auto-follow off. |
+| `VirtualPTZZoom` <sup>HM</sup> | [Input=Virtual PTZ], [Value=step] | Zooms in (+0.1 = 10 % closer, the default) or out (−). Turns auto-follow off. |
+| `VirtualPTZSetBox` <sup>HM</sup> | [Input=Virtual PTZ], Value=x,y,w[,smooth] | Sets the box: top-left corner and width as 0…1 of the source (the height follows the output's shape). smooth = eased move. |
+| `VirtualPTZRecallPreset` <sup>HM</sup> | [Input=Virtual PTZ], Value=preset | Recalls a preset of the input (eased when on air or in one-camera mode). |
+| `VirtualPTZSavePreset` <sup>HM</sup> | [Input=Virtual PTZ], Value=preset (1–99)[,name] | Saves the current box as a preset. |
+| `VirtualPTZFollowOn / VirtualPTZFollowOff / VirtualPTZFollowOnOff` <sup>HM</sup> | [Input=Virtual PTZ] | Auto-follow of the chosen person on / off / toggle. Never zooms: the box keeps its size. |
+| `VirtualPTZFollowFace` <sup>HM</sup> | [Input=Virtual PTZ], Value=A\|B\|C\|D | Follows person A–D (letters as shown in the Virtual PTZ window) and turns auto-follow on. |
+| `VirtualPTZSpeed` <sup>HM</sup> | [Input=Virtual PTZ], Value=0–1 | Follow speed: 0 = smooth, 1 = fast. |
+| `VirtualPTZMode` <sup>HM</sup> | [Input=Virtual PTZ], Value=Cut\|Glide | Cut = a separate camera (default). Glide = one camera that moves: taken from another Virtual PTZ input of the same source, the box glides from there. |
 | `HyperDeckPlay` <sup>HM</sup> | [Device=number or name] | Plays the HyperDeck (Device, else the deck linked to Input=, else the first). |
 | `HyperDeckStop` <sup>HM</sup> | [Device=number or name] | Stops the deck. |
 | `HyperDeckPlayPause` <sup>HM</sup> | [Device=number or name] | Toggles play. |

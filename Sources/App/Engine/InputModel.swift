@@ -629,6 +629,8 @@ struct InputConfig: Codable, Identifiable, Equatable {
     var sonyFingerprint: String? = nil
     /// Virtual input (vMix Virtual Input, VirtualInput.swift): id of the input whose picture it shares; "" = normal input
     var virtualOf: String = ""
+    /// 3.0.0 Virtual PTZ (VirtualPTZ.swift): a virtual input whose picture is a moving box of the original; nil = none
+    var vptz: VirtualPTZConfig? = nil
 
     /// Settings › Mistake prevention: new Teleprompter inputs start with "Never on air" on (default off).
     static let prompterNeverOnAirKey = "prompterNeverOnAir"
@@ -728,6 +730,7 @@ struct InputConfig: Codable, Identifiable, Equatable {
         sonyCamera = c.value(.sonyCamera, d.sonyCamera)
         sonyFingerprint = c.value(.sonyFingerprint, d.sonyFingerprint)
         virtualOf = c.value(.virtualOf, d.virtualOf)
+        vptz = c.value(.vptz, d.vptz)
         busSends = c.value(.busSends, d.busSends)
         mutedBuses = AudioBus.letters(c.value(.mutedBuses, d.mutedBuses))
         if let b: String = try? c.decodeIfPresent(String.self, forKey: .buses) {

@@ -12,7 +12,10 @@ export function choices(state) {
 	// Aux 1–3 (= Output 2–4): the fixed sources first, then every input by number
 	const auxSources = ['Program', 'Preview', 'Clean', 'ME2', 'MultiView'].map((id) => ({ id, label: id })).concat(inputs)
 	const auxes = [1, 2, 3].map((k) => ({ id: String(k), label: `Aux ${k} (Output ${k + 1})` }))
-	return { inputs, cues, mls, messages, overlays, transitions, auxSources, auxes }
+	// Virtual PTZ inputs (HongMix 3.0.0+); '' = the one selected in HongMix
+	const vptz = [{ id: '', label: 'Selected Virtual PTZ' }].concat(
+		(state?.virtualPTZ ?? []).map((v) => ({ id: String(v.input), label: `${v.input}. ${v.name}` })))
+	return { inputs, cues, mls, messages, overlays, transitions, auxSources, auxes, vptz }
 }
 
 const input = (c) => ({
@@ -22,6 +25,28 @@ const input = (c) => ({
 	choices: c.inputs,
 	default: c.inputs[0]?.id ?? '1',
 	allowCustom: true, // a number or a name, also for inputs added later
+})
+
+export const VPTZ_FACES = ['A', 'B', 'C', 'D'].map((f) => ({ id: f, label: `Person ${f}` }))
+export const VPTZ_MOVES = [
+	['left', 'Pan left'], ['right', 'Pan right'], ['up', 'Tilt up'], ['down', 'Tilt down'], ['in', 'Zoom in'], ['out', 'Zoom out'],
+]
+/** Direction → [function, sign of the step]. */
+export function vptzMove(dir) {
+	return {
+		left: ['VirtualPTZPan', -1], right: ['VirtualPTZPan', 1], up: ['VirtualPTZTilt', -1], down: ['VirtualPTZTilt', 1],
+		in: ['VirtualPTZZoom', 1], out: ['VirtualPTZZoom', -1],
+	}[dir] ?? ['VirtualPTZPan', 1]
+}
+/** No input = HongMix uses the selected Virtual PTZ. */
+const withInput = (input, p = {}) => (input ? { input, ...p } : p)
+const vptzInput = (c, allowSelected = true) => ({
+	type: 'dropdown',
+	id: 'input',
+	label: 'Virtual PTZ input',
+	choices: allowSelected ? c.vptz : c.vptz.slice(1),
+	default: allowSelected ? '' : (c.vptz[1]?.id ?? '1'),
+	allowCustom: true,
 })
 
 /** `send(fn, { input, value, player })` calls the API; `call(fn, params)` is the same for generated actions. */
@@ -196,6 +221,53 @@ export function actionDefinitions(state, send, call, log) {
 			callback: (a) => send(a.options.mode),
 		},
 		master_ftb: simple('Master: fade to black (both MEs, toggle)', 'MasterFadeToBlack'),
+		// Virtual PTZ (HongMix 3.0.0+): Input empty = the Virtual PTZ selected in HongMix
+		vptz_select: {
+			name: 'Virtual PTZ: select (joystick / buttons without an input work on it)',
+			options: [vptzInput(c, false)],
+			callback: (a) => send('VirtualPTZSelect', { input: a.options.input }),
+		},
+		vptz_move: {
+			name: 'Virtual PTZ: pan / tilt / zoom step',
+			options: [
+				vptzInput(c),
+				{ type: 'dropdown', id: 'dir', label: 'Move', default: 'right', choices: VPTZ_MOVES.map(([id, label]) => ({ id, label })) },
+				{ type: 'number', id: 'step', label: 'Step (share of the box, 0.01–1)', default: 0.1, min: 0.01, max: 1, step: 0.01 },
+			],
+			callback: (a) => {
+				const [fn, sign] = vptzMove(a.options.dir)
+				return send(fn, withInput(a.options.input, { value: String(sign * (Number(a.options.step) || 0.1)) }))
+			},
+		},
+		vptz_preset: {
+			name: 'Virtual PTZ: recall / save preset',
+			options: [
+				vptzInput(c),
+				{ type: 'dropdown', id: 'mode', label: 'Do', default: 'Recall',
+					choices: [{ id: 'Recall', label: 'Recall' }, { id: 'Save', label: 'Save the current framing' }] },
+				{ type: 'number', id: 'preset', label: 'Preset', default: 1, min: 1, max: 99 },
+			],
+			callback: (a) => send(`VirtualPTZ${a.options.mode}Preset`, withInput(a.options.input, { value: String(a.options.preset) })),
+		},
+		vptz_follow: {
+			name: 'Virtual PTZ: auto-follow on / off / toggle',
+			options: [
+				vptzInput(c),
+				{ type: 'dropdown', id: 'mode', label: 'Do', default: 'OnOff',
+					choices: [{ id: 'OnOff', label: 'Toggle' }, { id: 'On', label: 'On' }, { id: 'Off', label: 'Off' }] },
+			],
+			callback: (a) => send(`VirtualPTZFollow${a.options.mode}`, withInput(a.options.input)),
+		},
+		vptz_follow_face: {
+			name: 'Virtual PTZ: follow person A–D',
+			options: [vptzInput(c), { type: 'dropdown', id: 'face', label: 'Person', default: 'A', choices: VPTZ_FACES }],
+			callback: (a) => send('VirtualPTZFollowFace', withInput(a.options.input, { value: a.options.face })),
+		},
+		vptz_speed: {
+			name: 'Virtual PTZ: follow speed',
+			options: [vptzInput(c), { type: 'number', id: 'speed', label: 'Speed (0 = smooth, 1 = fast)', default: 0.4, min: 0, max: 1, step: 0.05 }],
+			callback: (a) => send('VirtualPTZSpeed', withInput(a.options.input, { value: String(a.options.speed) })),
+		},
 		me2_onoff: {
 			name: 'ME 2: on / off',
 			options: [{ type: 'dropdown', id: 'mode', label: 'Do', default: 'ME2OnOff',

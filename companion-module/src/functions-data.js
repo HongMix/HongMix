@@ -7331,6 +7331,255 @@ export default [
 		]
 	},
 	{
+		"name": "VirtualPTZCreate",
+		"category": "PTZ",
+		"en": "Makes Virtual PTZ inputs: each shows a moving region of the source's picture (no second decode). One input per name; start=people frames the people found in the picture (the extra name: a two-shot of everyone).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": false,
+				"format": "source"
+			},
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "name[,name…][,start=center|full|people]"
+			}
+		]
+	},
+	{
+		"name": "VirtualPTZSelect",
+		"category": "PTZ",
+		"en": "Selects the Virtual PTZ input the window, joystick and functions without Input work on.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": false,
+				"format": "Virtual PTZ"
+			}
+		]
+	},
+	{
+		"name": "VirtualPTZPan",
+		"category": "PTZ",
+		"en": "Moves the box left (−) or right (+) by a share of its width (default 0.1). Turns auto-follow off.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true,
+				"format": "Virtual PTZ"
+			},
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": true,
+				"format": "step −1…1"
+			}
+		]
+	},
+	{
+		"name": "VirtualPTZTilt",
+		"category": "PTZ",
+		"en": "Moves the box up (−) or down (+) by a share of its height (default 0.1). Turns auto-follow off.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true,
+				"format": "Virtual PTZ"
+			},
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": true,
+				"format": "step −1…1"
+			}
+		]
+	},
+	{
+		"name": "VirtualPTZZoom",
+		"category": "PTZ",
+		"en": "Zooms in (+0.1 = 10 % closer, the default) or out (−). Turns auto-follow off.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true,
+				"format": "Virtual PTZ"
+			},
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": true,
+				"format": "step"
+			}
+		]
+	},
+	{
+		"name": "VirtualPTZSetBox",
+		"category": "PTZ",
+		"en": "Sets the box: top-left corner and width as 0…1 of the source (the height follows the output's shape). smooth = eased move.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true,
+				"format": "Virtual PTZ"
+			},
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "x,y,w[,smooth]"
+			}
+		]
+	},
+	{
+		"name": "VirtualPTZRecallPreset",
+		"category": "PTZ",
+		"en": "Recalls a preset of the input (eased when on air or in one-camera mode).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true,
+				"format": "Virtual PTZ"
+			},
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "preset"
+			}
+		]
+	},
+	{
+		"name": "VirtualPTZSavePreset",
+		"category": "PTZ",
+		"en": "Saves the current box as a preset.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true,
+				"format": "Virtual PTZ"
+			},
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "preset (1–99)[,name]"
+			}
+		]
+	},
+	{
+		"name": "{VirtualPTZFollowOn,VirtualPTZFollowOff,VirtualPTZFollowOnOff}",
+		"category": "PTZ",
+		"en": "Auto-follow of the chosen person on / off / toggle. Never zooms: the box keeps its size.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true,
+				"format": "Virtual PTZ"
+			}
+		]
+	},
+	{
+		"name": "VirtualPTZFollowFace",
+		"category": "PTZ",
+		"en": "Follows person A–D (letters as shown in the Virtual PTZ window) and turns auto-follow on.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true,
+				"format": "Virtual PTZ"
+			},
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": false,
+				"values": [
+					"A",
+					"B",
+					"C",
+					"D"
+				]
+			}
+		]
+	},
+	{
+		"name": "VirtualPTZSpeed",
+		"category": "PTZ",
+		"en": "Follow speed: 0 = smooth, 1 = fast.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true,
+				"format": "Virtual PTZ"
+			},
+			{
+				"name": "Value",
+				"type": "number",
+				"optional": false,
+				"min": 0,
+				"max": 1
+			}
+		]
+	},
+	{
+		"name": "VirtualPTZMode",
+		"category": "PTZ",
+		"en": "Cut = a separate camera (default). Glide = one camera that moves: taken from another Virtual PTZ input of the same source, the box glides from there.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true,
+				"format": "Virtual PTZ"
+			},
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": false,
+				"values": [
+					"Cut",
+					"Glide"
+				]
+			}
+		]
+	},
+	{
 		"name": "HyperDeckPlay",
 		"category": "HyperDeck",
 		"en": "Plays the HyperDeck (Device, else the deck linked to Input=, else the first).",

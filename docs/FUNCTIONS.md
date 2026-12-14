@@ -60,9 +60,9 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [스코어보드 (Scoreboard)](#스코어보드-scoreboard) | 4 | 4 | 4 |
 | [런다운 · 예약 · 스크립트 (Rundown & Schedule)](#런다운--예약--스크립트-rundown--schedule) | 9 | 9 | 6 |
 | [창 · 화면 (Windows & UI)](#창--화면-windows--ui) | 17 | 18 | 18 |
-| [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 60 | 67 | 45 |
+| [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 72 | 81 | 59 |
 | [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 23 | 23 | 23 |
-| **합계** | **508** | **700** | **295** |
+| **합계** | **520** | **714** | **309** |
 
 ## 전환 (Transition)
 
@@ -356,7 +356,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `TitleDeskToggle` <sup>HM</sup> | Value | Title Desk: 이 번호나 이름의 카드가 방송 중이 아니면 내보내고, 방송 중이면 내립니다 (점수판·로고 버튼). NEXT는 그대로입니다. |
 | `TitleDeskUpdate` <sup>HM</sup> |  | Title Desk: 방송 중인 NEXT 카드의 바꾼 글자를 바로 내보냅니다 (내리고 올리지 않음). |
 | `ARFollow` <sup>HM</sup> | Input=graphic, Value=camera,x,y,w,h | AR 따라가기: 그래픽(예: 오버레이의 이름 타이틀)이 그 상자(왼쪽 위부터 0…1) 안의 대상 옆에 붙어 따라갑니다. 카메라가 Program에 있을 때만 보입니다. |
-| `ARFollowAuto` <sup>HM</sup> | Input=graphic, Value=camera[,Any] | ARFollow와 같지만, 카메라에서 찾은 가장 큰 사람을 따라갑니다. 사람이 없으면 따라가지 않습니다(그래픽에 붙지 않음). `Any`를 붙이면 사람이 없을 때 가장 큰 다른 대상도 따라갑니다. 컷 뒤에는 가장 큰 사람을 다시 찾습니다. |
+| `ARFollowAuto` <sup>HM</sup> | Input=graphic, Value=camera | ARFollow와 같지만, 카메라에서 찾은 가장 큰 사람(없으면 가장 큰 다른 대상)을 따라갑니다. |
 | `ARFollowStop` <sup>HM</sup> | [Input=graphic] | AR 따라가기를 멈춥니다. Input이 없으면 모두. |
 | `ARFollowPosition` <sup>HM</sup> | Input=graphic, Value=Above\|Below\|Left\|Right[,gap] | 그래픽이 대상 옆 어디에 있을지와 간격(화면의 0–0.3). |
 
@@ -632,6 +632,18 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `PTZTrackZoom` <sup>HM</sup> | Input=camera, Value=On\|Off\|Toggle | 사람이 가까워지거나 멀어지면 줌을 따라 바꿉니다. |
 | `PTZTrackPanLock` <sup>HM</sup> | Input=camera, Value=On\|Off\|Toggle | 추적 중 좌우 이동을 고정합니다. |
 | `PTZTrackTiltLock` <sup>HM</sup> | Input=camera, Value=On\|Off\|Toggle | 추적 중 상하 이동을 고정합니다. |
+| `VirtualPTZCreate` <sup>HM</sup> | Input=source, Value=name[,name…][,start=center\|full\|people] | 가상 PTZ 입력을 만듭니다. 원본 화면의 일부를 움직이며 보여 줍니다(다시 디코딩하지 않음). 이름마다 입력 하나. start=people이면 화면에서 찾은 사람을 차례로 잡고, 남는 이름은 모두를 잡는 투샷이 됩니다. |
+| `VirtualPTZSelect` <sup>HM</sup> | Input=Virtual PTZ | 창·조이스틱과 Input 없는 함수가 다룰 가상 PTZ 입력을 고릅니다. |
+| `VirtualPTZPan` <sup>HM</sup> | [Input=Virtual PTZ], [Value=step −1…1] | 상자를 너비의 비율만큼 왼쪽(−)·오른쪽(+)으로 옮깁니다(기본 0.1). 자동 따라가기는 꺼집니다. |
+| `VirtualPTZTilt` <sup>HM</sup> | [Input=Virtual PTZ], [Value=step −1…1] | 상자를 높이의 비율만큼 위(−)·아래(+)로 옮깁니다(기본 0.1). 자동 따라가기는 꺼집니다. |
+| `VirtualPTZZoom` <sup>HM</sup> | [Input=Virtual PTZ], [Value=step] | 줌인(+0.1 = 10% 가깝게, 기본) 또는 줌아웃(−)합니다. 자동 따라가기는 꺼집니다. |
+| `VirtualPTZSetBox` <sup>HM</sup> | [Input=Virtual PTZ], Value=x,y,w[,smooth] | 상자를 정합니다: 왼쪽 위 모서리와 너비(원본의 0…1, 높이는 출력 비율대로). smooth를 붙이면 부드럽게 움직입니다. |
+| `VirtualPTZRecallPreset` <sup>HM</sup> | [Input=Virtual PTZ], Value=preset | 입력의 프리셋을 불러옵니다(방송 중이거나 '한 카메라' 모드면 부드럽게). |
+| `VirtualPTZSavePreset` <sup>HM</sup> | [Input=Virtual PTZ], Value=preset (1–99)[,name] | 지금 상자를 프리셋으로 저장합니다. |
+| `VirtualPTZFollowOn / VirtualPTZFollowOff / VirtualPTZFollowOnOff` <sup>HM</sup> | [Input=Virtual PTZ] | 고른 사람 자동 따라가기 켜기 / 끄기 / 전환. 줌은 하지 않고 상자 크기를 그대로 둡니다. |
+| `VirtualPTZFollowFace` <sup>HM</sup> | [Input=Virtual PTZ], Value=A\|B\|C\|D | 사람 A–D(가상 PTZ 창에 보이는 글자)를 따라가고 자동 따라가기를 켭니다. |
+| `VirtualPTZSpeed` <sup>HM</sup> | [Input=Virtual PTZ], Value=0–1 | 따라가기 속도: 0 = 부드럽게, 1 = 빠르게. |
+| `VirtualPTZMode` <sup>HM</sup> | [Input=Virtual PTZ], Value=Cut\|Glide | Cut = 따로 있는 카메라(기본). Glide = 움직이는 한 카메라: 같은 원본의 다른 가상 PTZ 입력에서 넘어오면 상자가 그 자리에서 미끄러져 옵니다. |
 | `HyperDeckPlay` <sup>HM</sup> | [Device=number or name] | HyperDeck을 재생합니다 (Device, 없으면 Input=에 연결된 덱, 없으면 첫 덱). |
 | `HyperDeckStop` <sup>HM</sup> | [Device=number or name] | 덱을 멈춥니다. |
 | `HyperDeckPlayPause` <sup>HM</sup> | [Device=number or name] | 재생을 토글합니다. |
