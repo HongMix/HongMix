@@ -290,9 +290,6 @@ final class WebEvents {
     private var computing = false, remoteAt: TimeInterval = 0
     private weak var engine: SwitcherEngine?
 
-    /// Open push connections right now (stats / tests).
-    var clientCount: Int { queue.sync { clients.count } }
-
     private static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
     /// Everything the access check at open depended on (remote control, mode, password, IP list, tally page, web-page

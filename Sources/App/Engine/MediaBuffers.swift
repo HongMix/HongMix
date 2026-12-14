@@ -848,8 +848,6 @@ final class AudioRing {
         mc_audio_drift_destroy(drift)
     }
 
-    var capacitySeconds: Double { lock.lock(); defer { lock.unlock() }; return Double(capacity) / 48000 }
-
     /// 2.8.10: room for a long audio delay (up to 6 s). Only grows; never called on the mixer or an audio I/O
     /// thread (the input's settings call it). The new buffer is allocated outside the lock; the queued
     /// sound is copied over under it (≤ a few hundred µs), so nothing already buffered is lost.
@@ -971,9 +969,6 @@ final class AudioRing {
     func resetDrift(keepRate: Bool) {
         mc_audio_drift_reset(drift, keepRate ? 1 : 0)
     }
-
-    /// Current read-rate correction in ppm (+ = source clock faster than the mixer). Diagnostics only.
-    var driftPPM: Double { (mc_audio_drift_ratio(drift) - 1) * 1_000_000 }
 
     func skip(frames: Int) {
         lock.lock()
