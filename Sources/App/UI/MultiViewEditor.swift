@@ -24,6 +24,8 @@ struct MultiViewEditor: View {
     @ObservedObject var map = DisplayMap.shared
     @ViewState private var selected: UUID? = nil
 
+    init(select: UUID? = nil) { _selected = ViewState(wrappedValue: select) }
+
     private var index: Int {
         if let s = selected, let k = engine.multiViews.firstIndex(where: { $0.id == s }) { return k }
         return 0

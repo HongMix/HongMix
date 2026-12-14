@@ -193,6 +193,19 @@ enum UISnapshots {
         case "engine":       // 2.9.5: Settings › Engine (audio clock, Chromium, one GPU wait)
             return view(EngineOptionsSettings().environment(engine).frame(width: 640, height: 1400),
                         size: NSSize(width: 640, height: 1400), to: path)
+        case "me2settings":  // 2.9.6: Settings › ME 2 (off: the 3 steps; on: steps + details)
+            return view(ME2Settings().environment(engine).frame(width: 640, height: 1000),
+                        size: NSSize(width: 640, height: 1000), to: path)
+        case "settingsview":  // 2.9.6: the whole Settings window content at its fixed size (tab bar clipping)
+            return view(SettingsView().environment(engine), size: NSSize(width: 860, height: 520), to: path)
+        case "me2multiview":  // 2.9.6: the MultiView editor on the ready-made "ME 2" layout (made if missing; ME 2 on)
+            guard engine.me2 != nil else { return "ME 2 off" }
+            let id = engine.ensureME2MultiView()
+            return view(MultiViewEditor(select: id).environment(engine).background(Color(white: 0.12)),
+                        size: NSSize(width: 980, height: 720), to: path)
+        case "me2askoff":     // 2.9.6 test hook: the ME 2 window's "turn ME 2 off?" confirmation (path unused)
+            NotificationCenter.default.post(name: ME2OffButton.askNotification, object: nil)
+            return nil
         case "general":
             return view(GeneralSettings().frame(width: 640, height: 900), size: NSSize(width: 640, height: 900), to: path)
         case "topbar":
