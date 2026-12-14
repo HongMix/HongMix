@@ -903,6 +903,10 @@ final class SwitcherEngine {
 
     func removeInput(_ input: InputSource) {
         InputMonitorWindow.close(input.id)
+        ARFollowWindow.close(input.id)
+        // a removed graphic stops following; follows on a removed camera stop too
+        let ar = ARFollowEngine.shared
+        for (g, f) in ar.follows where g == input.id || f.camera == input.id { ar.stop(graphic: g) }
         inputs.removeAll { $0.id == input.id }
         (input as? VirtualInput)?.link(nil)
         linkVirtualInputs()
@@ -2493,11 +2497,19 @@ final class SwitcherEngine {
         return ids
     }
 
-    private func overlayLayer(_ input: InputSource?, alpha: Float, settings os: OverlaySettings) -> LayerInput {
+    /// `program` / `preview` / `mix` (the transition's progress, nil when none runs): this tick's own state, for AR follow.
+    private func overlayLayer(_ input: InputSource?, alpha: Float, settings os: OverlaySettings,
+                              program: UUID? = nil, preview: UUID? = nil, mix: Float? = nil) -> LayerInput {
         var l = layer(input, mixAlpha: alpha)
-        guard input != nil else { return l }
+        guard let input else { return l }
         let e = alpha * alpha * (3 - 2 * alpha)
-        if os.pip {
+        // AR follow (off unless set up: nil at once): the graphic sits next to an object in its camera, shown
+        // only by as much as that camera is on Program
+        let ar = ARFollowEngine.shared.shift(graphic: input.id, program: program, preview: preview, mix: mix, at: CACurrentMediaTime())
+        if let f = ar {
+            l.params.panX += Float(f.dx * 2)
+            l.params.panY -= Float(f.dy * 2)
+        } else if os.pip {
             l.params.zoom *= os.pipZoom
             l.params.panX += os.pipX
             l.params.panY += os.pipY
@@ -2512,6 +2524,7 @@ final class SwitcherEngine {
             l.params.panX += (1 - e) * 2
             l.params.mixAlpha = 1
         }
+        if let f = ar { l.params.mixAlpha *= Float(f.alpha) }   // after the effect: zoom / slide set their own alpha
         return l
     }
 
@@ -2617,7 +2630,8 @@ final class SwitcherEngine {
         layers[0] = layer(pgm)
         layers[1] = st.transitionActive ? layer(pvw) : LayerInput.empty
         for (i, o) in st.overlays.enumerated() where o.alpha > 0 {
-            layers[2 + i] = overlayLayer(find(o.id), alpha: o.alpha, settings: st.overlaySettings[i])
+            layers[2 + i] = overlayLayer(find(o.id), alpha: o.alpha, settings: st.overlaySettings[i],
+                                         program: st.programID, preview: st.previewID, mix: st.transitionActive ? t : nil)
         }
         if let sg = st.stinger { layers[10] = layer(find(sg.id)) }
         if avs?.testToPGM == true, let tsig = avs?.test { for i in layers.indices { layers[i] = i == 0 ? layer(tsig) : LayerInput.empty } }

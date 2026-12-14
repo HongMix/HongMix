@@ -3455,5 +3455,20 @@
   "충돌 반복": "Crash loop",
   "30초 안에 두 번 종료되어 다시 시작했습니다. NDI 입력을 1초 간격으로 하나씩 연결합니다.": "HongMix stopped twice within 30 seconds and was restarted. NDI inputs connect one at a time, 1 second apart.",
   "GPU 대기 한 번 (실험적)": "One GPU wait (experimental)",
-  "Program·Preview·버스·디스플레이가 패스마다가 아니라 프레임마다 한 번만 GPU를 기다립니다. 렌더는 조금 빨라지지만, 시험에서 NDI로 되돌려 받는 소리의 끊김이 늘었습니다. 앱을 다시 시작하면 적용됩니다.": "Program, Preview, buses and displays wait for the GPU once per frame instead of once per pass. Rendering gets a little faster, but in testing, sound received back over NDI had more dropouts. Takes effect when the app restarts."
+  "Program·Preview·버스·디스플레이가 패스마다가 아니라 프레임마다 한 번만 GPU를 기다립니다. 렌더는 조금 빨라지지만, 시험에서 NDI로 되돌려 받는 소리의 끊김이 늘었습니다. 앱을 다시 시작하면 적용됩니다.": "Program, Preview, buses and displays wait for the GPU once per frame instead of once per pass. Rendering gets a little faster, but in testing, sound received back over NDI had more dropouts. Takes effect when the app restarts.",
+  "AR: 그래픽이 따라가게…": "AR: follow with a graphic…",
+  "이 카메라에서 사람·말·차를 고르면 이름 타이틀 같은 그래픽이 그 위나 아래에 붙어 따라갑니다": "Pick a person, horse or car in this camera and a graphic, such as a name title, sticks above or below it and follows it",
+  "AR 따라가기 · %@": "AR follow · %@",
+  "노란 상자(사람·말·차)를 클릭하거나 따라갈 것 주위로 상자를 그리세요.": "Click a yellow box (person, horse, car), or drag a box around what to follow.",
+  "그래픽": "Graphic",
+  "따라가게 할 그래픽 (예: 이름 타이틀). 투명 배경이 있는 입력.": "The graphic that follows (for example a name title): an input with a transparent background.",
+  "가장 큰 것 따라가기": "Follow the biggest",
+  "찾은 사람 중 가장 큰 사람을, 없으면 가장 큰 대상을 따라갑니다": "Follows the biggest person found, or else the biggest subject",
+  "멈추기": "Stop",
+  "그래픽은 오버레이 버튼으로 켜고 끕니다. 이 카메라가 Program에 있을 때만 보이고, 대상을 놓치면 사라졌다가 다시 찾으면 나타납니다. 추적은 이 카메라가 Preview나 Program에 있을 때만 돌아서, Program으로 넘길 때 이미 자리를 잡고 있습니다.": "Turn the graphic on and off with an overlay button. It shows only while this camera is on Program; it fades out when the object is lost and back in when it is found again. Tracking runs only while this camera is on Preview or Program, so the graphic is already in place when you take it to Program.",
+  "따라가는 중": "Following",
+  "놓침, 다시 찾는 중...": "Lost, looking again...",
+  "대기: Program·Preview에 없음": "Waiting: not on Program or Preview",
+  "따라가지 않음": "Not following",
+  "찾은 것이 없습니다": "Nothing found"
 }

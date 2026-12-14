@@ -1479,6 +1479,36 @@ enum APIProcessor {
             guard p.count == 2, !p[1].isEmpty, let n = Int(p[0]), i.layers.indices.contains(n - 1) else { return "Value=layer,preset name" }
             LayerPresetStore.shared.add(LayerPreset(name: String(p[1].prefix(60)), from: i.layers[n - 1]))
 
+        case "arfollow", "arfollowauto":
+            // HongMix AR follow: Input = the graphic (e.g. a name title on an overlay); Value = camera[,x,y,w,h]
+            // (the object's box, 0…1 from the top left). ArFollowAuto: the biggest person / subject found.
+            guard let g = input else { return needInput() }
+            let p = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            guard let cam = resolveInput(p.first, e), cam.id != g.id else { return "Value=camera[,x,y,w,h]" }
+            if fn == "arfollow" {
+                let n = p.dropFirst().compactMap { Double($0) }
+                guard n.count == 4, n.allSatisfy({ $0.isFinite }), n[2] > 0, n[3] > 0 else { return "Value=camera,x,y,w,h (0…1)" }
+                let box = CGRect(x: n[0], y: n[1], width: n[2], height: n[3]).intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+                guard !box.isEmpty else { return "Box outside the picture" }
+                return ARFollowEngine.shared.follow(graphic: g, camera: cam, box: box) ? nil : "At most 8 AR follows"
+            }
+            guard cam.video.age < 0.5, let pb = cam.video.latest() else { return "No picture from the camera" }
+            ARFinder.search(pb) { [weak g, weak cam] found in   // Vision on the finder's own queue, a small proxy
+                guard let b = ARFinder.biggest(found), let g, let cam else { e.lastMessage = "ARFollowAuto: " + L("찾은 것이 없습니다"); return }
+                ARFollowEngine.shared.follow(graphic: g, camera: cam, box: b)
+            }
+
+        case "arfollowstop":   // Input = the graphic; none = every AR follow
+            if let g = input { ARFollowEngine.shared.stop(graphic: g.id) } else { ARFollowEngine.shared.stopAll() }
+
+        case "arfollowposition":   // Input = the graphic; Value = Above|Below|Left|Right[,gap 0…0.3]
+            guard let g = input, var s = ARFollowEngine.shared.follows[g.id] else { return "Input is not an AR follow" }
+            let p = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+            guard let a = p.first.flatMap(ARAnchor.init(rawValue:)) else { return "Value=Above|Below|Left|Right[,gap]" }
+            s.anchor = a
+            if p.count > 1 { guard let gap = Double(p[1]), gap.isFinite else { return "Gap 0…0.3" }; s.gap = CGFloat(min(max(gap, 0), 0.3)) }
+            ARFollowEngine.shared.set(s, for: g.id)
+
         case "layertrim":
             // HongMix extension: Value = layer — "Trim Transparent Background" (crop the layer to the visible
             // pixels of its source; titles / PNGs with alpha)
