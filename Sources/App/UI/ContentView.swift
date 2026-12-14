@@ -939,6 +939,8 @@ struct BottomBar: View {
             // 2.9.5 (승훈): PTZ, Talent Cue, Video Cue, MultiLayouts, Remote Guests moved into Tools
             ToolBarWindowButton(title: "MultiView", symbol: "rectangle.split.3x3", windowID: "multiview",
                                 help: L("MultiView — 레이아웃 · 칸마다 화면 선택 · 여러 개 만들어 모니터에 보내기"))
+            Spacer()
+            // 2.9.6 (승훈): Audio Mixer toggle and ⋯ Tools sit at the right end of the bar
             Button {
                 engine.mixerVisible.toggle()
             } label: {
@@ -990,7 +992,6 @@ struct BottomBar: View {
             .menuIndicator(.hidden)
             .help(L("도구: MultiCorder, 모든 출력, Overlay, 큐시트, 스케줄, 자막, 상황판, 스냅샷"))
 
-            Spacer()
             // 2.9.5 (승훈): no orange status text in the bar; Statistics moved to the far left
         }
         .padding(.horizontal, AppSkin.isMono ? 10 : 8)
