@@ -1,14 +1,14 @@
 import SwiftUI
 import AppKit
 
-/// 2.9.6 option "AppKit tile grid" (`defaults write <bundle id> tileGridAppKit -bool true`, read at launch, off by
+/// 2.9.6 option "AppKit tile grid" (`defaults write <bundle id> tileGridAppKit -bool true`, read at launch; ON by default since 2.9.6 — `-bool false` = the SwiftUI LazyVGrid as before; was off by
 /// default). A profile of the input area showed every scroll step running a SwiftUI graph update with LazyVGrid
 /// placement (measureBackwards over the tiles) and the ScrollView's content size. Here the input area is an
 /// NSScrollView whose document view holds one NSHostingController per tile (and one for the folded-inputs rail),
 /// laid out by hand in the same adaptive columns, padding and spacing. A scroll step only moves the clip view; a
 /// tile's change updates only that tile's small view graph.
 enum TileGridAppKit {
-    static let enabled = UserDefaults.standard.bool(forKey: "tileGridAppKit")
+    static let enabled = UserDefaults.standard.object(forKey: "tileGridAppKit") as? Bool ?? true   // 2.9.6: on by default (승훈, frozen A/B: scroll hitches 908 → 24)
 }
 
 struct AppKitTileGrid: NSViewRepresentable {
