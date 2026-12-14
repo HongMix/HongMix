@@ -637,6 +637,9 @@ struct InputGrid: View {
                         }
                     }
                     .padding(6)
+                    // Same room as the AppKit grid: the glass bottom bar floats over the input area's bottom edge,
+                    // so without it the last row's bus buttons stay under the bar at the scroll end.
+                    .padding(.bottom, AppKitTileDocView.bottomBarInset)
                     .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
                 }
                 .background { if TileGrid.enabled { TileGridHost() } }

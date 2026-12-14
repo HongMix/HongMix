@@ -1809,10 +1809,10 @@ enum APIProcessor {
     }
 
     /// AddInput Value="Type|Path", e.g. "Video|/Users/me/a.mp4", "Image|…", "Colour|#FF0000", "NDI|MACHINE (Src)",
-    /// "Stream|srt://…", "Title|LowerThird", "VideoCue", "MultiLayout"
+    /// "Stream|srt://…", "Title|LowerThird", "VideoCue", "MultiLayout", "Replay|A"
     private static func addInput(_ value: String, _ e: SwitcherEngine) -> String? {
         var parts = value.split(separator: "|", maxSplits: 1).map(String.init)
-        if parts.count == 1, ["videocue", "multilayout", "clock", "videocall", "guest", "testsignal", "audioplayer", "title", "gt", "xaml"].contains(parts[0].lowercased()) { parts.append("") }    // no path needed (2.9.6: Title| = Lower Third)
+        if parts.count == 1, ["videocue", "multilayout", "clock", "videocall", "guest", "testsignal", "audioplayer", "title", "gt", "xaml", "replay"].contains(parts[0].lowercased()) { parts.append("") }    // no path needed (2.9.6: Title| = Lower Third)
         guard parts.count == 2 else { return "Value=Type|Path" }
         let type = parts[0].lowercased(), arg = parts[1]
         // 2.9.3: from another device, local files only from media places, stream / web inputs only network addresses
@@ -1885,6 +1885,10 @@ enum APIProcessor {
         case "audio", "audioinput":
             c = InputConfig(kind: .audio, name: arg.isEmpty ? "Audio" : arg)
             c.audioDeviceID = CameraInput.audioDevices().first { $0.localizedName == arg || $0.uniqueID == arg }?.uniqueID ?? ""
+        case "replay":                         // 2.9.6: Value=Replay|A or Replay|B (Instant Replay channel input; A when empty)
+            let ch = arg.uppercased() == "B" || arg == "2" ? 1 : 0
+            c = InputConfig(kind: .replay, name: ch == 0 ? "Replay A" : "Replay B")
+            c.replayChannel = ch
         case "title", "gt", "xaml":
             let t = TitleTemplate.allCases.first { $0.rawValue.caseInsensitiveCompare(arg) == .orderedSame } ?? .lowerThird
             c = InputConfig(kind: .title, name: t.label)

@@ -1,0 +1,167 @@
+"""Shared helpers for the release's item-by-item functional regression (scripts/regress/p1.py … p8.py).
+Paths come from the environment so the suite runs from any clone:
+  HONGMIX_APP            the test build (default <repo>/build/cli/HongMix.app)
+  HONGMIX_REGRESS_OUT    results, state dumps, winlist binary (default $TMPDIR/hongmix-regress)
+  HONGMIX_REGRESS_DIR    test folder for recordings / replay / stream files (deleted by the operator afterwards)
+  HONGMIX_REGRESS_MEDIA  test media (default <repo>/build/stress/media, made by scripts/make-test-media.sh)
+  HONGMIX_CRASH_BASELINE file listing the DiagnosticReports names present before the run (optional)
+"""
+import json, os, subprocess, sys, time, urllib.parse, urllib.request, re, tempfile
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, REPO + "/scripts/stress")
+import hongmix_stress as hs
+APP = os.environ.get("HONGMIX_APP", REPO + "/build/cli/HongMix.app")
+EXE = APP + "/Contents/MacOS/HongMix"
+T = os.environ.get("HONGMIX_REGRESS_OUT", os.path.join(tempfile.gettempdir(), "hongmix-regress"))
+REG = os.environ.get("HONGMIX_REGRESS_DIR", T + "/files")
+MEDIA = os.environ.get("HONGMIX_REGRESS_MEDIA", REPO + "/build/stress/media")
+SHOTS = os.environ.get("HONGMIX_REGRESS_SHOTS", T + "/shots")
+CRASH_BASELINE = os.environ.get("HONGMIX_CRASH_BASELINE", T + "/crash-baseline.txt")
+os.makedirs(T, exist_ok=True); os.makedirs(REG, exist_ok=True)
+BUNDLE = hs.BUNDLE
+RESULTS = T + "/results.jsonl"
+
+def api(fn=None, timeout=10, **p):
+    q = {}
+    if fn: q["Function"] = fn
+    for k, v in p.items():
+        q[k[0].upper() + k[1:]] = v
+    url = hs.API + ("?" + urllib.parse.urlencode(q) if q else "")
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as r:
+            return r.status, r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8", "replace")
+    except Exception as e:
+        return -1, str(e)
+
+def ok(fn, **p):
+    s, t = api(fn, **p)
+    return s == 200 and "success" in t.lower(), s, t[:200]
+
+def rec(area, name, passed, detail=""):
+    with open(RESULTS, "a") as f:
+        f.write(json.dumps({"area": area, "name": name, "pass": passed, "detail": str(detail)[:400], "t": time.strftime("%H:%M:%S")}, ensure_ascii=False) + "\n")
+    print(("PASS " if passed else "FAIL ") + area + " / " + name + " : " + str(detail)[:200], flush=True)
+
+def pid():
+    out = subprocess.run(["pgrep", "-x", "HongMix"], capture_output=True, text=True).stdout.split()
+    return [int(x) for x in out]
+
+def ours_only():
+    """Every running HongMix must be our test build."""
+    for p in pid():
+        path = subprocess.run(["ps", "-o", "comm=", "-p", str(p)], capture_output=True, text=True).stdout.strip()
+        if not path.startswith(APP):
+            raise SystemExit(f"OTHER HongMix running: pid {p} {path}")
+    return pid()
+
+def alive():
+    s, _ = api("", timeout=5)
+    return s == 200
+
+def crashes():
+    base = set(open(CRASH_BASELINE).read().split()) if os.path.exists(CRASH_BASELINE) else set()
+    now = [x for x in os.listdir(os.path.expanduser("~/Library/Logs/DiagnosticReports")) if "HongMix" in x or "hongmix" in x.lower()]
+    return sorted(set(now) - base)
+
+def state():
+    return api()[1]
+
+def launch(wait=60):
+    if ours_only(): raise SystemExit("already running")
+    subprocess.run(["open", "-g", "-n", APP])
+    t0 = time.time()
+    while time.time() - t0 < wait:
+        if api(timeout=3)[0] == 200:
+            time.sleep(4)
+            ours_only()
+            api("DoNotDisturbOff"); api("SetHeadphonesVolume", value="0")
+            return True
+        time.sleep(1)
+    return False
+
+def quit_app():
+    for fn in ("StopRecording", "StopExternal", "StopStreaming", "StopMultiCorder", "ReplayStopRecording", "AudioPlayerStop"):
+        api(fn)
+    time.sleep(2)
+    for p in ours_only():
+        pass
+    subprocess.run(["osascript", "-e", "with timeout of 30 seconds", "-e", f'tell application id "{BUNDLE}" to quit', "-e", "end timeout"], capture_output=True)
+    for _ in range(40):
+        if not pid(): return True
+        time.sleep(0.5)
+    for p in ours_only():
+        subprocess.run(["kill", str(p)])
+    time.sleep(3)
+    return not pid()
+
+def windows():
+    ps = ours_only()
+    if not ps: return []
+    wl = T + "/winlist"
+    if not os.path.exists(wl):   # small CGWindowList helper (window names / ids of one pid)
+        subprocess.run(["swiftc", "-O", "-o", wl, HERE + "/winlist.swift"], capture_output=True)
+    out = subprocess.run([wl, str(ps[0])], capture_output=True, text=True).stdout
+    return [w for w in json.loads(out or "[]") if w["layer"] == 0 and w["w"] > 50 and w["h"] > 50 and w["onscreen"]]
+
+def shot(win_id, path):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    r = subprocess.run(["screencapture", "-x", "-o", "-l", str(win_id), path], capture_output=True, text=True)
+    return os.path.exists(path)
+
+def defaults_write(key, typ, val):
+    subprocess.run(["defaults", "write", BUNDLE, key, "-" + typ, str(val)])
+
+
+# --- timing-robust checks (2.9.6): poll instead of one fixed sleep ---------------------------------------------
+def poll(get, cond, timeout, step=0.1):
+    """Calls get() until cond(value) holds or timeout seconds pass; returns (held, last value)."""
+    t0 = time.time()
+    while True:
+        v = get()
+        if cond(v): return True, v
+        if time.time() - t0 >= timeout: return False, v
+        time.sleep(step)
+
+def meter(tag, x=None):
+    """meterF1 of <master>, <busA> … in the XML state (-1 when missing)."""
+    x = x if x is not None else state()
+    r = re.search(rf'<{tag} [^>]*meterF1="([\d.]+)"', x)
+    return float(r.group(1)) if r else -1
+
+def input_meter(number):
+    r = re.search(rf'number="{number}"[^>]*meterF1="([\d.]+)"', state())
+    return float(r.group(1)) if r else -1
+
+def wait_silent(get, limit=0.003, timeout=3.0):
+    """Meters fall over a few frames (ballistics): silent = below limit within timeout seconds."""
+    return poll(get, lambda v: 0 <= v < limit, timeout)
+
+def bus_tag(tag, x=None):
+    x = x if x is not None else state()
+    r = re.search(rf'<{tag} [^>]*>', x)
+    return r.group(0) if r else ""
+
+def wait_bus(tag, attr, timeout=1.0):
+    """Bus state after a call: polls up to timeout s for attr (e.g. 'muted="True"') on <tag>."""
+    return poll(lambda: bus_tag(tag), lambda v: attr in v, timeout)
+
+def jstate():
+    with urllib.request.urlopen(hs.API + "state", timeout=10) as r:
+        return json.loads(r.read())
+
+def input_number(type_=None, title=None):
+    """Number of the first input matching type and/or title in the XML state (None when missing)."""
+    for n, ty, ti in re.findall(r'<input key="[^"]*" number="(\d+)" type="([^"]*)" title="([^"]*)"', state()):
+        if (type_ is None or ty == type_) and (title is None or ti == title): return n
+    return None
+
+def ensure_replay_inputs():
+    """Instant Replay channel inputs (precondition of ReplayPlayLastEventToOutput): adds Replay A / B if missing.
+    Returns Replay A's input number."""
+    for ch in ("A", "B"):
+        if input_number(title="Replay " + ch) is None:
+            api("AddInput", value="Replay|" + ch); time.sleep(1)
+    return input_number(title="Replay A")
