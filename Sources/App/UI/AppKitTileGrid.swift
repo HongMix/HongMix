@@ -19,6 +19,8 @@ struct AppKitTileGrid: NSViewRepresentable {
     let minWidth: CGFloat
     let maxWidth: CGFloat
     let dockLeft: Bool
+    /// Fills the document view behind the tiles: the area's right-click menu and file drop.
+    let backdrop: AnyView
 
     func makeNSView(context: Context) -> NSScrollView {
         let sv = NSScrollView()
@@ -40,6 +42,7 @@ struct AppKitTileGrid: NSViewRepresentable {
 
     private func update(_ doc: AppKitTileDocView) {
         let engine = engine, sheet = $sheet, dockLeft = dockLeft
+        doc.setBackdrop(AnyView(backdrop.environment(engine).environment(\.colorScheme, .dark)))
         doc.minWidth = minWidth
         doc.maxWidth = maxWidth
         doc.setRail(folded.isEmpty ? nil : AnyView(FoldedRail(engine: engine, folded: folded, sheet: sheet)))
@@ -80,6 +83,17 @@ final class AppKitTileDocView: NSView {
         c.view.translatesAutoresizingMaskIntoConstraints = true
         addSubview(c.view)
         return c
+    }
+
+    private var backdrop: NSHostingController<AnyView>?
+    func setBackdrop(_ view: AnyView) {
+        if let b = backdrop { b.rootView = view; return }
+        let c = NSHostingController(rootView: view)
+        c.sizingOptions = []
+        c.view.translatesAutoresizingMaskIntoConstraints = true
+        addSubview(c.view, positioned: .below, relativeTo: nil)
+        backdrop = c
+        needsLayout = true
     }
 
     func setRail(_ view: AnyView?) {
@@ -171,5 +185,6 @@ final class AppKitTileDocView: NSView {
         let total = max(clip.bounds.height, max(120, contentH + pad * 2))
         let size = NSSize(width: width, height: total)
         if frame.size != size { setFrameSize(size) }
+        if let b = backdrop, b.view.frame != bounds { b.view.frame = bounds }
     }
 }

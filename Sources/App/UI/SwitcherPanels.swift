@@ -605,7 +605,9 @@ struct InputGrid: View {
                     // 2.9.6 option: AppKit scroll view, one hosting view per tile — a scroll step does no SwiftUI work
                     AppKitTileGrid(engine: engine, folded: foldedInputs, expanded: expandedInputs, sheet: $sheet,
                                    minWidth: inputDockLeft ? 180 : widths.0, maxWidth: inputDockLeft ? 260 : widths.1,
-                                   dockLeft: inputDockLeft)
+                                   dockLeft: inputDockLeft,
+                                   backdrop: AnyView(InputAreaBackdrop(engine: engine, dropTarget: Binding(get: { fileDropTarget },
+                                                                                                           set: { fileDropTarget = $0 }))))
                         .frame(maxWidth: .infinity, minHeight: 120)
                         .background { if TileGrid.enabled { TileGridHost() } }
                 } else {
@@ -660,7 +662,18 @@ struct InputGrid: View {
         }
         .frame(width: inputDockLeft ? 290 : nil)
         .background(BrushedMetal(base: Theme.window))
-        .contextMenu {
+        .contextMenu { InputAreaMenuItems(engine: engine) }
+    }
+}
+
+/// The input area's right-click menu (2.9.6: one view, for the SwiftUI grid and the AppKit grid's backdrop).
+struct InputAreaMenuItems: View {
+    let engine: SwitcherEngine
+    @AppStorage("inputSize") private var inputSize = 1
+    @AppStorage("compactInputTiles") private var compactInputTiles = false
+    @AppStorage("tileButtonsOnHover") private var tileButtonsOnHover = false
+
+    var body: some View {
             Picker(L("입력 크기"), selection: $inputSize) {
                 Text(L("작게")).tag(0)
                 Text(L("보통")).tag(1)
@@ -677,7 +690,19 @@ struct InputGrid: View {
             Button(L("오디오 전용 입력만 접기")) {
                 engine.inputs.forEach { if $0.kind == .audio { $0.collapsed = true } }
             }
-        }
+    }
+}
+
+/// AppKit tile grid: the empty area behind the tiles keeps the input area's right-click menu and Finder file drop
+/// (a drop on a tile still goes to the tile).
+struct InputAreaBackdrop: View {
+    let engine: SwitcherEngine
+    @Binding var dropTarget: Bool
+
+    var body: some View {
+        Color.clear.contentShape(Rectangle())
+            .onDrop(of: [.fileURL], isTargeted: $dropTarget) { providers in FileDrop.add(providers, engine: engine) }
+            .contextMenu { InputAreaMenuItems(engine: engine) }
     }
 }
 
