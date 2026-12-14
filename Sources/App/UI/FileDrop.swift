@@ -155,7 +155,21 @@ enum FileDrop {
                                   : Lf("%@(으)로 바꿉니다. 위치·색보정·오디오 설정은 그대로 유지됩니다.", u.lastPathComponent)
         a.addButton(withTitle: L("취소"))     // default (Return) = cancel
         a.addButton(withTitle: L("바꾸기"))
-        guard a.runModal() == .alertSecondButtonReturn else { return }
+        // 2.9.6: a sheet on the switcher (or a floating window), never runModal() — the TestReplaceFile API calls
+        // this from a main-queue block, and a modal loop there held the API / Companion / tally until answered.
+        let done: (NSApplication.ModalResponse) -> Void = { r in
+            guard r == .alertSecondButtonReturn else { return }
+            apply(input, new: new, engine: engine)
+        }
+        if let w = NSApp.keyWindow ?? FullscreenOutput.switcherWindow ?? NSApp.mainWindow, w.attachedSheet == nil {
+            a.beginSheetModal(for: w, completionHandler: done)
+        } else {
+            NonModalAlert.show(a, focus: NSApp.isActive, done: done)
+        }
+    }
+
+    private static func apply(_ input: InputSource, new: InputConfig, engine: SwitcherEngine) {
+        guard engine.inputs.contains(where: { $0.id == input.id }) else { return }     // closed while asking
         // keep everything the operator set on the input (position, colour, key, audio, layers …); swap the source
         var c = input.currentConfig()
         c.kind = new.kind
