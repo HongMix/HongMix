@@ -279,7 +279,26 @@ final class AudioMixer: ObservableObject {
     func refreshUnderflowOptions() {
         let c = UserDefaults.standard.bool(forKey: AudioUnderflow.concealKey)
         let j = UserDefaults.standard.bool(forKey: AudioUnderflow.jitterKey)
+        seenUnderflowOptions = (c, j)
         lock.lock(); concealOn = c; adaptiveJitterOn = j; lock.unlock()
+    }
+
+    /// 2.9.6: UserDefaults.didChangeNotification comes on whatever thread wrote any key (a render, network or
+    /// audio queue may write defaults). Hop to main first, and take the mixer lock only when one of the two
+    /// underflow keys really changed.
+    private var seenUnderflowOptions: (Bool, Bool)?     // main (and init)
+    private var underflowRefreshQueued = false          // main
+    private func defaultsChanged() {
+        guard !underflowRefreshQueued else { return }
+        underflowRefreshQueued = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.underflowRefreshQueued = false
+            let now = (UserDefaults.standard.bool(forKey: AudioUnderflow.concealKey),
+                       UserDefaults.standard.bool(forKey: AudioUnderflow.jitterKey))
+            if let seen = self.seenUnderflowOptions, seen == now { return }
+            self.refreshUnderflowOptions()
+        }
     }
 
     // Output devices (8 bus routes + headphone monitor). AVAudioEngine stops for good on a device
@@ -352,7 +371,9 @@ final class AudioMixer: ObservableObject {
         slots = outs
         refreshUnderflowOptions()
         defaultsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: nil) {
-            [weak self] _ in self?.refreshUnderflowOptions()
+            [weak self] _ in
+            if Thread.isMainThread { self?.defaultsChanged() }
+            else { DispatchQueue.main.async { self?.defaultsChanged() } }
         }
     }
 
