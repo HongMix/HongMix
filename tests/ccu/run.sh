@@ -6,5 +6,5 @@ cd "$(dirname "$0")/../.."
 OUT="${1:-${TMPDIR:-/tmp}/hongmix-ccu-test}"
 mkdir -p "$OUT"
 swiftc -O -module-cache-path "$OUT/mcache" -o "$OUT/ccu_test" \
-  Sources/App/Engine/CameraControl.swift tests/ccu/main.swift
+  Sources/App/Engine/CameraControl.swift Sources/App/Engine/CCUProtocols.swift tests/ccu/main.swift
 "$OUT/ccu_test"

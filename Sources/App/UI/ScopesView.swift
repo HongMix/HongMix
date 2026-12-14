@@ -15,6 +15,10 @@ final class ScopeAnalyzer: ObservableObject {
     @Published private(set) var clipLow: Double = 0      // % of samples ≤ 0 IRE
     @Published var source: Source = .output
     @Published var gain: Double = 1.5
+    /// 2.9.6 CCU: an exposure / focus aid drawn over the picture, from the same downscaled samples (only when on).
+    enum Overlay: Int { case none, falseColor, zebra, peaking }
+    var overlayMode: Overlay = .none { didSet { if overlayMode == .none { overlay = nil } } }
+    @Published private(set) var overlay: CGImage?
 
     private var timer: Timer?
     private let queue = DispatchQueue(label: "scopes", qos: .utility)
@@ -43,25 +47,26 @@ final class ScopeAnalyzer: ObservableObject {
     private func update() {
         guard !busy, let pb = frame() else { return }
         busy = true
-        let g = gain
+        let g = gain, ov = overlayMode
         queue.async { [weak self] in
-            let r = ScopeAnalyzer.analyze(pb, gain: g)
+            let r = ScopeAnalyzer.analyze(pb, gain: g, overlay: ov)
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 self.busy = false
                 if let r = r {
                     self.waveform = r.wave; self.parade = r.parade; self.vector = r.vector; self.histogram = r.hist
                     self.clipHigh = r.hi; self.clipLow = r.lo
+                    self.overlay = self.overlayMode == .none ? nil : r.overlay
                 }
             }
         }
     }
 
-    struct Result { let wave, parade, vector, hist: CGImage?; let hi, lo: Double }
+    struct Result { let wave, parade, vector, hist: CGImage?; let hi, lo: Double; var overlay: CGImage? = nil }
 
     static let cols = 480, rows = 216     // ~100k samples: smooth traces without costing much
 
-    static func analyze(_ pb: CVPixelBuffer, gain: Double) -> Result? {
+    static func analyze(_ pb: CVPixelBuffer, gain: Double, overlay: Overlay = .none) -> Result? {
         let fmt = CVPixelBufferGetPixelFormatType(pb)
         guard CVPixelBufferLockBaseAddress(pb, .readOnly) == kCVReturnSuccess else { return nil }
         defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
@@ -72,11 +77,14 @@ final class ScopeAnalyzer: ObservableObject {
         var vec = [UInt32](repeating: 0, count: 256 * 256)
         var hist = [UInt32](repeating: 0, count: 3 * 256)
         var hi = 0, lo = 0, total = 0
+        var luma = overlay == .none ? [] : [UInt8](repeating: 0, count: C * R)
+        var row = 0
 
         @inline(__always) func add(_ x: Int, _ r: Float, _ gg: Float, _ b: Float) {
             let y = 0.2126 * r + 0.7152 * gg + 0.0722 * b
             let yi = max(0, min(255, Int(y * 255)))
             wave[x * 256 + yi] += 1
+            if !luma.isEmpty { luma[row * C + x] = UInt8(yi) }
             let ri = max(0, min(255, Int(r * 255))), gi = max(0, min(255, Int(gg * 255))), bi = max(0, min(255, Int(b * 255)))
             par[(0 * C + x) * 256 + ri] += 1
             par[(1 * C + x) * 256 + gi] += 1
@@ -96,11 +104,12 @@ final class ScopeAnalyzer: ObservableObject {
             let stride = CVPixelBufferGetBytesPerRow(pb)
             let p = base.assumingMemoryBound(to: UInt8.self)
             for ry in 0..<R {
+                row = ry
                 let sy = min(h - 1, ry * h / R)
-                let row = p + sy * stride
+                let line = p + sy * stride
                 for x in 0..<C {
                     let sx = min(w - 1, x * w / C)
-                    let px = row + sx * 4
+                    let px = line + sx * 4
                     add(x, Float(px[2]) / 255, Float(px[1]) / 255, Float(px[0]) / 255)
                 }
             }
@@ -112,6 +121,7 @@ final class ScopeAnalyzer: ObservableObject {
             let cdiv = CVPixelBufferGetHeightOfPlane(pb, 1) >= h ? 1 : 2   // 4:2:2: one CbCr row per line
             let yp = yb.assumingMemoryBound(to: UInt8.self), cp = cb.assumingMemoryBound(to: UInt8.self)
             for ry in 0..<R {
+                row = ry
                 let sy = min(h - 1, ry * h / R)
                 for x in 0..<C {
                     let sx = min(w - 1, x * w / C)
@@ -134,7 +144,43 @@ final class ScopeAnalyzer: ObservableObject {
         let vec8 = trace(vec, width: 256, height: 256, scale: k * 400 / Float(total), tint: (0.5, 1, 0.6), transpose: false, graticule: true)
         let hist8 = histImage(hist)
         let t = Double(max(1, total))
-        return Result(wave: wave8, parade: par8, vector: vec8, hist: hist8, hi: Double(hi) / t * 100, lo: Double(lo) / t * 100)
+        return Result(wave: wave8, parade: par8, vector: vec8, hist: hist8, hi: Double(hi) / t * 100, lo: Double(lo) / t * 100,
+                      overlay: luma.isEmpty ? nil : overlayImage(luma, cols: C, rows: R, mode: overlay))
+    }
+
+    /// False colour (IRE bands), zebra (≥ 95 IRE, stripes) or focus peaking (strong edges, orange). RGBA with alpha.
+    static func overlayImage(_ y: [UInt8], cols C: Int, rows R: Int, mode: Overlay) -> CGImage? {
+        var px = [UInt8](repeating: 0, count: C * R * 4)
+        func put(_ i: Int, _ r: UInt8, _ g: UInt8, _ b: UInt8, _ a: UInt8) { px[i * 4] = r; px[i * 4 + 1] = g; px[i * 4 + 2] = b; px[i * 4 + 3] = a }
+        for ry in 0..<R {
+            for x in 0..<C {
+                let i = ry * C + x, v = Int(y[i]), ire = v * 100 / 255
+                switch mode {
+                case .falseColor:
+                    switch ire {
+                    case ..<3: put(i, 120, 40, 160, 255)        // crushed: purple
+                    case ..<10: put(i, 30, 70, 220, 255)        // near black: blue
+                    case 40..<50: put(i, 40, 170, 60, 255)      // 18 % grey: green
+                    case 55..<65: put(i, 240, 130, 170, 255)    // skin: pink
+                    case 92..<98: put(i, 240, 220, 40, 255)     // near clip: yellow
+                    case 98...: put(i, 230, 40, 30, 255)        // clipped: red
+                    default: let gr = UInt8(v); put(i, gr, gr, gr, 255)
+                    }
+                case .zebra:
+                    if ire >= 95, ((x + ry) / 3) % 2 == 0 { put(i, 255, 255, 255, 210) }
+                case .peaking:
+                    guard x > 0, x < C - 1, ry > 0, ry < R - 1 else { continue }
+                    let gx = abs(Int(y[i + 1]) - Int(y[i - 1])), gy = abs(Int(y[i + C]) - Int(y[i - C]))
+                    if gx + gy > 70 { put(i, 255, 140, 30, 255) }
+                case .none: break
+                }
+            }
+        }
+        let data = Data(px) as CFData
+        guard let prov = CGDataProvider(data: data) else { return nil }
+        return CGImage(width: C, height: R, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: C * 4,
+                       space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
+                       provider: prov, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
 
     /// counts → RGBA image. `transpose`: counts are [x][level] and level 255 is drawn at the top.

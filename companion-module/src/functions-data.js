@@ -7331,6 +7331,339 @@ export default [
 		]
 	},
 	{
+		"name": "CCUSelect",
+		"category": "CCU",
+		"en": "Selects the camera the CCU panel controls.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": false,
+				"format": "camera"
+			}
+		],
+		"state": [
+			"ccu.selected"
+		]
+	},
+	{
+		"name": "CCUSet",
+		"category": "CCU",
+		"en": "Sets a CCU control to the number the panel shows (F2.8 → 2.8, +6 dB → 6, 1/50 → 50, 5600K → 5600, paint −100…100; on/off for detail, knee, bars, autoiris).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true,
+				"format": "camera"
+			},
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "iris|gain|shutter|nd|wb|tint|masterblack|whiter|whiteg|whiteb|gammar|gammag|gammab|blackr|blackg|blackb|saturation|contrast|hue|detail|knee|bars|autoiris,number"
+			}
+		],
+		"state": [
+			"ccu.cameras.*.values"
+		]
+	},
+	{
+		"name": "CCUStep",
+		"category": "CCU",
+		"en": "Moves a CCU control one step (or n steps) along the camera's values.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true,
+				"format": "camera"
+			},
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "iris|gain|shutter|nd|wb|tint|masterblack|whiter|whiteg|whiteb|gammar|gammag|gammab|blackr|blackg|blackb|saturation|contrast|hue|detail|knee|bars|autoiris,up|down[,steps]"
+			}
+		],
+		"state": [
+			"ccu.cameras.*.values"
+		]
+	},
+	{
+		"name": "CCUAWB",
+		"category": "CCU",
+		"en": "Auto white balance (one push) on the camera.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true,
+				"format": "camera"
+			}
+		]
+	},
+	{
+		"name": "CCUABB",
+		"category": "CCU",
+		"en": "Auto black balance on the camera (where the protocol has it).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true,
+				"format": "camera"
+			}
+		]
+	},
+	{
+		"name": "CCUAF",
+		"category": "CCU",
+		"en": "One-push autofocus on the camera.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true,
+				"format": "camera"
+			}
+		]
+	},
+	{
+		"name": "CCUCall",
+		"category": "CCU",
+		"en": "CALL: the CAM key blinks (and the camera's tally lamp, where the protocol allows).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true,
+				"format": "camera"
+			}
+		],
+		"state": [
+			"ccu.cameras.*.calling"
+		]
+	},
+	{
+		"name": "CCUBars",
+		"category": "CCU",
+		"en": "Colour bars on the camera on / off.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true,
+				"format": "camera"
+			},
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": true,
+				"values": [
+					"on",
+					"off",
+					"toggle"
+				]
+			}
+		],
+		"state": [
+			"ccu.cameras.*.values"
+		]
+	},
+	{
+		"name": "CCUDetail",
+		"category": "CCU",
+		"en": "Detail (sharpening) on / off.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true,
+				"format": "camera"
+			},
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": true,
+				"values": [
+					"on",
+					"off",
+					"toggle"
+				]
+			}
+		],
+		"state": [
+			"ccu.cameras.*.values"
+		]
+	},
+	{
+		"name": "CCUKnee",
+		"category": "CCU",
+		"en": "Knee on / off.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true,
+				"format": "camera"
+			},
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": true,
+				"values": [
+					"on",
+					"off",
+					"toggle"
+				]
+			}
+		],
+		"state": [
+			"ccu.cameras.*.values"
+		]
+	},
+	{
+		"name": "CCUAutoIris",
+		"category": "CCU",
+		"en": "AUTO IRIS on / off.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true,
+				"format": "camera"
+			},
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": true,
+				"values": [
+					"on",
+					"off",
+					"toggle"
+				]
+			}
+		],
+		"state": [
+			"ccu.cameras.*.autoIris"
+		]
+	},
+	{
+		"name": "CCUPanelActive",
+		"category": "CCU",
+		"en": "PANEL ACTIVE (on) or locked (off): locked = no control reaches a camera.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": true,
+				"values": [
+					"on",
+					"off",
+					"toggle"
+				]
+			}
+		],
+		"state": [
+			"ccu.panelActive"
+		]
+	},
+	{
+		"name": "CCUCoarse",
+		"category": "CCU",
+		"en": "COARSE: knobs, joystick and CCUStep move 4 steps at a time.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": true,
+				"values": [
+					"on",
+					"off",
+					"toggle"
+				]
+			}
+		],
+		"state": [
+			"ccu.coarse"
+		]
+	},
+	{
+		"name": "CCUScene",
+		"category": "CCU",
+		"en": "Recalls or stores CCU scene 1–6 of the camera (stored in HongMix).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true,
+				"format": "camera"
+			},
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "recall|store,1–6"
+			}
+		],
+		"state": [
+			"ccu.cameras.*.values"
+		]
+	},
+	{
+		"name": "CCUSetCamera",
+		"category": "CCU",
+		"en": "Sets the camera's control protocol (visca, sonyVISCA, blackmagic, atem, panasonicPTZ, canon, sony, sonyHDC, none) and address; id = ATEM camera number or VISCA address.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": false,
+				"format": "camera"
+			},
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "protocol,host[,port[,id]]"
+			}
+		],
+		"state": [
+			"ccu.cameras"
+		]
+	},
+	{
 		"name": "HyperDeckPlay",
 		"category": "HyperDeck",
 		"en": "Plays the HyperDeck (Device, else the deck linked to Input=, else the first).",

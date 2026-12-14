@@ -1,6 +1,7 @@
 // Actions: each one is a HongMix API call (GET /api/?Function=…&Input=…&Value=…).
 // The hand-made ones below come first; every other documented function is generated from functions.json.
 import { generatedActions } from './functions.js'
+import { CCU_CONTROLS, ccuCameras } from './state.js'
 
 export function choices(state) {
 	const inputs = (state?.inputs ?? []).map((i) => ({ id: String(i.number), label: `${i.number}. ${i.name}` }))
@@ -12,7 +13,9 @@ export function choices(state) {
 	// Aux 1–3 (= Output 2–4): the fixed sources first, then every input by number
 	const auxSources = ['Program', 'Preview', 'Clean', 'ME2', 'MultiView'].map((id) => ({ id, label: id })).concat(inputs)
 	const auxes = [1, 2, 3].map((k) => ({ id: String(k), label: `Aux ${k} (Output ${k + 1})` }))
-	return { inputs, cues, mls, messages, overlays, transitions, auxSources, auxes }
+	// CCU cameras: 'CAM n · name' by HongMix input number; the option list adds '' = the CCU's selected camera
+	const ccuCams = ccuCameras(state).map((x) => ({ id: String(x.input), label: `CAM ${x.cam} · ${x.name}` }))
+	return { ccuCams, inputs, cues, mls, messages, overlays, transitions, auxSources, auxes }
 }
 
 const input = (c) => ({
@@ -24,6 +27,24 @@ const input = (c) => ({
 	allowCustom: true, // a number or a name, also for inputs added later
 })
 
+/** Camera option of the CCU actions and feedbacks: '' = the camera the CCU has selected. */
+export const ccuCameraOption = (c) => ({
+	type: 'dropdown',
+	id: 'camera',
+	label: 'Camera',
+	choices: [{ id: '', label: 'Selected camera' }, ...c.ccuCams],
+	default: '',
+	allowCustom: true, // a HongMix input number
+})
+export const ccuControlOption = (onlyNumbers = false) => {
+	const list = CCU_CONTROLS.filter((x) => !(onlyNumbers && x.onoff))
+	return { type: 'dropdown', id: 'control', label: 'Control', choices: list.map(({ id, label }) => ({ id, label })), default: list[0].id }
+}
+const ccuMode = {
+	type: 'dropdown', id: 'mode', label: 'Do', default: 'toggle',
+	choices: [{ id: 'toggle', label: 'Toggle' }, { id: 'on', label: 'On' }, { id: 'off', label: 'Off' }],
+}
+
 /** `send(fn, { input, value, player })` calls the API; `call(fn, params)` is the same for generated actions. */
 export function actionDefinitions(state, send, call, log) {
 	const c = choices(state)
@@ -31,6 +52,13 @@ export function actionDefinitions(state, send, call, log) {
 	// Video Cue: which player (1 = the first; buttons made before players existed play player 1)
 	const cuePlayer = { type: 'number', id: 'player', label: 'Video Cue player', default: 1, min: 1, max: 8 }
 	const cue = (name, fn) => ({ name, options: [cuePlayer], callback: (a) => send(fn, { player: a.options.player || 1 }) })
+	const ccuCam = ccuCameraOption(c)
+	const ccuPush = (name, fn) => ({ name, options: [ccuCam], callback: (a) => send(fn, { input: a.options.camera }) })
+	const ccuToggle = (name, fn) => ({
+		name,
+		options: [ccuCam, ccuMode],
+		callback: (a) => send(fn, { input: a.options.camera, value: a.options.mode }),
+	})
 	const made = {
 		cut: simple('Cut (Preview → Program)', 'Cut'),
 		transition: {
@@ -202,6 +230,71 @@ export function actionDefinitions(state, send, call, log) {
 				choices: [{ id: 'ME2OnOff', label: 'Toggle' }, { id: 'ME2On', label: 'On' }, { id: 'ME2Off', label: 'Off' }] }],
 			// off is refused while an output, a stream or a recording shows ME 2 (HongMix answers "ME 2 in use")
 			callback: (a) => send(a.options.mode),
+		},
+		// CCU (HongMix 2.9.6+): camera '' = the camera selected in HongMix's CCU panel (no Input sent)
+		ccu_select: {
+			name: 'CCU: select camera',
+			options: [{
+				type: 'dropdown', id: 'camera', label: 'Camera (CAM key)', choices: c.ccuCams,
+				default: c.ccuCams[0]?.id ?? '1', allowCustom: true,
+			}],
+			callback: (a) => send('CCUSelect', { input: a.options.camera }),
+		},
+		ccu_set: {
+			name: 'CCU: set a control to a number (iris 2.8, gain 6, shutter 50, wb 5600 …)',
+			options: [
+				ccuControlOption(true),
+				{ type: 'textinput', id: 'value', label: 'Number as the panel shows it (F2.8 → 2.8, +6 dB → 6, 1/50 → 50)', default: '0', useVariables: true },
+				ccuCam,
+			],
+			callback: async (a, context) => {
+				let v = String(a.options.value ?? '')
+				if (v.includes('$(') && context?.parseVariablesInString) v = await context.parseVariablesInString(v)
+				return send('CCUSet', { input: a.options.camera, value: `${a.options.control},${v.trim()}` })
+			},
+		},
+		ccu_step: {
+			name: 'CCU: step a control up / down',
+			options: [
+				ccuControlOption(true),
+				{ type: 'dropdown', id: 'dir', label: 'Direction', default: 'up', choices: [{ id: 'up', label: 'Up' }, { id: 'down', label: 'Down' }] },
+				{ type: 'number', id: 'steps', label: 'Steps', default: 1, min: 1, max: 10 },
+				ccuCam,
+			],
+			callback: (a) => {
+				const n = Math.min(10, Math.max(1, Math.round(Number(a.options.steps)) || 1))
+				return send('CCUStep', { input: a.options.camera, value: `${a.options.control},${a.options.dir === 'down' ? 'down' : 'up'}${n > 1 ? `,${n}` : ''}` })
+			},
+		},
+		ccu_awb: ccuPush('CCU: auto white balance (one push)', 'CCUAWB'),
+		ccu_abb: ccuPush('CCU: auto black balance', 'CCUABB'),
+		ccu_af: ccuPush('CCU: autofocus (one push)', 'CCUAF'),
+		ccu_call: ccuPush('CCU: CALL (the CAM key blinks)', 'CCUCall'),
+		ccu_bars: ccuToggle('CCU: colour bars on / off', 'CCUBars'),
+		ccu_detail: ccuToggle('CCU: detail on / off', 'CCUDetail'),
+		ccu_knee: ccuToggle('CCU: knee on / off', 'CCUKnee'),
+		ccu_auto_iris: ccuToggle('CCU: auto iris on / off', 'CCUAutoIris'),
+		ccu_panel_active: {
+			name: 'CCU: panel ACTIVE / locked',
+			options: [ccuMode],
+			callback: (a) => send('CCUPanelActive', { value: a.options.mode }),
+		},
+		ccu_coarse: {
+			name: 'CCU: COARSE (4 steps at a time) on / off',
+			options: [ccuMode],
+			callback: (a) => send('CCUCoarse', { value: a.options.mode }),
+		},
+		ccu_scene: {
+			name: 'CCU: recall / store scene 1–6',
+			options: [
+				{ type: 'dropdown', id: 'mode', label: 'Do', default: 'recall', choices: [{ id: 'recall', label: 'Recall' }, { id: 'store', label: 'Store' }] },
+				{ type: 'number', id: 'scene', label: 'Scene', default: 1, min: 1, max: 6 },
+				ccuCam,
+			],
+			callback: (a) => {
+				const n = Math.min(6, Math.max(1, Math.round(Number(a.options.scene)) || 1))
+				return send('CCUScene', { input: a.options.camera, value: `${a.options.mode === 'store' ? 'store' : 'recall'},${n}` })
+			},
 		},
 		// anything else from the API
 		function: {

@@ -4,7 +4,7 @@ scripts/gen-functions.py: `--type` writes them, `--check` fails when one is miss
   args      [{name, type, optional, alt?, values?, min?, max?, step?, unit?, default?, format?}] — query parameters;
             type: input | number | enum | text | bool | file | duration
   category  Companion grouping: Transitions, Inputs, Overlays, Audio, Stinger, AUX, Replay, Recording, Streaming,
-            HyperDeck, Videohub, PTZ, MultiView, Color, Rundown, ME 2, System
+            HyperDeck, Videohub, PTZ, CCU, MultiView, Color, Rundown, ME 2, System
   state     paths of /api/state (and TCP STATE) that show the result, e.g. ["overlays"], ["inputs.*.muted"]
   since     first version with this typed entry ("2.9.4" = there in 2.9.4 or earlier)
   safe      false = dangerous on air (removes, resets, deletes, clears, panics, hangs up, loads over, test hooks);
@@ -35,6 +35,7 @@ NAME_CATEGORY = [   # first match wins, before the section
     (r"HyperDeck.*", "HyperDeck"),
     (r"Videohub.*", "Videohub"),
     (r"PTZ.*", "PTZ"),
+    (r"CCU.*", "CCU"),
 ]
 
 
@@ -141,6 +142,13 @@ STATE_RULES = [
     (r"Replay(Start|Stop|StartStop)Recording", ["replayRecording"]),
     (r"HyperDeck.*", ["hyperdecks"]),
     (r"PTZTrack.*", ["inputs.*.ptzTracking"]),
+    (r"CCU(Set|Step|Bars|Detail|Knee|Scene)", ["ccu.cameras.*.values"]),
+    (r"CCUAutoIris", ["ccu.cameras.*.autoIris"]),
+    (r"CCUCall", ["ccu.cameras.*.calling"]),
+    (r"CCUSelect", ["ccu.selected"]),
+    (r"CCUPanelActive", ["ccu.panelActive"]),
+    (r"CCUCoarse", ["ccu.coarse"]),
+    (r"CCUSetCamera", ["ccu.cameras"]),
 ]
 
 # dangerous on air: takes something away, resets or clears it, stops everything at once, or replaces a list

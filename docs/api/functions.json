@@ -10448,6 +10448,432 @@
   "safe": true
  },
  {
+  "name": "CCUSelect",
+  "section": "Remote",
+  "params": "Input=camera",
+  "en": "Selects the camera the CCU panel controls.",
+  "ko": "CCU 패널이 조정할 카메라를 고릅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": false,
+    "format": "camera"
+   }
+  ],
+  "category": "CCU",
+  "state": [
+   "ccu.selected"
+  ],
+  "since": "2.9.6",
+  "safe": true
+ },
+ {
+  "name": "CCUSet",
+  "section": "Remote",
+  "params": "[Input=camera], Value=iris|gain|shutter|nd|wb|tint|masterblack|whiter|whiteg|whiteb|gammar|gammag|gammab|blackr|blackg|blackb|saturation|contrast|hue|detail|knee|bars|autoiris,number",
+  "en": "Sets a CCU control to the number the panel shows (F2.8 → 2.8, +6 dB → 6, 1/50 → 50, 5600K → 5600, paint −100…100; on/off for detail, knee, bars, autoiris).",
+  "ko": "CCU 조정 값을 패널에 보이는 숫자로 정합니다 (F2.8 → 2.8, +6 dB → 6, 1/50 → 50, 5600K → 5600, 페인트 −100…100, detail·knee·bars·autoiris는 on/off).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": true,
+    "format": "camera"
+   },
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "iris|gain|shutter|nd|wb|tint|masterblack|whiter|whiteg|whiteb|gammar|gammag|gammab|blackr|blackg|blackb|saturation|contrast|hue|detail|knee|bars|autoiris,number"
+   }
+  ],
+  "category": "CCU",
+  "state": [
+   "ccu.cameras.*.values"
+  ],
+  "since": "2.9.6",
+  "safe": true
+ },
+ {
+  "name": "CCUStep",
+  "section": "Remote",
+  "params": "[Input=camera], Value=iris|gain|shutter|nd|wb|tint|masterblack|whiter|whiteg|whiteb|gammar|gammag|gammab|blackr|blackg|blackb|saturation|contrast|hue|detail|knee|bars|autoiris,up|down[,steps]",
+  "en": "Moves a CCU control one step (or n steps) along the camera's values.",
+  "ko": "CCU 조정 값을 카메라 값 목록에서 한 칸(또는 n칸) 올리거나 내립니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": true,
+    "format": "camera"
+   },
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "iris|gain|shutter|nd|wb|tint|masterblack|whiter|whiteg|whiteb|gammar|gammag|gammab|blackr|blackg|blackb|saturation|contrast|hue|detail|knee|bars|autoiris,up|down[,steps]"
+   }
+  ],
+  "category": "CCU",
+  "state": [
+   "ccu.cameras.*.values"
+  ],
+  "since": "2.9.6",
+  "safe": true
+ },
+ {
+  "name": "CCUAWB",
+  "section": "Remote",
+  "params": "[Input=camera]",
+  "en": "Auto white balance (one push) on the camera.",
+  "ko": "카메라 자동 화이트 밸런스(원푸시)를 합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": true,
+    "format": "camera"
+   }
+  ],
+  "category": "CCU",
+  "state": [],
+  "since": "2.9.6",
+  "safe": true
+ },
+ {
+  "name": "CCUABB",
+  "section": "Remote",
+  "params": "[Input=camera]",
+  "en": "Auto black balance on the camera (where the protocol has it).",
+  "ko": "카메라 자동 블랙 밸런스를 합니다 (프로토콜에 있을 때).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": true,
+    "format": "camera"
+   }
+  ],
+  "category": "CCU",
+  "state": [],
+  "since": "2.9.6",
+  "safe": true
+ },
+ {
+  "name": "CCUAF",
+  "section": "Remote",
+  "params": "[Input=camera]",
+  "en": "One-push autofocus on the camera.",
+  "ko": "카메라 원푸시 자동 초점을 합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": true,
+    "format": "camera"
+   }
+  ],
+  "category": "CCU",
+  "state": [],
+  "since": "2.9.6",
+  "safe": true
+ },
+ {
+  "name": "CCUCall",
+  "section": "Remote",
+  "params": "[Input=camera]",
+  "en": "CALL: the CAM key blinks (and the camera's tally lamp, where the protocol allows).",
+  "ko": "CALL: CAM 키가 깜박입니다 (프로토콜이 되면 카메라 탤리 램프도).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": true,
+    "format": "camera"
+   }
+  ],
+  "category": "CCU",
+  "state": [
+   "ccu.cameras.*.calling"
+  ],
+  "since": "2.9.6",
+  "safe": true
+ },
+ {
+  "name": "CCUBars",
+  "section": "Remote",
+  "params": "[Input=camera], [Value=on|off|toggle]",
+  "en": "Colour bars on the camera on / off.",
+  "ko": "카메라 컬러바를 켜고 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": true,
+    "format": "camera"
+   },
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": true,
+    "values": [
+     "on",
+     "off",
+     "toggle"
+    ]
+   }
+  ],
+  "category": "CCU",
+  "state": [
+   "ccu.cameras.*.values"
+  ],
+  "since": "2.9.6",
+  "safe": true
+ },
+ {
+  "name": "CCUDetail",
+  "section": "Remote",
+  "params": "[Input=camera], [Value=on|off|toggle]",
+  "en": "Detail (sharpening) on / off.",
+  "ko": "디테일(샤프닝)을 켜고 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": true,
+    "format": "camera"
+   },
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": true,
+    "values": [
+     "on",
+     "off",
+     "toggle"
+    ]
+   }
+  ],
+  "category": "CCU",
+  "state": [
+   "ccu.cameras.*.values"
+  ],
+  "since": "2.9.6",
+  "safe": true
+ },
+ {
+  "name": "CCUKnee",
+  "section": "Remote",
+  "params": "[Input=camera], [Value=on|off|toggle]",
+  "en": "Knee on / off.",
+  "ko": "니(Knee)를 켜고 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": true,
+    "format": "camera"
+   },
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": true,
+    "values": [
+     "on",
+     "off",
+     "toggle"
+    ]
+   }
+  ],
+  "category": "CCU",
+  "state": [
+   "ccu.cameras.*.values"
+  ],
+  "since": "2.9.6",
+  "safe": true
+ },
+ {
+  "name": "CCUAutoIris",
+  "section": "Remote",
+  "params": "[Input=camera], [Value=on|off|toggle]",
+  "en": "AUTO IRIS on / off.",
+  "ko": "AUTO IRIS를 켜고 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": true,
+    "format": "camera"
+   },
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": true,
+    "values": [
+     "on",
+     "off",
+     "toggle"
+    ]
+   }
+  ],
+  "category": "CCU",
+  "state": [
+   "ccu.cameras.*.autoIris"
+  ],
+  "since": "2.9.6",
+  "safe": true
+ },
+ {
+  "name": "CCUPanelActive",
+  "section": "Remote",
+  "params": "[Value=on|off|toggle]",
+  "en": "PANEL ACTIVE (on) or locked (off): locked = no control reaches a camera.",
+  "ko": "PANEL ACTIVE(켬) 또는 잠금(끔): 잠그면 어떤 조정도 카메라에 가지 않습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": true,
+    "values": [
+     "on",
+     "off",
+     "toggle"
+    ]
+   }
+  ],
+  "category": "CCU",
+  "state": [
+   "ccu.panelActive"
+  ],
+  "since": "2.9.6",
+  "safe": true
+ },
+ {
+  "name": "CCUCoarse",
+  "section": "Remote",
+  "params": "[Value=on|off|toggle]",
+  "en": "COARSE: knobs, joystick and CCUStep move 4 steps at a time.",
+  "ko": "COARSE: 노브·조이스틱·CCUStep이 4칸씩 움직입니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": true,
+    "values": [
+     "on",
+     "off",
+     "toggle"
+    ]
+   }
+  ],
+  "category": "CCU",
+  "state": [
+   "ccu.coarse"
+  ],
+  "since": "2.9.6",
+  "safe": true
+ },
+ {
+  "name": "CCUScene",
+  "section": "Remote",
+  "params": "[Input=camera], Value=recall|store,1–6",
+  "en": "Recalls or stores CCU scene 1–6 of the camera (stored in HongMix).",
+  "ko": "카메라의 CCU 장면 1–6을 불러오거나 저장합니다 (HongMix에 저장).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": true,
+    "format": "camera"
+   },
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "recall|store,1–6"
+   }
+  ],
+  "category": "CCU",
+  "state": [
+   "ccu.cameras.*.values"
+  ],
+  "since": "2.9.6",
+  "safe": true
+ },
+ {
+  "name": "CCUSetCamera",
+  "section": "Remote",
+  "params": "Input=camera, Value=protocol,host[,port[,id]]",
+  "en": "Sets the camera's control protocol (visca, sonyVISCA, blackmagic, atem, panasonicPTZ, canon, sony, sonyHDC, none) and address; id = ATEM camera number or VISCA address.",
+  "ko": "카메라 제어 프로토콜(visca, sonyVISCA, blackmagic, atem, panasonicPTZ, canon, sony, sonyHDC, none)과 주소를 정합니다. id = ATEM 카메라 번호 또는 VISCA 주소.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": false,
+    "format": "camera"
+   },
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "protocol,host[,port[,id]]"
+   }
+  ],
+  "category": "CCU",
+  "state": [
+   "ccu.cameras"
+  ],
+  "since": "2.9.6",
+  "safe": true
+ },
+ {
   "name": "HyperDeckPlay",
   "section": "Remote",
   "params": "[Device=number or name]",

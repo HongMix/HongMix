@@ -60,9 +60,9 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [스코어보드 (Scoreboard)](#스코어보드-scoreboard) | 4 | 4 | 4 |
 | [런다운 · 예약 · 스크립트 (Rundown & Schedule)](#런다운--예약--스크립트-rundown--schedule) | 9 | 9 | 6 |
 | [창 · 화면 (Windows & UI)](#창--화면-windows--ui) | 17 | 18 | 18 |
-| [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 60 | 67 | 45 |
+| [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 75 | 82 | 60 |
 | [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 23 | 23 | 23 |
-| **합계** | **508** | **700** | **295** |
+| **합계** | **523** | **715** | **310** |
 
 ## 전환 (Transition)
 
@@ -632,6 +632,21 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `PTZTrackZoom` <sup>HM</sup> | Input=camera, Value=On\|Off\|Toggle | 사람이 가까워지거나 멀어지면 줌을 따라 바꿉니다. |
 | `PTZTrackPanLock` <sup>HM</sup> | Input=camera, Value=On\|Off\|Toggle | 추적 중 좌우 이동을 고정합니다. |
 | `PTZTrackTiltLock` <sup>HM</sup> | Input=camera, Value=On\|Off\|Toggle | 추적 중 상하 이동을 고정합니다. |
+| `CCUSelect` <sup>HM</sup> | Input=camera | CCU 패널이 조정할 카메라를 고릅니다. |
+| `CCUSet` <sup>HM</sup> | [Input=camera], Value=iris\|gain\|shutter\|nd\|wb\|tint\|masterblack\|whiter\|whiteg\|whiteb\|gammar\|gammag\|gammab\|blackr\|blackg\|blackb\|saturation\|contrast\|hue\|detail\|knee\|bars\|autoiris,number | CCU 조정 값을 패널에 보이는 숫자로 정합니다 (F2.8 → 2.8, +6 dB → 6, 1/50 → 50, 5600K → 5600, 페인트 −100…100, detail·knee·bars·autoiris는 on/off). |
+| `CCUStep` <sup>HM</sup> | [Input=camera], Value=iris\|gain\|shutter\|nd\|wb\|tint\|masterblack\|whiter\|whiteg\|whiteb\|gammar\|gammag\|gammab\|blackr\|blackg\|blackb\|saturation\|contrast\|hue\|detail\|knee\|bars\|autoiris,up\|down[,steps] | CCU 조정 값을 카메라 값 목록에서 한 칸(또는 n칸) 올리거나 내립니다. |
+| `CCUAWB` <sup>HM</sup> | [Input=camera] | 카메라 자동 화이트 밸런스(원푸시)를 합니다. |
+| `CCUABB` <sup>HM</sup> | [Input=camera] | 카메라 자동 블랙 밸런스를 합니다 (프로토콜에 있을 때). |
+| `CCUAF` <sup>HM</sup> | [Input=camera] | 카메라 원푸시 자동 초점을 합니다. |
+| `CCUCall` <sup>HM</sup> | [Input=camera] | CALL: CAM 키가 깜박입니다 (프로토콜이 되면 카메라 탤리 램프도). |
+| `CCUBars` <sup>HM</sup> | [Input=camera], [Value=on\|off\|toggle] | 카메라 컬러바를 켜고 끕니다. |
+| `CCUDetail` <sup>HM</sup> | [Input=camera], [Value=on\|off\|toggle] | 디테일(샤프닝)을 켜고 끕니다. |
+| `CCUKnee` <sup>HM</sup> | [Input=camera], [Value=on\|off\|toggle] | 니(Knee)를 켜고 끕니다. |
+| `CCUAutoIris` <sup>HM</sup> | [Input=camera], [Value=on\|off\|toggle] | AUTO IRIS를 켜고 끕니다. |
+| `CCUPanelActive` <sup>HM</sup> | [Value=on\|off\|toggle] | PANEL ACTIVE(켬) 또는 잠금(끔): 잠그면 어떤 조정도 카메라에 가지 않습니다. |
+| `CCUCoarse` <sup>HM</sup> | [Value=on\|off\|toggle] | COARSE: 노브·조이스틱·CCUStep이 4칸씩 움직입니다. |
+| `CCUScene` <sup>HM</sup> | [Input=camera], Value=recall\|store,1–6 | 카메라의 CCU 장면 1–6을 불러오거나 저장합니다 (HongMix에 저장). |
+| `CCUSetCamera` <sup>HM</sup> | Input=camera, Value=protocol,host[,port[,id]] | 카메라 제어 프로토콜(visca, sonyVISCA, blackmagic, atem, panasonicPTZ, canon, sony, sonyHDC, none)과 주소를 정합니다. id = ATEM 카메라 번호 또는 VISCA 주소. |
 | `HyperDeckPlay` <sup>HM</sup> | [Device=number or name] | HyperDeck을 재생합니다 (Device, 없으면 Input=에 연결된 덱, 없으면 첫 덱). |
 | `HyperDeckStop` <sup>HM</sup> | [Device=number or name] | 덱을 멈춥니다. |
 | `HyperDeckPlayPause` <sup>HM</sup> | [Device=number or name] | 재생을 토글합니다. |

@@ -2,7 +2,8 @@ import Foundation
 import Combine
 
 /// CCU on the live engine (main thread). Cameras whose PTZ link speaks VISCA are read (polled, one inquiry at a
-/// time: VISCA answers carry no tag) and set. The values shown are what the camera last reported.
+/// time: VISCA answers carry no tag) and set; network cameras (Blackmagic REST, ATEM, Panasonic, Canon) go through
+/// CCUNetLink. The values shown are what the camera last reported (or, where it can't be read, what was sent).
 final class CCUEngine: ObservableObject {
     static let shared = CCUEngine()
 
@@ -11,9 +12,19 @@ final class CCUEngine: ObservableObject {
     @Published var selected: UUID?
     /// The camera selected before (Compare shows it next to the selected one).
     @Published private(set) var previous: UUID?
-    @Published var wall = CCUWall(slots: [])
-    @Published var tileCount: Int = max(1, UserDefaults.standard.object(forKey: "ccuTiles") as? Int ?? 4) {
-        didSet { UserDefaults.standard.set(tileCount, forKey: "ccuTiles") }
+    /// 2.9.6: which input each CAM key controls (the connection sheet's "video input").
+    @Published var order: CCUCameraOrder = CCUEngine.loadOrder() {
+        didSet { if let d = try? JSONEncoder().encode(order) { UserDefaults.standard.set(d, forKey: "ccuCameraOrder") } }
+    }
+    /// Network cameras: values (read back or sent), the camera's lists, connection health.
+    @Published var net: [UUID: CCUNetState] = [:]
+    /// COARSE: knobs and the joystick move 4 steps at a time (HongMix panel setting).
+    @Published var coarse = false
+
+    static func loadOrder() -> CCUCameraOrder {
+        guard let d = UserDefaults.standard.data(forKey: "ccuCameraOrder"),
+              let o = try? JSONDecoder().decode(CCUCameraOrder.self, from: d) else { return CCUCameraOrder() }
+        return o
     }
 
     private final class Poll {
@@ -50,16 +61,25 @@ final class CCUEngine: ObservableObject {
     private var timer: AnyCancellable?
     private weak var engine: SwitcherEngine?
 
-    /// Inputs shown on the camera wall: live camera sources, and anything with a PTZ link.
+    /// Inputs that get a CAM key: live camera sources, and anything with a PTZ link or a camera protocol.
     static func isCamera(_ i: InputSource) -> Bool {
-        if i.config.ptz != nil { return true }
+        if i.config.ptz != nil || i.config.ccu != nil || (i.config.cameraBrand.map { $0 != .none } ?? false) { return true }
         switch i.kind {
         case .camera, .ndi, .decklink, .stream, .omt: return true
         default: return false
         }
     }
 
-    func cameras(_ e: SwitcherEngine) -> [InputSource] { e.inputs.filter(Self.isCamera) }
+    /// The CAM keys' inputs, key 1 first.
+    func cameras(_ e: SwitcherEngine) -> [InputSource] {
+        let ids = order.keys(cameras: e.inputs.filter(Self.isCamera).map(\.id), existing: Set(e.inputs.map(\.id)))
+        return ids.compactMap { e.input(withID: $0) }
+    }
+
+    /// Key `n` (0-based) controls input `i` (the connection sheet's video input).
+    func assign(_ n: Int, to i: InputSource, _ e: SwitcherEngine) {
+        order.set(n, to: i.id, current: cameras(e).map(\.id))
+    }
 
     /// The camera's make / protocol: chosen per input, else VISCA when its PTZ link speaks it.
     func brand(_ i: InputSource) -> CameraBrand {
@@ -73,16 +93,24 @@ final class CCUEngine: ObservableObject {
 
     /// The camera can be shaded from here over VISCA (its PTZ link).
     func controllable(_ i: InputSource) -> Bool {
-        brand(i) == .visca && (i.config.ptz.map { $0.transport != .ndi } ?? false)
+        brand(i).usesVISCA && (i.config.ptz.map { $0.transport != .ndi && !$0.host.isEmpty } ?? false)
+    }
+
+    /// A network camera with an address (Blackmagic REST, ATEM, Panasonic AW, Canon XC).
+    func netReady(_ i: InputSource) -> Bool { brand(i).usesNet && !(i.config.ccu?.host.isEmpty ?? true) }
+
+    func netTarget(_ i: InputSource) -> CCUNetLink.Target? {
+        guard netReady(i), let c = i.config.ccu else { return nil }
+        return CCUNetLink.Target(brand: brand(i), host: c.host, port: c.port, cameraID: c.cameraID)
     }
 
     /// A Sony camera picked for this input (Camera Remote SDK, SonyLink).
     func isSony(_ i: InputSource) -> Bool { brand(i) == .sony && i.config.sonyCamera != nil }
 
-    /// The window is open: poll the cameras on the wall. Idempotent.
+    /// The window is open: poll the CAM keys' cameras (selected fast, the rest slowly). Idempotent.
     func start(_ e: SwitcherEngine) {
         engine = e
-        refreshWall(e)
+        refreshCameras(e)
         guard timer == nil else { return }
         timer = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect().sink { [weak self] _ in self?.tick() }
         loadScenes()
@@ -96,13 +124,13 @@ final class CCUEngine: ObservableObject {
         polls = [:]
     }
 
-    func refreshWall(_ e: SwitcherEngine) {
+    func refreshCameras(_ e: SwitcherEngine) {
         let ids = cameras(e).map(\.id)
-        var w = wall
-        w.fill(count: tileCount, cameras: ids)
-        if w != wall { wall = w }
-        if selected.map({ !ids.contains($0) }) ?? true { selected = wall.slots.first }
+        if selected.map({ !ids.contains($0) }) ?? true { selected = ids.first }
     }
+
+    /// API calls work with the window closed: they only need the engine.
+    func attach(engine e: SwitcherEngine) { if engine == nil { engine = e } }
 
     var engineRef: SwitcherEngine? { engine }
 
@@ -121,9 +149,10 @@ final class CCUEngine: ObservableObject {
     private func tick() {
         guard let e = engine else { return }
         let now = Date()
-        for id in wall.slots {
-            guard let i = e.input(withID: id) else { continue }
+        for i in cameras(e).prefix(16) {
+            let id = i.id
             if isSony(i) { pollSony(i, now); continue }
+            if netReady(i) { pollNet(i, now); continue }
             guard controllable(i) else { continue }
             let p = polls[id] ?? attach(i)
             if let w = p.waiting {
