@@ -177,5 +177,26 @@ do {
     check(back == book, "scene files save and load")
 }
 
+// MARK: 2.9.6 RCP layout at the window sizes 승훈 uses (content width = window width)
+do {
+    let small = RCPLayout.plan(width: 1000)
+    check(small.mode == .twoRows, "1000 pt: right column goes under the centre")
+    check(small.right >= RCPLayout.rightMin && small.left >= RCPLayout.leftMin && small.picture <= RCPLayout.pictureMax,
+          "1000 pt: every column at least its minimum")
+    check(small.contentWidth <= 1000 - 2 * RCPLayout.pad + 0.5, "1000 pt: nothing sideways off-screen (\(small.contentWidth))")
+    let big = RCPLayout.plan(width: 1440)
+    check(big.mode == .threeColumns && big.left == RCPLayout.leftMax && big.picture == RCPLayout.pictureMax, "1440 pt: three columns, full picture")
+    check(big.right >= RCPLayout.rightMin && abs(big.contentWidth - (1440 - 2 * RCPLayout.pad)) < 0.5, "1440 pt: fills the width exactly")
+    let mid = RCPLayout.plan(width: 1320)
+    check(mid.mode == .threeColumns && mid.left < RCPLayout.leftMax && mid.picture < RCPLayout.pictureMax, "1320 pt: picture shrinks before restacking")
+    let tiny = RCPLayout.plan(width: 600)
+    check(tiny.mode == .oneColumn && tiny.right >= RCPLayout.rightMin, "very narrow: one column, minimums kept (scrolls)")
+    // the direct keys of a value row fit the right column's minimum
+    let row: Double = 74 + 34 + 118 + 34 + 24 + 276 + 20 + 24   // label, ◀, LCD, ▶, gaps, 6 keys, key gaps, padding
+    check(row <= RCPLayout.rightMin, "value row fits rightMin (\(row))")
+    let scenes: Double = 240 + 60 + 36 + 20   // 6 keys ≥ 40, STORE ≥ 60, gaps, padding
+    check(scenes <= RCPLayout.leftMin, "scene keys fit leftMin (\(scenes))")
+}
+
 print("\n\(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

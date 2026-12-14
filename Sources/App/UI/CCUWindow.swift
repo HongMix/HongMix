@@ -35,7 +35,7 @@ struct CCUWindow: View {
                 wallView
             }
         }
-        .frame(minWidth: rcp ? 1260 : 1000, minHeight: rcp ? 800 : 640)
+        .frame(minWidth: 1000, minHeight: 640)
         .background(CCUKeys(window: self))
         .background(CCUOcclusion { shown in
             guard shown != windowShown else { return }

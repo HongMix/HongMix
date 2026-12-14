@@ -365,3 +365,45 @@ struct CCUSceneBook: Codable, Equatable {
         cameras[camera.uuidString, default: [:]][String(n)] = s
     }
 }
+
+/// RCP view layout for a content width (points). Three columns when they fit; a narrower window shrinks the
+/// picture column first (down to `leftMin`), then puts the right column (exposure · white, paint) under the
+/// others, then one column. Fixed minimums keep every control whole; what doesn't fit vertically scrolls.
+struct RCPLayout: Equatable {
+    enum Mode: Equatable { case threeColumns, twoRows, oneColumn }
+    static let pad = 14.0, gap = 14.0
+    static let leftMin = 380.0, leftMax = 470.0     // picture + scopes, scene keys (6 × ≥ 40 + STORE ≥ 60), read-back
+    static let iris = 270.0
+    static let rightMin = 610.0                     // label 74 + ◀ LCD ▶ 196 + 6 direct keys (6 × 46 + gaps) + padding
+    static let pictureMax = 450.0
+
+    let mode: Mode
+    let left: Double
+    let right: Double
+    let picture: Double
+
+    static func plan(width: Double) -> RCPLayout {
+        let w = max(0, width - 2 * pad)
+        let threeLeft = w - iris - rightMin - 2 * gap
+        if threeLeft >= leftMin {
+            let left = min(leftMax, threeLeft)
+            return RCPLayout(mode: .threeColumns, left: left, right: w - left - iris - 2 * gap, picture: min(pictureMax, left - 20))
+        }
+        let twoLeft = w - iris - gap
+        if twoLeft >= leftMin {
+            let left = min(leftMax + 120, twoLeft)
+            return RCPLayout(mode: .twoRows, left: left, right: max(rightMin, w), picture: min(pictureMax, left - 20))
+        }
+        let left = max(leftMin, w)
+        return RCPLayout(mode: .oneColumn, left: left, right: max(rightMin, w), picture: min(pictureMax, left - 20))
+    }
+
+    /// Content width the plan needs (the view scrolls sideways only if the window is smaller than this).
+    var contentWidth: Double {
+        switch mode {
+        case .threeColumns: return left + Self.iris + right + 2 * Self.gap
+        case .twoRows: return max(left + Self.iris + Self.gap, right)
+        case .oneColumn: return max(left, Self.iris, right)
+        }
+    }
+}

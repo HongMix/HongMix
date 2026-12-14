@@ -28,18 +28,17 @@ struct CCURCPView: View {
             topBar
             if let c = cam, engine.programID == c.id { onAirBar(c) }
             if let c = cam {
-                HStack(alignment: .top, spacing: 14) {
-                    leftColumn(c).frame(width: 470)
-                    irisPanel(c).frame(width: 270)
-                    VStack(spacing: 14) {
-                        exposurePanel(c)
-                        paintPanel(c)
+                // RCPLayout: three columns when wide; narrower windows shrink the picture first, then put the
+                // right column under the others. Everything scrolls instead of clipping.
+                GeometryReader { g in
+                    let plan = RCPLayout.plan(width: Double(g.size.width))
+                    ScrollView([.vertical, .horizontal]) {
+                        panels(c, plan)
+                            .padding(RCPLayout.pad)
+                            .frame(minWidth: g.size.width, minHeight: g.size.height, alignment: .topLeading)
                     }
-                    .frame(minWidth: 470, maxWidth: .infinity)
                 }
-                .padding(14)
                 .disabled(ccu.locked)
-                .frame(maxHeight: .infinity, alignment: .top)
             } else {
                 Text(L("카메라 입력이 없습니다. 카메라·NDI·DeckLink·스트림 입력이나 PTZ를 설정한 입력이 여기 나옵니다."))
                     .foregroundColor(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -47,6 +46,40 @@ struct CCURCPView: View {
             bottomBar
         }
         .background(Color(white: 0.06))
+    }
+
+    @ViewBuilder private func panels(_ c: InputSource, _ plan: RCPLayout) -> some View {
+        let gap = CGFloat(RCPLayout.gap), left = CGFloat(plan.left), right = CGFloat(plan.right)
+        let pic = CGFloat(plan.picture)
+        switch plan.mode {
+        case .threeColumns:
+            HStack(alignment: .top, spacing: gap) {
+                leftColumn(c, picture: pic).frame(width: left)
+                irisPanel(c).frame(width: CGFloat(RCPLayout.iris))
+                rightColumn(c).frame(width: right)
+            }
+        case .twoRows:
+            VStack(alignment: .leading, spacing: gap) {
+                HStack(alignment: .top, spacing: gap) {
+                    leftColumn(c, picture: pic).frame(width: left)
+                    irisPanel(c).frame(width: CGFloat(RCPLayout.iris))
+                }
+                rightColumn(c).frame(width: right)
+            }
+        case .oneColumn:
+            VStack(alignment: .leading, spacing: gap) {
+                leftColumn(c, picture: pic).frame(width: left)
+                irisPanel(c).frame(width: CGFloat(RCPLayout.iris))
+                rightColumn(c).frame(width: right)
+            }
+        }
+    }
+
+    private func rightColumn(_ c: InputSource) -> some View {
+        VStack(spacing: CGFloat(RCPLayout.gap)) {
+            exposurePanel(c)
+            paintPanel(c)
+        }
     }
 
     // MARK: top: CAM SEL · status · PANEL ACTIVE
@@ -188,10 +221,10 @@ struct CCURCPView: View {
 
     // MARK: left: picture · scopes · scenes · read-back
 
-    private func leftColumn(_ c: InputSource) -> some View {
+    private func leftColumn(_ c: InputSource, picture w: CGFloat) -> some View {
         VStack(spacing: 12) {
             VStack(spacing: 8) {
-                picture(c)
+                picture(c, width: w)
                 if windowShown { RCPMiniScopes(inputID: c.id).frame(height: 128) }
                 else { Color.black.frame(height: 128) }
             }
@@ -203,13 +236,14 @@ struct CCURCPView: View {
 
     private var panelBG: some View { RoundedRectangle(cornerRadius: 8).fill(Color(white: 0.11)) }
 
-    private func picture(_ c: InputSource) -> some View {
+    private func picture(_ c: InputSource, width w: CGFloat) -> some View {
+        let h = (w * 9 / 16).rounded()
         let pgm = engine.programID == c.id, pvw = engine.previewID == c.id
         return ZStack {
             Color.black
             if windowShown {
                 MonitorView(fps: CCUWindow.maxTileFPS, onActiveChange: { [weak c] in c?.setInputTileVisible($0) }) { [weak c] in c?.monitorFrame() }
-                    .frame(width: 450, height: 253).clipped()
+                    .frame(width: w, height: h).clipped()
             }
             VStack(spacing: 0) {
                 HStack(spacing: 6) {
@@ -229,7 +263,7 @@ struct CCURCPView: View {
                 }
             }
         }
-        .frame(width: 450, height: 253)
+        .frame(width: w, height: h)
         .clipShape(RoundedRectangle(cornerRadius: 5))
         .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(pgm ? Theme.program : pvw ? Theme.preview : Color.white.opacity(0.12), lineWidth: pgm || pvw ? 3 : 1))
     }
@@ -253,7 +287,7 @@ struct CCURCPView: View {
                         Text("STORE").font(.system(size: 13, weight: .heavy))
                         Text(storeArmed ? L("번호를 누르세요") : L("지금 값 저장")).font(.system(size: 8)).lineLimit(1)
                     }
-                    .foregroundColor(Self.orange).frame(width: 74, height: 42)
+                    .foregroundColor(Self.orange).frame(minWidth: 60, maxWidth: 74, minHeight: 42, maxHeight: 42)
                     .background(RoundedRectangle(cornerRadius: 5).fill(storeArmed ? Self.orange.opacity(0.25) : Color(white: 0.15)))
                     .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Self.orange, lineWidth: storeArmed ? 2 : 1))
                 }
@@ -274,7 +308,7 @@ struct CCURCPView: View {
                 Text(s.map { Self.time($0.savedAt) } ?? L("비어 있음")).font(.system(size: 8)).lineLimit(1)
             }
             .foregroundColor(s == nil && !storeArmed ? Color(white: 0.4) : .white)
-            .frame(width: 52, height: 42)
+            .frame(minWidth: 40, maxWidth: 52, minHeight: 42, maxHeight: 42)
             .background(RoundedRectangle(cornerRadius: 5).fill(Color(white: 0.17)))
             .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(storeArmed ? Self.orange.opacity(0.7) : Color.white.opacity(0.08)))
         }
@@ -543,12 +577,14 @@ struct CCURCPView: View {
                 Image(systemName: "move.3d").foregroundColor(.secondary)
                 Text(L("팬·틸트·줌·포커스·PTZ 프리셋은 PTZ 창에서 — 이 창은 화질(셰이딩)만"))
                     .font(.system(size: 11)).lineLimit(1).truncationMode(.tail)
+                    .help(L("팬·틸트·줌·포커스·PTZ 프리셋은 PTZ 창에서 — 이 창은 화질(셰이딩)만"))
                 Button(L("PTZ 열기")) { openWindow(id: "ptz") }.controlSize(.small)
             }
             .padding(.horizontal, 10).padding(.vertical, 5)
             .background(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.white.opacity(0.12), style: StrokeStyle(lineWidth: 1, dash: [3])))
             Spacer(minLength: 8)
             Text(L("1–9 카메라 · ←→ 이전/다음 · L 잠금")).font(.system(size: 10)).foregroundColor(.secondary).lineLimit(1)
+                .help(L("1–9 카메라 · ←→ 이전/다음 · L 잠금"))
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
         .background(Color(white: 0.09))
