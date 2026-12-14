@@ -101,5 +101,42 @@ do {
     check(SonyParam.step([], from: 1, up: true) == nil, "Sony step with no list")
 }
 
+// MARK: 2.9.6 review: a mock VISCA camera (no network) answers what the CCU sends
+do {
+    /// Keeps the values a direct command sets and answers inquiries like a camera: "90 50 00 00 0p 0q FF",
+    /// syntax error "90 60 02 FF" for what it doesn't know.
+    final class MockCamera {
+        var values: [UInt8: Int] = [:]
+        let knows: Set<UInt8>
+        init(knows: Set<UInt8>) { self.knows = knows }
+        func receive(_ m: [UInt8]) -> [UInt8] {
+            guard m.count >= 5, m.first! & 0xF0 == 0x80, m.last == 0xFF, m[2] == 0x04, knows.contains(m[3]) else {
+                return [0x90, 0x60, 0x02, 0xFF]
+            }
+            if m[1] == 0x01, m.count == 9 { values[m[3]] = Int(m[6]) << 4 | Int(m[7]); return [0x90, 0x51, 0xFF] }
+            if m[1] == 0x09 { let v = values[m[3]] ?? 0; return [0x90, 0x50, 0x00, 0x00, UInt8(v >> 4), UInt8(v & 0x0F), 0xFF] }
+            return [0x90, 0x60, 0x02, 0xFF]
+        }
+    }
+    let cam = MockCamera(knows: [0x4B, 0x4C, 0x4A, 0x43])   // no B gain
+    var s = CCUState()
+    for p in CCUParam.allCases {
+        _ = cam.receive(CCUVISCA.direct(p, p == .redGain ? 0x9C : 0x07, address: 1))
+        let r = cam.receive(CCUVISCA.inquiry(.value(p), address: 1))
+        if r[1] == 0x50 { check(s.apply(.value(p), data: Array(r[2..<(r.count - 1)])), "mock reply for \(p) read") }
+        else { check(CCUVISCA.meansNotSupported(errorCode: r[2]), "mock syntax error = not supported (\(p))") }
+    }
+    check(s.values[.iris] == 0x07 && s.values[.redGain] == 0x9C && !s.supports(.blueGain), "set → read back through the mock camera")
+    check(!CCUVISCA.meansNotSupported(errorCode: 0x03), "command buffer full is not 'not supported'")
+    check(CCUVISCA.direct(.gain, 5, address: 9)[0] == 0x87 && CCUVISCA.direct(.gain, 5, address: 0)[0] == 0x81, "address clamped to 1…7")
+    check(CCUVISCA.direct(.redGain, 300, address: 1)[6...7] == [0x0F, 0x0F] && CCUVISCA.direct(.iris, -4, address: 1)[6...7] == [0, 0],
+          "value clamped to one byte")
+    check(CCUVISCA.direct(.iris, 0x0C, address: 1).allSatisfy { $0 != 0xFF } == false &&
+          CCUVISCA.direct(.redGain, 0xFF, address: 1).dropLast().allSatisfy { $0 != 0xFF }, "no FF inside a message")
+    check(CCUScale.next(.iris, from: 0x14, up: false) == 0x11 && CCUScale.next(.iris, from: 0x14, up: true) == 0x11,
+          "iris from an unknown wide code goes to the widest, never to CLOSE")
+    check(CCUScale.next(.iris, from: 0x03, up: true) == 0x05 && CCUScale.next(.iris, from: 0x03, up: false) == 0x00, "iris between CLOSE and F14")
+}
+
 print("\n\(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

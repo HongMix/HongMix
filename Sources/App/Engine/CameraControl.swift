@@ -119,8 +119,10 @@ enum CCUScale {
     /// One step up (iris: more open) or down, staying inside the table.
     static func next(_ p: CCUParam, from v: Int, up: Bool) -> Int {
         let c = codes(p)
+        // above the table (a code this list doesn't know): the top of the table either way — never a jump to the
+        // bottom (iris down from an unknown wide code must not close the iris)
         guard let i = c.firstIndex(of: v) ?? c.firstIndex(where: { $0 > v }).map({ up ? $0 - 1 : $0 }) else {
-            return up ? c.last! : c.first!
+            return c.last!
         }
         return c[max(0, min(c.count - 1, i + (up ? 1 : -1)))]
     }
@@ -159,6 +161,10 @@ enum CCUVISCA {
         }
         return [header(address), 0x09, 0x04, c, 0xFF]
     }
+
+    /// An error answer to an inquiry that means "this camera doesn't have it" (syntax error). Others — command
+    /// buffer full, cancelled, not executable now — are passing: the value is asked again next cycle.
+    static func meansNotSupported(errorCode: UInt8) -> Bool { errorCode == 0x02 }
 
     /// Setting `p` by hand needs this mode first (nil = it can be set now, or the mode isn't known yet).
     static func needsMode(_ p: CCUParam, _ s: CCUState) -> CCUModeChange? {

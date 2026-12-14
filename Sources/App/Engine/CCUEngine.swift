@@ -150,8 +150,9 @@ final class CCUEngine: ObservableObject {
             if s.apply(q, data: data) { p.misses[q] = 0 }
             if s != states[id] { states[id] = s }
             p.waiting = nil
-        case .error(0, _):
-            p.misses[q] = 3   // the camera doesn't know this one
+        case .error(0, let code):
+            // syntax error: the camera doesn't know this one. Buffer full etc. only count as a miss.
+            if CCUVISCA.meansNotSupported(errorCode: code) { p.misses[q] = 3 } else { p.misses[q, default: 0] += 1 }
             p.waiting = nil
         default:
             break

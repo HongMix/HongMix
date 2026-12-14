@@ -26,7 +26,7 @@ struct CCUSonyPanel: View {
                 }
             }
         }
-        .onAppear { camera = input.config.sonyCamera; if sony.found.isEmpty { sony.search() } }
+        .onAppear { camera = input.config.sonyCamera; if consent, sony.found.isEmpty { sony.search() } }
     }
 
     // MARK: licence (Sony requires this before anyone controls a camera through the SDK)

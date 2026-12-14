@@ -1066,7 +1066,15 @@ final class PTZController: ObservableObject {
         } else { return }
         b.onState = { [weak self] s in DispatchQueue.main.async { self?.link = s } }
         b.onCameraError = { [weak self] e in DispatchQueue.main.async { self?.cameraError = e } }
-        (b as? VISCAClient)?.onReply = { [weak self] r in DispatchQueue.main.async { self?.onVISCAReply?(r) } }
+        // CCU: only inquiry answers (socket 0) hop to the main thread — not every PTZ motion ACK
+        (b as? VISCAClient)?.onReply = { [weak self] r in
+            switch r {
+            case .completion(0, let d) where !d.isEmpty: break
+            case .error(0, _): break
+            default: return
+            }
+            DispatchQueue.main.async { self?.onVISCAReply?(r) }
+        }
         backend = b
         b.start()
     }
