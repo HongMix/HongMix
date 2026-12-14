@@ -1,0 +1,244 @@
+import Foundation
+import Combine
+
+/// CCU on the live engine (main thread). Cameras whose PTZ link speaks VISCA are read (polled, one inquiry at a
+/// time: VISCA answers carry no tag) and set. The values shown are what the camera last reported.
+final class CCUEngine: ObservableObject {
+    static let shared = CCUEngine()
+
+    @Published private(set) var states: [UUID: CCUState] = [:]
+    /// The camera the panel controls.
+    @Published var selected: UUID?
+    /// The camera selected before (Compare shows it next to the selected one).
+    @Published private(set) var previous: UUID?
+    @Published var wall = CCUWall(slots: [])
+    @Published var tileCount: Int = max(1, UserDefaults.standard.object(forKey: "ccuTiles") as? Int ?? 4) {
+        didSet { UserDefaults.standard.set(tileCount, forKey: "ccuTiles") }
+    }
+
+    private final class Poll {
+        var waiting: CCUInquiry?
+        var sentAt = Date.distantPast
+        var queue: [CCUInquiry] = []
+        var cycleAt = Date.distantPast
+        var misses: [CCUInquiry: Int] = [:]
+        /// After a timeout: ask nothing until then, so a late answer finds nothing waiting (answers carry no tag).
+        var restUntil = Date.distantPast
+    }
+    private var polls: [UUID: Poll] = [:]
+    private var sonyAt: [UUID: Date] = [:]
+    private var timer: AnyCancellable?
+    private weak var engine: SwitcherEngine?
+
+    /// Inputs shown on the camera wall: live camera sources, and anything with a PTZ link.
+    static func isCamera(_ i: InputSource) -> Bool {
+        if i.config.ptz != nil { return true }
+        switch i.kind {
+        case .camera, .ndi, .decklink, .stream, .omt: return true
+        default: return false
+        }
+    }
+
+    func cameras(_ e: SwitcherEngine) -> [InputSource] { e.inputs.filter(Self.isCamera) }
+
+    /// The camera's make / protocol: chosen per input, else VISCA when its PTZ link speaks it.
+    func brand(_ i: InputSource) -> CameraBrand {
+        CameraBrand.effective(chosen: i.config.cameraBrand, ptzSpeaksVISCA: i.config.ptz.map { $0.transport != .ndi } ?? false)
+    }
+
+    func setBrand(_ b: CameraBrand, for i: InputSource) {
+        i.config.cameraBrand = b
+        objectWillChange.send()
+    }
+
+    /// The camera can be shaded from here over VISCA (its PTZ link).
+    func controllable(_ i: InputSource) -> Bool {
+        brand(i) == .visca && (i.config.ptz.map { $0.transport != .ndi } ?? false)
+    }
+
+    /// A Sony camera picked for this input (Camera Remote SDK, SonyLink).
+    func isSony(_ i: InputSource) -> Bool { brand(i) == .sony && i.config.sonyCamera != nil }
+
+    /// The window is open: poll the cameras on the wall. Idempotent.
+    func start(_ e: SwitcherEngine) {
+        engine = e
+        refreshWall(e)
+        guard timer == nil else { return }
+        timer = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect().sink { [weak self] _ in self?.tick() }
+    }
+
+    /// The window closed: stop polling (the cameras keep their values).
+    func stop() {
+        timer = nil
+        guard let e = engine else { return }
+        for id in polls.keys { if let i = e.input(withID: id) { PTZManager.shared.controller(for: i).onVISCAReply = nil } }
+        polls = [:]
+    }
+
+    func refreshWall(_ e: SwitcherEngine) {
+        let ids = cameras(e).map(\.id)
+        var w = wall
+        w.fill(count: tileCount, cameras: ids)
+        if w != wall { wall = w }
+        if selected.map({ !ids.contains($0) }) ?? true { selected = wall.slots.first }
+    }
+
+    func select(_ id: UUID?) {
+        guard id != selected else { return }
+        previous = selected
+        selected = id
+        if let id { polls[id]?.cycleAt = .distantPast }   // fresh values now
+    }
+
+    // MARK: polling
+
+    private func tick() {
+        guard let e = engine else { return }
+        let now = Date()
+        for id in wall.slots {
+            guard let i = e.input(withID: id) else { continue }
+            if isSony(i) { pollSony(i, now); continue }
+            guard controllable(i) else { continue }
+            let p = polls[id] ?? attach(i)
+            if let w = p.waiting {
+                guard now.timeIntervalSince(p.sentAt) > 0.6 else { continue }
+                p.misses[w, default: 0] += 1   // no answer: try again next cycle, skip after a few
+                p.waiting = nil
+                p.restUntil = now.addingTimeInterval(0.3)
+            }
+            guard now >= p.restUntil else { continue }
+            if p.queue.isEmpty {
+                let every: TimeInterval = id == selected ? 0.5 : 2
+                guard now.timeIntervalSince(p.cycleAt) >= every else { continue }
+                p.cycleAt = now
+                p.queue = CCUInquiry.all.filter { (p.misses[$0] ?? 0) < 3 }
+                if p.queue.isEmpty { p.misses = [:] }   // nothing answers: start over (camera may have been off)
+            }
+            guard !p.queue.isEmpty else { continue }
+            let q = p.queue.removeFirst()
+            p.waiting = q
+            p.sentAt = now
+            PTZManager.shared.controller(for: i).sendVISCA(CCUVISCA.inquiry(q, address: i.config.ptz?.address ?? 1))
+        }
+    }
+
+    /// Sony: connect once when the window opens (an SSH camera without its password fails and asks for it), then
+    /// read on the same rhythm as VISCA.
+    private func pollSony(_ i: InputSource, _ now: Date) {
+        let sony = SonyLink.shared
+        guard sony.available else { return }
+        if sony.status[i.id] == nil, SonyLink.consented { sony.connect(i, password: nil) }
+        let every: TimeInterval = i.id == selected ? 0.5 : 2
+        guard now.timeIntervalSince(sonyAt[i.id] ?? .distantPast) >= every else { return }
+        sonyAt[i.id] = now
+        sony.poll(i.id)
+    }
+
+    private func attach(_ i: InputSource) -> Poll {
+        let p = Poll()
+        polls[i.id] = p
+        let id = i.id
+        PTZManager.shared.controller(for: i).onVISCAReply = { [weak self] r in self?.reply(id, r) }
+        return p
+    }
+
+    private func reply(_ id: UUID, _ r: VISCAReply) {
+        guard let p = polls[id], let q = p.waiting else { return }
+        switch r {
+        case .completion(0, let data) where !data.isEmpty:
+            var s = states[id] ?? CCUState()
+            if s.apply(q, data: data) { p.misses[q] = 0 }
+            if s != states[id] { states[id] = s }
+            p.waiting = nil
+        case .error(0, let code):
+            // syntax error: the camera doesn't know this one. Buffer full etc. only count as a miss.
+            if CCUVISCA.meansNotSupported(errorCode: code) { p.misses[q] = 3 } else { p.misses[q, default: 0] += 1 }
+            p.waiting = nil
+        default:
+            break
+        }
+    }
+
+    // MARK: changes (only from the operator)
+
+    private func send(_ id: UUID, _ payload: (Int) -> [UInt8]) {
+        guard let e = engine, let i = e.input(withID: id), controllable(i) else { return }
+        PTZManager.shared.controller(for: i).sendVISCA(payload(i.config.ptz?.address ?? 1))
+    }
+
+    /// Set a value: the mode it needs first (manual exposure / manual WB), then the value. Shown at once; the next
+    /// answer from the camera is the truth.
+    func set(_ p: CCUParam, _ v: Int, camera id: UUID) {
+        var s = states[id] ?? CCUState()
+        switch CCUVISCA.needsMode(p, s) {
+        case .exposure(let m)?: send(id) { CCUVISCA.exposure(m, address: $0) }; s.exposure = m
+        case .whiteBalance(let m)?: send(id) { CCUVISCA.whiteBalance(m, address: $0) }; s.whiteBalance = m
+        case nil: break
+        }
+        let c = CCUScale.codes(p)
+        let value = min(max(v, c.first!), c.last!)
+        send(id) { CCUVISCA.direct(p, value, address: $0) }
+        s.values[p] = value
+        states[id] = s
+        if let poll = polls[id], !poll.queue.contains(.value(p)) { poll.queue.insert(.value(p), at: 0) }
+    }
+
+    func step(_ p: CCUParam, up: Bool, camera id: UUID) {
+        guard let v = states[id]?.values[p] else { return }
+        set(p, CCUScale.next(p, from: v, up: up), camera: id)
+    }
+
+    func setExposure(_ m: CCUExposureMode, camera id: UUID) {
+        send(id) { CCUVISCA.exposure(m, address: $0) }
+        states[id, default: CCUState()].exposure = m
+        polls[id]?.cycleAt = .distantPast
+    }
+
+    func setWhiteBalance(_ m: CCUWhiteBalance, camera id: UUID) {
+        send(id) { CCUVISCA.whiteBalance(m, address: $0) }
+        states[id, default: CCUState()].whiteBalance = m
+        polls[id]?.cycleAt = .distantPast
+    }
+
+    /// One-push white balance: the camera measures white now (it switches to one-push mode first).
+    func onePushWB(camera id: UUID) {
+        if states[id]?.whiteBalance != .onePush { setWhiteBalance(.onePush, camera: id) }
+        send(id) { CCUVISCA.onePushTrigger(address: $0) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.polls[id]?.cycleAt = .distantPast }
+    }
+
+    /// 25 / 50 Hz programme: the camera's shutter table for that rate.
+    func fifty(_ e: SwitcherEngine) -> Bool { Int(e.format.fps.rounded()) % 25 == 0 }
+
+    /// "f4 · 0 dB · 1/50 · AWB": what the camera reported, for its tile.
+    func summary(_ id: UUID, _ e: SwitcherEngine) -> String {
+        if let p = SonyLink.shared.props[id] {
+            var parts = [SonyParam.iris, .iso, .shutter].compactMap { k in p[k].map { k.label($0.current) } }
+            if let wb = p[.whiteBalance] {
+                parts.append(wb.current == 0x100 ? p[.kelvin].map { SonyParam.kelvin.label($0.current) } ?? "K" : SonyParam.whiteBalance.label(wb.current))
+            }
+            if p[.recording]?.current == 1 { parts.insert("● REC", at: 0) }
+            return parts.joined(separator: "  ·  ")
+        }
+        guard let s = states[id] else { return "" }
+        var parts: [String] = []
+        for p in [CCUParam.iris, .gain, .shutter] { if let v = s.values[p] { parts.append(CCUScale.label(p, v, fifty: fifty(e))) } }
+        switch s.whiteBalance {
+        case .auto?: parts.append("AWB")
+        case .indoor?: parts.append("3200K")
+        case .outdoor?: parts.append("5600K")
+        case .onePush?: parts.append("WB 1-push")
+        case .manual?:
+            let r = s.values[.redGain].map { "R" + CCUScale.label(.redGain, $0) } ?? ""
+            let b = s.values[.blueGain].map { "B" + CCUScale.label(.blueGain, $0) } ?? ""
+            parts.append(([r, b].filter { !$0.isEmpty }).joined(separator: " ").ifEmpty("WB M"))
+        case nil: break
+        }
+        if s.exposure == .auto { parts.insert("AUTO", at: 0) }
+        return parts.joined(separator: "  ·  ")
+    }
+}
+
+private extension String {
+    func ifEmpty(_ s: String) -> String { isEmpty ? s : self }
+}

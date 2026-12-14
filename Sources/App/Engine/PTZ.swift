@@ -400,6 +400,9 @@ final class VISCAClient: PTZBackend {
     /// round to the same whole VISCA step, and an identical packet up to 20× a second only fills the camera's
     /// command buffer ("command buffer full" on some models). Cleared by anything else sent and on (re)connect.
     private var lastMotion: [Int: [UInt8]] = [:]
+    /// CCU inquiries waiting for their answer: a camera that doesn't know one answers with an error, which only
+    /// means "not supported" — not a camera fault for the PTZ panel.
+    private var inquiriesOut = 0
 
     init(host: String, port: Int, framing: Framing, address: Int = 1) {
         self.host = host.trimmingCharacters(in: .whitespaces)
@@ -454,6 +457,7 @@ final class VISCAClient: PTZBackend {
     func sendRaw(_ payload: [UInt8]) {
         q.async {
             if payload.count < 2 || payload[1] != 0x09 { self.lastMotion.removeAll() }   // a command, not an inquiry
+            else { self.inquiriesOut = min(self.inquiriesOut + 1, 2) }   // lost UDP answers must not pile up
             self.sendPayload(payload, queueIfNotReady: true)
         }
     }
@@ -494,6 +498,7 @@ final class VISCAClient: PTZBackend {
 
     private func connect() {
         guard running, conn == nil else { return }
+        inquiriesOut = 0
         guard !host.isEmpty, let p = NWEndpoint.Port(rawValue: port) else {
             setState(.error(L("카메라 IP 주소를 입력하세요")))
             return
@@ -612,6 +617,10 @@ final class VISCAClient: PTZBackend {
             let r = VISCAReply.parse(m)
             onReply?(r)
             switch r {
+            case .error(0, _) where inquiriesOut > 0: inquiriesOut -= 1
+            case .completion(0, let d) where !d.isEmpty && inquiriesOut > 0:
+                inquiriesOut -= 1
+                if hadError { hadError = false; onCameraError?(nil) }
             case .error(_, let code): report(VISCAReply.errorText(code))
             case .completion:
                 if hadError { hadError = false; onCameraError?(nil) }
@@ -1057,6 +1066,15 @@ final class PTZController: ObservableObject {
         } else { return }
         b.onState = { [weak self] s in DispatchQueue.main.async { self?.link = s } }
         b.onCameraError = { [weak self] e in DispatchQueue.main.async { self?.cameraError = e } }
+        // CCU: only inquiry answers (socket 0) hop to the main thread — not every PTZ motion ACK
+        (b as? VISCAClient)?.onReply = { [weak self] r in
+            switch r {
+            case .completion(0, let d) where !d.isEmpty: break
+            case .error(0, _): break
+            default: return
+            }
+            DispatchQueue.main.async { self?.onVISCAReply?(r) }
+        }
         backend = b
         b.start()
     }
@@ -1070,6 +1088,18 @@ final class PTZController: ObservableObject {
         zoomDriver.stop()
         panTilt.sync()
         zoomDriver.sync()
+    }
+
+    /// CCU: replies on this camera's VISCA link (main thread). Inquiry answers are completions on socket 0.
+    var onVISCAReply: ((VISCAReply) -> Void)?
+    /// CCU: VISCA over IP / TCP / UDP (not NDI PTZ).
+    var speaksVISCA: Bool { config.transport != .ndi }
+
+    /// CCU: a raw VISCA command or inquiry on this camera's link (connects first).
+    func sendVISCA(_ payload: [UInt8]) {
+        guard speaksVISCA else { return }
+        connect()
+        (backend as? VISCAClient)?.sendRaw(payload)
     }
 
     func disconnect() {

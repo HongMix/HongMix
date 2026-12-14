@@ -1022,6 +1022,7 @@ struct BottomBar: View {
                 Button(L("모든 출력 보기…")) { utilitySheet = .allOutputs }
                 Divider()
                 Button("PTZ") { openWindow(id: "ptz") }
+                Button("Camera Control (CCU)") { openWindow(id: "ccu") }
                 Button("Talent Cue") { openWindow(id: "talentcue") }
                 Button("Video Cue") { openWindow(id: "videocue") }
                 Button("MultiLayouts") { openWindow(id: "multilayouts") }
