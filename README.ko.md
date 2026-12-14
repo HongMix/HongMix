@@ -20,7 +20,7 @@
 </p>
 
 > [!NOTE]
-> **🆕 HongMix 2.9.5 출시 (2026-12-13)** — **방송 중 더 단단하게**: Chromium은 브라우저 입력이 필요할 때만 올리고, 충돌이 반복되면 안전하게 시작하고, 송출이 실패하면 이유를 알려 줍니다. Companion과 내 도구를 위한 **상태 API**(`/api/state`, WebSocket 푸시)와 **오디오 자체 클럭**(실험적, 기본 꺼짐)도 들어 있습니다. 메인 창은 그대로이고 새 옵션은 모두 기본 꺼짐입니다.
+> **🆕 HongMix 2.9.5 출시 (2026-12-13)** — **방송 중 더 단단하게**: Chromium은 브라우저 입력이 필요할 때만 올리고, 충돌이 반복되면 안전하게 시작하고, 송출이 실패하면 이유를 알려 줍니다. Companion과 내 도구를 위한 **상태 API**(`/api/state`, WebSocket 푸시)와 **오디오 자체 클럭**(실험적, 기본 꺼짐)도 들어 있습니다. 방송 화면은 그대로이고(아래쪽 바만 정리) 새 옵션은 모두 기본 꺼짐입니다.
 >
 > **다운로드:** [PKG 설치 파일 (권장)](https://github.com/HongMix/HongMix/releases/download/v2.9.5/HongMix-2.9.5.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v2.9.5/HongMix-2.9.5.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v2.9.5/SHA256.txt) · [Companion 모듈](https://github.com/HongMix/HongMix/releases/download/v2.9.5/hongmix-switcher-0.2.0.tgz) · [릴리스 노트](https://github.com/HongMix/HongMix/releases/tag/v2.9.5)
 
