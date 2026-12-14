@@ -60,7 +60,8 @@ def parse_state(xml_text):
                                   floats=("meterF1", "meterF2"), bools=("loop", "muted")))
     for el in root.iter("inputStats"):
         a = _attrs(el, ints=("number", "late", "sourceDropped", "audioWritten", "audioRead", "audioShortReads",
-                             "mixPrimes", "mixUnderflows", "w", "h"),
+                             "mixPrimes", "mixUnderflows", "mixUnderflowsSourceSilent", "mixUnderflowsRingStarved",
+                             "audioJitterExtraMs", "w", "h"),
                    floats=("fps", "measuredFps", "jitterMs", "maxGapMs", "audioBufferMs", "maxProgramFrameAgeMs",
                            "audioWriteMaxGapMs", "ndiVideoCallbackMaxMs", "ndiAudioGapMaxMs"),
                    bools=("signalLost",))
@@ -82,6 +83,24 @@ def parse_state(xml_text):
     s["render"] = _attrs(r, ints=("dropped", "outputMonitorFps"), floats=("avgMs", "maxMs", "uiStallMs"))
     s["render"]["uiStallMs"] = s["render"].get("uiStallMs") or 0
     return s
+
+
+def audio_underflows(input_stats, audio_out):
+    """2.9.6 split of audio underflows (counters, summed over inputs):
+    - starved: inputs whose sound arrived (late) but HongMix's ring ran dry, plus CoreAudio output underflow
+      callbacks — the HongMix-side count the verdict uses;
+    - silent: the source sent no audio (stall, flap, loss): reported, not a HongMix regression;
+    - total: every input underflow + output callbacks (the pre-2.9.6 measure).
+    HongMix before 2.9.6 has no split: then starved = total and split = False."""
+    ins = list(input_stats.values())
+    out = sum((x.get("underflowCallbacks") or 0) for x in audio_out.values())
+    total = sum((x.get("mixUnderflows") or 0) for x in ins) + out
+    split = any("mixUnderflowsRingStarved" in x for x in ins)
+    if not split:
+        return {"total": total, "starved": total, "silent": 0, "split": False}
+    starved = sum((x.get("mixUnderflowsRingStarved") or 0) for x in ins) + out
+    silent = sum((x.get("mixUnderflowsSourceSilent") or 0) for x in ins)
+    return {"total": total, "starved": starved, "silent": silent, "split": True}
 
 
 def counter_delta(before, after):
@@ -130,7 +149,8 @@ _CRITERIA = {
     "maxRenderAvgMs": ("renderAvgMsPeak", "le"),
     "maxRenderMaxMs": ("renderMaxMsPeak", "le"),
     "maxUiStallMs": ("uiStallMsPeak", "le"),
-    "maxAudioUnderflowDelta": ("audioUnderflowDelta", "le"),
+    "maxAudioUnderflowDelta": ("audioUnderflowDelta", "le"),          # all underflows (before 2.9.6)
+    "maxAudioRingStarvedDelta": ("audioRingStarvedDelta", "le"),      # 2.9.6: HongMix-side only
     "maxRssGrowthMB": ("rssGrowthMB", "le"),
     "maxOutputReconnects": ("outputReconnects", "le"),
     "minClipsAdvancingPct": ("clipsAdvancingPct", "ge"),

@@ -483,6 +483,8 @@ final class AudioMixer: ObservableObject {
         let conceal = concealOn
         let adaptiveJitter = adaptiveJitterOn
         lock.unlock()
+        // 2.9.6 lip sync: the adaptive buffer may hold sound back by one output frame at most (no video delay path)
+        let jitterCap = adaptiveJitter ? AudioUnderflow.frameCap(tickSeconds: videoPick.withLock { $0.tick }) : 0
         // auto ducking: decide from the trigger inputs' level of the previous tick (≈10–20 ms behind)
         let dt = Float(n) / Float(AudioMixer.rate) * 1000
         if dk.enabled {
@@ -613,8 +615,10 @@ final class AudioMixer: ObservableObject {
             if adaptiveHere && input.mixPrimed {
                 // shrinking slowly through the drift resampler: the settled target moves with it, so the delay
                 // re-align below still reacts only to the operator's own delay (lip-sync compensation in step)
-                let taken = us.jitter.tick(at: mixNow, frames: n)
+                let taken = us.jitter.tick(at: mixNow, frames: n) + us.jitter.clamp(to: jitterCap)
                 if taken > 0 { input.mixSettledTarget -= taken }
+            } else if adaptiveHere {
+                _ = us.jitter.clamp(to: jitterCap)
             }
             let fillTarget = cushion + delay + (adaptiveHere ? us.jitter.extra : 0)
             if us.jitter.extra / 48 != us.publishedExtraMs {
@@ -739,7 +743,7 @@ final class AudioMixer: ObservableObject {
                 input.recordMixUnderflow()
                 us.judge.underflow(at: mixNow, written: ring.writtenFrames)
                 // adaptive buffer: a bigger target now costs nothing (a live ring re-primes below anyway)
-                if adaptiveHere { _ = us.jitter.underflow(at: mixNow) }
+                if adaptiveHere { _ = us.jitter.underflow(at: mixNow, maxExtra: jitterCap) }
                 // Files: keep the stream primed after a brief underrun; requiring another
                 // cushion turns a one-block decoder hiccup into a longer dropout.
                 // Live: the drift-controlled cushion was fully drained, so the source really

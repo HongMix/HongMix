@@ -119,7 +119,7 @@ struct EngineOptionsSettings: View {
                 Text(L("입력 소리가 잠깐 끊기면 무음 대신 마지막 10ms 소리를 이어 붙여 40ms 안에 서서히 줄입니다. 틱 소리가 줄어듭니다. 바로 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(isOn: $adaptiveJitter) { untested(L("NDI·SRT 적응형 오디오 버퍼 (실험적)")) }
-                Text(L("NDI·네트워크 스트림 입력의 소리가 늦게 와서 버퍼가 비면 버퍼를 40ms씩 늘리고 (최대 +200ms), 20초 동안 괜찮으면 천천히 줄입니다. 늘어난 만큼 그 입력의 소리가 늦어집니다 (통계에 표시). 바로 적용됩니다."))
+                Text(L("NDI·네트워크 스트림 입력의 소리가 늦게 와서 버퍼가 비면 버퍼를 최대 1프레임까지 늘리고, 20초 동안 괜찮으면 천천히 줄입니다. 립싱크를 지키려고 1프레임을 넘지 않습니다 (늘어난 시간은 통계에 표시). 바로 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("Chromium 항상 미리 준비"), isOn: $chromiumAlways)
                 Text(L("끄면(기본) 마지막 세션에 Chromium 브라우저 입력이 있을 때만 시작할 때 Chromium을 준비합니다. 그 밖에는 브라우저 입력을 다음 시작까지 Safari/WebKit으로 표시합니다. Chromium은 앱 전체의 메모리 관리를 바꾸므로 쓰지 않을 때는 올리지 않는 편이 안전합니다. 앱을 다시 시작하면 적용됩니다."))

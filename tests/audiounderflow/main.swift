@@ -105,6 +105,15 @@ do {
     var back = 0
     for k in 0..<1000 { back += k2.tick(at: 0.5 + Double(k) * 0.01, frames: 480) }
     check(back == 1920 && k2.extra == 0, "source silent: the step is given back at 5 ms/s (\(back))")
+    // lip sync: capped at one output frame
+    let cap30 = AudioUnderflow.frameCap(tickSeconds: 1.0 / 30), cap60 = AudioUnderflow.frameCap(tickSeconds: 1001.0 / 60000)
+    check(cap30 == 1600 && cap60 == 801, "one frame: 1600 at 30p, 801 at 59.94 (\(cap60))")
+    check(AudioUnderflow.frameCap(tickSeconds: 0) == 0, "unknown frame length: no extra")
+    var f = AudioUnderflow.Jitter()
+    check(f.underflow(at: 0, maxExtra: cap30) == 1600, "first step only up to the frame")
+    check(f.underflow(at: 1, maxExtra: cap30) == 0 && f.extra == 1600, "never past one frame")
+    check(f.clamp(to: cap60) == 799 && f.extra == 801, "faster format: excess dropped")
+    check(f.underflow(at: 2, maxExtra: 0) == 0, "cap 0: nothing added")
     k2.reset()
     check(k2 == AudioUnderflow.Jitter(), "reset")
 }

@@ -3461,5 +3461,5 @@
   "오디오 끊김 메우기 (실험적)": "Fill short audio gaps (experimental)",
   "입력 소리가 잠깐 끊기면 무음 대신 마지막 10ms 소리를 이어 붙여 40ms 안에 서서히 줄입니다. 틱 소리가 줄어듭니다. 바로 적용됩니다.": "When an input's sound briefly drops out, the last 10 ms of sound is continued and faded out within 40 ms instead of cutting to silence. Fewer clicks. Takes effect immediately.",
   "NDI·SRT 적응형 오디오 버퍼 (실험적)": "Adaptive audio buffer for NDI and SRT (experimental)",
-  "NDI·네트워크 스트림 입력의 소리가 늦게 와서 버퍼가 비면 버퍼를 40ms씩 늘리고 (최대 +200ms), 20초 동안 괜찮으면 천천히 줄입니다. 늘어난 만큼 그 입력의 소리가 늦어집니다 (통계에 표시). 바로 적용됩니다.": "When sound from an NDI or network stream input arrives late and its buffer runs dry, the buffer grows by 40 ms (up to +200 ms) and shrinks slowly after 20 s without trouble. That input's sound is delayed by the added time (shown in Statistics). Takes effect immediately."
+  "NDI·네트워크 스트림 입력의 소리가 늦게 와서 버퍼가 비면 버퍼를 최대 1프레임까지 늘리고, 20초 동안 괜찮으면 천천히 줄입니다. 립싱크를 지키려고 1프레임을 넘지 않습니다 (늘어난 시간은 통계에 표시). 바로 적용됩니다.": "When sound from an NDI or network stream input arrives late and its buffer runs dry, the buffer grows by up to one frame and shrinks slowly after 20 s without trouble. It never exceeds one frame, to keep lip sync (the added time is shown in Statistics). Takes effect immediately."
 }

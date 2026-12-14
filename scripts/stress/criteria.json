@@ -1,11 +1,11 @@
 {
-  "_comment": "Pass criteria per profile. A criterion whose measurement is missing FAILS (no measurement is no proof). 1080p50 frame budget = 20 ms.",
+  "_comment": "Pass criteria per profile. A criterion whose measurement is missing FAILS (no measurement is no proof). 1080p50 frame budget = 20 ms. Audio: only ring-starved underflows (HongMix side, + output callbacks) count since 2.9.6; source-silent ones and the old total are reported (measured.audioSourceSilentDelta, audioUnderflowDelta). Against HongMix before 2.9.6 ring-starved = all underflows.",
   "quick": {
     "maxDroppedDelta": 0,
     "maxRenderAvgMs": 12,
     "maxRenderMaxMs": 40,
     "maxUiStallMs": 500,
-    "maxAudioUnderflowDelta": 50,
+    "maxAudioRingStarvedDelta": 50,
     "maxRssGrowthMB": 400,
     "maxOutputReconnects": 0,
     "minClipsAdvancingPct": 100,
@@ -22,7 +22,7 @@
     "maxRenderAvgMs": 12,
     "maxRenderMaxMs": 60,
     "maxUiStallMs": 1000,
-    "maxAudioUnderflowDelta": 500,
+    "maxAudioRingStarvedDelta": 500,
     "maxRssGrowthMB": 600,
     "maxOutputReconnects": 0,
     "minClipsAdvancingPct": 100,

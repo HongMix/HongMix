@@ -9,8 +9,11 @@ import Foundation
 /// 2. Concealment (option `audioConcealUnderflow`, off): a short gap is filled with the last 10 ms of sound
 ///    played back and forth (no step at the joins), held 10 ms and faded out by 40 ms, instead of silence.
 /// 3. Adaptive jitter buffer (option `audioAdaptiveJitter`, off, NDI and network streams): each starved
-///    underflow raises the ring target by 40 ms (up to +200 ms); after 20 s without one it comes down by
-///    2 ms a second; an underflow judged "source sent no audio" gives its step back (5 ms a second).
+///    underflow raises the ring target by up to 40 ms; after 20 s without one it comes down by 2 ms a second;
+///    an underflow judged "source sent no audio" gives its step back (5 ms a second).
+///    Lip sync: HongMix has no per-input video delay to hold the picture back by the same amount, so the extra
+///    is capped at one output frame (`maxExtra`, the mixer passes the program frame length): at most one frame
+///    of sound behind picture, shown in Statistics (Audio buffer "(+n)") and inputStats audioJitterExtraMs.
 ///
 /// Everything here runs on the mixer thread with no allocation and no lock (the state lives in each input's
 /// `UnderflowState`, allocated with the input).
@@ -147,8 +150,14 @@ enum AudioUnderflow {
 
     // MARK: 3. adaptive jitter buffer
 
-    static let jitterStep = 1920           // +40 ms per starved underflow
-    static let jitterMax = 9600            // +200 ms at most
+    static let jitterStep = 1920           // +40 ms per starved underflow at most (less when the cap is smaller)
+    static let jitterMax = 9600            // absolute ceiling; the mixer caps it at one frame (lip sync)
+
+    /// One output frame in ring frames (48 kHz), the adaptive extra's cap; 0 when the frame length is unknown.
+    static func frameCap(tickSeconds: Double) -> Int {
+        guard tickSeconds.isFinite, tickSeconds > 0 else { return 0 }
+        return min(jitterMax, Int((tickSeconds * rate).rounded()))
+    }
     static let jitterStableSeconds = 20.0
     static let jitterShrinkPerSecond = 96.0     // 2 ms/s (the drift resampler absorbs up to 5 ms/s)
     static let jitterUndoPerSecond = 240.0      // 5 ms/s
@@ -162,8 +171,8 @@ enum AudioUnderflow {
 
         /// A live underflow: grow at once (the ring re-primes now anyway, so the bigger target costs no extra gap).
         /// Returns the frames added.
-        mutating func underflow(at now: Double) -> Int {
-            let add = min(AudioUnderflow.jitterStep, AudioUnderflow.jitterMax - extra)
+        mutating func underflow(at now: Double, maxExtra: Int = AudioUnderflow.jitterMax) -> Int {
+            let add = max(0, min(AudioUnderflow.jitterStep, min(maxExtra, AudioUnderflow.jitterMax) - extra))
             extra += add
             lastGrow = now
             if add > 0 { unjudgedSteps += 1 }
@@ -173,7 +182,7 @@ enum AudioUnderflow {
         /// The judge's verdict on the pending underflows: steps for "source sent no audio" are given back.
         mutating func judged(silent: Int, starved: Int) {
             guard unjudgedSteps > 0 else { return }
-            if starved == 0 && silent > 0 { undo = min(extra, undo + unjudgedSteps * AudioUnderflow.jitterStep) }
+            if starved == 0 && silent > 0 { undo = min(extra, undo + unjudgedSteps * AudioUnderflow.jitterStep) }   // ≤ extra
             unjudgedSteps = 0
         }
 
@@ -194,6 +203,15 @@ enum AudioUnderflow {
             extra -= take
             if undo > 0 { undo = max(0, undo - take) }
             return take
+        }
+
+        /// The cap got smaller (a faster output format): drop the excess now. Returns the frames removed.
+        mutating func clamp(to maxExtra: Int) -> Int {
+            let over = extra - max(0, maxExtra)
+            guard over > 0 else { return 0 }
+            extra -= over
+            undo = min(undo, extra)
+            return over
         }
 
         mutating func reset() { self = Jitter() }
