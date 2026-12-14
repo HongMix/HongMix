@@ -1342,7 +1342,7 @@ While recording, the section shows **Time left on this disk** and the backup fil
 
 <img src="../../screenshots/2.9.0/encoding-en.png" width="640" alt="SRT CBR encoding">
 
-- While connecting, reconnecting or in error, **STREAM** blinks orange; once connected it is red. The **Stream monitor** shows the last 60 seconds of bitrate (orange = drops), SRT RTT and loss, and reconnects.
+- While connecting, reconnecting or in error, **STREAM** blinks orange; once connected it is red. A failed connection says why: the server refused the stream key (expired or single-use key, or the live isn't set up, e.g. Facebook Live Producer), the secure connection (RTMPS) failed, the server address can't be found, or the server can't be reached (port/firewall). FFmpeg's own message is on the line below and on hover. The **Stream monitor** shows the last 60 seconds of bitrate (orange = drops), SRT RTT and loss, and reconnects.
 - **Dual Path (Backup Stream)**: makes one more output with the same settings and sends it to a second server (YouTube's backup URL, a second SRT address).
 - **Broadcast delay**: see [Broadcast delay and DUMP](#broadcast-delay-and-dump).
 - **Return feed (SRT, back to the field)**: choose it under Add Output. It sends the program picture back to the field as an SRT listener. It runs independently of STREAM.
@@ -1679,10 +1679,10 @@ The speed test and public IP check connect to Cloudflare's speed test servers. H
 
 ### New version notice
 
-HongMix checks **once a day** whether a new version is out and tells you.
+HongMix checks at every launch whether a new version is out and tells you.
 
 - **What it checks:** it fetches **only the latest version number** from GitHub. No server or account is needed, and nothing about your project or Mac is sent.
-- **When:** once a day, and only when you are not recording or streaming.
+- **When:** at every launch and on **Check again** in the Pre-show Check, only when you are not recording or streaming. With no internet it says "No internet connection — can't check for updates" and checks once more when the connection comes back.
 - **Where it shows:** in **Pre-show Check › Network**, as "New version %@ is available · Updating is recommended" with a download link. There is no popup and nothing installs automatically. You can keep using this version, so install after the show.
 - **How to turn it off:** turn off **Settings › About › Updates › Check for updates**. Turning off **Test internet speed in the pre-show check** also turns the update check off.
 
@@ -1760,6 +1760,7 @@ Old incident records are removed by **Settings › Storage › Automatic cleanup
 
 - A normal quit from the menu restores nothing. Replay recording is not restarted.
 - Recording continues in a new file, so in editing just join the two files. In testing it came back about 2 seconds after a forced quit, and the earlier file was fine up to the moment it ended.
+- **Safe start after a crash loop:** if HongMix is restarted twice within 30 seconds, NDI inputs connect one at a time, 1 second apart, and the Incident Log records a "Crash loop" entry.
 
 > [!TIP]
 > **Use it when** unattended 24-hour streams, or worship and event broadcasts where nobody stays at the desk. Even if HongMix dies, Backstage keeps the moderator link and stage timer alive.
