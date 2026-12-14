@@ -158,7 +158,12 @@ final class ARFollowEngine: ObservableObject {
         var content: CGRect?   // where the graphic's visible part is in the picture
         var generation = 0     // a new follow in this slot starts a new glide
     }
-    private var lock = os_unfair_lock()
+    /// On the heap: `&` on a stored os_unfair_lock has no stable address (the lock may not work).
+    private let lock: UnsafeMutablePointer<os_unfair_lock> = {
+        let p = UnsafeMutablePointer<os_unfair_lock>.allocate(capacity: 1)
+        p.initialize(to: os_unfair_lock())
+        return p
+    }()
     private var slots = [Slot](repeating: Slot(), count: maxFollows)
     private var generations = 0
     /// Follows in use; written under the lock, read without it by the render thread (an aligned word: at worst
@@ -178,14 +183,14 @@ final class ARFollowEngine: ObservableObject {
     func follow(graphic: InputSource, camera: InputSource, box: CGRect, settings: ARFollowSettings? = nil) -> Bool {
         let s = settings ?? follows[graphic.id] ?? ARFollowSettings(camera: camera.id)
         var cfg = s; cfg.camera = camera.id
-        os_unfair_lock_lock(&lock)
+        os_unfair_lock_lock(lock)
         let k = slots.firstIndex { $0.graphic == graphic.id } ?? slots.firstIndex { $0.graphic == nil }
         if let k {
             generations += 1
             slots[k] = Slot(graphic: graphic.id, settings: cfg, generation: generations)
             activeCount = slots.lazy.filter { $0.graphic != nil }.count
         }
-        os_unfair_lock_unlock(&lock)
+        os_unfair_lock_unlock(lock)
         guard k != nil else { return false }
         watchBus()
         trackers[graphic.id]?.stop()
@@ -200,10 +205,10 @@ final class ARFollowEngine: ObservableObject {
 
     func stop(graphic: UUID) {
         trackers.removeValue(forKey: graphic)?.stop()
-        os_unfair_lock_lock(&lock)
+        os_unfair_lock_lock(lock)
         for k in slots.indices where slots[k].graphic == graphic { slots[k] = Slot() }
         activeCount = slots.lazy.filter { $0.graphic != nil }.count
-        os_unfair_lock_unlock(&lock)
+        os_unfair_lock_unlock(lock)
         follows[graphic] = nil
         status[graphic] = nil
     }
@@ -215,9 +220,9 @@ final class ARFollowEngine: ObservableObject {
         guard let old = follows[graphic] else { return }
         var cfg = s; cfg.camera = old.camera
         follows[graphic] = cfg
-        os_unfair_lock_lock(&lock)
+        os_unfair_lock_lock(lock)
         for k in slots.indices where slots[k].graphic == graphic { slots[k].settings = cfg }
-        os_unfair_lock_unlock(&lock)
+        os_unfair_lock_unlock(lock)
     }
 
     // MARK: Program / Preview gate (main thread)
@@ -243,17 +248,17 @@ final class ARFollowEngine: ObservableObject {
     // MARK: tracker queues
 
     fileprivate func measure(_ graphic: UUID, _ box: CGRect?, confidence: Float, at t: Double) -> (lost: Bool, last: CGRect?) {
-        os_unfair_lock_lock(&lock)
-        defer { os_unfair_lock_unlock(&lock) }
+        os_unfair_lock_lock(lock)
+        defer { os_unfair_lock_unlock(lock) }
         guard let k = slots.firstIndex(where: { $0.graphic == graphic }) else { return (false, nil) }
         slots[k].track.measure(box, confidence: confidence, at: t)
         return (slots[k].track.lost(at: t), slots[k].track.box(at: t) ?? box)
     }
 
     fileprivate func setContent(_ graphic: UUID, _ r: CGRect?) {
-        os_unfair_lock_lock(&lock)
+        os_unfair_lock_lock(lock)
         for k in slots.indices where slots[k].graphic == graphic { slots[k].content = r }
-        os_unfair_lock_unlock(&lock)
+        os_unfair_lock_unlock(lock)
     }
 
     fileprivate func report(_ graphic: UUID, lost: Bool) {
@@ -271,10 +276,10 @@ final class ARFollowEngine: ObservableObject {
     /// state, so the graphic leaves and arrives exactly with its camera (see `ARBus.weight`).
     func shift(graphic: UUID, program: UUID?, preview: UUID?, mix: Float?, at t: Double) -> (dx: CGFloat, dy: CGFloat, alpha: CGFloat)? {
         guard activeCount > 0 else { return nil }
-        os_unfair_lock_lock(&lock)
-        guard let k = slots.firstIndex(where: { $0.graphic == graphic }) else { os_unfair_lock_unlock(&lock); return nil }
+        os_unfair_lock_lock(lock)
+        guard let k = slots.firstIndex(where: { $0.graphic == graphic }) else { os_unfair_lock_unlock(lock); return nil }
         let s = slots[k]   // a plain value copy (no heap): the work below runs outside the lock
-        os_unfair_lock_unlock(&lock)
+        os_unfair_lock_unlock(lock)
         if glides[k].generation != s.generation { glides[k] = Glide(generation: s.generation) }
         let w = ARBus.weight(camera: s.settings.camera, program: program, preview: preview, mix: mix)
         guard w > 0, let box = s.track.box(at: t) else {
