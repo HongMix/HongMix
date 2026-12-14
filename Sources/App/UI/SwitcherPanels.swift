@@ -1529,6 +1529,8 @@ private struct KeyTargetBadge: View {
 
 struct AudioMixerPanel: View {
     @Environment(SwitcherEngine.self) var engine
+    /// 2.9.6: read once here for every strip (not one defaults observer per strip)
+    @AppStorage(MuteOnly.key) private var muteOnlyOn = false
     /// Height of the strips' scroll area; below `tightBelow` the strips' normal paddings + 90 pt fader
     /// (plus a legacy scroller) don't fit, and the bottom key row would be clipped.
     @ViewState private var stripAreaHeight: CGFloat = 0
@@ -1707,7 +1709,7 @@ struct AudioMixerPanel: View {
                         // a bus chosen at the top: only the inputs that are on that bus
                         ForEach(engine.inputs.filter { $0.hasAudio && $0.audioFX.visibleInMixer
                                     && (faderBus == 0 || $0.onBus(AudioBus.all[faderBus])) }) { input in
-                            InputChannelStrip(input: input, number: engine.number(of: input), faderBus: faderBus) {
+                            InputChannelStrip(input: input, number: engine.number(of: input), faderBus: faderBus, muteOnlyOn: muteOnlyOn) {
                                 sheet = SheetRequest(kind: input.kind, editing: input, mode: .properties, tab: 4)
                             }
                         }
@@ -2493,10 +2495,11 @@ struct InputChannelStrip: View {
     @ViewState private var renaming = false
     @ViewState private var nameDraft = ""
     @AppStorage("mixerShowsNumbers") private var showsNumbers = true
-    @AppStorage(MuteOnly.key) private var muteOnlyOn = false     // off: the audio key mutes everywhere, as before
     let number: Int
     /// 0: the fader is the channel fader; 1…7: the fader is this input's level into that bus
     var faderBus = 0
+    /// Settings "mixerMuteOnly", read once by the mixer (off: the audio key mutes everywhere, as before)
+    var muteOnlyOn = false
     let openSettings: () -> Void
 
     private var busName: String { AudioBus.all[faderBus] }

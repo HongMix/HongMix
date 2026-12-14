@@ -818,7 +818,7 @@ struct AVSyncFaceLive: View {
 }
 
 /// Reports whether the window this sits in can be seen (occlusion: hidden, minimised, fully covered → false).
-private struct WindowVisibility: NSViewRepresentable {
+struct WindowVisibility: NSViewRepresentable {
     let changed: (Bool) -> Void
     func makeNSView(context: Context) -> Probe { Probe(changed) }
     func updateNSView(_ v: Probe, context: Context) { v.changed = changed }

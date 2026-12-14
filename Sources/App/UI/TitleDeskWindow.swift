@@ -13,7 +13,14 @@ struct TitleDeskWindow: View {
     @ViewState private var search = ""
     @ViewState private var filter = 0                     // 0 all · 1 on air · 2 empty data
     @AppStorage("titleDeskThumbWidth") private var thumbWidth = 180.0
-    @AppStorage("titleDeskDoubleClickTake") private var doubleClickTake = false
+    /// 2.9.6 (승훈): off = a click on a card never puts it on air (it selects it / opens it in the desk). On: the
+    /// toolbar shows a lock, opened locked each time; unlocked, a click takes the card.
+    @AppStorage("titleDeskClickTake") private var clickTakeOption = false
+    @ViewState private var unlocked = false
+    private var clickTakes: Bool { clickTakeOption && unlocked }
+    @Environment(\.undoManager) private var undoManager
+    @ViewState private var canUndo = false
+    @ViewState private var undoMark = TitleDeskUndoMark()
     @AppStorage("titleDeskFKeys") private var fKeys = true
     @ViewState private var preview: CGImage?
     @ViewState private var previewContent: CGRect?       // the visible part of the staged title (0…1 of its frame)
@@ -26,6 +33,7 @@ struct TitleDeskWindow: View {
     /// Redraws on-air marks: the engine's overlays aren't observable, so on every key in / out / cut (switchEvents)
     /// and once a second for the slow things (countdown, data rows, text changed elsewhere).
     @ViewState private var tick = 0
+    @ViewState private var visible = true                // window on screen: the timers below do nothing while hidden
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
     private let arTimer = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
     private let images = TitleImageCache()
@@ -41,13 +49,19 @@ struct TitleDeskWindow: View {
         }
         .frame(minWidth: 1100, minHeight: 680)
         .background(TitleDeskKeys(engine: engine, fKeys: fKeys))
-        .onReceive(timer) { _ in desk.sync(engine); tick &+= 1 }
-        .onReceive(engine.switchEvents.receive(on: DispatchQueue.main)) { tick &+= 1 }
-        .onReceive(arTimer) { _ in if detail, nextARGroup { findAR() } }
+        .background(WindowVisibility { visible = $0 })
+        .onReceive(timer) { _ in guard visible else { return }; desk.sync(engine); tick &+= 1 }
+        .onReceive(engine.switchEvents.receive(on: DispatchQueue.main)) { if visible { tick &+= 1 } }
+        .onReceive(arTimer) { _ in if visible, detail, nextARGroup { findAR() } }
+        .onChange(of: visible) { if visible { desk.sync(engine); tick &+= 1 } }
         .onChange(of: desk.next) { desk.arPick = nil; arPeople = []; arOther = []; drawPreview() }
         .onChange(of: desk.doc) { drawPreview() }
         .onChange(of: engine.inputs.map(\.id)) { desk.sync(engine) }
-        .onAppear { desk.sync(engine); drawPreview() }
+        .onAppear { desk.sync(engine); drawPreview(); refreshUndo() }
+        .onChange(of: clickTakeOption) { if !clickTakeOption { unlocked = false } }
+        .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidCloseUndoGroup)) { refreshUndo($0) }
+        .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidUndoChange)) { refreshUndo($0) }
+        .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidRedoChange)) { refreshUndo($0) }
         .sheet(isPresented: Binding(get: { linking != nil }, set: { if !$0 { linking = nil } })) {
             if let id = linking, let k = desk.doc.groups.firstIndex(where: { $0.id == id }) {
                 TitleDeskDataSheet(group: groupBinding(id), groupIndex: k) { linking = nil }
@@ -78,11 +92,18 @@ struct TitleDeskWindow: View {
                 }
             }
             Spacer(minLength: 0)
+            Button { undoManager?.undo(); refreshUndo() } label: {
+                Label(L("되돌리기"), systemImage: "arrow.uturn.backward").font(.system(size: 11, weight: .semibold))
+                    .frame(minHeight: 24)
+            }
+            .disabled(!canUndo)
+            .help(L("되돌리기 (⌘Z): 카드 삭제·추가·편집, 가져오기"))
+            if clickTakeOption { lockKey }
             Menu {
                 Button(L("라이브러리에서 새 타이틀…")) { fromLibrary = true }
                 Divider()
                 Toggle(L("F1 TAKE · F2 OUT · F3 NEXT"), isOn: $fKeys)
-                Toggle(L("갤러리에서 더블클릭 = 올리고 TAKE"), isOn: $doubleClickTake)
+                Toggle(L("카드 클릭으로 바로 송출"), isOn: $clickTakeOption)
                 Divider()
                 Button(L("모두 내리기 (⇧Esc)")) { desk.allOut(engine) }
                 Divider()
@@ -90,8 +111,65 @@ struct TitleDeskWindow: View {
                 Button(L("가져오기…")) { importDesk() }
             } label: { Image(systemName: "ellipsis.circle") }
             .menuStyle(.borderlessButton).fixedSize()
+            .help(L("Title Desk 메뉴: 새 타이틀 · 단축키 · 모두 내리기 · 내보내기/가져오기"))
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
+    }
+
+    /// The click lock (only with the "Click card to take" option): locked = a click selects, unlocked = a click takes.
+    private var lockKey: some View {
+        Button { unlocked.toggle() } label: {
+            Label(unlocked ? L("클릭 = TAKE") : L("클릭 = 선택"), systemImage: unlocked ? "lock.open.fill" : "lock.fill")
+                .font(.system(size: 11, weight: .heavy)).foregroundColor(unlocked ? .white : .secondary)
+                .padding(.horizontal, 8).frame(minHeight: 24)
+                .background(RoundedRectangle(cornerRadius: 5).fill(unlocked ? Theme.program : Color.gray.opacity(0.25)))
+        }
+        .buttonStyle(.plain)
+        .help(unlocked ? L("잠금 풀림: 카드를 클릭하면 바로 방송에 나갑니다. 누르면 잠급니다")
+                       : L("잠김: 카드 클릭은 선택만 합니다 (안전). 누르면 잠금이 풀려 클릭 = TAKE"))
+    }
+
+    /// The on/off key of an on/off card (scoreboard, logo): the deliberate control that puts it on air or off.
+    private func onOffKey(_ c: TitleDeskCard, onAir: Bool) -> some View {
+        Button { desk.toggle(c.id, engine) } label: {
+            Text(onAir ? L("켜짐") : L("꺼짐")).font(.system(size: 10, weight: .heavy)).foregroundColor(.white)
+                .frame(width: 44, height: 24)
+                .background(RoundedRectangle(cornerRadius: 4).fill(onAir ? Theme.program : Color.gray.opacity(0.35)))
+        }
+        .buttonStyle(.plain)
+        .help(L("켜기/끄기: 누르면 바로 방송에 올리거나 내립니다"))
+    }
+
+    /// A click on a card: select it (NEXT) and open it in the desk; only unlocked (option) does it go on air.
+    private func clicked(_ c: TitleDeskCard, group gi: Int, openDesk: Bool) {
+        desk.next = c.id
+        if clickTakes {
+            if desk.doc.groups.indices.contains(gi), desk.doc.groups[gi].toggle { desk.toggle(c.id, engine) } else { desk.take(c.id, engine) }
+        } else if openDesk {
+            detail = true
+        }
+    }
+
+    // MARK: undo (the window's UndoManager: ⌘Z, Edit › Undo, the 되돌리기 key)
+
+    /// Run `change` on the desk as one undo step.
+    private func undoable(_ name: String, _ change: () -> Void) {
+        let before = desk.doc
+        change()
+        desk.registerUndo(before: before, name: name, undo: undoManager) { [engine] in TitleDeskEngine.shared.sync(engine) }
+        refreshUndo()
+    }
+
+    private func refreshUndo(_ note: Notification? = nil) {
+        if let n = note, let um = n.object as? UndoManager, um !== undoManager { return }
+        let v = undoManager?.canUndo ?? false
+        if v != canUndo { canUndo = v }
+    }
+
+    private func deleteCard(_ id: UUID) {
+        undoable(L("카드 삭제")) {
+            for g in desk.doc.groups.indices { desk.doc.groups[g].cards.removeAll { $0.id == id } }
+        }
     }
 
     private func onAirPill(_ o: Int) -> some View {
@@ -201,7 +279,7 @@ struct TitleDeskWindow: View {
 
     private func groupMenu(_ gi: Int) -> some View {
         Menu {
-            Button(L("페이지 추가 (지금 글자로)")) { desk.addCard(group: gi, engine) }
+            Button(L("페이지 추가 (지금 글자로)")) { undoable(L("페이지 추가")) { desk.addCard(group: gi, engine) } }
             Button(desk.doc.groups[gi].data == nil ? L("데이터 연결…") : L("데이터 연결 바꾸기…")) { linking = desk.doc.groups[gi].id }
             Toggle(L("켜기/끄기 버튼 (점수판·로고)"), isOn: groupBinding(desk.doc.groups[gi].id).toggle)
             if TitleDeskEngine.ar != nil {
@@ -212,6 +290,7 @@ struct TitleDeskWindow: View {
             }
         } label: { Image(systemName: "ellipsis.circle") }
         .menuStyle(.borderlessButton).fixedSize()
+        .help(L("이 타이틀 메뉴: 페이지 추가 · 데이터 연결 · 켜기/끄기 버튼"))
     }
 
     private func thumbCard(_ c: TitleDeskCard, group gi: Int, number: Int) -> some View {
@@ -221,10 +300,6 @@ struct TitleDeskWindow: View {
         let empty = !desk.emptyFields(c, group: gi, engine).isEmpty
         let tally: Color = onAir ? Theme.program : isNext ? Theme.preview : Color.white.opacity(0.08)
         let doc = composed(eff, title: c.title)
-        let tap = {
-            desk.next = c.id
-            if desk.doc.groups[gi].toggle { desk.toggle(c.id, engine) } else { detail = true }
-        }
         return VStack(alignment: .leading, spacing: 3) {
             ZStack(alignment: .topTrailing) {
                 ZStack {
@@ -249,17 +324,19 @@ struct TitleDeskWindow: View {
                 Text("\(number)").font(.system(size: 11, weight: .heavy, design: .monospaced)).foregroundColor(onAir || isNext ? .white : .orange)
                 Text(c.name.isEmpty ? L("(이름 없음)") : c.name).font(.system(size: 11)).lineLimit(1)
                 if c.row != nil { Text(String(format: L("행 %d"), (c.row ?? 0) + 1)).font(.system(size: 9)).foregroundColor(.secondary) }
+                if desk.doc.groups[gi].toggle { Spacer(minLength: 2); onOffKey(c, onAir: onAir) }
             }
             .padding(.horizontal, 3)
         }
         .padding(3)
         .background(RoundedRectangle(cornerRadius: 6).fill(tally))
         .contentShape(Rectangle())
-        .modifier(TitleDeskTaps(double: doubleClickTake, single: tap, twice: { desk.next = c.id; desk.take(c.id, engine) }))
+        .onTapGesture { clicked(c, group: gi, openDesk: true) }
         .contextMenu { cardMenu(c, group: gi) }
         .onAppear { if let doc { thumbs.request(c.id, doc) } }
         .onChange(of: doc) { if let doc { thumbs.request(c.id, doc) } }
-        .help(L("클릭: 데스크에서 열기 (NEXT)"))
+        .help((c.name.isEmpty ? "" : c.name + "\n")
+              + (clickTakes ? L("잠금 풀림: 클릭하면 바로 방송") : L("클릭: 선택하고 데스크에서 열기 (NEXT) · 방송은 TAKE (F1·Space)")))
     }
 
     /// The card's title with the card's text written in (nil: the title input is gone).
@@ -271,16 +348,18 @@ struct TitleDeskWindow: View {
     }
 
     @ViewBuilder private func cardMenu(_ c: TitleDeskCard, group gi: Int) -> some View {
-        Button(L("복제")) { desk.addCard(group: gi, from: c.id, engine) }
+        Button(L("복제")) { undoable(L("복제")) { desk.addCard(group: gi, from: c.id, engine) } }
         if c.row != nil {
             Button(L("데이터 없이 (지금 글자로 고정)")) {
-                if let i = desk.doc.groups[gi].cards.firstIndex(where: { $0.id == c.id }) {
-                    var f = desk.effective(c, group: gi, engine); f.row = nil; f.typed = []
-                    desk.doc.groups[gi].cards[i] = f
+                undoable(L("데이터 없이")) {
+                    if let i = desk.doc.groups[gi].cards.firstIndex(where: { $0.id == c.id }) {
+                        var f = desk.effective(c, group: gi, engine); f.row = nil; f.typed = []
+                        desk.doc.groups[gi].cards[i] = f
+                    }
                 }
             }
         }
-        Button(L("삭제"), role: .destructive) { desk.doc.groups[gi].cards.removeAll { $0.id == c.id } }
+        Button(L("삭제 (⌘Z로 되돌리기)"), role: .destructive) { deleteCard(c.id) }
     }
 
     // MARK: DESK: list | PREVIEW · PROGRAM, fields, data
@@ -345,12 +424,7 @@ struct TitleDeskWindow: View {
             }
             if empty { Text("!").font(.system(size: 10, weight: .heavy)).foregroundColor(.orange).help(L("데이터에 빈 칸이 있습니다")) }
             if desk.doc.groups[gi].toggle {
-                Button { desk.toggle(c.id, engine) } label: {
-                    Text(onAir ? L("켜짐") : L("꺼짐")).font(.system(size: 10, weight: .heavy)).foregroundColor(.white)
-                        .frame(width: 44, height: 20)
-                        .background(RoundedRectangle(cornerRadius: 4).fill(onAir ? Theme.program : Color.gray.opacity(0.35)))
-                }
-                .buttonStyle(.plain)
+                onOffKey(c, onAir: onAir)
             } else if onAir {
                 Text("ON AIR").font(.system(size: 9, weight: .heavy)).foregroundColor(.white).padding(.horizontal, 4).background(Theme.program)
             } else if isNext {
@@ -362,7 +436,7 @@ struct TitleDeskWindow: View {
         .background(RoundedRectangle(cornerRadius: 4).fill(Color.white.opacity(onAir ? 0.12 : 0.05)))
         .overlay(RoundedRectangle(cornerRadius: 4).stroke(isNext ? Theme.preview : .clear, lineWidth: 2))
         .contentShape(Rectangle())
-        .modifier(TitleDeskTaps(double: doubleClickTake, single: { desk.next = c.id }, twice: { desk.next = c.id; desk.take(c.id, engine) }))
+        .onTapGesture { clicked(c, group: gi, openDesk: false) }
         .contextMenu { cardMenu(c, group: gi) }
     }
 
@@ -607,9 +681,9 @@ struct TitleDeskWindow: View {
                 HStack(spacing: 6) {
                     Text(L("데이터 소스")).font(.system(size: 10, weight: .heavy)).foregroundColor(.secondary)
                     Text("⛁ \(g.data?.source ?? "")").font(.system(size: 11))
-                    Button("◀") { desk.stepRow(-1, engine) }.help(L("이전 행 (←)"))
+                    Button { desk.stepRow(-1, engine) } label: { Text("◀").frame(minWidth: 24, minHeight: 22) }.help(L("이전 행 (←)"))
                     Text(String(format: L("행 %d / %d"), r + 1, src?.rows.count ?? 0)).font(.system(size: 11, design: .monospaced))
-                    Button("▶") { desk.stepRow(1, engine) }.help(L("다음 행 (→)"))
+                    Button { desk.stepRow(1, engine) } label: { Text("▶").frame(minWidth: 24, minHeight: 22) }.help(L("다음 행 (→)"))
                     Spacer()
                     Text(src.map { $0.status } ?? L("데이터 원본이 없습니다")).font(.system(size: 10))
                         .foregroundColor(src == nil ? .red : .secondary).lineLimit(1)
@@ -641,8 +715,16 @@ struct TitleDeskWindow: View {
 
     // MARK: TAKE bar
 
+    /// The NEXT card is on air and its text was edited: the edit waits for TAKE (or UPDATE), never goes live by itself.
+    private var editPending: Bool {
+        guard let at = nextCard else { return false }
+        let c = desk.doc.groups[at.group].cards[at.card], eff = desk.effective(c, group: at.group, engine)
+        return desk.isChanged(c, effective: eff, onAir: desk.isOnAir(c, effective: eff, group: at.group, engine), engine)
+    }
+
     private var takeBar: some View {
-        HStack(spacing: 10) {
+        let pending = editPending
+        return HStack(spacing: 10) {
             key("◀ PREV", sub: "↑", help: L("이전 카드 (↑)")) { desk.select(next: false) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(L("번호 + ↩")).font(.system(size: 9, weight: .semibold)).foregroundColor(.secondary)
@@ -654,16 +736,18 @@ struct TitleDeskWindow: View {
             .help(L("숫자를 누르고 ↩: 그 번호의 카드를 NEXT로"))
             Button { desk.take(nil, engine) } label: {
                 VStack(spacing: 2) {
-                    Text("TAKE").font(.system(size: 28, weight: .heavy))
+                    Text(pending ? L("변경 적용 (TAKE)") : "TAKE").font(.system(size: pending ? 22 : 28, weight: .heavy)).lineLimit(1)
                     Text(fKeys ? "F1 · Space" : "Space").font(.system(size: 10, design: .monospaced)).opacity(0.8)
                 }
                 .foregroundColor(.white)
                 .frame(maxWidth: .infinity, minHeight: 56)
                 .replayKey(desk.next == nil ? ReplayKey.neutral : Theme.program, radius: 8)
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.orange, lineWidth: pending ? 3 : 0))
             }
             .buttonStyle(.plain).frame(maxWidth: .infinity).layoutPriority(1)
             .disabled(desk.next == nil)
-            .help(L("다음 카드를 방송에"))
+            .help(pending ? L("방송 중인 카드의 글자를 바꿨습니다. TAKE로 다시 내보내면 적용됩니다 (UPDATE ⌘↩: 내리지 않고 글자만)")
+                          : L("다음 카드를 방송에"))
             key("NEXT ▶", sub: fKeys ? "F3 · ↓" : "↓", help: L("다음 카드 (↓)")) { desk.select(next: true) }
             key("OUT", sub: fKeys ? "F2 · Esc" : "Esc", help: L("이 타이틀의 오버레이를 내립니다 · 두 번 = 바로 컷 · 모두 내리기 ⇧Esc")) { desk.out(nil, engine) }
             key("UPDATE", sub: "⌘↩", help: L("방송 중인 카드의 바꾼 글자만 바로 바꿉니다 (내리고 올리지 않음)")) { desk.update(engine) }
@@ -691,7 +775,16 @@ struct TitleDeskWindow: View {
 
     private func cardBinding(_ id: UUID) -> Binding<TitleDeskCard> {
         Binding(get: { desk.find(id).map { desk.doc.groups[$0.group].cards[$0.card] } ?? TitleDeskCard(name: "", title: UUID()) },
-                set: { v in if let at = desk.find(id) { desk.doc.groups[at.group].cards[at.card] = v } })
+                set: { v in
+                    guard let at = desk.find(id) else { return }
+                    let before = desk.doc
+                    desk.doc.groups[at.group].cards[at.card] = v
+                    // one undo step per card while typing (a new step after a 2 s pause or on another card)
+                    if undoMark.begins(id) {
+                        desk.registerUndo(before: before, name: L("카드 편집"), undo: undoManager) { [engine] in TitleDeskEngine.shared.sync(engine) }
+                        refreshUndo()
+                    }
+                })
     }
 
     // MARK: export / import (.hmrundown)
@@ -714,24 +807,35 @@ struct TitleDeskWindow: View {
             engine.lastMessage = L("Title Desk: 파일을 읽지 못했습니다")
             return
         }
-        desk.load(d, inputs: engine.inputs)
-        desk.sync(engine, force: true)   // sections found again by title name
+        undoable(L("가져오기")) {
+            desk.load(d, inputs: engine.inputs)
+            desk.sync(engine, force: true)   // sections found again by title name
+        }
     }
 }
 
-/// Single click, and (option) double click = stage + TAKE. Without the option there is no double-click gesture,
-/// so a single click acts at once (no wait to tell it from a double click).
-private struct TitleDeskTaps: ViewModifier {
-    let double: Bool
-    let single: () -> Void
-    let twice: () -> Void
+/// Typing in a card: one undo step per card, a new one after a 2 s pause (not one per keystroke).
+final class TitleDeskUndoMark {
+    private var last: UUID?
+    private var at = Date.distantPast
+    func begins(_ id: UUID) -> Bool {
+        defer { last = id; at = Date() }
+        return last != id || Date().timeIntervalSince(at) > 2
+    }
+}
 
-    func body(content: Content) -> some View {
-        if double {
-            content.onTapGesture(count: 2, perform: twice).onTapGesture(perform: single)
-        } else {
-            content.onTapGesture(perform: single)
+extension TitleDeskEngine {
+    /// Undo back to `before` (and redo forward again): the whole desk document, one step. `resync` matches the
+    /// restored desk to the inputs as they are now (a title input deleted meanwhile).
+    func registerUndo(before: TitleDeskDoc, name: String, undo um: UndoManager?, resync: @escaping () -> Void) {
+        guard let um, before != doc else { return }
+        um.registerUndo(withTarget: self) { d in
+            let now = d.doc
+            d.doc = before
+            resync()
+            d.registerUndo(before: now, name: name, undo: um, resync: resync)
         }
+        um.setActionName(name)
     }
 }
 

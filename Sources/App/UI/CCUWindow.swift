@@ -62,12 +62,12 @@ struct CCUWindow: View {
         .background(CCUOcclusion { shown in
             guard shown != windowShown else { return }
             windowShown = shown
-            if shown { ccu.start(engine) } else { ccu.stop() }
+            if shown { ccu.start(engine); tick &+= 1 } else { ccu.stop() }
         })
         .onAppear { ccu.start(engine) }
         .onDisappear { ccu.stop() }
-        .onReceive(timer) { _ in tick &+= 1 }
-        .onReceive(engine.switchEvents.receive(on: DispatchQueue.main)) { tick &+= 1 }
+        .onReceive(timer) { _ in if windowShown { tick &+= 1 } }      // hidden: no redraw of the wall and panel
+        .onReceive(engine.switchEvents.receive(on: DispatchQueue.main)) { if windowShown { tick &+= 1 } }
         .onChange(of: ccu.tileCount) { ccu.refreshWall(engine) }
         .onChange(of: engine.inputs.map(\.id)) { ccu.refreshWall(engine) }
     }

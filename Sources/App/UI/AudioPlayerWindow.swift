@@ -253,6 +253,7 @@ struct AudioTrackList: View {
             }
             .buttonStyle(.plain)
             .disabled(bad != nil)
+            .help(live ? L("재생 / 일시정지 (Space)") : L("지금 재생 (더블클릭·↩도 같음, 재생 중이면 크로스페이드)"))
             if let bad {
                 Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10)).foregroundColor(.orange).help(bad)
             }

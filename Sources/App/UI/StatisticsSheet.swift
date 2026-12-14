@@ -611,23 +611,33 @@ private final class DashboardStereoMeterView: NSView {
 
 private struct PreflightSafetyDashboard: View {
     let engine: SwitcherEngine
-    let snapshot: [PreflightItem]
     let lastCheck: Date?
     let runCheck: () -> Void
     let saveReport: () -> Void
-
     /// 2.9.6: the output entries are rebuilt every second (the overview runs in a 1 s TimelineView), the rest is
     /// the last full check. A stream that can't connect turns the checklist red at once, as the status dot does.
-    private var items: [PreflightItem] {
-        guard let at = snapshot.firstIndex(where: { $0.group == "outputs" }) else { return snapshot + engine.outputPreflightItems() }
-        var list = snapshot.filter { $0.group != "outputs" }
-        list.insert(contentsOf: engine.outputPreflightItems(), at: min(at, list.count))
-        return list
+    /// Built once per redraw (here), not once per use in the body.
+    private let items: [PreflightItem]
+    private let pass: Int
+    private let warnings: Int
+    private let blocked: Int
+
+    init(engine: SwitcherEngine, snapshot: [PreflightItem], lastCheck: Date?,
+         runCheck: @escaping () -> Void, saveReport: @escaping () -> Void) {
+        self.engine = engine; self.lastCheck = lastCheck; self.runCheck = runCheck; self.saveReport = saveReport
+        var list: [PreflightItem]
+        if let at = snapshot.firstIndex(where: { $0.group == "outputs" }) {
+            list = snapshot.filter { $0.group != "outputs" }
+            list.insert(contentsOf: engine.outputPreflightItems(), at: min(at, list.count))
+        } else {
+            list = snapshot + engine.outputPreflightItems()
+        }
+        items = list
+        pass = list.filter { $0.level == .ok }.count
+        warnings = list.filter { $0.level == .warn }.count
+        blocked = list.filter { $0.level == .fail }.count
     }
 
-    private var pass: Int { items.filter { $0.level == .ok }.count }
-    private var warnings: Int { items.filter { $0.level == .warn }.count }
-    private var blocked: Int { items.filter { $0.level == .fail }.count }
     private var readiness: Int {
         guard !items.isEmpty else { return 0 }
         return max(0, min(100, Int((Double(pass) + Double(warnings) * 0.5) / Double(items.count) * 100)))
