@@ -15,7 +15,7 @@ HongMix는 HTTP(`http://<IP>:8088/api/?Function=이름&Input=…&Value=…`)와 
 **응답**
 
 - 성공: HTTP는 `Function completed successfully.`, TCP는 `FUNCTION OK 이름`.
-- 실패: HTTP는 500과 메시지, TCP는 `FUNCTION ER 메시지`.
+- 실패: HTTP는 400(인자가 없거나 틀림), 403(이 기기에서는 허용 안 됨), 409(지금 상태에서는 할 수 없음: 출력이 없음, 창이 닫힘 등)과 이유를 본문에 담아 돌려줍니다. 500은 실제 내부 오류일 때만입니다 (2.9.6부터. 전에는 모든 거절이 500). TCP는 `FUNCTION ER 메시지`.
 - 일부러 구현하지 않은 함수는 `Not supported in HongMix: 이름`, 없는 함수는 `Function not found: 이름`으로 답합니다.
 - `Function` 없이 `/api`를 열면 상태 XML을 돌려줍니다.
 

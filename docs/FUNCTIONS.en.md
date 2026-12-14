@@ -15,7 +15,7 @@ HongMix is controlled over HTTP (`http://<IP>:8088/api/?Function=Name&Input=…&
 **Responses**
 
 - Success: HTTP `Function completed successfully.`, TCP `FUNCTION OK Name`.
-- Failure: HTTP 500 with the message, TCP `FUNCTION ER message`.
+- Failure: HTTP 400 (bad or missing argument), 403 (not allowed from this device) or 409 (not possible right now: no such output, window closed…) with the reason in the body; 500 only for a real fault (2.9.6; before, every refusal was 500). TCP `FUNCTION ER message`.
 - Functions left out on purpose answer `Not supported in HongMix: Name`; unknown names answer `Function not found: Name`.
 - `/api` without `Function` returns the XML state.
 

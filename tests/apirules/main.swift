@@ -137,4 +137,15 @@ check(parsed.last?.scope == .switch, "unknown scope = switch (smaller right)")
 check(APIRules.tcpTokens(from: APIRules.plist(parsed)) == parsed, "plist round trip")
 check(APIRules.tcpTokens(from: nil).isEmpty && APIRules.tcpTokens(from: "x").isEmpty, "no store = no tokens")
 
+// 2.9.6: refused functions are 400/403/409, not 500
+check(APIRules.functionErrorStatus("Input/Value required").hasPrefix("400"), "missing argument = 400")
+check(APIRules.functionErrorStatus("Value=layer,x,y,width,height").hasPrefix("400"), "usage = 400")
+check(APIRules.functionErrorStatus("Input not found: 99").hasPrefix("400"), "unknown input = 400")
+check(APIRules.functionErrorStatus("Function not found: Foo").hasPrefix("400"), "unknown function = 400")
+check(APIRules.functionErrorStatus("Only from this Mac").hasPrefix("403"), "local only = 403")
+check(APIRules.functionErrorStatus("No SRT output configured").hasPrefix("409"), "no SRT output = 409")
+check(APIRules.functionErrorStatus("Window not open").hasPrefix("409"), "window not open = 409")
+check(APIRules.functionErrorStatus("No presets").hasPrefix("409"), "no presets = 409")
+check(APIRules.functionErrorStatus("can't write the file").hasPrefix("500"), "write fault = 500")
+
 if fails == 0 { print("apirules: all tests passed") } else { print("apirules: \(fails) failed"); exit(1) }

@@ -477,7 +477,8 @@ final class HTTPAPIServer {
         if path == "/api" || path == "/api/" {
             if let fn = q["function"], !fn.isEmpty {
                 if let err = APIProcessor.performRemote(fn, q, engine, local: local) {
-                    return ("500 Internal Server Error", "text/plain; charset=utf-8", err)
+                    // 2.9.6: 400 bad argument / 403 not from here / 409 state doesn't allow it; 500 = real fault only
+                    return (APIRules.functionErrorStatus(err), "text/plain; charset=utf-8", err)
                 }
                 return ("200 OK", "text/plain; charset=utf-8", "Function completed successfully.")
             }

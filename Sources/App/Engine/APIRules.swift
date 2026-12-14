@@ -221,4 +221,28 @@ enum APIRules {
         for i in 0..<max(x.count, y.count) { d |= Int((i < x.count ? x[i] : 0) ^ (i < y.count ? y[i] : 0)) }
         return d == 0 && !b.isEmpty
     }
+
+    // MARK: HTTP status of a refused function (2.9.6)
+    /// A function call that HongMix refused is not a server fault: 400 = bad or missing argument (or unknown
+    /// function), 403 = not allowed from this device, 409 = the state doesn't allow it now (no SRT output, window
+    /// not open, nothing to export…). 500 only for a real fault (can't write, internal error). The body keeps the
+    /// reason as before. Companion and scripts read `!ok` + the body, so only the number changes.
+    static func functionErrorStatus(_ err: String) -> String {
+        let e = err.trimmingCharacters(in: .whitespacesAndNewlines)
+        let l = e.lowercased()
+        let fault = ["internal", "can't write", "cannot write", "couldn't write", "out of memory", "engine unavailable"]
+        if fault.contains(where: { l.contains($0) }) { return "500 Internal Server Error" }
+        let forbidden = ["only from this mac", "from another device", "not allowed"]
+        if forbidden.contains(where: { l.contains($0) }) { return "403 Forbidden" }
+        let badPrefixes = ["value", "input=", "input,", "input /", "input +", "input = ", "row:", "target:", "plugin:",
+                           "parameters:", "browser=", "gap ", "frame rate", "height ", "colour as", "color as", "unknown",
+                           "unsupported", "bad ", "stinger 1", "overlays 1", "list input", "keycode", "function not found",
+                           "not supported", "box outside", "input is not", "input is never"]
+        let badWords = ["required", "not found", "out of range", "doesn't exist", "can't be its own", "no message ",
+                        "no video cue player", "invalid", "missing", "expected", "must be"]
+        if badPrefixes.contains(where: { l.hasPrefix($0) }) || badWords.contains(where: { l.contains($0) }) {
+            return "400 Bad Request"
+        }
+        return "409 Conflict"
+    }
 }
