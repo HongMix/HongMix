@@ -1236,15 +1236,18 @@ final class SwitcherEngine {
         }
         input.setAudioMixHeld(true)
         goLive(id)
+        audioWaitToken = token                 // 2.9.6: a CUT / AUTO is waiting for its audio (takeDirect waits too)
         let deadline = CACurrentMediaTime() + 0.30
         let requiredFrames = 4_800 // 100 ms at the mixer's 48 kHz rate
         func poll() {
             guard self.pendingSwitchToken == token else {
                 input.setAudioMixHeld(false)
+                if self.audioWaitToken == token { self.audioWaitToken = nil }
                 return
             }
             if input.audio.available >= requiredFrames || CACurrentMediaTime() >= deadline {
                 input.setAudioMixHeld(false)
+                if self.audioWaitToken == token { self.audioWaitToken = nil }
                 action()
             } else {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.005, execute: poll)
@@ -1410,6 +1413,25 @@ final class SwitcherEngine {
     func takeDirect(_ id: UUID, _ how: DirectTake, durationMs: Int, onAir: (() -> Void)? = nil) {
         let fire = OneShot(onAir)
         if refusedOffAir(id) || id == programID { fire.run(); return }
+        // The operator's CUT / AUTO is waiting for its input's audio (up to 0.3 s): never cancel it (changing
+        // Preview or Program now would). Let it go and finish, then cut to `id` with the notice.
+        if audioWaitToken != nil {
+            let start = CACurrentMediaTime()
+            func poll() {
+                let waiting = audioWaitToken != nil || transitioning || stingerActive != nil
+                if waiting && CACurrentMediaTime() - start < 15 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.01, execute: poll)
+                    return
+                }
+                if !refusedOffAir(id), id != programID {
+                    lastMessage = L("다른 전환이 진행 중이라 컷으로 전환했습니다")
+                    cutDirect(id)
+                }
+                fire.run()
+            }
+            DispatchQueue.main.async(execute: poll)
+            return
+        }
         if how == .cut { cutDirect(id); fire.run(); return }
         var busy = false
         withState { busy = $0.transitionActive || $0.stinger != nil || $0.manualT != nil }
@@ -1477,6 +1499,8 @@ final class SwitcherEngine {
         directTakeTimer = t
     }
     @ObservationIgnored private var directTakeTimer: Timer?
+    /// Main. Set while a CUT / AUTO waits for its incoming audio (`whenIncomingAudioIsReady`).
+    @ObservationIgnored private var audioWaitToken: UUID?
     /// stateLock. Run by the render thread on the tick a stinger reaches its cut point (`takeDirect`).
     @ObservationIgnored private var stingerCutAction: (() -> Void)?
     @ObservationIgnored private var stingerCutFired: (() -> Void)?   // render thread only
