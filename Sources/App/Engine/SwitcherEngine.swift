@@ -2042,7 +2042,7 @@ final class SwitcherEngine {
             }
         }
         if i.lossAlert {
-            NSSound(named: live ? "Sosumi" : "Tink")?.play()
+            if !TestSilence.on { NSSound(named: live ? "Sosumi" : "Tink")?.play() }
             lastMessage = Lf("⚠︎ 신호 끊김: %@. %@", "\(number(of: i))", "\(i.name)") + (live ? L(" (온에어!)") : "")
         }
         // failover: the live input lost its signal and has a backup → cut to the backup
@@ -2260,7 +2260,7 @@ final class SwitcherEngine {
                           : Lf("⚠︎ 맥이 잠자기에 들어갔다 깨어났습니다 — %@초 동안 방송·녹화가 멈췄습니다", "\(secs)")
             self.lastMessage = msg
             self.blackbox.record(.systemSleep, msg)
-            NSSound(named: "Funk")?.play()
+            if !TestSilence.on { NSSound(named: "Funk")?.play() }
         })
     }
 
@@ -3399,4 +3399,12 @@ enum TallyRule {
     /// Read by the render thread every tick: a plain flag, set at launch and by the setting.
     nonisolated(unsafe) static var unified = UserDefaults.standard.bool(forKey: key)
     static func set(_ on: Bool) { UserDefaults.standard.set(on, forKey: key); unified = on }
+}
+
+/// 2.9.5 test runs (stress, soak, scroll benchmark): `defaults … stressSilent` true while a test harness runs
+/// keeps HongMix's own alert sounds (signal-loss Tink/Sosumi, the wake-from-sleep Funk, the Video Cue refusal
+/// beep) quiet on the operator's Mac. The banners and the log stay. The harness sets the key and deletes it
+/// again; nothing in the app sets it, so normal use always plays the sounds. Read at each alert.
+enum TestSilence {
+    static var on: Bool { UserDefaults.standard.bool(forKey: "stressSilent") }
 }

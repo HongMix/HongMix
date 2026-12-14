@@ -3,6 +3,7 @@ import AppKit
 import Metal
 import QuartzCore
 import CoreVideo
+import IOSurface
 import os
 
 /// On-screen monitors (Preview, Output, input thumbnails, fullscreen) are drawn by one background
@@ -53,6 +54,26 @@ final class MonitorRenderer {
     }
     /// 2.9.5: input tiles hold their picture while the tile area scrolls (option, TileScroll).
     var pausesWhileScrolling = false
+    /// 2.9.5 `tileLayerThumbs`: draw into a small IOSurface ring and hand it to this plain CALayer as its
+    /// contents (display thread, no CAMetalLayer drawable to wait for, no main-thread work per frame).
+    let contentsLayer: CALayer?
+    private var thumbRing: [(surface: IOSurface, texture: MTLTexture)] = []
+    private var thumbRingSize: CGSize = .zero
+    private var thumbNext = 0
+    private let thumbInFlight = OSAllocatedUnfairLock(initialState: false)
+    /// Main thread → display thread: the tile is inside the visible part of its scroll view, and since when it is not.
+    private let onScreen = OSAllocatedUnfairLock(initialState: (visible: true, since: CFTimeInterval(0)))
+    func setOnScreen(_ v: Bool) {
+        let now = CACurrentMediaTime()
+        onScreen.withLock { if $0.visible != v { $0 = (v, now) } }
+    }
+    /// Colour space of the screen the tile is on (main thread sets it, as CGColorSpace's property list): the
+    /// surfaces carry it, so the picture looks as on the CAMetalLayer path, which leaves colour unmatched there.
+    private let thumbColorLock = NSLock()
+    private var thumbColorSpace: CFPropertyList?
+    func setColorSpace(_ plist: CFPropertyList?) {
+        thumbColorLock.lock(); thumbColorSpace = plist; thumbColorLock.unlock()
+    }
     private var _size: CGSize = .zero
     private var lastFrame: CVPixelBuffer?
     private var lastSize: CGSize = .zero
@@ -70,8 +91,9 @@ final class MonitorRenderer {
         lock.unlock()
     }
 
-    init(layer: CAMetalLayer, fps: Int, source: @escaping () -> CVPixelBuffer?) {
+    init(layer: CAMetalLayer, fps: Int, contentsLayer: CALayer? = nil, source: @escaping () -> CVPixelBuffer?) {
         self.layer = layer
+        self.contentsLayer = contentsLayer
         self.fps = fps
         self._source = source
         let ctx = MetalContext.shared
@@ -92,7 +114,8 @@ final class MonitorRenderer {
     }
 
     /// Display thread. Encodes into `cmd` if there is something new to show.
-    func render(into cmd: MTLCommandBuffer, cache: CVMetalTextureCache, now: CFTimeInterval, keep: inout [CVMetalTexture]) -> CAMetalDrawable? {
+    func render(into cmd: MTLCommandBuffer, cache: CVMetalTextureCache, now: CFTimeInterval, keep: inout [CVMetalTexture],
+                assign: inout [(MonitorRenderer, IOSurface)]) -> CAMetalDrawable? {
         lock.lock()
         let size = _size
         let src = _source
@@ -104,14 +127,32 @@ final class MonitorRenderer {
         guard size.width >= 2, size.height >= 2, let pipeline = MonitorRenderer.sharedPipeline else { return nil }
         if fps < 50 && now - lastDraw < 1.0 / Double(max(1, fps)) - 0.002 { return nil }
         if pausesWhileScrolling, lastFrame != nil, size == lastSize, TileScroll.holding(now) { return nil }
+        if contentsLayer != nil {
+            // off screen for more than 0.2 s (hysteresis: a tile at the edge of a scroll keeps drawing): skip
+            let vis = onScreen.withLock { $0 }
+            if !vis.visible && now - vis.since > 0.2 && lastFrame != nil { return nil }
+            if thumbInFlight.withLock({ $0 }) { return nil }      // the last thumbnail is still on the GPU
+        }
         let frame = src()
         let placement = placementSource?().flatMap { $0.isIdentityPlacement && !full ? nil : $0 }
         if let f = frame, f === lastFrame, size == lastSize, placement == lastPlacement, matte == lastShowMatte { return nil }   // nothing new
         if frame == nil && lastFrame == nil && size == lastSize { return nil }
-        if layer.drawableSize != size { layer.drawableSize = size }
-        guard let drawable = layer.nextDrawable() else { return nil }
+        var drawable: CAMetalDrawable?
+        var thumbSurface: IOSurface?
+        let target: MTLTexture
+        if contentsLayer != nil {
+            guard let t = nextThumbTarget(size) else { return nil }
+            target = t.texture
+            thumbSurface = t.surface
+        } else {
+            if layer.drawableSize != size { layer.drawableSize = size }
+            guard let d = layer.nextDrawable() else { return nil }
+            drawable = d
+            target = d.texture
+        }
+        let tw = Float(target.width), th = Float(target.height)
         let rpd = MTLRenderPassDescriptor()
-        rpd.colorAttachments[0].texture = drawable.texture
+        rpd.colorAttachments[0].texture = target
         rpd.colorAttachments[0].loadAction = .clear
         rpd.colorAttachments[0].storeAction = .store
         rpd.colorAttachments[0].clearColor = MTLClearColor(red: 0.06, green: 0.06, blue: 0.07, alpha: 1)
@@ -135,7 +176,7 @@ final class MonitorRenderer {
             }
             enc.setFragmentTexture(tex.luma, index: 0)
             enc.setFragmentTexture(tex.chroma ?? tex.luma, index: 1)
-            var fit = SIMD4<Float>(Float(tex.width), Float(tex.height), Float(size.width), Float(size.height))
+            var fit = SIMD4<Float>(Float(tex.width), Float(tex.height), tw, th)
             enc.setFragmentBytes(&fit, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
             lp.yuv = tex.yuv
             enc.setFragmentBytes(&lp, length: MemoryLayout<LayerParams>.stride, index: 1)
@@ -152,7 +193,50 @@ final class MonitorRenderer {
             MonitorRenderer.drawCount += 1
             MonitorDisplayLoop.shared.lock.unlock()
         }
+        if let s = thumbSurface {
+            thumbInFlight.withLock { $0 = true }
+            assign.append((self, s))
+        }
         return drawable
+    }
+
+    /// Display thread, after the GPU finished the thumbnail: show it. One transaction for all tiles of a frame.
+    static func showThumbnails(_ list: [(MonitorRenderer, IOSurface)]) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (r, s) in list { r.contentsLayer?.contents = s }
+        CATransaction.commit()
+        for (r, _) in list { r.thumbInFlight.withLock { $0 = false } }
+    }
+
+    /// Display thread: the next surface of a 3-deep ring at the tile's size (at most 480 px wide). The one shown
+    /// now and the one before it are never drawn into (the ring is 3 and a frame waits for the last one's GPU).
+    private func nextThumbTarget(_ size: CGSize) -> (surface: IOSurface, texture: MTLTexture)? {
+        let scale = min(1, 480 / max(1, size.width))
+        let want = CGSize(width: max(2, (size.width * scale).rounded()), height: max(2, (size.height * scale).rounded()))
+        if want != thumbRingSize || thumbRing.isEmpty {
+            thumbRing.removeAll()
+            thumbColorLock.lock(); let cs = thumbColorSpace; thumbColorLock.unlock()
+            for _ in 0..<3 {
+                let props: [IOSurfacePropertyKey: Any] = [
+                    .width: Int(want.width), .height: Int(want.height), .bytesPerElement: 4,
+                    .pixelFormat: kCVPixelFormatType_32BGRA,
+                ]
+                guard let surface = IOSurface(properties: props) else { return nil }
+                if let cs { IOSurfaceSetValue(surface, kIOSurfaceColorSpace, cs) }
+                let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: Int(want.width),
+                                                                 height: Int(want.height), mipmapped: false)
+                d.usage = [.renderTarget, .shaderRead]
+                d.storageMode = .shared
+                guard let t = MetalContext.shared.device.makeTexture(descriptor: d, iosurface: surface, plane: 0) else { return nil }
+                thumbRing.append((surface, t))
+            }
+            thumbRingSize = want
+            thumbNext = 0
+        }
+        let t = thumbRing[thumbNext]
+        thumbNext = (thumbNext + 1) % thumbRing.count
+        return t
     }
 }
 
@@ -258,12 +342,17 @@ final class MonitorDisplayLoop {
             guard !list.isEmpty, let cmd = queue.makeCommandBuffer() else { return }
             var keep: [CVMetalTexture] = []
             var drawables: [CAMetalDrawable] = []
+            var assign: [(MonitorRenderer, IOSurface)] = []
             for r in list {
-                if let d = r.render(into: cmd, cache: cache, now: start, keep: &keep) { drawables.append(d) }
+                if let d = r.render(into: cmd, cache: cache, now: start, keep: &keep, assign: &assign) { drawables.append(d) }
             }
-            if drawables.isEmpty { return }
+            if drawables.isEmpty && assign.isEmpty { return }
             for d in drawables { cmd.present(d) }
-            cmd.addCompletedHandler { _ in _ = keep }
+            let shown = assign
+            cmd.addCompletedHandler { _ in
+                _ = keep
+                if !shown.isEmpty { MonitorRenderer.showThumbnails(shown) }
+            }
             cmd.commit()
         }
     }
@@ -272,13 +361,32 @@ final class MonitorDisplayLoop {
 /// NSView hosting a CAMetalLayer that the display thread draws into.
 final class MonitorLayerView: NSView {
     let metalLayer = CAMetalLayer()
+    /// 2.9.5 `tileLayerThumbs`: an input tile hosts this plain layer; the display thread sets its contents.
+    let thumbLayer: CALayer?
     var renderer: MonitorRenderer?
     var visibilityChange: ((Bool) -> Void)?
     private var isMonitorVisible = false
     private var isRendererRegistered = false
 
-    override init(frame: NSRect) {
+    /// Weak list of the input tiles on the layer path (main thread): the scroll benchmark finds the grid through it.
+    static let tileViews = NSHashTable<MonitorLayerView>.weakObjects()
+
+    init(frame: NSRect, layerThumbs: Bool) {
+        if layerThumbs {
+            let l = CALayer()
+            l.contentsGravity = .resize
+            l.backgroundColor = NSColor.black.cgColor
+            l.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
+            thumbLayer = l
+        } else {
+            thumbLayer = nil
+        }
         super.init(frame: frame)
+        if let thumbLayer {
+            layer = thumbLayer            // layer-hosting: AppKit never draws into it
+            wantsLayer = true
+            return
+        }
         wantsLayer = true
         metalLayer.device = MetalContext.shared.device
         metalLayer.pixelFormat = .bgra8Unorm
@@ -291,7 +399,7 @@ final class MonitorLayerView: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override func makeBackingLayer() -> CALayer { metalLayer }
+    override func makeBackingLayer() -> CALayer { thumbLayer ?? metalLayer }
 
     override func layout() {
         super.layout()
@@ -312,6 +420,7 @@ final class MonitorLayerView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if thumbLayer != nil { renderer?.setColorSpace(window?.screen?.colorSpace?.cgColorSpace?.copyPropertyList()) }
         updateSize()
         updateMonitorVisibility()
         observeScrolling()
@@ -337,6 +446,20 @@ final class MonitorLayerView: NSView {
 
     private func updateMonitorVisibility() {
         let visible = window != nil && !visibleRect.isEmpty && visibleRect.width >= 2 && visibleRect.height >= 2
+        if thumbLayer != nil {
+            // Layer path: scrolling only tells the display loop (it skips tiles out of sight). Demand and the
+            // display-loop registration follow the window alone, so sources and decoders never see a scroll.
+            renderer?.setOnScreen(visible)
+            let inWindow = window != nil
+            if inWindow != isMonitorVisible {
+                isMonitorVisible = inWindow
+                visibilityChange?(inWindow)
+            }
+            guard let renderer, inWindow != isRendererRegistered else { return }
+            isRendererRegistered = inWindow
+            if inWindow { MonitorDisplayLoop.shared.add(renderer) } else { MonitorDisplayLoop.shared.remove(renderer) }
+            return
+        }
         if visible != isMonitorVisible {
             isMonitorVisible = visible
             visibilityChange?(visible)
@@ -362,6 +485,7 @@ final class MonitorLayerView: NSView {
         let onScreen = window != nil ? convert(bounds, to: nil).size : bounds.size
         let zoom = bounds.width > 0 ? max(1, onScreen.width / bounds.width) : 1
         metalLayer.contentsScale = scale * zoom
+        thumbLayer?.contentsScale = scale * zoom
         renderer?.setDrawableSize(CGSize(width: bounds.width * scale * zoom, height: bounds.height * scale * zoom))
     }
 }
@@ -382,8 +506,8 @@ struct MonitorView: NSViewRepresentable {
     let source: () -> CVPixelBuffer?
 
     func makeNSView(context: Context) -> MonitorLayerView {
-        let v = MonitorLayerView(frame: .zero)
-        let r = MonitorRenderer(layer: v.metalLayer, fps: fps, source: source)
+        let v = MonitorLayerView(frame: .zero, layerThumbs: tile && TileThumbs.enabled)
+        let r = MonitorRenderer(layer: v.metalLayer, fps: fps, contentsLayer: v.thumbLayer, source: source)
         r.countDraws = countDraws
         r.placement = placement
         r.fullLook = fullLook
@@ -392,6 +516,7 @@ struct MonitorView: NSViewRepresentable {
         r.pausesWhileScrolling = tile
         v.renderer = r
         v.visibilityChange = onActiveChange
+        if tile { MonitorLayerView.tileViews.add(v) }
         return v
     }
 
@@ -408,6 +533,15 @@ struct MonitorView: NSViewRepresentable {
     static func dismantleNSView(_ v: MonitorLayerView, coordinator: ()) {
         v.stopMonitoring()
     }
+}
+
+/// 2.9.5 A/B switch `defaults write <bundle id> tileLayerThumbs -bool true` (read at launch, off = the CAMetalLayer
+/// path as before): input tiles show an IOSurface the display thread draws (at most 480 px wide, 3-deep ring per
+/// tile) as plain-layer contents. Scrolling no longer toggles thumbnail demand; the display loop skips tiles out
+/// of sight instead.
+enum TileThumbs {
+    static let key = "tileLayerThumbs"
+    static let enabled = UserDefaults.standard.bool(forKey: key)
 }
 
 /// 2.9.5 option "스크롤 중 썸네일 잠시 멈춤" (off by default): input tile pictures hold still while the tile area

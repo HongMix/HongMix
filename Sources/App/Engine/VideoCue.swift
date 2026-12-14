@@ -117,7 +117,7 @@ final class VideoCueEngine: ObservableObject {
         if list.cues.indices.contains(machine.selected), case .unusable(let why)? = MediaProbe.cached(list.cues[machine.selected].path),
            list.cues[machine.selected].kind != .still {
             AppLog.warn("Video Cue: GO on \(list.cues[machine.selected].displayName) refused: \(why)")
-            NSSound.beep()                                 // the row is struck through with the reason
+            if !TestSilence.on { NSSound.beep() }          // the row is struck through with the reason
             return
         }
         run(machine.go())

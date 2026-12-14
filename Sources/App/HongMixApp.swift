@@ -395,6 +395,7 @@ enum AfterLaunch {
         DisplayMap.shared.start(engine: engine)
         OutputWindows.shared.start(engine: engine)
         VideohubEngine.shared.start()
+        ScrollBench.install()
         HyperDeckEngine.shared.start()
         RecoveryModel.shared.resume(engine)   // restarted after a crash or freeze: bring back what was live
         UpdateCheck.shared.start { UpdateNotice.onAir }   // 10 s after launch, once per 24 h, never while live

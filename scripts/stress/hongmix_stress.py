@@ -145,6 +145,15 @@ def quit_app(log):
     time.sleep(3)
 
 
+def set_silent(on):
+    """2.9.5: HongMix's alert sounds (signal-loss Tink/Sosumi, wake Funk, Video Cue beep) stay quiet while a test
+    runs (`stressSilent`, honoured by the app, never set by it). Deleted again at the end of every run."""
+    if on:
+        subprocess.run(["defaults", "write", BUNDLE, "stressSilent", "-bool", "true"], capture_output=True)
+    else:
+        subprocess.run(["defaults", "delete", BUNDLE, "stressSilent"], capture_output=True)
+
+
 def launch_app(app, log, wait=60):
     subprocess.run(["open", "-n", app])
     deadline = time.time() + wait
@@ -294,6 +303,7 @@ class Runner:
             self.log.write("note", msg="user session backed up", to=self.backup)
         write_test_project(self.rec_dir)
         set_hardware_look(True)
+        set_silent(True)
         launch_app(self.args.app, self.log)
         self.pid = app_pid(self.args.app)
         st = state()
@@ -357,6 +367,9 @@ class Runner:
             raise SetupError(f"LoopOn did not take: {not_looping}")
         self.act("CutDirect", input="04_h264_1080p50_bars.mp4")
         self.act("PreviewInput", input="01_h264_1080p2997_stereo48k.mp4")
+        # silent on the operator's Mac: Program audio off the monitor / headphone output (not saved in any
+        # project or setting; the next launch starts at full level again)
+        self.act("SetHeadphonesVolume", value="0")
 
     def start_obs_like(self):
         """2.9.5: two local senders shaped like OBS's NDI output (UYVY/UYVA 1080p60 + audio; optional flapping and
@@ -493,9 +506,31 @@ class Runner:
             self.log.write("phase", name="ndi-loss")
             self.act("StopExternal"); time.sleep(6); self.act("StartExternal"); time.sleep(8)
 
+    def stop_outputs(self):
+        """2.9.5: before the TEST HongMix quits (mid-run restart and cleanup), stop every output and wait until
+        none runs. A quit while one still runs shows HongMix's "송출/녹화가 진행 중입니다" alert on the operator's
+        screen. Never used on the operator's own HongMix (setup), where that alert protects a live show."""
+        for fn in ("StopRecording", "StopExternal", "StopStreaming", "StopMultiCorder", "GuestCallStop"):
+            try:
+                api(fn)
+            except Exception:
+                pass
+        live = []
+        for _ in range(30):
+            try:
+                live = [k for k, o in state()["outputs"].items() if o.get("state") in (1, 2, 3)]
+            except Exception:
+                live = []
+            if not live:
+                break
+            time.sleep(0.5)
+        if live:
+            self.log.write("note", msg="outputs still running before quit", outputs=live)
+
     def restart_app(self, look):
         self.log.write("phase", name="restart", hardwareLook=look)
         self.stop_srt()
+        self.stop_outputs()
         quit_app(self.log)
         set_hardware_look(look)
         self.restarts.append(self.log.t())
@@ -712,23 +747,7 @@ class Runner:
 
     def cleanup(self, keep_files):
         self.stop_srt()
-        try:
-            api("StopRecording"); api("StopExternal"); api("StopStreaming"); api("GuestCallStop")
-        except Exception:
-            pass
-        # 2.9.5: quit only once every output has stopped. A quit while one still runs shows HongMix's
-        # "송출/녹화가 진행 중입니다" alert on the operator's screen and blocks the quit until the 20 s fallback.
-        live = []
-        for _ in range(30):
-            try:
-                live = [k for k, o in state()["outputs"].items() if o.get("state") in (1, 2, 3)]
-            except Exception:
-                live = []
-            if not live:
-                break
-            time.sleep(0.5)
-        if live:
-            self.log.write("note", msg="outputs still running before quit", outputs=live)
+        self.stop_outputs()
         for p in self.helpers:
             if p.poll() is None:
                 p.terminate()
@@ -737,6 +756,7 @@ class Runner:
                 except subprocess.TimeoutExpired:
                     p.kill()
         quit_app(self.log)
+        set_silent(False)
         if os.path.exists(self.backup):
             shutil.copy2(self.backup, SESSION)
             self.log.write("note", msg="user session restored")
