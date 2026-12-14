@@ -87,6 +87,10 @@ enum UISnapshots {
             return view(TitleEditorSheet(title: t, select: t.document.fields.first { $0.kind == .table }?.id)
                             .environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 900, height: 960), to: path)
+        case "gtimport":        // 3.0.0: vMix GT import report (a made-up sample document)
+            guard let r = GTImportSample.result() else { return "sample failed" }
+            return view(GTImportSheet(result: r, save: { _ in }, cancel: {}).environment(engine).background(Color(white: 0.12)),
+                        size: NSSize(width: 800, height: 700), to: path)
         case "replaysettings":
             return view(ReplaySettingsSheet().environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 720, height: 980), to: path)

@@ -1,11 +1,15 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 
 /// Template picker with live thumbnails: built-in templates by category + the user's saved templates.
 struct TitleGallery: View {
     @Binding var selection: TitleDocument?
     var onPick: (TitleDocument) -> Void = { _ in }
     @ObservedObject private var library = TitleLibrary.shared
+    @ViewState private var pending: GTPending?
+    @ViewState private var importError: String?
+    @ViewState private var reading = false
     @ViewState private var category: String = "전체"   // internal id (the Korean key, shown via L()): L() here broke English
 
     private let columns = [GridItem(.adaptive(minimum: 168, maximum: 220), spacing: 10)]
@@ -51,11 +55,49 @@ struct TitleGallery: View {
                     if p.runModal() == .OK { for u in p.urls { _ = library.importFile(u) } }
                 }
                 Button(L("템플릿 폴더 열기")) { NSWorkspace.shared.open(TitleLibrary.folder) }
+                Button(L("vMix GT 가져오기 (실험적)…")) { pickGT() }.disabled(reading)
                 Spacer()
                 Text(L("타이틀 편집에서 '내 템플릿으로 저장'한 디자인이 ★로 표시됩니다."))
                     .font(.caption).foregroundColor(.secondary)
                     .multilineTextAlignment(.trailing)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .sheet(item: $pending) { p in
+            GTImportSheet(result: p.result, existingNames: library.templates.map(\.name), save: { name in
+                if library.save(p.result.document, name: name) != nil {
+                    var doc = p.result.document
+                    doc.name = name
+                    doc.presets = []; doc.selectedPreset = -1
+                    selection = doc
+                    onPick(doc)
+                }
+                pending = nil
+            }, cancel: {
+                GTImportFlow.discard(p.result)
+                pending = nil
+            })
+        }
+        .alert(L("GT 파일을 가져오지 못했습니다"), isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
+            Button(L("확인"), role: .cancel) {}
+        } message: {
+            Text(importError ?? "")
+        }
+    }
+
+    /// 3.0.0 (experimental): vMix GT file → report sheet → "my templates".
+    private func pickGT() {
+        let p = NSOpenPanel()
+        p.allowsMultipleSelection = false
+        p.allowedContentTypes = ["gtzip", "gtxml"].compactMap { UTType(filenameExtension: $0) } + [.zip, .xml]
+        p.message = L("직접 만들었거나 사용 권한이 있는 vMix GT 파일(.gtzip)을 고르세요")
+        guard p.runModal() == .OK, let url = p.url else { return }
+        reading = true
+        GTImportFlow.read(url) { r in
+            reading = false
+            switch r {
+            case .success(let res): pending = GTPending(result: res)
+            case .failure(let e): importError = GTImportFlow.errorText(e)
             }
         }
     }
@@ -77,6 +119,12 @@ struct TitleGallery: View {
         }
         .buttonStyle(.plain)
     }
+}
+
+/// A GT file read and waiting for the operator's OK (sheet item).
+struct GTPending: Identifiable {
+    let id = UUID()
+    let result: GTImportResult
 }
 
 /// Cached thumbnail of a title document.
