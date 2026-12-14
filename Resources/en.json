@@ -3885,7 +3885,6 @@
   "사람": "Person",
   "머리 위 여백": "Headroom",
   "가로 위치": "Position",
-  "무시할 움직임": "Deadzone",
   "사람을 놓치면 넓게 (끄면 마지막 자리 유지)": "Go wide when the person is lost (off: hold the last framing)",
   "움직임": "Moves",
   "부드럽게 이동": "Smooth moves",
@@ -3913,5 +3912,9 @@
   "진행자": "Host",
   "게스트": "Guest",
   "투샷": "Two-shot",
-  "⚠︎ 방송 중인 가상 PTZ '%@'의 화면이 움직입니다": "⚠︎ Virtual PTZ '%@' is on air: its picture moves"
+  "⚠︎ 방송 중인 가상 PTZ '%@'의 화면이 움직입니다": "⚠︎ Virtual PTZ '%@' is on air: its picture moves",
+  "흔들림 무시": "Deadzone",
+  "내보내는 화면": "Output",
+  "이 원본의 모든 출력 (클릭 = 편집)": "All outputs of this source (click = edit)",
+  "MultiCorder ISO 녹화 (잘린 화면 그대로)": "MultiCorder ISO recording (the cropped picture)"
 }

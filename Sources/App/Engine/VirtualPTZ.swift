@@ -319,7 +319,7 @@ final class VirtualPTZEngine: ObservableObject {
             c.audioFX.au = []
             c.triggers = []
             c.backupInputID = nil
-            c.multiCorder = false
+            c.multiCorder = false           // ISO off at creation; when turned on it records the cropped picture
             c.layers = []
             c.neverOnAir = false
             // its own placement comes from the box; the original's colour stays
@@ -479,6 +479,7 @@ final class VPTZDetector {
     private var followers: [Follower] = []
     private var lostSince: [ObjectIdentifier: Double] = [:]
     private var wide: Set<ObjectIdentifier> = []
+    private var locked: Set<ObjectIdentifier> = []   // followers that have their person (first sight eases in)
     private var stopped = false
 
     init(source: InputSource, publish: @escaping ([VPTZPeopleTracker.Person]) -> Void) {
@@ -496,6 +497,7 @@ final class VPTZDetector {
             let ids = Set(f.map { ObjectIdentifier($0.live) })
             self.lostSince = self.lostSince.filter { ids.contains($0.key) }
             self.wide = self.wide.intersection(ids)
+            self.locked = self.locked.intersection(ids)
             guard r != self.rate else { return }
             self.rate = r
             self.timer?.cancel()
@@ -520,7 +522,9 @@ final class VPTZDetector {
     static func find(_ frame: CVPixelBuffer, proxy: ARProxy) -> [CGRect] {
         guard let pb = proxy.scaled(frame) else { return [] }
         let r = VNDetectHumanRectanglesRequest()
-        r.upperBodyOnly = false
+        // head + torso: on shows people sit behind desks or are framed from the waist up; the full-body
+        // detector missed them in about half the frames of real show footage (upper body: 0 misses)
+        r.upperBodyOnly = true
         try? VNImageRequestHandler(cvPixelBuffer: pb, orientation: .up).perform([r])
         return (r.results ?? []).filter { $0.confidence >= ARFinder.minPersonConfidence }
             .map { ARFinder.topLeft($0.boundingBox) }
@@ -536,7 +540,28 @@ final class VPTZDetector {
         tracker.update(Self.find(frame, proxy: proxy), at: now)
         let ppl = tracker.people
         for f in followers { steer(f, ppl, now) }
+        if let t = trace { writeTrace(t, ppl, now) }
         DispatchQueue.main.async { [publish] in publish(ppl) }
+    }
+
+    /// Test hook (off unless the defaults key `vptzTracePath` names a file): one JSON line per detection —
+    /// people (letter, seen, box) and every follower's box and target — for follow tests on recorded footage.
+    private lazy var trace: FileHandle? = {
+        guard let p = UserDefaults.standard.string(forKey: "vptzTracePath"), !p.isEmpty,
+              FileManager.default.createFile(atPath: p, contents: nil) else { return nil }
+        return FileHandle(forWritingAtPath: p)
+    }()
+
+    private func writeTrace(_ h: FileHandle, _ ppl: [VPTZPeopleTracker.Person], _ now: Double) {
+        func r(_ v: Double) -> String { String(format: "%.4f", v) }
+        let people = ppl.map { "[\($0.slot),\($0.visible ? 1 : 0),\(r($0.box.minX)),\(r($0.box.minY)),\(r($0.box.width)),\(r($0.box.height))]" }
+        let fs = followers.map { f -> String in
+            let m = f.live.peek
+            let t = m.follow ?? m.box
+            return "[\(f.slot),\(r(m.box.cx)),\(r(m.box.cy)),\(r(m.box.w)),\(r(t.cx)),\(r(t.cy))]"
+        }
+        let line = "{\"t\":\(r(now)),\"p\":[\(people.joined(separator: ","))],\"f\":[\(fs.joined(separator: ","))]}\n"
+        h.write(Data(line.utf8))
     }
 
     private func steer(_ f: Follower, _ ppl: [VPTZPeopleTracker.Person], _ now: Double) {
@@ -544,12 +569,18 @@ final class VPTZDetector {
         if let p = ppl.first(where: { $0.slot == f.slot && $0.visible }) {
             lostSince[key] = nil
             let back = wide.remove(key) != nil
+            let acquire = locked.insert(key).inserted
             f.live.with { m in
                 let base = m.follow ?? m.box
                 let t = VPTZFollow.target(person: p.box, current: VPTZBox(cx: base.cx, cy: base.cy, w: f.width),
                                           geo: m.geo, settings: f.settings)
                 m.followSettings = f.settings
-                if back || (m.ease == nil && abs(m.box.w - t.w) > 0.002) {
+                if acquire, m.ease == nil, VPTZFollow.far(m.box, t, f.settings) {
+                    // first sight (or found again): one eased move onto the person instead of the slow spring
+                    // crawl (real footage: 2.4–4.4 s to settle with the spring alone)
+                    m.setFollow(t)
+                    m.move(to: t, duration: VPTZFollow.acquireSeconds(f.settings), now: now)
+                } else if back || (m.ease == nil && abs(m.box.w - t.w) > 0.002) {
                     m.setFollow(t)
                     m.move(to: t, duration: 1.5, now: now)   // size back to the operator's box, gently
                 } else {
@@ -559,6 +590,7 @@ final class VPTZDetector {
             return
         }
         // lost: hold where it was; optional: after 2 s glide to the whole picture
+        locked.remove(key)
         let since = lostSince[key] ?? now
         lostSince[key] = since
         if f.settings.wideWhenLost, now - since > 2, !wide.contains(key) {

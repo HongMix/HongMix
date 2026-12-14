@@ -280,9 +280,13 @@ struct VPTZPeopleTracker {
         let ia = Double(i.width * i.height)
         return ia / (Double(a.width * a.height) + Double(b.width * b.height) - ia)
     }
+    /// Close enough to be the same person: centres within `k` × the smaller width, and a similar size
+    /// (a shot change to a close-up or a wide is someone new; real show footage: a letter jumped at cuts).
     private static func near(_ a: CGRect, _ b: CGRect, _ k: Double) -> Double? {
+        let ratio = Double(max(a.width, b.width) / max(1e-6, min(a.width, b.width)))
+        guard ratio <= 1.8 else { return nil }
         let d = hypot(Double(a.midX - b.midX), Double(a.midY - b.midY))
-        let lim = k * Double(max(a.width, b.width))
+        let lim = k * Double(min(a.width, b.width))
         return d <= lim ? d / max(1e-6, lim) : nil
     }
 
@@ -370,5 +374,14 @@ struct VirtualPTZConfig: Codable, Equatable {
     /// "Manual · 2.1×" / "Auto · face B" for the overview row and Companion.
     func modeText(zoom: Double) -> String {
         following ? "auto \(VPTZPeopleTracker.letter(followSlot))" : String(format: "manual %.1fx", zoom)
+    }
+}
+
+extension VPTZFollow {
+    /// Acquire move (first sight of the person, or found again): 1.4 s at "smooth" … 0.6 s at "fast".
+    static func acquireSeconds(_ s: VPTZFollowSettings) -> Double { 1.4 - 0.8 * min(1, max(0, s.speed)) }
+    /// Worth an acquire move: the box is off the target by more than the deadzone (or a different size).
+    static func far(_ a: VPTZBox, _ b: VPTZBox, _ s: VPTZFollowSettings) -> Bool {
+        abs(a.cx - b.cx) > s.deadzone * a.w || abs(a.cy - b.cy) > s.deadzone * a.w || abs(a.w - b.w) > 0.002
     }
 }

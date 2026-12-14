@@ -226,6 +226,7 @@ private struct VPTZEditor: View {
                     .font(.system(size: 11)).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
                 VPTZSourceCanvas(input: input, snapshot: snapshot)
                 VPTZInfoLine(input: input, snapshot: snapshot)
+                VPTZSiblingRow(input: input, snapshot: snapshot)
                 Spacer(minLength: 0)
             }
             .padding(14)
@@ -451,7 +452,7 @@ private struct VPTZControls: View {
         let t = engine.tally(of: input)
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                section(L("출력"))
+                section(L("내보내는 화면"))
                 Spacer()
                 if t == 1 { tag("PGM", Theme.program) } else if t == 2 { tag("PVW", Theme.preview) }
             }
@@ -548,7 +549,7 @@ private struct VPTZControls: View {
             Toggle(L("고른 사람 따라가기 (줌은 그대로)"), isOn: Binding(get: { cfg.wrappedValue.following },
                                                        set: { vp.follow(input, on: $0) }))
             HStack(spacing: 6) {
-                Text(L("사람")).frame(width: 64, alignment: .leading)
+                Text(L("사람")).frame(width: 78, alignment: .leading).lineLimit(1)
                 ForEach(0..<4, id: \.self) { k in
                     let on = cfg.wrappedValue.followSlot == k
                     Button { vp.follow(input, on: true, slot: k) } label: {
@@ -561,7 +562,7 @@ private struct VPTZControls: View {
             }
             slider(L("머리 위 여백"), cfg.follow.headroom, 0...0.3, percent: true)
             HStack {
-                Text(L("가로 위치")).frame(width: 64, alignment: .leading)
+                Text(L("가로 위치")).frame(width: 78, alignment: .leading).lineLimit(1)
                 Picker("", selection: cfg.follow.horizontal) {
                     Text(L("왼쪽")).tag(VPTZHorizontal.left)
                     Text(L("가운데")).tag(VPTZHorizontal.center)
@@ -573,14 +574,14 @@ private struct VPTZControls: View {
                 slider(L("속도"), cfg.follow.speed, 0...1, percent: false)
                 HStack { Text(L("부드럽게")); Spacer(); Text(L("빠르게")) }.font(.system(size: 9)).foregroundColor(.secondary).padding(.leading, 70)
             }
-            slider(L("무시할 움직임"), cfg.follow.deadzone, 0...0.3, percent: true)
+            slider(L("흔들림 무시"), cfg.follow.deadzone, 0...0.3, percent: true)
             Toggle(L("사람을 놓치면 넓게 (끄면 마지막 자리 유지)"), isOn: cfg.follow.wideWhenLost)
         }
     }
 
     private func slider(_ title: String, _ v: Binding<Double>, _ r: ClosedRange<Double>, percent: Bool) -> some View {
         HStack {
-            Text(title).frame(width: 64, alignment: .leading).lineLimit(2).minimumScaleFactor(0.85)
+            Text(title).frame(width: 78, alignment: .leading).lineLimit(1).minimumScaleFactor(0.85)
             Slider(value: v, in: r)
             Text(percent ? "\(Int((v.wrappedValue * 100).rounded()))%" : "\(Int((v.wrappedValue * 100).rounded()))")
                 .font(.system(size: 10).monospacedDigit()).frame(width: 34, alignment: .trailing)
@@ -607,6 +608,8 @@ private struct VPTZControls: View {
                  ? L("다른 입력처럼 컷으로 바뀝니다.")
                  : L("같은 원본의 가상 PTZ에서 넘어오면 상자가 그 자리에서 부드럽게 옮겨 옵니다."))
                 .font(.system(size: 10)).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+            Toggle(L("MultiCorder ISO 녹화 (잘린 화면 그대로)"), isOn: $input.multiCorder)
+                .padding(.top, 4)
         }
     }
 }
@@ -717,23 +720,53 @@ private struct VPTZOverview: View {
     }
 }
 
+/// Editor: every Virtual PTZ output of the same source under the picture (tally borders + mode), so the
+/// operator sees all crops while editing one. Click one to edit it.
+private struct VPTZSiblingRow: View {
+    @Environment(SwitcherEngine.self) var engine
+    @ObservedObject private var vp = VirtualPTZEngine.shared
+    @ObservedObject var input: VirtualInput
+    let snapshot: Bool
+    var body: some View {
+        let outs = vp.inputs(engine).filter { $0.originalID == input.originalID }
+        if outs.count > 1 {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L("이 원본의 모든 출력 (클릭 = 편집)")).font(.system(size: 11, weight: .semibold)).foregroundColor(.secondary)
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(Array(outs.enumerated()), id: \.element.id) { k, v in
+                            VPTZOutputCard(input: v, index: k + 1, snapshot: snapshot, width: 150, editing: v.id == input.id)
+                                .onTapGesture { vp.selected = v.id }
+                        }
+                    }
+                    .padding(.bottom, 4)
+                }
+            }
+            .padding(.top, 6)
+        }
+    }
+}
+
 private struct VPTZOutputCard: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var input: VirtualInput
     let index: Int
     let snapshot: Bool
+    var width: CGFloat = 208
+    var editing = false
     var body: some View {
         let t = engine.tally(of: input)
         let c = t == 1 ? Theme.program : t == 2 ? Theme.preview : Color.gray.opacity(0.5)
         VStack(alignment: .leading, spacing: 4) {
             VPTZOutputPicture(input: input, snapshot: snapshot)
-                .frame(width: 208, height: 117).background(Color.black)
+                .frame(width: width, height: width * 9 / 16).background(Color.black)
                 .overlay(RoundedRectangle(cornerRadius: 3).stroke(c, lineWidth: t == 0 ? 1 : 3))
-            Text("\(index) · ⤢ \(engine.number(of: input)). \(input.name)").font(.system(size: 12, weight: .semibold)).lineLimit(1)
+            Text("\(index) · ⤢ \(engine.number(of: input)). \(input.name)").font(.system(size: width < 200 ? 11 : 12, weight: .semibold)).lineLimit(1)
+                .foregroundColor(editing ? .orange : .primary)
             Text(VPTZText.mode(input)).font(.system(size: 10))
                 .foregroundColor(input.vptz?.following == true ? .green : .secondary).lineLimit(1)
         }
-        .frame(width: 208)
+        .frame(width: width)
         .contentShape(Rectangle())
     }
 }

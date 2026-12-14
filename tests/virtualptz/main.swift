@@ -210,6 +210,13 @@ do {
     // B comes back near where it was lost: B again
     tr.update([a.offsetBy(dx: 0.05, dy: 0), c, b.offsetBy(dx: -0.02, dy: 0.01)], at: 3.0)
     check(tr.person(1)?.visible == true && abs(tr.person(1)!.box.minX - (b.minX - 0.02)) < 1e-9, "found again near its spot: B again")
+    // shot change (real footage): a small person in a wide becomes a close-up elsewhere: someone new, not C
+    var t3 = VPTZPeopleTracker()
+    let wideP = CGRect(x: 0.16, y: 0.28, width: 0.08, height: 0.22)
+    t3.update([wideP], at: 0)
+    let close = CGRect(x: 0.36, y: 0.08, width: 0.33, height: 0.89)
+    t3.update([close], at: 0.2)
+    check(t3.person(0)?.box == wideP && t3.person(1)?.box == close, "cut to a close-up: new letter, A keeps its spot")
     // five people: only four letters
     let five = (0..<5).map { CGRect(x: 0.02 + Double($0) * 0.19, y: 0.2, width: 0.15 - Double($0) * 0.01, height: 0.5) }
     var t2 = VPTZPeopleTracker()
@@ -240,6 +247,19 @@ do {
           && bad.follow.horizontal == .center && bad.box == VPTZBox(), "bad values: clamped or defaults, never a failed load", "\(bad)")
     check(c.moveDuration == 0 && VirtualPTZConfig().moveDuration == 1.5, "smooth off = instant")
     check(back.modeText(zoom: 2.04) == "auto C" && VirtualPTZConfig().modeText(zoom: 2.04) == "manual 2.0x", "mode text")
+}
+
+// acquire move (real show footage: the spring alone took 2.4–4.4 s to settle on a person)
+do {
+    var s = VPTZFollowSettings()
+    check(abs(VPTZFollow.acquireSeconds(s) - 1.08) < 1e-9, "acquire 1.08 s at default speed")
+    s.speed = 0; check(VPTZFollow.acquireSeconds(s) == 1.4, "acquire 1.4 s at smooth")
+    s.speed = 1; check(abs(VPTZFollow.acquireSeconds(s) - 0.6) < 1e-9, "acquire 0.6 s at fast")
+    s = VPTZFollowSettings()
+    let b = VPTZBox(cx: 0.5, cy: 0.5, w: 0.5)
+    check(!VPTZFollow.far(b, VPTZBox(cx: 0.52, cy: 0.5, w: 0.5), s), "inside the deadzone: no acquire move")
+    check(VPTZFollow.far(b, VPTZBox(cx: 0.6, cy: 0.5, w: 0.5), s), "outside the deadzone: acquire move")
+    check(VPTZFollow.far(b, VPTZBox(cx: 0.5, cy: 0.5, w: 0.4), s), "other size: acquire move")
 }
 
 print("\n\(passes) passed, \(failures) failed")
