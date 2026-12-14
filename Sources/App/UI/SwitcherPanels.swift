@@ -545,7 +545,7 @@ struct InputGrid: View {
     @ViewState private var search = ""
 
     private var shown: [InputSource] {
-        engine.inputs.filter { i in
+        engine.inputsForGrid.filter { i in   // 2.9.6: not `inputs` (that follows every input's every change)
             !i.hiddenInInputs &&
             (category == 0 || i.category == category) &&
             (search.isEmpty || i.name.localizedCaseInsensitiveContains(search) || "\(engine.number(of: i))" == search)
@@ -914,20 +914,21 @@ struct InputBox: View {
     /// A HyperDeck linked to this input puts its clip and buttons under the picture (option, off by default).
     @AppStorage(HyperDeckEngine.enabledKey) private var hyperdeckOn = false
 
-    private var isProgram: Bool { engine.programID == input.id }
-    private var isPreview: Bool { engine.previewID == input.id }
+    /// 2.9.6: per-tile tally object, so a cut doesn't redraw every tile.
+    private var tallyCode: Int { engine.tileTally(for: input.id).code }
+    private var isProgram: Bool { tallyCode == 1 }
+    private var isPreview: Bool { tallyCode == 2 }
     /// Double-click: a stream input (SRT, RTMP, UDP…) opens its connection settings — address, latency,
     /// the recent / saved SRT list; every other input opens Input Settings (vMix habit).
     private var doubleClickSheet: SheetRequest {
         input.kind == .stream ? SheetRequest(kind: input.kind, editing: input)
                               : SheetRequest(kind: input.kind, editing: input, mode: .properties)
     }
-    private var overlayChannels: [Int] { engine.overlayChannels(of: input.id) }
 
     private var headerColor: Color {
         if isProgram { return Theme.program }
         if isPreview { return Theme.preview }
-        if let channel = overlayChannels.first { return Theme.overlayChannel(channel) }
+        if tallyCode > 10 { return Theme.overlayChannel(tallyCode - 10) }
         return Theme.panel
     }
 
@@ -1134,13 +1135,8 @@ struct InputBox: View {
                 .font(.system(size: 8, weight: .bold)).padding(.horizontal, 4).frame(height: 14)
                 .background(Color.purple.opacity(0.9), in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
                 .tileHelp(Lf("Fill 입력 · Key = 입력 %@", "\(engine.number(of: key))"), helpOn)
-        } else if let fill = engine.inputs.first(where: {   // tracked: depends on another input's key setting
-            $0.id != input.id && $0.alphaKey.mode == "key" && $0.alphaKey.keyInputID == input.id.uuidString
-        }) {
-            Text("KEY→\(engine.number(of: fill))")
-                .font(.system(size: 8, weight: .bold)).padding(.horizontal, 4).frame(height: 14)
-                .background(Color.blue.opacity(0.9), in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-                .tileHelp(Lf("입력 %@의 Key 신호", "\(engine.number(of: fill))"), helpOn)
+        } else {
+            KeyTargetBadge(input: input, helpOn: helpOn)
         }
     }
 
@@ -1419,6 +1415,24 @@ extension View {
     static func whenIdle(_ f: @escaping () -> Void) {
         _ = observers
         if depth == 0 { f() } else { pending.append(f) }
+    }
+}
+
+/// "KEY→n" on a key input: depends on other inputs' key settings, so it follows only key-link changes
+/// (2.9.6), in this small view instead of the whole tile.
+private struct KeyTargetBadge: View {
+    @Environment(SwitcherEngine.self) var engine
+    let input: InputSource
+    let helpOn: Bool
+    var body: some View {
+        if let fill = engine.inputsKeyLinked.first(where: {
+            $0.id != input.id && $0.alphaKey.mode == "key" && $0.alphaKey.keyInputID == input.id.uuidString
+        }) {
+            Text("KEY→\(engine.number(of: fill))")
+                .font(.system(size: 8, weight: .bold)).padding(.horizontal, 4).frame(height: 14)
+                .background(Color.blue.opacity(0.9), in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+                .tileHelp(Lf("입력 %@의 Key 신호", "\(engine.number(of: fill))"), helpOn)
+        }
     }
 }
 

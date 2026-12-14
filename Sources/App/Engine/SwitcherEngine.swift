@@ -233,6 +233,9 @@ final class TransitionUI: ObservableObject {
     @Published var tbar: Double = 0
 }
 
+/// One input tile's tally: 0 none, 1 program, 2 preview, 10 + n overlay channel n (2.9.6).
+@Observable final class TileTally { var code = 0 }
+
 @Observable
 final class SwitcherEngine {
     static let overlayCount = 8
@@ -273,7 +276,29 @@ final class SwitcherEngine {
     private(set) var remoteOutputs: [OutputChannel] = []
     private var inputChildRevision = 0
     private var outputChildRevision = 0
-    private(set) var programID: UUID? { didSet { if programID != oldValue { programBefore = oldValue; programIDSubject.send(programID); videoCueOnAir(oldValue); HyperDeckEngine.shared.programChanged(from: oldValue, to: programID) } } }
+    /// 2.9.6: narrower revisions so input tiles and the grid don't redraw whenever ANY input changes.
+    /// keyLinkRevision moves only when some input's fill/key link changes; inputListRevision only when
+    /// what the grid filters and sorts on (hidden, folded, category, name) changes. Checked in the
+    /// same 100 ms batch as inputChildRevision.
+    private var keyLinkRevision = 0
+    private var inputListRevision = 0
+    @ObservationIgnored private var keyLinkSignature = 0
+    @ObservationIgnored private var inputListSignature = 0
+    /// Inputs for views that show key links (KEY→n): follows key-setting changes only.
+    var inputsKeyLinked: [InputSource] { _ = keyLinkRevision; return inputList }
+    /// Inputs for the input grid: follows add/remove/reorder and hidden/folded/category/name only.
+    var inputsForGrid: [InputSource] { _ = inputListRevision; return inputList }
+    private func refreshNarrowRevisions() {
+        var k = Hasher(), l = Hasher()
+        for i in inputList {
+            if i.alphaKey.mode == "key" { k.combine(i.id); k.combine(i.alphaKey.keyInputID) }
+            l.combine(i.id); l.combine(i.hiddenInInputs); l.combine(i.folded); l.combine(i.category); l.combine(i.name)
+        }
+        let ks = k.finalize(), ls = l.finalize()
+        if ks != keyLinkSignature { keyLinkSignature = ks; keyLinkRevision &+= 1 }
+        if ls != inputListSignature { inputListSignature = ls; inputListRevision &+= 1 }
+    }
+    private(set) var programID: UUID? { didSet { if programID != oldValue { programBefore = oldValue; programIDSubject.send(programID); videoCueOnAir(oldValue); HyperDeckEngine.shared.programChanged(from: oldValue, to: programID); refreshTileTallies() } } }
     /// Video Cue: start the next cue when its input goes on air / ready the next one when it leaves (per cue).
     private func videoCueOnAir(_ old: UUID?) {
         // per player: a cut from one player's input to another's is one leaving and the other going on air
@@ -283,14 +308,31 @@ final class SwitcherEngine {
     }
     /// What was on Program before (a MultiLayout going on air animates out of it).
     @ObservationIgnored private var programBefore: UUID?
-    private(set) var previewID: UUID? { didSet { if previewID != oldValue { previewIDSubject.send(previewID) } } }
+    private(set) var previewID: UUID? { didSet { if previewID != oldValue { previewIDSubject.send(previewID); refreshTileTallies() } } }
     /// Combine streams for non-view observers (MIDI tally, PTZ). Like @Published, they send the
     /// current value on subscribe.
     @ObservationIgnored let programIDSubject = CurrentValueSubject<UUID?, Never>(nil)
     @ObservationIgnored let previewIDSubject = CurrentValueSubject<UUID?, Never>(nil)
     @ObservationIgnored let inputsSubject = CurrentValueSubject<[InputSource], Never>([])
-    private(set) var overlayIDs: [UUID?] = Array(repeating: nil, count: overlayCount)
-    private(set) var overlayOn: [Bool] = Array(repeating: false, count: overlayCount)
+    private(set) var overlayIDs: [UUID?] = Array(repeating: nil, count: overlayCount) { didSet { refreshTileTallies() } }
+    private(set) var overlayOn: [Bool] = Array(repeating: false, count: overlayCount) { didSet { refreshTileTallies() } }
+    /// 2.9.6: each input tile's tally colour as its own observable, so a cut redraws the two tiles that
+    /// change instead of every tile (tiles used to read programID / previewID directly).
+    @ObservationIgnored private var tileTallies: [UUID: TileTally] = [:]
+    func tileTally(for id: UUID) -> TileTally {
+        if let t = tileTallies[id] { return t }
+        let t = TileTally(); t.code = tallyCode(id); tileTallies[id] = t; return t
+    }
+    /// Reads the backing storage so a tile's body never tracks programID / previewID / overlays.
+    private func tallyCode(_ id: UUID) -> Int {
+        if _programID == id { return 1 }
+        if _previewID == id { return 2 }
+        for ch in 0..<SwitcherEngine.overlayCount where _overlayOn[ch] && _overlayIDs[ch] == id { return 10 + ch + 1 }
+        return 0
+    }
+    private func refreshTileTallies() {
+        for (id, t) in tileTallies { let c = tallyCode(id); if t.code != c { t.code = c } }
+    }
     private(set) var ftbOn = false
     /// AUTO/T-bar state lives in `TransitionUI` (observed by the transition panel only): a transition start
     /// or a T-bar drag used to rebuild every view that observes the engine (~0.3 s, monitors froze).
@@ -619,7 +661,7 @@ final class SwitcherEngine {
                         self.childChanges[childID, default: 0] += 1
                         if self.outputWatchIDs.contains(childID) { outChanged = true } else { inChanged = true }
                     }
-                    if inChanged { self.inputChildRevision &+= 1 }
+                    if inChanged { self.inputChildRevision &+= 1; self.refreshNarrowRevisions() }
                     if outChanged { self.outputChildRevision &+= 1 }
                     self.refreshVisibleBuses()
                     self.engineChangeCount += 1
