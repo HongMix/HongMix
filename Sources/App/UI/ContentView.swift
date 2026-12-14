@@ -201,6 +201,66 @@ struct HMBevel<S: InsettableShape>: ViewModifier {
     }
 }
 
+/// 2.9.6: the same relief as HMBevel on a rounded rectangle, from two images drawn once per corner radius (the
+/// SwiftUI shapes themselves, rendered by ImageRenderer) and stretched like a 9-slice: one image layer each instead
+/// of four gradient shapes per key (~2,800 shapes for 40 tiles). `defaults write … bevelFaces -bool false` = shapes.
+struct HMBevelFace: ViewModifier {
+    var cornerRadius: CGFloat
+    @ViewBuilder func body(content: Content) -> some View {
+        if !AppLook.hardware {
+            content
+        } else if BevelFaces.enabled, let f = BevelFaces.images(cornerRadius) {
+            let c = cornerRadius + 1
+            content
+                .overlay(Image(nsImage: f.face).resizable(capInsets: EdgeInsets(top: c, leading: c, bottom: c, trailing: c))
+                    .allowsHitTesting(false))
+                .background(alignment: .top) {
+                    Image(nsImage: f.drop).resizable(capInsets: EdgeInsets(top: c, leading: c, bottom: c + BevelFaces.dropPad, trailing: c))
+                        .padding(.bottom, -BevelFaces.dropPad).allowsHitTesting(false)
+                }
+        } else {
+            content.modifier(HMBevel(shape: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)))
+        }
+    }
+}
+
+@MainActor enum BevelFaces {
+    static let enabled = UserDefaults.standard.object(forKey: "bevelFaces") as? Bool ?? true
+    /// Drawn at this size; the middle stretches (the gradient's middle is nearly flat, so it reads the same).
+    static let height: CGFloat = 22
+    static let dropPad: CGFloat = 2
+    private static var cache: [Int: (face: NSImage, drop: NSImage)] = [:]
+    static func images(_ r: CGFloat) -> (face: NSImage, drop: NSImage)? {
+        let key = Int((r * 100).rounded())
+        if let c = cache[key] { return c }
+        let shape = RoundedRectangle(cornerRadius: r, style: .continuous)
+        let w = 2 * (r + 1) + 6
+        let face = ZStack {
+            shape.fill(LinearGradient(stops: [
+                .init(color: .white.opacity(0.11), location: 0),
+                .init(color: .white.opacity(0.03), location: 0.48),
+                .init(color: .black.opacity(0.02), location: 0.52),
+                .init(color: .black.opacity(0.13), location: 1),
+            ], startPoint: .top, endPoint: .bottom))
+            shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.18), .white.opacity(0.04), .black.opacity(0.28)],
+                                              startPoint: .top, endPoint: .bottom), lineWidth: 0.75)
+        }.frame(width: w, height: height)
+        // HWDrop(opacity: 0.55, y: 1.2): two plain fills under the key, offset down
+        let drop = ZStack {
+            shape.fill(Color.black.opacity(0.55 * 0.45)).offset(y: 1.2 + 0.5)
+            shape.fill(Color.black.opacity(0.55 * 0.75)).offset(y: 1.2 * 0.6)
+        }.frame(width: w, height: height).frame(height: height + dropPad, alignment: .top)
+        func render<V: View>(_ v: V) -> NSImage? {
+            let ir = ImageRenderer(content: v)
+            ir.scale = max(2, NSScreen.screens.map(\.backingScaleFactor).max() ?? 2)
+            return ir.nsImage
+        }
+        guard let f = render(face), let d = render(drop) else { return nil }
+        cache[key] = (f, d)
+        return (f, d)
+    }
+}
+
 /// Raised-key drop shadow for the hardware look, drawn as two plain offset fills under the shape.
 /// SwiftUI's `.shadow` is rendered off-screen on every redraw: ~100 of them (tile keys, mixer strips)
 /// kept the GPU so busy in 2.3.7 that Program frames were dropped on every cut, fade and at launch.
@@ -218,7 +278,7 @@ struct HWDrop<S: Shape>: ViewModifier {
 
 extension View {
     func hwDrop<S: Shape>(_ shape: S, opacity: Double, y: CGFloat) -> some View { modifier(HWDrop(shape: shape, opacity: opacity, y: y)) }
-    func hmBevel(cornerRadius: CGFloat) -> some View { hmBevel(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)) }
+    func hmBevel(cornerRadius: CGFloat) -> some View { modifier(HMBevelFace(cornerRadius: cornerRadius)) }
     func hmBevel<S: InsettableShape>(_ shape: S) -> some View { modifier(HMBevel(shape: shape)) }
 
     func hmGlass(cornerRadius: CGFloat = 14, fallback: Color = Theme.panelDark) -> some View {
