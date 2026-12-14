@@ -1,6 +1,6 @@
 #!/bin/bash
 # 2.9.5: docs/api/functions.json against the code (every function covered, typed fields in step) and its
-# `state` paths against the keys /api/state really has (CompanionState.swift + APIState.swift).
+# `state` paths against the keys /api/state really has (CompanionState, APIState, MixEffectsAPI, CCUAPI).
 #   bash tests/apifunctions/run.sh
 set -e
 cd "$(dirname "$0")/../.."
@@ -8,7 +8,7 @@ python3 -I scripts/gen-functions.py --check
 python3 -I - <<'PY'
 import json, re, sys
 keys = set()
-for f in ("Sources/App/Engine/CompanionState.swift", "Sources/App/Engine/APIState.swift", "Sources/App/Engine/MixEffectsAPI.swift"):
+for f in ("Sources/App/Engine/CompanionState.swift", "Sources/App/Engine/APIState.swift", "Sources/App/Engine/MixEffectsAPI.swift", "Sources/App/Engine/CCUAPI.swift"):
     src = open(f, encoding="utf-8").read()
     keys |= set(re.findall(r'd\["([A-Za-z][A-Za-z0-9]*)"\]', src))
     keys |= set(re.findall(r'ins\[k\]\["([A-Za-z][A-Za-z0-9]*)"\]', src))
