@@ -1788,7 +1788,7 @@ final class SwitcherEngine {
         guard o.config.kind == .ndi,
               let other = outputs.first(where: { $0 !== o && $0.running && $0.config.kind == .ndi && $0.config.ndiName == o.config.ndiName })
         else { return nil }
-        return Lf("NDI 이름 '%@'을(를) '%@' 출력이 이미 쓰고 있습니다. 출력마다 다른 NDI 이름을 정하세요", o.config.ndiName, other.config.name)
+        return Lf("NDI 이름 '%@'은(는) '%@' 출력이 이미 쓰고 있습니다. 다른 이름을 고르세요", o.config.ndiName, other.config.name)
     }
 
     /// "HongMix Program", then "HongMix Program 2", 3 …: the first NDI name no output uses yet.
@@ -3346,7 +3346,20 @@ final class SwitcherEngine {
             watch(input.id, input.objectWillChange)
             input.start()
         }
-        for c in project.outputs {
+        // NDI allows one sender per name: a saved project with the same NDI name on two outputs still opens;
+        // the later ones are renamed "Name (2)", "Name (3)" … (logged), so each can start.
+        var ndiNames = Set<String>()
+        for var c in project.outputs {
+            if c.kind == .ndi {
+                if ndiNames.contains(c.ndiName) {
+                    let old = c.ndiName
+                    var n = 2
+                    while ndiNames.contains("\(old) (\(n))") { n += 1 }
+                    c.ndiName = "\(old) (\(n))"
+                    AppLog.info("Output \(c.name): NDI name '\(old)' already used by another output, renamed to '\(c.ndiName)'")
+                }
+                ndiNames.insert(c.ndiName)
+            }
             let o = OutputChannel(config: c)
             outputs.append(o)
             watch(o.id, o.objectWillChange, output: true)
