@@ -549,13 +549,13 @@ struct MonitorView: NSViewRepresentable {
     }
 }
 
-/// 2.9.5 A/B switch `defaults write <bundle id> tileLayerThumbs -bool true` (read at launch; 2.9.6: on by default, so
+/// 2.9.5 A/B switch `defaults write <bundle id> tileLayerThumbs -bool true` (read at launch; 2.9.6 A/B: no scroll gain, more GPU, so off by default again; when on,
 /// tiles never wait for a CAMetalLayer drawable; `-bool false` = the CAMetalLayer path as before): input tiles show an IOSurface the display thread draws (at most 480 px wide, 3-deep ring per
 /// tile) as plain-layer contents. Scrolling no longer toggles thumbnail demand; the display loop skips tiles out
 /// of sight instead.
 enum TileThumbs {
     static let key = "tileLayerThumbs"
-    static let enabled = UserDefaults.standard.object(forKey: key) as? Bool ?? true
+    static let enabled = UserDefaults.standard.object(forKey: key) as? Bool ?? false
 }
 
 /// 2.9.5 option "스크롤 중 썸네일 잠시 멈춤" (off by default): input tile pictures hold still while the tile area
