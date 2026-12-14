@@ -70,7 +70,7 @@ Runs functions automatically when an input enters or leaves Program, enters or l
 3. Move the camera to the position you want, type a name and click **+ Save current position** to make a preset. Right-click a preset = **Save current position again** / Delete. For Sony cameras, turn on **Presets start at 0 (Sony)**.
 4. **Move to preset when put in Preview**: when you put the input in Preview, the camera pre-moves to the chosen preset. **A camera that is in Program does not move.**
 
-**PTZ Control window** (**PTZ** on the bottom bar)
+**PTZ Control window** (**⋯ Tools › PTZ** on the bottom bar)
 - **1–9** select a camera, **W A S D** pan/tilt (Shift = faster), **Q / E** zoom, **Z / X** focus, **F** autofocus, **U I O · J K L · M , .** = presets 1–9, **Home**.
 - **Follow Preview**: automatically selects the camera you put in Preview.
 - **Speed**, **Smooth start / stop**.

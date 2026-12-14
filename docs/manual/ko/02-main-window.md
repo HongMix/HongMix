@@ -40,15 +40,10 @@
 | **DISPLAY** | 전체 화면 모니터 출력 켜기/끄기. 톱니바퀴 = 디스플레이 설정 |
 | **Replay** | 인스턴트 리플레이 창 |
 | **Scopes** | 파형·벡터스코프·히스토그램 창 |
-| **PTZ** | PTZ 카메라 조작 창 |
-| **Talent Cue** | 발표자 화면(무대 타이머·메시지) 창 |
-| **Video Cue** | 큐 목록 재생 창 |
-| **MultiLayouts** | 상자 8개 레이아웃·장면 창 |
-| **Remote Guests** | VDO.Ninja 게스트 창 (옵션을 켰을 때만) |
 | **MultiView** | MultiView 편집기 |
 | 슬라이더 아이콘 | Audio Mixer 보이기/숨기기 |
-| **⋯ 도구** | **MultiCorder 시작**, **MultiCorder 설정…**, **모든 출력 보기…**, **Overlay 설정…**, **Rundown / 큐시트**, **스케줄러…**, **자막…**, **송출 전 점검…**, **상황판 / 블랙박스…**, **스냅샷 저장** |
-| 막대 아이콘 (오른쪽) | **통계 및 모니터링** 창 (입력별 fps·늦은 프레임·최근 2분 그래프) |
+| **⋯ 도구** | **MultiCorder 시작**, **MultiCorder 설정…**, **모든 출력 보기…**, **PTZ**·**Talent Cue**·**Video Cue**·**MultiLayouts**·**Remote Guests**(옵션을 켰을 때만) 창, **Overlay 설정…**, **Rundown / 큐시트**, **스케줄러…**, **자막…**, **송출 전 점검…**, **상황판 / 블랙박스…**, **스냅샷 저장** |
+| 막대 아이콘 (왼쪽 끝) | **통계 및 모니터링** 창 (입력별 fps·늦은 프레임·최근 2분 그래프) |
 
 > [!NOTE]
 > 기본 스킨 **Black & White**에서는 출력 버튼이 **REC / EXTERNAL / STREAM / DISPLAY**, 예전 스킨 **기본**에서는 **Record / External / Stream / Display**로 보입니다. 스킨은 **설정 › 화면 모양 › 스킨**에서 고릅니다.

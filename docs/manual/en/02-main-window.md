@@ -40,15 +40,10 @@ The main window has the same layout as vMix.
 | **DISPLAY** | Turn full-screen monitor output on/off. Gear = display settings |
 | **Replay** | Instant Replay window |
 | **Scopes** | Waveform, vectorscope and histogram window |
-| **PTZ** | PTZ camera control window |
-| **Talent Cue** | Presenter screen (stage timer and messages) window |
-| **Video Cue** | Cue-list playback window |
-| **MultiLayouts** | Window for 8-box layouts and scenes |
-| **Remote Guests** | VDO.Ninja guest window (only when the option is on) |
 | **MultiView** | MultiView editor |
 | Slider icon | Show/hide the Audio Mixer |
-| **⋯ Tools** | **Start MultiCorder**, **MultiCorder Settings…**, **All Outputs…**, **Overlay Settings…**, **Rundown / Cue Sheet**, **Scheduler…**, **Captions…**, **Pre-flight Check…**, **Status Board / Black Box…**, **Save Snapshot** |
-| Bar-graph icon (far right) | **Statistics & Monitoring** window (fps per input, late frames, 2-minute graph) |
+| **⋯ Tools** | **Start MultiCorder**, **MultiCorder Settings…**, **All Outputs…**, the windows **PTZ**, **Talent Cue**, **Video Cue**, **MultiLayouts** and **Remote Guests** (only when the option is on), **Overlay Settings…**, **Rundown / Cue Sheet**, **Scheduler…**, **Captions…**, **Pre-flight Check…**, **Status Board / Black Box…**, **Save Snapshot** |
+| Bar-graph icon (far left) | **Statistics & Monitoring** window (fps per input, late frames, 2-minute graph) |
 
 > [!NOTE]
 > In the default skin, **Black & White**, the output buttons read **REC / EXTERNAL / STREAM / DISPLAY**; in the older **Default** skin they read **Record / External / Stream / Display**. Choose a skin in **Settings › Appearance › Skin**.

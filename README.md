@@ -20,7 +20,7 @@
 </p>
 
 > [!NOTE]
-> **🆕 HongMix 2.9.5 is out (2026-12-13)** — **sturdier on air**: Chromium loads only when a browser input needs it, a safe start after a crash loop, clear reasons when a stream fails, a **state API** for Companion and your own tools (`/api/state`, WebSocket push), and **audio on its own clock** (experimental, off). The main window is unchanged and every new option is off by default.
+> **🆕 HongMix 2.9.5 is out (2026-12-13)** — **sturdier on air**: Chromium loads only when a browser input needs it, a safe start after a crash loop, clear reasons when a stream fails, a **state API** for Companion and your own tools (`/api/state`, WebSocket push), and **audio on its own clock** (experimental, off). The switcher looks as before (only the bottom bar is tidier) and every new option is off by default.
 >
 > **Download:** [PKG installer (recommended)](https://github.com/HongMix/HongMix/releases/download/v2.9.5/HongMix-2.9.5.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v2.9.5/HongMix-2.9.5.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v2.9.5/SHA256.txt) · [Companion module](https://github.com/HongMix/HongMix/releases/download/v2.9.5/hongmix-switcher-0.2.0.tgz) · [Release notes](https://github.com/HongMix/HongMix/releases/tag/v2.9.5)
 

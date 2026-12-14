@@ -253,7 +253,7 @@ sudo rm /usr/local/lib/libomt.dylib /usr/local/lib/libvmx.dylib
 
 This appears only when **Settings › General › Extra features › Remote Guests (VDO.Ninja)** is on (off by default). It needs internet.
 
-1. Open the window with **Remote Guests** on the bottom bar.
+1. Open the window with **⋯ Tools › Remote Guests** on the bottom bar.
 2. Send the **Guest link** to your guest. The guest enters a name and waits in the waiting room.
 3. In the window, **Admit** the guest and drop them onto an input made with **＋ Remote Guest input** (Guest 1, 2 …). In **Add Input › Remote Guest**, the **Guest slot** (1–16) chooses which seat the input shows.
 4. Guests get a **Mix-minus (without guests)** return feed. You can send messages such as "On air in 1 minute".
@@ -324,7 +324,7 @@ This appears only when **Settings › General › Extra features › Remote Gues
 A **MultiLayout** is an input where you arrange up to 8 source boxes, save them as scenes, and switch with fly-in, grow or fade (similar to SuperSource on ATEM).
 
 1. Add **Add Input › MultiLayout**. It starts with four scenes (side by side, full, PIP, 4-up).
-2. Open the window with **MultiLayouts** on the bottom bar. Drag inputs from the input list onto a box to choose its source.
+2. Open the window with **⋯ Tools › MultiLayouts** on the bottom bar. Drag inputs from the input list onto a box to choose its source.
 3. Drag boxes to move them and the corners to resize. Boxes snap to each other and to the edges.
 4. The inspector on the right is split into a **Box** tab (border, rounded corners, zoom, move, crop, visible in this scene) and a **Whole layout** tab (background, foreground, scene change). **Apply this box's look to all boxes** copies only the look.
 5. For each scene, choose **Fly in**, **Grow**, **Fade** or **Cut** and the duration.
@@ -356,7 +356,7 @@ A **MultiLayout** is an input where you arrange up to 8 source boxes, save them 
 In **Add Input › Video Cue**, the **Player** picker chooses an existing player or makes a new one (up to 8; each has its own cue lists). Its sound is a channel in the audio mixer, so you can send it to a bus and a separate output.
 
 **Build it**
-1. Create your first Video Cue input with **Add Input › Video Cue**. Open the window with the **Video Cue** button on the bottom bar.
+1. Create your first Video Cue input with **Add Input › Video Cue**. Open the window with **⋯ Tools › Video Cue** on the bottom bar.
 2. Drag files or folders from Finder onto a cue (they go in before it) or onto a group. Drag cues to reorder them.
 3. Click a cue and set it in the inspector on the right: the output it **Shows** on, **Name**, **Start** / **End** (End 0 = end of file), image **Length** (0 = until the next GO), **Fade in** / **Fade out**, **At the end** (hold the last frame, black, loop, or auto-start the next cue), picture (**Fit**, **Fill (crop)**, **Stretch**, zoom, move), **Crop %**, and a per-cue **Gain**. In the inspector preview, **Listen on the headphones output** lets you audition the sound.
 
