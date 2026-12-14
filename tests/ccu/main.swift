@@ -138,5 +138,65 @@ do {
     check(CCUScale.next(.iris, from: 0x03, up: true) == 0x05 && CCUScale.next(.iris, from: 0x03, up: false) == 0x00, "iris between CLOSE and F14")
 }
 
+// MARK: 2.9.6 RCP: coalescing, quick keys, Sony ordering, scene files
+do {
+    var c = CCUCoalescer()
+    c.push(.iris, 5); c.push(.iris, 6); c.push(.iris, 7)
+    c.push(.exposure, 3)
+    check(c.pending.count == 2 && c.pending[0].kind == .exposure, "drag values coalesce; a mode goes first")
+    check(c.next(now: 0)?.kind == .exposure, "first change goes at once")
+    check(c.next(now: 0.03) == nil && abs((c.wait(now: 0.03) ?? 0) - 0.045) < 1e-9, "the next waits for the interval")
+    let n = c.next(now: 0.08)
+    check(n?.kind == .iris && n?.value == 7, "only the latest iris value is sent")
+    check(c.next(now: 1) == nil && c.wait(now: 1) == nil, "nothing left")
+    // at most one command per 75 ms: a 1 s drag of 200 moves sends ≤ 14
+    var d = CCUCoalescer(); var sent = 0
+    for t in 0..<200 { d.push(.iris, Int64(t)); if d.next(now: Double(t) * 0.005) != nil { sent += 1 } }
+    check(sent <= 14 && sent >= 12, "a fast drag is held to about 13 commands / s (\(sent))")
+
+    let gain = CCUScale.codes(.gain).map(Int64.init)
+    let q = RCPQuick.pick(gain, label: { CCUScale.label(.gain, Int($0)) }, prefer: ["0 dB", "+6 dB", "+12 dB", "+3 dB"])
+    check(q == [1, 4, 7], "quick keys: only labels the camera has, in order")
+    check(RCPQuick.sonyIrisOrder([280, 0xFFFE, 400, 1600, 0]) == [1600, 400, 280], "Sony iris closed → open, no-value codes dropped")
+    check(RCPQuick.sonyShutterOrder([0x0001_0064, 0, 0x0001_0032, 0x0002_0001]) == [0, 0x0002_0001, 0x0001_0032, 0x0001_0064],
+          "Sony shutter slow → fast, bulb first")
+    let iris = CCUScale.codes(.iris).map(Int64.init)
+    check(RCPQuick.position(iris.last!, in: iris) == 1 && RCPQuick.position(iris.first!, in: iris) == 0, "fader: widest at the top")
+    check(RCPQuick.value(at: 1.4, in: iris) == iris.last && RCPQuick.value(at: -1, in: iris) == iris.first, "fader clamps")
+    check(RCPQuick.position(99, in: iris) == nil, "a value outside the list has no fader position")
+
+    let cam = UUID()
+    var book = CCUSceneBook()
+    book.store(2, camera: cam, CCUScene(savedAt: Date(timeIntervalSince1970: 0),
+                                        values: ["iris": 0x0C, "exposure": 3, "wb": 5, "whiteR": 0x90, "nd": 1, "bogus": 9]))
+    book.store(7, camera: cam, CCUScene(savedAt: Date(), values: ["iris": 1]))
+    check(book.scene(7, camera: cam) == nil && book.scene(2, camera: cam) != nil, "scenes 1–6 only")
+    let order = book.scene(2, camera: cam)!.recallOrder.map(\.0)
+    check(order == [.exposure, .wb, .iris, .whiteR], "recall: modes first; unknown / non-scene controls left out")
+    let back = try! JSONDecoder().decode(CCUSceneBook.self, from: try! JSONEncoder().encode(book))
+    check(back == book, "scene files save and load")
+}
+
+// MARK: 2.9.6 RCP layout at the window sizes 승훈 uses (content width = window width)
+do {
+    let small = RCPLayout.plan(width: 1000)
+    check(small.mode == .twoRows, "1000 pt: right column goes under the centre")
+    check(small.right >= RCPLayout.rightMin && small.left >= RCPLayout.leftMin && small.picture <= RCPLayout.pictureMax,
+          "1000 pt: every column at least its minimum")
+    check(small.contentWidth <= 1000 - 2 * RCPLayout.pad + 0.5, "1000 pt: nothing sideways off-screen (\(small.contentWidth))")
+    let big = RCPLayout.plan(width: 1440)
+    check(big.mode == .threeColumns && big.left == RCPLayout.leftMax && big.picture == RCPLayout.pictureMax, "1440 pt: three columns, full picture")
+    check(big.right >= RCPLayout.rightMin && abs(big.contentWidth - (1440 - 2 * RCPLayout.pad)) < 0.5, "1440 pt: fills the width exactly")
+    let mid = RCPLayout.plan(width: 1320)
+    check(mid.mode == .threeColumns && mid.left < RCPLayout.leftMax && mid.picture < RCPLayout.pictureMax, "1320 pt: picture shrinks before restacking")
+    let tiny = RCPLayout.plan(width: 600)
+    check(tiny.mode == .oneColumn && tiny.right >= RCPLayout.rightMin, "very narrow: one column, minimums kept (scrolls)")
+    // the direct keys of a value row fit the right column's minimum
+    let row: Double = 74 + 34 + 118 + 34 + 24 + 276 + 20 + 24   // label, ◀, LCD, ▶, gaps, 6 keys, key gaps, padding
+    check(row <= RCPLayout.rightMin, "value row fits rightMin (\(row))")
+    let scenes: Double = 240 + 60 + 36 + 20   // 6 keys ≥ 40, STORE ≥ 60, gaps, padding
+    check(scenes <= RCPLayout.leftMin, "scene keys fit leftMin (\(scenes))")
+}
+
 print("\n\(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

@@ -120,13 +120,22 @@ final class SonyLink: ObservableObject {
                 self.inFlight.remove(id)
                 guard self.status[id] != .off else { return }   // disconnected meanwhile
                 if self.status[id] != s { self.status[id] = s }
-                if let read, self.props[id] != read { self.props[id] = read }
+                if let read {
+                    CCUEngine.shared.noteSonyRead(id, old: self.props[id], new: read)
+                    if self.props[id] != read { self.props[id] = read }
+                }
             }
         }
     }
 
+    /// RCP drag: show a value now; CCUEngine's coalescer sends it (`set`) a moment later.
+    func show(_ p: SonyParam, _ v: Int64, camera id: UUID) {
+        if props[id]?[p] != nil, props[id]?[p]?.current != v { props[id]?[p]?.current = v }
+    }
+
     /// Set a value from the camera's own list. Shown at once; the next read is the truth.
     func set(_ p: SonyParam, _ v: Int64, camera id: UUID) {
+        guard !CCUEngine.shared.locked else { return }   // PANEL LOCKED
         props[id]?[p]?.current = v
         q.async { if let h = self.handles[id] { _ = mc_sony_set(h, p.rawValue, v) } }
     }
@@ -136,8 +145,14 @@ final class SonyLink: ObservableObject {
         set(p, v, camera: id)
     }
 
-    func toggleRecord(camera id: UUID) { q.async { if let h = self.handles[id] { _ = mc_sony_record_toggle(h) } } }
-    func awbPush(camera id: UUID) { q.async { if let h = self.handles[id] { _ = mc_sony_awb_push(h) } } }
+    func toggleRecord(camera id: UUID) {
+        guard !CCUEngine.shared.locked else { return }
+        q.async { if let h = self.handles[id] { _ = mc_sony_record_toggle(h) } }
+    }
+    func awbPush(camera id: UUID) {
+        guard !CCUEngine.shared.locked else { return }
+        q.async { if let h = self.handles[id] { _ = mc_sony_awb_push(h) } }
+    }
 
     private static func message(_ code: Int) -> String {
         switch code {
