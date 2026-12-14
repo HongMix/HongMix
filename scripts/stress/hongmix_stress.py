@@ -262,6 +262,10 @@ class Runner:
                 rec = {"t": self.log.t(), "render": s["render"], "cpu": cpu, "rssMB": rss,
                        "audioUnder": sum((x.get("mixUnderflows") or 0) for x in s["inputStats"].values())
                                      + sum((x.get("underflowCallbacks") or 0) for x in s["audioOut"].values()),
+                       # 2.9.6: ring starved (HongMix) vs source silent; without the split starved = all
+                       "audioSplit": sl.audio_underflows(s["inputStats"], s["audioOut"]),
+                       "starvedByInput": {str(k): v.get("mixUnderflowsRingStarved") for k, v in s["inputStats"].items()},
+                       "jitterExtraMs": {str(k): v.get("audioJitterExtraMs") for k, v in s["inputStats"].items()},
                        "audioBufMs": {str(k): v.get("audioBufferMs") for k, v in s["inputStats"].items()},
                        "underByInput": {str(k): v.get("mixUnderflows") or 0 for k, v in s["inputStats"].items()},
                        "srtBufMs": {str(k): v.get("bufferMs") for k, v in s["srt"].items()},
@@ -640,6 +644,13 @@ class Runner:
         """Does [t0, t1] overlap a restart window (5 s before the quit … 30 s after the restart began)?"""
         return any(t1 >= r - 5 and t0 <= r + 30 for r in self.restarts)
 
+    def split_delta(self, key):
+        """Growth of one 2.9.6 audio underflow count ("starved" / "silent") over the run, restarts left out."""
+        if len(self.samples) < 2:
+            return None
+        return sum(max(0, y["audioSplit"][key] - x["audioSplit"][key]) for x, y in zip(self.samples, self.samples[1:])
+                   if not self.in_restart(x["t"], y["t"]))
+
     def check_clips(self):
         moving, total = 0, 0
         by_title = {}
@@ -705,6 +716,10 @@ class Runner:
             "rssGrowthMB": round(rss[-1] - rss[0], 1) if len(rss) > 1 else None,
             "audioUnderflowDelta": sum(max(0, y["audioUnder"] - x["audioUnder"]) for x, y in zip(self.samples, self.samples[1:])
                                        if not self.in_restart(x["t"], y["t"])) if len(au) > 1 else None,
+            # 2.9.6: the verdict counts only what HongMix starved; source-silent underflows are reported beside it
+            "audioRingStarvedDelta": self.split_delta("starved"),
+            "audioSourceSilentDelta": self.split_delta("silent"),
+            "audioUnderflowSplit": all(x["audioSplit"]["split"] for x in self.samples) if self.samples else None,
             "outputReconnects": max((x["reconnects"] for x in self.samples), default=None),
             "clipsAdvancingPct": self.check_clips(),
             "recordingDecodeErrors": self.check_recordings(),
@@ -719,6 +734,11 @@ class Runner:
         if self.samples:
             first, last = self.samples[0].get("underByInput", {}), self.samples[-1].get("underByInput", {})
             self.results["tests"]["audioUnderflowsByInput"] = {k: v - first.get(k, 0) for k, v in last.items() if v - first.get(k, 0) > 0}
+            fs, ls = self.samples[0].get("starvedByInput", {}), self.samples[-1].get("starvedByInput", {})
+            self.results["tests"]["audioRingStarvedByInput"] = {k: v - (fs.get(k) or 0) for k, v in ls.items()
+                                                                 if v is not None and v - (fs.get(k) or 0) > 0}
+            jx = [v for x in self.samples for v in x.get("jitterExtraMs", {}).values() if v]
+            self.results["tests"]["audioJitterExtraMsMax"] = max(jx) if jx else 0
         bufs = [v for x in self.samples for v in x["audioBufMs"].values() if v is not None]
         srt = [v for x in self.samples for v in x["srtBufMs"].values() if v is not None]
         self.results["buffers"] = {"audioBufferMs": [min(bufs), max(bufs)] if bufs else None,
@@ -791,6 +811,9 @@ class Runner:
             lines.append(f"- {x['file']}: {x['duration']:.1f} s, decode errors {x['decodeErrors']}, streams "
                          + ", ".join(f"{s.get('codec_type')}:{s.get('codec_name')}" for s in x["streams"]))
         lines += ["", f"Clips keep playing: {r['tests'].get('clipsKeepPlaying')}", f"Source loss seen (signalLost): {r['tests'].get('sourceLossSeen')}",
+                  f"Audio underflows by input (all): {r['tests'].get('audioUnderflowsByInput')}",
+                  f"Audio ring starved by input (HongMix side, the verdict): {r['tests'].get('audioRingStarvedByInput')}"
+                  f"  ·  adaptive buffer max +{r['tests'].get('audioJitterExtraMsMax')} ms",
                   f"Buffers: {r.get('buffers')}", "", "## NOT TESTED", ""] + [f"- {x}" for x in r["notTested"]]
         lines += ["", "## SKIPPED", ""] + [f"- {x}" for x in r["skipped"]]
         with open(os.path.join(self.dir, "report.md"), "w") as f:

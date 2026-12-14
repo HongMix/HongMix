@@ -1,6 +1,7 @@
 import { combineRgb } from '@companion-module/base'
 import { choices } from './actions.js'
 import { feedbackState } from './state.js'
+import { compare, inputStateFields, valueAt } from './functions.js'
 
 const RED = { bgcolor: combineRgb(200, 0, 0), color: combineRgb(255, 255, 255) }
 const GREEN = { bgcolor: combineRgb(0, 160, 0), color: combineRgb(255, 255, 255) }
@@ -48,5 +49,30 @@ export function feedbackDefinitions(self) {
 		changes_waiting: fb('Changes: some are waiting for a take', YELLOW),
 	}
 	for (const [id, d] of Object.entries(defs)) d.callback = (f) => feedbackState(self.state, id, f.options)
+
+	// generated from functions.json's state paths and /api/state (HongMix 2.9.5+)
+	const fields = inputStateFields()
+	defs.input_state = {
+		...fb('Input: a state field is on (from the API state)', RED, [
+			input,
+			{ type: 'dropdown', id: 'field', label: 'Field', choices: fields.map((f) => ({ id: f, label: f })), default: 'tally', allowCustom: true },
+		]),
+		callback: (f) => {
+			const i = self.state?.inputs?.find((x) => x.number === Number(f.options.input))
+			return compare(i?.[f.options.field], 'truthy')
+		},
+	}
+	defs.state_value = {
+		...fb('Any state value (path in /api/state)', RED, [
+			{ type: 'textinput', id: 'path', label: 'Path, e.g. outputs.0.running, inputs.2.meterL, buses.1.muted', default: 'recording' },
+			{ type: 'dropdown', id: 'op', label: 'Is', default: 'eq',
+				choices: [
+					{ id: 'eq', label: '=' }, { id: 'ne', label: '≠' }, { id: 'gt', label: '>' }, { id: 'lt', label: '<' },
+					{ id: 'truthy', label: 'on / true / not 0' },
+				] },
+			{ type: 'textinput', id: 'value', label: 'Value', default: 'true' },
+		]),
+		callback: (f) => compare(valueAt(self.state, f.options.path), f.options.op, f.options.value),
+	}
 	return defs
 }

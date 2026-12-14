@@ -2,9 +2,9 @@
 	"$schema": "../node_modules/@companion-module/base/assets/manifest.schema.json",
 	"type": "connection",
 	"id": "hongmix-switcher",
-	"name": "hongmix-switcher",
+	"name": "HongMix",
 	"shortname": "hongmix",
-	"description": "Control HongMix: switching, overlays, recording, Video Cue, MultiLayouts, Talent Cue \u2014 with live feedback",
+	"description": "Control HongMix: switching, overlays, recording, Video Cue, MultiLayouts, Talent Cue and every API function \u2014 with pushed live feedback",
 	"version": "0.0.0",
 	"license": "MIT",
 	"repository": "git+https://github.com/HongMix/HongMix.git",
@@ -17,7 +17,7 @@
 	"runtime": {
 		"type": "node22",
 		"api": "nodejs-ipc",
-		"apiVersion": "2.2.2",
+		"apiVersion": "0.0.0",
 		"entrypoint": "../src/main.js"
 	},
 	"legacyIds": [],

@@ -1,13 +1,15 @@
 # companion-module-hongmix-switcher
 
-Bitfocus Companion module for HongMix. **Needs Companion 5.1+** (module SDK 2). For Companion 4: tag `v0.1-companion4`. Actions call the HongMix HTTP API (`/api/?Function=…`); feedback and variables come from `GET /companion.json`, polled every 250 ms.
+Bitfocus Companion module for HongMix. **Needs Companion 5.1+** (module SDK 2). For Companion 4: tag `v0.1-companion4`. Actions call the HongMix HTTP API (`/api/?Function=…`). Feedback and variables are pushed by HongMix 2.9.5+ over `ws://…:8088/api/ws` (whole state, then only what changed; automatic reconnect, polling while it is down). Older HongMix: `GET /companion.json`, polled every 250 ms.
 
 - Actions: switching, overlays, recording/streaming, Video Cue, MultiLayouts, Talent Cue, Changes direct live / On take, and "Any API function".
+- Generated from HongMix's `docs/api/functions.json` (copied into `src/functions-data.js` by `npm run gen`): one action per API function (ids `api_<Name>`, typed fields; `safe: false` functions need a tick on the button), the "Input: a state field is on" feedback, and the variables read from `/api/state`.
+- Version 0.3.0. Written by Otium Visuals, maintained with the HongMix project.
 - Presets are rebuilt from what HongMix has right now: inputs, cues, scenes and Talent messages. Repeating buttons are templates, so placed buttons stay linked (Companion 5.1) and pick up module updates; keep preset ids stable.
 - GO shows a progress bar of the cue on air (`vc_progress`), the Talent timer a ring (`talent_progress`).
 - Needs a HongMix build with `/companion.json` (HongMix PR #72).
 
-Development: put this folder (not a symlink: Companion's Node permission model only reads inside the module folder) in Companion's developer modules folder. Run `npm test` for the state tests.
+Development: put this folder (not a symlink: Companion's Node permission model only reads inside the module folder) in Companion's developer modules folder. Run `npm test` for the tests (offline: state, patches, generated actions, the WebSocket client against a local fake server). After HongMix's API changes, `npm run gen` updates `src/functions-data.js`; a test fails while it is out of step.
 
 ## Local package install (not yet verified by the HongMix project)
 

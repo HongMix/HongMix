@@ -1115,14 +1115,30 @@ class InputSource: ObservableObject, Identifiable {
     private var _mixUnderflows: Int64 = 0
     func recordMixPrime() { mixDiagnosticsLock.lock(); _mixPrimeTransitions += 1; mixDiagnosticsLock.unlock() }
     func recordMixUnderflow() { mixDiagnosticsLock.lock(); _mixUnderflows += 1; mixDiagnosticsLock.unlock() }
+    /// 2.9.6: underflows split once judged (AudioUnderflow.Judge): the source sent no audio / the ring starved.
+    private var _mixUnderflowsSilent: Int64 = 0
+    private var _mixUnderflowsStarved: Int64 = 0
+    private var _jitterExtraMs = 0
+    func recordUnderflowVerdict(silent: Int, starved: Int) {
+        mixDiagnosticsLock.lock(); _mixUnderflowsSilent += Int64(silent); _mixUnderflowsStarved += Int64(starved); mixDiagnosticsLock.unlock()
+    }
+    func publishJitterExtra(ms: Int) { mixDiagnosticsLock.lock(); _jitterExtraMs = ms; mixDiagnosticsLock.unlock() }
     var mixAudioDiagnostics: (primes: Int64, underflows: Int64) {
         mixDiagnosticsLock.lock(); defer { mixDiagnosticsLock.unlock() }
         return (_mixPrimeTransitions, _mixUnderflows)
     }
+    /// 2.9.6: `starved` is the one that counts as a HongMix problem; `jitterExtraMs` = the adaptive buffer's extra now.
+    var underflowSplit: (silent: Int64, starved: Int64, jitterExtraMs: Int) {
+        mixDiagnosticsLock.lock(); defer { mixDiagnosticsLock.unlock() }
+        return (_mixUnderflowsSilent, _mixUnderflowsStarved, _jitterExtraMs)
+    }
+    /// Mixer thread only (AudioUnderflow): judge, concealment history, adaptive jitter target.
+    let underflow = UnderflowState()
     func resetAudioDiagnostics() {
         audio.resetDiagnostics()
         (self as? FFmpegInput)?.resetAudioQueueDiagnostics()
-        mixDiagnosticsLock.lock(); _mixPrimeTransitions = 0; _mixUnderflows = 0; mixDiagnosticsLock.unlock()
+        mixDiagnosticsLock.lock(); _mixPrimeTransitions = 0; _mixUnderflows = 0
+        _mixUnderflowsSilent = 0; _mixUnderflowsStarved = 0; mixDiagnosticsLock.unlock()
     }
     /// Render thread: trim × balance (left, right) used in the last mixed block (nil = not mixed yet), so a change ramps.
     var mixLastTrim: (Float, Float)? = nil

@@ -3,15 +3,34 @@ import { actionDefinitions } from './actions.js'
 import { feedbackDefinitions } from './feedbacks.js'
 import { presetDefinitions } from './presets.js'
 import { shapeKey, variableDefinitions, variableValues } from './state.js'
+import { onlyMeters, stateVariables, stateVariablesKey } from './functions.js'
+import { applyPatch } from './patch.js'
+import { WSClient } from './wsclient.js'
 import { UpgradeScripts } from './upgrades.js'
 
 export { UpgradeScripts }
 
+// Reconnect waits for the push connection: quick at first, then every 10 s while HongMix is away.
+const RETRY_MS = [1000, 2000, 5000, 10000]
+
+/**
+ * Feedback and variables:
+ * - "push" (default): ws://<Mac>:8088/api/ws (HongMix 2.9.5+) sends the whole state, then only what changed.
+ *   While it is down the module polls (so the keys stay right) and reconnects by itself.
+ * - "poll": GET /api/state (or /companion.json on HongMix before 2.9.5) every `interval` ms, as in 0.2.
+ */
 export default class HongMixInstance extends InstanceBase {
 	state = null
 	shape = null
+	varKey = ''
+	lastValues = {}
 	timer = null
+	retryTimer = null
+	retries = 0
 	failures = 0
+	ws = null
+	pushing = false
+	info = null
 
 	async init(config) {
 		this.config = config
@@ -20,16 +39,20 @@ export default class HongMixInstance extends InstanceBase {
 	}
 
 	async destroy() {
-		clearTimeout(this.timer)
+		this.stop()
 		this.config = null // a poll still in flight then schedules no new one
 	}
 
 	async configUpdated(config) {
+		this.stop()
 		this.config = config
 		this.state = null
 		this.shape = null
+		this.varKey = ''
+		this.lastValues = {}
 		this.failures = 0
-		clearTimeout(this.timer)
+		this.retries = 0
+		this.info = null
 		this.start()
 	}
 
@@ -40,7 +63,12 @@ export default class HongMixInstance extends InstanceBase {
 			{ type: 'textinput', id: 'host', label: 'HongMix IP', width: 8, default: '127.0.0.1', regex: Regex.IP },
 			{ type: 'number', id: 'port', label: 'HTTP port', width: 4, default: 8088, min: 1, max: 65535 },
 			{ type: 'secret-text', id: 'password', label: 'HTTP password (if set in HongMix)', width: 8, default: '' },
-			{ type: 'number', id: 'interval', label: 'Refresh (ms)', width: 4, default: 250, min: 100, max: 5000 },
+			{ type: 'dropdown', id: 'transport', label: 'Feedback', width: 8, default: 'push',
+				choices: [
+					{ id: 'push', label: 'Push (HongMix 2.9.5+, falls back to polling)' },
+					{ id: 'poll', label: 'Polling only' },
+				] },
+			{ type: 'number', id: 'interval', label: 'Poll every (ms)', width: 4, default: 250, min: 100, max: 5000 },
 		]
 	}
 
@@ -60,61 +88,177 @@ export default class HongMixInstance extends InstanceBase {
 		return r
 	}
 
-	/** One API call; when HongMix refuses, its reason goes to the Companion log. */
-	send = async (fn, { input, value } = {}) => {
+	/** One API call; when HongMix refuses, its reason goes to the Companion log. `extra`: more parameters (Player, Duration…). */
+	send = async (fn, { input, value, player, ...extra } = {}) => {
 		const q = new URLSearchParams({ Function: fn })
 		if (input !== undefined && input !== '') q.set('Input', String(input))
 		if (value !== undefined && value !== '') q.set('Value', String(value))
+		if (player !== undefined && player !== '' && Number(player) > 1) q.set('Player', String(player))
+		for (const [k, v] of Object.entries(extra)) if (v !== undefined && v !== '') q.set(k, String(v))
 		try {
 			await this.get('/api/?' + q)
 		} catch (e) {
 			this.log('warn', `${fn}: ${e.message}`)
 		}
-		this.poll(true) // show the result on the keys at once
+		if (!this.pushing) this.poll(true) // show the result on the keys at once (push brings it by itself)
 	}
+
+	/** Generated actions: parameters by their API names (Input, Value, Duration, Player…). */
+	call = (fn, params) => {
+		const { Input, Value, ...rest } = params
+		return this.send(fn, { input: Input, value: Value, ...rest })
+	}
+
+	// ------------------------------------------------------------ connection
 
 	start() {
 		this.updateStatus(InstanceStatus.Connecting)
 		this.poll()
+		if ((this.config.transport ?? 'push') === 'push') this.openPush()
+		else {
+			// polling only: still read /api/state when this HongMix has it (more variables)
+			this.get('/api/info')
+				.then((r) => r.json())
+				.then((info) => this.config && (this.config.transport ?? 'push') !== 'push' && (this.info = info))
+				.catch(() => {})
+		}
+	}
+
+	stop() {
+		clearTimeout(this.timer)
+		clearTimeout(this.retryTimer)
+		this.timer = this.retryTimer = null
+		const ws = this.ws
+		this.ws = null
+		this.pushing = false
+		ws?.removeAllListeners()
+		ws?.on('error', () => {})
+		ws?.end('stopped')
+	}
+
+	async openPush() {
+		if (!this.config) return
+		// HongMix before 2.9.5 has no push: stay on polling, ask again in a while (it may be updated)
+		if (!this.info) {
+			try {
+				this.info = await (await this.get('/api/info')).json()
+			} catch {
+				return this.retryPush()
+			}
+		}
+		if (!this.config) return
+		if (!(this.info.capabilities ?? []).includes('websocket')) {
+			this.log('info', 'This HongMix has no state push (2.9.5+): polling')
+			this.info = null
+			return this.retryPush(60000)
+		}
+		const ws = (this.ws = new WSClient({
+			host: this.config.host || '127.0.0.1',
+			port: this.config.port || 8088,
+			path: this.info.endpoints?.websocket ?? '/api/ws',
+			headers: this.headers(),
+		}))
+		ws.on('open', () => {
+			this.retries = 0
+			this.log('debug', 'state push connected')
+		})
+		ws.on('message', (m) => this.onPush(m))
+		ws.on('close', (reason) => {
+			if (this.ws !== ws) return
+			this.ws = null
+			const was = this.pushing
+			this.pushing = false
+			if (was) this.log('warn', `state push lost (${reason}): polling until it is back`)
+			if (reason === 'Wrong password' || reason.startsWith('Not allowed')) this.updateStatus(InstanceStatus.ConnectionFailure, reason)
+			if (this.config) {
+				clearTimeout(this.timer)
+				this.poll()
+				this.retryPush()
+			}
+		})
+		ws.connect()
+	}
+
+	retryPush(ms) {
+		if (!this.config || (this.config.transport ?? 'push') !== 'push') return
+		clearTimeout(this.retryTimer)
+		const wait = ms ?? RETRY_MS[Math.min(this.retries++, RETRY_MS.length - 1)]
+		this.retryTimer = setTimeout(() => this.openPush(), wait)
+	}
+
+	onPush(text) {
+		let msg
+		try {
+			msg = JSON.parse(text)
+		} catch {
+			return
+		}
+		if (msg.state) {
+			this.pushing = true
+			clearTimeout(this.timer) // the push carries everything now
+			this.timer = null
+			this.apply(msg.state, null)
+		} else if (msg.patch && this.state && this.pushing) {
+			this.apply(applyPatch(this.state, msg.patch), Object.keys(msg.patch))
+		}
 	}
 
 	async poll(once = false) {
 		if (!once) clearTimeout(this.timer)
+		if (this.pushing && !once) return
 		try {
-			const r = await this.get('/companion.json')
+			// /api/state when HongMix has it (2.9.5+: more variables), else /companion.json
+			const r = await this.get(this.info?.endpoints?.state ?? '/companion.json')
 			const state = await r.json()
-			if (this.failures > 0 || !this.state) this.updateStatus(InstanceStatus.Ok)
+			if (this.pushing) return // the push took over meanwhile
 			this.failures = 0
-			this.state = state
-			const key = shapeKey(state)
-			if (key !== this.shape) {
-				this.shape = key
-				this.rebuild()
-			}
-			this.setVariableValues(variableValues(state))
-			this.checkAllFeedbacks()
+			this.apply(state, null)
 		} catch (e) {
 			this.failures++
 			if (this.failures === 3) {
 				// three misses in a row before the keys go grey, so one slow answer doesn't flash the deck
 				this.updateStatus(InstanceStatus.ConnectionFailure, e.message)
 				this.state = null
+				this.lastValues = {}
 				this.checkAllFeedbacks()
 			}
 		}
-		if (!once && this.config) {
+		if (!once && this.config && !this.pushing) {
 			// back off to 2 s while HongMix is away, so a closed app isn't hammered
 			const ms = this.failures >= 3 ? 2000 : this.config.interval || 250
 			this.timer = setTimeout(() => this.poll(), ms)
 		}
 	}
 
-	rebuild() {
-		this.setActionDefinitions(actionDefinitions(this.state, this.send))
+	/** A new state (whole, or patched in place; `paths` = what the patch changed). */
+	apply(state, paths) {
+		const wasDown = !this.state
+		this.state = state
+		if (wasDown) this.updateStatus(InstanceStatus.Ok)
+		const generated = stateVariables(state)
+		const key = shapeKey(state)
+		const vKey = stateVariablesKey(generated.defs)
+		if (key !== this.shape || vKey !== this.varKey) {
+			this.shape = key
+			this.varKey = vKey
+			this.rebuild(generated.defs)
+		}
+		// only the values that changed go to Companion
+		const all = { ...generated.values, ...variableValues(state) }
+		const changed = {}
+		for (const [k, v] of Object.entries(all)) if (this.lastValues[k] !== v) changed[k] = v
+		this.lastValues = all
+		if (Object.keys(changed).length) this.setVariableValues(changed)
+		// meters move 10 times a second: then only the feedbacks that can read them
+		if (paths && onlyMeters(paths)) this.checkFeedbacks('state_value')
+		else this.checkAllFeedbacks()
+	}
+
+	rebuild(generatedDefs = stateVariables(this.state).defs) {
+		this.setActionDefinitions(actionDefinitions(this.state, this.send, this.call, (l, m) => this.log(l, m)))
 		this.setFeedbackDefinitions(feedbackDefinitions(this))
-		this.setVariableDefinitions(variableDefinitions(this.state))
+		this.setVariableDefinitions({ ...generatedDefs, ...variableDefinitions(this.state) })
 		const { structure, presets } = presetDefinitions(this.state)
 		this.setPresetDefinitions(structure, presets)
 	}
 }
-

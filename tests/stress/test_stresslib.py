@@ -25,6 +25,17 @@ class ParseState(unittest.TestCase):
         self.assertEqual(s["inputStats"][1]["mixUnderflows"], 4)
         self.assertEqual(s["inputStats"][1]["audioBufferMs"], 42.0)
         self.assertEqual(s["audioOut"]["Monitor"]["underflowCallbacks"], 3)
+        self.assertEqual(s["inputStats"][1]["mixUnderflowsRingStarved"], 1)
+        self.assertEqual(s["inputStats"][1]["mixUnderflowsSourceSilent"], 3)
+
+    def test_audio_split(self):
+        s = sl.parse_state(XML)
+        a = sl.audio_underflows(s["inputStats"], s["audioOut"])
+        self.assertEqual(a, {"total": 7, "starved": 4, "silent": 3, "split": True})   # 1 starved + 3 output callbacks
+        # HongMix before 2.9.6: no split, everything counts as before
+        old = {1: {"mixUnderflows": 4}}
+        self.assertEqual(sl.audio_underflows(old, {}), {"total": 4, "starved": 4, "silent": 0, "split": False})
+        self.assertIn("maxAudioRingStarvedDelta", sl._CRITERIA)
         self.assertEqual(s["outputs"]["Stress REC"]["reconnects"], 0)
         self.assertEqual(s["srt"][3]["bufferMs"], 200)
 
