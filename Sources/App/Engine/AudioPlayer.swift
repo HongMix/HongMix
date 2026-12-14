@@ -246,6 +246,27 @@ final class AudioPlayerEngine: ObservableObject {
 
     /// API: AudioPlayerAdd (Value = file or folder) / Play / Pause / PlayPause / Stop / Next / Previous. nil = done, else the error.
     func api(_ fn: String, _ value: String = "", listed: [String]? = nil) -> String? {
+        // 2.9.6: APIProcessor.perform (HTTP/TCP, Companion, scripts) runs on main, so a folder was listed there.
+        // List it on a background queue; wait up to 0.2 s so the usual answer (and "No audio file") stays the
+        // same, else answer now and add the tracks when the listing is done (a slow NAS never stalls main).
+        if fn == "audioplayeradd", listed == nil, Thread.isMainThread {
+            let url = URL(fileURLWithPath: (value as NSString).expandingTildeInPath)
+            let box = ListingBox(), done = DispatchSemaphore(value: 0)
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let found = AudioPlayOrder.audioFiles(in: [url])
+                if box.finish(found) {
+                    DispatchQueue.main.async {
+                        if let err = self?.api(fn, value, listed: found) { AppLog.error("AudioPlayerAdd (slow folder): \(err)") }
+                    }
+                }
+                done.signal()
+            }
+            if done.wait(timeout: .now() + 0.2) == .success || box.giveUp() != nil, let found = box.result {
+                return api(fn, value, listed: found)
+            }
+            AppLog.info("AudioPlayerAdd: listing \(url.lastPathComponent) in the background (slow folder)")
+            return nil
+        }
         // a folder is listed before the hop: a NAS folder must not stall the main thread
         let paths = listed ?? (fn == "audioplayeradd" ? AudioPlayOrder.audioFiles(in: [URL(fileURLWithPath: (value as NSString).expandingTildeInPath)]) : [])
         // the HTTP/TCP API calls in on its own queues; the decks belong to the main thread
@@ -267,6 +288,18 @@ final class AudioPlayerEngine: ObservableObject {
         default: return "Unknown Audio Player function"
         }
         return nil
+    }
+
+    /// AudioPlayerAdd's background listing: whoever comes second (the listing, or main giving up) knows it.
+    private final class ListingBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var found: [String]?
+        private var abandoned = false
+        var result: [String]? { lock.lock(); defer { lock.unlock() }; return found }
+        /// Listing done. True = main already gave up, so the caller adds the tracks itself.
+        func finish(_ f: [String]) -> Bool { lock.lock(); defer { lock.unlock() }; found = f; return abandoned }
+        /// Main stops waiting. Non-nil = the listing finished just in time after all.
+        func giveUp() -> [String]? { lock.lock(); defer { lock.unlock() }; abandoned = found == nil; return found }
     }
 
     /// Set by SwitcherEngine: adds the "Audio Player" input when the first track starts and there is none.
@@ -368,8 +401,30 @@ final class AudioPlayerEngine: ObservableObject {
 
     /// Closes a deck off the main thread, a little later: the render / audio clock thread may still hold the
     /// block's copy of `decks`, and the last release (deinit) must not happen on it.
+    /// 2.9.6: the final release is always on closeQueue: after stop(), one more hop, and only once nothing else
+    /// (a render / audio thread's copy of `decks`) still holds the deck — checked every 0.1 s, at most 2 s,
+    /// then released here anyway (logged) so a leaked reference can't keep it forever.
     private func closeLater(_ deck: InputSource) {
-        closeQueue.asyncAfter(deadline: .now() + 0.25) { deck.stop() }
+        let hold = DeckHold(deck)
+        let q = closeQueue
+        q.asyncAfter(deadline: .now() + 0.25) {
+            hold.deck?.stop()
+            q.async { Self.release(hold, on: q, tries: 0) }
+        }
+    }
+
+    private final class DeckHold: @unchecked Sendable {     // closeQueue only
+        var deck: InputSource?
+        init(_ d: InputSource) { deck = d }
+    }
+
+    private static func release(_ hold: DeckHold, on q: DispatchQueue, tries: Int) {
+        if isKnownUniquelyReferenced(&hold.deck) || tries >= 20 {
+            if tries >= 20 { AppLog.info("Audio Player: a closed deck is still referenced after 2 s; released on its close queue") }
+            hold.deck = nil                                  // deinit here, on closeQueue
+            return
+        }
+        q.asyncAfter(deadline: .now() + 0.1) { release(hold, on: q, tries: tries + 1) }
     }
 
     private func dropPrepared() {
