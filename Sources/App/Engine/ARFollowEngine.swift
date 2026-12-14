@@ -75,8 +75,9 @@ enum ARFinder {
         let subjects = VNGenerateForegroundInstanceMaskRequest()
         let h = VNImageRequestHandler(cvPixelBuffer: pb, orientation: .up)
         try? h.perform([humans, poses, subjects])
-        var people = (humans.results ?? []).map { topLeft($0.boundingBox) }
-        for o in poses.results ?? [] {
+        // 2.9.6 (247): only confident person detections (a face on a lineup card or a graphic is not a person to follow)
+        var people = (humans.results ?? []).filter { $0.confidence >= minPersonConfidence }.map { topLeft($0.boundingBox) }
+        for o in poses.results ?? [] where o.confidence >= minPersonConfidence {
             guard let b = poseBox(o), !people.contains(where: { $0.contains(CGPoint(x: b.midX, y: b.midY)) }) else { continue }
             people.append(b)
         }
@@ -86,13 +87,13 @@ enum ARFinder {
         return (people.filter(big), other.filter(big))
     }
 
-    /// Everything the finder sees, people first (on `queue`).
-    static func all(_ pb: CVPixelBuffer) -> [CGRect] { let f = find(pb); return f.people + f.other }
+    /// Below this a person rectangle or body pose is not counted as a person (real people on a show: 0.55–0.65).
+    static let minPersonConfidence: Float = 0.45
 
-    /// What "follow the biggest" takes: the biggest person, else the biggest other subject.
-    static func biggest(_ f: (people: [CGRect], other: [CGRect])) -> CGRect? {
-        let area = { (a: CGRect, b: CGRect) in a.width * a.height < b.width * b.height }
-        return f.people.max(by: area) ?? f.other.max(by: area)
+    /// What "follow the biggest" takes: the biggest person, else (`orOther`, the operator chose it) the biggest
+    /// other subject. 2.9.6 (247): ARFollowAuto takes people only, so it never locks onto graphics.
+    static func biggest(_ f: (people: [CGRect], other: [CGRect]), orOther: Bool = true) -> CGRect? {
+        ARPick.biggest(f.people) ?? (orOther ? ARPick.biggest(f.other) : nil)
     }
 
     /// The box around a body pose's confident points, raised a little for the head (joints stop at the eyes).
@@ -183,7 +184,9 @@ final class ARFollowEngine: ObservableObject {
 
     /// Start following `box` (picture 0…1, top-left) in `camera` with `graphic`. False when all slots are taken.
     @discardableResult
-    func follow(graphic: InputSource, camera: InputSource, box: CGRect, settings: ARFollowSettings? = nil) -> Bool {
+    /// `target`: what it may re-acquire after a cut (nil: the tracker tells from the first search).
+    func follow(graphic: InputSource, camera: InputSource, box: CGRect, settings: ARFollowSettings? = nil,
+                target: ARTarget? = nil) -> Bool {
         let s = settings ?? follows[graphic.id] ?? ARFollowSettings(camera: camera.id)
         var cfg = s; cfg.camera = camera.id
         os_unfair_lock_lock(lock)
@@ -197,7 +200,7 @@ final class ARFollowEngine: ObservableObject {
         guard k != nil else { return false }
         watchBus()
         trackers[graphic.id]?.stop()
-        let tr = ARObjectTracker(graphic: graphic, camera: camera, box: box, engine: self)
+        let tr = ARObjectTracker(graphic: graphic, camera: camera, box: box, target: target, engine: self)
         trackers[graphic.id] = tr
         follows[graphic.id] = cfg
         let on = !busKnown || ARBus.tracks(camera: camera.id, program: program, preview: preview)
@@ -256,6 +259,16 @@ final class ARFollowEngine: ObservableObject {
         guard let k = slots.firstIndex(where: { $0.graphic == graphic }) else { return (false, nil) }
         slots[k].track.measure(box, confidence: confidence, at: t)
         return (slots[k].track.lost(at: t), slots[k].track.box(at: t) ?? box)
+    }
+
+    /// A new shot: forget the old object at once (the graphic cuts out; it fades in on the new one).
+    fileprivate func restart(_ graphic: UUID) {
+        os_unfair_lock_lock(lock)
+        for k in slots.indices where slots[k].graphic == graphic {
+            generations += 1
+            slots[k].track = ARTrack(); slots[k].generation = generations   // new glide: no slide across the picture
+        }
+        os_unfair_lock_unlock(lock)
     }
 
     fileprivate func setContent(_ graphic: UUID, _ r: CGRect?) {
@@ -319,8 +332,14 @@ final class ARObjectTracker {
     private var finding = false, findSoon = false
     private var nextFind = 0.0, nextContent = 0.0
     private var lastFrame: CVPixelBuffer?, lastGraphicFrame: CVPixelBuffer?
+    /// 2.9.6 (247): re-acquire after a cut. `target` nil = not known yet (told from the first searches).
+    private var target: ARTarget?, targetTries = 0
+    private var signatures: [[Float]] = []   // the last few proxy grids (scene-cut check)
+    private var cutPending = false, cutQuietUntil = 0.0
+    private var lostSince: Double?
 
-    init(graphic: InputSource, camera: InputSource, box: CGRect, engine: ARFollowEngine) {
+    init(graphic: InputSource, camera: InputSource, box: CGRect, target: ARTarget?, engine: ARFollowEngine) {
+        self.target = target
         self.graphic = graphic
         self.graphicID = graphic.id
         self.camera = camera
@@ -341,6 +360,7 @@ final class ARObjectTracker {
                 self.seed(self.lastBox)
                 self.findSoon = true
                 self.nextContent = 0
+                self.signatures = []; self.cutPending = false
                 let t = DispatchSource.makeTimerSource(queue: self.q)
                 t.schedule(deadline: .now(), repeating: 0.04, leeway: .milliseconds(5))
                 t.setEventHandler { [weak self] in self?.tick() }
@@ -349,6 +369,7 @@ final class ARObjectTracker {
             } else {
                 self.timer?.cancel(); self.timer = nil
                 self.lastFrame = nil; self.lastGraphicFrame = nil   // don't hold camera buffers while idle
+                self.signatures = []
             }
         }
     }
@@ -363,6 +384,7 @@ final class ARObjectTracker {
     }
 
     private func seed(_ box: CGRect) {
+        lostSince = nil
         let r = VNTrackObjectRequest(detectedObjectObservation: VNDetectedObjectObservation(boundingBox: ARFinder.vision(box)))
         r.trackingLevel = .accurate
         request = r
@@ -398,6 +420,7 @@ final class ARObjectTracker {
         guard frame !== lastFrame else { return }   // no new picture since the last tick: nothing to track
         lastFrame = frame
         guard let pb = proxy.scaled(frame) else { return }
+        noteScene(pb, now: now)
         let shot = now - age   // when this picture arrived: the track predicts from there to the frame on air
         var box: CGRect?, confidence: Float = 0
         if let r = request, (try? handler.perform([r], on: pb, orientation: .up)) != nil,
@@ -407,23 +430,58 @@ final class ARObjectTracker {
             r.inputObservation = o
         }
         let m = engine.measure(graphicID, box, confidence: confidence, at: shot)
-        if let b = m.last, !m.lost { lastBox = b }
-        if m.lost != wasLost { wasLost = m.lost; engine.report(graphicID, lost: m.lost) }
-        // lost (or just back on Preview / Program): look for it again near where it was last seen
-        if (m.lost || findSoon), !finding, now >= nextFind { find(in: pb, now: now) }
+        let lost = m.lost || request == nil
+        if let b = m.last, !lost { lastBox = b }
+        if lost != wasLost { wasLost = lost; engine.report(graphicID, lost: lost) }
+        if lost { if lostSince == nil { lostSince = now } } else { lostSince = nil }
+        // lost, a new shot (at once), or just back on Preview / Program: look for it again
+        if (lost || findSoon || cutPending), !finding, cutPending || now >= nextFind { find(in: pb, now: now, lost: lost) }
     }
 
-    private func find(in pb: CVPixelBuffer, now: Double) {
-        finding = true; findSoon = false
-        nextFind = now + 0.5
-        let near = lastBox
+    /// 2.9.6 (247): a cut when the coarse picture differs a lot from ~0.12 s before (a pan or a person moving does not).
+    private func noteScene(_ pb: CVPixelBuffer, now: Double) {
+        guard CVPixelBufferGetPixelFormatType(pb) == kCVPixelFormatType_32BGRA else { return }
+        CVPixelBufferLockBaseAddress(pb, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(pb) else { return }
+        let sig = ARScene.signature(base, width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb),
+                                    rowBytes: CVPixelBufferGetBytesPerRow(pb))
+        if let old = signatures.first, now >= cutQuietUntil, ARScene.isCut(old, sig) {
+            cutPending = true
+            cutQuietUntil = now + 0.5   // one cut, one search: the next few frames still differ from the old shot
+            signatures = []
+        }
+        signatures.append(sig)
+        if signatures.count > 3 { signatures.removeFirst() }
+    }
+
+    private func find(in pb: CVPixelBuffer, now: Double, lost: Bool) {
+        let cut = cutPending
+        finding = true; findSoon = false; cutPending = false
+        nextFind = now + (lost ? 0.3 : 0.5)
+        let near = lastBox, tracking = !lost && request != nil, lostFor = lostSince.map { now - $0 }
         ARFinder.queue.async { [weak self] in
-            let boxes = ARFinder.all(pb)
+            let f = ARFinder.find(pb)
             self?.q.async {
                 guard let self else { return }
                 self.finding = false
-                guard self.active, let again = ARPick.again(near, in: boxes) else { return }
-                self.seed(again)
+                guard self.active, !self.stopped else { return }
+                if self.target == nil {   // a box from a click or the API: a person if a person is there
+                    if ARPick.again(near, in: f.people) != nil { self.target = .person } else {
+                        self.targetTries += 1
+                        if self.targetTries >= 3 { self.target = .any }
+                    }
+                }
+                let person = self.target == .person
+                switch ARReacquire.decide(near: near, candidates: person ? f.people : f.people + f.other, cut: cut,
+                                          tracking: tracking, lostFor: lostFor, canFresh: person) {
+                case .keep, .wait: break
+                case .seed(let b): self.seed(b)
+                case .fresh(let b): self.engine?.restart(self.graphicID); self.seed(b)
+                case .hide:   // a new shot without a person (graphics only): nothing to follow until one shows
+                    self.engine?.restart(self.graphicID)
+                    self.request = nil
+                }
             }
         }
     }

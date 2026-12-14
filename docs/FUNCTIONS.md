@@ -356,7 +356,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `TitleDeskToggle` <sup>HM</sup> | Value | Title Desk: 이 번호나 이름의 카드가 방송 중이 아니면 내보내고, 방송 중이면 내립니다 (점수판·로고 버튼). NEXT는 그대로입니다. |
 | `TitleDeskUpdate` <sup>HM</sup> |  | Title Desk: 방송 중인 NEXT 카드의 바꾼 글자를 바로 내보냅니다 (내리고 올리지 않음). |
 | `ARFollow` <sup>HM</sup> | Input=graphic, Value=camera,x,y,w,h | AR 따라가기: 그래픽(예: 오버레이의 이름 타이틀)이 그 상자(왼쪽 위부터 0…1) 안의 대상 옆에 붙어 따라갑니다. 카메라가 Program에 있을 때만 보입니다. |
-| `ARFollowAuto` <sup>HM</sup> | Input=graphic, Value=camera | ARFollow와 같지만, 카메라에서 찾은 가장 큰 사람(없으면 가장 큰 다른 대상)을 따라갑니다. |
+| `ARFollowAuto` <sup>HM</sup> | Input=graphic, Value=camera[,Any] | ARFollow와 같지만, 카메라에서 찾은 가장 큰 사람을 따라갑니다. 사람이 없으면 따라가지 않습니다(그래픽에 붙지 않음). `Any`를 붙이면 사람이 없을 때 가장 큰 다른 대상도 따라갑니다. 컷 뒤에는 가장 큰 사람을 다시 찾습니다. |
 | `ARFollowStop` <sup>HM</sup> | [Input=graphic] | AR 따라가기를 멈춥니다. Input이 없으면 모두. |
 | `ARFollowPosition` <sup>HM</sup> | Input=graphic, Value=Above\|Below\|Left\|Right[,gap] | 그래픽이 대상 옆 어디에 있을지와 간격(화면의 0–0.3). |
 

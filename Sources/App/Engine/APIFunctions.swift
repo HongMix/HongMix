@@ -1529,7 +1529,7 @@ enum APIProcessor {
 
         case "arfollow", "arfollowauto":
             // HongMix AR follow: Input = the graphic (e.g. a name title on an overlay); Value = camera[,x,y,w,h]
-            // (the object's box, 0…1 from the top left). ArFollowAuto: the biggest person / subject found.
+            // (the object's box, 0…1 from the top left). ArFollowAuto: the biggest person (Value=camera,Any: or subject).
             guard let g = input else { return needInput() }
             let p = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
             guard let cam = resolveInput(p.first, e), cam.id != g.id else { return "Value=camera[,x,y,w,h]" }
@@ -1543,12 +1543,16 @@ enum APIProcessor {
             guard cam.video.age < 0.5, let pb = cam.video.latest() else { return "No picture from the camera" }
             let gid = g.id
             ARFollowEngine.shared.autoSearch[gid] = "searching"     // 2.9.6: the result shows in /api/state
+            // 2.9.6 (247): people only (never a graphic or a lineup card); Value=camera,Any also takes other subjects
+            let any = p.dropFirst().first?.lowercased() == "any"
             ARFinder.search(pb) { [weak g, weak cam] found in   // Vision on the finder's own queue, a small proxy
-                guard let b = ARFinder.biggest(found), let g, let cam else {
+                guard let b = ARFinder.biggest(found, orOther: any), let g, let cam else {
                     ARFollowEngine.shared.autoSearch[gid] = "nothing"
                     e.lastMessage = "ARFollowAuto: " + L("찾은 것이 없습니다"); return
                 }
-                ARFollowEngine.shared.autoSearch[gid] = ARFollowEngine.shared.follow(graphic: g, camera: cam, box: b) ? "found" : "nothing"
+                let person = found.people.contains(b)
+                ARFollowEngine.shared.autoSearch[gid] = ARFollowEngine.shared.follow(graphic: g, camera: cam, box: b,
+                                                                                     target: person ? .person : .any) ? "found" : "nothing"
             }
 
         case "arfollowstop":   // Input = the graphic; none = every AR follow

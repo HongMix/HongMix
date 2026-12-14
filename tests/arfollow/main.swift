@@ -191,5 +191,59 @@ do {
     check(ARBus.weight(camera: cam, program: other, preview: third, mix: 0.5) == 0, "a mix between two other cameras: not shown")
 }
 
+// MARK: re-acquire after a cut / a loss, people only (2.9.6, 247)
+do {
+    let wide = CGRect(x: 0.30, y: 0.40, width: 0.08, height: 0.30)        // a presenter in the wide shot
+    let close = CGRect(x: 0.30, y: 0.05, width: 0.45, height: 0.95)       // the close-up after the cut
+    let other = CGRect(x: 0.60, y: 0.45, width: 0.07, height: 0.28)       // a second person in the wide
+    let moved = wide.offsetBy(dx: 0.02, dy: 0)
+    typealias D = ARReacquire.Decision
+    // steady shot: a false cut (a flash) while it still tracks the same person: keep, no re-seed, no hop
+    check(ARReacquire.decide(near: wide, candidates: [moved, other], cut: true, tracking: true, lostFor: nil, canFresh: true) == D.keep,
+          "cut, same person still there: keep (no jitter, no hop)")
+    // cut wide → close-up: nothing near and of similar size, so the biggest person, at once (bug: stuck at the old spot)
+    check(ARReacquire.decide(near: wide, candidates: [close], cut: true, tracking: true, lostFor: nil, canFresh: true) == D.fresh(close),
+          "cut to a close-up: fresh pick on the close-up at once")
+    // cut to a graphics-only frame (no person): hide, never stay over the graphic
+    check(ARReacquire.decide(near: wide, candidates: [], cut: true, tracking: true, lostFor: nil, canFresh: true) == D.hide,
+          "cut to graphics only: hide")
+    // lost in a steady shot: the same person nearby first (hysteresis: not the bigger one elsewhere)
+    let big = CGRect(x: 0.7, y: 0.2, width: 0.2, height: 0.7)
+    check(ARReacquire.decide(near: wide, candidates: [big, moved], cut: false, tracking: false, lostFor: 0.5, canFresh: true) == D.seed(moved),
+          "lost: the same person near the old spot wins over a bigger one")
+    // lost briefly, nothing near: wait (no hop while a person is only hidden for a moment)
+    check(ARReacquire.decide(near: wide, candidates: [big], cut: false, tracking: false, lostFor: 0.1, canFresh: true) == D.wait,
+          "lost briefly, nothing near: wait")
+    // lost past the short timeout (bug: hidden 17–26 s): the biggest person
+    check(ARReacquire.decide(near: wide, candidates: [CGRect(x: 0.05, y: 0.1, width: 0.04, height: 0.1), big], cut: false, tracking: false, lostFor: ARReacquire.freshAfter, canFresh: true) == D.fresh(big),
+          "lost past the timeout: fresh pick of the biggest person")
+    // an operator-chosen subject (not a person): as before, only near the old spot, never a fresh jump
+    check(ARReacquire.decide(near: wide, candidates: [big], cut: true, tracking: true, lostFor: 5, canFresh: false) == D.wait,
+          "other subject: no fresh pick after a cut")
+    check(ARReacquire.decide(near: wide, candidates: [moved], cut: false, tracking: false, lostFor: 5, canFresh: false) == D.seed(moved),
+          "other subject: found again near the old spot")
+    check(ARPick.biggest([wide, big, other]) == big && ARPick.biggest([]) == nil, "biggest: by area, nil when none")
+}
+
+// MARK: scene cut in the proxy (2.9.6, 247)
+do {
+    let w = 64, h = 36, row = w * 4
+    func frame(_ f: (Int, Int) -> UInt8) -> [Float] {
+        var px = [UInt8](repeating: 255, count: row * h)
+        for y in 0..<h { for x in 0..<w { let v = f(x, y); px[y * row + x * 4] = v; px[y * row + x * 4 + 1] = v; px[y * row + x * 4 + 2] = v } }
+        return px.withUnsafeBytes { ARScene.signature($0.baseAddress!, width: w, height: h, rowBytes: row) }
+    }
+    let studio = frame { x, y in UInt8((x * 3 + y * 2) % 200) }
+    let person = frame { x, y in (x >= 20 && x < 28 && y >= 8) ? 30 : UInt8((x * 3 + y * 2) % 200) }   // someone stepping in
+    let moved = frame { x, y in UInt8(((x + 2) * 3 + y * 2) % 200) }                                     // a small pan
+    let closeUp = frame { x, _ in x < 32 ? 220 : 40 }
+    check(ARScene.signature(UnsafeRawPointer(bitPattern: 1)!, width: 0, height: 0, rowBytes: 0).count == ARScene.cols * ARScene.rows,
+          "signature: fixed grid size, empty picture safe")
+    check(!ARScene.isCut(studio, studio), "same picture: no cut")
+    check(!ARScene.isCut(studio, person), "a person moving in the shot: no cut", "\(ARScene.change(studio, person))")
+    check(!ARScene.isCut(studio, moved), "a small pan: no cut", "\(ARScene.change(studio, moved))")
+    check(ARScene.isCut(studio, closeUp), "a different shot: cut", "\(ARScene.change(studio, closeUp))")
+}
+
 print("\n\(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

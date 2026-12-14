@@ -147,8 +147,10 @@ struct ARFollowView: View {
 
     private func start(_ box: CGRect) {
         guard let gid = graphicID, let gr = engine.inputs.first(where: { $0.id == gid }), box.width > 0.005, box.height > 0.005 else { return }
+        // a person re-acquires the biggest person after a cut; another subject the operator chose stays as before
+        let target: ARTarget? = people.contains(box) ? .person : suggestions.contains(box) ? .any : nil
         ar.follow(graphic: gr, camera: camera, box: box,
-                  settings: ARFollowSettings(camera: camera.id, anchor: anchor, gap: CGFloat(gap)))
+                  settings: ARFollowSettings(camera: camera.id, anchor: anchor, gap: CGFloat(gap)), target: target)
     }
 
     private func pushSettings() {

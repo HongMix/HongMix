@@ -356,7 +356,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `TitleDeskToggle` <sup>HM</sup> | Value | Title Desk: the card with this page number or name goes on air if it isn't, out if it is (scoreboard / logo buttons). NEXT stays. |
 | `TitleDeskUpdate` <sup>HM</sup> |  | Title Desk: the NEXT card is on air and was edited: its new text goes on air at once (no out / in). |
 | `ARFollow` <sup>HM</sup> | Input=graphic, Value=camera,x,y,w,h | AR follow: the graphic (e.g. a name title on an overlay) sticks next to the object in that box (0…1 from the top left) and moves with it. It shows only while the camera is on Program. |
-| `ARFollowAuto` <sup>HM</sup> | Input=graphic, Value=camera | Like ARFollow, on the biggest person HongMix finds in the camera (else the biggest other subject). |
+| `ARFollowAuto` <sup>HM</sup> | Input=graphic, Value=camera[,Any] | Like ARFollow, on the biggest person HongMix finds in the camera. With no person it follows nothing (never a graphic); add `Any` to take the biggest other subject then. After a cut it finds the biggest person again. |
 | `ARFollowStop` <sup>HM</sup> | [Input=graphic] | Stops an AR follow; without Input, all of them. |
 | `ARFollowPosition` <sup>HM</sup> | Input=graphic, Value=Above\|Below\|Left\|Right[,gap] | Where the graphic sits next to its object, and the gap (0–0.3 of the picture). |
 

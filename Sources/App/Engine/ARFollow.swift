@@ -122,6 +122,75 @@ enum ARPick {
             return ratio > 0.5 && ratio < 2 && hypot(b.midX - last.midX, b.midY - last.midY) < reach
         }.min { hypot($0.midX - last.midX, $0.midY - last.midY) < hypot($1.midX - last.midX, $1.midY - last.midY) }
     }
+
+    /// The biggest box (by area); nil when there is none.
+    static func biggest(_ boxes: [CGRect]) -> CGRect? { boxes.max { $0.width * $0.height < $1.width * $1.height } }
+}
+
+/// 2.9.6 (247): what a follow re-acquires after a cut or a loss. `person`: only person detections (ARFollowAuto,
+/// a click on a person); never jumps onto graphics or other subjects. `any`: the operator chose another subject
+/// (a horse, a car): re-acquire only near where it was, as before.
+enum ARTarget: String { case person, any }
+
+/// 2.9.6 (247): re-acquiring after a scene cut or a loss. Pure, so the tracker and the tests share it.
+enum ARReacquire {
+    enum Decision: Equatable {
+        case keep            // the followed object is still there: carry on, no re-seed (no jitter on a false cut)
+        case seed(CGRect)    // the same object, found again near where it was
+        case fresh(CGRect)   // a new shot: start over on the biggest candidate (the graphic cuts there, fades in)
+        case hide            // a new shot with nothing to follow (graphics only, no person): hide until one shows
+        case wait            // nothing yet: keep looking
+    }
+
+    /// Lost for this long (after `ARTrack.lostAfter`) with nothing near the old spot: pick afresh.
+    static let freshAfter = 0.3
+
+    /// `near`: the last box; `candidates`: what the finder saw of the target's kind (people for `.person`);
+    /// `cut`: the shot changed since the last search; `tracking`: the tracker still has it (not lost);
+    /// `lostFor`: seconds since it was lost (nil = not lost); `canFresh`: may pick a new object (`.person` only).
+    static func decide(near: CGRect, candidates: [CGRect], cut: Bool, tracking: Bool, lostFor: Double?,
+                       canFresh: Bool) -> Decision {
+        if let b = ARPick.again(near, in: candidates) { return cut && tracking ? .keep : .seed(b) }
+        let fresh = canFresh && (cut || (lostFor ?? -1) >= freshAfter)
+        if fresh, let b = ARPick.biggest(candidates) { return .fresh(b) }
+        return cut && canFresh ? .hide : .wait
+    }
+}
+
+/// 2.9.6 (247): spotting a scene cut in the tracker's small proxy frame: a coarse grid of mean brightness, compared
+/// with the grid a few ticks earlier. A cut changes most cells at once; a person moving or a slow pan does not.
+enum ARScene {
+    static let cols = 8, rows = 6
+    /// Mean difference of the grid cells (0…1) that counts as a cut.
+    static var threshold: Float = 0.08   // real shows: cuts 0.13–0.19, steady shots and pans ≤ 0.04
+
+    /// The grid of a BGRA picture (every 4th pixel of every 4th row; ~0.5 ms on a 640 px proxy).
+    static func signature(_ base: UnsafeRawPointer, width w: Int, height h: Int, rowBytes: Int) -> [Float] {
+        var sum = [Float](repeating: 0, count: cols * rows), n = [Float](repeating: 0, count: cols * rows)
+        guard w >= cols, h >= rows else { return sum }
+        let p = base.assumingMemoryBound(to: UInt8.self)
+        for y in stride(from: 0, to: h, by: 4) {
+            let r = p + y * rowBytes, cy = y * rows / h
+            for x in stride(from: 0, to: w, by: 4) {
+                let px = r + x * 4   // B G R A
+                let luma = 0.114 * Float(px[0]) + 0.587 * Float(px[1]) + 0.299 * Float(px[2])
+                let k = cy * cols + x * cols / w
+                sum[k] += luma; n[k] += 1
+            }
+        }
+        for k in sum.indices { sum[k] = n[k] > 0 ? sum[k] / n[k] / 255 : 0 }
+        return sum
+    }
+
+    /// Mean absolute difference of two grids (0…1); 0 when they don't match in size.
+    static func change(_ a: [Float], _ b: [Float]) -> Float {
+        guard a.count == b.count, !a.isEmpty else { return 0 }
+        var d: Float = 0
+        for k in a.indices { d += abs(a[k] - b[k]) }
+        return d / Float(a.count)
+    }
+
+    static func isCut(_ a: [Float], _ b: [Float]) -> Bool { change(a, b) > threshold }
 }
 
 /// Where a camera is in the switcher, for AR follow (pure: the render tick and the tracker gate both use it).
