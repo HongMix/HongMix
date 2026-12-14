@@ -26,6 +26,7 @@ struct TitleDeskWindow: View {
     /// Redraws on-air marks: the engine's overlays aren't observable, so on every key in / out / cut (switchEvents)
     /// and once a second for the slow things (countdown, data rows, text changed elsewhere).
     @ViewState private var tick = 0
+    @ViewState private var visible = true                // window on screen: the timers below do nothing while hidden
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
     private let arTimer = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
     private let images = TitleImageCache()
@@ -41,9 +42,11 @@ struct TitleDeskWindow: View {
         }
         .frame(minWidth: 1100, minHeight: 680)
         .background(TitleDeskKeys(engine: engine, fKeys: fKeys))
-        .onReceive(timer) { _ in desk.sync(engine); tick &+= 1 }
-        .onReceive(engine.switchEvents.receive(on: DispatchQueue.main)) { tick &+= 1 }
-        .onReceive(arTimer) { _ in if detail, nextARGroup { findAR() } }
+        .background(WindowVisibility { visible = $0 })
+        .onReceive(timer) { _ in guard visible else { return }; desk.sync(engine); tick &+= 1 }
+        .onReceive(engine.switchEvents.receive(on: DispatchQueue.main)) { if visible { tick &+= 1 } }
+        .onReceive(arTimer) { _ in if visible, detail, nextARGroup { findAR() } }
+        .onChange(of: visible) { if visible { desk.sync(engine); tick &+= 1 } }
         .onChange(of: desk.next) { desk.arPick = nil; arPeople = []; arOther = []; drawPreview() }
         .onChange(of: desk.doc) { drawPreview() }
         .onChange(of: engine.inputs.map(\.id)) { desk.sync(engine) }
@@ -90,6 +93,7 @@ struct TitleDeskWindow: View {
                 Button(L("가져오기…")) { importDesk() }
             } label: { Image(systemName: "ellipsis.circle") }
             .menuStyle(.borderlessButton).fixedSize()
+            .help(L("Title Desk 메뉴: 새 타이틀 · 단축키 · 모두 내리기 · 내보내기/가져오기"))
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
     }
@@ -212,6 +216,7 @@ struct TitleDeskWindow: View {
             }
         } label: { Image(systemName: "ellipsis.circle") }
         .menuStyle(.borderlessButton).fixedSize()
+        .help(L("이 타이틀 메뉴: 페이지 추가 · 데이터 연결 · 켜기/끄기 버튼"))
     }
 
     private func thumbCard(_ c: TitleDeskCard, group gi: Int, number: Int) -> some View {
@@ -259,7 +264,8 @@ struct TitleDeskWindow: View {
         .contextMenu { cardMenu(c, group: gi) }
         .onAppear { if let doc { thumbs.request(c.id, doc) } }
         .onChange(of: doc) { if let doc { thumbs.request(c.id, doc) } }
-        .help(L("클릭: 데스크에서 열기 (NEXT)"))
+        .help((c.name.isEmpty ? "" : c.name + "\n")
+              + (desk.doc.groups[gi].toggle ? L("켜기/끄기 버튼: 클릭하면 바로 방송에 올리거나 내립니다") : L("클릭: 데스크에서 열기 (NEXT)")))
     }
 
     /// The card's title with the card's text written in (nil: the title input is gone).
@@ -607,9 +613,9 @@ struct TitleDeskWindow: View {
                 HStack(spacing: 6) {
                     Text(L("데이터 소스")).font(.system(size: 10, weight: .heavy)).foregroundColor(.secondary)
                     Text("⛁ \(g.data?.source ?? "")").font(.system(size: 11))
-                    Button("◀") { desk.stepRow(-1, engine) }.help(L("이전 행 (←)"))
+                    Button { desk.stepRow(-1, engine) } label: { Text("◀").frame(minWidth: 24, minHeight: 22) }.help(L("이전 행 (←)"))
                     Text(String(format: L("행 %d / %d"), r + 1, src?.rows.count ?? 0)).font(.system(size: 11, design: .monospaced))
-                    Button("▶") { desk.stepRow(1, engine) }.help(L("다음 행 (→)"))
+                    Button { desk.stepRow(1, engine) } label: { Text("▶").frame(minWidth: 24, minHeight: 22) }.help(L("다음 행 (→)"))
                     Spacer()
                     Text(src.map { $0.status } ?? L("데이터 원본이 없습니다")).font(.system(size: 10))
                         .foregroundColor(src == nil ? .red : .secondary).lineLimit(1)

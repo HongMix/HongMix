@@ -3674,5 +3674,9 @@
   "메인 스레드가 %@초 동안 응답 없음": "Main thread didn't respond for %@ s",
   "메인 스레드 응답 없음 · %@회 · 가장 긴 %@초 · 총 %@초": "Main thread not responding · %@× · longest %@ s · %@ s in total",
   "가장 긴 멈춤": "Longest hang",
-  "멈춤 시간 합계": "Total hang time"
+  "멈춤 시간 합계": "Total hang time",
+  "Title Desk 메뉴: 새 타이틀 · 단축키 · 모두 내리기 · 내보내기/가져오기": "Title Desk menu: new title · shortcuts · all out · export/import",
+  "이 타이틀 메뉴: 페이지 추가 · 데이터 연결 · 켜기/끄기 버튼": "This title's menu: add page · data link · on/off button",
+  "켜기/끄기 버튼: 클릭하면 바로 방송에 올리거나 내립니다": "On/off button: a click puts it on air or takes it off right away",
+  "지금 재생 (더블클릭·↩도 같음, 재생 중이면 크로스페이드)": "Play now (same as double-click or ↩; crossfades if something is playing)"
 }
