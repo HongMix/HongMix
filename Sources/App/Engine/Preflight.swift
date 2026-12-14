@@ -9,6 +9,8 @@ struct PreflightItem: Identifiable {
     var level: Level
     var title: String
     var detail: String
+    /// 2.9.6: "outputs" = live output health (cheap, refreshed every second in Statistics; the rest is a snapshot)
+    var group: String = ""
 }
 
 extension SwitcherEngine {
@@ -64,16 +66,8 @@ extension SwitcherEngine {
             add(.warn, L("NDI 입력"), ndiTrouble.joined(separator: ", "))
         }
 
-        // 5. destinations
-        let streams = outputs.filter { $0.config.kind == .stream }
-        if streams.isEmpty {
-            add(.warn, L("송출 대상"), L("Stream 출력이 설정되지 않았습니다"))
-        }
-        for o in streams {
-            let c = o.config
-            let empty = c.proto == .rtmp ? (c.rtmpServer.isEmpty || c.streamKey.isEmpty) : (c.proto == .custom ? c.customURL.isEmpty : c.srtHost.isEmpty && c.srtMode == "caller")
-            add(empty ? .fail : .ok, Lf("송출 · %@", "\(c.name)"), empty ? L("서버 주소 또는 스트림 키가 비어 있음") : Lf("%@ kbps · %@", "\(c.videoKbps)", c.delaySeconds > 0 ? Lf("딜레이 %@초", "\(c.delaySeconds)") : L("실시간")))
-        }
+        // 5. destinations and live output health
+        out += outputPreflightItems()
 
         // 6. recording disk
         let recs = outputs.filter { $0.config.kind == .record }
@@ -110,6 +104,43 @@ extension SwitcherEngine {
             add(.ok, L("렌더러"), String(format: L("평균 %.1f ms · 최대 %.1f ms"), renderMs, renderMsPeak))
         }
         if ftbOn { add(.warn, L("FTB"), L("Fade To Black이 켜져 있습니다")) }
+        return out
+    }
+}
+
+extension SwitcherEngine {
+    /// 2.9.6: stream destinations plus the live health of every output. Cheap (no disk or network query), so the
+    /// Statistics window refreshes it every second: a stream that can't connect is never shown green.
+    func outputPreflightItems() -> [PreflightItem] {
+        var out: [PreflightItem] = []
+        func add(_ l: PreflightItem.Level, _ t: String, _ d: String) {
+            out.append(PreflightItem(level: l, title: t, detail: d, group: "outputs"))
+        }
+        let streams = outputs.filter { $0.config.kind == .stream }
+        if streams.isEmpty {
+            add(.warn, L("송출 대상"), L("Stream 출력이 설정되지 않았습니다"))
+        }
+        for o in streams {
+            let c = o.config
+            let empty = c.proto == .rtmp ? (c.rtmpServer.isEmpty || c.streamKey.isEmpty) : (c.proto == .custom ? c.customURL.isEmpty : c.srtHost.isEmpty && c.srtMode == "caller")
+            let title = Lf("송출 · %@", "\(c.name)")
+            if empty {
+                add(.fail, title, L("서버 주소 또는 스트림 키가 비어 있음"))
+                continue
+            }
+            switch o.health {
+            case .failing:
+                add(.fail, title, Lf("연결 안 됨 — %@", o.firstMessageLine.isEmpty ? L("오류") : o.firstMessageLine))
+            case .connecting:
+                add(.warn, title, L("연결 중…"))
+            case .live, .idle:
+                add(.ok, title, Lf("%@ kbps · %@", "\(c.videoKbps)", c.delaySeconds > 0 ? Lf("딜레이 %@초", "\(c.delaySeconds)") : L("실시간")))
+            }
+        }
+        // any other output in error (recording, NDI, DeckLink, …)
+        for o in outputs where o.config.kind != .stream && o.health == .failing {
+            add(.fail, Lf("출력 · %@", "\(o.config.name)"), o.firstMessageLine.isEmpty ? L("오류") : o.firstMessageLine)
+        }
         return out
     }
 }

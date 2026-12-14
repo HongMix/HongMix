@@ -552,6 +552,18 @@ final class OutputChannel: ObservableObject, Identifiable {
     /// Time since the output was started.
     var uptime: TimeInterval? { running ? Date().timeIntervalSince(startedAt) : nil }
 
+    /// 2.9.6: an error was reported since the last good connection. Stays set while a stream reconnects
+    /// (CONNECTING ↔ ERROR), so a failing stream is never shown as running/green between tries.
+    @Published private(set) var failing = false
+    enum Health { case idle, connecting, live, failing }
+    /// What every status view shows (Statistics checklist, status dot, output list): one rule everywhere.
+    var health: Health {
+        if state == Int32(MC_STATE_ERROR) || (running && failing) { return .failing }
+        guard running else { return .idle }
+        return state == Int32(MC_STATE_RUNNING) ? .live : .connecting
+    }
+    var firstMessageLine: String { String(message.split(separator: "\n", maxSplits: 1).first ?? "") }
+
     /// Status callback (main thread): counts reconnects of network outputs.
     private func noteState(_ s: Int32) {
         guard config.kind == .stream else { return }
@@ -962,6 +974,8 @@ final class OutputChannel: ObservableObject, Identifiable {
                     // ignore late messages after stop() and from an earlier start (split / restart)
                     guard let me = b.channel, me.running, me.generation == b.generation else { return }
                     me.state = state
+                    if state == Int32(MC_STATE_ERROR) { me.failing = true }
+                    else if state == Int32(MC_STATE_RUNNING) { me.failing = false }
                     me.message = text.contains("\n") ? text.split(separator: "\n").map { L(String($0)) }.joined(separator: "\n") : L(text)
                     me.noteState(state)
                     me.noteRecordState(state)
@@ -1059,6 +1073,7 @@ final class OutputChannel: ObservableObject, Identifiable {
         lastWarningSeq = 0
         history = []
         reconnectCount = 0
+        failing = false
         connectedSince = nil
         wasConnected = false
         lostConnection = false
@@ -1179,6 +1194,7 @@ final class OutputChannel: ObservableObject, Identifiable {
         remainingSeconds = nil
         backupRemainingSeconds = nil
         connectedSince = nil
+        failing = false
         state = Int32(MC_STATE_STOPPED)
         if failedBefore && config.kind == .record {
             // the error message stays (it says why); the file, if any, may be incomplete

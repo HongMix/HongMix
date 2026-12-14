@@ -80,7 +80,7 @@ enum RemoteState {
 extension SwitcherEngine {
     func remoteSendState(_ l: RemoteLink, _ k: Int) -> RemoteState {
         guard let o = remoteOutput(l, k), o.running else { return .offline }
-        if o.state == Int32(MC_STATE_ERROR) { return .trouble }
+        if o.health == .failing { return .trouble }
         guard o.state == Int32(MC_STATE_RUNNING) else { return .connecting }
         return (o.srtStats()?.health ?? 0) >= 2 ? .trouble : .live
     }

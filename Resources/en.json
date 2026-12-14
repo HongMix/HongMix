@@ -3657,5 +3657,7 @@
   "행 %d": "row %d",
   "먼저 입력 추가 › 카메라 (또는 NDI·DeckLink)로 카메라를 넣으세요. 노출·화이트밸런스는 패널에서 카메라 종류를 고르면 조정됩니다.": "First add a camera with Add Input › Camera (or NDI, DeckLink). For exposure and white balance, pick the camera type in the panel.",
   "첫 곡을 재생하면 오디오 믹서에 'Audio Player' 채널이 생깁니다. 처음에는 −∞(무음)이니 그 페이더를 올리세요.": "The first track you play adds an \"Audio Player\" strip to the Audio Mixer. It starts at −∞ (silent): raise its fader.",
-  "'Audio Player' 채널 페이더가 −∞(무음)입니다. 오디오 믹서에서 올리면 들립니다.": "The \"Audio Player\" fader is at −∞ (silent). Raise it in the Audio Mixer to hear the music."
+  "'Audio Player' 채널 페이더가 −∞(무음)입니다. 오디오 믹서에서 올리면 들립니다.": "The \"Audio Player\" fader is at −∞ (silent). Raise it in the Audio Mixer to hear the music.",
+  "연결 안 됨 — %@": "Not connected — %@",
+  "출력 · %@": "Output · %@"
 }

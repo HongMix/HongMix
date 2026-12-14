@@ -250,9 +250,10 @@ struct OutputRow: View {
                 Text(output.message.isEmpty ? output.config.kind.label
                      : String(output.message.split(separator: "\n", maxSplits: 1).first ?? ""))
                     .font(.system(size: 11))
-                    .foregroundColor(output.state == Int32(MC_STATE_ERROR) ? .orange : .secondary)
-                    .lineLimit(output.state == Int32(MC_STATE_ERROR) ? 3 : 1)
-                    .fixedSize(horizontal: false, vertical: output.state == Int32(MC_STATE_ERROR))
+                    // 2.9.6: `health` keeps a reconnecting stream in error colour between tries (was green-ish "연결 중…")
+                    .foregroundColor(output.health == .failing ? .red : (output.health == .connecting ? .orange : .secondary))
+                    .lineLimit(output.health == .failing ? 3 : 2)
+                    .fixedSize(horizontal: false, vertical: true)
                     .help(output.message)
                 if !output.statsText.isEmpty {
                     Text(output.statsText)

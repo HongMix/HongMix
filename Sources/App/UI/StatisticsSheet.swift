@@ -106,7 +106,7 @@ struct StatisticsSheet: View {
     }
 
     private var overviewContent: some View {
-        PreflightSafetyDashboard(engine: engine, items: checkItems, lastCheck: lastFullCheck,
+        PreflightSafetyDashboard(engine: engine, snapshot: checkItems, lastCheck: lastFullCheck,
                                  runCheck: runFullCheck, saveReport: saveDiagnosticReport)
     }
 
@@ -171,7 +171,8 @@ struct StatisticsSheet: View {
                 stat(L("최대 RTT"), String(format: "%.1f ms", worstRTT), warn: worstRTT > 100)
                 stat(L("최대 손실"), String(format: "%.2f %%", worstLoss), warn: worstLoss > 0.3)
                 stat("NDI Runtime", mc_ndi_available() != 0 ? L("로드됨") : L("설치 안 됨"), warn: mc_ndi_available() == 0)
-                stat(L("실행 중인 스트림"), "\(engine.outputs.filter { $0.config.kind == .stream && $0.running }.count)")
+                stat(L("실행 중인 스트림"), "\(engine.outputs.filter { $0.config.kind == .stream && $0.health == .live }.count)",
+                     warn: engine.outputs.contains { $0.config.kind == .stream && $0.health == .failing })
                 Spacer()
             }
             .padding(4)
@@ -610,10 +611,19 @@ private final class DashboardStereoMeterView: NSView {
 
 private struct PreflightSafetyDashboard: View {
     let engine: SwitcherEngine
-    let items: [PreflightItem]
+    let snapshot: [PreflightItem]
     let lastCheck: Date?
     let runCheck: () -> Void
     let saveReport: () -> Void
+
+    /// 2.9.6: the output entries are rebuilt every second (the overview runs in a 1 s TimelineView), the rest is
+    /// the last full check. A stream that can't connect turns the checklist red at once, as the status dot does.
+    private var items: [PreflightItem] {
+        guard let at = snapshot.firstIndex(where: { $0.group == "outputs" }) else { return snapshot + engine.outputPreflightItems() }
+        var list = snapshot.filter { $0.group != "outputs" }
+        list.insert(contentsOf: engine.outputPreflightItems(), at: min(at, list.count))
+        return list
+    }
 
     private var pass: Int { items.filter { $0.level == .ok }.count }
     private var warnings: Int { items.filter { $0.level == .warn }.count }
@@ -696,7 +706,7 @@ private struct PreflightSafetyDashboard: View {
                         confidenceCard(L("비디오"), engine.formatLabel, blocked == 0)
                         confidenceCard(L("오디오"), masterDBText, max(engine.audioMixer.master.0, engine.audioMixer.master.1) > 0.003)
                         confidenceCard("SRT", engine.srtMonitor.links.isEmpty ? L("연결 없음") : L("연결됨"), !engine.srtMonitor.links.contains { $0.level == 2 })
-                        confidenceCard(L("녹화"), outputState(.record), !engine.outputs.contains { $0.config.kind == .record && $0.state == Int32(MC_STATE_ERROR) })
+                        confidenceCard(L("녹화"), outputState(.record), !engine.outputs.contains { $0.config.kind == .record && $0.health == .failing })
                     }
                 }
                 .padding(4)
@@ -793,9 +803,8 @@ private struct PreflightSafetyDashboard: View {
                             Image(systemName: output.config.kind.symbol)
                             Text(output.config.name).lineLimit(1)
                             Spacer()
-                            Circle().fill(output.state == Int32(MC_STATE_ERROR) ? Color.red : (output.running ? Color.green : Color.gray))
-                                .frame(width: 9, height: 9)
-                            Text(output.running ? L("실행 중") : L("대기")).font(.caption).foregroundColor(.secondary)
+                            Circle().fill(healthColor(output.health)).frame(width: 9, height: 9)
+                            Text(healthLabel(output)).font(.caption).foregroundColor(healthColor(output.health))
                         }
                     }
                     if engine.outputs.isEmpty { Text(L("설정된 출력 없음")).foregroundColor(.secondary) }
@@ -890,8 +899,23 @@ private struct PreflightSafetyDashboard: View {
 
     private func outputState(_ kind: OutputKind) -> String {
         let matching = engine.outputs.filter { $0.config.kind == kind }
+        if matching.contains(where: { $0.health == .failing }) { return L("오류") }
+        if matching.contains(where: { $0.health == .connecting }) { return L("연결 중…") }
         if matching.contains(where: { $0.running }) { return L("실행 중") }
         return matching.isEmpty ? L("설정 안 됨") : L("준비")
+    }
+}
+
+/// 2.9.6: one colour/label rule for output health in every Statistics view (red = failing, never green).
+fileprivate func healthColor(_ h: OutputChannel.Health) -> Color {
+    switch h { case .failing: return .red; case .connecting: return .orange; case .live: return .green; case .idle: return .gray }
+}
+fileprivate func healthLabel(_ o: OutputChannel) -> String {
+    switch o.health {
+    case .failing: return o.config.kind == .stream ? L("연결 안 됨") : L("오류")
+    case .connecting: return L("연결 중…")
+    case .live: return L("실행 중")
+    case .idle: return L("대기")
     }
 }
 
@@ -904,7 +928,7 @@ private struct OutputStatRow: View {
             Text(output.config.kind.label).foregroundColor(.secondary)
             Text(output.running ? (output.message.isEmpty ? L("실행 중")
                                    : String(output.message.split(separator: "\n", maxSplits: 1).first ?? "")) : L("중지"))
-                .foregroundColor(output.state == Int32(MC_STATE_ERROR) ? .orange : (output.running ? .green : .secondary))
+                .foregroundColor(output.health == .idle ? .secondary : healthColor(output.health))
                 .help(output.message)
             Text(output.statsText.isEmpty ? "—" : output.statsText).monospacedDigit()
         }

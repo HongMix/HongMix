@@ -75,7 +75,7 @@ enum WebRemote {
             inputs.append(d)
         }
         func uptime(_ kinds: [OutputKind]) -> Double? {
-            let up = e.outputs.filter { kinds.contains($0.config.kind) && $0.running && $0.state != Int32(MC_STATE_ERROR) }
+            let up = e.outputs.filter { kinds.contains($0.config.kind) && $0.running && $0.health != .failing }
                 .compactMap(\.uptime)
             return up.max()
         }

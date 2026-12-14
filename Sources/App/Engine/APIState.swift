@@ -78,7 +78,7 @@ enum APIState {
         }
         d["stingerActive"] = e.stingerActive.map { $0 + 1 } ?? 0
         d["outputs"] = e.outputs.map { o -> [String: Any] in
-            let failed = o.state == Int32(MC_STATE_ERROR)
+            let failed = o.health == .failing     // 2.9.6: also between reconnect tries
             return ["name": o.config.name, "kind": o.config.kind.rawValue, "running": o.running,
                     "state": Int(o.state), "error": failed ? o.message : "", "output": o.config.bus]
         }

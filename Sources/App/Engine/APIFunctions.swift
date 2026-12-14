@@ -2057,7 +2057,7 @@ enum APIProcessor {
         }
         x += "</transitions>"
         // a recording that failed (disk full, no write access) is not reported as recording to Companion etc.
-        let recordingOK = e.outputs.contains { $0.config.kind == .record && $0.running && $0.state != Int32(MC_STATE_ERROR) }
+        let recordingOK = e.outputs.contains { $0.config.kind == .record && $0.running && $0.health != .failing }
         x += "<recording>\(tf(recordingOK))</recording>"
         x += "<external>\(tf(e.anyRunning(kind: .ndi) || e.anyRunning(kind: .decklink)))</external>"
         x += "<streaming>\(tf(e.anyRunning(kind: .stream)))</streaming>"
