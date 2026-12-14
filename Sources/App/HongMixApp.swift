@@ -377,16 +377,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ProjectIO.requestQuit()
     }
 
+    /// 2.9.6: outputs running → the question is a floating window (ProjectIO.askQuit) and this quit is cancelled;
+    /// "Quit" there quits again, confirmed. Not `.terminateLater`: that spins a modal-panel run loop inside
+    /// NSApp.terminate, and a terminate started from a main-queue block (SIGTERM source, a dispatched quit)
+    /// would hold the main queue (API, Companion, tally) until answered, and default-mode timers stop meanwhile.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let engine = engine, !ProjectIO.terminatingFromSignal else { return .terminateNow }
-        let live = engine.outputs.filter { $0.running }
-        if !live.isEmpty {
-            let alert = NSAlert()
-            alert.messageText = L("송출/녹화가 진행 중입니다")
-            alert.informativeText = L("종료하면 모든 출력이 중지되고 녹화 파일이 마무리됩니다.")
-            alert.addButton(withTitle: L("종료"))
-            alert.addButton(withTitle: L("취소"))
-            if alert.runModal() != .alertFirstButtonReturn { return .terminateCancel }
+        guard let engine = engine, !ProjectIO.terminatingFromSignal, !ProjectIO.quitConfirmed else { return .terminateNow }
+        if engine.outputs.contains(where: { $0.running }) {
+            ProjectIO.askQuit()
+            return .terminateCancel
         }
         return .terminateNow
     }
@@ -487,19 +486,35 @@ enum ProjectIO {
 
     weak static var engineRef: SwitcherEngine?
 
+    /// The operator answered "Quit" to the outputs-running question: the next terminate goes through.
+    static var quitConfirmed = false
+
+    /// 2.9.6: "Outputs are running — quit?" as a floating window, never `runModal()` (that held the main queue:
+    /// API, Companion, tally stopped until someone clicked). Asked again (⌘Q twice, Dock, a script) only
+    /// brings the open question forward. "Quit" quits through requestQuit (with or without a sheet open).
+    static func askQuit() {
+        let alert = NSAlert()
+        alert.messageText = L("송출/녹화가 진행 중입니다")
+        alert.informativeText = L("종료하면 모든 출력이 중지되고 녹화 파일이 마무리됩니다.")
+        alert.addButton(withTitle: L("종료"))
+        alert.addButton(withTitle: L("취소"))
+        AppLog.info("Quit asked while outputs run: waiting for the operator")
+        NonModalAlert.show(alert, id: "quitWhileLive", focus: NSApp.isActive) { r in
+            guard r == .alertFirstButtonReturn else { AppLog.info("Quit cancelled"); return }
+            quitConfirmed = true
+            DispatchQueue.main.async { requestQuit() }      // out of the button action first
+        }
+    }
+
     /// Quit (menu ⌘Q, Dock, AppleScript, SIGTERM). A SwiftUI sheet that is open makes AppKit ignore
     /// NSApp.terminate, so with a sheet open the app saves and shuts down itself, the same way
     /// applicationWillTerminate does, after the usual "outputs running" question.
     static func requestQuit() {
         let hasSheet = NSApp.windows.contains { $0.attachedSheet != nil } || NSApp.modalWindow != nil
         guard hasSheet, let engine = engineRef else { NSApp.terminate(nil); return }
-        if !terminatingFromSignal && engine.outputs.contains(where: { $0.running }) {
-            let alert = NSAlert()
-            alert.messageText = L("송출/녹화가 진행 중입니다")
-            alert.informativeText = L("종료하면 모든 출력이 중지되고 녹화 파일이 마무리됩니다.")
-            alert.addButton(withTitle: L("종료"))
-            alert.addButton(withTitle: L("취소"))
-            if alert.runModal() != .alertFirstButtonReturn { return }
+        if !terminatingFromSignal && !quitConfirmed && engine.outputs.contains(where: { $0.running }) {
+            askQuit()
+            return
         }
         HangWatchdog.stop()                  // 2.9.6: finishing recordings / saving on quit isn't a UI hang
         autosave(engine)
@@ -535,8 +550,9 @@ enum ProjectIO {
                     + "\n\n" + error.localizedDescription
                 alert.addButton(withTitle: L("Finder에서 보기"))
                 alert.addButton(withTitle: L("닫기"))
-                if alert.runModal() == .alertFirstButtonReturn {
-                    NSWorkspace.shared.activateFileViewerSelecting([kept])
+                // 2.9.6: non-modal — runModal() in this main-queue block held the API / Companion / tally
+                NonModalAlert.show(alert, id: "lastSessionUnreadable", replace: true) { r in
+                    if r == .alertFirstButtonReturn { NSWorkspace.shared.activateFileViewerSelecting([kept]) }
                 }
             }
         }

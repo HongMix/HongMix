@@ -29,7 +29,7 @@ enum InputCloseConfirm {
         if let w = NSApp.keyWindow ?? FullscreenOutput.switcherWindow ?? NSApp.mainWindow, w.attachedSheet == nil {
             a.beginSheetModal(for: w, completionHandler: done)
         } else {
-            done(a.runModal())
+            NonModalAlert.show(a, focus: NSApp.isActive, done: done)    // 2.9.6: never a modal loop
         }
     }
 }
@@ -51,33 +51,11 @@ enum CrashNotice {
     /// 2.9.6: non-modal. `runModal()` inside this main-queue block held the main queue until someone
     /// clicked, so the control API / Companion / web remote and every `DispatchQueue.main.async` (status,
     /// tally, meters) stopped 8 s after a relaunch following a crash — exactly when the show is being saved.
-    /// Now the alert is an ordinary floating window; its buttons close it.
-    private static var shown: (NSAlert, Buttons)?
-
-    private final class Buttons: NSObject {
-        let report: String
-        init(_ report: String) { self.report = report }
-        @objc func press(_ sender: NSButton) {
-            if sender.tag == 0 { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: report)]) }
-            CrashNotice.shown?.0.window.orderOut(nil)
-            CrashNotice.shown = nil
-        }
-    }
-
+    /// Now the alert is an ordinary floating window (NonModalAlert); its buttons close it.
     static func show(_ report: String) {
-        shown?.0.window.orderOut(nil)
-        let a = alert((report as NSString).lastPathComponent)
-        let b = Buttons(report)
-        for (i, button) in a.buttons.enumerated() {
-            button.tag = i
-            button.target = b
-            button.action = #selector(Buttons.press(_:))
+        NonModalAlert.show(alert((report as NSString).lastPathComponent), id: "crashNotice", replace: true) { r in
+            if r == .alertFirstButtonReturn { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: report)]) }
         }
-        a.layout()
-        a.window.level = .floating
-        a.window.center()
-        a.window.orderFront(nil)          // never takes focus from the switcher
-        shown = (a, b)
     }
 
     static func alert(_ file: String) -> NSAlert {
@@ -103,5 +81,58 @@ enum CrashNotice {
             }
             .filter { $0.1 > time }
             .max { $0.1 < $1.1 }?.0
+    }
+}
+
+/// 2.9.6: an alert that never holds the main queue. `NSAlert.runModal()` spins a modal loop; called from a
+/// `DispatchQueue.main` block (asyncAfter, a background job's completion, an API call) it keeps that block
+/// running, so the serial main queue — HTTP/TCP API, Companion, web remote, tally, status — stops until
+/// someone clicks. This shows the alert as an ordinary floating window instead and calls `done` with the
+/// same response `runModal()` would have returned. It works while another modal panel is up (worksWhenModal).
+enum NonModalAlert {
+    private static var open: [ObjectIdentifier: (alert: NSAlert, target: Target, id: String?)] = [:]
+
+    private final class Target: NSObject {
+        let done: (NSApplication.ModalResponse) -> Void
+        init(_ done: @escaping (NSApplication.ModalResponse) -> Void) { self.done = done }
+        @objc func press(_ sender: NSButton) {
+            guard let w = sender.window else { return }
+            w.orderOut(nil)
+            let key = open.first { $0.value.alert.window === w }?.key
+            if let key { open[key] = nil }
+            done(NSApplication.ModalResponse(rawValue: NSApplication.ModalResponse.alertFirstButtonReturn.rawValue + sender.tag))
+        }
+    }
+
+    /// The alert with this id, if one is showing.
+    static func showing(_ id: String) -> NSAlert? { open.values.first { $0.id == id }?.alert }
+
+    /// Shows `a` floating, without a modal loop. `focus`: make it key (the operator just acted, so Return /
+    /// Esc answer it); otherwise it is only ordered front and never takes focus from the switcher.
+    /// `id`: one alert per id — a second call brings the first forward (or replaces it with `replace`).
+    static func show(_ a: NSAlert, id: String? = nil, replace: Bool = false, focus: Bool = false,
+                     done: @escaping (NSApplication.ModalResponse) -> Void = { _ in }) {
+        if let id, let old = open.first(where: { $0.value.id == id }) {
+            guard replace else {
+                if focus { old.value.alert.window.makeKeyAndOrderFront(nil) } else { old.value.alert.window.orderFront(nil) }
+                return
+            }
+            old.value.alert.window.orderOut(nil)
+            open[old.key] = nil
+        }
+        if a.buttons.isEmpty { a.addButton(withTitle: L("닫기")) }
+        let t = Target(done)
+        for (i, b) in a.buttons.enumerated() {
+            b.tag = i
+            b.target = t
+            b.action = #selector(Target.press(_:))
+        }
+        a.layout()
+        let w = a.window
+        w.level = .floating
+        (w as? NSPanel)?.worksWhenModal = true
+        w.center()
+        open[ObjectIdentifier(w)] = (a, t, id)
+        if focus { w.makeKeyAndOrderFront(nil) } else { w.orderFront(nil) }
     }
 }
