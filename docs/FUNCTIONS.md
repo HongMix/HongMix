@@ -49,7 +49,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [오디오 버스 (Audio Bus)](#오디오-버스-audio-bus) | 24 | 85 | 6 |
 | [입력 (Input)](#입력-input) | 39 | 53 | 24 |
 | [레이어 · 위치 (Input Layers & Position)](#레이어--위치-input-layers--position) | 22 | 31 | 11 |
-| [타이틀 · 데이터 · 시계 · 자막 (Titles & Data)](#타이틀--데이터--시계--자막-titles--data) | 57 | 59 | 27 |
+| [타이틀 · 데이터 · 시계 · 자막 (Titles & Data)](#타이틀--데이터--시계--자막-titles--data) | 61 | 63 | 31 |
 | [목록 · 미디어 · Video Cue (Lists & Media)](#목록--미디어--video-cue-lists--media) | 53 | 54 | 24 |
 | [웹 브라우저 (Browser)](#웹-브라우저-browser) | 9 | 9 | 1 |
 | [NDI / SRT / OMT](#ndi--srt--omt) | 4 | 4 | 2 |
@@ -61,7 +61,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [창 · 화면 (Windows & UI)](#창--화면-windows--ui) | 17 | 18 | 18 |
 | [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 60 | 67 | 45 |
 | [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 20 | 20 | 20 |
-| **합계** | **481** | **662** | **257** |
+| **합계** | **485** | **666** | **261** |
 
 ## 전환 (Transition)
 
@@ -344,6 +344,10 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `SetCaptionLetterSpacing` <sup>HM</sup> | Value=-4–16 | 자간을 정합니다. |
 | `SetCaptionLineSpacing` <sup>HM</sup> | Value=90–200 (%) | 줄 간격을 정합니다. |
 | `SetCaptionChars` <sup>HM</sup> | Value=6–40 | 줄당 글자 수를 정합니다. |
+| `ARFollow` <sup>HM</sup> | Input=graphic, Value=camera,x,y,w,h | AR 따라가기: 그래픽(예: 오버레이의 이름 타이틀)이 그 상자(왼쪽 위부터 0…1) 안의 대상 옆에 붙어 따라갑니다. 카메라가 Program에 있을 때만 보입니다. |
+| `ARFollowAuto` <sup>HM</sup> | Input=graphic, Value=camera | ARFollow와 같지만, 카메라에서 찾은 가장 큰 사람(없으면 가장 큰 다른 대상)을 따라갑니다. |
+| `ARFollowStop` <sup>HM</sup> | [Input=graphic] | AR 따라가기를 멈춥니다. Input이 없으면 모두. |
+| `ARFollowPosition` <sup>HM</sup> | Input=graphic, Value=Above\|Below\|Left\|Right[,gap] | 그래픽이 대상 옆 어디에 있을지와 간격(화면의 0–0.3). |
 
 ## 목록 · 미디어 · Video Cue (Lists & Media)
 

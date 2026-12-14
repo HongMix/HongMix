@@ -49,7 +49,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Audio Bus](#audio-bus) | 24 | 85 | 6 |
 | [Input](#input) | 39 | 53 | 24 |
 | [Input Layers & Position](#input-layers--position) | 22 | 31 | 11 |
-| [Titles, Data, Clocks & Captions](#titles-data-clocks--captions) | 57 | 59 | 27 |
+| [Titles, Data, Clocks & Captions](#titles-data-clocks--captions) | 61 | 63 | 31 |
 | [Lists, Media & Video Cue](#lists-media--video-cue) | 53 | 54 | 24 |
 | [Browser](#browser) | 9 | 9 | 1 |
 | [NDI / SRT / OMT](#ndi--srt--omt) | 4 | 4 | 2 |
@@ -61,7 +61,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Windows & UI](#windows--ui) | 17 | 18 | 18 |
 | [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 60 | 67 | 45 |
 | [Test hooks](#appendix-test-hooks) | 20 | 20 | 20 |
-| **Total** | **481** | **662** | **257** |
+| **Total** | **485** | **666** | **261** |
 
 ## Transition
 
@@ -344,6 +344,10 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `SetCaptionLetterSpacing` <sup>HM</sup> | Value=-4–16 | Letter spacing. |
 | `SetCaptionLineSpacing` <sup>HM</sup> | Value=90–200 (%) | Line spacing. |
 | `SetCaptionChars` <sup>HM</sup> | Value=6–40 | Characters per line. |
+| `ARFollow` <sup>HM</sup> | Input=graphic, Value=camera,x,y,w,h | AR follow: the graphic (e.g. a name title on an overlay) sticks next to the object in that box (0…1 from the top left) and moves with it. It shows only while the camera is on Program. |
+| `ARFollowAuto` <sup>HM</sup> | Input=graphic, Value=camera | Like ARFollow, on the biggest person HongMix finds in the camera (else the biggest other subject). |
+| `ARFollowStop` <sup>HM</sup> | [Input=graphic] | Stops an AR follow; without Input, all of them. |
+| `ARFollowPosition` <sup>HM</sup> | Input=graphic, Value=Above\|Below\|Left\|Right[,gap] | Where the graphic sits next to its object, and the gap (0–0.3 of the picture). |
 
 ## Lists, Media & Video Cue
 
