@@ -3854,5 +3854,8 @@
   "켜면 아래 3단계대로 ME 2를 내보냅니다. 꺼 두면 ME 2 부하는 0입니다.": "On: ME 2 goes out as set in the 3 steps below. Off: ME 2 adds no load.",
   "빨강 = ME 1 PGM": "Red = ME 1 PGM",
   "주황 = ME 2 PGM": "Orange = ME 2 PGM",
-  "초록 = ME 2 PVW": "Green = ME 2 PVW"
+  "초록 = ME 2 PVW": "Green = ME 2 PVW",
+  "주소에 공백이 있어 제거했습니다": "The address had spaces; they were removed",
+  "서버 주소에 경로(예: /rtmp/ 또는 /live2)가 없습니다 — 스트림 키는 별도 칸에 넣으세요": "The server address has no path (like /rtmp/ or /live2). Put the stream key in its own field",
+  "서버 주소에 스트림 키가 들어간 것 같습니다 — 키는 스트림 키 칸에 넣으세요": "The server address looks like it contains the stream key. Put the key in the Stream Key field"
 }

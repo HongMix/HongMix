@@ -999,7 +999,15 @@ static int osession_open(mc_output *o, osession *s, char *err, int errlen) {
         int listener = strstr(o->url, "mode=listener") != NULL || strstr(o->url, "listen=1") != NULL;
         o->io_deadline_us = (o->is_network && !listener) ? mc_now_us() + 15000000 : 0;
         t_avlog[0] = 0;
-        ret = avio_open2(&s->oc->pb, o->url, AVIO_FLAG_WRITE, &s->oc->interrupt_callback, NULL);
+        /* 3.0.0 (#124): FFmpeg's TLS does NOT verify the server unless told to. rtmps:// / https:// check the
+         * certificate chain and host name against the system's root list (/etc/ssl/cert.pem, always on macOS). */
+        AVDictionary *tls_opts = NULL;
+        if (strncasecmp(o->url, "rtmps://", 8) == 0 || strncasecmp(o->url, "https://", 8) == 0) {
+            av_dict_set(&tls_opts, "tls_verify", "1", 0);
+            if (access("/etc/ssl/cert.pem", R_OK) == 0) av_dict_set(&tls_opts, "ca_file", "/etc/ssl/cert.pem", 0);
+        }
+        ret = avio_open2(&s->oc->pb, o->url, AVIO_FLAG_WRITE, &s->oc->interrupt_callback, &tls_opts);
+        av_dict_free(&tls_opts);
         o->io_deadline_us = 0;
         if (!o->is_network) s->path = strdup(o->url);
         if (ret < 0 && !o->is_network && o->mirror_dir && !o->cfg.packet_cb) {

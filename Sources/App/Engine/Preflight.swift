@@ -137,6 +137,7 @@ extension SwitcherEngine {
             case .connecting:
                 add(.warn, title, L("연결 중…"), o.id)
             case .live, .idle:
+                if let w = c.streamAddressWarnings().first { add(.warn, title, w, o.id); continue }
                 add(.ok, title, Lf("%@ kbps · %@", "\(c.videoKbps)", c.delaySeconds > 0 ? Lf("딜레이 %@초", "\(c.delaySeconds)") : L("실시간")), o.id)
             }
         }

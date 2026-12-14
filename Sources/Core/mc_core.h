@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "mc_srt.h"
+#include "mc_stream_url.h"   /* 3.0.0 (#124): RTMP(S) address clean-up */
 
 #ifdef __cplusplus
 extern "C" {
