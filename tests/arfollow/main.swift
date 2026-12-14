@@ -245,5 +245,37 @@ do {
     check(ARScene.isCut(studio, closeUp), "a different shot: cut", "\(ARScene.change(studio, closeUp))")
 }
 
+// MARK: close-up → wide and dissolves (2.9.6, 249)
+do {
+    typealias D = ARReacquire.Decision
+    let closeUp = CGRect(x: 0.25, y: 0.05, width: 0.5, height: 0.95)
+    let left = CGRect(x: 0.02, y: 0.14, width: 0.46, height: 0.83)     // "near" by the old rule (centre within reach, area ×2)
+    let right = CGRect(x: 0.60, y: 0.15, width: 0.30, height: 0.85)
+    check(ARPick.again(closeUp, in: [left]) == left, "(the old near rule did call the wide's person the same)")
+    let d = ARReacquire.decide(near: closeUp, candidates: [right, left], cut: true, tracking: true, lostFor: nil, canFresh: true)
+    check(d == D.fresh(left), "cut close-up → wide: a fresh pick at once (no 2 s glide)", "\(d)")
+    check(ARReacquire.overlap(closeUp, closeUp) == 1 && ARReacquire.overlap(left, right) == 0, "overlap: same box 1, apart 0")
+}
+do {
+    // a steady shot with small noise, then a 0.6 s dissolve into another picture, then still again
+    let a: [Float] = (0..<48).map { Float($0 % 7) / 10 }, b: [Float] = (0..<48).map { Float(($0 + 3) % 7) / 10 }
+    func mix(_ t: Float) -> [Float] { zip(a, b).map { $0 * (1 - t) + $1 * t } }
+    var w = ARSceneWatch(), events: [(Double, ARSceneWatch.Event)] = [], t = 0.0
+    for k in 0..<50 { let n: Float = k % 2 == 0 ? 0.003 : -0.003; let e = w.step(a.map { $0 + n }, at: t); if e != .none { events.append((t, e)) }; t += 0.04 }
+    check(events.isEmpty, "steady shot with noise: no event", "\(events)")
+    let start = t
+    for k in 1...15 { let e = w.step(mix(Float(k) / 15), at: t); if e != .none { events.append((t, e)) }; t += 0.04 }   // 0.6 s
+    let end = t
+    for _ in 0..<20 { let e = w.step(b, at: t); if e != .none { events.append((t, e)) }; t += 0.04 }
+    check(!events.contains { $0.1 == .cut }, "dissolve: never taken for a cut (no jump mid-dissolve)", "\(events)")
+    check(events.first.map { $0.1 == .transition && $0.0 > start && $0.0 < end } ?? false, "dissolve: noticed while it runs", "\(events)")
+    let settled = events.first { $0.1 == .settled }?.0
+    check(settled.map { $0 >= end && $0 < end + 0.25 } ?? false, "dissolve: re-pick right after it ends (< 0.25 s)", "\(String(describing: settled)) end \(end)")
+    var c = ARSceneWatch(); var ce: [ARSceneWatch.Event] = []; t = 0
+    for _ in 0..<15 { ce.append(c.step(a, at: t)); t += 0.04 }
+    for _ in 0..<15 { ce.append(c.step(b, at: t)); t += 0.04 }
+    check(ce.filter { $0 != .none } == [.cut], "a hard cut: exactly one cut event", "\(ce.filter { $0 != .none })")
+}
+
 print("\n\(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

@@ -145,15 +145,34 @@ enum ARReacquire {
     /// Lost for this long (after `ARTrack.lostAfter`) with nothing near the old spot: pick afresh.
     static let freshAfter = 0.3
 
+    /// Boxes this much alike (intersection over union) after a cut are the same object in the same place.
+    static let sameOverlap: CGFloat = 0.4
+
+    static func overlap(_ a: CGRect, _ b: CGRect) -> CGFloat {
+        let i = a.intersection(b)
+        guard !i.isNull, i.width > 0, i.height > 0 else { return 0 }
+        let n = i.width * i.height
+        return n / (a.width * a.height + b.width * b.height - n)
+    }
+
     /// `near`: the last box; `candidates`: what the finder saw of the target's kind (people for `.person`);
-    /// `cut`: the shot changed since the last search; `tracking`: the tracker still has it (not lost);
-    /// `lostFor`: seconds since it was lost (nil = not lost); `canFresh`: may pick a new object (`.person` only).
+    /// `cut`: the shot changed (a cut, or a dissolve that just ended); `tracking`: the tracker still has it (not
+    /// lost); `lostFor`: seconds since it was lost (nil = not lost); `canFresh`: may pick a new object (`.person`).
     static func decide(near: CGRect, candidates: [CGRect], cut: Bool, tracking: Bool, lostFor: Double?,
                        canFresh: Bool) -> Decision {
-        if let b = ARPick.again(near, in: candidates) { return cut && tracking ? .keep : .seed(b) }
-        let fresh = canFresh && (cut || (lostFor ?? -1) >= freshAfter)
-        if fresh, let b = ARPick.biggest(candidates) { return .fresh(b) }
-        return cut && canFresh ? .hide : .wait
+        if cut {
+            // 2.9.6 (249): after a cut only the very same box (same place and size) is the same object. A close-up's
+            // big box "near" a person in the wide is not: that glided ~2 s. Anything else is picked afresh at once.
+            if let b = candidates.max(by: { overlap($0, near) < overlap($1, near) }), overlap(b, near) >= sameOverlap {
+                return tracking ? .keep : .seed(b)
+            }
+            if canFresh { return ARPick.biggest(candidates).map { .fresh($0) } ?? .hide }
+            if let b = ARPick.again(near, in: candidates) { return tracking ? .keep : .seed(b) }   // another subject: as before
+            return .wait
+        }
+        if let b = ARPick.again(near, in: candidates) { return .seed(b) }
+        if canFresh, (lostFor ?? -1) >= freshAfter, let b = ARPick.biggest(candidates) { return .fresh(b) }
+        return .wait
     }
 }
 
@@ -191,6 +210,51 @@ enum ARScene {
     }
 
     static func isCut(_ a: [Float], _ b: [Float]) -> Bool { change(a, b) > threshold }
+}
+
+/// 2.9.6 (249): cuts and dissolves in the tracker's picture, one grid per tick (~25 a second). A cut: the grid
+/// differs a lot from ~0.12 s before. A dissolve (or a fast wipe): it differs a lot from ~0.5 s before while no
+/// single step is a cut; then nothing is re-picked until the picture holds still again (no jump mid-dissolve), and
+/// that moment counts as a cut. Pure: the tracker and the tests share it.
+struct ARSceneWatch {
+    enum Event: Equatable { case none, cut, transition, settled }
+    /// Mean grid difference over ~0.5 s that starts a dissolve (real shows: steady shots and pans ≤ 0.04).
+    static var dissolve: Float = 0.08
+    /// The dissolve has ended when the ~0.12 s change falls under this share of its value mid-dissolve (a slow fade
+    /// changes little per tick, so a fixed level would end it early), and under `still` (steady shots ≤ 0.013).
+    static var settleShare: Float = 0.4
+    static var still: Float = 0.015
+    static let shortTicks = 3, longTicks = 12
+    /// A dissolve never holds the search back longer than this.
+    static let maxTransition = 2.0
+
+    private var ring: [[Float]] = []   // the last `longTicks` grids, oldest first
+    private(set) var inTransition = false
+    private var since = 0.0, stillTicks = 0, quietUntil = 0.0, peak: Float = 0
+
+    mutating func reset() { ring = []; inTransition = false; stillTicks = 0 }
+
+    mutating func step(_ sig: [Float], at now: Double) -> Event {
+        defer { ring.append(sig); if ring.count > Self.longTicks { ring.removeFirst() } }
+        let short = ring.count >= Self.shortTicks ? ARScene.change(ring[ring.count - Self.shortTicks], sig) : 0
+        if inTransition {
+            peak = max(peak, short)
+            stillTicks = short < min(Self.still, peak * Self.settleShare) ? stillTicks + 1 : 0
+            guard stillTicks >= 3 || now - since > Self.maxTransition else { return .none }
+            inTransition = false; quietUntil = now + 0.5; ring = []
+            return .settled
+        }
+        guard now >= quietUntil else { return .none }
+        if short > ARScene.threshold {
+            quietUntil = now + 0.5; ring = []   // one cut, one search: the next frames still differ from the old shot
+            return .cut
+        }
+        if ring.count >= Self.longTicks, ARScene.change(ring[0], sig) > Self.dissolve {
+            inTransition = true; since = now; stillTicks = 0; peak = short
+            return .transition
+        }
+        return .none
+    }
 }
 
 /// Where a camera is in the switcher, for AR follow (pure: the render tick and the tracker gate both use it).

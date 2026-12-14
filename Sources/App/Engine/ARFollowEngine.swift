@@ -334,8 +334,8 @@ final class ARObjectTracker {
     private var lastFrame: CVPixelBuffer?, lastGraphicFrame: CVPixelBuffer?
     /// 2.9.6 (247): re-acquire after a cut. `target` nil = not known yet (told from the first searches).
     private var target: ARTarget?, targetTries = 0
-    private var signatures: [[Float]] = []   // the last few proxy grids (scene-cut check)
-    private var cutPending = false, cutQuietUntil = 0.0
+    private var scene = ARSceneWatch()   // cuts and dissolves in the proxy (2.9.6, 249)
+    private var cutPending = false
     private var lostSince: Double?
 
     init(graphic: InputSource, camera: InputSource, box: CGRect, target: ARTarget?, engine: ARFollowEngine) {
@@ -360,7 +360,7 @@ final class ARObjectTracker {
                 self.seed(self.lastBox)
                 self.findSoon = true
                 self.nextContent = 0
-                self.signatures = []; self.cutPending = false
+                self.scene.reset(); self.cutPending = false
                 let t = DispatchSource.makeTimerSource(queue: self.q)
                 t.schedule(deadline: .now(), repeating: 0.04, leeway: .milliseconds(5))
                 t.setEventHandler { [weak self] in self?.tick() }
@@ -369,7 +369,7 @@ final class ARObjectTracker {
             } else {
                 self.timer?.cancel(); self.timer = nil
                 self.lastFrame = nil; self.lastGraphicFrame = nil   // don't hold camera buffers while idle
-                self.signatures = []
+                self.scene.reset()
             }
         }
     }
@@ -434,11 +434,13 @@ final class ARObjectTracker {
         if let b = m.last, !lost { lastBox = b }
         if lost != wasLost { wasLost = lost; engine.report(graphicID, lost: lost) }
         if lost { if lostSince == nil { lostSince = now } } else { lostSince = nil }
-        // lost, a new shot (at once), or just back on Preview / Program: look for it again
-        if (lost || findSoon || cutPending), !finding, cutPending || now >= nextFind { find(in: pb, now: now, lost: lost) }
+        // lost, a new shot (at once), or just back on Preview / Program: look for it again; never mid-dissolve
+        if !scene.inTransition, (lost || findSoon || cutPending), !finding, cutPending || now >= nextFind {
+            find(in: pb, now: now, lost: lost)
+        }
     }
 
-    /// 2.9.6 (247): a cut when the coarse picture differs a lot from ~0.12 s before (a pan or a person moving does not).
+    /// 2.9.6 (247/249): a cut, or the end of a dissolve, makes the next search pick afresh (see ARSceneWatch).
     private func noteScene(_ pb: CVPixelBuffer, now: Double) {
         guard CVPixelBufferGetPixelFormatType(pb) == kCVPixelFormatType_32BGRA else { return }
         CVPixelBufferLockBaseAddress(pb, .readOnly)
@@ -446,13 +448,10 @@ final class ARObjectTracker {
         guard let base = CVPixelBufferGetBaseAddress(pb) else { return }
         let sig = ARScene.signature(base, width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb),
                                     rowBytes: CVPixelBufferGetBytesPerRow(pb))
-        if let old = signatures.first, now >= cutQuietUntil, ARScene.isCut(old, sig) {
-            cutPending = true
-            cutQuietUntil = now + 0.5   // one cut, one search: the next few frames still differ from the old shot
-            signatures = []
+        switch scene.step(sig, at: now) {
+        case .cut, .settled: cutPending = true
+        case .transition, .none: break
         }
-        signatures.append(sig)
-        if signatures.count > 3 { signatures.removeFirst() }
     }
 
     private func find(in pb: CVPixelBuffer, now: Double, lost: Bool) {
