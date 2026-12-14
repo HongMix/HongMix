@@ -1025,6 +1025,7 @@ struct BottomBar: View {
                 Button("Camera Control (CCU)") { openWindow(id: "ccu") }
                 Button("Talent Cue") { openWindow(id: "talentcue") }
                 Button("Video Cue") { openWindow(id: "videocue") }
+                Button("Title Desk") { openWindow(id: "titledesk") }
                 Button("MultiLayouts") { openWindow(id: "multilayouts") }
                 if remoteGuests { Button("Remote Guests") { openWindow(id: "videocall") } }
                 Divider()

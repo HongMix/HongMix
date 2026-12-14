@@ -3962,6 +3962,112 @@ export default [
 		]
 	},
 	{
+		"name": "TitleDeskTake",
+		"category": "Inputs",
+		"en": "Title Desk: puts the NEXT card on its title input's overlay (Value = a page number or card name: that card). Something else on that overlay goes out first.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "Value (optional)"
+			}
+		]
+	},
+	{
+		"name": "TitleDeskOut",
+		"category": "Inputs",
+		"en": "Title Desk: takes the NEXT card's overlay out (Value = 1–8: that overlay).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "Value (optional)"
+			}
+		]
+	},
+	{
+		"name": "TitleDeskAllOut",
+		"category": "Inputs",
+		"en": "Title Desk: takes every overlay the desk uses out.",
+		"scope": "all",
+		"safe": true,
+		"args": []
+	},
+	{
+		"name": "TitleDeskNext",
+		"category": "Inputs",
+		"en": "Title Desk: the next card becomes NEXT (on into the next title input).",
+		"scope": "all",
+		"safe": true,
+		"args": []
+	},
+	{
+		"name": "TitleDeskPrevious",
+		"category": "Inputs",
+		"en": "Title Desk: the previous card becomes NEXT.",
+		"scope": "all",
+		"safe": true,
+		"args": []
+	},
+	{
+		"name": "TitleDeskSelect",
+		"category": "Inputs",
+		"en": "Title Desk: the card with this page number or name becomes NEXT.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false
+			}
+		]
+	},
+	{
+		"name": "TitleDeskNextRow",
+		"category": "Inputs",
+		"en": "Title Desk: the NEXT card, if it comes from data, shows the next row (the next rider).",
+		"scope": "all",
+		"safe": true,
+		"args": []
+	},
+	{
+		"name": "TitleDeskPreviousRow",
+		"category": "Inputs",
+		"en": "Title Desk: the NEXT data card shows the previous row.",
+		"scope": "all",
+		"safe": true,
+		"args": []
+	},
+	{
+		"name": "TitleDeskToggle",
+		"category": "Inputs",
+		"en": "Title Desk: the card with this page number or name goes on air if it isn't, out if it is (scoreboard / logo buttons). NEXT stays.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false
+			}
+		]
+	},
+	{
+		"name": "TitleDeskUpdate",
+		"category": "Inputs",
+		"en": "Title Desk: the NEXT card is on air and was edited: its new text goes on air at once (no out / in).",
+		"scope": "all",
+		"safe": true,
+		"args": []
+	},
+	{
 		"name": "Play",
 		"category": "Inputs",
 		"en": "Plays the input.",
@@ -7651,6 +7757,51 @@ export default [
 				"type": "text",
 				"optional": false,
 				"format": "title|sheet,x,y"
+			}
+		]
+	},
+	{
+		"name": "DoubleClickWindow",
+		"category": "System",
+		"en": "Sends a double click to that window (never moves the pointer).",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "title,x,y"
+			}
+		]
+	},
+	{
+		"name": "KeyWindow",
+		"category": "System",
+		"en": "Sends a key press to that window, as from a real keyboard (never touches the keyboard).",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "title,keycode[,shift|cmd]"
+			}
+		]
+	},
+	{
+		"name": "TypeWindow",
+		"category": "System",
+		"en": "Types text into that window's focused field.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "title,text"
 			}
 		]
 	},

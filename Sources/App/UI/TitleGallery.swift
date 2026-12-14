@@ -6,7 +6,7 @@ struct TitleGallery: View {
     @Binding var selection: TitleDocument?
     var onPick: (TitleDocument) -> Void = { _ in }
     @ObservedObject private var library = TitleLibrary.shared
-    @ViewState private var category: String = L("전체")   // internal id (shown via L())
+    @ViewState private var category: String = "전체"   // internal id (the Korean key, shown via L()): L() here broke English
 
     private let columns = [GridItem(.adaptive(minimum: 168, maximum: 220), spacing: 10)]
 
