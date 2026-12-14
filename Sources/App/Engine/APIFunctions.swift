@@ -1312,11 +1312,9 @@ enum APIProcessor {
             }) else { return "Window not open" }
             w.performClose(nil)
         case "closewindow":  // HongMix extension: Value=window title (e.g. Replay, Scopes, Audio Mixer) or the OpenWindow id
-            let v = value.lowercased()   // (videocue, multilayouts, audiomixer …) — closes it like ⌘W
-            guard !v.isEmpty, let w = NSApp.windows.first(where: { w in
-                guard w.isVisible else { return false }
-                let id = w.identifier?.rawValue.lowercased() ?? ""
-                return w.title.lowercased() == v || id == v || id.hasPrefix(v + "-")
+            // (videocue, multilayouts, audiomixer …) — closes it like ⌘W
+            guard !value.isEmpty, let w = NSApp.windows.first(where: { w in
+                w.isVisible && Self.closeWindowMatches(title: w.title, id: w.identifier?.rawValue ?? "", value: value)
             }) else {
                 return "Window not open"
             }
@@ -1670,6 +1668,17 @@ enum APIProcessor {
         "white": "#FFFFFF", "black": "#000000", "red": "#FF0000", "green": "#00C000", "blue": "#0050FF",
         "yellow": "#FFD000", "orange": "#FF8000", "gray": "#808080", "grey": "#808080", "transparent": "#00000000",
     ]
+
+    /// CloseWindow: does a window (title, SwiftUI id) match the API value? Case and spaces don't matter, so a
+    /// window's old title still reaches it by its id: 2.9.4 renamed "Video Call" to "Remote Guests" and
+    /// Value=Video Call found nothing (HTTP 500 "Window not open"); "video call" → "videocall" is its id.
+    static func closeWindowMatches(title: String, id: String, value: String) -> Bool {
+        func compact(_ s: String) -> String { s.lowercased().filter { !$0.isWhitespace } }
+        let v = value.lowercased().trimmingCharacters(in: .whitespaces), c = compact(value)
+        guard !c.isEmpty else { return false }
+        let id = id.lowercased(), t = title.lowercased()
+        return t == v || compact(t) == c || id == c || id.hasPrefix(c + "-")
+    }
 
     static func colorValue(_ v: String) -> String {
         let s = v.trimmingCharacters(in: .whitespaces)

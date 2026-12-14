@@ -219,12 +219,15 @@ final class MetalContext {
         case kCVPixelFormatType_32BGRA:
             guard let t = tex(0, .bgra8Unorm, w, h) else { return nil }
             return SourceTextures(luma: t.0, chroma: nil, yuv: 0, keep: [t.1])
-        case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange:
+        case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+             kCVPixelFormatType_422YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_422YpCbCr8BiPlanarFullRange:
+            // 2.9.6: 4:2:2 bi-planar (NDI received as UYVY) is the same two planes with a full-height CbCr plane;
+            // the shader samples both with normalized coordinates, so it needs nothing else
             guard let y = tex(0, .r8Unorm, w, h),
                   let c = tex(1, .rg8Unorm, CVPixelBufferGetWidthOfPlane(pb, 1), CVPixelBufferGetHeightOfPlane(pb, 1)) else {
                 return nil
             }
-            let full = fmt == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+            let full = fmt == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange || fmt == kCVPixelFormatType_422YpCbCr8BiPlanarFullRange
             var is601 = h < 720
             if let m = CVBufferCopyAttachment(pb, kCVImageBufferYCbCrMatrixKey, nil) as? String {
                 is601 = m == (kCVImageBufferYCbCrMatrix_ITU_R_601_4 as String) ||

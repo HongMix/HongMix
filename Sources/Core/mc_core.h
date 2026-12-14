@@ -36,6 +36,9 @@ typedef void (*mc_video_drop_cb)(void *user);
 /* File audio (2.8.9 lip sync): the next on_audio chunk is due this many microseconds from now (INT64_MIN: not
    known yet). Optional. */
 typedef void (*mc_audio_due_cb)(void *user, int64_t due_in_us);
+/* 2.9.6 NDI receive as UYVY (Settings › Engine, off by default): packed 4:2:2 video range (U Y0 V Y1).
+   When set, the NDI receiver asks for UYVY (BGRA only for senders with alpha, which still go to on_video). */
+typedef void (*mc_video_uyvy_cb)(void *user, const uint8_t *uyvy, int width, int height, int stride, int64_t pts_us);
 
 typedef struct {
     mc_video_cb on_video;
@@ -46,6 +49,7 @@ typedef struct {
     mc_video_drop_cb on_video_drop;
     mc_audio_presence_cb on_audio_presence;
     mc_audio_due_cb on_audio_due;
+    mc_video_uyvy_cb on_video_uyvy;
 } mc_callbacks;
 
 /* ------------------------------------------------------------------ */
@@ -407,6 +411,10 @@ int mc_decklink_find_device(const char *name, int prev_index);
 /* ------------------------------------------------------------------ */
 void mc_uyvy_to_bgra(const uint8_t *src, int src_stride, uint8_t *dst, int dst_stride, int width, int height);
 void mc_bgra_to_uyvy(const uint8_t *src, int src_stride, uint8_t *dst, int dst_stride, int width, int height);
+/* 2.9.6: UYVY → bi-planar 4:2:2 ('422v': Y plane + interleaved CbCr plane, half width, full height). A plain
+   byte shuffle, no colour math: the shaders convert with the buffer's matrix tag. */
+void mc_uyvy_to_422bi(const uint8_t *src, int src_stride, uint8_t *y, int y_stride, uint8_t *c, int c_stride,
+                      int width, int height);
 void mc_s32_to_float(const int32_t *src, float *dst, int samples);
 void mc_float_to_s32(const float *src, int32_t *dst, int samples);
 

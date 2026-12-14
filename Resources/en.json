@@ -3498,7 +3498,7 @@
   "장면이 달라 화이트밸런스와 게인만 맞췄습니다": "Scenes differ: matched white balance and gain only",
   "컬러 차트나 얼굴 피부톤으로 다시 맞추세요": "Match again with a color chart or skin tones",
   "스크롤 중 썸네일 잠시 멈춤": "Pause thumbnails while scrolling",
-  "입력이 많을 때 입력 칸을 스크롤하는 동안 작은 화면을 멈췄다가, 스크롤이 끝나면 약 0.15초 뒤 다시 움직입니다. 탈리·이름은 계속 바뀝니다. Program·출력에는 영향이 없습니다.": "With many inputs, the small pictures hold still while you scroll the input area and move again about 0.15 s after scrolling stops. Tally and names keep updating. Program and outputs are not affected.",
+  "입력이 많을 때 입력 칸을 스크롤하는 동안 작은 화면을 멈췄다가, 스크롤이 끝나면 약 0.15초 뒤 다시 움직입니다. 탤리·이름은 계속 바뀝니다. Program·출력에는 영향이 없습니다.": "With many inputs, the small pictures hold still while you scroll the input area and move again about 0.15 s after scrolling stops. Tally and names keep updating. Program and outputs are not affected.",
   "결과가 불확실해 화이트밸런스와 게인만 맞췄습니다": "Uncertain fit: matched white balance and gain only",
   "Chromium은 HongMix를 다시 시작하면 적용됩니다. 그때까지 Safari/WebKit으로 표시합니다.": "Chromium takes effect when HongMix restarts. Until then this input shows in Safari/WebKit.",
   "Chromium (다시 시작하면 사용)": "Chromium (used after restart)",
@@ -3568,5 +3568,8 @@
   "놓침, 다시 찾는 중...": "Lost, looking again...",
   "대기: Program·Preview에 없음": "Waiting: not on Program or Preview",
   "따라가지 않음": "Not following",
-  "찾은 것이 없습니다": "Nothing found"
+  "찾은 것이 없습니다": "Nothing found",
+  "메인 디스플레이 주사율(%@ Hz)이 프로젝트 프레임(%@)과 맞지 않습니다. 시스템 설정 › 디스플레이 › 주사율을 %@ Hz로 바꾸면 썸네일과 미리보기가 더 부드럽게 움직입니다.": "The main display's refresh rate (%@ Hz) doesn't match the project frame rate (%@). Set System Settings › Displays › Refresh Rate to %@ Hz for smoother thumbnails and previews.",
+  "NDI를 UYVY로 받기 (실험적)": "Receive NDI as UYVY (experimental)",
+  "NDI 입력을 BGRA 대신 UYVY(4:2:2)로 받아 입력마다 메모리와 복사량을 절반으로 줄입니다. 알파가 있는 소스는 그대로 BGRA로 받습니다. NDI 입력을 다시 시작하면 적용됩니다.": "Receives NDI inputs as UYVY (4:2:2) instead of BGRA, halving the memory and copying per input. Sources with alpha still arrive as BGRA. Takes effect when the NDI input restarts."
 }

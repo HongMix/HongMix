@@ -131,9 +131,10 @@ enum ChromaKeyPick {
         } else {
             guard CVPixelBufferGetPlaneCount(pb) == 2, f != kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange,
                   let yb = CVPixelBufferGetBaseAddressOfPlane(pb, 0), let cb = CVPixelBufferGetBaseAddressOfPlane(pb, 1) else { return nil }
-            full = f == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+            full = f == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange || f == kCVPixelFormatType_422YpCbCr8BiPlanarFullRange
             Y = Float(yb.advanced(by: y * CVPixelBufferGetBytesPerRowOfPlane(pb, 0) + x).assumingMemoryBound(to: UInt8.self).pointee) / 255
-            let c = cb.advanced(by: (y / 2) * CVPixelBufferGetBytesPerRowOfPlane(pb, 1) + (x / 2) * 2).assumingMemoryBound(to: UInt8.self)
+            let cy = CVPixelBufferGetHeightOfPlane(pb, 1) >= CVPixelBufferGetHeight(pb) ? y : y / 2   // 4:2:2 or 4:2:0
+            let c = cb.advanced(by: cy * CVPixelBufferGetBytesPerRowOfPlane(pb, 1) + (x / 2) * 2).assumingMemoryBound(to: UInt8.self)
             u = Float(c[0]) / 255; v = Float(c[1]) / 255
         }
         if full { u -= 0.5; v -= 0.5 } else { Y = (Y - 16 / 255) * 255 / 219; u = (u - 128 / 255) * 255 / 224; v = (v - 128 / 255) * 255 / 224 }

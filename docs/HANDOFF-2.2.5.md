@@ -47,7 +47,7 @@ Now (`WebRemotePage.swift`):
 - **타일마다 Cut·재생·오버레이 1–8 버튼, PROGRAM에 재생 막대** / **Cut, playback and overlay 1–8 on every tile; playback bar under PROGRAM.**
 - **송출·녹화·EXTERNAL은 확인 창** (길게 누르면 다시 켜지던 문제 해결) / **Stream, record and EXTERNAL ask for confirmation** (fixes a stream restarting after a long press).
 - **한국어·영어 전환과 사용법(?)** / **Korean / English switch and built-in help.**
-- **카메라 탈리: 보기 전용, 비밀번호 없이, 화면 꺼짐 방지** (2.2.4) / **Camera tally: view-only, no password, keeps the screen on.**
+- **카메라 탤리: 보기 전용, 비밀번호 없이, 화면 꺼짐 방지** (2.2.4) / **Camera tally: view-only, no password, keeps the screen on.**
 - **전체 사용 설명서 (한국어·영어, 화면 캡처 포함)** / **Full user manual in Korean and English with screenshots.**
 
 ## 6. Verification

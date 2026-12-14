@@ -229,7 +229,7 @@ git commit -m "Release HongMix 2.6.2"
   - KO: 시작 시 드물게 나던 크래시 수정(브라우저 입력과 Video Cue), NDI 재연결, 디스크 가득 참 처리, 크래시 여러 건 수정, 앱 로그(HongMix › 로그 보기, 비밀값은 가림), 세션 백업 3개.
   - EN: Fixed a rare launch crash (browser input with Video Cue), NDI reconnect, disk-full handling, several crash fixes, an app log (HongMix › Show Log, secrets redacted), three session backups.
 - **새 옵션 / New options**
-  - KO: 출력 중 ⌘N·열기 전에 확인(기본 켜짐). 기본 꺼짐: 뒤 창 첫 클릭 동작, MultiView 이름표 가운데, TCP 비밀번호 규칙, 오디오 장치 클럭 따라가기, 탈리 규칙 하나로, 변경 사항을 다음 전환 때 송출.
+  - KO: 출력 중 ⌘N·열기 전에 확인(기본 켜짐). 기본 꺼짐: 뒤 창 첫 클릭 동작, MultiView 이름표 가운데, TCP 비밀번호 규칙, 오디오 장치 클럭 따라가기, 탤리 규칙 하나로, 변경 사항을 다음 전환 때 송출.
   - EN: Ask before New / Open while live (on by default). Off by default: first click acts in windows in the back, MultiView labels at the bottom center, TCP password rule, audio outputs follow the device clock, one tally rule, changes go on air with the next take.
 - **참고 / Note**
   - KO: 2.6.0·2.6.1은 배포하지 않고 2.6.2에 합쳤습니다.

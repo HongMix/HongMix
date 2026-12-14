@@ -144,7 +144,7 @@ struct GeneralSettings: View {
                 Text(L("입력 칸의 작은 화면만 해당합니다. 6 fps는 CPU를 아끼려고 일부러 끊어 그리는 것이고, Program·Preview·송출·녹화는 항상 원래 속도(예: 59.94)로 나갑니다. 사양이 넉넉한 맥은 30 fps로 두면 부드럽게 보입니다."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("스크롤 중 썸네일 잠시 멈춤"), isOn: $tileScrollPause)
-                Text(L("입력이 많을 때 입력 칸을 스크롤하는 동안 작은 화면을 멈췄다가, 스크롤이 끝나면 약 0.15초 뒤 다시 움직입니다. 탈리·이름은 계속 바뀝니다. Program·출력에는 영향이 없습니다."))
+                Text(L("입력이 많을 때 입력 칸을 스크롤하는 동안 작은 화면을 멈췄다가, 스크롤이 끝나면 약 0.15초 뒤 다시 움직입니다. 탤리·이름은 계속 바뀝니다. Program·출력에는 영향이 없습니다."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("새 영상 입력 기본 루프"), isOn: $newVideoLoop)
                 Text(L("새로 추가하는 영상(Add Input · Finder 드래그 · API)에 적용됩니다. 이미 있는 입력은 각 타일의 Loop 버튼으로 바꿉니다."))

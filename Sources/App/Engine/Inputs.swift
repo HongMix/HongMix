@@ -380,6 +380,13 @@ enum NDIStagger {
     }
 }
 
+/// 2.9.6 Settings › Engine: receive NDI as UYVY (4:2:2) instead of BGRA. Off by default (old behaviour). Read when an
+/// NDI receiver opens (input start / restart), never per frame.
+enum NDIReceiveUYVY {
+    static let key = "ndiReceiveUYVY"
+    static var enabled: Bool { UserDefaults.standard.bool(forKey: key) }
+}
+
 final class NDIInput: CallbackInput {
     private var handle: OpaquePointer?
     private let tallyLock = NSLock()
@@ -407,7 +414,16 @@ final class NDIInput: CallbackInput {
     }
 
     private func openReceiver() {
-        handle = mc_ndi_recv_open(config.ndiSource, config.ndiLowBandwidth ? 1 : 0, makeCallbacks())
+        var cb = makeCallbacks()
+        if NDIReceiveUYVY.enabled {
+            // opaque senders arrive as UYVY → '422v' (half of BGRA); senders with alpha still come as BGRA (on_video)
+            cb.on_video_uyvy = { user, data, w, h, stride, pts in
+                guard let user = user, let data = data else { return }
+                let me = Unmanaged<CallbackInput>.fromOpaque(user).takeUnretainedValue()
+                me.video.ingest(uyvy: data, width: Int(w), height: Int(h), stride: Int(stride), ptsUs: Int64(pts))
+            }
+        }
+        handle = mc_ndi_recv_open(config.ndiSource, config.ndiLowBandwidth ? 1 : 0, cb)
         if handle == nil { postStatus(Int32(MC_STATE_ERROR), L("NDI 수신을 시작할 수 없음")) }
     }
 
