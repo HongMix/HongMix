@@ -67,8 +67,64 @@ export function variableDefinitions(state) {
 	for (const m of state?.multiLayouts ?? []) {
 		defs[`ml${m.input}_scene_name`] = { name: `MultiLayout ${m.input} (${m.name}): scene on air` }
 	}
+	// CCU (HongMix 2.9.6+)
+	Object.assign(defs, {
+		ccu_cam: { name: 'CCU: selected camera (CAM key number, 0 = none)' },
+		ccu_name: { name: 'CCU: selected camera name' },
+		ccu_ip: { name: 'CCU: selected camera address' },
+		ccu_type: { name: 'CCU: selected camera protocol' },
+		ccu_iris: { name: 'CCU: selected camera iris' },
+		ccu_gain: { name: 'CCU: selected camera gain' },
+		ccu_shutter: { name: 'CCU: selected camera shutter' },
+		ccu_wb: { name: 'CCU: selected camera white balance' },
+		ccu_tint: { name: 'CCU: selected camera tint' },
+		ccu_nd: { name: 'CCU: selected camera ND filter' },
+		ccu_master_black: { name: 'CCU: selected camera master black' },
+		ccu_sat: { name: 'CCU: selected camera saturation' },
+		ccu_contrast: { name: 'CCU: selected camera contrast' },
+		ccu_hue: { name: 'CCU: selected camera hue' },
+		ccu_panel: { name: 'CCU: panel ACTIVE / LOCKED' },
+	})
+	for (const cam of ccuCameras(state)) {
+		const n = cam.cam
+		defs[`ccu${n}_name`] = { name: `CCU CAM ${n}: name` }
+		defs[`ccu${n}_ip`] = { name: `CCU CAM ${n}: address` }
+		defs[`ccu${n}_type`] = { name: `CCU CAM ${n}: protocol` }
+		for (const k of CCU_KEY_VARS) defs[`ccu${n}_${k}`] = { name: `CCU CAM ${n}: ${k}` }
+	}
 	return defs
 }
+
+/** CCU controls (HongMix API names) and their panel labels; `onoff` ones take on / off, the rest a number. */
+export const CCU_CONTROLS = [
+	['iris', 'Iris'], ['gain', 'Gain'], ['shutter', 'Shutter'], ['nd', 'ND filter'], ['wb', 'White balance'], ['tint', 'Tint'],
+	['masterblack', 'Master black'], ['whiter', 'White R'], ['whiteg', 'White G'], ['whiteb', 'White B'],
+	['gammar', 'Gamma R'], ['gammag', 'Gamma G'], ['gammab', 'Gamma B'], ['blackr', 'Black R'], ['blackg', 'Black G'], ['blackb', 'Black B'],
+	['saturation', 'Saturation'], ['contrast', 'Contrast'], ['hue', 'Hue'],
+	['detail', 'Detail (on / off)'], ['knee', 'Knee (on / off)'], ['bars', 'Colour bars (on / off)'], ['autoiris', 'Auto iris (on / off)'],
+].map(([id, label]) => ({ id, label, onoff: ['detail', 'knee', 'bars', 'autoiris'].includes(id) }))
+
+/** The CCU cameras HongMix lists (HongMix 2.9.6+), else []. */
+export const ccuCameras = (state) => state?.ccu?.cameras ?? []
+
+/** The camera for a camera option: '' = the CCU's selected one, else a HongMix input number. null if none. */
+export function ccuCamera(state, option) {
+	const cams = ccuCameras(state)
+	if (option === undefined || option === null || option === '') {
+		return cams.find((x) => x.selected) ?? cams.find((x) => x.cam === state?.ccu?.selected) ?? null
+	}
+	return cams.find((x) => x.input === Number(option)) ?? null
+}
+
+const ccuSupports = (cam, control) =>
+	!!cam && (!!cam.supported?.includes(control) || control in (cam.values ?? {}))
+
+/** Variable ids of the selected camera, and the control whose value string each one shows. */
+const CCU_SELECTED_VARS = {
+	ccu_iris: 'iris', ccu_gain: 'gain', ccu_shutter: 'shutter', ccu_wb: 'wb', ccu_tint: 'tint', ccu_nd: 'nd',
+	ccu_master_black: 'masterblack', ccu_sat: 'saturation', ccu_contrast: 'contrast', ccu_hue: 'hue',
+}
+const CCU_KEY_VARS = ['iris', 'gain', 'shutter', 'wb', 'nd']
 
 /** 0–100: share of `total` already used when `left` remains; 0 when unknown. */
 export function percentUsed(left, total) {
@@ -117,6 +173,21 @@ export function variableValues(state) {
 	;(t.messages ?? []).forEach((n, k) => (v[`talent_msg_${k + 1}`] = n))
 	for (const m of state.multiLayouts ?? []) m.scenes.forEach((n, k) => (v[`ml${m.input}_scene_${k + 1}_name`] = n))
 	for (const m of state.multiLayouts ?? []) v[`ml${m.input}_scene_name`] = m.sceneName ?? ''
+	// CCU: the selected camera's value strings ('' when missing), then every CAM key
+	const sel = ccuCamera(state, '')
+	v.ccu_cam = sel?.cam ?? 0
+	v.ccu_name = sel?.name ?? ''
+	v.ccu_ip = sel?.ip ?? ''
+	v.ccu_type = sel?.type ?? ''
+	for (const [id, control] of Object.entries(CCU_SELECTED_VARS)) v[id] = sel?.values?.[control] ?? ''
+	v.ccu_panel = state.ccu ? (state.ccu.panelActive ? 'ACTIVE' : 'LOCKED') : ''
+	for (const cam of ccuCameras(state)) {
+		const n = cam.cam
+		v[`ccu${n}_name`] = cam.name ?? ''
+		v[`ccu${n}_ip`] = cam.ip ?? ''
+		v[`ccu${n}_type`] = cam.type ?? ''
+		for (const k of CCU_KEY_VARS) v[`ccu${n}_${k}`] = cam.values?.[k] ?? ''
+	}
 	return v
 }
 
@@ -182,6 +253,41 @@ export function feedbackState(state, id, o = {}) {
 			return !!state.me2?.on && !!state.master?.ftb
 		case 'me2_follow':
 			return !!state.me2?.on && !!state.me2.follow
+		// CCU (HongMix 2.9.6+): camera option '' = the selected camera; "tally" is "program" / "preview" / ""
+		case 'ccu_tally_program':
+			return ccuCamera(state, o.camera)?.tally === 'program'
+		case 'ccu_tally_preview':
+			return ccuCamera(state, o.camera)?.tally === 'preview'
+		case 'ccu_selected': {
+			const cam = ccuCamera(state, o.camera)
+			return !!cam && (cam.selected === true || cam.cam === state.ccu?.selected)
+		}
+		case 'ccu_auto_iris':
+			return !!ccuCamera(state, o.camera)?.autoIris
+		case 'ccu_bars':
+			return ccuCamera(state, o.camera)?.values?.bars === 'ON'
+		case 'ccu_detail':
+			return ccuCamera(state, o.camera)?.values?.detail === 'ON'
+		case 'ccu_knee':
+			return ccuCamera(state, o.camera)?.values?.knee === 'ON'
+		case 'ccu_calling':
+			return !!ccuCamera(state, o.camera)?.calling
+		case 'ccu_panel_active':
+			return !!state.ccu?.panelActive
+		case 'ccu_coarse':
+			return !!state.ccu?.coarse
+		case 'ccu_supported':
+			return ccuSupports(ccuCamera(state, o.camera), o.control)
+		case 'ccu_unsupported': { // for greying a button: only when a camera is there and lacks the control
+			const cam = ccuCamera(state, o.camera)
+			return !!cam && !ccuSupports(cam, o.control)
+		}
+		case 'ccu_value': {
+			const n = ccuCamera(state, o.camera)?.numbers?.[o.control]
+			const want = Number(o.value)
+			if (typeof n !== 'number' || o.value === '' || Number.isNaN(want)) return false
+			return o.op === 'gt' ? n > want : o.op === 'lt' ? n < want : n === want
+		}
 		default:
 			return false
 	}
@@ -196,5 +302,6 @@ export function shapeKey(state) {
 		morePlayers(state).map((p) => [p.player, p.cues ?? []]),
 		(state.multiLayouts ?? []).map((m) => [m.input, m.scenes]),
 		state.talent?.messages ?? [],
+		ccuCameras(state).map((c) => [c.cam, c.input, c.name]),
 	])
 }

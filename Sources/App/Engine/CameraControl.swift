@@ -1,30 +1,58 @@
 import Foundation
 
 // CCU (camera control): the values a camera's picture is shaded with — iris, gain, shutter, white balance — their
-// labels, the VISCA messages that set and read them, and the camera wall's tiles. Pure: tested by tests/ccu.
+// labels, the VISCA messages that set and read them, and which input each CAM key controls. Pure: tested by tests/ccu.
 // Values and messages: Sony EVI-H100S/V Technical Manual, "Command List" and "VISCA Command Setting Values"
 // (the classic Sony set, also used by SRG / BRC and most VISCA PTZ cameras). Models that differ show the raw step.
 
 /// The camera's make / protocol, set per camera input: the CCU talks to it in that protocol.
 enum CameraBrand: String, Codable, CaseIterable, Identifiable {
     case visca          // PTZ cameras over VISCA (Sony SRG/BRC, Panasonic AW in VISCA mode, BirdDog, PTZOptics, OBSBOT …)
-    case blackmagic     // Blackmagic cameras: REST API / Bluetooth
-    case panasonicPTZ   // Panasonic AW PTZ: HTTP commands
-    case lumix          // Panasonic LUMIX
-    case canon          // Canon Cinema EOS / PTZ (where Canon allows remote control)
+    case sonyVISCA      // 2.9.6: Sony FR7 / BRC over VISCA with the FR7 paint extensions (master black, R/B black, ND …)
+    case blackmagic     // Blackmagic cameras: Camera Control REST API
+    case atem           // 2.9.6: Blackmagic cameras through an ATEM switcher (SDI camera control, experimental)
+    case panasonicPTZ   // Panasonic AW PTZ: aw_cam / aw_ptz HTTP commands (experimental)
+    case lumix          // Panasonic LUMIX (no public macOS protocol)
+    case canon          // Canon PTZ: XC HTTP (experimental)
     case sony           // Sony Alpha / Cinema Line: Camera Remote SDK
-    case zcam           // Z CAM: HTTP API
+    case sonyHDC        // 2.9.6: Sony HDC / HXC system cameras (RCP): no public protocol — picture and scopes only
+    case zcam           // Z CAM: HTTP API (not connected)
     case none           // no camera control (a fixed camera: picture only)
 
     var id: String { rawValue }
 
-    /// Built and working in this version (the others are chosen ahead and connect in a later version).
-    var works: Bool { self == .visca || self == .sony }
+    /// Built and working in this version.
+    var works: Bool { ![.lumix, .zcam, .sonyHDC, .none].contains(self) }
+
+    /// Implemented from public documents but not checked on a camera.
+    var experimental: Bool { [.atem, .panasonicPTZ, .canon].contains(self) }
+
+    /// Talks over the input's PTZ link (VISCA).
+    var usesVISCA: Bool { self == .visca || self == .sonyVISCA }
+
+    /// Talks over HTTP / UDP to its own address (the connection sheet's IP and port).
+    var usesNet: Bool { [.blackmagic, .atem, .panasonicPTZ, .canon].contains(self) }
+
+    var defaultPort: Int {
+        switch self {
+        case .atem: return 9910
+        case .visca, .sonyVISCA: return 52381
+        default: return 80
+        }
+    }
 
     /// What the camera's make is when nobody chose one: a PTZ link with VISCA, else nothing.
     static func effective(chosen: CameraBrand?, ptzSpeaksVISCA: Bool) -> CameraBrand {
         chosen ?? (ptzSpeaksVISCA ? .visca : .none)
     }
+}
+
+/// 2.9.6: where a network camera (Blackmagic, ATEM, Panasonic, Canon) is. VISCA cameras keep using the PTZ link.
+struct CCUConnection: Codable, Equatable {
+    var host: String = ""
+    var port: Int = 80
+    /// ATEM: the camera's number on the ATEM (its SDI input / camera id 1…).
+    var cameraID: Int = 1
 }
 
 enum CCUParam: String, Codable, CaseIterable, Hashable {
@@ -185,28 +213,26 @@ enum CCUVISCA {
     }
 }
 
-/// The camera wall: which camera input each tile shows. A camera is never on two tiles.
-struct CCUWall: Codable, Equatable {
-    var slots: [UUID]
+/// 2.9.6: which input each CAM key (1, 2, 3 …) controls. Keys the operator assigned stay; the other camera inputs
+/// follow in input order. An input is never on two keys.
+struct CCUCameraOrder: Codable, Equatable {
+    var assigned: [UUID] = []
 
-    /// `count` tiles from `cameras` (the inputs with camera control, in input order): the tiles kept as they are,
-    /// removed cameras dropped, empty tiles filled with cameras not shown yet.
-    mutating func fill(count: Int, cameras: [UUID]) {
-        var s = slots.filter { cameras.contains($0) }
-        s = Array(s.prefix(max(0, count)))
-        for c in cameras where s.count < count && !s.contains(c) { s.append(c) }
-        slots = s
+    /// The keys' inputs: assigned ones that still exist, then `cameras` not assigned yet.
+    func keys(cameras: [UUID], existing: Set<UUID>) -> [UUID] {
+        var out = assigned.filter { existing.contains($0) }
+        for c in cameras where !out.contains(c) { out.append(c) }
+        return out
     }
 
-    mutating func swap(_ a: Int, _ b: Int) {
-        guard slots.indices.contains(a), slots.indices.contains(b) else { return }
-        slots.swapAt(a, b)
-    }
-
-    /// Show `id` on tile `i`; if it is on another tile, the two tiles swap.
-    mutating func set(_ i: Int, to id: UUID) {
-        guard slots.indices.contains(i) else { return }
-        if let j = slots.firstIndex(of: id) { slots.swapAt(i, j) } else { slots[i] = id }
+    /// Put `id` on key `n` (0-based); the input that was there takes `id`'s old key.
+    mutating func set(_ n: Int, to id: UUID, current: [UUID]) {
+        var k = current
+        guard n >= 0 else { return }
+        if let j = k.firstIndex(of: id) {
+            if n < k.count { k.swapAt(n, j) } else { k.remove(at: j); k.append(id) }
+        } else if n < k.count { k[n] = id } else { k.append(id) }
+        assigned = k
     }
 }
 
@@ -272,14 +298,16 @@ enum SonyParam: Int32, CaseIterable {
 
 // MARK: - 2.9.6 RCP panel (pure parts, tested by tests/ccu)
 
-/// Every control on the RCP panel, whatever the camera speaks. Unsupported ones are shown greyed with a reason.
+/// Every control on the RCP panel, whatever the camera speaks. Unsupported ones are shown dimmed with a reason.
 enum RCPKind: String, Codable, CaseIterable, Hashable {
     case exposure, iris, masterBlack, gain, shutter, nd, wb, whiteR, whiteG, whiteB, blackR, blackG, blackB
+    // 2.9.6 v7
+    case kelvin, tint, gammaR, gammaG, gammaB, saturation, contrast, hue, detail, knee, bars, autoIris
 
     /// Mode changes go out before values (a value set by hand needs its mode first).
-    var order: Int { self == .exposure ? 0 : self == .wb ? 1 : 2 }
-    /// Stored in a scene file.
-    var inScene: Bool { ![.masterBlack, .nd, .whiteG, .blackR, .blackG, .blackB].contains(self) }
+    var order: Int { self == .exposure || self == .autoIris ? 0 : self == .wb ? 1 : 2 }
+    /// Stored in a scene file (colour bars are a test, not a look).
+    var inScene: Bool { self != .bars }
 }
 
 /// Value changes while dragging: the latest value per control wins, and at most one command goes out every
@@ -366,44 +394,19 @@ struct CCUSceneBook: Codable, Equatable {
     }
 }
 
-/// RCP view layout for a content width (points). Three columns when they fit; a narrower window shrinks the
-/// picture column first (down to `leftMin`), then puts the right column (exposure · white, paint) under the
-/// others, then one column. Fixed minimums keep every control whole; what doesn't fit vertically scrolls.
+/// 2.9.6 v7 layout: the picture and scopes take 2/3 of the width, the panel 1/3 (never narrower than `panelMin`,
+/// which keeps every key, display and knob whole in Korean and English).
 struct RCPLayout: Equatable {
-    enum Mode: Equatable { case threeColumns, twoRows, oneColumn }
-    static let pad = 14.0, gap = 14.0
-    static let leftMin = 380.0, leftMax = 470.0     // picture + scopes, scene keys (6 × ≥ 40 + STORE ≥ 60), read-back
-    static let iris = 270.0
-    static let rightMin = 610.0                     // label 74 + ◀ LCD ▶ 196 + 6 direct keys (6 × 46 + gaps) + padding
-    static let pictureMax = 450.0
+    static let pad = 12.0, gap = 12.0
+    static let panelMin = 380.0, panelMax = 520.0
+    static let minWindow = (width: 1180.0, height: 820.0)
 
-    let mode: Mode
     let left: Double
-    let right: Double
-    let picture: Double
+    let panel: Double
 
     static func plan(width: Double) -> RCPLayout {
-        let w = max(0, width - 2 * pad)
-        let threeLeft = w - iris - rightMin - 2 * gap
-        if threeLeft >= leftMin {
-            let left = min(leftMax, threeLeft)
-            return RCPLayout(mode: .threeColumns, left: left, right: w - left - iris - 2 * gap, picture: min(pictureMax, left - 20))
-        }
-        let twoLeft = w - iris - gap
-        if twoLeft >= leftMin {
-            let left = min(leftMax + 120, twoLeft)
-            return RCPLayout(mode: .twoRows, left: left, right: max(rightMin, w), picture: min(pictureMax, left - 20))
-        }
-        let left = max(leftMin, w)
-        return RCPLayout(mode: .oneColumn, left: left, right: max(rightMin, w), picture: min(pictureMax, left - 20))
-    }
-
-    /// Content width the plan needs (the view scrolls sideways only if the window is smaller than this).
-    var contentWidth: Double {
-        switch mode {
-        case .threeColumns: return left + Self.iris + right + 2 * Self.gap
-        case .twoRows: return max(left + Self.iris + Self.gap, right)
-        case .oneColumn: return max(left, Self.iris, right)
-        }
+        let w = max(0, width - 2 * pad - gap)
+        let panel = min(panelMax, max(panelMin, w / 3))
+        return RCPLayout(left: max(0, w - panel), panel: panel)
     }
 }

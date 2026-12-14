@@ -60,9 +60,9 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Scoreboard](#scoreboard) | 4 | 4 | 4 |
 | [Rundown, Schedule & Scripts](#rundown-schedule--scripts) | 9 | 9 | 6 |
 | [Windows & UI](#windows--ui) | 17 | 18 | 18 |
-| [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 60 | 67 | 45 |
+| [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 75 | 82 | 60 |
 | [Test hooks](#appendix-test-hooks) | 23 | 23 | 23 |
-| **Total** | **508** | **700** | **295** |
+| **Total** | **523** | **715** | **310** |
 
 ## Transition
 
@@ -632,6 +632,21 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `PTZTrackZoom` <sup>HM</sup> | Input=camera, Value=On\|Off\|Toggle | Zoom along when the person comes closer or goes farther. |
 | `PTZTrackPanLock` <sup>HM</sup> | Input=camera, Value=On\|Off\|Toggle | Holds pan still while tracking. |
 | `PTZTrackTiltLock` <sup>HM</sup> | Input=camera, Value=On\|Off\|Toggle | Holds tilt still while tracking. |
+| `CCUSelect` <sup>HM</sup> | Input=camera | Selects the camera the CCU panel controls. |
+| `CCUSet` <sup>HM</sup> | [Input=camera], Value=iris\|gain\|shutter\|nd\|wb\|tint\|masterblack\|whiter\|whiteg\|whiteb\|gammar\|gammag\|gammab\|blackr\|blackg\|blackb\|saturation\|contrast\|hue\|detail\|knee\|bars\|autoiris,number | Sets a CCU control to the number the panel shows (F2.8 → 2.8, +6 dB → 6, 1/50 → 50, 5600K → 5600, paint −100…100; on/off for detail, knee, bars, autoiris). |
+| `CCUStep` <sup>HM</sup> | [Input=camera], Value=iris\|gain\|shutter\|nd\|wb\|tint\|masterblack\|whiter\|whiteg\|whiteb\|gammar\|gammag\|gammab\|blackr\|blackg\|blackb\|saturation\|contrast\|hue\|detail\|knee\|bars\|autoiris,up\|down[,steps] | Moves a CCU control one step (or n steps) along the camera's values. |
+| `CCUAWB` <sup>HM</sup> | [Input=camera] | Auto white balance (one push) on the camera. |
+| `CCUABB` <sup>HM</sup> | [Input=camera] | Auto black balance on the camera (where the protocol has it). |
+| `CCUAF` <sup>HM</sup> | [Input=camera] | One-push autofocus on the camera. |
+| `CCUCall` <sup>HM</sup> | [Input=camera] | CALL: the CAM key blinks (and the camera's tally lamp, where the protocol allows). |
+| `CCUBars` <sup>HM</sup> | [Input=camera], [Value=on\|off\|toggle] | Colour bars on the camera on / off. |
+| `CCUDetail` <sup>HM</sup> | [Input=camera], [Value=on\|off\|toggle] | Detail (sharpening) on / off. |
+| `CCUKnee` <sup>HM</sup> | [Input=camera], [Value=on\|off\|toggle] | Knee on / off. |
+| `CCUAutoIris` <sup>HM</sup> | [Input=camera], [Value=on\|off\|toggle] | AUTO IRIS on / off. |
+| `CCUPanelActive` <sup>HM</sup> | [Value=on\|off\|toggle] | PANEL ACTIVE (on) or locked (off): locked = no control reaches a camera. |
+| `CCUCoarse` <sup>HM</sup> | [Value=on\|off\|toggle] | COARSE: knobs, joystick and CCUStep move 4 steps at a time. |
+| `CCUScene` <sup>HM</sup> | [Input=camera], Value=recall\|store,1–6 | Recalls or stores CCU scene 1–6 of the camera (stored in HongMix). |
+| `CCUSetCamera` <sup>HM</sup> | Input=camera, Value=protocol,host[,port[,id]] | Sets the camera's control protocol (visca, sonyVISCA, blackmagic, atem, panasonicPTZ, canon, sony, sonyHDC, none) and address; id = ATEM camera number or VISCA address. |
 | `HyperDeckPlay` <sup>HM</sup> | [Device=number or name] | Plays the HyperDeck (Device, else the deck linked to Input=, else the first). |
 | `HyperDeckStop` <sup>HM</sup> | [Device=number or name] | Stops the deck. |
 | `HyperDeckPlayPause` <sup>HM</sup> | [Device=number or name] | Toggles play. |

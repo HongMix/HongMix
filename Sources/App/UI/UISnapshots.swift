@@ -193,6 +193,23 @@ enum UISnapshots {
         case "engine":       // 2.9.5: Settings › Engine (audio clock, Chromium, one GPU wait)
             return view(EngineOptionsSettings().environment(engine).frame(width: 640, height: 1400),
                         size: NSSize(width: 640, height: 1400), to: path)
+        case "ccu":          // 2.9.6 CCU v7 window (no live picture offscreen), at its minimum size
+            return view(CCURCPView(windowShown: false, selectCamera: { n in
+                                       let c = CCUEngine.shared.cameras(engine)
+                                       if c.indices.contains(n) { CCUEngine.shared.select(c[n].id) } },
+                                   snapshot: true).environment(engine).frame(width: 1180, height: 820),
+                        size: NSSize(width: 1180, height: 820), to: path)
+        case "ccularge":     // 2.9.6 CCU v7 window at a large size
+            return view(CCURCPView(windowShown: false, selectCamera: { n in
+                                       let c = CCUEngine.shared.cameras(engine)
+                                       if c.indices.contains(n) { CCUEngine.shared.select(c[n].id) } },
+                                   snapshot: true).environment(engine).frame(width: 1700, height: 1060),
+                        size: NSSize(width: 1700, height: 1060), to: path)
+        case "ccusheet":     // 2.9.6 CCU v7: the selected camera's connection sheet
+            guard let id = CCUEngine.shared.selected, let i = engine.input(withID: id) else { return "No CCU camera selected" }
+            let k = CCUEngine.shared.cameras(engine).firstIndex { $0.id == id } ?? 0
+            return view(CCUConnectionSheet(input: i, key: k) {}.environment(engine).background(Color(white: 0.13)),
+                        size: NSSize(width: 520, height: 470), to: path)
         case "me2settings":  // 2.9.6: Settings › ME 2 (off: the 3 steps; on: steps + details)
             return view(ME2Settings().environment(engine).frame(width: 640, height: 1000),
                         size: NSSize(width: 640, height: 1000), to: path)
@@ -563,6 +580,11 @@ enum SnapshotPrivacy {
     static func ip(_ s: String?) -> String? {
         guard active, let s, !s.isEmpty, s != "127.0.0.1", s != "localhost" else { return s }
         return s.contains(":") && !s.contains(".") ? "fe80::…" : "192.168.x.x"
+    }
+    /// CCU snapshots: a camera on this Mac (test mock) shows as an example address 10.0.0.11, .12 … per CAM key.
+    static func camera(_ s: String, key: Int) -> String {
+        guard active else { return s }
+        return s == "127.0.0.1" || s == "localhost" ? "10.0.0.\(11 + key)" : (ip(s) ?? s)
     }
     static func publicIP(_ s: String?) -> String? { active && s != nil ? "x.x.x.x" : s }
     /// any IPv4 inside a sentence (except loopback)

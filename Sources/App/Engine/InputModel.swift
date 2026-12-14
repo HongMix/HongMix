@@ -627,6 +627,8 @@ struct InputConfig: Codable, Identifiable, Equatable {
     /// accepted on the first connect (the camera password is never saved)
     var sonyCamera: String? = nil
     var sonyFingerprint: String? = nil
+    /// 2.9.6 CCU: a network camera's address (Blackmagic REST, ATEM, Panasonic AW, Canon XC); nil = not set
+    var ccu: CCUConnection? = nil
     /// Virtual input (vMix Virtual Input, VirtualInput.swift): id of the input whose picture it shares; "" = normal input
     var virtualOf: String = ""
 
@@ -727,6 +729,7 @@ struct InputConfig: Codable, Identifiable, Equatable {
         cameraBrand = c.value(.cameraBrand, d.cameraBrand)
         sonyCamera = c.value(.sonyCamera, d.sonyCamera)
         sonyFingerprint = c.value(.sonyFingerprint, d.sonyFingerprint)
+        ccu = c.value(.ccu, d.ccu)
         virtualOf = c.value(.virtualOf, d.virtualOf)
         busSends = c.value(.busSends, d.busSends)
         mutedBuses = AudioBus.letters(c.value(.mutedBuses, d.mutedBuses))

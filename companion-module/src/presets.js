@@ -1,4 +1,5 @@
 import { combineRgb } from '@companion-module/base'
+import { addCcuPresets } from './ccu-presets.js'
 
 const WHITE = combineRgb(255, 255, 255)
 const BLACK = combineRgb(0, 0, 0)
@@ -232,6 +233,8 @@ export function presetDefinitions(state) {
 			{ id: 'me2_both', type: 'simple', name: 'Both MEs and Master', presets: me2Row4 },
 		],
 	})
+
+	addCcuPresets(state, p, S)
 
 	return { structure: S, presets: p }
 }
