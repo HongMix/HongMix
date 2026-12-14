@@ -9,7 +9,7 @@ func check(_ ok: Bool, _ msg: String) { if !ok { failures += 1; print("FAIL: \(m
 
 let W: CGFloat = 1920, H: CGFloat = 1080
 let expectedCells: [MultiViewLayoutKind: Int] = [.bigTop: 10, .bigBottom: 10, .bigLeft: 10, .bigRight: 10, .fourBig: 4,
-                                                  .grid9: 9, .grid16: 16]
+                                                  .grid9: 9, .grid16: 16, .me2: 6]
 
 for l in MultiViewLayoutKind.allCases {
     let r = l.rects(width: W, height: H)
