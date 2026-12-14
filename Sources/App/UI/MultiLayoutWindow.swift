@@ -72,7 +72,7 @@ struct MultiLayoutEditor: View {
     private var edited: Int { editing.flatMap { ml.multiLayout.scenes.indices.contains($0) && $0 != live ? $0 : nil } ?? live }
     private var hasScene: Bool { ml.multiLayout.scenes.indices.contains(edited) }
     /// Inputs that can go in a box (not this MultiLayout itself, no audio-only inputs).
-    private var sources: [InputSource] { engine.inputs.filter { $0.id != ml.id && $0.kind != .audio } }
+    private var sources: [InputSource] { engine.inputs.filter { $0.id != ml.id && !$0.kind.isAudioOnly } }
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {

@@ -668,7 +668,7 @@ struct InputGrid: View {
             }
             Toggle(L("타일 버튼은 마우스를 올렸을 때만"), isOn: $tileButtonsOnHover)
             Button(L("오디오 전용 입력만 접기")) {
-                engine.inputs.forEach { if $0.kind == .audio { $0.collapsed = true } }
+                engine.inputs.forEach { if $0.kind.isAudioOnly { $0.collapsed = true } }
             }
         }
     }
@@ -757,7 +757,7 @@ private struct FoldedInputRow: View {
             Button(L("속성…")) { sheet = SheetRequest(kind: input.kind, editing: input, mode: .properties) }
             Button(L("입력 설정…")) { sheet = SheetRequest(kind: input.kind, editing: input) }
             Button(L("가상 입력 복사")) { engine.createVirtualInput(of: input) }
-                .disabled(input.kind == .audio)
+                .disabled(input.kind.isAudioOnly)
         }
         .draggable(input.id.uuidString) { Text("\(number). \(input.name)").padding(6).background(Theme.panel) }
         .onDrop(of: FileDrop.dropTypes, isTargeted: nil) { providers in
@@ -1161,7 +1161,7 @@ struct InputBox: View {
             MultiLayoutBoxMenu(input: input)
             Divider()
             Button(L("가상 입력 복사")) { engine.createVirtualInput(of: input) }
-                .disabled(input.kind == .audio)
+                .disabled(input.kind.isAudioOnly)
                 .help(L("같은 화면을 다시 디코딩하지 않고 입력을 하나 더 만듭니다. 위치·자르기·레이어는 따로, 재생·소리는 원본을 따라갑니다."))
         }
     }
@@ -3079,7 +3079,7 @@ struct MultiLayoutBoxMenu: View {
     let input: InputSource
 
     var body: some View {
-        if let id = engine.previewID, id != input.id, input.kind != .audio,
+        if let id = engine.previewID, id != input.id, !input.kind.isAudioOnly,
            let m = engine.input(withID: id) as? MultiLayoutInput {
             MultiLayoutBoxMenuItems(ml: m, input: input, shownOnAir: engine.multiLayoutBoxMenuOnAir(m.id))
         }

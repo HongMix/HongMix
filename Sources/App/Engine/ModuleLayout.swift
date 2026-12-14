@@ -5,7 +5,7 @@ import Foundation
 /// new projects. Pure (no UI), so tests/modules runs it standalone.
 
 enum ModuleKind: String, Codable, CaseIterable, Identifiable {
-    case audioMixer, videoCue, talentCue, scoreboard, replay, ptz, prompter
+    case audioMixer, videoCue, talentCue, scoreboard, replay, ptz, prompter, audioPlayer
     var id: String { rawValue }
 
     var title: String {
@@ -17,6 +17,7 @@ enum ModuleKind: String, Codable, CaseIterable, Identifiable {
         case .replay: return "Replay"
         case .ptz: return "PTZ"
         case .prompter: return "Teleprompter"
+        case .audioPlayer: return "Audio Player"
         }
     }
 
@@ -29,6 +30,7 @@ enum ModuleKind: String, Codable, CaseIterable, Identifiable {
         case .replay: return "gobackward"
         case .ptz: return "video.circle"
         case .prompter: return "text.alignleft"
+        case .audioPlayer: return "music.note.list"
         }
     }
 
@@ -45,6 +47,7 @@ enum ModuleKind: String, Codable, CaseIterable, Identifiable {
         case .replay: return 300
         case .ptz: return 220
         case .prompter: return 240
+        case .audioPlayer: return 250
         }
     }
 
@@ -57,6 +60,7 @@ enum ModuleKind: String, Codable, CaseIterable, Identifiable {
         case .replay: return 380
         case .ptz: return 260
         case .prompter: return 300
+        case .audioPlayer: return 300
         }
     }
 
