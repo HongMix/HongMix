@@ -898,6 +898,7 @@ struct InputBox: View {
     @AppStorage("tileButtonsOnHover") private var buttonsOnHover = false
     @AppStorage(ReplaySlotChip.tidyKey) private var tidyTiles = false   // option, off by default
     @ViewState private var hovering = false
+    @ViewState private var confirmNDIReconnect = false
     /// A HyperDeck linked to this input puts its clip and buttons under the picture (option, off by default).
     @AppStorage(HyperDeckEngine.enabledKey) private var hyperdeckOn = false
 
@@ -1163,7 +1164,27 @@ struct InputBox: View {
             Button(L("가상 입력 복사")) { engine.createVirtualInput(of: input) }
                 .disabled(input.kind == .audio)
                 .help(L("같은 화면을 다시 디코딩하지 않고 입력을 하나 더 만듭니다. 위치·자르기·레이어는 따로, 재생·소리는 원본을 따라갑니다."))
+            if input is NDIInput {
+                Divider()
+                Button(L("NDI 다시 연결")) {
+                    // on air: ask first (the picture holds still for a moment while it reconnects)
+                    if engine.tally(of: input) == 1 { confirmNDIReconnect = true } else { reconnectNDI() }
+                }
+                .help(L("NDI 수신을 바로 새로 시작합니다. 송신기 주소를 다시 찾고 재시도 대기를 건너뜁니다. 다시 연결되는 동안 마지막 화면이 잠깐 멈춰 보입니다."))
+            }
         }
+        .alert(L("이 NDI 입력은 지금 방송 중입니다. 다시 연결할까요?"), isPresented: $confirmNDIReconnect) {
+            Button(L("NDI 다시 연결")) { reconnectNDI() }
+            Button(L("취소"), role: .cancel) { }
+        } message: {
+            Text(L("다시 연결되는 동안 마지막 화면이 잠깐 멈춰 보입니다."))
+        }
+    }
+
+    /// Only sets a flag for the NDI receive thread: never blocks the main or render thread.
+    private func reconnectNDI() {
+        guard let n = input as? NDIInput else { return }
+        engine.lastMessage = n.reconnect() ? Lf("%@: NDI 다시 연결 중", input.name) : L("NDI 수신기가 열려 있지 않습니다")
     }
 
     // One tile layout for every size and input kind (compact or expanded), so buttons never

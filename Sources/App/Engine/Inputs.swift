@@ -434,6 +434,17 @@ final class NDIInput: CallbackInput {
         return handle.map { mc_ndi_recv_link($0) != 0 } ?? false
     }
 
+    /// Operator "Reconnect NDI": the receive thread drops its receiver and makes a fresh one at once (the
+    /// sender's address is looked up again), skipping the 10/20/40 s backoff. Only sets an atomic flag, so it
+    /// never blocks the caller; the input, its tally and its last picture stay. false = no receiver is open.
+    @discardableResult
+    func reconnect() -> Bool {
+        tallyLock.lock(); defer { tallyLock.unlock() }
+        guard let h = handle else { return false }
+        mc_ndi_recv_reconnect(h)
+        return true
+    }
+
     /// Diagnostics (API state): longest video callback / longest gap between audio frames (ms), then reset.
     func receiveDiagnostics() -> (videoCallbackMs: Double, audioGapMs: Double) {
         tallyLock.lock(); defer { tallyLock.unlock() }

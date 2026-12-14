@@ -52,7 +52,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [타이틀 · 데이터 · 시계 · 자막 (Titles & Data)](#타이틀--데이터--시계--자막-titles--data) | 57 | 59 | 27 |
 | [목록 · 미디어 · Video Cue (Lists & Media)](#목록--미디어--video-cue-lists--media) | 46 | 47 | 17 |
 | [웹 브라우저 (Browser)](#웹-브라우저-browser) | 9 | 9 | 1 |
-| [NDI / SRT / OMT](#ndi--srt--omt) | 3 | 3 | 1 |
+| [NDI / SRT / OMT](#ndi--srt--omt) | 4 | 4 | 2 |
 | [멀티뷰 · 모니터 · MultiLayout (MultiView)](#멀티뷰--모니터--multilayout-multiview) | 15 | 17 | 12 |
 | [리플레이 (Replay)](#리플레이-replay) | 33 | 46 | 2 |
 | [Talent Cue · 프롬프터 (Talent/Prompter)](#talent-cue--프롬프터-talentprompter) | 20 | 20 | 20 |
@@ -61,7 +61,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [창 · 화면 (Windows & UI)](#창--화면-windows--ui) | 17 | 18 | 18 |
 | [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 60 | 67 | 45 |
 | [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 20 | 20 | 20 |
-| **합계** | **473** | **654** | **249** |
+| **합계** | **474** | **655** | **250** |
 
 ## 전환 (Transition)
 
@@ -416,6 +416,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 |---|---|---|
 | `NDISelectSourceByName` | Input=NDI, Value=source name | NDI 입력의 소스를 바꿉니다. |
 | `NDISelectSourceByIndex` | Input=NDI, Value=index (0-based) | 찾은 NDI 소스 목록의 n번째(0부터)로 바꿉니다. |
+| `NDIReconnect` <sup>HM</sup> | Input=NDI | NDI 입력을 바로 다시 연결합니다. 새 수신기가 송신기 주소를 다시 찾고, 재시도 대기를 건너뜁니다. 새 프레임이 올 때까지 마지막 화면이 남습니다. |
 | `OMTSelectSourceByName` <sup>HM</sup> | Input=OMT, Value=HOST (Source) or omt://host:port | OMT 입력의 소스를 바꿉니다. |
 
 ## 멀티뷰 · 모니터 · MultiLayout (MultiView)

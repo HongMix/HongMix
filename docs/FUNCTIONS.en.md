@@ -52,7 +52,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Titles, Data, Clocks & Captions](#titles-data-clocks--captions) | 57 | 59 | 27 |
 | [Lists, Media & Video Cue](#lists-media--video-cue) | 46 | 47 | 17 |
 | [Browser](#browser) | 9 | 9 | 1 |
-| [NDI / SRT / OMT](#ndi--srt--omt) | 3 | 3 | 1 |
+| [NDI / SRT / OMT](#ndi--srt--omt) | 4 | 4 | 2 |
 | [MultiView, Monitors & MultiLayout](#multiview-monitors--multilayout) | 15 | 17 | 12 |
 | [Replay](#replay) | 33 | 46 | 2 |
 | [Talent Cue & Prompter](#talent-cue--prompter) | 20 | 20 | 20 |
@@ -61,7 +61,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Windows & UI](#windows--ui) | 17 | 18 | 18 |
 | [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 60 | 67 | 45 |
 | [Test hooks](#appendix-test-hooks) | 20 | 20 | 20 |
-| **Total** | **473** | **654** | **249** |
+| **Total** | **474** | **655** | **250** |
 
 ## Transition
 
@@ -416,6 +416,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 |---|---|---|
 | `NDISelectSourceByName` | Input=NDI, Value=source name | Changes the source of an NDI input. |
 | `NDISelectSourceByIndex` | Input=NDI, Value=index (0-based) | Changes the source to entry n of the discovered NDI sources. |
+| `NDIReconnect` <sup>HM</sup> | Input=NDI | Reconnects an NDI input now: a fresh receiver looks up the sender again, skipping the retry wait. The last picture stays until the new frames arrive. |
 | `OMTSelectSourceByName` <sup>HM</sup> | Input=OMT, Value=HOST (Source) or omt://host:port | Changes the source of an OMT input. |
 
 ## MultiView, Monitors & MultiLayout

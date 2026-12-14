@@ -443,6 +443,9 @@ enum APIProcessor {
             var c = i.currentConfig()
             c.ndiSource = list[idx]
             e.replaceInput(i, with: c)
+        case "ndireconnect":                  // HongMix: Input=NDI — fresh receiver now, skipping the retry wait
+            guard let n = input as? NDIInput else { return "NDI input required" }
+            guard n.reconnect() else { return "NDI receiver not open" }
 
         case "omtselectsourcebyname":         // HongMix: OMT input, Value=HOST (Source) or omt://host:port
             guard let i = input, i.kind == .omt, !value.isEmpty else { return "OMT input/Value required" }
