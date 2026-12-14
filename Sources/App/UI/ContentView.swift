@@ -640,12 +640,12 @@ struct EngineStatsChips: View {
     }
 }
 
-/// 2.9.6 option (`defaults write <bundle id> statsChipsIsolated -bool true`, read at launch, off by default): the
+/// 2.9.6 (on by default; `defaults write <bundle id> statsChipsIsolated -bool false` = as before, read at launch): the
 /// FPS / Render / CPU chips in their own NSHostingView. Their once-a-second ObservableObject publish then updates only
 /// that small view graph; in the main window's graph it flushed a transaction that re-placed the whole input
 /// LazyVGrid (measureBackwards over the tiles) during a scroll — the largest main-thread cost in a 2.9.6 profile.
 struct StatsChipsHost: NSViewRepresentable {
-    static let enabled = UserDefaults.standard.bool(forKey: "statsChipsIsolated")
+    static let enabled = UserDefaults.standard.object(forKey: "statsChipsIsolated") as? Bool ?? true
     let engine: SwitcherEngine
 
     func makeNSView(context: Context) -> NSHostingView<AnyView> {
