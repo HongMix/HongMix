@@ -24,6 +24,7 @@
 #include "include/cef_life_span_handler.h"
 #include "include/cef_load_handler.h"
 #include "include/wrapper/cef_library_loader.h"
+#include "mc_web_ipc.h"
 #endif
 
 // ---------------------------------------------------------------------------------------------
@@ -59,6 +60,8 @@ int mc_web_init(void) { return 0; }
 int mc_web_preload(void) { return 0; }
 int mc_web_loaded(void) { return 0; }
 void mc_web_shutdown(void) {}
+void mc_web_set_out_of_process(int) {}
+int mc_web_out_of_process(void) { return 0; }
 mc_web *mc_web_open(const char *, int, int, int, int, int, mc_web_callbacks cb) {
     if (cb.on_closed) cb.on_closed(cb.user);
     return nullptr;
@@ -85,6 +88,9 @@ void mc_web_edit(mc_web *, int) {}
 namespace {
 
 CefScopedLibraryLoader *g_loader = nullptr;
+bool g_libLoaded = false;            // host only: loaded by explicit path (cef_load_library)
+std::string g_appBundle;             // host only: HongMix.app (the host's own bundle is inside it)
+bool g_remote = false;               // 2.9.6: Chromium runs in the helper process (mc_web_remote.mm)
 bool g_inited = false;
 bool g_failed = false;
 NSTimer *g_pumpTimer = nil;          // watchdog (main thread)
@@ -394,18 +400,34 @@ CefMouseEvent mouseEvent(int x, int y, int mods) {
     return e;
 }
 
-std::string bundlePath(NSString *sub) {
-    return std::string([[[[NSBundle mainBundle] bundlePath] stringByAppendingPathComponent:sub] UTF8String]);
+NSString *appBundleNS() {
+    return g_appBundle.empty() ? [[NSBundle mainBundle] bundlePath] : [NSString stringWithUTF8String:g_appBundle.c_str()];
 }
+std::string bundlePath(NSString *sub) {
+    return std::string([[appBundleNS() stringByAppendingPathComponent:sub] UTF8String]);
+}
+NSString *frameworksPath() { return [appBundleNS() stringByAppendingPathComponent:@"Contents/Frameworks"]; }
 
 }  // namespace
 
 extern "C" {
 
+void mc_web_set_app_bundle(const char *path) { g_appBundle = path ? path : ""; }
+
+void mc_web_set_out_of_process(int on) {
+    if (g_loader || g_libLoaded || g_inited) return;          // Chromium is already in this process
+    if (!on) { g_remote = false; return; }
+    NSString *host = [appBundleNS() stringByAppendingPathComponent:
+                      @"Contents/Helpers/HongMix Web Host.app/Contents/MacOS/HongMix Web Host"];
+    g_remote = [[NSFileManager defaultManager] isExecutableFileAtPath:host];
+    if (!g_remote) NSLog(@"[mc_web] out-of-process Chromium asked for, but %@ is missing: in-process as before", host);
+}
+int mc_web_out_of_process(void) { return g_remote; }
+
 int mc_web_available(void) {
-    NSString *fw = [[[NSBundle mainBundle] privateFrameworksPath]
+    NSString *fw = [frameworksPath()
         stringByAppendingPathComponent:@"Chromium Embedded Framework.framework/Chromium Embedded Framework"];
-    NSString *helper = [[[NSBundle mainBundle] privateFrameworksPath]
+    NSString *helper = [frameworksPath()
         stringByAppendingPathComponent:@"HongMix Helper.app/Contents/MacOS/HongMix Helper"];
     return [[NSFileManager defaultManager] fileExistsAtPath:fw] &&
            [[NSFileManager defaultManager] fileExistsAtPath:helper] && !g_failed;
@@ -425,8 +447,19 @@ const char *mc_web_version(void) {
    a decoder thread freeing memory at that moment crashed inside them, so HongMix loads it at launch, before any
    engine thread exists (HongMixMain), not when the first browser input starts — e.g. one added during a show. */
 int mc_web_preload(void) {
-    if (g_loader) return 1;
+    if (g_remote) return mc_web_available();   // nothing to load here: the helper process loads Chromium
+    if (g_loader || g_libLoaded) return 1;
     if (g_failed || !mc_web_available()) return 0;
+    if (!g_appBundle.empty()) {                // host: the framework is in HongMix.app, not next to us
+        std::string fw = bundlePath(@"Contents/Frameworks/Chromium Embedded Framework.framework/Chromium Embedded Framework");
+        if (!cef_load_library(fw.c_str())) {
+            NSLog(@"[mc_web] failed to load the Chromium Embedded Framework");
+            g_failed = true;
+            return 0;
+        }
+        g_libLoaded = true;
+        return 1;
+    }
     g_loader = new CefScopedLibraryLoader();
     if (!g_loader->LoadInMain()) {
         NSLog(@"[mc_web] failed to load the Chromium Embedded Framework");
@@ -438,14 +471,15 @@ int mc_web_preload(void) {
     return 1;
 }
 
-int mc_web_loaded(void) { return g_loader != nullptr; }
+int mc_web_loaded(void) { return g_remote ? mc_web_available() : (g_loader != nullptr || g_libLoaded); }
 
 int mc_web_init(void) {
+    if (g_remote) return mc_web_available() && mcr_init();
     if (g_inited) return 1;
     if (g_failed || !mc_web_available()) return 0;
     // 2.9.5: Chromium is loaded only at launch (its malloc hook can't safely go in while engine threads run, and
     // once in, every allocation of the process goes through it). Not loaded then = not this session.
-    if (!g_loader) return 0;
+    if (!g_loader && !g_libLoaded) return 0;
     installCefAppProtocol();
     if (![NSApp conformsToProtocol:@protocol(CefAppProtocol)]) {
         NSLog(@"[mc_web] NSApp (%@) is not a CefAppProtocol application — check NSPrincipalClass", [NSApp class]);
@@ -466,7 +500,7 @@ int mc_web_init(void) {
     s.log_severity = LOGSEVERITY_WARNING;
     CefString(&s.browser_subprocess_path) = bundlePath(@"Contents/Frameworks/HongMix Helper.app/Contents/MacOS/HongMix Helper");
     CefString(&s.framework_dir_path) = bundlePath(@"Contents/Frameworks/Chromium Embedded Framework.framework");
-    CefString(&s.main_bundle_path) = std::string([[[NSBundle mainBundle] bundlePath] UTF8String]);
+    CefString(&s.main_bundle_path) = std::string([appBundleNS() UTF8String]);
     NSString *support = [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES) firstObject];
     NSString *cache = [support stringByAppendingPathComponent:@"HongMix/Browser"];
     [[NSFileManager defaultManager] createDirectoryAtPath:cache withIntermediateDirectories:YES attributes:nil error:nil];
@@ -502,6 +536,7 @@ int mc_web_init(void) {
 }
 
 void mc_web_shutdown(void) {
+    if (g_remote) { mcr_shutdown(); return; }
     if (!g_inited) return;
     for (Client *c : std::set<Client *>(g_clients)) {
         c->markClosed();
@@ -523,10 +558,12 @@ void mc_web_shutdown(void) {
     }
     delete g_loader;
     g_loader = nullptr;
+    if (g_libLoaded) { cef_unload_library(); g_libLoaded = false; }
 }
 
 mc_web *mc_web_open(const char *url, int width, int height, int fps, int transparent, int popups,
                     mc_web_callbacks cb) {
+    if (g_remote) return mcr_open(url, width, height, fps, transparent, popups, cb);
     if (!mc_web_init()) {
         if (cb.on_closed) cb.on_closed(cb.user);      // no Client: hand `user` back right away
         return nullptr;
@@ -550,6 +587,7 @@ mc_web *mc_web_open(const char *url, int width, int height, int fps, int transpa
 }
 
 void mc_web_close(mc_web *w) {
+    if (g_remote) { mcr_close(w); return; }
     if (!w) return;
     if (w->client) {
         w->client->markClosed();
@@ -560,13 +598,15 @@ void mc_web_close(mc_web *w) {
 
 void mc_web_navigate(mc_web *w, const char *url) {
     if (!w || !url) return;
+    if (g_remote) { mcr_simple(w, MCW_NAVIGATE, nullptr, 0, url); return; }
     if (w->client->browser()) w->client->browser()->GetMainFrame()->LoadURL(url);
     else w->client->setPendingURL(url);
 }
-void mc_web_reload(mc_web *w) { if (w && w->client->browser()) w->client->browser()->Reload(); }
-void mc_web_back(mc_web *w) { if (w && w->client->browser()) w->client->browser()->GoBack(); }
-void mc_web_forward(mc_web *w) { if (w && w->client->browser()) w->client->browser()->GoForward(); }
+void mc_web_reload(mc_web *w) { if (g_remote) { mcr_simple(w, MCW_RELOAD, nullptr, 0, nullptr); return; } if (w && w->client->browser()) w->client->browser()->Reload(); }
+void mc_web_back(mc_web *w) { if (g_remote) { mcr_simple(w, MCW_BACK, nullptr, 0, nullptr); return; } if (w && w->client->browser()) w->client->browser()->GoBack(); }
+void mc_web_forward(mc_web *w) { if (g_remote) { mcr_simple(w, MCW_FORWARD, nullptr, 0, nullptr); return; } if (w && w->client->browser()) w->client->browser()->GoForward(); }
 void mc_web_set_fps(mc_web *w, int fps) {
+    if (g_remote) { int32_t a[1] = {fps}; mcr_simple(w, MCW_SET_FPS, a, 1, nullptr); return; }
     auto h = host(w);
     if (!h) return;
     int was = h->GetWindowlessFrameRate();
@@ -574,6 +614,7 @@ void mc_web_set_fps(mc_web *w, int fps) {
     if (fps > was) h->Invalidate(PET_VIEW);   // faster again: paint now instead of after the slow frame's wait
 }
 void mc_web_eval_js(mc_web *w, const char *js) {
+    if (g_remote) { if (js) mcr_simple(w, MCW_EVAL_JS, nullptr, 0, js); return; }
     if (w && js && w->client->browser()) {
         CefRefPtr<CefFrame> f = w->client->browser()->GetMainFrame();
         f->ExecuteJavaScript(js, f->GetURL(), 0);
@@ -581,9 +622,15 @@ void mc_web_eval_js(mc_web *w, const char *js) {
 }
 
 void mc_web_mouse_move(mc_web *w, int x, int y, int mods, int leave) {
+    if (g_remote) { int32_t a[4] = {x, y, mods, leave}; mcr_simple(w, MCW_MOUSE_MOVE, a, 4, nullptr); return; }
     if (auto h = host(w)) h->SendMouseMoveEvent(mouseEvent(x, y, mods), leave != 0);
 }
 void mc_web_mouse_button(mc_web *w, int x, int y, int button, int up, int clicks, int mods) {
+    if (g_remote) {
+        int32_t a[6] = {x, y, button, up, clicks, mods};
+        mcr_simple(w, MCW_MOUSE_BUTTON, a, 6, nullptr);
+        return;
+    }
     auto h = host(w);
     if (!h) return;
     if (!up) h->SetFocus(true);
@@ -591,9 +638,15 @@ void mc_web_mouse_button(mc_web *w, int x, int y, int button, int up, int clicks
     h->SendMouseClickEvent(mouseEvent(x, y, mods), t, up != 0, clicks > 0 ? clicks : 1);
 }
 void mc_web_mouse_wheel(mc_web *w, int x, int y, int dx, int dy, int mods) {
+    if (g_remote) { int32_t a[5] = {x, y, dx, dy, mods}; mcr_simple(w, MCW_MOUSE_WHEEL, a, 5, nullptr); return; }
     if (auto h = host(w)) h->SendMouseWheelEvent(mouseEvent(x, y, mods), dx, dy);
 }
 void mc_web_key(mc_web *w, int type, int mac_code, int win_code, uint16_t ch, uint16_t unmod, int mods) {
+    if (g_remote) {
+        int32_t a[6] = {type, mac_code, win_code, ch, unmod, mods};
+        mcr_simple(w, MCW_KEY, a, 6, nullptr);
+        return;
+    }
     auto h = host(w);
     if (!h) return;
     CefKeyEvent e;
@@ -605,8 +658,15 @@ void mc_web_key(mc_web *w, int type, int mac_code, int win_code, uint16_t ch, ui
     e.unmodified_character = unmod;
     h->SendKeyEvent(e);
 }
-void mc_web_focus(mc_web *w, int focus) { if (auto h = host(w)) h->SetFocus(focus != 0); }
+void mc_web_focus(mc_web *w, int focus) {
+    if (g_remote) { int32_t a[1] = {focus}; mcr_simple(w, MCW_FOCUS, a, 1, nullptr); return; }
+    if (auto h = host(w)) h->SetFocus(focus != 0); }
 void mc_web_ime_set_composition(mc_web *w, const char *utf8, int sel_start, int sel_end) {
+    if (g_remote) {
+        int32_t a[2] = {sel_start, sel_end};
+        if (utf8) mcr_simple(w, MCW_IME_SET, a, 2, utf8);
+        return;
+    }
     auto h = host(w);
     if (!h || !utf8) return;
     CefString text(utf8);
@@ -620,10 +680,14 @@ void mc_web_ime_set_composition(mc_web *w, const char *utf8, int sel_start, int 
     h->ImeSetComposition(text, lines, CefRange::InvalidRange(), CefRange((uint32_t)sel_start, (uint32_t)sel_end));
 }
 void mc_web_ime_commit(mc_web *w, const char *utf8) {
+    if (g_remote) { mcr_simple(w, MCW_IME_COMMIT, nullptr, 0, utf8 ? utf8 : ""); return; }
     if (auto h = host(w)) h->ImeCommitText(CefString(utf8 ? utf8 : ""), CefRange::InvalidRange(), 0);
 }
-void mc_web_ime_cancel(mc_web *w) { if (auto h = host(w)) h->ImeCancelComposition(); }
+void mc_web_ime_cancel(mc_web *w) {
+    if (g_remote) { mcr_simple(w, MCW_IME_CANCEL, nullptr, 0, nullptr); return; }
+    if (auto h = host(w)) h->ImeCancelComposition(); }
 void mc_web_edit(mc_web *w, int cmd) {
+    if (g_remote) { int32_t a[1] = {cmd}; mcr_simple(w, MCW_EDIT, a, 1, nullptr); return; }
     if (!w || !w->client->browser()) return;
     CefRefPtr<CefFrame> f = w->client->browser()->GetFocusedFrame();
     if (!f) f = w->client->browser()->GetMainFrame();

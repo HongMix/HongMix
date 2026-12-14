@@ -13,6 +13,7 @@ enum HongMixMain {
             // browser input added later (even during a show) can't race a decoder freeing memory (EXC_BREAKPOINT)
             StorageManager.beforeLaunch()      // a browser cache clear asked for last time (before Chromium loads)
             // 2.9.5: only when the saved session uses Chromium (or the option says always): see ChromiumLoad
+            ChromiumLoad.configureAtLaunch()   // 2.9.6: experimental out-of-process Chromium (default off)
             if ChromiumLoad.shouldPreload() { _ = mc_web_preload() }
             HongMixApp.main()
         }

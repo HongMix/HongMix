@@ -3571,5 +3571,7 @@
   "찾은 것이 없습니다": "Nothing found",
   "메인 디스플레이 주사율(%@ Hz)이 프로젝트 프레임(%@)과 맞지 않습니다. 시스템 설정 › 디스플레이 › 주사율을 %@ Hz로 바꾸면 썸네일과 미리보기가 더 부드럽게 움직입니다.": "The main display's refresh rate (%@ Hz) doesn't match the project frame rate (%@). Set System Settings › Displays › Refresh Rate to %@ Hz for smoother thumbnails and previews.",
   "NDI를 UYVY로 받기 (실험적)": "Receive NDI as UYVY (experimental)",
-  "NDI 입력을 BGRA 대신 UYVY(4:2:2)로 받아 입력마다 메모리와 복사량을 절반으로 줄입니다. 알파가 있는 소스는 그대로 BGRA로 받습니다. NDI 입력을 다시 시작하면 적용됩니다.": "Receives NDI inputs as UYVY (4:2:2) instead of BGRA, halving the memory and copying per input. Sources with alpha still arrive as BGRA. Takes effect when the NDI input restarts."
+  "NDI 입력을 BGRA 대신 UYVY(4:2:2)로 받아 입력마다 메모리와 복사량을 절반으로 줄입니다. 알파가 있는 소스는 그대로 BGRA로 받습니다. NDI 입력을 다시 시작하면 적용됩니다.": "Receives NDI inputs as UYVY (4:2:2) instead of BGRA, halving the memory and copying per input. Sources with alpha still arrive as BGRA. Takes effect when the NDI input restarts.",
+  "Chromium 별도 프로세스 (실험적)": "Chromium in a separate process (experimental)",
+  "Chromium을 HongMix 안에 올리지 않고 작은 도우미 프로그램(HongMix Web Host)에서 돌립니다. Chromium이 앱 전체의 메모리 관리를 바꾸지 않아 NDI 수신과 함께 쓸 때 더 안전합니다. 도우미가 멈추면 브라우저 입력을 1·2·4초 뒤 다시 엽니다. 화면은 GPU로 넘겨받아 한 번 더 복사합니다. 켜면 브라우저 입력을 언제든 Chromium으로 열 수 있습니다. 앱을 다시 시작하면 적용됩니다.": "Runs Chromium in a small helper program (HongMix Web Host) instead of inside HongMix. Chromium then can't change how the whole app manages memory, which is safer alongside NDI receive. If the helper stops, browser inputs reopen after 1, 2 and 4 seconds. Pages arrive over the GPU with one extra copy. While on, browser inputs can use Chromium at any time. Takes effect when the app restarts."
 }

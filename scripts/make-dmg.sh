@@ -127,6 +127,9 @@ strip -S -x "$SA/Contents/MacOS/$PRODUCT" 2>/dev/null || true
 # Backstage helper (same program): strip it too
 BSH="$SA/Contents/Helpers/HongMix Backstage.app/Contents/MacOS/HongMix Backstage"
 [ -f "$BSH" ] && { strip -S -x "$BSH" 2>/dev/null || true; }
+# 2.9.6: Chromium host (experimental out-of-process mode): strip it too
+WHH="$SA/Contents/Helpers/HongMix Web Host.app/Contents/MacOS/HongMix Web Host"
+[ -f "$WHH" ] && { strip -S -x "$WHH" 2>/dev/null || true; }
 # 오픈소스 고지 (FFmpeg, SRT, NDI, Chromium …)
 [ -f docs/THIRD-PARTY-NOTICES.txt ] && cp docs/THIRD-PARTY-NOTICES.txt "$SA/Contents/Resources/"
 mkdir -p "$SA/Contents/Resources/licenses"

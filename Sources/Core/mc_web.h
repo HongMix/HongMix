@@ -37,6 +37,12 @@ int mc_web_preload(void);              /* load the framework only (at launch, be
 int mc_web_loaded(void);               /* 2.9.5: the framework was loaded (at launch); 0 = never this session */
 int mc_web_init(void);                 /* lazy, idempotent; 1 = ready */
 void mc_web_shutdown(void);
+/* 2.9.6 (experimental, option chromiumOutOfProcess): run Chromium in the "HongMix Web Host" helper process
+   instead of loading it here (mc_web_ipc.h). Call once at launch, before mc_web_preload(); ignored once Chromium
+   is loaded in-process or when the helper is missing. Then mc_web_loaded() is 1 without loading anything, and
+   the whole API below talks to the helper. */
+void mc_web_set_out_of_process(int on);
+int mc_web_out_of_process(void);
 
 /* What window.open / target=_blank do. */
 enum {

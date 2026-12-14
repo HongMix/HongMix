@@ -93,8 +93,15 @@ CEFFLAGS=(-std=c++20 -fno-rtti -fno-exceptions -arch arm64 -isysroot "$SDK" -mma
 if [ -f "$CEF_WRAPPER" ] && [ -d "$CEF_FW" ]; then
   echo "== 내장 브라우저 엔진 (CEF $(cat $CEF/CEF_DIST.txt 2>/dev/null | sed -E 's/cef_binary_([^+]+).*/\1/'))"
   clang++ "${CEFFLAGS[@]}" -I"$CEF" -DMC_HAVE_CEF=1 -fobjc-arc -c Sources/Core/mc_web.mm -o "$OBJ/mc_web.o" >>"$LOG" 2>&1 || fail
-  OBJS+=("$OBJ/mc_web.o" "$CEF_WRAPPER")
+  # 2.9.6 (experimental, option chromiumOutOfProcess): the app side of "Chromium in its own process"
+  clang++ "${CEFFLAGS[@]}" -fobjc-arc -c Sources/Core/mc_web_remote.mm -o "$OBJ/mc_web_remote.o" >>"$LOG" 2>&1 || fail
+  OBJS+=("$OBJ/mc_web.o" "$OBJ/mc_web_remote.o" "$CEF_WRAPPER")
   clang++ "${CEFFLAGS[@]}" -I"$CEF" Sources/Core/mc_web_helper.cpp "$CEF_WRAPPER" -o "$OBJ/HongMix Helper" >>"$LOG" 2>&1 || fail
+  # …and its host: the same engine (mc_web.o) in a small helper that HongMix starts only with that option on
+  clang++ "${CEFFLAGS[@]}" -I"$CEF" -fobjc-arc -c Sources/Core/mc_web_host.mm -o "$OBJ/mc_web_host.o" >>"$LOG" 2>&1 || fail
+  clang++ "${CEFFLAGS[@]}" "$OBJ/mc_web_host.o" "$OBJ/mc_web.o" "$OBJ/mc_web_remote.o" "$CEF_WRAPPER" \
+    -framework AppKit -framework IOSurface -framework Metal -framework CoreFoundation \
+    -o "$OBJ/HongMix Web Host" >>"$LOG" 2>&1 || fail
   HAVE_CEF=1
 else
   # 2.9.5: soak / release-like builds must not silently lose Chromium (a no-CEF build also has no CEF allocator,
@@ -172,6 +179,25 @@ if [ "$HAVE_CEF" = 1 ]; then
   cp "$CEF/CREDITS.html" "$APP/Contents/Resources/CREDITS.html" 2>/dev/null
   cp "$CEF/LICENSE.txt" "$APP/Contents/Resources/CEF-LICENSE.txt" 2>/dev/null
   # Chromium looks for these helper bundles next to the framework (one binary, five roles)
+  # 2.9.6: Chromium host for the experimental out-of-process mode (Contents/Helpers, own bundle id, no Dock icon)
+  WH="$APP/Contents/Helpers/HongMix Web Host.app"
+  rm -rf "$WH"; mkdir -p "$WH/Contents/MacOS"
+  cp "$OBJ/HongMix Web Host" "$WH/Contents/MacOS/HongMix Web Host"
+  cat > "$WH/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>HongMix Web Host</string>
+<key>CFBundleIdentifier</key><string>com.hongseunghoon.HongMix.webhost</string>
+<key>CFBundleName</key><string>HongMix Web Host</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>LSUIElement</key><string>1</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+</dict></plist>
+PLIST
   for SUFFIX in "" " (GPU)" " (Renderer)" " (Plugin)" " (Alerts)"; do
     H="$APP/Contents/Frameworks/HongMix Helper$SUFFIX.app"
     mkdir -p "$H/Contents/MacOS"
@@ -236,6 +262,7 @@ fi
 if [ "$HAVE_CEF" = 1 ]; then
   codesign --force --sign "$SIGN_ID" "$APP/Contents/Frameworks/Chromium Embedded Framework.framework" >>"$LOG" 2>&1
   for H in "$APP/Contents/Frameworks/"HongMix\ Helper*.app; do codesign --force --sign "$SIGN_ID" "$H" >>"$LOG" 2>&1; done
+  codesign --force --sign "$SIGN_ID" "$APP/Contents/Helpers/HongMix Web Host.app" >>"$LOG" 2>&1
 fi
 codesign --force --sign "$SIGN_ID" "$APP" >>"$LOG" 2>&1 || echo "  (codesign 경고 — 로그 참고)"
 

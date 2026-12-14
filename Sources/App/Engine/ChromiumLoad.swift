@@ -12,9 +12,18 @@ import Foundation
 enum ChromiumLoad {
     /// Option (Settings > Engine): load Chromium at every launch, as before 2.9.5. Default off.
     static let alwaysKey = "chromiumAlwaysPreload"
+    /// 2.9.6 option (Settings > Engine, experimental, default off): Chromium runs in its own helper process
+    /// ("HongMix Web Host"), so its allocator never becomes HongMix's malloc. Read once at launch.
+    static let outOfProcessKey = "chromiumOutOfProcess"
+
+    /// main(), first: switch the engine to the helper process when the option is on (before anything loads).
+    static func configureAtLaunch() {
+        if UserDefaults.standard.bool(forKey: outOfProcessKey) { mc_web_set_out_of_process(1) }
+    }
 
     /// main(), before the app starts: load CEF now?
     static func shouldPreload() -> Bool {
+        if mc_web_out_of_process() != 0 { return false }   // nothing to load into HongMix: the helper does it
         if UserDefaults.standard.bool(forKey: alwaysKey) { return true }
         guard let data = try? Data(contentsOf: ProjectFile.autosaveURL) else { return false }
         return sessionUsesChromium(data)
@@ -28,7 +37,7 @@ enum ChromiumLoad {
         return inputs.contains { ($0["kind"] as? String) == InputKind.browser.rawValue && ($0["browserUseWebKit"] as? Bool) != true }
     }
 
-    /// This session has Chromium (it was loaded at launch).
+    /// This session has Chromium (loaded at launch, or out of process: always ready, even for inputs added later).
     static var loaded: Bool { mc_web_loaded() != 0 }
     /// The build has Chromium but this session didn't load it: Chromium inputs use WebKit until the next launch.
     static var afterRestart: Bool { mc_web_available() != 0 && !loaded }
