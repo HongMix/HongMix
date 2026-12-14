@@ -260,6 +260,12 @@ struct MultiViewConfig: Codable, Identifiable, Equatable {
     /// Slots for every cell of the current layout.
     var resolvedSlots: [MultiViewSlot] { (0..<layout.cellCount).map(slot) }
 
+    /// 3.0.0: whether any cell shows `target`, without building `resolvedSlots` (the render loop asks per frame).
+    func shows(_ target: MultiViewSlot) -> Bool {
+        for i in 0..<layout.cellCount where slot(i) == target { return true }
+        return false
+    }
+
     /// Slots with every Auto cell turned into the input it shows (the n-th Auto cell = input n), or .empty.
     /// The renderer and the editor labels both use this, so they always agree.
     func cellTargets(inputIDs: [UUID]) -> [MultiViewSlot] {

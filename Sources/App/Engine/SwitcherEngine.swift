@@ -2921,15 +2921,17 @@ final class SwitcherEngine {
         if avs?.testToPGM == true, let tsig = avs?.test { for i in layers.indices { layers[i] = i == 0 ? layer(tsig) : LayerInput.empty } }
         let code = st.mes[0].transitionActive && avs?.testToPGM != true ? st.mes[0].transition.shaderCode : 0
         let liveOuts = outs.filter { $0.hasHandle }
+        // outputs with a directly chosen source don't need their bus rendered (3.0.0: built once per frame)
+        let neededBuses = Set(liveOuts.filter { $0.routing.source == nil }.map { $0.routing.bus })
         var me2Job: MetalMixer.MixJob?
         if st.mes.count > 1 {
             let me2 = BusSource.me(2)
-            let neededBusSources = Set(liveOuts.filter { $0.routing.source == nil }.map { $0.routing.bus })
+            let neededBusSources = neededBuses
                 .compactMap { (2...4).contains($0) ? st.busSources[$0 - 2] : nil }
             let shown = liveOuts.contains { $0.routing.source == me2 } || neededBusSources.contains(me2)
                 || st.fullscreenSource.map { st.resolved($0) } == me2 || st.displaySources.contains { $0.map { st.resolved($0) } == me2 }
                 || st.me2Monitors > 0
-                || st.multiViews.contains { $0.resolvedSlots.contains(.me2) }
+                || st.multiViews.contains { $0.shows(.me2) }
             if shown {
                 let m = st.mes[1]
                 me2Job = MetalMixer.MixJob(layers: meLayers(m, master: st.master, t: t2, find: find), t: t2,
@@ -2973,8 +2975,6 @@ final class SwitcherEngine {
 
         tickMarks.append(("program", CACurrentMediaTime()))
         // 3. Output 2–4 (only when something uses them)
-        // outputs with a directly chosen source don't need their bus rendered
-        let neededBuses = Set(liveOuts.filter { $0.routing.source == nil }.map { $0.routing.bus })
         var busFrames: [Int: CVPixelBuffer] = [:]
         if let p = program { busFrames[1] = p }
         let full = CGRect(x: 0, y: 0, width: fmt.width, height: fmt.height)
