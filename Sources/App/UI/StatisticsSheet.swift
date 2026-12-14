@@ -301,11 +301,19 @@ struct StatisticsSheet: View {
                         Text("\(st.late)").monospacedDigit().foregroundColor(st.late > 0 ? .orange : .primary)
                         Text("\(i.video.sourceDropped)").monospacedDigit()
                             .foregroundColor(i.video.sourceDropped > 0 ? .orange : .primary)
-                        Text(String(format: "%.0f ms", Double(i.audio.available) / 48.0)).monospacedDigit()
+                        let split = i.underflowSplit
+                        Text(String(format: "%.0f ms", Double(i.audio.available) / 48.0)
+                             + (split.jitterExtraMs > 0 ? String(format: " (+%d)", split.jitterExtraMs) : "")).monospacedDigit()
+                            .help(split.jitterExtraMs > 0 ? L("괄호: 적응형 지터 버퍼가 지금 더한 시간(ms)") : "")
                         // Both old columns counted the same `got < n` event in AudioMixer.mix.
                         // Show that one input-ring underrun once; output-ring underruns remain below.
-                        Text("\(audio.shortReads)").monospacedDigit()
-                            .foregroundColor(audio.shortReads > 0 ? .red : .primary)
+                        // 2.9.6: then (ring starved / source silent), judged ~1.5 s after each underrun
+                        (Text("\(audio.shortReads)").foregroundColor(audio.shortReads > 0 ? .red : .primary)
+                         + Text(split.starved + split.silent > 0 ? " (" : "").foregroundColor(.secondary)
+                         + Text(split.starved + split.silent > 0 ? "\(split.starved)" : "").foregroundColor(split.starved > 0 ? .red : .secondary)
+                         + Text(split.starved + split.silent > 0 ? " / \(split.silent))" : "").foregroundColor(.secondary))
+                            .monospacedDigit()
+                            .help(L("괄호: 링 부족 / 소스 무음. 링 부족 = 소리는 (늦게) 왔는데 HongMix 버퍼가 비었음 — HongMix 쪽 문제. 소스 무음 = 소스가 그동안 소리를 보내지 않음 (멈춤, 끊김, 손실). 언더런 뒤 약 1.5초에 판정합니다."))
                         let minPCM = audio.minReadAvailable.map { String(format: "%.0f", Double($0) / 48.0) } ?? "—"
                         let ffQueue = decoderAudio.map {
                             String(format: "%.0f/%.0f · %llu/%.0f",

@@ -3455,5 +3455,11 @@
   "충돌 반복": "Crash loop",
   "30초 안에 두 번 종료되어 다시 시작했습니다. NDI 입력을 1초 간격으로 하나씩 연결합니다.": "HongMix stopped twice within 30 seconds and was restarted. NDI inputs connect one at a time, 1 second apart.",
   "GPU 대기 한 번 (실험적)": "One GPU wait (experimental)",
-  "Program·Preview·버스·디스플레이가 패스마다가 아니라 프레임마다 한 번만 GPU를 기다립니다. 렌더는 조금 빨라지지만, 시험에서 NDI로 되돌려 받는 소리의 끊김이 늘었습니다. 앱을 다시 시작하면 적용됩니다.": "Program, Preview, buses and displays wait for the GPU once per frame instead of once per pass. Rendering gets a little faster, but in testing, sound received back over NDI had more dropouts. Takes effect when the app restarts."
+  "Program·Preview·버스·디스플레이가 패스마다가 아니라 프레임마다 한 번만 GPU를 기다립니다. 렌더는 조금 빨라지지만, 시험에서 NDI로 되돌려 받는 소리의 끊김이 늘었습니다. 앱을 다시 시작하면 적용됩니다.": "Program, Preview, buses and displays wait for the GPU once per frame instead of once per pass. Rendering gets a little faster, but in testing, sound received back over NDI had more dropouts. Takes effect when the app restarts.",
+  "괄호: 적응형 지터 버퍼가 지금 더한 시간(ms)": "In parentheses: the time (ms) the adaptive jitter buffer adds right now",
+  "괄호: 링 부족 / 소스 무음. 링 부족 = 소리는 (늦게) 왔는데 HongMix 버퍼가 비었음 — HongMix 쪽 문제. 소스 무음 = 소스가 그동안 소리를 보내지 않음 (멈춤, 끊김, 손실). 언더런 뒤 약 1.5초에 판정합니다.": "In parentheses: ring starved / source silent. Ring starved = the sound arrived (late) but HongMix's buffer ran dry: a HongMix problem. Source silent = the source sent no sound for that time (stall, dropout, loss). Judged about 1.5 s after each underrun.",
+  "오디오 끊김 메우기 (실험적)": "Fill short audio gaps (experimental)",
+  "입력 소리가 잠깐 끊기면 무음 대신 마지막 10ms 소리를 이어 붙여 40ms 안에 서서히 줄입니다. 틱 소리가 줄어듭니다. 바로 적용됩니다.": "When an input's sound briefly drops out, the last 10 ms of sound is continued and faded out within 40 ms instead of cutting to silence. Fewer clicks. Takes effect immediately.",
+  "NDI·SRT 적응형 오디오 버퍼 (실험적)": "Adaptive audio buffer for NDI and SRT (experimental)",
+  "NDI·네트워크 스트림 입력의 소리가 늦게 와서 버퍼가 비면 버퍼를 40ms씩 늘리고 (최대 +200ms), 20초 동안 괜찮으면 천천히 줄입니다. 늘어난 만큼 그 입력의 소리가 늦어집니다 (통계에 표시). 바로 적용됩니다.": "When sound from an NDI or network stream input arrives late and its buffer runs dry, the buffer grows by 40 ms (up to +200 ms) and shrinks slowly after 20 s without trouble. That input's sound is delayed by the added time (shown in Statistics). Takes effect immediately."
 }

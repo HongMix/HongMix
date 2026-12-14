@@ -256,6 +256,16 @@ final class AudioMixer: ObservableObject {
     private let minusBuf = UnsafeMutablePointer<Float>.allocate(capacity: 48000 * 2)   // maxFrames stereo
     func setReturnAudio(_ mode: Int) { lock.lock(); returnMode = mode; lock.unlock() }
     private var routeActive = [Bool](repeating: false, count: 8)   // lock; render thread writes these rings
+    /// 2.9.6 options (AudioUnderflow, both off by default): under `lock`, read once per mix.
+    private var concealOn = false
+    private var adaptiveJitterOn = false
+    private var defaultsObserver: NSObjectProtocol?
+    /// Main thread / any thread: picks up Settings › Engine changes (UserDefaults), no restart needed.
+    func refreshUnderflowOptions() {
+        let c = UserDefaults.standard.bool(forKey: AudioUnderflow.concealKey)
+        let j = UserDefaults.standard.bool(forKey: AudioUnderflow.jitterKey)
+        lock.lock(); concealOn = c; adaptiveJitterOn = j; lock.unlock()
+    }
 
     // Output devices (8 bus routes + headphone monitor). AVAudioEngine stops for good on a device
     // unplug or sample-rate change, so every engine is supervised: configuration-change notifications
@@ -325,9 +335,14 @@ final class AudioMixer: ObservableObject {
         for i in 0..<8 { outs.append(OutputSlot(name: AudioMixer.slotNames[i], ring: routeRings[i])) }
         outs.append(OutputSlot(name: AudioMixer.slotNames[AudioMixer.monitorSlot], ring: monitorRing))
         slots = outs
+        refreshUnderflowOptions()
+        defaultsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: nil) {
+            [weak self] _ in self?.refreshUnderflowOptions()
+        }
     }
 
     deinit {
+        if let o = defaultsObserver { NotificationCenter.default.removeObserver(o) }
         // No outputQueue.sync here: the last reference may be dropped on that queue.
         retryTimer?.cancel()
         if let block = deviceListener {
@@ -465,6 +480,8 @@ final class AudioMixer: ObservableObject {
         let hpGain = headphonesGain
         let dk = duck
         let activeRoutes = routeActive
+        let conceal = concealOn
+        let adaptiveJitter = adaptiveJitterOn
         lock.unlock()
         // auto ducking: decide from the trigger inputs' level of the previous tick (≈10–20 ms behind)
         let dt = Float(n) / Float(AudioMixer.rate) * 1000
@@ -521,6 +538,15 @@ final class AudioMixer: ObservableObject {
             // Live sources run on their own clock and are read through the drift-compensating
             // resampler; transport-driven inputs (files, replay) keep the plain read.
             let live = Self.isLiveClocked(input.kind)
+            // 2.9.6: judge earlier underflows (source sent no audio / ring starved); a lock only every 0.5 s
+            let us = input.underflow
+            if us.judge.wantsWritten(at: mixNow), let v = us.judge.update(at: mixNow, written: ring.writtenFrames) {
+                input.recordUnderflowVerdict(silent: v.silent, starved: v.starved)
+                us.jitter.judged(silent: v.silent, starved: v.starved)
+            }
+            // 2.9.6 adaptive jitter buffer (option, off): NDI and network streams only
+            let adaptiveHere = adaptiveJitter && live && (input.kind == .ndi || input.kind == .stream)
+            if !adaptiveHere && us.jitter.extra > 0 { us.jitter.reset() }   // option turned off: back to the plain target
             // When audio follows video and this source is fully off-air, skip the
             // per-sample DSP. Keep the first block after a live fade in the normal path so the
             // gain ramp reaches zero cleanly; ISO recording and transition pre-roll also
@@ -584,7 +610,17 @@ final class AudioMixer: ObservableObject {
             // then releases its audio up to 1 s early and the lip-sync target below moves by the same amount.
             let signedDelay = AudioFX.clampedDelayMs(params.fx.delayMs, file: input.kind == .media) * 48
             let delay = max(0, signedDelay)
-            let fillTarget = cushion + delay
+            if adaptiveHere && input.mixPrimed {
+                // shrinking slowly through the drift resampler: the settled target moves with it, so the delay
+                // re-align below still reacts only to the operator's own delay (lip-sync compensation in step)
+                let taken = us.jitter.tick(at: mixNow, frames: n)
+                if taken > 0 { input.mixSettledTarget -= taken }
+            }
+            let fillTarget = cushion + delay + (adaptiveHere ? us.jitter.extra : 0)
+            if us.jitter.extra / 48 != us.publishedExtraMs {
+                us.publishedExtraMs = us.jitter.extra / 48
+                input.publishJitterExtra(ms: us.publishedExtraMs)
+            }
             // 2.8.10: an on-air re-align plays this block faded out, then skips `syncSkip` frames (1) or
             // re-primes (2) after it; the next sound fades in. Samples per tick stay n, so timing is unchanged.
             var syncAction = 0
@@ -649,6 +685,9 @@ final class AudioMixer: ObservableObject {
                     continue
                 }
             }
+            // 2.9.6 concealment (option): a live source re-priming after an underflow keeps sounding the
+            // fading echo of its last sound until that has died away (40 ms), instead of a hard silence
+            var concealOnly = false
             if !input.mixPrimed {
                 if avail >= n + fillTarget || (fileSync && avail >= n) {
                     input.mixPrimed = true
@@ -656,6 +695,8 @@ final class AudioMixer: ObservableObject {
                     input.mixSyncOff = 0; input.mixSyncAvg = nil
                     input.recordMixPrime()
                     if live { ring.resetDrift(keepRate: true) }
+                } else if conceal && us.concealed > 0 && us.concealed < AudioUnderflow.concealMax {
+                    concealOnly = true
                 } else {
                     meterScratch[input.id] = (0, 0)
                     if let iso = isoBufs[input.id] { iso.initialize(repeating: 0, count: n * 2) }
@@ -664,7 +705,10 @@ final class AudioMixer: ObservableObject {
                 }
             }
             let got: Int
-            if live {
+            if concealOnly {
+                AudioUnderflow.conceal(into: tmpBuf, frames: n, state: us)
+                got = n
+            } else if live {
                 // Last-resort safety net only (source burst / stall recovery): normal drift never
                 // gets here because the resampler holds the fill at `fillTarget`.
                 // 2.9.5: through the faded re-align below (this block fades out, the excess is skipped after
@@ -684,12 +728,18 @@ final class AudioMixer: ObservableObject {
                 }
                 got = ring.read(into: tmpBuf, frames: n)
             }
+            if conceal && got == n && !concealOnly { AudioUnderflow.remember(tmpBuf, frames: n, into: us) }
             // 2.9.5: a file that runs dry mid-block stepped from full level to silence (and back when it
             // resumed): fade the last sound out and the next sound in. Live sources: the drift reader does it.
             let underrunFade = got < n && !live && syncAction == 0
             if got < n {
-                (tmpBuf + got * 2).initialize(repeating: 0, count: (n - got) * 2)
+                // 2.9.6: silence, or with the option the concealment of the missing part
+                if conceal { AudioUnderflow.conceal(into: tmpBuf + got * 2, frames: n - got, state: us) }
+                else { (tmpBuf + got * 2).initialize(repeating: 0, count: (n - got) * 2) }
                 input.recordMixUnderflow()
+                us.judge.underflow(at: mixNow, written: ring.writtenFrames)
+                // adaptive buffer: a bigger target now costs nothing (a live ring re-primes below anyway)
+                if adaptiveHere { _ = us.jitter.underflow(at: mixNow) }
                 // Files: keep the stream primed after a brief underrun; requiring another
                 // cushion turns a one-block decoder hiccup into a longer dropout.
                 // Live: the drift-controlled cushion was fully drained, so the source really

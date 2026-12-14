@@ -87,6 +87,8 @@ struct EngineOptionsSettings: View {
     @AppStorage(InputFrameSync.key) private var frameSync = false
     @AppStorage(AudioBlockClock.key) private var ownClock = false
     @AppStorage(SwitcherEngine.singleGPUWaitKey) private var singleGPUWait = false
+    @AppStorage(AudioUnderflow.concealKey) private var concealUnderflow = false
+    @AppStorage(AudioUnderflow.jitterKey) private var adaptiveJitter = false
     @AppStorage("browserPopupMode") private var popupMode = 0
     @AppStorage(ChromiumLoad.alwaysKey) private var chromiumAlways = false
 
@@ -112,6 +114,12 @@ struct EngineOptionsSettings: View {
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(isOn: $ownClock) { untested(L("오디오 자체 클럭 (실험적)")) }
                 Text(L("오디오 믹스를 영상 렌더와 따로 10ms마다 돌립니다. 영상 렌더가 잠깐 멈춰도 출력 소리가 끊기지 않습니다. 리플레이·MultiCorder ISO 소리는 약 10–20ms 늦을 수 있습니다. 앱을 다시 시작하면 적용됩니다."))
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle(isOn: $concealUnderflow) { untested(L("오디오 끊김 메우기 (실험적)")) }
+                Text(L("입력 소리가 잠깐 끊기면 무음 대신 마지막 10ms 소리를 이어 붙여 40ms 안에 서서히 줄입니다. 틱 소리가 줄어듭니다. 바로 적용됩니다."))
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle(isOn: $adaptiveJitter) { untested(L("NDI·SRT 적응형 오디오 버퍼 (실험적)")) }
+                Text(L("NDI·네트워크 스트림 입력의 소리가 늦게 와서 버퍼가 비면 버퍼를 40ms씩 늘리고 (최대 +200ms), 20초 동안 괜찮으면 천천히 줄입니다. 늘어난 만큼 그 입력의 소리가 늦어집니다 (통계에 표시). 바로 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("Chromium 항상 미리 준비"), isOn: $chromiumAlways)
                 Text(L("끄면(기본) 마지막 세션에 Chromium 브라우저 입력이 있을 때만 시작할 때 Chromium을 준비합니다. 그 밖에는 브라우저 입력을 다음 시작까지 Safari/WebKit으로 표시합니다. Chromium은 앱 전체의 메모리 관리를 바꾸므로 쓰지 않을 때는 올리지 않는 편이 안전합니다. 앱을 다시 시작하면 적용됩니다."))

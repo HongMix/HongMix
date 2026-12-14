@@ -2017,6 +2017,11 @@ enum APIProcessor {
             // where a live source's sound arrives late: the longest gap between writes since the last read
             if x.hasSuffix(" />") { x.removeLast(3) }
             x += String(format: " audioWriteMaxGapMs=\"%.1f\"", i.audio.takeMaxWriteGapMs())
+            // 2.9.6: underflows judged ~1.5 s after they happen. Silent = the source sent no audio (stall, flap, loss);
+            // Starved = the sound came (late) but HongMix's ring ran dry: only this one is a HongMix problem.
+            let split = i.underflowSplit
+            x += String(format: " mixUnderflowsSourceSilent=\"%lld\" mixUnderflowsRingStarved=\"%lld\" audioJitterExtraMs=\"%d\"",
+                        split.silent, split.starved, split.jitterExtraMs)
             if let n = i as? NDIInput {
                 let d = n.receiveDiagnostics()
                 x += String(format: " ndiVideoCallbackMaxMs=\"%.1f\" ndiAudioGapMaxMs=\"%.1f\"", d.videoCallbackMs, d.audioGapMs)

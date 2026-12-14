@@ -884,6 +884,9 @@ final class AudioRing {
         return dueAnchor + Double(written - Int64(count) - dueIndex) / 48000
     }
 
+    /// 2.9.6: frames written since the ring was made (AudioUnderflow.Judge; mixer thread, every 0.5 s).
+    var writtenFrames: Int64 { lock.lock(); defer { lock.unlock() }; return written }
+
     var diagnostics: (available: Int, written: Int64, read: Int64, shortReads: Int64, minReadAvailable: Int?) {
         lock.lock(); defer { lock.unlock() }
         return (count, written, readFrames, shortReads, minAvailableAtRead)
