@@ -128,21 +128,37 @@ struct CCUWindow: View {
         }
     }
 
+    /// Strict grid: equal 16:9 cells, `gap` everywhere, sized so columns × rows fit the area, centred. The last row
+    /// keeps the grid's columns (empty cells stay empty), so nothing shifts. Laid out only when the size or the
+    /// tiles change, never per frame.
+    private static let gap: CGFloat = 6
+
     private var wall: some View {
         GeometryReader { g in
             let items = shown
             let (cols, w) = Self.fit(items.count, in: CGSize(width: g.size.width - 16, height: g.size.height - 16))
-            VStack(spacing: 6) {
-                ForEach(0..<max(1, (items.count + cols - 1) / max(1, cols)), id: \.self) { r in
-                    HStack(spacing: 6) {
-                        ForEach(items[min(items.count, r * cols)..<min(items.count, r * cols + cols)], id: \.id) { it in
-                            tile(it.slot, it.id).frame(width: w, height: w * 9 / 16)
-                        }
-                    }
-                }
+            let cellW = floor(w), cellH = floor(w * 9 / 16)
+            let rows = max(1, (items.count + cols - 1) / max(1, cols))
+            ZStack {
                 if items.isEmpty {
                     Text(L("카메라 입력이 없습니다. 카메라·NDI·DeckLink·스트림 입력이나 PTZ를 설정한 입력이 여기 나옵니다."))
                         .foregroundColor(.secondary)
+                } else {
+                    VStack(spacing: Self.gap) {
+                        ForEach(0..<rows, id: \.self) { r in
+                            HStack(spacing: Self.gap) {
+                                ForEach(0..<cols, id: \.self) { c in
+                                    let k = r * cols + c
+                                    if k < items.count {
+                                        tile(items[k].slot, items[k].id, size: CGSize(width: cellW, height: cellH))
+                                    } else {
+                                        Color.clear.frame(width: cellW, height: cellH)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .fixedSize()
                 }
             }
             .frame(width: g.size.width, height: g.size.height)
@@ -155,13 +171,13 @@ struct CCUWindow: View {
         var best: CGFloat = 0, cols = 1
         for c in 1...n {
             let rows = (n + c - 1) / c
-            let w = min((s.width - 6 * CGFloat(c - 1)) / CGFloat(c), (s.height - 6 * CGFloat(rows - 1)) / CGFloat(rows) * 16 / 9)
+            let w = min((s.width - gap * CGFloat(c - 1)) / CGFloat(c), (s.height - gap * CGFloat(rows - 1)) / CGFloat(rows) * 16 / 9)
             if w > best { best = w; cols = c }
         }
         return (cols, max(0, best))
     }
 
-    private func tile(_ slot: Int, _ id: UUID) -> some View {
+    private func tile(_ slot: Int, _ id: UUID, size: CGSize) -> some View {
         let i = engine.input(withID: id)
         let onPgm = engine.programID == id, onPvw = engine.previewID == id, sel = ccu.selected == id
         return ZStack {
@@ -171,6 +187,8 @@ struct CCUWindow: View {
                 // one or two); nothing draws while the window is minimized, hidden or covered.
                 MonitorView(fps: sel ? Self.maxTileFPS : min(Self.maxTileFPS, tileFPS),
                             onActiveChange: { [weak i] in i?.setInputTileVisible($0) }) { [weak i] in i?.monitorFrame() }
+                    .frame(width: size.width, height: size.height)   // aspect-fit inside the cell, black around
+                    .clipped()
             } else {
                 Color.black
             }
@@ -188,22 +206,31 @@ struct CCUWindow: View {
                     Text(number(id)).font(.system(size: 11, weight: .heavy, design: .monospaced))
                         .padding(.horizontal, 5).padding(.vertical, 2)
                         .background(RoundedRectangle(cornerRadius: 3).fill(Color.black.opacity(0.7)))
+                    // one line, middle truncation, full name in the tooltip; the menu is a small chevron so a long
+                    // NDI name can never widen the cell
+                    Text(i?.name ?? "—").font(.system(size: 12, weight: .bold)).foregroundColor(.white)
+                        .lineLimit(1).truncationMode(.middle)
+                        .padding(.horizontal, 4).padding(.vertical, 1)
+                        .background(RoundedRectangle(cornerRadius: 3).fill(Color.black.opacity(0.55)))
+                        .help(i?.name ?? "")
+                        .layoutPriority(-1)
                     Menu {
                         ForEach(ccu.cameras(engine), id: \.id) { c in
                             Button("\(number(c.id))  \(c.name)") { if slot >= 0 { ccu.wall.set(slot, to: c.id) } }
                         }
                     } label: {
-                        Text(i?.name ?? "—").font(.system(size: 12, weight: .bold)).foregroundColor(.white).shadow(radius: 2)
+                        Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundColor(.white)
                     }
-                    .menuStyle(.borderlessButton).fixedSize()
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                     .help(L("이 칸에 보여줄 카메라 (다른 칸에 있으면 자리를 바꿉니다)"))
-                    Spacer()
+                    Spacer(minLength: 0)
                     if onPgm { tag("PGM", Theme.program) }
                     if onPvw { tag("PVW", Theme.preview) }
                     if sel { tag("CONTROL", controlColor, dark: !AppSkin.isMono) }
                 }
                 .padding(7)
-                Spacer()
+                .frame(width: size.width, alignment: .leading)
+                Spacer(minLength: 0)
                 let text = i.map { ccu.controllable($0) || ccu.isSony($0) ? ccu.summary(id, engine) : L("카메라 제어 없음") } ?? ""
                 if !text.isEmpty {
                     Text(text).font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundColor(.white)
@@ -212,11 +239,15 @@ struct CCUWindow: View {
                         .background(Color.black.opacity(0.6))
                 }
             }
+            .frame(width: size.width, height: size.height)
             .allowsHitTesting(true)
         }
+        .frame(width: size.width, height: size.height)
+        .background(Color.black)
         .clipShape(RoundedRectangle(cornerRadius: 5))
+        // the border sits inside the cell: it never covers a neighbour
         .overlay(RoundedRectangle(cornerRadius: 5)
-            .stroke(sel ? controlColor : onPgm ? Theme.program : onPvw ? Theme.preview : Color.white.opacity(0.12), lineWidth: sel || onPgm || onPvw ? 3 : 1))
+            .strokeBorder(sel ? controlColor : onPgm ? Theme.program : onPvw ? Theme.preview : Color.white.opacity(0.12), lineWidth: sel || onPgm || onPvw ? 3 : 1))
     }
 
     private func tag(_ t: String, _ c: Color, dark: Bool = false) -> some View {
