@@ -304,7 +304,9 @@ static NDIlib_recv_instance_t ndi_recv_make(mc_ndi_recv *r) {
     NDIlib_recv_create_v3_t rc;
     memset(&rc, 0, sizeof(rc));
     rc.source_to_connect_to = src;
-    rc.color_format = NDIlib_recv_color_format_BGRX_BGRA;
+    // 2.9.6 (option): UYVY for opaque senders — half the bytes of BGRA and no SDK colour conversion; a sender
+    // with alpha still arrives as BGRA (the SDK picks per frame), so keys/fills keep their alpha.
+    rc.color_format = r->cb.on_video_uyvy ? NDIlib_recv_color_format_UYVY_BGRA : NDIlib_recv_color_format_BGRX_BGRA;
     rc.bandwidth = r->low_bw ? NDIlib_recv_bandwidth_lowest : NDIlib_recv_bandwidth_highest;
     rc.allow_video_fields = false;
     rc.p_ndi_recv_name = "HongMix";
@@ -367,6 +369,10 @@ static void *ndi_recv_thread(void *arg) {
                     (v.FourCC == NDIlib_FourCC_video_type_BGRA || v.FourCC == NDIlib_FourCC_video_type_BGRX)) {
                     int stride = v.line_stride_in_bytes > 0 ? v.line_stride_in_bytes : v.xres * 4;
                     r->cb.on_video(r->cb.user, v.p_data, v.xres, v.yres, stride, v.timestamp / 10);
+                } else if (r->cb.on_video_uyvy && v.p_data && v.FourCC == NDIlib_FourCC_video_type_UYVY &&
+                           v.xres > 1 && (v.xres & 1) == 0) {
+                    int stride = v.line_stride_in_bytes > 0 ? v.line_stride_in_bytes : v.xres * 2;
+                    r->cb.on_video_uyvy(r->cb.user, v.p_data, v.xres, v.yres, stride, v.timestamp / 10);
                 }
                 g_ndi->recv_free_video_v2(recv, &v);
                 { int64_t d = mc_now_us_ndi() - vt0; if (d > atomic_load(&r->diag_video_cb_us)) atomic_store(&r->diag_video_cb_us, d); }

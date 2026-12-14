@@ -183,7 +183,7 @@ git commit -m "Release HongMix 2.5.1"
   - KO: HEVC 녹화가 QuickTime에서 열림, 티커가 부드러움, REC를 끄기 전에 확인, 리플레이 AI 대기 표시, MultiLayout이 AUTO 길이를 따름.
   - EN: HEVC recordings open in QuickTime, smooth ticker, REC asks before stopping, Replay shows when AI waits, MultiLayout follows the AUTO duration.
 - **새 옵션 (기본 꺼짐) / New options (off by default)**
-  - KO: 흑백 스킨 제목줄 탈리, MultiLayout 상자 입력 소리.
+  - KO: 흑백 스킨 제목줄 탤리, MultiLayout 상자 입력 소리.
   - EN: title-bar tally in the B&W skin, MultiLayout box audio.
 - **참고 / Note**
   - KO: 2.5.0은 건너뛰었습니다. 버스 레벨을 쓴 프로젝트를 2.4.3에서 열면 버스가 원래 레벨로 나갑니다.

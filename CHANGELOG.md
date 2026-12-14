@@ -152,7 +152,7 @@ _Released 2026-12-12 together with 2.9.1 (no separate 2.9.0 download)_
   - **Hold to run risky buttons** (option, off by default): REC, STREAM, EXTERNAL and FTB run after a 1-second press and hold.
   - **Role pages:** `/?role=camera` (big tally for camera operators), `role=audio` (audio only); the default is the full remote for the director.
   - Smoother Korean and English wording on the web pages.
-- Korean UI: "탈리" is now "탤리" everywhere.
+- Korean UI: "tally" is now spelled "탤리" everywhere.
 - Fixes since 2.8.9:
   - **API format string back to the old spelling.** `format` in the XML API, `/companion.json` and the web remote is written as before 2.8.9 again, with a space: "1080p 29.97". New fields: `formatLabel` in `/companion.json` and the web remote, the way the app shows it ("1080p29.97", "1080i50"), and `scan` in `/companion.json` ("p" or "i").
   - **59.94 Test Signal sound on time.** Beeps were one frame late at 59.94 and 60 fps; now in step (measured in recordings: +16.7 ms → +0.1 ms).

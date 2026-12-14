@@ -24,6 +24,34 @@ void mc_uyvy_to_bgra(const uint8_t *src, int src_stride, uint8_t *dst, int dst_s
     }
 }
 
+#if defined(__ARM_NEON) || defined(__ARM_NEON__)
+#include <arm_neon.h>
+#endif
+
+void mc_uyvy_to_422bi(const uint8_t *src, int src_stride, uint8_t *yp, int y_stride, uint8_t *cp, int c_stride,
+                      int width, int height) {
+    int pairs = width / 2;
+    for (int row = 0; row < height; row++) {
+        const uint8_t *s = src + (size_t)row * src_stride;
+        uint8_t *dy = yp + (size_t)row * y_stride;
+        uint8_t *dc = cp + (size_t)row * c_stride;
+        int i = 0;
+#if defined(__ARM_NEON) || defined(__ARM_NEON__)
+        for (; i + 16 <= pairs; i += 16) {
+            uint8x16x4_t q = vld4q_u8(s + (size_t)i * 4);   // U, Y0, V, Y1 (16 pairs)
+            uint8x16x2_t ly = { { q.val[1], q.val[3] } };
+            uint8x16x2_t lc = { { q.val[0], q.val[2] } };
+            vst2q_u8(dy + (size_t)i * 2, ly);
+            vst2q_u8(dc + (size_t)i * 2, lc);
+        }
+#endif
+        for (; i < pairs; i++) {
+            const uint8_t *p = s + (size_t)i * 4;
+            dc[i * 2] = p[0]; dy[i * 2] = p[1]; dc[i * 2 + 1] = p[2]; dy[i * 2 + 1] = p[3];
+        }
+    }
+}
+
 void mc_bgra_to_uyvy(const uint8_t *src, int src_stride, uint8_t *dst, int dst_stride, int width, int height) {
     for (int y = 0; y < height; y++) {
         const uint8_t *s = src + (size_t)y * src_stride;

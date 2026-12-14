@@ -53,9 +53,10 @@ struct VideoFormat: Codable, Hashable, Identifiable {
 
 /// Creates IOSurface-backed, Metal-compatible BGRA pixel buffer pools.
 enum PixelBufferFactory {
-    static func makePool(width: Int, height: Int, minimumCount: Int = 3) -> CVPixelBufferPool? {
+    static func makePool(width: Int, height: Int, minimumCount: Int = 3,
+                         format: OSType = kCVPixelFormatType_32BGRA) -> CVPixelBufferPool? {
         let pixelAttrs: [String: Any] = [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferPixelFormatTypeKey as String: format,
             kCVPixelBufferWidthKey as String: width,
             kCVPixelBufferHeightKey as String: height,
             kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
@@ -137,6 +138,10 @@ final class VideoSlot {
     private var pool: CVPixelBufferPool?
     private var poolWidth = 0
     private var poolHeight = 0
+    /// 2.9.6 NDI UYVY: its own '422v' pool, so a sender switching to alpha (BGRA) doesn't thrash the BGRA pool.
+    private var yuvPool: CVPixelBufferPool?
+    private var yuvPoolWidth = 0
+    private var yuvPoolHeight = 0
     private var frames: UInt64 = 0
     private var lastTime: CFTimeInterval = 0
     /// 2.8.9 lip sync: when the frame a render that picked frames at `t` showed arrived (file frames arrive when
@@ -657,6 +662,36 @@ final class VideoSlot {
     deinit {
         if let t = transfer { VTPixelTransferSessionInvalidate(t) }
         if let t = monitorTransfer { VTPixelTransferSessionInvalidate(t) }
+    }
+
+    /// 2.9.6 NDI receive as UYVY (option): packed 4:2:2 from C memory → pooled bi-planar 4:2:2 IOSurface ('422v',
+    /// 2 bytes/pixel instead of BGRA's 4). The shaders read it like NV12 (luma + CbCr planes, normalized
+    /// sampling), so there is no extra GPU pass. Video range; BT.709 from 720 lines up, BT.601 below (NDI's rule).
+    /// Called on the producer thread.
+    func ingest(uyvy: UnsafePointer<UInt8>, width: Int, height: Int, stride: Int, ptsUs: Int64 = -1) {
+        guard width > 1, height > 0, width % 2 == 0 else { return }
+        if yuvPool == nil || yuvPoolWidth != width || yuvPoolHeight != height {
+            yuvPool = PixelBufferFactory.makePool(width: width, height: height,
+                                                  format: kCVPixelFormatType_422YpCbCr8BiPlanarVideoRange)
+            yuvPoolWidth = width
+            yuvPoolHeight = height
+        }
+        guard let pool = yuvPool, let pb = PixelBufferFactory.makeBuffer(pool: pool) else { return }
+        CVPixelBufferLockBaseAddress(pb, [])
+        if let y = CVPixelBufferGetBaseAddressOfPlane(pb, 0), let c = CVPixelBufferGetBaseAddressOfPlane(pb, 1) {
+            mc_uyvy_to_422bi(uyvy, Int32(stride),
+                             y.assumingMemoryBound(to: UInt8.self), Int32(CVPixelBufferGetBytesPerRowOfPlane(pb, 0)),
+                             c.assumingMemoryBound(to: UInt8.self), Int32(CVPixelBufferGetBytesPerRowOfPlane(pb, 1)),
+                             Int32(width), Int32(height))
+        }
+        CVPixelBufferUnlockBaseAddress(pb, [])
+        let hd = height >= 720
+        CVBufferSetAttachment(pb, kCVImageBufferYCbCrMatrixKey,
+                              hd ? kCVImageBufferYCbCrMatrix_ITU_R_709_2 : kCVImageBufferYCbCrMatrix_ITU_R_601_4, .shouldPropagate)
+        CVBufferSetAttachment(pb, kCVImageBufferColorPrimariesKey,
+                              hd ? kCVImageBufferColorPrimaries_ITU_R_709_2 : kCVImageBufferColorPrimaries_SMPTE_C, .shouldPropagate)
+        CVBufferSetAttachment(pb, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2, .shouldPropagate)
+        store(pb, ptsUs: ptsUs)
     }
 
     /// Copies a BGRA frame from C memory into a pooled pixel buffer. Called on the producer thread.

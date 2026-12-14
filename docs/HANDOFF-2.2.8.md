@@ -42,7 +42,7 @@ Files: `Sources/App/Engine/WebStream.swift`, `ControlAPI.swift`, `Sources/App/UI
 
 ## 4. Release-note bullets (add to 2.2.4–2.2.6)
 - **불안정한 Wi-Fi에서도 웹 리모트가 멈추지 않음** — 끊기면 '연결 끊김'을 바로 표시하고 다시 연결, 사라진 휴대폰은 8초 안에 정리 / **Web remote holds up on shaky Wi-Fi** — shows "connection lost" right away and reconnects; a phone that vanished is cleaned up within 8 seconds.
-- **탈리 불빛이 잠깐 이전 상태로 돌아가던 현상 수정** / **Fixed the tally light briefly flashing an old state on slow Wi-Fi.**
+- **탤리 불빛이 잠깐 이전 상태로 돌아가던 현상 수정** / **Fixed the tally light briefly flashing an old state on slow Wi-Fi.**
 - **웹 화면이 송출에 주는 부담 제한** (실시간 화면 최대 16개, 썸네일은 별도 처리) / **Limits on what web viewers can cost the live output** (max 16 live pictures; thumbnails processed separately).
 - **보안 강화** — 같은 Mac의 다른 웹 페이지가 HongMix에 명령을 보내는 것도 차단 / **Hardening** — other web pages on the same Mac can't send commands either.
 - **"이 맥에서만"일 때 상태에 휴대폰용 주소 대신 `localhost · 이 맥에서만` 표시와 안내** / **"This Mac only" now says so in the status line (no LAN address that would refuse phones), with a hint.**

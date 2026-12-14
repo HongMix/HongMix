@@ -50,7 +50,7 @@ Found and fixed while testing: T-bar to the end sent 255 twice → the second ca
 - **타이틀 글자를 휴대폰에서 수정** — 고친 뒤 '적용'을 눌러야 화면에 나감 / **Edit title text from your phone** — changes go on air only when you tap Apply.
 - **상태 표시줄** — 송출·녹화 시간, 드롭 프레임, SRT 상태 / **Status bar** — streaming and recording time, dropped frames, SRT link health.
 - **송출·녹화 실수 방지** — 끌 때는 1초 길게 누르기 / **No accidental stops** — stopping a stream or recording takes a 1-second hold.
-- **카메라 탈리는 보기 전용, 비밀번호 없이 열림, 화면 꺼짐 방지 보완** / **Camera tally is view-only**, opens without the password, and keeps the phone screen on.
+- **카메라 탤리는 보기 전용, 비밀번호 없이 열림, 화면 꺼짐 방지 보완** / **Camera tally is view-only**, opens without the password, and keeps the phone screen on.
 - **웹 페이지 한국어·영어 지원** / **Web pages in Korean and English** (follow the app language).
 
 ## 6. Known / open

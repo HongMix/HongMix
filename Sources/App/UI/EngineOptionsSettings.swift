@@ -78,9 +78,38 @@ struct TCPSignInControls: View {
     }
 }
 
+/// 2.9.6: the main display's refresh rate vs the project frame rate. Pure (tested); read only when Settings › Engine
+/// opens or the displays change, never per frame.
+enum DisplayRefreshHint {
+    /// The refresh rate (Hz) to suggest, or nil when `display` already fits `project` (an integer multiple, ±0.05%)
+    /// or either is unknown. 23.976 → 47.95, 24 → 48, 25 → 50, 29.97 → 59.94, 30 → 60, 50 → 50, 59.94 → 59.94, 60 → 60.
+    static func suggestion(display: Double, project: Double) -> Double? {
+        guard display > 1, project > 1 else { return nil }
+        let ratio = display / project
+        let n = ratio.rounded()
+        if n >= 1, abs(ratio - n) / n < 0.0005 { return nil }
+        var target = project
+        while target < 47 { target *= 2 }
+        return target
+    }
+
+    /// Main display (the one with the menu bar): the mode's rate, else the screen's maximum (ProMotion reports 0).
+    static func mainDisplayHz() -> Double {
+        if let mode = CGDisplayCopyDisplayMode(CGMainDisplayID()), mode.refreshRate > 1 { return mode.refreshRate }
+        return Double(NSScreen.screens.first?.maximumFramesPerSecond ?? 0)
+    }
+
+    static func hz(_ v: Double) -> String {
+        abs(v - v.rounded()) < 0.005 ? String(format: "%.0f", v) : String(format: "%.2f", v)
+    }
+}
+
 /// 2.9.4: Settings › Engine — recording / DeckLink output options and experimental engine switches.
 /// Everything here keeps the 2.9.3 behaviour by default except the recording auto-restart (on).
 struct EngineOptionsSettings: View {
+    @Environment(SwitcherEngine.self) var engine
+    @AppStorage(NDIReceiveUYVY.key) private var ndiUYVY = false
+    @ViewState private var displayHz: Double = 0
     @AppStorage(OutputChannel.recordAutoRetryKey) private var recordAutoRetry = true
     @AppStorage(OutputChannel.deckLinkScheduledKey) private var dlScheduled = false
     @AppStorage(DeckLinkHotplug.key) private var dlHotplug = false
@@ -92,6 +121,14 @@ struct EngineOptionsSettings: View {
 
     var body: some View {
         Form {
+            if let want = DisplayRefreshHint.suggestion(display: displayHz, project: engine.format.fps) {
+                Section(L("디스플레이")) {
+                    Label(String(format: L("메인 디스플레이 주사율(%@ Hz)이 프로젝트 프레임(%@)과 맞지 않습니다. 시스템 설정 › 디스플레이 › 주사율을 %@ Hz로 바꾸면 썸네일과 미리보기가 더 부드럽게 움직입니다."),
+                                      DisplayRefreshHint.hz(displayHz), DisplayRefreshHint.hz(engine.format.fps), DisplayRefreshHint.hz(want)),
+                          systemImage: "display")
+                        .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
             Section(L("녹화 · 출력")) {
                 Toggle(L("녹화 실패 시 새 파일로 자동 재시작"), isOn: $recordAutoRetry)
                 Text(L("디스크 쓰기 오류로 녹화가 멈추면 2·5·10초 뒤 새 파일로 다시 시작합니다 (최대 5번). 직접 정지하면 다시 시작하지 않습니다."))
@@ -104,6 +141,9 @@ struct EngineOptionsSettings: View {
                     .font(.caption).foregroundColor(.secondary)
             }
             Section(L("고급 (엔진)")) {
+                Toggle(isOn: $ndiUYVY) { untested(L("NDI를 UYVY로 받기 (실험적)")) }
+                Text(L("NDI 입력을 BGRA 대신 UYVY(4:2:2)로 받아 입력마다 메모리와 복사량을 절반으로 줄입니다. 알파가 있는 소스는 그대로 BGRA로 받습니다. NDI 입력을 다시 시작하면 적용됩니다."))
+                    .font(.caption).foregroundColor(.secondary)
                 Toggle(isOn: $frameSync) { untested(L("입력 프레임 싱크 (실험적)")) }
                 Text(L("입력 프레임이 틱 경계에 걸려 반복·건너뜀이 생길 때 고르는 시점을 반 프레임 옮깁니다. 입력마다 프레임 2장을 더 씁니다. 앱을 다시 시작하면 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
@@ -125,6 +165,10 @@ struct EngineOptionsSettings: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear { displayHz = DisplayRefreshHint.mainDisplayHz() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+            displayHz = DisplayRefreshHint.mainDisplayHz()
+        }
     }
 
     private func untested(_ title: String) -> some View {

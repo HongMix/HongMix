@@ -104,17 +104,19 @@ final class ScopeAnalyzer: ObservableObject {
                     add(x, Float(px[2]) / 255, Float(px[1]) / 255, Float(px[0]) / 255)
                 }
             }
-        case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange:
+        case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+             kCVPixelFormatType_422YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_422YpCbCr8BiPlanarFullRange:
             guard let yb = CVPixelBufferGetBaseAddressOfPlane(pb, 0), let cb = CVPixelBufferGetBaseAddressOfPlane(pb, 1) else { return nil }
             let ys = CVPixelBufferGetBytesPerRowOfPlane(pb, 0), cs = CVPixelBufferGetBytesPerRowOfPlane(pb, 1)
-            let full = fmt == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+            let full = fmt == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange || fmt == kCVPixelFormatType_422YpCbCr8BiPlanarFullRange
+            let cdiv = CVPixelBufferGetHeightOfPlane(pb, 1) >= h ? 1 : 2   // 4:2:2: one CbCr row per line
             let yp = yb.assumingMemoryBound(to: UInt8.self), cp = cb.assumingMemoryBound(to: UInt8.self)
             for ry in 0..<R {
                 let sy = min(h - 1, ry * h / R)
                 for x in 0..<C {
                     let sx = min(w - 1, x * w / C)
                     var Y = Float(yp[sy * ys + sx]) / 255
-                    let ci = (sy / 2) * cs + (sx / 2) * 2
+                    let ci = (sy / cdiv) * cs + (sx / 2) * 2
                     var U = Float(cp[ci]) / 255, V = Float(cp[ci + 1]) / 255
                     if full { U -= 0.5; V -= 0.5 } else {
                         Y = (Y - 16 / 255) * (255 / 219); U = (U - 128 / 255) * (255 / 224); V = (V - 128 / 255) * (255 / 224)
