@@ -29,6 +29,9 @@ enum ScrollBench {
         for v in MonitorLayerView.tileViews.allObjects where v.window != nil {
             if let s = v.enclosingScrollView { return s }
         }
+        for v in TileGridMarkerView.all.allObjects where v.window != nil {      // 2.9.6 Metal tile grid
+            if let s = v.enclosingScrollView { return s }
+        }
         return nil
     }
 
@@ -45,6 +48,7 @@ enum ScrollBench {
         }
         running = true
         let tiles = MonitorLayerView.tileViews.allObjects.filter { $0.window != nil }.count
+            + TileGridMarkerView.all.allObjects.filter { $0.window != nil && $0.role == .picture }.count
         let range = max(0, doc.frame.height - scroll.contentView.bounds.height)
         let startY = scroll.contentView.bounds.origin.y
         let t0 = CACurrentMediaTime()
@@ -88,7 +92,7 @@ enum ScrollBench {
                 let ms = lat.sorted().map { $0 * 1000 }
                 func pct(_ p: Double) -> Double { ms.isEmpty ? 0 : ms[min(ms.count - 1, Int(Double(ms.count) * p))] }
                 let r: [String: Any] = [
-                    "seconds": seconds, "tiles": tiles, "scrollRangePt": range, "layerThumbs": TileThumbs.enabled,
+                    "seconds": seconds, "tiles": tiles, "scrollRangePt": range, "layerThumbs": TileThumbs.enabled, "metalGrid": TileGrid.enabled,
                     "mainLatencyMs": ["p50": pct(0.5), "p95": pct(0.95), "p99": pct(0.99), "max": ms.last ?? 0],
                     "hitches": ms.filter { $0 > 16.7 }.count, "samples": ms.count, "mode": mode,
                     "hitchMsPerSec": ms.reduce(0) { $0 + max(0, $1 - 16.7) } / seconds,

@@ -639,6 +639,7 @@ struct InputGrid: View {
                     .padding(6)
                     .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
                 }
+                .background { if TileGrid.enabled { TileGridHost() } }
                 // Finder → empty input area: new inputs from the dropped files (⌥ = several videos as one List)
                 .onDrop(of: [.fileURL], isTargeted: Binding(get: { fileDropTarget }, set: { fileDropTarget = $0 })) { providers in
                     FileDrop.add(providers, engine: engine)
@@ -1038,7 +1039,10 @@ struct InputBox: View {
                 compactBody
             }
         }
-        .background(Theme.panel)
+        .background {
+            // 2.9.6 option "Metal tile grid": the panel is drawn by the input area's one Metal layer
+            if TileGrid.enabled { TileGridMarker(input: input, role: .panel, radius: tileRadius, color: Theme.panel) } else { Theme.panel }
+        }
         .clipShape(RoundedRectangle(cornerRadius: tileRadius, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: tileRadius, style: .continuous).stroke(dropTarget ? Color.white : Color.clear, lineWidth: 2))
         .overlay(RoundedRectangle(cornerRadius: tileRadius, style: .continuous)
@@ -1148,9 +1152,13 @@ struct InputBox: View {
     /// make the picture look vertically offset or undersized in only some tiles.
     private var inputMonitor: some View {
         ZStack(alignment: .center) {
-            MonitorView(fps: tileFPS, onActiveChange: { input.setInputTileVisible($0) },
-                        placement: { [weak input] in input?.videoAdjust }, tile: true) { input.monitorFrame() }
-                .background(Color.black)
+            if TileGrid.enabled {
+                TileGridMarker(input: input, role: .picture)     // picture drawn by the input area's Metal layer
+            } else {
+                MonitorView(fps: tileFPS, onActiveChange: { input.setInputTileVisible($0) },
+                            placement: { [weak input] in input?.videoAdjust }, tile: true) { input.monitorFrame() }
+                    .background(Color.black)
+            }
             // vMix habit: click = Preview at once, double-click = Input Settings (the first click has
             // already previewed it). Simultaneous so the single click never waits for a possible second one.
             // AppKit's click count: every click fires at once (no wait for a possible second one).

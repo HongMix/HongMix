@@ -549,8 +549,8 @@ struct MonitorView: NSViewRepresentable {
     }
 }
 
-/// 2.9.5 A/B switch `defaults write <bundle id> tileLayerThumbs -bool true` (read at launch; off by default: the 2.9.6
-/// frozen A/B showed no smoothness gain over the CAMetalLayer path and 3–6× more GPU time when idle or cutting): input tiles show an IOSurface the display thread draws (at most 480 px wide, 3-deep ring per
+/// 2.9.5 A/B switch `defaults write <bundle id> tileLayerThumbs -bool true` (read at launch; 2.9.6 A/B: no scroll gain, more GPU, so off by default again; when on,
+/// tiles never wait for a CAMetalLayer drawable; `-bool false` = the CAMetalLayer path as before): input tiles show an IOSurface the display thread draws (at most 480 px wide, 3-deep ring per
 /// tile) as plain-layer contents. Scrolling no longer toggles thumbnail demand; the display loop skips tiles out
 /// of sight instead.
 enum TileThumbs {
