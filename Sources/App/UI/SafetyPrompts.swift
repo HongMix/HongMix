@@ -45,12 +45,40 @@ enum CrashNotice {
         let last = d.double(forKey: lastLaunchKey)
         d.set(Date().timeIntervalSince1970, forKey: lastLaunchKey)
         guard last > 0, let report = newestReport(after: last) else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8) {     // after the launch screen
-            let a = alert((report as NSString).lastPathComponent)
-            if a.runModal() == .alertFirstButtonReturn {
-                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: report)])
-            }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { show(report) }     // after the launch screen
+    }
+
+    /// 2.9.6: non-modal. `runModal()` inside this main-queue block held the main queue until someone
+    /// clicked, so the control API / Companion / web remote and every `DispatchQueue.main.async` (status,
+    /// tally, meters) stopped 8 s after a relaunch following a crash — exactly when the show is being saved.
+    /// Now the alert is an ordinary floating window; its buttons close it.
+    private static var shown: (NSAlert, Buttons)?
+
+    private final class Buttons: NSObject {
+        let report: String
+        init(_ report: String) { self.report = report }
+        @objc func press(_ sender: NSButton) {
+            if sender.tag == 0 { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: report)]) }
+            CrashNotice.shown?.0.window.orderOut(nil)
+            CrashNotice.shown = nil
         }
+    }
+
+    static func show(_ report: String) {
+        shown?.0.window.orderOut(nil)
+        let a = alert((report as NSString).lastPathComponent)
+        let b = Buttons(report)
+        for (i, button) in a.buttons.enumerated() {
+            button.tag = i
+            button.target = b
+            button.action = #selector(Buttons.press(_:))
+        }
+        a.layout()
+        a.window.level = .floating
+        a.window.hidesOnDeactivate = false      // a panel: would stay hidden while another app is in front
+        a.window.center()
+        a.window.orderFront(nil)          // never takes focus from the switcher
+        shown = (a, b)
     }
 
     static func alert(_ file: String) -> NSAlert {
