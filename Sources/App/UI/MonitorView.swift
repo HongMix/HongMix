@@ -333,6 +333,9 @@ final class MonitorDisplayLoop {
     /// Called by CoreVideo on the display's real vertical-refresh clock. A free-running 60 Hz sleep
     /// loop beats against 59.94 media and produces a visible hitch even when decode/render drop 0.
     private let drawLock = NSLock()     // link and watchdog never draw at the same time
+    /// 3.0.0: per-vsync scratch lists, only touched under `drawLock` and emptied after each draw (no renderer kept).
+    private var monitorScratch: [MonitorRenderer] = []
+    private var tileScratch: [MonitorRenderer] = []
     private func drawFrame(fromWatchdog: Bool = false) {
         let start = CACurrentMediaTime()
         if !fromWatchdog {
@@ -347,8 +350,11 @@ final class MonitorDisplayLoop {
             guard !list.isEmpty else { return }
             // 2.9.6: Program / Preview and the other monitors first, committed on their own; input tiles after,
             // in a second command buffer, so a tile (or its drawable) never holds the monitors back.
-            encode(list.filter { !$0.isTile }, now: start)
-            encode(list.filter(\.isTile), now: start)
+            for r in list { if r.isTile { tileScratch.append(r) } else { monitorScratch.append(r) } }
+            encode(monitorScratch, now: start)
+            encode(tileScratch, now: start)
+            monitorScratch.removeAll(keepingCapacity: true)
+            tileScratch.removeAll(keepingCapacity: true)
         }
     }
 
