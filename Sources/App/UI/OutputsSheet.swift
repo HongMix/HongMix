@@ -211,13 +211,41 @@ struct BusSourcesBar: View {
 struct OutputRow: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var output: OutputChannel
+    @AppStorage("outputsShowSource") private var showsSource = false   // 2.9.6 (#129, otiumvisuals): Settings › Appearance; off = the list as before
+
+    /// "Program", "Output 2: Preview", "3. Camera 2", "MultiView": the picture this output sends.
+    /// Looks inputs up in `inputsUntracked`, so the row does not redraw whenever any input changes.
+    private var source: (text: String, isProgram: Bool) {
+        func name(_ src: BusSource) -> String {
+            if case .input(let id) = src {
+                return engine.inputsUntracked.first { $0.id == id }.map { "\(engine.number(of: $0)). \($0.name)" } ?? L("입력 (없음)")
+            }
+            if src == .program { return "Program" }
+            if let n = engine.multiViewName(src), !n.isEmpty { return n }
+            return src.label
+        }
+        if let src = output.config.source { return (name(src), src == .program) }
+        let b = output.config.bus
+        guard b > 1, engine.busSources.indices.contains(b - 2) else { return ("Program", true) }
+        let src = engine.busSources[b - 2]
+        return ("Output \(b): " + name(src), src == .program)
+    }
 
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: output.config.kind.symbol)
                 .frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
-                Text(output.config.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                HStack(spacing: 5) {
+                    Text(output.config.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    // what it sends, so five NDI outputs read at a glance (Program in its tally colour)
+                    if showsSource {
+                        let s = source
+                        Text("→ " + s.text).font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(s.isProgram ? Theme.program : .secondary)
+                            .lineLimit(1).layoutPriority(1)
+                    }
+                }
                 // 2.9.5 (#124): an error wraps (two lines) and the whole text, with FFmpeg's own words, is on hover
                 Text(output.message.isEmpty ? output.config.kind.label
                      : String(output.message.split(separator: "\n", maxSplits: 1).first ?? ""))

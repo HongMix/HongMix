@@ -195,6 +195,7 @@ struct AppearanceSettings: View {
     @AppStorage(AppLook.compactKey) private var compactLook = false
     @AppStorage(TransitionColumn.clockKey) private var transitionClock = false
     @AppStorage(ModulesLayout.key) private var modulesLayout = false
+    @AppStorage("outputsShowSource") private var outputsShowSource = false
 
     var body: some View {
         Form {
@@ -212,6 +213,9 @@ struct AppearanceSettings: View {
                 Toggle(L("배경에 금속 질감 (브러시드 메탈)"), isOn: $metalTexture)
                     .disabled(!hardwareLook)
                     .padding(.leading, 18)
+                Toggle(L("외부 출력 목록에 출력마다 소스 표시"), isOn: $outputsShowSource)
+                Text(L("External Outputs 왼쪽 목록에서 이름 뒤에 보내는 그림을 보여 줍니다 (→ Program, → Output 2: Preview, → 3. 카메라)."))
+                    .font(.caption).foregroundColor(.secondary)
                 Toggle(L("Program · Preview 색은 제목 줄에만 (테두리는 차분한 회색)"), isOn: $tallyHeader)
                     .disabled(appSkin != AppSkin.mono.rawValue)
                 Text(L("Black & White 스킨: 모니터 전체를 빨강/초록으로 두르는 대신 제목 줄만 물들이고 아래에 색 선을 긋습니다."))
