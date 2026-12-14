@@ -685,6 +685,7 @@ final class SwitcherEngine {
         startRenderThread()
         watchSystemSleep()
         dataSources.start(engine: self)
+        TitleDeskEngine.shared.attach(self)
         ScoreboardClocks.shared.engine = self
         captions.engine = self
         midi.start(engine: self)   // MIDI: CoreMIDI client, mappings, LED tally
@@ -1614,6 +1615,7 @@ final class SwitcherEngine {
         guard overlayOn[c] else { return }
         withState { $0.overlays[c].target = 0 }
         overlayOn[c] = false
+        overlayOutAt[c] = CACurrentMediaTime()
         leftLive(overlayIDs[c], overlay: true)
         switchEvents.send()
     }
@@ -1628,6 +1630,7 @@ final class SwitcherEngine {
         }
         let was = overlayOn[c]
         overlayOn[c] = false
+        overlayOutAt[c] = 0
         if was { leftLive(overlayIDs[c], overlay: true) }
         switchEvents.send()
     }
@@ -2124,6 +2127,8 @@ final class SwitcherEngine {
     }
     @ObservationIgnored private var programChangeHandled = false
     @ObservationIgnored private var overlayOnSince: [CFTimeInterval] = Array(repeating: 0, count: overlayCount)
+    /// When each channel last started keying out (the Title Desk waits for the fade before a new TAKE).
+    @ObservationIgnored private(set) var overlayOutAt: [CFTimeInterval] = Array(repeating: 0, count: overlayCount)
     @ObservationIgnored private var multiCorderStarted: CFTimeInterval = 0
 
     // MARK: Render loop (render thread)
@@ -3230,6 +3235,7 @@ final class SwitcherEngine {
         p.stingers = stingers
         p.multiCorder = multiCorderSettings
         p.overlaySettings = overlaySettings
+        p.titleDesk = TitleDeskEngine.shared.saved(inputs: inputs)
         p.dataSources = dataSources.configs
         p.dataBindings = dataSources.bindings
         p.schedule = scheduler.actions
@@ -3306,6 +3312,8 @@ final class SwitcherEngine {
             overlaySettings = migrated
         }
         dataSources.load(project.dataSources ?? [], project.dataBindings ?? [])
+        TitleDeskEngine.shared.load(project.titleDesk, inputs: inputs)
+        TitleDeskEngine.shared.attach(self)
         scheduler.load(project.schedule ?? [])
         rundown.load(project.rundown ?? [])
         bottomLayout = project.bottomLayout ?? .standard      // before modules: just the mixer
@@ -3353,6 +3361,8 @@ struct ProjectFile: Codable {
     var stingers: [StingerConfig]? = nil
     var multiCorder: MultiCorderSettings? = nil
     var overlaySettings: [OverlaySettings]? = nil
+    /// Title Desk: title groups and cards (TitleDesk.swift); nil = not used.
+    var titleDesk: TitleDeskDoc? = nil
     var dataSources: [DataSourceConfig]? = nil
     var dataBindings: [DataBinding]? = nil
     var schedule: [ScheduledAction]? = nil

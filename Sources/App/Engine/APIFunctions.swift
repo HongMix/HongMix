@@ -98,7 +98,8 @@ enum APIProcessor {
     static let localOnly: Set<String> = ["browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
                                          "snapshotview", "clickwindow", "dragwindow", "snapshotwindow",
                                          "testscreenschanged", "showfocusapproval", "avsyncopen", "avsyncclose",
-                                         "testreframeoutput", "colormatchtest", "stingersettingstab"]
+                                         "testreframeoutput", "keywindow", "typewindow", "doubleclickwindow",
+                                         "colormatchtest", "stingersettingstab"]
     /// Set while a call from another device runs (main thread): no local files, no test hooks.
     private static var remoteCaller = false
 
@@ -1368,6 +1369,45 @@ enum APIProcessor {
                 for e in events.compactMap({ $0 }) { w.sendEvent(e) }
             }
             return nil
+        case "doubleclickwindow":
+            // HongMix test hook: Value=title,x,y — a double click sent to that window from inside the app
+            let p = value.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
+            guard p.count >= 3, let x = dbl(p[1]), let y = dbl(p[2]),
+                  let w = NSApp.windows.first(where: { $0.isVisible && $0.title.localizedCaseInsensitiveContains(p[0]) }),
+                  let cv = w.contentView else { return "Value=title,x,y" }
+            let pt = cv.convert(NSPoint(x: x, y: cv.isFlipped ? y : cv.bounds.height - y), to: nil)
+            for (t, n) in [(NSEvent.EventType.leftMouseDown, 1), (.leftMouseUp, 1), (.leftMouseDown, 2), (.leftMouseUp, 2)] {
+                if let ev = NSEvent.mouseEvent(with: t, location: pt, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: n, pressure: 1) {
+                    NSApp.postEvent(ev, atStart: false)   // queued: a control that tracks the mouse would wait forever on sendEvent
+                }
+            }
+        case "keywindow", "typewindow":
+            // HongMix test hook: KeyWindow Value=title,keycode[,shift|cmd] · TypeWindow Value=title,text — key presses
+            // posted to the app's queue for that window (made key first), so key monitors and text fields see them
+            // as from a real keyboard. Never touches the real keyboard.
+            let p = value.split(separator: ",", maxSplits: fn == "typewindow" ? 1 : 2).map { String($0) }
+            guard p.count >= 2, let w = NSApp.windows.first(where: { $0.isVisible && $0.title.localizedCaseInsensitiveContains(p[0]) }) else {
+                return "Value=title,keycode[,shift|cmd] or title,text"
+            }
+            w.makeKeyAndOrderFront(nil)
+            func key(_ code: UInt16, _ chars: String, _ flags: NSEvent.ModifierFlags) {
+                for t in [NSEvent.EventType.keyDown, .keyUp] {
+                    if let ev = NSEvent.keyEvent(with: t, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                                 windowNumber: w.windowNumber, context: nil, characters: chars,
+                                                 charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code) {
+                        NSApp.postEvent(ev, atStart: false)
+                    }
+                }
+            }
+            if fn == "typewindow" {
+                for ch in p[1] { key(0, String(ch), []) }
+            } else {
+                guard let code = UInt16(p[1].trimmingCharacters(in: .whitespaces)) else { return "keycode" }
+                let m = p.count > 2 ? p[2].lowercased() : ""
+                let chars: String = [49: " ", 53: "\u{1b}", 36: "\r", 123: "\u{F702}", 124: "\u{F703}", 125: "\u{F701}", 126: "\u{F700}"][Int(code)] ?? ""
+                key(code, chars, m.contains("shift") ? .shift : m.contains("cmd") ? .command : [])
+            }
         case "snapshotwindow":   // HongMix extension: PNG of the main window (UI layout check)
             return snapshotWindow(value) ? nil : "Snapshot failed"
         case "resizewindow":     // HongMix extension: Value=width,height
@@ -1479,6 +1519,39 @@ enum APIProcessor {
             guard p.count == 2, !p[1].isEmpty, let n = Int(p[0]), i.layers.indices.contains(n - 1) else { return "Value=layer,preset name" }
             LayerPresetStore.shared.add(LayerPreset(name: String(p[1].prefix(60)), from: i.layers[n - 1]))
 
+        case "titledesktake":      // HongMix extension: TAKE the NEXT card (or Value = page number / card name)
+            let d = TitleDeskEngine.shared
+            d.sync(e)
+            if !value.isEmpty {
+                guard let c = d.card(named: value) else { return "Card not found" }
+                d.next = c
+            }
+            guard d.next != nil else { return "No card" }
+            d.take(nil, e)
+        case "titledeskout":       // HongMix extension: OUT the NEXT card's overlay (Value = 1…8: that overlay)
+            TitleDeskEngine.shared.out(Int(value).flatMap { (1...SwitcherEngine.overlayCount).contains($0) ? $0 : nil }, e)
+        case "titledeskallout":    // HongMix extension: every overlay the desk uses out
+            TitleDeskEngine.shared.allOut(e)
+        case "titledesknext":      // HongMix extension: the next card (on into the next title input)
+            TitleDeskEngine.shared.sync(e)
+            TitleDeskEngine.shared.select(next: true)
+        case "titledeskprevious":
+            TitleDeskEngine.shared.sync(e)
+            TitleDeskEngine.shared.select(next: false)
+        case "titledesknextrow":   // HongMix extension: the NEXT data card shows the next row (the next rider)
+            TitleDeskEngine.shared.stepRow(1, e)
+        case "titledeskpreviousrow":
+            TitleDeskEngine.shared.stepRow(-1, e)
+        case "titledeskupdate":    // HongMix extension: the NEXT card is on air and edited: its new text live, no out / in
+            return TitleDeskEngine.shared.update(e) ? nil : "The NEXT card is not on air"
+        case "titledesktoggle":    // HongMix extension: Value = page number / card name: in if it isn't on air, out if it is
+            TitleDeskEngine.shared.sync(e)
+            guard let c = TitleDeskEngine.shared.card(named: value) else { return "Card not found" }
+            TitleDeskEngine.shared.toggle(c, e)
+        case "titledeskselect":    // HongMix extension: Value = page number / card name
+            TitleDeskEngine.shared.sync(e)
+            guard let c = TitleDeskEngine.shared.card(named: value) else { return "Card not found" }
+            TitleDeskEngine.shared.next = c
         case "layertrim":
             // HongMix extension: Value = layer — "Trim Transparent Background" (crop the layer to the visible
             // pixels of its source; titles / PNGs with alpha)

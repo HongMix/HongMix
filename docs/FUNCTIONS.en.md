@@ -49,7 +49,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Audio Bus](#audio-bus) | 24 | 85 | 6 |
 | [Input](#input) | 39 | 53 | 24 |
 | [Input Layers & Position](#input-layers--position) | 22 | 31 | 11 |
-| [Titles, Data, Clocks & Captions](#titles-data-clocks--captions) | 57 | 59 | 27 |
+| [Titles, Data, Clocks & Captions](#titles-data-clocks--captions) | 67 | 69 | 37 |
 | [Lists, Media & Video Cue](#lists-media--video-cue) | 46 | 47 | 17 |
 | [Browser](#browser) | 9 | 9 | 1 |
 | [NDI / SRT / OMT](#ndi--srt--omt) | 3 | 3 | 1 |
@@ -60,8 +60,8 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Rundown, Schedule & Scripts](#rundown-schedule--scripts) | 9 | 9 | 6 |
 | [Windows & UI](#windows--ui) | 17 | 18 | 18 |
 | [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 60 | 67 | 45 |
-| [Test hooks](#appendix-test-hooks) | 20 | 20 | 20 |
-| **Total** | **473** | **654** | **249** |
+| [Test hooks](#appendix-test-hooks) | 23 | 23 | 23 |
+| **Total** | **486** | **667** | **262** |
 
 ## Transition
 
@@ -344,6 +344,16 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `SetCaptionLetterSpacing` <sup>HM</sup> | Value=-4–16 | Letter spacing. |
 | `SetCaptionLineSpacing` <sup>HM</sup> | Value=90–200 (%) | Line spacing. |
 | `SetCaptionChars` <sup>HM</sup> | Value=6–40 | Characters per line. |
+| `TitleDeskTake` <sup>HM</sup> | Value (optional) | Title Desk: puts the NEXT card on its title input's overlay (Value = a page number or card name: that card). Something else on that overlay goes out first. |
+| `TitleDeskOut` <sup>HM</sup> | Value (optional) | Title Desk: takes the NEXT card's overlay out (Value = 1–8: that overlay). |
+| `TitleDeskAllOut` <sup>HM</sup> |  | Title Desk: takes every overlay the desk uses out. |
+| `TitleDeskNext` <sup>HM</sup> |  | Title Desk: the next card becomes NEXT (on into the next title input). |
+| `TitleDeskPrevious` <sup>HM</sup> |  | Title Desk: the previous card becomes NEXT. |
+| `TitleDeskSelect` <sup>HM</sup> | Value | Title Desk: the card with this page number or name becomes NEXT. |
+| `TitleDeskNextRow` <sup>HM</sup> |  | Title Desk: the NEXT card, if it comes from data, shows the next row (the next rider). |
+| `TitleDeskPreviousRow` <sup>HM</sup> |  | Title Desk: the NEXT data card shows the previous row. |
+| `TitleDeskToggle` <sup>HM</sup> | Value | Title Desk: the card with this page number or name goes on air if it isn't, out if it is (scoreboard / logo buttons). NEXT stays. |
+| `TitleDeskUpdate` <sup>HM</sup> |  | Title Desk: the NEXT card is on air and was edited: its new text goes on air at once (no out / in). |
 
 ## Lists, Media & Video Cue
 
@@ -672,6 +682,9 @@ For development and screenshots; don't use them on air. Functions marked “this
 | `AVSyncClose` <sup>HM</sup> |  | Closes the A/V Sync Measure window like ⌘W (the measurement or check stops). | this Mac only |
 | `SnapshotWindow` <sup>HM</sup> | [Value=path] | PNG of the main window including the monitors. | this Mac only |
 | `ClickWindow` <sup>HM</sup> | Value=title\|sheet,x,y | Sends a click to that window (never moves the pointer). | this Mac only |
+| `DoubleClickWindow` <sup>HM</sup> | Value=title,x,y | Sends a double click to that window (never moves the pointer). | this Mac only |
+| `KeyWindow` <sup>HM</sup> | Value=title,keycode[,shift\|cmd] | Sends a key press to that window, as from a real keyboard (never touches the keyboard). | this Mac only |
+| `TypeWindow` <sup>HM</sup> | Value=title,text | Types text into that window's focused field. | this Mac only |
 | `DragWindow` <sup>HM</sup> | Value=title\|sheet,x,y,x2,y2 | Sends a drag to that window. | this Mac only |
 | `TestScreensChanged` <sup>HM</sup> |  | Fakes the macOS screen-parameters-changed notification. | this Mac only |
 | `ShowFocusApproval` <sup>HM</sup> |  | Shows the Do Not Disturb approval sheet. | this Mac only |

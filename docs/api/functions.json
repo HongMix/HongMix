@@ -5587,6 +5587,182 @@
   "safe": true
  },
  {
+  "name": "TitleDeskTake",
+  "section": "Titles & Data",
+  "params": "Value (optional)",
+  "en": "Title Desk: puts the NEXT card on its title input's overlay (Value = a page number or card name: that card). Something else on that overlay goes out first.",
+  "ko": "Title Desk: 다음 카드를 그 타이틀 입력의 오버레이에 냅니다 (Value = 번호나 카드 이름: 그 카드). 그 오버레이에 다른 것이 있으면 먼저 내립니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "Value (optional)"
+   }
+  ],
+  "category": "Inputs",
+  "state": [],
+  "since": "2.9.6",
+  "safe": true
+ },
+ {
+  "name": "TitleDeskOut",
+  "section": "Titles & Data",
+  "params": "Value (optional)",
+  "en": "Title Desk: takes the NEXT card's overlay out (Value = 1–8: that overlay).",
+  "ko": "Title Desk: 다음 카드의 오버레이를 내립니다 (Value = 1~8: 그 오버레이).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "Value (optional)"
+   }
+  ],
+  "category": "Inputs",
+  "state": [],
+  "since": "2.9.6",
+  "safe": true
+ },
+ {
+  "name": "TitleDeskAllOut",
+  "section": "Titles & Data",
+  "params": "",
+  "en": "Title Desk: takes every overlay the desk uses out.",
+  "ko": "Title Desk: 데스크가 쓰는 모든 오버레이를 내립니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [],
+  "category": "Inputs",
+  "state": [],
+  "since": "2.9.6",
+  "safe": true
+ },
+ {
+  "name": "TitleDeskNext",
+  "section": "Titles & Data",
+  "params": "",
+  "en": "Title Desk: the next card becomes NEXT (on into the next title input).",
+  "ko": "Title Desk: 다음 카드를 NEXT로 고릅니다 (끝이면 다음 타이틀 입력으로).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [],
+  "category": "Inputs",
+  "state": [],
+  "since": "2.9.6",
+  "safe": true
+ },
+ {
+  "name": "TitleDeskPrevious",
+  "section": "Titles & Data",
+  "params": "",
+  "en": "Title Desk: the previous card becomes NEXT.",
+  "ko": "Title Desk: 이전 카드를 NEXT로 고릅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [],
+  "category": "Inputs",
+  "state": [],
+  "since": "2.9.6",
+  "safe": true
+ },
+ {
+  "name": "TitleDeskSelect",
+  "section": "Titles & Data",
+  "params": "Value",
+  "en": "Title Desk: the card with this page number or name becomes NEXT.",
+  "ko": "Title Desk: 이 번호나 이름의 카드를 NEXT로 고릅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false
+   }
+  ],
+  "category": "Inputs",
+  "state": [],
+  "since": "2.9.6",
+  "safe": true
+ },
+ {
+  "name": "TitleDeskNextRow",
+  "section": "Titles & Data",
+  "params": "",
+  "en": "Title Desk: the NEXT card, if it comes from data, shows the next row (the next rider).",
+  "ko": "Title Desk: 다음 카드가 데이터 카드이면 다음 행(다음 선수)을 보여 줍니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [],
+  "category": "Inputs",
+  "state": [],
+  "since": "2.9.6",
+  "safe": true
+ },
+ {
+  "name": "TitleDeskPreviousRow",
+  "section": "Titles & Data",
+  "params": "",
+  "en": "Title Desk: the NEXT data card shows the previous row.",
+  "ko": "Title Desk: 다음 데이터 카드가 이전 행을 보여 줍니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [],
+  "category": "Inputs",
+  "state": [],
+  "since": "2.9.6",
+  "safe": true
+ },
+ {
+  "name": "TitleDeskToggle",
+  "section": "Titles & Data",
+  "params": "Value",
+  "en": "Title Desk: the card with this page number or name goes on air if it isn't, out if it is (scoreboard / logo buttons). NEXT stays.",
+  "ko": "Title Desk: 이 번호나 이름의 카드가 방송 중이 아니면 내보내고, 방송 중이면 내립니다 (점수판·로고 버튼). NEXT는 그대로입니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false
+   }
+  ],
+  "category": "Inputs",
+  "state": [],
+  "since": "2.9.6",
+  "safe": true
+ },
+ {
+  "name": "TitleDeskUpdate",
+  "section": "Titles & Data",
+  "params": "",
+  "en": "Title Desk: the NEXT card is on air and was edited: its new text goes on air at once (no out / in).",
+  "ko": "Title Desk: 방송 중인 NEXT 카드의 바꾼 글자를 바로 내보냅니다 (내리고 올리지 않음).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [],
+  "category": "Inputs",
+  "state": [],
+  "since": "2.9.6",
+  "safe": true
+ },
+ {
   "name": "Play",
   "section": "Lists & Media",
   "params": "Input",
@@ -10723,6 +10899,72 @@
   "category": "System",
   "state": [],
   "since": "2.9.4",
+  "safe": false
+ },
+ {
+  "name": "DoubleClickWindow",
+  "section": "Test hooks",
+  "params": "Value=title,x,y",
+  "en": "Sends a double click to that window (never moves the pointer).",
+  "ko": "그 창에 더블클릭을 보냅니다 (실제 포인터는 움직이지 않음).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "title,x,y"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "2.9.6",
+  "safe": false
+ },
+ {
+  "name": "KeyWindow",
+  "section": "Test hooks",
+  "params": "Value=title,keycode[,shift|cmd]",
+  "en": "Sends a key press to that window, as from a real keyboard (never touches the keyboard).",
+  "ko": "그 창에 키 누름을 보냅니다. 실제 키보드처럼 처리됩니다 (키보드는 건드리지 않음).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "title,keycode[,shift|cmd]"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "2.9.6",
+  "safe": false
+ },
+ {
+  "name": "TypeWindow",
+  "section": "Test hooks",
+  "params": "Value=title,text",
+  "en": "Types text into that window's focused field.",
+  "ko": "그 창의 선택된 칸에 글자를 입력합니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "title,text"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "2.9.6",
   "safe": false
  },
  {

@@ -49,7 +49,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [오디오 버스 (Audio Bus)](#오디오-버스-audio-bus) | 24 | 85 | 6 |
 | [입력 (Input)](#입력-input) | 39 | 53 | 24 |
 | [레이어 · 위치 (Input Layers & Position)](#레이어--위치-input-layers--position) | 22 | 31 | 11 |
-| [타이틀 · 데이터 · 시계 · 자막 (Titles & Data)](#타이틀--데이터--시계--자막-titles--data) | 57 | 59 | 27 |
+| [타이틀 · 데이터 · 시계 · 자막 (Titles & Data)](#타이틀--데이터--시계--자막-titles--data) | 67 | 69 | 37 |
 | [목록 · 미디어 · Video Cue (Lists & Media)](#목록--미디어--video-cue-lists--media) | 46 | 47 | 17 |
 | [웹 브라우저 (Browser)](#웹-브라우저-browser) | 9 | 9 | 1 |
 | [NDI / SRT / OMT](#ndi--srt--omt) | 3 | 3 | 1 |
@@ -60,8 +60,8 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [런다운 · 예약 · 스크립트 (Rundown & Schedule)](#런다운--예약--스크립트-rundown--schedule) | 9 | 9 | 6 |
 | [창 · 화면 (Windows & UI)](#창--화면-windows--ui) | 17 | 18 | 18 |
 | [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 60 | 67 | 45 |
-| [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 20 | 20 | 20 |
-| **합계** | **473** | **654** | **249** |
+| [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 23 | 23 | 23 |
+| **합계** | **486** | **667** | **262** |
 
 ## 전환 (Transition)
 
@@ -344,6 +344,16 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `SetCaptionLetterSpacing` <sup>HM</sup> | Value=-4–16 | 자간을 정합니다. |
 | `SetCaptionLineSpacing` <sup>HM</sup> | Value=90–200 (%) | 줄 간격을 정합니다. |
 | `SetCaptionChars` <sup>HM</sup> | Value=6–40 | 줄당 글자 수를 정합니다. |
+| `TitleDeskTake` <sup>HM</sup> | Value (optional) | Title Desk: 다음 카드를 그 타이틀 입력의 오버레이에 냅니다 (Value = 번호나 카드 이름: 그 카드). 그 오버레이에 다른 것이 있으면 먼저 내립니다. |
+| `TitleDeskOut` <sup>HM</sup> | Value (optional) | Title Desk: 다음 카드의 오버레이를 내립니다 (Value = 1~8: 그 오버레이). |
+| `TitleDeskAllOut` <sup>HM</sup> |  | Title Desk: 데스크가 쓰는 모든 오버레이를 내립니다. |
+| `TitleDeskNext` <sup>HM</sup> |  | Title Desk: 다음 카드를 NEXT로 고릅니다 (끝이면 다음 타이틀 입력으로). |
+| `TitleDeskPrevious` <sup>HM</sup> |  | Title Desk: 이전 카드를 NEXT로 고릅니다. |
+| `TitleDeskSelect` <sup>HM</sup> | Value | Title Desk: 이 번호나 이름의 카드를 NEXT로 고릅니다. |
+| `TitleDeskNextRow` <sup>HM</sup> |  | Title Desk: 다음 카드가 데이터 카드이면 다음 행(다음 선수)을 보여 줍니다. |
+| `TitleDeskPreviousRow` <sup>HM</sup> |  | Title Desk: 다음 데이터 카드가 이전 행을 보여 줍니다. |
+| `TitleDeskToggle` <sup>HM</sup> | Value | Title Desk: 이 번호나 이름의 카드가 방송 중이 아니면 내보내고, 방송 중이면 내립니다 (점수판·로고 버튼). NEXT는 그대로입니다. |
+| `TitleDeskUpdate` <sup>HM</sup> |  | Title Desk: 방송 중인 NEXT 카드의 바꾼 글자를 바로 내보냅니다 (내리고 올리지 않음). |
 
 ## 목록 · 미디어 · Video Cue (Lists & Media)
 
@@ -672,6 +682,9 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `AVSyncClose` <sup>HM</sup> |  | A/V 싱크 측정 창을 ⌘W처럼 닫습니다 (측정·검사가 멈춥니다). | 이 맥만 |
 | `SnapshotWindow` <sup>HM</sup> | [Value=path] | 모니터를 포함한 메인 창을 PNG로 저장합니다. | 이 맥만 |
 | `ClickWindow` <sup>HM</sup> | Value=title\|sheet,x,y | 그 창에 클릭을 보냅니다 (실제 포인터는 움직이지 않음). | 이 맥만 |
+| `DoubleClickWindow` <sup>HM</sup> | Value=title,x,y | 그 창에 더블클릭을 보냅니다 (실제 포인터는 움직이지 않음). | 이 맥만 |
+| `KeyWindow` <sup>HM</sup> | Value=title,keycode[,shift\|cmd] | 그 창에 키 누름을 보냅니다. 실제 키보드처럼 처리됩니다 (키보드는 건드리지 않음). | 이 맥만 |
+| `TypeWindow` <sup>HM</sup> | Value=title,text | 그 창의 선택된 칸에 글자를 입력합니다. | 이 맥만 |
 | `DragWindow` <sup>HM</sup> | Value=title\|sheet,x,y,x2,y2 | 그 창에 드래그를 보냅니다. | 이 맥만 |
 | `TestScreensChanged` <sup>HM</sup> |  | macOS 화면 구성 변경 알림을 흉내 냅니다. | 이 맥만 |
 | `ShowFocusApproval` <sup>HM</sup> |  | 방해금지 승인 시트를 보입니다. | 이 맥만 |

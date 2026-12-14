@@ -55,7 +55,13 @@ final class ShortcutManager: ObservableObject {
         "MultiLayouts": Set((1...9).map(String.init) + ["Left", "Right", "Return", "Enter"]),
         // the tools inside keep their own keys (Video Cue Space / Esc, MultiLayouts 1–9, ← →, Enter)
         "ToolViewer": Set((1...9).map(String.init) + ["Space", "Esc", "Left", "Right", "Return", "Enter"]),
+        // 2.9.6 Title Desk: TAKE / OUT / arrows / page number + Return (F1–F3: see titleDeskFKeys below)
+        "Title Desk": Set((0...9).map(String.init) + (0...9).map { "Num\($0)" }
+                          + ["Space", "Esc", "Left", "Right", "Up", "Down", "Return", "Enter", "Backspace"]),
     ]
+
+    /// Title Desk option (on by default): F1 TAKE · F2 OUT · F3 NEXT while the desk is the front window.
+    static var titleDeskFKeys: Bool { UserDefaults.standard.object(forKey: "titleDeskFKeys") as? Bool ?? true }
 
     private static let specialKeys: [UInt16: String] = [
         49: "Space", 36: "Return", 76: "Enter", 48: "Tab", 51: "Backspace", 117: "Delete", 53: "Esc",
@@ -94,6 +100,9 @@ final class ShortcutManager: ObservableObject {
             if let t = ev.window?.title, let own = ShortcutManager.windowKeys[t],
                ev.modifierFlags.intersection([.command, .option, .control]).isEmpty,
                own.contains(ShortcutManager.keyName(ev)) { return ev }
+            if ev.window?.title == "Title Desk", ShortcutManager.titleDeskFKeys,
+               ev.modifierFlags.intersection([.command, .option, .control]).isEmpty,
+               ["F1", "F2", "F3"].contains(ShortcutManager.keyName(ev)) { return ev }
             guard let sc = self.match(ev), let engine = self.engine else { return ev }
             var q: [String: String] = [:]
             if !sc.input.isEmpty { q["input"] = sc.input }

@@ -962,6 +962,7 @@ struct BottomBar: View {
                 Button("PTZ") { openWindow(id: "ptz") }
                 Button("Talent Cue") { openWindow(id: "talentcue") }
                 Button("Video Cue") { openWindow(id: "videocue") }
+                Button("Title Desk") { openWindow(id: "titledesk") }
                 Button("MultiLayouts") { openWindow(id: "multilayouts") }
                 if remoteGuests { Button("Remote Guests") { openWindow(id: "videocall") } }
                 Divider()
