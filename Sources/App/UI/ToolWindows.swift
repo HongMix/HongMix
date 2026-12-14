@@ -95,6 +95,7 @@ private struct FittedToolWindow<Content: View>: View {
     @Environment(\.toolSnapshot) private var snapshot
     @ViewState private var window: NSWindow?
     @ViewState private var contentHeight: CGFloat = 0
+    @ViewState private var minHeight: CGFloat = 0
     @ViewState private var sizedOnce = false
 
     var body: some View {
@@ -106,31 +107,39 @@ private struct FittedToolWindow<Content: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .background(GeometryReader { g in Color.clear.preference(key: ContentHeightKey.self, value: g.size.height) })
             }
-            .frame(minWidth: minWidth, idealWidth: width, maxWidth: .infinity, maxHeight: .infinity)
+            // 2.9.6 (R3): the content's height (clamped to the screen) is the window's minimum through SwiftUI itself.
+            // An NSWindow contentMinSize set by hand was replaced by SwiftUI's own (from this frame), so a window
+            // could open shorter than its content with the bottom row cut off.
+            .frame(minWidth: minWidth, idealWidth: width, maxWidth: .infinity,
+                   minHeight: minHeight > 0 ? minHeight : nil, maxHeight: .infinity)
             .onPreferenceChange(ContentHeightKey.self) { h in
                 guard abs(h - contentHeight) > 0.5 else { return }
                 contentHeight = h
                 DispatchQueue.main.async { fit() }
             }
-            .background(WindowGrabber { w in window = w; DispatchQueue.main.async { fit() } })
+            .background(WindowGrabber { w in
+                window = w
+                // SwiftUI applies the scene's default / restored size after the first layout: fit again once it has
+                DispatchQueue.main.async { fit(initial: true) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { fit(initial: true) }
+            })
         }
     }
 
-    private func fit() {
+    private func fit(initial: Bool = false) {
         guard let w = window, contentHeight > 0 else { return }
         let visible = (w.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let chrome = max(0, w.frame.height - w.contentLayoutRect.height)
         let maxContentH = max(200, visible.height - chrome)
         let wantH = min(ceil(contentHeight), maxContentH)
+        if abs(minHeight - wantH) > 0.5 { minHeight = wantH }
         let wantMinW = min(minWidth, visible.width)
-        w.contentMinSize = NSSize(width: wantMinW, height: wantH)
         let cur = w.contentLayoutRect.size
         var size = NSSize(width: max(cur.width, wantMinW), height: max(cur.height, wantH))
         if !sizedOnce && cur.width < width { size.width = min(width, visible.width) }   // first show: the default width
-        // 2.9.5 first show / 2.9.6 always: exactly the content's height. Taller only showed an empty band under
-        // the content (U7, e.g. after the content got shorter); the content scrolls when the screen is too short.
-        size.height = wantH
-        w.contentMaxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: wantH)
+        // opening (first show, and once more after SwiftUI's own default / restored size): exactly the content's
+        // height, no empty band. Later the user may make it taller; never shorter than the content.
+        if initial || !sizedOnce { size.height = wantH }
         size.height = min(size.height, maxContentH)
         size.width = min(size.width, visible.width)
         sizedOnce = true
