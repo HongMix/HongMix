@@ -137,10 +137,14 @@ def ping_bg(timeout=2):
 class HangWatch:
     """On an API timeout: ask /api/ping-bg whether HongMix's main thread is hung ("main hung N ms") or the API was just
     slow, and the first time in each hang run `sample <pid> 3` into the run folder (HongMix writes its own stacks to
-    ~/Movies/HongMix/Incidents too; `sample` is the outside view)."""
+    ~/Movies/HongMix/Incidents too; `sample` is the outside view). At the end, this run's uiHang incident folders are
+    copied into the run folder with their stacks demangled (`xcrun swift-demangle`)."""
+
+    INCIDENTS = os.path.expanduser("~/Movies/HongMix/Incidents")
 
     def __init__(self, folder, log, pid_fn):
         self.folder, self.log, self.pid_fn = folder, log, pid_fn
+        self.t0 = time.time()
         self.lock = threading.Lock()
         self.sampled, self.procs, self.events = set(), [], []
 
@@ -174,6 +178,33 @@ class HangWatch:
             except OSError as e:
                 self.log.write("error", where="sample", msg=str(e)[:200])
 
+    def collect_stacks(self):
+        """This run's <date>_uiHang folders → <run>/hangs/<folder>/, stacks*.txt also as *.demangled.txt."""
+        out = []
+        try:
+            names = sorted(os.listdir(self.INCIDENTS))
+        except OSError:
+            return out
+        for n in names:
+            src = os.path.join(self.INCIDENTS, n)
+            if not n.endswith("_uiHang") or not os.path.isdir(src) or os.path.getmtime(src) < self.t0 - 5:
+                continue
+            dst = os.path.join(self.folder, "hangs", n)
+            shutil.copytree(src, dst, dirs_exist_ok=True)
+            for f in sorted(os.listdir(dst)):
+                if not (f.startswith("stacks") and f.endswith(".txt")) or f.startswith("stacks-raw") or ".demangled" in f:
+                    continue
+                try:
+                    with open(os.path.join(dst, f), "rb") as i:
+                        r = subprocess.run(["xcrun", "swift-demangle"], stdin=i, capture_output=True, timeout=60)
+                    if r.returncode == 0 and r.stdout:
+                        with open(os.path.join(dst, f[:-4] + ".demangled.txt"), "wb") as o:
+                            o.write(r.stdout)
+                except (OSError, subprocess.TimeoutExpired) as e:
+                    self.log.write("error", where="swift-demangle", msg=str(e)[:200])
+            out.append(os.path.relpath(dst, self.folder))
+        return out
+
     def summary(self):
         for p in self.procs:                 # a running `sample` takes ~3 s
             try:
@@ -181,11 +212,12 @@ class HangWatch:
             except subprocess.TimeoutExpired:
                 p.kill()
         h = ping_bg() or {}
+        folders = self.collect_stacks()
         with self.lock:
             hung = [e for e in self.events if e.get("hung")]
             return {"apiTimeouts": len(self.events), "hungSeen": len(hung),
                     "maxLagMsSeen": max((e["lagMs"] for e in hung), default=0), "samples": len(self.sampled),
-                    "appCount": h.get("count"), "appLongestMs": h.get("longestMs")}
+                    "appCount": h.get("count"), "appLongestMs": h.get("longestMs"), "stackFolders": folders}
 
 
 HANG_WATCH = None

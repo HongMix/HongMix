@@ -27,9 +27,10 @@ enum HangWatchdog {
     /// Main thread, once (after the launch: the start-up work isn't a hang).
     static func start() {
         guard !UserDefaults.standard.bool(forKey: offKey), mc_hang_running() == 0 else { return }
-        mc_hang_start(intervalMs, thresholdMs) { began, ms, stacks in
-            if began != 0 { HangWatchdog.began(ms: ms, stacks: stacks.map { String(cString: $0) } ?? "") }
-            else { HangWatchdog.ended(ms: ms) }
+        mc_hang_start(intervalMs, thresholdMs, Blackbox.folder) { began, ms, raw, symbols in
+            if began != 0 {
+                HangWatchdog.began(ms: ms, rawPath: raw.map { String(cString: $0) }, symbols: symbols.map { String(cString: $0) })
+            } else { HangWatchdog.ended(ms: ms) }
         }
     }
 
@@ -48,7 +49,9 @@ enum HangWatchdog {
 
     // MARK: watchdog thread
 
-    private static func began(ms: UInt64, stacks: String) {
+    /// `rawPath`: the C side's raw file (PCs + image list, written before anything that could wait on the loader),
+    /// moved into the episode folder here. `symbols`: nil when dladdr took over 1 s (then only the raw file exists).
+    private static func began(ms: UInt64, rawPath: String?, symbols: String?) {
         let now = Date()
         let start = now.addingTimeInterval(-Double(ms) / 1000)
         let sameEpisode = episode?.lastEnd.map { now.timeIntervalSince($0) < episodeQuiet } ?? false
@@ -62,11 +65,20 @@ enum HangWatchdog {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
         if e.stackFiles < maxStackFiles {
             e.stackFiles += 1
-            let name = e.stackFiles == 1 ? "stacks.txt" : "stacks_\(e.stackFiles).txt"
+            let suffix = e.stackFiles == 1 ? "" : "_\(e.stackFiles)"
+            if let raw = rawPath {
+                let dst = (e.folder as NSString).appendingPathComponent("stacks-raw\(suffix).txt")
+                try? fm.removeItem(atPath: dst)
+                try? fm.moveItem(atPath: raw, toPath: dst)
+            }
+            let name = "stacks\(suffix).txt"
             let head = "HongMix \(AppInfo.version) — UI hang #\(e.count): the main thread hasn't answered since "
                 + "\(f.string(from: start)) (\(ms) ms when these stacks were taken).\n"
-                + "Swift names are mangled: `xcrun swift-demangle < \(name)`.\n\n"
-            try? (head + stacks).write(toFile: (e.folder as NSString).appendingPathComponent(name), atomically: true, encoding: .utf8)
+                + "Swift names are mangled: `xcrun swift-demangle < \(name)`. Addresses + images: stacks-raw\(suffix).txt.\n\n"
+            let body = symbols ?? "Symbols took over 1 s (the loader may be what's stuck): see stacks-raw\(suffix).txt and atos.\n"
+            try? (head + body).write(toFile: (e.folder as NSString).appendingPathComponent(name), atomically: true, encoding: .utf8)
+        } else if let raw = rawPath {
+            try? fm.removeItem(atPath: raw)
         }
         appendLine("\(f.string(from: start))\t#\(e.count)\tbegan (\(ms) ms without an answer)\n", to: e.folder)
         episode = e
