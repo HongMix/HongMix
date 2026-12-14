@@ -137,3 +137,25 @@ test('ME 2: feedbacks and variables follow /api/state, all off while ME 2 is off
 	assert.equal(variableValues(off).me2_program, 0)
 	assert.equal(variableValues(S).me2_on, 'false') // HongMix before 2.9.6: no "me2" at all
 })
+
+test('data sources: stale feedback, freeze feedback and variables', () => {
+	const D = {
+		...S,
+		dataSources: [
+			{ number: 1, name: 'Players', rows: 12, row: 3, stale: false, failed: false, ageSeconds: 2, freezeOnAir: true, keepLast: true },
+			{ number: 2, name: 'Scores', rows: 4, row: 1, stale: true, failed: true, ageSeconds: 95, freezeOnAir: false, keepLast: true },
+		],
+	}
+	assert.equal(feedbackState(D, 'data_stale', {}), true)
+	assert.equal(feedbackState(D, 'data_stale', { source: 'scores' }), true)
+	assert.equal(feedbackState(D, 'data_stale', { source: 'Players' }), false)
+	assert.equal(feedbackState(D, 'data_freeze', { source: 'Players' }), true)
+	assert.equal(feedbackState(D, 'data_freeze', { source: 'Scores' }), false)
+	assert.equal(feedbackState(S, 'data_stale', {}), false) // older HongMix: no dataSources
+	const v = variableValues(D)
+	assert.equal(v.data_stale, 'true')
+	assert.equal(v.data_stale_count, 1)
+	assert.equal(v.data_2_name, 'Scores')
+	assert.equal(variableValues(S).data_stale, 'false')
+	assert.notEqual(shapeKey(D), shapeKey(S))
+})

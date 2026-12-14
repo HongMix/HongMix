@@ -641,6 +641,10 @@ struct TitleEditorSheet: View {
     @ObservedObject var title: TitleInput
     @ViewState private var countdownText = "05:00"
     @ViewState private var selectedField: String? = nil
+    /// 3.0.0: the field whose data link popover is open, and whether a click on the preview opened it.
+    @ViewState private var linkField: String? = nil
+    @ViewState private var linkFromCanvas = false
+    @Environment(\.toolSnapshot) private var snapshotTall    // screenshots: tall enough to show every field of a template
 
     init(title: TitleInput, select: String? = nil) {
         self.title = title
@@ -650,8 +654,18 @@ struct TitleEditorSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 14) {
-                TitleCanvas(title: title, selected: $selectedField)
-                    .frame(width: 480, height: 270)
+                TitleCanvas(title: title, selected: $selectedField) { id in
+                    linkFromCanvas = true
+                    linkField = id
+                }
+                .frame(width: 480, height: 270)
+                .popover(isPresented: Binding(get: { linkFromCanvas && linkField != nil },
+                                              set: { if !$0 { linkField = nil; linkFromCanvas = false } }),
+                         attachmentAnchor: .rect(.rect(canvasRect(of: linkField))), arrowEdge: .bottom) {
+                    if let id = linkField {
+                        DataLinkPopover(manager: engine.dataSources, title: title, fieldID: id) { linkField = nil; linkFromCanvas = false }
+                    }
+                }
                 VStack(alignment: .leading, spacing: 6) {
                     Text(Lf("%@. %@ — 타이틀 편집", "\(engine.number(of: title))", "\(title.name)")).font(.headline)
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -686,6 +700,10 @@ struct TitleEditorSheet: View {
                 }
             }
             .padding()
+
+            DataLinkBar(manager: engine.dataSources, title: title)
+                .padding(.horizontal)
+                .padding(.bottom, 6)
 
             Form {
                 Section(L("필드")) {
@@ -782,10 +800,16 @@ struct TitleEditorSheet: View {
             }
             .padding()
         }
-        .frame(width: 900, height: 760)   // ≤ 780 main window / 13" screen; the Form below scrolls
+        .frame(width: 900, height: snapshotTall ? 960 : 760)   // ≤ 780 main window / 13" screen; the Form below scrolls
         .onAppear {
             countdownText = TitleInput.formatCountdown(title.document.countdownSeconds)
         }
+    }
+
+    /// The box of a field on the 480×270 preview (the popover points at it).
+    private func canvasRect(of id: String?) -> CGRect {
+        guard let f = title.document.fields.first(where: { $0.id == id }) else { return .zero }
+        return CGRect(x: f.x * 480, y: f.y * 270, width: max(6, f.w * 480), height: max(6, f.h * 270))
     }
 
     private func addField(_ kind: TitleFieldKind) {
@@ -875,6 +899,8 @@ struct TitleEditorSheet: View {
                 case .text:
                     if f.mode == .plain || f.mode == .ticker {
                         TextField("", text: $title.document.fields[i].text, prompt: Text(L("텍스트"))).labelsHidden()
+                            .disabled(engine.dataSources.link(input: title.id, field: f.id, kind: .text) != nil)
+                            .help(L("데이터에 연결된 칸입니다. 🔗로 '직접 입력'을 고르면 직접 쓸 수 있습니다"))
                     } else {
                         Text(f.mode == .countdown ? L("카운트다운 표시") : L("현재 시각 표시"))
                             .foregroundColor(.secondary)
@@ -901,6 +927,7 @@ struct TitleEditorSheet: View {
                     .frame(width: 100)
                     .font(.system(size: 11).monospaced())
                 ColorSwatch(hex: f.color)
+                DataLinkButton(manager: engine.dataSources, title: title, field: f, linkField: $linkField, fromCanvas: $linkFromCanvas)
             }
             if f.kind == .text || f.kind == .table {
                 HStack {

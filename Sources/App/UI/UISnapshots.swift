@@ -66,13 +66,27 @@ enum UISnapshots {
         case "datasources":     // Data window, first source selected
             return view(DataSourcesSheet(manager: engine.dataSources, select: engine.dataSources.sources.first?.id).environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 1100, height: 820), to: path)
+        // 3.0.0 data binding: "datalinksetup" (a Players CSV source + links on the first title with text fields),
+        // then "datalink:popover[:n]" (link popover of text field n, 0-based), "datalink:desk" (Title Desk gallery)
+        case "datalinksetup":
+            return DataLinkSnapshots.setup(engine)
+        case let n where n.hasPrefix("datalink:popover"):
+            let idx = Int(n.split(separator: ":").last ?? "") ?? 1
+            guard let t = DataLinkSnapshots.title(engine) else { return "No title input" }
+            let texts = t.document.fields.filter { $0.kind == .text && $0.mode == .plain }
+            guard let f = texts.indices.contains(idx) ? texts[idx] : texts.last else { return "No text field" }
+            return view(DataLinkPopover(manager: engine.dataSources, title: t, fieldID: f.id).environment(engine)
+                            .background(Color(white: 0.16)), size: NSSize(width: 360, height: 400), to: path)
+        case "datalink:desk":
+            return view(TitleDeskWindow().environment(engine).background(Color(white: 0.12)),
+                        size: NSSize(width: 1280, height: 760), to: path)
         case let n where n.hasPrefix("titleeditor"):     // "titleeditor" or "titleeditor:<input number>", first table selected
             let titles = engine.inputs.compactMap { $0 as? TitleInput }
             let num = Int(n.split(separator: ":").last ?? "") ?? 0
             guard let t = titles.first(where: { engine.number(of: $0) == num }) ?? titles.first else { return "No title input" }
             return view(TitleEditorSheet(title: t, select: t.document.fields.first { $0.kind == .table }?.id)
                             .environment(engine).background(Color(white: 0.12)),
-                        size: NSSize(width: 900, height: 760), to: path)
+                        size: NSSize(width: 900, height: 960), to: path)
         case "replaysettings":
             return view(ReplaySettingsSheet().environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 720, height: 980), to: path)
