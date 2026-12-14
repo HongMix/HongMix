@@ -168,6 +168,21 @@ final class AudioMixer: ObservableObject {
     /// 2.8.10: 5 ms linear fade out before / in after a file lip-sync jump (it stepped from full level: a click).
     static let syncRampFrames = 240
 
+    /// 2.9.6: dst += src × a gain ramped g0 → g1 across the block (interleaved stereo; plain add when both are 1).
+    @inline(__always)
+    static func addRamped(_ src: UnsafeMutablePointer<Float>, into dst: UnsafeMutablePointer<Float>, _ n: Int, _ g0: Float, _ g1: Float) {
+        if g0 == 1 && g1 == 1 {
+            for i in 0..<(n * 2) { dst[i] += src[i] }
+            return
+        }
+        let st = (g1 - g0) / Float(n)
+        for i in 0..<n {
+            let g = g0 + st * Float(i)
+            dst[i * 2] += src[i * 2] * g
+            dst[i * 2 + 1] += src[i * 2 + 1] * g
+        }
+    }
+
     /// Linear fade on interleaved stereo frames: frame `i` of `buf` gets ((offset + i + 1) / total), or its
     /// complement when `out` (so a fade out ends at exactly 0 and a fade in reaches exactly 1).
     static func syncRamp(_ buf: UnsafeMutablePointer<Float>, frames: Int, offset: Int, total: Int, out: Bool) {
@@ -804,12 +819,16 @@ final class AudioMixer: ObservableObject {
                 peakR = max(peakR, abs(r))
             }
             input.mixLastGains[0] = target
+            // 2.9.6 (#131): muted on one bus only (option): that send ramps to 0; the routing stays as it is
+            let busMute = params.busMute
+            // Master mute-only gain this block (mix-minus feeds follow Master, as they did when routing was removed)
+            let m0 = input.mixLastGains[8], m1: Float = busMute & 1 != 0 ? 0 : 1
             for b in 0..<AudioMixer.busCount where mask & UInt8(1 << b) != 0 {
                 let dst = busBufs[b]
                 let src = own & UInt8(1 << b) != 0 ? ownBuf : tmpBuf
                 // Master: the channel fader only. Aux bus: × its send level (ramped, no clicks when it moves)
-                let s1: Float = b == 0 ? 1 : params.sendGain[b]
-                let s0 = b == 0 ? 1 : input.mixLastGains[8 + b]
+                let s1: Float = (b == 0 ? 1 : params.sendGain[b]) * (busMute & UInt8(1 << b) != 0 ? 0 : 1)
+                let s0 = input.mixLastGains[8 + b]
                 if s0 == 1 && s1 == 1 {
                     for i in 0..<(n * 2) { dst[i] += src[i] }
                 } else {
@@ -820,23 +839,25 @@ final class AudioMixer: ObservableObject {
                         dst[i * 2 + 1] += src[i * 2 + 1] * g
                     }
                 }
-                if b > 0 { input.mixLastGains[8 + b] = s1 }
+                input.mixLastGains[8 + b] = s1
             }
+            if mask & 1 == 0 { input.mixLastGains[8] = m1 }
             if params.solo {
                 for i in 0..<(n * 2) { soloBuf[i] += tmpBuf[i] }
             }
-            if retMode == AudioMixer.busCount && mask & 1 != 0 && input.kind != .videoCall {
-                for i in 0..<(n * 2) { minusBuf[i] += tmpBuf[i] }
+            let masterOn = mask & 1 != 0 && !(m0 == 0 && m1 == 0)
+            if retMode == AudioMixer.busCount && masterOn && input.kind != .videoCall {
+                Self.addRamped(tmpBuf, into: minusBuf, n, m0, m1)
             }
-            if mask & 1 != 0 {
+            if masterOn {
                 for (id, p) in minusBufs where id != input.id && minus[id] != input.id {
-                    for i in 0..<(n * 2) { p[i] += tmpBuf[i] }
+                    Self.addRamped(tmpBuf, into: p, n, m0, m1)
                 }
             }
             _ = (peakL, peakR)
             meterScratch[input.id] = (inPeak.0 * params.gain, inPeak.1 * params.gain)
             var fl: UInt8 = 0
-            if target > 0.0001 && params.busMask & 1 != 0 { fl |= 1 }
+            if target > 0.0001 && params.busMask & 1 != 0 && busMute & 1 == 0 { fl |= 1 }
             if params.followsVideo && (weights[input.id] ?? 0) > 0 { fl |= 2 }
             flagsScratch[input.id] = fl
             if params.fx.duckTrigger && !params.muted { triggerPeak = max(triggerPeak, peakL, peakR) }

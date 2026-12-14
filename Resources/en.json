@@ -3455,5 +3455,12 @@
   "충돌 반복": "Crash loop",
   "30초 안에 두 번 종료되어 다시 시작했습니다. NDI 입력을 1초 간격으로 하나씩 연결합니다.": "HongMix stopped twice within 30 seconds and was restarted. NDI inputs connect one at a time, 1 second apart.",
   "GPU 대기 한 번 (실험적)": "One GPU wait (experimental)",
-  "Program·Preview·버스·디스플레이가 패스마다가 아니라 프레임마다 한 번만 GPU를 기다립니다. 렌더는 조금 빨라지지만, 시험에서 NDI로 되돌려 받는 소리의 끊김이 늘었습니다. 앱을 다시 시작하면 적용됩니다.": "Program, Preview, buses and displays wait for the GPU once per frame instead of once per pass. Rendering gets a little faster, but in testing, sound received back over NDI had more dropouts. Takes effect when the app restarts."
+  "Program·Preview·버스·디스플레이가 패스마다가 아니라 프레임마다 한 번만 GPU를 기다립니다. 렌더는 조금 빨라지지만, 시험에서 NDI로 되돌려 받는 소리의 끊김이 늘었습니다. 앱을 다시 시작하면 적용됩니다.": "Program, Preview, buses and displays wait for the GPU once per frame instead of once per pass. Rendering gets a little faster, but in testing, sound received back over NDI had more dropouts. Takes effect when the app restarts.",
+  "마스터에서만 음소거 — 버스에는 그대로 나감. 누르면 다시 켜짐": "Muted on Master only: the buses still get it. Click to turn back on",
+  "버스 %@에서만 음소거 — 마스터와 다른 버스에는 그대로 나감. 누르면 다시 켜짐": "Muted on bus %@ only: Master and the other buses still get it. Click to turn back on",
+  "MUTE (전체)": "MUTE (everywhere)",
+  "MUTE 마스터만": "MUTE Master only",
+  "MUTE 버스 %@만": "MUTE bus %@ only",
+  "오디오 키로 한 버스만 음소거": "Audio key can mute one bus only",
+  "버스 보기(위쪽 A·B…)에서 입력의 오디오 키는 그 버스만 음소거합니다 (주황 MUTE A). 마스터 보기에서는 오른쪽 클릭 › MUTE 마스터만: 버스에는 그대로 나갑니다. 끄면(기본) 오디오 키는 언제나 전체 음소거.": "In a bus view (A, B… at the top) an input's audio key mutes that bus only (orange MUTE A). In the Master view: right-click › MUTE Master only, the buses still get it. Off (default): the audio key always mutes everywhere."
 }

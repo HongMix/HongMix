@@ -19,6 +19,7 @@ struct GeneralSettings: View {
     @AppStorage(SwitcherEngine.lightUnseenKey) private var lightUnseen = false
     @AppStorage(TallyRule.key) private var tallyOneRule = false
     @AppStorage(AudioDeviceClock.key) private var followDeviceClock = false
+    @AppStorage(MuteOnly.key) private var muteOnly = false
     @AppStorage("auPluginsExperimental") private var auPlugins = false
     @ObservedObject private var focus = FocusGuard.shared
     @AppStorage(RecoverySettings.resumeKey) private var recoveryResume = false
@@ -110,6 +111,13 @@ struct GeneralSettings: View {
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("ON AIR 표시에 송출 연결 상태"), isOn: $onAirShowsConnection)
                 Text(L("송출이 켜져 있지만 모든 송출의 연결이 끊기면(플랫폼이 종료, 네트워크 끊김, 다시 연결 중) 위쪽 ON AIR가 주황색 NOT CONNECTED로 바뀝니다."))
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle(L("오디오 키로 한 버스만 음소거"), isOn: $muteOnly)
+                    .onChange(of: muteOnly) { _, _ in
+                        // the audio snapshot honors bus mutes only while this is on: re-read it now
+                        ProjectIO.engineRef?.inputs.forEach { $0.refreshAudioParams() }
+                    }
+                Text(L("버스 보기(위쪽 A·B…)에서 입력의 오디오 키는 그 버스만 음소거합니다 (주황 MUTE A). 마스터 보기에서는 오른쪽 클릭 › MUTE 마스터만: 버스에는 그대로 나갑니다. 끄면(기본) 오디오 키는 언제나 전체 음소거."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("뒤에 있는 창도 첫 클릭으로 바로 동작"), isOn: $firstClickActs)
                 Text(L("Video Cue·ME 2 같은 창이 앞에 있지 않을 때, 첫 클릭으로 창을 앞으로 가져오면서 누른 버튼도 바로 실행합니다. 끄면(기본) 첫 클릭은 창만 앞으로 가져옵니다 — 방송 중 GO를 잘못 누르는 실수를 막습니다."))
