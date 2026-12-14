@@ -236,6 +236,11 @@ final class VideoSlot {
     private var monitorTransfer: VTPixelTransferSession?
     private var monitorLastSchedule: CFTimeInterval = 0
     private var monitorJobPending = false
+    /// 2.9.6: thumbnails picked by frame count (every k-th source frame), not by a 2 ms-tolerance clock, so a
+    /// 59.94 source gives an even 29.97 / 5.99 instead of 33 / 50 ms steps. srcInterval = smoothed frame spacing.
+    private var monitorFrameCount = 0
+    private var monitorLastArrival: CFTimeInterval = 0
+    private var monitorSrcInterval: Double = 1.0 / 30
     private var monitorGeneration: UInt64 = 0
     private var monitorConsumers = 0
     /// AVFoundation camera/capture NV12 IOSurfaces can turn black when resized by
@@ -357,9 +362,20 @@ final class VideoSlot {
         }
         let now = CACurrentMediaTime()
         monitorLock.lock()
-        guard monitorConsumers > 0, !monitorJobPending, now - monitorLastSchedule >= 1.0 / Double(InputTileRate.fps) - 0.002 else {
+        if monitorLastArrival > 0 {
+            let d = min(0.2, max(1.0 / 240, now - monitorLastArrival))
+            monitorSrcInterval += (d - monitorSrcInterval) * 0.05
+        }
+        monitorLastArrival = now
+        monitorFrameCount &+= 1
+        let tileFPS = Double(max(1, InputTileRate.fps))
+        let k = max(1, Int((1.0 / monitorSrcInterval / tileFPS).rounded()))
+        // every k-th frame; a frame long overdue (source slowed or stalled) goes at once
+        let due = monitorFrameCount >= k || now - monitorLastSchedule >= 1.5 / tileFPS
+        guard monitorConsumers > 0, !monitorJobPending, due else {
             monitorLock.unlock(); return
         }
+        monitorFrameCount = 0
         monitorJobPending = true
         monitorLastSchedule = now
         let generation = monitorGeneration

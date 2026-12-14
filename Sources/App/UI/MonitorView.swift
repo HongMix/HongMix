@@ -54,6 +54,8 @@ final class MonitorRenderer {
     }
     /// 2.9.5: input tiles hold their picture while the tile area scrolls (option, TileScroll).
     var pausesWhileScrolling = false
+    /// 2.9.6: an input tile (drawn after Program / Preview and the other monitors, in its own command buffer).
+    var isTile = false
     /// 2.9.5 `tileLayerThumbs`: draw into a small IOSurface ring and hand it to this plain CALayer as its
     /// contents (display thread, no CAMetalLayer drawable to wait for, no main-thread work per frame).
     let contentsLayer: CALayer?
@@ -125,7 +127,9 @@ final class MonitorRenderer {
         let matte = _showMatte
         lock.unlock()
         guard size.width >= 2, size.height >= 2, let pipeline = MonitorRenderer.sharedPipeline else { return nil }
-        if fps < 50 && now - lastDraw < 1.0 / Double(max(1, fps)) - 0.002 { return nil }
+        // 2.9.6: half a 60 Hz vsync of slack (was 2 ms): a frame that is due now is not pushed a whole vsync
+        // later, which made 30 fps tiles step 33 / 50 / 66 ms
+        if fps < 50 && now - lastDraw < 1.0 / Double(max(1, fps)) - 0.008 { return nil }
         if pausesWhileScrolling, lastFrame != nil, size == lastSize, TileScroll.holding(now) { return nil }
         if contentsLayer != nil {
             // off screen for more than 0.2 s (hysteresis: a tile at the edge of a scroll keeps drawing): skip
@@ -339,22 +343,30 @@ final class MonitorDisplayLoop {
             lock.lock()
             let list = renderers.values.compactMap { $0() }
             lock.unlock()
-            guard !list.isEmpty, let cmd = queue.makeCommandBuffer() else { return }
-            var keep: [CVMetalTexture] = []
-            var drawables: [CAMetalDrawable] = []
-            var assign: [(MonitorRenderer, IOSurface)] = []
-            for r in list {
-                if let d = r.render(into: cmd, cache: cache, now: start, keep: &keep, assign: &assign) { drawables.append(d) }
-            }
-            if drawables.isEmpty && assign.isEmpty { return }
-            for d in drawables { cmd.present(d) }
-            let shown = assign
-            cmd.addCompletedHandler { _ in
-                _ = keep
-                if !shown.isEmpty { MonitorRenderer.showThumbnails(shown) }
-            }
-            cmd.commit()
+            guard !list.isEmpty else { return }
+            // 2.9.6: Program / Preview and the other monitors first, committed on their own; input tiles after,
+            // in a second command buffer, so a tile (or its drawable) never holds the monitors back.
+            encode(list.filter { !$0.isTile }, now: start)
+            encode(list.filter(\.isTile), now: start)
         }
+    }
+
+    private func encode(_ list: [MonitorRenderer], now: CFTimeInterval) {
+        guard !list.isEmpty, let cmd = queue.makeCommandBuffer() else { return }
+        var keep: [CVMetalTexture] = []
+        var drawables: [CAMetalDrawable] = []
+        var assign: [(MonitorRenderer, IOSurface)] = []
+        for r in list {
+            if let d = r.render(into: cmd, cache: cache, now: now, keep: &keep, assign: &assign) { drawables.append(d) }
+        }
+        if drawables.isEmpty && assign.isEmpty { return }
+        for d in drawables { cmd.present(d) }
+        let shown = assign
+        cmd.addCompletedHandler { _ in
+            _ = keep
+            if !shown.isEmpty { MonitorRenderer.showThumbnails(shown) }
+        }
+        cmd.commit()
     }
 }
 
@@ -514,6 +526,7 @@ struct MonitorView: NSViewRepresentable {
         r.premultiplied = premultiplied
         r.showMatte = showMatte
         r.pausesWhileScrolling = tile
+        r.isTile = tile
         v.renderer = r
         v.visibilityChange = onActiveChange
         if tile { MonitorLayerView.tileViews.add(v) }
@@ -535,13 +548,13 @@ struct MonitorView: NSViewRepresentable {
     }
 }
 
-/// 2.9.5 A/B switch `defaults write <bundle id> tileLayerThumbs -bool true` (read at launch, off = the CAMetalLayer
-/// path as before): input tiles show an IOSurface the display thread draws (at most 480 px wide, 3-deep ring per
+/// 2.9.5 A/B switch `defaults write <bundle id> tileLayerThumbs -bool true` (read at launch; 2.9.6: on by default, so
+/// tiles never wait for a CAMetalLayer drawable; `-bool false` = the CAMetalLayer path as before): input tiles show an IOSurface the display thread draws (at most 480 px wide, 3-deep ring per
 /// tile) as plain-layer contents. Scrolling no longer toggles thumbnail demand; the display loop skips tiles out
 /// of sight instead.
 enum TileThumbs {
     static let key = "tileLayerThumbs"
-    static let enabled = UserDefaults.standard.bool(forKey: key)
+    static let enabled = UserDefaults.standard.object(forKey: key) as? Bool ?? true
 }
 
 /// 2.9.5 option "스크롤 중 썸네일 잠시 멈춤" (off by default): input tile pictures hold still while the tile area
