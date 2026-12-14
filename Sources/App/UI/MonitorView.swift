@@ -457,6 +457,10 @@ final class MonitorLayerView: NSView {
         updateMonitorVisibility()
     }
 
+    /// 2.9.6: the AppKit tile grid moved this tile (reflow, a tile added/removed, the window resized) without a
+    /// scroll: check again whether it is on screen.
+    func refreshVisibility() { updateMonitorVisibility() }
+
     private func updateMonitorVisibility() {
         let visible = window != nil && !visibleRect.isEmpty && visibleRect.width >= 2 && visibleRect.height >= 2
         if thumbLayer != nil {
