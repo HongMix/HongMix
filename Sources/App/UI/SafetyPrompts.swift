@@ -19,8 +19,14 @@ enum InputCloseConfirm {
     }
 
     static func close(_ input: InputSource, engine: SwitcherEngine) {
-        guard enabled else { engine.requestRemove(input); return }
+        // 3.0.0: a source used by Virtual PTZ inputs always asks (they go black without it)
+        let users = VirtualPTZEngine.users(of: input, in: engine)
+        guard enabled || users > 0 else { engine.requestRemove(input); return }
         let a = alert(input.name)
+        if users > 0 {
+            a.informativeText = Lf("가상 PTZ 입력 %@개가 이 입력의 화면을 씁니다. 닫으면 그 입력들은 검게 나옵니다.", "\(users)")
+                + "\n" + a.informativeText
+        }
         let done: (NSApplication.ModalResponse) -> Void = { r in
             guard r == .alertFirstButtonReturn else { return }
             if a.suppressionButton?.state == .on { UserDefaults.standard.set(false, forKey: key) }

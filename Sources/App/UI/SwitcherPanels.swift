@@ -825,6 +825,8 @@ struct FoldedInputRow: View {
             Button(L("입력 설정…")) { sheet = SheetRequest(kind: input.kind, editing: input) }
             Button(L("가상 입력 복사")) { engine.createVirtualInput(of: input) }
                 .disabled(input.kind.isAudioOnly)
+            Button(L("가상 입력 만들기 (Virtual PTZ)…")) { VirtualPTZEngine.openCreate(for: input) }
+                .disabled(input.kind.isAudioOnly)
         }
         .draggable(input.id.uuidString) { Text("\(number). \(input.name)").padding(6).background(Theme.panel) }
         .onDrop(of: FileDrop.dropTypes, isTargeted: nil) { providers in
@@ -1226,9 +1228,20 @@ struct InputBox: View {
                 .onTapGesture {
                     engine.setPreview(input.id)
                     if (NSApp.currentEvent?.clickCount ?? 1) >= 2 {
-                        sheet = doubleClickSheet
+                        // 3.0.0: a Virtual PTZ input opens its editor
+                        if VirtualPTZEngine.isVPTZ(input) { VirtualPTZEngine.openEditor(input) } else { sheet = doubleClickSheet }
                     }
                 }
+            if VirtualPTZEngine.isVPTZ(input) {   // 3.0.0: Virtual PTZ badge
+                Text("⤢")
+                    .font(.system(size: 10, weight: .bold))
+                    .padding(.horizontal, 3).padding(.vertical, 1)
+                    .background(Color.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 2))
+                    .foregroundColor(Color(red: 0.91, green: 0.53, blue: 0.16))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                    .padding(3)
+                    .allowsHitTesting(false)
+            }
             if input.adjust.fitMode != 0 {
                 // the tile is shown as placed in Program; say so when it differs from the raw source
                 Text(input.adjust.fitMode == 1 ? "FILL" : "STRETCH")
@@ -1267,6 +1280,9 @@ struct InputBox: View {
             Button(L("가상 입력 복사")) { engine.createVirtualInput(of: input) }
                 .disabled(input.kind.isAudioOnly)
                 .help(L("같은 화면을 다시 디코딩하지 않고 입력을 하나 더 만듭니다. 위치·자르기·레이어는 따로, 재생·소리는 원본을 따라갑니다."))
+            Button(L("가상 입력 만들기 (Virtual PTZ)…")) { VirtualPTZEngine.openCreate(for: input) }
+                .disabled(input.kind.isAudioOnly)
+                .help(L("이 화면의 일부를 잘라 움직이는 입력을 만듭니다 (진행자·게스트·투샷, 사람 자동 따라가기)"))
             if input is NDIInput {
                 Divider()
                 Button(L("NDI 다시 연결")) {

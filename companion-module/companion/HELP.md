@@ -8,7 +8,7 @@ Control HongMix from Companion, with live feedback.
 
 **Feedback:** *Push* (default) uses HongMix's live state connection (HongMix 2.9.5 or later): keys change the moment something changes in HongMix. If the connection drops, the module polls until it can reconnect, by itself. Older HongMix versions are polled automatically. *Polling only* asks every *Poll every* ms.
 
-**Presets:** ready-made buttons for every input (Preview, Program), CUT / AUTO / FTB, overlays, recording and streaming, Video Cue (GO with a progress bar, the cue on air with its time left, every cue), MultiLayout scenes, Talent Cue (timer with a ring, messages, blackout), Changes direct live / On take, and PTZ Track per camera (yellow while it follows someone). They follow what HongMix has: add an input, cue or scene and its button appears.
+**Presets:** ready-made buttons for every input (Preview, Program), CUT / AUTO / FTB, overlays, recording and streaming, Video Cue (GO with a progress bar, the cue on air with its time left, every cue), MultiLayout scenes, Talent Cue (timer with a ring, messages, blackout), Changes direct live / On take, PTZ Track per camera (yellow while it follows someone), and Virtual PTZ (HongMix 3.0.0+: take, follow and select per Virtual PTZ input; pan / tilt / zoom, person A–D and presets 1–4 for the selected one). They follow what HongMix has: add an input, cue or scene and its button appears.
 
 **Variables:** program / preview name and number, the next and the live Video Cue with time left, the Talent Cue timer and message, and a name per input, cue, scene and message.
 

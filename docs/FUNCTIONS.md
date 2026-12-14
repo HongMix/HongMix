@@ -60,9 +60,9 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [스코어보드 (Scoreboard)](#스코어보드-scoreboard) | 4 | 4 | 4 |
 | [런다운 · 예약 · 스크립트 (Rundown & Schedule)](#런다운--예약--스크립트-rundown--schedule) | 9 | 9 | 6 |
 | [창 · 화면 (Windows & UI)](#창--화면-windows--ui) | 17 | 18 | 18 |
-| [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 75 | 82 | 60 |
+| [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 87 | 96 | 74 |
 | [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 23 | 23 | 23 |
-| **합계** | **537** | **729** | **324** |
+| **합계** | **549** | **743** | **338** |
 
 ## 전환 (Transition)
 
@@ -677,6 +677,18 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `VideohubSetOutputLabel` <sup>HM</sup> | [Device], Value=number,name | Videohub 출력 이름을 바꿉니다. |
 | `MIDILearn` <sup>HM</sup> | Value=Function\|Input\|Value (empty/cancel = stop) | 다음 MIDI 메시지를 그 함수에 연결합니다. |
 | `MIDIEnable` <sup>HM</sup> | Value=on\|off (empty = toggle) | MIDI 제어를 켜고 끕니다. |
+| `VirtualPTZCreate` <sup>HM</sup> | Input=source, Value=name[,name…][,start=center\|full\|people] | 가상 PTZ 입력을 만듭니다. 원본 화면의 일부를 움직이며 보여 줍니다(다시 디코딩하지 않음). 이름마다 입력 하나. start=people이면 화면에서 찾은 사람을 차례로 잡고, 남는 이름은 모두를 잡는 투샷이 됩니다. |
+| `VirtualPTZSelect` <sup>HM</sup> | Input=Virtual PTZ | 창·조이스틱과 Input 없는 함수가 다룰 가상 PTZ 입력을 고릅니다. |
+| `VirtualPTZPan` <sup>HM</sup> | [Input=Virtual PTZ], [Value=step −1…1] | 상자를 너비의 비율만큼 왼쪽(−)·오른쪽(+)으로 옮깁니다(기본 0.1). 자동 따라가기는 꺼집니다. |
+| `VirtualPTZTilt` <sup>HM</sup> | [Input=Virtual PTZ], [Value=step −1…1] | 상자를 높이의 비율만큼 위(−)·아래(+)로 옮깁니다(기본 0.1). 자동 따라가기는 꺼집니다. |
+| `VirtualPTZZoom` <sup>HM</sup> | [Input=Virtual PTZ], [Value=step] | 줌인(+0.1 = 10% 가깝게, 기본) 또는 줌아웃(−)합니다. 자동 따라가기는 꺼집니다. |
+| `VirtualPTZSetBox` <sup>HM</sup> | [Input=Virtual PTZ], Value=x,y,w[,smooth] | 상자를 정합니다: 왼쪽 위 모서리와 너비(원본의 0…1, 높이는 출력 비율대로). smooth를 붙이면 부드럽게 움직입니다. |
+| `VirtualPTZRecallPreset` <sup>HM</sup> | [Input=Virtual PTZ], Value=preset | 입력의 프리셋을 불러옵니다(방송 중이거나 '한 카메라' 모드면 부드럽게). |
+| `VirtualPTZSavePreset` <sup>HM</sup> | [Input=Virtual PTZ], Value=preset (1–99)[,name] | 지금 상자를 프리셋으로 저장합니다. |
+| `VirtualPTZFollowOn / VirtualPTZFollowOff / VirtualPTZFollowOnOff` <sup>HM</sup> | [Input=Virtual PTZ] | 고른 사람 자동 따라가기 켜기 / 끄기 / 전환. 줌은 하지 않고 상자 크기를 그대로 둡니다. |
+| `VirtualPTZFollowFace` <sup>HM</sup> | [Input=Virtual PTZ], Value=A\|B\|C\|D | 사람 A–D(가상 PTZ 창에 보이는 글자)를 따라가고 자동 따라가기를 켭니다. |
+| `VirtualPTZSpeed` <sup>HM</sup> | [Input=Virtual PTZ], Value=0–1 | 따라가기 속도: 0 = 부드럽게, 1 = 빠르게. |
+| `VirtualPTZMode` <sup>HM</sup> | [Input=Virtual PTZ], Value=Cut\|Glide | Cut = 따로 있는 카메라(기본). Glide = 움직이는 한 카메라: 같은 원본의 다른 가상 PTZ 입력에서 넘어오면 상자가 그 자리에서 미끄러져 옵니다. |
 
 ## 지원하지 않는 함수
 

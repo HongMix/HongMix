@@ -13,6 +13,7 @@ export function feedbackDefinitions(self) {
 	const c = choices(self.state)
 	const input = { type: 'dropdown', id: 'input', label: 'Input', choices: c.inputs, default: c.inputs[0]?.id ?? '1', allowCustom: true }
 	const ccuCam = ccuCameraOption(c)
+	const vptzIn = { type: 'dropdown', id: 'input', label: 'Virtual PTZ input (empty = the selected one)', choices: c.vptz, default: '', allowCustom: true }
 	const fb = (name, defaultStyle, options = []) => ({ type: 'boolean', name, defaultStyle, options })
 	// Video Cue: which player (buttons made before players existed: player 1)
 	const cuePlayer = { type: 'number', id: 'player', label: 'Video Cue player', default: 1, min: 1, max: 8 }
@@ -25,6 +26,12 @@ export function feedbackDefinitions(self) {
 		overlay: fb('Overlay channel is on', RED, [{ type: 'dropdown', id: 'channel', label: 'Channel', choices: c.overlays, default: '1' }]),
 		muted: fb('Input audio is off', RED, [input]),
 		ptz_tracking: fb('PTZ camera is tracking a person', YELLOW, [input]),
+		// Virtual PTZ (HongMix 3.0.0+)
+		vptz_following: fb('Virtual PTZ: auto-follow is on', YELLOW, [vptzIn]),
+		vptz_face: fb('Virtual PTZ: following this person', GREEN, [vptzIn,
+			{ type: 'dropdown', id: 'face', label: 'Person', default: 'A', choices: ['A', 'B', 'C', 'D'].map((f) => ({ id: f, label: f })) }]),
+		vptz_on_air: fb('Virtual PTZ: on air (Program)', RED, [vptzIn]),
+		vptz_selected: fb('Virtual PTZ: selected in HongMix', ORANGE, [vptzIn]),
 		recording: fb('Recording', RED),
 		streaming: fb('Streaming', RED),
 		stream_disconnected: fb('Stream on but not connected (reconnecting)', ORANGE),

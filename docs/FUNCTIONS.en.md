@@ -60,9 +60,9 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Scoreboard](#scoreboard) | 4 | 4 | 4 |
 | [Rundown, Schedule & Scripts](#rundown-schedule--scripts) | 9 | 9 | 6 |
 | [Windows & UI](#windows--ui) | 17 | 18 | 18 |
-| [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 75 | 82 | 60 |
+| [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 87 | 96 | 74 |
 | [Test hooks](#appendix-test-hooks) | 23 | 23 | 23 |
-| **Total** | **537** | **729** | **324** |
+| **Total** | **549** | **743** | **338** |
 
 ## Transition
 
@@ -677,6 +677,18 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `VideohubSetOutputLabel` <sup>HM</sup> | [Device], Value=number,name | Renames a Videohub output. |
 | `MIDILearn` <sup>HM</sup> | Value=Function\|Input\|Value (empty/cancel = stop) | Maps the next MIDI message to that function. |
 | `MIDIEnable` <sup>HM</sup> | Value=on\|off (empty = toggle) | Turns MIDI control on or off. |
+| `VirtualPTZCreate` <sup>HM</sup> | Input=source, Value=name[,name…][,start=center\|full\|people] | Makes Virtual PTZ inputs: each shows a moving region of the source's picture (no second decode). One input per name; start=people frames the people found in the picture (the extra name: a two-shot of everyone). |
+| `VirtualPTZSelect` <sup>HM</sup> | Input=Virtual PTZ | Selects the Virtual PTZ input the window, joystick and functions without Input work on. |
+| `VirtualPTZPan` <sup>HM</sup> | [Input=Virtual PTZ], [Value=step −1…1] | Moves the box left (−) or right (+) by a share of its width (default 0.1). Turns auto-follow off. |
+| `VirtualPTZTilt` <sup>HM</sup> | [Input=Virtual PTZ], [Value=step −1…1] | Moves the box up (−) or down (+) by a share of its height (default 0.1). Turns auto-follow off. |
+| `VirtualPTZZoom` <sup>HM</sup> | [Input=Virtual PTZ], [Value=step] | Zooms in (+0.1 = 10 % closer, the default) or out (−). Turns auto-follow off. |
+| `VirtualPTZSetBox` <sup>HM</sup> | [Input=Virtual PTZ], Value=x,y,w[,smooth] | Sets the box: top-left corner and width as 0…1 of the source (the height follows the output's shape). smooth = eased move. |
+| `VirtualPTZRecallPreset` <sup>HM</sup> | [Input=Virtual PTZ], Value=preset | Recalls a preset of the input (eased when on air or in one-camera mode). |
+| `VirtualPTZSavePreset` <sup>HM</sup> | [Input=Virtual PTZ], Value=preset (1–99)[,name] | Saves the current box as a preset. |
+| `VirtualPTZFollowOn / VirtualPTZFollowOff / VirtualPTZFollowOnOff` <sup>HM</sup> | [Input=Virtual PTZ] | Auto-follow of the chosen person on / off / toggle. Never zooms: the box keeps its size. |
+| `VirtualPTZFollowFace` <sup>HM</sup> | [Input=Virtual PTZ], Value=A\|B\|C\|D | Follows person A–D (letters as shown in the Virtual PTZ window) and turns auto-follow on. |
+| `VirtualPTZSpeed` <sup>HM</sup> | [Input=Virtual PTZ], Value=0–1 | Follow speed: 0 = smooth, 1 = fast. |
+| `VirtualPTZMode` <sup>HM</sup> | [Input=Virtual PTZ], Value=Cut\|Glide | Cut = a separate camera (default). Glide = one camera that moves: taken from another Virtual PTZ input of the same source, the box glides from there. |
 
 ## Not supported
 

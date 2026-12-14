@@ -70,6 +70,49 @@ export function presetDefinitions(state) {
 		],
 	})
 
+	// Virtual PTZ (HongMix 3.0.0+): per input: take (red = on air), follow toggle (yellow), select (orange);
+	// for the selected one: pan / tilt / zoom, persons A–D, presets 1–4
+	const vptzList = state?.virtualPTZ ?? []
+	const byV = expr('$(local:vptz)')
+	const vName = '$(hongmix:input_$(local:vptz)_name)'
+	p.vptz_take = simple('Virtual PTZ: to Preview (red = on air)', `${vName}\n$(hongmix:vptz_$(local:vptz)_status)`, 'preview_input', { input: byV }, [
+		{ feedbackId: 'vptz_on_air', options: { input: byV }, style: { bgcolor: RED } },
+		{ feedbackId: 'preview', options: { input: byV }, style: { bgcolor: GREEN } },
+	], 'auto', [local('vptz', 1)])
+	p.vptz_follow = simple('Virtual PTZ: auto-follow toggle (yellow = on)', `FOLLOW\n${vName}`, 'vptz_follow', { input: byV, mode: 'OnOff' }, [
+		{ feedbackId: 'vptz_following', options: { input: byV }, style: { bgcolor: YELLOW, color: BLACK } },
+	], 'auto', [local('vptz', 1)])
+	p.vptz_select = simple('Virtual PTZ: select (orange = selected)', `SELECT\n${vName}`, 'vptz_select', { input: byV }, [
+		{ feedbackId: 'vptz_selected', options: { input: byV }, style: { bgcolor: ORANGE, color: BLACK } },
+	], 'auto', [local('vptz', 1)])
+	const VPTZ_KEYS = { left: '◀ PAN', right: 'PAN ▶', up: '▲ TILT', down: 'TILT ▼', in: 'ZOOM +', out: 'ZOOM −' }
+	for (const [dir, text] of Object.entries(VPTZ_KEYS)) {
+		p[`vptz_${dir}`] = simple(`Virtual PTZ (selected): ${text}`, text, 'vptz_move', { input: '', dir, step: 0.1 })
+	}
+	for (const f of ['A', 'B', 'C', 'D']) {
+		p[`vptz_face_${f}`] = simple(`Virtual PTZ (selected): follow person ${f}`, `FOLLOW\n${f}`, 'vptz_follow_face', { input: '', face: f }, [
+			{ feedbackId: 'vptz_face', options: { input: '', face: f }, style: { bgcolor: GREEN } },
+		])
+	}
+	for (let n = 1; n <= 4; n++) p[`vptz_preset${n}`] = simple(`Virtual PTZ (selected): preset ${n}`, `PRESET\n${n}`, 'vptz_preset', { input: '', mode: 'Recall', preset: n })
+	p.vptz_sel_name = simple('Virtual PTZ: selected (name, press = follow toggle)', 'VPTZ\n$(hongmix:vptz_selected_name)', 'vptz_follow', { input: '', mode: 'OnOff' }, [
+		{ feedbackId: 'vptz_following', options: { input: '' }, style: { bgcolor: YELLOW, color: BLACK } },
+	], 'auto')
+	const perVptz = vptzList.map((v) => ({ name: `${v.input}. ${v.name}`, value: v.input }))
+	S.push({
+		id: 'virtualptz',
+		name: 'Virtual PTZ',
+		description: 'Virtual PTZ inputs (HongMix 3.0.0+). Red = on air, yellow = auto-follow, orange = selected.',
+		definitions: [
+			{ id: 'vptz_take_t', type: 'template', name: 'To Preview', presetId: 'vptz_take', templateVariableName: 'vptz', templateValues: perVptz },
+			{ id: 'vptz_follow_t', type: 'template', name: 'Follow', presetId: 'vptz_follow', templateVariableName: 'vptz', templateValues: perVptz },
+			{ id: 'vptz_select_t', type: 'template', name: 'Select', presetId: 'vptz_select', templateVariableName: 'vptz', templateValues: perVptz },
+			{ id: 'vptz_selected_keys', type: 'simple', name: 'Selected Virtual PTZ',
+				presets: ['vptz_sel_name', 'vptz_left', 'vptz_right', 'vptz_up', 'vptz_down', 'vptz_in', 'vptz_out',
+					'vptz_face_A', 'vptz_face_B', 'vptz_face_C', 'vptz_face_D', 'vptz_preset1', 'vptz_preset2', 'vptz_preset3', 'vptz_preset4'] },
+		],
+	})
+
 	for (let ch = 1; ch <= 4; ch++) {
 		p[`ovl${ch}`] = simple(`Overlay ${ch} out (red = on)`, `OVL ${ch}\nOUT`, 'function', { fn: `OverlayInput${ch}Out`, input: '', value: '' },
 			[{ feedbackId: 'overlay', options: { channel: String(ch) }, style: { bgcolor: RED } }])

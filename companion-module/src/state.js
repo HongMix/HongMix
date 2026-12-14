@@ -101,6 +101,16 @@ export function variableDefinitions(state) {
 		defs[`ccu${n}_type`] = { name: `CCU CAM ${n}: protocol` }
 		for (const k of CCU_KEY_VARS) defs[`ccu${n}_${k}`] = { name: `CCU CAM ${n}: ${k}` }
 	}
+	// Virtual PTZ (HongMix 3.0.0+): the selected one, and per Virtual PTZ input
+	defs.vptz_selected = { name: 'Virtual PTZ: selected input number (0 = none)' }
+	defs.vptz_selected_name = { name: 'Virtual PTZ: selected input name' }
+	for (const v of state?.virtualPTZ ?? []) {
+		const n = v.input
+		defs[`vptz_${n}_zoom`] = { name: `Virtual PTZ ${n}: zoom (1.0 = whole picture)` }
+		defs[`vptz_${n}_mode`] = { name: `Virtual PTZ ${n}: auto / manual` }
+		defs[`vptz_${n}_face`] = { name: `Virtual PTZ ${n}: followed person (A–D, empty = manual)` }
+		defs[`vptz_${n}_status`] = { name: `Virtual PTZ ${n}: short status for a key (e.g. "AUTO B", "2.0x")` }
+	}
 	return defs
 }
 
@@ -199,6 +209,16 @@ export function variableValues(state) {
 		v[`ccu${n}_ip`] = cam.ip ?? ''
 		v[`ccu${n}_type`] = cam.type ?? ''
 		for (const k of CCU_KEY_VARS) v[`ccu${n}_${k}`] = cam.values?.[k] ?? ''
+	}
+	const vs = state.virtualPTZ ?? []
+	const vsel = vs.find((x) => x.selected)
+	v.vptz_selected = vsel?.input ?? 0
+	v.vptz_selected_name = vsel?.name ?? ''
+	for (const x of vs) {
+		v[`vptz_${x.input}_zoom`] = Number(x.zoom ?? 1).toFixed(1)
+		v[`vptz_${x.input}_mode`] = x.mode ?? ''
+		v[`vptz_${x.input}_face`] = x.face ?? ''
+		v[`vptz_${x.input}_status`] = x.following ? `AUTO ${x.face}` : `${Number(x.zoom ?? 1).toFixed(1)}x`
 	}
 	return v
 }
@@ -307,9 +327,27 @@ export function feedbackState(state, id, o = {}) {
 			const want = String(o.source ?? '').trim().toLowerCase()
 			return (state.dataSources ?? []).some((d) => d.freezeOnAir && (!want || String(d.name).toLowerCase() === want))
 		}
+		// Virtual PTZ: input '' = the one selected in HongMix
+		case 'vptz_following':
+			return !!vptzOf(state, o.input)?.following
+		case 'vptz_face': {
+			const x = vptzOf(state, o.input)
+			return !!x?.following && x.face === o.face
+		}
+		case 'vptz_on_air':
+			return !!vptzOf(state, o.input)?.onAir
+		case 'vptz_selected':
+			return !!vptzOf(state, o.input)?.selected
 		default:
 			return false
 	}
+}
+
+/** A Virtual PTZ entry by input number; '' / 0 = the one selected in HongMix. */
+export function vptzOf(state, input) {
+	const list = state?.virtualPTZ ?? []
+	const n = Number(input)
+	return n ? list.find((x) => x.input === n) : list.find((x) => x.selected)
 }
 
 /** Lists that shape the action/feedback dropdowns and presets: rebuild those when this changes. */
@@ -323,5 +361,6 @@ export function shapeKey(state) {
 		state.talent?.messages ?? [],
 		ccuCameras(state).map((c) => [c.cam, c.input, c.name]),
 		(state.dataSources ?? []).map((d) => d.name),
+		(state.virtualPTZ ?? []).map((v) => [v.input, v.name]),
 	])
 }

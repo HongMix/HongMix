@@ -37,6 +37,7 @@ NAME_CATEGORY = [   # first match wins, before the section
     (r"Videohub.*", "Videohub"),
     (r"PTZ.*", "PTZ"),
     (r"CCU.*", "CCU"),
+    (r"VirtualPTZ.*", "PTZ"),
 ]
 
 

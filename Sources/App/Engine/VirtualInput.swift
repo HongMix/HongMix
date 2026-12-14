@@ -15,12 +15,46 @@ final class VirtualInput: InputSource {
     let originalID: UUID?
     var sourceID: UUID? { originalID }
 
+    /// 3.0.0 Virtual PTZ (VirtualPTZ.swift): the moving box; nil = a plain virtual input. Fixed at creation.
+    let ptz: VirtualPTZLive?
+    /// Virtual PTZ settings (saved with the input). Main thread.
+    @Published var vptz: VirtualPTZConfig? = nil {
+        didSet { if vptz != oldValue { VirtualPTZEngine.shared.settingsChanged(self) } }
+    }
+    /// Auto-follow keeps this box size (set when following starts or the box is resized while following).
+    var followWidth: Double?
+    /// The last preset recalled or saved (Companion).
+    var lastPreset: Int?
+
     override init(config: InputConfig) {
         originalID = UUID(uuidString: config.virtualOf)
+        ptz = config.vptz.map { VirtualPTZLive($0) }
+        _vptz = Published(initialValue: config.vptz)
         super.init(config: config)
     }
 
     override var alphaPremultiplied: Bool { source?.alphaPremultiplied ?? false }
+
+    // Virtual PTZ: the box decides zoom and pan wherever the input is drawn (Program, Preview, MultiView, tiles,
+    // outputs). A value copy and one short lock: safe on the render thread.
+    override var videoAdjust: VideoAdjust {
+        guard let p = ptz else { return super.videoAdjust }
+        var a = super.videoAdjust
+        p.apply(&a)
+        return a
+    }
+    override var airAdjust: VideoAdjust {
+        guard let p = ptz else { return super.airAdjust }
+        var a = super.airAdjust
+        p.apply(&a)
+        return a
+    }
+
+    override func currentConfig() -> InputConfig {
+        var c = super.currentConfig()
+        if var v = vptz, let p = ptz { v.box = p.peek.resting; c.vptz = v }
+        return c
+    }
 
     /// Called by the engine whenever the original may have changed (added, replaced, removed).
     func link(_ s: InputSource?) {

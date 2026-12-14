@@ -1270,6 +1270,8 @@ enum APIProcessor {
             v.applyPreset(p)
         case _ where fn.hasPrefix("ccu"):   // 2.9.6 CCU panel (CCUAPI.swift)
             return CCUEngine.shared.api(fn, value: value, input: input, engine: e)
+        case _ where fn.hasPrefix("virtualptz"):   // 3.0.0 Virtual PTZ (VirtualPTZ.swift)
+            return VirtualPTZEngine.shared.api(fn, value: value, input: input, engine: e)
         case _ where fn.hasPrefix("ptz"):   // vMix PTZ… functions + HongMix PTZPresetRecall/Store (PTZ.swift)
             return PTZManager.shared.api(fn, value: value, input: input, engine: e)
         case "desktopcaptureaudio":    // HongMix extension: Input (Desktop Capture), Value=on|off (empty = toggle)

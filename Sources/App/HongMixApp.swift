@@ -188,6 +188,14 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 940, height: 980)
+        // 3.0.0: Virtual PTZ (Tools › Virtual PTZ)
+        Window("Virtual PTZ", id: "virtualptz") {
+            VirtualPTZWindow()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 1240, height: 820)
         Window("Videohub", id: "videohub") {
             VideohubWindow()
                 .id(language + skin + look)
@@ -893,6 +901,7 @@ private struct ToolsMenuItems: View {
         Button("Replay") { openWindow(id: "replay") }
         Button("Scopes") { openWindow(id: "scopes") }
         Button("PTZ") { openWindow(id: "ptz") }
+        Button("Virtual PTZ") { openWindow(id: "virtualptz") }
         Button("MultiView") { openWindow(id: "multiview") }
         Divider()
         if remoteGuests { Button("Remote Guests") { openWindow(id: "videocall") } }

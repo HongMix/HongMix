@@ -180,6 +180,20 @@ enum UISnapshots {
         case "audiomatrix":   // 2.9.4
             return view(BusManagerSheet(floating: true).environment(engine).frame(width: 900, height: 600),
                         size: NSSize(width: 900, height: 600), to: path)
+        // 3.0.0 Virtual PTZ: the window's editor (first / selected Virtual PTZ input), the overview, the create sheet
+        case "virtualptz", "virtualptz-editor", "virtualptz-overview", "virtualptz-editor-tall":
+            let vp = VirtualPTZEngine.shared   // look for people for a few seconds so the letters show
+            if let s = vp.inputs(engine).first(where: { $0.id == vp.selected })?.originalID ?? vp.inputs(engine).first?.originalID,
+               !vp.watching.contains(s) {
+                vp.watching.insert(s)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { vp.watching.remove(s) }
+            }
+            let page: VirtualPTZWindow.Page = name.lowercased() == "virtualptz-overview" ? .overview : .editor
+            let h: CGFloat = name.lowercased() == "virtualptz-editor-tall" ? 1180 : 820   // tall = whole controls column
+            return view(VirtualPTZWindow(snapshot: true, page: page).environment(engine).frame(width: 1240, height: h),
+                        size: NSSize(width: 1240, height: h), to: path)
+        case "virtualptz-create":
+            return view(VPTZCreateSheet(initialSource: nil, snapshot: true).environment(engine), size: NSSize(width: 560, height: 620), to: path)
         case "colormatch":   // 2.9.4
             return view(ColorMatchWindow(snapshot: true).environment(engine).frame(width: 940, height: 980),
                         size: NSSize(width: 940, height: 980), to: path)
