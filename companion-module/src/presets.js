@@ -233,5 +233,20 @@ export function presetDefinitions(state) {
 		],
 	})
 
+	// Data sources (HongMix 3.0.0): rows, refresh, freeze; the source name is data source 1 (or edit the button)
+	const ds = '$(hongmix:data_1_name)'
+	p.data_prev = simple('Data: previous row', `DATA\n◀ ROW`, 'api_DataSourcePreviousRow', { value: ds }, [], '14')
+	p.data_next = simple('Data: next row', `DATA\nROW ▶`, 'api_DataSourceNextRow', { value: ds }, [], '14')
+	p.data_refresh = simple('Data: refresh now (amber = stale)', 'DATA\nREFRESH', 'api_DataSourceRefresh', { value: ds },
+		[{ feedbackId: 'data_stale', options: { source: '' }, style: { bgcolor: ORANGE, color: BLACK } }])
+	p.data_freeze = simple('Data: freeze while on air (red = on)', 'DATA\nFREEZE', 'api_DataSourceFreezeOnOff', { value: ds },
+		[{ feedbackId: 'data_freeze', options: { source: '' }, style: { bgcolor: RED } }])
+	S.push({
+		id: 'data',
+		name: 'Data',
+		description: 'Data source 1 (change the name in the action for another): step rows, refresh, freeze while on air. Amber = stale.',
+		definitions: [{ id: 'data_keys', type: 'simple', name: 'Data keys', presets: ['data_prev', 'data_next', 'data_refresh', 'data_freeze'] }],
+	})
+
 	return { structure: S, presets: p }
 }

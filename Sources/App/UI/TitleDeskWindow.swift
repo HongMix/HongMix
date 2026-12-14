@@ -92,6 +92,7 @@ struct TitleDeskWindow: View {
                 }
             }
             Spacer(minLength: 0)
+            TitleDeskDataHeader(manager: engine.dataSources)
             Button { undoManager?.undo(); refreshUndo() } label: {
                 Label(L("되돌리기"), systemImage: "arrow.uturn.backward").font(.system(size: 11, weight: .semibold))
                     .frame(minHeight: 24)
@@ -327,6 +328,10 @@ struct TitleDeskWindow: View {
                 if desk.doc.groups[gi].toggle { Spacer(minLength: 2); onOffKey(c, onAir: onAir) }
             }
             .padding(.horizontal, 3)
+            if let info = desk.dataInfo(c, group: gi, engine) {
+                TitleDeskDataStrip(info: info) { d in desk.stepCardRow(c, group: gi, by: d, engine); tick &+= 1 }
+                    .padding(.horizontal, 3)
+            }
         }
         .padding(3)
         .background(RoundedRectangle(cornerRadius: 6).fill(tally))
@@ -412,6 +417,9 @@ struct TitleDeskWindow: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(c.name.isEmpty ? L("(이름 없음)") : c.name).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                 Text(subtitle(eff.values, title: c.title)).font(.system(size: 10)).foregroundColor(.secondary).lineLimit(1)
+                if let info = desk.dataInfo(c, group: gi, engine) {
+                    TitleDeskDataStrip(info: info) { d in desk.stepCardRow(c, group: gi, by: d, engine); tick &+= 1 }
+                }
             }
             Spacer(minLength: 0)
             if onAir, let h = desk.holdUntil[desk.doc.groups[gi].overlay], h.card == c.id {

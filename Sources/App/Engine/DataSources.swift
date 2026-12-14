@@ -13,6 +13,9 @@ final class DataSource: ObservableObject, Identifiable {
     @Published private(set) var rows: [[String]] = []
     @Published private(set) var status = L("대기 중")
     @Published private(set) var loaded = false          // read at least once (bindings may write)
+    /// 3.0.0: when the last good read happened, and whether the newest refresh failed (stale / error light).
+    @Published private(set) var lastSuccess: Date?
+    @Published private(set) var failed = false
     fileprivate var lastFetch: Date = .distantPast
     fileprivate var lastAutoNext = Date()
     fileprivate var fetching = false
@@ -67,8 +70,14 @@ final class DataSource: ObservableObject, Identifiable {
                     self.fetching = false
                     guard let table else {
                         self.status = Lf("불러오기 실패: %@", "\(message ?? "")")
+                        if !self.failed {
+                            self.failed = true
+                            completion()          // "keep last value" off: the bound text goes blank now
+                        }
                         return
                     }
+                    self.failed = false
+                    self.lastSuccess = Date()
                     let width = max(table.headers?.count ?? 0, table.rows.map { $0.count }.max() ?? 0)
                     let headers = table.headers ?? (0..<width).map { Lf("열 %@", "\($0 + 1)") }
                     if headers != self.headers { self.headers = headers }
@@ -125,6 +134,11 @@ final class DataSource: ObservableObject, Identifiable {
         return URL(string: t, relativeTo: base)?.absoluteString ?? t
     }
 
+    /// Fresh / stale / failed now (see DataFreshness).
+    func freshness(now: Date = Date()) -> DataFreshness {
+        DataFreshness.of(age: lastSuccess.map { now.timeIntervalSince($0) }, poll: config.pollSeconds, failed: failed)
+    }
+
     func value(column: Int) -> String? {
         guard rows.indices.contains(config.row), rows[config.row].indices.contains(column) else { return nil }
         return rows[config.row][column]
@@ -136,6 +150,11 @@ final class DataSourceManager: ObservableObject {
     @Published var bindings: [DataBinding] = []
     weak var engine: SwitcherEngine?
     private var timer: Timer?
+    /// Titles whose new data waits for them to leave the air (a source with "freeze while on air").
+    private var heldTitles: Set<UUID> = []
+    /// Sources with a title held back, and the row each source last wrote into its titles (for "pending row").
+    private var heldSources: Set<UUID> = []
+    private var appliedRow: [UUID: Int] = [:]
 
     func start(engine: SwitcherEngine) {
         self.engine = engine
@@ -145,6 +164,7 @@ final class DataSourceManager: ObservableObject {
 
     private func tick() {
         let now = Date()
+        if !heldTitles.isEmpty, let e = engine, heldTitles.contains(where: { !e.isOnAir($0) }) { apply() }
         for s in sources {
             if now.timeIntervalSince(s.lastFetch) >= max(1, s.config.pollSeconds) {
                 s.fetch { [weak self] in self?.apply() }
@@ -157,12 +177,24 @@ final class DataSourceManager: ObservableObject {
     }
 
     /// Pushes the bound cells into the title fields (one document write per title, only when something changed).
-    func apply() {
+    func apply(force: Set<UUID> = []) {
         guard let engine = engine else { return }
         var docs: [UUID: (TitleInput, TitleDocument)] = [:]
+        heldTitles = []
+        heldSources = []
+        var airCache: [UUID: Bool] = [:]
         for b in bindings {
             guard let src = sources.first(where: { $0.id == b.sourceID }), src.loaded,
                   let t = engine.input(withID: b.inputID) as? TitleInput else { continue }
+            if src.config.freezeOnAir {
+                let live = airCache[t.id] ?? engine.isOnAir(t.id)
+                airCache[t.id] = live
+                if live, !force.contains(t.id) {
+                    heldTitles.insert(t.id); heldSources.insert(src.id)
+                    if appliedRow[src.id] == nil { appliedRow[src.id] = src.config.row }    // a project opened while on air: what it shows is the saved row
+                    continue
+                }
+            }
             var doc = docs[t.id]?.1 ?? t.document
             guard let idx = doc.fields.firstIndex(where: { $0.id == b.fieldID }) else { continue }
             if b.target == .table {
@@ -171,6 +203,16 @@ final class DataSourceManager: ObservableObject {
                 doc.fields[idx].text = DataFormats.csv(header + src.rows)
                 doc.fields[idx].tableHighlight = b.rowMode == .selected ? src.config.row + b.rowOffset : -1
             } else {
+                // refresh failed and "keep last value" is off: blank text / picture instead of a stale one
+                if src.failed, !src.config.keepLast {
+                    switch b.target {
+                    case .text, .allRows: doc.fields[idx].text = ""
+                    case .image: doc.fields[idx].imagePath = ""
+                    default: break
+                    }
+                    docs[t.id] = (t, doc)
+                    continue
+                }
                 guard let v = b.value(rows: src.rows, headers: src.headers, selected: src.config.row) else { continue }
                 switch b.target {
                 case .text, .allRows: doc.fields[idx].text = v
@@ -185,6 +227,7 @@ final class DataSourceManager: ObservableObject {
             docs[t.id] = (t, doc)
         }
         for (t, doc) in docs.values where t.document != doc { t.document = doc }
+        for src in sources where src.loaded && !heldSources.contains(src.id) { appliedRow[src.id] = src.config.row }
     }
 
     func add(_ c: DataSourceConfig) {
@@ -214,6 +257,93 @@ final class DataSourceManager: ObservableObject {
     }
 
     var configs: [DataSourceConfig] { sources.map { $0.config } }
+
+    // MARK: 3.0.0 field links (title editor, Title Desk, API)
+
+    /// The title field property a link of this kind drives.
+    static func target(for kind: TitleFieldKind) -> DataTarget {
+        switch kind {
+        case .text: return .text
+        case .image: return .image
+        case .shape: return .color
+        case .table: return .table
+        }
+    }
+
+    /// The link of a field (the one the 🔗 button edits: the field kind's own property).
+    func link(input: UUID, field: String, kind: TitleFieldKind) -> DataBinding? {
+        let t = DataSourceManager.target(for: kind)
+        return bindings.first { $0.inputID == input && $0.fieldID == field && $0.target == t }
+            ?? bindings.first { $0.inputID == input && $0.fieldID == field && $0.target == .allRows && kind == .text }
+    }
+
+    /// Links (or re-links) a field to a column / template of a source; the title updates at once.
+    @discardableResult
+    func setLink(input: UUID, field: String, kind: TitleFieldKind, source: DataSource, column: Int,
+                 template: String = "", numberFormat: Bool = false) -> DataBinding {
+        let target = DataSourceManager.target(for: kind)
+        var b = link(input: input, field: field, kind: kind)
+            ?? DataBinding(inputID: input, fieldID: field, sourceID: source.id, column: column, target: target)
+        let moved = b.sourceID != source.id
+        b.sourceID = source.id
+        b.column = target == .table ? 0 : column
+        b.columnName = target != .table && source.config.hasHeader && source.headers.indices.contains(column) ? source.headers[column] : ""
+        if moved { b.rowMode = .selected; b.rowOffset = 0 }
+        b.format = target == .text ? template.trimmingCharacters(in: .whitespaces) : ""
+        b.numberFormat = target == .text && numberFormat
+        if let i = bindings.firstIndex(where: { $0.id == b.id }) { bindings[i] = b } else { bindings.append(b) }
+        apply()
+        return b
+    }
+
+    /// Back to direct input: every link of the field goes; the text stays as it was last shown.
+    func unlink(input: UUID, field: String) {
+        guard bindings.contains(where: { $0.inputID == input && $0.fieldID == field }) else { return }
+        bindings.removeAll { $0.inputID == input && $0.fieldID == field }
+    }
+
+    /// Sources a title reads from (a title usually has one), in the order of its first link.
+    func sources(of input: UUID) -> [DataSource] {
+        var seen = Set<UUID>()
+        return bindings.filter { $0.inputID == input }.compactMap { b in
+            guard seen.insert(b.sourceID).inserted else { return nil }
+            return sources.first { $0.id == b.sourceID }
+        }
+    }
+
+    /// What a link shows now (the live value of the selected row), nil while the source has no rows.
+    func liveValue(_ b: DataBinding) -> String? {
+        guard let s = sources.first(where: { $0.id == b.sourceID }) else { return nil }
+        return b.value(rows: s.rows, headers: s.headers, selected: s.config.row)
+    }
+
+    /// The row waiting for a frozen, on-air title to go off air (nil = nothing waits). `title`: only that title's view.
+    func pendingRow(_ s: DataSource, title: UUID? = nil) -> Int? {
+        guard s.config.freezeOnAir, heldSources.contains(s.id), let shown = appliedRow[s.id], shown != s.config.row else { return nil }
+        if let title, !heldTitles.contains(title) { return nil }
+        return s.config.row
+    }
+
+    /// "Apply now": the title takes the waiting data although it is on air (the operator confirmed).
+    func applyPending(title: UUID) { apply(force: [title]) }
+
+    func refresh(_ s: DataSource) { s.fetch { [weak self] in self?.apply() } }
+    func refreshAll() { for s in sources { refresh(s) } }
+
+    /// Rows ◀ ▶ for a title: every source it reads moves (API TitleNextRow / TitlePrevRow / TitleSetRow).
+    func stepTitle(_ input: UUID, by d: Int) {
+        for s in sources(of: input) { step(s, by: d, wrap: s.config.loop) }
+    }
+    func selectTitleRow(_ input: UUID, row: Int) {
+        for s in sources(of: input) { select(s, row: row) }
+    }
+
+    /// The worst freshness over all sources (nil = no sources): the header light of the Title Desk.
+    func overallFreshness(now: Date = Date()) -> DataFreshness? {
+        let all = sources.map { $0.freshness(now: now) }
+        return all.first { if case .failed = $0 { return true } else { return false } }
+            ?? all.first { !$0.isFresh } ?? (all.isEmpty ? nil : .fresh)
+    }
 
     func load(_ cfgs: [DataSourceConfig], _ binds: [DataBinding]) {
         sources = cfgs.map { DataSource($0) }

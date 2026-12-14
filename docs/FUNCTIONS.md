@@ -49,7 +49,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [오디오 버스 (Audio Bus)](#오디오-버스-audio-bus) | 24 | 85 | 6 |
 | [입력 (Input)](#입력-input) | 39 | 53 | 24 |
 | [레이어 · 위치 (Input Layers & Position)](#레이어--위치-input-layers--position) | 22 | 31 | 11 |
-| [타이틀 · 데이터 · 시계 · 자막 (Titles & Data)](#타이틀--데이터--시계--자막-titles--data) | 71 | 73 | 41 |
+| [타이틀 · 데이터 · 시계 · 자막 (Titles & Data)](#타이틀--데이터--시계--자막-titles--data) | 84 | 86 | 54 |
 | [목록 · 미디어 · Video Cue (Lists & Media)](#목록--미디어--video-cue-lists--media) | 53 | 54 | 24 |
 | [웹 브라우저 (Browser)](#웹-브라우저-browser) | 9 | 9 | 1 |
 | [NDI / SRT / OMT](#ndi--srt--omt) | 4 | 4 | 2 |
@@ -62,7 +62,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [창 · 화면 (Windows & UI)](#창--화면-windows--ui) | 17 | 18 | 18 |
 | [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 60 | 67 | 45 |
 | [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 23 | 23 | 23 |
-| **합계** | **508** | **700** | **295** |
+| **합계** | **521** | **713** | **308** |
 
 ## 전환 (Transition)
 
@@ -326,6 +326,19 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `DataSourceTransposeOff` <sup>HM</sup> | Value=name | 행과 열을 그대로 읽습니다. |
 | `DataSourceAdd` <sup>HM</sup> | Value=name,URL or path | 데이터 소스를 추가합니다 (다른 기기에서는 http(s) 주소만). |
 | `DataSourceBind` <sup>HM</sup> | Input, SelectedName=field, Value=name,column[,text\|image\|color\|visible\|table\|allrows[,+N\|-N\|N]], [Format], [Separator] | 타이틀 필드를 열(번호·이름)에 연결합니다. 행은 선택을 따라가거나(+N/-N) 고정(N)입니다. |
+| `DataSourceRefresh` <sup>HM</sup> | [Value=name] | 데이터 소스를 지금 다시 읽습니다 (이름을 비우면 모든 소스). |
+| `DataSourceFreezeOn` <sup>HM</sup> | Value=name | 방송 중 고정: 방송 중인 타이틀은 글자를 바꾸지 않고, 내려간 뒤에 새 데이터를 적용합니다. |
+| `DataSourceFreezeOff` <sup>HM</sup> | Value=name | 방송 중 고정을 끕니다 (기다리던 데이터를 적용). |
+| `DataSourceFreezeOnOff` <sup>HM</sup> | Value=name | 방송 중 고정을 켜고 끕니다. |
+| `DataSourceKeepLastOn` <sup>HM</sup> | Value=name | 새로고침이 실패해도 마지막 좋은 값을 유지합니다 (기본). |
+| `DataSourceKeepLastOff` <sup>HM</sup> | Value=name | 새로고침이 실패하면 연결된 글자를 비웁니다. |
+| `DataSourceKeepLastOnOff` <sup>HM</sup> | Value=name | 오류 시 마지막 값 유지를 켜고 끕니다. |
+| `TitleBindField` <sup>HM</sup> | Input, SelectedName=field, Value=name,column, [Format=template], [NumberFormat=true] | 타이틀 필드를 열(Format을 주면 생략 가능) 또는 {{country}} · {{chips}} 같은 글 틀에 연결합니다. 이미 연결돼 있으면 바꿉니다. 필드 종류가 무엇을 채울지 정합니다 (글자·그림·색·표). |
+| `TitleUnbindField` <sup>HM</sup> | Input, SelectedName=field | 타이틀 필드의 데이터 연결을 풉니다 (직접 입력으로 돌아가고 글자는 그대로). |
+| `TitleSetRow` <sup>HM</sup> | Input, Value=row | 타이틀이 읽는 모든 데이터 소스의 N번째 행(1부터)을 고릅니다. |
+| `TitleNextRow` <sup>HM</sup> | Input | 타이틀이 읽는 모든 데이터 소스를 다음 행으로 넘깁니다. |
+| `TitlePrevRow` <sup>HM</sup> | Input | 타이틀이 읽는 모든 데이터 소스를 이전 행으로 되돌립니다. |
+| `TitleApplyPendingRow` <sup>HM</sup> | Input | 방송 중 고정된 타이틀이 기다리던 데이터 행을 지금 적용합니다 (내려가면 저절로 적용됩니다). |
 | `ClockStart` <sup>HM</sup> | Input=Clock | 시계 입력의 타이머를 시작합니다. |
 | `ClockStop` <sup>HM</sup> | Input=Clock | 타이머를 멈춥니다. |
 | `ClockStartStop` <sup>HM</sup> | Input=Clock | 타이머를 토글합니다. |
@@ -356,7 +369,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `TitleDeskToggle` <sup>HM</sup> | Value | Title Desk: 이 번호나 이름의 카드가 방송 중이 아니면 내보내고, 방송 중이면 내립니다 (점수판·로고 버튼). NEXT는 그대로입니다. |
 | `TitleDeskUpdate` <sup>HM</sup> |  | Title Desk: 방송 중인 NEXT 카드의 바꾼 글자를 바로 내보냅니다 (내리고 올리지 않음). |
 | `ARFollow` <sup>HM</sup> | Input=graphic, Value=camera,x,y,w,h | AR 따라가기: 그래픽(예: 오버레이의 이름 타이틀)이 그 상자(왼쪽 위부터 0…1) 안의 대상 옆에 붙어 따라갑니다. 카메라가 Program에 있을 때만 보입니다. |
-| `ARFollowAuto` <sup>HM</sup> | Input=graphic, Value=camera[,Any] | ARFollow와 같지만, 카메라에서 찾은 가장 큰 사람을 따라갑니다. 사람이 없으면 따라가지 않습니다(그래픽에 붙지 않음). `Any`를 붙이면 사람이 없을 때 가장 큰 다른 대상도 따라갑니다. 컷 뒤에는 가장 큰 사람을 다시 찾습니다. |
+| `ARFollowAuto` <sup>HM</sup> | Input=graphic, Value=camera | ARFollow와 같지만, 카메라에서 찾은 가장 큰 사람(없으면 가장 큰 다른 대상)을 따라갑니다. |
 | `ARFollowStop` <sup>HM</sup> | [Input=graphic] | AR 따라가기를 멈춥니다. Input이 없으면 모두. |
 | `ARFollowPosition` <sup>HM</sup> | Input=graphic, Value=Above\|Below\|Left\|Right[,gap] | 그래픽이 대상 옆 어디에 있을지와 간격(화면의 0–0.3). |
 

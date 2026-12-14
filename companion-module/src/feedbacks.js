@@ -15,6 +15,7 @@ export function feedbackDefinitions(self) {
 	// Video Cue: which player (buttons made before players existed: player 1)
 	const cuePlayer = { type: 'number', id: 'player', label: 'Video Cue player', default: 1, min: 1, max: 8 }
 	const vcCue = { type: 'dropdown', id: 'cue', label: 'Cue (names: player 1; a number works for any player)', choices: c.cues, default: '1', allowCustom: true }
+	const dataSource = { type: 'textinput', id: 'source', label: 'Data source name (empty = any source)', default: '' }
 	const defs = {
 		program: fb('Input is on Program', RED, [input]),
 		preview: fb('Input is on Preview', GREEN, [input]),
@@ -54,6 +55,9 @@ export function feedbackDefinitions(self) {
 		me2_ftb: fb('ME 2: fade to black is on', RED),
 		master_ftb: fb('Master: fade to black is on', RED),
 		me2_follow: fb('ME 2 follows ME 1', YELLOW),
+		// data sources (HongMix 3.0.0)
+		data_stale: fb('Data: a source is stale or failed (amber)', ORANGE, [dataSource]),
+		data_freeze: fb('Data: freeze while on air is on', RED, [dataSource]),
 	}
 	for (const [id, d] of Object.entries(defs)) d.callback = (f) => feedbackState(self.state, id, f.options)
 

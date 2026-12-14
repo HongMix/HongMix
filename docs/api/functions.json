@@ -5203,6 +5203,322 @@
   "safe": true
  },
  {
+  "name": "DataSourceRefresh",
+  "section": "Titles & Data",
+  "params": "[Value=name]",
+  "en": "Reads a data source again now (no name: every source).",
+  "ko": "데이터 소스를 지금 다시 읽습니다 (이름을 비우면 모든 소스).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": true,
+    "format": "name"
+   }
+  ],
+  "category": "Inputs",
+  "state": [],
+  "since": "3.0.0",
+  "safe": true
+ },
+ {
+  "name": "DataSourceFreezeOn",
+  "section": "Titles & Data",
+  "params": "Value=name",
+  "en": "Freeze while on air: a title that is on air keeps its text; new data is applied when it goes off air.",
+  "ko": "방송 중 고정: 방송 중인 타이틀은 글자를 바꾸지 않고, 내려간 뒤에 새 데이터를 적용합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "name"
+   }
+  ],
+  "category": "Inputs",
+  "state": [],
+  "since": "3.0.0",
+  "safe": true
+ },
+ {
+  "name": "DataSourceFreezeOff",
+  "section": "Titles & Data",
+  "params": "Value=name",
+  "en": "Turns freeze while on air off (applies the waiting data).",
+  "ko": "방송 중 고정을 끕니다 (기다리던 데이터를 적용).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "name"
+   }
+  ],
+  "category": "Inputs",
+  "state": [],
+  "since": "3.0.0",
+  "safe": true
+ },
+ {
+  "name": "DataSourceFreezeOnOff",
+  "section": "Titles & Data",
+  "params": "Value=name",
+  "en": "Toggles freeze while on air.",
+  "ko": "방송 중 고정을 켜고 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "name"
+   }
+  ],
+  "category": "Inputs",
+  "state": [],
+  "since": "3.0.0",
+  "safe": true
+ },
+ {
+  "name": "DataSourceKeepLastOn",
+  "section": "Titles & Data",
+  "params": "Value=name",
+  "en": "On a failed refresh the titles keep the last good value (default).",
+  "ko": "새로고침이 실패해도 마지막 좋은 값을 유지합니다 (기본).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "name"
+   }
+  ],
+  "category": "Inputs",
+  "state": [],
+  "since": "3.0.0",
+  "safe": true
+ },
+ {
+  "name": "DataSourceKeepLastOff",
+  "section": "Titles & Data",
+  "params": "Value=name",
+  "en": "On a failed refresh the linked text goes blank.",
+  "ko": "새로고침이 실패하면 연결된 글자를 비웁니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "name"
+   }
+  ],
+  "category": "Inputs",
+  "state": [],
+  "since": "3.0.0",
+  "safe": true
+ },
+ {
+  "name": "DataSourceKeepLastOnOff",
+  "section": "Titles & Data",
+  "params": "Value=name",
+  "en": "Toggles keep last value on error.",
+  "ko": "오류 시 마지막 값 유지를 켜고 끕니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "name"
+   }
+  ],
+  "category": "Inputs",
+  "state": [],
+  "since": "3.0.0",
+  "safe": true
+ },
+ {
+  "name": "TitleBindField",
+  "section": "Titles & Data",
+  "params": "Input, SelectedName=field, Value=name,column, [Format=template], [NumberFormat=true]",
+  "en": "Links a title field to a column (the column may be left out when Format is given) and / or a template such as {{country}} · {{chips}}; re-links an existing link. The field kind decides what it drives (text, picture, color, table).",
+  "ko": "타이틀 필드를 열(Format을 주면 생략 가능) 또는 {{country}} · {{chips}} 같은 글 틀에 연결합니다. 이미 연결돼 있으면 바꿉니다. 필드 종류가 무엇을 채울지 정합니다 (글자·그림·색·표).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": false
+   },
+   {
+    "name": "SelectedName",
+    "type": "text",
+    "optional": false,
+    "format": "field"
+   },
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "name,column"
+   },
+   {
+    "name": "Format",
+    "type": "text",
+    "optional": true,
+    "format": "template"
+   },
+   {
+    "name": "NumberFormat",
+    "type": "text",
+    "optional": true,
+    "format": "true"
+   }
+  ],
+  "category": "Inputs",
+  "state": [],
+  "since": "3.0.0",
+  "safe": true
+ },
+ {
+  "name": "TitleUnbindField",
+  "section": "Titles & Data",
+  "params": "Input, SelectedName=field",
+  "en": "Unlinks a title field from its data (back to direct input; the text stays).",
+  "ko": "타이틀 필드의 데이터 연결을 풉니다 (직접 입력으로 돌아가고 글자는 그대로).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": false
+   },
+   {
+    "name": "SelectedName",
+    "type": "text",
+    "optional": false,
+    "format": "field"
+   }
+  ],
+  "category": "Inputs",
+  "state": [],
+  "since": "3.0.0",
+  "safe": true
+ },
+ {
+  "name": "TitleSetRow",
+  "section": "Titles & Data",
+  "params": "Input, Value=row",
+  "en": "Selects row N (counted from 1) of every data source the title reads.",
+  "ko": "타이틀이 읽는 모든 데이터 소스의 N번째 행(1부터)을 고릅니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": false
+   },
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "row"
+   }
+  ],
+  "category": "Inputs",
+  "state": [],
+  "since": "3.0.0",
+  "safe": true
+ },
+ {
+  "name": "TitleNextRow",
+  "section": "Titles & Data",
+  "params": "Input",
+  "en": "Next row of every data source the title reads.",
+  "ko": "타이틀이 읽는 모든 데이터 소스를 다음 행으로 넘깁니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": false
+   }
+  ],
+  "category": "Inputs",
+  "state": [],
+  "since": "3.0.0",
+  "safe": true
+ },
+ {
+  "name": "TitlePrevRow",
+  "section": "Titles & Data",
+  "params": "Input",
+  "en": "Previous row of every data source the title reads.",
+  "ko": "타이틀이 읽는 모든 데이터 소스를 이전 행으로 되돌립니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": false
+   }
+  ],
+  "category": "Inputs",
+  "state": [],
+  "since": "3.0.0",
+  "safe": true
+ },
+ {
+  "name": "TitleApplyPendingRow",
+  "section": "Titles & Data",
+  "params": "Input",
+  "en": "A title frozen while on air takes the data row that is waiting, now (it is applied by itself when the title goes off air).",
+  "ko": "방송 중 고정된 타이틀이 기다리던 데이터 행을 지금 적용합니다 (내려가면 저절로 적용됩니다).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": false
+   }
+  ],
+  "category": "Inputs",
+  "state": [],
+  "since": "3.0.0",
+  "safe": true
+ },
+ {
   "name": "ClockStart",
   "section": "Titles & Data",
   "params": "Input=Clock",

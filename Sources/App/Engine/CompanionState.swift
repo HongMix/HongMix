@@ -85,6 +85,17 @@ enum CompanionState {
         ] as [String: Any]
         d["captions"] = e.captions.running
         d["replayRecording"] = ReplayEngine.shared.recording
+        d["dataSources"] = e.dataSources.sources.enumerated().map { k, s -> [String: Any] in    // 3.0.0
+            var age = -1, stale = false, failed = false
+            switch s.freshness(now: now) {
+            case .fresh: age = s.lastSuccess.map { max(0, Int(now.timeIntervalSince($0))) } ?? -1
+            case .stale(let a): age = a; stale = true
+            case .failed(let a): age = a; stale = true; failed = true
+            }
+            return ["number": k + 1, "name": s.config.name, "rows": s.rows.count, "row": s.rows.isEmpty ? 0 : s.config.row + 1,
+                    "stale": stale, "failed": failed, "ageSeconds": age,
+                    "freezeOnAir": s.config.freezeOnAir, "keepLast": s.config.keepLast]
+        }
         MixEffectsAPI.state(e, &d)          // 2.9.6: "me2" ({"on": false} while off) and "master"
         extra(e, &d)
         return d

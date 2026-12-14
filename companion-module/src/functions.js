@@ -191,6 +191,7 @@ const LISTS = [
 	{ list: 'videohubs', prefix: 'videohub', key: 'number' },
 	{ list: 'transitions', prefix: 'transition', key: 'number' },
 	{ list: 'stingers', prefix: 'stinger', key: 'number' },
+	{ list: 'dataSources', prefix: 'data', key: 'number' },
 ]
 const SKIP_FIELDS = new Set(['key', 'title', 'name', 'number', 'bus'])
 const safeId = (s) => String(s).replace(/[^A-Za-z0-9]+/g, '_')

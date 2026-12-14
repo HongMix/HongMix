@@ -900,8 +900,11 @@ enum APIProcessor {
         // ===== Data Sources (vMix: DataSourceSelectRow Value=Name,Table,Index · Next/PreviousRow Value=Name,Table)
         case "datasourceselectrow", "datasourcenextrow", "datasourcepreviousrow", "datasourceautonexton",
              "datasourceautonextoff", "datasourceautonextonoff", "datasourceloopon", "datasourceloopoff", "datasourcelooponoff",
-             "datasourcetransposeon", "datasourcetransposeoff":
+             "datasourcetransposeon", "datasourcetransposeoff",
+             "datasourcerefresh", "datasourcefreezeon", "datasourcefreezeoff", "datasourcefreezeonoff",
+             "datasourcekeeplaston", "datasourcekeeplastoff", "datasourcekeeplastonoff":
             let parts = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            if fn == "datasourcerefresh", parts.isEmpty { e.dataSources.refreshAll(); break }     // no name = every source
             guard let n = parts.first, let src = e.dataSources.source(named: n) else { return "Data source not found" }
             switch fn {
             case "datasourceselectrow":
@@ -914,6 +917,16 @@ enum APIProcessor {
             // HongMix: Loop (auto next back to the first row) and rows ↔ columns
             case "datasourceloopon": src.config.loop = true
             case "datasourceloopoff": src.config.loop = false
+            // 3.0.0: refresh now · freeze while on air · keep the last value when a refresh fails
+            case "datasourcerefresh": e.dataSources.refresh(src)
+            case "datasourcefreezeon": src.config.freezeOnAir = true
+            case "datasourcefreezeoff": src.config.freezeOnAir = false; e.dataSources.apply()
+            case "datasourcefreezeonoff":
+                src.config.freezeOnAir.toggle()
+                if !src.config.freezeOnAir { e.dataSources.apply() }
+            case "datasourcekeeplaston": src.config.keepLast = true; e.dataSources.apply()
+            case "datasourcekeeplastoff": src.config.keepLast = false; e.dataSources.apply()
+            case "datasourcekeeplastonoff": src.config.keepLast.toggle(); e.dataSources.apply()
             case "datasourcelooponoff": src.config.loop.toggle()
             case "datasourcetransposeon", "datasourcetransposeoff":
                 src.config.transpose = fn == "datasourcetransposeon"
@@ -1164,6 +1177,39 @@ enum APIProcessor {
             }
             e.dataSources.bindings.append(b)
             e.dataSources.apply()
+        case "titlebindfield":    // 3.0.0: Input=title SelectedName=field Value="Source[,Column]" [Format="{{country}} · {{chips}}"] [NumberFormat=true]
+                                  // links the field to a column and / or a template (the field kind decides what it drives); re-links an existing link
+            let parts = value.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+            guard let t = title, let f = q["selectedname"], (1...2).contains(parts.count), !parts[0].isEmpty,
+                  let src = e.dataSources.source(named: parts[0]),
+                  let field = t.document.fields.first(where: { $0.id == f }) else {
+                return "Input, SelectedName=field, Value=Source[,Column], [Format], [NumberFormat]"
+            }
+            var col = 0
+            if parts.count == 2, !parts[1].isEmpty {
+                if let n = Int(parts[1]) { col = n } else if let i = src.headers.firstIndex(where: {
+                    $0.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(parts[1]) == .orderedSame }) { col = i }
+                else { return "Column not found" }
+            } else if q["format"] == nil && field.kind != .table { return "Value=Source,Column (or Format=template)" }
+            e.dataSources.setLink(input: t.id, field: f, kind: field.kind, source: src, column: col,
+                                  template: q["format"] ?? "", numberFormat: ["1", "true", "on", "yes"].contains((q["numberformat"] ?? "").lowercased()))
+        case "titleunbindfield":  // 3.0.0: Input=title SelectedName=field — back to direct input (the text stays)
+            guard let t = title, let f = q["selectedname"] else { return "Input, SelectedName=field" }
+            e.dataSources.unlink(input: t.id, field: f)
+        case "titleapplypendingrow":   // 3.0.0: Input=title — a frozen on-air title takes the row that waits (explicit, no confirm)
+            guard let t = title else { return needInput() }
+            guard e.dataSources.sources(of: t.id).contains(where: { e.dataSources.pendingRow($0, title: t.id) != nil }) else { return "No pending row" }
+            e.dataSources.applyPending(title: t.id)
+        case "titlesetrow", "titlenextrow", "titleprevrow":   // 3.0.0: Input=title [Value=row (1-based)]: every source the title reads moves
+            guard let t = title else { return needInput() }
+            guard !e.dataSources.sources(of: t.id).isEmpty else { return "Title has no data link" }
+            switch fn {
+            case "titlesetrow":
+                guard let r = Int(value), r >= 1 else { return "Value=row (1-based)" }
+                e.dataSources.selectTitleRow(t.id, row: r - 1)
+            case "titlenextrow": e.dataSources.stepTitle(t.id, by: 1)
+            default: e.dataSources.stepTitle(t.id, by: -1)
+            }
         // HongMix test extensions (window behaviour checks)
         case "mainwindowfullscreen":   // Value=on|off|toggle — macOS full screen of the switcher window
             guard let w = FullscreenOutput.switcherWindow else { return "No main window" }
@@ -2143,7 +2189,14 @@ enum APIProcessor {
         }
         x += "<dataSources>"
         for d in e.dataSources.sources {
-            x += "<dataSource name=\"\(esc(d.config.name))\" rows=\"\(d.rows.count)\" row=\"\(d.config.row + 1)\" status=\"\(esc(d.status))\" />"
+            let fr = d.freshness()
+            var ageSec = -1, stale = false, failed = false
+            switch fr {
+            case .fresh: ageSec = d.lastSuccess.map { max(0, Int(Date().timeIntervalSince($0))) } ?? -1
+            case .stale(let a): ageSec = a; stale = true
+            case .failed(let a): ageSec = a; stale = true; failed = true
+            }
+            x += "<dataSource name=\"\(esc(d.config.name))\" rows=\"\(d.rows.count)\" row=\"\(d.config.row + 1)\" status=\"\(esc(d.status))\" stale=\"\(tf(stale))\" failed=\"\(tf(failed))\" ageSeconds=\"\(ageSec)\" freezeOnAir=\"\(tf(d.config.freezeOnAir))\" keepLast=\"\(tf(d.config.keepLast))\" />"
         }
         x += "</dataSources>"
         // HongMix diagnostics (ignored by vMix clients)

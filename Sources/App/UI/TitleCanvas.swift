@@ -5,6 +5,8 @@ import SwiftUI
 struct TitleCanvas: View {
     @ObservedObject var title: TitleInput
     @Binding var selected: String?
+    /// 3.0.0: a click on a box (not a drag): the editor opens that field's data link popover.
+    var onTap: ((String) -> Void)? = nil
     @ViewState private var start: TitleField? = nil
     @ViewState private var guides: [CGFloat] = []
 
@@ -40,7 +42,7 @@ struct TitleCanvas: View {
                             .frame(width: max(6, r.width), height: max(6, r.height))
                             .offset(x: r.minX, y: r.minY)
                             .gesture(move(i, size))
-                            .onTapGesture { selected = f.id }
+                            .onTapGesture { selected = f.id; onTap?(f.id) }
                         if sel {
                             Rectangle().fill(Color.yellow).frame(width: 9, height: 9)
                                 .offset(x: r.maxX - 4.5, y: r.maxY - 4.5)

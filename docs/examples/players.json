@@ -1,0 +1,34 @@
+{
+  "players": [
+    {
+      "name": "Anna de Vries",
+      "country": "NL",
+      "chips": 1234567,
+      "seat": 1
+    },
+    {
+      "name": "Bram Jansen",
+      "country": "BE",
+      "chips": 987000,
+      "seat": 2
+    },
+    {
+      "name": "Carlos Ruiz",
+      "country": "ES",
+      "chips": 45500,
+      "seat": 3
+    },
+    {
+      "name": "Dana Kim",
+      "country": "KR",
+      "chips": 2210000,
+      "seat": 4
+    },
+    {
+      "name": "Eva Lindqvist",
+      "country": "SE",
+      "chips": 318250,
+      "seat": 5
+    }
+  ]
+}

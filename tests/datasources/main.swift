@@ -164,4 +164,37 @@ check(DataFormats.columnIndex("C12") == 2, "column C")
 check(!DataFormats.excelDate(.infinity, .date).isEmpty && !DataFormats.excelDate(1e300, .dateTime).isEmpty, "date overflow")
 check((try? DataFormats.parseXLSX(Data(repeating: 0x50, count: 100), sheet: "")) == nil, "garbage is not Excel")
 
+// --- 3.0.0 data binding: {{templates}}, number format, freshness, freeze / keep-last config
+let cHdr = ["country", "chips", "Name"]
+let cRow = ["NL", "1234567", "Anna"]
+check(DataBinding.applyFormat("{{country}} · {{chips}}", value: "NL", row: cRow, headers: cHdr) == "NL · 1234567", "double-brace template")
+check(DataBinding.applyFormat("{{ Name }}: {0} ({chips})", value: "NL", row: cRow, headers: cHdr) == "Anna: NL (1234567)", "double + single braces, spaces inside")
+check(DataBinding.applyFormat("{{nope}} {x", value: "v", row: cRow, headers: cHdr) == "{{nope}} {x", "unknown / unclosed stay as written")
+check(DataBinding.applyFormat("{{chips}} chips", value: "NL", row: cRow, headers: cHdr, grouped: true) == "1,234,567 chips", "template numbers grouped")
+check(DataBinding.templateColumns("{{country}} · {chips} {{country}} {0} {{ }}") == ["country", "chips"], "template columns listed once, in order")
+check(DataFormats.grouped("1234") == "1,234" && DataFormats.grouped("1234567.50") == "1,234,567.50" && DataFormats.grouped("-9876543") == "-9,876,543",
+      "grouped numbers")
+check(DataFormats.grouped("999") == "999" && DataFormats.grouped("12:30") == "12:30" && DataFormats.grouped("Anna") == "Anna"
+      && DataFormats.grouped("1,234") == "1,234" && DataFormats.grouped("007654") == "007654" && DataFormats.grouped("") == "",
+      "non-numbers, short numbers and codes with leading zeros stay")
+var nb = DataBinding(inputID: UUID(), fieldID: "Chips.Text", sourceID: UUID(), column: 1)
+nb.numberFormat = true
+check(nb.value(rows: [cRow], headers: cHdr, selected: 0) == "1,234,567", "number format on a plain column")
+nb.target = .color
+check(nb.value(rows: [cRow], headers: cHdr, selected: 0) == "1234567", "number format only for text")
+nb.target = .text; nb.format = "{{country}} · {{chips}}"
+check(nb.value(rows: [cRow], headers: cHdr, selected: 0) == "NL · 1,234,567", "template + number format")
+check(try! JSONDecoder().decode(DataBinding.self, from: JSONEncoder().encode(nb)).numberFormat, "numberFormat round trip")
+check(!old.numberFormat, "older bindings: no number format")
+check(!oldCfg.freezeOnAir && oldCfg.keepLast, "older sources: no freeze, keep last value")
+var newCfg = DataSourceConfig(name: "x", url: "y"); newCfg.freezeOnAir = true; newCfg.keepLast = false
+let backCfg = try! JSONDecoder().decode(DataSourceConfig.self, from: JSONEncoder().encode(newCfg))
+check(backCfg.freezeOnAir && !backCfg.keepLast, "freeze / keep-last round trip")
+check(DataFreshness.of(age: 2, poll: 5, failed: false) == .fresh, "fresh")
+check(DataFreshness.of(age: 14, poll: 5, failed: false) == .fresh && DataFreshness.of(age: 16, poll: 5, failed: false) == .stale(age: 16), "stale after 3 polls")
+check(DataFreshness.of(age: 9, poll: 1, failed: false) == .fresh && DataFreshness.of(age: 11, poll: 1, failed: false) == .stale(age: 11), "stale floor 10 s")
+check(DataFreshness.of(age: 3, poll: 5, failed: true) == .failed(age: 3), "failed refresh")
+check(DataFreshness.of(age: nil, poll: 5, failed: false) == .stale(age: -1) && DataFreshness.of(age: nil, poll: 5, failed: true) == .failed(age: -1), "never read")
+check(DataFreshness.ageText(12) == "12s" && DataFreshness.ageText(180) == "3m" && DataFreshness.ageText(7200) == "2h" && DataFreshness.ageText(-1) == "–", "age text")
+
 if failures == 0 { print("datasources test: PASS") } else { print("datasources test: \(failures) FAILED"); exit(1) }

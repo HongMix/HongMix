@@ -28,6 +28,11 @@ struct DataSourceConfig: Codable, Identifiable, Equatable {
     var transpose = false
     /// 2.9.4: added from another device (API): its image cells may name web pictures only, not this Mac's files.
     var addedRemotely = false
+    /// 3.0.0: while a title bound to this source is on air its fields keep what they show; the new row lands
+    /// when the title goes off air.
+    var freezeOnAir = false
+    /// 3.0.0: when a refresh fails the titles keep the last good value (off: the bound text goes blank).
+    var keepLast = true
 
     init(name: String, url: String) {
         self.name = name
@@ -50,6 +55,8 @@ struct DataSourceConfig: Codable, Identifiable, Equatable {
         loop = v(.loop, true)
         transpose = v(.transpose, false)
         addedRemotely = v(.addedRemotely, false)
+        freezeOnAir = v(.freezeOnAir, false)
+        keepLast = v(.keepLast, true)
     }
 
     /// The row after `current` moved by `d` among `count` rows: wraps when `wrap`, else stops at the ends.
@@ -90,6 +97,8 @@ struct DataBinding: Codable, Equatable, Hashable, Identifiable {
     var format = ""
     /// .allRows: between two rows.
     var separator = "  •  "
+    /// 3.0.0: numbers in the text read 1,234 (thousands separators).
+    var numberFormat = false
 
     init(inputID: UUID, fieldID: String, sourceID: UUID, column: Int, target: DataTarget = .text,
          rowMode: DataRowMode = .selected, rowOffset: Int = 0, fixedRow: Int = 0) {
@@ -118,6 +127,7 @@ struct DataBinding: Codable, Equatable, Hashable, Identifiable {
         columnName = v(.columnName, "")
         format = v(.format, "")
         separator = v(.separator, "  •  ")
+        numberFormat = v(.numberFormat, false)
     }
 
     /// The column to read: the one named `columnName` (case and spaces ignored) when it exists, else `column`.
@@ -130,23 +140,47 @@ struct DataBinding: Codable, Equatable, Hashable, Identifiable {
     private static func key(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
 
     /// Fills a format: {0} → value, {Name} → that column of `row`; unknown placeholders stay as written.
-    static func applyFormat(_ f: String, value: String, row: [String], headers: [String]) -> String {
-        guard !f.isEmpty else { return value }
+    /// 3.0.0: `{{Name}}` / `{{0}}` (double braces) work the same, so "{{country}} · {{chips}}" reads naturally.
+    /// `grouped`: every number substituted gets thousands separators.
+    static func applyFormat(_ f: String, value: String, row: [String], headers: [String], grouped: Bool = false) -> String {
+        guard !f.isEmpty else { return grouped ? DataFormats.grouped(value) : value }
+        func cell(_ s: String) -> String { grouped ? DataFormats.grouped(s) : s }
         var out = ""
         var rest = Substring(f)
-        while let open = rest.firstIndex(of: "{"), let close = rest[open...].firstIndex(of: "}") {
+        while let open = rest.firstIndex(of: "{") {
+            let afterOpen = rest.index(after: open)
+            let double = afterOpen < rest.endIndex && rest[afterOpen] == "{"
+            let nameStart = double ? rest.index(after: afterOpen) : afterOpen
+            let closer: String = double ? "}}" : "}"
+            guard let close = rest.range(of: closer, range: nameStart..<rest.endIndex) else { break }
             out += rest[..<open]
-            let name = String(rest[rest.index(after: open)..<close])
+            let name = String(rest[nameStart..<close.lowerBound]).trimmingCharacters(in: .whitespaces)
             if name == "0" {
-                out += value
+                out += cell(value)
             } else if let c = headers.firstIndex(where: { key($0) == key(name) }) {
-                out += c < row.count ? row[c] : ""
+                out += c < row.count ? cell(row[c]) : ""
             } else {
-                out += rest[open...close]
+                out += rest[open..<close.upperBound]
             }
-            rest = rest[rest.index(after: close)...]
+            rest = rest[close.upperBound...]
         }
         return out + rest
+    }
+
+    /// The column names a template mentions, in order ({0} excluded), for the link popover.
+    static func templateColumns(_ f: String) -> [String] {
+        var out: [String] = []
+        var rest = Substring(f)
+        while let open = rest.firstIndex(of: "{") {
+            let afterOpen = rest.index(after: open)
+            let double = afterOpen < rest.endIndex && rest[afterOpen] == "{"
+            let nameStart = double ? rest.index(after: afterOpen) : afterOpen
+            guard let close = rest.range(of: double ? "}}" : "}", range: nameStart..<rest.endIndex) else { break }
+            let n = String(rest[nameStart..<close.lowerBound]).trimmingCharacters(in: .whitespaces)
+            if !n.isEmpty, n != "0", !out.contains(n) { out.append(n) }
+            rest = rest[close.upperBound...]
+        }
+        return out
     }
 
     /// Row text: "" = selected row, "+2" / "-1" = selected row plus / minus, "3" = always row 3 (1-based).
@@ -171,15 +205,17 @@ struct DataBinding: Codable, Equatable, Hashable, Identifiable {
             return rows.compactMap { row -> String? in
                 let cell = row.indices.contains(col) ? row[col] : ""
                 guard !cell.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
-                return DataBinding.applyFormat(format, value: cell, row: row, headers: headers)
+                return DataBinding.applyFormat(format, value: cell, row: row, headers: headers, grouped: numberFormat)
             }.joined(separator: separator)
         }
         let r = rowIndex(selected: selected)
         let col = resolvedColumn(headers: headers)
         let row = rows.indices.contains(r) ? rows[r] : []
         let cell = row.indices.contains(col) ? row[col] : ""
-        if target == .text, !format.isEmpty, !row.isEmpty { return DataBinding.applyFormat(format, value: cell, row: row, headers: headers) }
-        return cell
+        if target == .text, !format.isEmpty, !row.isEmpty {
+            return DataBinding.applyFormat(format, value: cell, row: row, headers: headers, grouped: numberFormat)
+        }
+        return target == .text && numberFormat ? DataFormats.grouped(cell) : cell
     }
 }
 
@@ -193,7 +229,50 @@ enum DataFormatError: Error, Equatable {
     case notExcel, noSheet(String), badJSON, pathNotFound(String), badXML, noRows
 }
 
+/// How fresh a source is (3.0.0): the green / amber light in the title editor and the Title Desk.
+enum DataFreshness: Equatable {
+    case fresh
+    case stale(age: Int)       // seconds since the last good read (-1 = never read)
+    case failed(age: Int)     // the last refresh failed
+
+    var isFresh: Bool { self == .fresh }
+
+    /// `age`: seconds since the last good read (nil = never); `poll`: the source's refresh interval.
+    static func of(age: TimeInterval?, poll: TimeInterval, failed: Bool) -> DataFreshness {
+        guard let age else { return failed ? .failed(age: -1) : .stale(age: -1) }
+        let a = max(0, Int(age))
+        if failed { return .failed(age: a) }
+        return age > max(poll * 3, 10) ? .stale(age: a) : .fresh
+    }
+
+    /// "12s", "3m", "2h" ("–" never).
+    static func ageText(_ seconds: Int) -> String {
+        if seconds < 0 { return "–" }
+        if seconds < 90 { return "\(seconds)s" }
+        if seconds < 5400 { return "\(Int((Double(seconds) / 60).rounded()))m" }
+        return "\(Int((Double(seconds) / 3600).rounded()))h"
+    }
+}
+
 enum DataFormats {
+    /// "1234567.5" → "1,234,567.5". Anything that isn't a plain number (text, already grouped, dates) stays as it is.
+    static func grouped(_ s: String) -> String {
+        let t = s.trimmingCharacters(in: .whitespaces)
+        var body = Substring(t)
+        var sign = ""
+        if body.hasPrefix("-") || body.hasPrefix("+") { sign = String(body.removeFirst()) }
+        let parts = body.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
+        guard let intPart = parts.first, !intPart.isEmpty, intPart.allSatisfy({ $0.isASCII && $0.isNumber }),
+              parts.count == 1 || (parts[1].allSatisfy { $0.isASCII && $0.isNumber } && !parts[1].isEmpty),
+              intPart.count > 3, !(intPart.hasPrefix("0") && intPart.count > 1) else { return s }
+        var out = ""
+        for (i, ch) in intPart.reversed().enumerated() {
+            if i > 0, i % 3 == 0 { out.append(",") }
+            out.append(ch)
+        }
+        return sign + String(out.reversed()) + (parts.count == 2 ? "." + parts[1] : "")
+    }
+
     /// Rows ↔ columns. With column names, they become the first column and the first column the names.
     static func transposed(_ t: DataTable) -> DataTable {
         let grid = (t.headers.map { [$0] } ?? []) + t.rows

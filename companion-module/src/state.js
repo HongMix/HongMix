@@ -24,6 +24,12 @@ export function inputName(state, number) {
 	return state?.inputs?.find((i) => i.number === number)?.name ?? ''
 }
 
+/** Data sources (3.0.0) that have not read well lately (stale or failed); `name` empty = any, else that source only. */
+export function staleSources(state, name = '') {
+	const want = String(name ?? '').trim().toLowerCase()
+	return (state?.dataSources ?? []).filter((d) => d.stale && (!want || String(d.name).toLowerCase() === want))
+}
+
 /** Variable definitions (SDK 2: an object by id): fixed ones, one name per input, one per MultiLayout. */
 export function variableDefinitions(state) {
 	const defs = {
@@ -48,8 +54,11 @@ export function variableDefinitions(state) {
 		me2_program_name: { name: 'ME 2 Program input name' },
 		me2_preview: { name: 'ME 2 Preview input number (0 = none or ME 2 off)' },
 		me2_preview_name: { name: 'ME 2 Preview input name' },
+		data_stale: { name: 'Data: some data source is stale or failed (true/false)' },
+		data_stale_count: { name: 'Data: number of stale data sources' },
 	}
 	for (const i of state?.inputs ?? []) defs[`input_${i.number}_name`] = { name: `Input ${i.number}: name` }
+	for (const d of state?.dataSources ?? []) defs[`data_${d.number}_name`] = { name: `Data source ${d.number}: name` }
 	;(state?.videoCue?.cues ?? []).forEach((_, k) => (defs[`vc_cue_${k + 1}_name`] = { name: `Video Cue: cue ${k + 1} name` }))
 	for (const p of morePlayers(state)) {
 		const n = p.player, vc = `Video Cue ${n}`
@@ -102,7 +111,10 @@ export function variableValues(state) {
 		me2_program_name: state.me2?.on ? inputName(state, state.me2.program) : '',
 		me2_preview: state.me2?.on ? (state.me2.preview ?? 0) : 0,
 		me2_preview_name: state.me2?.on ? inputName(state, state.me2.preview) : '',
+		data_stale: String(staleSources(state).length > 0),
+		data_stale_count: staleSources(state).length,
 	}
+	for (const d of state.dataSources ?? []) v[`data_${d.number}_name`] = d.name
 	for (const i of state.inputs ?? []) v[`input_${i.number}_name`] = i.name
 	;(vc.cues ?? []).forEach((n, k) => (v[`vc_cue_${k + 1}_name`] = n))
 	for (const p of morePlayers(state)) {
@@ -182,6 +194,13 @@ export function feedbackState(state, id, o = {}) {
 			return !!state.me2?.on && !!state.master?.ftb
 		case 'me2_follow':
 			return !!state.me2?.on && !!state.me2.follow
+		// data sources (HongMix 3.0.0; older HongMix: no dataSources, never on)
+		case 'data_stale':
+			return staleSources(state, o.source).length > 0
+		case 'data_freeze': {
+			const want = String(o.source ?? '').trim().toLowerCase()
+			return (state.dataSources ?? []).some((d) => d.freezeOnAir && (!want || String(d.name).toLowerCase() === want))
+		}
 		default:
 			return false
 	}
@@ -196,5 +215,6 @@ export function shapeKey(state) {
 		morePlayers(state).map((p) => [p.player, p.cues ?? []]),
 		(state.multiLayouts ?? []).map((m) => [m.input, m.scenes]),
 		state.talent?.messages ?? [],
+		(state.dataSources ?? []).map((d) => d.name),
 	])
 }

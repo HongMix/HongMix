@@ -3708,6 +3708,231 @@ export default [
 		]
 	},
 	{
+		"name": "DataSourceRefresh",
+		"category": "Inputs",
+		"en": "Reads a data source again now (no name: every source).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": true,
+				"format": "name"
+			}
+		]
+	},
+	{
+		"name": "DataSourceFreezeOn",
+		"category": "Inputs",
+		"en": "Freeze while on air: a title that is on air keeps its text; new data is applied when it goes off air.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "name"
+			}
+		]
+	},
+	{
+		"name": "DataSourceFreezeOff",
+		"category": "Inputs",
+		"en": "Turns freeze while on air off (applies the waiting data).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "name"
+			}
+		]
+	},
+	{
+		"name": "DataSourceFreezeOnOff",
+		"category": "Inputs",
+		"en": "Toggles freeze while on air.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "name"
+			}
+		]
+	},
+	{
+		"name": "DataSourceKeepLastOn",
+		"category": "Inputs",
+		"en": "On a failed refresh the titles keep the last good value (default).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "name"
+			}
+		]
+	},
+	{
+		"name": "DataSourceKeepLastOff",
+		"category": "Inputs",
+		"en": "On a failed refresh the linked text goes blank.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "name"
+			}
+		]
+	},
+	{
+		"name": "DataSourceKeepLastOnOff",
+		"category": "Inputs",
+		"en": "Toggles keep last value on error.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "name"
+			}
+		]
+	},
+	{
+		"name": "TitleBindField",
+		"category": "Inputs",
+		"en": "Links a title field to a column (the column may be left out when Format is given) and / or a template such as {{country}} · {{chips}}; re-links an existing link. The field kind decides what it drives (text, picture, color, table).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": false
+			},
+			{
+				"name": "SelectedName",
+				"type": "text",
+				"optional": false,
+				"format": "field"
+			},
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "name,column"
+			},
+			{
+				"name": "Format",
+				"type": "text",
+				"optional": true,
+				"format": "template"
+			},
+			{
+				"name": "NumberFormat",
+				"type": "text",
+				"optional": true,
+				"format": "true"
+			}
+		]
+	},
+	{
+		"name": "TitleUnbindField",
+		"category": "Inputs",
+		"en": "Unlinks a title field from its data (back to direct input; the text stays).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": false
+			},
+			{
+				"name": "SelectedName",
+				"type": "text",
+				"optional": false,
+				"format": "field"
+			}
+		]
+	},
+	{
+		"name": "TitleSetRow",
+		"category": "Inputs",
+		"en": "Selects row N (counted from 1) of every data source the title reads.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": false
+			},
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "row"
+			}
+		]
+	},
+	{
+		"name": "TitleNextRow",
+		"category": "Inputs",
+		"en": "Next row of every data source the title reads.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": false
+			}
+		]
+	},
+	{
+		"name": "TitlePrevRow",
+		"category": "Inputs",
+		"en": "Previous row of every data source the title reads.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": false
+			}
+		]
+	},
+	{
+		"name": "TitleApplyPendingRow",
+		"category": "Inputs",
+		"en": "A title frozen while on air takes the data row that is waiting, now (it is applied by itself when the title goes off air).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": false
+			}
+		]
+	},
+	{
 		"name": "ClockStart",
 		"category": "Inputs",
 		"en": "Starts the clock input's timer.",

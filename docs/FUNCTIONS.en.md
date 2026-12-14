@@ -49,7 +49,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Audio Bus](#audio-bus) | 24 | 85 | 6 |
 | [Input](#input) | 39 | 53 | 24 |
 | [Input Layers & Position](#input-layers--position) | 22 | 31 | 11 |
-| [Titles, Data, Clocks & Captions](#titles-data-clocks--captions) | 71 | 73 | 41 |
+| [Titles, Data, Clocks & Captions](#titles-data-clocks--captions) | 84 | 86 | 54 |
 | [Lists, Media & Video Cue](#lists-media--video-cue) | 53 | 54 | 24 |
 | [Browser](#browser) | 9 | 9 | 1 |
 | [NDI / SRT / OMT](#ndi--srt--omt) | 4 | 4 | 2 |
@@ -62,7 +62,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Windows & UI](#windows--ui) | 17 | 18 | 18 |
 | [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 60 | 67 | 45 |
 | [Test hooks](#appendix-test-hooks) | 23 | 23 | 23 |
-| **Total** | **508** | **700** | **295** |
+| **Total** | **521** | **713** | **308** |
 
 ## Transition
 
@@ -326,6 +326,19 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `DataSourceTransposeOff` <sup>HM</sup> | Value=name | Reads rows and columns as they are. |
 | `DataSourceAdd` <sup>HM</sup> | Value=name,URL or path | Adds a data source (from another device only http(s) addresses). |
 | `DataSourceBind` <sup>HM</sup> | Input, SelectedName=field, Value=name,column[,text\|image\|color\|visible\|table\|allrows[,+N\|-N\|N]], [Format], [Separator] | Binds a title field to a column (by number or name); the row follows the selection (+N/-N) or is fixed (N). |
+| `DataSourceRefresh` <sup>HM</sup> | [Value=name] | Reads a data source again now (no name: every source). |
+| `DataSourceFreezeOn` <sup>HM</sup> | Value=name | Freeze while on air: a title that is on air keeps its text; new data is applied when it goes off air. |
+| `DataSourceFreezeOff` <sup>HM</sup> | Value=name | Turns freeze while on air off (applies the waiting data). |
+| `DataSourceFreezeOnOff` <sup>HM</sup> | Value=name | Toggles freeze while on air. |
+| `DataSourceKeepLastOn` <sup>HM</sup> | Value=name | On a failed refresh the titles keep the last good value (default). |
+| `DataSourceKeepLastOff` <sup>HM</sup> | Value=name | On a failed refresh the linked text goes blank. |
+| `DataSourceKeepLastOnOff` <sup>HM</sup> | Value=name | Toggles keep last value on error. |
+| `TitleBindField` <sup>HM</sup> | Input, SelectedName=field, Value=name,column, [Format=template], [NumberFormat=true] | Links a title field to a column (the column may be left out when Format is given) and / or a template such as {{country}} · {{chips}}; re-links an existing link. The field kind decides what it drives (text, picture, color, table). |
+| `TitleUnbindField` <sup>HM</sup> | Input, SelectedName=field | Unlinks a title field from its data (back to direct input; the text stays). |
+| `TitleSetRow` <sup>HM</sup> | Input, Value=row | Selects row N (counted from 1) of every data source the title reads. |
+| `TitleNextRow` <sup>HM</sup> | Input | Next row of every data source the title reads. |
+| `TitlePrevRow` <sup>HM</sup> | Input | Previous row of every data source the title reads. |
+| `TitleApplyPendingRow` <sup>HM</sup> | Input | A title frozen while on air takes the data row that is waiting, now (it is applied by itself when the title goes off air). |
 | `ClockStart` <sup>HM</sup> | Input=Clock | Starts the clock input's timer. |
 | `ClockStop` <sup>HM</sup> | Input=Clock | Stops the timer. |
 | `ClockStartStop` <sup>HM</sup> | Input=Clock | Toggles the timer. |
@@ -356,7 +369,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `TitleDeskToggle` <sup>HM</sup> | Value | Title Desk: the card with this page number or name goes on air if it isn't, out if it is (scoreboard / logo buttons). NEXT stays. |
 | `TitleDeskUpdate` <sup>HM</sup> |  | Title Desk: the NEXT card is on air and was edited: its new text goes on air at once (no out / in). |
 | `ARFollow` <sup>HM</sup> | Input=graphic, Value=camera,x,y,w,h | AR follow: the graphic (e.g. a name title on an overlay) sticks next to the object in that box (0…1 from the top left) and moves with it. It shows only while the camera is on Program. |
-| `ARFollowAuto` <sup>HM</sup> | Input=graphic, Value=camera[,Any] | Like ARFollow, on the biggest person HongMix finds in the camera. With no person it follows nothing (never a graphic); add `Any` to take the biggest other subject then. After a cut it finds the biggest person again. |
+| `ARFollowAuto` <sup>HM</sup> | Input=graphic, Value=camera | Like ARFollow, on the biggest person HongMix finds in the camera (else the biggest other subject). |
 | `ARFollowStop` <sup>HM</sup> | [Input=graphic] | Stops an AR follow; without Input, all of them. |
 | `ARFollowPosition` <sup>HM</sup> | Input=graphic, Value=Above\|Below\|Left\|Right[,gap] | Where the graphic sits next to its object, and the gap (0–0.3 of the picture). |
 
