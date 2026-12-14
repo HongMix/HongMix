@@ -716,6 +716,19 @@ class Runner:
             api("StopRecording"); api("StopExternal"); api("StopStreaming"); api("GuestCallStop")
         except Exception:
             pass
+        # 2.9.5: quit only once every output has stopped. A quit while one still runs shows HongMix's
+        # "송출/녹화가 진행 중입니다" alert on the operator's screen and blocks the quit until the 20 s fallback.
+        live = []
+        for _ in range(30):
+            try:
+                live = [k for k, o in state()["outputs"].items() if o.get("state") in (1, 2, 3)]
+            except Exception:
+                live = []
+            if not live:
+                break
+            time.sleep(0.5)
+        if live:
+            self.log.write("note", msg="outputs still running before quit", outputs=live)
         for p in self.helpers:
             if p.poll() is None:
                 p.terminate()
