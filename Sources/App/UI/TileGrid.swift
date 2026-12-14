@@ -480,7 +480,9 @@ struct TileFlowLayout: Layout {
     var maxWidth: CGFloat
     var spacing: CGFloat
 
-    private func columns(_ width: CGFloat) -> (n: Int, w: CGFloat) {
+    private func columns(_ proposed: CGFloat) -> (n: Int, w: CGFloat) {
+        // An unspecified/infinite proposal (SwiftUI sizing probes) must not reach Int(): it traps.
+        let width = proposed.isFinite && proposed > 0 ? proposed : minWidth
         let n = max(1, Int((width + spacing) / (minWidth + spacing)))
         let w = min(maxWidth, max(minWidth, (width - spacing * CGFloat(n - 1)) / CGFloat(n)))
         return (n, w)
@@ -506,7 +508,9 @@ struct TileFlowLayout: Layout {
         let (n, w) = columns(avail)
         let r = rows(subviews, n: n, w: w)
         let used = CGFloat(min(n, subviews.count))
-        return CGSize(width: proposal.width ?? (used * w + (used - 1) * spacing),
+        let natural = used * w + (used - 1) * spacing
+        let pw = proposal.width ?? natural
+        return CGSize(width: pw.isFinite ? pw : natural,
                       height: r.reduce(0, +) + spacing * CGFloat(max(0, r.count - 1)))
     }
 
