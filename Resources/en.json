@@ -3754,7 +3754,6 @@
   "끝나면 ME 2가 다시 ME 1을 따라가기": "When it ends, ME 2 follows ME 1 again",
   "ME 2 전용 입력은 ME 1에서 전환해도 ME 2에만 올라갑니다 (방송용 광고). ME 1 전용은 ME 2에 올라가지 않습니다.": "An Only ME 2 input goes to ME 2 only, even when switched on ME 1 (commercials for the stream). Only ME 1 never goes to ME 2.",
   "ME 2가 꺼져 있습니다.": "ME 2 is off.",
-  "ME 2 켜기": "Turn ME 2 on",
   "ME 2의 오디오(비디오 따라감)를 보낼 버스 — Master는 ME 1 소리": "Bus for ME 2's audio follow video. Master keeps ME 1's sound",
   "ME 2 끄기": "Turn ME 2 off",
   "ME 2가 ME 1을 따라 전환합니다 (ME 1의 Program을 AUTO로 가져옴)": "ME 2 switches along with ME 1 (takes ME 1's Program with an AUTO)",
