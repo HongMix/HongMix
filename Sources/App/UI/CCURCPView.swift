@@ -179,9 +179,8 @@ struct CCURCPView: View {
     private func panel(_ c: InputSource) -> some View {
         VStack(spacing: 0) {
             topSection(c).disabled(ccu.locked)
-            Spacer(minLength: 10)
-            middleSection(c).disabled(ccu.locked)
-            Spacer(minLength: 10)
+            middleSection(c).disabled(ccu.locked).padding(.top, 18)   // the knobs sit right under the displays
+            Spacer(minLength: 12)                                      // leftover space above the bottom block only
             bottomSection(c)   // PANEL ACTIVE stays usable while locked
         }
         .padding(12)
@@ -332,7 +331,7 @@ struct CCURCPView: View {
         let red = Color(red: 1, green: 0.38, blue: 0.36), green = Color(red: 0.4, green: 0.85, blue: 0.45), blue = Color(red: 0.38, green: 0.62, blue: 1)
         let rows: [(String, [RCPKind])] = [("WHITE", [.whiteR, .whiteG, .whiteB]), ("GAMMA", [.gammaR, .gammaG, .gammaB]),
                                            ("BLACK", [.blackR, .blackG, .blackB])]
-        return VStack(spacing: 6) {
+        return VStack(spacing: 8) {
             HStack(spacing: 0) {
                 Color.clear.frame(width: 62, height: 1)
                 ForEach(["R", "G", "B"], id: \.self) { t in
@@ -362,7 +361,7 @@ struct CCURCPView: View {
         let zero: Int64 = x.values.contains(0) && !x.values.contains(0x80) ? 0 : 0x80
         return HStack(spacing: 5) {
             RCPKnob(control: x, color: color, zero: zero, coarse: ccu.coarse) { ccu.change(k, to: $0, camera: c) }
-                .frame(width: 34, height: 34)
+                .frame(width: 40, height: 40)
             VStack(alignment: .leading, spacing: 0) {
                 if caption { Text(title).font(.system(size: 8, weight: .heavy)).foregroundColor(.secondary).lineLimit(1).fixedSize() }
                 Text(x.supported ? x.display : "—").font(.system(size: 11, weight: .bold, design: .monospaced))
@@ -543,7 +542,7 @@ struct RCPKnob: View {
         ZStack {
             Circle().fill(LinearGradient(colors: [Color(white: 0.26), Color(white: 0.1)], startPoint: .top, endPoint: .bottom))
             Circle().strokeBorder(control.supported ? color.opacity(0.9) : Color.white.opacity(0.15), lineWidth: 2.5)
-            Rectangle().fill(control.supported ? color : Color.white.opacity(0.3)).frame(width: 2.5, height: 9).offset(y: -10)
+            Rectangle().fill(control.supported ? color : Color.white.opacity(0.3)).frame(width: 2.5, height: 10).offset(y: -12)
                 .rotationEffect(.degrees(-135 + 270 * t))
         }
         .contentShape(Circle())

@@ -193,12 +193,18 @@ enum UISnapshots {
         case "engine":       // 2.9.5: Settings › Engine (audio clock, Chromium, one GPU wait)
             return view(EngineOptionsSettings().environment(engine).frame(width: 640, height: 1400),
                         size: NSSize(width: 640, height: 1400), to: path)
-        case "ccu":          // 2.9.6 CCU v7 window (no live picture offscreen), at its minimum size unless "ccu:W,H"
+        case "ccu":          // 2.9.6 CCU v7 window (no live picture offscreen), at its minimum size
             return view(CCURCPView(windowShown: false, selectCamera: { n in
                                        let c = CCUEngine.shared.cameras(engine)
                                        if c.indices.contains(n) { CCUEngine.shared.select(c[n].id) } },
                                    snapshot: true).environment(engine).frame(width: 1180, height: 820),
                         size: NSSize(width: 1180, height: 820), to: path)
+        case "ccularge":     // 2.9.6 CCU v7 window at a large size
+            return view(CCURCPView(windowShown: false, selectCamera: { n in
+                                       let c = CCUEngine.shared.cameras(engine)
+                                       if c.indices.contains(n) { CCUEngine.shared.select(c[n].id) } },
+                                   snapshot: true).environment(engine).frame(width: 1700, height: 1060),
+                        size: NSSize(width: 1700, height: 1060), to: path)
         case "ccusheet":     // 2.9.6 CCU v7: the selected camera's connection sheet
             guard let id = CCUEngine.shared.selected, let i = engine.input(withID: id) else { return "No CCU camera selected" }
             let k = CCUEngine.shared.cameras(engine).firstIndex { $0.id == id } ?? 0
