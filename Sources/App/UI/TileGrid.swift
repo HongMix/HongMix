@@ -462,3 +462,66 @@ struct TileGridHost: NSViewRepresentable {
     func makeNSView(context: Context) -> TileGridView { TileGridView(frame: .zero) }
     func updateNSView(_ v: TileGridView, context: Context) {}
 }
+
+/// 2.9.6 option "tiles made once" (`defaults write <bundle id> tileGridEager -bool true`, read at launch, off by
+/// default). The input area's LazyVGrid builds and tears down whole InputBoxes (menus, @AppStorage, bevels) as rows
+/// scroll in and out: that is the main-thread work on every scroll step. This layout places every tile once, with
+/// the same adaptive columns, so scrolling only moves layers (SwiftUI does not lay out again on a scroll offset).
+/// Off-screen tiles still leave the display loop and drop their thumbnail demand (MonitorLayerView.visibleRect).
+enum TileFlow {
+    static let key = "tileGridEager"
+    static let enabled = UserDefaults.standard.bool(forKey: key)
+}
+
+/// Adaptive columns as `GridItem(.adaptive(minimum:maximum:))`: as many as fit at `minWidth`, each as wide as the
+/// width allows up to `maxWidth`, rows top-aligned and as tall as their tallest tile.
+struct TileFlowLayout: Layout {
+    var minWidth: CGFloat
+    var maxWidth: CGFloat
+    var spacing: CGFloat
+
+    private func columns(_ width: CGFloat) -> (n: Int, w: CGFloat) {
+        let n = max(1, Int((width + spacing) / (minWidth + spacing)))
+        let w = min(maxWidth, max(minWidth, (width - spacing * CGFloat(n - 1)) / CGFloat(n)))
+        return (n, w)
+    }
+
+    private func rows(_ subviews: Subviews, n: Int, w: CGFloat) -> [CGFloat] {
+        var out: [CGFloat] = []
+        var i = 0
+        while i < subviews.count {
+            var h: CGFloat = 0
+            for j in i..<min(subviews.count, i + n) {
+                h = max(h, subviews[j].sizeThatFits(ProposedViewSize(width: w, height: nil)).height)
+            }
+            out.append(h)
+            i += n
+        }
+        return out
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let avail = proposal.width ?? minWidth
+        let (n, w) = columns(avail)
+        let r = rows(subviews, n: n, w: w)
+        let used = CGFloat(min(n, subviews.count))
+        return CGSize(width: proposal.width ?? (used * w + (used - 1) * spacing),
+                      height: r.reduce(0, +) + spacing * CGFloat(max(0, r.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (n, w) = columns(bounds.width)
+        let r = rows(subviews, n: n, w: w)
+        var y = bounds.minY
+        for (row, h) in r.enumerated() {
+            for col in 0..<n {
+                let i = row * n + col
+                guard i < subviews.count else { break }
+                subviews[i].place(at: CGPoint(x: bounds.minX + CGFloat(col) * (w + spacing), y: y), anchor: .topLeading,
+                                  proposal: ProposedViewSize(width: w, height: nil))
+            }
+            y += h + spacing
+        }
+    }
+}
