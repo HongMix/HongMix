@@ -1377,18 +1377,20 @@ final class ReplayEngine: ObservableObject {
         pendingIn = at
     }
 
-    func markOut() {
+    @discardableResult
+    func markOut() -> String? {
         let out = markPoint()
         guard let i = pendingIn else { return markInOut(seconds: 5) }
-        addEvent(inFrame: min(i, out), outFrame: max(i, out))
         pendingIn = nil
+        return addEvent(inFrame: min(i, out), outFrame: max(i, out))
     }
 
     /// Event of the last N seconds (one button, like "-5 s / -10 s / -20 s").
-    func markInOut(seconds: Double) {
+    @discardableResult
+    func markInOut(seconds: Double) -> String? {
         let out = markPoint()
-        addEvent(inFrame: max(0, out - Int64(seconds * fps)), outFrame: out)
         pendingIn = nil
+        return addEvent(inFrame: max(0, out - Int64(seconds * fps)), outFrame: out)
     }
 
     private func markPoint() -> Int64 {
@@ -1397,8 +1399,15 @@ final class ReplayEngine: ObservableObject {
         return ch[c].live ? head : Int64(ch[c].pos)
     }
 
-    private func addEvent(inFrame: Int64, outFrame: Int64) {
-        guard outFrame > inFrame, outFrame >= 0 else { return }
+    /// 2.9.6: no clip without pictures (right after Start Recording the marks were before the first frame:
+    /// an empty event with TC 00:00:00:00). IN is moved to the first recorded frame.
+    @discardableResult
+    private func addEvent(inFrame rawIn: Int64, outFrame: Int64) -> String? {
+        lock.lock(); let st = store; lock.unlock()
+        let first = st.map { firstFrame($0) } ?? -1
+        guard first >= 0, outFrame > first else { return "No replay video recorded yet" }
+        let inFrame = max(rawIn, first)
+        guard outFrame > inFrame, outFrame >= 0 else { return "Clip too short" }
         lock.lock(); let cam = ch[selected.min() ?? 0].camera; lock.unlock()
         let n = (events.map { $0.number }.max() ?? 0) + 1
         let e = ReplayEvent(number: n, inFrame: inFrame, outFrame: outFrame, camera: cam)
@@ -1411,6 +1420,7 @@ final class ReplayEngine: ObservableObject {
                 self.sendToVideoCue([e])
             }
         }
+        return nil
     }
 
     /// Clips as files (16:9, the clip's angle, normal speed; the export folder and codec) at the end of the
@@ -1596,8 +1606,8 @@ final class ReplayEngine: ObservableObject {
         case "replaystoprecording": stopRecording()
         case "replaystartstoprecording": if recording { stopRecording() } else { return startRecording() }
         case "replaymarkin", "replaymarkinlive": markIn()
-        case "replaymarkout": markOut()
-        case "replaymarkinout", "replaymarkinoutlive": markInOut(seconds: v ?? 5)
+        case "replaymarkout": return markOut()
+        case "replaymarkinout", "replaymarkinoutlive": return markInOut(seconds: v ?? 5)
         case "replayplay": play()
         case "replaypause": pause()
         case "replayplaypause": playPause()

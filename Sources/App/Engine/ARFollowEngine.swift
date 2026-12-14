@@ -150,6 +150,9 @@ final class ARFollowEngine: ObservableObject {
     /// Per graphic input (main thread).
     @Published private(set) var follows: [UUID: ARFollowSettings] = [:]
     @Published private(set) var status: [UUID: Status] = [:]
+    /// 2.9.6: ARFollowAuto answers at once and searches in the background; the result per graphic input
+    /// ("searching", "found", "nothing") is in /api/state › inputs[].arFollowAuto (main thread).
+    var autoSearch: [UUID: String] = [:]
 
     private struct Slot {
         var graphic: UUID?

@@ -67,6 +67,7 @@ enum APIState {
                 ins[k]["meterL"] = dBFS(m.0)
                 ins[k]["meterR"] = dBFS(m.1)
                 ins[k]["signalLost"] = i.signalLost
+                if let a = ARFollowEngine.shared.autoSearch[i.id] { ins[k]["arFollowAuto"] = a }   // 2.9.6
             }
             d["inputs"] = ins
         }

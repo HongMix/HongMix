@@ -1535,9 +1535,14 @@ enum APIProcessor {
                 return ARFollowEngine.shared.follow(graphic: g, camera: cam, box: box) ? nil : "At most 8 AR follows"
             }
             guard cam.video.age < 0.5, let pb = cam.video.latest() else { return "No picture from the camera" }
+            let gid = g.id
+            ARFollowEngine.shared.autoSearch[gid] = "searching"     // 2.9.6: the result shows in /api/state
             ARFinder.search(pb) { [weak g, weak cam] found in   // Vision on the finder's own queue, a small proxy
-                guard let b = ARFinder.biggest(found), let g, let cam else { e.lastMessage = "ARFollowAuto: " + L("찾은 것이 없습니다"); return }
-                ARFollowEngine.shared.follow(graphic: g, camera: cam, box: b)
+                guard let b = ARFinder.biggest(found), let g, let cam else {
+                    ARFollowEngine.shared.autoSearch[gid] = "nothing"
+                    e.lastMessage = "ARFollowAuto: " + L("찾은 것이 없습니다"); return
+                }
+                ARFollowEngine.shared.autoSearch[gid] = ARFollowEngine.shared.follow(graphic: g, camera: cam, box: b) ? "found" : "nothing"
             }
 
         case "arfollowstop":   // Input = the graphic; none = every AR follow
