@@ -281,7 +281,7 @@ MultiCorder records each chosen input to its own file, showing that input's own 
 
 <img src="../../screenshots/2.9.0/talentcue-en.png" width="640" alt="Talent Cue">
 
-**Talent Cue** on the bottom bar. This is the picture for the stage monitor that presenters and hosts see.
+**⋯ Tools › Talent Cue** on the bottom bar. This is the picture for the stage monitor that presenters and hosts see.
 
 1. Countdown or count-up, **Length**, **+1 min** / **−1 min**, **Reset**. Change color **From remaining time** and **Make it stand out (blink)**.
 2. **Messages (prepare → show / hide)**: prepare phrases such as "Please wrap up" in advance and press them. You can type your own too.
