@@ -171,7 +171,7 @@ extension CCUEngine {
     func canPress(_ a: CCUAction, _ i: InputSource) -> Bool {
         if a == .call { return true }   // HongMix's own key blinks on every camera
         switch rcpProtocol(i) {
-        case .visca: return a == .awb ? control(.wb, i, fifty: true).supported : CCUNet.has(brand(i), a)
+        case .visca: return a == .awb ? (brand(i) == .sonyVISCA || control(.wb, i, fifty: true).supported) : CCUNet.has(brand(i), a)
         case .sony: return a == .awb && SonyLink.shared.status[i.id] == .connected
         case .net: return CCUNet.has(brand(i), a)
         case .none: return false

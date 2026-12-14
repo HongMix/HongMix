@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import CoreImage
 
 /// 2.9.6 CCU v7 (approved mockup v7): CAM keys on top (tally underline; click = select and show its address and
 /// protocol, long-press = connection sheet); the picture with false colour / zebra / peaking and four scopes on the
@@ -36,7 +37,7 @@ struct CCURCPView: View {
                 GeometryReader { g in
                     let plan = RCPLayout.plan(width: Double(g.size.width))
                     HStack(alignment: .top, spacing: CGFloat(RCPLayout.gap)) {
-                        CCUPictureColumn(input: c, windowShown: windowShown && !snapshot, width: CGFloat(plan.left),
+                        CCUPictureColumn(input: c, windowShown: windowShown && !snapshot, still: snapshot, width: CGFloat(plan.left),
                                          height: g.size.height - CGFloat(2 * RCPLayout.pad))
                         panel(c).frame(width: CGFloat(plan.panel)).frame(maxHeight: .infinity)
                     }
@@ -128,7 +129,7 @@ struct CCURCPView: View {
 
     /// "10.0.0.11 · BMD REST": under the selected key.
     private func keyCaption(_ c: InputSource) -> String {
-        let a = ccu.address(c), t = CCUEngine.brandTag(ccu.brand(c))
+        let a = SnapshotPrivacy.camera(ccu.address(c), key: cams.firstIndex { $0.id == c.id } ?? 0), t = CCUEngine.brandTag(ccu.brand(c))
         return a.isEmpty ? t : "\(a) · \(t)"
     }
 
@@ -440,6 +441,8 @@ struct CCURCPView: View {
 struct CCUPictureColumn: View {
     @ObservedObject var input: InputSource
     let windowShown: Bool
+    /// Offscreen snapshot: the input's current frame and its scopes as stills (no live drawing).
+    var still = false
     let width: CGFloat
     let height: CGFloat
     @Environment(SwitcherEngine.self) var engine
@@ -451,6 +454,9 @@ struct CCUPictureColumn: View {
         VStack(spacing: 8) {
             ZStack {
                 Color.black
+                if still, let img = stillFrame?.picture {
+                    Image(decorative: img, scale: 1).resizable().frame(width: picW, height: picH)
+                }
                 if windowShown {
                     MonitorView(fps: CCUWindow.maxTileFPS, onActiveChange: { [weak input] in input?.setInputTileVisible($0) }) { [weak input] in input?.monitorFrame() }
                         .frame(width: picW, height: picH).clipped()
@@ -475,8 +481,9 @@ struct CCUPictureColumn: View {
             .frame(width: picW)
             let sw = (picW - 8) / 2, sh = max(60, (height - picH - 40 - 8) / 2)
             VStack(spacing: 8) {
-                HStack(spacing: 8) { pane("WAVEFORM", scopes.waveform).frame(width: sw, height: sh); pane("VECTORSCOPE", scopes.vector).frame(width: sw, height: sh) }
-                HStack(spacing: 8) { pane("RGB PARADE", scopes.parade).frame(width: sw, height: sh); pane("HISTOGRAM", scopes.histogram).frame(width: sw, height: sh) }
+                let st = still ? stillFrame?.scopes : nil
+                HStack(spacing: 8) { pane("WAVEFORM", st?.wave ?? scopes.waveform).frame(width: sw, height: sh); pane("VECTORSCOPE", st?.vector ?? scopes.vector).frame(width: sw, height: sh) }
+                HStack(spacing: 8) { pane("RGB PARADE", st?.parade ?? scopes.parade).frame(width: sw, height: sh); pane("HISTOGRAM", st?.hist ?? scopes.histogram).frame(width: sw, height: sh) }
             }
         }
         .frame(width: width, alignment: .top)
@@ -484,6 +491,13 @@ struct CCUPictureColumn: View {
         .onDisappear { scopes.stop() }
         .onChange(of: input.id) { scopes.source = .input(input.id) }
         .onChange(of: windowShown) { if windowShown { scopes.start(engine) } else { scopes.stop() } }
+    }
+
+    /// Snapshot only: one frame of the input and its scopes, made once while rendering.
+    private var stillFrame: (picture: CGImage?, scopes: ScopeAnalyzer.Result?)? {
+        guard still, let pb = input.monitorFrame() else { return nil }
+        let ci = CIImage(cvPixelBuffer: pb)
+        return (CIContext().createCGImage(ci, from: ci.extent), ScopeAnalyzer.analyze(pb, gain: 1.5))
     }
 
     private func overlayKey(_ t: String, _ m: ScopeAnalyzer.Overlay, _ help: String) -> some View {

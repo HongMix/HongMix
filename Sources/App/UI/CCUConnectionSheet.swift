@@ -80,9 +80,9 @@ struct CCUConnectionSheet: View {
         brand = ccu.brand(i)
         testResult = nil
         if brand.usesVISCA, let p = i.config.ptz {
-            host = p.host; port = String(p.port); ident = String(p.address)
+            host = SnapshotPrivacy.camera(p.host, key: key); port = String(p.port); ident = String(p.address)
         } else if let c = i.config.ccu {
-            host = c.host; port = String(c.port); ident = String(c.cameraID)
+            host = SnapshotPrivacy.camera(c.host, key: key); port = String(c.port); ident = String(c.cameraID)
         } else {
             host = ""; port = ""; ident = "1"
         }

@@ -575,6 +575,11 @@ enum SnapshotPrivacy {
         guard active, let s, !s.isEmpty, s != "127.0.0.1", s != "localhost" else { return s }
         return s.contains(":") && !s.contains(".") ? "fe80::…" : "192.168.x.x"
     }
+    /// CCU snapshots: a camera on this Mac (test mock) shows as an example address 10.0.0.11, .12 … per CAM key.
+    static func camera(_ s: String, key: Int) -> String {
+        guard active else { return s }
+        return s == "127.0.0.1" || s == "localhost" ? "10.0.0.\(11 + key)" : (ip(s) ?? s)
+    }
     static func publicIP(_ s: String?) -> String? { active && s != nil ? "x.x.x.x" : s }
     /// any IPv4 inside a sentence (except loopback)
     static func text(_ s: String) -> String {
