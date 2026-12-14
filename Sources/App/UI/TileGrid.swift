@@ -334,19 +334,24 @@ final class TileGridView: NSView, CAMetalDisplayLinkDelegate {
 /// The grid's own thread with a run loop for its CAMetalDisplayLink (never the main thread).
 private enum TileGridThread {
     static let runLoop: RunLoop = {
+        let lock = NSLock()
         var rl: RunLoop?
         let ready = DispatchSemaphore(value: 0)
         let t = Thread {
-            rl = RunLoop.current
             RunLoop.current.add(NSMachPort(), forMode: .default)     // keeps the run loop alive
+            lock.lock(); rl = RunLoop.current; lock.unlock()
             ready.signal()
             while true { RunLoop.current.run(mode: .default, before: .distantFuture) }
         }
         t.name = "HongMix.tileGrid"
         t.qualityOfService = .userInteractive
         t.start()
-        ready.wait()
-        return rl!
+        // 2.9.6: never wait forever on the main thread (a starved / stuck thread start would freeze the UI)
+        _ = ready.wait(timeout: .now() + 1)
+        lock.lock(); let got = rl; lock.unlock()
+        if let got { return got }
+        AppLog.error("Tile grid: its thread did not start within 1 s; the tile display link runs on the main run loop")
+        return RunLoop.main
     }()
 }
 
