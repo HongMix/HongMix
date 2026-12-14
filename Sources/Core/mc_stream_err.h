@@ -41,9 +41,10 @@ static inline int mc_stream_err_class(const char *url, int averr, const char *av
     if (averr == -ECONNREFUSED || averr == -ETIMEDOUT || averr == -EHOSTUNREACH || averr == -ENETUNREACH ||
         averr == -ENETDOWN || (deadline_hit && averr == MC_SE_AVERROR_EXIT) || mc_se_has(avlog, "Connection refused"))
         return MC_SE_UNREACHABLE;
-    int hangup = mc_se_has(avlog, "End of file") || mc_se_has(avlog, "Server error") || mc_se_has(avlog, "NetStream.Publish");
+    int hangup = mc_se_has(avlog, "End of file") || mc_se_has(avlog, "Server error") || mc_se_has(avlog, "NetStream.Publish") ||
+                  mc_se_has(avlog, "reset by peer") || mc_se_has(avlog, "Broken pipe");
     /* "handshake" alone is also plain RTMP's own handshake: TLS only on rtmps:// or with TLS words in the log */
-    if (!hangup && (mc_se_has(avlog, "certificate") || mc_se_has(avlog, "SSL") || mc_se_has(avlog, "TLS") ||
+    if (!hangup && (mc_se_has(avlog, "certificate") || mc_se_has(avlog, "SSL") || mc_se_has(avlog, "TLS/") ||
                     (rtmps && (mc_se_has(avlog, "handshake") || mc_se_has(avlog, "negotiat")))))
         return MC_SE_TLS;
     if (rtmp && (hangup || eio_like)) return MC_SE_KEY_REJECTED;
