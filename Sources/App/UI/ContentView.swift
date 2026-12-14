@@ -1068,8 +1068,7 @@ struct BottomBar: View {
                 Divider()
                 Button(L("스냅샷 저장")) { engine.snapshot() }
             } label: {
-                // 2.9.6: text only: a borderless menu drew the label's SF symbol as an empty black square (U2)
-                Text(L("도구"))
+                Label(L("도구"), systemImage: "ellipsis")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(.white)
                     .padding(.horizontal, 10)
@@ -1078,8 +1077,12 @@ struct BottomBar: View {
                     .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
                     .hmBevel(cornerRadius: Theme.radius)
             }
-            .menuStyle(.borderlessButton)
+            // 2.9.6: button-style menu with a plain button draws our own label (a borderless menu drew it its own
+            // way: no background and an empty black square, U2/R2)
+            .menuStyle(.button)
+            .buttonStyle(.plain)
             .menuIndicator(.hidden)
+            .fixedSize()
             .help(L("도구: MultiCorder, 모든 출력, Overlay, 큐시트, 스케줄, 자막, 상황판, 스냅샷"))
 
             // 2.9.5 (승훈): no orange status text in the bar; Statistics moved to the far left
@@ -1161,6 +1164,7 @@ struct OutputBarButton: View {
                 if on {
                     let diskWarn = kind == .record && engine.recordingSafety.diskWarning
                     Text("● " + short).foregroundColor(error || diskWarn ? .orange : Color(red: 1, green: 0.42, blue: 0.38))
+                        .fixedSize().layoutPriority(2)      // 2.9.6: "● REC" always shows (R1)
                     let since = running.compactMap { $0.liveSince }.min()
                     let t = since.map { Int(ctx.date.timeIntervalSince($0)) } ?? 0
                     let mbps = running.map { $0.lastKbps }.reduce(0, +) / 1000
@@ -1177,6 +1181,7 @@ struct OutputBarButton: View {
             }
             .font(.system(size: 12, weight: .semibold))
             .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)   // 2.9.6: the pill keeps its width; the bar's spacer gives way
             .padding(.horizontal, 14)
             .frame(height: 30)
             .background(on ? Theme.program.opacity(error ? 0.10 : 0.16) : Color.white.opacity(0.07))
