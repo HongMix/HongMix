@@ -1529,6 +1529,10 @@ private struct KeyTargetBadge: View {
 
 struct AudioMixerPanel: View {
     @Environment(SwitcherEngine.self) var engine
+    /// Height of the strips' scroll area; below `tightBelow` the strips' normal paddings + 90 pt fader
+    /// (plus a legacy scroller) don't fit, and the bottom key row would be clipped.
+    @ViewState private var stripAreaHeight: CGFloat = 0
+    private static let tightBelow: CGFloat = 332
     @Binding var sheet: SheetRequest?
     @Binding var inputStripsCollapsed: Bool
     /// Docked mixer only: opens it as a separate window
@@ -1716,6 +1720,13 @@ struct AudioMixerPanel: View {
             }
             .scrollIndicators(.visible)   // always show: the last strips can be off-screen
             .frame(maxHeight: .infinity)
+            // 2.9.6: measured only when the panel is resized (not per frame)
+            .background(GeometryReader { g in
+                Color.clear
+                    .onAppear { stripAreaHeight = g.size.height }
+                    .onChange(of: g.size.height) { _, h in stripAreaHeight = h }
+            })
+            .environment(\.mixerTight, stripAreaHeight > 0 && stripAreaHeight < Self.tightBelow)
         }
         // in the module row: no own fill, so the window's (hardware) background shows, as behind Video Cue
         .background(module == nil ? Theme.panel : Color.clear)
@@ -2729,7 +2740,18 @@ private struct Screw: View {
     }
 }
 
+private struct MixerTightKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// 2.9.6: the docked mixer is too short for the strip's normal paddings; strips tighten
+    /// their spacing and let the fader shrink so the S / → / ⚙ row is never cut off.
+    var mixerTight: Bool {
+        get { self[MixerTightKey.self] }
+        set { self[MixerTightKey.self] = newValue }
+    }
+}
+
 struct ChannelStrip<Accessory: View>: View {
+    @Environment(\.mixerTight) private var tight
     let title: String
     @Binding var volume: Float
     @Binding var muted: Bool
@@ -2821,7 +2843,7 @@ struct ChannelStrip<Accessory: View>: View {
                     .frame(width: 26)
                 if metersCollapsed || !meterSupported { Spacer(minLength: 0) }
             }
-            .frame(minHeight: 70, maxHeight: .infinity)
+            .frame(minHeight: tight ? 40 : 70, maxHeight: .infinity)
             Text(volume <= 0.0001 ? "-inf" : String(format: "%.1f", 20 * log10(Double(volume * volume))))
                 .font(.system(size: 9).monospacedDigit())
                 .foregroundColor(.secondary)
@@ -2867,7 +2889,8 @@ struct ChannelStrip<Accessory: View>: View {
     // compact look: hardware styling with the clean look's sizes (strip 70 wide, 20 pt keys)
     private var hardwareBody: some View {
         let k = AppLook.compact
-        return VStack(spacing: k ? 4 : 6) {
+        let t = tight && !k            // compact already uses the small paddings
+        return VStack(spacing: k ? 4 : (t ? 3 : 6)) {
             namePlate
                 .modifier(TitleTaps(single: onTitleTap, double: onTitleDoubleTap))
             pluginRow
@@ -2882,7 +2905,7 @@ struct ChannelStrip<Accessory: View>: View {
                 }
                 VerticalFader(value: $volume)
             }
-            .frame(minHeight: 90, maxHeight: .infinity)
+            .frame(minHeight: t ? 46 : 90, maxHeight: .infinity)
             Text(volume <= 0.0001 ? "-inf" : String(format: "%.1f", 20 * log10(Double(volume * volume))))
                 .font(.system(size: k ? 10 : 13, weight: .bold).monospacedDigit())
                 .foregroundColor(Color(white: 0.88))
@@ -2894,8 +2917,8 @@ struct ChannelStrip<Accessory: View>: View {
                 .frame(height: k ? 44 : 54, alignment: .top)   // same height on every strip → faders line up
         }
         .padding(.horizontal, k ? 4 : 7)
-        .padding(.top, k ? 4 : 14)
-        .padding(.bottom, k ? 4 : 12)
+        .padding(.top, k ? 4 : (t ? 5 : 14))
+        .padding(.bottom, k ? 4 : (t ? 5 : 12))
         .frame(width: SwitcherLayout.stripWidth - 2)
         .frame(maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 6).fill((tint ?? .clear).opacity(0.30)))
@@ -2903,10 +2926,10 @@ struct ChannelStrip<Accessory: View>: View {
                                                                           startPoint: .top, endPoint: .bottom)))
         .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.black.opacity(0.85), lineWidth: 1))
         .overlay(RoundedRectangle(cornerRadius: 6).inset(by: 1).stroke(Color.white.opacity(0.05), lineWidth: 1))
-        .overlay(alignment: .topLeading) { if !k { Screw().padding(4) } }
-        .overlay(alignment: .topTrailing) { if !k { Screw().padding(4) } }
-        .overlay(alignment: .bottomLeading) { if !k { Screw().padding(4) } }
-        .overlay(alignment: .bottomTrailing) { if !k { Screw().padding(4) } }
+        .overlay(alignment: .topLeading) { if !k && !t { Screw().padding(4) } }
+        .overlay(alignment: .topTrailing) { if !k && !t { Screw().padding(4) } }
+        .overlay(alignment: .bottomLeading) { if !k && !t { Screw().padding(4) } }
+        .overlay(alignment: .bottomTrailing) { if !k && !t { Screw().padding(4) } }
     }
 
     @ViewBuilder private var pluginRow: some View {
