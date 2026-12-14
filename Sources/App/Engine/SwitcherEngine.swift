@@ -57,6 +57,55 @@ enum BusSource: Codable, Equatable, Hashable {
         case .output(let n): return "Output \(n)"
         }
     }
+
+    /// Same JSON as the synthesized Codable (old files and older builds read it unchanged).
+    private enum Coding: Codable {
+        case program, clean, preview, multiview, input(UUID), multiviewID(UUID), talent, overlaysAlpha, overlaysAlphaStraight,
+             programWithout(UInt8), me(Int), output(Int)
+    }
+
+    /// 2.9.6: tolerant. A source this build doesn't know (written by a newer HongMix) becomes Program
+    /// instead of failing the whole project.
+    init(from decoder: Decoder) throws {
+        guard let c = try? Coding(from: decoder) else { self = .program; return }
+        switch c {
+        case .program: self = .program
+        case .clean: self = .clean
+        case .preview: self = .preview
+        case .multiview: self = .multiview
+        case .input(let id): self = .input(id)
+        case .multiviewID(let id): self = .multiviewID(id)
+        case .talent: self = .talent
+        case .overlaysAlpha: self = .overlaysAlpha
+        case .overlaysAlphaStraight: self = .overlaysAlphaStraight
+        case .programWithout(let m): self = .programWithout(m)
+        case .me(let n): self = .me(n)
+        case .output(let n): self = .output(n)
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        let c: Coding
+        switch self {
+        case .program: c = .program
+        case .clean: c = .clean
+        case .preview: c = .preview
+        case .multiview: c = .multiview
+        case .input(let id): c = .input(id)
+        case .multiviewID(let id): c = .multiviewID(id)
+        case .talent: c = .talent
+        case .overlaysAlpha: c = .overlaysAlpha
+        case .overlaysAlphaStraight: c = .overlaysAlphaStraight
+        case .programWithout(let m): c = .programWithout(m)
+        case .me(let n): c = .me(n)
+        case .output(let n): c = .output(n)
+        }
+        try c.encode(to: encoder)
+    }
+
+    /// For `ProjectFile.busSources`, which builds before 2.9.6 decode strictly: ME 2 written as Program there
+    /// (the real list goes in `busSourcesME`), so a backup Mac on an older build still opens the show.
+    var forOlderBuilds: BusSource { if case .me = self { return .program }; return self }
 }
 
 
@@ -980,6 +1029,15 @@ final class SwitcherEngine {
         return 0
     }
 
+    /// ME 2's own tally of an input (ME 2 window cells, API `me2Tally`, MIDI LEDs): 1 = on ME 2 Program or an ME 2 /
+    /// Master overlay, 2 = ME 2 Preview, 0 = neither (and always 0 while ME 2 is off).
+    func me2Tally(of id: UUID) -> Int {
+        guard let m = me2 else { return 0 }
+        if id == m.programID || (0..<MEPanel.overlayCount).contains(where: { m.overlayOn[$0] && m.overlayIDs[$0] == id })
+            || (0..<MasterState.overlayCount).contains(where: { master.overlayOn[$0] && master.overlayIDs[$0] == id }) { return 1 }
+        return id == m.previewID ? 2 : 0
+    }
+
     /// Live only on ME 2 while its tally colour is yellow (X-Touch, monitors and MultiView show yellow; the rest red).
     func tallyIsME2(_ input: InputSource) -> Bool {
         ME2Tally.mode == .yellow && !liveOnME1(input.id) && liveOnME2(input.id)
@@ -987,8 +1045,9 @@ final class SwitcherEngine {
 
     private func liveOnME1(_ id: UUID) -> Bool {
         if TallyRule.unified { return Self.live(id, roots: me1Roots) { self.layerSources(of: $0) } }
-        // 2.6.0 rule (default): Program and overlays that are on
+        // 2.6.0 rule (default): Program and overlays that are on, plus the Master Overlays (on every ME)
         return id == programID || (0..<SwitcherEngine.overlayCount).contains { overlayOn[$0] && overlayIDs[$0] == id }
+            || (0..<MasterState.overlayCount).contains { master.overlayOn[$0] && master.overlayIDs[$0] == id }
     }
 
     private func liveOnME2(_ id: UUID) -> Bool {
@@ -1809,6 +1868,26 @@ final class SwitcherEngine {
         withState { on = $0.mes[0].toggleFTB() }
         ftbOn = on
         switchEvents.send()
+    }
+
+    /// Recovery: fade to black as it was, at once (no fade). ME 2 / Master only while ME 2 is on. Returns how many were set.
+    @discardableResult
+    func restoreFadeToBlack(me1: Bool, me2 me2On: Bool, master masterOn: Bool) -> Int {
+        var n = 0
+        withState { s in
+            if me1 { s.mes[0].ftbTarget = 1; s.mes[0].ftb = 1; n += 1 }
+            if s.mes.count > 1 {
+                if me2On { s.mes[1].ftbTarget = 1; s.mes[1].ftb = 1; n += 1 }
+                if masterOn { s.master.ftbTarget = 1; s.master.ftb = 1; n += 1 }
+            }
+        }
+        if me1 { ftbOn = true }
+        if me2 != nil {
+            if me2On { me2?.ftbOn = true }
+            if masterOn { master.ftbOn = true }
+        }
+        if n > 0 { switchEvents.send() }
+        return n
     }
 
     private func syncSwitchState() {
@@ -2832,6 +2911,7 @@ final class SwitcherEngine {
         if st.mes[0].transitionActive { pvw?.video.markProgramFrameUse() }
         for overlay in st.mes[0].overlays where overlay.alpha > 0 { find(overlay.id)?.video.markProgramFrameUse() }
         if let stinger = st.mes[0].stinger { find(stinger.id)?.video.markProgramFrameUse() }
+        for overlay in st.master.overlays where overlay.alpha > 0 { find(overlay.id)?.video.markProgramFrameUse() }
 
         composeLayers(ins, fmt: fmt)
         tickMarks.append(("state", CACurrentMediaTime()))
@@ -3019,7 +3099,7 @@ final class SwitcherEngine {
             for i in ins {
                 let onPgm: Bool
                 if unifiedTally { onPgm = onAir.contains(i.id) } else {          // 2.6.0 rule
-                    let onOverlay = st.mes[0].overlays.contains { $0.id == i.id && $0.alpha > 0 }
+                    let onOverlay = st.mes[0].overlays.contains { $0.id == i.id && $0.alpha > 0 } || st.master.isOnAir(i.id)
                     onPgm = i.id == st.mes[0].programID || (st.mes[0].transitionActive && i.id == st.mes[0].previewID) || onOverlay
                 }
                 i.setTally(program: onPgm || onME2.contains(i.id), preview: st.mes.contains { $0.previewID == i.id })   // NDI has no yellow
@@ -3193,7 +3273,8 @@ final class SwitcherEngine {
         func tally(_ i: InputSource) -> (Float, Float, Float) {
             guard mv.showTally else { return gray }
             let live = onAir.map { $0.contains(i.id) }        // nil = 2.6.0 rule: Program and visible overlays
-                ?? (i.id == st.mes[0].programID || st.mes[0].overlays.contains { $0.id == i.id && $0.alpha > 0 })
+                ?? (i.id == st.mes[0].programID || st.mes[0].overlays.contains { $0.id == i.id && $0.alpha > 0 }
+                    || st.master.isOnAir(i.id))
             if live { return red }
             if onME2.contains(i.id) { return me2Yellow ? yellow : red }
             return st.mes.contains { $0.previewID == i.id } ? green : gray
@@ -3284,6 +3365,10 @@ final class SwitcherEngine {
             case .me2:
                 t = TileSpec(buffer: st.mes.count > 1 ? me2 : nil, params: LayerParams(), rect: r)
                 t.borderColor = mv.showTally ? red : gray
+            case .me2Preview:
+                let id = st.mes.count > 1 ? st.mes[1].previewID : nil
+                t = fullTile(id.flatMap { pid in ins.first { $0.id == pid } }, rect: r)
+                t.borderColor = mv.showTally ? green : gray
             case .empty, .auto:   // .auto never comes out of cellTargets
                 t = TileSpec(buffer: nil, params: LayerParams(), rect: r)
                 t.borderColor = gray
@@ -3481,7 +3566,8 @@ final class SwitcherEngine {
         p.audioPlayer = ap == AudioPlayerDoc() ? nil : ap       // unused: not written (older builds ignore it anyway)
         let pr = PrompterEngine.shared.doc
         p.prompter = pr          // always: profile settings (and the view links' ids) survive with an empty script
-        p.busSources = busSources
+        p.busSources = busSources.map(\.forOlderBuilds)
+        if busSources.contains(where: { if case .me = $0 { return true }; return false }) { p.busSourcesME = busSources }
         p.multiViews = multiViews
         p.stingers = stingers
         p.multiCorder = multiCorderSettings
@@ -3605,7 +3691,7 @@ final class SwitcherEngine {
             outputs.append(o)
             watch(o.id, o.objectWillChange, output: true)
         }
-        if let bs = project.busSources, bs.count == 3 { busSources = bs } else { busSources = [.preview, .multiview, .clean] }
+        if let bs = project.busSourcesME ?? project.busSources, bs.count == 3 { busSources = bs } else { busSources = [.preview, .multiview, .clean] }
         multiViews = (project.multiViews?.isEmpty == false) ? project.multiViews! : [.standard()]
         syncRenderLists()
         if let pi = project.programIndex, inputs.indices.contains(pi) { cutDirect(inputs[pi].id) }
@@ -3631,7 +3717,14 @@ extension SwitcherEngine {
             }
             installME2(p)
         } else {
-            withState { s in s.mes = [s.mes[0]]; s.me2AudioBus = nil }
+            // Master Overlays and Master FTB belong to ME 2: they fade out with it (no frozen PIP, no black left over)
+            for c in 0..<MasterState.overlayCount where master.overlayOn[c] { masterOverlayOut(c + 1) }
+            withState { s in
+                s.mes = [s.mes[0]]
+                s.me2AudioBus = nil       // the bus's own sends ramp back in (AudioMixer parks them at 0)
+                s.master.ftbTarget = 0
+            }
+            master.ftbOn = false
             me2 = nil
         }
         refreshME2Air()
@@ -4035,6 +4128,7 @@ extension SwitcherEngine {
     // Master Overlays (1-based) and Master FTB
 
     func masterOverlayIn(_ channel: Int, _ id: UUID) {
+        guard me2 != nil else { return }      // Master is part of ME 2: nothing while ME 2 is off
         if refusedOffAir(id) { return }
         let c = channel - 1
         guard (0..<MasterState.overlayCount).contains(c), input(withID: id) != nil else { return }
@@ -4063,6 +4157,7 @@ extension SwitcherEngine {
 
     /// Master Overlay button: on with `id` (or the channel's last input), off when it already shows it.
     func toggleMasterOverlay(_ channel: Int, _ id: UUID?) {
+        guard me2 != nil else { return }
         let c = channel - 1
         guard (0..<MasterState.overlayCount).contains(c) else { return }
         let target = id ?? master.overlayIDs[c]
@@ -4078,6 +4173,7 @@ extension SwitcherEngine {
     }
 
     func toggleMasterFTB() {
+        guard me2 != nil else { return }      // a stray key / Stream Deck press must not black out Program
         var on = false
         withState { s in
             s.master.ftbTarget = s.master.ftbTarget > 0 ? 0 : 1
@@ -4101,6 +4197,8 @@ struct ProjectFile: Codable {
     var masterVolume: Float?
     var busSettings: [BusSettings]? = nil
     var busSources: [BusSource]? = nil
+    /// 2.9.6: Output 2–4 sources including ME 2 (only when one carries ME 2; `busSources` then has Program there).
+    var busSourcesME: [BusSource]? = nil
     var multiViews: [MultiViewConfig]? = nil
     var stingers: [StingerConfig]? = nil
     var multiCorder: MultiCorderSettings? = nil

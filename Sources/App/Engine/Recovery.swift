@@ -103,6 +103,15 @@ final class RecoveryWriter {
         for c in 0..<SwitcherEngine.overlayCount where e.overlayOn[c] {
             if let id = e.overlayIDs[c] { s.overlays[c + 1] = id }
         }
+        s.ftb = e.ftbOn
+        if let m = e.me2 {
+            for c in 0..<MEPanel.overlayCount where m.overlayOn[c] { if let id = m.overlayIDs[c] { s.me2Overlays[c + 1] = id } }
+            s.me2FTB = m.ftbOn
+            for c in 0..<MasterState.overlayCount where e.master.overlayOn[c] {
+                if let id = e.master.overlayIDs[c] { s.masterOverlays[c + 1] = id }
+            }
+            s.masterFTB = e.master.ftbOn
+        }
         for i in e.inputs where i.duration > 0 {
             s.media[i.id] = LiveState.Media(playing: i.playing, position: i.position)
         }
@@ -188,7 +197,21 @@ final class RecoveryModel: ObservableObject {
             e.overlayIn(ch, id)
             n += 1
         }
+        // ME 2 (back on from the project) and the Master: overlays as they were
+        if e.me2 != nil {
+            for (ch, id) in s.me2Overlays.sorted(by: { $0.key < $1.key }) where e.input(withID: id) != nil {
+                e.me2OverlayIn(ch, id)
+                n += 1
+            }
+            for (ch, id) in s.masterOverlays.sorted(by: { $0.key < $1.key }) where e.input(withID: id) != nil {
+                e.masterOverlayIn(ch, id)
+                n += 1
+            }
+        }
         if n > 0 { parts.append(Lf("오버레이 %@개", "\(n)")) }
+        // fade to black at once (no fade-in of live picture before the outputs start)
+        let blacks = e.restoreFadeToBlack(me1: s.ftb, me2: s.me2FTB, master: s.masterFTB)
+        if blacks > 0 { parts.append("FTB") }
         for id in s.outputs {
             guard let o = e.outputs.first(where: { $0.id == id }) else { continue }
             if o.running { continue }
