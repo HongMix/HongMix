@@ -17,6 +17,7 @@ import stresslib as sl
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 API = "http://127.0.0.1:8088/api/"
+PING_BG = "http://127.0.0.1:8088/api/ping-bg"   # 2.9.6: answered off HongMix's main thread
 # HongMix's HTTP password (Basic auth, any user name), only from the environment: never stored or logged
 _pw = os.environ.get("HONGMIX_API_PASSWORD", "")
 AUTH = ("Basic " + __import__("base64").b64encode((":" + _pw).encode()).decode()) if _pw else ""
@@ -108,7 +109,118 @@ def api(fn=None, timeout=8, **params):
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.status == 200, r.read().decode("utf-8", "replace")
     except Exception as e:
+        if HANG_WATCH is not None and is_timeout(e):
+            HANG_WATCH.on_timeout(fn or "state")
         return False, str(e)
+
+
+def is_timeout(e):
+    if isinstance(e, TimeoutError):          # socket.timeout is TimeoutError since 3.10
+        return True
+    r = getattr(e, "reason", None)
+    return isinstance(r, TimeoutError) or "timed out" in str(e).lower()
+
+
+def ping_bg(timeout=2):
+    """/api/ping-bg (2.9.6): HongMix's hang watchdog counters, answered on the HTTP queue, so it still answers while
+    the main thread is stuck. None = no answer (the app is gone or its HTTP server is stuck too)."""
+    req = urllib.request.Request(PING_BG)
+    if AUTH:
+        req.add_header("Authorization", AUTH)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read().decode("utf-8", "replace")).get("mainHangs") or {}
+    except Exception:
+        return None
+
+
+class HangWatch:
+    """On an API timeout: ask /api/ping-bg whether HongMix's main thread is hung ("main hung N ms") or the API was just
+    slow, and the first time in each hang run `sample <pid> 3` into the run folder (HongMix writes its own stacks to
+    ~/Movies/HongMix/Incidents too; `sample` is the outside view). At the end, this run's uiHang incident folders are
+    copied into the run folder with their stacks demangled (`xcrun swift-demangle`)."""
+
+    INCIDENTS = os.path.expanduser("~/Movies/HongMix/Incidents")
+
+    def __init__(self, folder, log, pid_fn):
+        self.folder, self.log, self.pid_fn = folder, log, pid_fn
+        self.t0 = time.time()
+        self.lock = threading.Lock()
+        self.sampled, self.procs, self.events = set(), [], []
+
+    def on_timeout(self, where):
+        h = ping_bg()
+        if h is None:
+            self.log.write("note", msg=f"API timeout ({where}); /api/ping-bg didn't answer either (app gone or HTTP stuck)")
+            with self.lock:
+                self.events.append({"t": self.log.t(), "where": where, "pingBg": False})
+            return
+        lag, hung, n = h.get("mainLagMs") or 0, bool(h.get("hungNow")), h.get("count") or 0
+        if not hung:
+            self.log.write("note", msg=f"API timeout ({where}) but main answers (lag {lag} ms): slow, not hung")
+            with self.lock:
+                self.events.append({"t": self.log.t(), "where": where, "hung": False, "lagMs": lag})
+            return
+        self.log.write("error", where=where, msg=f"main hung {lag} ms", hang=n, longestMs=h.get("longestMs"))
+        with self.lock:
+            self.events.append({"t": self.log.t(), "where": where, "hung": True, "lagMs": lag, "hang": n})
+            if n in self.sampled:
+                return
+            self.sampled.add(n)
+            pid = self.pid_fn()
+            if not pid:
+                return
+            path = os.path.join(self.folder, f"sample-hang{n}-pid{pid}.txt")
+            try:
+                self.procs.append(subprocess.Popen(["/usr/bin/sample", str(pid), "3", "-file", path],
+                                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+                self.log.write("note", msg=f"sampling the hung app (hang #{n}) → {os.path.basename(path)}")
+            except OSError as e:
+                self.log.write("error", where="sample", msg=str(e)[:200])
+
+    def collect_stacks(self):
+        """This run's <date>_uiHang folders → <run>/hangs/<folder>/, stacks*.txt also as *.demangled.txt."""
+        out = []
+        try:
+            names = sorted(os.listdir(self.INCIDENTS))
+        except OSError:
+            return out
+        for n in names:
+            src = os.path.join(self.INCIDENTS, n)
+            if not n.endswith("_uiHang") or not os.path.isdir(src) or os.path.getmtime(src) < self.t0 - 5:
+                continue
+            dst = os.path.join(self.folder, "hangs", n)
+            shutil.copytree(src, dst, dirs_exist_ok=True)
+            for f in sorted(os.listdir(dst)):
+                if not (f.startswith("stacks") and f.endswith(".txt")) or f.startswith("stacks-raw") or ".demangled" in f:
+                    continue
+                try:
+                    with open(os.path.join(dst, f), "rb") as i:
+                        r = subprocess.run(["xcrun", "swift-demangle"], stdin=i, capture_output=True, timeout=60)
+                    if r.returncode == 0 and r.stdout:
+                        with open(os.path.join(dst, f[:-4] + ".demangled.txt"), "wb") as o:
+                            o.write(r.stdout)
+                except (OSError, subprocess.TimeoutExpired) as e:
+                    self.log.write("error", where="swift-demangle", msg=str(e)[:200])
+            out.append(os.path.relpath(dst, self.folder))
+        return out
+
+    def summary(self):
+        for p in self.procs:                 # a running `sample` takes ~3 s
+            try:
+                p.wait(10)
+            except subprocess.TimeoutExpired:
+                p.kill()
+        h = ping_bg() or {}
+        folders = self.collect_stacks()
+        with self.lock:
+            hung = [e for e in self.events if e.get("hung")]
+            return {"apiTimeouts": len(self.events), "hungSeen": len(hung),
+                    "maxLagMsSeen": max((e["lagMs"] for e in hung), default=0), "samples": len(self.sampled),
+                    "appCount": h.get("count"), "appLongestMs": h.get("longestMs"), "stackFolders": folders}
+
+
+HANG_WATCH = None
 
 
 def state():
@@ -235,6 +347,8 @@ class Runner:
         self.rec_dir = os.path.join(self.dir, "recordings")
         os.makedirs(self.rec_dir, exist_ok=True)
         self.log = Log(self.dir, self.seed)
+        global HANG_WATCH
+        HANG_WATCH = HangWatch(self.dir, self.log, lambda: self.pid)
         self.samples, self.restarts = [], []
         self.stop_sampling = threading.Event()
         self.pid = None
@@ -762,6 +876,7 @@ class Runner:
         self.results["skipped"] += ["DeckLink / SDI: no hardware test set up"]
         self.results["notTested"] += ["A/V sync: no measurement set up (needs a flash/beep test signal and analysis)",
                                       "External picture check (monitor / capture of the outputs): not set up"]
+        self.results["tests"]["mainHangs"] = HANG_WATCH.summary() if HANG_WATCH else None
         self.results["failures"] = sl.evaluate(self.criteria, measured)
         self.results["passed"] = not self.results["failures"]
 
@@ -814,7 +929,9 @@ class Runner:
                   f"Audio underflows by input (all): {r['tests'].get('audioUnderflowsByInput')}",
                   f"Audio ring starved by input (HongMix side, the verdict): {r['tests'].get('audioRingStarvedByInput')}"
                   f"  ·  adaptive buffer max +{r['tests'].get('audioJitterExtraMsMax')} ms",
-                  f"Buffers: {r.get('buffers')}", "", "## NOT TESTED", ""] + [f"- {x}" for x in r["notTested"]]
+                  f"Buffers: {r.get('buffers')}",
+                  f"Main-thread hangs (API timeouts → /api/ping-bg, `sample` files in the run folder): {r['tests'].get('mainHangs')}",
+                  "", "## NOT TESTED", ""] + [f"- {x}" for x in r["notTested"]]
         lines += ["", "## SKIPPED", ""] + [f"- {x}" for x in r["skipped"]]
         with open(os.path.join(self.dir, "report.md"), "w") as f:
             f.write("\n".join(lines) + "\n")

@@ -3669,5 +3669,10 @@
   "발생 횟수": "Times",
   "문제 지속 시간 합계": "Total time in trouble",
   "끝남 · %@회 · 총 %@": "ended · %@× · %@ in total",
-  "차단 문제 1개": "1 blocking issue"
+  "차단 문제 1개": "1 blocking issue",
+  "UI 멈춤": "UI hang",
+  "메인 스레드가 %@초 동안 응답 없음": "Main thread didn't respond for %@ s",
+  "메인 스레드 응답 없음 · %@회 · 가장 긴 %@초 · 총 %@초": "Main thread not responding · %@× · longest %@ s · %@ s in total",
+  "가장 긴 멈춤": "Longest hang",
+  "멈춤 시간 합계": "Total hang time"
 }

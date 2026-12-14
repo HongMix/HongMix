@@ -269,6 +269,12 @@ final class HTTPAPIServer {
                            Data(RemoteClients.shared.status(RemoteClients.token(headers)).utf8), extra: "Cache-Control: no-store\r\n")
                 return
             }
+            if path == "/api/ping-bg" {   // 2.9.6: answered on the HTTP queue, so a tool can tell "main hung" from "slow"
+                let body = (try? JSONSerialization.data(withJSONObject: ["ok": true, "mainHangs": HangWatchdog.snapshot()],
+                                                        options: [.sortedKeys])) ?? Data("{}".utf8)
+                self.reply(conn, "200 OK", "application/json; charset=utf-8", body, extra: "Cache-Control: no-store\r\n")
+                return
+            }
             if let size = WebRemote.iconSize(path) {   // 2.8.10: home-screen app icon (public, no state), made once and cached
                 self.thumbQueue.async {
                     if let png = WebRemote.icon(size) {

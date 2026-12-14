@@ -75,7 +75,6 @@ enum CrashNotice {
         }
         a.layout()
         a.window.level = .floating
-        a.window.hidesOnDeactivate = false      // a panel: would stay hidden while another app is in front
         a.window.center()
         a.window.orderFront(nil)          // never takes focus from the switcher
         shown = (a, b)

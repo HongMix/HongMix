@@ -99,6 +99,7 @@ enum APIState {
         }
         let matched = MainActor.assumeIsolated { Set(ColorMatchModel.shared.undo.keys) }
         d["colorMatched"] = e.inputs.enumerated().compactMap { k, i in matched.contains(i.id) ? k + 1 : nil }
+        d["mainHangs"] = HangWatchdog.counts()          // 2.9.6: UI hangs seen (live lag: /api/ping-bg, answered off main)
         return d
     }
 
