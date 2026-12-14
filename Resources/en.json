@@ -3462,5 +3462,7 @@
   "돌아올 때": "Coming back",
   "미디어 없음": "no media",
   "Stinger 미디어가 없어 컷으로 전환했습니다": "The stinger has no media, so it cut instead",
-  "다른 전환이 진행 중이라 컷으로 전환했습니다": "Another transition was running, so it cut instead"
+  "다른 전환이 진행 중이라 컷으로 전환했습니다": "Another transition was running, so it cut instead",
+  "새 텔레프롬프터 입력은 송출 안 함": "New Teleprompter inputs: Never on air",
+  "새로 만든 텔레프롬프터 입력에 '송출 안 함'이 켜진 채로 시작합니다 (진행자 모니터용, Program에는 안 나감). 이미 있는 입력은 그대로입니다.": "A new Teleprompter input starts with \"Never on air\" on (it is for the talent's monitor, not Program). Existing inputs keep their setting."
 }
