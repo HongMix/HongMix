@@ -1278,15 +1278,18 @@ final class SwitcherEngine {
         }
         input.setAudioMixHeld(true)
         goLive(id)
+        audioWaitToken = token                 // 2.9.6: a CUT / AUTO is waiting for its audio (takeDirect waits too)
         let deadline = CACurrentMediaTime() + 0.30
         let requiredFrames = 4_800 // 100 ms at the mixer's 48 kHz rate
         func poll() {
             guard self.pendingSwitchToken == token else {
                 input.setAudioMixHeld(false)
+                if self.audioWaitToken == token { self.audioWaitToken = nil }
                 return
             }
             if input.audio.available >= requiredFrames || CACurrentMediaTime() >= deadline {
                 input.setAudioMixHeld(false)
+                if self.audioWaitToken == token { self.audioWaitToken = nil }
                 action()
             } else {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.005, execute: poll)
@@ -1438,7 +1441,121 @@ final class SwitcherEngine {
         switchEvents.send()
     }
 
-    func autoTransition(_ type: TransitionType, durationMs: Int) {
+    /// 2.9.6 (#132): how `takeDirect` brings an input to Program.
+    enum DirectTake: Equatable { case cut, transition(TransitionType), stinger(Int) }
+
+    /// 2.9.6 (#132, Replay → Program): put `id` on Program with a cut, a transition or a stinger, without
+    /// touching the operator's Preview for good. Transitions run Preview → Program, so Preview shows `id` while
+    /// it runs and gets the operator's input back when it is done (unless the operator changed Preview meanwhile).
+    /// Falls back to a cut when a transition / stinger / T-bar is already moving, the stinger has no media,
+    /// or the input can't go through Preview.
+    /// `onAir` runs once, when `id` starts going out: at the stinger's cut point (render thread, the tick
+    /// Program switches), when a Mix/Wipe starts (main), or on the cut. The main-thread watcher below is only a
+    /// safety net for it. The Replay uses it to start playback from a cued, paused first frame.
+    func takeDirect(_ id: UUID, _ how: DirectTake, durationMs: Int, onAir: (() -> Void)? = nil) {
+        let fire = OneShot(onAir)
+        if refusedOffAir(id) || id == programID { fire.run(); return }
+        // The operator's CUT / AUTO is waiting for its input's audio (up to 0.3 s): never cancel it (changing
+        // Preview or Program now would). Let it go and finish, then cut to `id` with the notice.
+        if audioWaitToken != nil {
+            let start = CACurrentMediaTime()
+            func poll() {
+                let waiting = audioWaitToken != nil || transitioning || stingerActive != nil
+                if waiting && CACurrentMediaTime() - start < 15 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.01, execute: poll)
+                    return
+                }
+                if !refusedOffAir(id), id != programID {
+                    lastMessage = L("다른 전환이 진행 중이라 컷으로 전환했습니다")
+                    cutDirect(id)
+                }
+                fire.run()
+            }
+            DispatchQueue.main.async(execute: poll)
+            return
+        }
+        if how == .cut { cutDirect(id); fire.run(); return }
+        var busy = false
+        withState { busy = $0.transitionActive || $0.stinger != nil || $0.manualT != nil }
+        busy = busy || transitioning || stingerActive != nil || tbar > 0.0001 || layoutExitToken != nil
+            || directTakeTimer != nil || overlayUpdateOnly(id) != nil
+        var noMedia = false
+        if case .stinger(let slot) = how {
+            noMedia = !stingers.indices.contains(slot - 1) || input(withID: stingers[slot - 1].inputID) == nil
+                || stingers[slot - 1].inputID == id
+        }
+        guard !busy, !noMedia else {
+            lastMessage = noMedia ? L("Stinger 미디어가 없어 컷으로 전환했습니다") : L("다른 전환이 진행 중이라 컷으로 전환했습니다")
+            cutDirect(id)
+            fire.run()
+            return
+        }
+        let keep = previewID, from = programID
+        setPreview(id)
+        guard previewID == id else { cutDirect(id); fire.run(); return }
+        switch how {
+        case .cut: break
+        case .transition(let type): autoTransition(type, durationMs: durationMs, onStart: { fire.run() })
+        case .stinger(let slot):
+            stateLock.lock(); stingerCutAction = { fire.run() }; stateLock.unlock()
+            stinger(slot)
+            if stingerActive == nil {                       // refused: no cut point will come
+                stateLock.lock(); stingerCutAction = nil; stateLock.unlock()
+            }
+        }
+        let start = CACurrentMediaTime()
+        // Back to the operator's Preview: only while Preview still holds what this take left there
+        // (`id` before the swap, the old Program after it); an operator's own Preview pick wins.
+        func restore() {
+            guard !transitioning, stingerActive == nil, previewID == id || previewID == from || previewID == nil else { return }
+            setPreview(keep.flatMap { input(withID: $0) != nil ? $0 : nil })
+        }
+        let t = Timer(timeInterval: 0.05, repeats: true) { [weak self] t in
+            MainActor.assumeIsolated {
+                guard let self else { t.invalidate(); return }
+                let elapsed = CACurrentMediaTime() - start
+                let moving = self.transitioning || self.stingerActive != nil
+                var done = false
+                if self.previewID != id && self.previewID != from && self.previewID != nil {
+                    done = true                                         // the operator picked a Preview: leave it
+                } else if self.programID == id && !moving {
+                    fire.run(); restore(); done = true                  // taken
+                } else if !moving && self.programID == from && elapsed > 1.0 {
+                    // the transition never started (Preview changed during the audio wait, stinger refused): cut
+                    let cutTo = self.previewID == id
+                    restore()
+                    if cutTo { self.cutDirect(id) }
+                    fire.run()
+                    done = true
+                } else if !moving && self.programID != from && self.programID != id {
+                    fire.run(); restore(); done = true                  // someone else took Program
+                } else if elapsed > 40 {
+                    fire.run(); restore(); done = true
+                } else if self.programID == id {
+                    fire.run()                                          // on air (safety net for the callbacks)
+                }
+                if done { t.invalidate(); self.directTakeTimer = nil }
+            }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        directTakeTimer = t
+    }
+    @ObservationIgnored private var directTakeTimer: Timer?
+    /// Main. Set while a CUT / AUTO waits for its incoming audio (`whenIncomingAudioIsReady`).
+    @ObservationIgnored private var audioWaitToken: UUID?
+    /// stateLock. Run by the render thread on the tick a stinger reaches its cut point (`takeDirect`).
+    @ObservationIgnored private var stingerCutAction: (() -> Void)?
+    @ObservationIgnored private var stingerCutFired: (() -> Void)?   // render thread only
+
+    /// A closure that runs at most once, from any thread.
+    final class OneShot: @unchecked Sendable {
+        private let lock = NSLock()
+        private var action: (() -> Void)?
+        init(_ action: (() -> Void)?) { self.action = action }
+        func run() { lock.lock(); let a = action; action = nil; lock.unlock(); a?() }
+    }
+
+    func autoTransition(_ type: TransitionType, durationMs: Int, onStart: (() -> Void)? = nil) {
         let d = max(0.05, Double(durationMs) / 1000)
         guard stingerActive == nil, let incoming = previewID else { return }
         if let i = overlayUpdateOnly(incoming) { i.animateHeld(seconds: d); return }
@@ -1464,6 +1581,7 @@ final class SwitcherEngine {
             self.goLive(incoming)
             self.layoutAutoSeconds = nil
             self.transitioning = true
+            onStart?()
         }
         }
     }
@@ -1583,6 +1701,8 @@ final class SwitcherEngine {
     @ObservationIgnored private var stingerStoppedAt: CFTimeInterval?
     private func finishStinger() {
         withState { $0.stinger = nil }
+        stateLock.lock(); let pending = stingerCutAction; stingerCutAction = nil; stateLock.unlock()
+        pending?()
         stingerActive = nil
         transitioning = false
         if let (id, loop) = stingerRestoreLoop, let s = input(withID: id) {
@@ -2624,6 +2744,8 @@ final class SwitcherEngine {
             rs.previewID = old
             sg.cutDone = true
             rs.stinger = sg
+            stingerCutFired = stingerCutAction
+            stingerCutAction = nil
         }
         for i in 0..<rs.overlays.count {
             let os = rs.overlaySettings[i]
@@ -2642,6 +2764,7 @@ final class SwitcherEngine {
         let outs = renderOutputs
         let isos = isoOutputs
         stateLock.unlock()
+        if let f = stingerCutFired { stingerCutFired = nil; f() }   // 2.9.6 (#132): replay starts at the cut tick
         // option "one tally rule" (off by default): worked out outside the state lock, and only when a MultiView
         // or the NDI tally (every 5th tick) needs it
         let unifiedTally = TallyRule.unified

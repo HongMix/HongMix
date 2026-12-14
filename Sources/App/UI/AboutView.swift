@@ -5,6 +5,7 @@ import AppKit
 struct GeneralSettings: View {
     @AppStorage(AppLanguage.defaultsKey) private var language = AppLanguage.current.rawValue
     @AppStorage(FFmpegInput.rateConformKey) private var rateConform = true
+    @AppStorage(InputConfig.prompterNeverOnAirKey) private var prompterNeverOnAir = false
     @AppStorage(GuestCallEngine.enabledKey) private var remoteGuests = false
     @AppStorage(VideohubEngine.enabledKey) private var videohub = false
     @AppStorage(HyperDeckEngine.enabledKey) private var hyperdeck = false
@@ -102,6 +103,9 @@ struct GeneralSettings: View {
                     .font(.caption).foregroundColor(.secondary)
             }
             Section(L("실수 방지")) {
+                Toggle(L("새 텔레프롬프터 입력은 송출 안 함"), isOn: $prompterNeverOnAir)
+                Text(L("새로 만든 텔레프롬프터 입력에 '송출 안 함'이 켜진 채로 시작합니다 (진행자 모니터용, Program에는 안 나감). 이미 있는 입력은 그대로입니다."))
+                    .font(.caption).foregroundColor(.secondary)
                 Toggle(L("입력을 닫을 때 확인"), isOn: $confirmClose)
                 Text(L("입력 타일의 ✕나 메뉴로 닫을 때 한 번 더 묻습니다. 닫은 입력은 위쪽 Undo로 되돌릴 수 있습니다."))
                     .font(.caption).foregroundColor(.secondary)
@@ -195,6 +199,7 @@ struct AppearanceSettings: View {
     @AppStorage(AppLook.compactKey) private var compactLook = false
     @AppStorage(TransitionColumn.clockKey) private var transitionClock = false
     @AppStorage(ModulesLayout.key) private var modulesLayout = false
+    @AppStorage("outputsShowSource") private var outputsShowSource = false
 
     var body: some View {
         Form {
@@ -212,6 +217,9 @@ struct AppearanceSettings: View {
                 Toggle(L("배경에 금속 질감 (브러시드 메탈)"), isOn: $metalTexture)
                     .disabled(!hardwareLook)
                     .padding(.leading, 18)
+                Toggle(L("외부 출력 목록에 출력마다 소스 표시"), isOn: $outputsShowSource)
+                Text(L("External Outputs 왼쪽 목록에서 이름 뒤에 보내는 그림을 보여 줍니다 (→ Program, → Output 2: Preview, → 3. 카메라)."))
+                    .font(.caption).foregroundColor(.secondary)
                 Toggle(L("Program · Preview 색은 제목 줄에만 (테두리는 차분한 회색)"), isOn: $tallyHeader)
                     .disabled(appSkin != AppSkin.mono.rawValue)
                 Text(L("Black & White 스킨: 모니터 전체를 빨강/초록으로 두르는 대신 제목 줄만 물들이고 아래에 색 선을 긋습니다."))

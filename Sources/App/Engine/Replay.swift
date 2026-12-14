@@ -34,6 +34,11 @@ struct ReplaySettings: Codable, Equatable {
     var preRoll: Double = 0               // seconds added before Mark In when playing events
     var toVideoCue = false                // every new clip (Mark Out) also goes to Video Cue › "Replays"
     var videoCuePlayer = 1                // … of this Video Cue player
+    // 2.9.6 (#132, otiumvisuals): how "Replay → Program" goes in and comes back. Default: cut both ways (as before).
+    var inTransition: ReplayTake = .cut
+    var inDurationMs = 500
+    var outTransition: ReplayTake = .cut
+    var outDurationMs = 500
 
     static let maxCameras = 4
 
@@ -106,6 +111,42 @@ struct ReplaySettings: Codable, Equatable {
         preRoll = c.value(.preRoll, d.preRoll)
         toVideoCue = c.value(.toVideoCue, d.toVideoCue)
         videoCuePlayer = c.value(.videoCuePlayer, d.videoCuePlayer)
+        inTransition = c.value(.inTransition, d.inTransition)
+        inDurationMs = c.value(.inDurationMs, d.inDurationMs)
+        outTransition = c.value(.outTransition, d.outTransition)
+        outDurationMs = c.value(.outDurationMs, d.outDurationMs)
+    }
+}
+
+/// 2.9.6 (#132): the switch "Replay → Program" uses (in, and the automatic return).
+enum ReplayTake: String, Codable, CaseIterable, Identifiable {
+    case cut, mix, wipe, stinger1, stinger2, stinger3, stinger4
+    var id: String { rawValue }
+    var stingerSlot: Int? {
+        switch self {
+        case .stinger1: return 1
+        case .stinger2: return 2
+        case .stinger3: return 3
+        case .stinger4: return 4
+        default: return nil
+        }
+    }
+    var label: String {
+        switch self {
+        case .cut: return L("컷")
+        case .mix: return "Mix"
+        case .wipe: return "Wipe"
+        default: return "Stinger \(stingerSlot ?? 1)"
+        }
+    }
+    var hasDuration: Bool { self == .mix || self == .wipe }
+    var direct: SwitcherEngine.DirectTake {
+        switch self {
+        case .cut: return .cut
+        case .mix: return .transition(.fade)
+        case .wipe: return .transition(.wipe)
+        default: return .stinger(stingerSlot ?? 1)
+        }
     }
 }
 struct ReplayEvent: Identifiable, Equatable {
@@ -1403,14 +1444,14 @@ final class ReplayEngine: ObservableObject {
         scheduleAI(events[i])
     }
 
-    func playEvent(_ e: ReplayEvent, channels: Set<Int>? = nil) {
+    func playEvent(_ e: ReplayEvent, channels: Set<Int>? = nil, paused: Bool = false) {
         let pre = Int64(settings.preRoll * fps)
         modify(channels) { s, _ in
             s.live = false
             s.camera = e.camera
             s.pos = Double(max(0, e.inFrame - pre))
             s.stopFrame = e.outFrame
-            s.playing = true
+            s.playing = !paused
             s.reverse = false
             s.shown = -1
             s.eventNumber = e.number
@@ -1429,16 +1470,35 @@ final class ReplayEngine: ObservableObject {
             return L("Replay A 입력이 없습니다 — 입력 추가 › Instant Replay")
         }
         if e.programID != a.id { returnToID = e.programID }
-        playEvent(ev, channels: [0])
-        if e.programID != a.id { e.cutDirect(a.id) }
+        // 2.9.6 (#132): with a Mix / Wipe / Stinger the event waits, cued and paused on its first frame, until it
+        // goes out (the transition starts / the stinger's cut point), so viewers see it from the start.
+        let cue = e.programID != a.id && settings.inTransition != .cut
+        playEvent(ev, channels: [0], paused: cue)
+        if e.programID != a.id {
+            let gen = cue ? channelGen(0) : nil
+            e.takeDirect(a.id, settings.inTransition.direct, durationMs: settings.inDurationMs,
+                         onAir: gen.map { g in { [weak self] in self?.startCued(channel: 0, gen: g) } })
+        }
         return nil
+    }
+
+    private func channelGen(_ c: Int) -> Int { lock.lock(); defer { lock.unlock() }; return ch[c].gen }
+
+    /// Any thread (the render thread at a stinger's cut point): start the cued event, unless the operator
+    /// touched the channel since it was cued.
+    private func startCued(channel c: Int, gen: Int) {
+        lock.lock()
+        let ok = ch[c].gen == gen && !ch[c].live && !ch[c].playing
+        if ok { ch[c].playing = true; ch[c].gen += 1 }
+        lock.unlock()
+        if ok { DispatchQueue.main.async { [weak self] in self?.publishUI() } }
     }
 
     private func eventFinished(channels: [Int]) {
         guard channels.contains(0), settings.autoReturn, let back = returnToID, let e = engine,
               let a = e.inputs.first(where: { ($0 as? ReplayInput)?.channel == 0 }), e.programID == a.id else { return }
         returnToID = nil
-        if e.input(withID: back) != nil { e.cutDirect(back) }
+        if e.input(withID: back) != nil { e.takeDirect(back, settings.outTransition.direct, durationMs: settings.outDurationMs) }
     }
 
     // MARK: Timecode

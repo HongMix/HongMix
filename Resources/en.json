@@ -3462,5 +3462,14 @@
   "이 NDI 입력은 지금 방송 중입니다. 다시 연결할까요?": "This NDI input is on air. Reconnect it?",
   "다시 연결되는 동안 마지막 화면이 잠깐 멈춰 보입니다.": "The last picture holds still for a moment while it reconnects.",
   "%@: NDI 다시 연결 중": "%@: reconnecting NDI",
-  "NDI 수신기가 열려 있지 않습니다": "The NDI receiver is not open"
+  "NDI 수신기가 열려 있지 않습니다": "The NDI receiver is not open",
+  "외부 출력 목록에 출력마다 소스 표시": "Show each output's source in the External Outputs list",
+  "External Outputs 왼쪽 목록에서 이름 뒤에 보내는 그림을 보여 줍니다 (→ Program, → Output 2: Preview, → 3. 카메라).": "The External Outputs list shows the picture each output sends after its name (→ Program, → Output 2: Preview, → 3. Camera).",
+  "REPLAY → 프로그램: 들어갈 때": "REPLAY → PROGRAM: going in",
+  "돌아올 때": "Coming back",
+  "미디어 없음": "no media",
+  "Stinger 미디어가 없어 컷으로 전환했습니다": "The stinger has no media, so it cut instead",
+  "다른 전환이 진행 중이라 컷으로 전환했습니다": "Another transition was running, so it cut instead",
+  "새 텔레프롬프터 입력은 송출 안 함": "New Teleprompter inputs: Never on air",
+  "새로 만든 텔레프롬프터 입력에 '송출 안 함'이 켜진 채로 시작합니다 (진행자 모니터용, Program에는 안 나감). 이미 있는 입력은 그대로입니다.": "A new Teleprompter input starts with \"Never on air\" on (it is for the talent's monitor, not Program). Existing inputs keep their setting."
 }
