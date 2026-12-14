@@ -329,8 +329,12 @@ struct AudioMixerWindow: View {
     @AppStorage("audioInputStripsCollapsed") private var collapsed = false
 
     var body: some View {
-        AudioMixerPanel(sheet: $sheet, inputStripsCollapsed: $collapsed)
-            .overlay(alignment: .bottomTrailing) { MixerLinkButton().padding(8) }
+        // 2.9.6: the share button sits in its own bar under the strips (it floated over the right strip's S/→/⚙)
+        VStack(spacing: 0) {
+            AudioMixerPanel(sheet: $sheet, inputStripsCollapsed: $collapsed)
+            HStack { Spacer(); MixerLinkButton() }
+                .padding(.horizontal, 8).padding(.vertical, 4)
+        }
             .frame(minWidth: 320, minHeight: 360)
             .background(BrushedMetal(base: Theme.window))
             .onAppear { AudioMixerWindow.open += 1; engine.mixerVisible = false }
