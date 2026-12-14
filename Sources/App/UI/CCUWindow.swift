@@ -12,6 +12,10 @@ struct CCUWindow: View {
     @ViewState private var tick = 0
     /// Panel tab: what the camera itself does, or HongMix's colour correction on the input.
     @ViewState private var correction = false
+    /// The window can be seen (not minimized, hidden or fully covered): tiles draw and cameras are polled.
+    @ViewState private var windowShown = true
+    @AppStorage(InputTileRate.key) private var tileFPS = 6
+    static let maxTileFPS = 15
 
     enum WallMode { case grid, solo, compare }
 
@@ -55,6 +59,11 @@ struct CCUWindow: View {
         .frame(minWidth: 1000, minHeight: 640)
         .background(Color(white: 0.06))
         .background(CCUKeys(window: self))
+        .background(CCUOcclusion { shown in
+            guard shown != windowShown else { return }
+            windowShown = shown
+            if shown { ccu.start(engine) } else { ccu.stop() }
+        })
         .onAppear { ccu.start(engine) }
         .onDisappear { ccu.stop() }
         .onReceive(timer) { _ in tick &+= 1 }
@@ -156,8 +165,12 @@ struct CCUWindow: View {
         let i = engine.input(withID: id)
         let onPgm = engine.programID == id, onPvw = engine.previewID == id, sel = ccu.selected == id
         return ZStack {
-            if let i {
-                MonitorView(fps: 25) { [weak i] in i?.currentFrame() }
+            if let i, windowShown {
+                // 2.9.6 load: the input grid's thumbnail proxy (no new render / readback), at the input tile rate
+                // capped to 15 fps; the selected camera at 15. Only the tiles on the wall exist (solo / compare:
+                // one or two); nothing draws while the window is minimized, hidden or covered.
+                MonitorView(fps: sel ? Self.maxTileFPS : min(Self.maxTileFPS, tileFPS),
+                            onActiveChange: { [weak i] in i?.setInputTileVisible($0) }) { [weak i] in i?.monitorFrame() }
             } else {
                 Color.black
             }
@@ -697,5 +710,36 @@ private struct CCUKeys: NSViewRepresentable {
         }
 
         deinit { if let m = monitor { NSEvent.removeMonitor(m) } }
+    }
+}
+
+/// Tells the CCU window whether it can be seen: NSWindow occlusion covers minimized, hidden (⌘H), another Space
+/// and fully covered. Main thread.
+private struct CCUOcclusion: NSViewRepresentable {
+    let changed: (Bool) -> Void
+
+    func makeNSView(context: Context) -> WatchView { let v = WatchView(); v.changed = changed; return v }
+    func updateNSView(_ v: WatchView, context: Context) { v.changed = changed }
+
+    final class WatchView: NSView {
+        var changed: ((Bool) -> Void)?
+        private weak var watched: NSWindow?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let w = watched { NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: w) }
+            watched = window
+            guard let w = window else { return }
+            NotificationCenter.default.addObserver(self, selector: #selector(occlusion), name: NSWindow.didChangeOcclusionStateNotification, object: w)
+            occlusion()
+        }
+
+        @objc private func occlusion() {
+            guard let w = watched else { return }
+            let shown = w.occlusionState.contains(.visible) && !w.isMiniaturized
+            DispatchQueue.main.async { [weak self] in self?.changed?(shown) }   // not during a SwiftUI update
+        }
+
+        deinit { NotificationCenter.default.removeObserver(self) }
     }
 }
