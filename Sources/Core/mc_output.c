@@ -999,12 +999,14 @@ static int osession_open(mc_output *o, osession *s, char *err, int errlen) {
         int listener = strstr(o->url, "mode=listener") != NULL || strstr(o->url, "listen=1") != NULL;
         o->io_deadline_us = (o->is_network && !listener) ? mc_now_us() + 15000000 : 0;
         t_avlog[0] = 0;
-        /* 3.0.0 (#124): FFmpeg's TLS does NOT verify the server unless told to. rtmps:// / https:// check the
-         * certificate chain and host name against the system's root list (/etc/ssl/cert.pem, always on macOS). */
+        /* 3.0.0 (#124): rtmps:// / https:// check the certificate chain and host name against the system's root
+         * list (/etc/ssl/cert.pem, always on macOS) instead of OpenSSL's build-time path (Homebrew's, missing on
+         * other Macs). "Verify TLS certificate" off (last resort, e.g. a self-signed server) skips the check. */
         AVDictionary *tls_opts = NULL;
-        if (!o->cfg.tls_insecure && (strncasecmp(o->url, "rtmps://", 8) == 0 || strncasecmp(o->url, "https://", 8) == 0)) {
-            av_dict_set(&tls_opts, "tls_verify", "1", 0);
-            if (access("/etc/ssl/cert.pem", R_OK) == 0) av_dict_set(&tls_opts, "ca_file", "/etc/ssl/cert.pem", 0);
+        if (strncasecmp(o->url, "rtmps://", 8) == 0 || strncasecmp(o->url, "https://", 8) == 0) {
+            /* set both ways: this FFmpeg build's own default may be either */
+            av_dict_set(&tls_opts, "tls_verify", o->cfg.tls_insecure ? "0" : "1", 0);
+            if (!o->cfg.tls_insecure && access("/etc/ssl/cert.pem", R_OK) == 0) av_dict_set(&tls_opts, "ca_file", "/etc/ssl/cert.pem", 0);
         }
         ret = avio_open2(&s->oc->pb, o->url, AVIO_FLAG_WRITE, &s->oc->interrupt_callback, &tls_opts);
         av_dict_free(&tls_opts);
