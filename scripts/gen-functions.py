@@ -27,7 +27,7 @@ ROUTED_FILES = {
     "replay": "Engine/Replay.swift", "videocue": "Engine/VideoCue.swift", "multilayout": "Engine/MultiLayout.swift",
     "guestcall": "Engine/GuestCall.swift", "toolviewer": "UI/ToolViewer.swift", "script": "Engine/Scripts.swift",
     "videohub": "Engine/Videohub.swift", "hyperdeck": "Engine/HyperDeck.swift", "prompter": "Engine/Prompter.swift",
-    "remotestudio": "Engine/RemoteLink.swift", "ptz": "Engine/PTZ.swift",
+    "remotestudio": "Engine/RemoteLink.swift", "ptz": "Engine/PTZ.swift", "audioplayer": "Engine/AudioPlayer.swift",
 }
 
 SECTIONS = [  # (key, English heading, Korean heading)

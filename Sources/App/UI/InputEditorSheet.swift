@@ -28,6 +28,7 @@ struct InputEditorSheet: View {
         case virtualSet = "Virtual Set"
         case replay = "Instant Replay"
         case videoCue = "Video Cue"
+        case audioPlayer = "Audio Player"
         case multiLayout = "MultiLayout"
         case clock = "Clock"
         case prompter = "Teleprompter"
@@ -52,7 +53,7 @@ struct InputEditorSheet: View {
         var group: Group {
             switch self {
             case .camera, .desktop: return .video
-            case .audio: return .audio
+            case .audio, .audioPlayer: return .audio
             case .video, .list, .image, .photos, .powerpoint: return .media
             case .ndiDesktop, .omt, .stream, .browser, .videoCall: return .network
             case .title, .colour, .testSignal, .virtualSet, .multiLayout: return .content
@@ -60,7 +61,7 @@ struct InputEditorSheet: View {
             }
         }
         /// Order inside a group.
-        static let order: [Category] = [.camera, .desktop, .audio, .video, .list, .image, .photos, .powerpoint,
+        static let order: [Category] = [.camera, .desktop, .audio, .audioPlayer, .video, .list, .image, .photos, .powerpoint,
                                         .ndiDesktop, .omt, .stream, .browser, .videoCall, .title, .colour, .testSignal, .virtualSet,
                                         .multiLayout, .replay, .videoCue, .clock]
 
@@ -90,6 +91,7 @@ struct InputEditorSheet: View {
             case .virtualSet: return "cube"
             case .replay: return "gobackward"
             case .videoCue: return "play.rectangle.on.rectangle"
+            case .audioPlayer: return "music.note.list"
             case .multiLayout: return "rectangle.3.group"
             case .clock: return "clock"
             case .prompter: return "text.alignleft"
@@ -111,6 +113,7 @@ struct InputEditorSheet: View {
             case .audio: return .audio
             case .replay: return .replay
             case .videoCue: return .videoCue
+            case .audioPlayer: return .audioPlayer
             case .photos: return .photos            // SlideInputs.swift (editor UI pending)
             case .pdfSlides: return .powerpoint
             case .virtualSet: return .virtualSet
@@ -204,6 +207,7 @@ struct InputEditorSheet: View {
         case .audio: return "Audio Input"
         case .replay: return "Replay A"
         case .videoCue: return "Video Cue"
+        case .audioPlayer: return "Audio Player"
         case .photos: return "Photos"                // SlideInputs.swift (editor UI pending)
         case .pdfSlides: return "Slides"
         case .virtualSet: return "Virtual Set"
@@ -230,6 +234,7 @@ struct InputEditorSheet: View {
         case .audio: return .audio
         case .replay: return .replay
         case .videoCue: return .videoCue
+        case .audioPlayer: return .audioPlayer
         case .photos: return .photos
         case .powerpoint: return .pdfSlides
         case .virtualSet: return .virtualSet
@@ -255,6 +260,7 @@ struct InputEditorSheet: View {
                             Section(g.title) {
                                 ForEach(cats) { c in
                                     Label(c.rawValue, systemImage: c.symbol).tag(c)
+                                        .foregroundColor(c == .audioPlayer && playerExists ? .secondary : nil)
                                 }
                             }
                         }
@@ -319,6 +325,16 @@ struct InputEditorSheet: View {
         case .browser: browserSection
         case .audio: audioSection
         case .replay: replaySection
+        case .audioPlayer:
+            Section("Audio Player") {
+                if playerExists {
+                    // 2.9.6: one Audio Player input (two would each get the same sound: twice as loud)
+                    Label(L("이미 있음: Audio Player 입력은 하나만 만들 수 있습니다"), systemImage: "exclamationmark.triangle.fill")
+                        .foregroundColor(.orange)
+                }
+                Text(L("음악 재생 입력입니다 (소리만). 곡 목록, 재생·셔플·반복·크로스페이드는 Audio Player 창이나 모듈에서 다룹니다. 볼륨·음소거·버스는 오디오 믹서의 이 채널에서 정합니다."))
+                    .font(.caption).foregroundColor(.secondary)
+            }
         case .videoCue:
             Section("Video Cue") {
                 // every player made so far, and one new (each has its own cue lists and decks)
@@ -908,8 +924,14 @@ struct InputEditorSheet: View {
 
     // MARK: Logic
 
+    /// 2.9.6: an Audio Player input already exists (adding: only one; editing it: itself doesn't count)
+    private var playerExists: Bool {
+        engine.inputs.contains { $0.kind == .audioPlayer && $0.id != editing?.id }
+    }
+
     private var isValid: Bool {
         guard category.available else { return false }
+        if kind == .audioPlayer && playerExists { return false }
         switch kind {
         case .media: return category == .list ? cfg.playlist.count > 1 : !cfg.url.isEmpty
         case .stream:
@@ -1166,7 +1188,11 @@ struct InputEditorSheet: View {
         }
         var c = cfg
         c.kind = kind
-        if kind != .audio { c.hiddenInInputs = false }
+        if !kind.isAudioOnly { c.hiddenInInputs = false }
+        if editing == nil, kind == .audioPlayer {
+            c.audioFollowsVideo = false     // music: always heard, not only on air
+            c.volume = 0                    // 2.9.6: the fader starts at −∞ (silent) until raised
+        }
         switch kind {
         case .stream:
             c.url = buildStreamURL()

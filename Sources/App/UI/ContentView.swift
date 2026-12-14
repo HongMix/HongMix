@@ -880,7 +880,7 @@ struct MultiLayoutPreviewBoxMenu: View {
         Button((cur == nil ? "✓ " : "") + L("비어 있음")) { engine.chooseMultiLayoutBox(ml, nil, box: k, shownOnAir: shownOnAir) }
             .disabled(cur != nil && !ml.multiLayout.canEmpty(box: k))
         Divider()
-        ForEach(engine.inputs.filter { $0.id != ml.id && $0.kind != .audio }, id: \.id) { i in
+        ForEach(engine.inputs.filter { $0.id != ml.id && !$0.kind.isAudioOnly }, id: \.id) { i in
             Button((cur == i.id ? "✓ " : "") + i.name) { engine.chooseMultiLayoutBox(ml, i.id, box: k, shownOnAir: shownOnAir) }
         }
     }

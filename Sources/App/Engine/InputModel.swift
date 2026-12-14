@@ -10,6 +10,10 @@ enum InputKind: String, Codable, CaseIterable {
     case clock                              // ClockInput.swift
     case prompter                           // Prompter.swift (teleprompter text)
     case omt                                // OMT (Open Media Transport), Inputs.swift
+    case audioPlayer                        // AudioPlayer.swift (music player: sound only)
+
+    /// Sound only, no picture (audio device input, Audio Player): no tile picture, never a video source.
+    var isAudioOnly: Bool { self == .audio || self == .audioPlayer }
 
     var label: String {
         switch self {
@@ -27,6 +31,7 @@ enum InputKind: String, Codable, CaseIterable {
         case .audio: return L("오디오 입력")
         case .replay: return "Instant Replay"
         case .videoCue: return "Video Cue"
+        case .audioPlayer: return "Audio Player"
         case .photos: return L("사진 (슬라이드쇼)")
         case .pdfSlides: return L("PDF 슬라이드")
         case .virtualSet: return L("가상 세트")
@@ -53,6 +58,7 @@ enum InputKind: String, Codable, CaseIterable {
         case .audio: return "mic"
         case .replay: return "gobackward"
         case .videoCue: return "play.rectangle.on.rectangle"
+        case .audioPlayer: return "music.note.list"
         case .photos: return "photo.on.rectangle.angled"
         case .pdfSlides: return "doc.richtext"
         case .virtualSet: return "person.crop.rectangle"
@@ -549,6 +555,9 @@ struct InputConfig: Codable, Identifiable, Equatable {
     var buses: String = "M"          // any of "MABCDEFG"
     /// Own level per aux bus ("A"…"G"); missing = level 1, follows the fader (as before)
     var busSends: [String: BusSend] = [:]
+    /// 2.9.6 (#131, option "mixerMuteOnly"): buses this input is muted on only ("M" = Master), e.g. "A".
+    /// Separate from `buses`: a bus mute never adds or removes routing. Ignored while the option is off.
+    var mutedBuses: String = ""
     var gainDB: Float = 0
     var balance: Float = 0
     var channel1: Float = 1
@@ -617,7 +626,7 @@ struct InputConfig: Codable, Identifiable, Equatable {
     init(kind: InputKind, name: String) {
         self.kind = kind
         self.name = name
-        collapsed = kind == .audio          // audio-only inputs start collapsed (no empty picture box)
+        collapsed = kind.isAudioOnly          // audio-only inputs start collapsed (no empty picture box)
         // a clock (and, if chosen, a prompter) is for the MultiView / monitors, not for Program
         neverOnAir = kind == .clock || (kind == .prompter && UserDefaults.standard.bool(forKey: Self.prompterNeverOnAirKey))
         if kind == .clock { clock = ClockSettings() }
@@ -705,6 +714,7 @@ struct InputConfig: Codable, Identifiable, Equatable {
         ptz = c.value(.ptz, d.ptz)
         virtualOf = c.value(.virtualOf, d.virtualOf)
         busSends = c.value(.busSends, d.busSends)
+        mutedBuses = AudioBus.letters(c.value(.mutedBuses, d.mutedBuses))
         if let b: String = try? c.decodeIfPresent(String.self, forKey: .buses) {
             buses = b
         } else {
@@ -732,6 +742,13 @@ enum AudioBus {
     static func letters(_ buses: String) -> String {
         all.filter { buses.uppercased().contains($0) }.joined()
     }
+}
+
+/// 2.9.6 (#131, otiumvisuals): Settings key: the audio key can mute one bus only (bus view: that bus;
+/// Master view: right-click › Master only). Off (default): `mutedBuses` is ignored, the key mutes everywhere.
+enum MuteOnly {
+    static let key = "mixerMuteOnly"
+    static var enabled: Bool { UserDefaults.standard.bool(forKey: key) }
 }
 
 /// What an input sends to one aux bus (A–G). Master always takes the channel fader.
@@ -762,6 +779,7 @@ struct AudioParams {
     var busMask: UInt8 = 1            // bit 0 = Master, 1 = A … 7 = G
     var sendGain = [Float](repeating: 1, count: 8)   // per bus (index as busMask), aux buses only
     var sendOwn: UInt8 = 0            // buses whose send ignores the channel fader
+    var busMute: UInt8 = 0            // 2.9.6: buses this input is muted on only (bits as busMask); routing unchanged
     var solo = false
     var fx = AudioFX()
 }
@@ -791,6 +809,8 @@ class InputSource: ObservableObject, Identifiable {
     @Published var audioFollowsVideo: Bool { didSet { syncAudioParams() } }
     @Published var buses: String { didSet { syncAudioParams() } }
     @Published var busSends: [String: BusSend] { didSet { syncAudioParams() } }
+    /// 2.9.6 (#131): buses muted for this input only (letters, "M" = Master). Never changes `buses`.
+    @Published var mutedBuses: String { didSet { syncAudioParams() } }
     @Published var gainDB: Float { didSet { syncAudioParams() } }
     @Published var balance: Float { didSet { syncAudioParams() } }
     @Published var channel1: Float { didSet { syncAudioParams() } }
@@ -1117,6 +1137,7 @@ class InputSource: ObservableObject, Identifiable {
         self.audioFollowsVideo = config.audioFollowsVideo
         self.buses = config.buses
         self.busSends = config.busSends
+        self.mutedBuses = config.mutedBuses
         self.gainDB = config.gainDB
         self.balance = config.balance
         self.channel1 = config.channel1
@@ -1174,6 +1195,17 @@ class InputSource: ObservableObject, Identifiable {
     func send(_ bus: String) -> BusSend { busSends[bus.uppercased()] ?? BusSend() }
     func setSend(_ bus: String, _ s: BusSend) { busSends[bus.uppercased()] = s.isDefault ? nil : s }
 
+    /// 2.9.6 (#131): muted on this bus only ("M" = Master). Only counts while the option is on.
+    func mutedOn(_ bus: String) -> Bool { mutedBuses.uppercased().contains(bus.uppercased()) }
+    /// Mute / unmute this input on one bus only. Routing (`buses`) is never touched.
+    func setMutedOn(_ bus: String, _ on: Bool) {
+        var set = Set(mutedBuses.uppercased().map { String($0) })
+        if on { set.insert(bus.uppercased()) } else { set.remove(bus.uppercased()) }
+        mutedBuses = AudioBus.letters(set.joined())
+    }
+    /// Re-reads the settings the audio snapshot depends on (Settings › "mixerMuteOnly" toggled).
+    func refreshAudioParams() { syncAudioParams() }
+
     func setBus(_ bus: String, _ on: Bool) {
         var set = Set(buses.uppercased().map { String($0) })
         if on { set.insert(bus.uppercased()) } else { set.remove(bus.uppercased()) }
@@ -1216,6 +1248,7 @@ class InputSource: ObservableObject, Identifiable {
             p2.sendGain[b] = s.level * s.level
             if !s.followsFader { p2.sendOwn |= UInt8(1 << b) }
         }
+        if !mutedBuses.isEmpty && MuteOnly.enabled { p2.busMute = AudioBus.mask(mutedBuses) }
         audio.ensureCapacity(seconds: AudioFX.ringSeconds(forDelayMs: AudioFX.clampedDelayMs(audioFX.delayMs, file: kind == .media)))
         paramsLock.lock()
         audioParamsStore = p2
@@ -1256,6 +1289,7 @@ class InputSource: ObservableObject, Identifiable {
         c.audioFollowsVideo = audioFollowsVideo
         c.buses = buses
         c.busSends = busSends
+        c.mutedBuses = mutedBuses
         c.gainDB = gainDB
         c.balance = balance
         c.channel1 = channel1
@@ -1330,6 +1364,7 @@ class InputSource: ObservableObject, Identifiable {
         case .audio: return AudioDeviceInput(config: config)
         case .replay: return ReplayInput(config: config)
         case .videoCue: return VideoCueInput(config: config)
+        case .audioPlayer: return AudioPlayerInput(config: config)
         case .photos: return PhotosInput(config: config)
         case .pdfSlides: return PDFSlidesInput(config: config)
         case .virtualSet: return VirtualSetInput(config: config)

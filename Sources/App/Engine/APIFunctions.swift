@@ -187,6 +187,7 @@ enum APIProcessor {
             return nil
         }
         if fn.hasPrefix("replay") { return ReplayEngine.shared.api(fn, value, q) }
+        if fn.hasPrefix("audioplayer") { return AudioPlayerEngine.shared.api(fn, value) }
         if fn.hasPrefix("videocue") {   // HongMix: Player = 1, 2, … or Input = a Video Cue input picks the player (else 1)
             if let p = q["player"], !p.isEmpty {
                 guard let vc = VideoCueEngine.players.first(where: { $0.number == Int(p) }) else { return "No Video Cue player \(p)" }
@@ -933,7 +934,7 @@ enum APIProcessor {
                 l.x = r.0; l.y = r.1; l.w = r.2; l.h = r.3; l.fill = r.4
                 out.append(l)
             }
-            var pool = e.inputs.filter { c in c.id != i.id && c.kind != .audio && !out.contains { $0.inputID == c.id } }
+            var pool = e.inputs.filter { c in c.id != i.id && !c.kind.isAudioOnly && !out.contains { $0.inputID == c.id } }
             for k in out.indices where out[k].inputID == nil && !pool.isEmpty { out[k].inputID = pool.removeFirst().id }
             i.layers = out
         // List input (vMix List): NextItem / PreviousItem / SelectIndex Value=n (1-based) / ListAdd / ListRemove …
@@ -1688,7 +1689,7 @@ enum APIProcessor {
     /// "Stream|srt://…", "Title|LowerThird", "VideoCue", "MultiLayout"
     private static func addInput(_ value: String, _ e: SwitcherEngine) -> String? {
         var parts = value.split(separator: "|", maxSplits: 1).map(String.init)
-        if parts.count == 1, ["videocue", "multilayout", "clock", "videocall", "guest", "testsignal"].contains(parts[0].lowercased()) { parts.append("") }    // no path needed
+        if parts.count == 1, ["videocue", "multilayout", "clock", "videocall", "guest", "testsignal", "audioplayer"].contains(parts[0].lowercased()) { parts.append("") }    // no path needed
         guard parts.count == 2 else { return "Value=Type|Path" }
         let type = parts[0].lowercased(), arg = parts[1]
         // 2.9.3: from another device, local files only from media places, stream / web inputs only network addresses
@@ -1727,6 +1728,11 @@ enum APIProcessor {
             c.virtualSet.backgroundPath = arg
         case "videocue":                       // Value=VideoCue| (the cue list is in the Video Cue window / VideoCueAdd)
             c = InputConfig(kind: .videoCue, name: "Video Cue")
+        case "audioplayer":                    // Value=AudioPlayer| (tracks: Audio Player window / AudioPlayerAdd); one only
+            guard !e.inputs.contains(where: { $0.kind == .audioPlayer }) else { return "There is already an Audio Player input" }
+            c = InputConfig(kind: .audioPlayer, name: "Audio Player")
+            c.audioFollowsVideo = false
+            c.volume = 0                       // fader at −∞ until raised
         case "image", "photos":
             c = InputConfig(kind: .image, name: (arg as NSString).lastPathComponent)
             c.imagePath = arg
@@ -1849,6 +1855,7 @@ enum APIProcessor {
         case .audio: return "Audio"
         case .replay: return "Replay"
         case .videoCue: return "VideoCue"
+        case .audioPlayer: return "AudioPlayer"
         case .photos: return "Photos"
         case .pdfSlides: return "PowerPoint"
         case .virtualSet: return "VirtualSet"

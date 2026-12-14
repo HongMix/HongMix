@@ -674,7 +674,7 @@ struct InputGrid: View {
             }
             Toggle(L("타일 버튼은 마우스를 올렸을 때만"), isOn: $tileButtonsOnHover)
             Button(L("오디오 전용 입력만 접기")) {
-                engine.inputs.forEach { if $0.kind == .audio { $0.collapsed = true } }
+                engine.inputs.forEach { if $0.kind.isAudioOnly { $0.collapsed = true } }
             }
         }
     }
@@ -763,7 +763,7 @@ private struct FoldedInputRow: View {
             Button(L("속성…")) { sheet = SheetRequest(kind: input.kind, editing: input, mode: .properties) }
             Button(L("입력 설정…")) { sheet = SheetRequest(kind: input.kind, editing: input) }
             Button(L("가상 입력 복사")) { engine.createVirtualInput(of: input) }
-                .disabled(input.kind == .audio)
+                .disabled(input.kind.isAudioOnly)
         }
         .draggable(input.id.uuidString) { Text("\(number). \(input.name)").padding(6).background(Theme.panel) }
         .onDrop(of: FileDrop.dropTypes, isTargeted: nil) { providers in
@@ -1194,7 +1194,7 @@ struct InputBox: View {
             MultiLayoutBoxMenu(input: input)
             Divider()
             Button(L("가상 입력 복사")) { engine.createVirtualInput(of: input) }
-                .disabled(input.kind == .audio)
+                .disabled(input.kind.isAudioOnly)
                 .help(L("같은 화면을 다시 디코딩하지 않고 입력을 하나 더 만듭니다. 위치·자르기·레이어는 따로, 재생·소리는 원본을 따라갑니다."))
             if input is NDIInput {
                 Divider()
@@ -2409,6 +2409,7 @@ struct InputChannelStrip: View {
     @ViewState private var renaming = false
     @ViewState private var nameDraft = ""
     @AppStorage("mixerShowsNumbers") private var showsNumbers = true
+    @AppStorage(MuteOnly.key) private var muteOnlyOn = false     // off: the audio key mutes everywhere, as before
     let number: Int
     /// 0: the fader is the channel fader; 1…7: the fader is this input's level into that bus
     var faderBus = 0
@@ -2428,12 +2429,14 @@ struct InputChannelStrip: View {
         let id = input.id
         let hl: Color? = engine.programID == id ? Theme.program : (engine.previewID == id ? Theme.preview : nil)
         let onAir = engine.programID == id || !engine.overlayChannels(of: id).isEmpty
-        let state: InputAudioState = input.muted ? .mute : (!input.audioFollowsVideo ? .on : (onAir ? .onAir : .auto))
+        // muted everywhere, or only off the bus this view is about (Master view: M; bus view: that bus)
+        let only = faderBus > 0 ? busName : "M"
+        let state: InputAudioState = input.muted ? .mute : (muteOnlyOn && input.onBus(only) && input.mutedOn(only) ? .muteOnly(only) : (!input.audioFollowsVideo ? .on : (onAir ? .onAir : .auto)))
         let label = showsNumbers ? "\(number) \(input.name)" : input.name
         ChannelStrip(title: faderBus > 0 ? "→\(busName)  \(label)" : label,
                      volume: faderValue, muted: $input.muted,
                      meter: { mixer.meter(for: id) }, highlight: hl, meterSupported: input.hasAudio,
-                     audioState: state, onAudioState: { press(state) }, setAudioState: { set($0) },
+                     audioState: state, onAudioState: { press(state) }, setAudioState: { set($0) }, muteOnly: muteOnlyOn && input.onBus(only) ? only : nil,
                      meterDim: { !mixer.reachesMaster(id) },
                      tint: faderBus > 0 ? BusLook.color(engine, faderBus) : nil, fx: $input.audioFX, gain: $input.gainDB, delayInput: input,
                      eqStrip: DetailedEQ.ref(input: input.id), onTitleDoubleTap: { renaming = true }) {
@@ -2441,10 +2444,10 @@ struct InputChannelStrip: View {
                 if faderBus > 0 {
                     // this bus follows the channel fader, or has its own level (Master is not touched)
                     let follows = input.send(busName).followsFader
-                    MixerKey(color: follows ? MixerLook.key : MixerLook.blue, height: 24, action: {
+                    MixerKey(color: follows ? BC.ok : BC.pre, height: 24, action: {
                         var s = input.send(busName); s.followsFader.toggle(); input.setSend(busName, s)
                     }) {
-                        Text(follows ? L("페이더 따라감") : L("자체 레벨")).lineLimit(1).minimumScaleFactor(0.6)
+                        Text(follows ? "POST" : "PRE").lineLimit(1).minimumScaleFactor(0.6)
                     }
                     .help(follows ? Lf("버스 %@: 채널 페이더를 따라갑니다 (×). 누르면 자체 레벨", busName)
                                   : Lf("버스 %@: 채널 페이더와 상관없는 자체 레벨. 누르면 페이더 따라감", busName))
@@ -2510,20 +2513,28 @@ struct InputChannelStrip: View {
     /// Right-click on the audio button: pick the mode directly (the click cycle never leads back to AUTO).
     private func set(_ state: InputAudioState) {
         switch state {
-        case .auto, .onAir: input.audioFollowsVideo = true; input.muted = false
-        case .on: input.audioFollowsVideo = false; input.muted = false
+        // 2.9.6: a bus mute is its own flag (mutedBuses): AUTO / ON only clear it, never add or remove routing
+        case .auto, .onAir: input.audioFollowsVideo = true; input.muted = false; if muteOnlyOn { input.setMutedOn(muteTarget, false) }
+        case .on: input.audioFollowsVideo = false; input.muted = false; if muteOnlyOn { input.setMutedOn(muteTarget, false) }
         case .mute: input.muted = true
+        case .muteOnly(let b): input.muted = false; input.setMutedOn(b, true)
         }
     }
 
     /// vMix-style audio button: AUTO → manual ON (Follow off), ON / ON AIR → MUTE, MUTE → back.
     private func press(_ state: InputAudioState) {
         switch state {
+        case .muteOnly(let b): input.setMutedOn(b, false)
+        case .mute: input.muted = false
+        // bus view: the key mutes this bus only (routing untouched; a bus the input does not feed: as before)
+        case _ where muteOnlyOn && faderBus > 0 && input.onBus(busName): input.setMutedOn(busName, true)
         case .auto: input.audioFollowsVideo = false; input.muted = false
         case .on, .onAir: input.muted = true
-        case .mute: input.muted = false
         }
     }
+
+    /// the bus "mute only" acts on: Master in the Master view, the chosen bus in a bus view
+    private var muteTarget: String { faderBus > 0 ? busName : "M" }
 
     private func busButton(_ bus: String) -> some View {
         MixerKey(color: input.onBus(bus) ? MixerLook.blue : MixerLook.key, height: 24,
@@ -2541,6 +2552,8 @@ struct InputChannelStrip: View {
 /// Input channel audio state shown on its strip button (vMix: Audio On / Audio Auto).
 enum InputAudioState: Equatable {
     case onAir, auto, on, mute
+    /// sounds everywhere except this bus ("M" = Master)
+    case muteOnly(String)
 
     var label: String {
         switch self {
@@ -2548,11 +2561,12 @@ enum InputAudioState: Equatable {
         case .auto: return "AUTO"
         case .on: return "ON"
         case .mute: return "MUTE"
+        case .muteOnly(let b): return "MUTE \(b)"
         }
     }
     var symbol: String {
         switch self {
-        case .mute: return "speaker.slash.fill"
+        case .mute, .muteOnly: return "speaker.slash.fill"
         case .auto: return "speaker.fill"
         default: return "speaker.wave.2.fill"
         }
@@ -2563,6 +2577,7 @@ enum InputAudioState: Equatable {
         case .auto: return Theme.panelDark
         case .on: return AppSkin.isMono ? Theme.primaryFill : Theme.accent
         case .mute: return AppSkin.isMono ? Color(white: 0.2) : Theme.live
+        case .muteOnly: return MixerLook.orange
         }
     }
     var textColor: Color {
@@ -2570,15 +2585,19 @@ enum InputAudioState: Equatable {
         case .auto: return Color(white: 0.75)
         case .on: return AppSkin.isMono ? .black : .white
         case .mute: return AppSkin.isMono ? Color(red: 1, green: 0.42, blue: 0.38) : .white
+        case .muteOnly: return .black
         case .onAir: return .white
         }
     }
+    var isMuteOnly: Bool { if case .muteOnly = self { return true } else { return false } }
     var help: String {
         switch self {
         case .onAir: return L("Follow 로 지금 마스터에 나가는 중 — 누르면 MUTE")
         case .auto: return L("Follow 대기 — 출력되면 자동으로 켜짐. 누르면 수동 ON (Follow 꺼짐)")
         case .on: return L("수동 ON — 출력과 관계없이 항상 마스터로. 누르면 MUTE")
         case .mute: return L("음소거 — 누르면 다시 켜짐 (→ 가 켜져 있으면 AUTO)")
+        case .muteOnly(let b): return b == "M" ? L("마스터에서만 음소거 — 버스에는 그대로 나감. 누르면 다시 켜짐")
+                                               : Lf("버스 %@에서만 음소거 — 마스터와 다른 버스에는 그대로 나감. 누르면 다시 켜짐", b)
         }
     }
 }
@@ -2589,6 +2608,7 @@ enum MixerLook {
     static var blue: Color { hw ? Color(red: 0.13, green: 0.40, blue: 0.84) : Theme.accent }
     static var green: Color { hw ? Color(red: 0.20, green: 0.55, blue: 0.15) : (AppSkin.isMono ? Color(white: 0.36) : Theme.program) }
     static var red: Color { hw ? Color(red: 0.78, green: 0.16, blue: 0.14) : Theme.live }
+    static let orange = Color(red: 0.95, green: 0.55, blue: 0.12)     // muted on one bus only
     static var key: Color { hw ? Color(white: 0.24) : Theme.button }
     static let panelTop = Color(white: 0.16), panelBottom = Color(white: 0.11)
     /// spacing between the strip keys (the compact look keeps the clean look's sizes)
@@ -2647,6 +2667,8 @@ struct ChannelStrip<Accessory: View>: View {
     var onAudioState: (() -> Void)? = nil
     /// Right-click menu on the audio button: AUTO / ON / MUTE.
     var setAudioState: ((InputAudioState) -> Void)? = nil
+    /// bus for the "mute only" menu item ("M" = Master); nil: no such item
+    var muteOnly: String? = nil
     var meterDim: (() -> Bool)? = nil
     /// small badge before the title (a renamed bus keeps showing its letter)
     var badge: String? = nil
@@ -2668,7 +2690,7 @@ struct ChannelStrip<Accessory: View>: View {
 
     init(title: String, volume: Binding<Float>, muted: Binding<Bool>, meter: @escaping () -> (Float, Float),
          highlight: Color?, meterSupported: Bool = true, audioState: InputAudioState? = nil,
-         onAudioState: (() -> Void)? = nil, setAudioState: ((InputAudioState) -> Void)? = nil, meterDim: (() -> Bool)? = nil, badge: String? = nil, tint: Color? = nil,
+         onAudioState: (() -> Void)? = nil, setAudioState: ((InputAudioState) -> Void)? = nil, muteOnly: String? = nil, meterDim: (() -> Bool)? = nil, badge: String? = nil, tint: Color? = nil,
          fx: Binding<AudioFX>? = nil, gain: Binding<Float>? = nil, delayInput: InputSource? = nil, eqStrip: String? = nil, onTitleTap: (() -> Void)? = nil,
          onTitleDoubleTap: (() -> Void)? = nil, @ViewBuilder accessory: () -> Accessory) {
         self.fx = fx
@@ -2688,6 +2710,7 @@ struct ChannelStrip<Accessory: View>: View {
         self.audioState = audioState
         self.onAudioState = onAudioState
         self.setAudioState = setAudioState
+        self.muteOnly = muteOnly
         self.meterDim = meterDim
         self.accessory = accessory()
     }
@@ -2739,6 +2762,7 @@ struct ChannelStrip<Accessory: View>: View {
                     .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
                 }
                 .buttonStyle(.plain)
+                .contextMenu { audioMenu }
                 .help(st.help)
             } else {
                 Button {
@@ -2841,7 +2865,7 @@ struct ChannelStrip<Accessory: View>: View {
     @ViewBuilder private var audioButton: some View {
         let st = audioState
         let color: Color = st.map { s in
-            switch s { case .onAir: MixerLook.green; case .on: MixerLook.blue; case .mute: MixerLook.red; case .auto: MixerLook.key }
+            switch s { case .onAir: MixerLook.green; case .on: MixerLook.blue; case .mute: MixerLook.red; case .muteOnly: MixerLook.orange; case .auto: MixerLook.key }
         } ?? (muted ? MixerLook.red : MixerLook.blue)
         Button(action: onAudioState ?? { muted.toggle() }) {
             let k = AppLook.compact
@@ -2852,7 +2876,7 @@ struct ChannelStrip<Accessory: View>: View {
                 Text(st?.label ?? (muted ? "MUTE" : "ON"))
                     .font(.system(size: k ? 9 : 12, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6)
             }
-            .foregroundColor(st == .auto ? Color(white: 0.75) : .white)
+            .foregroundColor(st == .auto ? Color(white: 0.75) : (st?.isMuteOnly == true ? .black : .white))
             .frame(maxWidth: .infinity, minHeight: k ? 20 : 28, maxHeight: k ? 20 : 28)
             .background(color)
             .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
@@ -2860,11 +2884,17 @@ struct ChannelStrip<Accessory: View>: View {
         }
         .buttonStyle(.plain)
         .help(st?.help ?? L("음소거"))
-        .contextMenu {
-            if let set = setAudioState, let st {
-                Button((st == .auto || st == .onAir ? "✓ " : "") + "AUTO") { set(.auto) }
-                Button((st == .on ? "✓ " : "") + "ON") { set(.on) }
-                Button((st == .mute ? "✓ " : "") + "MUTE") { set(.mute) }
+        .contextMenu { audioMenu }
+    }
+
+    /// right-click on the audio key: AUTO / ON / MUTE everywhere / MUTE on this bus only
+    @ViewBuilder private var audioMenu: some View {
+        if let set = setAudioState, let st = audioState {
+            Button((st == .auto || st == .onAir ? "✓ " : "") + "AUTO") { set(.auto) }
+            Button((st == .on ? "✓ " : "") + "ON") { set(.on) }
+            Button((st == .mute ? "✓ " : "") + (muteOnly == nil ? "MUTE" : L("MUTE (전체)"))) { set(.mute) }
+            if let b = muteOnly {
+                Button((st == .muteOnly(b) ? "✓ " : "") + (b == "M" ? L("MUTE 마스터만") : Lf("MUTE 버스 %@만", b))) { set(.muteOnly(b)) }
             }
         }
     }
@@ -3221,7 +3251,7 @@ struct MultiLayoutBoxMenu: View {
     let input: InputSource
 
     var body: some View {
-        if let id = engine.previewID, id != input.id, input.kind != .audio,
+        if let id = engine.previewID, id != input.id, !input.kind.isAudioOnly,
            let m = engine.input(withID: id) as? MultiLayoutInput {
             MultiLayoutBoxMenuItems(ml: m, input: input, shownOnAir: engine.multiLayoutBoxMenuOnAir(m.id))
         }
