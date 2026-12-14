@@ -192,6 +192,7 @@ final class MonitorRenderer {
         lastPlacement = placement
         lastShowMatte = matte
         lastDraw = now
+        if isTile { ScrollBench.noteTileDraw(ObjectIdentifier(self), now) }
         if countDraws {
             MonitorDisplayLoop.shared.lock.lock()
             MonitorRenderer.drawCount += 1

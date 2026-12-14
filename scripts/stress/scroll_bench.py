@@ -20,6 +20,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--inputs", type=int, default=40)
     ap.add_argument("--seconds", type=float, default=20)
+    ap.add_argument("--mode", default="scroll", choices=["scroll", "idle", "cut"])
     a = ap.parse_args()
     ok, _ = hs.api()
     if not ok:
@@ -58,7 +59,7 @@ def bench(a):
     subprocess.run(["defaults", "write", hs.BUNDLE, "scrollBenchHook", "-bool", "true"], check=True)
     try:
         js = ('ObjC.import("Foundation"); $.NSDistributedNotificationCenter.defaultCenter'
-              f'.postNotificationNameObjectUserInfoDeliverImmediately("com.hongseunghoon.HongMix.scrollBench", "{a.seconds}", $(), true)')
+              f'.postNotificationNameObjectUserInfoDeliverImmediately("com.hongseunghoon.HongMix.scrollBench", "{a.seconds}|{a.mode}", $(), true)')
         subprocess.run(["osascript", "-l", "JavaScript", "-e", js], check=True, capture_output=True)
         deadline = time.time() + a.seconds + 20
         while time.time() < deadline and not os.path.exists(result):
