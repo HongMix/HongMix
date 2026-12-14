@@ -19,6 +19,9 @@ final class MackieControl: ObservableObject {
     /// The connected surface (nil = none found).
     @Published private(set) var deviceName: String?
     @Published private(set) var bankStart = 0
+    /// 2.9.6: ME 2 layer (F1, only while ME 2 is on): SELECT = ME 2 Preview, its LED and the scribble colours follow
+    /// ME 2, the bottom row says "ME2 n". Faders, mute, solo, rec stay the audio mixer (same layout).
+    @Published private(set) var me2Layer = false
 
     private weak var router: MIDIRouter?
     private weak var engine: SwitcherEngine?
@@ -89,7 +92,9 @@ final class MackieControl: ObservableObject {
         switch b {
         case .mute(let s): input(s, e)?.muted.toggle()
         case .solo(let s): input(s, e)?.solo.toggle()
-        case .select(let s): if let i = input(s, e) { e.setPreview(i.id) }
+        case .select(let s):
+            if let i = input(s, e) { if me2Layer && e.me2 != nil { e.me2SetPreview(i.id) } else { e.setPreview(i.id) } }
+        case .f1: me2Layer = e.me2 != nil ? !me2Layer : false
         case .rec(let s): input(s, e)?.audioFollowsVideo.toggle()
         case .vpotPush(let s): input(s, e)?.balance = 0
         case .bankLeft: bankStart = Mackie.bank(bankStart, by: -8, channels: count)
@@ -122,7 +127,7 @@ final class MackieControl: ObservableObject {
         if ticks % 20 == 1 { findSurface() }
         if !enabled, shown, dest != 0, let t = router?.transport {
             shown = false
-            t.send((0..<9).map { Mackie.fader(strip: $0, 0) } + Mackie.Button.allLEDs.map { Mackie.led($0, .off) }
+            t.send((0..<9).map { Mackie.fader(strip: $0, 0) } + (Mackie.Button.allLEDs + [.f1]).map { Mackie.led($0, .off) }
                    + (0..<8).map { Mackie.ringOff(strip: $0) }, to: dest)
             t.sendSysEx((0..<8).flatMap { [Mackie.lcd(strip: $0, row: 0, ""), Mackie.lcd(strip: $0, row: 1, "")] }
                         + [Mackie.colors(Array(repeating: .off, count: 8))], to: dest)
@@ -138,7 +143,9 @@ final class MackieControl: ObservableObject {
         let strips = channels(e)          // once per tick (it filters every input)
         let count = strips.count
         if bankStart != Mackie.bank(bankStart, by: 0, channels: count) { bankStart = Mackie.bank(bankStart, by: 0, channels: count) }
-        var short: [(String, [UInt8])] = []
+        if me2Layer && e.me2 == nil { me2Layer = false }      // ME 2 turned off: back to ME 1
+        let layer2 = me2Layer
+        var short: [(String, [UInt8])] = [("F1", Mackie.led(.f1, layer2 ? .on : .off))]
         var sysex: [(String, [UInt8])] = []
         var colors: [Mackie.Color] = []
         for s in 0..<8 {
@@ -146,13 +153,18 @@ final class MackieControl: ObservableObject {
             if !touched.contains(s) { short.append(("f\(s)", Mackie.fader(strip: s, Double(i?.volume ?? 0)))) }
             short.append(("m\(s)", Mackie.led(.mute(s), i?.muted == true ? .on : .off)))
             short.append(("s\(s)", Mackie.led(.solo(s), i?.solo == true ? .on : .off)))
-            short.append(("p\(s)", Mackie.led(.select(s), i != nil && i?.id == e.previewID ? .on : .off)))
+            let pvw = layer2 ? e.me2?.previewID : e.previewID
+            short.append(("p\(s)", Mackie.led(.select(s), i != nil && i?.id == pvw ? .on : .off)))
             short.append(("r\(s)", Mackie.led(.rec(s), i?.audioFollowsVideo == true ? .on : .off)))
             short.append(("v\(s)", Mackie.ring(strip: s, pan: Double(i?.balance ?? 0))))
             sysex.append(("t\(s)", Mackie.lcd(strip: s, row: 0, i?.name ?? "")))
-            sysex.append(("b\(s)", Mackie.lcd(strip: s, row: 1, i.map { "\(e.number(of: $0))" } ?? "")))
-            // the app's tally (with "one tally rule" on also layers, MultiLayout boxes and virtual inputs)
-            colors.append(i.map { e.tallyIsME2($0) ? .yellow : [Mackie.Color.white, .red, .green][e.tally(of: $0)] } ?? .off)
+            sysex.append(("b\(s)", Mackie.lcd(strip: s, row: 1, i.map { (layer2 ? "ME2 " : "") + "\(e.number(of: $0))" } ?? "")))
+            if layer2 {
+                colors.append(i.map { [Mackie.Color.white, .red, .green][e.me2Tally(of: $0.id)] } ?? .off)
+            } else {
+                // the app's tally (with "one tally rule" on also layers, MultiLayout boxes and virtual inputs)
+                colors.append(i.map { e.tallyIsME2($0) ? .yellow : [Mackie.Color.white, .red, .green][e.tally(of: $0)] } ?? .off)
+            }
         }
         if !touched.contains(8) { short.append(("f8", Mackie.fader(strip: 8, Double(e.masterVolume)))) }
         sysex.append(("c", Mackie.colors(colors)))

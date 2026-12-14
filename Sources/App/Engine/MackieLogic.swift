@@ -7,6 +7,8 @@ enum Mackie {
     enum Button: Equatable {
         case rec(Int), solo(Int), mute(Int), select(Int), vpotPush(Int)
         case bankLeft, bankRight, channelLeft, channelRight
+        /// 2.9.6: F1 = ME 1 / ME 2 layer (only with ME 2 on)
+        case f1
 
         /// Every strip button with an LED (turned off together when the surface is let go).
         static var allLEDs: [Button] { (0..<8).flatMap { [Button.rec($0), .solo($0), .mute($0), .select($0)] } }
@@ -22,6 +24,7 @@ enum Mackie {
             case .bankRight: return 47
             case .channelLeft: return 48
             case .channelRight: return 49
+            case .f1: return 54
             }
         }
         init?(note n: Int) {
@@ -35,6 +38,7 @@ enum Mackie {
             case 47: self = .bankRight
             case 48: self = .channelLeft
             case 49: self = .channelRight
+            case 54: self = .f1
             default: return nil
             }
         }
