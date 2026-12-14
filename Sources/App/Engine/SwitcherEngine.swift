@@ -943,6 +943,7 @@ final class SwitcherEngine {
         let ar = ARFollowEngine.shared
         for (g, f) in ar.follows where g == input.id || f.camera == input.id { ar.stop(graphic: g) }
         inputs.removeAll { $0.id == input.id }
+        tileTallies[input.id] = nil     // 3.0.0: its tile is gone; the entry was kept forever before
         (input as? VirtualInput)?.link(nil)
         linkVirtualInputs()
         unwatch(input.id)
