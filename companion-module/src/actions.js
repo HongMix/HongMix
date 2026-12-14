@@ -1,4 +1,6 @@
 // Actions: each one is a HongMix API call (GET /api/?Function=…&Input=…&Value=…).
+// The hand-made ones below come first; every other documented function is generated from functions.json.
+import { generatedActions } from './functions.js'
 
 export function choices(state) {
 	const inputs = (state?.inputs ?? []).map((i) => ({ id: String(i.number), label: `${i.number}. ${i.name}` }))
@@ -21,14 +23,14 @@ const input = (c) => ({
 	allowCustom: true, // a number or a name, also for inputs added later
 })
 
-/** `send(fn, { input, value })` calls the API. */
-export function actionDefinitions(state, send) {
+/** `send(fn, { input, value, player })` calls the API; `call(fn, params)` is the same for generated actions. */
+export function actionDefinitions(state, send, call, log) {
 	const c = choices(state)
 	const simple = (name, fn, value) => ({ name, options: [], callback: () => send(fn, value ? { value } : {}) })
 	// Video Cue: which player (1 = the first; buttons made before players existed play player 1)
 	const cuePlayer = { type: 'number', id: 'player', label: 'Video Cue player', default: 1, min: 1, max: 8 }
 	const cue = (name, fn) => ({ name, options: [cuePlayer], callback: (a) => send(fn, { player: a.options.player || 1 }) })
-	return {
+	const made = {
 		cut: simple('Cut (Preview → Program)', 'Cut'),
 		transition: {
 			name: 'Transition (AUTO with transition 1–4)',
@@ -172,4 +174,5 @@ export function actionDefinitions(state, send) {
 			callback: (a) => send(a.options.fn, { input: a.options.input, value: a.options.value }),
 		},
 	}
+	return call ? { ...made, ...generatedActions(c.inputs, call, log) } : made
 }
