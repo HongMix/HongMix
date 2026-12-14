@@ -81,7 +81,8 @@ enum APIState {
         d["outputs"] = e.outputs.map { o -> [String: Any] in
             let failed = o.health == .failing     // 2.9.6: also between reconnect tries
             return ["name": o.config.name, "kind": o.config.kind.rawValue, "running": o.running,
-                    "state": Int(o.state), "error": failed ? o.message : "", "output": o.config.bus]
+                    "state": Int(o.state), "error": failed ? o.message : "", "output": o.config.bus,
+                    "warning": o.config.streamAddressWarnings().first ?? ""]   // 3.0.0 (#124)
         }
         d["buses"] = e.busSettings.enumerated().map { b, s -> [String: Any] in
             ["bus": busName(b), "name": s.name, "volume": Int((CompanionState.fin(Double(s.volume)) * 100).rounded()),
