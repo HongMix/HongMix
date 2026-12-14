@@ -855,6 +855,11 @@ final class OutputChannel: ObservableObject, Identifiable {
                                                 : Lf("출력 레이트를 프로그램(%@)에 맞춤", r)
     }
 
+    /// Not started (a check outside the channel said no): show why on the output, like a failed start
+    /// (error state, so the note shows in the error color, not grey).
+    @discardableResult
+    func refuse(_ why: String) -> String { state = Int32(MC_STATE_ERROR); message = why; return why }
+
     @discardableResult
     func start(format: VideoFormat) -> String? {
         if running { return nil }

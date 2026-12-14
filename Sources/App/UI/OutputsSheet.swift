@@ -242,7 +242,7 @@ struct OutputRow: View {
                     .foregroundColor(.white)
                     .lineLimit(1).minimumScaleFactor(0.8)
                     .frame(width: 52, height: 24)
-                    .background(output.running ? Theme.live : Theme.program)
+                    .background(output.running ? Theme.live : BC.ok)   // start = broadcast green, stop = live red (same in every skin)
                     .clipShape(RoundedRectangle(cornerRadius: 5))
                     .hmBevel(cornerRadius: 5)
                     .overlay {
