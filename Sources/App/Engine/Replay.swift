@@ -1444,14 +1444,14 @@ final class ReplayEngine: ObservableObject {
         scheduleAI(events[i])
     }
 
-    func playEvent(_ e: ReplayEvent, channels: Set<Int>? = nil) {
+    func playEvent(_ e: ReplayEvent, channels: Set<Int>? = nil, paused: Bool = false) {
         let pre = Int64(settings.preRoll * fps)
         modify(channels) { s, _ in
             s.live = false
             s.camera = e.camera
             s.pos = Double(max(0, e.inFrame - pre))
             s.stopFrame = e.outFrame
-            s.playing = true
+            s.playing = !paused
             s.reverse = false
             s.shown = -1
             s.eventNumber = e.number
@@ -1470,9 +1470,28 @@ final class ReplayEngine: ObservableObject {
             return L("Replay A 입력이 없습니다 — 입력 추가 › Instant Replay")
         }
         if e.programID != a.id { returnToID = e.programID }
-        playEvent(ev, channels: [0])
-        if e.programID != a.id { e.takeDirect(a.id, settings.inTransition.direct, durationMs: settings.inDurationMs) }
+        // 2.9.6 (#132): with a Mix / Wipe / Stinger the event waits, cued and paused on its first frame, until it
+        // goes out (the transition starts / the stinger's cut point), so viewers see it from the start.
+        let cue = e.programID != a.id && settings.inTransition != .cut
+        playEvent(ev, channels: [0], paused: cue)
+        if e.programID != a.id {
+            let gen = cue ? channelGen(0) : nil
+            e.takeDirect(a.id, settings.inTransition.direct, durationMs: settings.inDurationMs,
+                         onAir: gen.map { g in { [weak self] in self?.startCued(channel: 0, gen: g) } })
+        }
         return nil
+    }
+
+    private func channelGen(_ c: Int) -> Int { lock.lock(); defer { lock.unlock() }; return ch[c].gen }
+
+    /// Any thread (the render thread at a stinger's cut point): start the cued event, unless the operator
+    /// touched the channel since it was cued.
+    private func startCued(channel c: Int, gen: Int) {
+        lock.lock()
+        let ok = ch[c].gen == gen && !ch[c].live && !ch[c].playing
+        if ok { ch[c].playing = true; ch[c].gen += 1 }
+        lock.unlock()
+        if ok { DispatchQueue.main.async { [weak self] in self?.publishUI() } }
     }
 
     private func eventFinished(channels: [Int]) {

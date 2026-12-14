@@ -1404,9 +1404,13 @@ final class SwitcherEngine {
     /// it runs and gets the operator's input back when it is done (unless the operator changed Preview meanwhile).
     /// Falls back to a cut when a transition / stinger / T-bar is already moving, the stinger has no media,
     /// or the input can't go through Preview.
-    func takeDirect(_ id: UUID, _ how: DirectTake, durationMs: Int) {
-        if refusedOffAir(id) || id == programID { return }
-        if how == .cut { cutDirect(id); return }
+    /// `onAir` runs once, when `id` starts going out: at the stinger's cut point (render thread, the tick
+    /// Program switches), when a Mix/Wipe starts (main), or on the cut. The main-thread watcher below is only a
+    /// safety net for it. The Replay uses it to start playback from a cued, paused first frame.
+    func takeDirect(_ id: UUID, _ how: DirectTake, durationMs: Int, onAir: (() -> Void)? = nil) {
+        let fire = OneShot(onAir)
+        if refusedOffAir(id) || id == programID { fire.run(); return }
+        if how == .cut { cutDirect(id); fire.run(); return }
         var busy = false
         withState { busy = $0.transitionActive || $0.stinger != nil || $0.manualT != nil }
         busy = busy || transitioning || stingerActive != nil || tbar > 0.0001 || layoutExitToken != nil
@@ -1419,15 +1423,21 @@ final class SwitcherEngine {
         guard !busy, !noMedia else {
             lastMessage = noMedia ? L("Stinger 미디어가 없어 컷으로 전환했습니다") : L("다른 전환이 진행 중이라 컷으로 전환했습니다")
             cutDirect(id)
+            fire.run()
             return
         }
         let keep = previewID, from = programID
         setPreview(id)
-        guard previewID == id else { cutDirect(id); return }
+        guard previewID == id else { cutDirect(id); fire.run(); return }
         switch how {
         case .cut: break
-        case .transition(let type): autoTransition(type, durationMs: durationMs)
-        case .stinger(let slot): stinger(slot)
+        case .transition(let type): autoTransition(type, durationMs: durationMs, onStart: { fire.run() })
+        case .stinger(let slot):
+            stateLock.lock(); stingerCutAction = { fire.run() }; stateLock.unlock()
+            stinger(slot)
+            if stingerActive == nil {                       // refused: no cut point will come
+                stateLock.lock(); stingerCutAction = nil; stateLock.unlock()
+            }
         }
         let start = CACurrentMediaTime()
         // Back to the operator's Preview: only while Preview still holds what this take left there
@@ -1445,17 +1455,20 @@ final class SwitcherEngine {
                 if self.previewID != id && self.previewID != from && self.previewID != nil {
                     done = true                                         // the operator picked a Preview: leave it
                 } else if self.programID == id && !moving {
-                    restore(); done = true                              // taken
+                    fire.run(); restore(); done = true                  // taken
                 } else if !moving && self.programID == from && elapsed > 1.0 {
                     // the transition never started (Preview changed during the audio wait, stinger refused): cut
                     let cutTo = self.previewID == id
                     restore()
                     if cutTo { self.cutDirect(id) }
+                    fire.run()
                     done = true
                 } else if !moving && self.programID != from && self.programID != id {
-                    restore(); done = true                              // someone else took Program
+                    fire.run(); restore(); done = true                  // someone else took Program
                 } else if elapsed > 40 {
-                    restore(); done = true
+                    fire.run(); restore(); done = true
+                } else if self.programID == id {
+                    fire.run()                                          // on air (safety net for the callbacks)
                 }
                 if done { t.invalidate(); self.directTakeTimer = nil }
             }
@@ -1464,8 +1477,19 @@ final class SwitcherEngine {
         directTakeTimer = t
     }
     @ObservationIgnored private var directTakeTimer: Timer?
+    /// stateLock. Run by the render thread on the tick a stinger reaches its cut point (`takeDirect`).
+    @ObservationIgnored private var stingerCutAction: (() -> Void)?
+    @ObservationIgnored private var stingerCutFired: (() -> Void)?   // render thread only
 
-    func autoTransition(_ type: TransitionType, durationMs: Int) {
+    /// A closure that runs at most once, from any thread.
+    final class OneShot: @unchecked Sendable {
+        private let lock = NSLock()
+        private var action: (() -> Void)?
+        init(_ action: (() -> Void)?) { self.action = action }
+        func run() { lock.lock(); let a = action; action = nil; lock.unlock(); a?() }
+    }
+
+    func autoTransition(_ type: TransitionType, durationMs: Int, onStart: (() -> Void)? = nil) {
         let d = max(0.05, Double(durationMs) / 1000)
         guard stingerActive == nil, let incoming = previewID else { return }
         if let i = overlayUpdateOnly(incoming) { i.animateHeld(seconds: d); return }
@@ -1491,6 +1515,7 @@ final class SwitcherEngine {
             self.goLive(incoming)
             self.layoutAutoSeconds = nil
             self.transitioning = true
+            onStart?()
         }
         }
     }
@@ -1610,6 +1635,8 @@ final class SwitcherEngine {
     @ObservationIgnored private var stingerStoppedAt: CFTimeInterval?
     private func finishStinger() {
         withState { $0.stinger = nil }
+        stateLock.lock(); let pending = stingerCutAction; stingerCutAction = nil; stateLock.unlock()
+        pending?()
         stingerActive = nil
         transitioning = false
         if let (id, loop) = stingerRestoreLoop, let s = input(withID: id) {
@@ -2628,6 +2655,8 @@ final class SwitcherEngine {
             rs.previewID = old
             sg.cutDone = true
             rs.stinger = sg
+            stingerCutFired = stingerCutAction
+            stingerCutAction = nil
         }
         for i in 0..<rs.overlays.count {
             let os = rs.overlaySettings[i]
@@ -2646,6 +2675,7 @@ final class SwitcherEngine {
         let outs = renderOutputs
         let isos = isoOutputs
         stateLock.unlock()
+        if let f = stingerCutFired { stingerCutFired = nil; f() }   // 2.9.6 (#132): replay starts at the cut tick
         // option "one tally rule" (off by default): worked out outside the state lock, and only when a MultiView
         // or the NDI tally (every 5th tick) needs it
         let unifiedTally = TallyRule.unified
