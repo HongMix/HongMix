@@ -644,6 +644,7 @@ struct TitleEditorSheet: View {
     /// 3.0.0: the field whose data link popover is open, and whether a click on the preview opened it.
     @ViewState private var linkField: String? = nil
     @ViewState private var linkFromCanvas = false
+    @Environment(\.toolSnapshot) private var snapshotTall    // screenshots: tall enough to show every field of a template
 
     init(title: TitleInput, select: String? = nil) {
         self.title = title
@@ -799,7 +800,7 @@ struct TitleEditorSheet: View {
             }
             .padding()
         }
-        .frame(width: 900, height: 760)   // ≤ 780 main window / 13" screen; the Form below scrolls
+        .frame(width: 900, height: snapshotTall ? 960 : 760)   // ≤ 780 main window / 13" screen; the Form below scrolls
         .onAppear {
             countdownText = TitleInput.formatCountdown(title.document.countdownSeconds)
         }

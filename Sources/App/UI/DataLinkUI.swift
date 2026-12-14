@@ -386,7 +386,7 @@ struct TitleDeskDataStrip: View {
                 Image(systemName: "link").font(.system(size: 8, weight: .bold)).foregroundColor(hmOrange)
                 Text("\(info.source.config.name) · \(info.count == 0 ? 0 : info.row + 1)/\(info.count)")
                     .font(.system(size: 9, weight: .semibold).monospacedDigit()).lineLimit(1).truncationMode(.tail)
-                    .foregroundColor(.secondary)
+                    .foregroundColor(.white.opacity(0.9))
                 if info.frozen {
                     Image(systemName: "lock.fill").font(.system(size: 8)).foregroundColor(.white)
                         .help(L("방송 중 · 데이터 고정: 내려간 뒤에 새 행이 적용됩니다"))
@@ -405,6 +405,8 @@ struct TitleDeskDataStrip: View {
             }
         }
         .buttonStyle(.borderless)
+        .padding(.horizontal, 4).padding(.vertical, 2)
+        .background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.62)))    // legible on red, green and grey cards
     }
 }
 
@@ -457,12 +459,18 @@ enum DataLinkSnapshots {
         }
         guard let src = e.dataSources.source(named: "Players") else { return "No data source" }
         let texts = t.document.fields.filter { $0.kind == .text && $0.mode == .plain }
-        for (i, f) in texts.prefix(3).enumerated() {
-            switch i {
-            case 0: e.dataSources.setLink(input: t.id, field: f.id, kind: .text, source: src, column: 0)
-            case 1: e.dataSources.setLink(input: t.id, field: f.id, kind: .text, source: src, column: 1,
-                                          template: "{{country}} · {{chips}}", numberFormat: true)
-            default: e.dataSources.setLink(input: t.id, field: f.id, kind: .text, source: src, column: 3)
+        func has(_ id: String) -> Bool { texts.contains { $0.id == id } }
+        func link(_ id: String, _ col: Int, _ template: String = "", numbers: Bool = false) {
+            e.dataSources.setLink(input: t.id, field: id, kind: .text, source: src, column: col, template: template, numberFormat: numbers)
+        }
+        if has("Name.Text") || has("Chips.Text") {
+            // the Player Card (chips) template: name, "NL · #2" (a template), chips with 1,234; the CHIPS label stays direct input
+            if has("Name.Text") { link("Name.Text", 0) }
+            if has("Country.Text") { link("Country.Text", 1, "{{country}} · #{{seat}}") }
+            if has("Chips.Text") { link("Chips.Text", 2, numbers: true) }
+        } else {
+            for (i, f) in texts.prefix(2).enumerated() {
+                if i == 0 { link(f.id, 0) } else { link(f.id, 1, "{{country}} · {{chips}}", numbers: true) }
             }
         }
         return nil

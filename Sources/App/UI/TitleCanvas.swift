@@ -7,6 +7,7 @@ struct TitleCanvas: View {
     @Binding var selected: String?
     /// 3.0.0: a click on a box (not a drag): the editor opens that field's data link popover.
     var onTap: ((String) -> Void)? = nil
+    @Environment(\.toolSnapshot) private var snapshot
     @ViewState private var start: TitleField? = nil
     @ViewState private var guides: [CGFloat] = []
 
@@ -24,7 +25,12 @@ struct TitleCanvas: View {
                         }
                     }
                 }
-                MonitorView(fps: 30) { title.video.latest() }
+                if snapshot {
+                    // offscreen screenshots can't capture the live (GPU) preview: draw the document the same way instead
+                    if let img = Self.rendered(title.document) { Image(decorative: img, scale: 1).resizable() }
+                } else {
+                    MonitorView(fps: 30) { title.video.latest() }
+                }
                 // safe area (90 %)
                 Rectangle().stroke(Color.white.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
                     .frame(width: size.width * 0.9, height: size.height * 0.9)
@@ -66,6 +72,17 @@ struct TitleCanvas: View {
             .clipped()
         }
         .aspectRatio(16.0 / 9.0, contentMode: .fit)
+    }
+
+    /// Screenshot preview: the title document drawn at 960×540 (anim 1 = fully in).
+    private static func rendered(_ doc: TitleDocument) -> CGImage? {
+        let w = 960, h = 540
+        let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        guard let cg = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info) else { return nil }
+        TitleRenderer.draw(doc, in: cg, width: CGFloat(w), height: CGFloat(h), anim: 1,
+                           countdown: TitleInput.formatCountdown(doc.countdownSeconds), tickerTime: 0, images: TitleImageCache())
+        return cg.makeImage()
     }
 
     private func snap(_ values: [Double]) -> (Double, [Double]) {

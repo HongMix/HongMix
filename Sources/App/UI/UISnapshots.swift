@@ -86,7 +86,7 @@ enum UISnapshots {
             guard let t = titles.first(where: { engine.number(of: $0) == num }) ?? titles.first else { return "No title input" }
             return view(TitleEditorSheet(title: t, select: t.document.fields.first { $0.kind == .table }?.id)
                             .environment(engine).background(Color(white: 0.12)),
-                        size: NSSize(width: 900, height: 760), to: path)
+                        size: NSSize(width: 900, height: 960), to: path)
         case "replaysettings":
             return view(ReplaySettingsSheet().environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 720, height: 980), to: path)
