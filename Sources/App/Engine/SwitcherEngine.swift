@@ -3369,10 +3369,15 @@ final class SwitcherEngine {
             blackbox.record(.frameDrop, Lf("렌더러 프레임 드롭 %@개", "\(droppedTotal - lastDropForBlackbox)"))
         }
         lastDropForBlackbox = droppedTotal
-        if onAir && lowVolumeAlert { blackbox.record(.silence, L("Master 무음 5초 이상")) }
-        for o in outputs where o.running && o.state == Int32(MC_STATE_ERROR) {
-            blackbox.record(.outputError, Lf("%@: %@", o.config.name, o.message))
+        // 2.9.6: continuing problems are conditions: one incident while they last (and repeats within 5 min),
+        // a summary when they end (was a new incident folder every 10 s)
+        var active: [String: (kind: Blackbox.Kind, detail: String, attachment: (String, String)?)] = [:]
+        if onAir && lowVolumeAlert { active["silence"] = (.silence, L("Master 무음 5초 이상"), nil) }
+        for o in outputs where o.running && o.health == .failing {
+            active["out:\(o.id)"] = (.outputError, Lf("%@: %@", o.config.name, o.firstMessageLine),
+                                     o.message.contains("\n") ? ("output.txt", o.message) : nil)
         }
+        blackbox.conditionsTick(active)
         // recording time left
         let recs = outputs.filter { $0.running && $0.config.kind == .record }
         if recs.isEmpty && !multiCorderOn {

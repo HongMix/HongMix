@@ -162,7 +162,7 @@ final class Blackbox: ObservableObject {
         let id = UUID()
         let time: Date
         let kind: Kind
-        let detail: String
+        var detail: String
         var folder: String
     }
 
@@ -218,10 +218,96 @@ final class Blackbox: ObservableObject {
         }
     }
 
+    // MARK: continuing conditions (2.9.6)
+    /// A problem that lasts (an output in error, Master silent): one incident per continuous condition, not one
+    /// every 10 s. A condition that comes back within `conditionQuiet` adds to the same incident (count), so a
+    /// flapping link makes at most one folder per condition per 5 min. When it ends, `summary.txt` and the log say
+    /// how long and how often.
+    static let conditionQuiet: TimeInterval = 300
+    private struct Condition {
+        var incidentID: UUID
+        var folder: String
+        var baseDetail: String
+        var kind: Kind
+        var firstStart: Date
+        var start: Date?            // nil = not active now
+        var lastEnd: Date?
+        var count: Int              // times it started
+        var activeSeconds: TimeInterval
+    }
+    private var conditions: [String: Condition] = [:]
+
+    /// Main thread, once a second: every condition active now (key → kind, detail, optional attachment).
+    /// Keys missing from `active` have ended.
+    func conditionsTick(_ active: [String: (kind: Kind, detail: String, attachment: (String, String)?)], now: Date = Date()) {
+        for (key, a) in active {
+            if var c = conditions[key] {
+                if c.start == nil {                                   // came back
+                    c.start = now
+                    c.count += 1
+                    conditions[key] = c
+                    updateDetail(c)
+                }
+                continue
+            }
+            guard let inc = record(a.kind, a.detail, attachment: a.attachment, force: true) else { continue }
+            conditions[key] = Condition(incidentID: inc.id, folder: inc.folder, baseDetail: a.detail, kind: a.kind,
+                                        firstStart: now, start: now, lastEnd: nil, count: 1, activeSeconds: 0)
+        }
+        for (key, var c) in conditions where active[key] == nil {
+            if let st = c.start {                                     // just ended: summary
+                c.activeSeconds += now.timeIntervalSince(st)
+                c.start = nil
+                c.lastEnd = now
+                conditions[key] = c
+                updateDetail(c)
+                writeSummary(c, ended: now)
+            } else if let end = c.lastEnd, now.timeIntervalSince(end) >= Self.conditionQuiet {
+                conditions[key] = nil                                 // quiet for 5 min: the next one is a new incident
+            }
+        }
+    }
+
+    private static func durationText(_ t: TimeInterval) -> String {
+        let s = Int(t.rounded())
+        return s >= 60 ? Lf("%@분 %@초", "\(s / 60)", "\(s % 60)") : Lf("%@초", "\(s)")
+    }
+
+    private func updateDetail(_ c: Condition) {
+        guard let k = incidents.firstIndex(where: { $0.id == c.incidentID }) else { return }
+        var d = c.baseDetail
+        if c.count > 1 { d += " · " + Lf("%@회", "\(c.count)") }
+        if c.start == nil { d += " · " + Lf("끝남 (총 %@)", Self.durationText(c.activeSeconds)) }
+        else if c.count > 1 { d += " · " + L("다시 발생") }
+        incidents[k].detail = d
+    }
+
+    private func writeSummary(_ c: Condition, ended: Date) {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        let text = """
+            \(kindLabel(c.kind)): \(c.baseDetail)
+            \(L("처음 발생")): \(f.string(from: c.firstStart))
+            \(L("마지막 끝남")): \(f.string(from: ended))
+            \(L("발생 횟수")): \(c.count)
+            \(L("문제 지속 시간 합계")): \(Self.durationText(c.activeSeconds))
+
+            """
+        let line = "\(f.string(from: ended))\t\(kindLabel(c.kind))\t"
+            + Lf("끝남 · %@회 · 총 %@", "\(c.count)", Self.durationText(c.activeSeconds))
+            + "\t\((c.folder as NSString).lastPathComponent)\n"
+        let folder = c.folder
+        queue.async {
+            if let d = text.data(using: .utf8) { Self.write(d, to: folder, name: "summary.txt") }
+            Self.appendLog(line)
+        }
+    }
+
     /// `attachment`: a text file written into the incident folder (e.g. "srt.txt" — the link's last 30 s).
-    func record(_ kind: Kind, _ detail: String, attachment: (String, String)? = nil) {
+    /// `force`: skip the 10 s same-kind limit (a new continuing condition, see `conditionsTick`).
+    @discardableResult
+    func record(_ kind: Kind, _ detail: String, attachment: (String, String)? = nil, force: Bool = false) -> Incident? {
         // the same kind of problem at most once every 10 s
-        if let t = lastOf[kind], Date().timeIntervalSince(t) < 10 { return }
+        if !force, let t = lastOf[kind], Date().timeIntervalSince(t) < 10 { return nil }
         let now = Date()
         lastOf[kind] = now
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd_HH-mm-ss"
@@ -243,6 +329,7 @@ final class Blackbox: ObservableObject {
         if incidents.count > 200 { incidents.removeLast() }
         pendingAfter.append((inc.id, 10))
         Self.pruneSoon()
+        return inc
     }
 
     /// 2.9.3: the Incidents folder grew without end (a flapping link adds a folder every 10 s). Keeps the newest
@@ -292,7 +379,9 @@ final class Blackbox: ObservableObject {
 
     private func logLine(_ i: Incident) -> String {
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        return "\(f.string(from: i.time))\t\(kindLabel(i.kind))\t\(i.detail)\t\((i.folder as NSString).lastPathComponent)\n"
+        // 2.9.6: one line per incident (FFmpeg's multi-line log goes into the folder, not here)
+        let detail = i.detail.replacingOccurrences(of: "\n", with: " | ")
+        return "\(f.string(from: i.time))\t\(kindLabel(i.kind))\t\(detail)\t\((i.folder as NSString).lastPathComponent)\n"
     }
 
     /// Blackbox queue.
