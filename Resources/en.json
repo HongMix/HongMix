@@ -3455,5 +3455,7 @@
   "충돌 반복": "Crash loop",
   "30초 안에 두 번 종료되어 다시 시작했습니다. NDI 입력을 1초 간격으로 하나씩 연결합니다.": "HongMix stopped twice within 30 seconds and was restarted. NDI inputs connect one at a time, 1 second apart.",
   "GPU 대기 한 번 (실험적)": "One GPU wait (experimental)",
-  "Program·Preview·버스·디스플레이가 패스마다가 아니라 프레임마다 한 번만 GPU를 기다립니다. 렌더는 조금 빨라지지만, 시험에서 NDI로 되돌려 받는 소리의 끊김이 늘었습니다. 앱을 다시 시작하면 적용됩니다.": "Program, Preview, buses and displays wait for the GPU once per frame instead of once per pass. Rendering gets a little faster, but in testing, sound received back over NDI had more dropouts. Takes effect when the app restarts."
+  "Program·Preview·버스·디스플레이가 패스마다가 아니라 프레임마다 한 번만 GPU를 기다립니다. 렌더는 조금 빨라지지만, 시험에서 NDI로 되돌려 받는 소리의 끊김이 늘었습니다. 앱을 다시 시작하면 적용됩니다.": "Program, Preview, buses and displays wait for the GPU once per frame instead of once per pass. Rendering gets a little faster, but in testing, sound received back over NDI had more dropouts. Takes effect when the app restarts.",
+  "Chromium 별도 프로세스 (실험적)": "Chromium in a separate process (experimental)",
+  "Chromium을 HongMix 안에 올리지 않고 작은 도우미 프로그램(HongMix Web Host)에서 돌립니다. Chromium이 앱 전체의 메모리 관리를 바꾸지 않아 NDI 수신과 함께 쓸 때 더 안전합니다. 도우미가 멈추면 브라우저 입력을 1·2·4초 뒤 다시 엽니다. 화면은 GPU로 넘겨받아 한 번 더 복사합니다. 켜면 브라우저 입력을 언제든 Chromium으로 열 수 있습니다. 앱을 다시 시작하면 적용됩니다.": "Runs Chromium in a small helper program (HongMix Web Host) instead of inside HongMix. Chromium then can't change how the whole app manages memory, which is safer alongside NDI receive. If the helper stops, browser inputs reopen after 1, 2 and 4 seconds. Pages arrive over the GPU with one extra copy. While on, browser inputs can use Chromium at any time. Takes effect when the app restarts."
 }
