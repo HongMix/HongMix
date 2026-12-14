@@ -112,7 +112,7 @@ While recording, the section shows **Time left on this disk** and the backup fil
 
 <img src="../../screenshots/2.9.0/encoding-en.png" width="640" alt="SRT CBR encoding">
 
-- While connecting, reconnecting or in error, **STREAM** blinks orange; once connected it is red. The **Stream monitor** shows the last 60 seconds of bitrate (orange = drops), SRT RTT and loss, and reconnects.
+- While connecting, reconnecting or in error, **STREAM** blinks orange; once connected it is red. A failed connection says why: the server refused the stream key (expired or single-use key, or the live isn't set up, e.g. Facebook Live Producer), the secure connection (RTMPS) failed, the server address can't be found, or the server can't be reached (port/firewall). FFmpeg's own message is on the line below and on hover. The **Stream monitor** shows the last 60 seconds of bitrate (orange = drops), SRT RTT and loss, and reconnects.
 - **Dual Path (Backup Stream)**: makes one more output with the same settings and sends it to a second server (YouTube's backup URL, a second SRT address).
 - **Broadcast delay**: see [Broadcast delay and DUMP](#broadcast-delay-and-dump).
 - **Return feed (SRT, back to the field)**: choose it under Add Output. It sends the program picture back to the field as an SRT listener. It runs independently of STREAM.
