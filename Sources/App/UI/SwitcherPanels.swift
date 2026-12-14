@@ -627,12 +627,22 @@ struct InputGrid: View {
                             .clipShape(RoundedRectangle(cornerRadius: 4))
                         }
 
-                        LazyVGrid(columns: inputDockLeft
-                                  ? [GridItem(.flexible(minimum: 180, maximum: 260), spacing: 6, alignment: .top)]
-                                  : [GridItem(.adaptive(minimum: widths.0, maximum: widths.1), spacing: 6, alignment: .top)],
-                                  alignment: .leading, spacing: 6) {
-                            ForEach(expandedInputs) { input in
-                                InputBox(input: input, number: engine.number(of: input), sheet: $sheet, compactDock: inputDockLeft)
+                        if TileFlow.enabled {
+                            // 2.9.6 option: every tile built once, so a scroll step does no SwiftUI work
+                            TileFlowLayout(minWidth: inputDockLeft ? 180 : widths.0, maxWidth: inputDockLeft ? 260 : widths.1,
+                                           spacing: 6) {
+                                ForEach(expandedInputs) { input in
+                                    InputBox(input: input, number: engine.number(of: input), sheet: $sheet, compactDock: inputDockLeft)
+                                }
+                            }
+                        } else {
+                            LazyVGrid(columns: inputDockLeft
+                                      ? [GridItem(.flexible(minimum: 180, maximum: 260), spacing: 6, alignment: .top)]
+                                      : [GridItem(.adaptive(minimum: widths.0, maximum: widths.1), spacing: 6, alignment: .top)],
+                                      alignment: .leading, spacing: 6) {
+                                ForEach(expandedInputs) { input in
+                                    InputBox(input: input, number: engine.number(of: input), sheet: $sheet, compactDock: inputDockLeft)
+                                }
                             }
                         }
                     }
