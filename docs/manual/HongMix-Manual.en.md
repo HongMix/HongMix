@@ -39,6 +39,7 @@ Each chapter follows the same pattern: **where it is → what it does → step b
 | [18. Projects and backups](#18-projects-and-backups) | Save and open, autosave, session backups and recovery, what a project holds, moving to another Mac |
 | [19. Performance and diagnostics](#19-performance-and-diagnostics) | Top-bar figures, Statistics and Health Graphs, black box, MultiView under load, logs, a test run, problem reports |
 | [20. Glossary](#20-glossary) | Program/Preview, overlays, buses, ISO, NDI/SRT, 59.94 vs 60, p/i, LUT and the other terms the app uses |
+| [21. ME 2 (second M/E)](#21-me-2-second-me) | A second switcher: own Program, overlays, FTB and audio bus; destination per input, tally |
 
 **Appendices** (in chapter 16)
 - [Appendix A. Field checklist](#appendix-a-field-checklist)
@@ -3210,5 +3211,72 @@ Words that appear on HongMix's screens and in this manual, in short. The link af
 | **Data Source** | A spreadsheet, CSV, JSON or similar whose values fill title fields ([Chapter 8](#data-sources)) |
 | **Talent Cue** | Stage timer and messages for the people on stage ([Chapter 9](#talent-cue-stage-timer-and-messages)) |
 | **Project / session** | A project is a saved `.bmix` file; the session is what is open now, saved automatically ([Chapter 18](#18-projects-and-backups)) |
+
+---
+
+---
+
+## 21. ME 2 (second M/E)
+
+ME 2 is a second switcher next to the main one (ME 1), with its own Preview and Program, four overlays, its own transition and FTB, and its own sound bus. Typical use: the hall screen shows ME 1 and the livestream shows ME 2, so commercials or a countdown go to only one of them.
+
+ME 2 is **off by default**. While it is off it renders nothing and costs no CPU or GPU, the main window looks as before, and every ME 2 command (keys, MIDI, Companion, API) is ignored with the answer `ME 2 off`.
+
+### Turn it on in 3 steps
+
+Open **Settings › ME 2**:
+
+1. **Where does ME 2 go?** Tick Output 2–4, NDI and/or a monitor (for example Output 3 = the hall screen). NDI sends as "HongMix ME 2".
+2. **Sound.** The bus (A–G) that carries ME 2's sound, or none. Master keeps ME 1's sound.
+3. **ME 2 multiview.** Show the ready-made **ME 2** layout (big ME 2 Program, ME 2 Preview, ME 1 Program and inputs) in the ME 2 window or on a monitor, or not at all.
+
+Then press **Turn ME 2 on**. With the ME 2 window chosen in step 3 it opens by itself; it is always under **Tools › ME 2** (⌥⌘2).
+
+### The ME 2 window
+
+- **Monitors.** Big **ME 2 PROGRAM** (red), **ME 2 PREVIEW** (green), and a small **ME 1 PROGRAM** to compare.
+- **Input cells.** 4, 8, 12 or 16 cells. Click = ME 2 Preview, double-click = straight to ME 2 Program, drag an input tile onto a cell to change it. Colours: orange = on ME 2 Program, green = on ME 2 Preview, red = on ME 1 (Program).
+- **Keys.** ME 2 CUT, ME 2 AUTO (right-click: effect and length), Overlay 1–4, ME 2 FTB, STINGER (right-click: the clip and cut point; by default ME 1's Stinger 1), **CUT both / AUTO both** (ME 1's Preview to both MEs at once) and the Master keys.
+- **Follow ME 1 / Own.** While ME 2 follows, it copies every switch made on ME 1. Switching anything on ME 2 makes it **Own**; **Follow ME 1** brings it back (ME 2 then takes ME 1's Program with its own AUTO).
+- **Turn ME 2 off.** If an output, stream, recording or multiview still shows ME 2, HongMix lists what would go black and asks first. ME 2's overlays, FTB and the Master keys turn off with it, and the bus sends come back smoothly.
+
+**Main window:** unchanged. If you want ME 2 there too, tick **Show the ME 2 row under the main window** in Settings › ME 2 (off by default).
+
+### Destination per input
+
+In **Input settings › General › Destination (ME 2)**:
+
+| Destination | What happens |
+|---|---|
+| Normal | Goes where you switch it; ME 2 comes along while it follows ME 1. |
+| Always both | Always on both MEs, for example an intro video, even while ME 2 is on its own. |
+| Only ME 1 | Never on ME 2 (for example a countdown for the hall). |
+| Only ME 2 | Never on ME 1: switched on ME 1 it goes to ME 2 only (commercials for the stream). With **When it ends, ME 2 follows ME 1 again** ME 2 returns to ME 1's picture when the clip ends. |
+
+### Overlays and Master
+
+- **Overlay 1–4** are set up the same on both MEs; on/off is per ME. Right-click an ME 2 key to give ME 2 a different input.
+- **Master Overlay 1–2** go on and off on **both** MEs at once, above everything. Set them up in **Tools › Overlay Settings…** (shown while ME 2 is on).
+- **Master FTB** takes both MEs and the Master Overlays to black. Each ME's own FTB only darkens that ME.
+- Tally: Master Overlays count as on air everywhere (tiles, MultiView, NDI, MIDI LEDs, Companion, web tally).
+
+### Where else ME 2 can go
+
+Choose **ME 2** as the source of an output (Record, Stream, NDI…), of Output 2–4, of an output window or monitor, and as a MultiView cell (**ME 2 Program**, **ME 2 Preview**). ME 2 is only rendered while something shows it. A project saved with ME 2 on an output still opens in older HongMix versions (that output shows Program there).
+
+### Companion
+
+Use the **HongMix module** (hongmix-switcher, 0.4.0 or later), not the vMix module. It has ME 2 actions (Preview input, Cut, Auto, overlays 1–4, FTB, Cut/Auto both, follow/own, Master FTB, ME 2 on/off), feedbacks (orange = ME 2 Program, green = ME 2 Preview, ME 2 on, ME 2 FTB, Master FTB), the variables `me2_on`, `me2_program`, `me2_preview`, and a preset page **ME 2** with 32 buttons. Feedback is pushed live.
+
+### MIDI and X-Touch
+
+- **MIDI learn** (Settings › MIDI): while ME 2 is on, the function list has an **ME 2** section (ME 2 PreviewInput, Cut, Auto, overlays, FTB, Stinger, CutBoth, AutoBoth, Follow/Own, Master Overlays, Master FTB, ME2OnOff). LEDs show ME 2's tally (red = ME 2 Program, green = ME 2 Preview); on/off keys light while on.
+- **ME 1 / ME 2 layer:** learn one key as **ME 1 / ME 2 layer**. On the ME 2 layer your normal switching keys (Preview, Cut, Auto, overlays, FTB) work ME 2 and their LEDs show ME 2. If ME 2 is turned off, the next press does nothing and the layer goes back to ME 1.
+- **X-Touch:** **F1** switches the ME 2 layer. SELECT then puts the input on ME 2 Preview, the bottom row shows "ME2 n" and the scribble colours show ME 2's tally. Faders stay the audio mixer.
+- No keyboard shortcuts are set for ME 2 except ⌥⌘2 (window); add your own in Settings › Shortcuts.
+
+### API
+
+See [FUNCTIONS.md](../FUNCTIONS.md): `ME2On` / `ME2Off` / `ME2OnOff` (off is refused while ME 2 is in use unless `Value=Force`), `CutBoth`, `AutoBoth`, `ME2Follow`, `ME2Own`, `MasterFadeToBlack`, `MasterOverlay1In` … Switching functions also take `Mix=1` for ME 2 (kept for compatibility). `/api/state` has `me2` and `master`, and every input a `me2Tally` (1 = ME 2 Program, 2 = ME 2 Preview).
 
 ---

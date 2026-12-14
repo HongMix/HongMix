@@ -1,6 +1,6 @@
 {
 	"name": "companion-module-hongmix-switcher",
-	"version": "0.3.0",
+	"version": "0.4.0",
 	"description": "Bitfocus Companion module for HongMix, the Apple Silicon broadcast switcher",
 	"main": "src/main.js",
 	"type": "module",

@@ -15,7 +15,7 @@ HongMix는 HTTP(`http://<IP>:8088/api/?Function=이름&Input=…&Value=…`)와 
 **응답**
 
 - 성공: HTTP는 `Function completed successfully.`, TCP는 `FUNCTION OK 이름`.
-- 실패: HTTP는 400(인자가 없거나 틀림), 403(이 기기에서는 허용 안 됨), 409(지금 상태에서는 할 수 없음: 출력이 없음, 창이 닫힘 등)과 이유를 본문에 담아 돌려줍니다. 500은 실제 내부 오류일 때만입니다 (2.9.6부터. 전에는 모든 거절이 500). TCP는 `FUNCTION ER 메시지`.
+- 실패: HTTP는 500과 메시지, TCP는 `FUNCTION ER 메시지`.
 - 일부러 구현하지 않은 함수는 `Not supported in HongMix: 이름`, 없는 함수는 `Function not found: 이름`으로 답합니다.
 - `Function` 없이 `/api`를 열면 상태 XML을 돌려줍니다.
 
@@ -54,6 +54,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [웹 브라우저 (Browser)](#웹-브라우저-browser) | 9 | 9 | 1 |
 | [NDI / SRT / OMT](#ndi--srt--omt) | 4 | 4 | 2 |
 | [멀티뷰 · 모니터 · MultiLayout (MultiView)](#멀티뷰--모니터--multilayout-multiview) | 15 | 17 | 12 |
+| [ME 2 · Master Overlay](#me-2--master-overlay) | 10 | 21 | 21 |
 | [리플레이 (Replay)](#리플레이-replay) | 33 | 46 | 2 |
 | [Talent Cue · 프롬프터 (Talent/Prompter)](#talent-cue--프롬프터-talentprompter) | 20 | 20 | 20 |
 | [스코어보드 (Scoreboard)](#스코어보드-scoreboard) | 4 | 4 | 4 |
@@ -61,7 +62,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [창 · 화면 (Windows & UI)](#창--화면-windows--ui) | 17 | 18 | 18 |
 | [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 60 | 67 | 45 |
 | [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 23 | 23 | 23 |
-| **합계** | **498** | **679** | **274** |
+| **합계** | **508** | **700** | **295** |
 
 ## 전환 (Transition)
 
@@ -459,6 +460,21 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `MultiLayoutBoxInput` <sup>HM</sup> | [Input=MultiLayout], Value=box (1–8),input (empty/0 = none) | 상자의 입력을 바꿉니다 (크로스페이드). |
 | `MultiLayoutBoxOn` <sup>HM</sup> | [Input=MultiLayout], Value=box (1–8) | 지금 장면에서 상자를 애니메이션으로 보입니다. |
 | `MultiLayoutBoxOff` <sup>HM</sup> | [Input=MultiLayout], Value=box (1–8) | 상자를 애니메이션으로 숨깁니다. |
+
+## ME 2 · Master Overlay
+
+| 함수 | 파라미터 | 동작 |
+|---|---|---|
+| `ME2On / ME2Off / ME2OnOff` <sup>HM</sup> | [Value=Force] | ME 2(두 번째 M/E)를 켜고 끕니다. ME2On은 설정 › ME 2(보낼 곳, 소리 버스, 멀티뷰)를 씁니다. 출력·스트림·녹화·멀티뷰가 ME 2를 쓰고 있으면 끄기를 거절합니다(`ME 2 in use: …`). Value=Force면 그래도 끕니다. ME 2가 꺼져 있으면 ME 2·Master 함수는 모두 `ME 2 off`로 답하고 아무것도 하지 않습니다. 전환 함수에 `Mix=1`을 주면 ME 2에서 실행합니다(호환용). Companion은 HongMix 모듈의 ME 2 동작을 쓰세요. |
+| `SetMEName` <sup>HM</sup> | Value=2,name | ME 2의 이름 (Value=2,이름). |
+| `SetME2Transition` <sup>HM</sup> | Value=effect[,ms] | ME 2 AUTO 트랜지션 (Fade, Merge, Wipe, Slide, Fly, CrossZoom, Zoom)과 시간. |
+| `SetME2AudioBus` <sup>HM</sup> | Value=A\|B\|C\|D\|E\|F\|G\|None | ME 2 소리(ME 2 화면을 따라감)를 보낼 버스. Master는 계속 ME 1의 소리입니다. ME 2가 버스를 놓으면 원래 보내기가 서서히 돌아옵니다. |
+| `ME2Follow / ME2Own` <sup>HM</sup> |  | ME 2가 ME 1을 따라가기 (ME 1의 Program을 ME 2의 AUTO로 가져옴) / 따로 전환. ME 2에서 직접 전환하면 Own이 됩니다. |
+| `CutBoth / AutoBoth` <sup>HM</sup> | [Input] | ME 1의 Preview를 두 ME에 동시에 CUT / AUTO. ME 1 전용 / ME 2 전용 입력은 다른 ME에 올라가지 않습니다. |
+| `SetInputDestination` <sup>HM</sup> | Input, Value=Normal\|Both\|ME1\|ME2 | 입력의 ME 대상 (Normal이 아니면 XML에 `hmDestination`). |
+| `SetME2Stinger` <sup>HM</sup> | Value=input[,cut point ms] or None | ME 2의 스팅어 클립 (`Stinger1 Mix=1`). None = ME 1의 Stinger 1과 같게. 같은 클립을 두 ME에서 동시에 재생할 수 없습니다. |
+| `MasterOverlay1–2/In/Out/Off` <sup>HM</sup> | [Input] | 두 ME 모두 위에 보이는 Master Overlay 1–2 (ME 2가 켜져 있을 때만). Input이 없으면 그 채널의 마지막 입력. |
+| `MasterFadeToBlack` <sup>HM</sup> |  | 두 ME와 Master Overlay를 검게 (켜기/끄기, ME 2가 켜져 있을 때만). |
 
 ## 리플레이 (Replay)
 

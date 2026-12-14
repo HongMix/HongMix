@@ -15,6 +15,19 @@ struct MIDISettingsView: View {
                                  "StartStopStreaming", "Audio", "SetFader", "SetVolume", "SetMasterVolume",
                                  "ReplayPlay", "VideoCueGo", "VideoCueStop", "MultiLayoutNext", "MultiLayoutPrevious", "NextItem", "NextPicture", "PreviousPicture", "PTZPresetRecall"]
 
+    /// 2.9.6: ME 2 keys (shown while ME 2 is on): "Function|1" = sent with Mix=1, "Function|" = ME 2's own function.
+    /// MIDILayer = one "ME 1 / ME 2" key: on ME 2 the same switching keys work ME 2.
+    private static let me2: [(tag: String, title: String)] = [
+        ("MIDILayer|", "ME 1 / ME 2 layer"),
+        ("PreviewInput|1", "ME 2 PreviewInput"), ("CutDirect|1", "ME 2 CutDirect"), ("Cut|1", "ME 2 Cut"), ("Fade|1", "ME 2 Auto (Fade)"),
+        ("OverlayInput1|1", "ME 2 OverlayInput1"), ("OverlayInput2|1", "ME 2 OverlayInput2"),
+        ("OverlayInput3|1", "ME 2 OverlayInput3"), ("OverlayInput4|1", "ME 2 OverlayInput4"),
+        ("FadeToBlack|1", "ME 2 FadeToBlack"), ("Stinger1|1", "ME 2 Stinger1"),
+        ("CutBoth|", "CutBoth"), ("AutoBoth|", "AutoBoth"), ("ME2Follow|", "ME2Follow"), ("ME2Own|", "ME2Own"),
+        ("MasterOverlay1|", "MasterOverlay1"), ("MasterOverlay2|", "MasterOverlay2"), ("MasterFadeToBlack|", "MasterFadeToBlack"),
+        ("ME2OnOff|", "ME2OnOff"),
+    ]
+
     private var device: MIDIControl.Device? { midi.devices.first { $0.id == deviceID } ?? midi.devices.first }
     private var shown: [MIDIMapping] {
         guard let d = device else { return midi.mappings }
@@ -74,6 +87,11 @@ struct MIDISettingsView: View {
             Section(L("학습")) {
                 Picker(L("기능"), selection: $function) {
                     ForEach(Self.common, id: \.self) { Text($0).tag($0) }
+                    if engine.me2 != nil || function.contains("|") {
+                        Section("ME 2") {
+                            ForEach(Self.me2, id: \.tag) { Text($0.title).tag($0.tag) }
+                        }
+                    }
                 }
                 LabeledContent(L("입력")) {
                     TextField("", text: $input, prompt: Text(L("번호 또는 이름")))
@@ -91,8 +109,10 @@ struct MIDISettingsView: View {
                         Button(L("취소")) { midi.cancelLearn() }
                     } else {
                         Button(L("학습")) {
-                            midi.startLearn(MIDIActionDraft(function: function, input: input.trimmingCharacters(in: .whitespaces),
-                                                            value: value.trimmingCharacters(in: .whitespaces)))
+                            let parts = function.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+                            midi.startLearn(MIDIActionDraft(function: parts[0], input: input.trimmingCharacters(in: .whitespaces),
+                                                            value: value.trimmingCharacters(in: .whitespaces),
+                                                            mix: parts.count > 1 ? parts[1] : ""))
                         }
                         .keyboardShortcut(.defaultAction)
                         Spacer()

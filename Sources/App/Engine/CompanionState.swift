@@ -52,6 +52,7 @@ enum CompanionState {
             case .program, .programWithout: token = "Program"
             case .preview: token = "Preview"
             case .clean: token = "Clean"
+            case .me(let n): token = "ME\(n)"
             case .multiview, .multiviewID: token = "MultiView"
             case .overlaysAlpha, .overlaysAlphaStraight: token = "Alpha"
             default: token = ""
@@ -84,6 +85,7 @@ enum CompanionState {
         ] as [String: Any]
         d["captions"] = e.captions.running
         d["replayRecording"] = ReplayEngine.shared.recording
+        MixEffectsAPI.state(e, &d)          // 2.9.6: "me2" ({"on": false} while off) and "master"
         extra(e, &d)
         return d
     }

@@ -4,7 +4,7 @@
 	"id": "hongmix-switcher",
 	"name": "HongMix",
 	"shortname": "hongmix",
-	"description": "Control HongMix: switching, overlays, recording, Video Cue, MultiLayouts, Talent Cue and every API function \u2014 with pushed live feedback",
+	"description": "Control HongMix: switching, ME 2, overlays, recording, Video Cue, MultiLayouts, Talent Cue and every API function \u2014 with pushed live feedback",
 	"version": "0.0.0",
 	"license": "MIT",
 	"repository": "git+https://github.com/HongMix/HongMix.git",

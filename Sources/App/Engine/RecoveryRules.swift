@@ -16,6 +16,11 @@ struct LiveState: Codable, Equatable {
         replay = try c.decodeIfPresent(Bool.self, forKey: .replay) ?? false
         overlays = try c.decodeIfPresent([Int: UUID].self, forKey: .overlays) ?? [:]
         media = try c.decodeIfPresent([UUID: Media].self, forKey: .media) ?? [:]
+        ftb = try c.decodeIfPresent(Bool.self, forKey: .ftb) ?? false
+        me2Overlays = try c.decodeIfPresent([Int: UUID].self, forKey: .me2Overlays) ?? [:]
+        me2FTB = try c.decodeIfPresent(Bool.self, forKey: .me2FTB) ?? false
+        masterOverlays = try c.decodeIfPresent([Int: UUID].self, forKey: .masterOverlays) ?? [:]
+        masterFTB = try c.decodeIfPresent(Bool.self, forKey: .masterFTB) ?? false
     }
 
     struct Media: Codable, Equatable {
@@ -34,13 +39,25 @@ struct LiveState: Codable, Equatable {
     var overlays: [Int: UUID] = [:]
     /// media inputs: playing and where
     var media: [UUID: Media] = [:]
+    /// 2.9.6: fade to black of ME 1, and ME 2's overlays / FTB and the Master Overlays / FTB (ME 2 itself comes back
+    /// with the project). A show that was black must not come back with live picture.
+    var ftb = false
+    var me2Overlays: [Int: UUID] = [:]
+    var me2FTB = false
+    var masterOverlays: [Int: UUID] = [:]
+    var masterFTB = false
 
     /// Something worth restoring.
-    var hasLive: Bool { !outputs.isEmpty || multiCorder || replay || !overlays.isEmpty }
+    var hasLive: Bool {
+        !outputs.isEmpty || multiCorder || replay || !overlays.isEmpty
+            || ftb || !me2Overlays.isEmpty || me2FTB || !masterOverlays.isEmpty || masterFTB
+    }
 
     /// Same live set, ignoring playheads (they move every second).
     func sameLive(as o: LiveState) -> Bool {
         outputs == o.outputs && multiCorder == o.multiCorder && replay == o.replay && overlays == o.overlays && clean == o.clean
+            && ftb == o.ftb && me2Overlays == o.me2Overlays && me2FTB == o.me2FTB
+            && masterOverlays == o.masterOverlays && masterFTB == o.masterFTB
             && media.mapValues(\.playing) == o.media.mapValues(\.playing)
     }
 }

@@ -187,5 +187,51 @@ export function presetDefinitions(state) {
 		[{ feedbackId: 'changes_waiting', options: {}, style: { bgcolor: YELLOW, color: BLACK } }])
 	S.push({ id: 'changes', name: 'Changes (On take)', definitions: ['changes_mode', 'changes_apply'] })
 
+	// ME 2 (HongMix 2.9.6+): a 32-button page (4 rows of 8). Row 1–2: inputs 1–16 to ME 2 Preview
+	// (orange = ME 2 Program, green = ME 2 Preview); row 3: CUT, AUTO, overlays 1–4, FTB, follow;
+	// row 4: CUT both, AUTO both, Master FTB, ME 2 on/off and input names of ME 2 Program / Preview.
+	const me2Pvw = (n) => {
+		const id = `me2_pvw${n}`
+		p[id] = simple(`ME 2 Preview: input ${n}`, `ME2\n$(hongmix:input_${n}_name)`, 'me2_preview_input', { input: String(n) }, [
+			{ feedbackId: 'me2_program', options: { input: String(n) }, style: { bgcolor: ORANGE, color: BLACK } },
+			{ feedbackId: 'me2_preview', options: { input: String(n) }, style: { bgcolor: GREEN } },
+		], 'auto')
+		return id
+	}
+	const me2Inputs = Array.from({ length: 16 }, (_, k) => me2Pvw(k + 1))
+	p.me2_cut = simple('ME 2 Cut', 'ME2\nCUT', 'me2_cut', {}, [], '18')
+	p.me2_auto = simple('ME 2 Auto', 'ME2\nAUTO', 'me2_auto', {}, [], '18')
+	for (let ch = 1; ch <= 4; ch++) {
+		p[`me2_ovl${ch}`] = simple(`ME 2 overlay ${ch} (red = on)`, `ME2\nOVL ${ch}`, 'me2_overlay', { channel: String(ch), input: '' }, [
+			{ feedbackId: 'state_value', options: { path: `me2.overlays.${ch - 1}.on`, op: 'truthy', value: '' }, style: { bgcolor: RED } },
+		])
+	}
+	p.me2_ftb = simple('ME 2 FTB', 'ME2\nFTB', 'me2_ftb', {}, [{ feedbackId: 'me2_ftb', options: {}, style: { bgcolor: RED } }])
+	p.me2_follow = simple('ME 2 follows ME 1 (yellow)', 'ME2\nFOLLOW', 'me2_follow', { mode: 'ME2Follow' },
+		[{ feedbackId: 'me2_follow', options: {}, style: { bgcolor: YELLOW, color: BLACK } }])
+	p.me2_own = simple('ME 2 own switching', 'ME2\nOWN', 'me2_follow', { mode: 'ME2Own' })
+	p.cut_both = simple('Cut both', 'CUT\nBOTH', 'cut_both')
+	p.auto_both = simple('Auto both', 'AUTO\nBOTH', 'auto_both')
+	p.master_ftb = simple('Master FTB (both MEs)', 'MASTER\nFTB', 'master_ftb', {}, [{ feedbackId: 'master_ftb', options: {}, style: { bgcolor: RED } }])
+	p.me2_onoff = simple('ME 2 on / off (orange = on)', 'ME 2\nON/OFF', 'me2_onoff', { mode: 'ME2OnOff' },
+		[{ feedbackId: 'me2_on', options: {}, style: { bgcolor: ORANGE, color: BLACK } }])
+	p.me2_pgm_name = simple('ME 2 Program (name)', 'ME2 PGM\n$(hongmix:me2_program_name)', 'me2_cut', {},
+		[{ feedbackId: 'me2_on', options: {}, style: { bgcolor: ORANGE, color: BLACK } }], 'auto')
+	p.me2_pvw_name = simple('ME 2 Preview (name, press = cut)', 'ME2 PVW\n$(hongmix:me2_preview_name)', 'me2_cut', {},
+		[{ feedbackId: 'me2_on', options: {}, style: { bgcolor: GREEN } }], 'auto')
+	p.me2_ftb_state = simple('ME 2 FTB (state)', 'ME2 FTB', 'me2_ftb', {}, [{ feedbackId: 'me2_ftb', options: {}, style: { bgcolor: RED } }])
+	const me2Row3 = ['me2_cut', 'me2_auto', 'me2_ovl1', 'me2_ovl2', 'me2_ovl3', 'me2_ovl4', 'me2_ftb', 'me2_follow']
+	const me2Row4 = ['cut_both', 'auto_both', 'master_ftb', 'me2_own', 'me2_onoff', 'me2_pgm_name', 'me2_pvw_name', 'me2_ftb_state']
+	S.push({
+		id: 'me2',
+		name: 'ME 2',
+		description: 'ME 2 (Settings › ME 2 in HongMix). Orange = ME 2 Program, green = ME 2 Preview. 32 buttons.',
+		definitions: [
+			{ id: 'me2_inputs', type: 'simple', name: 'ME 2 Preview (inputs 1–16)', presets: me2Inputs },
+			{ id: 'me2_keys', type: 'simple', name: 'ME 2 keys', presets: me2Row3 },
+			{ id: 'me2_both', type: 'simple', name: 'Both MEs and Master', presets: me2Row4 },
+		],
+	})
+
 	return { structure: S, presets: p }
 }

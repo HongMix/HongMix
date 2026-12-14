@@ -495,7 +495,8 @@ final class AudioMixer: ObservableObject {
     /// active (setOwnClockActive), a call from the render loop mixes nothing and returns 0, so the mix can never
     /// be ticked twice (two threads draining the input rings) even if both still call it.
     @discardableResult
-    func mix(inputs: [InputSource], weights: [UUID: Float], frames requested: Int, isoIDs: Set<UUID>, minus: [UUID: UUID] = [:],
+    func mix(inputs: [InputSource], weights: [UUID: Float], me2: (bus: Int, weights: [UUID: Float])? = nil,
+             frames requested: Int, isoIDs: Set<UUID>, minus: [UUID: UUID] = [:],
              fromOwnClock: Bool = false) -> Int {
         if ownClockActive != fromOwnClock {
             // render loop while the own clock runs: nothing (no double tick). Own clock while it is off
@@ -566,7 +567,8 @@ final class AudioMixer: ObservableObject {
             // A file input being cued for a transition must be allowed to fill its PCM
             // ring before it becomes audible. Keep the queued samples instead of draining
             // them into zero-gain preview blocks.
-            if input.audioMixHeld && params.followsVideo && (weights[input.id] ?? 0) <= 0 {
+            let w1 = weights[input.id] ?? 0, w2 = me2?.weights[input.id] ?? 0
+            if input.audioMixHeld && params.followsVideo && w1 <= 0 && w2 <= 0 {
                 meterScratch[input.id] = (0, 0)
                 if let iso = isoBufs[input.id] { iso.initialize(repeating: 0, count: n * 2) }
                 input.auChain.skipBlock()      // Audio Units fade back in from dry
@@ -589,8 +591,9 @@ final class AudioMixer: ObservableObject {
             // per-sample DSP. Keep the first block after a live fade in the normal path so the
             // gain ramp reaches zero cleanly; ISO recording and transition pre-roll also
             // retain their existing full processing paths.
-            let offAir = params.followsVideo && (weights[input.id] ?? 0) <= 0
-                && input.mixLastGains[0] == 0 && input.mixLastGains[1] == 0 && !isoIDs.contains(input.id) && !input.audioMixHeld
+            let offAir = params.followsVideo && w1 <= 0 && w2 <= 0
+                && input.mixLastGains[0] == 0 && input.mixLastGains[1] == 0 && input.mixLastGains[2] == 0
+                && !isoIDs.contains(input.id) && !input.audioMixHeld
             if offAir && !live {
                 if syncFadeIn[input.id] != nil { syncFadeIn.removeValue(forKey: input.id) }
                 // Off air: no DSP, but still show the input level (dimmed in the UI) so the operator
@@ -884,6 +887,28 @@ final class AudioMixer: ObservableObject {
             } else {
                 input.mixLastGains[1] = 0
             }
+            // ME 2's bus: this input by ME 2's picture (channel fader, mute, ducking; ramped like the fader)
+            var me2Bus = -1
+            var t3: Float = 0
+            if let m = me2, params.followsVideo, (1..<AudioMixer.busCount).contains(m.bus) {
+                me2Bus = m.bus
+                t3 = params.muted ? 0 : params.gain
+                t3 *= w2
+                if params.fx.ducked && !params.fx.duckTrigger { t3 *= duckGain }
+            }
+            let plan = ME2BusRamp.plan(lastBus: input.me2LastBus, lastGain: input.mixLastGains[2], bus: me2Bus, target: t3)
+            func mixRamp(_ r: ME2BusRamp.Ramp) {      // no array of the two: nothing allocated on this thread
+                let dst = busBufs[r.bus], step2 = (r.to - r.from) / Float(n)
+                for i in 0..<n {
+                    let g = r.from + step2 * Float(i)
+                    dst[i * 2] += tmpBuf[i * 2] * g
+                    dst[i * 2 + 1] += tmpBuf[i * 2 + 1] * g
+                }
+            }
+            if let r = plan.fadeOut { mixRamp(r) }
+            if let r = plan.fadeIn { mixRamp(r) }
+            input.me2LastBus = me2Bus
+            input.mixLastGains[2] = t3
             for i in 0..<n {
                 let g = g0 + step * Float(i)
                 let l = tmpBuf[i * 2] * g
@@ -898,7 +923,10 @@ final class AudioMixer: ObservableObject {
             let busMute = params.busMute
             // Master mute-only gain this block (mix-minus feeds follow Master, as they did when routing was removed)
             let m0 = input.mixLastGains[8], m1: Float = busMute & 1 != 0 ? 0 : 1
-            for b in 0..<AudioMixer.busCount where mask & UInt8(1 << b) != 0 {
+            // ME 2's bus carries ME 2's picture instead of the normal send. Its held-back send is parked at 0, so
+            // when ME 2 lets the bus go (turned off, other bus) the send ramps back in over one block, no click.
+            if me2Bus > 0 { input.mixLastGains[8 + me2Bus] = 0 }
+            for b in 0..<AudioMixer.busCount where mask & UInt8(1 << b) != 0 && b != me2Bus {
                 let dst = busBufs[b]
                 let src = own & UInt8(1 << b) != 0 ? ownBuf : tmpBuf
                 // Master: the channel fader only. Aux bus: × its send level (ramped, no clicks when it moves)
@@ -933,7 +961,7 @@ final class AudioMixer: ObservableObject {
             meterScratch[input.id] = (inPeak.0 * params.gain, inPeak.1 * params.gain)
             var fl: UInt8 = 0
             if target > 0.0001 && params.busMask & 1 != 0 && busMute & 1 == 0 { fl |= 1 }
-            if params.followsVideo && (weights[input.id] ?? 0) > 0 { fl |= 2 }
+            if params.followsVideo && (w1 > 0 || w2 > 0) { fl |= 2 }
             flagsScratch[input.id] = fl
             if params.fx.duckTrigger && !params.muted { triggerPeak = max(triggerPeak, peakL, peakR) }
         }

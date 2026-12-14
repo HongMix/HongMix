@@ -459,6 +459,7 @@ struct ContentView: View {
                 }
             }
 
+            ME2Strip()
             BottomBar(sheet: $sheet, outputsSheet: $outputsSheet)
         }
         .background(

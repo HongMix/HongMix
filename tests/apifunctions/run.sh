@@ -8,11 +8,11 @@ python3 -I scripts/gen-functions.py --check
 python3 -I - <<'PY'
 import json, re, sys
 keys = set()
-for f in ("Sources/App/Engine/CompanionState.swift", "Sources/App/Engine/APIState.swift"):
+for f in ("Sources/App/Engine/CompanionState.swift", "Sources/App/Engine/APIState.swift", "Sources/App/Engine/MixEffectsAPI.swift"):
     src = open(f, encoding="utf-8").read()
-    keys |= set(re.findall(r'd\["([A-Za-z]+)"\]', src))
-    keys |= set(re.findall(r'ins\[k\]\["([A-Za-z]+)"\]', src))
-    keys |= set(re.findall(r'"([A-Za-z]+)":', src))
+    keys |= set(re.findall(r'd\["([A-Za-z][A-Za-z0-9]*)"\]', src))
+    keys |= set(re.findall(r'ins\[k\]\["([A-Za-z][A-Za-z0-9]*)"\]', src))
+    keys |= set(re.findall(r'"([A-Za-z][A-Za-z0-9]*)":', src))
 bad = []
 for e in json.load(open("docs/api/functions.json", encoding="utf-8")):
     for p in e["state"]:

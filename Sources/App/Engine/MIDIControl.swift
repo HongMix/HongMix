@@ -146,17 +146,19 @@ struct MIDIMapping: Codable, Identifiable, Equatable {
     var continuous = false       // faders/knobs: Value follows the control
     var pickup = true            // soft takeover for continuous mappings
     var label = ""               // optional name shown in the UI
+    /// 2.9.6: "1" = this control works on ME 2 (sent as Mix=1); "" = ME 1, or ME 2 while the MIDI layer is ME 2.
+    var mix = ""
 
     init(id: UUID = UUID(), deviceName: String = "", deviceUniqueID: Int32 = 0, kind: MIDIMessageKind = .note,
          channel: Int = 0, number: Int = 0, function: String = "", input: String = "", value: String = "",
-         continuous: Bool = false, pickup: Bool = true, label: String = "") {
+         continuous: Bool = false, pickup: Bool = true, label: String = "", mix: String = "") {
         self.id = id; self.deviceName = deviceName; self.deviceUniqueID = deviceUniqueID; self.kind = kind
         self.channel = channel; self.number = number; self.function = function; self.input = input
-        self.value = value; self.continuous = continuous; self.pickup = pickup; self.label = label
+        self.value = value; self.continuous = continuous; self.pickup = pickup; self.label = label; self.mix = mix
     }
 
     // Tolerant decoding: settings written by older/newer builds never wipe the whole list.
-    private enum K: String, CodingKey { case id, deviceName, deviceUniqueID, kind, channel, number, function, input, value, continuous, pickup, label }
+    private enum K: String, CodingKey { case id, deviceName, deviceUniqueID, kind, channel, number, function, input, value, continuous, pickup, label, mix }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
@@ -171,6 +173,7 @@ struct MIDIMapping: Codable, Identifiable, Equatable {
         continuous = (try? c.decode(Bool.self, forKey: .continuous)) ?? false
         pickup = (try? c.decode(Bool.self, forKey: .pickup)) ?? true
         label = (try? c.decode(String.self, forKey: .label)) ?? ""
+        mix = (try? c.decode(String.self, forKey: .mix)) ?? ""
     }
 
     /// "Note 12 · ch 1", "CC 48" … (control part only).
@@ -184,7 +187,7 @@ struct MIDIMapping: Codable, Identifiable, Equatable {
 
     /// "PreviewInput · Input 3", "SetVolume · Input 1 · 0–100" …
     var actionDescription: String {
-        var s = function
+        var s = mix == "1" ? "ME 2 · " + function : function
         if !input.isEmpty { s += " · Input \(input)" }
         if continuous {
             if let r = MIDIMapper.continuousRange(function) { s += " · \(Int(r.lowerBound))–\(Int(r.upperBound))" }
@@ -200,6 +203,8 @@ struct MIDIActionDraft: Equatable {
     var value = ""
     /// nil = decide from the control (CC / pitch bend + a fader-type function with empty Value → continuous)
     var continuous: Bool? = nil
+    /// "1" = ME 2 (Mix=1)
+    var mix = ""
 }
 
 /// A function call produced by a mapping, ready for APIProcessor.perform (keys lowercase like parseQuery).
@@ -240,13 +245,28 @@ struct MIDIMapper {
     }
 
     /// Functions whose LED shows the tally of `input`, and the tally they represent on single-colour LEDs.
+    /// 2.9.6: also on/off keys without an input (ME 2 on, the MIDI layer, FTB, Master FTB): lit (program) = on.
     static func tallyRole(_ m: MIDIMapping) -> MIDITally? {
-        guard !m.continuous, !m.input.isEmpty else { return nil }
-        switch m.function.lowercased() {
+        guard !m.continuous else { return nil }
+        let f = m.function.lowercased()
+        if stateFunctions.contains(f) || (f == "fadetoblack" && m.mix == "1") { return .program }   // ME 1 keys: as before
+        guard !m.input.isEmpty else { return nil }
+        switch f {
         case "previewinput": return .preview
         case "cutdirect", "activeinput", "quickplay": return .program
         default: return nil
         }
+    }
+
+    /// Keys whose LED shows a state rather than an input's tally.
+    static let stateFunctions: Set<String> = ["me2onoff", "midilayer", "masterfadetoblack"]
+
+    /// Switching functions that follow the MIDI layer: on the ME 2 layer they are sent with Mix=1.
+    static func followsLayer(_ function: String) -> Bool {
+        let f = function.lowercased()
+        if ["previewinput", "cutdirect", "activeinput", "cut", "quickplay", "fadetoblack", "stinger1",
+            "fade", "merge", "wipe", "slide", "fly", "crosszoom", "zoom"].contains(f) { return true }   // the ME 2 transitions
+        return f.hasPrefix("overlayinput") || f.hasPrefix("transition")
     }
 
     static func deviceMatches(_ m: MIDIMapping, _ src: MIDISourceInfo, onlineIDs: Set<Int32>) -> Bool {
@@ -326,6 +346,7 @@ struct MIDIMapper {
                 var q: [String: String] = [:]
                 if !m.input.isEmpty { q["input"] = m.input }
                 if !m.value.isEmpty { q["value"] = m.value }
+                if !m.mix.isEmpty { q["mix"] = m.mix }
                 out.append(.dispatch(MIDIDispatch(function: m.function, query: q, mappingID: m.id)))
             }
         }
@@ -345,6 +366,7 @@ struct MIDIMapper {
             mappings[i].input = draft.input
             mappings[i].value = continuous ? "" : draft.value
             mappings[i].continuous = continuous
+            mappings[i].mix = continuous ? "" : draft.mix
             mappings[i].deviceName = src.name
             mappings[i].deviceUniqueID = src.uniqueID
             pickup[mappings[i].id] = nil
@@ -352,7 +374,7 @@ struct MIDIMapper {
         }
         let m = MIDIMapping(deviceName: src.name, deviceUniqueID: src.uniqueID, kind: msg.kind, channel: msg.channel,
                             number: number, function: draft.function, input: draft.input,
-                            value: continuous ? "" : draft.value, continuous: continuous)
+                            value: continuous ? "" : draft.value, continuous: continuous, mix: continuous ? "" : draft.mix)
         mappings.append(m)
         return .learned(m, isNew: true)
     }
@@ -872,8 +894,36 @@ final class MIDIRouter {
     var dispatcher: (String, [String: String]) -> String? = { _, _ in nil }
     /// Current target value normalised to 0…1 for soft takeover (nil = unknown).
     var currentValue: (MIDIMapping) -> Double? = { _ in nil }
-    /// Tally of an input string ("1", name, GUID).
-    var tally: (String) -> MIDITally = { _ in .off }
+    /// LED state of a mapping (`me2`: read ME 2's tally — an ME 2 mapping, or the ME 2 layer).
+    var tally: (MIDIMapping, _ me2: Bool) -> MIDITally = { _, _ in .off }
+    /// 2.9.6: the "ME 1 / ME 2" layer key (MIDILayer). On layer 2, switching keys without their own Mix go to ME 2.
+    private(set) var layer = 1
+    /// ME 2 is on (the app); without it the layer stays 1.
+    var me2Available: () -> Bool = { false }
+
+    /// The mapping acts on ME 2 now.
+    func usesME2(_ m: MIDIMapping) -> Bool {
+        m.mix == "1" || (m.mix.isEmpty && layer == 2 && MIDIMapper.followsLayer(m.function))
+    }
+
+    /// Before dispatch: the layer key itself, and Mix=1 for layer-following keys on layer 2. Returns nil when the
+    /// press is used up here (with an error text or nil).
+    func applyLayer(_ fn: String, _ q: inout [String: String]) -> (handled: Bool, error: String?) {
+        if layer == 2 && !me2Available() {
+            layer = 1                     // ME 2 went off: back to ME 1, and this press does nothing (never a surprise cut)
+            updateLEDs()
+            return (true, "ME 2 off")
+        }
+        if fn.lowercased() == "midilayer" {
+            guard me2Available() else { return (true, "ME 2 off") }
+            let v = (q["value"] ?? "").trimmingCharacters(in: .whitespaces)
+            layer = v == "1" ? 1 : v == "2" ? 2 : (layer == 2 ? 1 : 2)
+            updateLEDs()
+            return (true, nil)
+        }
+        if layer == 2, q["mix"] == nil, MIDIMapper.followsLayer(fn) { q["mix"] = "1" }
+        return (false, nil)
+    }
     /// Every incoming message (after learn/dispatch), for "last message" display.
     var onMessage: ((MIDIInMessage, MIDISourceInfo) -> Void)?
     var onLearned: ((MIDIMapping, Bool) -> Void)?
@@ -916,7 +966,10 @@ final class MIDIRouter {
             for out in mapper.handle(m, from: src, onlineIDs: online, current: currentValue) {
                 switch out {
                 case .dispatch(let d):
-                    if let err = dispatcher(d.function, d.query) { onDispatchError?(d, err) }
+                    var q = d.query
+                    let l = applyLayer(d.function, &q)
+                    if l.handled { if let err = l.error { onDispatchError?(d, err) }; continue }
+                    if let err = dispatcher(d.function, q) { onDispatchError?(d, err) }
                 case .learned(let map, let isNew):
                     onLearned?(map, isNew)
                 }
@@ -931,7 +984,10 @@ final class MIDIRouter {
             let profile = MIDILEDProfile.detect(s.name)
             guard profile != .none, let d = transport.destination(for: s.info) else { continue }
             let maps = mapper.mappings.filter { MIDIMapper.deviceMatches($0, s.info, onlineIDs: onlineIDs) }
-            let desired = (enabled && ledFeedback) ? profile.frame(maps) { m in self.tally(m.input) } : [:]
+            let desired = (enabled && ledFeedback) ? profile.frame(maps) { m in
+                m.function.caseInsensitiveCompare("MIDILayer") == .orderedSame ? (self.layer == 2 ? .program : .off)
+                    : self.tally(m, self.usesME2(m))
+            } : [:]
             let previous = ledCache[d.uniqueID] ?? (force ? Self.allOff(profile, maps) : [:])
             let msgs = MIDILEDProfile.diff(desired, previous)
             if !msgs.isEmpty { transport.send(msgs, to: d.ref) }
@@ -1050,9 +1106,18 @@ final class MIDIControl: ObservableObject {
             return APIProcessor.perform(fn, q, e)
         }
         router.currentValue = { [weak e] m in e.flatMap { MIDIControl.currentValue(m, $0) } }
-        router.tally = { [weak e] input in
-            guard let e, let i = APIProcessor.resolveInput(input, e) else { return .off }
-            switch e.tally(of: i) {      // same rule as the rest of the app (overlays, layers with "one tally rule")
+        router.me2Available = { [weak e] in e?.me2 != nil }
+        router.tally = { [weak e] m, me2 in
+            guard let e else { return .off }
+            switch m.function.lowercased() {        // on/off keys
+            case "me2onoff": return e.me2 != nil ? .program : .off
+            case "masterfadetoblack": return e.me2 != nil && e.master.ftbOn ? .program : .off
+            case "fadetoblack" where m.mix == "1": return e.me2?.ftbOn == true ? .program : .off
+            default: break
+            }
+            guard let i = APIProcessor.resolveInput(m.input, e) else { return .off }
+            let t = me2 ? e.me2Tally(of: i.id) : e.tally(of: i)   // same rule as the rest of the app
+            switch t {
             case 1: return .program
             case 2: return .preview
             default: return .off
@@ -1078,7 +1143,8 @@ final class MIDIControl: ObservableObject {
 
         // LED tally: program/preview/input-list changes, throttled; the subjects fire in didSet; still
         // frame is computed on the next main-queue turn when the new values are in place.
-        Publishers.Merge3(e.programIDSubject.map { _ in () }, e.previewIDSubject.map { _ in () }, e.inputsSubject.map { _ in () })
+        Publishers.Merge4(e.programIDSubject.map { _ in () }, e.previewIDSubject.map { _ in () }, e.inputsSubject.map { _ in () },
+                          e.switchEvents.map { _ in () })      // 2.9.6: ME 2, FTB and Master keys light too
             .throttle(for: .milliseconds(40), scheduler: RunLoop.main, latest: true)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.router.updateLEDs() }

@@ -93,12 +93,13 @@ final class HyperDeckDevice: ObservableObject, Identifiable {
         }
     }
 
-    /// Program changed from `old` to `new`.
-    fileprivate func programChanged(from old: UUID?, to new: UUID?) {
-        guard enabled, connected, let l = linkedInput, old != new, old == l || new == l else { return }
-        if new == l, startedEarly { startedEarly = false; return }   // already rolling since the transition began
+    /// Program changed (ME 1, and ME 2 while it is on): `old` → `new`.
+    fileprivate func programChanged(from old: [UUID?], to new: [UUID?]) {
+        guard enabled, connected, let l = linkedInput else { return }
+        guard let now = HyperDeckLogic.onAirChange(linked: l, from: old, to: new) else { return }
+        if now, startedEarly { startedEarly = false; return }   // already rolling since the transition began
         startedEarly = false
-        for c in HyperDeckLogic.commands(onAir: new == l, off: offAction) { client.send(c) }
+        for c in HyperDeckLogic.commands(onAir: now, off: offAction) { client.send(c) }
     }
 
     /// A transition (or cut) to `id` begins. Play now, so the mix shows the deck moving, not a still.
@@ -201,7 +202,7 @@ final class HyperDeckEngine: ObservableObject {
     func stopAll() { devices.filter { $0.enabled && $0.connected }.forEach { $0.stop() } }
 
     /// SwitcherEngine: Program changed from `old` to `new`.
-    func programChanged(from old: UUID?, to new: UUID?) {
+    func programChanged(from old: [UUID?], to new: [UUID?]) {
         guard Self.enabled else { return }
         for d in devices { d.programChanged(from: old, to: new) }
     }

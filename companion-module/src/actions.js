@@ -9,7 +9,8 @@ export function choices(state) {
 	const messages = (state?.talent?.messages ?? []).map((t, k) => ({ id: String(k + 1), label: `${k + 1}. ${t}` }))
 	const overlays = Array.from({ length: 8 }, (_, k) => ({ id: String(k + 1), label: `Overlay ${k + 1}` }))
 	const transitions = Array.from({ length: 4 }, (_, k) => ({ id: String(k + 1), label: `Transition ${k + 1}` }))
-	const auxSources = ['Program', 'Preview', 'Clean', 'MultiView'].map((id) => ({ id, label: id })).concat(inputs)
+	// Aux 1–3 (= Output 2–4): the fixed sources first, then every input by number
+	const auxSources = ['Program', 'Preview', 'Clean', 'ME2', 'MultiView'].map((id) => ({ id, label: id })).concat(inputs)
 	const auxes = [1, 2, 3].map((k) => ({ id: String(k), label: `Aux ${k} (Output ${k + 1})` }))
 	return { inputs, cues, mls, messages, overlays, transitions, auxSources, auxes }
 }
@@ -163,6 +164,45 @@ export function actionDefinitions(state, send, call, log) {
 		// Changes direct live / On take
 		changes_mode: simple('Changes: Direct live ↔ On take', 'ChangesLiveOnOff'),
 		changes_apply: simple('Changes: apply waiting changes (no switch)', 'ApplyChanges'),
+		// ME 2 (HongMix 2.9.6+, Settings › ME 2). While ME 2 is off HongMix ignores these and answers "ME 2 off".
+		me2_preview_input: {
+			name: 'ME 2: input to Preview',
+			options: [input(c)],
+			callback: (a) => send('PreviewInput', { input: a.options.input, Mix: 1 }),
+		},
+		me2_program_input: {
+			name: 'ME 2: input straight to Program (cut)',
+			options: [input(c)],
+			callback: (a) => send('CutDirect', { input: a.options.input, Mix: 1 }),
+		},
+		me2_cut: { name: 'ME 2: Cut', options: [], callback: () => send('Cut', { Mix: 1 }) },
+		me2_auto: { name: 'ME 2: Auto (its own transition)', options: [], callback: () => send('Fade', { Mix: 1 }) },
+		me2_overlay: {
+			name: 'ME 2: overlay on / off (1–4)',
+			options: [{ type: 'dropdown', id: 'channel', label: 'Channel', choices: c.overlays.slice(0, 4), default: '1' }, {
+				...input(c), label: 'Input (empty = the overlay\'s own input)', default: '' }],
+			// no input: the channel's last input (on / off)
+			callback: (a) => a.options.input
+				? send(`OverlayInput${a.options.channel}`, { input: a.options.input, Mix: 1 })
+				: send(`OverlayInput${a.options.channel}Last`, { Mix: 1 }),
+		},
+		me2_ftb: { name: 'ME 2: fade to black (toggle)', options: [], callback: () => send('FadeToBlack', { Mix: 1 }) },
+		cut_both: simple('ME 1 + ME 2: Cut both', 'CutBoth'),
+		auto_both: simple('ME 1 + ME 2: Auto both', 'AutoBoth'),
+		me2_follow: {
+			name: 'ME 2: follow ME 1 / own switching',
+			options: [{ type: 'dropdown', id: 'mode', label: 'ME 2', default: 'ME2Follow',
+				choices: [{ id: 'ME2Follow', label: 'Follow ME 1' }, { id: 'ME2Own', label: 'Own switching' }] }],
+			callback: (a) => send(a.options.mode),
+		},
+		master_ftb: simple('Master: fade to black (both MEs, toggle)', 'MasterFadeToBlack'),
+		me2_onoff: {
+			name: 'ME 2: on / off',
+			options: [{ type: 'dropdown', id: 'mode', label: 'Do', default: 'ME2OnOff',
+				choices: [{ id: 'ME2OnOff', label: 'Toggle' }, { id: 'ME2On', label: 'On' }, { id: 'ME2Off', label: 'Off' }] }],
+			// off is refused while an output, a stream or a recording shows ME 2 (HongMix answers "ME 2 in use")
+			callback: (a) => send(a.options.mode),
+		},
 		// anything else from the API
 		function: {
 			name: 'Any API function',

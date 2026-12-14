@@ -142,6 +142,13 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 1120, height: 800)
+        Window("ME 2", id: "me2") {
+            ME2Window()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 1280, height: 820)
         // B1: A/V sync measure (flash + beep / face check); AVSyncModel.open(input:) opens it for one input
         Window(L("A/V 싱크 측정"), id: "avsync") {
             AVSyncWindow()
@@ -864,6 +871,8 @@ private struct ToolsMenuItems: View {
         Divider()
         if remoteGuests { Button("Remote Guests") { openWindow(id: "videocall") } }
         Button("Talent Cue") { openWindow(id: "talentcue") }
+        Button("ME 2") { openWindow(id: "me2") }
+            .keyboardShortcut("2", modifiers: [.command, .option])      // the only ME 2 default key
         Button("Remote Studio") { openWindow(id: "remotestudio") }
         Button("Teleprompter") { openWindow(id: "prompter") }
         if videohub { Button("Videohub") { openWindow(id: "videohub") } }

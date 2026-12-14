@@ -239,7 +239,7 @@ do {
         return nil
     }
     router.currentValue = { m in m.function == "SetFader" ? tbar : nil }
-    router.tally = { $0 == program ? .program : ($0 == preview ? .preview : .off) }
+    router.tally = { m, _ in m.input == program ? .program : (m.input == preview ? .preview : .off) }
     var seen: [String] = []
     router.onMessage = { m, s in seen.append(m.describe(device: s.name)) }
     var learned: MIDIMapping?
@@ -302,6 +302,39 @@ do {
     MIDIEndpointDispose(vsrc)
     MIDIEndpointDispose(vdst)
     MIDIClientDispose(client)
+}
+
+// MARK: 2.9.6 ME 2 layer and Mix per mapping (pure, no CoreMIDI)
+print("== ME 2 layer")
+do {
+    let r = MIDIRouter()
+    var me2On = false
+    r.me2Available = { me2On }
+    var q: [String: String] = [:]
+    var res = r.applyLayer("MIDILayer", &q)
+    check(res.handled && res.error == "ME 2 off" && r.layer == 1, "layer key refused while ME 2 is off")
+    me2On = true
+    q = [:]; res = r.applyLayer("MIDILayer", &q)
+    check(res.handled && res.error == nil && r.layer == 2, "layer key: ME 1 → ME 2")
+    q = ["input": "3"]; res = r.applyLayer("PreviewInput", &q)
+    check(!res.handled && q["mix"] == "1", "layer 2: PreviewInput goes with Mix=1")
+    q = [:]; res = r.applyLayer("StartRecording", &q)
+    check(!res.handled && q["mix"] == nil, "layer 2: non-switching functions untouched")
+    q = ["mix": "0"]; res = r.applyLayer("Cut", &q)
+    check(q["mix"] == "0", "an explicit Mix wins over the layer")
+    let m2 = MIDIMapping(function: "Cut", mix: "1"), m1 = MIDIMapping(function: "Cut")
+    check(r.usesME2(m2) && r.usesME2(m1), "layer 2: plain Cut and ME 2 Cut both act on ME 2")
+    me2On = false
+    q = [:]; res = r.applyLayer("Cut", &q)
+    check(res.handled && res.error == "ME 2 off" && r.layer == 1, "ME 2 off: the next press is swallowed and the layer falls back to ME 1")
+    check(!r.usesME2(m1) && r.usesME2(m2), "layer 1: only the ME 2 mapping acts on ME 2")
+    var mp = MIDIMapper(mappings: [MIDIMapping(kind: .note, number: 5, function: "Cut", mix: "1")])
+    let outs = mp.handle(MIDIInMessage(kind: .note, channel: 0, number: 5, value: 127), from: MIDISourceInfo(name: "X", uniqueID: 1),
+                         onlineIDs: [1], current: { _ in nil })
+    if case .dispatch(let d)? = outs.first { check(d.query["mix"] == "1", "an ME 2 mapping dispatches Mix=1") } else { check(false, "ME 2 mapping dispatched") }
+    let data = try! JSONEncoder().encode(MIDIMapping(function: "Fade", mix: "1"))
+    check((try? JSONDecoder().decode(MIDIMapping.self, from: data))?.mix == "1", "mix survives save / load")
+    check(MIDIMapper.tallyRole(MIDIMapping(function: "ME2OnOff")) == .program, "ME2OnOff key has an LED")
 }
 
 print("\n\(checks - failures)/\(checks) checks passed")
