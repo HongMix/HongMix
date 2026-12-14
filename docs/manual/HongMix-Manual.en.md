@@ -2484,6 +2484,7 @@ Press a key to attach a function. You can also set an input number or name and a
 
 ### Engine (2.9.6 additions)
 - **Fill short audio gaps** and **Adaptive audio buffer for NDI and SRT** (both off, experimental): see [7. Audio mixer](#audio-dropouts-from-ndi-and-srt-inputs-296).
+- **Input tiles**: **AppKit tiles (fast scrolling)** (on; off = the 2.9.5 tile grid) and **Metal tile video (even thumbnails)** (off; thumbnails move evenly with the display, about 8% more GPU). Both apply after a restart; **Restart now** asks first if outputs are running.
 - **Chromium in a separate process** (off, experimental): see [19. Performance and diagnostics](#chromium-in-a-separate-process-296).
 - **Settings › General › Safety** adds **New Teleprompter inputs: Never on air** and **Audio key can mute one bus only** (both off). **Settings › Appearance** adds **Show each output's source in the External Outputs list** (off).
 

@@ -121,6 +121,8 @@ struct EngineOptionsSettings: View {
     @AppStorage("browserPopupMode") private var popupMode = 0
     @AppStorage(ChromiumLoad.alwaysKey) private var chromiumAlways = false
     @AppStorage(ChromiumLoad.outOfProcessKey) private var chromiumOOP = false
+    @AppStorage(TileGridAppKit.key) private var tileAppKit = true
+    @AppStorage(TileGrid.key) private var tileMetal = false
 
     var body: some View {
         Form {
@@ -130,6 +132,24 @@ struct EngineOptionsSettings: View {
                                       DisplayRefreshHint.hz(displayHz), DisplayRefreshHint.hz(engine.format.fps), DisplayRefreshHint.hz(want)),
                           systemImage: "display")
                         .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Section(L("입력 타일")) {
+                Toggle(L("AppKit 타일 (빠른 스크롤)"), isOn: $tileAppKit)
+                Text(L("켜면 입력 타일 스크롤이 훨씬 부드럽습니다(끊김 98% 감소). 끄면 2.9.5 방식."))
+                    .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                Toggle(L("Metal 타일 영상 (고른 썸네일)"), isOn: $tileMetal)
+                Text(L("켜면 입력 썸네일이 디스플레이에 맞춰 고르게 움직입니다. GPU를 약 8% 더 씁니다."))
+                    .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 10) {
+                    let pending = tileAppKit != TileGridAppKit.enabled || tileMetal != TileGrid.enabled
+                    Label(L("다시 시작하면 적용"), systemImage: pending ? "exclamationmark.circle.fill" : "arrow.clockwise")
+                        .font(.caption).foregroundColor(pending ? .orange : .secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    Button(L("지금 다시 시작")) { ProjectIO.requestRestart() }
+                        .fixedSize()
+                        .help(L("출력이 켜져 있으면 먼저 종료할지 묻습니다."))
                 }
             }
             Section(L("녹화 · 출력")) {

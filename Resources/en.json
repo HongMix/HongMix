@@ -3838,5 +3838,13 @@
   "꺼 두면 메인 창은 그대로입니다. ME 2는 도구 › ME 2 (⌥⌘2) 창에서 조작합니다.": "Off keeps the main window as it is. Run ME 2 from Tools › ME 2 (⌥⌘2).",
   "ME 2 세부": "ME 2 details",
   "Master Overlay 1·2는 두 ME 모두 위에, Master FTB는 모든 것을 검게 합니다. ME 2가 켜져 있을 때만 동작합니다.": "Master Overlay 1 and 2 sit on top of both MEs, and Master FTB fades everything to black. They work only while ME 2 is on.",
-  "ME 2 PGM 크게 + PVW + ME 1": "ME 2: big PGM + PVW + ME 1"
+  "ME 2 PGM 크게 + PVW + ME 1": "ME 2: big PGM + PVW + ME 1",
+  "입력 타일": "Input tiles",
+  "AppKit 타일 (빠른 스크롤)": "AppKit tiles (fast scrolling)",
+  "켜면 입력 타일 스크롤이 훨씬 부드럽습니다(끊김 98% 감소). 끄면 2.9.5 방식.": "On: input tiles scroll much more smoothly (98% fewer hitches). Off: the 2.9.5 behavior.",
+  "Metal 타일 영상 (고른 썸네일)": "Metal tile video (even thumbnails)",
+  "켜면 입력 썸네일이 디스플레이에 맞춰 고르게 움직입니다. GPU를 약 8% 더 씁니다.": "On: input thumbnails move evenly with the display, at about 8% more GPU.",
+  "다시 시작하면 적용": "Applies after restart",
+  "지금 다시 시작": "Restart now",
+  "출력이 켜져 있으면 먼저 종료할지 묻습니다.": "If outputs are running, HongMix asks before quitting."
 }

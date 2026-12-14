@@ -415,6 +415,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         StorageManager.atQuit()  // replay buffer files (Settings › Storage)
         mc_web_shutdown()       // embedded Chromium: close browsers and stop its helper processes
         FocusGuard.shared.appWillQuit()
+        ProjectIO.spawnRelaunchIfRequested()   // 2.9.6: "Restart now" (Settings › Engine)
     }
 }
 
@@ -507,10 +508,34 @@ enum ProjectIO {
         alert.addButton(withTitle: L("취소"))
         AppLog.info("Quit asked while outputs run: waiting for the operator")
         NonModalAlert.show(alert, id: "quitWhileLive", focus: NSApp.isActive) { r in
-            guard r == .alertFirstButtonReturn else { AppLog.info("Quit cancelled"); return }
+            guard r == .alertFirstButtonReturn else { relaunchAfterQuit = false; AppLog.info("Quit cancelled"); return }
             quitConfirmed = true
             DispatchQueue.main.async { requestQuit() }      // out of the button action first
         }
+    }
+
+    /// 2.9.6: set by "Restart now" (Settings › Engine); the quit then starts a fresh copy once this process is gone.
+    static var relaunchAfterQuit = false
+
+    /// 2.9.6: Settings › Engine "Restart now". The normal quit path: outputs running → the same non-modal
+    /// question (cancel there = no restart). A small shell waits for this pid to exit (the single-instance check
+    /// would otherwise send the new copy straight back) and then opens the same app bundle.
+    static func requestRestart() {
+        relaunchAfterQuit = true
+        AppLog.info("Restart requested (Settings › Engine)")
+        requestQuit()
+    }
+
+    /// Called once on the way out (applicationWillTerminate / the sheet exit path). Never blocks.
+    static func spawnRelaunchIfRequested() {
+        guard relaunchAfterQuit, !terminatingFromSignal else { return }
+        relaunchAfterQuit = false
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "n=0; while kill -0 \"$1\" 2>/dev/null && [ $n -lt 300 ]; do sleep 0.1; n=$((n+1)); done; sleep 0.5; /usr/bin/open \"$2\"",
+                       "hongmix-relaunch", String(pid), Bundle.main.bundleURL.path]
+        do { try p.run(); AppLog.info("Relaunch helper started") } catch { AppLog.error("Relaunch helper failed: \(error)") }
     }
 
     /// Quit (menu ⌘Q, Dock, AppleScript, SIGTERM). A SwiftUI sheet that is open makes AppKit ignore
@@ -534,6 +559,7 @@ enum ProjectIO {
         StorageManager.atQuit()
         mc_web_shutdown()
         FocusGuard.shared.appWillQuit()
+        spawnRelaunchIfRequested()           // 2.9.6: "Restart now"
         exit(0)
     }
 

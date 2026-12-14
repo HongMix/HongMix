@@ -8,7 +8,8 @@ import AppKit
 /// laid out by hand in the same adaptive columns, padding and spacing. A scroll step only moves the clip view; a
 /// tile's change updates only that tile's small view graph.
 enum TileGridAppKit {
-    static let enabled = UserDefaults.standard.object(forKey: "tileGridAppKit") as? Bool ?? true   // 2.9.6: on by default (승훈, frozen A/B: scroll hitches 908 → 24)
+    static let key = "tileGridAppKit"      // Settings › Engine › Input tiles (2.9.6)
+    static let enabled = UserDefaults.standard.object(forKey: key) as? Bool ?? true   // 2.9.6: on by default (승훈, frozen A/B: scroll hitches 908 → 24)
 }
 
 struct AppKitTileGrid: NSViewRepresentable {
