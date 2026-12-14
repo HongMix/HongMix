@@ -640,13 +640,15 @@ private struct PreflightSafetyDashboard: View {
                 centerPanel.frame(maxWidth: .infinity)
                 readinessPanel.frame(width: 250)
             }
-            .frame(minHeight: 590)
+            // 2.9.6: no fixed 590 pt row (its content sat centred in it: big gaps above and below, U6)
             HStack(alignment: .top, spacing: 12) {
                 incidentPanel.frame(maxWidth: .infinity)
                 recoveryPanel.frame(width: 390)
                 savePanel.frame(width: 260)
             }
         }
+        .fixedSize(horizontal: false, vertical: true)     // 2.9.6: its own height, top-aligned (no empty bands, U6)
+        .frame(maxWidth: .infinity, alignment: .top)
     }
 
     private var checklistPanel: some View {
@@ -825,8 +827,10 @@ private struct PreflightSafetyDashboard: View {
                     HStack(spacing: 8) {
                         Text(incident.time.formatted(date: .omitted, time: .standard)).monospacedDigit().foregroundColor(.secondary)
                         Text(engine.blackbox.kindLabel(incident.kind)).foregroundColor(.orange).frame(width: 80, alignment: .leading)
-                        Text(incident.detail).lineLimit(1)
-                        Spacer()
+                        // 2.9.6: wraps (two lines) instead of cutting the reason; full text on hover (U5)
+                        Text(incident.detail).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .help(incident.detail)
                     }
                     .font(.system(size: 10))
                 }

@@ -2796,8 +2796,11 @@ struct ChannelStrip<Accessory: View>: View {
         VStack(spacing: 4) {
             Text(badge.map { "\($0) · \(title)" } ?? title)
                 .font(.system(size: 10, weight: .semibold))
-                .lineLimit(1)
+                .lineLimit(2).truncationMode(.middle)          // 2.9.6: two lines, the end of a file name stays
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(width: 62)
+                .help(title)
                 .padding(.vertical, 2)
                 .background(highlight ?? Theme.panelDark)
                 .clipShape(RoundedRectangle(cornerRadius: 2))
@@ -2917,8 +2920,9 @@ struct ChannelStrip<Accessory: View>: View {
             Text(title)
                 .font(.system(size: AppLook.compact ? 10 : 11, weight: .bold))
                 .foregroundColor(.white)
-                .lineLimit(1).minimumScaleFactor(0.7)
+                .lineLimit(1).minimumScaleFactor(0.7).truncationMode(.middle)   // 2.9.6: "01_h2…48k.mp4", full name on hover
                 .frame(maxWidth: .infinity)
+                .help(title)
             Screw(size: 5)
         }
         .padding(.horizontal, AppLook.compact ? 3 : 4)

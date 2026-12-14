@@ -79,8 +79,14 @@ struct CCUWindow: View {
             Text("CAMERA CONTROL").font(.system(size: 13, weight: .heavy))
             Spacer()
             Text("MULTIVIEW").font(.system(size: 10, weight: .bold)).foregroundColor(.secondary)
-            Picker("", selection: $ccu.tileCount) {
-                ForEach(1...max(1, min(16, ccu.cameras(engine).count)), id: \.self) { Text(Lf("%@개 입력", String($0))).tag($0) }
+            // 2.9.6: the saved count (e.g. 4) with fewer cameras showed an empty picker (U8): show what is used
+            let camCount = min(16, ccu.cameras(engine).count)
+            Picker("", selection: Binding(get: { camCount == 0 ? 0 : min(ccu.tileCount, camCount) },
+                                          set: { if $0 > 0 { ccu.tileCount = $0 } })) {
+                if camCount == 0 { Text(L("없음")).tag(0) }
+                ForEach(Array(1...max(1, camCount)), id: \.self) { n in
+                    if camCount > 0 { Text(Lf("%@개 입력", String(n))).tag(n) }
+                }
             }
             .labelsHidden().fixedSize()
             Picker("", selection: $mode) {
@@ -105,7 +111,7 @@ struct CCUWindow: View {
         HStack(spacing: 14) {
             if let id = ccu.selected, let i = engine.input(withID: id) {
                 Circle().fill(linkColor(i)).frame(width: 7, height: 7)
-                Text("CAM \(number(id))  ·  \(i.name)  ·  \(protocolText(i))").lineLimit(1)
+                Text("CAM \(number(id))  ·  \(i.name)  ·  \(protocolText(i))").lineLimit(1).truncationMode(.middle).help(i.name)
             }
             Spacer()
             Text(L("1–9 선택 · ←→ 이전/다음 · 스페이스 크게 · C 비교 · 타일을 끌어 자리 바꾸기")).foregroundColor(.secondary)
@@ -365,8 +371,11 @@ struct CCUWindow: View {
             }
             if let id = ccu.selected, let i = engine.input(withID: id) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("CAM \(number(id))  ·  \(i.name)").font(.system(size: 13, weight: .bold)).lineLimit(1)
-                    Text(protocolText(i)).font(.system(size: 10)).foregroundColor(.secondary).lineLimit(1)
+                    // 2.9.6: long device names wrap (two lines) instead of being cut (U8)
+                    Text("CAM \(number(id))  ·  \(i.name)").font(.system(size: 13, weight: .bold))
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true).help(i.name)
+                    Text(protocolText(i)).font(.system(size: 10)).foregroundColor(.secondary)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
                 HStack {
                     Picker("", selection: Binding(get: { ccu.brand(i) }, set: { ccu.setBrand($0, for: i) })) {

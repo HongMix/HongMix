@@ -94,7 +94,7 @@ struct OutputsSheet: View {
                         UploadTotal(outputs: scopedOutputs)
                     }
                 }
-                .frame(minWidth: focusKind == .stream ? 230 : 300, idealWidth: focusKind == .stream ? 250 : 320, maxWidth: 380)
+                .frame(minWidth: focusKind == .stream ? 280 : 300, idealWidth: focusKind == .stream ? 300 : 320, maxWidth: 380)
 
                 Group {
                     if let id = selection, let o = engine.outputs.first(where: { $0.id == id }) {
@@ -118,7 +118,7 @@ struct OutputsSheet: View {
             }
             .padding()
         }
-        .frame(minWidth: 980, idealWidth: 1040, minHeight: 700, idealHeight: 760)
+        .frame(minWidth: 1030, idealWidth: 1060, minHeight: 700, idealHeight: 760)   // 2.9.6: wider list (U11)
         .onAppear {
             guard selection == nil else { return }
             if let k = focusKind {
@@ -236,14 +236,16 @@ struct OutputRow: View {
             Image(systemName: output.config.kind.symbol)
                 .frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    Text(output.config.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                // 2.9.6: name and "→ source" wrap instead of "Regr… → Preview" (U11)
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text(output.config.name).font(.system(size: 13, weight: .semibold))
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     // what it sends, so five NDI outputs read at a glance (Program in its tally colour)
                     if showsSource {
                         let s = source
                         Text("→ " + s.text).font(.system(size: 11, weight: .semibold))
                             .foregroundColor(s.isProgram ? Theme.program : .secondary)
-                            .lineLimit(1).layoutPriority(1)
+                            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 // 2.9.5 (#124): an error wraps (two lines) and the whole text, with FFmpeg's own words, is on hover

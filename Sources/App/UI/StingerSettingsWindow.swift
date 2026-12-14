@@ -53,7 +53,9 @@ struct StingerSettingsWindow: View {
                     VStack(spacing: 1) {
                         Text("Stinger \(n)").font(.system(size: 12, weight: .bold))
                         Text(empty ? L("비어 있음") : (cfg.name.isEmpty ? (engine.input(withID: cfg.inputID)?.name ?? "") : cfg.name))
-                            .font(.system(size: 9)).lineLimit(1)
+                            .font(.system(size: 9)).lineLimit(2).truncationMode(.middle)   // 2.9.6: two lines (U7)
+                            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 3)
                     }
                     .foregroundColor(sel ? .black : (empty ? .secondary : BC.keyText))
                     .frame(maxWidth: .infinity, minHeight: 38)

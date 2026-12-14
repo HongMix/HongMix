@@ -353,7 +353,9 @@ private struct CellCanvas: View {
             VStack(spacing: 2) {
                 Text("\(i + 1)").font(.system(size: 9, weight: .bold)).foregroundColor(.white.opacity(0.5))
                 Text(title).font(.system(size: 11, weight: .semibold)).foregroundColor(.white)
-                    .lineLimit(2).multilineTextAlignment(.center).padding(.horizontal, 4)
+                    .lineLimit(3).truncationMode(.middle)   // 2.9.6: the end of a long file name stays (U12)
+                    .multilineTextAlignment(.center).padding(.horizontal, 4)
+                    .help(title)
                     .strikethrough(!config.labelShown(i), color: .white.opacity(0.6))
                     .opacity(config.labelShown(i) ? 1 : 0.5)
             }

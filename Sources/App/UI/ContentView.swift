@@ -1068,7 +1068,8 @@ struct BottomBar: View {
                 Divider()
                 Button(L("스냅샷 저장")) { engine.snapshot() }
             } label: {
-                Label(L("도구"), systemImage: "ellipsis")
+                // 2.9.6: text only: a borderless menu drew the label's SF symbol as an empty black square (U2)
+                Text(L("도구"))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(.white)
                     .padding(.horizontal, 10)
@@ -1169,6 +1170,7 @@ struct OutputBarButton: View {
                          (left != nil ? " · " + RecordingSafety.remainingText(left) : (mbps > 0 ? String(format: " · %.1f Mb/s", mbps) : "")))
                         .foregroundColor(diskWarn ? .orange : Color(white: 0.72))
                         .monospacedDigit()
+                        .fixedSize()            // 2.9.6: never "00:03:19 · 0.0…" (the bar's spacer gives way)
                 } else {
                     Text(short).foregroundColor(.white)
                 }

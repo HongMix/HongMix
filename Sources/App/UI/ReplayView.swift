@@ -97,12 +97,13 @@ struct ReplayView: View {
             ReplayLive { live in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(statusLine(live.status)).font(.system(size: 11, weight: .semibold).monospacedDigit())
-                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)   // 2.9.6: wraps, never cut (U10)
                     Text(diskLine(live.status)).font(.system(size: 10).monospacedDigit()).foregroundColor(.secondary).lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(minWidth: 160, alignment: .leading)
-                .help(diskLine(live.status))
+                .layoutPriority(1)
+                .help(statusLine(live.status) + "\n" + diskLine(live.status))
             }
             Spacer()
             ReplayLive { _ in

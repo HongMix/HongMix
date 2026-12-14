@@ -127,7 +127,10 @@ private struct FittedToolWindow<Content: View>: View {
         let cur = w.contentLayoutRect.size
         var size = NSSize(width: max(cur.width, wantMinW), height: max(cur.height, wantH))
         if !sizedOnce && cur.width < width { size.width = min(width, visible.width) }   // first show: the default width
-        if !sizedOnce { size.height = wantH }   // 2.9.5 first show: exactly the content's height (no empty space)
+        // 2.9.5 first show / 2.9.6 always: exactly the content's height. Taller only showed an empty band under
+        // the content (U7, e.g. after the content got shorter); the content scrolls when the screen is too short.
+        size.height = wantH
+        w.contentMaxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: wantH)
         size.height = min(size.height, maxContentH)
         size.width = min(size.width, visible.width)
         sizedOnce = true
