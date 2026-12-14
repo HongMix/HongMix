@@ -45,6 +45,8 @@ struct OutputConfig: Codable, Identifiable, Equatable {
     // streaming
     var proto: StreamProtocol = .rtmp
     var rtmpServer: String = "rtmp://a.rtmp.youtube.com/live2"
+    /// 3.0.0 (#124): check the server certificate of rtmps:// (on; off only as a last resort for a self-signed server)
+    var verifyTLS = true
     var streamKey: String = ""
     var srtHost: String = ""
     var srtPort: Int = 9000
@@ -157,10 +159,12 @@ struct OutputConfig: Codable, Identifiable, Equatable {
                 let pass = rtmpPassword.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? rtmpPassword
                 server.insert(contentsOf: "\(user):\(pass)@", at: schemeEnd.upperBound)
             }
-            let key = streamKey.trimmingCharacters(in: .whitespacesAndNewlines)
-            if key.isEmpty { return server }
-            if server.hasSuffix("/") { server.removeLast() }
-            return server + "/" + key
+            let key = streamKey.filter { !$0.isWhitespace && !$0.isNewline }   // a pasted key never has spaces
+            if !key.isEmpty {
+                if server.hasSuffix("/") { server.removeLast() }
+                server += "/" + key
+            }
+            return OutputConfig.cleanStreamURL(server)
         case .srt:
             let host = srtHost.isEmpty ? (srtMode == "listener" ? "0.0.0.0" : "127.0.0.1") : srtHost
             var url = "srt://\(host):\(srtPort)?mode=\(srtMode)&latency=\(srtLatencyMs * 1000)&pkt_size=1316"
@@ -172,8 +176,28 @@ struct OutputConfig: Codable, Identifiable, Equatable {
             }
             return url
         case .custom:
-            return customURL.trimmingCharacters(in: .whitespacesAndNewlines)
+            return OutputConfig.cleanStreamURL(customURL)
         }
+    }
+
+    /// 3.0.0 (#124): trim, drop spaces, lowercase the scheme, rtmps default port 443 (mc_stream_url.h).
+    static func cleanStreamURL(_ raw: String) -> String {
+        var buf = [CChar](repeating: 0, count: raw.utf8.count + 16)
+        let r = mc_stream_url_normalize(raw, &buf, buf.count)
+        return r < 0 ? raw.trimmingCharacters(in: .whitespacesAndNewlines) : String(cString: buf)
+    }
+
+    /// 3.0.0 (#124): what looks wrong in the server address (the key goes in its own field). Empty when fine.
+    func streamAddressWarnings() -> [String] {
+        guard kind == .stream, proto == .rtmp else { return [] }
+        var buf = [CChar](repeating: 0, count: rtmpServer.utf8.count + 16)
+        let f = Int(mc_stream_url_normalize(rtmpServer, &buf, buf.count))
+        guard f > 0 else { return [] }
+        var out: [String] = []
+        if f & Int(MC_SU_WHITESPACE) != 0 { out.append(L("주소에 공백이 있어 제거했습니다")) }
+        if f & Int(MC_SU_NO_APP) != 0 { out.append(L("서버 주소에 경로(예: /rtmp/ 또는 /live2)가 없습니다 — 스트림 키는 별도 칸에 넣으세요")) }
+        if f & Int(MC_SU_KEY_IN_URL) != 0 { out.append(L("서버 주소에 스트림 키가 들어간 것 같습니다 — 키는 스트림 키 칸에 넣으세요")) }
+        return out
     }
 }
 
@@ -235,6 +259,7 @@ extension OutputConfig {
         d.fmtNum = c.value(.fmtNum, d.fmtNum)
         d.fmtDen = max(1, c.value(.fmtDen, d.fmtDen))
         d.fmtInterlaced = c.value(.fmtInterlaced, d.fmtInterlaced)
+        d.verifyTLS = c.value(.verifyTLS, d.verifyTLS)
         d.cbr = c.value(.cbr, d.cbr)
         d.source = try? c.decodeIfPresent(BusSource.self, forKey: .source)
         d.audioMinusInput = try? c.decodeIfPresent(UUID.self, forKey: .audioMinusInput)
@@ -951,6 +976,7 @@ final class OutputChannel: ObservableObject, Identifiable {
             let spillPtr: UnsafeMutablePointer<CChar>? = c.spillFolderPath.map { strdup($0) }
             defer { free(mirrorPtr); free(spillPtr) }
             cfg.mirror_dir = UnsafePointer(mirrorPtr)
+            cfg.tls_insecure = c.verifyTLS ? 0 : 1
             cfg.spill_dir = UnsafePointer(spillPtr)
             cfg.spill_reserve_bytes = spillPtr != nil ? OutputConfig.recordDiskReserve : 0
             let uPtr = strdup(url)

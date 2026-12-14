@@ -41,9 +41,10 @@ static inline int mc_stream_err_class(const char *url, int averr, const char *av
     if (averr == -ECONNREFUSED || averr == -ETIMEDOUT || averr == -EHOSTUNREACH || averr == -ENETUNREACH ||
         averr == -ENETDOWN || (deadline_hit && averr == MC_SE_AVERROR_EXIT) || mc_se_has(avlog, "Connection refused"))
         return MC_SE_UNREACHABLE;
-    int hangup = mc_se_has(avlog, "End of file") || mc_se_has(avlog, "Server error") || mc_se_has(avlog, "NetStream.Publish");
+    int hangup = mc_se_has(avlog, "End of file") || mc_se_has(avlog, "Server error") || mc_se_has(avlog, "NetStream.Publish") ||
+                  mc_se_has(avlog, "reset by peer") || mc_se_has(avlog, "Broken pipe");
     /* "handshake" alone is also plain RTMP's own handshake: TLS only on rtmps:// or with TLS words in the log */
-    if (!hangup && (mc_se_has(avlog, "certificate") || mc_se_has(avlog, "SSL") || mc_se_has(avlog, "TLS") ||
+    if (!hangup && (mc_se_has(avlog, "certificate") || mc_se_has(avlog, "SSL") || mc_se_has(avlog, "TLS/") ||
                     (rtmps && (mc_se_has(avlog, "handshake") || mc_se_has(avlog, "negotiat")))))
         return MC_SE_TLS;
     if (rtmp && (hangup || eio_like)) return MC_SE_KEY_REJECTED;
@@ -54,7 +55,7 @@ static inline int mc_stream_err_class(const char *url, int averr, const char *av
 static inline const char *mc_stream_err_text(int c) {
     switch (c) {
     case MC_SE_KEY_REJECTED: return "서버가 스트림 키를 거부했습니다 — 키(만료·1회용)와 라이브 준비(Facebook Live Producer 등)를 확인하세요";
-    case MC_SE_TLS: return "보안 연결(RTMPS) 실패";
+    case MC_SE_TLS: return "보안 연결(RTMPS) 실패 — 서버 인증서를 확인할 수 없음. 마지막 수단으로 출력 설정의 \"TLS 인증서 확인\"을 끌 수 있습니다";
     case MC_SE_DNS: return "서버 주소를 찾을 수 없음";
     case MC_SE_UNREACHABLE: return "서버에 연결할 수 없음 (포트/방화벽)";
     default: return NULL;

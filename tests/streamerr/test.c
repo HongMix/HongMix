@@ -23,6 +23,9 @@ int main(void) {
     CHECK(mc_stream_err_class(fb, -ETIMEDOUT, NULL, 0, MC_SE_STAGE_WRITE, 2.0) == MC_SE_NONE, "write timeout generic");
     CHECK(mc_stream_err_class("rtmp://a.example/live", -EIO, "[rtmp @ 0x1] Cannot read RTMP handshake response", 0, 0, 0) != MC_SE_TLS, "plain rtmp handshake is not TLS");
     CHECK(mc_stream_err_class(fb, -EIO, NULL, 0, MC_SE_STAGE_WRITE, -1) == MC_SE_NONE, "drop after a reconnect is not the key");
+    /* in-app 3.0.0: a reset right after publish, with only FFmpeg's own "[tls @ 0x..]" tag in the log, is the key, not TLS */
+    CHECK(mc_stream_err_class(fb, -ECONNRESET, "[tls @ 0x7b81] Connection reset by peer", 0, 0, 0) == MC_SE_KEY_REJECTED, "reset by peer after publish");
+    CHECK(mc_stream_err_class(fb, -EIO, "[tls @ 0x7b81] error:0A00010B:SSL routines::wrong version number", 0, 0, 0) == MC_SE_TLS, "wrong version stays TLS");
     for (int c = 1; c <= 4; c++) CHECK(mc_stream_err_text(c) != NULL, "text");
     CHECK(mc_stream_err_text(0) == NULL, "none text");
     printf(fails ? "streamerr: %d failed\n" : "streamerr: all passed\n", fails);

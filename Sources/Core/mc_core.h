@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "mc_srt.h"
+#include "mc_stream_url.h"   /* 3.0.0 (#124): RTMP(S) address clean-up */
 
 #ifdef __cplusplus
 extern "C" {
@@ -165,6 +166,7 @@ typedef struct {
                                   // name in this folder (no second encode; splits with the main file). A
                                   // failure of either file keeps the other one recording. NULL/"" = off.
                                   // Skipped when the folder is on the volume being recorded to.
+    int tls_insecure;             // 3.0.0: 1 = rtmps/https do NOT verify the server certificate (0 = verify, default)
     const char *spill_dir;        // continue recording in this folder when the main disk fails or fills
                                   // (no lost frames). NULL/"" = off.
     int64_t spill_reserve_bytes;  // with spill_dir: switch over (seamless split) as soon as the main volume

@@ -524,6 +524,11 @@ struct OutputEditor: View {
                             TextField("", text: $output.config.rtmpUsername).labelsHidden()
                         }
                         GridRow {
+                            Color.clear.frame(width: 1, height: 1)
+                            Toggle(L("TLS 인증서 확인 (RTMPS/HTTPS)"), isOn: $output.config.verifyTLS)
+                                .help(L("끄면 서버 인증서를 확인하지 않습니다. 자체 서명 서버처럼 마지막 수단일 때만 끄세요."))
+                        }
+                        GridRow {
                             Text(L("비밀번호 (선택)"))
                             SecureField("", text: $output.config.rtmpPassword).labelsHidden()
                         }

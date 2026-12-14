@@ -732,7 +732,7 @@ enum APIProcessor {
             }
             guard e.outputs.contains(where: { $0.config.kind == .stream && filter($0) }) else { return "No SRT output configured" }
             e.setOutputs(kind: .stream, running: on, filter: filter)
-        case "streamingseturl", "streamingsetkey", "streamingsetusername", "streamingsetpassword":
+        case "streamingseturl", "streamingsetkey", "streamingsetusername", "streamingsetpassword", "streamingsetverifytls":
             return streamingSet(fn, value, e)
         case "startrecording":
             e.setOutputs(kind: .record, running: true)
@@ -1809,6 +1809,7 @@ enum APIProcessor {
             }
         case "streamingsetkey": o.config.streamKey = text
         case "streamingsetusername": o.config.rtmpUsername = text
+        case "streamingsetverifytls": o.config.verifyTLS = !["0", "false", "off", "no"].contains(text.lowercased())   // 3.0.0 (#124)
         default: o.config.rtmpPassword = text
         }
         return nil

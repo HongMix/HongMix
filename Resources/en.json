@@ -3840,5 +3840,11 @@
   "클립: 100 IRE 이상 / 0 IRE 이하인 화면 비율": "Clipping: share of the picture above 100 IRE / below 0 IRE",
   "테스트": "Test",
   "포커스 피킹: 초점이 맞은 윤곽을 주황색으로": "Focus peaking: in-focus edges in orange",
-  "폴스 컬러: 밝기를 색으로 (보라 = 0 · 초록 = 18% 회색 · 분홍 = 피부 · 빨강 = 클립)": "False color: brightness as color (purple = 0 · green = 18% gray · pink = skin · red = clipped)"
+  "폴스 컬러: 밝기를 색으로 (보라 = 0 · 초록 = 18% 회색 · 분홍 = 피부 · 빨강 = 클립)": "False color: brightness as color (purple = 0 · green = 18% gray · pink = skin · red = clipped)",
+  "주소에 공백이 있어 제거했습니다": "The address had spaces; they were removed",
+  "서버 주소에 경로(예: /rtmp/ 또는 /live2)가 없습니다 — 스트림 키는 별도 칸에 넣으세요": "The server address has no path (like /rtmp/ or /live2). Put the stream key in its own field",
+  "서버 주소에 스트림 키가 들어간 것 같습니다 — 키는 스트림 키 칸에 넣으세요": "The server address looks like it contains the stream key. Put the key in the Stream Key field",
+  "TLS 인증서 확인 (RTMPS/HTTPS)": "Verify TLS certificate (RTMPS/HTTPS)",
+  "끄면 서버 인증서를 확인하지 않습니다. 자체 서명 서버처럼 마지막 수단일 때만 끄세요.": "When off, the server certificate is not checked. Turn it off only as a last resort, such as a self-signed server.",
+  "보안 연결(RTMPS) 실패 — 서버 인증서를 확인할 수 없음. 마지막 수단으로 출력 설정의 \"TLS 인증서 확인\"을 끌 수 있습니다": "Secure (RTMPS) connection failed: the server certificate could not be verified. As a last resort you can turn off \"Verify TLS certificate\" in the output settings"
 }
