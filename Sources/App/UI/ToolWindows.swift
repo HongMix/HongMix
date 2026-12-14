@@ -117,11 +117,15 @@ private struct FittedToolWindow<Content: View>: View {
                 contentHeight = h
                 DispatchQueue.main.async { fit() }
             }
-            .background(WindowGrabber { w in
+            // 2.9.6 (R3): told when the view is really in its window (WindowGrabber looked once, a run loop turn
+            // after creation, and often found no window yet: then nothing fitted it and the restored frame stayed).
+            .background(FittedWindowTracker { w in
                 window = w
-                // SwiftUI applies the scene's default / restored size after the first layout: fit again once it has
-                DispatchQueue.main.async { fit(initial: true) }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { fit(initial: true) }
+                // SwiftUI applies the scene's default / restored (autosaved) size around the first show: fit again
+                // after it, so the content's height wins
+                for t in [0.0, 0.15, 0.4, 1.0] {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + t) { fit(initial: true) }
+                }
             })
         }
     }
@@ -154,6 +158,39 @@ private struct FittedToolWindow<Content: View>: View {
         if f.maxY > visible.maxY { f.origin.y = visible.maxY - f.height }
         w.setFrame(f, display: true, animate: false)
     }
+}
+
+/// Calls back each time the view lands in a window (and the window is shown again: SwiftUI keeps the window of a
+/// closed `Window` scene, so reopening must fit again).
+private struct FittedWindowTracker: NSViewRepresentable {
+    let found: (NSWindow) -> Void
+    final class Tracker: NSView {
+        var found: ((NSWindow) -> Void)?
+        private var seen: NSWindow?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            NotificationCenter.default.removeObserver(self)
+            guard let w = window else { return }
+            NotificationCenter.default.addObserver(self, selector: #selector(shown), name: NSWindow.didBecomeKeyNotification, object: w)
+            NotificationCenter.default.addObserver(self, selector: #selector(shown), name: NSWindow.didChangeOcclusionStateNotification, object: w)
+            NotificationCenter.default.addObserver(self, selector: #selector(closed), name: NSWindow.willCloseNotification, object: w)
+            seen = nil
+            report(w)
+        }
+        @objc private func closed(_ n: Notification) { seen = nil }
+        @objc private func shown(_ n: Notification) {
+            guard let w = window, w.isVisible else { return }
+            if seen !== w { report(w) }
+        }
+        private func report(_ w: NSWindow) {
+            guard w.isVisible || seen == nil else { return }
+            if w.isVisible { seen = w }
+            found?(w)
+        }
+        deinit { NotificationCenter.default.removeObserver(self) }
+    }
+    func makeNSView(context: Context) -> Tracker { let v = Tracker(); v.found = found; return v }
+    func updateNSView(_ v: Tracker, context: Context) { v.found = found }
 }
 
 extension View {
