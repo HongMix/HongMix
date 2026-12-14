@@ -5,7 +5,8 @@ import QuartzCore
 /// disk, audio, renderer. Each item is OK / warning / problem with a one-line explanation.
 struct PreflightItem: Identifiable {
     enum Level: Int { case ok = 0, warn = 1, fail = 2 }
-    let id = UUID()
+    /// 2.9.6: output rows (rebuilt every second) take a stable id from their output, so the list keeps its rows
+    var id = UUID()
     var level: Level
     var title: String
     var detail: String
@@ -113,8 +114,10 @@ extension SwitcherEngine {
     /// Statistics window refreshes it every second: a stream that can't connect is never shown green.
     func outputPreflightItems() -> [PreflightItem] {
         var out: [PreflightItem] = []
-        func add(_ l: PreflightItem.Level, _ t: String, _ d: String) {
-            out.append(PreflightItem(level: l, title: t, detail: d, group: "outputs"))
+        func add(_ l: PreflightItem.Level, _ t: String, _ d: String, _ id: UUID = SwitcherEngine.noStreamItemID) {
+            var item = PreflightItem(level: l, title: t, detail: d, group: "outputs")
+            item.id = id
+            out.append(item)
         }
         let streams = outputs.filter { $0.config.kind == .stream }
         if streams.isEmpty {
@@ -125,24 +128,27 @@ extension SwitcherEngine {
             let empty = c.proto == .rtmp ? (c.rtmpServer.isEmpty || c.streamKey.isEmpty) : (c.proto == .custom ? c.customURL.isEmpty : c.srtHost.isEmpty && c.srtMode == "caller")
             let title = Lf("송출 · %@", "\(c.name)")
             if empty {
-                add(.fail, title, L("서버 주소 또는 스트림 키가 비어 있음"))
+                add(.fail, title, L("서버 주소 또는 스트림 키가 비어 있음"), o.id)
                 continue
             }
             switch o.health {
             case .failing:
-                add(.fail, title, Lf("연결 안 됨 — %@", o.firstMessageLine.isEmpty ? L("오류") : o.firstMessageLine))
+                add(.fail, title, Lf("연결 안 됨 — %@", o.firstMessageLine.isEmpty ? L("오류") : o.firstMessageLine), o.id)
             case .connecting:
-                add(.warn, title, L("연결 중…"))
+                add(.warn, title, L("연결 중…"), o.id)
             case .live, .idle:
-                add(.ok, title, Lf("%@ kbps · %@", "\(c.videoKbps)", c.delaySeconds > 0 ? Lf("딜레이 %@초", "\(c.delaySeconds)") : L("실시간")))
+                add(.ok, title, Lf("%@ kbps · %@", "\(c.videoKbps)", c.delaySeconds > 0 ? Lf("딜레이 %@초", "\(c.delaySeconds)") : L("실시간")), o.id)
             }
         }
         // any other output in error (recording, NDI, DeckLink, …)
         for o in outputs where o.config.kind != .stream && o.health == .failing {
-            add(.fail, Lf("출력 · %@", "\(o.config.name)"), o.firstMessageLine.isEmpty ? L("오류") : o.firstMessageLine)
+            add(.fail, Lf("출력 · %@", "\(o.config.name)"), o.firstMessageLine.isEmpty ? L("오류") : o.firstMessageLine, o.id)
         }
         return out
     }
+
+    /// The fixed id of the "no stream output" row.
+    static let noStreamItemID = UUID(uuidString: "6F1C2E0A-2960-4B1E-9C55-000000000296")!
 }
 
 enum DiskSpace {

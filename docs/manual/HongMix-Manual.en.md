@@ -1393,17 +1393,18 @@ One window to run every title of the show: see all of them as thumbnails, fix th
 **Step by step**
 1. Make title inputs first (**Add Input › Title**, or in the Title Desk **New Title from Library…**). Each title input gets its own section on the desk ("5 · Lower third"); a new section takes the first free overlay.
 2. Open it: **⋯ Tools › Title Desk** on the bottom bar, or **Tools › Title Desk** in the menu bar. It opens on the **Gallery**: every page as a thumbnail with its real text and page number. Red border = on Program, green = NEXT. Use **Search** (name, number, text), filters and the **Thumbnail size** slider.
-3. Click a card: the **Desk** opens with **PREVIEW (next)** over the Program picture and the card's fields. Type the text; typed text stays in the card and goes on air only with **TAKE**.
+3. Click a card: it becomes NEXT and the **Desk** opens with **PREVIEW (next)** over the Program picture and the card's fields. **A click never puts a card on air.** Only the **TAKE** button, **F1**, **Space**, or the **On/Off** key of an on/off section does. Type the text; typed text stays in the card and goes on air only with **TAKE**.
 4. **TAKE** puts the NEXT card on air on its section's overlay. **OUT** takes that title out (press twice = cut at once). **All out**: **⇧Esc**. **NEXT ▶** moves to the next card.
-5. Fix a typo on air: edit the field, then **UPDATE** (**⌘↩**). Only the changed text changes, with no out and in.
+5. Fix a typo on air: the edit waits instead of going live. The TAKE button turns into **Apply Changes (TAKE)** with an orange border. **TAKE** sends it again with the new text; **UPDATE** (**⌘↩**) changes only the text, with no out and in.
 6. Jump to a page: type its number and press **↩**: that card becomes NEXT.
+7. Undo: deleting, adding, duplicating or editing cards, and Import, can be undone with **⌘Z**, **Edit › Undo**, or the **Undo** button at the top (enabled only when there is something to undo).
 - More pages: **Add page (with the current text)**. Data: **Link Data…** links the section to a Data Source (Window › Data Sources) and **Make a Card for Every Row**; arrows **← →** step rows.
 
 **Keys while the Title Desk is in front**: **F1** TAKE, **F2** OUT, **F3** NEXT (plus **Space** TAKE, **Esc** OUT, **↓ ↑** next/previous card, **← →** rows, number + **↩**, **⌘↩** UPDATE).
 
 **Options and defaults**
 - **F1 TAKE · F2 OUT · F3 NEXT**: on.
-- **Double-click = stage and TAKE** (in the Gallery): off.
+- **Click card to take** (⋯ menu): off. When on, a **lock** appears at the top. It starts locked every time the window opens (🔒 **Click = select**, safe); unlock it (🔓 **Click = TAKE**, red) and a click on a card puts it on air at once.
 - Per card: hold timer (**until OUT** or a time after which it goes out by itself) and **Out on next cut**: off.
 - Per section: overlay, **On/Off Buttons (scoreboard, logo)**, **AR follow (experimental)**.
 - **Export… / Import…** saves the desk as a file. The desk is saved in the project only once you use it.
@@ -1411,7 +1412,9 @@ One window to run every title of the show: see all of them as thumbnails, fix th
 
 **Common mistakes**
 - *Empty desk ("No title inputs").* Add a title input first (step 1).
-- *Typed text doesn't go on air.* Press **TAKE**, or **UPDATE** (⌘↩) for the card already on air.
+- *Typed text doesn't go on air.* That's on purpose (no accidents). Press **Apply Changes (TAKE)**, or **UPDATE** (⌘↩).
+- *Clicking a card doesn't put it on air.* A click only selects. Press **TAKE** (F1, Space). To take by click, turn on **Click card to take** and unlock the lock.
+- *Deleted a card by mistake.* **⌘Z** or **Undo**.
 - *F1–F3 do nothing.* The Title Desk window must be in front, and the option must be on. On some keyboards press **fn** with F1–F3.
 - *Two titles replace each other.* They share an overlay. Pick another overlay in one section.
 - *"this card's data row is gone, not taken".* The Data Source changed; pick the row again.
@@ -2312,6 +2315,7 @@ A Companion module or your own tool can read HongMix's whole state at once and t
 |---|---|
 | `GET /api/state` · TCP `STATE` | The whole state as JSON: everything in `/companion.json` plus input keys, levels (dBFS), outputs and their errors, buses, HyperDeck, Videohub, transitions and stingers |
 | `GET /api/info` · TCP `HELLO` | App version, `apiVersion` (now `"1"`), list of capabilities |
+| `GET /api/ping-bg` | (2.9.6) Answered off the main thread: `mainHangs` with `count`, `longestMs`, `mainLagMs`, `hungNow`. Tells "the main thread is stuck" from "slow". `/api/state` also has `mainHangs` (`count`, `longestMs`). Each UI hang (no answer for 2 s) leaves an Incidents folder with every thread's stack |
 | TCP `SUBSCRIBE STATE` | First `STATE FULL {…}` on one line, then only changed paths: `STATE PATCH {"inputs.2.muted":true}` (at most 15 times a second, levels 10). Removed paths are `null` |
 | `ws://<Mac IP>:8088/api/ws` | The same over WebSocket (`{"state":…}`, then `{"patch":…}`). With a password set, use Basic auth or the `X-HongMix-Key` header. Not open in "links only" mode |
 
