@@ -45,6 +45,8 @@ struct OutputConfig: Codable, Identifiable, Equatable {
     // streaming
     var proto: StreamProtocol = .rtmp
     var rtmpServer: String = "rtmp://a.rtmp.youtube.com/live2"
+    /// 3.0.0 (#124): check the server certificate of rtmps:// (on; off only as a last resort for a self-signed server)
+    var verifyTLS = true
     var streamKey: String = ""
     var srtHost: String = ""
     var srtPort: Int = 9000
@@ -257,6 +259,7 @@ extension OutputConfig {
         d.fmtNum = c.value(.fmtNum, d.fmtNum)
         d.fmtDen = max(1, c.value(.fmtDen, d.fmtDen))
         d.fmtInterlaced = c.value(.fmtInterlaced, d.fmtInterlaced)
+        d.verifyTLS = c.value(.verifyTLS, d.verifyTLS)
         d.cbr = c.value(.cbr, d.cbr)
         d.source = try? c.decodeIfPresent(BusSource.self, forKey: .source)
         d.audioMinusInput = try? c.decodeIfPresent(UUID.self, forKey: .audioMinusInput)
@@ -973,6 +976,7 @@ final class OutputChannel: ObservableObject, Identifiable {
             let spillPtr: UnsafeMutablePointer<CChar>? = c.spillFolderPath.map { strdup($0) }
             defer { free(mirrorPtr); free(spillPtr) }
             cfg.mirror_dir = UnsafePointer(mirrorPtr)
+            cfg.tls_insecure = c.verifyTLS ? 0 : 1
             cfg.spill_dir = UnsafePointer(spillPtr)
             cfg.spill_reserve_bytes = spillPtr != nil ? OutputConfig.recordDiskReserve : 0
             let uPtr = strdup(url)

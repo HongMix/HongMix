@@ -1002,7 +1002,7 @@ static int osession_open(mc_output *o, osession *s, char *err, int errlen) {
         /* 3.0.0 (#124): FFmpeg's TLS does NOT verify the server unless told to. rtmps:// / https:// check the
          * certificate chain and host name against the system's root list (/etc/ssl/cert.pem, always on macOS). */
         AVDictionary *tls_opts = NULL;
-        if (strncasecmp(o->url, "rtmps://", 8) == 0 || strncasecmp(o->url, "https://", 8) == 0) {
+        if (!o->cfg.tls_insecure && (strncasecmp(o->url, "rtmps://", 8) == 0 || strncasecmp(o->url, "https://", 8) == 0)) {
             av_dict_set(&tls_opts, "tls_verify", "1", 0);
             if (access("/etc/ssl/cert.pem", R_OK) == 0) av_dict_set(&tls_opts, "ca_file", "/etc/ssl/cert.pem", 0);
         }

@@ -663,6 +663,8 @@ extension OutputEditor {
                     }
                 }
             }
+            Toggle(L("TLS 인증서 확인 (RTMPS/HTTPS)"), isOn: $output.config.verifyTLS)
+                .help(L("끄면 서버 인증서를 확인하지 않습니다. 자체 서명 서버처럼 마지막 수단일 때만 끄세요."))
             if let p = output.config.platform {
                 if output.config.rtmpServer.trimmingCharacters(in: .whitespaces).isEmpty {
                     Label(p.server.isEmpty ? Lf("%@ 서버 주소는 계정·방송마다 다릅니다 — 대시보드에서 서버 URL을 복사해 넣으세요.", p.name)

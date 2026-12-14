@@ -54,7 +54,7 @@ static inline int mc_stream_err_class(const char *url, int averr, const char *av
 static inline const char *mc_stream_err_text(int c) {
     switch (c) {
     case MC_SE_KEY_REJECTED: return "서버가 스트림 키를 거부했습니다 — 키(만료·1회용)와 라이브 준비(Facebook Live Producer 등)를 확인하세요";
-    case MC_SE_TLS: return "보안 연결(RTMPS) 실패";
+    case MC_SE_TLS: return "보안 연결(RTMPS) 실패 — 서버 인증서를 확인할 수 없음. 마지막 수단으로 출력 설정의 \"TLS 인증서 확인\"을 끌 수 있습니다";
     case MC_SE_DNS: return "서버 주소를 찾을 수 없음";
     case MC_SE_UNREACHABLE: return "서버에 연결할 수 없음 (포트/방화벽)";
     default: return NULL;
