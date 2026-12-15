@@ -108,6 +108,10 @@ enum UISnapshots {
         case "addinput":        // Add Input, its category list (Camera selected)
             return view(InputEditorSheet(kind: .camera, editing: nil).environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 900, height: 760), to: path)
+        case let n where n.hasPrefix("addinput:"):     // 3.0.0: Add Input on another kind ("addinput:omt", "addinput:ndi" …)
+            guard let k = InputKind(rawValue: String(n.dropFirst("addinput:".count))) else { return "unknown input kind" }
+            return view(InputEditorSheet(kind: k, editing: nil).environment(engine).background(Color(white: 0.12)),
+                        size: NSSize(width: 900, height: 760), to: path)
         case "cellpopup":       // 2.8.10: a MultiView cell's popover (cell 2), offscreen
             return view(MultiViewCellMenuSnapshot(cell: 1).environment(engine).background(Color(white: 0.16)),
                         size: NSSize(width: 260, height: 420), to: path)
@@ -282,11 +286,16 @@ enum UISnapshots {
             return view(VStack(spacing: 0) { TopBar(); SystemHealthBanner(preview: fake) }
                             .environment(engine).padding(4).background(Color(white: 0.09)),
                         size: NSSize(width: 1500, height: 72), to: path)
+        case "rtmps":           // 3.0.0: a custom RTMPS stream output, its TLS check switch (#124)
+            var c = OutputConfig.defaultConfig(kind: .stream)
+            c.name = "RTMPS"; c.proto = .rtmp; c.platformID = ""; c.rtmpServer = "rtmps://live.example.com:443/app"; c.streamKey = "test-key"
+            return view(OutputEditor(output: OutputChannel(config: c)).environment(engine).frame(width: 740, height: 1000),
+                        size: NSSize(width: 740, height: 1000), to: path)   // 3.0.0: the Outputs sheet's stream editor minimum (was 620)
         case "encoding":
             var c = OutputConfig.defaultConfig(kind: .stream)
             c.proto = .srt; c.srtHost = "203.0.113.10"; c.cbr = true
-            return view(OutputEditor(output: OutputChannel(config: c)).environment(engine).frame(width: 620, height: 1000),
-                        size: NSSize(width: 620, height: 1000), to: path)
+            return view(OutputEditor(output: OutputChannel(config: c)).environment(engine).frame(width: 740, height: 1000),
+                        size: NSSize(width: 740, height: 1000), to: path)   // 3.0.0: the Outputs sheet's stream editor minimum (was 620)
         default:
             // "inputmonitor-<n>": open the monitor window of input n (captured from the screen — it shows video)
             // "props-<n>-<tab>": Input Settings of input n on a tab (3 = Position, 6 = Layers) — 2.1.4

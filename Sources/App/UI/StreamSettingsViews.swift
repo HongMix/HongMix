@@ -562,24 +562,31 @@ struct PlatformInfoLine: View {
 extension OutputEditor {
     /// Settings › Streaming in one window: source on top, destination and picture side by side, quality below;
     /// rarely used settings in popovers.
+    private func deleteButton(_ label: some View) -> some View {
+        Button(role: .destructive) { engine.removeOutput(output) } label: { label }
+            .controlSize(.small).fixedSize()
+    }
+
     var streamLayout: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
-                TextField(L("이름"), text: $output.config.name).labelsHidden().frame(width: 130)
-                Picker(L("비디오 소스"), selection: sourceChoice) { sourceItems }.frame(maxWidth: 260)
+                TextField(L("이름"), text: $output.config.name).labelsHidden().frame(minWidth: 96, maxWidth: 130)
+                // 3.0.0: the source name gets the room first ("Output 1 (Program)" was cut at the minimum width in EN)
+                Picker(L("비디오 소스"), selection: sourceChoice) { sourceItems }.frame(maxWidth: 260).layoutPriority(1)
                 Picker(L("오디오 버스"), selection: $output.config.audioBus) {
                     ForEach(AudioBus.all, id: \.self) { b in Text(b == "M" ? "Master" : "Bus \(b)").tag(b) }
                 }
-                .frame(maxWidth: 170)
+                .frame(maxWidth: 170).fixedSize()
                 Button { routingMore.toggle() } label: { Image(systemName: "slider.horizontal.3") }
                     .buttonStyle(.borderless)
                     .help(L("오버레이 · 믹스마이너스 · 이중 경로"))
                     .popover(isPresented: $routingMore, arrowEdge: .bottom) { routingPopover }
                 Spacer(minLength: 0)
-                Button(role: .destructive) { engine.removeOutput(output) } label: {
-                    Label(L("이 출력 삭제"), systemImage: "trash")
+                // 3.0.0: icon only when the full label doesn't fit (EN at the minimum width)
+                ViewThatFits(in: .horizontal) {
+                    deleteButton(Label(L("이 출력 삭제"), systemImage: "trash"))
+                    deleteButton(Label(L("이 출력 삭제"), systemImage: "trash").labelStyle(.iconOnly)).help(L("이 출력 삭제"))
                 }
-                .controlSize(.small)
             }
             .disabled(output.running)
             HStack(alignment: .top, spacing: 12) {
@@ -656,7 +663,8 @@ extension OutputEditor {
                 if !output.config.rtmpUsername.isEmpty || !output.config.rtmpPassword.isEmpty || output.config.platformID.isEmpty {
                     GridRow {
                         Text(L("로그인"))
-                        HStack(spacing: 6) {
+                        // 3.0.0: one field per line, so "(optional)" is never cut in EN
+                        VStack(alignment: .leading, spacing: 6) {
                             TextField("", text: $output.config.rtmpUsername, prompt: Text(L("사용자 이름 (선택)"))).labelsHidden()
                             SecureField("", text: $output.config.rtmpPassword, prompt: Text(L("비밀번호 (선택)"))).labelsHidden()
                         }
