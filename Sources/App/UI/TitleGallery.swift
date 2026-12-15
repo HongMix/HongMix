@@ -90,8 +90,8 @@ struct TitleGallery: View {
             }
         }
         .sheet(item: $filePending) { p in
-            TitleImportReportSheet(pending: p, confirm: {
-                if var doc = p.document {
+            TitleImportReportSheet(pending: p, confirm: { picked in
+                if var doc = picked.document {
                     if doc.name.isEmpty { doc.name = L("빈 타이틀") }
                     selection = doc
                     onPick(doc)

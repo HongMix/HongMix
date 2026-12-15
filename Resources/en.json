@@ -4145,7 +4145,6 @@
   "들어오기": "In",
   "막대를 끌어 시작 · 오른쪽 끝을 끌어 길이 · 송출 화면에는 안 나감": "Drag a bar to set its start · drag its right end to set its length · never shown on air",
   "멈춤 (들어오기 끝)": "Hold (end of In)",
-  "못 가져옴": "Not imported",
   "문서 설정": "Document setting",
   "문서 설정으로 되돌리기": "Reset to document setting",
   "바뀜": "Changed",
@@ -4206,5 +4205,9 @@
   "놓으면 새 타이틀로 만들기 — vMix GT · PSD · AI · Lottie · MOV · .htitle": "Drop to make a new title — vMix GT · PSD · AI · Lottie · MOV · .htitle",
   "놓으면 타이틀에 넣기 — vMix GT · PSD · AI · Lottie · MOV · .htitle": "Drop to add to the title — vMix GT · PSD · AI · Lottie · MOV · .htitle",
   "디자이너의 After Effects에서 실행하면 .htitle로 내보냅니다 — 글자는 고칠 수 있게, 나머지는 알파 렌더로. 송출 Mac에는 AE가 필요 없습니다.": "Run it in the designer's After Effects to export an .htitle — text stays editable, the rest is rendered with alpha. The playout Mac needs no AE.",
-  "파일에서 가져오기 (vMix GT · PSD · AI · MOGRT · .htitle)…": "Import from file (vMix GT · PSD · AI · MOGRT · .htitle)…"
+  "파일에서 가져오기 (vMix GT · PSD · AI · MOGRT · .htitle)…": "Import from file (vMix GT · PSD · AI · MOGRT · .htitle)…",
+  "고칠 글자 %@개": "%@ editable texts",
+  "고칠 수 있는 항목": "Editable items",
+  "레이어 — 체크를 끄면 가져오지 않습니다": "Layers — untick to leave one out",
+  "못 가져온 것": "Not imported"
 }

@@ -107,7 +107,7 @@ struct TitleCanvas: View {
     }
 
     /// Screenshot preview: the title document drawn at 960×540 (anim 1 = fully in).
-    private static func rendered(_ doc: TitleDocument, clock: TitleClock = .resting, media: TitleMediaCache? = nil) -> CGImage? {
+    static func rendered(_ doc: TitleDocument, clock: TitleClock = .resting, media: TitleMediaCache? = nil) -> CGImage? {
         let w = 960, h = 540
         let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
         guard let cg = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,

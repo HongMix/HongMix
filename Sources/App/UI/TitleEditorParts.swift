@@ -545,18 +545,77 @@ enum TitleImportFlow {
 
 struct TitleImportReportSheet: View {
     let pending: TitleImportPending
-    let confirm: () -> Void
+    /// The pending import with only the ticked layers.
+    let confirm: (TitleImportPending) -> Void
     let cancel: () -> Void
+    @ViewState private var off: Set<String> = []          // unticked field ids
+    @ViewState private var preview: CGImage?
+
+    /// Fields the operator can change on air: text (incl. AE text slots), images, colors, tables.
+    private var editable: Int {
+        chosen.fields.filter { $0.kind == .text || $0.kind == .image || $0.kind == .table || ($0.kind == .shape && !$0.visible) }.count
+    }
+    private var missing: Int { pending.notes.filter { $0.level == .missing }.count }
+
+    private var chosen: TitleImportPending {
+        var p = pending
+        let drop = off.union(pending.fields.filter { !$0.lottieField.isEmpty && off.contains($0.lottieField) }.map(\.id))
+        p.fields = pending.fields.filter { !drop.contains($0.id) }
+        if var d = p.document { d.fields = d.fields.filter { !drop.contains($0.id) }; p.document = d }
+        return p
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(Lf("가져오기 — %@", pending.name)).font(.headline)
-            HStack(spacing: 14) {
-                count(.ok, BC.ok, L("그대로"))
-                count(.changed, BC.amber, L("바뀜"))
-                count(.missing, BC.onAir, L("못 가져옴"))
-                Spacer()
-                Text(Lf("필드 %@개", "\(pending.fields.count)")).foregroundColor(.secondary)
+            HStack(alignment: .top, spacing: 14) {
+                ZStack {
+                    Rectangle().fill(Color.black)
+                    if let preview { Image(decorative: preview, scale: 1).resizable().aspectRatio(16.0 / 9.0, contentMode: .fit) }
+                    else { ProgressView().controlSize(.small) }
+                }
+                .frame(width: 320, height: 180)
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("\(editable)").font(.system(size: 30, weight: .heavy, design: .rounded)).foregroundColor(BC.ok)
+                        Text(L("고칠 수 있는 항목")).font(.callout)
+                    }
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("\(missing)").font(.system(size: 22, weight: .heavy, design: .rounded))
+                            .foregroundColor(missing > 0 ? BC.onAir : .secondary)
+                        Text(L("못 가져온 것")).font(.callout)
+                    }
+                    HStack(spacing: 12) {
+                        count(.ok, BC.ok, L("그대로"))
+                        count(.changed, BC.amber, L("바뀜"))
+                    }
+                }
+            }
+            if pending.fields.count > 1 {
+                Text(L("레이어 — 체크를 끄면 가져오지 않습니다")).font(.caption.bold()).foregroundColor(.secondary)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(pending.fields.filter { $0.lottieField.isEmpty }, id: \.id) { f in
+                            Toggle(isOn: Binding(get: { !off.contains(f.id) },
+                                                 set: { v in if v { off.remove(f.id) } else { off.insert(f.id) }; render() })) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: icon(f)).frame(width: 16).foregroundColor(.secondary)
+                                    Text(f.id).lineLimit(1).truncationMode(.middle)
+                                    if f.kind == .text, !f.text.isEmpty {
+                                        Text("“\(f.text.prefix(24))”").foregroundColor(.secondary).lineLimit(1)
+                                    }
+                                    let slots = pending.fields.filter { $0.lottieField == f.id }.count
+                                    if slots > 0 { Text(Lf("고칠 글자 %@개", "\(slots)")).foregroundColor(BC.ok) }
+                                }
+                                .font(.system(size: 12))
+                            }
+                            .toggleStyle(.checkbox)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 130)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
@@ -569,17 +628,39 @@ struct TitleImportReportSheet: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(minHeight: 160, maxHeight: 320)
+            .frame(minHeight: 100, maxHeight: 220)
             HStack {
                 Text(L("가져온 뒤에도 실행 취소(⌘Z)로 되돌릴 수 있습니다.")).font(.caption).foregroundColor(.secondary)
                 Spacer()
                 Button(L("취소"), action: cancel).keyboardShortcut(.cancelAction)
-                Button(pending.document == nil ? L("타이틀에 넣기") : L("편집기로 열기"), action: confirm)
+                Button(pending.document == nil ? L("타이틀에 넣기") : L("편집기로 열기")) { confirm(chosen) }
                     .keyboardShortcut(.defaultAction)
+                    .disabled(chosen.fields.isEmpty)
             }
         }
         .padding(18)
-        .frame(width: 560)
+        .frame(width: 600)
+        .onAppear { render() }
+    }
+
+    private func render() {
+        var doc = pending.document ?? TitleDocument(template: .blank)
+        doc.fields = chosen.fields
+        DispatchQueue.global(qos: .userInitiated).async {
+            let img = TitleCanvas.rendered(doc, clock: .resting, media: TitleMediaCache())
+            DispatchQueue.main.async { preview = img }
+        }
+    }
+
+    private func icon(_ f: TitleField) -> String {
+        switch f.kind {
+        case .text: return "textformat"
+        case .image: return "photo"
+        case .video: return "film"
+        case .lottie: return "sparkles"
+        case .shape: return "square"
+        default: return "square.dashed"
+        }
     }
 
     private func count(_ l: TitleImportNote.Level, _ c: Color, _ t: String) -> some View {

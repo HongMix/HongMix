@@ -835,7 +835,7 @@ struct TitleEditorSheet: View {
         .onChange(of: title.document) { old, _ in undo.changed(from: old) }
         .onDisappear { player.stop() }
         .sheet(item: $pendingImport) { p in
-            TitleImportReportSheet(pending: p, confirm: { insertImported(p); pendingImport = nil }, cancel: { pendingImport = nil })
+            TitleImportReportSheet(pending: p, confirm: { picked in insertImported(picked); pendingImport = nil }, cancel: { pendingImport = nil })
         }
         .alert(L("파일을 가져오지 못했습니다"), isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
             Button(L("확인"), role: .cancel) {}
