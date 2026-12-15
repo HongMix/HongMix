@@ -4009,5 +4009,6 @@
   "카메라 %@대": "%@ cam",
   "원격 게스트": "Remote Guest",
   "인스턴트 리플레이": "Instant Replay",
-  "출력 2–4(외부 출력 · NDI · 녹화)와 디스플레이 출력 ⚙에서도 이 MultiView를 고를 수 있습니다.": "You can also pick this MultiView for Output 2–4 (external, NDI, recording) and in Display output ⚙."
+  "출력 2–4(외부 출력 · NDI · 녹화)와 디스플레이 출력 ⚙에서도 이 MultiView를 고를 수 있습니다.": "You can also pick this MultiView for Output 2–4 (external, NDI, recording) and in Display output ⚙.",
+  "카메라 %@대 · 시간당 %@ · 남은 공간 확인 중…": "Cameras: %@ · %@ per hour · checking free space…"
 }

@@ -504,14 +504,15 @@ struct ReplayView: View {
                     .lineLimit(1).truncationMode(.tail).minimumScaleFactor(0.8)
             }
             HStack(spacing: 10) {
-                Text("CLIP").frame(width: 40, alignment: .leading)
+                // KO: Korean headers (IN/OUT/TC stay as broadcast terms); EN: the uppercase deck style as before
+                Text(hdr("클립", "CLIP")).frame(width: 40, alignment: .leading)
                 Text("IN TC").frame(width: 92, alignment: .leading)
                 Text(L("IN 시각")).frame(width: 92, alignment: .leading).foregroundColor(ReplayColors.clock)
                 Text("OUT TC").frame(width: 92, alignment: .leading)
                 Text(L("OUT 시각")).frame(width: 92, alignment: .leading).foregroundColor(ReplayColors.clock)
-                Text("DURATION").frame(width: 62, alignment: .leading)
-                Text("ANGLE").frame(width: 112, alignment: .leading)
-                Text("NAME")
+                Text(hdr("길이", "DURATION")).frame(width: 62, alignment: .leading)
+                Text(hdr("앵글", "ANGLE")).frame(width: 112, alignment: .leading)
+                Text(hdr("이름", "NAME"))
             }
             .font(.system(size: 9, weight: .bold)).foregroundColor(.secondary).padding(.horizontal, 8)
             .lineLimit(1).minimumScaleFactor(0.8)
@@ -702,11 +703,18 @@ struct ReplaySettingsSheet: View {
                                 .font(.caption).foregroundColor(.orange)
                         }
                     }
-                    let est = replay.estimate(cameras: max(1, replay.settings.assignedCount))
-                    Text(Lf("카메라 %@대 · 시간당 %@ · 남은 공간 %@ → 약 %@시간 녹화 가능",
-                            "\(max(1, replay.settings.assignedCount))", OutputConfig.bytesText(est.perHour),
-                            OutputConfig.bytesText(est.free), String(format: "%.1f", est.hours)))
-                        .font(.caption).monospacedDigit().foregroundColor(.secondary)
+                    // free space is measured in the background: redraw every second, and say "checking"
+                    // instead of "0KB" until the first measurement is in
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                        let cams = "\(max(1, replay.settings.assignedCount))"
+                        let est = replay.estimate(cameras: max(1, replay.settings.assignedCount))
+                        Text(est.free > 0
+                             ? Lf("카메라 %@대 · 시간당 %@ · 남은 공간 %@ → 약 %@시간 녹화 가능",
+                                  cams, OutputConfig.bytesText(est.perHour),
+                                  OutputConfig.bytesText(est.free), String(format: "%.1f", est.hours))
+                             : Lf("카메라 %@대 · 시간당 %@ · 남은 공간 확인 중…", cams, OutputConfig.bytesText(est.perHour)))
+                            .font(.caption).monospacedDigit().foregroundColor(.secondary)
+                    }
                     Text(L("형식을 바꾸면 다음 녹화 시작 때 새 세션으로 시작합니다."))
                         .font(.caption).foregroundColor(.secondary)
                 }
