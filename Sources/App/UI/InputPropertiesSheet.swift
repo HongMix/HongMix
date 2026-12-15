@@ -865,7 +865,9 @@ struct TitleEditorSheet: View {
                 Divider()
                 Button(L("영상 (MOV · MP4 · PNG 시퀀스)…")) { if let u = TitleMediaImport.chooseMedia(kind: .video) { importFiles([u]) } }
                 Button(L("애프터 이펙트 (Lottie JSON)…")) { if let u = TitleMediaImport.chooseMedia(kind: .lottie) { importFiles([u]) } }
-                Button(L("파일에서 가져오기 (PNG · PSD · AI)…")) { let u = TitleImportFlow.pick(); if !u.isEmpty { importFiles(u) } }
+                Button(L("파일에서 가져오기 (vMix GT · PSD · AI · MOGRT · .htitle)…")) { let u = TitleImportFlow.pick(); if !u.isEmpty { importFiles(u) } }
+                Divider()
+                Button(L("After Effects 스크립트 받기…")) { TitleImportFlow.revealAEScript() }
             }
             .fixedSize()
             .disabled(importing)

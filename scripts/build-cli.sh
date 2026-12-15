@@ -172,6 +172,7 @@ for L in en ko; do
 done
 cp Resources/caption-terms-ko.txt Resources/caption-corrections-ko.csv "$APP/Contents/Resources/" 2>/dev/null
 cp "Resources/HongMix Focus.shortcut" "$APP/Contents/Resources/" 2>/dev/null
+cp "Resources/H Title Exporter.jsx" "$APP/Contents/Resources/"
 [ -f Resources/AppIcon.icns ] && cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 if [ "$HAVE_CEF" = 1 ]; then
   mkdir -p "$APP/Contents/Frameworks"

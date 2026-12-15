@@ -207,7 +207,16 @@ do {
     let ai = out.appendingPathComponent("dummy-event.ai")
     try? FileManager.default.removeItem(at: ai); try FileManager.default.copyItem(at: url, to: ai)
     let r = try TitleMediaImport.fields(for: ai, extractPDFText: true)
-    check(r.fields.first?.kind == .image && FileManager.default.fileExists(atPath: r.fields[0].imagePath), "artboard → sharp image file")
+    check(r.fields.first?.kind == .image && r.fields[0].imagePath.hasSuffix(".pdf")
+          && FileManager.default.fileExists(atPath: r.fields[0].imagePath), "artboard → vector file (pdf)")
+    let vc = TitleImageCache()
+    let big = vc.vector(r.fields[0].imagePath, pixelWidth: 3000, pixelHeight: 1688)
+    check(big?.width == 3000, "vector rasterised at the drawn size (3000 px wide)")
+    let again = vc.vector(r.fields[0].imagePath, pixelWidth: 2990, pixelHeight: 1682)
+    check(again === big, "near size → cached image reused (no re-raster)")
+    var vd = TitleDocument(template: .blank); vd.fields = [r.fields[0]]
+    let vpx = pixel(renderDoc(vd, .resting, media: TitleMediaCache()), 0.55, 0.86)
+    check(vpx.2 > 80 && vpx.0 < 40, "vector art drawn (blue box) \(vpx)")
     let texts = r.fields.filter { $0.kind == .text }.map(\.text)
     check(texts.contains("EVENT 2026") && texts.contains("DAY 1"), "text lines → text fields \(texts)")
     let t = r.fields.first { $0.text == "EVENT 2026" }
@@ -277,6 +286,79 @@ do {
     check(pixel(renderDoc(sd, TitleClock(t: 1.0, outT: nil, rest: false), media: TitleMediaCache()), 0.3, 0.83).3 > 200, "sequence frame drawn")
     check((try? TitleMediaImport.fields(for: out.appendingPathComponent("nope.mov"))) == nil, "missing movie → error, no crash")
 } catch { failures += 1; print("  FAIL movie threw \(error)") }
+
+print("Import: .htitle (H Title Exporter package)")
+do {
+    let pkg = out.appendingPathComponent("lower.htitle")
+    try? FileManager.default.removeItem(at: pkg)
+    try FileManager.default.createDirectory(at: pkg.appendingPathComponent("files"), withIntermediateDirectories: true)
+    MediaDummies.writeSequence(pkg.appendingPathComponent("graphics"))
+    let logo = CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 256, space: CGColorSpaceCreateDeviceRGB(),
+                         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    logo.setFillColor(CGColor(srgbRed: 0, green: 1, blue: 0, alpha: 1)); logo.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
+    MediaDummies.writePNG(logo.makeImage()!, pkg.appendingPathComponent("files/logo.png"))
+    let json = """
+    {"format":"htitle","version":1,"name":"Lower","width":1920,"height":1080,"fps":30,"duration":2,
+     "markers":{"in":0.5,"out":1.5},"background":{"file":"graphics"},
+     "layers":[
+      {"name":"Logo","type":"image","file":"files/logo.png","position":[1700,200],"anchor":[32,32],"scale":[200,200]},
+      {"name":"Name","type":"text","text":"HONG GILDONG","font":"Helvetica-Bold","size":64,"color":[1,1,1],"justify":"left",
+       "position":[[0,-600,920],[0.5,200,920]],"opacity":[[0,0],[0.4,100]],"inPoint":0,"outPoint":2},
+      {"name":"Role","type":"text","text":"Reporter","font":"Helvetica","size":36,"color":[1,1,0.6],"position":[200,980]},
+      {"name":"Glow","type":"shape"}
+     ],
+     "warnings":["Effect 'Glow' rendered into the background"]}
+    """
+    try json.data(using: .utf8)!.write(to: pkg.appendingPathComponent("title.json"))
+    check(TitleMediaImport.kind(of: pkg) == .htitle, ".htitle folder recognised")
+    let r = try TitleMediaImport.fields(for: pkg, newTitle: true)
+    let v = r.fields.first { $0.kind == .video }, a = r.fields.first { $0.kind == .lottie }
+    check(v != nil && v!.mediaInEnd == 0.5 && v!.mediaOutStart == 1.5 && v!.mediaRate == 30, "background render → video layer, markers → hold/out")
+    check(a != nil && a!.mediaInEnd > 0.49 && a!.mediaInEnd < 0.51, "editable layers → Lottie with TAKE marker")
+    let slots = r.fields.filter { $0.isLottieText }.map(\.lottieLayer)
+    check(slots.contains("Name") && slots.contains("Role"), "AE text layers → editable fields \(slots)")
+    check(r.notes.contains { $0.level == .missing && $0.text.contains("Glow") }, "unknown layer reported honestly")
+    var d = TitleDocument(template: .blank); d.fields = r.fields
+    if let i = d.fields.firstIndex(where: { $0.lottieLayer == "Name" }) { d.fields[i].text = "LEE YOUNGHEE" }
+    let m = TitleMediaCache()
+    let c = renderDoc(d, TitleClock(t: 1.0, outT: nil, rest: false), media: m)
+    savePNG(c, "htitle-hold.png")
+    check(inkCount(c, (0.10, 0.80, 0.3, 0.07)) > 30, "replaced name drawn at its keyframed hold position")
+    check(pixel(c, 0.885, 0.185).1 > 200, "image layer (logo) drawn with its transform")
+    let c0 = renderDoc(d, TitleClock(t: 0.02, outT: nil, rest: false), media: m)
+    check(inkCount(c0, (0.10, 0.80, 0.3, 0.07)) < 10, "name not there yet at the start of In (keyframes play)")
+} catch { failures += 1; print("  FAIL htitle threw \(error)") }
+
+print("Import: MOGRT / EPS")
+do {
+    let dir = out.appendingPathComponent("mogrt-src")
+    try? FileManager.default.removeItem(at: dir)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let def = """
+    {"capsuleID":"x","clientControls":[
+      {"type":6,"uiName":{"strDB":[{"localeString":"en_US","str":"Name"}]},"value":{"strDB":[{"localeString":"en_US","str":"John Smith"}]}},
+      {"type":6,"uiName":{"strDB":[{"localeString":"en_US","str":"Title"}]},"value":{"strDB":[{"localeString":"en_US","str":"Reporter"}]}},
+      {"type":2,"uiName":{"strDB":[{"localeString":"en_US","str":"Bar Color"}]},"value":[1,0.8,0.1,0.1]},
+      {"type":4,"uiName":{"strDB":[{"localeString":"en_US","str":"Position"}]},"value":{"x":1}}]}
+    """
+    try def.data(using: .utf8)!.write(to: dir.appendingPathComponent("definition.json"))
+    let poster = CGContext(data: nil, width: 320, height: 180, bitsPerComponent: 8, bytesPerRow: 1280, space: CGColorSpaceCreateDeviceRGB(),
+                           bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    poster.setFillColor(CGColor(srgbRed: 0.8, green: 0.1, blue: 0.1, alpha: 1)); poster.fill(CGRect(x: 0, y: 0, width: 320, height: 180))
+    MediaDummies.writePNG(poster.makeImage()!, dir.appendingPathComponent("thumb.png"))
+    let zipURL = out.appendingPathComponent("dummy.mogrt")
+    try? FileManager.default.removeItem(at: zipURL)
+    let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/zip"); p.currentDirectoryURL = dir
+    p.arguments = ["-q", "-r", zipURL.path, "."]; try p.run(); p.waitUntilExit()
+    let r = try TitleMediaImport.fields(for: zipURL)
+    let texts = r.fields.filter { $0.kind == .text }.map(\.text)
+    check(texts == ["John Smith", "Reporter"], "Essential Graphics text → fields with defaults \(texts)")
+    check(r.fields.contains { $0.id.hasPrefix("Bar_Color") || $0.id.hasPrefix("Bar Color") } && r.fields.contains { $0.kind == .image }, "color control + poster background")
+    check(r.notes.contains { $0.level == .missing && $0.text.contains("Position") }, "unsupported control listed")
+    let eps = out.appendingPathComponent("x.eps"); try "%!PS".data(using: .utf8)!.write(to: eps)
+    do { _ = try TitleMediaImport.fields(for: eps); check(false, "eps refused") } catch { check(error.localizedDescription.contains("PDF"), "EPS refused with a PDF hint") }
+    check(TitleMediaImport.kind(of: URL(fileURLWithPath: "/a/b.gtzip")) == .gt, "GT routed through the same import")
+} catch { failures += 1; print("  FAIL mogrt threw \(error)") }
 
 print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

@@ -63,7 +63,7 @@ struct TitleGallery: View {
                 if dropTarget {
                     RoundedRectangle(cornerRadius: 6).stroke(BC.amber, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
                         .background(BC.amber.opacity(0.08))
-                        .overlay(Text(L("놓으면 새 타이틀로 만들기 — PNG · PSD · AI · Lottie · MOV")).font(.callout.bold()).foregroundColor(BC.amber))
+                        .overlay(Text(L("놓으면 새 타이틀로 만들기 — vMix GT · PSD · AI · Lottie · MOV · .htitle")).font(.callout.bold()).foregroundColor(BC.amber))
                         .allowsHitTesting(false)
                 }
             }
@@ -80,6 +80,8 @@ struct TitleGallery: View {
                 }
                 Button(L("템플릿 폴더 열기")) { NSWorkspace.shared.open(TitleLibrary.folder) }
                 Button(L("vMix GT 가져오기 (실험적)…")) { pickGT() }.disabled(reading)
+                Button(L("After Effects 스크립트 받기…")) { TitleImportFlow.revealAEScript() }
+                    .help(L("디자이너의 After Effects에서 실행하면 .htitle로 내보냅니다 — 글자는 고칠 수 있게, 나머지는 알파 렌더로. 송출 Mac에는 AE가 필요 없습니다."))
                 Spacer()
                 Text(L("H 타이틀 편집기에서 '내 템플릿으로 저장'한 디자인이 ★로 표시됩니다."))
                     .font(.caption).foregroundColor(.secondary)
@@ -130,7 +132,7 @@ struct TitleGallery: View {
                     RoundedRectangle(cornerRadius: 4).stroke(Color.white.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
                     VStack(spacing: 4) {
                         Image(systemName: reading ? "hourglass" : "square.and.arrow.down").font(.system(size: 22, weight: .light))
-                        Text(L("PNG · PSD · AI · Lottie · MOV")).font(.system(size: 9)).foregroundColor(.secondary)
+                        Text(L("GT · PSD · AI · Lottie · MOV · .htitle")).font(.system(size: 9)).foregroundColor(.secondary)
                     }
                 }
                 .aspectRatio(16.0 / 9.0, contentMode: .fit)

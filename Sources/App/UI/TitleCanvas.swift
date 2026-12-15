@@ -92,7 +92,7 @@ struct TitleCanvas: View {
                 if dropTarget {
                     RoundedRectangle(cornerRadius: 4).stroke(BC.amber, style: StrokeStyle(lineWidth: 3, dash: [8, 5]))
                         .background(BC.amber.opacity(0.08))
-                        .overlay(Text(L("놓으면 타이틀에 넣기 — PNG · PSD · AI · Lottie · MOV")).font(.system(size: 12, weight: .bold))
+                        .overlay(Text(L("놓으면 타이틀에 넣기 — vMix GT · PSD · AI · Lottie · MOV · .htitle")).font(.system(size: 12, weight: .bold))
                             .padding(6).background(Color.black.opacity(0.7)).foregroundColor(.white))
                         .allowsHitTesting(false)
                 }

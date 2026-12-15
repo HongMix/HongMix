@@ -25,10 +25,11 @@ struct TitleImportResult {
     var fields: [TitleField]
     var notes: [TitleImportNote]
     var name: String
+    var document: TitleDocument? = nil      // a format that brings a whole title (vMix GT)
 }
 
 enum TitleMediaImport {
-    enum Kind { case image, psd, pdf, lottie, video, sequence }
+    enum Kind { case image, psd, pdf, lottie, video, sequence, gt, mogrt, htitle, eps }
 
     static let imageExts: Set<String> = ["png", "jpg", "jpeg", "tif", "tiff", "heic", "webp", "gif", "bmp"]
     static let videoExts: Set<String> = ["mov", "mp4", "m4v", "qt"]
@@ -36,6 +37,8 @@ enum TitleMediaImport {
     static func kind(of url: URL) -> Kind? {
         var dir: ObjCBool = false
         if FileManager.default.fileExists(atPath: url.path, isDirectory: &dir), dir.boolValue {
+            if url.pathExtension.lowercased() == "htitle"
+                || FileManager.default.fileExists(atPath: url.appendingPathComponent("title.json").path) { return .htitle }
             let files = (try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? []
             return files.contains { ["png", "tif", "tiff"].contains(($0 as NSString).pathExtension.lowercased()) } ? .sequence : nil
         }
@@ -45,6 +48,9 @@ enum TitleMediaImport {
         if e == "ai" || e == "pdf" { return .pdf }
         if e == "json" || e == "lottie" { return .lottie }
         if videoExts.contains(e) { return .video }
+        if e == "gtzip" || e == "gtxml" { return .gt }
+        if e == "mogrt" { return .mogrt }
+        if e == "eps" { return .eps }
         return nil
     }
 
@@ -58,6 +64,56 @@ enum TitleMediaImport {
             .appendingPathComponent("\(clean)-\(UUID().uuidString.prefix(6))", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
+    }
+
+    /// 3.0.1: a copy of the source in the title's asset folder, so moving or deleting the original does not
+    /// break the title. Very large movies (≥ 2 GB) stay where they are (a note says so).
+    static let stashLimit: Int64 = 2 << 30
+
+    static func stash(_ url: URL, name: String, notes: inout [TitleImportNote]) -> URL {
+        let fm = FileManager.default
+        if url.path.hasPrefix(TitleLibrary.folder.path) { return url }          // already ours
+        var dir: ObjCBool = false
+        fm.fileExists(atPath: url.path, isDirectory: &dir)
+        let attrSize = (try? fm.attributesOfItem(atPath: url.path))?[.size] as? NSNumber
+        let size = dir.boolValue ? folderSize(url) : (attrSize?.int64Value ?? 0)
+        if size >= stashLimit {
+            notes.append(.init(level: .changed, text: Lf("파일이 커서(%@ GB) 복사하지 않고 원래 자리를 씁니다 — 옮기지 마세요",
+                                                        String(format: "%.1f", Double(size) / 1_073_741_824))))
+            return url
+        }
+        let dest = assetFolder(for: name).appendingPathComponent(url.lastPathComponent)
+        do { try fm.copyItem(at: url, to: dest); return dest } catch { return url }
+    }
+
+    private static func folderSize(_ url: URL) -> Int64 {
+        var n: Int64 = 0
+        let e = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey])
+        while let u = e?.nextObject() as? URL { n += Int64((try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+        return n
+    }
+
+    /// A Lottie JSON plus the image files it points at (assets "u" + "p"), copied side by side.
+    static func stashLottie(_ url: URL, name: String) -> URL {
+        if url.path.hasPrefix(TitleLibrary.folder.path) { return url }
+        let fm = FileManager.default
+        let dir = assetFolder(for: name)
+        let dest = dir.appendingPathComponent(url.lastPathComponent)
+        guard (try? fm.copyItem(at: url, to: dest)) != nil else { return url }
+        if let data = try? Data(contentsOf: url),
+           let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let assets = root["assets"] as? [[String: Any]] {
+            for a in assets {
+                guard let p = a["p"] as? String, !p.hasPrefix("data:"), (a["e"] as? Int ?? 0) == 0 else { continue }
+                let u = (a["u"] as? String) ?? ""
+                guard !u.contains(".."), !p.contains(".."), !u.hasPrefix("/") else { continue }
+                let src = url.deletingLastPathComponent().appendingPathComponent(u).appendingPathComponent(p)
+                let dst = dir.appendingPathComponent(u).appendingPathComponent(p)
+                try? fm.createDirectory(at: dst.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? fm.copyItem(at: src, to: dst)
+            }
+        }
+        return dest
     }
 
     /// Main thread: file picker for a media layer.
@@ -89,6 +145,10 @@ enum TitleMediaImport {
         case .pdf: return try pdf(url, uid: uid, name: name, extractText: extractPDFText)
         case .lottie: return try lottie(url, uid: uid, name: name)
         case .video, .sequence: return try video(url, uid: uid, name: name, sequence: k == .sequence, newTitle: newTitle)
+        case .gt: return try gt(url, uid: uid, name: name)
+        case .mogrt: return try mogrt(url, uid: uid, name: name)
+        case .htitle: return try htitle(url, uid: uid, name: name)
+        case .eps: return try eps(url)
         }
     }
 
@@ -149,8 +209,8 @@ enum TitleMediaImport {
               let w = props[kCGImagePropertyPixelWidth] as? Double, let h = props[kCGImagePropertyPixelHeight] as? Double
         else { throw CocoaError(.fileReadCorruptFile) }
         var f = TitleField(id: uid(name, "Source"), kind: .image, x: 0, y: 0, w: 1, h: 1)
-        f.imagePath = url.path
         var notes: [TitleImportNote] = []
+        f.imagePath = stash(url, name: name, notes: &notes).path
         let fullFrame = abs(w / h - 16.0 / 9.0) < 0.02 && w >= 1280
         if fullFrame {
             notes.append(.init(level: .ok, text: Lf("%@ — 화면 전체 그림 (배경)", url.lastPathComponent)))
@@ -242,25 +302,23 @@ enum TitleMediaImport {
         }
         let box = page.bounds(for: .cropBox)
         let fit = Fit(width: box.width, height: box.height)
-        // 4K-sharp raster of the art (title frame is 1080p; 2× keeps edges clean when scaled)
-        let scale = min(8, 3840 / max(1, box.width), 2160 / max(1, box.height)) * 1.0
-        let pw = Int(box.width * scale), ph = Int(box.height * scale)
-        guard let ctx = CGContext(data: nil, width: pw, height: ph, bitsPerComponent: 8, bytesPerRow: pw * 4,
-                                  space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { throw CocoaError(.fileReadCorruptFile) }
-        ctx.scaleBy(x: scale, y: scale)
-        ctx.translateBy(x: -box.minX, y: -box.minY)
-        if let cgPage = page.pageRef { ctx.drawPDFPage(cgPage) }
-        guard let img = ctx.makeImage() else { throw CocoaError(.fileReadCorruptFile) }
+        // 3.0.1: keep the art vector — the file is copied and drawn as PDF at whatever size it is shown
         let folder = assetFolder(for: name)
-        let file = folder.appendingPathComponent("art.png")
-        _ = writePNG(img, to: file)
+        let file = folder.appendingPathComponent("art.pdf")
+        try? FileManager.default.removeItem(at: file)
+        if doc.pageCount > 1, let copy = page.copy() as? PDFPage {
+            let one = PDFDocument()
+            one.insert(copy, at: 0)
+            guard one.write(to: file) else { throw CocoaError(.fileWriteUnknown) }
+        } else {
+            try FileManager.default.copyItem(at: url, to: file)
+        }
         let r = fit.rect(CGRect(x: 0, y: 0, width: box.width, height: box.height))
         var art = TitleField(id: uid(name, "Source"), kind: .image, x: r.x, y: r.y, w: r.w, h: r.h)
         art.imagePath = file.path
         art.stretch = true
         var fields = [art]
-        var notes: [TitleImportNote] = [.init(level: .ok, text: Lf("대지 1 → 선명한 그림 (%@×%@)", "\(pw)", "\(ph)"))]
+        var notes: [TitleImportNote] = [.init(level: .ok, text: L("대지 1 → 벡터 그림 (확대해도 선명)"))]
         if doc.pageCount > 1 { notes.append(.init(level: .changed, text: Lf("대지 %@개 중 첫 번째만 가져옴", "\(doc.pageCount)"))) }
         if extractText, let sel = page.selection(for: box) {
             var n = 0
@@ -300,7 +358,7 @@ enum TitleMediaImport {
 
     // MARK: - Lottie
 
-    private static func lottie(_ url: URL, uid: (String, String) -> String, name: String) throws -> TitleImportResult {
+    static func lottie(_ url: URL, uid: (String, String) -> String, name: String) throws -> TitleImportResult {
         let data = try Data(contentsOf: url)
         let comp: LottieComposition
         do { comp = try LottieComposition(data: data, baseURL: url.deletingLastPathComponent()) }
@@ -312,7 +370,7 @@ enum TitleMediaImport {
         let r = fit.rect(CGRect(x: 0, y: 0, width: comp.width, height: comp.height))
         let animID = uid(name, "Anim")
         var anim = TitleField(id: animID, kind: .lottie, x: r.x, y: r.y, w: r.w, h: r.h)
-        anim.imagePath = url.path
+        anim.imagePath = stashLottie(url, name: name).path
         // TAKE / OUT points from the After Effects markers
         let fr = comp.frameRate
         func marker(_ names: [String]) -> Double? {
@@ -406,12 +464,12 @@ enum TitleMediaImport {
     private static func video(_ url: URL, uid: (String, String) -> String, name: String, sequence: Bool, newTitle: Bool) throws -> TitleImportResult {
         let vid = uid(name, "Video")
         var v = TitleField(id: vid, kind: .video, x: 0, y: 0, w: 1, h: 1)
-        v.imagePath = url.path
         v.stretch = false
         guard let scan = scanAlpha(url, sequence: sequence) else {
             throw NSError(domain: "HongMix", code: 3, userInfo: [NSLocalizedDescriptionKey: L("영상을 열 수 없습니다 (지원하지 않는 코덱이거나 빈 폴더)")])
         }
         var notes: [TitleImportNote] = [.init(level: .ok, text: Lf("%@ — %@초", url.lastPathComponent, String(format: "%.2f", scan.duration)))]
+        v.imagePath = stash(url, name: name, notes: &notes).path
         notes.append(scan.hasAlpha ? .init(level: .ok, text: L("투명 배경(알파) 있음 — 다른 화면 위에 얹힘"))
                                    : .init(level: .changed, text: L("알파 없음 — 화면 전체를 덮습니다 (배경 영상으로 쓰기 좋음)")))
         if scan.inEnd > 0 { v.mediaInEnd = scan.inEnd }

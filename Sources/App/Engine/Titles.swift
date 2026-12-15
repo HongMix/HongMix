@@ -747,6 +747,53 @@ final class TitleImageCache {
         return cg
     }
 
+    // 3.0.1: AI / PDF art stays vector. It is rasterised at the pixel size it is drawn at (one image per
+    // file, redone only when the drawn size grows or shrinks a lot), so it is sharp at any output size.
+    private var pdfDocs: [String: CGPDFDocument] = [:]
+    private var vectors: [String: CGImage] = [:]
+
+    static func isVector(_ path: String) -> Bool {
+        let e = (path as NSString).pathExtension.lowercased()
+        return e == "pdf" || e == "ai"
+    }
+
+    /// Page box (points) of a vector file's first page.
+    func vectorBox(_ path: String) -> CGRect? {
+        lock.lock(); defer { lock.unlock() }
+        return pdfPage(path)?.getBoxRect(.cropBox)
+    }
+
+    func vector(_ path: String, pixelWidth pw: Int, pixelHeight ph: Int) -> CGImage? {
+        guard pw > 0, ph > 0 else { return nil }
+        let w = min(4096, pw), h = min(4096, ph)
+        lock.lock(); defer { lock.unlock() }
+        if let c = vectors[path], c.width >= Int(Double(w) * 0.98), c.width <= w * 5 / 2 { return c }
+        guard let page = pdfPage(path) else { return nil }
+        let box = page.getBoxRect(.cropBox)
+        guard box.width > 0, box.height > 0,
+              let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.scaleBy(x: CGFloat(w) / box.width, y: CGFloat(h) / box.height)
+        ctx.translateBy(x: -box.minX, y: -box.minY)
+        ctx.drawPDFPage(page)
+        guard let img = ctx.makeImage() else { return nil }
+        if vectors.count >= 32 { vectors.removeAll(keepingCapacity: true) }
+        vectors[path] = img
+        return img
+    }
+
+    /// Caller holds the lock.
+    private func pdfPage(_ path: String) -> CGPDFPage? {
+        if let d = pdfDocs[path] { return d.page(at: 1) }
+        let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        guard let d = CGPDFDocument(url as CFURL) else { return nil }
+        if pdfDocs.count >= 32 { pdfDocs.removeAll(keepingCapacity: true) }
+        pdfDocs[path] = d
+        return d.page(at: 1)
+    }
+
     /// Caller holds the lock. Data-driven logos can be many: keep the cache bounded.
     private func store(_ path: String, _ img: CGImage) {
         if cache.count >= 96 { cache.removeAll(keepingCapacity: true) }
@@ -869,6 +916,28 @@ enum TitleRenderer {
                 cg.addPath(path)
                 cg.strokePath()
                 cg.restoreGState()
+            }
+        case .image where TitleImageCache.isVector(f.imagePath):
+            if let box = images.vectorBox(f.imagePath), box.width > 0, box.height > 0 {
+                let ia = box.width / box.height
+                var r = rect
+                if f.stretch {
+                } else if rect.width / max(1, rect.height) > ia {
+                    r.size.width = rect.height * ia
+                    r.origin.x = rect.midX - r.width / 2
+                } else {
+                    r.size.height = rect.width / ia
+                    r.origin.y = rect.midY - r.height / 2
+                }
+                let dev = r.applying(cg.userSpaceToDeviceSpaceTransform)
+                if let img = images.vector(f.imagePath, pixelWidth: Int(abs(dev.width).rounded(.up)),
+                                           pixelHeight: Int(abs(dev.height).rounded(.up))) {
+                    cg.saveGState()
+                    cg.translateBy(x: 0, y: r.maxY + r.minY)
+                    cg.scaleBy(x: 1, y: -1)
+                    cg.draw(img, in: r)
+                    cg.restoreGState()
+                }
             }
         case .image:
             if let img = images.image(f.imagePath) {

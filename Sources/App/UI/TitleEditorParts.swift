@@ -482,6 +482,7 @@ enum TitleImportFlow {
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 var used = ids, fields: [TitleField] = [], notes: [TitleImportNote] = [], name = ""
+                var firstDoc: TitleDocument?
                 for u in urls.prefix(12) {
                     let r = try TitleMediaImport.fields(for: u, ids: used, newTitle: newTitle && urls.count == 1, extractPDFText: true)
                     for f in r.fields { used.insert(f.id) }
@@ -489,9 +490,13 @@ enum TitleImportFlow {
                     if urls.count > 1 { notes.append(.init(level: .ok, text: "— " + u.lastPathComponent)) }
                     notes += r.notes
                     if name.isEmpty { name = r.name }
+                    if firstDoc == nil { firstDoc = r.document }
                 }
                 var doc: TitleDocument?
-                if newTitle {
+                if newTitle, urls.count == 1, let whole = firstDoc {
+                    doc = whole
+                    if doc?.name.isEmpty ?? true { doc?.name = name }
+                } else if newTitle {
                     var d = TitleDocument(template: .blank)
                     d.fields = fields; d.name = name; d.inOutEffect = .fade
                     doc = d
@@ -518,11 +523,22 @@ enum TitleImportFlow {
         g.notify(queue: .main) { done(out.filter { TitleMediaImport.canImport($0) }) }
     }
 
+    /// "Get the After Effects script": copies the bundled H Title Exporter next to the title library and
+    /// shows it in Finder (the designer runs it in AE: File › Scripts › Run Script File…).
+    static func revealAEScript() {
+        guard let src = Bundle.main.url(forResource: "H Title Exporter", withExtension: "jsx") else { return }
+        let dest = TitleLibrary.folder.appendingPathComponent("H Title Exporter.jsx")
+        try? FileManager.default.createDirectory(at: TitleLibrary.folder, withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(at: dest)
+        try? FileManager.default.copyItem(at: src, to: dest)
+        NSWorkspace.shared.activateFileViewerSelecting([dest])
+    }
+
     static func pick(multiple: Bool = true) -> [URL] {
         let p = NSOpenPanel()
         p.allowsMultipleSelection = multiple
         p.canChooseDirectories = true
-        p.message = L("PNG · PSD · AI/PDF · Lottie(JSON) · MOV/MP4 · PNG 시퀀스 폴더")
+        p.message = L("vMix GT · PSD · AI/PDF · Lottie(JSON) · MOV/MP4 · PNG 시퀀스 폴더 · MOGRT · .htitle · PNG/JPG")
         return p.runModal() == .OK ? p.urls.filter { TitleMediaImport.canImport($0) } : []
     }
 }
