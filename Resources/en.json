@@ -4251,5 +4251,12 @@
   "일괄 편집: 타이틀 %@개를 바꿨습니다": "Batch edit: %@ titles changed",
   "일괄 편집 (글꼴·색)…": "Batch edit (font, colors)…",
   "일괄 편집…": "Batch edit…",
-  "여러 타이틀의 글꼴·글자 색·띠 색을 한 번에 바꿉니다": "Changes the font, text color and bar color of several titles at once"
+  "여러 타이틀의 글꼴·글자 색·띠 색을 한 번에 바꿉니다": "Changes the font, text color and bar color of several titles at once",
+  "글로우": "Glow",
+  "글자 둘레에 부드러운 빛 (#RRGGBB) — 비우면 없음": "A soft glow around the letters (#RRGGBB) — empty = none",
+  "빠른 수정": "Quick Edit",
+  "디자인": "Design",
+  "빠른 수정: 바꿀 글자·그림만 보이고 디자인은 잠깁니다 · 디자인: 레이어·정렬·효과 전부": "Quick Edit: only the text and pictures to change, the design is locked · Design: layers, alignment, effects — everything",
+  "고칠 수 있는 칸만 보입니다. 디자인은 잠겨 있어 실수로 망가지지 않습니다.": "Only the editable boxes are shown. The design is locked, so it can't be broken by accident.",
+  "이 타이틀에는 고칠 수 있는 글자·그림이 없습니다. '디자인'에서 텍스트 필드를 넣으세요.": "This title has no text or pictures to edit. Add a text field in 'Design'."
 }

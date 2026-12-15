@@ -315,6 +315,19 @@ do {
     check(inkCount(a, (0.1, 0.7, 0.5, 0.1)) != inkCount(b, (0.1, 0.7, 0.5, 0.1)), "pulse changes the drawing over time")
 } 
 
+print("Text glow")
+do {
+    var f = TitleField(id: "G", kind: .text, text: "GLOW", x: 0.3, y: 0.4, w: 0.4, h: 0.15)
+    f.fontSize = 0.1
+    var d = TitleDocument(template: .blank); d.fields = [f]
+    let plain = renderDoc(d, .resting, media: TitleMediaCache())
+    let p0 = pixel(plain, 0.295, 0.475)
+    d.fields[0].glowColor = "#00FF00"; d.fields[0].glowSize = 0.4
+    let glow = renderDoc(d, .resting, media: TitleMediaCache())
+    let p1 = pixel(glow, 0.295, 0.475)
+    check(p1.1 > p0.1 + 20, "glow lights the area around the letters \(p0) → \(p1)")
+}
+
 print("Import: .htitle (H Title Exporter package)")
 do {
     let pkg = out.appendingPathComponent("lower.htitle")

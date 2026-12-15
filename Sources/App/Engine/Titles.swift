@@ -99,6 +99,8 @@ struct TitleField: Codable, Equatable, Identifiable {
     // 3.0.1 (vMix GT storyboards Continuous / DataChanging·DataChanged)
     var animLoop = ""                   // "" none · pulse · blink · float — while the field is fully in
     var animChange = ""                 // "" none · a TitleAnimation raw value (old text goes out, new comes in) · "cross"
+    var glowColor = ""                  // 3.0.1 text: soft glow around the letters ("" = none)
+    var glowSize: Double = 0.25         // glow blur, fraction of the font size
 
     /// Uses the per-field timeline (anything else draws exactly as before 3.0.2).
     var hasOwnTiming: Bool {
@@ -194,6 +196,8 @@ struct TitleField: Codable, Equatable, Identifiable {
         locked = c.value(.locked, d.locked)
         animLoop = c.value(.animLoop, d.animLoop)
         animChange = c.value(.animChange, d.animChange)
+        glowColor = c.value(.glowColor, d.glowColor)
+        glowSize = c.value(.glowSize, d.glowSize)
     }
 
     // small builders used by the template definitions
@@ -1231,6 +1235,7 @@ enum TitleRenderer {
         cg.clip(to: rect.insetBy(dx: ticker == nil ? -size : 0, dy: -size * 0.3))
         cg.translateBy(x: x, y: baseline)
         cg.scaleBy(x: 1, y: -1)
+        drawGlow(line, field: f, size: size, in: cg)
         if f.shadow {
             cg.setShadow(offset: CGSize(width: size * 0.04, height: -size * 0.06), blur: size * 0.18,
                          color: CGColor(gray: 0, alpha: 0.75))
@@ -1243,6 +1248,17 @@ enum TitleRenderer {
         }
         CTLineDraw(line, cg)
         cg.restoreGState()
+    }
+
+    /// 3.0.1: a soft glow (two blurred passes of the glyphs in the glow colour) under the text. Nothing when off.
+    static func drawGlow(_ line: CTLine, field f: TitleField, size: CGFloat, in cg: CGContext) {
+        guard !f.glowColor.isEmpty, HexColor.parse(f.glowColor) != nil else { return }
+        let c = HexColor.cgColor(f.glowColor)
+        cg.saveGState()
+        cg.setShadow(offset: .zero, blur: max(1, size * CGFloat(max(0.05, f.glowSize))), color: c)
+        for _ in 0..<2 { cg.textPosition = .zero; CTLineDraw(line, cg) }
+        cg.restoreGState()
+        cg.textPosition = .zero
     }
 
     /// 3.0.0: text laid out inside its box: explicit line breaks, word wrapping (`wrap`), line spacing and
@@ -1320,6 +1336,7 @@ enum TitleRenderer {
             cg.saveGState()
             cg.translateBy(x: x, y: y + r.ascent)
             cg.scaleBy(x: 1, y: -1)
+            drawGlow(r.line, field: f, size: size, in: cg)
             if f.shadow {
                 cg.setShadow(offset: CGSize(width: size * 0.04, height: -size * 0.06), blur: size * 0.18,
                              color: CGColor(gray: 0, alpha: 0.75))

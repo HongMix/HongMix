@@ -651,6 +651,8 @@ struct TitleEditorSheet: View {
     @AppStorage("titleEditorTimeline") private var showTimeline = true
     @AppStorage("titleEditorHintSeen") private var hintSeen = false
     @AppStorage("titleEditorAlignSafe") private var alignSafe = true
+    /// 3.0.1 Quick Edit: only the fields an operator changes; the design is locked (default: full editor).
+    @AppStorage("titleEditorQuick") private var quickEdit = false
     @ViewState private var pendingImport: TitleImportPending?
     @ViewState private var importError: String?
     @ViewState private var importing = false
@@ -665,6 +667,7 @@ struct TitleEditorSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if quickEdit { quickEditBody } else {
             editorToolbar
                 .padding(.horizontal).padding(.top, 10)
             if !hintSeen {
@@ -827,6 +830,7 @@ struct TitleEditorSheet: View {
                     .keyboardShortcut(.defaultAction)
             }
             .padding()
+            }
         }
         .frame(width: 1120, height: snapshotTall ? 980 : 760)   // ≤ 780 main window / 13" screen; the Form below scrolls
         .onAppear {
@@ -850,8 +854,78 @@ struct TitleEditorSheet: View {
         return s
     }
 
+    private var modePicker: some View {
+        Picker("", selection: $quickEdit) {
+            Text(L("빠른 수정")).tag(true)
+            Text(L("디자인")).tag(false)
+        }
+        .pickerStyle(.segmented).labelsHidden().fixedSize()
+        .help(L("빠른 수정: 바꿀 글자·그림만 보이고 디자인은 잠깁니다 · 디자인: 레이어·정렬·효과 전부"))
+    }
+
+    /// Quick Edit: the picture (locked) and one box per editable field. Nothing here moves or restyles anything.
+    private var quickEditBody: some View {
+        let editable = title.document.fields.indices.filter {
+            let f = title.document.fields[$0]
+            return (f.kind == .text && f.mode == .plain) || f.kind == .image
+        }
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                modePicker
+                Text(L("고칠 수 있는 칸만 보입니다. 디자인은 잠겨 있어 실수로 망가지지 않습니다."))
+                    .font(.caption).foregroundColor(.secondary)
+                Spacer()
+                Button { player.playIn(title.document) } label: { Label(L("In 미리보기"), systemImage: "play.fill") }
+                    .help(L("편집기 미리보기에서만 재생합니다 — 송출 화면은 그대로"))
+                Button { player.playOut(title.document) } label: { Label(L("Out 미리보기"), systemImage: "play") }
+            }
+            .controlSize(.small)
+            HStack(alignment: .top, spacing: 14) {
+                TitleCanvas(title: title, selected: .constant(nil), onTap: { _ in }, player: player, multi: [], onDrop: nil)
+                    .frame(width: canvasSize.width, height: canvasSize.height)
+                    .allowsHitTesting(false)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if editable.isEmpty {
+                            Text(L("이 타이틀에는 고칠 수 있는 글자·그림이 없습니다. '디자인'에서 텍스트 필드를 넣으세요."))
+                                .foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                        ForEach(editable, id: \.self) { i in
+                            let f = title.document.fields[i]
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(f.isLottieText ? "\(f.lottieLayer) (Lottie)" : f.id).font(.caption.bold()).foregroundColor(.secondary)
+                                if f.kind == .image {
+                                    HStack {
+                                        Text(f.imagePath.isEmpty ? L("없음") : (f.imagePath as NSString).lastPathComponent)
+                                            .lineLimit(1).truncationMode(.middle)
+                                        Spacer()
+                                        Button(L("찾기…")) {
+                                            let p = NSOpenPanel()
+                                            p.allowedContentTypes = [.image, .pdf]
+                                            if p.runModal() == .OK, let u = p.url { title.document.fields[i].imagePath = u.path }
+                                        }
+                                    }
+                                } else {
+                                    TextField("", text: $title.document.fields[i].text, axis: .vertical)
+                                        .textFieldStyle(.roundedBorder).font(.system(size: 15))
+                                        .lineLimit(1...3)
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            DataLinkBar(manager: engine.dataSources, title: title)
+            Spacer(minLength: 0)
+        }
+        .padding()
+    }
+
     private var editorToolbar: some View {
         HStack(spacing: 8) {
+            modePicker
+            Divider().frame(height: 18)
             Button { undo.undo(title) } label: { Label(L("실행 취소"), systemImage: "arrow.uturn.backward") }
                 .keyboardShortcut("z", modifiers: .command).disabled(!undo.canUndo)
             Button { undo.redo(title) } label: { Label(L("다시 실행"), systemImage: "arrow.uturn.forward") }
@@ -997,6 +1071,11 @@ struct TitleEditorSheet: View {
                         Text(L("외곽선")).font(.caption)
                         TextField("", text: $title.document.fields[i].strokeColor, prompt: Text("#000000")).labelsHidden().frame(width: 80)
                         Slider(value: $title.document.fields[i].strokeWidth, in: 0...8).frame(width: 80)
+                        Text(L("글로우")).font(.caption)
+                        TextField("", text: $title.document.fields[i].glowColor, prompt: Text(L("없음"))).labelsHidden().frame(width: 80)
+                            .help(L("글자 둘레에 부드러운 빛 (#RRGGBB) — 비우면 없음"))
+                        Slider(value: $title.document.fields[i].glowSize, in: 0.05...0.8).frame(width: 70)
+                            .disabled(f.glowColor.isEmpty)
                     }
                     Text(String(format: "X %.3f Y %.3f W %.3f H %.3f", f.x, f.y, f.w, f.h))
                         .font(.caption.monospacedDigit()).foregroundColor(.secondary)
