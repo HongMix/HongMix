@@ -1,4 +1,4 @@
-<sub>HongMix 2.9.6 Manual · [Contents](README.md)</sub>
+<sub>HongMix 3.0.0 Manual · [Contents](README.md)</sub>
 
 # 6. Input settings
 
@@ -92,7 +92,7 @@ Runs functions automatically when an input enters or leaves Program, enters or l
 > Tracking is computed on the Mac with Vision. Always test it with the real camera and lighting before the show.
 
 
-## Camera Control (CCU) (2.9.6)
+## Camera Control (CCU) (3.0.0)
 
 The **Camera Control** window adjusts the camera's own picture (exposure and white balance) for all your cameras from one wall, like a broadcast CCU / RCP.
 
@@ -120,7 +120,7 @@ The **Camera Control** window adjusts the camera's own picture (exposure and whi
 > [!WARNING]
 > **Experimental (camera types other than VISCA, Sony control) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.**
 
-## AR follow (2.9.6)
+## AR follow (3.0.0)
 
 A graphic (for example a name title) sticks above or below a person, horse or car in one camera and follows it.
 

@@ -1,4 +1,4 @@
-<sub>HongMix 2.9.6 설명서 · [목차](README.md)</sub>
+<sub>HongMix 3.0.0 설명서 · [목차](README.md)</sub>
 
 # 6. 입력 설정
 
@@ -92,7 +92,7 @@ Apple Silicon과 macOS 26 이상에서 저해상도 소스(예: 720p 웹캠, 오
 > 추적은 Vision으로 맥 안에서 계산합니다. 실제 카메라·조명에서 방송 전에 꼭 시험하세요.
 
 
-## Camera Control (CCU) (2.9.6)
+## Camera Control (CCU) (3.0.0)
 
 **Camera Control** 창은 방송용 CCU / RCP처럼 한 화면에서 모든 카메라의 그림(노출·화이트밸런스)을 카메라 자체에서 조정합니다.
 
@@ -120,7 +120,7 @@ Apple Silicon과 macOS 26 이상에서 저해상도 소스(예: 720p 웹캠, 오
 > [!WARNING]
 > **실험적 (VISCA 외 카메라 종류, Sony 제어) — 실장비 확인 전, GitHub 이슈로 알려 주세요.**
 
-## AR 따라가기 (2.9.6)
+## AR 따라가기 (3.0.0)
 
 그래픽(예: 이름 타이틀)이 한 카메라 속 사람·말·차의 위나 아래에 붙어 따라다닙니다.
 

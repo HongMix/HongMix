@@ -1,4 +1,4 @@
-HongMix 2.9.6 Manual
+HongMix 3.0.0 Manual
 ========================================
 
 HongMix is a free live production switcher for Apple Silicon Macs. Its screen layout, shortcuts and remote API match vMix, so if you already know vMix, or use Bitfocus Companion or a Stream Deck, you can move over as-is.
@@ -270,7 +270,7 @@ Working with input tiles
 - Category: color-code inputs with ⚙ › Category, then filter by the color tabs on the left of the tiles and search by name or number with the magnifier.
 - Since 2.9.1 only the tile that changed redraws (before, every tile redrew up to 10 times a second whenever any file played). Scrolling and dragging stay smooth with many inputs.
 
-Bottom bar in 2.9.6
+Bottom bar in 3.0.0
 --------------------------------------
 
 The Audio Mixer toggle and the ⋯ Tools menu sit together at the right end of the bottom bar, so the output buttons stay in one row on the left.
@@ -283,7 +283,7 @@ Options and defaults: none; the position is fixed.
 
 Common mistakes
 - *"The mixer button is gone."* It moved to the right end, next to ⋯ Tools.
-- *"Title Desk / Camera Control is not in ⋯ Tools."* Check you are on 2.9.6 (Settings › About). Both are also in the menu bar under Tools.
+- *"Title Desk / Camera Control is not in ⋯ Tools."* Check you are on 3.0.0 (Settings › About). Both are also in the menu bar under Tools.
 
 3. Adding inputs
 ================================
@@ -715,6 +715,43 @@ Virtual inputs
 
 Use this when you want to use the same source again with a different position or crop, without decoding it twice. Right-click a tile › Create Virtual Input. Position, crop and layers are separate; playback and sound follow the original.
 
+Virtual PTZ (3.0.0)
+--------------------------------------
+
+One camera, several shots. A Virtual PTZ input shows a moving part of another input's picture, so one wide camera (4K is best) can give you a Host, a Guest and a Two-shot at once. Each one is a normal input: Preview, Program, CUT/AUTO, MultiView, tally and recording all work.
+
+Step by step
+1. Open Tools › Virtual PTZ (menu bar) and click + Create input source. You can also right-click a camera tile › Create virtual input (Virtual PTZ)…, or use Add Input › Virtual PTZ.
+2. Pick the Source input, type the Names (one input each): for example Host, Guest, Two-shot. Choose a Start position: center, whole picture, or Find people (AR) (the people found go to the names from the left; a name left over becomes a two-shot of everyone).
+3. Click Create. The new inputs appear as tiles with a ⤢ mark.
+4. In the Edit tab you see the whole source picture. The red box is what this input sends out. Drag it to move, drag a corner to resize, drag an empty area to draw a new box. The Output picture on the right shows the result; To Preview puts it on Preview.
+5. Manual moves: the joystick, Zoom in / Zoom out, Full Screen, arrow keys, + / − or the scroll wheel.
+6. Presets 1–8: click an empty slot to save the current framing; click a saved slot to go there; right-click to overwrite or delete.
+7. Auto-follow: click a person (letters A–D on the picture) or pick Person and turn on Follow the chosen person (zoom stays). The box keeps your size and only moves with the person.
+8. The Overview tab shows every box on one source picture, colored by tally (red = Program, green = Preview), with each output's mode underneath.
+
+Options and defaults
+- Headroom (space above the head), Position (Left / Center / Right), Speed (smooth ↔ fast), Deadzone (ignore small moves).
+- Go wide when the person is lost: off. Off = hold the last framing.
+- Camera mode: Separate camera (cut) (default) switches like any input. One camera that moves: going from another Virtual PTZ of the same source glides the box over instead of cutting.
+- MultiCorder ISO recording (the cropped picture): off when created.
+- Moving a box that is on air shows a red line ("on air — moving the box moves the Program picture at once").
+
+How it works
+- The source is decoded once. Each Virtual PTZ only crops and scales that picture on the GPU, so four of them cost about as much as one 2× zoom (measured: 4K source 2.2 ms → 3.7 ms render with four boxes, no drops).
+- People are found with Apple's Vision (upper body) about 3–5 times a second, away from the render thread. Each person keeps a letter A–D while visible; a lost letter is kept for 10 seconds.
+- Follow never zooms: it only moves your box, eased so the shot doesn't shake.
+- API (Companion buttons): VirtualPTZCreate, VirtualPTZSelect, VirtualPTZPan, VirtualPTZTilt, VirtualPTZZoom, VirtualPTZSetBox, VirtualPTZSavePreset, VirtualPTZRecallPreset, VirtualPTZFollowOn / Off / OnOff, VirtualPTZFollowFace, VirtualPTZSpeed, VirtualPTZMode. Without Input= they act on the Virtual PTZ selected in the window.
+
+Common mistakes
+- *The picture is soft.* A 1080p source zoomed more than 1.5× loses detail (the editor warns). Use a 4K source or a wider box.
+- *Follow jumps to someone else after a cut.* Pick the person again (click the letter). In a wide shot with four people, one can be missed now and then.
+- *Mirror or crop does nothing.* They are off for a Virtual PTZ; the red box is the crop.
+- *A Virtual PTZ shows "No signal".* Its source input was removed or has no picture. Virtual PTZ inputs need their source: remove them before you remove the camera input.
+
+> [!WARNING]
+> Experimental (auto-follow) — tested on recorded show footage, not yet in a live show. Please tell us how it works with a GitHub issue.
+
 Signal loss and backup
 --------------------------------------------
 
@@ -723,7 +760,7 @@ For live inputs (SRT, NDI, camera), set what to show when the signal drops and a
 > [!TIP]
 > Use it when The field SRT drops and you want viewers to see a "Please stand by" image or a looping video instead of black.
 
-NDI: Reconnect and UYVY receive (2.9.6)
+NDI: Reconnect and UYVY receive (3.0.0)
 ----------------------------------------------------------------
 
 Reconnect NDI restarts one NDI input's receiver right away, without waiting for the automatic retry.
@@ -743,7 +780,7 @@ Common mistakes
 > [!WARNING]
 > Experimental (Receive NDI as UYVY) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.
 
-Teleprompter: Never on air for new inputs (2.9.6)
+Teleprompter: Never on air for new inputs (3.0.0)
 ----------------------------------------------------------------
 
 Makes every new Teleprompter input start with Never on air on, so a presenter's script can't be cut to Program by mistake.
@@ -1005,7 +1042,7 @@ Person tracking
 > [!WARNING]
 > Tracking is computed on the Mac with Vision. Always test it with the real camera and lighting before the show.
 
-Camera Control (CCU) (2.9.6)
+Camera Control (CCU) (3.0.0)
 --------------------------------------------------------
 
 The Camera Control window adjusts the camera's own picture (exposure and white balance) for all your cameras from one wall, like a broadcast CCU / RCP.
@@ -1034,7 +1071,7 @@ Common mistakes
 > [!WARNING]
 > Experimental (camera types other than VISCA, Sony control) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.
 
-AR follow (2.9.6)
+AR follow (3.0.0)
 ----------------------------------
 
 A graphic (for example a name title) sticks above or below a person, horse or car in one camera and follows it.
@@ -1220,7 +1257,7 @@ Plug in a Behringer X-Touch (or a Mackie Control-compatible device) and its moto
 > [!NOTE]
 > The X-Touch was tested with a simulator, not real hardware. Please try it on a real unit and let us know.
 
-Audio Player (2.9.6)
+Audio Player (3.0.0)
 ----------------------------------------
 
 A music player for walk-in music, breaks and stings, with playlists, shuffle, repeat and crossfade; its sound is one channel in the Audio Mixer.
@@ -1243,7 +1280,7 @@ Common mistakes
 - *Music also goes to an IFB / mix-minus bus.* Turn that bus off on the Audio Player channel.
 - *"File not found" on a track.* The file moved or the disk is unplugged; add it again.
 
-Mute on one bus only, and POST / PRE labels (2.9.6)
+Mute on one bus only, and POST / PRE labels (3.0.0)
 ----------------------------------------------------------------
 
 Lets the audio key mute an input on one bus (or on Master only) while the other buses still get it, for example a host mic muted on the stream but kept in the IFB.
@@ -1261,12 +1298,12 @@ Common mistakes
 - *Orange MUTE A, but the audience still hears it.* It's muted on bus A only. Use the Master view key (or MUTE (everywhere) in the right-click menu) to mute it everywhere.
 - *Option off, but an old project had bus mutes.* With the option off they are ignored and the key mutes everywhere.
 
-Fader dB scale selects the strip (2.9.6)
+Fader dB scale selects the strip (3.0.0)
 ----------------------------------------------------------------
 
 A click on a fader's dB scale, or on the empty sides of a strip, selects that strip (Master or a bus) instead of moving the fader. Only the fader groove and the fader cap move the level, so a stray click no longer changes a level on air. Nothing to set.
 
-Audio dropouts from NDI and SRT inputs (2.9.6)
+Audio dropouts from NDI and SRT inputs (3.0.0)
 ----------------------------------------------------------------
 
 Tells HongMix's own audio gaps apart from the source's, and can hide very short gaps.
@@ -1435,7 +1472,7 @@ Scopes window
 
 Scopes on the bottom bar: view the waveform, RGB parade, vectorscope and histogram in a separate window. Open more windows with + to watch each camera separately. On the main window's Preview/Program you can turn on Safe Areas (90% action safe / 80% title safe / center mark).
 
-Title Desk (2.9.6)
+Title Desk (3.0.0)
 ------------------------------------
 
 One window to run every title of the show: see all of them as thumbnails, fix the text, and put the next one on air with one key.
@@ -1471,6 +1508,38 @@ Common mistakes
 
 > [!WARNING]
 > Experimental (AR follow in the Title Desk) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.
+
+Import vMix GT titles (3.0.0, experimental)
+----------------------------------------------------------------
+
+Bring your own vMix GT title designs (.gtzip) into HongMix as a title template, so you don't have to rebuild a lower third by hand.
+
+Step by step
+1. Open the title gallery: Add Input › Title, or in the Title Desk New Title from Library….
+2. Click Import vMix GT… (experimental) and pick a .gtzip file that you made yourself or are allowed to use. A bare .gtxml also works, without its images.
+3. The import report opens: the original preview next to the HongMix result, and three lists: Imported as is, Approximated, Left out, with an estimated match for the still picture.
+4. Give it a name and click Import as my template. It is saved in your templates and picked for the new title. Cancel throws it away.
+5. Text fields keep their vMix names (for example Name.Text), so SetText, Companion buttons and Data Sources work with the same names.
+
+What comes over
+- Kept: images, text (several lines, wrapping, alignment, line spacing, weight, uppercase), rectangles and ellipses, colors, gradients (several stops), outlines, opacity, rotation, layer order. The 1920×1080 layout maps to the title's size.
+- One in/out effect for the whole title.
+- Not yet: animations per element, ticker direction, masks. They are listed under Left out.
+
+How it works
+- HongMix has its own reader (no vMix or GT-Plus code): it opens the ZIP, reads document.xml (UTF-8 or UTF-16), and maps each element to a title layer. Unsafe files (odd paths, huge sizes, DOCTYPE) are refused.
+- The new drawing features are only used by imported titles, so your existing titles look exactly the same.
+
+Common mistakes
+- *"Not a GT file, or damaged (not a ZIP)".* Pick the .gtzip file as vMix saved it; a renamed or broken file is refused.
+- *Fonts look different.* The title uses the font only if it is installed on this Mac. Install it, or choose another in the title editor.
+- *Something moved or is missing.* Check Approximated and Left out in the report, then fix it in the title editor.
+
+> [!NOTE]
+> vMix and GT Title Designer are names of StudioCoast; HongMix is not affiliated with them. Import only files you made yourself or have the right to use. HongMix does not include any vMix titles.
+
+> [!WARNING]
+> Experimental — tested with our own sample files, not yet with many real vMix titles. Please tell us how it works with a GitHub issue (without attaching titles you may not share).
 
 9. Outputs
 ====================
@@ -1821,7 +1890,7 @@ Snapshot
 
 ⋯ Tools › Save Snapshot: saves the current Program as a PNG.
 
-NDI output names and output sources (2.9.6)
+NDI output names and output sources (3.0.0)
 ----------------------------------------------------------------
 
 Every NDI output gets its own name, and the External Outputs list can show what each output sends.
@@ -1911,7 +1980,7 @@ Live captions
 > [!TIP]
 > Use it when you need accessibility for deaf and hard-of-hearing viewers, a lecture by an overseas speaker (an English → Korean translation line), or an SRT for in-house broadcast records.
 
-Replay → Program transitions (2.9.6)
+Replay → Program transitions (3.0.0)
 ----------------------------------------------------------------
 
 Choose how a replay goes to Program and how it comes back: Cut, Mix, Wipe or one of Stinger 1–4.
@@ -2327,26 +2396,39 @@ Settings › MIDI:
 
 Test every assignment before the show.
 
-HongMix Companion module 0.3.0 (2.9.6)
+HongMix Companion module 0.6.0 (3.0.0)
 ----------------------------------------------------------------
 
-The HongMix module for Bitfocus Companion: every HongMix function as a button, with feedback pushed live from HongMix.
+The HongMix module for Bitfocus Companion: every HongMix function as a button, with button colors and text pushed live from HongMix.
 
 Step by step
 1. Needs Companion 5.1 or later. Get the module .tgz from the HongMix release page, then Companion › Modules › Import module package.
 2. In Companion, add a HongMix connection: the Mac's IP (127.0.0.1 on the same Mac), port 8088, and the password if HongMix Remote Control has one. In HongMix, Remote Control must allow Devices on the network.
-3. Add buttons: one action per API function (typed fields), plus switching, overlays, Video Cue, MultiLayouts and Talent Cue presets.
-4. Feedback and variables come live over ws://…:8088/api/ws (HongMix 2.9.5 and later): only what changed is sent; if the link drops it reconnects in 1–10 s and polls meanwhile.
+3. Open Presets in Companion and drag ready-made buttons onto a page. Each group is a page you can build in a minute:
+   - Switching, Inputs, Overlays, Outputs: CUT, AUTO, FTB, inputs to Preview, overlays 1–4, record, stream.
+   - ME 2 (32 buttons): ME 2 Preview inputs 1–16, ME 2 keys, both MEs and Master.
+   - CCU Select / Exposure / White & Paint / Tools: pick a camera, then iris, gain, shutter, ND, white balance, paint, bars, CALL. Buttons grey out when the camera lacks that control.
+   - Virtual PTZ: each Virtual PTZ to Preview (red = on air), follow on/off (yellow), select (orange), and for the selected one: pan/tilt/zoom, follow person A–D (green), presets 1–4.
+   - Data: previous / next row, refresh (amber = stale), freeze while on air (red).
+   - Video Cue, MultiLayouts, Talent Cue, PTZ.
+4. Any other function: add the action named after the API function (for example VirtualPTZFollowFace); its fields are typed (dropdowns, numbers).
+
+How it works
+- Buttons call the HongMix HTTP API (/api/?Function=…). The list of actions is made from HongMix's own docs/api/functions.json, so every API function has a button.
+- Colors and texts come live over ws://…:8088/api/ws: HongMix sends the whole state once, then only what changed. If the link drops it reconnects in 1–10 s and polls meanwhile.
+- Variables you can put on a button, for example $(hongmix:vptz_selected_name), $(hongmix:vptz_3_status) (AUTO B or 2.0x), $(hongmix:ccu_iris), $(hongmix:data_1_name).
 
 Options and defaults
 - Dangerous on air: functions that can disturb the show (stop stream, close input …) only run when this box is ticked on that button. Off by default.
 - Polling only (connection setting): off; use it with older HongMix.
-- New feedbacks: Any state value (a path in /api/state) and Input: a state field is on.
+- Feedbacks for any value: Any state value (a path in /api/state) and Input: a state field is on.
 
 Common mistakes
 - *Button does nothing, log says "marked dangerous on air".* Tick Dangerous on air on that button, if you really want it.
 - *No feedback.* Check the password and that Remote Control allows devices on the network (not Links only).
-- *Video Cue button always drove player 1.* Fixed in 0.3.0: set the Player option.
+- *Virtual PTZ or CCU buttons do nothing.* Without a camera/input chosen on the button they act on the one selected in HongMix: select it first, or set the option on the button.
+- *Data buttons act on the wrong source.* The presets use data source 1; change the name in the button's action.
+- *Old buttons after updating the module.* Presets are templates: placed buttons pick up the update. Re-drag only if a button was made before 0.3.0.
 
 > [!WARNING]
 > Experimental (module install and live push) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.
@@ -2364,7 +2446,7 @@ A Companion module or your own tool can read HongMix's whole state at once and t
 | Address / command | What you get |
 | GET /api/state · TCP STATE | The whole state as JSON: everything in /companion.json plus input keys, levels (dBFS), outputs and their errors, buses, HyperDeck, Videohub, transitions and stingers |
 | GET /api/info · TCP HELLO | App version, apiVersion (now "1"), list of capabilities |
-| GET /api/ping-bg | (2.9.6) Answered off the main thread: mainHangs with count, longestMs, mainLagMs, hungNow. Tells "the main thread is stuck" from "slow". /api/state also has mainHangs (count, longestMs). Each UI hang (no answer for 2 s) leaves an Incidents folder with every thread's stack |
+| GET /api/ping-bg | (3.0.0) Answered off the main thread: mainHangs with count, longestMs, mainLagMs, hungNow. Tells "the main thread is stuck" from "slow". /api/state also has mainHangs (count, longestMs). Each UI hang (no answer for 2 s) leaves an Incidents folder with every thread's stack |
 | TCP SUBSCRIBE STATE | First STATE FULL {…} on one line, then only changed paths: STATE PATCH {"inputs.2.muted":true} (at most 15 times a second, levels 10). Removed paths are null |
 | ws://<Mac IP>:8088/api/ws | The same over WebSocket ({"state":…}, then {"patch":…}). With a password set, use Basic auth or the X-HongMix-Key header. Not open in "links only" mode |
 
@@ -2532,7 +2614,7 @@ Shortcuts
 
 Press a key to attach a function. You can also set an input number or name and a value. Some functions, such as NextPicture / PreviousPicture, control Program (or Preview if there is none) when the input is left empty.
 
-Engine (2.9.6 additions)
+Engine (3.0.0 additions)
 ------------------------------------------------
 - Fill short audio gaps and Adaptive audio buffer for NDI and SRT (both off, experimental): see 7. Audio mixer.
 - Input tiles: AppKit tiles (fast scrolling) (on; off = the 2.9.5 tile grid) and Metal tile video (even thumbnails) (off; thumbnails move evenly with the display, about 8% more GPU). Both apply after a restart; Restart now asks first if outputs are running.
@@ -2549,8 +2631,8 @@ Engine (2.9.4)
 - One GPU wait (off, experimental, 2.9.5): Program, Preview, buses and displays wait for the GPU once per frame instead of once per pass. Rendering is a little faster, but in testing sound received back over NDI had more dropouts, so the default stays the 2.9.4 timing. Applies after restarting the app.
 - Always prepare Chromium (off, 2.9.5): when off, Chromium is prepared at launch only if the last session has a Chromium browser input; otherwise browser inputs show in Safari/WebKit until the next launch (Chromium changes how the whole app manages memory, so it is safer not to load it when unused). Applies after restarting the app.
 - Browser popups: open in this input (default, as before) or block. Applies when the page reopens.
-- Receive NDI as UYVY (off, experimental, 2.9.6): NDI inputs arrive as UYVY (4:2:2) instead of BGRA, halving the memory and copying per input. Sources with alpha (key/fill) still arrive as BGRA. Color is converted as BT.709 for HD and up, BT.601 for SD, video levels. Applies when the NDI input restarts.
-- Display refresh hint (2.9.6): when the main display's refresh rate doesn't match the project frame rate (for example a 120 Hz ProMotion or 60 Hz screen with a 59.94 or 50 project), a short note appears at the top of this tab. Setting System Settings › Displays › Refresh Rate to match the project (59.94 Hz, 50 Hz …) makes thumbnails and previews move more smoothly. Outputs are not affected.
+- Receive NDI as UYVY (off, experimental, 3.0.0): NDI inputs arrive as UYVY (4:2:2) instead of BGRA, halving the memory and copying per input. Sources with alpha (key/fill) still arrive as BGRA. Color is converted as BT.709 for HD and up, BT.601 for SD, video levels. Applies when the NDI input restarts.
+- Display refresh hint (3.0.0): when the main display's refresh rate doesn't match the project frame rate (for example a 120 Hz ProMotion or 60 Hz screen with a 59.94 or 50 project), a short note appears at the top of this tab. Setting System Settings › Displays › Refresh Rate to match the project (59.94 Hz, 50 Hz …) makes thumbnails and previews move more smoothly. Outputs are not affected.
 
 16. Troubleshooting and known limits
 ================================================================
@@ -3127,12 +3209,12 @@ Report problems as a GitHub issue. Include:
 > [!WARNING]
 > Read every file before you send it. Never send passwords, stream keys or .bmix project files as they are, and replace IP addresses and device names with placeholders such as <IP>. The log and the diagnostic report can contain IP addresses.
 
-Display refresh hint (2.9.6)
+Display refresh hint (3.0.0)
 --------------------------------------------------------
 
 When the main display's refresh rate doesn't fit the project frame rate (for example a 120 Hz or 60 Hz screen with a 59.94 or 50 project), Settings › Engine shows a note at the top. Set System Settings › Displays › Refresh Rate to the suggested value (59.94 Hz, 50 Hz …) and thumbnails and previews move more evenly. Outputs and recordings are not affected. The note is gone once the rates fit.
 
-Chromium in a separate process (2.9.6)
+Chromium in a separate process (3.0.0)
 ----------------------------------------------------------------
 
 Runs the built-in Chromium (browser inputs) in a small helper app, HongMix Web Host, instead of inside HongMix, so Chromium can't change how the whole app manages memory, which is safer next to many NDI inputs.
@@ -3151,7 +3233,7 @@ Common mistakes
 > [!WARNING]
 > Experimental (Chromium in a separate process) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.
 
-Smoothness options (2.9.6)
+Smoothness options (3.0.0)
 ----------------------------------------------------
 
 Options for a smoother main window with many inputs. Most have no switch in Settings yet: set them in Terminal, then restart HongMix. Program and outputs are not affected by any of them.

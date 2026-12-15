@@ -1,4 +1,4 @@
-<sub>HongMix 2.9.6 Manual · [Contents](README.md)</sub>
+<sub>HongMix 3.0.0 Manual · [Contents](README.md)</sub>
 
 # 15. Settings tabs
 
@@ -101,10 +101,10 @@ Version and build, credits, contact, and open-source **View notices**.
 Press a key to attach a function. You can also set an input number or name and a value. Some functions, such as **NextPicture** / **PreviousPicture**, control Program (or Preview if there is none) when the input is left empty.
 
 
-## Engine (2.9.6 additions)
-- **Fill short audio gaps** and **Adaptive audio buffer for NDI and SRT** (both off, experimental): see [7. Audio mixer](07-audio-mixer.md#audio-dropouts-from-ndi-and-srt-inputs-296).
+## Engine (3.0.0 additions)
+- **Fill short audio gaps** and **Adaptive audio buffer for NDI and SRT** (both off, experimental): see [7. Audio mixer](07-audio-mixer.md#audio-dropouts-from-ndi-and-srt-inputs-300).
 - **Input tiles**: **AppKit tiles (fast scrolling)** (on; off = the 2.9.5 tile grid) and **Metal tile video (even thumbnails)** (off; thumbnails move evenly with the display, about 8% more GPU). Both apply after a restart; **Restart now** asks first if outputs are running.
-- **Chromium in a separate process** (off, experimental): see [19. Performance and diagnostics](19-performance-and-diagnostics.md#chromium-in-a-separate-process-296).
+- **Chromium in a separate process** (off, experimental): see [19. Performance and diagnostics](19-performance-and-diagnostics.md#chromium-in-a-separate-process-300).
 - **Settings › General › Safety** adds **New Teleprompter inputs: Never on air** and **Audio key can mute one bus only** (both off). **Settings › Appearance** adds **Show each output's source in the External Outputs list** (off).
 
 ---
@@ -120,5 +120,5 @@ Press a key to attach a function. You can also set an input number or name and a
 - **One GPU wait** (off, experimental, 2.9.5): Program, Preview, buses and displays wait for the GPU once per frame instead of once per pass. Rendering is a little faster, but in testing sound received back over NDI had more dropouts, so the default stays the 2.9.4 timing. Applies after restarting the app.
 - **Always prepare Chromium** (off, 2.9.5): when off, Chromium is prepared at launch only if the last session has a Chromium browser input; otherwise browser inputs show in Safari/WebKit until the next launch (Chromium changes how the whole app manages memory, so it is safer not to load it when unused). Applies after restarting the app.
 - **Browser popups**: open in this input (default, as before) or block. Applies when the page reopens.
-- **Receive NDI as UYVY** (off, experimental, 2.9.6): NDI inputs arrive as UYVY (4:2:2) instead of BGRA, halving the memory and copying per input. Sources with alpha (key/fill) still arrive as BGRA. Color is converted as BT.709 for HD and up, BT.601 for SD, video levels. Applies when the NDI input restarts.
-- **Display refresh hint** (2.9.6): when the main display's refresh rate doesn't match the project frame rate (for example a 120 Hz ProMotion or 60 Hz screen with a 59.94 or 50 project), a short note appears at the top of this tab. Setting System Settings › Displays › Refresh Rate to match the project (59.94 Hz, 50 Hz …) makes thumbnails and previews move more smoothly. Outputs are not affected.
+- **Receive NDI as UYVY** (off, experimental, 3.0.0): NDI inputs arrive as UYVY (4:2:2) instead of BGRA, halving the memory and copying per input. Sources with alpha (key/fill) still arrive as BGRA. Color is converted as BT.709 for HD and up, BT.601 for SD, video levels. Applies when the NDI input restarts.
+- **Display refresh hint** (3.0.0): when the main display's refresh rate doesn't match the project frame rate (for example a 120 Hz ProMotion or 60 Hz screen with a 59.94 or 50 project), a short note appears at the top of this tab. Setting System Settings › Displays › Refresh Rate to match the project (59.94 Hz, 50 Hz …) makes thumbnails and previews move more smoothly. Outputs are not affected.

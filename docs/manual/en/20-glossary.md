@@ -1,4 +1,4 @@
-<sub>HongMix 2.9.6 Manual · [Contents](README.md)</sub>
+<sub>HongMix 3.0.0 Manual · [Contents](README.md)</sub>
 
 # 20. Glossary
 

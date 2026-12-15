@@ -1,4 +1,4 @@
-<sub>HongMix 2.9.6 Manual · [Contents](README.md)</sub>
+<sub>HongMix 3.0.0 Manual · [Contents](README.md)</sub>
 
 # 3. Adding inputs
 
@@ -413,6 +413,42 @@ In **Add Input › Video Cue**, the **Player** picker chooses an existing player
 
 Use this when you want to use the same source again with a different position or crop, without decoding it twice. Right-click a tile › **Create Virtual Input**. Position, crop and layers are separate; playback and sound follow the original.
 
+## Virtual PTZ (3.0.0)
+
+One camera, several shots. A Virtual PTZ input shows a moving part of another input's picture, so one wide camera (4K is best) can give you a **Host**, a **Guest** and a **Two-shot** at once. Each one is a normal input: Preview, Program, CUT/AUTO, MultiView, tally and recording all work.
+
+**Step by step**
+1. Open **Tools › Virtual PTZ** (menu bar) and click **+ Create input source**. You can also right-click a camera tile › **Create virtual input (Virtual PTZ)…**, or use **Add Input › Virtual PTZ**.
+2. Pick the **Source input**, type the **Names (one input each)**: for example Host, Guest, Two-shot. Choose a **Start position**: center, whole picture, or **Find people (AR)** (the people found go to the names from the left; a name left over becomes a two-shot of everyone).
+3. Click **Create**. The new inputs appear as tiles with a ⤢ mark.
+4. In the **Edit** tab you see the whole source picture. The **red box** is what this input sends out. Drag it to move, drag a corner to resize, drag an empty area to draw a new box. The **Output** picture on the right shows the result; **To Preview** puts it on Preview.
+5. Manual moves: the joystick, **Zoom in / Zoom out**, **Full Screen**, arrow keys, **+ / −** or the scroll wheel.
+6. Presets 1–8: click an empty slot to save the current framing; click a saved slot to go there; right-click to overwrite or delete.
+7. Auto-follow: click a person (letters **A–D** on the picture) or pick **Person** and turn on **Follow the chosen person (zoom stays)**. The box keeps **your** size and only moves with the person.
+8. The **Overview** tab shows every box on one source picture, colored by tally (red = Program, green = Preview), with each output's mode underneath.
+
+**Options and defaults**
+- **Headroom** (space above the head), **Position** (Left / Center / Right), **Speed** (smooth ↔ fast), **Deadzone** (ignore small moves).
+- **Go wide when the person is lost**: off. Off = hold the last framing.
+- **Camera mode**: **Separate camera (cut)** (default) switches like any input. **One camera that moves**: going from another Virtual PTZ of the same source glides the box over instead of cutting.
+- **MultiCorder ISO recording (the cropped picture)**: off when created.
+- Moving a box that is on air shows a red line ("on air — moving the box moves the Program picture at once").
+
+**How it works**
+- The source is decoded **once**. Each Virtual PTZ only crops and scales that picture on the GPU, so four of them cost about as much as one 2× zoom (measured: 4K source 2.2 ms → 3.7 ms render with four boxes, no drops).
+- People are found with Apple's Vision (upper body) about 3–5 times a second, away from the render thread. Each person keeps a letter A–D while visible; a lost letter is kept for 10 seconds.
+- Follow never zooms: it only moves your box, eased so the shot doesn't shake.
+- API (Companion buttons): `VirtualPTZCreate`, `VirtualPTZSelect`, `VirtualPTZPan`, `VirtualPTZTilt`, `VirtualPTZZoom`, `VirtualPTZSetBox`, `VirtualPTZSavePreset`, `VirtualPTZRecallPreset`, `VirtualPTZFollowOn` / `Off` / `OnOff`, `VirtualPTZFollowFace`, `VirtualPTZSpeed`, `VirtualPTZMode`. Without `Input=` they act on the Virtual PTZ selected in the window.
+
+**Common mistakes**
+- *The picture is soft.* A 1080p source zoomed more than 1.5× loses detail (the editor warns). Use a 4K source or a wider box.
+- *Follow jumps to someone else after a cut.* Pick the person again (click the letter). In a wide shot with four people, one can be missed now and then.
+- *Mirror or crop does nothing.* They are off for a Virtual PTZ; the red box is the crop.
+- *A Virtual PTZ shows "No signal".* Its source input was removed or has no picture. Virtual PTZ inputs need their source: remove them before you remove the camera input.
+
+> [!WARNING]
+> **Experimental (auto-follow) — tested on recorded show footage, not yet in a live show. Please tell us how it works with a GitHub issue.**
+
 ## Signal loss and backup
 
 For live inputs (SRT, NDI, camera), set what to show when the signal drops and a **Backup input** under input settings › **General** › **Signal Loss / Failover**. If no frame arrives for 1 second or more, it counts as a drop and switches to the backup; after 2 seconds of stability it returns to the original input. The Pre-flight Check warns about live inputs with no backup.
@@ -421,7 +457,7 @@ For live inputs (SRT, NDI, camera), set what to show when the signal drops and a
 > **Use it when** The field SRT drops and you want viewers to see a "Please stand by" image or a looping video instead of black.
 
 
-## NDI: Reconnect and UYVY receive (2.9.6)
+## NDI: Reconnect and UYVY receive (3.0.0)
 
 **Reconnect NDI** restarts one NDI input's receiver right away, without waiting for the automatic retry.
 
@@ -440,7 +476,7 @@ For live inputs (SRT, NDI, camera), set what to show when the signal drops and a
 > [!WARNING]
 > **Experimental (Receive NDI as UYVY) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.**
 
-## Teleprompter: Never on air for new inputs (2.9.6)
+## Teleprompter: Never on air for new inputs (3.0.0)
 
 Makes every **new** Teleprompter input start with **Never on air** on, so a presenter's script can't be cut to Program by mistake.
 

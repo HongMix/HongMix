@@ -1,4 +1,4 @@
-<sub>HongMix 2.9.6 Manual · [Contents](README.md)</sub>
+<sub>HongMix 3.0.0 Manual · [Contents](README.md)</sub>
 
 # 19. Performance and diagnostics
 
@@ -143,11 +143,11 @@ Report problems as a GitHub issue. Include:
 > **Read every file before you send it.** Never send passwords, stream keys or `.bmix` project files as they are, and replace IP addresses and device names with placeholders such as `<IP>`. The log and the diagnostic report can contain IP addresses.
 
 
-## Display refresh hint (2.9.6)
+## Display refresh hint (3.0.0)
 
 When the main display's refresh rate doesn't fit the project frame rate (for example a 120 Hz or 60 Hz screen with a 59.94 or 50 project), **Settings › Engine** shows a note at the top. Set **System Settings › Displays › Refresh Rate** to the suggested value (59.94 Hz, 50 Hz …) and thumbnails and previews move more evenly. Outputs and recordings are not affected. The note is gone once the rates fit.
 
-## Chromium in a separate process (2.9.6)
+## Chromium in a separate process (3.0.0)
 
 Runs the built-in Chromium (browser inputs) in a small helper app, **HongMix Web Host**, instead of inside HongMix, so Chromium can't change how the whole app manages memory, which is safer next to many NDI inputs.
 
@@ -165,7 +165,7 @@ Runs the built-in Chromium (browser inputs) in a small helper app, **HongMix Web
 > [!WARNING]
 > **Experimental (Chromium in a separate process) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.**
 
-## Smoothness options (2.9.6)
+## Smoothness options (3.0.0)
 
 Options for a smoother main window with many inputs. Most have no switch in Settings yet: set them in Terminal, then restart HongMix. Program and outputs are not affected by any of them.
 

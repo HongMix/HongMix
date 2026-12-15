@@ -1,4 +1,4 @@
-<sub>HongMix 2.9.6 Manual · [Contents](README.md)</sub>
+<sub>HongMix 3.0.0 Manual · [Contents](README.md)</sub>
 
 # 9. Outputs
 
@@ -342,7 +342,7 @@ Latency must be at least 4 times the RTT to avoid dropouts (orange = too low).
 **⋯ Tools › Save Snapshot**: saves the current Program as a PNG.
 
 
-## NDI output names and output sources (2.9.6)
+## NDI output names and output sources (3.0.0)
 
 Every NDI output gets its own name, and the External Outputs list can show what each output sends.
 

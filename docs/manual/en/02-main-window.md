@@ -1,4 +1,4 @@
-<sub>HongMix 2.9.6 Manual · [Contents](README.md)</sub>
+<sub>HongMix 3.0.0 Manual · [Contents](README.md)</sub>
 
 # 2. The main window
 
@@ -82,7 +82,7 @@ The main window has the same layout as vMix.
 - Since 2.9.1 only the tile that changed redraws (before, every tile redrew up to 10 times a second whenever any file played). Scrolling and dragging stay smooth with many inputs.
 
 
-## Bottom bar in 2.9.6
+## Bottom bar in 3.0.0
 
 The Audio Mixer toggle and the **⋯ Tools** menu sit together at the **right end** of the bottom bar, so the output buttons stay in one row on the left.
 
@@ -94,7 +94,7 @@ The Audio Mixer toggle and the **⋯ Tools** menu sit together at the **right en
 
 **Common mistakes**
 - *"The mixer button is gone."* It moved to the right end, next to **⋯ Tools**.
-- *"Title Desk / Camera Control is not in ⋯ Tools."* Check you are on 2.9.6 (**Settings › About**). Both are also in the menu bar under **Tools**.
+- *"Title Desk / Camera Control is not in ⋯ Tools."* Check you are on 3.0.0 (**Settings › About**). Both are also in the menu bar under **Tools**.
 
 ---
 

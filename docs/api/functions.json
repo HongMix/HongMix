@@ -5943,7 +5943,7 @@
   ],
   "category": "Inputs",
   "state": [],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -5965,7 +5965,7 @@
   ],
   "category": "Inputs",
   "state": [],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -5980,7 +5980,7 @@
   "args": [],
   "category": "Inputs",
   "state": [],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -5995,7 +5995,7 @@
   "args": [],
   "category": "Inputs",
   "state": [],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -6010,7 +6010,7 @@
   "args": [],
   "category": "Inputs",
   "state": [],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -6031,7 +6031,7 @@
   ],
   "category": "Inputs",
   "state": [],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -6046,7 +6046,7 @@
   "args": [],
   "category": "Inputs",
   "state": [],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -6061,7 +6061,7 @@
   "args": [],
   "category": "Inputs",
   "state": [],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -6082,7 +6082,7 @@
   ],
   "category": "Inputs",
   "state": [],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -6097,7 +6097,7 @@
   "args": [],
   "category": "Inputs",
   "state": [],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -6782,7 +6782,7 @@
   ],
   "category": "Inputs",
   "state": [],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -6803,7 +6803,7 @@
   ],
   "category": "Inputs",
   "state": [],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -6818,7 +6818,7 @@
   "args": [],
   "category": "Inputs",
   "state": [],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -6833,7 +6833,7 @@
   "args": [],
   "category": "Inputs",
   "state": [],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -6848,7 +6848,7 @@
   "args": [],
   "category": "Inputs",
   "state": [],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -6863,7 +6863,7 @@
   "args": [],
   "category": "Inputs",
   "state": [],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -6878,7 +6878,7 @@
   "args": [],
   "category": "Inputs",
   "state": [],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -7716,7 +7716,7 @@
   ],
   "category": "Inputs",
   "state": [],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -10806,7 +10806,7 @@
   "state": [
    "ccu.selected"
   ],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -10836,7 +10836,7 @@
   "state": [
    "ccu.cameras.*.values"
   ],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -10866,7 +10866,7 @@
   "state": [
    "ccu.cameras.*.values"
   ],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -10888,7 +10888,7 @@
   ],
   "category": "CCU",
   "state": [],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -10910,7 +10910,7 @@
   ],
   "category": "CCU",
   "state": [],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -10932,7 +10932,7 @@
   ],
   "category": "CCU",
   "state": [],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -10956,7 +10956,7 @@
   "state": [
    "ccu.cameras.*.calling"
   ],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -10990,7 +10990,7 @@
   "state": [
    "ccu.cameras.*.values"
   ],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -11024,7 +11024,7 @@
   "state": [
    "ccu.cameras.*.values"
   ],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -11058,7 +11058,7 @@
   "state": [
    "ccu.cameras.*.values"
   ],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -11092,7 +11092,7 @@
   "state": [
    "ccu.cameras.*.autoIris"
   ],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -11120,7 +11120,7 @@
   "state": [
    "ccu.panelActive"
   ],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -11148,7 +11148,7 @@
   "state": [
    "ccu.coarse"
   ],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -11178,7 +11178,7 @@
   "state": [
    "ccu.cameras.*.values"
   ],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -11208,7 +11208,7 @@
   "state": [
    "ccu.cameras"
   ],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": true
  },
  {
@@ -11824,7 +11824,7 @@
   ],
   "category": "System",
   "state": [],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": false
  },
  {
@@ -11846,7 +11846,7 @@
   ],
   "category": "System",
   "state": [],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": false
  },
  {
@@ -11868,7 +11868,7 @@
   ],
   "category": "System",
   "state": [],
-  "since": "2.9.6",
+  "since": "3.0.0",
   "safe": false
  },
  {
@@ -12087,7 +12087,7 @@
   "aliases": [],
   "scope": "all",
   "hongmix_extension": true,
-  "since": "2.9.6",
+  "since": "3.0.0",
   "args": [
    {
     "name": "Input",
@@ -12115,7 +12115,7 @@
   "aliases": [],
   "scope": "all",
   "hongmix_extension": true,
-  "since": "2.9.6",
+  "since": "3.0.0",
   "args": [
    {
     "name": "Input",
@@ -12143,7 +12143,7 @@
   "aliases": [],
   "scope": "all",
   "hongmix_extension": true,
-  "since": "2.9.6",
+  "since": "3.0.0",
   "args": [
    {
     "name": "Input",
@@ -12165,7 +12165,7 @@
   "aliases": [],
   "scope": "all",
   "hongmix_extension": true,
-  "since": "2.9.6",
+  "since": "3.0.0",
   "args": [
    {
     "name": "Input",
@@ -12193,7 +12193,7 @@
   "aliases": [],
   "scope": "all",
   "hongmix_extension": true,
-  "since": "2.9.6",
+  "since": "3.0.0",
   "args": [
    {
     "name": "Value",
@@ -12217,7 +12217,7 @@
   "aliases": [],
   "scope": "all",
   "hongmix_extension": true,
-  "since": "2.9.6",
+  "since": "3.0.0",
   "args": [
    {
     "name": "Value",
@@ -12241,7 +12241,7 @@
   "aliases": [],
   "scope": "all",
   "hongmix_extension": true,
-  "since": "2.9.6",
+  "since": "3.0.0",
   "args": [
    {
     "name": "Value",
@@ -12265,7 +12265,7 @@
   "aliases": [],
   "scope": "all",
   "hongmix_extension": true,
-  "since": "2.9.6",
+  "since": "3.0.0",
   "args": [
    {
     "name": "Value",
@@ -12298,7 +12298,7 @@
   "aliases": [],
   "scope": "all",
   "hongmix_extension": true,
-  "since": "2.9.6",
+  "since": "3.0.0",
   "args": [],
   "category": "ME 2",
   "state": [
@@ -12315,7 +12315,7 @@
   "aliases": [],
   "scope": "all",
   "hongmix_extension": true,
-  "since": "2.9.6",
+  "since": "3.0.0",
   "args": [
    {
     "name": "Input",
@@ -12340,7 +12340,7 @@
   "aliases": [],
   "scope": "all",
   "hongmix_extension": true,
-  "since": "2.9.6",
+  "since": "3.0.0",
   "args": [
    {
     "name": "Input",
@@ -12374,7 +12374,7 @@
   "aliases": [],
   "scope": "all",
   "hongmix_extension": true,
-  "since": "2.9.6",
+  "since": "3.0.0",
   "args": [
    {
     "name": "Value",
@@ -12398,7 +12398,7 @@
   "aliases": [],
   "scope": "all",
   "hongmix_extension": true,
-  "since": "2.9.6",
+  "since": "3.0.0",
   "args": [
    {
     "name": "Input",
@@ -12421,7 +12421,7 @@
   "aliases": [],
   "scope": "all",
   "hongmix_extension": true,
-  "since": "2.9.6",
+  "since": "3.0.0",
   "args": [],
   "category": "ME 2",
   "state": [

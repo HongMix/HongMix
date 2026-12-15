@@ -1,4 +1,4 @@
-<sub>HongMix 2.9.6 Manual · [Contents](README.md)</sub>
+<sub>HongMix 3.0.0 Manual · [Contents](README.md)</sub>
 
 # 10. Replay and live captions
 
@@ -71,7 +71,7 @@ These keys work while the Replay window is in front. A key you also assigned in 
 > **Use it when** you need accessibility for deaf and hard-of-hearing viewers, a lecture by an overseas speaker (an English → Korean translation line), or an SRT for in-house broadcast records.
 
 
-## Replay → Program transitions (2.9.6)
+## Replay → Program transitions (3.0.0)
 
 Choose how a replay goes to Program and how it comes back: Cut, Mix, Wipe or one of Stinger 1–4.
 

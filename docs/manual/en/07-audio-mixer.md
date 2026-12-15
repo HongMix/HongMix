@@ -1,4 +1,4 @@
-<sub>HongMix 2.9.6 Manual · [Contents](README.md)</sub>
+<sub>HongMix 3.0.0 Manual · [Contents](README.md)</sub>
 
 # 7. Audio mixer
 
@@ -128,7 +128,7 @@ Plug in a Behringer X-Touch (or a Mackie Control-compatible device) and its moto
 > The X-Touch was tested with a simulator, not real hardware. Please try it on a real unit and let us know.
 
 
-## Audio Player (2.9.6)
+## Audio Player (3.0.0)
 
 A music player for walk-in music, breaks and stings, with playlists, shuffle, repeat and crossfade; its sound is one channel in the Audio Mixer.
 
@@ -150,7 +150,7 @@ A music player for walk-in music, breaks and stings, with playlists, shuffle, re
 - *Music also goes to an IFB / mix-minus bus.* Turn that bus off on the Audio Player channel.
 - *"File not found" on a track.* The file moved or the disk is unplugged; add it again.
 
-## Mute on one bus only, and POST / PRE labels (2.9.6)
+## Mute on one bus only, and POST / PRE labels (3.0.0)
 
 Lets the audio key mute an input on one bus (or on Master only) while the other buses still get it, for example a host mic muted on the stream but kept in the IFB.
 
@@ -167,11 +167,11 @@ Lets the audio key mute an input on one bus (or on Master only) while the other 
 - *Orange MUTE A, but the audience still hears it.* It's muted on bus A only. Use the Master view key (or **MUTE (everywhere)** in the right-click menu) to mute it everywhere.
 - *Option off, but an old project had bus mutes.* With the option off they are ignored and the key mutes everywhere.
 
-## Fader dB scale selects the strip (2.9.6)
+## Fader dB scale selects the strip (3.0.0)
 
 A click on a fader's dB scale, or on the empty sides of a strip, selects that strip (Master or a bus) instead of moving the fader. Only the fader groove and the fader cap move the level, so a stray click no longer changes a level on air. Nothing to set.
 
-## Audio dropouts from NDI and SRT inputs (2.9.6)
+## Audio dropouts from NDI and SRT inputs (3.0.0)
 
 Tells HongMix's own audio gaps apart from the source's, and can hide very short gaps.
 

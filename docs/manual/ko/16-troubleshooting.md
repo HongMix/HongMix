@@ -1,4 +1,4 @@
-<sub>HongMix 2.9.6 설명서 · [목차](README.md)</sub>
+<sub>HongMix 3.0.0 설명서 · [목차](README.md)</sub>
 
 # 16. 문제 해결과 알려진 제한
 

@@ -1,4 +1,4 @@
-<sub>HongMix 2.9.6 설명서 · [목차](README.md)</sub>
+<sub>HongMix 3.0.0 설명서 · [목차](README.md)</sub>
 
 # 13. 외부 제어
 
@@ -110,25 +110,38 @@ Function=OverlayInput2In&Input=이름 자막
 방송 전에 모든 할당을 시험하세요.
 
 
-## HongMix Companion 모듈 0.3.0 (2.9.6)
+## HongMix Companion 모듈 0.6.0 (3.0.0)
 
-Bitfocus Companion용 HongMix 모듈입니다. HongMix의 모든 기능을 버튼으로 쓰고, 피드백은 HongMix가 실시간으로 보내 줍니다.
+Bitfocus Companion용 HongMix 모듈입니다. HongMix의 모든 기능을 버튼으로 쓰고, 버튼 색과 글자는 HongMix가 실시간으로 보내 줍니다.
 
 **순서대로**
-1. Companion 5.1 이상이 필요합니다. HongMix 릴리스 페이지에서 모듈 `.tgz`를 받아 Companion › **Modules › Import module package**로 가져옵니다.
-2. Companion에서 **HongMix** 연결을 추가합니다: Mac의 IP (같은 Mac이면 `127.0.0.1`), 포트 **8088**, HongMix 원격 제어에 비밀번호가 있으면 비밀번호. HongMix 원격 제어는 **네트워크의 기기**를 허용해야 합니다.
-3. 버튼 만들기: API 함수마다 액션이 하나씩 있고 (입력 칸 포함), 전환·오버레이·Video Cue·MultiLayouts·Talent Cue 프리셋도 있습니다.
-4. 피드백과 변수는 `ws://…:8088/api/ws`로 실시간으로 옵니다 (HongMix 2.9.5 이상). 바뀐 것만 보내고, 연결이 끊기면 1–10초 안에 다시 연결하며 그동안은 조회합니다.
+1. Companion 5.1 이상이 필요합니다. HongMix 릴리스 페이지에서 모듈 `.tgz`를 받고, Companion › **Modules › Import module package**로 넣습니다.
+2. Companion에서 **HongMix** 연결을 추가합니다: Mac의 IP (같은 Mac이면 `127.0.0.1`), 포트 **8088**, HongMix 원격 제어에 암호가 있으면 암호. HongMix 원격 제어는 **네트워크의 장치**를 허용해야 합니다.
+3. Companion의 **Presets**를 열고 만들어진 버튼을 페이지로 끌어 놓습니다. 그룹마다 한 페이지를 1분 안에 만들 수 있습니다.
+   - **Switching, Inputs, Overlays, Outputs**: CUT, AUTO, FTB, 입력을 Preview로, 오버레이 1–4, 녹화, 송출.
+   - **ME 2** (버튼 32개): ME 2 Preview 입력 1–16, ME 2 키, 두 ME와 Master.
+   - **CCU Select / Exposure / White & Paint / Tools**: 카메라를 고르고 아이리스, 게인, 셔터, ND, 화이트 밸런스, 페인트, 컬러 바, CALL. 카메라에 없는 조정은 버튼이 회색이 됩니다.
+   - **Virtual PTZ**: 가상 PTZ마다 Preview로(빨강 = 방송 중), 따라가기 켜기/끄기(노랑), 고르기(주황). 고른 가상 PTZ용으로 팬·틸트·줌, 사람 A–D 따라가기(초록), 프리셋 1–4.
+   - **Data**: 이전 / 다음 줄, 새로 고침(주황 = 오래됨), 방송 중 고정(빨강).
+   - Video Cue, MultiLayouts, Talent Cue, PTZ.
+4. 그 밖의 기능은 API 함수 이름의 액션을 넣습니다 (예: **VirtualPTZFollowFace**). 입력 칸은 형식에 맞게(목록, 숫자) 나옵니다.
+
+**어떻게 동작하나**
+- 버튼은 HongMix HTTP API(`/api/?Function=…`)를 부릅니다. 액션 목록은 HongMix의 `docs/api/functions.json`에서 만들어서, API 함수마다 버튼이 있습니다.
+- 색과 글자는 `ws://…:8088/api/ws`로 실시간으로 옵니다. 처음에 전체 상태를 한 번 보내고, 그 뒤에는 바뀐 것만 보냅니다. 연결이 끊기면 1–10초 안에 다시 붙고, 그동안은 주기적으로 물어봅니다.
+- 버튼에 넣을 수 있는 변수 예: `$(hongmix:vptz_selected_name)`, `$(hongmix:vptz_3_status)` (`AUTO B` 또는 `2.0x`), `$(hongmix:ccu_iris)`, `$(hongmix:data_1_name)`.
 
 **옵션과 기본값**
-- **Dangerous on air**: 방송을 흔들 수 있는 함수(송출 정지, 입력 닫기 …)는 그 버튼에서 이 칸을 체크해야만 실행됩니다. 기본 꺼짐.
-- **Polling only** (연결 설정): 꺼짐. 예전 HongMix에 씁니다.
-- 새 피드백: **Any state value** (`/api/state` 경로)와 **Input: a state field is on**.
+- **Dangerous on air**: 방송을 흔들 수 있는 기능(송출 중지, 입력 닫기 …)은 그 버튼에서 이 칸을 체크해야만 실행됩니다. 기본은 꺼짐.
+- **Polling only** (연결 설정): 꺼짐. 예전 HongMix에서 씁니다.
+- 어떤 값이든 피드백으로: **Any state value** (`/api/state`의 경로), **Input: a state field is on**.
 
 **자주 하는 실수**
-- *버튼이 안 되고 로그에 "marked dangerous on air".* 정말 필요하면 그 버튼에서 **Dangerous on air**를 체크하세요.
-- *피드백이 안 와요.* 비밀번호, 그리고 원격 제어가 네트워크의 기기를 허용하는지(**링크만**이 아닌지) 확인하세요.
-- *Video Cue 버튼이 늘 플레이어 1만 움직였어요.* 0.3.0에서 고쳤습니다. Player 옵션을 고르세요.
+- *버튼이 안 먹고 로그에 "marked dangerous on air"가 떠요.* 정말 필요하면 그 버튼에서 **Dangerous on air**를 체크하세요.
+- *피드백이 안 와요.* 암호를 확인하고, 원격 제어가 네트워크 장치를 허용하는지 보세요 (**링크만**이면 안 됨).
+- *가상 PTZ·CCU 버튼이 안 먹어요.* 버튼에 카메라/입력을 안 정하면 HongMix에서 고른 것에 적용됩니다. 먼저 고르거나, 버튼 옵션에서 정하세요.
+- *Data 버튼이 다른 소스를 움직여요.* 프리셋은 데이터 소스 1을 씁니다. 버튼 액션에서 이름을 바꾸세요.
+- *모듈을 바꿨는데 버튼이 그대로예요.* 프리셋은 템플릿이라 놓은 버튼도 새 기능을 받습니다. 0.3.0 전에 만든 버튼만 다시 끌어 놓으세요.
 
 > [!WARNING]
 > **실험적 (모듈 설치와 실시간 피드백) — 실장비 확인 전, GitHub 이슈로 알려 주세요.**
@@ -149,7 +162,7 @@ Companion 모듈이나 직접 만든 도구가 HongMix 상태를 한 번에 읽�
 |---|---|
 | `GET /api/state` · TCP `STATE` | 전체 상태 JSON. `/companion.json`의 모든 항목 + 입력 키·레벨(dBFS)·출력과 오류·버스·HyperDeck·Videohub·전환·스팅어 |
 | `GET /api/info` · TCP `HELLO` | 앱 버전, `apiVersion`(지금 `"1"`), 지원 기능 목록 |
-| `GET /api/ping-bg` | (2.9.6) 메인 스레드 밖에서 답합니다: `mainHangs`의 `count`, `longestMs`, `mainLagMs`, `hungNow`. "메인 스레드 멈춤"과 "느림"을 구분합니다. `/api/state`에도 `mainHangs`(`count`, `longestMs`)가 있습니다. UI 멈춤(2초 응답 없음)마다 Incidents 폴더에 모든 스레드의 스택이 남습니다 |
+| `GET /api/ping-bg` | (3.0.0) 메인 스레드 밖에서 답합니다: `mainHangs`의 `count`, `longestMs`, `mainLagMs`, `hungNow`. "메인 스레드 멈춤"과 "느림"을 구분합니다. `/api/state`에도 `mainHangs`(`count`, `longestMs`)가 있습니다. UI 멈춤(2초 응답 없음)마다 Incidents 폴더에 모든 스레드의 스택이 남습니다 |
 | TCP `SUBSCRIBE STATE` | 처음에 `STATE FULL {…}` 한 줄, 그다음 바뀐 경로만 `STATE PATCH {"inputs.2.muted":true}` (초당 최대 15번, 레벨은 10번). 지워진 경로는 `null` |
 | `ws://<맥 IP>:8088/api/ws` | 같은 내용을 WebSocket으로 (`{"state":…}` 다음 `{"patch":…}`). 비밀번호가 있으면 Basic 인증 또는 `X-HongMix-Key` 헤더. "링크만" 모드에서는 열리지 않음 |
 

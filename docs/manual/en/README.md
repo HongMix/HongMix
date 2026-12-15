@@ -1,4 +1,4 @@
-# HongMix 2.9.6 Manual
+# HongMix 3.0.0 Manual
 
 HongMix is a free live production switcher for Apple Silicon Macs. Its screen layout, shortcuts and remote API match vMix, so if you already know vMix, or use Bitfocus Companion or a Stream Deck, you can move over as-is.
 

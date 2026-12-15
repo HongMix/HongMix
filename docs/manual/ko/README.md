@@ -1,4 +1,4 @@
-# HongMix 2.9.6 설명서
+# HongMix 3.0.0 설명서
 
 HongMix는 Apple Silicon 맥용 무료 라이브 프로덕션 스위처입니다. 화면 구성·단축키·원격 API가 vMix와 같아서 vMix에 익숙한 분, Bitfocus Companion·Stream Deck을 쓰는 분은 그대로 옮겨 올 수 있습니다.
 

@@ -1,4 +1,4 @@
-<sub>HongMix 2.9.6 Manual · [Contents](README.md)</sub>
+<sub>HongMix 3.0.0 Manual · [Contents](README.md)</sub>
 
 # 8. Titles and MultiView
 
@@ -140,7 +140,7 @@ In the cell popup, **Scopes · audio** turns a cell into a measuring instrument.
 **Scopes** on the bottom bar: view the waveform, RGB parade, vectorscope and histogram in a separate window. Open more windows with **+** to watch each camera separately. On the main window's Preview/Program you can turn on **Safe Areas** (90% action safe / 80% title safe / center mark).
 
 
-## Title Desk (2.9.6)
+## Title Desk (3.0.0)
 
 One window to run every title of the show: see all of them as thumbnails, fix the text, and put the next one on air with one key.
 
@@ -175,6 +175,38 @@ One window to run every title of the show: see all of them as thumbnails, fix th
 
 > [!WARNING]
 > **Experimental (AR follow in the Title Desk) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.**
+
+
+## Import vMix GT titles (3.0.0, experimental)
+
+Bring your own vMix GT title designs (`.gtzip`) into HongMix as a title template, so you don't have to rebuild a lower third by hand.
+
+**Step by step**
+1. Open the title gallery: **Add Input › Title**, or in the Title Desk **New Title from Library…**.
+2. Click **Import vMix GT… (experimental)** and pick a `.gtzip` file that you made yourself or are allowed to use. A bare `.gtxml` also works, without its images.
+3. The import report opens: the original preview next to the **HongMix result**, and three lists: **Imported as is**, **Approximated**, **Left out**, with an estimated match for the still picture.
+4. Give it a name and click **Import as my template**. It is saved in your templates and picked for the new title. **Cancel** throws it away.
+5. Text fields keep their vMix names (for example `Name.Text`), so `SetText`, Companion buttons and Data Sources work with the same names.
+
+**What comes over**
+- Kept: images, text (several lines, wrapping, alignment, line spacing, weight, uppercase), rectangles and ellipses, colors, gradients (several stops), outlines, opacity, rotation, layer order. The 1920×1080 layout maps to the title's size.
+- One in/out effect for the whole title.
+- Not yet: animations per element, ticker direction, masks. They are listed under **Left out**.
+
+**How it works**
+- HongMix has its own reader (no vMix or GT-Plus code): it opens the ZIP, reads `document.xml` (UTF-8 or UTF-16), and maps each element to a title layer. Unsafe files (odd paths, huge sizes, DOCTYPE) are refused.
+- The new drawing features are only used by imported titles, so your existing titles look exactly the same.
+
+**Common mistakes**
+- *"Not a GT file, or damaged (not a ZIP)".* Pick the `.gtzip` file as vMix saved it; a renamed or broken file is refused.
+- *Fonts look different.* The title uses the font only if it is installed on this Mac. Install it, or choose another in the title editor.
+- *Something moved or is missing.* Check **Approximated** and **Left out** in the report, then fix it in the title editor.
+
+> [!NOTE]
+> vMix and GT Title Designer are names of StudioCoast; HongMix is not affiliated with them. Import only files you made yourself or have the right to use. HongMix does not include any vMix titles.
+
+> [!WARNING]
+> **Experimental — tested with our own sample files, not yet with many real vMix titles. Please tell us how it works with a GitHub issue (without attaching titles you may not share).**
 
 ---
 
