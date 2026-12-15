@@ -415,6 +415,8 @@ Use this when you want to use the same source again with a different position or
 
 ## Virtual PTZ (3.0.0)
 
+<img src="../../screenshots/3.0.0/09-vptz-editor-en.png" width="640" alt="Virtual PTZ window — shot boxes over the source and each input">
+
 One camera, several shots. A Virtual PTZ input shows a moving part of another input's picture, so one wide camera (4K is best) can give you a **Host**, a **Guest** and a **Two-shot** at once. Each one is a normal input: Preview, Program, CUT/AUTO, MultiView, tally and recording all work.
 
 **Step by step**

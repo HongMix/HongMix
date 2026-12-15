@@ -94,6 +94,8 @@ Runs functions automatically when an input enters or leaves Program, enters or l
 
 ## Camera Control (CCU) (3.0.0)
 
+<img src="../../screenshots/3.0.0/04-ccu-panel-en.png" width="640" alt="Camera Control — one-camera RCP panel">
+
 The **Camera Control** window adjusts the camera's own picture (exposure and white balance) for all your cameras from one wall, like a broadcast CCU / RCP.
 
 **How it differs from PTZ**: the **PTZ** window *moves* cameras (pan, tilt, zoom, presets, person tracking). **Camera Control** changes *how the picture looks*: iris, gain, shutter, white balance in the camera, plus **HongMix Correction** (HongMix's own color correction of that input). PTZ cameras also get a joystick, zoom and presets in the panel, so you rarely need both windows.

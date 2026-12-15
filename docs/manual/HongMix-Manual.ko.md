@@ -709,6 +709,8 @@ sudo rm /usr/local/lib/libomt.dylib /usr/local/lib/libvmx.dylib
 
 ### 가상 PTZ (3.0.0)
 
+<img src="../../screenshots/3.0.0/09-vptz-editor-ko.png" width="640" alt="가상 PTZ 창 — 원본 위의 샷 상자와 각 입력">
+
 카메라 하나로 여러 샷을 만듭니다. 가상 PTZ 입력은 다른 입력 화면의 일부를 잘라 움직이며 보여 줍니다. 그래서 넓게 찍는 카메라 한 대(4K면 더 좋음)로 **진행자**, **게스트**, **투샷**을 동시에 만들 수 있습니다. 각각 보통 입력과 같아서 Preview, Program, CUT/AUTO, 멀티뷰, 탤리, 녹화가 모두 됩니다.
 
 **따라 하기**
@@ -1030,6 +1032,8 @@ Apple Silicon과 macOS 26 이상에서 저해상도 소스(예: 720p 웹캠, 오
 
 ### Camera Control (CCU) (3.0.0)
 
+<img src="../../screenshots/3.0.0/04-ccu-panel-ko.png" width="640" alt="Camera Control — 한 카메라 RCP 패널">
+
 **Camera Control** 창은 방송용 CCU / RCP처럼 한 화면에서 모든 카메라의 그림(노출·화이트밸런스)을 카메라 자체에서 조정합니다.
 
 **PTZ와 다른 점**: **PTZ** 창은 카메라를 *움직입니다* (팬·틸트·줌·프리셋·사람 추적). **Camera Control**은 *그림이 어떻게 보이는지*를 바꿉니다: 카메라의 조리개·게인·셔터·화이트밸런스, 그리고 **HongMix 보정**(그 입력에 거는 HongMix 자체 색 보정). PTZ 카메라는 패널에 조이스틱·줌·프리셋도 있어서 두 창을 같이 열 일은 드뭅니다.
@@ -1338,6 +1342,10 @@ Program이나 오버레이에 올리는 순간 줄어들기 시작합니다. 끄
 
 <img src="../../screenshots/2.9.0/datasources-ko.png" width="640" alt="Data Sources">
 
+<img src="../../screenshots/3.0.0/06-data-link-popover-ko.png" width="360" alt="필드 링크 팝오버 — 타이틀 필드를 데이터 열에 연결">
+
+<img src="../../screenshots/3.0.0/07-data-title-desk-next-row-ko.png" width="640" alt="Title Desk — 방송 중 고정된 타이틀, 다음 줄 대기">
+
 **윈도우 › Data Sources**에서 Excel·CSV·JSON·XML/RSS·텍스트·Google 시트를 읽어 타이틀 필드에 연결합니다. 데이터가 바뀌면 타이틀도 따라 바뀝니다.
 
 #### 소스 추가
@@ -1485,6 +1493,8 @@ MultiView는 여러 화면을 한 화면에 모아 보는 모니터 화면입니
 
 
 ### vMix GT 타이틀 가져오기 (3.0.0, 실험)
+
+<img src="../../screenshots/3.0.0/08-gt-import-ko.png" width="640" alt="vMix GT 가져오기 보고서">
 
 직접 만든 vMix GT 타이틀(`.gtzip`)을 HongMix 타이틀 템플릿으로 가져옵니다. 하단 자막을 처음부터 다시 만들 필요가 없습니다.
 
@@ -3330,6 +3340,8 @@ ME 2는 **기본으로 꺼져 있습니다.** 꺼져 있으면 아무것도 그�
 
 ### 3단계로 켜기
 
+<img src="../../screenshots/3.0.0/01-me2-settings-ko.png" width="640" alt="설정 › ME 2 — 3단계 켜기">
+
 **설정 › ME 2**를 엽니다.
 
 1. **ME 2를 어디로 보낼까요?** 출력 2–4, NDI, 모니터 중에서 체크합니다 (예: 출력 3 = 홀 스크린). NDI 이름은 "HongMix ME 2"입니다.
@@ -3339,6 +3351,8 @@ ME 2는 **기본으로 꺼져 있습니다.** 꺼져 있으면 아무것도 그�
 그다음 **ME 2 켜기**를 누릅니다. 3단계에서 ME 2 창을 골랐으면 창이 바로 열립니다. 언제든 **도구 › ME 2**(⌥⌘2)에서 열 수 있습니다.
 
 ### ME 2 창
+
+<img src="../../screenshots/3.0.0/02-me2-window-ko.png" width="640" alt="ME 2 창">
 
 - **모니터.** 큰 **ME 2 PROGRAM**(빨강), **ME 2 PREVIEW**(초록), 비교용 작은 **ME 1 PROGRAM**.
 - **입력 칸.** 4, 8, 12, 16칸. 클릭 = ME 2 Preview, 두 번 클릭 = ME 2 Program으로 바로, 입력 타일을 칸에 끌어 놓으면 바뀝니다. 색: 주황 = ME 2 Program, 초록 = ME 2 Preview, 빨강 = ME 1 (Program).

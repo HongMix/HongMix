@@ -31,6 +31,10 @@ The **Add Input › Title › Scoreboard** template shows score, period and game
 
 <img src="../../screenshots/2.9.0/datasources-en.png" width="640" alt="Data Sources">
 
+<img src="../../screenshots/3.0.0/06-data-link-popover-en.png" width="360" alt="Field link popover — link a title field to a data column">
+
+<img src="../../screenshots/3.0.0/07-data-title-desk-next-row-en.png" width="640" alt="Title Desk — a frozen on-air title with the next row waiting">
+
 In **Window › Data Sources**, read Excel, CSV, JSON, XML/RSS, text and Google Sheets and link them to title fields. When the data changes, the titles change with it.
 
 ### Add a source
@@ -178,6 +182,8 @@ One window to run every title of the show: see all of them as thumbnails, fix th
 
 
 ## Import vMix GT titles (3.0.0, experimental)
+
+<img src="../../screenshots/3.0.0/08-gt-import-en.png" width="640" alt="vMix GT import report">
 
 Bring your own vMix GT title designs (`.gtzip`) into HongMix as a title template, so you don't have to rebuild a lower third by hand.
 

@@ -709,6 +709,8 @@ Use this when you want to use the same source again with a different position or
 
 ### Virtual PTZ (3.0.0)
 
+<img src="../../screenshots/3.0.0/09-vptz-editor-en.png" width="640" alt="Virtual PTZ window — shot boxes over the source and each input">
+
 One camera, several shots. A Virtual PTZ input shows a moving part of another input's picture, so one wide camera (4K is best) can give you a **Host**, a **Guest** and a **Two-shot** at once. Each one is a normal input: Preview, Program, CUT/AUTO, MultiView, tally and recording all work.
 
 **Step by step**
@@ -1030,6 +1032,8 @@ Runs functions automatically when an input enters or leaves Program, enters or l
 
 ### Camera Control (CCU) (3.0.0)
 
+<img src="../../screenshots/3.0.0/04-ccu-panel-en.png" width="640" alt="Camera Control — one-camera RCP panel">
+
 The **Camera Control** window adjusts the camera's own picture (exposure and white balance) for all your cameras from one wall, like a broadcast CCU / RCP.
 
 **How it differs from PTZ**: the **PTZ** window *moves* cameras (pan, tilt, zoom, presets, person tracking). **Camera Control** changes *how the picture looks*: iris, gain, shutter, white balance in the camera, plus **HongMix Correction** (HongMix's own color correction of that input). PTZ cameras also get a joystick, zoom and presets in the panel, so you rarely need both windows.
@@ -1338,6 +1342,10 @@ The **Add Input › Title › Scoreboard** template shows score, period and game
 
 <img src="../../screenshots/2.9.0/datasources-en.png" width="640" alt="Data Sources">
 
+<img src="../../screenshots/3.0.0/06-data-link-popover-en.png" width="360" alt="Field link popover — link a title field to a data column">
+
+<img src="../../screenshots/3.0.0/07-data-title-desk-next-row-en.png" width="640" alt="Title Desk — a frozen on-air title with the next row waiting">
+
 In **Window › Data Sources**, read Excel, CSV, JSON, XML/RSS, text and Google Sheets and link them to title fields. When the data changes, the titles change with it.
 
 #### Add a source
@@ -1485,6 +1493,8 @@ One window to run every title of the show: see all of them as thumbnails, fix th
 
 
 ### Import vMix GT titles (3.0.0, experimental)
+
+<img src="../../screenshots/3.0.0/08-gt-import-en.png" width="640" alt="vMix GT import report">
 
 Bring your own vMix GT title designs (`.gtzip`) into HongMix as a title template, so you don't have to rebuild a lower third by hand.
 
@@ -3330,6 +3340,8 @@ ME 2 is **off by default**. While it is off it renders nothing and costs no CPU 
 
 ### Turn it on in 3 steps
 
+<img src="../../screenshots/3.0.0/01-me2-settings-en.png" width="640" alt="Settings › ME 2 — turn on in 3 steps">
+
 Open **Settings › ME 2**:
 
 1. **Where does ME 2 go?** Tick Output 2–4, NDI and/or a monitor (for example Output 3 = the hall screen). NDI sends as "HongMix ME 2".
@@ -3339,6 +3351,8 @@ Open **Settings › ME 2**:
 Then press **Turn ME 2 on**. With the ME 2 window chosen in step 3 it opens by itself; it is always under **Tools › ME 2** (⌥⌘2).
 
 ### The ME 2 window
+
+<img src="../../screenshots/3.0.0/02-me2-window-en.png" width="640" alt="The ME 2 window">
 
 - **Monitors.** Big **ME 2 PROGRAM** (red), **ME 2 PREVIEW** (green), and a small **ME 1 PROGRAM** to compare.
 - **Input cells.** 4, 8, 12 or 16 cells. Click = ME 2 Preview, double-click = straight to ME 2 Program, drag an input tile onto a cell to change it. Colours: orange = on ME 2 Program, green = on ME 2 Preview, red = on ME 1 (Program).

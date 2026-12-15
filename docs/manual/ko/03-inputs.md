@@ -415,6 +415,8 @@ sudo rm /usr/local/lib/libomt.dylib /usr/local/lib/libvmx.dylib
 
 ## 가상 PTZ (3.0.0)
 
+<img src="../../screenshots/3.0.0/09-vptz-editor-ko.png" width="640" alt="가상 PTZ 창 — 원본 위의 샷 상자와 각 입력">
+
 카메라 하나로 여러 샷을 만듭니다. 가상 PTZ 입력은 다른 입력 화면의 일부를 잘라 움직이며 보여 줍니다. 그래서 넓게 찍는 카메라 한 대(4K면 더 좋음)로 **진행자**, **게스트**, **투샷**을 동시에 만들 수 있습니다. 각각 보통 입력과 같아서 Preview, Program, CUT/AUTO, 멀티뷰, 탤리, 녹화가 모두 됩니다.
 
 **따라 하기**

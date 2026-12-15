@@ -31,6 +31,10 @@ Program이나 오버레이에 올리는 순간 줄어들기 시작합니다. 끄
 
 <img src="../../screenshots/2.9.0/datasources-ko.png" width="640" alt="Data Sources">
 
+<img src="../../screenshots/3.0.0/06-data-link-popover-ko.png" width="360" alt="필드 링크 팝오버 — 타이틀 필드를 데이터 열에 연결">
+
+<img src="../../screenshots/3.0.0/07-data-title-desk-next-row-ko.png" width="640" alt="Title Desk — 방송 중 고정된 타이틀, 다음 줄 대기">
+
 **윈도우 › Data Sources**에서 Excel·CSV·JSON·XML/RSS·텍스트·Google 시트를 읽어 타이틀 필드에 연결합니다. 데이터가 바뀌면 타이틀도 따라 바뀝니다.
 
 ### 소스 추가
@@ -178,6 +182,8 @@ MultiView는 여러 화면을 한 화면에 모아 보는 모니터 화면입니
 
 
 ## vMix GT 타이틀 가져오기 (3.0.0, 실험)
+
+<img src="../../screenshots/3.0.0/08-gt-import-ko.png" width="640" alt="vMix GT 가져오기 보고서">
 
 직접 만든 vMix GT 타이틀(`.gtzip`)을 HongMix 타이틀 템플릿으로 가져옵니다. 하단 자막을 처음부터 다시 만들 필요가 없습니다.
 
