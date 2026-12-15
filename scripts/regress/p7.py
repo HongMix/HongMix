@@ -2,14 +2,18 @@ import tlib, time, re
 from tlib import api, rec, REG
 x=tlib.state()
 api("StartExternal"); time.sleep(8); x=tlib.state()
-rec("Project","Relaunch restores project (16 inputs + 2 replay)", len(re.findall(r'<input key',x))==18, len(re.findall(r'<input key',x)))
+# 3.0.0: compared with the count saved before the relaunch (inputs-before-relaunch.txt), else the 2.9.6 project size
+import os
+cf=os.path.join(tlib.T, "inputs-before-relaunch.txt"); want=int(open(cf).read()) if os.path.exists(cf) else 18
+got=len(re.findall(r'<input key',x)); rec("Project","Relaunch restores project (all inputs + 2 replay)", got==want, f"{got} of {want}")
 f=re.search(r'<inputStats number="7"[^>]*measuredFps="([\d.]+)"',x); rec("Inputs","Browser (Chromium in-process after relaunch) frames", float(f.group(1))>25, f.group(1))
-# NDI UYVY
-f=re.search(r'<inputStats number="10"[^>]*measuredFps="([\d.]+)"[^>]*status="([^"]*)"',x)
+# NDI UYVY (3.0.0: the NDI input found by type; numbers shift when an earlier AddInput succeeds)
+NDI=re.search(r'number="(\d+)" type="NDI"',x).group(1)
+f=re.search(rf'<inputStats number="{NDI}"[^>]*measuredFps="([\d.]+)"[^>]*status="([^"]*)"',x)
 rec("NDI","ndiReceiveUYVY=on: NDI input frames", f and float(f.group(1))>25, f.groups() if f else x[:100])
-s,t=api("NDIReconnect", input="10"); time.sleep(6); x=tlib.state(); f=re.search(r'<inputStats number="10"[^>]*measuredFps="([\d.]+)"',x)
+s,t=api("NDIReconnect", input=NDI); time.sleep(6); x=tlib.state(); f=re.search(rf'<inputStats number="{NDI}"[^>]*measuredFps="([\d.]+)"',x)
 rec("NDI","UYVY + NDIReconnect frames return", s==200 and float(f.group(1))>25, f.group(1))
-api("SnapshotInput", input="10", value=REG+"/ndi_uyvy.png")
+api("SnapshotInput", input=NDI, value=REG+"/ndi_uyvy.png")
 # mute-only
 api("CutDirect", input="2"); api("Play", input="2"); api("LoopOn", input="2"); time.sleep(3)
 _,a=tlib.wait_silent(lambda: tlib.meter("busA")); x=tlib.state(); m=tlib.meter("master", x)
