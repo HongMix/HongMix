@@ -440,6 +440,7 @@ enum AfterLaunch {
         UpdateCheck.shared.start { UpdateNotice.onAir }   // 10 s after launch, once per 24 h, never while live
         FocusGuard.shared.launch {
             if SystemCheck.showAtLaunch { StartupCheckWindow.show(engine: engine) }
+            NewProjectWindow.showAtFirstLaunch(engine: engine)     // in front of the pre-show check
         }
     }
 }
@@ -615,6 +616,9 @@ enum ProjectIO {
     }
 
     /// ⌘N / Open stop every output: ask first while something is on air, then keep a backup of the session.
+    /// The New Project window's Start: the same question and session backup as ⌘N.
+    static func confirmReplaceForNew(_ engine: SwitcherEngine) -> Bool { confirmReplace(engine) }
+
     private static func confirmReplace(_ engine: SwitcherEngine) -> Bool {
         if ReplaceGuard.asks, engine.outputs.contains(where: { $0.running }) {
             let alert = NSAlert()
@@ -629,22 +633,35 @@ enum ProjectIO {
         return true
     }
 
+    /// ⌘N: the New Project window (name, format, tools, settings) — or, with it turned off, an empty project at once.
     static func newProject(_ engine: SwitcherEngine) {
+        if NewProjectWindow.enabled { NewProjectWindow.show(engine: engine); return }
         guard confirmReplace(engine) else { return }
+        newProject(engine, choices: nil)
+    }
+
+    /// The empty project; `choices` from the New Project window (nil = same format, saved default layout).
+    static func newProject(_ engine: SwitcherEngine, choices: NewProjectChoices?) {
+        let formatID = choices?.formatID ?? engine.format.id
         // 2.8.10: a new project keeps the scan too (was: 1080i50 silently became 1080p50)
-        let empty = ProjectFile(formatID: engine.format.id, interlaced: engine.scanInterlaced ? true : nil, inputs: [], outputs: [], programIndex: nil,
+        let interlaced = engine.scanInterlaced && formatID == engine.format.id
+        var empty = ProjectFile(formatID: formatID, interlaced: interlaced ? true : nil, inputs: [], outputs: [], programIndex: nil,
                                 previewIndex: nil, transitions: nil, masterVolume: 1)
+        empty.name = choices.map { $0.name.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
+        // "make this my default layout", with the tools ticked in the window
+        empty.bottomLayout = choices.map { $0.layout(from: BottomLayout.savedDefault()) } ?? BottomLayout.savedDefault()
         engine.load(project: empty)
-        engine.bottomLayout = BottomLayout.savedDefault()     // "make this my default layout"
+        AppLog.info("New project \(empty.name ?? "") \(formatID)")
     }
 
     static func save(_ engine: SwitcherEngine) {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [fileType]
-        panel.nameFieldStringValue = L("HongMix 프로젝트.bmix")
+        panel.nameFieldStringValue = engine.projectName.isEmpty ? L("HongMix 프로젝트.bmix") : engine.projectName + ".bmix"
         guard panel.runModal() == .OK, let url = panel.url, let data = encode(engine) else { return }
         do {
             try data.write(to: url, options: .atomic)
+            engine.projectName = url.deletingPathExtension().lastPathComponent
             AppLog.info("Project saved: \(url.path)")
         } catch {
             AppLog.error("Project not saved (\(url.path)): \(error.localizedDescription)")
@@ -662,6 +679,7 @@ enum ProjectIO {
             let project = try JSONDecoder().decode(ProjectFile.self, from: data)
             guard confirmReplace(engine) else { return }
             engine.load(project: project)
+            if engine.projectName.isEmpty { engine.projectName = url.deletingPathExtension().lastPathComponent }
             AppLog.info("Project opened: \(url.path)")
         } catch {
             AppLog.error("Project not opened (\(url.path)): \(error)")

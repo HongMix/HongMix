@@ -317,6 +317,8 @@ final class SwitcherEngine {
         didSet { withState { $0.busSources = busSources } }
     }
     /// Main window: module columns between the inputs and the mixer, and the mixer width (ModuleLayout.swift).
+    /// Name given in the New Project window (or the file it was opened from); "" = none.
+    var projectName = ""
     var bottomLayout = BottomLayout.standard {
         // ContentView / BottomBar only need "is the mixer in the row": reading bottomLayout itself re-rendered the
         // whole main window on every layout write (divider drag end, Move, PTZ picker, scoreboard steps)
@@ -3582,6 +3584,7 @@ final class SwitcherEngine {
         p.me2 = me2
         p.master = master
         p.bottomLayout = bottomLayout.forSaving(mixerPoppedOut: ModulesLayout.on && AudioMixerWindow.open > 0)
+        p.name = projectName.isEmpty ? nil : projectName
         return p
     }
 
@@ -3661,6 +3664,7 @@ final class SwitcherEngine {
         scheduler.load(project.schedule ?? [])
         rundown.load(project.rundown ?? [])
         bottomLayout = project.bottomLayout ?? .standard      // before modules: just the mixer
+        projectName = project.name ?? ""
         // Older sessions left every previously selected file decoding after it went off-air.
         // Migrate media sources to pause-on-leave so background clips do not consume decoder,
         // audio-mix, and memory bandwidth while the operator is working with another source.
@@ -4228,6 +4232,8 @@ struct ProjectFile: Codable {
     var prompter: PrompterDoc? = nil
     /// Module columns + mixer width (nil = none, automatic mixer).
     var bottomLayout: BottomLayout? = nil
+    /// Project name from the New Project window (nil = none); the suggested file name at Save.
+    var name: String? = nil
 
     static var autosaveURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
