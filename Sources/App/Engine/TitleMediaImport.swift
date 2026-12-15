@@ -489,7 +489,7 @@ enum TitleMediaImport {
         let outStart = marker(["out", "아웃", "나가"]) ?? (comp.markers.count >= 2 ? (comp.markers[1].frame - comp.inPoint) / fr : nil)
         if let inEnd, inEnd > 0 { anim.mediaInEnd = inEnd }
         if let outStart, outStart > 0, outStart > anim.mediaInEnd { anim.mediaOutStart = outStart }
-        anim.mediaHoldPlay = true               // 3.0.1: the part between the markers plays while on air (as in AE)
+        anim.mediaHoldPlay = anim.mediaOutStart > anim.mediaInEnd   // 3.0.1: IN→OUT plays on air (AE-like); needs an OUT marker
         notes.append(.init(level: .ok, text: Lf("애니메이션 %@초 · %@fps · %@×%@", String(format: "%.2f", comp.duration),
                                                  "\(Int(fr.rounded()))", "\(Int(comp.width))", "\(Int(comp.height))")))
         if anim.mediaInEnd > 0 {
@@ -583,7 +583,7 @@ enum TitleMediaImport {
                                    : .init(level: .changed, text: L("알파 없음 — 화면 전체를 덮습니다 (배경 영상으로 쓰기 좋음)")))
         if scan.inEnd > 0 { v.mediaInEnd = scan.inEnd }
         if scan.outStart > 0 { v.mediaOutStart = scan.outStart }
-        v.mediaHoldPlay = true
+        v.mediaHoldPlay = v.mediaOutStart > v.mediaInEnd   // no Out found: keep the IN freeze (the last frame may be faded out)
         if v.mediaInEnd > 0 || v.mediaOutStart > 0 {
             notes.append(.init(level: .ok, text: Lf("알파를 읽어 자동으로 찾음: 들어오기 끝 %@초 · 나가기 시작 %@초 (편집기에서 바꿀 수 있음)",
                                                      String(format: "%.2f", v.mediaInEnd),

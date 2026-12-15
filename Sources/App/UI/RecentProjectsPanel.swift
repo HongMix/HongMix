@@ -41,7 +41,9 @@ extension RecentProjects {
     static func replace(_ old: String, with new: URL) {
         let d = UserDefaults.standard
         for k in [key, pinnedKey] {
-            d.set(paths(d.string(forKey: k)).map { $0 == old ? new.path : $0 }.joined(separator: "\n"), forKey: k)
+            var seen = Set<String>()      // the found file may already be listed: keep one (duplicate ids break the list)
+            let l = paths(d.string(forKey: k)).map { $0 == old ? new.path : $0 }.filter { seen.insert($0).inserted }
+            d.set(l.joined(separator: "\n"), forKey: k)
         }
         var m = d.dictionary(forKey: openedKey) as? [String: Double] ?? [:]
         if let t = m.removeValue(forKey: old) { m[new.path] = t }
@@ -91,9 +93,10 @@ struct RecentProjectInfo: Equatable {
     var outputs: Int?
     var modified: Date?
     var thumb: NSImage?
+    var thumbDate: Date?
 
     static func == (a: RecentProjectInfo, b: RecentProjectInfo) -> Bool {
-        a.exists == b.exists && a.inputs == b.inputs && a.outputs == b.outputs && a.modified == b.modified && (a.thumb == nil) == (b.thumb == nil)
+        a.exists == b.exists && a.inputs == b.inputs && a.outputs == b.outputs && a.modified == b.modified && a.thumbDate == b.thumbDate
     }
 
     static func read(_ path: String) -> RecentProjectInfo {
@@ -109,7 +112,9 @@ struct RecentProjectInfo: Equatable {
             info.outputs = (obj["outputs"] as? [Any])?.count
         }
         let t = RecentProjects.thumbURL(path)
-        if fm.fileExists(atPath: t.path) { info.thumb = NSImage(contentsOf: t) }
+        if let td = (try? fm.attributesOfItem(atPath: t.path))?[.modificationDate] as? Date {
+            info.thumb = NSImage(contentsOf: t); info.thumbDate = td      // a re-saved project shows its new picture
+        }
         return info
     }
 }
@@ -308,7 +313,7 @@ struct RecentProjectsPanel: View {
         Button(L("다른 파일 열기…")) { ProjectIO.open(into: engine) }
     }
     private var openButton: some View {
-        let ok = selected.map { p in model.info[p]?.exists ?? FileManager.default.fileExists(atPath: p) } ?? false
+        let ok = selected.map { model.info[$0]?.exists == true } ?? false     // no file check on the main thread
         return Button(L("열기")) { if let p = selected { open(p) } }
             .keyboardShortcut(.defaultAction).disabled(!ok)
     }
@@ -335,6 +340,7 @@ struct RecentProjectsPanel: View {
 
     private func remove(_ path: String) {
         RecentProjects.setPinned(path, false)
+        try? FileManager.default.removeItem(at: RecentProjects.thumbURL(path))
         recentRaw = RecentProjects.paths(recentRaw).filter { $0 != path }.joined(separator: "\n")
         if selected == path { selected = nil }
     }

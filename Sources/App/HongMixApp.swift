@@ -746,11 +746,6 @@ enum RecentProjects {
     static let key = "recentProjects"     // paths, newest first, one per line
     static let limit = 10
 
-    static func list(_ raw: String) -> [URL] {
-        raw.split(separator: "\n").map { URL(fileURLWithPath: String($0)) }
-            .filter { FileManager.default.fileExists(atPath: $0.path) }
-    }
-
     static func add(_ url: URL) {
         let d = UserDefaults.standard
         let old = (d.string(forKey: key) ?? "").split(separator: "\n").map(String.init).filter { $0 != url.path }
@@ -762,9 +757,13 @@ enum RecentProjects {
 struct RecentProjectsMenu: View {
     let engine: SwitcherEngine
     @AppStorage(RecentProjects.key) private var raw = ""
+    @AppStorage(RecentProjects.pinnedKey) private var pinned = ""
+    /// 3.0.1: file checks run off the main thread (a dead network / external volume must not stall the menu bar)
+    @StateObject private var model = RecentProjectsModel()
 
     var body: some View {
-        let urls = RecentProjects.list(raw)
+        let urls = RecentProjects.entries(recent: raw, pinned: pinned)
+            .filter { model.info[$0.path]?.exists == true }.map { URL(fileURLWithPath: $0.path) }
         Menu(L("최근 프로젝트 열기")) {
             ForEach(urls, id: \.self) { u in
                 Button(u.deletingPathExtension().lastPathComponent) { ProjectIO.open(u, into: engine) }
@@ -772,6 +771,8 @@ struct RecentProjectsMenu: View {
             if !urls.isEmpty { Divider() }
             Button(L("목록 지우기")) { raw = "" }.disabled(urls.isEmpty)
         }
+        .onAppear { model.load(RecentProjects.paths(raw) + RecentProjects.paths(pinned)) }
+        .onChange(of: raw + "\n" + pinned) { _, _ in model.load(RecentProjects.paths(raw) + RecentProjects.paths(pinned)) }
     }
 }
 

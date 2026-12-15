@@ -397,7 +397,8 @@ enum PSDReader {
             return nil
         }
         func num(_ o: [String: DescValue], _ k: String, _ def: Double) -> Double {
-            switch o[k] { case .number(let v)?: return v; case .int(let v)?: return Double(v); default: return def }
+            // 3.0.1: values from the file are untrusted (NaN / inf / huge would trap in Int() further down)
+            switch o[k] { case .number(let v)? where v.isFinite: return v; case .int(let v)?: return Double(v); default: return def }
         }
         func color(_ o: [String: DescValue]) -> (Double, Double, Double) {
             guard case .object(let c)? = o["Clr "] else { return (0, 0, 0) }
@@ -407,14 +408,16 @@ enum PSDReader {
         var fx = PSDEffects()
         if let o = obj("DrSh") {
             let c = color(o)
-            fx.shadow = .init(r: c.0, g: c.1, b: c.2, opacity: num(o, "Opct", 75) / 100, angle: num(o, "lagl", 120),
-                              distance: num(o, "Dstn", 5), blur: num(o, "blur", 5), spread: num(o, "Ckmt", 0))
+            fx.shadow = .init(r: c.0, g: c.1, b: c.2, opacity: min(1, max(0, num(o, "Opct", 75) / 100)), angle: num(o, "lagl", 120),
+                              distance: min(500, max(0, num(o, "Dstn", 5))), blur: min(250, max(0, num(o, "blur", 5))),
+                              spread: min(100, max(0, num(o, "Ckmt", 0))))
         }
         if let o = obj("FrFX") {
             var paint = "SClr"; if case .text(let t)? = o["PntT"] { paint = t }
             if paint == "SClr" {
                 let c = color(o); var pos = "OutF"; if case .text(let t)? = o["Styl"] { pos = t }
-                fx.stroke = .init(r: c.0, g: c.1, b: c.2, opacity: num(o, "Opct", 100) / 100, size: num(o, "Sz  ", 3), position: pos)
+                fx.stroke = .init(r: c.0, g: c.1, b: c.2, opacity: min(1, max(0, num(o, "Opct", 100) / 100)),
+                                   size: min(50, max(0, num(o, "Sz  ", 3))), position: pos)   // 50 px: keeps the ring drawing short
             } else { fx.others.append("stroke (gradient/pattern)") }
         }
         if let o = obj("SoFi") { let c = color(o); fx.color = .init(r: c.0, g: c.1, b: c.2, opacity: num(o, "Opct", 100) / 100) }
@@ -435,6 +438,8 @@ enum PSDReader {
         ["DrSh": "dropShadowMulti", "FrFX": "frameFXMulti", "SoFi": "solidFillMulti", "GrFl": "gradientFillMulti"][k] ?? k
     }
 
+    private static let effectsCI = CIContext(options: [.useSoftwareRenderer: false])
+
     /// Draws drop shadow, colour / gradient overlay and stroke around a layer image; returns it with the margin added on each side.
     static func applyEffects(_ fx: PSDEffects, to img: CGImage) -> (image: CGImage, pad: CGFloat)? {
         let w = img.width, h = img.height
@@ -442,7 +447,7 @@ enum PSDReader {
         let shadowReach: Double = fx.shadow.map { $0.distance + $0.blur * 1.5 + $0.spread / 100 * $0.blur } ?? 0
         let pad = CGFloat(ceil(max(strokeOut, shadowReach)) + 2)
         let W = w + Int(pad) * 2, H = h + Int(pad) * 2
-        guard W * H <= 120_000_000 else { return nil }
+        guard W * H <= 30_000_000 else { return nil }     // up to 5 RGBA buffers of this size live at once
         let cs = CGColorSpace(name: CGColorSpace.sRGB)!
         func ctx() -> CGContext? {
             CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4, space: cs,
@@ -453,7 +458,7 @@ enum PSDReader {
         func tinted(_ r: Double, _ g: Double, _ b: Double, dilate: Double = 0, erodeInside: Double = 0) -> CGImage? {
             guard let c = ctx() else { return nil }
             if dilate > 0 {
-                let steps = max(16, Int(dilate * 6))
+                let steps = min(64, max(16, Int(dilate * 6)))
                 for ring in stride(from: dilate, to: 0, by: -max(1, dilate / 4)) {
                     for k in 0..<steps {
                         let t = Double(k) / Double(steps) * 2 * .pi
@@ -474,7 +479,7 @@ enum PSDReader {
             let dx = -cos(a) * sh.distance, dy = -sin(a) * sh.distance      // CG y is up; light from `angle`
             var ci = CIImage(cgImage: shape)
             if sh.blur > 0.5 { ci = ci.clampedToExtent().applyingGaussianBlur(sigma: sh.blur / 2.5).cropped(to: CIImage(cgImage: shape).extent) }
-            if let blurred = CIContext(options: [.useSoftwareRenderer: false]).createCGImage(ci, from: CGRect(x: 0, y: 0, width: W, height: H)) {
+            if let blurred = effectsCI.createCGImage(ci, from: CGRect(x: 0, y: 0, width: W, height: H)) {
                 out.saveGState(); out.setAlpha(sh.opacity)
                 out.draw(blurred, in: CGRect(x: CGFloat(dx), y: CGFloat(dy), width: CGFloat(W), height: CGFloat(H)))
                 out.restoreGState()
@@ -515,7 +520,7 @@ enum PSDReader {
             c.setFillColor(CGColor(srgbRed: st.r, green: st.g, blue: st.b, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: W, height: H))
             // cut out the shape shrunk by `size` (= the shape minus everything within size of its outside)
             c.setBlendMode(.destinationOut)
-            let steps = max(16, Int(st.size * 6))
+            let steps = min(64, max(16, Int(st.size * 6)))
             if let inner = ctx() {
                 inner.setFillColor(CGColor(gray: 0, alpha: 1)); inner.fill(CGRect(x: 0, y: 0, width: W, height: H))
                 inner.setBlendMode(.destinationOut)

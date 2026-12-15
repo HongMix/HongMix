@@ -126,9 +126,10 @@ enum TitleTimeline {
     /// 3.0.1: where an on-air media field stops. Hold-play runs past the In point up to one frame before Out
     /// (or the end without an Out point); otherwise it stays on the In point's frame.
     static func holdEnd(_ f: TitleField, d: Double) -> Double {
-        guard f.mediaHoldPlay, f.mediaInEnd > 0 else { return f.mediaInEnd }
+        // no OUT point: playing to the end could land on a faded-out last frame, so keep the IN freeze
+        guard f.mediaHoldPlay, f.mediaInEnd > 0, f.mediaOutStart > f.mediaInEnd else { return f.mediaInEnd }
         let last = max(0, d - 1.0 / 120)
-        return f.mediaOutStart > f.mediaInEnd ? min(last, max(f.mediaInEnd, f.mediaOutStart - 1.0 / 60)) : last
+        return min(last, max(f.mediaInEnd, f.mediaOutStart - 1.0 / 60))
     }
 
     /// Something on screen is still moving at this clock (the input must keep redrawing).

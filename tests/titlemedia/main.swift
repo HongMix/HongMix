@@ -445,7 +445,7 @@ do {
     check(abs((at(30) ?? 0) - (4.0 - 1.0 / 60)) < 1e-9, "hold-play: longer stay stops one frame before OUT (\(at(30) ?? -1))")
     check(at(30, out: 0.5) == 4.5, "OUT still plays from the OUT marker")
     f.mediaOutStart = 0
-    check(abs((at(30) ?? 0) - (d - 1.0 / 120)) < 1e-9, "hold-play without OUT: plays to the end and holds")
+    check(at(30) == 1.2, "hold-play without OUT: keeps the IN freeze (the last frame may be faded out)")
     // a title saved before 3.0.1 has no key: it keeps the IN freeze
     let old = try JSONEncoder().encode(TitleField(id: "X.Video", kind: .video, x: 0, y: 0, w: 1, h: 1))
     var json = try JSONSerialization.jsonObject(with: old) as! [String: Any]; json.removeValue(forKey: "mediaHoldPlay")
