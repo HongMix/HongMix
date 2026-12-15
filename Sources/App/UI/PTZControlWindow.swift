@@ -26,8 +26,12 @@ struct PTZControlWindow: View {
         }.prefix(9))
     }
 
+    /// 3.0.2 (#138): Virtual PTZ inputs, operated here with the same joystick (set up in Tools › Virtual PTZ).
+    private var virtuals: [VirtualInput] { VirtualPTZEngine.shared.inputs(engine) }
+
     private var current: InputSource? {
-        cameras.first { $0.id.uuidString == selectedID } ?? ptzCameras.first ?? cameras.first
+        cameras.first { $0.id.uuidString == selectedID } ?? virtuals.first { $0.id.uuidString == selectedID }
+            ?? ptzCameras.first ?? cameras.first ?? virtuals.first
     }
 
     var body: some View {
@@ -36,8 +40,14 @@ struct PTZControlWindow: View {
                 Text("PTZ Control").font(.headline)
                 Spacer()
                 Picker("", selection: Binding(get: { current?.id.uuidString ?? "" }, set: { selectedID = $0 })) {
-                    if cameras.isEmpty { Text(L("PTZ로 쓸 수 있는 입력 없음")).tag("") }
+                    if cameras.isEmpty && virtuals.isEmpty { Text(L("PTZ로 쓸 수 있는 입력 없음")).tag("") }
                     ForEach(cameras) { i in Text("\(engine.number(of: i)) \(i.name)").tag(i.id.uuidString) }
+                    if !virtuals.isEmpty {
+                        Divider()
+                        Section(L("가상 PTZ")) {
+                            ForEach(virtuals) { v in Text("\(engine.number(of: v)) \(v.name)").tag(v.id.uuidString) }
+                        }
+                    }
                 }
                 .labelsHidden()
                 .frame(width: 240)
@@ -52,7 +62,11 @@ struct PTZControlWindow: View {
                     }
                 }
             }
-            if let input = current {
+            if let v = current as? VirtualInput, v.ptz != nil {
+                ScrollView(.vertical) {
+                    VirtualPTZControlBody(input: v).id(v.id).frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+            } else if let input = current {
                 // scrolls when the window is shorter than the controls (a 1280×800 screen fits the window)
                 ScrollView(.vertical) {
                     PTZControlBody(ptz: PTZManager.shared.controller(for: input), inputName: input.name,
@@ -73,7 +87,7 @@ struct PTZControlWindow: View {
         .background { if hardwareLook { BrushedMetal(base: Theme.window) } }   // off: no background, as before
         .onAppear { PTZManager.shared.attach(engine: engine) }
         .onChange(of: engine.previewID) { _, id in
-            guard followPreview, let id, let i = engine.input(withID: id), i.isLiveSource else { return }
+            guard followPreview, let id, let i = engine.input(withID: id), i.isLiveSource || VirtualPTZEngine.isVPTZ(i) else { return }
             selectedID = id.uuidString
         }
     }
@@ -329,7 +343,7 @@ private struct PTZControlBody: View {
 }
 
 /// Button that acts while held (focus near/far).
-private struct HoldButton: View {
+struct HoldButton: View {
     let title: String
     let press: () -> Void
     let release: () -> Void
