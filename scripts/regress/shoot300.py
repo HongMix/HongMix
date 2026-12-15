@@ -67,7 +67,9 @@ hook("01", "me2-settings", "me2settings")
 window("02", "me2-window", "me2")
 hook("03", "me2-multiview", "me2multiview")
 # CCU v7
+api("SnapshotView", value="ccu-shown:on,/dev/null")   # draw the CCU picture although the window is covered
 window("05", "ccu-panel", "ccu", settle=5)
+api("SnapshotView", value="ccu-shown:off,/dev/null")
 hook("06", "ccu-connection", "ccusheet")
 # data links: a frozen on-air title with a row waiting ("Apply now")
 t = num("Players") or None
