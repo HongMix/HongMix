@@ -496,17 +496,20 @@ struct ColorMatchWindow: View {
                         let tid = m.selected ?? m.targets.first
                         preview(tid, m.beforeLook, hasPicture: m.beforeScope != nil,
                                 placeholder: m.targets.isEmpty ? L("맞출 카메라를 고르세요") : L("영상 없음"))
-                        // the "after" view, full size, clipped to the right of the split (no per-frame image)
-                        let sx = g.size.width * split
-                        preview(tid, m.afterLook, hasPicture: true, placeholder: "")
-                            .frame(width: g.size.width, height: g.size.height)
-                            .offset(x: -sx)
-                            .frame(width: max(1, g.size.width - sx), height: g.size.height, alignment: .leading)
-                            .clipped()
-                            .offset(x: sx)
-                        Rectangle().fill(Color.white).frame(width: 2).offset(x: g.size.width * split - 1)
-                        Circle().fill(Color.white).frame(width: 14, height: 14)
-                            .offset(x: g.size.width * split - 7, y: g.size.height / 2 - 7)
+                        // the "after" view, full size, clipped to the right of the split (no per-frame image);
+                        // no target camera yet: just the message, no split line across it
+                        if tid != nil {
+                            let sx = g.size.width * split
+                            preview(tid, m.afterLook, hasPicture: true, placeholder: "")
+                                .frame(width: g.size.width, height: g.size.height)
+                                .offset(x: -sx)
+                                .frame(width: max(1, g.size.width - sx), height: g.size.height, alignment: .leading)
+                                .clipped()
+                                .offset(x: sx)
+                            Rectangle().fill(Color.white).frame(width: 2).offset(x: g.size.width * split - 1)
+                            Circle().fill(Color.white).frame(width: 14, height: 14)
+                                .offset(x: g.size.width * split - 7, y: g.size.height / 2 - 7)
+                        }
                     }
                     .contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 0).onChanged { v in split = min(0.95, max(0.05, v.location.x / max(1, g.size.width))) })
