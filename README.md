@@ -53,6 +53,11 @@
 </table>
 
 <p align="center">
+  <img src="docs/screenshots/2.8.7/01-multiview-scopes-meters-en.png" width="100%" alt="MultiView"><br>
+  <sub>MultiView: cameras, waveform · RGB parade · vectorscope · histogram and audio meters on one screen (video: Pexels)</sub>
+</p>
+
+<p align="center">
   <img src="docs/screenshots/3.0.0/main-en.png" alt="HongMix main switcher: inputs, Preview, Program, transitions and the audio mixer" width="100%">
 </p>
 

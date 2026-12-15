@@ -53,6 +53,11 @@
 </table>
 
 <p align="center">
+  <img src="docs/screenshots/2.8.7/01-multiview-scopes-meters-ko.png" width="100%" alt="MultiView"><br>
+  <sub>멀티뷰: 카메라, 웨이브폼 · RGB 퍼레이드 · 벡터스코프 · 히스토그램, 오디오 미터를 한 화면에 (영상: Pexels)</sub>
+</p>
+
+<p align="center">
   <img src="docs/screenshots/3.0.0/main-ko.png" alt="HongMix 메인 스위처: 입력, Preview, Program, 전환, 오디오 믹서" width="100%">
 </p>
 
