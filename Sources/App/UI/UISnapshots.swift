@@ -274,6 +274,11 @@ enum UISnapshots {
                             .environment(engine).padding(4).background(Color(white: 0.09)),
                         size: NSSize(width: 1500, height: 72), to: path)
         // 2.1.2 / 2.1.3
+        case "ccu-shown:on", "ccu-shown:off":   // 3.0.0 screenshots: the CCU window draws its picture even behind
+            // other windows (HongMix runs in the background while the shot is taken; normally it pauses when covered)
+            CCUSnapshot.forceShown = name.hasSuffix(":on")
+            for w in NSApp.windows { NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: w) }
+            return nil
         case "lang-en", "lang-ko":          // switch the UI language (same as Settings › General)
             let l: AppLanguage = name.lowercased() == "lang-en" ? .en : .ko
             AppLanguage.set(l)

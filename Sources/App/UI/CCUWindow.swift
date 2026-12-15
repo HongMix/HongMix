@@ -128,6 +128,9 @@ private struct CCUKeys: NSViewRepresentable {
 
 /// Tells the CCU window whether it can be seen: NSWindow occlusion covers minimized, hidden (⌘H), another Space
 /// and fully covered. Main thread.
+/// Screenshot hook "ccu-shown:on" (UISnapshots): draw even when covered. Test only; off at every launch.
+enum CCUSnapshot { nonisolated(unsafe) static var forceShown = false }   // set and read on the main thread
+
 private struct CCUOcclusion: NSViewRepresentable {
     let changed: (Bool) -> Void
 
@@ -149,7 +152,7 @@ private struct CCUOcclusion: NSViewRepresentable {
 
         @objc private func occlusion() {
             guard let w = watched else { return }
-            let shown = w.occlusionState.contains(.visible) && !w.isMiniaturized
+            let shown = (w.occlusionState.contains(.visible) || CCUSnapshot.forceShown) && !w.isMiniaturized
             DispatchQueue.main.async { [weak self] in self?.changed?(shown) }   // not during a SwiftUI update
         }
 
