@@ -284,7 +284,7 @@ do {
     let res2 = "<resources><resource filename=\"s\\a.png\"><source guid=\"\(guid)\">s\\a.png</source><source guid=\"\(guid)\">s\\b.png</source></resource></resources>"
     let xml2 = "<Composition Width=\"1920\" Height=\"1080\"><Image Name=\"Seq\" Dimensions=\"100,100,0\"><Image.Bitmap><Bitmap Source=\"s\\a.png\"/></Image.Bitmap></Image></Composition>"
     let r2 = try convert(xml2, images: [guid: pic], resources: res2)
-    check(r2.report.items(.exact).contains { $0.text.contains("Seq") }, "sequence reported (3.0.2: as a video layer)")
+    check(r2.report.items(.exact).contains { $0.text.contains("Seq") }, "sequence reported (3.0.1: as a video layer)")
     check(field(r2.document, "Seq.Source")?.kind == .video && field(r2.document, "Seq.Source")?.mediaLoop == true, "sequence → looping video layer")
     check(!(field(r2.document, "Seq.Source")?.imagePath.isEmpty ?? true), "sequence frames written")
     // garbage / oversized images are not written
@@ -329,7 +329,7 @@ do {
     let spot = field(d, "Spot.Fill")!
     check(spot.gradient.isEmpty && spot.color != "#00000000", "radial gradient becomes a flat colour: \(spot.color)")
     check(d.inOutEffect == .wipe && near(d.animateSeconds, 0.8), "Expand -> wipe, 0.2+0.6 s: \(d.inOutEffect) \(d.animateSeconds)")
-    // 3.0.2: the delayed element keeps its own In (others cut in, as in GT)
+    // 3.0.1: the delayed element keeps its own In (others cut in, as in GT)
     let animated = d.fields.filter { $0.animIn != "none" && !$0.animIn.isEmpty }
     check(!animated.isEmpty && animated.allSatisfy { $0.animIn == "wipe" && near($0.inDelay, 0.2) && near($0.inDuration, 0.6) },
           "per-element In kept: \(animated.map { "\($0.id) \($0.animIn) \($0.inDelay)" })")
@@ -340,7 +340,7 @@ do {
     check(has(.approx, "Source Sans 3"), "approx: font")
     check(has(.approx, "Spot"), "approx: radial gradient")
     check(has(.approx, "Title"), "approx: shadow / line spacing")
-    check(has(.approx, "wipe") || has(.approx, "와이프") || has(.exact, "요소별") || has(.exact, "per element"), "transition (3.0.2: per element when delayed)")
+    check(has(.approx, "wipe") || has(.approx, "와이프") || has(.exact, "요소별") || has(.exact, "per element"), "transition (3.0.1: per element when delayed)")
     check(has(.approx, "1") , "approx: group flattened")
     check(has(.missing, "Mask"), "missing: Mask")
     check(has(.missing, "Wobble"), "missing: unknown element")

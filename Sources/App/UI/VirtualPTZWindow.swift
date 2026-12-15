@@ -615,7 +615,7 @@ private struct VPTZControls: View {
 }
 
 /// Spring-back joystick (the PTZ window's face): pan / tilt while held, stops by itself when released.
-struct VPTZJoystick: View {       // also used by PTZ Control (3.0.2, #138)
+struct VPTZJoystick: View {       // also used by PTZ Control (3.0.1, #138)
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var input: VirtualInput
     @ViewState private var offset: CGSize = .zero

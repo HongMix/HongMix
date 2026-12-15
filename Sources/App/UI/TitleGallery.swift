@@ -10,7 +10,7 @@ struct TitleGallery: View {
     @ViewState private var pending: GTPending?
     @ViewState private var importError: String?
     @ViewState private var reading = false
-    @ViewState private var filePending: TitleImportPending?   // 3.0.2 "create from file"
+    @ViewState private var filePending: TitleImportPending?   // 3.0.1 "create from file"
     @ViewState private var dropTarget = false
     @ViewState private var fileError: String?
     @ViewState private var category: String = "전체"   // internal id (the Korean key, shown via L()): L() here broke English

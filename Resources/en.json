@@ -4095,7 +4095,7 @@
   "글자 %@줄 → 텍스트 필드": "%@ lines of text → text fields",
   "글자 레이어 %@개 → 고칠 수 있고 데이터 연결 가능: %@": "%@ text layers → editable and data-linkable: %@",
   "대지 %@개 중 첫 번째만 가져옴": "Only the first of %@ artboards imported",
-  "레이어 %@개 → 글자 %@개(고칠 수 있음) · 그림 %@개": "%@ layers → %@ text (editable) · %@ images",
+  "레이어 %@개 → 글자 %@개(고칠 수 있음) · 그림 %@개": "%@ layers → editable text: %@ · pictures: %@",
   "레이어 효과(그림자·획 등)는 빠짐: %@ — 타이틀 편집기의 외곽선·그림자로 다시 줄 수 있음": "Layer effects (shadow, stroke …) left out: %@ — add them back with the title editor's outline and shadow",
   "마커 없음: 끝까지 재생 후 마지막 장면 유지 (편집기에서 멈춤·나가기 시점 지정)": "No markers: plays to the end and holds the last frame (set the hold and Out points in the editor)",
   "문서 크기 %@×%@ → 16:9 화면에 맞춤": "Document size %@×%@ → fitted to the 16:9 frame",
@@ -4279,5 +4279,7 @@
   "포토샵 파일을 읽지 못했습니다 (%@).": "Couldn't read the Photoshop file (%@).",
   "실험: PDF·AI 레이어를 따로 가져오기 (Acrobat 레이어)": "Experimental: import PDF/AI layers separately (Acrobat layers)",
   "실험 기능: Acrobat 레이어 %@개 → 레이어마다 벡터 그림": "Experimental: %@ Acrobat layers → one vector picture per layer",
-  "글자는 그림 그대로입니다 (레이어 모드에서는 텍스트 필드로 바꾸지 않음)": "Text stays part of the art (layer mode doesn't turn it into text fields)"
+  "글자는 그림 그대로입니다 (레이어 모드에서는 텍스트 필드로 바꾸지 않음)": "Text stays part of the art (layer mode doesn't turn it into text fields)",
+  "적용할 타이틀": "Titles to change",
+  "모두 고르기": "Select all"
 }

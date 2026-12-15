@@ -10,8 +10,8 @@ import QuartzCore
 enum TitleFieldKind: String, Codable, CaseIterable {
     case text, image, shape
     case table                          // rows / columns from CSV text (data source: whole table)
-    case video                          // 3.0.2: movie (MOV / ProRes 4444 alpha, MP4) or PNG-sequence folder in `imagePath`
-    case lottie                         // 3.0.2: After Effects animation exported as Lottie JSON in `imagePath`
+    case video                          // 3.0.1: movie (MOV / ProRes 4444 alpha, MP4) or PNG-sequence folder in `imagePath`
+    case lottie                         // 3.0.1: After Effects animation exported as Lottie JSON in `imagePath`
 }
 
 /// Special behaviour for text fields.
@@ -80,14 +80,14 @@ struct TitleField: Codable, Equatable, Identifiable {
     var tableAltFill = "#13294BD9"      // every other row ("" = same as the row fill)
     var tableHighlightFill = "#E3B02AF2"
     var tableHighlightColor = "#0B1F3A"
-    // 3.0.2 — media layers (video / lottie). Times are seconds from the take (In).
+    // 3.0.1 — media layers (video / lottie). Times are seconds from the take (In).
     var mediaLoop = false               // play again from the start (else hold the last frame)
     var mediaInEnd: Double = 0          // > 0: the In part ends here; the media holds this frame while on air
     var mediaOutStart: Double = 0       // > 0: Out plays the media from here to its end
     var mediaRate: Double = 0           // PNG sequence frames per second (0 = 30)
     var lottieField = ""                // this text field is the text of layer `lottieLayer` inside lottie field `lottieField`
     var lottieLayer = ""
-    // 3.0.2 — per-field timeline ("" / 0 = the document's own In/Out, as before)
+    // 3.0.1 — per-field timeline ("" / 0 = the document's own In/Out, as before)
     var animIn = ""                     // TitleAnimation raw value, or "none"
     var animOut = ""
     var inDelay: Double = 0             // seconds after the take before this field comes in
@@ -102,7 +102,7 @@ struct TitleField: Codable, Equatable, Identifiable {
     var glowColor = ""                  // 3.0.1 text: soft glow around the letters ("" = none)
     var glowSize: Double = 0.25         // glow blur, fraction of the font size
 
-    /// Uses the per-field timeline (anything else draws exactly as before 3.0.2).
+    /// Uses the per-field timeline (anything else draws exactly as before 3.0.1).
     var hasOwnTiming: Bool {
         !animIn.isEmpty || !animOut.isEmpty || inDelay > 0 || inDuration > 0 || outDelay > 0 || outDuration > 0
             || showUntil > 0 || kind == .video || kind == .lottie || !animLoop.isEmpty || !animChange.isEmpty
@@ -232,6 +232,7 @@ final class TitleInput: InputSource {
             stateLock.lock()
             docSnapshot = document
             stateLock.unlock()
+            media.warm(document)
             invalidate()
         }
     }
@@ -268,10 +269,10 @@ final class TitleInput: InputSource {
     private var animFrom: Double = 1
     private var animTo: Double = 1
     private var animStart: CFTimeInterval = 0
-    // 3.0.2 per-field timeline clock (stateLock): when the last In / Out started (0 = never)
+    // 3.0.1 per-field timeline clock (stateLock): when the last In / Out started (0 = never)
     private var takeAt: CFTimeInterval = 0
     private var outAt: CFTimeInterval = 0
-    private let media = TitleMediaCache()
+    private let media = TitleMediaCache(background: true)   // 3.0.1: files open off the render thread
     // 3.0.1 "when the data changes" animation (stateLock): last text seen per field, running changes
     private var seenText: [String: String] = [:]
     private var changeAt: [String: (at: CFTimeInterval, old: String)] = [:]
@@ -343,6 +344,8 @@ final class TitleInput: InputSource {
         cdRemaining = doc.countdownSeconds
         audioFollowsVideo = false
         if doc.template == .liveCaptions { capFrame = CaptionEngine.latestFrame }
+        media.onLoad = { [weak self] in self?.invalidate() }
+        media.warm(doc)
     }
 
     override func currentConfig() -> InputConfig {
@@ -392,7 +395,7 @@ final class TitleInput: InputSource {
         // Tickers move every frame; clocks/countdowns only when the shown text changes (once a second) —
         // a full-frame CoreGraphics redraw 30×/s for a clock cost ~1 CPU core per title.
         let ticker = doc.fields.contains { $0.visible && $0.mode == .ticker }
-        // 3.0.2: a moving per-field timeline / playing media layer redraws every program frame
+        // 3.0.1: a moving per-field timeline / playing media layer redraws every program frame
         let mediaMoving = TitleTimeline.isTimed(doc) && TitleTimeline.isMoving(doc, clock, durations: { media.duration($0) })
         if mediaMoving { needs = true }
         var key = ""
@@ -843,7 +846,7 @@ enum TitleRenderer {
                      countdown: String, tickerTime: Double, images: TitleImageCache,
                      time: TitleClock? = nil, media: TitleMediaCache? = nil) {
         let clock = TitleInput.clockString()
-        // 3.0.2: titles with per-field timing / media layers take their own path; every other title is unchanged
+        // 3.0.1: titles with per-field timing / media layers take their own path; every other title is unchanged
         if TitleTimeline.isTimed(doc) {
             drawTimed(doc, in: cg, width: W, height: H, clock: clock, countdown: countdown, tickerTime: tickerTime,
                       images: images, time: time ?? .resting, media: media ?? TitleMediaCache.shared)
@@ -1009,7 +1012,7 @@ enum TitleRenderer {
         }
     }
 
-    /// 3.0.2: per-field In/Out (delay, own effect, auto-out) and media layers (movie, Lottie).
+    /// 3.0.1: per-field In/Out (delay, own effect, auto-out) and media layers (movie, Lottie).
     static func drawTimed(_ doc: TitleDocument, in cg: CGContext, width W: CGFloat, height H: CGFloat, clock: String,
                           countdown: String, tickerTime: Double, images: TitleImageCache, time: TitleClock, media: TitleMediaCache) {
         cg.saveGState()

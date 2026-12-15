@@ -161,9 +161,9 @@ struct TitleDeskBatchEditSheet: View {
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text(L("대상")).font(.caption.bold())
+                        Text(L("적용할 타이틀")).font(.caption.bold())
                         Spacer()
-                        Button(L("모두")) { chosen = Set(titles.map(\.id)) }.controlSize(.small)
+                        Button(L("모두 고르기")) { chosen = Set(titles.map(\.id)) }.controlSize(.small)
                     }
                     ScrollView {
                         VStack(alignment: .leading, spacing: 3) {

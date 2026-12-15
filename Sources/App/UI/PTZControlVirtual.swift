@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 3.0.2 (GitHub #138 / #136): a Virtual PTZ input in Tools › PTZ Control — the compact live operating panel
+/// 3.0.1 (GitHub #138 / #136): a Virtual PTZ input in Tools › PTZ Control — the compact live operating panel
 /// (what goes out, joystick, zoom, presets 1–8, follow). Setup stays in Tools › Virtual PTZ.
 struct VirtualPTZControlBody: View {
     @Environment(SwitcherEngine.self) var engine
@@ -39,7 +39,7 @@ struct VirtualPTZControlBody: View {
                 }
                 VPTZJoystick(input: input).frame(width: 170, height: 170).frame(maxWidth: .infinity)
                 HStack(spacing: 8) {
-                    Text(L("줌")).frame(width: 34, alignment: .leading)
+                    Text(L("줌")).lineLimit(1).fixedSize()   // 3.0.1: EN "Zoom" wrapped at 34 pt
                     HoldButton(title: "−", press: { zoom(-1) }, release: { zoom(0) })
                         .help(L("누르고 있는 동안 넓게"))
                     HoldButton(title: "+", press: { zoom(1) }, release: { zoom(0) })

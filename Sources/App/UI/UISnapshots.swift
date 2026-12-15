@@ -80,13 +80,41 @@ enum UISnapshots {
         case "datalink:desk":
             return view(TitleDeskWindow().environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 1280, height: 760), to: path)
-        case let n where n.hasPrefix("titleeditor"):     // "titleeditor" or "titleeditor:<input number>", first table selected
+        case let n where n.hasPrefix("titleeditor") || n.hasPrefix("titlequick"):
+            // "titleeditor[:<input number>[:<field id>]]" (first table selected unless a field is named);
+            // 3.0.1 "titlequick[:<input number>]": the same title in Quick Edit mode
             let titles = engine.inputs.compactMap { $0 as? TitleInput }
-            let num = Int(n.split(separator: ":").last ?? "") ?? 0
+            let parts = name.split(separator: ":", maxSplits: 2).map(String.init)
+            let num = parts.count > 1 ? Int(parts[1]) ?? 0 : 0
             guard let t = titles.first(where: { engine.number(of: $0) == num }) ?? titles.first else { return "No title input" }
-            return view(TitleEditorSheet(title: t, select: t.document.fields.first { $0.kind == .table }?.id)
+            let sel = parts.count > 2 ? parts[2] : t.document.fields.first { $0.kind == .table }?.id
+            let quick = n.hasPrefix("titlequick"), was = UserDefaults.standard.bool(forKey: "titleEditorQuick")
+            UserDefaults.standard.set(quick, forKey: "titleEditorQuick")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { UserDefaults.standard.set(was, forKey: "titleEditorQuick") }   // after the 1 s draw
+            return view(TitleEditorSheet(title: t, select: sel)
                             .environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 900, height: 960), to: path)
+        case let n where n.hasPrefix("titleimportreport:"):   // 3.0.1: the import report for a design file
+            let f = String(name.dropFirst("titleimportreport:".count))
+            do {
+                let p = try TitleImportFlow.readNow([URL(fileURLWithPath: f)], ids: [], newTitle: true)
+                return view(TitleImportReportSheet(pending: p, confirm: { _ in }, cancel: {}).padding(4).background(Color(white: 0.12)),
+                            size: NSSize(width: 620, height: 760), to: path)
+            } catch { return "Import failed: \(error.localizedDescription)" }
+        case "titledeskbulk":      // 3.0.1: H Title Desk › Bulk from Script
+            return view(TitleDeskBulkSheet(undoable: { _, c in c() }, done: {}).environment(engine).background(Color(white: 0.12)),
+                        size: NSSize(width: 860, height: 720), to: path)
+        case "titledeskbatch":     // 3.0.1: H Title Desk › Batch edit
+            return view(TitleDeskBatchEditSheet(done: {}).environment(engine).background(Color(white: 0.12)),
+                        size: NSSize(width: 640, height: 600), to: path)
+        case let n where n.hasPrefix("captioncorrections"):   // 3.0.1: "captioncorrections[:<heard line>]"
+            let add = n.hasPrefix("captioncorrections:") ? String(name.dropFirst("captioncorrections:".count)) : ""
+            return view(CaptionCorrectionsSheet(captions: engine.captions, addFrom: add, done: {}).padding(4).background(Color(white: 0.12)),
+                        size: NSSize(width: 700, height: 560), to: path)
+        case "ptzvirtual":         // 3.0.1: Tools › PTZ Control panel of the first Virtual PTZ input (live picture: real window)
+            guard let v = engine.inputs.compactMap({ $0 as? VirtualInput }).first(where: { $0.ptz != nil }) else { return "No Virtual PTZ input" }
+            return window(VirtualPTZControlBody(input: v).environment(engine).padding(12).frame(width: 1000, height: 560),
+                          size: NSSize(width: 1000, height: 560), title: "Snapshot ptzvirtual")
         case "gtimport":        // 3.0.0: vMix GT import report (a made-up sample document)
             guard let r = GTImportSample.result() else { return "sample failed" }
             return view(GTImportSheet(result: r, save: { _ in }, cancel: {}).environment(engine).background(Color(white: 0.12)),

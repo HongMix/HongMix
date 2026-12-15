@@ -4,7 +4,7 @@ import CoreGraphics
 import ImageIO
 import VideoToolbox
 
-// 3.0.2 — media for title layers: Lottie animations, movies (alpha ProRes 4444 / plain MOV / MP4) and PNG sequences.
+// 3.0.1 — media for title layers: Lottie animations, movies (alpha ProRes 4444 / plain MOV / MP4) and PNG sequences.
 // One cache per title input, used only on that input's render thread (no locks on the hot path except the
 // shared Lottie parse cache). Movies are decoded forward with AVAssetReader; a seek backwards (re-take, loop)
 // reopens the reader at that time.
@@ -15,14 +15,48 @@ final class TitleMediaCache {
     private let lock = NSLock()
     private var videos: [String: TitleVideoDecoder] = [:]
     private var sequences: [String: TitlePNGSequence] = [:]
+    /// 3.0.1: a title input's own cache (its render thread) never opens a movie or parses a Lottie file itself:
+    /// that happens on `loadQueue` (started by `warm` when the document is set); until then the layer is skipped.
+    let background: Bool
+    private var loading: Set<String> = []
+    var onLoad: (() -> Void)?
+    private static let loadQueue = DispatchQueue(label: "hongmix.title-media-load", qos: .utility)
 
-    func lottie(_ path: String) -> LottieComposition? { LottieStore.shared.composition(path) }
+    init(background: Bool = false) { self.background = background }
+
+    /// Opens every media file of `doc` in the background (import, project load, document edits).
+    func warm(_ doc: TitleDocument) {
+        guard background else { return }
+        for f in doc.fields where f.kind == .lottie || f.kind == .video { _ = duration(f) }
+    }
+
+    func lottie(_ path: String) -> LottieComposition? {
+        guard background else { return LottieStore.shared.composition(path) }
+        if let c = LottieStore.shared.cached(path) { return c }
+        startLoad("lottie:" + path) { _ = LottieStore.shared.composition(path) }
+        return nil
+    }
+
+    /// Runs `work` once on the load queue (caller holds no lock); `onLoad` afterwards so the title redraws.
+    private func startLoad(_ key: String, _ work: @escaping () -> Void) {
+        lock.lock()
+        let fresh = loading.insert(key).inserted
+        lock.unlock()
+        guard fresh else { return }
+        Self.loadQueue.async { [weak self] in
+            work()
+            guard let self else { return }
+            self.lock.lock(); self.loading.remove(key); self.lock.unlock()
+            self.onLoad?()
+        }
+    }
 
     /// Duration in seconds of the media behind a field (0 = unknown / missing).
     func duration(_ f: TitleField) -> Double {
+        if f.kind == .lottie { return lottie(f.imagePath)?.duration ?? 0 }
+        if background, f.kind == .video, !isSequence(f.imagePath) { return video(f.imagePath)?.duration ?? 0 }
         lock.lock(); defer { lock.unlock() }
         switch f.kind {
-        case .lottie: return lottie(f.imagePath)?.duration ?? 0
         case .video:
             if isSequence(f.imagePath) { return sequence(f.imagePath, fps: f.mediaRate)?.duration ?? 0 }
             return video(f.imagePath)?.duration ?? 0
@@ -31,9 +65,10 @@ final class TitleMediaCache {
     }
 
     func frame(_ f: TitleField, at t: Double) -> CGImage? {
+        if background, !isSequence(f.imagePath) { return video(f.imagePath)?.frame(at: t) }   // own render thread only
         lock.lock(); defer { lock.unlock() }
         if isSequence(f.imagePath) { return sequence(f.imagePath, fps: f.mediaRate)?.frame(at: t) }
-        return video(f.imagePath)?.frame(at: t)
+        return videoNow(f.imagePath)?.frame(at: t)
     }
 
     private func isSequence(_ path: String) -> Bool {
@@ -41,7 +76,26 @@ final class TitleMediaCache {
         return FileManager.default.fileExists(atPath: (path as NSString).expandingTildeInPath, isDirectory: &dir) && dir.boolValue
     }
 
+    /// Background cache: the decoder if it is open, else starts opening it and returns nil.
     private func video(_ path: String) -> TitleVideoDecoder? {
+        guard background else { return videoNow(path) }   // callers of the shared cache hold the lock
+        if path.isEmpty { return nil }
+        lock.lock()
+        let v = videos[path]
+        lock.unlock()
+        if let v { return v.failed ? nil : v }
+        startLoad("video:" + path) { [weak self] in
+            let d = TitleVideoDecoder(url: URL(fileURLWithPath: (path as NSString).expandingTildeInPath))
+            guard let self else { return }
+            self.lock.lock()
+            if self.videos.count >= 8 { self.videos.removeAll() }
+            self.videos[path] = d
+            self.lock.unlock()
+        }
+        return nil
+    }
+
+    private func videoNow(_ path: String) -> TitleVideoDecoder? {
         if path.isEmpty { return nil }
         if let v = videos[path] { return v.failed ? nil : v }
         if videos.count >= 8 { videos.removeAll() }
@@ -65,6 +119,14 @@ final class LottieStore {
     static let shared = LottieStore()
     private var cache: [String: (date: Date?, comp: LottieComposition?)] = [:]
     private let lock = NSLock()
+
+    /// The parsed composition if this file was already read (outer nil = not read yet); never parses.
+    func cached(_ path: String) -> LottieComposition?? {
+        if path.isEmpty { return .some(nil) }
+        lock.lock(); defer { lock.unlock() }
+        guard let c = cache[path] else { return nil }
+        return .some(c.comp)
+    }
 
     func composition(_ path: String) -> LottieComposition? {
         if path.isEmpty { return nil }
@@ -97,21 +159,24 @@ final class TitleVideoDecoder {
 
     init(url: URL) {
         asset = AVURLAsset(url: url)
-        let sem = DispatchSemaphore(value: 0)
-        var tr: AVAssetTrack?
-        var dur = 0.0
-        var fps: Float = 30
+        // 3.0.1: the async load writes into a locked box (after a timeout it may still finish: no data race)
+        final class Box: @unchecked Sendable { let lock = NSLock(); var tr: AVAssetTrack?; var dur = 0.0; var fps: Float = 30 }
+        let box = Box(), sem = DispatchSemaphore(value: 0), asset = asset
         Task.detached {
-            tr = try? await self.asset.loadTracks(withMediaType: .video).first
-            if let d = try? await self.asset.load(.duration) { dur = d.seconds }
+            let tr = try? await asset.loadTracks(withMediaType: .video).first
+            let dur = (try? await asset.load(.duration))?.seconds ?? 0
+            var fps: Float = 30
             if let tr, let f = try? await tr.load(.nominalFrameRate), f > 0 { fps = f }
+            box.lock.lock(); box.tr = tr; box.dur = dur; box.fps = fps; box.lock.unlock()
             sem.signal()
         }
-        _ = sem.wait(timeout: .now() + 3)
-        track = tr
-        duration = dur.isFinite ? dur : 0
-        frameDur = 1 / Double(fps)
-        failed = tr == nil || duration <= 0
+        let done = sem.wait(timeout: .now() + 3) == .success
+        box.lock.lock()
+        track = done ? box.tr : nil
+        duration = done && box.dur.isFinite ? box.dur : 0
+        frameDur = 1 / Double(box.fps)
+        box.lock.unlock()
+        failed = track == nil || duration <= 0
     }
 
     private func open(at t: Double) {

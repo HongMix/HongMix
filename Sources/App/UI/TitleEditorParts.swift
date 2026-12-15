@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 
-// 3.0.2 — title editor parts: undo, local preview player (never touches the on-air input), layer list,
+// 3.0.1 — title editor parts: undo, local preview player (never touches the on-air input), layer list,
 // align / distribute, per-field timeline strip and timing inspector, file import (drop / pick) with a report.
 
 // MARK: - Undo
@@ -536,32 +536,37 @@ enum TitleImportFlow {
     static func read(_ urls: [URL], ids: Set<String>, newTitle: Bool, done: @escaping (Result<TitleImportPending, Error>) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
             do {
-                var used = ids, fields: [TitleField] = [], notes: [TitleImportNote] = [], name = ""
-                var firstDoc: TitleDocument?
-                for u in urls.prefix(12) {
-                    let r = try TitleMediaImport.fields(for: u, ids: used, newTitle: newTitle && urls.count == 1, extractPDFText: true)
-                    for f in r.fields { used.insert(f.id) }
-                    fields += r.fields
-                    if urls.count > 1 { notes.append(.init(level: .ok, text: "— " + u.lastPathComponent)) }
-                    notes += r.notes
-                    if name.isEmpty { name = r.name }
-                    if firstDoc == nil { firstDoc = r.document }
-                }
-                var doc: TitleDocument?
-                if newTitle, urls.count == 1, let whole = firstDoc {
-                    doc = whole
-                    if doc?.name.isEmpty ?? true { doc?.name = name }
-                } else if newTitle {
-                    var d = TitleDocument(template: .blank)
-                    d.fields = fields; d.name = name; d.inOutEffect = .fade
-                    doc = d
-                }
-                let p = TitleImportPending(name: name, fields: fields, notes: notes, document: doc)
+                let p = try readNow(urls, ids: ids, newTitle: newTitle)
                 DispatchQueue.main.async { done(.success(p)) }
             } catch {
                 DispatchQueue.main.async { done(.failure(error)) }
             }
         }
+    }
+
+    /// The same read on the calling thread (the async `read` and the import test hooks use it).
+    static func readNow(_ urls: [URL], ids: Set<String>, newTitle: Bool) throws -> TitleImportPending {
+        var used = ids, fields: [TitleField] = [], notes: [TitleImportNote] = [], name = ""
+        var firstDoc: TitleDocument?
+        for u in urls.prefix(12) {
+            let r = try TitleMediaImport.fields(for: u, ids: used, newTitle: newTitle && urls.count == 1, extractPDFText: true)
+            for f in r.fields { used.insert(f.id) }
+            fields += r.fields
+            if urls.count > 1 { notes.append(.init(level: .ok, text: "— " + u.lastPathComponent)) }
+            notes += r.notes
+            if name.isEmpty { name = r.name }
+            if firstDoc == nil { firstDoc = r.document }
+        }
+        var doc: TitleDocument?
+        if newTitle, urls.count == 1, let whole = firstDoc {
+            doc = whole
+            if doc?.name.isEmpty ?? true { doc?.name = name }
+        } else if newTitle {
+            var d = TitleDocument(template: .blank)
+            d.fields = fields; d.name = name; d.inOutEffect = .fade
+            doc = d
+        }
+        return TitleImportPending(name: name, fields: fields, notes: notes, document: doc)
     }
 
     static func urls(from providers: [NSItemProvider], done: @escaping ([URL]) -> Void) {

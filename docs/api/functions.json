@@ -12055,6 +12055,34 @@
   "safe": false
  },
  {
+  "name": "TitleImportTest",
+  "section": "Test hooks",
+  "params": "Value=file, SelectedName=file",
+  "en": "Imports a design file as a new title (same path as a drop on the H Title Desk) and writes the result (layers, report notes, new input) as JSON.",
+  "ko": "디자인 파일을 새 타이틀로 가져오고(H 타이틀 데스크에 끌어놓기와 같은 경로) 결과(레이어, 보고서 항목, 새 입력)를 JSON으로 씁니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "file",
+    "optional": false,
+    "format": "file"
+   },
+   {
+    "name": "SelectedName",
+    "type": "text",
+    "optional": false,
+    "format": "file"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
+ },
+ {
   "name": "ProjectSaveTo",
   "section": "Test hooks",
   "params": "Value=file",

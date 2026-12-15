@@ -61,8 +61,8 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Rundown, Schedule & Scripts](#rundown-schedule--scripts) | 9 | 9 | 6 |
 | [Windows & UI](#windows--ui) | 19 | 20 | 20 |
 | [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 87 | 96 | 74 |
-| [Test hooks](#appendix-test-hooks) | 39 | 39 | 39 |
-| **Total** | **567** | **761** | **356** |
+| [Test hooks](#appendix-test-hooks) | 40 | 40 | 40 |
+| **Total** | **568** | **762** | **357** |
 
 ## Transition
 
@@ -762,6 +762,7 @@ For development and screenshots; don't use them on air. Functions marked “this
 | `DataSourceFindPath` <sup>HM</sup> | Value=Name\|close | Opens Data Sources on that source with Find Path open. | this Mac only |
 | `TitleDump` <sup>HM</sup> | Input=… Value=file | Writes every field of a title (text, color, visible, image) as JSON. | this Mac only |
 | `TestDump` <sup>HM</sup> | Value=file | Writes inputs (with slide counts) and Video Cue / Audio Player counts as JSON. | this Mac only |
+| `TitleImportTest` <sup>HM</sup> | Value=file, SelectedName=file | Imports a design file as a new title (same path as a drop on the H Title Desk) and writes the result (layers, report notes, new input) as JSON. | this Mac only |
 | `ProjectSaveTo` <sup>HM</sup> | Value=file | Saves the project to a file, like File › Save. | this Mac only |
 | `ProjectOpenFrom` <sup>HM</sup> | Value=file | Opens a project file, like File › Open (no panel, no on-air question). | this Mac only |
 | `CaptionCorrect` <sup>HM</sup> | Value=outfile\|csv\|text | Writes the text after a caption corrections CSV is applied. | this Mac only |

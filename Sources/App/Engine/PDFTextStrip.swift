@@ -135,6 +135,8 @@ enum PDFTextStrip {
             return n
         }
 
+        var dictVisits = 0
+
         mutating func drain() {
             while !queue.isEmpty && !failed {
                 let (n, s) = queue.removeFirst()
@@ -208,6 +210,10 @@ enum PDFTextStrip {
 
         mutating func dict(_ d: CGPDFDictionaryRef, depth: Int, skip: Set<String> = []) -> String? {
             let key = unsafeBitCast(d, to: UnsafeRawPointer.self)
+            // 3.0.1: shared dictionaries are written out every time they are met: cap the total, so a crafted
+            // file (A → 10 × B → 10 × C …) can't expand exponentially. Over the cap the original page is kept.
+            dictVisits += 1
+            if dictVisits > 200_000 { failed = true; return nil }
             if openDicts.contains(key) { return "null" }                 // a loop back (e.g. /Parent): cut it
             openDicts.insert(key); defer { openDicts.remove(key) }
             var entries: [(String, CGPDFObjectRef)] = []

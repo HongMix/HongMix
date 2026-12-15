@@ -10,6 +10,14 @@ import AppKit
 struct LottieDrawOptions {
     var texts: [String: String] = [:]          // text layer name → replacement text
     var textColors: [String: CGColor] = [:]    // text layer name → fill colour
+    /// 3.0.1: per-frame limits (set by `draw`): precomps being drawn (no self-reference loops), layers left to draw.
+    fileprivate var budget = LottieDrawBudget()
+}
+
+/// One frame's drawing limits: a crafted file can't loop through precomps or fan out into millions of draws.
+final class LottieDrawBudget {
+    var layersLeft = 5000
+    var active: Set<String> = []
 }
 
 enum LottieRenderer {
@@ -21,7 +29,9 @@ enum LottieRenderer {
         cg.translateBy(x: rect.midX - comp.width * s / 2, y: rect.midY - comp.height * s / 2)
         cg.scaleBy(x: s, y: s)
         cg.clip(to: CGRect(x: 0, y: 0, width: comp.width, height: comp.height))
-        drawLayers(comp.layers, comp: comp, frame: frame, in: cg, options: options, scale: s, depth: 0)
+        var o = options
+        o.budget = LottieDrawBudget()
+        drawLayers(comp.layers, comp: comp, frame: frame, in: cg, options: o, scale: s, depth: 0)
         cg.restoreGState()
     }
 
@@ -36,6 +46,8 @@ enum LottieRenderer {
             let l = layers[i]
             defer { i -= 1 }
             if l.isMatte || l.hidden { continue }
+            options.budget.layersLeft -= 1
+            guard options.budget.layersLeft >= 0 else { return }
             guard frame >= l.inPoint, frame < l.outPoint else { continue }
             let local = (frame - l.start) / max(0.0001, l.stretch)
             var matte: LottieLayer?
@@ -77,7 +89,9 @@ enum LottieRenderer {
         if group { cg.setAlpha(CGFloat(opacity)); cg.beginTransparencyLayer(auxiliaryInfo: nil) } else { cg.setAlpha(CGFloat(opacity)) }
         switch l.type {
         case 0:
-            if let ref = l.refId, let sub = comp.precomps[ref] {
+            if let ref = l.refId, let sub = comp.precomps[ref], !options.budget.active.contains(ref) {
+                options.budget.active.insert(ref)
+                defer { options.budget.active.remove(ref) }
                 var t = local
                 if let tm = l.timeRemap { t = tm.scalar(local) * comp.frameRate }
                 let size = comp.precompSize[ref] ?? CGSize(width: comp.width, height: comp.height)
@@ -232,7 +246,7 @@ enum LottieRenderer {
                 paths.append(CGPath(ellipseIn: CGRect(x: c[safe: 0] - sz[safe: 0] / 2, y: c[safe: 1] - (sz.count > 1 ? sz[safe: 1] : sz[safe: 0]) / 2,
                                                       width: sz[safe: 0], height: sz.count > 1 ? sz[safe: 1] : sz[safe: 0]), transform: &t))
             case .star(let type, let p, let pt, let r, let ir, let or, _):
-                let c = p.value(f), n = max(3, Int(pt.scalar(f).rounded())), rot = (r.scalar(f) - 90) * .pi / 180
+                let c = p.value(f), n = min(1000, max(3, Int(pt.scalar(f).rounded()))), rot = (r.scalar(f) - 90) * .pi / 180
                 let path = CGMutablePath()
                 let count = type == 1 ? n * 2 : n
                 for k in 0..<count {

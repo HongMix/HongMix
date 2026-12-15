@@ -61,8 +61,8 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [런다운 · 예약 · 스크립트 (Rundown & Schedule)](#런다운--예약--스크립트-rundown--schedule) | 9 | 9 | 6 |
 | [창 · 화면 (Windows & UI)](#창--화면-windows--ui) | 19 | 20 | 20 |
 | [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 87 | 96 | 74 |
-| [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 39 | 39 | 39 |
-| **합계** | **567** | **761** | **356** |
+| [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 40 | 40 | 40 |
+| **합계** | **568** | **762** | **357** |
 
 ## 전환 (Transition)
 
@@ -762,6 +762,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `DataSourceFindPath` <sup>HM</sup> | Value=Name\|close | 데이터 소스 창을 열고 그 소스의 경로 찾기를 엽니다. | 이 맥만 |
 | `TitleDump` <sup>HM</sup> | Input=… Value=file | 타이틀의 모든 필드(텍스트, 색, 보이기, 이미지)를 JSON으로 씁니다. | 이 맥만 |
 | `TestDump` <sup>HM</sup> | Value=file | 입력(슬라이드 수 포함)과 Video Cue·Audio Player 개수를 JSON으로 씁니다. | 이 맥만 |
+| `TitleImportTest` <sup>HM</sup> | Value=file, SelectedName=file | 디자인 파일을 새 타이틀로 가져오고(H 타이틀 데스크에 끌어놓기와 같은 경로) 결과(레이어, 보고서 항목, 새 입력)를 JSON으로 씁니다. | 이 맥만 |
 | `ProjectSaveTo` <sup>HM</sup> | Value=file | 파일 › 저장처럼 프로젝트를 파일로 저장합니다. | 이 맥만 |
 | `ProjectOpenFrom` <sup>HM</sup> | Value=file | 파일 › 열기처럼 프로젝트 파일을 엽니다 (창·확인 없이). | 이 맥만 |
 | `CaptionCorrect` <sup>HM</sup> | Value=outfile\|csv\|text | 자막 교정 CSV를 적용한 결과 문장을 씁니다. | 이 맥만 |

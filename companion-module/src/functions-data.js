@@ -8506,6 +8506,27 @@ export default [
 		]
 	},
 	{
+		"name": "TitleImportTest",
+		"category": "System",
+		"en": "Imports a design file as a new title (same path as a drop on the H Title Desk) and writes the result (layers, report notes, new input) as JSON.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "file",
+				"optional": false,
+				"format": "file"
+			},
+			{
+				"name": "SelectedName",
+				"type": "text",
+				"optional": false,
+				"format": "file"
+			}
+		]
+	},
+	{
 		"name": "ProjectSaveTo",
 		"category": "System",
 		"en": "Saves the project to a file, like File › Save.",

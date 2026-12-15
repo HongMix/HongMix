@@ -26,7 +26,7 @@ struct PTZControlWindow: View {
         }.prefix(9))
     }
 
-    /// 3.0.2 (#138): Virtual PTZ inputs, operated here with the same joystick (set up in Tools › Virtual PTZ).
+    /// 3.0.1 (#138): Virtual PTZ inputs, operated here with the same joystick (set up in Tools › Virtual PTZ).
     private var virtuals: [VirtualInput] { VirtualPTZEngine.shared.inputs(engine) }
 
     private var current: InputSource? {

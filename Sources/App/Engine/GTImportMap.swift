@@ -152,7 +152,7 @@ enum GTImporter {
         var missingImages: [String] = []
         var sampleNames: [String] = []
         var seqCount = 0, seqLayerNames: [String] = []
-        var fieldOfElement: [String: Int] = [:]          // 3.0.2: GT element name → field index (per-element animations)
+        var fieldOfElement: [String: Int] = [:]          // 3.0.1: GT element name → field index (per-element animations)
 
         for (index, e) in gt.elements.enumerated() {
             var penalty = 0.0
@@ -280,7 +280,7 @@ enum GTImporter {
                 if !e.sizeMode.isEmpty, !["stretch", "centered", "center", "uniform"].contains(e.sizeMode.lowercased()) {
                     sizeModeNames.append(label); penalty += 0.1
                 }
-                // 3.0.2: an image sequence becomes a looping video layer (PNG-sequence folder)
+                // 3.0.1: an image sequence becomes a looping video layer (PNG-sequence folder)
                 let frames = GTArchive.sequenceEntries(e, doc: gt, names: Array(pkg.images.keys)).filter { pkg.images[$0] != nil }
                 if frames.count > 1 {
                     let dir = imageFolder.appendingPathComponent("gt-\(importID)-seq-\(seqCount + 1)", isDirectory: true)
@@ -425,7 +425,7 @@ enum GTImporter {
     private static let mappedKinds: Set<String> = ["fade", "fly", "expand", "reveal", "zoomfade", "zoom", "none", "hidden"]
     private static func isUsedKind(_ k: String) -> Bool { mappedKinds.contains(k.lowercased()) }
 
-    /// 3.0.2: per-element In/Out (kind, delay, duration) onto the fields, when the elements don't all move alike.
+    /// 3.0.1: per-element In/Out (kind, delay, duration) onto the fields, when the elements don't all move alike.
     /// Returns how many animations were applied (0 = the document-wide effect is enough, nothing changed).
     static func applyElementAnimations(_ anims: [GTAnimation], to fields: inout [TitleField], fieldOf: [String: Int]) -> Int {
         let usable = anims.filter { isTransition($0.storyboard) && isUsedKind($0.kind) && fieldOf[$0.object.lowercased()] != nil }

@@ -433,9 +433,11 @@ enum LottieError: Error { case notLottie }
 
 enum Lottie {
     static func num(_ a: Any?) -> Double? {
-        if let d = a as? Double { return d }
-        if let i = a as? Int { return Double(i) }
-        if let n = a as? NSNumber { return n.doubleValue }
+        // 3.0.1: finite and within ±1e9, so every Int(...) of a value is safe (a crafted 1e300 can't trap)
+        func ok(_ v: Double) -> Double? { v.isFinite ? min(max(v, -1e9), 1e9) : nil }
+        if let d = a as? Double { return ok(d) }
+        if let i = a as? Int { return ok(Double(i)) }
+        if let n = a as? NSNumber { return ok(n.doubleValue) }
         if let arr = a as? [Any], arr.count == 1 { return num(arr[0]) }
         return nil
     }

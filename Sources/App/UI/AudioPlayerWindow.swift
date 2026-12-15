@@ -68,7 +68,9 @@ private struct AudioPlayerFaderHint: View {
             Group {
                 if silent { AudioPlayerFaderHint.caption(L("'Audio Player' 채널 페이더가 −∞(무음)입니다. 오디오 믹서에서 올리면 들립니다.")) }
             }
-            .onReceive(input.$volume.map { $0 <= 0 }.removeDuplicates()) { silent = $0 }
+            // 3.0.1: set only on a change — a write of the same value re-rendered the view, which subscribed again,
+            // got the current value again … (main thread busy forever while the Audio Player window was open)
+            .onReceive(input.$volume.map { $0 <= 0 }.removeDuplicates()) { if silent != $0 { silent = $0 } }
         }
     }
 

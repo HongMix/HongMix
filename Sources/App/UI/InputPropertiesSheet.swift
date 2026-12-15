@@ -644,7 +644,7 @@ struct TitleEditorSheet: View {
     /// 3.0.0: the field whose data link popover is open, and whether a click on the preview opened it.
     @ViewState private var linkField: String? = nil
     @ViewState private var linkFromCanvas = false
-    // 3.0.2 editor: layers / multi-select, undo, local preview, timeline, file import
+    // 3.0.1 editor: layers / multi-select, undo, local preview, timeline, file import
     @ViewState private var multiSelection: Set<String> = []
     @StateObject private var undo = TitleUndo()
     @StateObject private var player = TitlePreviewPlayer()
@@ -846,7 +846,7 @@ struct TitleEditorSheet: View {
         } message: { Text(importError ?? "") }
     }
 
-    // MARK: 3.0.2 editor toolbar / import
+    // MARK: 3.0.1 editor toolbar / import
 
     private var selectionIDs: Set<String> {
         var s = multiSelection

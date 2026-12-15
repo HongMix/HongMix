@@ -32,7 +32,7 @@ enum TitleTemplate: String, Codable, CaseIterable, Identifiable {
     case ticker, breakingTicker
     // live
     case liveCaptions
-    // 3.0.2: empty canvas (Start from a blank title)
+    // 3.0.1: empty canvas (Start from a blank title)
     case blank
 
     var id: String { rawValue }

@@ -109,7 +109,7 @@ enum APIProcessor {
                                          "colormatchtest", "stingersettingstab", "snapshotmultiview", "mainwindowsize", "demostart", "demoreturn", "setlanguage",
                                          "datasourceset", "datasourceremove", "datasourcedump", "datasourceresolve",
                                          "datasourcetabs", "uiaudit", "datasourcepathtree", "datasourcefindpath", "titledump", "testdump", "projectsaveto",
-                                         "projectopenfrom", "captioncorrect"]
+                                         "projectopenfrom", "captioncorrect", "titleimporttest"]
     /// Set while a call from another device runs (main thread): no local files, no test hooks.
     private static var remoteCaller = false
 
@@ -1503,6 +1503,30 @@ enum APIProcessor {
             }
             guard let d = try? JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys]),
                   (try? d.write(to: URL(fileURLWithPath: (value as NSString).expandingTildeInPath))) != nil else { return "Write failed" }
+        case "titleimporttest":      // 3.0.1 test hook: Value=design file, SelectedName=result JSON — what a drop on the
+                                     // H Title Desk does (read off the main thread, all layers ticked, new title input)
+            let src = URL(fileURLWithPath: (value as NSString).expandingTildeInPath)
+            let outPath = q["selectedname"] ?? ""
+            guard FileManager.default.fileExists(atPath: src.path), !outPath.isEmpty else { return "File and SelectedName required" }
+            let out = URL(fileURLWithPath: (outPath as NSString).expandingTildeInPath)
+            TitleImportFlow.read([src], ids: [], newTitle: true) { r in
+                var j: [String: Any] = ["file": src.lastPathComponent]
+                switch r {
+                case .success(let p):
+                    j["ok"] = p.document != nil
+                    j["fields"] = p.fields.count
+                    j["kinds"] = (p.document?.fields ?? p.fields).map { "\($0.kind)" }
+                    j["notes"] = p.notes.map { ["level": "\($0.level)", "text": $0.text] }
+                    if var d = p.document {
+                        if d.name.isEmpty { d.name = p.name }
+                        let before = Set(e.inputs.map(\.id))
+                        TitleDeskEngine.shared.addTitle(d, name: d.name.isEmpty ? "Title" : d.name, e)
+                        if let n = e.inputs.first(where: { !before.contains($0.id) }) { j["input"] = e.number(of: n); j["name"] = n.name }
+                    }
+                case .failure(let err): j["ok"] = false; j["error"] = err.localizedDescription
+                }
+                if let d = try? JSONSerialization.data(withJSONObject: j, options: [.sortedKeys]) { try? d.write(to: out) }
+            }
         case "testdump":             // Value=file — JSON: inputs (name, kind, slides), Video Cue / Audio Player counts
             let ins: [[String: Any]] = e.inputs.map { i in
                 var d: [String: Any] = ["name": i.name, "kind": i.kind.rawValue]
@@ -2276,7 +2300,7 @@ enum APIProcessor {
                         break
                     case .table:        // HongMix: the table's CSV text
                         x += "<table name=\"\(esc(f.id))\">\(esc(f.text))</table>"
-                    case .video, .lottie:   // HongMix 3.0.2: media layer (file path)
+                    case .video, .lottie:   // HongMix 3.0.1: media layer (file path)
                         x += "<media name=\"\(esc(f.id))\">\(esc(f.imagePath))</media>"
                     }
                 }

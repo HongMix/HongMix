@@ -72,6 +72,12 @@ struct PSDStream {
     mutating func u32() throws -> UInt32 { UInt32(try u16()) << 16 | UInt32(try u16()) }
     mutating func i32() throws -> Int32 { Int32(bitPattern: try u32()) }
     mutating func u64() throws -> UInt64 { UInt64(try u32()) << 32 | UInt64(try u32()) }
+    /// A section / channel length (u64 in PSB): never more than the bytes left, so `p + len` can't overflow.
+    mutating func length(_ psb: Bool) throws -> Int {
+        let v = psb ? try u64() : UInt64(try u32())
+        guard v <= UInt64(max(0, remaining)) else { throw PSDError.truncated }
+        return Int(v)
+    }
     mutating func f64() throws -> Double { Double(bitPattern: try u64()) }
     mutating func ascii(_ n: Int) throws -> String { String(decoding: try bytes(n), as: UTF8.self) }
     mutating func unicode() throws -> String {
@@ -101,12 +107,12 @@ enum PSDReader {
         guard mode == 3 || mode == 1 else { throw PSDError.unsupported("colour mode \(mode)") }   // RGB / grayscale
         try s.skip(Int(try s.u32()))                          // colour mode data
         try s.skip(Int(try s.u32()))                          // image resources
-        let lmLen = psb ? Int(try s.u64()) : Int(try s.u32())
+        let lmLen = try s.length(psb)
         let lmEnd = s.p + lmLen
         var warnings: [String] = []
         var layers: [PSDLayer] = []
         if lmLen > 0 {
-            let liLen = psb ? Int(try s.u64()) : Int(try s.u32())
+            let liLen = try s.length(psb)
             if liLen > 0 {
                 layers = try readLayers(&s, psb: psb, gray: mode == 1, warnings: &warnings)
             }
@@ -143,7 +149,7 @@ enum PSDReader {
             guard nch <= 56 else { throw PSDError.unsupported("\(nch) channels") }
             for _ in 0..<nch {
                 let id = try s.i16()
-                let len = psb ? Int(try s.u64()) : Int(try s.u32())
+                let len = try s.length(psb)
                 r.channels.append((id, len))
             }
             _ = try s.ascii(4)                                // 8BIM
@@ -154,6 +160,7 @@ enum PSDReader {
             r.hidden = flags & 0x02 != 0
             _ = try s.u8()
             let extra = Int(try s.u32())
+            guard extra <= s.remaining else { throw PSDError.truncated }
             let extraEnd = s.p + extra
             let maskLen = Int(try s.u32())
             r.mask = maskLen > 0
@@ -169,7 +176,7 @@ enum PSDReader {
                 guard sig == "8BIM" || sig == "8B64" else { break }
                 let key = try s.ascii(4)
                 let longKeys: Set<String> = ["LMsk", "Lr16", "Lr32", "Layr", "Mt16", "Mt32", "Mtrn", "Alph", "FMsk", "lnk2", "FEid", "FXid", "PxSD"]
-                let len = (psb && longKeys.contains(key)) ? Int(try s.u64()) : Int(try s.u32())
+                let len = try s.length(psb && longKeys.contains(key))
                 let start = s.p
                 guard len >= 0, start + len <= extraEnd else { break }
                 switch key {
@@ -179,7 +186,7 @@ enum PSDReader {
                 case "lsct", "lsdk":
                     var b = PSDStream(s.d, at: start - s.d.startIndex)
                     r.section = Int((try? b.u32()) ?? 0)
-                case "iOpa":
+                case "iOpa" where len >= 1:
                     r.fill = s.d[start]
                 case "TySh":
                     r.text = try? parseTypeTool(s.d.subdata(in: start..<(start + len)))
@@ -197,7 +204,12 @@ enum PSDReader {
         // channel image data, record by record
         var images: [CGImage?] = []
         for r in recs {
-            let w = r.right - r.left, h = r.bottom - r.top
+            var w = r.right - r.left, h = r.bottom - r.top
+            // 3.0.1: a layer bigger than PSD allows (30000 px a side) or than 16k × 16k is not decoded (no huge allocation)
+            if w > 30000 || h > 30000 || w * h > 16384 * 16384 {
+                warnings.append("layer '\(r.name)' \(w)×\(h) too large: skipped")
+                w = 0; h = 0
+            }
             var planes: [Int16: [UInt8]] = [:]
             for ch in r.channels {
                 let start = s.p

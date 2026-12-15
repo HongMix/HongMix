@@ -4,7 +4,7 @@ import AVFoundation
 import PDFKit
 import UniformTypeIdentifiers
 
-// 3.0.2 — build title fields from outside files (drag onto the title editor or the title library):
+// 3.0.1 — build title fields from outside files (drag onto the title editor or the title library):
 //   PNG/JPG/TIFF → image field (full-frame art becomes the background)
 //   PSD/PSB      → one field per layer: type layers → editable text fields, the rest → image fields, positions kept
 //   AI/PDF       → page art as a sharp 4K image, optionally its text as text fields
@@ -141,8 +141,12 @@ enum TitleMediaImport {
             root["assets"] = assets
             if let d = try? JSONSerialization.data(withJSONObject: root) { json = d }
         }
+        // 3.0.1: at most 2000 pictures / 1 GB in all (a small crafted zip can't fill the disk)
+        var total = 0, count = 0
         for n in zip.names where n.lowercased().hasPrefix("images/") && !n.hasSuffix("/") {
-            guard !n.contains(".."), let d = zip.file(n) else { continue }
+            guard !n.contains(".."), count < 2000, let d = zip.file(n) else { continue }
+            total += d.count; count += 1
+            if total > 1_000_000_000 { try? FileManager.default.removeItem(at: dir); throw bad }
             let dst = dir.appendingPathComponent(n)
             try? FileManager.default.createDirectory(at: dst.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? d.write(to: dst)
@@ -181,7 +185,10 @@ enum TitleMediaImport {
         case .pdf: return try pdf(url, uid: uid, name: name, extractText: extractPDFText)
         case .lottie:
             if url.pathExtension.lowercased() == "lottie" {
-                var r = try lottie(try unpackDotLottie(url, name: name), uid: uid, name: name)
+                let json = try unpackDotLottie(url, name: name)
+                var r: TitleImportResult
+                do { r = try lottie(json, uid: uid, name: name) }
+                catch { try? FileManager.default.removeItem(at: json.deletingLastPathComponent()); throw error }   // no leftover folder
                 r.notes.insert(TitleImportNote(level: .ok, text: L(".lottie(dotLottie) 묶음을 풀어 첫 번째 애니메이션을 가져왔습니다")), at: 0)
                 return r
             }

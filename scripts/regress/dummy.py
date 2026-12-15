@@ -546,7 +546,8 @@ def features():
     for t in names:
         n0 = len(inputs())
         api("AddInput", value="Title|" + t); time.sleep(0.3)
-        ok_ = len(inputs()) == n0 + 1 and len(title_fields(str(n0 + 1))) > 0
+        # 3.0.1 "blank" (Start from a blank title) has no fields by design
+        ok_ = len(inputs()) == n0 + 1 and (len(title_fields(str(n0 + 1))) > 0 or t == "blank")
         rec(A, "template " + t, ok_, "")
         if ok_: nums.append(str(n0 + 1))
     for n in reversed(nums): api("RemoveInput", input=n)

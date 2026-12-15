@@ -161,7 +161,7 @@ do {
     for i in fs.indices { for k in ["mediaLoop", "animIn", "inDelay", "locked", "lottieField"] { fs[i].removeValue(forKey: k) } }
     json["fields"] = fs
     let back = try JSONDecoder().decode(TitleDocument.self, from: JSONSerialization.data(withJSONObject: json))
-    check(back == TitleDocument(template: .lowerThird), "pre-3.0.2 title files load unchanged")
+    check(back == TitleDocument(template: .lowerThird), "pre-3.0.1 title files load unchanged")
 } catch { failures += 1; print("  FAIL timeline threw \(error)") }
 
 print("Import: PNG")
@@ -400,6 +400,38 @@ do {
     do { _ = try TitleMediaImport.fields(for: eps); check(false, "eps refused") } catch { check(error.localizedDescription.contains("PDF"), "EPS refused with a PDF hint") }
     check(TitleMediaImport.kind(of: URL(fileURLWithPath: "/a/b.gtzip")) == .gt, "GT routed through the same import")
 } catch { failures += 1; print("  FAIL mogrt threw \(error)") }
+
+print("Hostile files (3.0.1 review): no crash, no runaway work")
+do {
+    // Lottie: 1e300 / 1e19 numbers (Int traps before), a self-referencing precomp, a star with 1e9 points
+    let json = """
+    {"v":"5.7.0","fr":30,"ip":0,"op":10,"w":100,"h":100,
+     "assets":[{"id":"p","layers":[{"ty":0,"refId":"p","ip":0,"op":10,"st":0,"ks":{}}]}],
+     "layers":[{"ty":0,"refId":"p","ind":1e19,"parent":-1e300,"tt":1e300,"bm":1e300,"ip":0,"op":10,"st":0,"ks":{}},
+               {"ty":4,"ip":0,"op":10,"st":0,"ks":{},"shapes":[
+                 {"ty":"sr","sy":1,"p":{"k":[50,50]},"pt":{"k":1e9},"or":{"k":40},"ir":{"k":20},"r":{"k":0},"os":{"k":0},"is":{"k":0}},
+                 {"ty":"fl","c":{"k":[1,0,0,1]},"o":{"k":100}}]}]}
+    """
+    let comp = try LottieComposition(data: Data(json.utf8), baseURL: nil)
+    let cs = CGColorSpaceCreateDeviceRGB()
+    let ctx = CGContext(data: nil, width: 100, height: 100, bitsPerComponent: 8, bytesPerRow: 400, space: cs,
+                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    let t0 = Date()
+    LottieRenderer.draw(comp, frame: 1, in: ctx, rect: CGRect(x: 0, y: 0, width: 100, height: 100))
+    check(Date().timeIntervalSince(t0) < 2, "huge numbers, precomp loop, 1e9-point star: drawn in \(Int(Date().timeIntervalSince(t0) * 1000)) ms")
+    // PSD: every truncation of a real file is refused or read, never a crash
+    let psd = try Data(contentsOf: out.appendingPathComponent("dummy-lower.psd"))
+    var survived = 0
+    for cut in stride(from: 0, to: psd.count, by: max(1, psd.count / 400)) {
+        _ = try? PSDReader.read(data: psd.prefix(cut)); survived += 1
+    }
+    // and with one length byte at a time set to 0xFF (lengths, bounds, sizes)
+    for k in stride(from: 26, to: min(psd.count, 4000), by: 3) {
+        var d = psd; d[k] = 0xFF
+        _ = try? PSDReader.read(data: d); survived += 1
+    }
+    check(survived > 400, "PSD truncated / corrupted \(survived) ways: no crash")
+} catch { failures += 1; print("  FAIL hostile threw \(error)") }
 
 print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

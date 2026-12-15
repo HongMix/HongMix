@@ -1,7 +1,7 @@
 import Foundation
 import CoreGraphics
 
-// 3.0.2 — per-field timeline maths (pure; used by the renderer, the editor's preview and the tests).
+// 3.0.1 — per-field timeline maths (pure; used by the renderer, the editor's preview and the tests).
 // A title whose fields all leave the timing at "" / 0 never comes here: it draws exactly as before.
 
 /// Where a title is in its life: `t` seconds since the take (In), `outT` seconds since Out began.

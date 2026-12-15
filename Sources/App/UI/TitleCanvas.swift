@@ -7,7 +7,7 @@ struct TitleCanvas: View {
     @Binding var selected: String?
     /// 3.0.0: a click on a box (not a drag): the editor opens that field's data link popover.
     var onTap: ((String) -> Void)? = nil
-    /// 3.0.2: local In/Out preview (drawn here only), extra selected fields, files dropped on the picture.
+    /// 3.0.1: local In/Out preview (drawn here only), extra selected fields, files dropped on the picture.
     var player: TitlePreviewPlayer? = nil
     var multi: Set<String> = []
     var onDrop: (([URL]) -> Void)? = nil
@@ -31,7 +31,7 @@ struct TitleCanvas: View {
                     }
                 }
                 if let player, player.playing {
-                    // 3.0.2: preview playback — drawn here with its own clock; the input (maybe on air) is untouched
+                    // 3.0.1: preview playback — drawn here with its own clock; the input (maybe on air) is untouched
                     TimelineView(.animation(minimumInterval: 1.0 / 30)) { tl in
                         let now = CACurrentMediaTime()
                         if let c = player.clock(now, inHold: 0),
