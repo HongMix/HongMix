@@ -647,6 +647,7 @@ enum ProjectIO {
         // "make this my default layout", with the tools ticked in the window
         empty.bottomLayout = choices.map { $0.layout(from: BottomLayout.savedDefault()) } ?? BottomLayout.savedDefault()
         engine.load(project: empty)
+        if choices?.me2 == true { engine.setME2Enabled(true) }     // empty project: nothing on it, nothing on air
         AppLog.info("New project \(empty.name ?? "") \(formatID)")
     }
 

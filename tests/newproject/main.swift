@@ -20,7 +20,7 @@ let d = UserDefaults(suiteName: "hongmix-newproject-test")!
 d.removePersistentDomain(forName: "hongmix-newproject-test")
 d.set(true, forKey: NewProjectChoices.backstageKey)
 c = NewProjectChoices(formatID: "1080p50")
-c.toolsMenu = true; c.safetyNet = false; c.prompterNeverOnAir = true
+c.toolsMenu = true; c.safetyNet = false; c.prompterNeverOnAir = true; c.hyperdeck = true
 c.apply(d)
 check(!d.bool(forKey: NewProjectChoices.modulesLayoutKey), "no tools ticked: modules layout stays off")
 check(d.bool(forKey: NewProjectChoices.backstageKey), "safety net off leaves Backstage on")
@@ -28,8 +28,9 @@ c.modules = [.replay]; c.safetyNet = true
 c.apply(d)
 check(d.bool(forKey: NewProjectChoices.modulesLayoutKey) && d.bool(forKey: NewProjectChoices.resumeKey), "tool ticked: modules on, resume on")
 var l = BottomLayout.standard; l.add(.replay); l.add(.scoreboard)
-let back = NewProjectChoices.current(formatID: "1080p50", layout: l, modulesOn: true, d)
-check(back.modules == [.replay] && back.toolsMenu && back.safetyNet && back.prompterNeverOnAir && !back.remoteGuests,
+let back = NewProjectChoices.current(formatID: "1080p50", layout: l, modulesOn: true, me2: true, d)
+check(back.modules == [.replay] && back.toolsMenu && back.safetyNet && back.prompterNeverOnAir && !back.remoteGuests
+      && back.hyperdeck && !back.videohub && back.me2,
       "current reads back: \(back)")
 check(NewProjectChoices.current(formatID: "x", layout: l, modulesOn: false, d).modules.isEmpty, "modules layout off: no tools ticked")
 
