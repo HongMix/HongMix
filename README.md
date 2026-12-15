@@ -31,14 +31,14 @@
 
 <table>
   <tr>
-    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/d-me2-controls-en.png" width="100%" alt="ME 2"><br><b>ME 2</b><br><sub>A second mix/effects bank</sub></td>
-    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/d-ccu-controls-en.png" width="100%" alt="Camera Control (CCU)"><br><b>Camera Control (CCU)</b><br><sub>Paint and expose cameras like an RCP</sub></td>
-    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/ar-follow-demo.gif" width="100%" alt="AR follow"><br><b>AR follow</b><br><sub>Graphics that follow a person</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-me2-controls-en.png" width="100%" alt="ME 2"><br><b>ME 2</b><br><sub>A second mix/effects bank</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-ccu-controls-en.png" width="100%" alt="Camera Control (CCU)"><br><b>Camera Control (CCU)</b><br><sub>Paint and expose cameras like an RCP</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-ar-follow.gif" width="100%" alt="AR follow"><br><b>AR follow</b><br><sub>Graphics that follow a person</sub></td>
   </tr>
   <tr>
-    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/d-title-desk-take-bar-en.png" width="100%" alt="Title Desk"><br><b>Title Desk</b><br><sub>Data titles: TAKE / NEXT</sub></td>
-    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/d-toolviewer-en.png" width="100%" alt="ToolViewer"><br><b>ToolViewer</b><br><sub>Four tools on one screen</sub></td>
-    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/d-lipsync-audio-en.png" width="100%" alt="Lip sync · gap filling"><br><b>Lip sync · gap filling</b><br><sub>NDI · OMT · SRT inputs</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-title-desk-take-bar-en.png" width="100%" alt="Title Desk"><br><b>Title Desk</b><br><sub>Data titles: TAKE / NEXT</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-toolviewer-en.png" width="100%" alt="ToolViewer"><br><b>ToolViewer</b><br><sub>Four tools on one screen</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-lipsync-audio-en.png" width="100%" alt="Lip sync · gap filling"><br><b>Lip sync · gap filling</b><br><sub>NDI · OMT · SRT inputs</sub></td>
   </tr>
 </table>
 

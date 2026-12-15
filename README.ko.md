@@ -31,14 +31,14 @@
 
 <table>
   <tr>
-    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/d-me2-controls-ko.png" width="100%" alt="ME 2"><br><b>ME 2</b><br><sub>두 번째 M/E 뱅크</sub></td>
-    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/d-ccu-controls-ko.png" width="100%" alt="Camera Control (CCU)"><br><b>Camera Control (CCU)</b><br><sub>RCP처럼 카메라 색·노출</sub></td>
-    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/ar-follow-demo.gif" width="100%" alt="AR 따라가기"><br><b>AR 따라가기</b><br><sub>그래픽이 사람을 따라감</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-me2-controls-ko.png" width="100%" alt="ME 2"><br><b>ME 2</b><br><sub>두 번째 M/E 뱅크</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-ccu-controls-ko.png" width="100%" alt="Camera Control (CCU)"><br><b>Camera Control (CCU)</b><br><sub>RCP처럼 카메라 색·노출</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-ar-follow.gif" width="100%" alt="AR 따라가기"><br><b>AR 따라가기</b><br><sub>그래픽이 사람을 따라감</sub></td>
   </tr>
   <tr>
-    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/d-title-desk-take-bar-ko.png" width="100%" alt="Title Desk"><br><b>Title Desk</b><br><sub>데이터 타이틀 TAKE / NEXT</sub></td>
-    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/d-toolviewer-ko.png" width="100%" alt="ToolViewer"><br><b>ToolViewer</b><br><sub>도구 4개를 한 화면에</sub></td>
-    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/d-lipsync-audio-ko.png" width="100%" alt="립싱크 · 끊김 메우기"><br><b>립싱크 · 끊김 메우기</b><br><sub>NDI · OMT · SRT 입력</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-title-desk-take-bar-ko.png" width="100%" alt="Title Desk"><br><b>Title Desk</b><br><sub>데이터 타이틀 TAKE / NEXT</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-toolviewer-ko.png" width="100%" alt="ToolViewer"><br><b>ToolViewer</b><br><sub>도구 4개를 한 화면에</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-lipsync-audio-ko.png" width="100%" alt="립싱크 · 끊김 메우기"><br><b>립싱크 · 끊김 메우기</b><br><sub>NDI · OMT · SRT 입력</sub></td>
   </tr>
 </table>
 
