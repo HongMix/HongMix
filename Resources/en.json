@@ -4288,5 +4288,6 @@
   "송출 중 머무를 때": "While on air",
   "IN–OUT 사이 움직임 재생 (AE처럼)": "Play the motion between IN and OUT (like After Effects)",
   "IN 프레임에서 멈춤": "Freeze on the IN frame",
-  "머무는 시간이 IN–OUT 구간보다 길면 OUT 바로 앞 프레임에서 멈춥니다.": "If the title stays on longer than the IN–OUT part, it stops on the frame just before OUT."
+  "머무는 시간이 IN–OUT 구간보다 길면 OUT 바로 앞 프레임에서 멈춥니다.": "If the title stays on longer than the IN–OUT part, it stops on the frame just before OUT.",
+  "최근 프로젝트 열기": "Open Recent"
 }
