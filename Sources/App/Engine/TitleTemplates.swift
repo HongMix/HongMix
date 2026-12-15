@@ -32,6 +32,8 @@ enum TitleTemplate: String, Codable, CaseIterable, Identifiable {
     case ticker, breakingTicker
     // live
     case liveCaptions
+    // 3.0.2: empty canvas (Start from a blank title)
+    case blank
 
     var id: String { rawValue }
 
@@ -49,6 +51,7 @@ enum TitleTemplate: String, Codable, CaseIterable, Identifiable {
         case .countdown, .clock, .scoreboard, .dataTable, .nextUp: return .time
         case .ticker, .breakingTicker: return .ticker
         case .liveCaptions: return .time
+        case .blank: return .full
         }
     }
 
@@ -82,6 +85,7 @@ enum TitleTemplate: String, Codable, CaseIterable, Identifiable {
         case .ticker: return "티커 (흐르는 자막)"
         case .breakingTicker: return "속보 티커"
         case .liveCaptions: return "실시간 자막 (음성 인식)"
+        case .blank: return "빈 타이틀"
         }
     }
     var label: String { L(labelKey) }
@@ -100,6 +104,8 @@ enum TitleTemplate: String, Codable, CaseIterable, Identifiable {
         typealias F = TitleField
         let gold = "#E3B02A", navy = "#0B1F3AD9"
         switch self {
+        case .blank:
+            return []
         case .lowerThird:
             return [
                 F(id: "Background.Fill", kind: .shape, color: navy, x: 0.06, y: 0.74, w: 0.52, h: 0.16),

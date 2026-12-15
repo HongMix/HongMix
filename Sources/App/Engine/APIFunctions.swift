@@ -2276,6 +2276,8 @@ enum APIProcessor {
                         break
                     case .table:        // HongMix: the table's CSV text
                         x += "<table name=\"\(esc(f.id))\">\(esc(f.text))</table>"
+                    case .video, .lottie:   // HongMix 3.0.2: media layer (file path)
+                        x += "<media name=\"\(esc(f.id))\">\(esc(f.imagePath))</media>"
                     }
                 }
             }

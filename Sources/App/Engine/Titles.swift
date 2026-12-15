@@ -10,6 +10,8 @@ import QuartzCore
 enum TitleFieldKind: String, Codable, CaseIterable {
     case text, image, shape
     case table                          // rows / columns from CSV text (data source: whole table)
+    case video                          // 3.0.2: movie (MOV / ProRes 4444 alpha, MP4) or PNG-sequence folder in `imagePath`
+    case lottie                         // 3.0.2: After Effects animation exported as Lottie JSON in `imagePath`
 }
 
 /// Special behaviour for text fields.
@@ -78,6 +80,29 @@ struct TitleField: Codable, Equatable, Identifiable {
     var tableAltFill = "#13294BD9"      // every other row ("" = same as the row fill)
     var tableHighlightFill = "#E3B02AF2"
     var tableHighlightColor = "#0B1F3A"
+    // 3.0.2 — media layers (video / lottie). Times are seconds from the take (In).
+    var mediaLoop = false               // play again from the start (else hold the last frame)
+    var mediaInEnd: Double = 0          // > 0: the In part ends here; the media holds this frame while on air
+    var mediaOutStart: Double = 0       // > 0: Out plays the media from here to its end
+    var mediaRate: Double = 0           // PNG sequence frames per second (0 = 30)
+    var lottieField = ""                // this text field is the text of layer `lottieLayer` inside lottie field `lottieField`
+    var lottieLayer = ""
+    // 3.0.2 — per-field timeline ("" / 0 = the document's own In/Out, as before)
+    var animIn = ""                     // TitleAnimation raw value, or "none"
+    var animOut = ""
+    var inDelay: Double = 0             // seconds after the take before this field comes in
+    var inDuration: Double = 0          // 0 = the document's animateSeconds
+    var outDelay: Double = 0
+    var outDuration: Double = 0
+    var showUntil: Double = 0           // > 0: goes out by itself this many seconds after the take
+    var locked = false                  // editor: can't be selected / moved on the canvas
+
+    /// Uses the per-field timeline (anything else draws exactly as before 3.0.2).
+    var hasOwnTiming: Bool {
+        !animIn.isEmpty || !animOut.isEmpty || inDelay > 0 || inDuration > 0 || outDelay > 0 || outDuration > 0
+            || showUntil > 0 || kind == .video || kind == .lottie
+    }
+    var isLottieText: Bool { !lottieField.isEmpty }
 
     init(id: String, kind: TitleFieldKind = .text, mode: TitleTextMode = .plain, text: String = "",
          color: String = "#FFFFFF", x: Double, y: Double, w: Double, h: Double, fontSize: Double = 0.05,
@@ -150,6 +175,20 @@ struct TitleField: Codable, Equatable, Identifiable {
         tableAltFill = c.value(.tableAltFill, d.tableAltFill)
         tableHighlightFill = c.value(.tableHighlightFill, d.tableHighlightFill)
         tableHighlightColor = c.value(.tableHighlightColor, d.tableHighlightColor)
+        mediaLoop = c.value(.mediaLoop, d.mediaLoop)
+        mediaInEnd = c.value(.mediaInEnd, d.mediaInEnd)
+        mediaOutStart = c.value(.mediaOutStart, d.mediaOutStart)
+        mediaRate = c.value(.mediaRate, d.mediaRate)
+        lottieField = c.value(.lottieField, d.lottieField)
+        lottieLayer = c.value(.lottieLayer, d.lottieLayer)
+        animIn = c.value(.animIn, d.animIn)
+        animOut = c.value(.animOut, d.animOut)
+        inDelay = c.value(.inDelay, d.inDelay)
+        inDuration = c.value(.inDuration, d.inDuration)
+        outDelay = c.value(.outDelay, d.outDelay)
+        outDuration = c.value(.outDuration, d.outDuration)
+        showUntil = c.value(.showUntil, d.showUntil)
+        locked = c.value(.locked, d.locked)
     }
 
     // small builders used by the template definitions
@@ -220,6 +259,16 @@ final class TitleInput: InputSource {
     private var animFrom: Double = 1
     private var animTo: Double = 1
     private var animStart: CFTimeInterval = 0
+    // 3.0.2 per-field timeline clock (stateLock): when the last In / Out started (0 = never)
+    private var takeAt: CFTimeInterval = 0
+    private var outAt: CFTimeInterval = 0
+    private let media = TitleMediaCache()
+
+    /// Caller holds stateLock.
+    private func timelineClock(_ now: CFTimeInterval) -> TitleClock {
+        guard takeAt > 0 else { return .resting }
+        return TitleClock(t: now - takeAt, outT: outAt > 0 ? now - outAt : nil, rest: false)
+    }
     private var tickerOrigin: CFTimeInterval = CACurrentMediaTime()
     private var docSnapshot: TitleDocument          // render-thread copy (stateLock)
     // live captions (stateLock): rows + line scroll animation
@@ -303,7 +352,8 @@ final class TitleInput: InputSource {
         let doc = docSnapshot
         let animating = animStart > 0 && now - animStart < max(0.05, doc.animateSeconds) + 0.05
         let capAnimating = capStart > 0 && now - capStart < (capFrame?.style.animationMs ?? 0) / 1000 + 0.05
-        let needs = dirty || animating || capAnimating
+        let clock = timelineClock(now)
+        var needs = dirty || animating || capAnimating
         dirty = false
         let throttled = offAir
         stateLock.unlock()
@@ -311,6 +361,9 @@ final class TitleInput: InputSource {
         // Tickers move every frame; clocks/countdowns only when the shown text changes (once a second) —
         // a full-frame CoreGraphics redraw 30×/s for a clock cost ~1 CPU core per title.
         let ticker = doc.fields.contains { $0.visible && $0.mode == .ticker }
+        // 3.0.2: a moving per-field timeline / playing media layer redraws every program frame
+        let mediaMoving = TitleTimeline.isTimed(doc) && TitleTimeline.isMoving(doc, clock, durations: { media.duration($0) })
+        if mediaMoving { needs = true }
         var key = ""
         if doc.fields.contains(where: { $0.visible && $0.mode == .clock }) { key += TitleInput.clockString() }
         if doc.fields.contains(where: { $0.visible && $0.mode == .countdown }) {
@@ -332,7 +385,7 @@ final class TitleInput: InputSource {
         let tickerDue = ticker && (throttled ? now - lastTickerDraw >= 1.0 / Double(InputTileRate.fps) - 0.005
                                              : step != lastTickerStep)
         // twice the program rate only while a ticker is on air (each frame then gets its step); else 30 Hz
-        let fast = ticker && !throttled
+        let fast = (ticker && !throttled) || mediaMoving
         if fast != fastTimer {
             fastTimer = fast
             let ms = fast ? max(8, Int(500 / max(1, VideoSlot.programFPS))) : 33
@@ -481,6 +534,7 @@ final class TitleInput: InputSource {
         animFrom = out ? 1 : 0
         animTo = out ? 0 : 1
         animStart = CACurrentMediaTime()
+        if out { outAt = animStart } else { takeAt = animStart; outAt = 0 }
         stateLock.unlock()
     }
 
@@ -575,6 +629,7 @@ final class TitleInput: InputSource {
         guard let pool = pool, let pb = PixelBufferFactory.makeBuffer(pool: pool) else { return }
         stateLock.lock()
         let cdText = TitleInput.formatCountdown(remaining(at: now))
+        let clock = timelineClock(now)
         var anim = animTo
         if animStart > 0 {
             let p = min(1, (now - animStart) / max(0.05, doc.animateSeconds))
@@ -594,7 +649,8 @@ final class TitleInput: InputSource {
             drawCaptions(in: cg, now: now)
         } else {
             TitleRenderer.draw(doc, in: cg, width: CGFloat(width), height: CGFloat(height), anim: anim,
-                               countdown: cdText, tickerTime: tickerClock(now), images: images)
+                               countdown: cdText, tickerTime: tickerClock(now), images: images,
+                               time: clock, media: media)
         }
         video.store(pb)
     }
@@ -702,8 +758,15 @@ final class TitleImageCache {
 enum TitleRenderer {
     /// `anim`: 0 = fully out … 1 = fully in (linear progress; eased here).
     static func draw(_ doc: TitleDocument, in cg: CGContext, width W: CGFloat, height H: CGFloat, anim: Double,
-                     countdown: String, tickerTime: Double, images: TitleImageCache) {
+                     countdown: String, tickerTime: Double, images: TitleImageCache,
+                     time: TitleClock? = nil, media: TitleMediaCache? = nil) {
         let clock = TitleInput.clockString()
+        // 3.0.2: titles with per-field timing / media layers take their own path; every other title is unchanged
+        if TitleTimeline.isTimed(doc) {
+            drawTimed(doc, in: cg, width: W, height: H, clock: clock, countdown: countdown, tickerTime: tickerTime,
+                      images: images, time: time ?? .resting, media: media ?? TitleMediaCache.shared)
+            return
+        }
         let a = max(0, min(1, anim))
         let e = CGFloat(a * a * (3 - 2 * a))
         // top-left origin for layout, text drawn with a local flip
@@ -756,79 +819,158 @@ enum TitleRenderer {
                     cg.translateBy(x: -rect.midX, y: -rect.midY)
                 }
             }
-            switch f.kind {
-            case .shape:
-                cg.saveGState()
-                let path: CGPath = f.ellipse
-                    ? CGPath(ellipseIn: rect, transform: nil)
-                    : f.cornerRadius > 0
-                    ? CGPath(roundedRect: rect, cornerWidth: min(rect.width / 2, CGFloat(f.cornerRadius) * H),
-                             cornerHeight: min(rect.height / 2, CGFloat(f.cornerRadius) * H), transform: nil)
-                    : CGPath(rect: rect, transform: nil)
-                if f.gradient.count >= 2, let grad = Self.gradient(f.gradient) {
-                    cg.addPath(path)
-                    cg.clip()
-                    cg.drawLinearGradient(grad,
-                                          start: CGPoint(x: rect.minX + CGFloat(f.gradX0) * rect.width, y: rect.minY + CGFloat(f.gradY0) * rect.height),
-                                          end: CGPoint(x: rect.minX + CGFloat(f.gradX1) * rect.width, y: rect.minY + CGFloat(f.gradY1) * rect.height),
-                                          options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
-                } else if !f.color2.isEmpty, HexColor.parse(f.color2) != nil,
-                   let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
-                                         colors: [HexColor.cgColor(f.color), HexColor.cgColor(f.color2)] as CFArray,
-                                         locations: [0, 1]) {
-                    cg.addPath(path)
-                    cg.clip()
-                    let full = rect.width >= W * 0.99 && rect.height >= H * 0.99
-                    cg.drawLinearGradient(grad, start: CGPoint(x: rect.minX, y: rect.minY),
-                                          end: full ? CGPoint(x: rect.maxX, y: rect.maxY) : CGPoint(x: rect.maxX, y: rect.minY),
-                                          options: [])
-                } else {
-                    cg.setFillColor(HexColor.cgColor(f.color))
-                    cg.addPath(path)
-                    cg.fillPath()
-                }
-                cg.restoreGState()
-                if f.borderWidth > 0, HexColor.parse(f.borderColor) != nil {       // 3.0.0: outline
-                    cg.saveGState()
-                    cg.setStrokeColor(HexColor.cgColor(f.borderColor))
-                    cg.setLineWidth(max(0.5, CGFloat(f.borderWidth) * H))
-                    cg.addPath(path)
-                    cg.strokePath()
-                    cg.restoreGState()
-                }
-            case .image:
-                if let img = images.image(f.imagePath) {
-                    let ia = CGFloat(img.width) / CGFloat(max(1, img.height))
-                    var r = rect
-                    if f.stretch {
-                        // 3.0.0: fill the box, aspect ratio ignored
-                    } else if rect.width / max(1, rect.height) > ia {
-                        r.size.width = rect.height * ia
-                        r.origin.x = rect.midX - r.width / 2
-                    } else {
-                        r.size.height = rect.width / ia
-                        r.origin.y = rect.midY - r.height / 2
-                    }
-                    cg.saveGState()
-                    cg.translateBy(x: 0, y: r.maxY + r.minY)
-                    cg.scaleBy(x: 1, y: -1)
-                    cg.draw(img, in: r)
-                    cg.restoreGState()
-                }
-            case .text:
-                let text: String
-                switch f.mode {
-                case .plain, .ticker: text = f.text
-                case .countdown: text = countdown
-                case .clock: text = clock
-                }
-                drawText(f.uppercase ? text.uppercased() : text, field: f, rect: rect, frameH: H, in: cg,
-                         ticker: f.mode == .ticker ? doc.tickerSpeed : nil, tickerTime: tickerTime)
-            case .table:
-                drawTable(f, rect: rect, frameH: H, in: cg, time: tickerTime)
-            }
+            drawContent(f, rect: rect, W: W, H: H, in: cg, doc: doc, countdown: countdown, clock: clock,
+                        tickerTime: tickerTime, images: images)
             if wrapped { cg.restoreGState() }
         }
+        cg.restoreGState()
+    }
+
+    /// One field's content in `rect` (top-left-origin context).
+    static func drawContent(_ f: TitleField, rect: CGRect, W: CGFloat, H: CGFloat, in cg: CGContext, doc: TitleDocument,
+                            countdown: String, clock: String, tickerTime: Double, images: TitleImageCache,
+                            time: TitleClock = .resting, media: TitleMediaCache? = nil) {
+        switch f.kind {
+        case .shape:
+            cg.saveGState()
+            let path: CGPath = f.ellipse
+                ? CGPath(ellipseIn: rect, transform: nil)
+                : f.cornerRadius > 0
+                ? CGPath(roundedRect: rect, cornerWidth: min(rect.width / 2, CGFloat(f.cornerRadius) * H),
+                         cornerHeight: min(rect.height / 2, CGFloat(f.cornerRadius) * H), transform: nil)
+                : CGPath(rect: rect, transform: nil)
+            if f.gradient.count >= 2, let grad = Self.gradient(f.gradient) {
+                cg.addPath(path)
+                cg.clip()
+                cg.drawLinearGradient(grad,
+                                      start: CGPoint(x: rect.minX + CGFloat(f.gradX0) * rect.width, y: rect.minY + CGFloat(f.gradY0) * rect.height),
+                                      end: CGPoint(x: rect.minX + CGFloat(f.gradX1) * rect.width, y: rect.minY + CGFloat(f.gradY1) * rect.height),
+                                      options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+            } else if !f.color2.isEmpty, HexColor.parse(f.color2) != nil,
+               let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                     colors: [HexColor.cgColor(f.color), HexColor.cgColor(f.color2)] as CFArray,
+                                     locations: [0, 1]) {
+                cg.addPath(path)
+                cg.clip()
+                let full = rect.width >= W * 0.99 && rect.height >= H * 0.99
+                cg.drawLinearGradient(grad, start: CGPoint(x: rect.minX, y: rect.minY),
+                                      end: full ? CGPoint(x: rect.maxX, y: rect.maxY) : CGPoint(x: rect.maxX, y: rect.minY),
+                                      options: [])
+            } else {
+                cg.setFillColor(HexColor.cgColor(f.color))
+                cg.addPath(path)
+                cg.fillPath()
+            }
+            cg.restoreGState()
+            if f.borderWidth > 0, HexColor.parse(f.borderColor) != nil {       // 3.0.0: outline
+                cg.saveGState()
+                cg.setStrokeColor(HexColor.cgColor(f.borderColor))
+                cg.setLineWidth(max(0.5, CGFloat(f.borderWidth) * H))
+                cg.addPath(path)
+                cg.strokePath()
+                cg.restoreGState()
+            }
+        case .image:
+            if let img = images.image(f.imagePath) {
+                let ia = CGFloat(img.width) / CGFloat(max(1, img.height))
+                var r = rect
+                if f.stretch {
+                    // 3.0.0: fill the box, aspect ratio ignored
+                } else if rect.width / max(1, rect.height) > ia {
+                    r.size.width = rect.height * ia
+                    r.origin.x = rect.midX - r.width / 2
+                } else {
+                    r.size.height = rect.width / ia
+                    r.origin.y = rect.midY - r.height / 2
+                }
+                cg.saveGState()
+                cg.translateBy(x: 0, y: r.maxY + r.minY)
+                cg.scaleBy(x: 1, y: -1)
+                cg.draw(img, in: r)
+                cg.restoreGState()
+            }
+        case .text:
+            let text: String
+            switch f.mode {
+            case .plain, .ticker: text = f.text
+            case .countdown: text = countdown
+            case .clock: text = clock
+            }
+            drawText(f.uppercase ? text.uppercased() : text, field: f, rect: rect, frameH: H, in: cg,
+                     ticker: f.mode == .ticker ? doc.tickerSpeed : nil, tickerTime: tickerTime)
+        case .table:
+            drawTable(f, rect: rect, frameH: H, in: cg, time: tickerTime)
+        case .video, .lottie:
+            drawMedia(f, rect: rect, in: cg, doc: doc, time: time, media: media ?? TitleMediaCache.shared)
+        }
+    }
+
+    /// 3.0.2: per-field In/Out (delay, own effect, auto-out) and media layers (movie, Lottie).
+    static func drawTimed(_ doc: TitleDocument, in cg: CGContext, width W: CGFloat, height H: CGFloat, clock: String,
+                          countdown: String, tickerTime: Double, images: TitleImageCache, time: TitleClock, media: TitleMediaCache) {
+        cg.saveGState()
+        cg.translateBy(x: 0, y: H)
+        cg.scaleBy(x: 1, y: -1)
+        for f in doc.fields where f.visible && !f.isLottieText {
+            let rect = CGRect(x: f.x * W, y: f.y * H, width: f.w * W, height: f.h * H)
+            let (amount, effect) = TitleTimeline.presence(f, doc, time)
+            if amount <= 0.001 && !(f.kind == .video || f.kind == .lottie) { continue }
+            cg.saveGState()
+            var alpha: CGFloat = 1
+            if f.kind == .video || f.kind == .lottie {
+                // media layers animate themselves; only an explicit field effect moves them
+                if !f.animIn.isEmpty || !f.animOut.isEmpty || f.showUntil > 0 {
+                    alpha = TitleTimeline.apply(effect, amount: amount, rect: rect, W: W, H: H, in: cg)
+                }
+            } else {
+                alpha = TitleTimeline.apply(effect, amount: amount, rect: rect, W: W, H: H, in: cg)
+            }
+            if alpha <= 0.001 { cg.restoreGState(); continue }
+            cg.setAlpha(alpha * CGFloat(max(0, min(1, f.opacity))))
+            if f.rotation != 0 {
+                cg.translateBy(x: rect.midX, y: rect.midY)
+                cg.rotate(by: CGFloat(f.rotation) * .pi / 180)
+                cg.translateBy(x: -rect.midX, y: -rect.midY)
+            }
+            drawContent(f, rect: rect, W: W, H: H, in: cg, doc: doc, countdown: countdown, clock: clock,
+                        tickerTime: tickerTime, images: images, time: time, media: media)
+            cg.restoreGState()
+        }
+        cg.restoreGState()
+    }
+
+    static func drawMedia(_ f: TitleField, rect: CGRect, in cg: CGContext, doc: TitleDocument, time: TitleClock, media: TitleMediaCache) {
+        if f.kind == .lottie {
+            guard let comp = media.lottie(f.imagePath),
+                  let mt = TitleTimeline.mediaTime(f, time, duration: comp.duration) else { return }
+            var opts = LottieDrawOptions()
+            for s in doc.fields where s.lottieField == f.id && !s.lottieLayer.isEmpty {
+                opts.texts[s.lottieLayer] = s.visible ? (s.uppercase ? s.text.uppercased() : s.text) : ""
+                if HexColor.parse(s.color) != nil { opts.textColors[s.lottieLayer] = HexColor.cgColor(s.color) }
+            }
+            LottieRenderer.draw(comp, frame: comp.inPoint + mt * comp.frameRate, in: cg, rect: rect, options: opts)
+            return
+        }
+        let d = media.duration(f)
+        guard let mt = TitleTimeline.mediaTime(f, time, duration: d), let img = media.frame(f, at: mt) else { return }
+        drawImage(img, field: f, rect: rect, in: cg)
+    }
+
+    static func drawImage(_ img: CGImage, field f: TitleField, rect: CGRect, in cg: CGContext) {
+        let ia = CGFloat(img.width) / CGFloat(max(1, img.height))
+        var r = rect
+        if f.stretch {
+        } else if rect.width / max(1, rect.height) > ia {
+            r.size.width = rect.height * ia
+            r.origin.x = rect.midX - r.width / 2
+        } else {
+            r.size.height = rect.width / ia
+            r.origin.y = rect.midY - r.height / 2
+        }
+        cg.saveGState()
+        cg.translateBy(x: 0, y: r.maxY + r.minY)
+        cg.scaleBy(x: 1, y: -1)
+        cg.draw(img, in: r)
         cg.restoreGState()
     }
 

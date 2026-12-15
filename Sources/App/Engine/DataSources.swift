@@ -393,6 +393,7 @@ final class DataSourceManager: ObservableObject {
         case .image: return .image
         case .shape: return .color
         case .table: return .table
+        case .video, .lottie: return .image      // a column can swap the movie / animation file
         }
     }
 

@@ -818,6 +818,8 @@ struct TitleEditorSheet: View {
         case .shape: ("Box", "Fill")
         case .image: ("Image", "Source")
         case .table: ("Table", "Data")
+        case .video: ("Video", "Source")
+        case .lottie: ("Anim", "Source")
         }
         var n = 1
         while title.document.fields.contains(where: { $0.id == "\(base)\(n).\(suffix)" }) { n += 1 }
@@ -916,6 +918,11 @@ struct TitleEditorSheet: View {
                 case .shape:
                     Text(L("도형 (SetColor)")).foregroundColor(.secondary)
                     Spacer()
+                case .video, .lottie:
+                    TextField("", text: $title.document.fields[i].imagePath, prompt: Text(L("파일 경로"))).labelsHidden()
+                    Button(L("찾기…")) {
+                        if let u = TitleMediaImport.chooseMedia(kind: f.kind) { title.document.fields[i].imagePath = u.path }
+                    }
                 case .table:
                     let m = TitleTableModel(text: f.text, header: f.tableHeader, columns: f.tableColumns)
                     Text(Lf("표 · %@행 × %@열 — 선택하면 편집", "\(m.rows.count)", "\(m.columns.count)"))
