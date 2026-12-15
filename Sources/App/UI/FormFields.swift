@@ -132,10 +132,13 @@ struct AudioDelayField: View {
             VStack(spacing: 2) {
                 Slider(value: sliderValue, in: Double(range.lowerBound)...Double(range.upperBound), step: 10)
                     .controlSize(.small)
+                    .labelsHidden()          // in a grouped Form an (empty) label pushed the slider into the right column
                     .help(L("끌어서 오디오 지연을 바꿉니다 (10 ms 단위)"))
                 GeometryReader { g in
                     let lo = Double(range.lowerBound), hi = Double(range.upperBound)
-                    let zeroX = g.size.width * CGFloat((0 - lo) / (hi - lo))
+                    // the knob centre runs from inset to width - inset (small slider knob), so the "0" tick sits under it
+                    let inset: CGFloat = 7
+                    let zeroX = inset + (g.size.width - 2 * inset) * CGFloat((0 - lo) / (hi - lo))
                     ZStack(alignment: .topLeading) {
                         if range.lowerBound < 0 {
                             Text("\(range.lowerBound)").position(x: 18, y: 6)
