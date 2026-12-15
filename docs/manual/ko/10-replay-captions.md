@@ -73,6 +73,8 @@ Replay 창이 앞에 있을 때 동작합니다. **설정 › 단축키**에 같
 
 ## 리플레이 → 프로그램 전환 (3.0.0)
 
+<p align="center"><img src="../../screenshots/3.0.0/d-replay-to-program-ko.png" width="480" alt="리플레이 → Program"></p>
+
 리플레이가 Program으로 들어갈 때와 돌아올 때의 전환을 고릅니다: 컷, 믹스, 와이프, Stinger 1–4.
 
 **순서대로**

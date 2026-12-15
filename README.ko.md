@@ -25,10 +25,22 @@
 > **다운로드:** [PKG 설치 파일 (권장)](https://github.com/HongMix/HongMix/releases/download/v3.0.0/HongMix-3.0.0.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.0/HongMix-3.0.0.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.0/SHA256.txt) · [Companion 모듈](https://github.com/HongMix/HongMix/releases/download/v3.0.0/hongmix-switcher-0.6.0.tgz)
 
 <p align="center">
-  <img src="docs/screenshots/3.0.0/09-vptz-editor-ko.png" width="34%" alt="가상 PTZ 편집">
-  <img src="docs/screenshots/3.0.0/04-ccu-panel-ko.png" width="34%" alt="카메라 컨트롤(CCU)">
-  <img src="docs/screenshots/3.0.0/02-me2-window-ko.png" width="28%" alt="ME 2 창">
+  <img src="docs/screenshots/3.0.0/vptz-demo-ko.gif" width="100%" alt="가상 PTZ 데모"><br>
+  <sub>가상 PTZ: 카메라 1대에서 진행자·게스트 샷을 잘라 내고 사람을 따라갑니다 (영상: Artem Podrez / Pexels)</sub>
 </p>
+
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/d-me2-controls-ko.png" width="100%" alt="ME 2"><br><b>ME 2</b><br><sub>두 번째 M/E 뱅크</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/d-ccu-controls-ko.png" width="100%" alt="Camera Control (CCU)"><br><b>Camera Control (CCU)</b><br><sub>RCP처럼 카메라 색·노출</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/ar-follow-demo.gif" width="100%" alt="AR 따라가기"><br><b>AR 따라가기</b><br><sub>그래픽이 사람을 따라감</sub></td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/d-title-desk-take-bar-ko.png" width="100%" alt="Title Desk"><br><b>Title Desk</b><br><sub>데이터 타이틀 TAKE / NEXT</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/d-toolviewer-ko.png" width="100%" alt="ToolViewer"><br><b>ToolViewer</b><br><sub>도구 4개를 한 화면에</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/d-lipsync-audio-ko.png" width="100%" alt="립싱크 · 끊김 메우기"><br><b>립싱크 · 끊김 메우기</b><br><sub>NDI · OMT · SRT 입력</sub></td>
+  </tr>
+</table>
 
 <p align="center">
   <img src="docs/screenshots/2.9.0/01-main-ko.png" alt="HongMix 메인 스위처: 입력, Preview, Program, 전환, 오디오 믹서" width="100%">

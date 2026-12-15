@@ -146,6 +146,8 @@ MultiView는 여러 화면을 한 화면에 모아 보는 모니터 화면입니
 
 ## Title Desk (3.0.0)
 
+<p align="center"><img src="../../screenshots/3.0.0/d-title-desk-card-ko.png" width="300" alt="Title Desk 카드"> <img src="../../screenshots/3.0.0/d-title-desk-take-bar-ko.png" width="560" alt="TAKE / OUT / NEXT"></p>
+
 방송의 모든 타이틀을 한 창에서 다룹니다: 전부 썸네일로 보고, 글자를 고치고, 키 하나로 다음 타이틀을 올립니다.
 
 **순서대로**

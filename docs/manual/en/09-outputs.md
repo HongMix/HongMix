@@ -100,6 +100,8 @@ While recording, the section shows **Time left on this disk** and the backup fil
 
 <img src="../../screenshots/2.8.2/01-stream-settings-en.png" width="640" alt="Streaming settings">
 
+<p align="center"><img src="../../screenshots/3.0.0/d-rtmps-target-en.png" width="480" alt="Verify TLS certificate"></p>
+
 1. Open **Streaming Settings** with the gear on **STREAM**. Click **Add Stream**.
 2. Choose YouTube, Twitch or another service under **Platform** and the **Recommended** settings (resolution and bitrate) are filled in. **↺ Use recommended** restores them, and **Official recommended settings** opens the platform's guidance page.
 3. Enter the **Server URL** and **Stream Key**. For SRT: **Caller (connect to remote)** or **Listener (wait for caller)**, latency, passphrase, Stream ID.

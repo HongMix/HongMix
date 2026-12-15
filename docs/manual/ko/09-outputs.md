@@ -100,6 +100,8 @@ NDI·DeckLink 출력은 출력마다 해상도·p/i·프레임레이트를 따�
 
 <img src="../../screenshots/2.8.2/01-stream-settings-ko.png" width="640" alt="송출 설정">
 
+<p align="center"><img src="../../screenshots/3.0.0/d-rtmps-target-ko.png" width="480" alt="TLS 인증서 확인"></p>
+
 1. **STREAM**의 톱니바퀴로 **스트리밍 설정**을 엽니다. **스트림 추가**를 누릅니다.
 2. **플랫폼**에서 YouTube·Twitch 등을 고르면 **권장 설정**(해상도·비트레이트)이 채워집니다. **↺ 권장값으로**로 되돌리고, **공식 권장 설정 보기**로 플랫폼 안내 페이지를 엽니다.
 3. **서버 URL**과 **스트림 키**를 넣습니다. SRT는 **콜러 (상대에게 접속)** 또는 **리스너 (접속 대기)**, 지연, 암호, Stream ID.

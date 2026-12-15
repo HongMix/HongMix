@@ -73,6 +73,8 @@ These keys work while the Replay window is in front. A key you also assigned in 
 
 ## Replay → Program transitions (3.0.0)
 
+<p align="center"><img src="../../screenshots/3.0.0/d-replay-to-program-en.png" width="480" alt="Replay → Program"></p>
+
 Choose how a replay goes to Program and how it comes back: Cut, Mix, Wipe or one of Stinger 1–4.
 
 **Step by step**

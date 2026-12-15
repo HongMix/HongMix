@@ -96,6 +96,8 @@ Runs functions automatically when an input enters or leaves Program, enters or l
 
 <img src="../../screenshots/3.0.0/04-ccu-panel-en.png" width="640" alt="Camera Control — one-camera RCP panel">
 
+<p align="center"><img src="../../screenshots/3.0.0/d-ccu-controls-en.png" width="420" alt="CCU controls"> <img src="../../screenshots/3.0.0/d-ccu-scopes-en.png" width="420" alt="CCU scopes"></p>
+
 The **Camera Control** window adjusts the camera's own picture (exposure and white balance) for all your cameras from one wall, like a broadcast CCU / RCP.
 
 **How it differs from PTZ**: the **PTZ** window *moves* cameras (pan, tilt, zoom, presets, person tracking). **Camera Control** changes *how the picture looks*: iris, gain, shutter, white balance in the camera, plus **HongMix Correction** (HongMix's own color correction of that input). PTZ cameras also get a joystick, zoom and presets in the panel, so you rarely need both windows.
@@ -123,6 +125,8 @@ The **Camera Control** window adjusts the camera's own picture (exposure and whi
 > **Experimental (camera types other than VISCA, Sony control) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.**
 
 ## AR follow (3.0.0)
+
+<p align="center"><img src="../../screenshots/3.0.0/ar-follow-demo-en.gif" width="560" alt="AR follow demo"><br><sub>Video: Artem Podrez / Pexels</sub></p>
 
 A graphic (for example a name title) sticks above or below a person, horse or car in one camera and follows it.
 

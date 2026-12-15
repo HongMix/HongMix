@@ -130,6 +130,8 @@ Behringer X-Touch(또는 Mackie Control 호환 장비)를 꽂으면 모터 페�
 
 ## Audio Player (3.0.0)
 
+<p align="center"><img src="../../screenshots/3.0.0/d-audio-player-controls-ko.png" width="480" alt="Audio Player"></p>
+
 입장 음악·쉬는 시간·짧은 효과음을 재생목록·셔플·반복·크로스페이드로 트는 음악 플레이어입니다. 소리는 오디오 믹서의 채널 하나로 나옵니다.
 
 **순서대로**
@@ -152,6 +154,8 @@ Behringer X-Touch(또는 Mackie Control 호환 장비)를 꽂으면 모터 페�
 
 ## 한 버스만 음소거, POST / PRE 표시 (3.0.0)
 
+<p align="center"><img src="../../screenshots/3.0.0/d-safety-options-ko.png" width="560" alt="실수 방지 옵션"></p>
+
 오디오 키로 입력을 한 버스(또는 마스터)에서만 음소거하고 다른 버스에는 그대로 보냅니다. 예: 진행자 마이크를 송출에서는 끄고 IFB에는 남기기.
 
 **순서대로**
@@ -172,6 +176,8 @@ Behringer X-Touch(또는 Mackie Control 호환 장비)를 꽂으면 모터 페�
 페이더의 dB 눈금이나 채널의 빈 옆쪽을 클릭하면 페이더가 움직이지 않고 그 채널(마스터나 버스)이 선택됩니다. 레벨은 페이더 홈과 페이더 손잡이로만 바뀌므로, 방송 중 잘못 누른 클릭으로 레벨이 바뀌지 않습니다. 설정할 것은 없습니다.
 
 ## 오디오 끊김: NDI·SRT 입력 (3.0.0)
+
+<p align="center"><img src="../../screenshots/3.0.0/d-lipsync-audio-ko.png" width="480" alt="립싱크와 끊김 메우기"></p>
 
 HongMix 쪽 끊김과 소스 쪽 끊김을 나눠 보여 주고, 아주 짧은 끊김을 메울 수 있습니다.
 

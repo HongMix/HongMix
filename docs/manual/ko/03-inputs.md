@@ -175,6 +175,8 @@ NDI 입력 타일에는 작은 **NDI** 표시가 붙고, 색이 수신 상태를
 
 **무엇인가**: Open Media Transport, 공개된 네트워크 영상 프로토콜입니다(NDI의 대안).
 
+<p align="center"><img src="../../screenshots/3.0.0/d-omt-hint-ko.png" width="480" alt="OMT 안내"></p>
+
 HongMix에는 OMT 라이브러리가 들어 있지 않습니다. 터미널에서 공식 v1.0.0.19 파일을 한 번 설치합니다.
 
 ```bash
@@ -416,6 +418,10 @@ sudo rm /usr/local/lib/libomt.dylib /usr/local/lib/libvmx.dylib
 ## 가상 PTZ (3.0.0)
 
 <img src="../../screenshots/3.0.0/09-vptz-editor-ko.png" width="640" alt="가상 PTZ 창 — 원본 위의 샷 상자와 각 입력">
+
+<p align="center"><img src="../../screenshots/3.0.0/vptz-demo-ko.gif" width="860" alt="가상 PTZ 데모"><br><sub>왼쪽: 카메라 1대와 가상 PTZ 상자 (빨강 = 송출, 초록 = 다음) · 오른쪽: 메인 Program 컷 (영상: Artem Podrez / Pexels)</sub></p>
+
+<p align="center"><img src="../../screenshots/3.0.0/d-vptz-people-ko.png" width="520" alt="사람 A·B와 빨간 상자"> <img src="../../screenshots/3.0.0/d-vptz-follow-ko.png" width="300" alt="자동 따라가기"> <img src="../../screenshots/3.0.0/d-vptz-create-ko.png" width="300" alt="가상 PTZ 만들기"></p>
 
 카메라 하나로 여러 샷을 만듭니다. 가상 PTZ 입력은 다른 입력 화면의 일부를 잘라 움직이며 보여 줍니다. 그래서 넓게 찍는 카메라 한 대(4K면 더 좋음)로 **진행자**, **게스트**, **투샷**을 동시에 만들 수 있습니다. 각각 보통 입력과 같아서 Preview, Program, CUT/AUTO, 멀티뷰, 탤리, 녹화가 모두 됩니다.
 

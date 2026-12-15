@@ -175,6 +175,8 @@ NDI input tiles carry a small **NDI** badge whose color shows the receive state.
 
 **What it is**: Open Media Transport, an open network video protocol (an alternative to NDI).
 
+<p align="center"><img src="../../screenshots/3.0.0/d-omt-hint-en.png" width="480" alt="OMT hint"></p>
+
 HongMix does not include the OMT libraries. Install the official v1.0.0.19 files once from Terminal.
 
 ```bash
@@ -416,6 +418,10 @@ Use this when you want to use the same source again with a different position or
 ## Virtual PTZ (3.0.0)
 
 <img src="../../screenshots/3.0.0/09-vptz-editor-en.png" width="640" alt="Virtual PTZ window — shot boxes over the source and each input">
+
+<p align="center"><img src="../../screenshots/3.0.0/vptz-demo-en.gif" width="860" alt="Virtual PTZ demo"><br><sub>Left: one camera with the Virtual PTZ boxes (red = on air, green = next) · right: the main Program cutting (video: Artem Podrez / Pexels)</sub></p>
+
+<p align="center"><img src="../../screenshots/3.0.0/d-vptz-people-en.png" width="520" alt="People A, B and the red box"> <img src="../../screenshots/3.0.0/d-vptz-follow-en.png" width="300" alt="Auto-follow"> <img src="../../screenshots/3.0.0/d-vptz-create-en.png" width="300" alt="Create Virtual PTZ"></p>
 
 One camera, several shots. A Virtual PTZ input shows a moving part of another input's picture, so one wide camera (4K is best) can give you a **Host**, a **Guest** and a **Two-shot** at once. Each one is a normal input: Preview, Program, CUT/AUTO, MultiView, tally and recording all work.
 

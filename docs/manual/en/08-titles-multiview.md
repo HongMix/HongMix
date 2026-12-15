@@ -146,6 +146,8 @@ In the cell popup, **Scopes · audio** turns a cell into a measuring instrument.
 
 ## Title Desk (3.0.0)
 
+<p align="center"><img src="../../screenshots/3.0.0/d-title-desk-card-en.png" width="300" alt="Title Desk card"> <img src="../../screenshots/3.0.0/d-title-desk-take-bar-en.png" width="560" alt="TAKE / OUT / NEXT"></p>
+
 One window to run every title of the show: see all of them as thumbnails, fix the text, and put the next one on air with one key.
 
 **Step by step**

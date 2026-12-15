@@ -25,10 +25,22 @@
 > **Download:** [PKG installer (recommended)](https://github.com/HongMix/HongMix/releases/download/v3.0.0/HongMix-3.0.0.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.0/HongMix-3.0.0.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.0/SHA256.txt) · [Companion module](https://github.com/HongMix/HongMix/releases/download/v3.0.0/hongmix-switcher-0.6.0.tgz)
 
 <p align="center">
-  <img src="docs/screenshots/3.0.0/09-vptz-editor-en.png" width="34%" alt="Virtual PTZ editor">
-  <img src="docs/screenshots/3.0.0/04-ccu-panel-en.png" width="34%" alt="Camera Control (CCU)">
-  <img src="docs/screenshots/3.0.0/02-me2-window-en.png" width="28%" alt="ME 2 window">
+  <img src="docs/screenshots/3.0.0/vptz-demo-en.gif" width="100%" alt="Virtual PTZ demo"><br>
+  <sub>Virtual PTZ: cut Host and Guest shots out of one camera and follow each person (video: Artem Podrez / Pexels)</sub>
 </p>
+
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/d-me2-controls-en.png" width="100%" alt="ME 2"><br><b>ME 2</b><br><sub>A second mix/effects bank</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/d-ccu-controls-en.png" width="100%" alt="Camera Control (CCU)"><br><b>Camera Control (CCU)</b><br><sub>Paint and expose cameras like an RCP</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/ar-follow-demo.gif" width="100%" alt="AR follow"><br><b>AR follow</b><br><sub>Graphics that follow a person</sub></td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/d-title-desk-take-bar-en.png" width="100%" alt="Title Desk"><br><b>Title Desk</b><br><sub>Data titles: TAKE / NEXT</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/d-toolviewer-en.png" width="100%" alt="ToolViewer"><br><b>ToolViewer</b><br><sub>Four tools on one screen</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/d-lipsync-audio-en.png" width="100%" alt="Lip sync · gap filling"><br><b>Lip sync · gap filling</b><br><sub>NDI · OMT · SRT inputs</sub></td>
+  </tr>
+</table>
 
 <p align="center">
   <img src="docs/screenshots/2.9.0/01-main-en.png" alt="HongMix main switcher: inputs, Preview, Program, transitions and the audio mixer" width="100%">

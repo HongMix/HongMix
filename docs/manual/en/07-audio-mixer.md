@@ -130,6 +130,8 @@ Plug in a Behringer X-Touch (or a Mackie Control-compatible device) and its moto
 
 ## Audio Player (3.0.0)
 
+<p align="center"><img src="../../screenshots/3.0.0/d-audio-player-controls-en.png" width="480" alt="Audio Player"></p>
+
 A music player for walk-in music, breaks and stings, with playlists, shuffle, repeat and crossfade; its sound is one channel in the Audio Mixer.
 
 **Step by step**
@@ -152,6 +154,8 @@ A music player for walk-in music, breaks and stings, with playlists, shuffle, re
 
 ## Mute on one bus only, and POST / PRE labels (3.0.0)
 
+<p align="center"><img src="../../screenshots/3.0.0/d-safety-options-en.png" width="560" alt="Safety options"></p>
+
 Lets the audio key mute an input on one bus (or on Master only) while the other buses still get it, for example a host mic muted on the stream but kept in the IFB.
 
 **Step by step**
@@ -172,6 +176,8 @@ Lets the audio key mute an input on one bus (or on Master only) while the other 
 A click on a fader's dB scale, or on the empty sides of a strip, selects that strip (Master or a bus) instead of moving the fader. Only the fader groove and the fader cap move the level, so a stray click no longer changes a level on air. Nothing to set.
 
 ## Audio dropouts from NDI and SRT inputs (3.0.0)
+
+<p align="center"><img src="../../screenshots/3.0.0/d-lipsync-audio-en.png" width="480" alt="Lip sync and gap filling"></p>
 
 Tells HongMix's own audio gaps apart from the source's, and can hide very short gaps.
 

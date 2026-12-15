@@ -75,6 +75,8 @@ You can change it after stopping all outputs. Inputs are scaled to the program f
 | **Modules layout (experimental)** | A quick-control column between the inputs and the Audio Mixer (Video Cue · Talent Cue · Scoreboard · Replay · PTZ). Add modules in **View › Modules** | Off |
 | **Show the clock above the transition column** | The current time above the transition column | Off |
 
+<p align="center"><img src="../../screenshots/3.0.0/d-tile-options-en.png" width="480" alt="Input tile options"></p>
+
 > [!TIP]
 > **Use it when — compact look** you want to see more input tiles on one screen of a 13–14 inch laptop.
 

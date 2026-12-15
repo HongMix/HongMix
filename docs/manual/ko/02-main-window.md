@@ -56,6 +56,8 @@
 - **윈도우**: 모든 도구 창(Rundown, Data Sources, Audio Mixer, Replay, Scopes, PTZ Control, MultiView, Talent Cue, Remote Studio, Teleprompter, Scripts, Video Cue, MultiLayouts, 그리고 켰다면 Videohub·HyperDeck·Remote Guests)과 **인터페이스 확대**(⌘+) / **인터페이스 축소**(⌘−) / **실제 크기**(⌘0).
 - **Tools**: **설정 › 일반 › 추가 기능 › Tools 메뉴와 ToolViewer**를 켰을 때만 윈도우 옆에 생깁니다. 도구 창을 한곳에 모으고, **ToolViewer**(⇧⌘T)는 도구 4개까지 한 화면에 보여 줍니다(두 번째 모니터용).
 
+<p align="center"><img src="../../screenshots/3.0.0/d-toolviewer-ko.png" width="760" alt="ToolViewer"></p>
+
 > [!TIP]
 > **이럴 때 쓰세요 — 인터페이스 확대/축소**
 > 4K 모니터에서 글씨가 너무 작거나, 노트북 화면에서 타일이 넘칠 때 ⌘+ / ⌘−로 맞춥니다. 화면에 들어가는 범위까지만 커집니다.
