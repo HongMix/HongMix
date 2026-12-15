@@ -17,6 +17,8 @@ chk(A,"CrossZoom",'CrossZoom',1,wait=1.2,input="1",duration="500")
 chk(A,"Fly",'Fly',2,wait=1.2,input="2",duration="500")
 chk(A,"CutDirect",'CutDirect',6,input="6")
 chk(A,"Transition1 (AUTO)",'Transition1',2,wait=1.2,input="2")
+# the four transition buttons as they were, put back after the Set* checks (only button 1 was restored before)
+orig_tr = re.findall(r'<transition number="(\d)" effect="([^"]*)" duration="(\d+)"', tlib.state())
 for k in (1,2,3,4):
     s,t=api("SetTransitionEffect%d"%k, value="Wipe"); rec(A,f"SetTransitionEffect{k}",s==200,t[:60])
     s,t=api("SetTransitionDuration%d"%k, value="700"); rec(A,f"SetTransitionDuration{k}",s==200,t[:60])
@@ -29,7 +31,9 @@ for k in (1,2,3,4):
     api("PreviewInput", input=str(k%3+1))
     s,t=api("Stinger%d"%k); time.sleep(3.5); a,pv,_=st()
     rec(S,f"Stinger{k} (no media set)", s==200, f"{s} {t[:80]} active={a}")
-api("SetTransitionEffect1", value="Fade")
+for n, eff, dur in orig_tr:
+    api("SetTransitionEffect%s"%n, value=eff); api("SetTransitionDuration%s"%n, value=dur)
+x=tlib.state(); rec(A,"Transition buttons restored", all(f'<transition number="{n}" effect="{e}" duration="{d}"' in x for n,e,d in orig_tr) and len(orig_tr)==4, str(orig_tr))
 s,t=api("SetStinger", input="5", value="500"); rec(S,"SetStinger media=ProRes alpha", s==200 and 'success' in t.lower(), t[:80])
 api("PreviewInput", input="3"); s,t=api("Stinger1"); time.sleep(4); a,pv,_=st(); rec(S,"Stinger1 with media",s==200 and a==3,f"active={a} {t[:60]}")
 # overlays
