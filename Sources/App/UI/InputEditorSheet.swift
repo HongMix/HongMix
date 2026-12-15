@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 /// "Add Input" window: category list on the left, options on the right, OK / Cancel at the bottom.
 /// Also used to change the source of an existing input.
 struct InputEditorSheet: View {
+    /// Snapshot hook only ("addinput:omt-missing"): draw the OMT section as if libomt were not installed.
+    static var snapshotOMTMissing = false
     @Environment(SwitcherEngine.self) var engine
     @Environment(\.dismiss) private var dismiss
 
@@ -501,7 +503,7 @@ struct InputEditorSheet: View {
 
     @ViewBuilder private var omtSection: some View {
         Section(L("OMT 소스")) {
-            if mc_omt_available() == 0 {
+            if mc_omt_available() == 0 || Self.snapshotOMTMissing {
                 Text(L("OMT 라이브러리(libomt)를 찾을 수 없습니다.")).foregroundColor(.orange)
                 // 3.0.0: OMT is not bundled (install it once); say how and link the manual section
                 Text(L("HongMix에는 OMT가 들어 있지 않습니다. 공식 라이브러리 2개(libomt, libvmx)를 /usr/local/lib에 한 번 설치한 뒤 HongMix를 다시 여세요."))

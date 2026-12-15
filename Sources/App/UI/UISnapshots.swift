@@ -108,6 +108,11 @@ enum UISnapshots {
         case "addinput":        // Add Input, its category list (Camera selected)
             return view(InputEditorSheet(kind: .camera, editing: nil).environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 900, height: 760), to: path)
+        case "addinput:omt-missing":    // 3.0.0: the OMT install help, as on a Mac without libomt
+            InputEditorSheet.snapshotOMTMissing = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { InputEditorSheet.snapshotOMTMissing = false }   // drawn after 1 s
+            return view(InputEditorSheet(kind: .omt, editing: nil).environment(engine).background(Color(white: 0.12)),
+                        size: NSSize(width: 900, height: 760), to: path)
         case let n where n.hasPrefix("addinput:"):     // 3.0.0: Add Input on another kind ("addinput:omt", "addinput:ndi" …)
             guard let k = InputKind(rawValue: String(n.dropFirst("addinput:".count))) else { return "unknown input kind" }
             return view(InputEditorSheet(kind: k, editing: nil).environment(engine).background(Color(white: 0.12)),
