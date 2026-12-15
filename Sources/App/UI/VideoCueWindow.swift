@@ -140,17 +140,22 @@ struct VideoCuePlayerWindow: View {
                 .aspectRatio(16.0 / 9.0, contentMode: .fit)
                 .overlay(RoundedRectangle(cornerRadius: 4).stroke(cue.live != nil ? Theme.live : Color.white.opacity(0.2), lineWidth: 1.5))
         } else {
-            VStack(spacing: 8) {
-                Text(L("스위처에 Video Cue 입력이 아직 없습니다.")).foregroundColor(.secondary)
-                Button(L("Video Cue 입력 추가")) {
-                    var c = InputConfig(kind: .videoCue, name: cue.number == 1 ? "Video Cue" : "Video Cue \(cue.number)")
-                    c.cuePlayer = cue.number
-                    engine.addInput(c)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .aspectRatio(16.0 / 9.0, contentMode: .fit)
-            .background(Color.black)
+            // a 16:9 black box the same size as the picture, the message and the button centred in it
+            Color.black
+                .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                .overlay(
+                    VStack(spacing: 12) {
+                        Text(L("스위처에 Video Cue 입력이 아직 없습니다.")).foregroundColor(.secondary)
+                            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                        Button(L("Video Cue 입력 추가")) {
+                            var c = InputConfig(kind: .videoCue, name: cue.number == 1 ? "Video Cue" : "Video Cue \(cue.number)")
+                            c.cuePlayer = cue.number
+                            engine.addInput(c)
+                        }
+                        .fixedSize()
+                    }
+                    .padding(12))
+                .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.white.opacity(0.2), lineWidth: 1.5))
         }
     }
 
