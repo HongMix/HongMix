@@ -126,7 +126,7 @@ Apple Silicon과 macOS 26 이상에서 저해상도 소스(예: 720p 웹캠, 오
 
 ## AR 따라가기 (3.0.0)
 
-<p align="center"><img src="../../screenshots/3.0.0/ar-follow-demo-ko.gif" width="560" alt="AR 따라가기 데모"><br><sub>영상: Artem Podrez / Pexels</sub></p>
+<p align="center"><img src="../../screenshots/3.0.0/ar-follow-demo.gif" width="560" alt="AR 따라가기 데모"><br><sub>영상: Artem Podrez / Pexels</sub></p>
 
 그래픽(예: 이름 타이틀)이 한 카메라 속 사람·말·차의 위나 아래에 붙어 따라다닙니다.
 

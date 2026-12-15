@@ -126,7 +126,7 @@ The **Camera Control** window adjusts the camera's own picture (exposure and whi
 
 ## AR follow (3.0.0)
 
-<p align="center"><img src="../../screenshots/3.0.0/ar-follow-demo-en.gif" width="560" alt="AR follow demo"><br><sub>Video: Artem Podrez / Pexels</sub></p>
+<p align="center"><img src="../../screenshots/3.0.0/ar-follow-demo.gif" width="560" alt="AR follow demo"><br><sub>Video: Artem Podrez / Pexels</sub></p>
 
 A graphic (for example a name title) sticks above or below a person, horse or car in one camera and follows it.
 
