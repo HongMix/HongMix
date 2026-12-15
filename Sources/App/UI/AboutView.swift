@@ -33,6 +33,7 @@ struct GeneralSettings: View {
     }
     @ViewState private var showCheck = SystemCheck.showAtLaunch
     @ViewState private var updateCheck = UpdateCheck.enabled
+    @AppStorage(UpdateNotice.badgeKey) private var updateBadge = false
 
     var body: some View {
         Form {
@@ -193,6 +194,7 @@ struct GeneralSettings: View {
                 Text(L("GitHub에서 최신 버전 번호만 확인합니다. 서버나 계정은 필요 없습니다.") + " "
                      + L("실행할 때마다, 녹화·송출 중이 아닐 때만 확인하고, 결과는 시작 전 점검 창에 보입니다. 인터넷이 끊겨 있으면 다시 연결될 때 한 번 더 확인합니다. 시작 전 점검의 '인터넷 속도 측정'을 끄면 확인하지 않습니다."))
                     .font(.caption).foregroundColor(.secondary)
+                Toggle(L("새 버전이 있으면 위쪽 막대에 표시"), isOn: $updateBadge).disabled(!updateCheck)
                 AboutUpdateHint()
             }
         }

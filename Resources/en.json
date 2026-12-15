@@ -3263,6 +3263,8 @@
   "다운로드 페이지 열기": "Open Download Page",
   "업데이트": "Updates",
   "업데이트 확인": "Check for updates",
+  "새 버전이 있으면 위쪽 막대에 표시": "Show it in the top bar when a new version is out",
+  "업데이트 있음 · %@": "Update available · %@",
   "마지막 값": "Last value",
   "지금은 판단할 장면이 없어 마지막 값을 보여 줍니다 · %@초 전": "Nothing to judge right now, so this is the last value · %@ s ago",
   "화면에 얼굴이 정확히 1명이고 그 사람이 말할 때만 씁니다. 8초보다 적거나 여러 명·옆모습·음악뿐이면 마지막 값을 그대로 보여 줍니다.": "Only time with exactly one face on screen, talking, is used. Under 8 s, several people, profiles or music only keep showing the last value.",

@@ -118,7 +118,54 @@ struct AboutUpdateHint: View {
     }
 }
 
+/// Top bar, next to the format: "Update available · 3.1.0" when GitHub has a newer version.
+/// Option (Settings › General › Updates), off by default. Hidden while recording/streaming and for a
+/// version turned off. Click: release page or "don't remind me"; it never downloads or installs.
+struct TopBarUpdateBadge: View {
+    @ObservedObject var upd = UpdateCheck.shared
+    @AppStorage(UpdateNotice.badgeKey) private var on = false
+    @ViewState private var showMenu = false
+
+    var body: some View {
+        if on, UpdateCheck.enabled, let n = upd.newerNotDismissed, !UpdateNotice.onAir {
+            Button { showMenu = true } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "arrow.up.circle.fill")
+                    Text(Lf("업데이트 있음 · %@", n.version))
+                }
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(.black)
+                .padding(.horizontal, 8).frame(height: 20)
+                .background(Color.yellow, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .help(Lf("새 버전 %@이 나왔습니다", n.version))
+            .popover(isPresented: $showMenu, arrowEdge: .bottom) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(Lf("새 버전 %@이 나왔습니다", n.version)).font(.system(size: 13, weight: .semibold))
+                    Text(L("업데이트를 권장합니다. 지금 버전도 그대로 쓸 수 있습니다. 방송이 끝난 뒤 설치하세요."))
+                        .font(.system(size: 11)).foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack {
+                        Button(L("이 버전 알림 끄기")) { upd.setDismissed(true, version: n.version); showMenu = false }
+                        Spacer()
+                        Button(L("다운로드 페이지 열기")) {
+                            NSWorkspace.shared.open(URL(string: n.url) ?? URL(string: UpdateCheck.fallbackPage)!)
+                            showMenu = false
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                }
+                .padding(14).frame(width: 340)
+            }
+        }
+    }
+}
+
 enum UpdateNotice {
+    /// Settings › General › Updates: the top-bar badge (off by default).
+    static let badgeKey = "updateBadgeInTopBar"
+
     /// Recording or streaming right now (no update UI and no request outside the pre-show check).
     static var onAir: Bool {
         guard let e = ProjectIO.engineRef else { return false }
