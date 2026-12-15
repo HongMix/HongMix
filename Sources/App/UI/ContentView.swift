@@ -558,6 +558,7 @@ struct TopBar: View {
                 .buttonStyle(.plain)
                 .help(Lf("방금 닫은 입력 되살리기: %@", "\(t)"))
             }
+            DemoChip()      // 3.0.1: only while a demo project is open
             Spacer()
             if !engine.lostInputs.isEmpty {
                 Text(Lf("⚠︎ 신호 끊김 %@", "\(engine.lostInputs.count)"))

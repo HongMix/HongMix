@@ -8,7 +8,8 @@ Runs against an already running HongMix TEST build on 127.0.0.1:8088 (API on, lo
 
 Before: back up the operator's settings (both defaults domains + Application Support), then
 HONGMIX_PREFS_BACKED_UP=1 scripts/regress/setprefs.sh, python3 scripts/regress/mkproject.py, and start the test build
-(`open -g -n <app>`, never steal focus). Afterwards restore the backup byte-for-byte and delete the test folder.
+(`open -g -n <app>`, never steal focus). The Browser cases need the animated test page served on 127.0.0.1:8767:
+`python3 -m http.server 8767 --bind 127.0.0.1 --directory scripts/regress/web` (3.0.1: page kept in the repo). Afterwards restore the backup byte-for-byte and delete the test folder.
 Results go to $HONGMIX_REGRESS_OUT/results.jsonl (see tlib.py); exit 1 on any FAIL.
 """
 import json, os, re, subprocess, sys

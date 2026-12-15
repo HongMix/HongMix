@@ -49,6 +49,33 @@ extension AppLanguage {
         if s.contains("\n") { return s.split(separator: "\n").map { L(String($0)) }.joined(separator: "\n") }   // 2.9.5: message + raw
         return L(s)
     }
+    /// Default names HongMix gives an input of this kind, in Korean (key = the en.json key). A name still equal to
+    /// one of them — in Korean or English, optionally with a short " 2" number — was left as HongMix named it, so it
+    /// follows the HongMix language (3.0.1: "기본 하단 자막" stayed after switching to English). Only the kind's own
+    /// defaults count, so a video the operator called "Clock" keeps its name.
+    static func defaultNameKeys(kind: InputKind, template: TitleTemplate?) -> [String] {
+        var keys = [kind.labelKey]
+        if kind == .title { keys += [template?.labelKey, "실시간 자막"].compactMap { $0 } }
+        if kind == .color { keys += ["A/V 싱크 측정", "테스트 신호"] }
+        return keys.filter { k in k.unicodeScalars.contains { (0xAC00...0xD7A3).contains($0.value) } }
+    }
+
+    /// `name` in the current language when it is an untouched default name of that input; nil otherwise.
+    static func localizedDefaultName(_ name: String, kind: InputKind, template: TitleTemplate?) -> String? {
+        var base = name, suffix = ""
+        if let r = name.range(of: #" [0-9]{1,2}$"#, options: .regularExpression) {
+            base = String(name[..<r.lowerBound]); suffix = String(name[r])
+        }
+        for k in defaultNameKeys(kind: kind, template: template) {
+            guard let en = english[k] else { continue }
+            if base == k || base == en {
+                let want = (current == .en ? en : k) + suffix
+                return want == name ? nil : want
+            }
+        }
+        return nil
+    }
+
     /// The caption label left at its default ("AI 자막" / "AI Captions") follows the HongMix language.
     static func captionLabel(_ s: String) -> String {
         s == "AI 자막" || s == "AI captions" || s == "AI Captions" ? L("AI 자막") : s

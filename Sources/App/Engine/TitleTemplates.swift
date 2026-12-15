@@ -52,37 +52,39 @@ enum TitleTemplate: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    var label: String {
+    /// Korean source text of the label (the en.json key): default input names are matched against it.
+    var labelKey: String {
         switch self {
-        case .lowerThird: return L("기본 하단 자막")
-        case .ltModern: return L("모던 (태그 + 바)")
-        case .ltMinimal: return L("미니멀 (라인)")
-        case .ltGradient: return L("그라데이션 바")
-        case .ltRight: return L("오른쪽 하단 자막")
-        case .nameStrap: return L("이름 자막 (중앙)")
-        case .ltTwoLine: return L("2줄 자막 (이름 + 소속)")
-        case .playerCard: return L("플레이어 카드 (칩)")
-        case .potDisplay: return L("팟 (POT)")
-        case .blindsBug: return L("블라인드 / 레벨")
-        case .playerVs: return L("헤즈업 VS")
-        case .fullText: return L("전체 화면 텍스트")
-        case .titleCard: return L("오프닝 타이틀 카드")
-        case .startingSoon: return L("곧 시작합니다 (카운트다운)")
-        case .brb: return L("잠시 후 계속됩니다")
-        case .quote: return L("인용구")
-        case .liveBug: return L("LIVE 표시")
-        case .social: return L("소셜 핸들")
-        case .logo: return L("로고 / 버그")
-        case .countdown: return L("카운트다운")
-        case .clock: return L("시계")
-        case .scoreboard: return L("스코어보드")
-        case .dataTable: return L("데이터 표 (순위 · 일정)")
-        case .nextUp: return L("다음 순서 (현재 + 다음 2개)")
-        case .ticker: return L("티커 (흐르는 자막)")
-        case .breakingTicker: return L("속보 티커")
-        case .liveCaptions: return L("실시간 자막 (음성 인식)")
+        case .lowerThird: return "기본 하단 자막"
+        case .ltModern: return "모던 (태그 + 바)"
+        case .ltMinimal: return "미니멀 (라인)"
+        case .ltGradient: return "그라데이션 바"
+        case .ltRight: return "오른쪽 하단 자막"
+        case .nameStrap: return "이름 자막 (중앙)"
+        case .ltTwoLine: return "2줄 자막 (이름 + 소속)"
+        case .playerCard: return "플레이어 카드 (칩)"
+        case .potDisplay: return "팟 (POT)"
+        case .blindsBug: return "블라인드 / 레벨"
+        case .playerVs: return "헤즈업 VS"
+        case .fullText: return "전체 화면 텍스트"
+        case .titleCard: return "오프닝 타이틀 카드"
+        case .startingSoon: return "곧 시작합니다 (카운트다운)"
+        case .brb: return "잠시 후 계속됩니다"
+        case .quote: return "인용구"
+        case .liveBug: return "LIVE 표시"
+        case .social: return "소셜 핸들"
+        case .logo: return "로고 / 버그"
+        case .countdown: return "카운트다운"
+        case .clock: return "시계"
+        case .scoreboard: return "스코어보드"
+        case .dataTable: return "데이터 표 (순위 · 일정)"
+        case .nextUp: return "다음 순서 (현재 + 다음 2개)"
+        case .ticker: return "티커 (흐르는 자막)"
+        case .breakingTicker: return "속보 티커"
+        case .liveCaptions: return "실시간 자막 (음성 인식)"
         }
     }
+    var label: String { L(labelKey) }
 
     var defaultAnimation: TitleAnimation {
         switch self {

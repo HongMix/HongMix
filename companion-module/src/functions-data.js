@@ -6567,7 +6567,8 @@ export default [
 					"videocall",
 					"multiview",
 					"ptz",
-					"statistics"
+					"statistics",
+					"demo"
 				]
 			}
 		]
@@ -8269,6 +8270,287 @@ export default [
 				"type": "file",
 				"optional": false,
 				"format": "name,path"
+			}
+		]
+	},
+	{
+		"name": "DemoStart",
+		"category": "System",
+		"en": "Opens a demo project (Help › Try a Demo Project): refused while on air or recording; the current project is saved first. This Mac only.",
+		"scope": "this Mac only",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": false,
+				"values": [
+					"interview",
+					"performance",
+					"basic"
+				]
+			}
+		]
+	},
+	{
+		"name": "DemoReturn",
+		"category": "System",
+		"en": "Closes the demo and reopens the project that was open before it, exactly as it was. This Mac only.",
+		"scope": "this Mac only",
+		"safe": true,
+		"args": []
+	},
+	{
+		"name": "SnapshotMultiView",
+		"category": "System",
+		"en": "on: renders Output 2 without an output; path: saves the first MultiView as PNG; off: stops.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": false,
+				"values": [
+					"on",
+					"off",
+					"path"
+				]
+			}
+		]
+	},
+	{
+		"name": "MainWindowSize",
+		"category": "System",
+		"en": "Sets the content size of the switcher window, or of the tool window named by id or title (not limited to the screen).",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "width,height[,window]"
+			}
+		]
+	},
+	{
+		"name": "SetLanguage",
+		"category": "System",
+		"en": "Switches the HongMix language like Settings › General.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": false,
+				"values": [
+					"ko",
+					"en"
+				]
+			}
+		]
+	},
+	{
+		"name": "DataSourceSet",
+		"category": "System",
+		"en": "Changes a data source setting (format, path, header, transpose, poll, autonextseconds, url) and reloads it.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "Name,key,value"
+			}
+		]
+	},
+	{
+		"name": "DataSourceRemove",
+		"category": "System",
+		"en": "Removes a data source and its bindings.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "Name"
+			}
+		]
+	},
+	{
+		"name": "DataSourceDump",
+		"category": "System",
+		"en": "Writes a data source's headers, rows, selected row and status as JSON.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "file",
+				"optional": false,
+				"format": "Name,file"
+			}
+		]
+	},
+	{
+		"name": "DataSourceResolve",
+		"category": "System",
+		"en": "Writes the address HongMix reads for a data source address (Google Sheets → CSV export).",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "file",
+				"optional": false,
+				"format": "file,address"
+			}
+		]
+	},
+	{
+		"name": "DataSourceTabs",
+		"category": "System",
+		"en": "Writes how many tabs a shared Google Sheet has.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "file",
+				"optional": false,
+				"format": "file,address"
+			}
+		]
+	},
+	{
+		"name": "DataSourcePathTree",
+		"category": "System",
+		"en": "Writes the Find Path tree of a data source (arrays, repeating elements, Excel sheets, with row counts) as JSON.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "file",
+				"optional": false,
+				"format": "Name,file"
+			}
+		]
+	},
+	{
+		"name": "UIAudit",
+		"category": "System",
+		"en": "QC: lists every button of the visible windows (press: presses the safe ones and records whether the UI changed) as JSON. With menubar: lists every menu-bar item and names items with no action.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "file",
+				"optional": false,
+				"format": "file[,press|menubar][,window]"
+			}
+		]
+	},
+	{
+		"name": "DataSourceFindPath",
+		"category": "System",
+		"en": "Opens Data Sources on that source with Find Path open.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": false,
+				"values": [
+					"Name",
+					"close"
+				]
+			}
+		]
+	},
+	{
+		"name": "TitleDump",
+		"category": "System",
+		"en": "Writes every field of a title (text, color, visible, image) as JSON.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": false,
+				"format": "… Value=file"
+			}
+		]
+	},
+	{
+		"name": "TestDump",
+		"category": "System",
+		"en": "Writes inputs (with slide counts) and Video Cue / Audio Player counts as JSON.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "file",
+				"optional": false,
+				"format": "file"
+			}
+		]
+	},
+	{
+		"name": "ProjectSaveTo",
+		"category": "System",
+		"en": "Saves the project to a file, like File › Save.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "file",
+				"optional": false,
+				"format": "file"
+			}
+		]
+	},
+	{
+		"name": "ProjectOpenFrom",
+		"category": "System",
+		"en": "Opens a project file, like File › Open (no panel, no on-air question).",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "file",
+				"optional": false,
+				"format": "file"
+			}
+		]
+	},
+	{
+		"name": "CaptionCorrect",
+		"category": "System",
+		"en": "Writes the text after a caption corrections CSV is applied.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": false,
+				"values": [
+					"outfile",
+					"csv",
+					"text"
+				]
 			}
 		]
 	},

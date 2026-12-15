@@ -28,6 +28,7 @@ struct NumberField: View {
         LabeledContent(title) {
             HStack(spacing: 6) {
                 TextField("", value: clamped, format: .number.grouping(.never))
+                    .accessibilityLabel(Text(title))
                     .textFieldStyle(.roundedBorder)
                     .multilineTextAlignment(.trailing)
                     .frame(width: width)
@@ -36,6 +37,7 @@ struct NumberField: View {
                 }
                 if step > 0 {
                     Stepper("", value: clamped, in: range, step: step).labelsHidden()
+                        .accessibilityLabel(Text(title))   // 3.0.1: VoiceOver names the arrows
                 }
             }
         }
@@ -71,6 +73,7 @@ struct DecimalField: View {
         LabeledContent(title) {
             HStack(spacing: 6) {
                 TextField("", value: clamped, format: .number.grouping(.never).precision(.fractionLength(0...max(0, digits))))
+                    .accessibilityLabel(Text(title))
                     .textFieldStyle(.roundedBorder)
                     .multilineTextAlignment(.trailing)
                     .frame(width: width)
@@ -79,6 +82,7 @@ struct DecimalField: View {
                 }
                 if step > 0 {
                     Stepper("", value: clamped, in: range, step: step).labelsHidden()
+                        .accessibilityLabel(Text(title))   // 3.0.1: VoiceOver names the arrows
                 }
             }
         }

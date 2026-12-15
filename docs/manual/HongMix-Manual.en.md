@@ -104,6 +104,23 @@ HongMix is not notarized by Apple yet, so macOS checks it once.
 2. Click **Open** in the warning dialog. From then on it opens normally.
 3. On the first launch the **Pre-show Check** window appears ([Chapter 11](#pre-show-check)). Look over the Mac and network status, then close it.
 
+### Try a demo project (3.0.1)
+
+<img src="../../screenshots/3.0.1/demo-window-en.png" width="560" alt="Try a Demo Project window">
+
+You can try HongMix right away without any cameras.
+
+1. Open **Help › Try a Demo Project…**.
+2. Pick a scene:
+   - **Interview**: one camera, AI background blur, a lower third, virtual PTZ on host and guest
+   - **Performance**: five cameras, name straps, replay, a multiview with waveform, vectorscope and audio
+   - **Basic (offline)**: test signal, opening title, lower third. Nothing to download
+3. Click **Start Demo**. Interview and Performance download free Pexels clips once to `~/Movies/HongMix/Demo`.
+4. The top bar shows **● Demo**. When you're done, click **Back to My Project**.
+
+- A demo can't start while on air or recording. Streaming, recording, NDI and DeckLink outputs are all off in the demo.
+- Your project is saved first and comes back exactly as it was. If you create or open another project during the demo, the saved one is kept as `demo-return-<time>.bmix`.
+
 ### Permissions
 
 macOS asks for permission the first time you use a feature. If you clicked **Don't Allow** by mistake, change it in **System Settings › Privacy & Security**.
@@ -249,6 +266,8 @@ The main window has the same layout as vMix.
 - **View › Modules**: add modules when the modules layout is on ([Appearance in Chapter 15](#appearance)).
 - **Window**: all the tool windows (Rundown, Data Sources, Audio Mixer, Replay, Scopes, PTZ Control, MultiView, Talent Cue, Remote Studio, Teleprompter, Scripts, Video Cue, MultiLayouts, plus Videohub, HyperDeck and Remote Guests when enabled), and **Zoom In** (⌘+) / **Zoom Out** (⌘−) / **Actual Size** (⌘0) for the interface.
 - **Tools**: appears next to Window only when **Settings › General › Extra features › Tools menu and ToolViewer** is on. It gathers the tool windows in one place, and **ToolViewer** (⇧⌘T) shows up to 4 tools on one screen (handy on a second monitor).
+
+<p align="center"><img src="../../screenshots/3.0.0/d-toolviewer-en.png" width="760" alt="ToolViewer"></p>
 
 > [!TIP]
 > **Use it when — interface zoom**
@@ -468,6 +487,8 @@ NDI input tiles carry a small **NDI** badge whose color shows the receive state.
 ### OMT
 
 **What it is**: Open Media Transport, an open network video protocol (an alternative to NDI).
+
+<p align="center"><img src="../../screenshots/3.0.0/d-omt-hint-en.png" width="480" alt="OMT hint"></p>
 
 HongMix does not include the OMT libraries. Install the official v1.0.0.19 files once from Terminal.
 
@@ -710,6 +731,10 @@ Use this when you want to use the same source again with a different position or
 ### Virtual PTZ (3.0.0)
 
 <img src="../../screenshots/3.0.0/09-vptz-editor-en.png" width="640" alt="Virtual PTZ window — shot boxes over the source and each input">
+
+<p align="center"><img src="../../screenshots/3.0.0/vptz-demo-en.gif" width="860" alt="Virtual PTZ demo"><br><sub>Left: one camera with the Virtual PTZ boxes (red = on air, green = next) · right: the main Program cutting (video: Artem Podrez / Pexels)</sub></p>
+
+<p align="center"><img src="../../screenshots/3.0.0/d-vptz-people-en.png" width="520" alt="People A, B and the red box"> <img src="../../screenshots/3.0.0/d-vptz-follow-en.png" width="300" alt="Auto-follow"> <img src="../../screenshots/3.0.0/d-vptz-create-en.png" width="300" alt="Create Virtual PTZ"></p>
 
 One camera, several shots. A Virtual PTZ input shows a moving part of another input's picture, so one wide camera (4K is best) can give you a **Host**, a **Guest** and a **Two-shot** at once. Each one is a normal input: Preview, Program, CUT/AUTO, MultiView, tally and recording all work.
 
@@ -1034,6 +1059,8 @@ Runs functions automatically when an input enters or leaves Program, enters or l
 
 <img src="../../screenshots/3.0.0/04-ccu-panel-en.png" width="640" alt="Camera Control — one-camera RCP panel">
 
+<p align="center"><img src="../../screenshots/3.0.0/d-ccu-controls-en.png" width="420" alt="CCU controls"> <img src="../../screenshots/3.0.0/d-ccu-scopes-en.png" width="420" alt="CCU scopes"></p>
+
 The **Camera Control** window adjusts the camera's own picture (exposure and white balance) for all your cameras from one wall, like a broadcast CCU / RCP.
 
 **How it differs from PTZ**: the **PTZ** window *moves* cameras (pan, tilt, zoom, presets, person tracking). **Camera Control** changes *how the picture looks*: iris, gain, shutter, white balance in the camera, plus **HongMix Correction** (HongMix's own color correction of that input). PTZ cameras also get a joystick, zoom and presets in the panel, so you rarely need both windows.
@@ -1061,6 +1088,8 @@ The **Camera Control** window adjusts the camera's own picture (exposure and whi
 > **Experimental (camera types other than VISCA, Sony control) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.**
 
 ### AR follow (3.0.0)
+
+<p align="center"><img src="../../screenshots/3.0.0/ar-follow-demo.gif" width="560" alt="AR follow demo"><br><sub>Video: Artem Podrez / Pexels</sub></p>
 
 A graphic (for example a name title) sticks above or below a person, horse or car in one camera and follows it.
 
@@ -1243,6 +1272,8 @@ Plug in a Behringer X-Touch (or a Mackie Control-compatible device) and its moto
 
 ### Audio Player (3.0.0)
 
+<p align="center"><img src="../../screenshots/3.0.0/d-audio-player-controls-en.png" width="480" alt="Audio Player"></p>
+
 A music player for walk-in music, breaks and stings, with playlists, shuffle, repeat and crossfade; its sound is one channel in the Audio Mixer.
 
 **Step by step**
@@ -1265,6 +1296,8 @@ A music player for walk-in music, breaks and stings, with playlists, shuffle, re
 
 ### Mute on one bus only, and POST / PRE labels (3.0.0)
 
+<p align="center"><img src="../../screenshots/3.0.0/d-safety-options-en.png" width="560" alt="Safety options"></p>
+
 Lets the audio key mute an input on one bus (or on Master only) while the other buses still get it, for example a host mic muted on the stream but kept in the IFB.
 
 **Step by step**
@@ -1285,6 +1318,8 @@ Lets the audio key mute an input on one bus (or on Master only) while the other 
 A click on a fader's dB scale, or on the empty sides of a strip, selects that strip (Master or a bus) instead of moving the fader. Only the fader groove and the fader cap move the level, so a stray click no longer changes a level on air. Nothing to set.
 
 ### Audio dropouts from NDI and SRT inputs (3.0.0)
+
+<p align="center"><img src="../../screenshots/3.0.0/d-lipsync-audio-en.png" width="480" alt="Lip sync and gap filling"></p>
 
 Tells HongMix's own audio gaps apart from the source's, and can hide very short gaps.
 
@@ -1350,7 +1385,9 @@ In **Window › Data Sources**, read Excel, CSV, JSON, XML/RSS, text and Google 
 
 #### Add a source
 
-1. Under **New Data Source**, enter a **Name** and a Google Sheets link, a URL, or a file path (or **Choose File…**), then click **Add**.
+1. Under **New Data Source**, enter a **Name** and a Google Sheets link, a URL, or a file path, then click **Add**.
+   - **Choose File…** takes CSV, TSV, Excel (.xlsx), JSON, XML, RSS and Atom files. The source is added right away with its format set (3.0.1).
+   - You can also **drag files onto the window**. For a JSON or XML file, **Find Path** opens right away.
 2. Select the source on the left and check its settings:
 
 | Setting | What it does |
@@ -1362,6 +1399,22 @@ In **Window › Data Sources**, read Excel, CSV, JSON, XML/RSS, text and Google 
 | **Rows ↔ columns** | For sheets laid out as "name \| value" lines: the first column becomes the column names |
 
 - A Google Sheet is only readable if it is shared as **Anyone with the link**.
+- Google Sheets addresses work as a share link (`…/edit?usp=sharing`), a tab link (`…/edit#gid=…`) or a Publish to web link (`…/pub…`). Pick the tab to read from the **Tab** menu (no tab in the address = first tab).
+- When a source can't be read, the status says why: tab (gid) not found, sheet not shared, address not found (404), file not found, or JSON/XML can't be read.
+
+#### Find Path (3.0.1)
+
+<img src="../../screenshots/3.0.1/finder-json-en.png" width="640" alt="Find Path — JSON tree and table preview">
+
+For JSON, XML and Excel you can click to pick the **Sheet / path** instead of typing it.
+
+1. Click **Find Path…** next to **Sheet / path**.
+2. In the tree on the left, click a **green array** (for XML, a **repeating** element). The right side previews **rows × columns** and the first three rows. Clicking something that isn't an array picks the array above it.
+3. Click **Use This Path**: the field is filled in and the source reloads right away.
+
+- For Excel, the sheets are listed with their row counts.
+
+<img src="../../screenshots/3.0.1/finder-xlsx-en.png" width="480" alt="Find Path — Excel sheet list">
 
 #### Link columns to title fields
 
@@ -1456,6 +1509,8 @@ In the cell popup, **Scopes · audio** turns a cell into a measuring instrument.
 
 
 ### Title Desk (3.0.0)
+
+<p align="center"><img src="../../screenshots/3.0.0/d-title-desk-card-en.png" width="300" alt="Title Desk card"> <img src="../../screenshots/3.0.0/d-title-desk-take-bar-en.png" width="560" alt="TAKE / OUT / NEXT"></p>
 
 One window to run every title of the show: see all of them as thumbnails, fix the text, and put the next one on air with one key.
 
@@ -1628,6 +1683,8 @@ While recording, the section shows **Time left on this disk** and the backup fil
 ### Streaming (STREAM)
 
 <img src="../../screenshots/2.8.2/01-stream-settings-en.png" width="640" alt="Streaming settings">
+
+<p align="center"><img src="../../screenshots/3.0.0/d-rtmps-target-en.png" width="480" alt="Verify TLS certificate"></p>
 
 1. Open **Streaming Settings** with the gear on **STREAM**. Click **Add Stream**.
 2. Choose YouTube, Twitch or another service under **Platform** and the **Recommended** settings (resolution and bitrate) are filled in. **↺ Use recommended** restores them, and **Official recommended settings** opens the platform's guidance page.
@@ -1965,6 +2022,8 @@ These keys work while the Replay window is in front. A key you also assigned in 
 
 
 ### Replay → Program transitions (3.0.0)
+
+<p align="center"><img src="../../screenshots/3.0.0/d-replay-to-program-en.png" width="480" alt="Replay → Program"></p>
 
 Choose how a replay goes to Program and how it comes back: Cut, Mix, Wipe or one of Stinger 1–4.
 
@@ -2570,6 +2629,8 @@ You can change it after stopping all outputs. Inputs are scaled to the program f
 | **Compact look** | Puts the top status row into the window background, makes audio channels smaller, and puts the transition tabs on one line | Off |
 | **Modules layout (experimental)** | A quick-control column between the inputs and the Audio Mixer (Video Cue · Talent Cue · Scoreboard · Replay · PTZ). Add modules in **View › Modules** | Off |
 | **Show the clock above the transition column** | The current time above the transition column | Off |
+
+<p align="center"><img src="../../screenshots/3.0.0/d-tile-options-en.png" width="480" alt="Input tile options"></p>
 
 > [!TIP]
 > **Use it when — compact look** you want to see more input tiles on one screen of a 13–14 inch laptop.
@@ -3342,6 +3403,8 @@ ME 2 is **off by default**. While it is off it renders nothing and costs no CPU 
 
 <img src="../../screenshots/3.0.0/01-me2-settings-en.png" width="640" alt="Settings › ME 2 — turn on in 3 steps">
 
+<p align="center"><img src="../../screenshots/3.0.0/d-me2-setup-en.png" width="520" alt="ME 2 setup in 3 steps"></p>
+
 Open **Settings › ME 2**:
 
 1. **Where does ME 2 go?** Tick Output 2–4, NDI and/or a monitor (for example Output 3 = the hall screen). NDI sends as "HongMix ME 2".
@@ -3353,6 +3416,8 @@ Then press **Turn ME 2 on**. With the ME 2 window chosen in step 3 it opens by i
 ### The ME 2 window
 
 <img src="../../screenshots/3.0.0/02-me2-window-en.png" width="640" alt="The ME 2 window">
+
+<p align="center"><img src="../../screenshots/3.0.0/d-me2-controls-en.png" width="520" alt="ME 2 controls"> <img src="../../screenshots/3.0.0/d-me2-multiview-layout-en.png" width="400" alt="ME 2 multiview"></p>
 
 - **Monitors.** Big **ME 2 PROGRAM** (red), **ME 2 PREVIEW** (green), and a small **ME 1 PROGRAM** to compare.
 - **Input cells.** 4, 8, 12 or 16 cells. Click = ME 2 Preview, double-click = straight to ME 2 Program, drag an input tile onto a cell to change it. Colours: orange = on ME 2 Program, green = on ME 2 Preview, red = on ME 1 (Program).

@@ -26,6 +26,23 @@ HongMix is not notarized by Apple yet, so macOS checks it once.
 2. Click **Open** in the warning dialog. From then on it opens normally.
 3. On the first launch the **Pre-show Check** window appears ([Chapter 11](11-on-air-safety.md#pre-show-check)). Look over the Mac and network status, then close it.
 
+## Try a demo project (3.0.1)
+
+<img src="../../screenshots/3.0.1/demo-window-en.png" width="560" alt="Try a Demo Project window">
+
+You can try HongMix right away without any cameras.
+
+1. Open **Help › Try a Demo Project…**.
+2. Pick a scene:
+   - **Interview**: one camera, AI background blur, a lower third, virtual PTZ on host and guest
+   - **Performance**: five cameras, name straps, replay, a multiview with waveform, vectorscope and audio
+   - **Basic (offline)**: test signal, opening title, lower third. Nothing to download
+3. Click **Start Demo**. Interview and Performance download free Pexels clips once to `~/Movies/HongMix/Demo`.
+4. The top bar shows **● Demo**. When you're done, click **Back to My Project**.
+
+- A demo can't start while on air or recording. Streaming, recording, NDI and DeckLink outputs are all off in the demo.
+- Your project is saved first and comes back exactly as it was. If you create or open another project during the demo, the saved one is kept as `demo-return-<time>.bmix`.
+
 ## Permissions
 
 macOS asks for permission the first time you use a feature. If you clicked **Don't Allow** by mistake, change it in **System Settings › Privacy & Security**.

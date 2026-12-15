@@ -1,0 +1,5 @@
+<!doctype html><html><body style="margin:0;background:#111"><canvas id=c width=1280 height=720></canvas>
+<script>const c=document.getElementById('c').getContext('2d');let t=0;
+function f(){t++;c.fillStyle='#111';c.fillRect(0,0,1280,720);c.fillStyle='hsl('+(t%360)+',80%,50%)';
+c.fillRect((t*7)%1280,300,120,120);c.fillStyle='#fff';c.font='48px sans-serif';
+c.fillText('HongMix regress '+location.search+' '+t,40,80);requestAnimationFrame(f)}f();</script></body></html>

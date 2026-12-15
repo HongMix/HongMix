@@ -782,7 +782,9 @@ static void pace(mc_input *in, session *s, int64_t pts_us) {
     s->last_pts_us = pts_us;
     int64_t target = s->base_wall_us + (pts_us - s->base_pts_us) * 1000 / rate;
     int64_t now = mc_now_us();
-    while (target > now && !wake_requested(in)) {
+    int raw_rate = atomic_load(&in->rate_milli);
+    // 3.0.1: a rate change ends the wait (0.1× waits ~0.33 s per frame; 1× must not sit that out)
+    while (target > now && !wake_requested(in) && atomic_load(&in->rate_milli) == raw_rate) {
         int64_t d = target - now;
         mc_sleep_us(d > 20000 ? 20000 : d);
         now = mc_now_us();
@@ -1052,8 +1054,11 @@ static void *video_release_thread(void *opaque) {
             int64_t period_us = s->nominal_fps_milli > 0
                 ? 1000000000LL / s->nominal_fps_milli
                 : 16667;
+            // 3.0.1: after a rate change the anchor still belongs to the old rate (0.1× → 1× made every
+            // queued frame look seconds late: ~1.75 s of dropped frames, a frozen picture on air). pace()
+            // re-anchors on the first frame at the new rate, so judge lateness only at an unchanged rate.
             if (s->base_pts_us != AV_NOPTS_VALUE && c->pos_us != AV_NOPTS_VALUE &&
-                c->pos_us >= s->base_pts_us) {
+                c->pos_us >= s->base_pts_us && rate == s->cur_rate_milli) {
                 int64_t target_us = s->base_wall_us +
                     (c->pos_us - s->base_pts_us) * 1000 / rate;
                 if (mc_now_us() - target_us > period_us * 3 / 2) {

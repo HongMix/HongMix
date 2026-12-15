@@ -59,10 +59,10 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Talent Cue & Prompter](#talent-cue--prompter) | 20 | 20 | 20 |
 | [Scoreboard](#scoreboard) | 4 | 4 | 4 |
 | [Rundown, Schedule & Scripts](#rundown-schedule--scripts) | 9 | 9 | 6 |
-| [Windows & UI](#windows--ui) | 17 | 18 | 18 |
+| [Windows & UI](#windows--ui) | 19 | 20 | 20 |
 | [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 87 | 96 | 74 |
-| [Test hooks](#appendix-test-hooks) | 23 | 23 | 23 |
-| **Total** | **549** | **743** | **338** |
+| [Test hooks](#appendix-test-hooks) | 39 | 39 | 39 |
+| **Total** | **567** | **761** | **356** |
 
 ## Transition
 
@@ -580,7 +580,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 
 | Function | Parameters | What it does |
 |---|---|---|
-| `OpenWindow` <sup>HM</sup> | Value=rundown\|replay\|scopes\|remotestudio\|avsync\|videohub\|hyperdeck\|datasources\|scripts\|audiomixer\|prompter\|talentcue\|videocue\|multilayouts\|toolviewer\|videocall\|multiview\|ptz\|statistics | Opens a tool window. |
+| `OpenWindow` <sup>HM</sup> | Value=rundown\|replay\|scopes\|remotestudio\|avsync\|videohub\|hyperdeck\|datasources\|scripts\|audiomixer\|prompter\|talentcue\|videocue\|multilayouts\|toolviewer\|videocall\|multiview\|ptz\|statistics\|demo | Opens a tool window. |
 | `CloseWindow` <sup>HM</sup> | Value=window title or OpenWindow id | Closes that window like ⌘W. |
 | `ModuleAdd` <sup>HM</sup> | Value=audioMixer\|videoCue\|talentCue\|scoreboard\|replay\|ptz\|prompter | Adds a module column to the main window. |
 | `ModuleClose` <sup>HM</sup> | Value=module | Closes the module column. |
@@ -597,6 +597,8 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `DoNotDisturbOnOff` <sup>HM</sup> |  | Toggles Do Not Disturb. |
 | `StartupCheck` <sup>HM</sup><br>also: `ShowStartupCheck` |  | Opens the pre-show check (signals, audio, storage, network, outputs). |
 | `ResizeWindow` <sup>HM</sup> | Value=width,height | Resizes the first titled window's content. |
+| `DemoStart` <sup>HM</sup> | Value=interview\|performance\|basic | Opens a demo project (Help › Try a Demo Project): refused while on air or recording; the current project is saved first. This Mac only. |
+| `DemoReturn` <sup>HM</sup> |  | Closes the demo and reopens the project that was open before it, exactly as it was. This Mac only. |
 
 ## Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)
 
@@ -747,6 +749,22 @@ For development and screenshots; don't use them on air. Functions marked “this
 | `DismissSheet` <sup>HM</sup> | Value=1\|2 | Answers the open sheet with button 1 or 2. | this Mac only |
 | `SnapshotAllWindows` <sup>HM</sup> | Value=folder | PNG of every visible HongMix window. | this Mac only |
 | `SnapshotView` <sup>HM</sup> | Value=name,path | Offscreen render of a view (works on a locked screen). | this Mac only |
+| `SnapshotMultiView` <sup>HM</sup> | Value=on\|off\|path | on: renders Output 2 without an output; path: saves the first MultiView as PNG; off: stops. | this Mac only |
+| `MainWindowSize` <sup>HM</sup> | Value=width,height[,window] | Sets the content size of the switcher window, or of the tool window named by id or title (not limited to the screen). | this Mac only |
+| `SetLanguage` <sup>HM</sup> | Value=ko\|en | Switches the HongMix language like Settings › General. | this Mac only |
+| `DataSourceSet` <sup>HM</sup> | Value=Name,key,value | Changes a data source setting (format, path, header, transpose, poll, autonextseconds, url) and reloads it. | this Mac only |
+| `DataSourceRemove` <sup>HM</sup> | Value=Name | Removes a data source and its bindings. | this Mac only |
+| `DataSourceDump` <sup>HM</sup> | Value=Name,file | Writes a data source's headers, rows, selected row and status as JSON. | this Mac only |
+| `DataSourceResolve` <sup>HM</sup> | Value=file,address | Writes the address HongMix reads for a data source address (Google Sheets → CSV export). | this Mac only |
+| `DataSourceTabs` <sup>HM</sup> | Value=file,address | Writes how many tabs a shared Google Sheet has. | this Mac only |
+| `DataSourcePathTree` <sup>HM</sup> | Value=Name,file | Writes the Find Path tree of a data source (arrays, repeating elements, Excel sheets, with row counts) as JSON. | this Mac only |
+| `UIAudit` <sup>HM</sup> | Value=file[,press\|menubar][,window] | QC: lists every button of the visible windows (press: presses the safe ones and records whether the UI changed) as JSON. With menubar: lists every menu-bar item and names items with no action. | this Mac only |
+| `DataSourceFindPath` <sup>HM</sup> | Value=Name\|close | Opens Data Sources on that source with Find Path open. | this Mac only |
+| `TitleDump` <sup>HM</sup> | Input=… Value=file | Writes every field of a title (text, color, visible, image) as JSON. | this Mac only |
+| `TestDump` <sup>HM</sup> | Value=file | Writes inputs (with slide counts) and Video Cue / Audio Player counts as JSON. | this Mac only |
+| `ProjectSaveTo` <sup>HM</sup> | Value=file | Saves the project to a file, like File › Save. | this Mac only |
+| `ProjectOpenFrom` <sup>HM</sup> | Value=file | Opens a project file, like File › Open (no panel, no on-air question). | this Mac only |
+| `CaptionCorrect` <sup>HM</sup> | Value=outfile\|csv\|text | Writes the text after a caption corrections CSV is applied. | this Mac only |
 | `AVSyncOpen` <sup>HM</sup> | Input, Value=face\|flash | Opens A/V Sync Measure on the input (face = Lip Sync Check, flash = Precise). | this Mac only |
 | `AVSyncClose` <sup>HM</sup> |  | Closes the A/V Sync Measure window like ⌘W (the measurement or check stops). | this Mac only |
 | `SnapshotWindow` <sup>HM</sup> | [Value=path] | PNG of the main window including the monitors. | this Mac only |

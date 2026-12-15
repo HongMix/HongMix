@@ -39,7 +39,9 @@ In **Window › Data Sources**, read Excel, CSV, JSON, XML/RSS, text and Google 
 
 ### Add a source
 
-1. Under **New Data Source**, enter a **Name** and a Google Sheets link, a URL, or a file path (or **Choose File…**), then click **Add**.
+1. Under **New Data Source**, enter a **Name** and a Google Sheets link, a URL, or a file path, then click **Add**.
+   - **Choose File…** takes CSV, TSV, Excel (.xlsx), JSON, XML, RSS and Atom files. The source is added right away with its format set (3.0.1).
+   - You can also **drag files onto the window**. For a JSON or XML file, **Find Path** opens right away.
 2. Select the source on the left and check its settings:
 
 | Setting | What it does |
@@ -51,6 +53,22 @@ In **Window › Data Sources**, read Excel, CSV, JSON, XML/RSS, text and Google 
 | **Rows ↔ columns** | For sheets laid out as "name \| value" lines: the first column becomes the column names |
 
 - A Google Sheet is only readable if it is shared as **Anyone with the link**.
+- Google Sheets addresses work as a share link (`…/edit?usp=sharing`), a tab link (`…/edit#gid=…`) or a Publish to web link (`…/pub…`). Pick the tab to read from the **Tab** menu (no tab in the address = first tab).
+- When a source can't be read, the status says why: tab (gid) not found, sheet not shared, address not found (404), file not found, or JSON/XML can't be read.
+
+### Find Path (3.0.1)
+
+<img src="../../screenshots/3.0.1/finder-json-en.png" width="640" alt="Find Path — JSON tree and table preview">
+
+For JSON, XML and Excel you can click to pick the **Sheet / path** instead of typing it.
+
+1. Click **Find Path…** next to **Sheet / path**.
+2. In the tree on the left, click a **green array** (for XML, a **repeating** element). The right side previews **rows × columns** and the first three rows. Clicking something that isn't an array picks the array above it.
+3. Click **Use This Path**: the field is filled in and the source reloads right away.
+
+- For Excel, the sheets are listed with their row counts.
+
+<img src="../../screenshots/3.0.1/finder-xlsx-en.png" width="480" alt="Find Path — Excel sheet list">
 
 ### Link columns to title fields
 

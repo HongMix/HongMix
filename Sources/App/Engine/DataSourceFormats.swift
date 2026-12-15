@@ -823,7 +823,12 @@ indirect enum JSONValue: Equatable {
             return true
         }
 
+        var depth = 0
         mutating func value() -> JSONValue? {
+            // 3.0.1: a document nested thousands deep would overflow the reader's stack — refuse it as bad JSON
+            depth += 1
+            defer { depth -= 1 }
+            guard depth <= 256 else { return nil }
             skip()
             guard i < c.count else { return nil }
             switch c[i] {
@@ -964,6 +969,8 @@ final class XMLNode {
 
         func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
                     qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
+            // 3.0.1: the readers walk the tree recursively — refuse absurd nesting instead of overflowing the stack
+            if stack.count >= 256 { parser.abortParsing(); return }
             let n = XMLNode(elementName, attributeDict)
             n.attrPairs = attributeDict.sorted { $0.key < $1.key }.filter { !$0.key.hasPrefix("xmlns") }
             if let top = stack.last { top.children.append(n) } else { root = n }
@@ -971,7 +978,7 @@ final class XMLNode {
         }
 
         func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
-            stack.removeLast()
+            if !stack.isEmpty { stack.removeLast() }
         }
 
         func parser(_ parser: XMLParser, foundCharacters string: String) { stack.last?.text += string }

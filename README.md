@@ -223,6 +223,7 @@
 ## 5-minute start
 
 1. **Install.** Download the PKG from [Releases](https://github.com/HongMix/HongMix/releases/latest) and open it. The first time, if macOS blocks HongMix, use **System Settings › Privacy & Security › Open Anyway** (see [Install](#install)).
+   - **No cameras yet?** **Help › Try a Demo Project…** opens a ready-made Interview, Performance or Basic show with all outputs off, and **Back to My Project** brings your own project back.
 2. **Add inputs.** **Add Input** (⌘I): a camera, an SRT or NDI feed, a file, a web page, or a **Test Signal**. Drag files straight onto the input area.
 3. **Set up outputs.** **STREAM ⚙** (pick a platform for recommended settings), **REC**, **EXTERNAL** (NDI / DeckLink) or **DISPLAY** for a monitor. Run **Pre-flight Check** and fix anything red.
 4. **Go live.** Click a tile to put it in Preview, press **Space** to CUT (or Return for Quick Play), start STREAM / REC. Turn on **Settings › General › Crash safety net (Backstage)** for automatic recovery.

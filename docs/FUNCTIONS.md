@@ -59,10 +59,10 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [Talent Cue · 프롬프터 (Talent/Prompter)](#talent-cue--프롬프터-talentprompter) | 20 | 20 | 20 |
 | [스코어보드 (Scoreboard)](#스코어보드-scoreboard) | 4 | 4 | 4 |
 | [런다운 · 예약 · 스크립트 (Rundown & Schedule)](#런다운--예약--스크립트-rundown--schedule) | 9 | 9 | 6 |
-| [창 · 화면 (Windows & UI)](#창--화면-windows--ui) | 17 | 18 | 18 |
+| [창 · 화면 (Windows & UI)](#창--화면-windows--ui) | 19 | 20 | 20 |
 | [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 87 | 96 | 74 |
-| [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 23 | 23 | 23 |
-| **합계** | **549** | **743** | **338** |
+| [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 39 | 39 | 39 |
+| **합계** | **567** | **761** | **356** |
 
 ## 전환 (Transition)
 
@@ -580,7 +580,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 
 | 함수 | 파라미터 | 동작 |
 |---|---|---|
-| `OpenWindow` <sup>HM</sup> | Value=rundown\|replay\|scopes\|remotestudio\|avsync\|videohub\|hyperdeck\|datasources\|scripts\|audiomixer\|prompter\|talentcue\|videocue\|multilayouts\|toolviewer\|videocall\|multiview\|ptz\|statistics | 도구 창을 엽니다. |
+| `OpenWindow` <sup>HM</sup> | Value=rundown\|replay\|scopes\|remotestudio\|avsync\|videohub\|hyperdeck\|datasources\|scripts\|audiomixer\|prompter\|talentcue\|videocue\|multilayouts\|toolviewer\|videocall\|multiview\|ptz\|statistics\|demo | 도구 창을 엽니다. |
 | `CloseWindow` <sup>HM</sup> | Value=window title or OpenWindow id | 제목이나 id가 맞는 창을 ⌘W처럼 닫습니다. |
 | `ModuleAdd` <sup>HM</sup> | Value=audioMixer\|videoCue\|talentCue\|scoreboard\|replay\|ptz\|prompter | 메인 창에 모듈 열을 추가합니다. |
 | `ModuleClose` <sup>HM</sup> | Value=module | 모듈 열을 닫습니다. |
@@ -597,6 +597,8 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `DoNotDisturbOnOff` <sup>HM</sup> |  | 방해금지를 토글합니다. |
 | `StartupCheck` <sup>HM</sup><br>같은 함수: `ShowStartupCheck` |  | 송출 전 점검 창(신호·오디오·저장 공간·네트워크·출력)을 엽니다. |
 | `ResizeWindow` <sup>HM</sup> | Value=width,height | 첫 번째 창의 내용 크기를 바꿉니다. |
+| `DemoStart` <sup>HM</sup> | Value=interview\|performance\|basic | 체험 프로젝트를 엽니다 (도움말 › 체험 프로젝트). ON AIR·녹화 중에는 거절하고, 지금 프로젝트는 먼저 저장합니다. 이 맥에서만 됩니다. |
+| `DemoReturn` <sup>HM</sup> |  | 체험을 끝내고 체험 전 프로젝트를 그대로 다시 엽니다. 이 맥에서만 됩니다. |
 
 ## 원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)
 
@@ -747,6 +749,22 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `DismissSheet` <sup>HM</sup> | Value=1\|2 | 열린 시트를 버튼 1·2로 답합니다. | 이 맥만 |
 | `SnapshotAllWindows` <sup>HM</sup> | Value=folder | 보이는 HongMix 창마다 PNG로 저장합니다. | 이 맥만 |
 | `SnapshotView` <sup>HM</sup> | Value=name,path | 화면 밖에서 뷰를 그려 저장합니다 (잠긴 화면에서도). | 이 맥만 |
+| `SnapshotMultiView` <sup>HM</sup> | Value=on\|off\|path | on: 출력 없이 Output 2를 그립니다. 경로: 첫 MultiView를 PNG로 저장. off: 멈춤. | 이 맥만 |
+| `MainWindowSize` <sup>HM</sup> | Value=width,height[,window] | 스위처 창(또는 ID·제목으로 고른 도구 창)의 내용 크기를 정합니다 (화면 크기 제한 없음). | 이 맥만 |
+| `SetLanguage` <sup>HM</sup> | Value=ko\|en | 설정 › 일반처럼 HongMix 언어를 바꿉니다. | 이 맥만 |
+| `DataSourceSet` <sup>HM</sup> | Value=Name,key,value | 데이터 소스 설정(format, path, header, transpose, poll, autonextseconds, url)을 바꾸고 다시 읽습니다. | 이 맥만 |
+| `DataSourceRemove` <sup>HM</sup> | Value=Name | 데이터 소스와 그 연결을 지웁니다. | 이 맥만 |
+| `DataSourceDump` <sup>HM</sup> | Value=Name,file | 데이터 소스의 제목·행·선택 행·상태를 JSON으로 씁니다. | 이 맥만 |
+| `DataSourceResolve` <sup>HM</sup> | Value=file,address | 데이터 소스 주소를 HongMix가 실제로 읽는 주소로 바꿔 씁니다 (Google Sheets → CSV). | 이 맥만 |
+| `DataSourceTabs` <sup>HM</sup> | Value=file,address | 공개 Google Sheet의 탭 수를 씁니다. | 이 맥만 |
+| `DataSourcePathTree` <sup>HM</sup> | Value=Name,file | 데이터 소스의 경로 찾기 트리(배열·반복 요소·Excel 시트와 행 수)를 JSON으로 씁니다. | 이 맥만 |
+| `UIAudit` <sup>HM</sup> | Value=file[,press\|menubar][,window] | QC: 보이는 창의 모든 버튼을 JSON으로 씁니다 (press: 안전한 버튼을 눌러 화면이 바뀌는지 기록). menubar: 메뉴 막대의 모든 항목을 적고, 동작이 없는 항목을 알려 줍니다. | 이 맥만 |
+| `DataSourceFindPath` <sup>HM</sup> | Value=Name\|close | 데이터 소스 창을 열고 그 소스의 경로 찾기를 엽니다. | 이 맥만 |
+| `TitleDump` <sup>HM</sup> | Input=… Value=file | 타이틀의 모든 필드(텍스트, 색, 보이기, 이미지)를 JSON으로 씁니다. | 이 맥만 |
+| `TestDump` <sup>HM</sup> | Value=file | 입력(슬라이드 수 포함)과 Video Cue·Audio Player 개수를 JSON으로 씁니다. | 이 맥만 |
+| `ProjectSaveTo` <sup>HM</sup> | Value=file | 파일 › 저장처럼 프로젝트를 파일로 저장합니다. | 이 맥만 |
+| `ProjectOpenFrom` <sup>HM</sup> | Value=file | 파일 › 열기처럼 프로젝트 파일을 엽니다 (창·확인 없이). | 이 맥만 |
+| `CaptionCorrect` <sup>HM</sup> | Value=outfile\|csv\|text | 자막 교정 CSV를 적용한 결과 문장을 씁니다. | 이 맥만 |
 | `AVSyncOpen` <sup>HM</sup> | Input, Value=face\|flash | 그 입력으로 A/V 싱크 측정 창을 엽니다 (face = 얼굴 싱크 검사, flash = 정밀). | 이 맥만 |
 | `AVSyncClose` <sup>HM</sup> |  | A/V 싱크 측정 창을 ⌘W처럼 닫습니다 (측정·검사가 멈춥니다). | 이 맥만 |
 | `SnapshotWindow` <sup>HM</sup> | [Value=path] | 모니터를 포함한 메인 창을 PNG로 저장합니다. | 이 맥만 |

@@ -2,6 +2,30 @@
 
 최신 버전이 위에 있습니다. 설치 파일은 [Releases](https://github.com/HongMix/HongMix/releases)에서 받으세요. [README](README.ko.md)로 돌아가기 · [English](CHANGELOG.md)
 
+## 3.0.1 — 체험 프로젝트, 경로 찾기, 안정성
+
+_미출시_
+
+**새 기능**
+- **체험 프로젝트** (도움말 › 체험 프로젝트…): 인터뷰 · 공연 · 기본(오프라인) 중 하나를 고르면 카메라 없이 바로 화면이 찹니다. ON AIR·녹화 중에는 시작하지 않고, 출력은 모두 꺼진 채로 열립니다. **원래 프로젝트로 돌아가기**를 누르면 내 프로젝트가 그대로 돌아옵니다.
+- **데이터 소스 › 경로 찾기**: JSON · XML · RSS · Atom은 트리에서, Excel은 시트 목록에서 표를 고르면 행 × 열과 미리보기가 나옵니다.
+- **파일 선택과 끌어다 놓기**가 CSV · TSV · Excel · JSON · XML · RSS · Atom을 모두 받고, 형식을 알아서 맞춥니다.
+- **Google Sheets**: 첫 탭이 아닌 시트에서 나던 HTTP 400을 고쳤습니다. 탭 메뉴가 생겼고, 읽지 못하면 이유를 알려 줍니다.
+- 입력 **기본 이름이 언어를 따라갑니다** (직접 지은 이름은 그대로).
+
+**고친 것**
+- Title Desk 창이 열린 채 다른 프로젝트를 열면 앱이 꺼지던 문제 (3.0.0).
+- 느린 재생에서 1배속으로 돌아올 때 1–2초 멈추던 문제, 0.25배속을 "멈춘 클립"으로 잘못 기록하던 문제.
+- 데이터를 읽는 도중 경로 · 첫 행 제목 · 행↔열을 바꾸면 무시되던 문제.
+- 수천 겹 중첩 JSON · XML 파일로 앱이 꺼질 수 있던 문제.
+- 체험 뒤 새 프로젝트를 열어도 리플레이가 체험 폴더에 저장되던 문제.
+- 언어를 바꿔도 메뉴 막대와 열린 창 제목이 그대로이던 문제. EN 화면 Title Desk 필터 번역 (On Air).
+- 숫자 칸 ± 버튼에 VoiceOver 이름을 붙였습니다.
+
+**개발**
+- 회귀 스크립트: `scripts/regress/dummy.py` (형식·기능 더미 261항목), `t301.py`, `uiaudit.py` (반응 없는 버튼·메뉴 점검), `shoot301.py` (전체 크기 촬영). Browser 시험 페이지를 `scripts/regress/web`에 넣었습니다.
+- 새 시험 함수 (이 Mac에서만): `SnapshotMultiView`, `MainWindowSize`, `DemoStart` / `DemoReturn`, `SetLanguage`, `DataSource*`, `TitleDump`, `TestDump`, `ProjectSaveTo` / `ProjectOpenFrom`, `CaptionCorrect`, `UIAudit`.
+
 ## 3.0.0 — ME 2, CCU, 가상 PTZ, 데이터 타이틀, GT 가져오기
 
 _2026-12-15 출시 · 게시하지 않은 2.9.6 내용을 모두 포함_

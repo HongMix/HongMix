@@ -19,6 +19,8 @@ final class DataSource: ObservableObject, Identifiable {
     fileprivate var lastFetch: Date = .distantPast
     fileprivate var lastAutoNext = Date()
     fileprivate var fetching = false
+    /// completions of fetches asked for while one was running (3.0.1: they run after the final read)
+    fileprivate var waiting: [() -> Void] = []
 
     init(_ c: DataSourceConfig) {
         id = c.id
@@ -26,26 +28,136 @@ final class DataSource: ObservableObject, Identifiable {
     }
 
     /// Google Sheets "…/spreadsheets/d/<id>/edit#gid=<gid>" → CSV export URL.
+    /// 3.0.1: the tab (gid) only when the address names one — "…/edit?usp=sharing" has none, and asking for
+    /// gid=0 failed with HTTP 400 on sheets whose first tab isn't 0; without a gid Google sends the first tab.
+    /// Published links (…/d/e/<id>/pub, pubhtml) stay published links, as CSV.
     static func resolvedURL(_ s: String) -> URL? {
         let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.hasPrefix("/") || t.hasPrefix("~") { return URL(fileURLWithPath: (t as NSString).expandingTildeInPath) }
         guard var comps = URLComponents(string: t) else { return nil }
-        if comps.host?.contains("docs.google.com") == true, comps.path.contains("/spreadsheets/d/"),
-           let r = comps.path.range(of: "/spreadsheets/d/") {
-            let rest = comps.path[r.upperBound...]
-            let sheetID = rest.split(separator: "/").first.map(String.init) ?? ""
-            var gid = "0"
-            if let f = comps.fragment, let g = f.components(separatedBy: "gid=").last, !g.isEmpty { gid = g }
-            if let g = comps.queryItems?.first(where: { $0.name == "gid" })?.value { gid = g }
+        guard let (sheetID, published) = googleSheet(comps) else { return comps.url }
+        let gid = googleGID(comps)
+        if published {
+            if comps.path.hasSuffix("/pubhtml") { comps.path = String(comps.path.dropLast(4)) }   // pubhtml → pub
+            var q = (comps.queryItems ?? []).filter { $0.name != "output" && $0.name != "single" && $0.name != "gid" }
+            q.append(URLQueryItem(name: "output", value: "csv"))
+            if let gid { q.append(URLQueryItem(name: "gid", value: gid)); q.append(URLQueryItem(name: "single", value: "true")) }
+            comps.queryItems = q
+        } else {
             comps.path = "/spreadsheets/d/\(sheetID)/export"
-            comps.queryItems = [URLQueryItem(name: "format", value: "csv"), URLQueryItem(name: "gid", value: gid)]
-            comps.fragment = nil
+            var q = [URLQueryItem(name: "format", value: "csv")]
+            if let gid { q.append(URLQueryItem(name: "gid", value: gid)) }
+            comps.queryItems = q
         }
+        comps.fragment = nil
         return comps.url
     }
 
+    /// The sheet id of a Google Sheets address, and whether it is a "Publish to web" link (/d/e/…).
+    static func googleSheet(_ comps: URLComponents) -> (String, Bool)? {
+        guard comps.host?.contains("docs.google.com") == true, let r = comps.path.range(of: "/spreadsheets/d/") else { return nil }
+        let parts = comps.path[r.upperBound...].split(separator: "/").map(String.init)
+        if parts.first == "e", parts.count > 1 { return (parts[1], true) }
+        guard let id = parts.first, !id.isEmpty else { return nil }
+        return (id, false)
+    }
+
+    /// The tab of a Google Sheets address: ?gid=…, or #gid=… (also "#gid=…&range=…"); nil = none named.
+    static func googleGID(_ comps: URLComponents) -> String? {
+        if let g = comps.queryItems?.first(where: { $0.name == "gid" })?.value, g.allSatisfy(\.isNumber), !g.isEmpty { return g }
+        for part in (comps.fragment ?? "").split(separator: "&") where part.hasPrefix("gid=") {
+            let g = String(part.dropFirst(4))
+            if !g.isEmpty, g.allSatisfy(\.isNumber) { return g }
+        }
+        return nil
+    }
+
+    /// `url` with its Google Sheets tab set to `gid` (nil = the first tab).
+    static func withGID(_ url: String, _ gid: String?) -> String {
+        guard var comps = URLComponents(string: url.trimmingCharacters(in: .whitespacesAndNewlines)), googleSheet(comps) != nil else { return url }
+        var q = (comps.queryItems ?? []).filter { $0.name != "gid" }
+        if let gid { q.append(URLQueryItem(name: "gid", value: gid)) }
+        comps.queryItems = q.isEmpty ? nil : q
+        let frag = (comps.fragment ?? "").split(separator: "&").filter { !$0.hasPrefix("gid=") }
+        comps.fragment = gid.map { (["gid=\($0)"] + frag.map(String.init)).joined(separator: "&") }
+            ?? (frag.isEmpty ? nil : frag.joined(separator: "&"))
+        return comps.string ?? url
+    }
+
+    /// Tabs of a shared Google Sheet (name, gid), read from its public "htmlview" page. Empty when the sheet
+    /// isn't shared or Google changes the page; the gid in the address still works then.
+    static func googleTabs(_ url: String, done: @escaping ([(name: String, gid: String)]) -> Void) {
+        guard let comps = URLComponents(string: url.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let (id, published) = googleSheet(comps), !published,
+              let page = URL(string: "https://docs.google.com/spreadsheets/d/\(id)/htmlview") else { done([]); return }
+        var req = URLRequest(url: page, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        req.setValue("HongMix", forHTTPHeaderField: "User-Agent")
+        URLSession.shared.dataTask(with: req) { d, resp, _ in
+            let html = d.map { String(decoding: $0, as: UTF8.self) } ?? ""
+            let tabs = (resp as? HTTPURLResponse)?.statusCode == 200 ? parseGoogleTabs(html) : []
+            DispatchQueue.main.async { done(tabs) }
+        }.resume()
+    }
+
+    static func parseGoogleTabs(_ html: String) -> [(name: String, gid: String)] {
+        guard let re = try? NSRegularExpression(pattern: #"items\.push\(\{name: "((?:[^"\\]|\\.)*)",.*?gid: "(\d+)""#) else { return [] }
+        var out: [(String, String)] = [], seen = Set<String>()
+        for m in re.matches(in: html, range: NSRange(html.startIndex..., in: html)) {
+            guard let n = Range(m.range(at: 1), in: html), let g = Range(m.range(at: 2), in: html) else { continue }
+            let gid = String(html[g])
+            if seen.insert(gid).inserted { out.append((unescapeJS(String(html[n])), gid)) }
+        }
+        return out
+    }
+
+    /// "\x26" / "\u00e9" / "\/" escapes of a JavaScript string literal.
+    static func unescapeJS(_ s: String) -> String {
+        var out = "", it = Array(s.unicodeScalars), i = 0
+        while i < it.count {
+            let c = it[i]
+            if c == "\\", i + 1 < it.count {
+                let n = it[i + 1]
+                func hex(_ len: Int) -> Unicode.Scalar? {
+                    guard i + 2 + len <= it.count else { return nil }
+                    return UInt32(String(String.UnicodeScalarView(it[(i + 2)..<(i + 2 + len)])), radix: 16).flatMap(Unicode.Scalar.init)
+                }
+                if n == "x", let u = hex(2) { out.unicodeScalars.append(u); i += 4; continue }
+                if n == "u", let u = hex(4) { out.unicodeScalars.append(u); i += 6; continue }
+                out.unicodeScalars.append(n == "n" ? "\n" : n == "t" ? "\t" : n); i += 2; continue
+            }
+            out.unicodeScalars.append(c); i += 1
+        }
+        return out
+    }
+
+    /// Why a web read failed, in words the operator can act on (3.0.1: every failure used to say "check sharing").
+    static func httpMessage(_ code: Int, url: URL, body: Data?) -> String {
+        let google = url.host?.contains("docs.google.com") == true
+        switch code {
+        case 400 where google: return Lf("HTTP %@ — 시트 탭(gid)을 찾을 수 없습니다. 탭을 다시 고르거나 주소에서 gid를 지우세요", "\(code)")
+        case 401, 403: return google ? Lf("HTTP %@ — 시트가 공개되지 않았습니다. 공유 → '링크가 있는 모든 사용자'로 바꾸세요", "\(code)")
+                                     : Lf("HTTP %@ — 접근이 거부되었습니다", "\(code)")
+        case 404: return Lf("HTTP %@ — 주소를 찾을 수 없습니다", "\(code)")
+        case 500...599: return Lf("HTTP %@ — 서버 오류입니다. 잠시 뒤 다시 시도합니다", "\(code)")
+        default: return Lf("HTTP %@", "\(code)")
+        }
+    }
+
+    /// Google answers a private sheet with its sign-in page (HTTP 200, HTML) instead of CSV.
+    static func isGoogleSignInPage(_ d: Data, url: URL) -> Bool {
+        guard url.host?.contains("google.com") == true else { return false }
+        let head = String(decoding: d.prefix(600), as: UTF8.self).lowercased()
+        return head.contains("<!doctype html") || head.contains("<html")
+    }
+
+    /// The settings that change what a read returns (row, auto next, poll… don't).
+    static func sameRead(_ a: DataSourceConfig, _ b: DataSourceConfig) -> Bool {
+        a.url == b.url && a.format == b.format && a.path == b.path && a.hasHeader == b.hasHeader && a.transpose == b.transpose
+    }
+
     func fetch(completion: @escaping () -> Void) {
-        guard !fetching, let url = DataSource.resolvedURL(config.url) else {
+        if fetching { waiting.append(completion); return }
+        guard let url = DataSource.resolvedURL(config.url) else {
             if DataSource.resolvedURL(config.url) == nil { status = L("주소를 해석할 수 없음") }
             return
         }
@@ -68,6 +180,12 @@ final class DataSource: ObservableObject, Identifiable {
                 DispatchQueue.main.async {
                     guard let self = self else { return }
                     self.fetching = false
+                    let extra = self.waiting
+                    self.waiting = []
+                    let completion: () -> Void = { completion(); extra.forEach { $0() } }
+                    // 3.0.1: the address, sheet/path, header or rows↔columns changed while this read ran
+                    // (that fetch waited above): this result is stale, read again with the new settings.
+                    if !DataSource.sameRead(cfg, self.config) { self.fetch(completion: completion); return }
                     guard let table else {
                         self.status = Lf("불러오기 실패: %@", "\(message ?? "")")
                         if !self.failed {
@@ -92,17 +210,23 @@ final class DataSource: ObservableObject, Identifiable {
         }
         if url.isFileURL {
             DispatchQueue.global(qos: .utility).async {
-                if let d = try? Data(contentsOf: url) { finish(d, nil) } else { finish(nil, L("파일 없음")) }
+                if let d = try? Data(contentsOf: url) { finish(d, nil) }
+                else { finish(nil, FileManager.default.fileExists(atPath: url.path) ? L("파일을 읽을 수 없음 (권한 확인)") : Lf("파일 없음: %@", url.lastPathComponent)) }
             }
         } else {
             var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
             req.setValue("HongMix", forHTTPHeaderField: "User-Agent")
             URLSession.shared.dataTask(with: req) { d, resp, e in
                 let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                let final = resp?.url ?? url
                 if let d = d, code < 400 {
-                    finish(d, nil)
+                    if DataSource.isGoogleSignInPage(d, url: final) {
+                        finish(nil, L("시트가 공개되지 않았습니다. 공유 → '링크가 있는 모든 사용자'로 바꾸세요"))
+                    } else {
+                        finish(d, nil)
+                    }
                 } else {
-                    finish(nil, e?.localizedDescription ?? Lf("HTTP %@ — 시트를 '링크가 있는 모든 사용자'로 공유했는지 확인", "\(code)"))
+                    finish(nil, e?.localizedDescription ?? DataSource.httpMessage(code, url: url, body: d))
                 }
             }.resume()
         }
@@ -148,6 +272,8 @@ final class DataSource: ObservableObject, Identifiable {
 final class DataSourceManager: ObservableObject {
     @Published var sources: [DataSource] = []
     @Published var bindings: [DataBinding] = []
+    /// 3.0.1: the source whose "Find path…" window is open (set after adding a JSON / XML file)
+    @Published var pathFinderFor: UUID? = nil
     weak var engine: SwitcherEngine?
     private var timer: Timer?
     /// Titles whose new data waits for them to leave the air (a source with "freeze while on air").

@@ -2,6 +2,30 @@
 
 Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix/releases). Back to the [README](README.md) · [한국어](CHANGELOG.ko.md)
 
+## 3.0.1 — Demo project, Find Path, stability
+
+_Unreleased_
+
+**New**
+- **Demo project** (Help › Try a Demo Project…): pick Interview, Performance or Basic (offline) and the switcher fills up with no cameras. It won't start while on air or recording, and it opens with every output off. **Back to My Project** brings your project back as it was.
+- **Data Sources › Find Path**: pick a table from a tree (JSON, XML, RSS, Atom) or a sheet list (Excel) and see its rows × columns and a preview.
+- **Choose File… and drag and drop** take CSV, TSV, Excel, JSON, XML, RSS and Atom, and set the format for you.
+- **Google Sheets**: fixed HTTP 400 on sheets other than the first tab. A Tab menu was added, and when a sheet can't be read the error says why.
+- **Default input names follow the language** (names you typed stay as they are).
+
+**Fixed**
+- The app quit when another project was opened with Title Desk open (3.0.0).
+- A 1–2 s freeze going from slow motion back to 1×; 0.25× logged as a frozen clip.
+- Changing a data source's path, header or rows ↔ columns while it was loading was ignored.
+- A JSON or XML file nested thousands deep could crash the app.
+- After the demo, a new project kept recording Replay into the demo folder.
+- The menu bar and open window titles kept the old language after a switch. The English Title Desk filter now says On Air.
+- VoiceOver names the ± arrows of number fields.
+
+**Development**
+- Regression scripts: `scripts/regress/dummy.py` (261 format and feature checks), `t301.py`, `uiaudit.py` (dead buttons and menus), `shoot301.py` (full-size shots). The Browser test page lives in `scripts/regress/web`.
+- New test functions (this Mac only): `SnapshotMultiView`, `MainWindowSize`, `DemoStart` / `DemoReturn`, `SetLanguage`, `DataSource*`, `TitleDump`, `TestDump`, `ProjectSaveTo` / `ProjectOpenFrom`, `CaptionCorrect`, `UIAudit`.
+
 ## 3.0.0 — ME 2, CCU, Virtual PTZ, data titles, GT import
 
 _Released 2026-12-15 · includes everything from the unreleased 2.9.6_

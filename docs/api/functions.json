@@ -9333,7 +9333,7 @@
  {
   "name": "OpenWindow",
   "section": "Windows & UI",
-  "params": "Value=rundown|replay|scopes|remotestudio|avsync|videohub|hyperdeck|datasources|scripts|audiomixer|prompter|talentcue|videocue|multilayouts|toolviewer|videocall|multiview|ptz|statistics",
+  "params": "Value=rundown|replay|scopes|remotestudio|avsync|videohub|hyperdeck|datasources|scripts|audiomixer|prompter|talentcue|videocue|multilayouts|toolviewer|videocall|multiview|ptz|statistics|demo",
   "en": "Opens a tool window.",
   "ko": "도구 창을 엽니다.",
   "aliases": [],
@@ -9363,7 +9363,8 @@
      "videocall",
      "multiview",
      "ptz",
-     "statistics"
+     "statistics",
+     "demo"
     ]
    }
   ],
@@ -11714,6 +11715,413 @@
   "category": "System",
   "state": [],
   "since": "2.9.4",
+  "safe": false
+ },
+ {
+  "name": "DemoStart",
+  "section": "Windows & UI",
+  "params": "Value=interview|performance|basic",
+  "en": "Opens a demo project (Help › Try a Demo Project): refused while on air or recording; the current project is saved first. This Mac only.",
+  "ko": "체험 프로젝트를 엽니다 (도움말 › 체험 프로젝트). ON AIR·녹화 중에는 거절하고, 지금 프로젝트는 먼저 저장합니다. 이 맥에서만 됩니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": false,
+    "values": [
+     "interview",
+     "performance",
+     "basic"
+    ]
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": true
+ },
+ {
+  "name": "DemoReturn",
+  "section": "Windows & UI",
+  "params": "",
+  "en": "Closes the demo and reopens the project that was open before it, exactly as it was. This Mac only.",
+  "ko": "체험을 끝내고 체험 전 프로젝트를 그대로 다시 엽니다. 이 맥에서만 됩니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": true
+ },
+ {
+  "name": "SnapshotMultiView",
+  "section": "Test hooks",
+  "params": "Value=on|off|path",
+  "en": "on: renders Output 2 without an output; path: saves the first MultiView as PNG; off: stops.",
+  "ko": "on: 출력 없이 Output 2를 그립니다. 경로: 첫 MultiView를 PNG로 저장. off: 멈춤.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": false,
+    "values": [
+     "on",
+     "off",
+     "path"
+    ]
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
+ },
+ {
+  "name": "MainWindowSize",
+  "section": "Test hooks",
+  "params": "Value=width,height[,window]",
+  "en": "Sets the content size of the switcher window, or of the tool window named by id or title (not limited to the screen).",
+  "ko": "스위처 창(또는 ID·제목으로 고른 도구 창)의 내용 크기를 정합니다 (화면 크기 제한 없음).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "width,height[,window]"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
+ },
+ {
+  "name": "SetLanguage",
+  "section": "Test hooks",
+  "params": "Value=ko|en",
+  "en": "Switches the HongMix language like Settings › General.",
+  "ko": "설정 › 일반처럼 HongMix 언어를 바꿉니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": false,
+    "values": [
+     "ko",
+     "en"
+    ]
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
+ },
+ {
+  "name": "DataSourceSet",
+  "section": "Test hooks",
+  "params": "Value=Name,key,value",
+  "en": "Changes a data source setting (format, path, header, transpose, poll, autonextseconds, url) and reloads it.",
+  "ko": "데이터 소스 설정(format, path, header, transpose, poll, autonextseconds, url)을 바꾸고 다시 읽습니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "Name,key,value"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
+ },
+ {
+  "name": "DataSourceRemove",
+  "section": "Test hooks",
+  "params": "Value=Name",
+  "en": "Removes a data source and its bindings.",
+  "ko": "데이터 소스와 그 연결을 지웁니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "Name"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
+ },
+ {
+  "name": "DataSourceDump",
+  "section": "Test hooks",
+  "params": "Value=Name,file",
+  "en": "Writes a data source's headers, rows, selected row and status as JSON.",
+  "ko": "데이터 소스의 제목·행·선택 행·상태를 JSON으로 씁니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "file",
+    "optional": false,
+    "format": "Name,file"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
+ },
+ {
+  "name": "DataSourceResolve",
+  "section": "Test hooks",
+  "params": "Value=file,address",
+  "en": "Writes the address HongMix reads for a data source address (Google Sheets → CSV export).",
+  "ko": "데이터 소스 주소를 HongMix가 실제로 읽는 주소로 바꿔 씁니다 (Google Sheets → CSV).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "file",
+    "optional": false,
+    "format": "file,address"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
+ },
+ {
+  "name": "DataSourceTabs",
+  "section": "Test hooks",
+  "params": "Value=file,address",
+  "en": "Writes how many tabs a shared Google Sheet has.",
+  "ko": "공개 Google Sheet의 탭 수를 씁니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "file",
+    "optional": false,
+    "format": "file,address"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
+ },
+ {
+  "name": "DataSourcePathTree",
+  "section": "Test hooks",
+  "params": "Value=Name,file",
+  "en": "Writes the Find Path tree of a data source (arrays, repeating elements, Excel sheets, with row counts) as JSON.",
+  "ko": "데이터 소스의 경로 찾기 트리(배열·반복 요소·Excel 시트와 행 수)를 JSON으로 씁니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "file",
+    "optional": false,
+    "format": "Name,file"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
+ },
+ {
+  "name": "UIAudit",
+  "section": "Test hooks",
+  "params": "Value=file[,press|menubar][,window]",
+  "en": "QC: lists every button of the visible windows (press: presses the safe ones and records whether the UI changed) as JSON. With menubar: lists every menu-bar item and names items with no action.",
+  "ko": "QC: 보이는 창의 모든 버튼을 JSON으로 씁니다 (press: 안전한 버튼을 눌러 화면이 바뀌는지 기록). menubar: 메뉴 막대의 모든 항목을 적고, 동작이 없는 항목을 알려 줍니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "file",
+    "optional": false,
+    "format": "file[,press|menubar][,window]"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
+ },
+ {
+  "name": "DataSourceFindPath",
+  "section": "Test hooks",
+  "params": "Value=Name|close",
+  "en": "Opens Data Sources on that source with Find Path open.",
+  "ko": "데이터 소스 창을 열고 그 소스의 경로 찾기를 엽니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": false,
+    "values": [
+     "Name",
+     "close"
+    ]
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
+ },
+ {
+  "name": "TitleDump",
+  "section": "Test hooks",
+  "params": "Input=… Value=file",
+  "en": "Writes every field of a title (text, color, visible, image) as JSON.",
+  "ko": "타이틀의 모든 필드(텍스트, 색, 보이기, 이미지)를 JSON으로 씁니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": false,
+    "format": "… Value=file"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
+ },
+ {
+  "name": "TestDump",
+  "section": "Test hooks",
+  "params": "Value=file",
+  "en": "Writes inputs (with slide counts) and Video Cue / Audio Player counts as JSON.",
+  "ko": "입력(슬라이드 수 포함)과 Video Cue·Audio Player 개수를 JSON으로 씁니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "file",
+    "optional": false,
+    "format": "file"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
+ },
+ {
+  "name": "ProjectSaveTo",
+  "section": "Test hooks",
+  "params": "Value=file",
+  "en": "Saves the project to a file, like File › Save.",
+  "ko": "파일 › 저장처럼 프로젝트를 파일로 저장합니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "file",
+    "optional": false,
+    "format": "file"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
+ },
+ {
+  "name": "ProjectOpenFrom",
+  "section": "Test hooks",
+  "params": "Value=file",
+  "en": "Opens a project file, like File › Open (no panel, no on-air question).",
+  "ko": "파일 › 열기처럼 프로젝트 파일을 엽니다 (창·확인 없이).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "file",
+    "optional": false,
+    "format": "file"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
+ },
+ {
+  "name": "CaptionCorrect",
+  "section": "Test hooks",
+  "params": "Value=outfile|csv|text",
+  "en": "Writes the text after a caption corrections CSV is applied.",
+  "ko": "자막 교정 CSV를 적용한 결과 문장을 씁니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": false,
+    "values": [
+     "outfile",
+     "csv",
+     "text"
+    ]
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
   "safe": false
  },
  {

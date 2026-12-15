@@ -39,12 +39,8 @@ struct DataSourcesSheet: View {
                             HStack {
                                 Button(L("파일 선택…")) {
                                     let p = NSOpenPanel()
-                                    p.allowedContentTypes = [.commaSeparatedText, .tabSeparatedText, .plainText, .json, .xml]
-                                        + ["xlsx", "xlsm", "rss", "atom"].compactMap { UTType(filenameExtension: $0) }
-                                    if p.runModal() == .OK, let u = p.url {
-                                        newURL = u.path
-                                        if newName.isEmpty { newName = u.deletingPathExtension().lastPathComponent }
-                                    }
+                                    p.allowedContentTypes = DataSourceFiles.types
+                                    if p.runModal() == .OK, let u = p.url { addFile(u) }
                                 }
                                 Spacer()
                                 Button(L("추가")) {
@@ -84,9 +80,52 @@ struct DataSourcesSheet: View {
             .padding()
         }
         .frame(minWidth: 980, minHeight: 640)
-        .onAppear { if selected == nil { selected = manager.sources.first?.id } }
+        .onAppear { if let f = manager.pathFinderFor { selected = f } else if selected == nil { selected = manager.sources.first?.id } }
+        .onChange(of: manager.pathFinderFor) { f in if let f { selected = f } }
+        // 3.0.1: drop CSV / TSV / Excel / JSON / XML / RSS files anywhere on the window
+        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
+            for p in providers {
+                _ = p.loadObject(ofClass: URL.self) { u, _ in
+                    guard let u, DataSourceFiles.accepts(u) else { return }
+                    DispatchQueue.main.async { addFile(u) }
+                }
+            }
+            return true
+        }
+    }
+
+    /// A chosen or dropped file becomes a source right away, its format set from the file.
+    private func addFile(_ u: URL) {
+        var c = DataSourceConfig(name: newName.isEmpty ? u.deletingPathExtension().lastPathComponent : newName, url: u.path)
+        c.format = DataSourceFiles.format(u)
+        manager.add(c)
+        selected = c.id
+        if c.format == .json || c.format == .xml { manager.pathFinderFor = c.id }   // 3.0.1: show the tree right away
+        newName = ""
+        newURL = ""
     }
 }
+
+/// Files a data source can read (3.0.1: the picker and drag and drop take every supported format).
+enum DataSourceFiles {
+    static let extensions = ["csv", "tsv", "tab", "txt", "xlsx", "xlsm", "json", "geojson", "xml", "rss", "atom"]
+    static var types: [UTType] {
+        [.commaSeparatedText, .tabSeparatedText, .plainText, .json, .xml]
+            + extensions.compactMap { UTType(filenameExtension: $0) }
+    }
+    static func accepts(_ u: URL) -> Bool { extensions.contains(u.pathExtension.lowercased()) }
+    static func format(_ u: URL) -> DataFormat {
+        switch u.pathExtension.lowercased() {
+        case "xlsx", "xlsm": return .excel
+        case "json", "geojson": return .json
+        case "xml", "rss", "atom": return .xml
+        case "txt": return .text
+        default: return .csv
+        }
+    }
+}
+
+struct GoogleTab: Identifiable, Equatable { let name: String; let gid: String; var id: String { gid } }
 
 private struct SourceRow: View {
     @ObservedObject var source: DataSource
@@ -114,6 +153,12 @@ private struct SourceDetail: View {
     @ViewState private var bindSeparator = "  •  "
 
     private var titles: [TitleInput] { engine.inputs.compactMap { $0 as? TitleInput } }
+    /// 3.0.1: tabs of a shared Google Sheet (loaded when the source is shown)
+    @ViewState private var googleTabs: [GoogleTab] = []
+    private var isGoogle: Bool {
+        URLComponents(string: source.config.url).flatMap { DataSource.googleSheet($0) }.map { !$0.1 } ?? false
+    }
+    private var currentGID: String? { URLComponents(string: source.config.url).flatMap { DataSource.googleGID($0) } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -143,11 +188,30 @@ private struct SourceDetail: View {
                 }
                 .frame(width: 220)
                 .onChange(of: source.config.format) { _ in source.fetch { manager.apply() } }
+                if isGoogle {
+                    Picker(L("탭"), selection: Binding(get: { currentGID ?? "" }, set: { g in
+                        source.config.url = DataSource.withGID(source.config.url, g.isEmpty ? nil : g)
+                        source.fetch { manager.apply() }
+                    })) {
+                        Text(L("첫 탭")).tag("")
+                        ForEach(googleTabs) { t in Text(t.name).tag(t.gid) }
+                        if let g = currentGID, !googleTabs.contains(where: { $0.gid == g }) { Text("gid \(g)").tag(g) }
+                    }
+                    .frame(width: 220)
+                    .help(L("Google Sheets 탭 (공개된 시트의 탭 목록)"))
+                    .onAppear { loadTabs() }
+                    .onChange(of: source.id) { _ in loadTabs() }
+                }
                 TextField(L("시트 / 경로"), text: $source.config.path, prompt: Text(DataSourceDetailText.pathPrompt(source.config.format)))
                     .textFieldStyle(.roundedBorder)
                     .frame(maxWidth: 280)
                     .help(L("Excel: 시트 이름 또는 번호 · JSON: 배열까지의 키 (예: data.items) · XML: 반복되는 요소 이름 (예: item). 비우면 자동"))
                     .onSubmit { source.fetch { manager.apply() } }
+                if [.json, .xml, .excel, .auto].contains(source.config.format) {
+                    Button { manager.pathFinderFor = source.id } label: { Label(L("경로 찾기…"), systemImage: "magnifyingglass") }
+                        .fixedSize()
+                        .help(L("JSON · XML 트리나 Excel 시트 목록에서 눌러 고르고, 표 미리보기로 확인합니다"))
+                }
                 Spacer(minLength: 0)
             }
             // row control
@@ -302,6 +366,13 @@ private struct SourceDetail: View {
             }
         }
         .padding(12)
+        .sheet(isPresented: Binding(get: { manager.pathFinderFor == source.id }, set: { if !$0 { manager.pathFinderFor = nil } })) {
+            DataPathFinderView(source: source, onUse: { path in
+                source.config.path = path
+                manager.pathFinderFor = nil
+                source.fetch { manager.select(source, row: 0) }
+            }, onCancel: { manager.pathFinderFor = nil })
+        }
     }
 }
 
@@ -353,6 +424,16 @@ enum DataSourceDetailText {
         case .image: return f.kind == .image
         case .table: return f.kind == .table
         case .color, .visible: return true
+        }
+    }
+}
+
+extension SourceDetail {
+    fileprivate func loadTabs() {
+        let url = source.config.url
+        DataSource.googleTabs(url) { tabs in
+            guard url == source.config.url || DataSource.withGID(url, nil) == DataSource.withGID(source.config.url, nil) else { return }
+            googleTabs = tabs.map { GoogleTab(name: $0.name, gid: $0.gid) }
         }
     }
 }

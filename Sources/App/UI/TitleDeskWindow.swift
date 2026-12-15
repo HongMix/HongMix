@@ -218,8 +218,11 @@ struct TitleDeskWindow: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 14) {
                         ForEach(Array(desk.doc.groups.enumerated()), id: \.element.id) { gi, g in
-                            let cards = g.cards.filter { matches($0, group: gi, number: numbers[$0.id] ?? 0) }
-                            if !cards.isEmpty || (search.isEmpty && filter == 0) {
+                            // 3.0.1: opening another project shrinks groups while SwiftUI may still render an old
+                            // row with its old index (crash: index out of range) — draw only rows still in place.
+                            let live = gi < desk.doc.groups.count && desk.doc.groups[gi].id == g.id
+                            let cards = live ? g.cards.filter { matches($0, group: gi, number: numbers[$0.id] ?? 0) } : []
+                            if live && (!cards.isEmpty || (search.isEmpty && filter == 0)) {
                                 VStack(alignment: .leading, spacing: 8) {
                                     sectionHeader(g, index: gi)
                                     LazyVGrid(columns: [GridItem(.adaptive(minimum: thumbWidth, maximum: thumbWidth), spacing: 10, alignment: .topLeading)],
@@ -271,7 +274,7 @@ struct TitleDeskWindow: View {
     }
 
     private func overlayPicker(_ gi: Int) -> some View {
-        Picker("", selection: groupBinding(desk.doc.groups[gi].id).overlay) {
+        Picker("", selection: groupBinding(grp(gi).id).overlay) {
             ForEach(1...SwitcherEngine.overlayCount, id: \.self) { Text("OV \($0)").tag($0) }
         }
         .labelsHidden().fixedSize()
@@ -281,10 +284,11 @@ struct TitleDeskWindow: View {
     private func groupMenu(_ gi: Int) -> some View {
         Menu {
             Button(L("페이지 추가 (지금 글자로)")) { undoable(L("페이지 추가")) { desk.addCard(group: gi, engine) } }
-            Button(desk.doc.groups[gi].data == nil ? L("데이터 연결…") : L("데이터 연결 바꾸기…")) { linking = desk.doc.groups[gi].id }
-            Toggle(L("켜기/끄기 버튼 (점수판·로고)"), isOn: groupBinding(desk.doc.groups[gi].id).toggle)
+            Button(grp(gi).data == nil ? L("데이터 연결…") : L("데이터 연결 바꾸기…")) { linking = grp(gi).id }
+            Toggle(L("켜기/끄기 버튼 (점수판·로고)"), isOn: groupBinding(grp(gi).id).toggle)
             if TitleDeskEngine.ar != nil {
-                Toggle(L("AR 따라가기 (실험)"), isOn: Binding(get: { desk.doc.groups[gi].ar != nil }, set: { on in
+                Toggle(L("AR 따라가기 (실험)"), isOn: Binding(get: { grp(gi).ar != nil }, set: { on in
+                    guard desk.doc.groups.indices.contains(gi) else { return }
                     desk.doc.groups[gi].ar = on ? TitleDeskAR() : nil
                     for c in desk.doc.groups[gi].cards.indices { desk.doc.groups[gi].cards[c].outOnCut = on }
                 }))
@@ -325,7 +329,7 @@ struct TitleDeskWindow: View {
                 Text("\(number)").font(.system(size: 11, weight: .heavy, design: .monospaced)).foregroundColor(onAir || isNext ? .white : .orange)
                 Text(c.name.isEmpty ? L("(이름 없음)") : c.name).font(.system(size: 11)).lineLimit(1)
                 if c.row != nil { Text(String(format: L("행 %d"), (c.row ?? 0) + 1)).font(.system(size: 9)).foregroundColor(.secondary) }
-                if desk.doc.groups[gi].toggle { Spacer(minLength: 2); onOffKey(c, onAir: onAir) }
+                if grp(gi).toggle { Spacer(minLength: 2); onOffKey(c, onAir: onAir) }
             }
             .padding(.horizontal, 3)
             if let info = desk.dataInfo(c, group: gi, engine) {
@@ -357,7 +361,7 @@ struct TitleDeskWindow: View {
         if c.row != nil {
             Button(L("데이터 없이 (지금 글자로 고정)")) {
                 undoable(L("데이터 없이")) {
-                    if let i = desk.doc.groups[gi].cards.firstIndex(where: { $0.id == c.id }) {
+                    if desk.doc.groups.indices.contains(gi), let i = desk.doc.groups[gi].cards.firstIndex(where: { $0.id == c.id }) {
                         var f = desk.effective(c, group: gi, engine); f.row = nil; f.typed = []
                         desk.doc.groups[gi].cards[i] = f
                     }
@@ -391,10 +395,12 @@ struct TitleDeskWindow: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 4, pinnedViews: .sectionHeaders) {
                     ForEach(Array(desk.doc.groups.enumerated()), id: \.element.id) { gi, g in
+                        if gi < desk.doc.groups.count && desk.doc.groups[gi].id == g.id {   // see gallery (3.0.1)
                         Section {
                             ForEach(g.cards) { c in cardRow(c, group: gi, number: numbers[c.id] ?? 0).id(c.id) }
                         } header: {
                             sectionHeader(g, index: gi).padding(.vertical, 4).background(Color(nsColor: .windowBackgroundColor))
+                        }
                         }
                     }
                 }
@@ -422,7 +428,7 @@ struct TitleDeskWindow: View {
                 }
             }
             Spacer(minLength: 0)
-            if onAir, let h = desk.holdUntil[desk.doc.groups[gi].overlay], h.card == c.id {
+            if onAir, let h = desk.holdUntil[grp(gi).overlay], h.card == c.id {
                 Text("\(max(0, Int(h.until.timeIntervalSinceNow.rounded(.up)))) s")
                     .font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundColor(Theme.program)
             }
@@ -431,7 +437,7 @@ struct TitleDeskWindow: View {
                     .help(L("방송 중인 글자와 다릅니다. UPDATE(⌘↩) 또는 TAKE로 새 글자가 나갑니다"))
             }
             if empty { Text("!").font(.system(size: 10, weight: .heavy)).foregroundColor(.orange).help(L("데이터에 빈 칸이 있습니다")) }
-            if desk.doc.groups[gi].toggle {
+            if grp(gi).toggle {
                 onOffKey(c, onAir: onAir)
             } else if onAir {
                 Text("ON AIR").font(.system(size: 9, weight: .heavy)).foregroundColor(.white).padding(.horizontal, 4).background(Theme.program)
@@ -499,7 +505,7 @@ struct TitleDeskWindow: View {
     /// in green with the title already where it will follow.
     private func arPreview(group gi: Int, _ cam: InputSource, _ host: TitleDeskARHost) -> some View {
         let target = TitleDeskPlan.arTarget(picked: desk.arPick, people: arPeople, other: arOther, again: host.again)
-        let ar = desk.doc.groups[gi].ar ?? TitleDeskAR()
+        let ar = grp(gi).ar ?? TitleDeskAR()
         var shift = CGVector.zero
         if let target, let c = previewContent, let t = nextTitle {
             let a = t.airAdjust
@@ -664,12 +670,12 @@ struct TitleDeskWindow: View {
     private func arOptions(_ gi: Int) -> some View {
         HStack(spacing: 10) {
             Text(L("AR 실험")).font(.system(size: 10, weight: .heavy)).foregroundColor(.yellow)
-            Picker("", selection: Binding(get: { desk.doc.groups[gi].ar?.camera }, set: { desk.doc.groups[gi].ar?.camera = $0 })) {
+            Picker("", selection: Binding(get: { grp(gi).ar?.camera }, set: { if desk.doc.groups.indices.contains(gi) { desk.doc.groups[gi].ar?.camera = $0 } })) {
                 Text(L("Program 카메라")).tag(UUID?.none)
                 ForEach(engine.inputs.filter { !($0 is TitleInput) }, id: \.id) { Text($0.name).tag(Optional($0.id)) }
             }
             .labelsHidden().frame(minWidth: 150, maxWidth: 200)
-            Picker("", selection: Binding(get: { desk.doc.groups[gi].ar?.anchor ?? "above" }, set: { desk.doc.groups[gi].ar?.anchor = $0 })) {
+            Picker("", selection: Binding(get: { grp(gi).ar?.anchor ?? "above" }, set: { if desk.doc.groups.indices.contains(gi) { desk.doc.groups[gi].ar?.anchor = $0 } })) {
                 Text(L("위")).tag("above")
                 Text(L("아래")).tag("below")
                 Text(L("왼쪽")).tag("left")
@@ -778,6 +784,12 @@ struct TitleDeskWindow: View {
     }
 
     /// Bindings by id, not by index: a section or card removed meanwhile (an input deleted, a sync) must not crash.
+    /// The group at a row's index, or a blank one when that row is stale (3.0.1: a project with fewer
+    /// titles was opened while SwiftUI still drew the old rows — reading groups[gi] crashed).
+    private func grp(_ gi: Int) -> TitleDeskGroup {
+        desk.doc.groups.indices.contains(gi) ? desk.doc.groups[gi] : TitleDeskGroup(title: UUID())
+    }
+
     private func groupBinding(_ id: UUID) -> Binding<TitleDeskGroup> {
         Binding(get: { desk.doc.groups.first { $0.id == id } ?? TitleDeskGroup(title: UUID()) },
                 set: { v in if let k = desk.doc.groups.firstIndex(where: { $0.id == id }) { desk.doc.groups[k] = v } })

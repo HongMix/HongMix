@@ -15,32 +15,34 @@ enum InputKind: String, Codable, CaseIterable {
     /// Sound only, no picture (audio device input, Audio Player): no tile picture, never a video source.
     var isAudioOnly: Bool { self == .audio || self == .audioPlayer }
 
-    var label: String {
+    /// Korean source text of the label (the en.json key): default input names are matched against it.
+    var labelKey: String {
         switch self {
-        case .camera: return L("카메라/캡처")
-        case .media: return L("미디어 파일")
-        case .stream: return L("스트림 (SRT/RTMP/URL)")
+        case .camera: return "카메라/캡처"
+        case .media: return "미디어 파일"
+        case .stream: return "스트림 (SRT/RTMP/URL)"
         case .ndi: return "NDI"
         case .omt: return "OMT"
         case .decklink: return "DeckLink"
-        case .color: return L("컬러/컬러바")
-        case .image: return L("이미지")
-        case .title: return L("타이틀 (GT)")
-        case .screen: return L("화면/창 캡처")
-        case .browser: return L("웹 브라우저")
-        case .audio: return L("오디오 입력")
+        case .color: return "컬러/컬러바"
+        case .image: return "이미지"
+        case .title: return "타이틀 (GT)"
+        case .screen: return "화면/창 캡처"
+        case .browser: return "웹 브라우저"
+        case .audio: return "오디오 입력"
         case .replay: return "Instant Replay"
         case .videoCue: return "Video Cue"
         case .audioPlayer: return "Audio Player"
-        case .photos: return L("사진 (슬라이드쇼)")
-        case .pdfSlides: return L("PDF 슬라이드")
-        case .virtualSet: return L("가상 세트")
+        case .photos: return "사진 (슬라이드쇼)"
+        case .pdfSlides: return "PDF 슬라이드"
+        case .virtualSet: return "가상 세트"
         case .multiLayout: return "MultiLayout"
         case .videoCall: return "Remote Guest"
-        case .clock: return L("시계")
-        case .prompter: return L("텔레프롬프터")
+        case .clock: return "시계"
+        case .prompter: return "텔레프롬프터"
         }
     }
+    var label: String { L(labelKey) }
 
     var symbol: String {
         switch self {

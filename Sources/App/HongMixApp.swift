@@ -73,38 +73,7 @@ struct HongMixApp: App {
                     HangWatchdog.start()                            // 2.9.6: a frozen main thread leaves stacks
                 }
         }
-        .commands {
-            CommandGroup(replacing: .newItem) {
-                Button(L("새 프로젝트")) { ProjectIO.newProject(engine) }
-                    .keyboardShortcut("n")
-                Button(L("프로젝트 열기…")) { ProjectIO.open(into: engine) }
-                    .keyboardShortcut("o")
-                // here, not in .saveItem: on macOS 26 the replaced .saveItem group isn't shown (only the system Close)
-                Button(L("프로젝트 저장…")) { ProjectIO.save(engine) }
-                    .keyboardShortcut("s")
-            }
-            CommandGroup(replacing: .saveItem) {
-                // ⌘W itself is handled in AppDelegate's key monitor (also reaches sheets with a focused text field).
-                Button(L("창 닫기")) { WindowCloser.closeFront() }
-                    .keyboardShortcut("w")
-            }
-            InterfaceZoomCommands()
-            ModuleCommands(engine: engine)
-            CommandGroup(after: .appInfo) {
-                Button(L("Audio Unit 플러그인") + "…") { AUPluginManagerWindow.show() }
-                Button(L("시작 전 점검…")) { StartupCheckWindow.show(engine: engine) }
-                Button(L("로그 보기")) {          // the file only exists after the first line: then show the folder
-                    try? FileManager.default.createDirectory(at: AppLog.folder, withIntermediateDirectories: true)
-                    if FileManager.default.fileExists(atPath: AppLog.url.path) { NSWorkspace.shared.activateFileViewerSelecting([AppLog.url]) }
-                    else { NSWorkspace.shared.open(AppLog.folder) }
-                }
-            }
-            ToolsCommands()
-            CommandGroup(replacing: .appTermination) {
-                Button(L("HongMix 종료")) { ProjectIO.requestQuit() }
-                    .keyboardShortcut("q")
-            }
-        }
+        .commands { AppMenuCommands(engine: engine) }   // 3.0.1: its own Commands, so it follows a language switch
 
         Window("Rundown", id: "rundown") {
             RundownView(rundown: engine.rundown)
@@ -346,11 +315,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Window id → Korean title key, for the windows declared with `Window(L(…), id:)` (the rest are English names).
+    static let translatedWindowTitles: [String: String] = [
+        "avsync": "A/V 싱크 측정", "audiomatrix": "오디오 매트릭스", "auxmatrix": "AUX 영상 매트릭스",
+        "stingers": "Stinger 설정", "colormatch": "카메라 색 맞춤", DetailedEQ.windowID: "상세 EQ",
+        "statistics": "통계 및 모니터링",
+    ]
+
+    @MainActor static func retitleWindows() {
+        for w in NSApp.windows {
+            guard let raw = w.identifier?.rawValue else { continue }
+            // SwiftUI names scene windows "<id>-AppWindow-<n>"
+            let id = raw.components(separatedBy: "-AppWindow").first ?? raw
+            if let key = translatedWindowTitles[id] { w.title = L(key) }
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         RecoveryModel.shared.loadPending()   // restarted by Backstage: what was live (before anything overwrites it)
         CrashNotice.checkOnLaunch()          // a crash last time: offer the report for a bug report
         BackstageLink.start()                // crash safety net, from the very start (not after the launch screen)
         AppLanguage.syncSystemLanguage()      // system menus / file panels in the HongMix language (GitHub #7)
+        // 3.0.1: tool windows whose title is translated keep the old language once open — retitle them live
+        NotificationCenter.default.addObserver(forName: .hongMixLanguageChanged, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { Self.retitleWindows() }
+        }
         NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(handleQuitEvent(_:withReplyEvent:)),
                                                      forEventClass: AEEventClass(kCoreEventClass),
                                                      andEventID: AEEventID(kAEQuitApplication))
@@ -631,6 +620,7 @@ enum ProjectIO {
 
     static func newProject(_ engine: SwitcherEngine) {
         guard confirmReplace(engine) else { return }
+        MainActor.assumeIsolated { DemoSession.shared.projectReplaced() }      // 3.0.1: a demo ends here (its saved project is kept)
         // 2.8.10: a new project keeps the scan too (was: 1080i50 silently became 1080p50)
         let empty = ProjectFile(formatID: engine.format.id, interlaced: engine.scanInterlaced ? true : nil, inputs: [], outputs: [], programIndex: nil,
                                 previewIndex: nil, transitions: nil, masterVolume: 1)
@@ -661,6 +651,7 @@ enum ProjectIO {
             let data = try Data(contentsOf: url)
             let project = try JSONDecoder().decode(ProjectFile.self, from: data)
             guard confirmReplace(engine) else { return }
+            MainActor.assumeIsolated { DemoSession.shared.projectReplaced() }  // 3.0.1
             engine.load(project: project)
             AppLog.info("Project opened: \(url.path)")
         } catch {
@@ -735,11 +726,57 @@ enum WindowCloser {
 }
 
 /// View › Modules, only with the modules layout on (Settings › General).
+/// The menu-bar groups of the app itself. A Commands struct redraws only when state it reads changes, so each one
+/// reads the language: switching Korean ↔ English renames the menu bar at once (3.0.1).
+struct AppMenuCommands: Commands {
+    let engine: SwitcherEngine
+    @AppStorage(AppLanguage.defaultsKey) private var language = AppLanguage.current.rawValue
+
+    var body: some Commands {
+        let _ = language
+        CommandGroup(replacing: .newItem) {
+            Button(L("새 프로젝트")) { ProjectIO.newProject(engine) }
+                .keyboardShortcut("n")
+            Button(L("프로젝트 열기…")) { ProjectIO.open(into: engine) }
+                .keyboardShortcut("o")
+            // here, not in .saveItem: on macOS 26 the replaced .saveItem group isn't shown (only the system Close)
+            Button(L("프로젝트 저장…")) { ProjectIO.save(engine) }
+                .keyboardShortcut("s")
+        }
+        CommandGroup(replacing: .saveItem) {
+            // ⌘W itself is handled in AppDelegate's key monitor (also reaches sheets with a focused text field).
+            Button(L("창 닫기")) { WindowCloser.closeFront() }
+                .keyboardShortcut("w")
+        }
+        InterfaceZoomCommands()
+        ModuleCommands(engine: engine)
+        CommandGroup(after: .appInfo) {
+            Button(L("Audio Unit 플러그인") + "…") { AUPluginManagerWindow.show() }
+            Button(L("시작 전 점검…")) { StartupCheckWindow.show(engine: engine) }
+            Button(L("로그 보기")) {          // the file only exists after the first line: then show the folder
+                try? FileManager.default.createDirectory(at: AppLog.folder, withIntermediateDirectories: true)
+                if FileManager.default.fileExists(atPath: AppLog.url.path) { NSWorkspace.shared.activateFileViewerSelecting([AppLog.url]) }
+                else { NSWorkspace.shared.open(AppLog.folder) }
+            }
+        }
+        ToolsCommands()
+        CommandGroup(after: .help) {      // 3.0.1: one-click demo project (DemoProject.swift)
+            Button(L("체험 프로젝트…")) { DemoWindow.show(engine: engine) }
+        }
+        CommandGroup(replacing: .appTermination) {
+            Button(L("HongMix 종료")) { ProjectIO.requestQuit() }
+                .keyboardShortcut("q")
+        }
+    }
+}
+
 struct ModuleCommands: Commands {
     let engine: SwitcherEngine
     @AppStorage(ModulesLayout.key) private var on = false
+    @AppStorage(AppLanguage.defaultsKey) private var language = AppLanguage.current.rawValue
 
     var body: some Commands {
+        let _ = language
         CommandGroup(after: .sidebar) {
             if on { Menu(L("모듈")) { ModuleMenuItems(engine: engine) } }
         }
@@ -852,7 +889,10 @@ private struct ZoomDropRouter: NSViewRepresentable {
 struct InterfaceZoomCommands: Commands {
     @AppStorage(InterfaceZoom.key) private var zoom = 1.0
 
+    @AppStorage(AppLanguage.defaultsKey) private var language = AppLanguage.current.rawValue
+
     var body: some Commands {
+        let _ = language
         CommandGroup(after: .windowSize) {
             Divider()
             Button(L("인터페이스 확대")) { zoom = InterfaceZoom.step(zoom, by: 1) }
@@ -877,7 +917,10 @@ enum ToolsMenu {
 struct ToolsCommands: Commands {
     @AppStorage(ToolsMenu.key) private var on = false
 
+    @AppStorage(AppLanguage.defaultsKey) private var language = AppLanguage.current.rawValue
+
     var body: some Commands {
+        let _ = language
         // its own menu next to Window (only with the option on)
         if on {
             CommandMenu("Tools") { ToolsMenuItems() }

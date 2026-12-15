@@ -104,6 +104,23 @@ HongMix는 아직 Apple 공증을 받지 않아 macOS가 한 번 확인합니다
 2. 경고 창에서 **열기**를 누릅니다. 다음부터는 그냥 열립니다.
 3. 처음 켜면 **시작 전 점검** 창이 뜹니다 ([11장](#시작-전-점검)). 맥 상태와 네트워크를 훑어보고 닫으면 됩니다.
 
+### 체험 프로젝트 (3.0.1)
+
+<img src="../../screenshots/3.0.1/demo-window-ko.png" width="560" alt="체험 프로젝트 창">
+
+카메라가 없어도 HongMix를 바로 써 볼 수 있습니다.
+
+1. **도움말 › 체험 프로젝트…**를 엽니다.
+2. 장면을 고릅니다.
+   - **인터뷰**: 카메라 1대, AI 배경 흐림, 하단 자막, 진행자·게스트 가상 PTZ
+   - **공연**: 카메라 5대, 이름 자막, 리플레이, 멀티뷰(파형·벡터·오디오)
+   - **기본 (오프라인)**: 테스트 신호, 오프닝 타이틀, 하단 자막. 내려받기가 없습니다
+3. **체험 시작**을 누릅니다. 인터뷰·공연은 처음 한 번만 Pexels 무료 영상을 `~/Movies/HongMix/Demo`에 내려받습니다.
+4. 위 막대에 **● 체험 중**이 보입니다. 끝나면 **원래 프로젝트로 돌아가기**를 누릅니다.
+
+- ON AIR나 녹화 중에는 시작할 수 없습니다. 송출·녹화·NDI·DeckLink 출력은 모두 꺼진 채로 열립니다.
+- 체험 전 프로젝트는 저장해 두었다가 그대로 되돌립니다. 체험 중에 다른 프로젝트를 새로 만들거나 열면 저장해 둔 프로젝트는 `demo-return-<시각>.bmix`로 보관됩니다.
+
 ### 권한
 
 기능을 처음 쓸 때 macOS가 권한을 묻습니다. 실수로 **허용 안 함**을 눌렀다면 **시스템 설정 › 개인정보 보호 및 보안**에서 바꾸세요.
@@ -249,6 +266,8 @@ HongMix는 **장비가 하나도 없어도 정상적으로 켜집니다.** 쓰�
 - **보기 › 모듈**: 모듈 열을 켰을 때 모듈을 추가합니다 ([15장 화면 모양](#화면-모양)).
 - **윈도우**: 모든 도구 창(Rundown, Data Sources, Audio Mixer, Replay, Scopes, PTZ Control, MultiView, Talent Cue, Remote Studio, Teleprompter, Scripts, Video Cue, MultiLayouts, 그리고 켰다면 Videohub·HyperDeck·Remote Guests)과 **인터페이스 확대**(⌘+) / **인터페이스 축소**(⌘−) / **실제 크기**(⌘0).
 - **Tools**: **설정 › 일반 › 추가 기능 › Tools 메뉴와 ToolViewer**를 켰을 때만 윈도우 옆에 생깁니다. 도구 창을 한곳에 모으고, **ToolViewer**(⇧⌘T)는 도구 4개까지 한 화면에 보여 줍니다(두 번째 모니터용).
+
+<p align="center"><img src="../../screenshots/3.0.0/d-toolviewer-ko.png" width="760" alt="ToolViewer"></p>
 
 > [!TIP]
 > **이럴 때 쓰세요 — 인터페이스 확대/축소**
@@ -468,6 +487,8 @@ NDI 입력 타일에는 작은 **NDI** 표시가 붙고, 색이 수신 상태를
 ### OMT
 
 **무엇인가**: Open Media Transport, 공개된 네트워크 영상 프로토콜입니다(NDI의 대안).
+
+<p align="center"><img src="../../screenshots/3.0.0/d-omt-hint-ko.png" width="480" alt="OMT 안내"></p>
 
 HongMix에는 OMT 라이브러리가 들어 있지 않습니다. 터미널에서 공식 v1.0.0.19 파일을 한 번 설치합니다.
 
@@ -710,6 +731,10 @@ sudo rm /usr/local/lib/libomt.dylib /usr/local/lib/libvmx.dylib
 ### 가상 PTZ (3.0.0)
 
 <img src="../../screenshots/3.0.0/09-vptz-editor-ko.png" width="640" alt="가상 PTZ 창 — 원본 위의 샷 상자와 각 입력">
+
+<p align="center"><img src="../../screenshots/3.0.0/vptz-demo-ko.gif" width="860" alt="가상 PTZ 데모"><br><sub>왼쪽: 카메라 1대와 가상 PTZ 상자 (빨강 = 송출, 초록 = 다음) · 오른쪽: 메인 Program 컷 (영상: Artem Podrez / Pexels)</sub></p>
+
+<p align="center"><img src="../../screenshots/3.0.0/d-vptz-people-ko.png" width="520" alt="사람 A·B와 빨간 상자"> <img src="../../screenshots/3.0.0/d-vptz-follow-ko.png" width="300" alt="자동 따라가기"> <img src="../../screenshots/3.0.0/d-vptz-create-ko.png" width="300" alt="가상 PTZ 만들기"></p>
 
 카메라 하나로 여러 샷을 만듭니다. 가상 PTZ 입력은 다른 입력 화면의 일부를 잘라 움직이며 보여 줍니다. 그래서 넓게 찍는 카메라 한 대(4K면 더 좋음)로 **진행자**, **게스트**, **투샷**을 동시에 만들 수 있습니다. 각각 보통 입력과 같아서 Preview, Program, CUT/AUTO, 멀티뷰, 탤리, 녹화가 모두 됩니다.
 
@@ -1034,6 +1059,8 @@ Apple Silicon과 macOS 26 이상에서 저해상도 소스(예: 720p 웹캠, 오
 
 <img src="../../screenshots/3.0.0/04-ccu-panel-ko.png" width="640" alt="Camera Control — 한 카메라 RCP 패널">
 
+<p align="center"><img src="../../screenshots/3.0.0/d-ccu-controls-ko.png" width="420" alt="CCU 조정"> <img src="../../screenshots/3.0.0/d-ccu-scopes-ko.png" width="420" alt="CCU 스코프"></p>
+
 **Camera Control** 창은 방송용 CCU / RCP처럼 한 화면에서 모든 카메라의 그림(노출·화이트밸런스)을 카메라 자체에서 조정합니다.
 
 **PTZ와 다른 점**: **PTZ** 창은 카메라를 *움직입니다* (팬·틸트·줌·프리셋·사람 추적). **Camera Control**은 *그림이 어떻게 보이는지*를 바꿉니다: 카메라의 조리개·게인·셔터·화이트밸런스, 그리고 **HongMix 보정**(그 입력에 거는 HongMix 자체 색 보정). PTZ 카메라는 패널에 조이스틱·줌·프리셋도 있어서 두 창을 같이 열 일은 드뭅니다.
@@ -1061,6 +1088,8 @@ Apple Silicon과 macOS 26 이상에서 저해상도 소스(예: 720p 웹캠, 오
 > **실험적 (VISCA 외 카메라 종류, Sony 제어) — 실장비 확인 전, GitHub 이슈로 알려 주세요.**
 
 ### AR 따라가기 (3.0.0)
+
+<p align="center"><img src="../../screenshots/3.0.0/ar-follow-demo.gif" width="560" alt="AR 따라가기 데모"><br><sub>영상: Artem Podrez / Pexels</sub></p>
 
 그래픽(예: 이름 타이틀)이 한 카메라 속 사람·말·차의 위나 아래에 붙어 따라다닙니다.
 
@@ -1243,6 +1272,8 @@ Behringer X-Touch(또는 Mackie Control 호환 장비)를 꽂으면 모터 페�
 
 ### Audio Player (3.0.0)
 
+<p align="center"><img src="../../screenshots/3.0.0/d-audio-player-controls-ko.png" width="480" alt="Audio Player"></p>
+
 입장 음악·쉬는 시간·짧은 효과음을 재생목록·셔플·반복·크로스페이드로 트는 음악 플레이어입니다. 소리는 오디오 믹서의 채널 하나로 나옵니다.
 
 **순서대로**
@@ -1265,6 +1296,8 @@ Behringer X-Touch(또는 Mackie Control 호환 장비)를 꽂으면 모터 페�
 
 ### 한 버스만 음소거, POST / PRE 표시 (3.0.0)
 
+<p align="center"><img src="../../screenshots/3.0.0/d-safety-options-ko.png" width="560" alt="실수 방지 옵션"></p>
+
 오디오 키로 입력을 한 버스(또는 마스터)에서만 음소거하고 다른 버스에는 그대로 보냅니다. 예: 진행자 마이크를 송출에서는 끄고 IFB에는 남기기.
 
 **순서대로**
@@ -1285,6 +1318,8 @@ Behringer X-Touch(또는 Mackie Control 호환 장비)를 꽂으면 모터 페�
 페이더의 dB 눈금이나 채널의 빈 옆쪽을 클릭하면 페이더가 움직이지 않고 그 채널(마스터나 버스)이 선택됩니다. 레벨은 페이더 홈과 페이더 손잡이로만 바뀌므로, 방송 중 잘못 누른 클릭으로 레벨이 바뀌지 않습니다. 설정할 것은 없습니다.
 
 ### 오디오 끊김: NDI·SRT 입력 (3.0.0)
+
+<p align="center"><img src="../../screenshots/3.0.0/d-lipsync-audio-ko.png" width="480" alt="립싱크와 끊김 메우기"></p>
 
 HongMix 쪽 끊김과 소스 쪽 끊김을 나눠 보여 주고, 아주 짧은 끊김을 메울 수 있습니다.
 
@@ -1350,7 +1385,9 @@ Program이나 오버레이에 올리는 순간 줄어들기 시작합니다. 끄
 
 #### 소스 추가
 
-1. **새 데이터 소스**에 **이름**과 Google Sheets 링크, URL, 파일 경로(또는 **파일 선택…**)를 넣고 **추가**를 누릅니다.
+1. **새 데이터 소스**에 **이름**과 Google Sheets 링크, URL, 파일 경로를 넣고 **추가**를 누릅니다.
+   - **파일 선택…**은 CSV · TSV · Excel(.xlsx) · JSON · XML · RSS · Atom 파일을 모두 받습니다. 고르면 바로 추가되고 형식도 맞춰집니다 (3.0.1).
+   - 파일을 창에 **끌어다 놓아도** 됩니다. JSON · XML 파일이면 **경로 찾기**가 바로 열립니다.
 2. 왼쪽에서 소스를 고르고 설정을 확인합니다.
 
 | 설정 | 하는 일 |
@@ -1362,6 +1399,22 @@ Program이나 오버레이에 올리는 순간 줄어들기 시작합니다. 끄
 | **행 ↔ 열** | "이름 \| 값" 줄로 된 시트: 첫 열이 열 이름이 됨 |
 
 - Google 시트는 **링크가 있는 모든 사용자**로 공유해야 읽힙니다.
+- Google 시트 주소는 공유 링크(`…/edit?usp=sharing`), 탭 링크(`…/edit#gid=…`), 웹에 게시 링크(`…/pub…`) 모두 됩니다. **탭** 메뉴에서 읽을 탭을 고릅니다 (주소에 탭이 없으면 첫 탭).
+- 읽지 못하면 원인을 알려 줍니다: 탭(gid)을 찾을 수 없음 · 시트가 공개되지 않음 · 주소를 찾을 수 없음(404) · 파일 없음 · JSON/XML을 읽을 수 없음.
+
+#### 경로 찾기 (3.0.1)
+
+<img src="../../screenshots/3.0.1/finder-json-ko.png" width="640" alt="경로 찾기 — JSON 트리와 표 미리보기">
+
+JSON · XML · Excel은 **시트 / 경로** 칸을 직접 쓰지 않고 눌러서 고를 수 있습니다.
+
+1. **시트 / 경로** 옆 **경로 찾기…**를 누릅니다.
+2. 왼쪽 트리에서 **초록색 배열**(XML은 **반복** 요소)을 누릅니다. 오른쪽에 **행 × 열**과 처음 세 줄이 미리 보입니다. 배열이 아닌 칸을 누르면 그 위의 배열이 골라집니다.
+3. **이 경로 쓰기**를 누르면 칸이 채워지고 바로 새로고침합니다.
+
+- Excel은 시트 목록이 행 수와 함께 나옵니다.
+
+<img src="../../screenshots/3.0.1/finder-xlsx-ko.png" width="480" alt="경로 찾기 — Excel 시트 목록">
 
 #### 열을 타이틀 필드에 연결
 
@@ -1456,6 +1509,8 @@ MultiView는 여러 화면을 한 화면에 모아 보는 모니터 화면입니
 
 
 ### Title Desk (3.0.0)
+
+<p align="center"><img src="../../screenshots/3.0.0/d-title-desk-card-ko.png" width="300" alt="Title Desk 카드"> <img src="../../screenshots/3.0.0/d-title-desk-take-bar-ko.png" width="560" alt="TAKE / OUT / NEXT"></p>
 
 방송의 모든 타이틀을 한 창에서 다룹니다: 전부 썸네일로 보고, 글자를 고치고, 키 하나로 다음 타이틀을 올립니다.
 
@@ -1628,6 +1683,8 @@ NDI·DeckLink 출력은 출력마다 해상도·p/i·프레임레이트를 따�
 ### 송출 (STREAM)
 
 <img src="../../screenshots/2.8.2/01-stream-settings-ko.png" width="640" alt="송출 설정">
+
+<p align="center"><img src="../../screenshots/3.0.0/d-rtmps-target-ko.png" width="480" alt="TLS 인증서 확인"></p>
 
 1. **STREAM**의 톱니바퀴로 **스트리밍 설정**을 엽니다. **스트림 추가**를 누릅니다.
 2. **플랫폼**에서 YouTube·Twitch 등을 고르면 **권장 설정**(해상도·비트레이트)이 채워집니다. **↺ 권장값으로**로 되돌리고, **공식 권장 설정 보기**로 플랫폼 안내 페이지를 엽니다.
@@ -1965,6 +2022,8 @@ Replay 창이 앞에 있을 때 동작합니다. **설정 › 단축키**에 같
 
 
 ### 리플레이 → 프로그램 전환 (3.0.0)
+
+<p align="center"><img src="../../screenshots/3.0.0/d-replay-to-program-ko.png" width="480" alt="리플레이 → Program"></p>
 
 리플레이가 Program으로 들어갈 때와 돌아올 때의 전환을 고릅니다: 컷, 믹스, 와이프, Stinger 1–4.
 
@@ -2570,6 +2629,8 @@ Blackmagic HyperDeck(녹화·재생기)과 Videohub(라우터)를 IP만 다르�
 | **컴팩트 모양** | 위쪽 상태 줄을 창 배경에, 오디오 채널을 작게, 트랜지션 탭을 한 줄로 | 꺼짐 |
 | **모듈 열 (실험적)** | 입력과 오디오 믹서 사이에 빠른 조작 열(Video Cue · Talent Cue · 스코어보드 · Replay · PTZ). **보기 › 모듈**에서 추가 | 꺼짐 |
 | **트랜지션 열 위에 시계 표시** | 전환 열 위 현재 시각 | 꺼짐 |
+
+<p align="center"><img src="../../screenshots/3.0.0/d-tile-options-ko.png" width="480" alt="입력 타일 옵션"></p>
 
 > [!TIP]
 > **이럴 때 쓰세요 — 컴팩트 모양** 13~14인치 노트북 한 화면에 입력 타일을 더 많이 보고 싶을 때.
@@ -3342,6 +3403,8 @@ ME 2는 **기본으로 꺼져 있습니다.** 꺼져 있으면 아무것도 그�
 
 <img src="../../screenshots/3.0.0/01-me2-settings-ko.png" width="640" alt="설정 › ME 2 — 3단계 켜기">
 
+<p align="center"><img src="../../screenshots/3.0.0/d-me2-setup-ko.png" width="520" alt="ME 2 3단계 설정"></p>
+
 **설정 › ME 2**를 엽니다.
 
 1. **ME 2를 어디로 보낼까요?** 출력 2–4, NDI, 모니터 중에서 체크합니다 (예: 출력 3 = 홀 스크린). NDI 이름은 "HongMix ME 2"입니다.
@@ -3353,6 +3416,8 @@ ME 2는 **기본으로 꺼져 있습니다.** 꺼져 있으면 아무것도 그�
 ### ME 2 창
 
 <img src="../../screenshots/3.0.0/02-me2-window-ko.png" width="640" alt="ME 2 창">
+
+<p align="center"><img src="../../screenshots/3.0.0/d-me2-controls-ko.png" width="520" alt="ME 2 조작 버튼"> <img src="../../screenshots/3.0.0/d-me2-multiview-layout-ko.png" width="400" alt="ME 2 멀티뷰"></p>
 
 - **모니터.** 큰 **ME 2 PROGRAM**(빨강), **ME 2 PREVIEW**(초록), 비교용 작은 **ME 1 PROGRAM**.
 - **입력 칸.** 4, 8, 12, 16칸. 클릭 = ME 2 Preview, 두 번 클릭 = ME 2 Program으로 바로, 입력 타일을 칸에 끌어 놓으면 바뀝니다. 색: 주황 = ME 2 Program, 초록 = ME 2 Preview, 빨강 = ME 1 (Program).
