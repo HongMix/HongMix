@@ -27,6 +27,8 @@ SRT_PORT = 9119
 SRT_OUT_PORT = 9201          # STREAM output → a local ffmpeg listener (nothing leaves the Mac)
 WEB_PORT = 8766              # local page for the Browser input
 NDI_NAME = "HongMix Stress"
+# HONGMIX_STRESS_BACKGROUND=1: launch with open -g (HongMix stays behind the frontmost app; the screen is not taken)
+OPEN_BG = ["-g"] if os.environ.get("HONGMIX_STRESS_BACKGROUND") == "1" else []
 NDI_COUNT = 6
 NDI_LIB = "/Library/NDI SDK for Apple/lib/macOS/libndi.dylib"
 
@@ -267,7 +269,7 @@ def set_silent(on):
 
 
 def launch_app(app, log, wait=60):
-    subprocess.run(["open", "-n", app])
+    subprocess.run(["open", *OPEN_BG, "-n", app])
     deadline = time.time() + wait
     while time.time() < deadline:
         try:
@@ -931,7 +933,7 @@ class Runner:
                 os.remove(os.path.join(self.dir, f))
         if not keep_files and os.path.isdir(self.rec_dir):
             shutil.rmtree(self.rec_dir)
-        subprocess.run(["open", "-n", self.args.app])
+        subprocess.run(["open", *OPEN_BG, "-n", self.args.app])
 
     def report(self):
         r = self.results
