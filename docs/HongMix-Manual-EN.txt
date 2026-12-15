@@ -1559,6 +1559,22 @@ Step by step
 7. Undo: deleting, adding, duplicating or editing cards, and Import, can be undone with ⌘Z, Edit › Undo, or the Undo button at the top (enabled only when there is something to undo).
 - More pages: Add page (with the current text). Data: Link Data… links the section to a Data Source (Window › Data Sources) and Make a Card for Every Row; arrows ← → step rows.
 
+Bulk from Script (3.0.1) — paste a list and get one card per line.
+1. Click Bulk from Script… at the top of the H Title Desk (also in the ⋯ menu).
+2. Paste the list: one person per line, columns split by a comma, tab,  /  or |.
+   `
+   Jane Smith, Reporter
+   John Doe, Commentator
+   `
+3. Pick a design: an existing slot, or New design (from the library)….
+4. Match columns to fields — 1st column → Name.Text, 2nd → Title.Text (pre-filled for you).
+5. ③ Make N cards → one card per line. Made a mistake? ⌘Z.
+> How this differs from a data link — Bulk from Script fills the cards once. Editing the script afterwards doesn't change the cards. For content that keeps changing during the show (Google Sheets, CSV), use Data link… — the cards follow the source.
+
+Batch edit (3.0.1) — Batch edit… at the top changes the font · text color · bar (box) color of every chosen title at once. Only the ticked items change, and Undo these changes puts everything back.
+
+Drop a file (3.0.1) — drop a PSD, AI, Lottie, MOV, vMix GT or .htitle file on the desk gallery to get a new title slot with that design (after the report). The Next filter shows only the NEXT card.
+
 Keys while the H Title Desk is in front: F1 TAKE, F2 OUT, F3 NEXT (plus Space TAKE, Esc OUT, ↓ ↑ next/previous card, ← → rows, number + ↩, ⌘↩ UPDATE).
 
 Options and defaults
@@ -1639,19 +1655,32 @@ Editor (Input Settings › Title editor)
 - ▶ Preview In / Preview Out (Space): plays only inside the editor. The on-air picture is unchanged.
 - Timeline: one bar per field. Drag a bar to set its start, drag its right end to set its length.
 - Animation — (this field only): shows up when you pick a field. Set In and Out effects, delay, length and auto Out per field. Leave it empty and the field uses the title-wide setting, as before.
+  - Loop: while on air — pulse, blink or float.
+  - When the data changes: when the text changes (data or SetText) the old text goes out and the new text comes in (an effect, or crossfade).
+- In · Hold · Out bar: on video and Lottie fields, drag the three parts to set where TAKE holds and where OUT continues.
+- Quick Edit / Design (top left): Quick Edit shows only the text and pictures to change, large, with the design locked — for the operator during the show. Design has every tool.
+- Glow: next to shadow and outline on text fields. Enter a color for a soft glow around the letters.
 
 Files you can import
 | File | What you get |
 | PNG · JPG | A full-screen (16:9) image becomes the background; anything else is placed centered at its own size |
 | PSD | One field per layer. Text layers become editable text fields (font, size, color, alignment); other layers become images. Hidden layers and groups and opacity are kept |
-| AI · PDF | The artwork as a 4K image, and the text inside it as one text field per line |
+| AI · PDF | The artwork stays vector (sharp at any size), and the text inside it becomes one text field per line. The original text is taken out of the art so it isn't drawn twice (over 40 lines it stays, with a note). Hidden layers stay hidden |
+| AI · PDF layers (experimental, off) | Turn on Experimental: import PDF/AI layers separately in the editor's ＋ Add menu: layers saved with Illustrator's "Create Acrobat Layers" become one picture each |
+| PSD 16/32-bit · CMYK | Imported as one flattened picture (save as 8-bit RGB for layers) |
+| vMix GT (.gtzip · .gtxml) | Positions, text, shapes, images and per-element animation as they are. Missing fonts and what isn't supported yet are in the report |
+| Lottie .lottie (dotLottie) | Unpacked; the first animation and its pictures are imported |
+| MOGRT | The poster picture as background, text controls as text fields. The After Effects motion inside can't be drawn without AE — use the H Title Exporter |
+| .htitle (H Title Exporter) | AE text as editable fields, the rest as alpha video, markers as hold and Out points |
+| EPS | Macs can't read EPS since macOS 14 → save as PDF (or AI) in Illustrator |
 | Lottie (After Effects → Bodymovin JSON) | Plays the motion as made. AE text layers become editable fields that work with SetText and data links. AE markers TAKE/OUT set the hold and Out points |
 | MOV · MP4 · PNG sequence (with or without alpha) | A video layer. With alpha, HongMix finds when the graphic is fully in, when it starts going out and where the text goes, then places name and role text on top automatically, timed with the video |
 
 Using a lower third made in After Effects
 1. Best — Lottie: export JSON from AE with Bodymovin (LottieFiles). Keep the text as AE text layers and you can edit it in HongMix. Add composition markers TAKE (where to hold) and OUT (where Out starts) if you can.
 2. Rendered as video: ProRes 4444 (alpha) MOV, MOV or MP4 without alpha, and PNG sequence folders all work. Render only the graphic without text and put the text on top as HongMix text fields. Then you never re-render to change a name.
-3. A video field's Hold (end of In) and Out starts times set where TAKE holds and where OUT continues. With alpha, Find hold and Out again from alpha finds them for you.
+3. Easiest — H Title Exporter for After Effects: get H Title Exporter.jsx with Get the After Effects script… (gallery, or the editor's ＋ menu) and give it to the designer. In their AE: File › Scripts › Run Script File… → tick the text layers to keep editable → save, and you get a .htitle folder. Composition markers IN (or TAKE) and OUT become the hold and Out points. Drop it on HongMix and you're done. The playout Mac needs no AE.
+4. A video field's Hold (end of In) and Out starts times set where TAKE holds and where OUT continues. With alpha, Find hold and Out again from alpha finds them for you.
 
 Common mistakes
 - *The font looks different.* If the font isn't on this Mac a similar one is used and the report lists it under Changed. Install the font.
@@ -2097,6 +2126,8 @@ Live captions
 - Layout (position and size), text size, color and outline, minimum display time, Show the sentence being spoken (light blue), Clear after silence.
 - Caption lines applies to the original text, and Translation lines (1–4, default 2) to the translation below it.
 - Corrections (.csv: original,corrected) fixes names and terms that are often misheard.
+  - Edit corrections… (3.0.1): edit "heard as → write as" right in the window, no CSV needed. Save and apply uses it from the next line (captions already on air stay as they are).
+  - Recent captions (3.0.1): the last 20 lines with their time. Click Add correction on a misheard line and the corrections list opens with that sentence filled in.
 - Save .srt caption file (~/Movies/HongMix).
 
 > [!TIP]

@@ -65,6 +65,8 @@ These keys work while the Replay window is in front. A key you also assigned in 
 - **Layout** (position and size), text size, color and outline, minimum display time, **Show the sentence being spoken (light blue)**, **Clear after silence**.
 - **Caption lines** applies to the original text, and **Translation lines** (1–4, default 2) to the translation below it.
 - **Corrections (.csv: original,corrected)** fixes names and terms that are often misheard.
+  - **Edit corrections… (3.0.1)**: edit "heard as → write as" right in the window, no CSV needed. **Save and apply** uses it from the next line (captions already on air stay as they are).
+  - **Recent captions (3.0.1)**: the last 20 lines with their time. Click **Add correction** on a misheard line and the corrections list opens with that sentence filled in.
 - **Save .srt caption file (~/Movies/HongMix)**.
 
 > [!TIP]
