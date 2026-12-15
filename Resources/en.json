@@ -4005,5 +4005,7 @@
   "이 원본의 모든 출력 (클릭 = 편집)": "All outputs of this source (click = edit)",
   "MultiCorder ISO 녹화 (잘린 화면 그대로)": "MultiCorder ISO recording (the cropped picture)",
   "HongMix에는 OMT가 들어 있지 않습니다. 공식 라이브러리 2개(libomt, libvmx)를 /usr/local/lib에 한 번 설치한 뒤 HongMix를 다시 여세요.": "HongMix does not include OMT. Install the two official libraries (libomt, libvmx) in /usr/local/lib once, then reopen HongMix.",
-  "설치 방법 보기 (설명서)": "How to install (manual)"
+  "설치 방법 보기 (설명서)": "How to install (manual)",
+  "정지됨": "Stopped",
+  "카메라 %@대": "%@ cam"
 }

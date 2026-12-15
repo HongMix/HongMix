@@ -159,10 +159,13 @@ struct ReplayView: View {
         .overlay(Rectangle().strokeBorder(color.opacity(0.5), lineWidth: 1))
     }
 
+    /// Clip bin header: Korean in KO, the uppercase deck style in EN (no key: "클립" etc. already mean other things).
+    private func hdr(_ ko: String, _ en: String) -> String { AppLanguage.current == .en ? en : ko }
+
     private func statusLine(_ s: ReplayStatus) -> String {
         let cams = replay.recording ? s.cameras : replay.settings.assignedCount
         let buf = Int(s.bufferedSeconds)
-        return String(format: "%@ · %d cam · %@ %02d:%02d:%02d", replay.recording ? "Recording" : "Stopped", cams,
+        return String(format: "%@ · %@ · %@ %02d:%02d:%02d", replay.recording ? L("녹화 중") : L("정지됨"), Lf("카메라 %@대", "\(cams)"),
                       L("버퍼"), buf / 3600, (buf / 60) % 60, buf % 60)
     }
 
