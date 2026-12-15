@@ -4113,5 +4113,7 @@
   "투명 배경(알파) 유지": "Transparency (alpha) kept",
   "투명 배경(알파) 있음 — 다른 화면 위에 얹힘": "Has transparency (alpha) — sits on top of other video",
   "파일 경로": "File path",
-  "빈 타이틀": "Blank title"
+  "빈 타이틀": "Blank title",
+  "요소별 들어오기·나가기 %@개 → 필드마다 효과 · 지연 · 길이 그대로": "%@ In/Out animations per element → each field keeps its effect, delay and length",
+  "이미지 시퀀스 → 반복 재생 영상 레이어: %@": "Image sequence → looping video layer: %@"
 }

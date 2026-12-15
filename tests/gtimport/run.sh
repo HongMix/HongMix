@@ -18,6 +18,8 @@ swiftc -O -swift-version 5 -module-cache-path "$OUT/mcache" -o "$OUT/gtimport_te
   "$OUT/gen/TitleModel.swift" "$OUT/gen/TitleRendererPart.swift" \
   Sources/App/Engine/TitleTemplates.swift Sources/App/Engine/DataSourceFormats.swift \
   Sources/App/Engine/GTImport.swift Sources/App/Engine/GTImportMap.swift \
+  Sources/App/Engine/TitleTimeline.swift Sources/App/Engine/TitleMedia.swift \
+  Sources/App/Engine/LottieModel.swift Sources/App/Engine/LottieRenderer.swift \
   Sources/App/UI/GTImportSheet.swift Sources/App/UI/BroadcastStyle.swift Sources/App/UI/ViewState.swift \
   tests/gtimport/stubs.swift tests/gtimport/main.swift
 "$OUT/gtimport_test" "$OUT" "$PWD/Resources/en.json"

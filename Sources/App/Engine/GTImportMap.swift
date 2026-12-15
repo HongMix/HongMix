@@ -151,6 +151,8 @@ enum GTImporter {
         var justifyNames: [String] = [], tickerNames: [String] = [], sequenceNames: [String] = []
         var missingImages: [String] = []
         var sampleNames: [String] = []
+        var seqCount = 0, seqLayerNames: [String] = []
+        var fieldOfElement: [String: Int] = [:]          // 3.0.2: GT element name → field index (per-element animations)
 
         for (index, e) in gt.elements.enumerated() {
             var penalty = 0.0
@@ -278,7 +280,26 @@ enum GTImporter {
                 if !e.sizeMode.isEmpty, !["stretch", "centered", "center", "uniform"].contains(e.sizeMode.lowercased()) {
                     sizeModeNames.append(label); penalty += 0.1
                 }
-                if let src = e.imageSources.first {
+                // 3.0.2: an image sequence becomes a looping video layer (PNG-sequence folder)
+                let frames = GTArchive.sequenceEntries(e, doc: gt, names: Array(pkg.images.keys)).filter { pkg.images[$0] != nil }
+                if frames.count > 1 {
+                    let dir = imageFolder.appendingPathComponent("gt-\(importID)-seq-\(seqCount + 1)", isDirectory: true)
+                    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                    var n = 0
+                    for entry in frames {
+                        guard let data = pkg.images[entry], let png = normalizedPNG(data) else { continue }
+                        let u = dir.appendingPathComponent(String(format: "frame_%05d.png", n))
+                        if (try? png.write(to: u, options: .atomic)) != nil { written.append(u); n += 1 }
+                    }
+                    if n > 1 {
+                        seqCount += 1
+                        f.kind = .video
+                        f.imagePath = dir.path
+                        f.mediaLoop = true
+                        seqLayerNames.append(label)
+                    }
+                }
+                if f.kind == .image, let src = e.imageSources.first {
                     if (gt.resourceFrames[GTParser.normKey(src)] ?? 1) > 1 || e.imageSources.count > 1 {
                         sequenceNames.append(label); penalty += 0.2
                     }
@@ -304,6 +325,7 @@ enum GTImporter {
                 continue
             }
             if sampleNames.count < 3 { sampleNames.append(f.id) }
+            if !e.name.isEmpty, fieldOfElement[e.name.lowercased()] == nil { fieldOfElement[e.name.lowercased()] = fields.count }
             fields.append(f)
             penalties.append(min(1, penalty))
         }
@@ -319,12 +341,18 @@ enum GTImporter {
 
         // animations: the document-level in / out effect
         let (effect, seconds, inCount) = transition(gt.animations)
+        let perElement = applyElementAnimations(gt.animations, to: &doc.fields, fieldOf: fieldOfElement)
         if let effect {
             doc.inOutEffect = effect
             doc.animateSeconds = seconds
-            add(.approx, Lf("전환 애니메이션 %@개 → 문서 전체 '%@' 효과 1개 (%@초)", "\(inCount)", effect.label,
-                            String(format: "%.1f", seconds)))
+            if perElement > 0 {
+                add(.exact, Lf("요소별 들어오기·나가기 %@개 → 필드마다 효과 · 지연 · 길이 그대로", "\(perElement)"))
+            } else {
+                add(.approx, Lf("전환 애니메이션 %@개 → 문서 전체 '%@' 효과 1개 (%@초)", "\(inCount)", effect.label,
+                                String(format: "%.1f", seconds)))
+            }
         }
+        if !seqLayerNames.isEmpty { add(.exact, Lf("이미지 시퀀스 → 반복 재생 영상 레이어: %@", names(seqLayerNames))) }
         let other = Dictionary(grouping: gt.animations.filter { !isTransition($0.storyboard) }, by: { $0.storyboard })
         if !other.isEmpty {
             let kinds = Set(other.values.flatMap { $0.map(\.kind) }).sorted().joined(separator: ", ")
@@ -393,6 +421,42 @@ enum GTImporter {
     }
     private static let mappedKinds: Set<String> = ["fade", "fly", "expand", "reveal", "zoomfade", "zoom", "none", "hidden"]
     private static func isUsedKind(_ k: String) -> Bool { mappedKinds.contains(k.lowercased()) }
+
+    /// 3.0.2: per-element In/Out (kind, delay, duration) onto the fields, when the elements don't all move alike.
+    /// Returns how many animations were applied (0 = the document-wide effect is enough, nothing changed).
+    static func applyElementAnimations(_ anims: [GTAnimation], to fields: inout [TitleField], fieldOf: [String: Int]) -> Int {
+        let usable = anims.filter { isTransition($0.storyboard) && isUsedKind($0.kind) && fieldOf[$0.object.lowercased()] != nil }
+        let ins = usable.filter { $0.storyboard.lowercased() == "transitionin" }
+        let sigs = Set(ins.map { "\($0.kind.lowercased())|\($0.direction.lowercased())|\($0.delay)|\($0.duration)" })
+        let outs = usable.filter { $0.storyboard.lowercased() == "transitionout" }
+        guard sigs.count > 1 || ins.contains(where: { $0.delay > 0 }) || !outs.isEmpty && Set(outs.map { "\($0.kind)|\($0.delay)" }).count > 1
+        else { return 0 }
+        // as in GT, an element without its own In / Out just appears / disappears
+        for i in fields.indices { fields[i].animIn = "none"; fields[i].animOut = "none" }
+        for a in usable {
+            guard let i = fieldOf[a.object.lowercased()] else { continue }
+            let eff = effect(for: a)
+            if a.storyboard.lowercased() == "transitionin" {
+                fields[i].animIn = eff; fields[i].inDelay = max(0, a.delay); fields[i].inDuration = max(0.05, a.duration)
+            } else {
+                fields[i].animOut = eff; fields[i].outDelay = max(0, a.delay); fields[i].outDuration = max(0.05, a.duration)
+            }
+        }
+        return usable.count
+    }
+
+    static func effect(for a: GTAnimation) -> String {
+        switch a.kind.lowercased() {
+        case "none", "hidden": return "none"
+        case "fly":
+            let d = a.direction.lowercased()
+            return (d.contains("bottom") || d.contains("top") || d.contains("up") || d.contains("down"))
+                ? TitleAnimation.slideUp.rawValue : TitleAnimation.slideLeft.rawValue
+        case "expand", "reveal": return TitleAnimation.wipe.rawValue
+        case "zoom", "zoomfade": return TitleAnimation.pop.rawValue
+        default: return TitleAnimation.fade.rawValue
+        }
+    }
 
     /// The document's one in/out effect from its TransitionIn animations (nil = none in the file).
     static func transition(_ anims: [GTAnimation]) -> (TitleAnimation?, Double, Int) {

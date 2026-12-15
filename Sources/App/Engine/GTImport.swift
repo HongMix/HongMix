@@ -213,6 +213,7 @@ struct GTDocument {
     var unknownElements: [String: Int] = [:]        // element names we don't know
     var resources: [String: String] = [:]           // resource path (lower-cased) → zip entry name
     var resourceFrames: [String: Int] = [:]         // resource path → number of frames (>1: image sequence)
+    var resourceSequences: [String: [String]] = [:] // 3.0.2: resource path → every frame's zip entry (sequences)
 }
 
 // MARK: - Parser
@@ -277,9 +278,11 @@ enum GTParser {
             let entry = (first.attr("guid") ?? first.text).trimmingCharacters(in: .whitespacesAndNewlines)
             if entry.isEmpty { continue }
             let keys = [r.attr("filename"), first.text.trimmingCharacters(in: .whitespacesAndNewlines)].compactMap { $0 }
+            let all = sources.map { ($0.attr("guid") ?? $0.text).trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
             for k in keys where !k.isEmpty {
                 doc.resources[normKey(k)] = entry
                 doc.resourceFrames[normKey(k)] = sources.count
+                if all.count > 1 { doc.resourceSequences[normKey(k)] = all }
             }
         }
     }
@@ -456,9 +459,26 @@ enum GTArchive {
             if total > GTLimits.maxTotalBytes { throw GTImportError.unsafe("size") }
             images[entry] = d
         }
+        // 3.0.2: every frame of image sequences (they become a looping video layer); stops quietly at the size limit
+        seq: for e in doc.elements where e.kind == .image {
+            for entry in sequenceEntries(e, doc: doc, names: names).dropFirst() where images[entry] == nil {
+                guard let d = zip.file(entry), total + d.count <= GTLimits.maxTotalBytes else { break seq }
+                total += d.count
+                images[entry] = d
+            }
+        }
         var thumb: Data?
         if let t = zip.file("thumbnail.png"), t.count <= 4 << 20 { thumb = t }
         return GTPackage(document: doc, images: images, thumbnail: thumb, title: title)
+    }
+
+    /// 3.0.2: the zip entries of an image element's frames (2+ = an image sequence; at most 600).
+    static func sequenceEntries(_ e: GTElement, doc: GTDocument, names: [String]) -> [String] {
+        if e.imageSources.count > 1 {
+            return Array(e.imageSources.compactMap { entryName(for: $0, doc: doc, names: names) }.prefix(600))
+        }
+        guard let src = e.imageSources.first, let all = doc.resourceSequences[GTParser.normKey(src)] else { return [] }
+        return Array(all.filter { names.contains($0) }.prefix(600))
     }
 
     /// `Bitmap Source` path → zip entry (through resources.xml; a direct entry name works too).
