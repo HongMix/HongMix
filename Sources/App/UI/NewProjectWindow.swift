@@ -24,7 +24,7 @@ enum NewProjectWindow {
 
     static func show(engine: SwitcherEngine, firstLaunch: Bool = false) {
         if let w = window { w.makeKeyAndOrderFront(nil); return }
-        let start = NewProjectChoices.current(formatID: engine.format.id, layout: BottomLayout.savedDefault(),
+        let start = NewProjectChoices.current(formatID: engine.format.id, layout: engine.bottomLayout,
                                               modulesOn: ModulesLayout.on)
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 520),
                          styleMask: [.titled, .closable], backing: .buffered, defer: false)
@@ -92,7 +92,7 @@ struct NewProjectView: View {
                 Spacer()
                 HStack(spacing: 6) {
                     ForEach(0..<3, id: \.self) { i in
-                        Circle().fill(i <= step ? Theme.accent : Color.secondary.opacity(0.35)).frame(width: 8, height: 8)
+                        Circle().fill(i <= step ? Color.white : Color.secondary.opacity(0.3)).frame(width: 8, height: 8)
                     }
                 }
             }
@@ -224,12 +224,14 @@ struct NewProjectView: View {
         Text(t.uppercased()).font(.system(size: 10, weight: .bold)).foregroundColor(.secondary).padding(.top, 4)
     }
 
+    private static let on = Color(red: 0.19, green: 0.78, blue: 0.33)
+
     /// One tool: the whole row toggles it.
     private func card(icon: String, title: String, text: String, isOn: Binding<Bool>) -> some View {
         Button { isOn.wrappedValue.toggle() } label: {
             HStack(spacing: 12) {
                 Image(systemName: isOn.wrappedValue ? "checkmark.square.fill" : "square")
-                    .font(.system(size: 16)).foregroundColor(isOn.wrappedValue ? Theme.accent : .secondary)
+                    .font(.system(size: 16)).foregroundColor(isOn.wrappedValue ? Self.on : .secondary)
                 Image(systemName: icon).font(.system(size: 14)).frame(width: 20)
                 Text(title).font(.system(size: 13, weight: .semibold)).frame(width: 140, alignment: .leading)
                 Text(text).font(.system(size: 12)).foregroundColor(.secondary).lineLimit(2)
