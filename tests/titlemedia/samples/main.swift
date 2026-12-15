@@ -40,12 +40,12 @@ for u in files {
         let media = TitleMediaCache()
         let base = (tag as NSString).deletingPathExtension
         var inks: [Int] = []
-        for (i, clk) in [TitleClock(t: 0.3, outT: nil, rest: false), TitleClock(t: 4, outT: nil, rest: false), TitleClock.resting].enumerated() {
+        for (i, clk) in [TitleClock(t: 0.6, outT: nil, rest: false), TitleClock(t: 2, outT: nil, rest: false), TitleClock.resting, TitleClock(t: 3, outT: 0.3, rest: false)].enumerated() {
             _ = render(doc, clk, media: media)            // video decoders warm up on the first call
             Thread.sleep(forTimeInterval: 0.15)
             let c = render(doc, clk, media: media)
             inks.append(ink(c))
-            if i != 1 { MediaDummies.writePNG(c.makeImage()!, out.appendingPathComponent("\(base)-\(["in", "hold", "rest"][i]).png")) }
+            MediaDummies.writePNG(c.makeImage()!, out.appendingPathComponent("\(base)-\(["in", "hold", "rest", "out"][i]).png"))
         }
         // edit the first editable text and check the picture changes
         if let i = doc.fields.firstIndex(where: { $0.kind == .text && $0.mode == .plain }) {

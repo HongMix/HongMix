@@ -10,8 +10,14 @@
 // layers hidden for the render are switched back on, and the render queue item is removed.
 
 (function hTitleExporter() {
-    var comp = app.project.activeItem;
-    if (!(comp && comp instanceof CompItem)) { alert("Select a composition first (open it in the timeline)."); return; }
+    var comp = (typeof $.global.H_TITLE_EXPORT_AUTO === "object" && $.global.H_TITLE_EXPORT_AUTO && $.global.H_TITLE_EXPORT_AUTO.comp) || app.project.activeItem;
+    // Automated runs (tests): $.global.H_TITLE_EXPORT_AUTO = { folder: "/path" } → no dialogs, defaults, result in
+    // $.global.H_TITLE_EXPORT_RESULT. Designers never set this.
+    var auto = (typeof $.global.H_TITLE_EXPORT_AUTO === "object" && $.global.H_TITLE_EXPORT_AUTO) ? $.global.H_TITLE_EXPORT_AUTO : null;
+    function say(m) { if (auto) $.global.H_TITLE_EXPORT_RESULT = m; else alert(m); }
+    if (!(comp && comp instanceof CompItem)) { say("Select a composition first (open it in the timeline)."); return; }
+    var noWrite = "After Effects doesn't let scripts write files yet.\n\nTurn on: Settings › Scripting & Expressions › " +
+                  "Allow Scripts to Write Files and Access Network, then run H Title Exporter again.";
 
     // ---------- tiny JSON writer (ExtendScript has no JSON) ----------
     function q(s) {
@@ -110,13 +116,17 @@
     var bt = w.add("group"); bt.alignment = "right";
     bt.add("button", undefined, "Cancel", { name: "cancel" });
     bt.add("button", undefined, "Export…", { name: "ok" });
-    if (w.show() !== 1) return;
+    if (!auto && w.show() !== 1) return;
 
-    var parent = Folder.selectDialog("Where should " + comp.name + ".htitle go?");
+    var parent = auto ? new Folder(auto.folder) : Folder.selectDialog("Where should " + comp.name + ".htitle go?");
     if (!parent) return;
     var safe = comp.name.replace(/[\/\\:*?"<>|]/g, "_");
     var pkg = new Folder(parent.fsName + "/" + safe + ".htitle");
-    if (pkg.exists && !confirm(pkg.fsName + " exists. Replace its title.json and render?")) return;
+    // can we write here? (AE's "Allow Scripts to Write Files" off, or a read-only folder)
+    var probe = new File(parent.fsName + "/.htitle-write-test");
+    if (!probe.open("w")) { say(noWrite); return; }
+    probe.close(); probe.remove();
+    if (pkg.exists && !auto && !confirm(pkg.fsName + " exists. Replace its title.json and render?")) return;
     pkg.create();
     new Folder(pkg.fsName + "/files").create();
 
@@ -167,20 +177,36 @@
         for (i = 0; i < hidden.length; i++) { was.push(hidden[i].enabled); hidden[i].enabled = false; }
         var seq = new Folder(pkg.fsName + "/graphics");
         if (seq.exists) { var old = seq.getFiles(); for (i = 0; i < old.length; i++) old[i].remove(); } else seq.create();
-        var item = app.project.renderQueue.items.add(comp);
-        try {
-            var om = item.outputModule(1);
-            try { om.applyTemplate("PNG Sequence"); } catch (e1) {}
-            try { om.setSettings({ "Video Output": { "Format": "PNG Sequence", "Channels": "RGB + Alpha" } }); } catch (e2) {
-                warnings.push("Could not set RGB + Alpha on the output module: check that the render has transparency.");
-            }
-            om.file = new File(seq.fsName + "/frame_[#####].png");
-            app.project.renderQueue.render();
-            bg = "graphics";
-        } catch (e) {
-            warnings.push("Render failed: " + e.toString());
+        // frame by frame with alpha (AE 2022+: saveFrameToPng keeps transparency and doesn't depend on output
+        // module template names, which are localized and changed in newer AE)
+        var n = Math.max(1, Math.round(comp.duration * fps));
+        function pad(k) { var t = String(k); while (t.length < 5) t = "0" + t; return t; }
+        if (typeof comp.saveFrameToPng === "function") {
+            try {
+                for (var fi = 0; fi < n; fi++) comp.saveFrameToPng(fi / fps, new File(seq.fsName + "/frame_" + pad(fi) + ".png"));
+                // the writes finish in the background: wait for the last frame (max 2 min)
+                var last = new File(seq.fsName + "/frame_" + pad(n - 1) + ".png");
+                for (var wt = 0; wt < 1200 && !last.exists; wt++) $.sleep(100);
+                $.sleep(300);
+                if (last.exists) bg = "graphics"; else warnings.push("Frames were not all written in time: check the graphics folder.");
+            } catch (eS) { warnings.push("Frame export failed: " + eS.toString()); }
         }
-        try { item.remove(); } catch (e3) {}
+        if (!bg) {
+            var item = app.project.renderQueue.items.add(comp);
+            try {
+                var om = item.outputModule(1);
+                try { om.applyTemplate("PNG Sequence"); } catch (e1) {}
+                try { om.setSettings({ "Video Output": { "Format": "PNG Sequence", "Channels": "RGB + Alpha" } }); } catch (e2) {
+                    warnings.push("Could not set RGB + Alpha on the output module: check that the render has transparency.");
+                }
+                om.file = new File(seq.fsName + "/frame_[#####].png");
+                app.project.renderQueue.render();
+                bg = "graphics";
+            } catch (e) {
+                warnings.push("Render failed: " + e.toString());
+            }
+            try { item.remove(); } catch (e3) {}
+        }
         for (i = 0; i < hidden.length; i++) hidden[i].enabled = was[i];
         app.endUndoGroup();
     }
@@ -192,6 +218,6 @@
     var out = new File(pkg.fsName + "/title.json");
     out.encoding = "UTF-8";
     out.open("w"); out.write(js(title)); out.close();
-    alert("Done: " + pkg.fsName + "\n\nDrop this .htitle folder on HongMix (title gallery, editor or H Title Desk)." +
+    say("Done: " + pkg.fsName + "\n\nDrop this .htitle folder on HongMix (title gallery, editor or H Title Desk)." +
           (warnings.length ? "\n\nNotes:\n• " + warnings.join("\n• ") : ""));
 })();

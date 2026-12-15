@@ -1679,7 +1679,7 @@ Files you can import
 Using a lower third made in After Effects
 1. Best — Lottie: export JSON from AE with Bodymovin (LottieFiles). Keep the text as AE text layers and you can edit it in HongMix. Add composition markers TAKE (where to hold) and OUT (where Out starts) if you can.
 2. Rendered as video: ProRes 4444 (alpha) MOV, MOV or MP4 without alpha, and PNG sequence folders all work. Render only the graphic without text and put the text on top as HongMix text fields. Then you never re-render to change a name.
-3. Easiest — H Title Exporter for After Effects: get H Title Exporter.jsx with Get the After Effects script… (gallery, or the editor's ＋ menu) and give it to the designer. In their AE: File › Scripts › Run Script File… → tick the text layers to keep editable → save, and you get a .htitle folder. Composition markers IN (or TAKE) and OUT become the hold and Out points. Drop it on HongMix and you're done. The playout Mac needs no AE.
+3. Easiest — H Title Exporter for After Effects: get H Title Exporter.jsx with Get the After Effects script… (gallery, or the editor's ＋ menu) and give it to the designer. In their AE, once: Settings › Scripting & Expressions › Allow Scripts to Write Files and Access Network. Then File › Scripts › Run Script File… → tick the text layers to keep editable → save, and you get a .htitle folder. Composition markers IN (or TAKE) and OUT become the hold and Out points. Drop it on HongMix and you're done. The playout Mac needs no AE.
 4. A video field's Hold (end of In) and Out starts times set where TAKE holds and where OUT continues. With alpha, Find hold and Out again from alpha finds them for you.
 
 Common mistakes
