@@ -217,7 +217,8 @@ Bring your own vMix GT title designs (`.gtzip`) into HongMix as a title template
 **What comes over**
 - Kept: images, text (several lines, wrapping, alignment, line spacing, weight, uppercase), rectangles and ellipses, colors, gradients (several stops), outlines, opacity, rotation, layer order. The 1920×1080 layout maps to the title's size.
 - One in/out effect for the whole title.
-- Not yet: animations per element, ticker direction, masks. They are listed under **Left out**.
+- Per-element In and Out (effect, delay, length) and image sequences come in too (3.0.1).
+- Not yet: ticker direction, masks. They are listed under **Left out**.
 
 **How it works**
 - HongMix has its own reader (no vMix or GT-Plus code): it opens the ZIP, reads `document.xml` (UTF-8 or UTF-16), and maps each element to a title layer. Unsafe files (odd paths, huge sizes, DOCTYPE) are refused.
@@ -233,6 +234,51 @@ Bring your own vMix GT title designs (`.gtzip`) into HongMix as a title template
 
 > [!WARNING]
 > **Experimental — tested with our own sample files, not yet with many real vMix titles. Please tell us how it works with a GitHub issue (without attaching titles you may not share).**
+
+## Build your own titles · import files (3.0.1)
+
+<img src="../../screenshots/3.0.1/titles-editor-en.png" width="760" alt="Title editor — layers, align, timeline, preview playback">
+
+Start from an empty screen, or bring in a design file or an After Effects render as is and turn it into a **title whose text you can edit**. Nothing here touches the on-air picture.
+
+> **Use it when** — a designer hands you a lower third made in PSD, AI or After Effects, and you need to keep changing only the name and role.
+
+**Start a new title**
+1. In the title gallery (**Add Input › Title**), pick **Blank title**, the first tile, to start from an empty screen.
+2. Click **Create from file…** next to it, or drop a file on the gallery, to make a new title from that file.
+3. The import report lists what came in **as is**, what **changed** and what was **not imported**. Check it and add the title.
+
+**Editor (Input Settings › Title editor)**
+- **Layer list** (left): top = front. Drag to reorder, 👁 to hide, 🔒 to lock. ⌘-click to pick several.
+- **Align and distribute**: aligns the picked fields left, center, right, top or bottom, and spaces 3 or more evenly. With one field picked it aligns to the screen (or **Align to safe area**).
+- **Undo / Redo**: ⌘Z / ⇧⌘Z, 100 steps.
+- **Add field**: text, shape, image, table, plus **Video (MOV · MP4 · PNG sequence)**, **After Effects (Lottie JSON)** and **Import from file (PNG · PSD · AI)**.
+- **Drop on the preview**: drop a file on the preview to add it to the current title.
+- **▶ Preview In / Preview Out** (Space): plays only inside the editor. The on-air picture is unchanged.
+- **Timeline**: one bar per field. Drag a bar to set its start, drag its right end to set its length.
+- **Animation — (this field only)**: shows up when you pick a field. Set In and Out effects, delay, length and auto Out per field. Leave it empty and the field uses the title-wide setting, as before.
+
+**Files you can import**
+| File | What you get |
+|---|---|
+| PNG · JPG | A full-screen (16:9) image becomes the background; anything else is placed centered at its own size |
+| PSD | One field per layer. **Text layers become editable text fields** (font, size, color, alignment); other layers become images. Hidden layers and groups and opacity are kept |
+| AI · PDF | The artwork as a 4K image, and the text inside it as one text field per line |
+| Lottie (After Effects → Bodymovin JSON) | Plays the motion as made. **AE text layers become editable fields** that work with `SetText` and data links. AE markers `TAKE`/`OUT` set the hold and Out points |
+| MOV · MP4 · PNG sequence (with or without alpha) | A video layer. With alpha, HongMix finds when the graphic is fully in, when it starts going out and where the text goes, then **places name and role text on top automatically**, timed with the video |
+
+**Using a lower third made in After Effects**
+1. **Best — Lottie**: export JSON from AE with Bodymovin (LottieFiles). Keep the text as AE text layers and you can edit it in HongMix. Add composition markers `TAKE` (where to hold) and `OUT` (where Out starts) if you can.
+2. **Rendered as video**: ProRes 4444 (alpha) MOV, MOV or MP4 without alpha, and PNG sequence folders all work. Render only the graphic without text and put the text on top as HongMix text fields. Then you never re-render to change a name.
+3. A video field's **Hold (end of In)** and **Out starts** times set where TAKE holds and where OUT continues. With alpha, **Find hold and Out again from alpha** finds them for you.
+
+**Common mistakes**
+- *The font looks different.* If the font isn't on this Mac a similar one is used and the report lists it under **Changed**. Install the font.
+- *PSD effects (shadow, stroke) are missing.* Layer effects are not imported yet. Rasterize them, or use the editor's outline and shadow.
+- *I can't edit the Lottie text.* Text converted to shapes can't be edited; export it as text layers. A Lottie with no text at all can still get text on top with **Add field › Text**.
+
+> [!NOTE]
+> All of this is HongMix's own reading and drawing code (no new outside libraries). Imported files are copied into `title folder/Assets`, so moving the originals does not break the title.
 
 ---
 

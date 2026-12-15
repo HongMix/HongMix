@@ -457,6 +457,16 @@ One camera, several shots. A Virtual PTZ input shows a moving part of another in
 > [!WARNING]
 > **Experimental (auto-follow) — tested on recorded show footage, not yet in a live show. Please tell us how it works with a GitHub issue.**
 
+### Moving a virtual PTZ from PTZ Control (3.0.1)
+
+Virtual PTZ inputs appear under **Virtual PTZ** in the camera list of **Tools › PTZ Control**. Pick one and drive it with the joystick like a real PTZ.
+- **Joystick**: drag to move in that direction, let go to stop. **Zoom − / +** keep going while held.
+- **All**: back to the whole source picture.
+- **Presets 1–8**: click to recall, or to save the current shot into an empty one. Right-click to overwrite or delete.
+- The small monitor's border is red when on air and green when in Preview. Move slowly while on air.
+- For detailed box editing, use **Open Virtual PTZ window…**.
+
+
 ## Signal loss and backup
 
 For live inputs (SRT, NDI, camera), set what to show when the signal drops and a **Backup input** under input settings › **General** › **Signal Loss / Failover**. If no frame arrives for 1 second or more, it counts as a drop and switches to the backup; after 2 seconds of stability it returns to the original input. The Pre-flight Check warns about live inputs with no backup.
