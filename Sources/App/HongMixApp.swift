@@ -374,6 +374,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var firstClickMonitor: Any?
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    /// #139: a Dock click brings back the switcher hidden with its red close button (helper windows count as
+    /// "visible windows", so AppKit alone would do nothing).
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        SwitcherCloseButton.showSwitcher() ? false : true
+    }
 
     /// Quit Apple Event (Dock › Quit, scripts, logout): close open sheets first, then quit normally
     /// (still asks when outputs are running).
@@ -637,6 +642,7 @@ enum ProjectIO {
         do {
             try data.write(to: url, options: .atomic)
             RecentProjects.add(url)
+            RecentProjects.saveThumbnail(engine, for: url)      // 3.0.1: the start window's list shows the program
             AppLog.info("Project saved: \(url.path)")
         } catch {
             AppLog.error("Project not saved (\(url.path)): \(error.localizedDescription)")
@@ -652,18 +658,21 @@ enum ProjectIO {
         open(url, into: engine)
     }
 
-    static func open(_ url: URL, into engine: SwitcherEngine) {
+    /// true = the project is open now (false: unreadable, missing, or the operator said no while outputs run).
+    @discardableResult static func open(_ url: URL, into engine: SwitcherEngine) -> Bool {
         do {
             let data = try Data(contentsOf: url)
             let project = try JSONDecoder().decode(ProjectFile.self, from: data)
-            guard confirmReplace(engine) else { return }
+            guard confirmReplace(engine) else { return false }
             MainActor.assumeIsolated { DemoSession.shared.projectReplaced() }  // 3.0.1
             engine.load(project: project)
             RecentProjects.add(url)
             AppLog.info("Project opened: \(url.path)")
+            return true
         } catch {
             AppLog.error("Project not opened (\(url.path)): \(error)")
             NSAlert(error: error).runModal()
+            return false
         }
     }
 }
@@ -746,6 +755,7 @@ enum RecentProjects {
         let d = UserDefaults.standard
         let old = (d.string(forKey: key) ?? "").split(separator: "\n").map(String.init).filter { $0 != url.path }
         d.set(([url.path] + old).prefix(limit).joined(separator: "\n"), forKey: key)
+        touch(url)      // 3.0.1: last opened / saved time for the start window
     }
 }
 
@@ -763,11 +773,15 @@ struct RecentProjectsMenu: View {
             Button(L("목록 지우기")) { raw = "" }.disabled(urls.isEmpty)
         }
     }
+}
 
-/// The red close button on the switcher window quits HongMix (same as ⌘Q, so it still asks while outputs run).
-/// Without this the window only hid: HongMix's hidden helper windows kept the app running with no way back.
+/// The red close button on the switcher window (#139, otiumvisuals).
+/// Off (default, as before): it only hides the switcher — outputs, recording and streaming go on — and a Dock click or
+/// Window › HongMix brings it back (before, hidden helper windows kept the app running with no way back).
+/// On (Settings › General): it quits HongMix like ⌘Q (asks while outputs run, saves the session).
 final class SwitcherCloseButton: NSObject {
     static let shared = SwitcherCloseButton()
+    static let quitsKey = "closeButtonQuits"
     private var token: Any?
 
     func install() {
@@ -776,14 +790,27 @@ final class SwitcherCloseButton: NSObject {
         token = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeMainNotification, object: nil, queue: .main) { [weak self] _ in self?.hook() }
     }
 
+    static var switcher: NSWindow? { NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") ?? false } }
+
     private func hook() {
-        guard let w = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") ?? false }),
-              let b = w.standardWindowButton(.closeButton), b.target !== self else { return }
+        guard let w = Self.switcher, let b = w.standardWindowButton(.closeButton), b.target !== self else { return }
         b.target = self
-        b.action = #selector(quit)
+        b.action = #selector(close)
     }
 
-    @objc private func quit() { ProjectIO.requestQuit() }
+    @objc private func close() {
+        if UserDefaults.standard.bool(forKey: Self.quitsKey) { ProjectIO.requestQuit() }
+        else { Self.switcher?.orderOut(nil) }
+    }
+
+    /// Dock click / Window menu: the hidden switcher comes back. false = nothing to bring back (let AppKit decide).
+    @discardableResult static func showSwitcher() -> Bool {
+        guard let w = switcher, !w.isVisible || w.isMiniaturized else { return false }
+        if w.isMiniaturized { w.deminiaturize(nil) }
+        w.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        return true
+    }
 }
 
 /// View › Modules, only with the modules layout on (Settings › General).

@@ -4289,5 +4289,22 @@
   "IN–OUT 사이 움직임 재생 (AE처럼)": "Play the motion between IN and OUT (like After Effects)",
   "IN 프레임에서 멈춤": "Freeze on the IN frame",
   "머무는 시간이 IN–OUT 구간보다 길면 OUT 바로 앞 프레임에서 멈춥니다.": "If the title stays on longer than the IN–OUT part, it stops on the frame just before OUT.",
-  "최근 프로젝트 열기": "Open Recent"
+  "최근 프로젝트 열기": "Open Recent",
+  "빨간 닫기 버튼으로 HongMix 종료": "Red close button quits HongMix",
+  "끄면(기본) 스위처 창만 숨기고 송출·녹화는 계속됩니다. Dock 아이콘이나 윈도우 메뉴로 다시 엽니다. 켜면 ⌘Q처럼 종료합니다 (출력 중이면 묻고, 세션은 자동 저장).": "Off (default): only the switcher window hides; outputs, recording and streaming go on. Bring it back with the Dock icon or the Window menu. On: quits like ⌘Q (asks while outputs run, the session is saved).",
+  "최근 프로젝트": "Recent Projects",
+  "마지막 세션 이어서": "Continue last session",
+  "이어서": "Continue",
+  "자동 저장 %@": "Autosaved %@",
+  "자동 저장된 세션이 없습니다": "No autosaved session",
+  "지금 열려 있음": "open now",
+  "입력 %@ · 출력 %@": "%@ inputs · %@ outputs",
+  "이름으로 찾기": "Search by name",
+  "아직 연 프로젝트가 없습니다. 저장하거나 열면 여기에 나옵니다.": "No projects yet. Projects you save or open show up here.",
+  "찾는 이름이 없습니다": "No project with that name",
+  "파일을 찾을 수 없음 (외장 디스크?)": "File not found (external drive?)",
+  "고정 풀기": "Unpin",
+  "맨 위에 고정": "Pin to top",
+  "다른 파일 열기…": "Open Other…",
+  "'%@'을(를) 찾아 주세요": "Find '%@'"
 }

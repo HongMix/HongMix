@@ -12,17 +12,19 @@ enum StartupCheckWindow {
             w.makeKeyAndOrderFront(nil)
             return
         }
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 700),
+        // 3.0.1: wider for the recent-projects column when the screen has room (else it becomes a strip on top)
+        let width: CGFloat = (NSScreen.main?.visibleFrame.width ?? 1440) >= 1220 ? 1160 : 820
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 700),
                          styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         w.title = L("시작 전 점검")
         w.isReleasedWhenClosed = false
         w.appearance = NSAppearance(named: .darkAqua)
         w.contentView = NSHostingView(rootView: StartupCheckView(onClose: { close() }).environment(engine))
-        w.setContentSize(NSSize(width: 820, height: 700))
+        w.setContentSize(NSSize(width: width, height: 700))
         w.minSize = NSSize(width: 760, height: 560)
         if let main = FullscreenOutput.switcherWindow {
             let f = main.frame
-            w.setFrameOrigin(NSPoint(x: f.midX - 410, y: f.midY - 380))
+            w.setFrameOrigin(NSPoint(x: f.midX - width / 2, y: f.midY - 380))
         } else { w.center() }
         window = w
         var token: NSObjectProtocol?
@@ -58,23 +60,41 @@ struct StartupCheckView: View {
         VStack(spacing: 0) {
             header
             if !warnings.isEmpty { warningBar(warnings) }
-            ScrollView {
-                VStack(spacing: 10) {
-                    macPanel
-                    MacCleanupPanel()
-                    networkPanel
-                    HStack(alignment: .top, spacing: 10) {
-                        remotePanel
-                        devicesPanel
+            // 3.0.1: recent projects beside the full check (right column), or above it when the window is narrow
+            GeometryReader { g in
+                if g.size.width >= 1060 {
+                    HStack(alignment: .top, spacing: 0) {
+                        checkPanels
+                        RecentProjectsPanel(strip: false, onOpened: onClose)
+                            .frame(width: 320).frame(maxHeight: .infinity, alignment: .top).padding([.vertical, .trailing], 12)
+                    }
+                } else {
+                    VStack(spacing: 0) {
+                        RecentProjectsPanel(strip: true, onOpened: onClose).padding([.horizontal, .top], 12)
+                        checkPanels
                     }
                 }
-                .padding(12)
             }
             Divider()
             footer
         }
         .background(Color(white: 0.11))
         .frame(minWidth: 760, minHeight: 560)
+    }
+
+    private var checkPanels: some View {
+        ScrollView {
+            VStack(spacing: 10) {
+                macPanel
+                MacCleanupPanel()
+                networkPanel
+                HStack(alignment: .top, spacing: 10) {
+                    remotePanel
+                    devicesPanel
+                }
+            }
+            .padding(12)
+        }
     }
 
     // MARK: header / warnings / footer
