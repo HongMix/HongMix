@@ -542,6 +542,7 @@ struct TopBar: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundColor(.secondary)
                 .lineLimit(1)
+            TopBarUpdateBadge()
             if let t = engine.undoTitle {
                 Button { engine.undoClose() } label: {
                     HStack(spacing: 4) {
