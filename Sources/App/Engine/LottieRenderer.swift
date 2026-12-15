@@ -222,15 +222,15 @@ enum LottieRenderer {
                 paths.append(contentsOf: subPaths)
             case .rect(let p, let s, let r, _):
                 let c = p.value(f), sz = s.value(f)
-                let rr = CGRect(x: c[0] - sz[0] / 2, y: c[1] - (sz.count > 1 ? sz[1] : sz[0]) / 2, width: sz[0], height: sz.count > 1 ? sz[1] : sz[0])
+                let rr = CGRect(x: c[safe: 0] - sz[safe: 0] / 2, y: c[safe: 1] - (sz.count > 1 ? sz[safe: 1] : sz[safe: 0]) / 2, width: sz[safe: 0], height: sz.count > 1 ? sz[safe: 1] : sz[safe: 0])
                 let rad = min(r.scalar(f), min(rr.width, rr.height) / 2)
                 var t = transform
                 paths.append(rad > 0 ? CGPath(roundedRect: rr, cornerWidth: rad, cornerHeight: rad, transform: &t) : CGPath(rect: rr, transform: &t))
             case .ellipse(let p, let s, _):
                 let c = p.value(f), sz = s.value(f)
                 var t = transform
-                paths.append(CGPath(ellipseIn: CGRect(x: c[0] - sz[0] / 2, y: c[1] - (sz.count > 1 ? sz[1] : sz[0]) / 2,
-                                                      width: sz[0], height: sz.count > 1 ? sz[1] : sz[0]), transform: &t))
+                paths.append(CGPath(ellipseIn: CGRect(x: c[safe: 0] - sz[safe: 0] / 2, y: c[safe: 1] - (sz.count > 1 ? sz[safe: 1] : sz[safe: 0]) / 2,
+                                                      width: sz[safe: 0], height: sz.count > 1 ? sz[safe: 1] : sz[safe: 0]), transform: &t))
             case .star(let type, let p, let pt, let r, let ir, let or, _):
                 let c = p.value(f), n = max(3, Int(pt.scalar(f).rounded())), rot = (r.scalar(f) - 90) * .pi / 180
                 let path = CGMutablePath()
@@ -238,7 +238,7 @@ enum LottieRenderer {
                 for k in 0..<count {
                     let rad = type == 1 ? (k % 2 == 0 ? or.scalar(f) : ir.scalar(f)) : or.scalar(f)
                     let a = rot + Double(k) * 2 * .pi / Double(count)
-                    let pnt = CGPoint(x: c[0] + rad * cos(a), y: c[1] + rad * sin(a))
+                    let pnt = CGPoint(x: c[safe: 0] + rad * cos(a), y: c[safe: 1] + rad * sin(a))
                     if k == 0 { path.move(to: pnt, transform: transform) } else { path.addLine(to: pnt, transform: transform) }
                 }
                 path.closeSubpath()
@@ -258,8 +258,8 @@ enum LottieRenderer {
             case .gradient(let stroke, let type, let stops, let colors, let s, let e, let o, let w, let eo):
                 guard let g = gradient(colors.value(f), stops: stops) else { continue }
                 let sp = s.value(f), ep = e.value(f)
-                ops.append(.gradient(merged(paths), g, type, CGPoint(x: sp[0], y: sp[safe: 1]).applying(transform),
-                                     CGPoint(x: ep[0], y: ep[safe: 1]).applying(transform), eo,
+                ops.append(.gradient(merged(paths), g, type, CGPoint(x: sp[safe: 0], y: sp[safe: 1]).applying(transform),
+                                     CGPoint(x: ep[safe: 0], y: ep[safe: 1]).applying(transform), eo,
                                      stroke ? CGFloat(w?.scalar(f) ?? 1) : nil, CGFloat(o.scalar(f) / 100)))
             case .trim(let s, let e, let o, _):
                 let st = s.scalar(f) / 100, en = e.scalar(f) / 100, off = o.scalar(f) / 360
@@ -416,7 +416,7 @@ enum LottieRenderer {
         let boxed = doc.boxSize != nil && doc.boxPos != nil
         var box = CGRect.zero
         if boxed, let ps = doc.boxPos, let sz = doc.boxSize, sz.count >= 2, ps.count >= 2 {
-            box = CGRect(x: ps[0], y: ps[1], width: sz[0], height: sz[1])
+            box = CGRect(x: ps[safe: 0], y: ps[safe: 1], width: sz[safe: 0], height: sz[safe: 1])
             y = box.minY + CGFloat(doc.size) * 0.8
         }
         // wrap inside paragraph boxes

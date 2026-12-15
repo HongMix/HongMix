@@ -4272,5 +4272,12 @@
   "교정 목록 편집…": "Edit corrections…",
   "CSV를 따로 만들지 않고 여기서 '이렇게 들리면 → 이렇게 고침'을 고칩니다": "Edit 'heard as → write as' right here, no CSV file needed",
   "최근 자막 — 잘못 들은 말은 '고칠 말 추가'": "Recent captions — use 'Add correction' for misheard words",
-  "고칠 말 추가": "Add correction"
+  "고칠 말 추가": "Add correction",
+  ".lottie(dotLottie) 묶음을 풀어 첫 번째 애니메이션을 가져왔습니다": "Unpacked the .lottie (dotLottie) package and imported its first animation",
+  "그림에서는 원래 글자를 빼서 두 번 겹쳐 보이지 않습니다": "The original text was taken out of the art, so it isn't drawn twice",
+  "이 PSD(%@)는 레이어를 나눠 읽지 못해 합친 그림 한 장으로 가져왔습니다. 레이어가 필요하면 포토샵에서 8비트 RGB로 바꿔 저장하세요.": "This PSD (%@) can't be read layer by layer, so it was imported as one flattened picture. For layers, save it as 8-bit RGB in Photoshop.",
+  "포토샵 파일을 읽지 못했습니다 (%@).": "Couldn't read the Photoshop file (%@).",
+  "실험: PDF·AI 레이어를 따로 가져오기 (Acrobat 레이어)": "Experimental: import PDF/AI layers separately (Acrobat layers)",
+  "실험 기능: Acrobat 레이어 %@개 → 레이어마다 벡터 그림": "Experimental: %@ Acrobat layers → one vector picture per layer",
+  "글자는 그림 그대로입니다 (레이어 모드에서는 텍스트 필드로 바꾸지 않음)": "Text stays part of the art (layer mode doesn't turn it into text fields)"
 }

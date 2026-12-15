@@ -51,11 +51,25 @@ struct LottieValue {
             return LottieKeyframe(t: t, s: s, e: Lottie.nums(kf["e"]), ox: ox, oy: oy, ix: ix, iy: iy,
                                   hold: (Lottie.num(kf["h"]) ?? 0) == 1, to: Lottie.nums(kf["to"]), ti: Lottie.nums(kf["ti"]))
         }.sorted { $0.t < $1.t }
+        // older exports (Bodymovin 4): the last keyframe has only a time; its value is the previous one's end
+        for i in keys.indices where keys[i].s.isEmpty {
+            keys[i].s = i > 0 ? (keys[i - 1].e ?? keys[i - 1].s) : d
+        }
+        keys.removeAll { $0.s.isEmpty }
+        if fixed.isEmpty { fixed = d }
         if keys.count == 1 { fixed = keys[0].s; keys = [] }
         else if let first = keys.first { fixed = first.s }
     }
 
+    /// Never shorter than the value's own size, so a renderer reading [0] / [1] can't run off the end.
     func value(_ f: Double) -> [Double] {
+        let v = rawValue(f)
+        let n = max(fixed.count, keys.first?.s.count ?? 0, 1)
+        if v.count >= n { return v }
+        return v + Array(repeating: v.last ?? 0, count: n - v.count)
+    }
+
+    private func rawValue(_ f: Double) -> [Double] {
         guard let first = keys.first else { return fixed }
         if f <= first.t { return first.s }
         for i in 0..<(keys.count - 1) {

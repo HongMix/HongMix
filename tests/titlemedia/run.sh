@@ -16,7 +16,9 @@ swiftc -O -swift-version 5 -module-cache-path "$OUT/mcache" -o "$OUT/titlemedia_
   Sources/App/Engine/TitleTemplates.swift Sources/App/Engine/DataSourceFormats.swift \
   Sources/App/Engine/PSDReader.swift Sources/App/Engine/LottieModel.swift Sources/App/Engine/LottieRenderer.swift \
   Sources/App/Engine/TitleTimeline.swift Sources/App/Engine/TitleMedia.swift Sources/App/Engine/TitleMediaImport.swift \
-  Sources/App/Engine/TitleImportFormats.swift Sources/App/Engine/GTImport.swift Sources/App/Engine/GTImportMap.swift \
+  Sources/App/Engine/TitleImportFormats.swift Sources/App/Engine/GTImport.swift Sources/App/Engine/GTImportMap.swift Sources/App/Engine/PDFTextStrip.swift \
   tests/gtimport/stubs.swift tests/titlemedia/PSDWriter.swift tests/titlemedia/LottieDummy.swift tests/titlemedia/MediaDummies.swift \
   tests/titlemedia/main.swift > "$OUT/build.log" 2>&1 || { grep -E "error" "$OUT/build.log" | head -30; exit 1; }
-"$OUT/titlemedia_test" "$OUT"
+# imports copy assets into the title library: keep them out of the real one
+mkdir -p "$OUT/home"
+CFFIXED_USER_HOME="$OUT/home" "$OUT/titlemedia_test" "$OUT"

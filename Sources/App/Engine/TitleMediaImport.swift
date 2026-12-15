@@ -34,6 +34,9 @@ enum TitleMediaImport {
     static let imageExts: Set<String> = ["png", "jpg", "jpeg", "tif", "tiff", "heic", "webp", "gif", "bmp"]
     static let videoExts: Set<String> = ["mov", "mp4", "m4v", "qt"]
 
+    /// Experimental, off by default: PDF/AI optional-content layers become separate image fields.
+    static let pdfLayersKey = "titleImportPDFLayers"
+
     static func kind(of url: URL) -> Kind? {
         var dir: ObjCBool = false
         if FileManager.default.fileExists(atPath: url.path, isDirectory: &dir), dir.boolValue {
@@ -116,6 +119,39 @@ enum TitleMediaImport {
         return dest
     }
 
+    /// dotLottie (.lottie = zip: manifest.json, animations/*.json, images/*) → the first animation as a plain
+    /// Lottie JSON with its images, inside the title library.
+    static func unpackDotLottie(_ url: URL, name: String) throws -> URL {
+        let bad = NSError(domain: "HongMix", code: 2, userInfo: [NSLocalizedDescriptionKey:
+            L("Lottie(Bodymovin) 파일이 아닙니다. 애프터 이펙트에서 Bodymovin/LottieFiles로 JSON을 내보내 주세요.")])
+        guard let zip = Zip(try Data(contentsOf: url)) else { throw bad }
+        var anims = zip.names.filter { $0.lowercased().hasPrefix("animations/") && $0.lowercased().hasSuffix(".json") }.sorted()
+        if let m = zip.file("manifest.json"), let o = try? JSONSerialization.jsonObject(with: m) as? [String: Any],
+           let first = ((o["animations"] as? [[String: Any]])?.first?["id"] as? String),
+           let i = anims.firstIndex(of: "animations/\(first).json") { anims.insert(anims.remove(at: i), at: 0) }
+        guard let animName = anims.first, var json = zip.file(animName) else { throw bad }
+        let dir = assetFolder(for: name)
+        // images: "u": "/images/" in dotLottie → relative to the JSON
+        if var root = try? JSONSerialization.jsonObject(with: json) as? [String: Any], var assets = root["assets"] as? [[String: Any]] {
+            for i in assets.indices {
+                if let u = assets[i]["u"] as? String, u.hasPrefix("/") { assets[i]["u"] = String(u.dropFirst()) }
+                // dotLottie keeps every picture in images/, whatever "u" says
+                if let p = assets[i]["p"] as? String, !p.hasPrefix("data:"), zip.file("images/\(p)") != nil { assets[i]["u"] = "images/" }
+            }
+            root["assets"] = assets
+            if let d = try? JSONSerialization.data(withJSONObject: root) { json = d }
+        }
+        for n in zip.names where n.lowercased().hasPrefix("images/") && !n.hasSuffix("/") {
+            guard !n.contains(".."), let d = zip.file(n) else { continue }
+            let dst = dir.appendingPathComponent(n)
+            try? FileManager.default.createDirectory(at: dst.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? d.write(to: dst)
+        }
+        let dest = dir.appendingPathComponent("\((animName as NSString).deletingPathExtension.components(separatedBy: "/").last ?? "animation").json")
+        try json.write(to: dest)
+        return dest
+    }
+
     /// Main thread: file picker for a media layer.
     static func chooseMedia(kind: TitleFieldKind) -> URL? {
         let p = NSOpenPanel()
@@ -143,7 +179,13 @@ enum TitleMediaImport {
         case .image: return try image(url, uid: uid, name: name)
         case .psd: return try psd(url, uid: uid, name: name)
         case .pdf: return try pdf(url, uid: uid, name: name, extractText: extractPDFText)
-        case .lottie: return try lottie(url, uid: uid, name: name)
+        case .lottie:
+            if url.pathExtension.lowercased() == "lottie" {
+                var r = try lottie(try unpackDotLottie(url, name: name), uid: uid, name: name)
+                r.notes.insert(TitleImportNote(level: .ok, text: L(".lottie(dotLottie) 묶음을 풀어 첫 번째 애니메이션을 가져왔습니다")), at: 0)
+                return r
+            }
+            return try lottie(url, uid: uid, name: name)
         case .video, .sequence: return try video(url, uid: uid, name: name, sequence: k == .sequence, newTitle: newTitle)
         case .gt: return try gt(url, uid: uid, name: name)
         case .mogrt: return try mogrt(url, uid: uid, name: name)
@@ -227,7 +269,23 @@ enum TitleMediaImport {
     // MARK: - PSD
 
     private static func psd(_ url: URL, uid: (String, String) -> String, name: String) throws -> TitleImportResult {
-        let doc = try PSDReader.read(url: url)
+        let doc: PSDDocument
+        do { doc = try PSDReader.read(url: url) }
+        catch let e as PSDError {
+            // 16/32-bit, CMYK …: macOS still reads the flattened picture → one image, said plainly
+            guard case .unsupported(let why) = e, let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
+                throw NSError(domain: "HongMix", code: 3, userInfo: [NSLocalizedDescriptionKey:
+                    Lf("포토샵 파일을 읽지 못했습니다 (%@).", e.description)])
+            }
+            let png = assetFolder(for: name).appendingPathComponent("\(name).png")
+            guard let dst = CGImageDestinationCreateWithURL(png as CFURL, "public.png" as CFString, 1, nil) else { throw e }
+            CGImageDestinationAddImage(dst, img, nil)
+            guard CGImageDestinationFinalize(dst) else { throw e }
+            var r = try image(png, uid: uid, name: name)
+            r.notes.insert(.init(level: .changed, text: Lf("이 PSD(%@)는 레이어를 나눠 읽지 못해 합친 그림 한 장으로 가져왔습니다. 레이어가 필요하면 포토샵에서 8비트 RGB로 바꿔 저장하세요.", why)), at: 0)
+            return r
+        }
         let fit = Fit(width: Double(doc.width), height: Double(doc.height))
         let folder = assetFolder(for: name)
         var fields: [TitleField] = []
@@ -314,6 +372,29 @@ enum TitleMediaImport {
             try FileManager.default.copyItem(at: url, to: file)
         }
         let r = fit.rect(CGRect(x: 0, y: 0, width: box.width, height: box.height))
+        // experimental (off by default): one image per Acrobat layer, so each can be switched / animated on its own
+        if UserDefaults.standard.bool(forKey: pdfLayersKey), let cg = page.pageRef {
+            let layers = PDFTextStrip.layers(cg).filter(\.visible)
+            if layers.count >= 2 {
+                var fields: [TitleField] = []
+                for l in layers {
+                    let others = Set(PDFTextStrip.layers(cg).map(\.resource)).subtracting([l.resource])
+                    guard let d = PDFTextStrip.strippedPage(cg, hiddenLayers: others, stripText: false) else { continue }
+                    let lf = folder.appendingPathComponent("layer-\(fields.count + 1).pdf")
+                    guard (try? d.write(to: lf, options: .atomic)) != nil else { continue }
+                    var f = TitleField(id: uid(l.name.isEmpty ? "Layer\(fields.count + 1)" : l.name, "Source"), kind: .image,
+                                       x: r.x, y: r.y, w: r.w, h: r.h)
+                    f.imagePath = lf.path; f.stretch = true
+                    fields.append(f)
+                }
+                if fields.count >= 2 {
+                    try? FileManager.default.removeItem(at: file)
+                    return TitleImportResult(fields: fields, notes: [
+                        .init(level: .ok, text: Lf("실험 기능: Acrobat 레이어 %@개 → 레이어마다 벡터 그림", "\(fields.count)")),
+                        .init(level: .changed, text: L("글자는 그림 그대로입니다 (레이어 모드에서는 텍스트 필드로 바꾸지 않음)"))], name: name)
+                }
+            }
+        }
         var art = TitleField(id: uid(name, "Source"), kind: .image, x: r.x, y: r.y, w: r.w, h: r.h)
         art.imagePath = file.path
         art.stretch = true
@@ -348,7 +429,14 @@ enum TitleMediaImport {
             }
             if n > 0 {
                 notes.append(.init(level: .ok, text: Lf("글자 %@줄 → 텍스트 필드", "\(n)")))
-                notes.append(.init(level: .changed, text: L("그림에도 원래 글자가 남아 있습니다. 일러스트레이터에서 글자 레이어를 숨기고 저장하면 겹치지 않습니다.")))
+                // the art without its own text, so the fields don't draw on top of the same words
+                let all = (sel.selectionsByLine().filter { !($0.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }).count
+                if all <= n, let cg = page.pageRef, let clean = PDFTextStrip.strippedPage(cg),
+                   (try? clean.write(to: file, options: .atomic)) != nil {
+                    notes.append(.init(level: .ok, text: L("그림에서는 원래 글자를 빼서 두 번 겹쳐 보이지 않습니다")))
+                } else {
+                    notes.append(.init(level: .changed, text: L("그림에도 원래 글자가 남아 있습니다. 일러스트레이터에서 글자 레이어를 숨기고 저장하면 겹치지 않습니다.")))
+                }
             } else {
                 notes.append(.init(level: .changed, text: L("뽑을 수 있는 글자가 없습니다 (윤곽선으로 바뀐 글자)")))
             }

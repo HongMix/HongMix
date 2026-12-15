@@ -22,4 +22,4 @@ swiftc -O -swift-version 5 -module-cache-path "$OUT/mcache" -o "$OUT/gtimport_te
   Sources/App/Engine/LottieModel.swift Sources/App/Engine/LottieRenderer.swift \
   Sources/App/UI/GTImportSheet.swift Sources/App/UI/BroadcastStyle.swift Sources/App/UI/ViewState.swift \
   tests/gtimport/stubs.swift tests/gtimport/main.swift
-"$OUT/gtimport_test" "$OUT" "$PWD/Resources/en.json"
+mkdir -p "$OUT/home"; CFFIXED_USER_HOME="$OUT/home" "$OUT/gtimport_test" "$OUT" "$PWD/Resources/en.json"

@@ -942,6 +942,9 @@ struct TitleEditorSheet: View {
                 Button(L("파일에서 가져오기 (vMix GT · PSD · AI · MOGRT · .htitle)…")) { let u = TitleImportFlow.pick(); if !u.isEmpty { importFiles(u) } }
                 Divider()
                 Button(L("After Effects 스크립트 받기…")) { TitleImportFlow.revealAEScript() }
+                Toggle(L("실험: PDF·AI 레이어를 따로 가져오기 (Acrobat 레이어)"), isOn: Binding(
+                    get: { UserDefaults.standard.bool(forKey: TitleMediaImport.pdfLayersKey) },
+                    set: { UserDefaults.standard.set($0, forKey: TitleMediaImport.pdfLayersKey) }))
             }
             .fixedSize()
             .disabled(importing)
