@@ -30,6 +30,10 @@ struct TitleDeskWindow: View {
     @ViewState private var arCamera: UUID?
     @ViewState private var linking: UUID?                // the section whose data link sheet is open
     @ViewState private var fromLibrary = false
+    @ViewState private var bulk = false                  // 3.0.1 Bulk from Script
+    @ViewState private var dropTarget = false
+    @ViewState private var dropPending: TitleImportPending?
+    @ViewState private var dropError: String?
     /// Redraws on-air marks: the engine's overlays aren't observable, so on every key in / out / cut (switchEvents)
     /// and once a second for the slow things (countdown, data rows, text changed elsewhere).
     @ViewState private var tick = 0
@@ -43,7 +47,22 @@ struct TitleDeskWindow: View {
         VStack(spacing: 0) {
             header
             Divider()
-            if detail { deskView } else { gallery }
+            if detail { deskView } else {
+                gallery
+                    .overlay {
+                        if dropTarget {
+                            RoundedRectangle(cornerRadius: 8).stroke(BC.amber, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                                .background(BC.amber.opacity(0.08))
+                                .overlay(Text(L("놓으면 새 타이틀로 만들기 — vMix GT · PSD · AI · Lottie · MOV · .htitle"))
+                                    .font(.callout.bold()).foregroundColor(BC.amber))
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .onDrop(of: TitleImportFlow.dropTypes, isTargeted: $dropTarget) { providers in
+                        TitleImportFlow.urls(from: providers) { urls in if !urls.isEmpty { importDropped(urls) } }
+                        return true
+                    }
+            }
             Divider()
             takeBar
         }
@@ -67,6 +86,21 @@ struct TitleDeskWindow: View {
                 TitleDeskDataSheet(group: groupBinding(id), groupIndex: k) { linking = nil }
             }
         }
+        .sheet(isPresented: $bulk) {
+            TitleDeskBulkSheet(undoable: { name, change in undoable(name, change) }) { bulk = false }
+        }
+        .sheet(item: $dropPending) { p in
+            TitleImportReportSheet(pending: p, confirm: { picked in
+                if var d = picked.document {
+                    if d.name.isEmpty { d.name = p.name }
+                    undoable(L("파일에서 새 타이틀")) { desk.addTitle(d, name: d.name.isEmpty ? L("타이틀") : d.name, engine) }
+                }
+                dropPending = nil
+            }, cancel: { dropPending = nil })
+        }
+        .alert(L("파일을 가져오지 못했습니다"), isPresented: Binding(get: { dropError != nil }, set: { if !$0 { dropError = nil } })) {
+            Button(L("확인"), role: .cancel) {}
+        } message: { Text(dropError ?? "") }
         .sheet(isPresented: $fromLibrary) {
             TitleDeskLibrarySheet { design, name in
                 desk.addTitle(design, name: name, engine)
@@ -79,7 +113,7 @@ struct TitleDeskWindow: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Text("TITLE DESK").font(.system(size: 13, weight: .heavy))
+            Text("H TITLE DESK").font(.system(size: 13, weight: .heavy))
             Picker("", selection: $detail) {
                 Label(L("갤러리"), systemImage: "square.grid.2x2").tag(false)
                 Label(L("데스크"), systemImage: "rectangle.split.2x1").tag(true)
@@ -102,6 +136,8 @@ struct TitleDeskWindow: View {
             if clickTakeOption { lockKey }
             Menu {
                 Button(L("라이브러리에서 새 타이틀…")) { fromLibrary = true }
+                Button(L("원고로 한꺼번에 만들기…")) { bulk = true }
+                Button(L("파일에서 새 타이틀…")) { let u = TitleImportFlow.pick(multiple: false); if !u.isEmpty { importDropped(u) } }
                 Divider()
                 Toggle(L("F1 TAKE · F2 OUT · F3 NEXT"), isOn: $fKeys)
                 Toggle(L("카드 클릭으로 바로 송출"), isOn: $clickTakeOption)
@@ -186,6 +222,16 @@ struct TitleDeskWindow: View {
 
     // MARK: GALLERY: a section per title input, its pages as thumbnails
 
+    /// 3.0.1: a design file dropped on the desk → import report → a new title input with its own section.
+    private func importDropped(_ urls: [URL]) {
+        TitleImportFlow.read(Array(urls.prefix(1)), ids: [], newTitle: true) { r in
+            switch r {
+            case .success(let p): dropPending = p
+            case .failure(let e): dropError = e.localizedDescription
+            }
+        }
+    }
+
     private var gallery: some View {
         let numbers = TitleDeskPlan.numbers(desk.doc)
         return VStack(spacing: 0) {
@@ -195,8 +241,11 @@ struct TitleDeskWindow: View {
                     Text(L("전체")).tag(0)
                     Text(L("송출 중")).tag(1)
                     Text(L("데이터 빈 칸")).tag(2)
+                    Text(L("다음")).tag(3)
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
+                Button { bulk = true } label: { Label(L("원고로 한꺼번에…"), systemImage: "text.badge.plus") }
+                    .help(L("명단을 붙여 넣으면 줄마다 카드가 한꺼번에 생깁니다 (예: 홍길동, 기자)"))
                 Spacer()
                 Image(systemName: "photo").font(.system(size: 9)).foregroundColor(.secondary)
                 Slider(value: $thumbWidth, in: 120...320).frame(width: 130).help(L("썸네일 크기"))
@@ -211,7 +260,12 @@ struct TitleDeskWindow: View {
                         .font(.system(size: 12)).foregroundColor(.secondary)
                         .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: 520)
-                    Button(L("라이브러리에서 새 타이틀…")) { fromLibrary = true }
+                    HStack {
+                        Button(L("라이브러리에서 새 타이틀…")) { fromLibrary = true }
+                        Button(L("원고로 한꺼번에 만들기…")) { bulk = true }
+                    }
+                    Text(L("디자인 파일(vMix GT · PSD · AI · Lottie · MOV · .htitle)을 이 창에 끌어다 놓아도 됩니다."))
+                        .font(.caption).foregroundColor(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -243,6 +297,7 @@ struct TitleDeskWindow: View {
         switch filter {
         case 1: if !desk.isOnAir(c, group: g, engine) { return false }
         case 2: if desk.emptyFields(c, group: g, engine).isEmpty { return false }
+        case 3: if desk.next != c.id { return false }
         default: break
         }
         let q = search.trimmingCharacters(in: .whitespaces)
