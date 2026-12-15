@@ -2,7 +2,7 @@
 
 # 13. 외부 제어
 
-HongMix는 vMix API를 그대로 지원하므로 기존 컨트롤러를 그대로 씁니다. 먼저 원격 제어를 켜세요 ([12장](12-web-remote.md#원격-제어-켜기)).
+HongMix는 HTTP·TCP API로 Companion, Stream Deck, 스크립트 등 외부 컨트롤러와 연결됩니다. 먼저 원격 제어를 켜세요 ([12장](12-web-remote.md#원격-제어-켜기)).
 
 | 방식 | 주소 |
 |---|---|
@@ -15,7 +15,7 @@ HongMix는 vMix API를 그대로 지원하므로 기존 컨트롤러를 그대�
 
 ## TCP API (포트 8099)
 
-TCP API는 Companion 등 컨트롤러가 즉시 피드백을 받는 데 쓰는 vMix TCP 프로토콜입니다. 명령은 한 줄에 하나입니다.
+TCP API는 컨트롤러가 즉시 피드백을 받는 데 쓰는 한 줄 텍스트 프로토콜입니다. 명령은 한 줄에 하나입니다.
 
 | 명령 | 하는 일 |
 |---|---|
@@ -32,13 +32,15 @@ TCP API는 Companion 등 컨트롤러가 즉시 피드백을 받는 데 쓰는 v
 
 ## Bitfocus Companion / Stream Deck
 
-1. Companion에서 **vMix** 모듈을 추가합니다.
-2. 맥의 IP와 포트 **8088**을 넣습니다. 상태 피드백에는 TCP 8099도 씁니다.
-3. 평소처럼 vMix 액션(Cut, Fade, 오버레이, SetText, StartStreaming 등)을 씁니다.
+Companion에서는 **HongMix 모듈**(hongmix-switcher)을 씁니다. HongMix의 모든 함수가 액션으로 들어 있고, 탤리·상태·Video Cue 진행률·Talent Cue 타이머가 실시간으로 버튼에 표시됩니다. 입력·큐·장면에 맞춰 버튼(프리셋)도 자동으로 생깁니다.
 
-기존 vMix 모듈은 따로 설치할 것이 없습니다. HongMix 전용 함수는 **Scripting - Run custom command** 액션에 함수 이름과 `&`로 이은 매개변수를 적습니다(예: `VideoCueGo`, `SetOutputSource&Value=NDI 2,Preview`).
+1. Companion 5.1 이상을 준비합니다. HongMix 모듈은 아직 Companion 기본 목록에 없으므로, HongMix 릴리스의 `hongmix-switcher-<버전>.tgz`를 **Companion › Modules › Import module package**로 가져옵니다.
+2. 연결에서 **HongMix**를 추가하고, 맥 IP(같은 맥이면 `127.0.0.1`), 포트 **8088**, 비밀번호(HongMix에 정했다면)를 넣습니다.
+3. HongMix에서 원격 제어를 **네트워크의 기기**로 켭니다. **링크만**은 Companion을 막습니다.
+4. 프리셋에서 버튼을 끌어다 놓거나, 액션 목록에서 원하는 함수를 고릅니다.
 
-새 **HongMix Companion 모듈**(Video Cue 진행률, Talent Cue 타이머, MultiLayout 장면, 입력·큐를 따라 생기는 버튼)은 아직 Companion 목록에 없고 Companion 5.1 이상이 필요합니다. `companion-module/` 폴더를 받아 Node.js 22에서 `npm install`, `npm run package`로 만든 `.tgz`를 Companion › Modules에서 가져옵니다. **이 순서는 아직 직접 확인하지 못했으므로, 확인된 환경이 필요하면 기존 vMix 모듈을 쓰세요.**
+> [!NOTE]
+> HongMix의 HTTP·TCP API는 vMix용 도구와도 호환되므로, 예전에 만든 Companion·Stream Deck 버튼은 IP만 바꿔 그대로 씁니다.
 
 ## API 예시
 
@@ -52,7 +54,7 @@ http://<맥 IP>:8088/api/?Function=OpenWindow&Value=replay
 http://<맥 IP>:8088/api/?Function=ShowInputProperties&Input=2&Value=3
 ```
 
-함수 없이 `/api/`를 부르면 vMix 형식 XML 상태를 돌려줍니다. SRT 입력마다 `<inputSrtStats>`, 그리고 `<hmVideoCue>`, `<hmMultiLayout>`, `<hmOutputs>`, HyperDeck·Videohub 상태가 들어 있습니다. Companion vMix 모듈은 이 HongMix 요소를 읽지 않지만, XML을 읽는 모듈이나 직접 만든 스크립트는 읽을 수 있습니다.
+함수 없이 `/api/`를 부르면 XML 상태를 돌려줍니다. SRT 입력마다 `<inputSrtStats>`, 그리고 `<hmVideoCue>`, `<hmMultiLayout>`, `<hmOutputs>`, HyperDeck·Videohub 상태가 들어 있습니다. 직접 만든 스크립트에서 읽을 수 있습니다. Companion HongMix 모듈은 더 가벼운 상태 푸시(아래)를 씁니다.
 
 > [!NOTE]
 > **포맷 문자열** API·Companion·웹 리모트의 `format`은 예전처럼 `"1080p 50"`입니다(2.8.9에서 잠깐 공백 없이 바뀌었다가 2.9.0에서 되돌림). 새 필드 `formatLabel`(`"1080p50"`)과 `scan`(`"p"` 또는 `"i"`)을 함께 줍니다.
@@ -153,7 +155,7 @@ Bitfocus Companion용 HongMix 모듈입니다. HongMix의 모든 기능을 버�
 ## TCP 로그인과 토큰 (2.9.4)
 **설정 › 네트워크 › TCP에도 비밀번호 요구**를 켜면 TCP 8099 클라이언트는 첫 줄에 `AUTH <비밀번호 또는 토큰>`을 보내야 합니다 (응답 `AUTH OK` / `AUTH ER`). 10초 안에 보내지 않거나 다른 명령을 먼저 보내면 연결을 끊습니다. 1분에 5번 틀리면 그 기기는 1분 기다립니다. 이 맥도 예외가 아닙니다.
 **TCP 토큰**은 비밀번호 대신 씁니다. "전환만" 토큰은 컷·전환·스팅어·오버레이·볼륨·음소거·런다운 다음/이전만 되고, 파일·설정·출력 시작/정지는 `FUNCTION ER Not allowed with this token`으로 거절됩니다. "전체"는 비밀번호와 같습니다. 토큰은 만들 때 한 번만 전체가 보이니 복사해 두세요.
-- 주의: Companion vMix 모듈은 AUTH를 보내지 않습니다. 켜기 전에 Companion 쪽 설정을 확인하세요. 끄면 예전처럼 로그인 없이 됩니다.
+- 주의: AUTH를 보내지 못하는 TCP 도구는 접속할 수 없습니다. 켜기 전에 쓰는 도구를 확인하세요. Companion HongMix 모듈은 HTTP라 상관없습니다. 끄면 예전처럼 로그인 없이 됩니다.
 
 ## 상태 API와 실시간 푸시 (2.9.5)
 Companion 모듈이나 직접 만든 도구가 HongMix 상태를 한 번에 읽고, 바뀐 것만 받을 수 있습니다. 인증은 기존과 같습니다 (HTTP는 웹/HTTP 비밀번호, TCP는 AUTH).
@@ -167,5 +169,5 @@ Companion 모듈이나 직접 만든 도구가 HongMix 상태를 한 번에 읽�
 | `ws://<맥 IP>:8088/api/ws` | 같은 내용을 WebSocket으로 (`{"state":…}` 다음 `{"patch":…}`). 비밀번호가 있으면 Basic 인증 또는 `X-HongMix-Key` 헤더. "링크만" 모드에서는 열리지 않음 |
 
 - 함수 목록은 기계가 읽을 수 있게 `docs/api/functions.json`에 매개변수 형식(`args`), 분류(`category`, Companion 묶음), 결과가 보이는 상태 경로(`state`), `safe`(`false` = 방송 중 위험: 입력 삭제·초기화·지우기 등, 모듈이 먼저 묻기)를 담았습니다.
-- `/companion.json`과 vMix XML은 예전과 똑같습니다. 같은 값을 한곳에서 만들어 서로 어긋나지 않습니다.
+- `/companion.json`과 XML 상태는 예전과 똑같습니다. 같은 값을 한곳에서 만들어 서로 어긋나지 않습니다.
 - 아무도 구독하지 않으면 푸시는 전혀 돌지 않습니다.

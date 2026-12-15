@@ -704,9 +704,9 @@ struct InputEditorSheet: View {
                 }
                 .frame(minHeight: 340)
             } else {
-                Text(Lf("템플릿: %@ — 내용은 ⚙ 메뉴 → '타이틀 편집'에서 바꿉니다.", "\(cfg.title?.displayName ?? "-")"))
+                Text(Lf("템플릿: %@ — 내용은 ⚙ 메뉴 → 'H 타이틀 편집기'에서 바꿉니다.", "\(cfg.title?.displayName ?? "-")"))
             }
-            Text(L("추가한 뒤 입력의 ⚙ 메뉴 → '타이틀 편집'에서 텍스트·색·위치(드래그)·애니메이션·프리셋을 바꿉니다. SetText 등 Title API로도 제어됩니다."))
+            Text(L("추가한 뒤 입력의 ⚙ 메뉴 → 'H 타이틀 편집기'에서 텍스트·색·위치(드래그)·애니메이션·프리셋을 바꿉니다. SetText 등 Title API로도 제어됩니다."))
                 .font(.caption).foregroundColor(.secondary)
         }
     }

@@ -4,7 +4,7 @@
 
 <img src="../../screenshots/2.9.0/01-main-ko.png" width="640" alt="HongMix 메인 스위처 화면">
 
-메인 화면은 vMix와 같은 배치입니다.
+메인 화면은 방송 스위처에서 익숙한 배치입니다: 위에 PREVIEW와 PROGRAM, 가운데 전환 버튼, 아래에 입력 타일과 오디오 믹서.
 
 | 영역 | 역할 |
 |---|---|
@@ -42,7 +42,7 @@
 | **Scopes** | 파형·벡터스코프·히스토그램 창 |
 | **MultiView** | MultiView 편집기 |
 | 슬라이더 아이콘 (오른쪽 끝) | Audio Mixer 보이기/숨기기 |
-| **⋯ 도구** (맨 오른쪽) | **MultiCorder 시작**, **MultiCorder 설정…**, **모든 출력 보기…**, **PTZ**·**Camera Control (CCU)**·**Talent Cue**·**Video Cue**·**Title Desk**·**MultiLayouts**·**Remote Guests**(옵션을 켰을 때만) 창, **Overlay 설정…**, **Rundown / 큐시트**, **스케줄러…**, **자막…**, **송출 전 점검…**, **상황판 / 블랙박스…**, **스냅샷 저장** |
+| **⋯ 도구** (맨 오른쪽) | **MultiCorder 시작**, **MultiCorder 설정…**, **모든 출력 보기…**, **PTZ**·**Camera Control (CCU)**·**Talent Cue**·**Video Cue**·**H 타이틀 데스크**·**MultiLayouts**·**Remote Guests**(옵션을 켰을 때만) 창, **Overlay 설정…**, **Rundown / 큐시트**, **스케줄러…**, **자막…**, **송출 전 점검…**, **상황판 / 블랙박스…**, **스냅샷 저장** |
 | 막대 아이콘 (왼쪽 끝) | **통계 및 모니터링** 창 (입력별 fps·늦은 프레임·최근 2분 그래프) |
 
 > [!NOTE]
@@ -90,13 +90,13 @@
 
 **순서대로**
 1. 믹서 보이기/숨기기: 오른쪽 끝(오른쪽에서 두 번째)의 슬라이더 아이콘을 누릅니다.
-2. 도구 창 열기: 맨 오른쪽 **⋯ 도구** › **Camera Control (CCU)**, **Title Desk**, **PTZ**, **Talent Cue**, **Video Cue**, **MultiLayouts** … **Audio Player**는 메뉴 막대의 **도구 › Audio Player**에서 엽니다.
+2. 도구 창 열기: 맨 오른쪽 **⋯ 도구** › **Camera Control (CCU)**, **H 타이틀 데스크**, **PTZ**, **Talent Cue**, **Video Cue**, **MultiLayouts** … **Audio Player**는 메뉴 막대의 **도구 › Audio Player**에서 엽니다.
 
 **옵션과 기본값**: 없음. 위치는 고정입니다.
 
 **자주 하는 실수**
 - *"믹서 버튼이 없어졌어요."* 오른쪽 끝, **⋯ 도구** 옆으로 옮겼습니다.
-- *"⋯ 도구에 Title Desk / Camera Control이 없어요."* 3.0.0인지 확인하세요 (**설정 › 정보**). 메뉴 막대 **도구**에도 있습니다.
+- *"⋯ 도구에 H 타이틀 데스크 / Camera Control이 없어요."* 3.0.0인지 확인하세요 (**설정 › 정보**). 메뉴 막대 **도구**에도 있습니다.
 
 ---
 

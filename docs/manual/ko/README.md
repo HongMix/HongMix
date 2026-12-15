@@ -1,6 +1,6 @@
 # HongMix 3.0.0 설명서
 
-HongMix는 Apple Silicon 맥용 무료 라이브 프로덕션 스위처입니다. 화면 구성·단축키·원격 API가 vMix와 같아서 vMix에 익숙한 분, Bitfocus Companion·Stream Deck을 쓰는 분은 그대로 옮겨 올 수 있습니다.
+HongMix는 Apple Silicon 맥용 무료 라이브 프로덕션 스위처입니다. 방송 스위처에 익숙한 화면 구성과 단축키, HTTP·TCP 원격 API를 갖춰 Bitfocus Companion·Stream Deck으로 바로 조작할 수 있습니다.
 
 장마다 **어디에 있나 → 무엇을 하나 → 순서대로 하기**로 씁니다. 현장에서 바로 떠올릴 수 있게 **이럴 때 쓰세요** 상자와 **팁 / 주의**를 붙였습니다.
 
@@ -24,7 +24,7 @@ HongMix는 Apple Silicon 맥용 무료 라이브 프로덕션 스위처입니다
 | [5. 오버레이 1~8](05-overlays.md) | 오버레이 채널에 입력 올리기와 설정 |
 | [6. 입력 설정](06-input-settings.md) | 위치, 레이어·PIP, 색 보정·LUT, Key, AI 화질 올리기, 트리거, PTZ, Camera Control (CCU), AR 따라가기 |
 | [7. 오디오 믹서](07-audio-mixer.md) | 채널, 버스, 입력별 오디오 지연, 플러그인, 상세 EQ, 덕킹, X-Touch, Audio Player, 한 버스만 음소거 |
-| [8. 타이틀과 MultiView](08-titles-multiview.md) | 타이틀, 카운트다운, 점수판, 데이터 소스, 스코프·미터 칸이 있는 MultiView, Title Desk |
+| [8. 타이틀과 MultiView](08-titles-multiview.md) | 타이틀, 카운트다운, 점수판, 데이터 소스, 스코프·미터 칸이 있는 MultiView, H 타이틀 데스크 |
 | [9. 출력](09-outputs.md) | 포맷·스캔, 녹화, 송출, NDI·DeckLink, A/V 싱크 측정, 디스플레이, MultiCorder, 무대 도구 |
 | [10. 리플레이와 실시간 자막](10-replay-captions.md) | 카메라 4대 즉시 리플레이, 슬로모션, 실시간 자막·번역 |
 | [11. 방송 안전](11-on-air-safety.md) | 방송 전·직전 점검, 새 버전 알림, 신호 끊김 대비, 블랙박스, 자동 복구 |
@@ -41,8 +41,7 @@ HongMix는 Apple Silicon 맥용 무료 라이브 프로덕션 스위처입니다
 
 **부록** (16장에 있음)
 - [부록 A. 현장 체크리스트](16-troubleshooting.md#부록-a-현장-체크리스트)
-- [부록 B. vMix 기능 대응표](16-troubleshooting.md#부록-b-vmix-기능-대응표)
-- [부록 C. 요구 사항과 저작권 고지](16-troubleshooting.md#부록-c-요구-사항과-저작권-고지)
+- [부록 B. 요구 사항과 저작권 고지](16-troubleshooting.md#부록-b-요구-사항과-저작권-고지)
 
 > [!NOTE]
 > **처음이라면 이 순서로 읽으세요**

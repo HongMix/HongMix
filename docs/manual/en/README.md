@@ -1,6 +1,6 @@
 # HongMix 3.0.0 Manual
 
-HongMix is a free live production switcher for Apple Silicon Macs. Its screen layout, shortcuts and remote API match vMix, so if you already know vMix, or use Bitfocus Companion or a Stream Deck, you can move over as-is.
+HongMix is a free live production switcher for Apple Silicon Macs. It has the screen layout and shortcuts broadcast operators know, and an HTTP and TCP remote API that Bitfocus Companion and Stream Deck drive directly.
 
 Each chapter follows the same pattern: **where it is → what it does → step by step**. Boxes marked **Use it when** show real-world situations; **Tip** and **Warning** boxes cover the details that matter on show day.
 
@@ -24,7 +24,7 @@ Each chapter follows the same pattern: **where it is → what it does → step b
 | [5. Overlays 1–8](05-overlays.md) | Putting inputs on overlay channels and their settings |
 | [6. Input settings](06-input-settings.md) | Position, layers and PIP, color and LUTs, Key, AI upscaling, triggers, PTZ, Camera Control (CCU), AR follow |
 | [7. Audio mixer](07-audio-mixer.md) | Channels, buses, per-input audio delay, plugins, detailed EQ, ducking, X-Touch, Audio Player, one-bus mute |
-| [8. Titles and MultiView](08-titles-multiview.md) | Titles, countdowns, scoreboards, Data Sources, MultiView with scope and meter cells, Title Desk |
+| [8. Titles and MultiView](08-titles-multiview.md) | Titles, countdowns, scoreboards, Data Sources, MultiView with scope and meter cells, H Title Desk |
 | [9. Outputs](09-outputs.md) | Formats and scan, recording, streaming, NDI/DeckLink, A/V Sync Measure, display, MultiCorder, stage tools |
 | [10. Replay and live captions](10-replay-captions.md) | 4-camera instant replay, slow motion, live captions and translation |
 | [11. On-air safety](11-on-air-safety.md) | Pre-show and pre-flight checks, update notice, failover, black box, auto recovery |
@@ -41,8 +41,7 @@ Each chapter follows the same pattern: **where it is → what it does → step b
 
 **Appendices** (in chapter 16)
 - [Appendix A. Field checklist](16-troubleshooting.md#appendix-a-field-checklist)
-- [Appendix B. vMix feature map](16-troubleshooting.md#appendix-b-vmix-feature-map)
-- [Appendix C. Requirements and credits](16-troubleshooting.md#appendix-c-requirements-and-credits)
+- [Appendix B. Requirements and credits](16-troubleshooting.md#appendix-b-requirements-and-credits)
 
 > [!NOTE]
 > **New here? Read in this order.**

@@ -142,7 +142,7 @@ In the **Remote Guests** window, **⌘Return** sends the chat message.
 
 1. Click **Add Shortcut**, then press the key (with ⌘ ⌥ ⇧ ⌃ if you like).
 2. Choose the function, and if needed an input and a value.
-3. Or click **Add vMix default set (F1–F4 overlays, F5 record, F6 stream, F12 FTB)**.
+3. Or click **Add the default set (F1–F4 overlays, F5 record, F6 stream, F12 FTB)**.
 
 - Your own shortcut **takes priority** over the built-in keys above (for example, if you put Space on something else, Space no longer cuts).
 - They don't fire while you are typing in a text field or a web page.

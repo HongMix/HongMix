@@ -38,8 +38,8 @@
 | 페이지 | 포트 | 누구용 | 보호 |
 |---|---|---|---|
 | **웹 리모트** | 8088 | 휴대폰·아이패드에서 Preview/Program, CUT·AUTO | 비밀번호(선택) |
-| **HTTP API** | 8088 | vMix 방식 명령 `/api/?Function=…`과 상태 XML | 비밀번호(선택) |
-| **TCP API · Companion** | 8099 | Stream Deck·Companion·vMix 호환 장비 | IP 제한 |
+| **HTTP API** | 8088 | HTTP API 명령 `/api/?Function=…`과 상태 XML | 비밀번호(선택) |
+| **TCP API** | 8099 | Stream Deck·외부 제어 장비 (TCP로 붙는 도구) | IP 제한 |
 | **사회자 (Talent Cue)** | 8088 | 사회자가 메시지·타이머를 보냄, 전체 화면 버튼 | 링크 키 |
 | **Video Cue 리모트** | 8088 | 다른 기기에서 큐 GO/STOP·썸네일 | 링크 키 |
 | **오디오 믹서 리모트** | 8088 | 휴대폰으로 페이더·뮤트 | 링크 키 |

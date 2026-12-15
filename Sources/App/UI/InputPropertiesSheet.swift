@@ -667,7 +667,7 @@ struct TitleEditorSheet: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(Lf("%@. %@ — 타이틀 편집", "\(engine.number(of: title))", "\(title.name)")).font(.headline)
+                    Text(Lf("%@. %@ — H 타이틀 편집기", "\(engine.number(of: title))", "\(title.name)")).font(.headline)
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     Text(Lf("템플릿: %@", "\(title.document.displayName)")).font(.caption).foregroundColor(.secondary)
                         .lineLimit(1).truncationMode(.middle)

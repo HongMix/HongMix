@@ -116,46 +116,7 @@
 - [ ] **설정 › 저장 공간**에서 리플레이 버퍼·오래된 녹화 정리
 - [ ] 방해 금지 끄기 확인
 
-# 부록 B. vMix 기능 대응표
-
-vMix에 익숙한 분을 위한 대응표입니다. "가까움"은 같은 목적이지만 방식이 다른 경우입니다.
-
-| vMix | HongMix | 비고 |
-|---|---|---|
-| Preview / Output, Cut, Fade, Quick Play, T-Bar | 같음 | 단축키도 vMix 기본 세트 |
-| Overlay 1–4 | **오버레이 1~8** | 채널 8개 |
-| Stinger | Stinger | 미디어 입력 + 컷 지점 |
-| Inputs (Camera, Video, List, Image, Photos, PowerPoint, Colour, NDI, SRT, Web Browser, Audio, Desktop Capture) | 같음 | PowerPoint·Keynote는 Office 없이 |
-| Virtual Set | Virtual Set | |
-| Multi View (입력의 레이어) | **레이어** 탭, **MultiLayouts** | MultiLayouts는 장면·애니메이션 |
-| Multiview 출력 | **MultiView** 여러 개 | 스코프·오디오 미터 칸 |
-| Title Designer / GT Titles | **Title** + 타이틀 편집기 | 갤러리·내 템플릿 |
-| Data Sources | **Data Sources** | Excel·CSV·JSON·XML·Google 시트, 모든 행 티커 |
-| Audio Mixer, Buses A–G | 같음 + 버스별 자체 레벨 | 상세 EQ, 노이즈 감소 |
-| Audio plugins (VST) | **Audio Unit** (실험적) | VST 미지원 |
-| Recording, MultiCorder | **REC**, **MultiCorder** | 백업 디스크·이어서 녹화 |
-| Streaming (여러 대상) | **STREAM** 여러 개 + 이중 경로 | 세로 9:16 동시 송출, 플랫폼 권장값 |
-| External Output, Fullscreen | **EXTERNAL**(NDI·DeckLink), **DISPLAY** | 출력별 포맷, 인터레이스 |
-| Fill & Key | Fill & Key | DeckLink 외부 키 |
-| Instant Replay | **Replay** (4캠) | AI 슬로모션, 9:16 내보내기 |
-| vMix Call | **Remote Guests** (VDO.Ninja) | 가까움 — 외부 서비스, 인터넷 필요 |
-| Web Controller | **웹 리모트** | 데스크톱·아이패드·휴대폰 배치 |
-| Tally (웹) | **/tally** | |
-| Web API, TCP API | 같음 (8088 / 8099) | Companion vMix 모듈 그대로 |
-| Shortcuts | **설정 › 단축키** | |
-| Triggers | 입력 설정 › **트리거** | |
-| Scripting (VB.NET) | **Scripts** | 가까움 — API 한 줄씩 + Sleep |
-| PTZ | **PTZ** | VISCA·NDI, 사람 추적 |
-| Video Delay / Stream Delay | **방송 딜레이** + DUMP | 최대 6시간 |
-| Colour correction, LUT | 색 보정, LUT | |
-| Chroma key | 크로마키 + **AI 배경 제거** | |
-| Countdown, Clock | 카운트다운 타이틀, **Clock**, Test Signal 카운트다운 | |
-| Lists / Playlist | **List**, **Video Cue** | Video Cue는 GO/STOP/PANIC 큐 운영 |
-| (없음) | Talent Cue, Teleprompter, Remote Studio, Rundown, 스케줄러 | HongMix 추가 도구 |
-| (없음) | 블랙박스 사고 기록, 자동 복구, 먹통 감지, 시작 전·송출 전 점검 | 방송 안전 |
-| (없음) | HyperDeck·Videohub 여러 대, X-Touch | Blackmagic·Mackie 제어 |
-
-# 부록 C. 요구 사항과 저작권 고지
+# 부록 B. 요구 사항과 저작권 고지
 
 ## 요구 사항
 

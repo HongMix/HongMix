@@ -2,7 +2,7 @@
 
 # 13. External control
 
-HongMix fully supports the vMix API, so your existing controllers work as they are. Turn on remote control first ([Chapter 12](12-web-remote.md#enable-remote-control)).
+HongMix connects to Companion, Stream Deck, scripts and other external controllers through its HTTP and TCP API. Turn on remote control first ([Chapter 12](12-web-remote.md#enable-remote-control)).
 
 | Method | Address |
 |---|---|
@@ -15,7 +15,7 @@ Every function, with its parameters, is listed in the **[API function reference]
 
 ## TCP API (port 8099)
 
-The TCP API is the vMix TCP protocol that Companion and other controllers use for instant feedback. Each command is one line:
+The TCP API is a one-line text protocol that controllers use for instant feedback. Each command is one line:
 
 | Command | What it does |
 |---|---|
@@ -32,13 +32,15 @@ The TCP API is the vMix TCP protocol that Companion and other controllers use fo
 
 ## Bitfocus Companion / Stream Deck
 
-1. In Companion, add the **vMix** module.
-2. Enter the Mac's IP and port **8088**. TCP 8099 is also used for status feedback.
-3. Use the usual vMix actions (Cut, Fade, overlays, SetText, StartStreaming and so on).
+In Companion, use the **HongMix module** (hongmix-switcher). Every HongMix function is an action, and tally, state, Video Cue progress and the Talent Cue timer show live on the buttons. Buttons (presets) are made for your inputs, cues and scenes automatically.
 
-With the existing vMix module there is nothing extra to install. For HongMix-specific functions, use the **Scripting - Run custom command** action and write the function name followed by parameters joined with `&` (for example `VideoCueGo`, `SetOutputSource&Value=NDI 2,Preview`).
+1. Use Companion 5.1 or later. The HongMix module is not in Companion's built-in list yet, so import `hongmix-switcher-<version>.tgz` from the HongMix release with **Companion › Modules › Import module package**.
+2. Add a **HongMix** connection and enter the Mac's IP (`127.0.0.1` on the same Mac), port **8088**, and the password if one is set in HongMix.
+3. In HongMix, turn remote control on with **Devices on the network**. **Links only** blocks Companion.
+4. Drag buttons from the presets, or pick any function from the action list.
 
-The new **HongMix Companion module** (Video Cue progress, Talent Cue timer, MultiLayout scenes, and buttons that follow inputs and cues) is not in the Companion list yet and requires Companion 5.1 or later. Get the `companion-module/` folder, run `npm install` and `npm run package` on Node.js 22, and import the resulting `.tgz` in Companion › Modules. **We have not verified these steps ourselves yet, so if you need a verified environment, use the existing vMix module.**
+> [!NOTE]
+> HongMix's HTTP and TCP API also works with tools made for vMix, so Companion and Stream Deck buttons you already have keep working after changing only the IP.
 
 ## API examples
 
@@ -52,7 +54,7 @@ http://<Mac IP>:8088/api/?Function=OpenWindow&Value=replay
 http://<Mac IP>:8088/api/?Function=ShowInputProperties&Input=2&Value=3
 ```
 
-Calling `/api/` with no function returns the vMix-format XML status. It includes `<inputSrtStats>` for each SRT input, plus `<hmVideoCue>`, `<hmMultiLayout>`, `<hmOutputs>` and HyperDeck and Videohub state. The Companion vMix module does not read these HongMix elements, but modules that parse the XML and your own scripts can.
+Calling `/api/` with no function returns the XML status. It includes `<inputSrtStats>` for each SRT input, plus `<hmVideoCue>`, `<hmMultiLayout>`, `<hmOutputs>` and HyperDeck and Videohub state, for your own scripts to read. The Companion HongMix module uses the lighter state push (below).
 
 > [!NOTE]
 > **Format string** In the API, Companion and the web remote, `format` is `"1080p 50"` as before (it briefly changed to no space in 2.8.9 and was restored in 2.9.0). The new fields `formatLabel` (`"1080p50"`) and `scan` (`"p"` or `"i"`) are provided alongside.
@@ -153,7 +155,7 @@ The HongMix module for Bitfocus Companion: every HongMix function as a button, w
 ## TCP sign-in and tokens (2.9.4)
 Turn on **Settings › Network › Require password on TCP too** and TCP 8099 clients must send `AUTH <password or token>` as their first line (reply `AUTH OK` / `AUTH ER`). A client that sends nothing within 10 s, or another command first, is disconnected. After 5 wrong tries in a minute, that device waits a minute. This Mac isn't exempt.
 **TCP tokens** can be used instead of the password. A "Switch only" token can cut, run transitions, stingers and overlays, set volume and mute, and go to the next/previous rundown item; files, settings and output start/stop are refused (`FUNCTION ER Not allowed with this token`). "Full" equals the password. A token is shown in full only when it's made, so copy it then.
-- Note: Companion's vMix module doesn't send AUTH. Check your Companion setup before turning this on. Off = as before, no sign-in.
+- Note: TCP tools that can't send AUTH won't connect. Check yours before turning this on. The Companion HongMix module uses HTTP and isn't affected. Off = as before, no sign-in.
 
 ## State API and live push (2.9.5)
 A Companion module or your own tool can read HongMix's whole state at once and then receive only what changes. Sign-in is as before (the web/HTTP password for HTTP, AUTH for TCP).
@@ -167,5 +169,5 @@ A Companion module or your own tool can read HongMix's whole state at once and t
 | `ws://<Mac IP>:8088/api/ws` | The same over WebSocket (`{"state":…}`, then `{"patch":…}`). With a password set, use Basic auth or the `X-HongMix-Key` header. Not open in "links only" mode |
 
 - For machines, `docs/api/functions.json` now gives each function's parameters (`args`), `category` (Companion grouping), the state paths that show its result (`state`), and `safe` (`false` = dangerous on air: removing an input, resets, clears… a module should ask first).
-- `/companion.json` and the vMix XML are unchanged. Their values now come from one place, so they can't disagree.
+- `/companion.json` and the XML status are unchanged. Their values now come from one place, so they can't disagree.
 - With no subscriber, the push doesn't run at all.

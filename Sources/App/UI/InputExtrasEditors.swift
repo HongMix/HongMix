@@ -92,7 +92,7 @@ struct TriggersEditor: View {
                 }
             }
             Section {
-                Text(L("입력에 '이 입력'을 고르면 트리거가 달린 입력 자신을 가리킵니다. 값·추가 매개변수는 vMix API와 같습니다 (예: Duration=1000)."))
+                Text(L("입력에 '이 입력'을 고르면 트리거가 달린 입력 자신을 가리킵니다. 값·추가 매개변수는 HongMix API와 같습니다 (예: Duration=1000)."))
                     .font(.caption).foregroundColor(.secondary)
             }
         }

@@ -4204,7 +4204,7 @@ export default [
 	{
 		"name": "TitleDeskTake",
 		"category": "Inputs",
-		"en": "Title Desk: puts the NEXT card on its title input's overlay (Value = a page number or card name: that card). Something else on that overlay goes out first.",
+		"en": "H Title Desk: puts the NEXT card on its title input's overlay (Value = a page number or card name: that card). Something else on that overlay goes out first.",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -4219,7 +4219,7 @@ export default [
 	{
 		"name": "TitleDeskOut",
 		"category": "Inputs",
-		"en": "Title Desk: takes the NEXT card's overlay out (Value = 1–8: that overlay).",
+		"en": "H Title Desk: takes the NEXT card's overlay out (Value = 1–8: that overlay).",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -4234,7 +4234,7 @@ export default [
 	{
 		"name": "TitleDeskAllOut",
 		"category": "Inputs",
-		"en": "Title Desk: takes every overlay the desk uses out.",
+		"en": "H Title Desk: takes every overlay the desk uses out.",
 		"scope": "all",
 		"safe": true,
 		"args": []
@@ -4242,7 +4242,7 @@ export default [
 	{
 		"name": "TitleDeskNext",
 		"category": "Inputs",
-		"en": "Title Desk: the next card becomes NEXT (on into the next title input).",
+		"en": "H Title Desk: the next card becomes NEXT (on into the next title input).",
 		"scope": "all",
 		"safe": true,
 		"args": []
@@ -4250,7 +4250,7 @@ export default [
 	{
 		"name": "TitleDeskPrevious",
 		"category": "Inputs",
-		"en": "Title Desk: the previous card becomes NEXT.",
+		"en": "H Title Desk: the previous card becomes NEXT.",
 		"scope": "all",
 		"safe": true,
 		"args": []
@@ -4258,7 +4258,7 @@ export default [
 	{
 		"name": "TitleDeskSelect",
 		"category": "Inputs",
-		"en": "Title Desk: the card with this page number or name becomes NEXT.",
+		"en": "H Title Desk: the card with this page number or name becomes NEXT.",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -4272,7 +4272,7 @@ export default [
 	{
 		"name": "TitleDeskNextRow",
 		"category": "Inputs",
-		"en": "Title Desk: the NEXT card, if it comes from data, shows the next row (the next rider).",
+		"en": "H Title Desk: the NEXT card, if it comes from data, shows the next row (the next rider).",
 		"scope": "all",
 		"safe": true,
 		"args": []
@@ -4280,7 +4280,7 @@ export default [
 	{
 		"name": "TitleDeskPreviousRow",
 		"category": "Inputs",
-		"en": "Title Desk: the NEXT data card shows the previous row.",
+		"en": "H Title Desk: the NEXT data card shows the previous row.",
 		"scope": "all",
 		"safe": true,
 		"args": []
@@ -4288,7 +4288,7 @@ export default [
 	{
 		"name": "TitleDeskToggle",
 		"category": "Inputs",
-		"en": "Title Desk: the card with this page number or name goes on air if it isn't, out if it is (scoreboard / logo buttons). NEXT stays.",
+		"en": "H Title Desk: the card with this page number or name goes on air if it isn't, out if it is (scoreboard / logo buttons). NEXT stays.",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -4302,7 +4302,7 @@ export default [
 	{
 		"name": "TitleDeskUpdate",
 		"category": "Inputs",
-		"en": "Title Desk: the NEXT card is on air and was edited: its new text goes on air at once (no out / in).",
+		"en": "H Title Desk: the NEXT card is on air and was edited: its new text goes on air at once (no out / in).",
 		"scope": "all",
 		"safe": true,
 		"args": []

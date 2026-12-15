@@ -71,14 +71,20 @@ final class ShortcutManager: ObservableObject {
         "RemoteStudioConnect", "RemoteStudioDisconnect", "RemoteStudioToggle",
     ]
 
-    /// Plain keys a window uses itself (by window title); user shortcuts don't take them there.
+    /// The scene id of a SwiftUI window ("titledesk" from "titledesk-AppWindow-1").
+    static func windowID(_ w: NSWindow?) -> String? {
+        guard let raw = w?.identifier?.rawValue else { return nil }
+        return raw.components(separatedBy: "-AppWindow").first
+    }
+
+    /// Plain keys a window uses itself (by window id, 3.0.1 — titles are translated / renamed); user shortcuts don't take them there.
     static let windowKeys: [String: Set<String>] = [
-        "Video Cue": ["Space", "Esc"],
-        "MultiLayouts": Set((1...9).map(String.init) + ["Left", "Right", "Return", "Enter"]),
+        "videocue": ["Space", "Esc"],
+        "multilayouts": Set((1...9).map(String.init) + ["Left", "Right", "Return", "Enter"]),
         // the tools inside keep their own keys (Video Cue Space / Esc, MultiLayouts 1–9, ← →, Enter)
-        "ToolViewer": Set((1...9).map(String.init) + ["Space", "Esc", "Left", "Right", "Return", "Enter"]),
+        "toolviewer": Set((1...9).map(String.init) + ["Space", "Esc", "Left", "Right", "Return", "Enter"]),
         // 2.9.6 Title Desk: TAKE / OUT / arrows / page number + Return (F1–F3: see titleDeskFKeys below)
-        "Title Desk": Set((0...9).map(String.init) + (0...9).map { "Num\($0)" }
+        "titledesk": Set((0...9).map(String.init) + (0...9).map { "Num\($0)" }
                           + ["Space", "Esc", "Left", "Right", "Up", "Down", "Return", "Enter", "Backspace"]),
     ]
 
@@ -119,10 +125,10 @@ final class ShortcutManager: ObservableObject {
             // never steal keys from text fields or the web page being typed into
             if let r = ev.window?.firstResponder, r is NSText || r is BrowserEventView { return ev }
             // windows with their own plain keys (Video Cue Space / Esc, MultiLayouts 1–9 / arrows / Enter) keep them
-            if let t = ev.window?.title, let own = ShortcutManager.windowKeys[t],
+            if let t = ShortcutManager.windowID(ev.window), let own = ShortcutManager.windowKeys[t],
                ev.modifierFlags.intersection([.command, .option, .control]).isEmpty,
                own.contains(ShortcutManager.keyName(ev)) { return ev }
-            if ev.window?.title == "Title Desk", ShortcutManager.titleDeskFKeys,
+            if ShortcutManager.windowID(ev.window) == "titledesk", ShortcutManager.titleDeskFKeys,
                ev.modifierFlags.intersection([.command, .option, .control]).isEmpty,
                ["F1", "F2", "F3"].contains(ShortcutManager.keyName(ev)) { return ev }
             guard let sc = self.match(ev), let engine = self.engine else { return ev }

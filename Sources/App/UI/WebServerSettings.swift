@@ -39,8 +39,8 @@ struct WebServerSettings: View {
     private var items: [Item] {
         [
             Item(id: "remote", port: 8088, name: L("웹 리모트"), about: L("휴대폰·아이패드에서 Preview/Program, CUT·AUTO"), path: "/", keyed: false),
-            Item(id: "api", port: 8088, name: "HTTP API", about: L("vMix 방식 명령 (/api/?Function=…)과 상태 XML"), path: "/api/", keyed: false),
-            Item(id: "tcp", port: 8099, name: L("TCP API · Companion"), about: L("Stream Deck·Companion·vMix 호환 장비"), path: "", keyed: false),
+            Item(id: "api", port: 8088, name: "HTTP API", about: L("HTTP API 명령 (/api/?Function=…)과 상태 XML"), path: "/api/", keyed: false),
+            Item(id: "tcp", port: 8099, name: L("TCP API"), about: L("Stream Deck·Companion·외부 제어 장비"), path: "", keyed: false),
             Item(id: "talent", port: 8088, name: L("사회자 (Talent Cue)"), about: L("사회자가 메시지·타이머를 보냄 · 전체 화면 버튼"), path: "/talent?key=", keyed: true),
             Item(id: "videocue", port: 8088, name: L("Video Cue 리모트"), about: L("다른 기기에서 cue GO/STOP·썸네일"), path: "/videocue?key=", keyed: true),
             Item(id: "mixer", port: 8088, name: L("오디오 믹서 리모트"), about: L("휴대폰으로 페이더·뮤트"), path: "/mixer?key=", keyed: true),

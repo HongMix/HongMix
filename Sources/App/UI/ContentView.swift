@@ -967,7 +967,7 @@ struct BrowserBadge: View {
             .padding(.vertical, 1)
             .background(browser.keyboardFocused ? Color.orange : Color.black.opacity(0.35))
             .clipShape(Capsule())
-            .help(L("vMix처럼 모니터에서 웹 페이지를 마우스/키보드로 조작합니다. Esc 또는 다른 곳을 클릭하면 스위처 단축키로 돌아갑니다."))
+            .help(L("모니터에서 웹 페이지를 바로 마우스/키보드로 조작합니다. Esc 또는 다른 곳을 클릭하면 스위처 단축키로 돌아갑니다."))
         }
     }
 }
@@ -1057,7 +1057,7 @@ struct BottomBar: View {
                 Button("Camera Control (CCU)") { openWindow(id: "ccu") }
                 Button("Talent Cue") { openWindow(id: "talentcue") }
                 Button("Video Cue") { openWindow(id: "videocue") }
-                Button("Title Desk") { openWindow(id: "titledesk") }
+                Button(L("H 타이틀 데스크")) { openWindow(id: "titledesk") }
                 Button("MultiLayouts") { openWindow(id: "multilayouts") }
                 if remoteGuests { Button("Remote Guests") { openWindow(id: "videocall") } }
                 Divider()

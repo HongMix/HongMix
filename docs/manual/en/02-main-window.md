@@ -4,7 +4,7 @@
 
 <img src="../../screenshots/2.9.0/01-main-en.png" width="640" alt="HongMix main switcher window">
 
-The main window has the same layout as vMix.
+The main window has the layout broadcast switchers use: PREVIEW and PROGRAM on top, the transition buttons between them, and the input tiles and audio mixer below.
 
 | Area | Role |
 |---|---|
@@ -42,7 +42,7 @@ The main window has the same layout as vMix.
 | **Scopes** | Waveform, vectorscope and histogram window |
 | **MultiView** | MultiView editor |
 | Slider icon (right end) | Show/hide the Audio Mixer |
-| **⋯ Tools** (far right) | **Start MultiCorder**, **MultiCorder Settings…**, **All Outputs…**, the windows **PTZ**, **Camera Control (CCU)**, **Talent Cue**, **Video Cue**, **Title Desk**, **MultiLayouts** and **Remote Guests** (only when the option is on), **Overlay Settings…**, **Rundown / Cue Sheet**, **Scheduler…**, **Captions…**, **Pre-flight Check…**, **Status Board / Black Box…**, **Save Snapshot** |
+| **⋯ Tools** (far right) | **Start MultiCorder**, **MultiCorder Settings…**, **All Outputs…**, the windows **PTZ**, **Camera Control (CCU)**, **Talent Cue**, **Video Cue**, **H Title Desk**, **MultiLayouts** and **Remote Guests** (only when the option is on), **Overlay Settings…**, **Rundown / Cue Sheet**, **Scheduler…**, **Captions…**, **Pre-flight Check…**, **Status Board / Black Box…**, **Save Snapshot** |
 | Bar-graph icon (far left) | **Statistics & Monitoring** window (fps per input, late frames, 2-minute graph) |
 
 > [!NOTE]
@@ -90,13 +90,13 @@ The Audio Mixer toggle and the **⋯ Tools** menu sit together at the **right en
 
 **Step by step**
 1. Show or hide the mixer: click the slider icon at the right end (second from the right).
-2. Open a tool window: click **⋯ Tools** (far right) › **Camera Control (CCU)**, **Title Desk**, **PTZ**, **Talent Cue**, **Video Cue**, **MultiLayouts** … The **Audio Player** opens from the menu bar: **Tools › Audio Player**.
+2. Open a tool window: click **⋯ Tools** (far right) › **Camera Control (CCU)**, **H Title Desk**, **PTZ**, **Talent Cue**, **Video Cue**, **MultiLayouts** … The **Audio Player** opens from the menu bar: **Tools › Audio Player**.
 
 **Options and defaults**: none; the position is fixed.
 
 **Common mistakes**
 - *"The mixer button is gone."* It moved to the right end, next to **⋯ Tools**.
-- *"Title Desk / Camera Control is not in ⋯ Tools."* Check you are on 3.0.0 (**Settings › About**). Both are also in the menu bar under **Tools**.
+- *"H Title Desk / Camera Control is not in ⋯ Tools."* Check you are on 3.0.0 (**Settings › About**). Both are also in the menu bar under **Tools**.
 
 ---
 

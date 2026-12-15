@@ -193,7 +193,7 @@ sudo rm /usr/local/lib/libomt.dylib /usr/local/lib/libvmx.dylib
 ```
 
 > [!NOTE]
-> 설치 순서는 Apple Silicon 맥에서 확인했지만, 실제 OMT 송신기와는 아직 시험하지 못했습니다. 검증된 구성이 필요하면 기존 vMix 모듈을 쓰세요.
+> 설치 순서는 Apple Silicon 맥에서 확인했지만, 실제 OMT 송신기와는 아직 시험하지 못했습니다. 검증된 구성이 필요하면 NDI나 SRT 입력을 쓰세요.
 
 ## Stream / SRT (SRT·RTMP·RTSP·HLS)
 
@@ -269,7 +269,7 @@ sudo rm /usr/local/lib/libomt.dylib /usr/local/lib/libvmx.dylib
 **무엇인가**: 글자를 바꿀 수 있는 그래픽입니다. 하단 자막, 이름 자막, 전체 화면 텍스트, 카운트다운, 스코어보드 등.
 
 1. **Add Input** › **Title**에서 갤러리의 템플릿을 고릅니다.
-2. 추가한 뒤 입력의 ⚙ 메뉴 › **타이틀 편집…**에서 텍스트·색·위치(드래그)·애니메이션·프리셋을 바꿉니다.
+2. 추가한 뒤 입력의 ⚙ 메뉴 › **H 타이틀 편집기…**에서 텍스트·색·위치(드래그)·애니메이션·프리셋을 바꿉니다.
 
 - 글자는 API(`SetText` 등)나 [Data Sources](08-titles-multiview.md#data-sources-데이터-소스)로 스프레드시트·피드에서 넣을 수 있습니다. [8장](08-titles-multiview.md)을 보세요.
 

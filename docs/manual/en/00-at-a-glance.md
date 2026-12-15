@@ -16,7 +16,7 @@ Here is what one HongMix can do, grouped by workflow. Jump to the chapter on the
 | **Show tools** | Talent Cue (stage timer), Video Cue (cue playback), Teleprompter, Remote Studio (link two Macs), Rundown, Scheduler | [3](03-inputs.md), [9](09-outputs.md) |
 | **Replay and captions** | 4-camera instant replay and AI slow motion, live captions and translation | [10](10-replay-captions.md) |
 | **Protect** | Pre-show and pre-flight checks, signal-loss backup, black-box incident log, auto recovery (Backstage), freeze detection, Mac cleanup, storage cleanup | [11](11-on-air-safety.md) |
-| **Control** | Web remote, tally, phone links, vMix-compatible API, Companion and Stream Deck, Scripts, MIDI and X-Touch, multiple HyperDecks and Videohubs | [12](12-web-remote.md), [13](13-external-control.md), [14](14-hyperdeck-videohub.md) |
+| **Control** | Web remote, tally, phone links, HTTP and TCP API, Companion and Stream Deck, Scripts, MIDI and X-Touch, multiple HyperDecks and Videohubs | [12](12-web-remote.md), [13](13-external-control.md), [14](14-hyperdeck-videohub.md) |
 
 > [!NOTE]
 > **New here? Read in this order.**

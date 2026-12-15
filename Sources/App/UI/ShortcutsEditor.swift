@@ -9,7 +9,7 @@ struct ShortcutsEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(L("키(조합)에 vMix 함수를 지정합니다. 입력란·웹페이지에 타이핑 중일 때는 동작하지 않습니다. 기본 단축키(Space=Cut, Return=Quick Play, 1~9=Preview, ⌘1~9=Cut)보다 우선합니다."))
+            Text(L("키(조합)에 HongMix 함수를 지정합니다. 입력란·웹페이지에 타이핑 중일 때는 동작하지 않습니다. 기본 단축키(Space=Cut, Return=Quick Play, 1~9=Preview, ⌘1~9=Cut)보다 우선합니다."))
                 .font(.caption).foregroundColor(.secondary)
             List {
                 if manager.items.isEmpty {
@@ -44,7 +44,7 @@ struct ShortcutsEditor: View {
                             }
                             .labelsHidden()
                             .frame(width: 80)
-                            .help(L("이 단축키가 작동할 ME (vMix Mix). '둘 다'는 오버레이 함수용입니다."))
+                            .help(L("이 단축키가 작동할 ME. '둘 다'는 오버레이 함수용입니다."))
                         }
                         Spacer()
                         Button(role: .destructive) { manager.items.removeAll { $0.id == sc.id } } label: {
@@ -60,7 +60,7 @@ struct ShortcutsEditor: View {
                     manager.items.append(sc)
                     record(sc.id)
                 }
-                Button(L("vMix 기본 세트 추가 (F1~F4 오버레이, F5 녹화, F6 송출, F12 FTB)")) { addDefaults() }
+                Button(L("기본 세트 추가 (F1~F4 오버레이, F5 녹화, F6 송출, F12 FTB)")) { addDefaults() }
                 Spacer()
             }
         }

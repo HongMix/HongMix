@@ -356,7 +356,7 @@ Every NDI output gets its own name, and the External Outputs list can show what 
 
 **Common mistakes**
 - *"NDI name '…' is already used by output '…'. Choose another name."* Two outputs can't send under the same NDI name: rename one and start it again.
-- *An old project had two outputs with the same name.* It still opens; the later ones are renamed "Name (2)", "Name (3)". Update the receivers (vMix, OBS, monitors) to the new names.
+- *An old project had two outputs with the same name.* It still opens; the later ones are renamed "Name (2)", "Name (3)". Update the receivers (other switchers, OBS, monitors) to the new names.
 
 ---
 

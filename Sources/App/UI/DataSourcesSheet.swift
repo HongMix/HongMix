@@ -72,7 +72,7 @@ struct DataSourcesSheet: View {
                 .frame(minWidth: 620)
             }
             HStack {
-                Text(L("API: DataSourceSelectRow Value=이름,,행 · DataSourceNextRow / PreviousRow Value=이름 (vMix 호환)"))
+                Text(L("API: DataSourceSelectRow Value=이름,,행 · DataSourceNextRow / PreviousRow Value=이름"))
                     .font(.caption).foregroundColor(.secondary)
                 Spacer()
                 Button(L("닫기")) { dismiss() }

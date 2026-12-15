@@ -198,11 +198,11 @@ final class TitleDeskEngine: ObservableObject {
         guard let id = id ?? next, let at = find(id) else { return }
         let group = doc.groups[at.group], card = effective(group.cards[at.card], group: at.group, e)
         guard let t = e.input(withID: card.title) as? TitleInput else {
-            e.lastMessage = L("Title Desk: 이 카드의 타이틀 입력이 없습니다")
+            e.lastMessage = L("H 타이틀 데스크: 이 카드의 타이틀 입력이 없습니다")
             return
         }
         if TitleDeskPlan.rowMissing(group.cards[at.card], rows: source(group: at.group, e)?.rows) {
-            e.lastMessage = L("Title Desk: 이 카드의 데이터 행이 없어 TAKE하지 않았습니다")
+            e.lastMessage = L("H 타이틀 데스크: 이 카드의 데이터 행이 없어 TAKE하지 않았습니다")
             return
         }
         let ch = channel(group.overlay, e)
@@ -215,7 +215,7 @@ final class TitleDeskEngine: ObservableObject {
             break
         case .writeAndIn:
             guard !elsewhere || TitleDeskPlan.isOnAir(card, channel: TitleDeskChannel(input: t.id, on: true), current: Self.texts(t)) else {
-                e.lastMessage = L("Title Desk: 이 타이틀이 다른 곳에서 방송 중이라 글자를 바꾸지 않았습니다")
+                e.lastMessage = L("H 타이틀 데스크: 이 타이틀이 다른 곳에서 방송 중이라 글자를 바꾸지 않았습니다")
                 return
             }
             // still fading out (an OUT, a timer, an earlier TAKE): writing now would change the fading title
@@ -224,7 +224,7 @@ final class TitleDeskEngine: ObservableObject {
             else { keyIn(card, group: at.group, pick: arPick, overlay: group.overlay, t, e) }
         case .outThenIn:
             if elsewhere {
-                e.lastMessage = L("Title Desk: 이 타이틀이 다른 곳에서 방송 중이라 글자를 바꾸지 않았습니다")
+                e.lastMessage = L("H 타이틀 데스크: 이 타이틀이 다른 곳에서 방송 중이라 글자를 바꾸지 않았습니다")
                 return
             }
             e.overlayOut(group.overlay)
@@ -240,7 +240,7 @@ final class TitleDeskEngine: ObservableObject {
         let g = doc.groups[at.group], card = effective(g.cards[at.card], group: at.group, e)
         guard isOnAir(g.cards[at.card], effective: card, group: at.group, e),
               let t = e.input(withID: card.title) as? TitleInput else {
-            e.lastMessage = L("Title Desk: UPDATE는 방송 중인 카드에만 됩니다")
+            e.lastMessage = L("H 타이틀 데스크: UPDATE는 방송 중인 카드에만 됩니다")
             return false
         }
         write(card, into: t)
@@ -270,7 +270,7 @@ final class TitleDeskEngine: ObservableObject {
             return
         }
         guard let cam = arCamera(group: g, e), cam.id != t.id, let pb = cam.video.latest() else {
-            e.lastMessage = L("Title Desk AR: 카메라 화면이 없습니다")
+            e.lastMessage = L("H 타이틀 데스크 AR: 카메라 화면이 없습니다")
             return
         }
         let ar = doc.groups[g].ar ?? TitleDeskAR()
@@ -281,12 +281,12 @@ final class TitleDeskEngine: ObservableObject {
                 guard let self, let e, let t, let cam, self.pending[overlay]?.card == card.id else { return }
                 self.pending[overlay] = nil
                 guard let box = TitleDeskPlan.arTarget(picked: pick, people: f.people, other: f.other, again: host.again) else {
-                    e.lastMessage = L("Title Desk AR: 카메라에서 따라갈 대상을 찾지 못해 TAKE하지 않았습니다")
+                    e.lastMessage = L("H 타이틀 데스크 AR: 카메라에서 따라갈 대상을 찾지 못해 TAKE하지 않았습니다")
                     return
                 }
                 guard !e.overlayOn[overlay - 1] else { return }   // keyed meanwhile by someone else
                 guard host.follow(graphic: t, camera: cam, box: box, anchor: ar.anchor, gap: ar.gap) else {
-                    e.lastMessage = L("Title Desk AR: 동시에 따라갈 수 있는 수를 넘었습니다")
+                    e.lastMessage = L("H 타이틀 데스크 AR: 동시에 따라갈 수 있는 수를 넘었습니다")
                     return
                 }
                 self.write(card, into: t)

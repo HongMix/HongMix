@@ -235,7 +235,7 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 1500, height: 920)
-        Window("Title Desk", id: "titledesk") {
+        Window(L("H 타이틀 데스크"), id: "titledesk") {
             TitleDeskWindow()
                 .id(language + skin + look)
                 .environment(engine)
@@ -319,7 +319,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static let translatedWindowTitles: [String: String] = [
         "avsync": "A/V 싱크 측정", "audiomatrix": "오디오 매트릭스", "auxmatrix": "AUX 영상 매트릭스",
         "stingers": "Stinger 설정", "colormatch": "카메라 색 맞춤", DetailedEQ.windowID: "상세 EQ",
-        "statistics": "통계 및 모니터링",
+        "statistics": "통계 및 모니터링", "titledesk": "H 타이틀 데스크",
     ]
 
     @MainActor static func retitleWindows() {
@@ -959,7 +959,7 @@ private struct ToolsMenuItems: View {
         Button("Video Cue") { openWindow(id: "videocue") }
         Button("Audio Player") { openWindow(id: "audioplayer") }
         Button("Camera Control") { openWindow(id: "ccu") }
-        Button("Title Desk") { openWindow(id: "titledesk") }
+        Button(L("H 타이틀 데스크")) { openWindow(id: "titledesk") }
         Button("MultiLayouts") { openWindow(id: "multilayouts") }
         Divider()
         Button(L("통계 및 모니터링")) { openWindow(id: "statistics") }

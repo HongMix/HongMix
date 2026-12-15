@@ -582,7 +582,7 @@ struct InputGrid: View {
                             .font(.system(size: 10, weight: .semibold))
                     }
                     .buttonStyle(.borderless)
-                    .help(L("vMix 스타일의 입력 타일 보기 전환. 접은 상태에서도 미리보기, 컷, 오버레이, 오디오 버튼을 표시합니다."))
+                    .help(L("입력 타일 보기 전환. 접은 상태에서도 미리보기, 컷, 오버레이, 오디오 버튼을 표시합니다."))
                     Button { tileButtonsOnHover.toggle() } label: {
                         Image(systemName: tileButtonsOnHover ? "cursorarrow.rays" : "cursorarrow")
                             .font(.system(size: 10, weight: .semibold))
@@ -1143,7 +1143,7 @@ struct InputBox: View {
                         Button(L("실시간 자막 설정…")) { sheet = SheetRequest(kind: input.kind, editing: input, mode: .captions) }
                     }
                     if input.kind == .title {
-                        Button(L("타이틀 편집…")) { sheet = SheetRequest(kind: input.kind, editing: input, mode: .title) }
+                        Button(L("H 타이틀 편집기…")) { sheet = SheetRequest(kind: input.kind, editing: input, mode: .title) }
                     }
                     Button(input.folded ? L("펼치기") : L("접기 (제목만 표시)")) { input.folded.toggle() }
                     Button(input.collapsed ? L("타일 펼치기") : L("컴팩트 타일")) { input.collapsed.toggle() }
@@ -2212,7 +2212,7 @@ struct AddBusColumn: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .frame(width: 30)
-            .help(L("버스 A~G 추가 — 쓰는 버스만 믹서에 표시됩니다 (vMix 방식)"))
+            .help(L("버스 A~G 추가 — 쓰는 버스만 믹서에 표시됩니다"))
         }
     }
 }

@@ -64,7 +64,7 @@ Words that appear on HongMix's screens and in this manual, in short. The link af
 | **RTMP / RTSP / HLS** | Other stream protocols. RTMP is what most streaming sites take; HongMix can also receive an RTMP push |
 | **DeckLink / UltraStudio** | Blackmagic SDI / HDMI cards and boxes. Need the **Desktop Video** driver ([Chapter 1](01-installation.md#extra-installs-and-settings)) |
 | **HyperDeck / Videohub** | Blackmagic recorders and video routers that HongMix can control ([Chapter 14](14-hyperdeck-videohub.md)) |
-| **Companion / Stream Deck** | Button controllers that drive HongMix through its vMix-compatible API ([Chapter 13](13-external-control.md)) |
+| **Companion / Stream Deck** | Button controllers that drive HongMix through its API ([Chapter 13](13-external-control.md)) |
 | **API** | Remote commands: HTTP on port 8088, TCP on port 8099. Function names are in [FUNCTIONS.md](../../FUNCTIONS.en.md) |
 
 ## Outputs and recording

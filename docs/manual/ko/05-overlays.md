@@ -53,9 +53,9 @@
 
 ## 키보드·MIDI·API
 
-- **단축키**: **설정 › 단축키**의 **vMix 기본 세트 추가**가 F1~F4에 Overlay 1~4를 넣습니다. 오버레이 단축키마다 **입력**을 고르세요(`OverlayInputN`은 입력이 필요합니다). `OverlayInputNIn`, `OverlayInputNOut`, `OverlayInputAllOff`도 지정할 수 있습니다.
+- **단축키**: **설정 › 단축키**의 **기본 세트 추가**가 F1~F4에 Overlay 1~4를 넣습니다. 오버레이 단축키마다 **입력**을 고르세요(`OverlayInputN`은 입력이 필요합니다). `OverlayInputNIn`, `OverlayInputNOut`, `OverlayInputAllOff`도 지정할 수 있습니다.
 - **MIDI**: 오버레이 함수를 **Learn**으로 버튼에 연결합니다([13장](13-external-control.md#midi)).
-- **API**(vMix 호환, N = 1–8):
+- **API**(N = 1–8):
 
 | 함수 | 동작 |
 |---|---|

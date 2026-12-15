@@ -53,9 +53,9 @@ Open **⋯ Tools › Overlay Settings…** and choose the channel at the top (**
 
 ## Keyboard, MIDI and API
 
-- **Shortcuts**: in **Settings › Shortcuts**, **Add vMix default set** puts Overlay 1–4 on F1–F4. Choose the **Input** for each overlay shortcut (`OverlayInputN` needs one). You can also assign `OverlayInputNIn`, `OverlayInputNOut` and `OverlayInputAllOff`.
+- **Shortcuts**: in **Settings › Shortcuts**, **Add the default set** puts Overlay 1–4 on F1–F4. Choose the **Input** for each overlay shortcut (`OverlayInputN` needs one). You can also assign `OverlayInputNIn`, `OverlayInputNOut` and `OverlayInputAllOff`.
 - **MIDI**: map any overlay function to a button with **Learn** ([Chapter 13](13-external-control.md#midi)).
-- **API** (vMix compatible, N = 1–8):
+- **API** (N = 1–8):
 
 | Function | Action |
 |---|---|

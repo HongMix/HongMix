@@ -53,7 +53,7 @@ def ours_only():
     """Every running HongMix must be our test build."""
     for p in pid():
         path = subprocess.run(["ps", "-o", "comm=", "-p", str(p)], capture_output=True, text=True).stdout.strip()
-        if not path.startswith(APP):
+        if not (path.startswith(APP) or path.startswith(APP.replace("/private/tmp/", "/tmp/", 1))):  # /tmp → /private/tmp symlink
             raise SystemExit(f"OTHER HongMix running: pid {p} {path}")
     return pid()
 

@@ -293,7 +293,7 @@ struct StartupCheckView: View {
             VStack(spacing: 0) {
                 if APIAccess.enabled {
                     Row(L("웹 API · 웹 리모트"), http ? "http://\(ip):8088" : L("사용 안 됨"), mono: true)
-                    Row("Companion (vMix TCP)", "\(ip) : 8099", mono: true)
+                    Row("TCP API", "\(ip) : 8099", mono: true)
                     Row(L("상태"), engine.apiStatus.isEmpty ? "—" : SnapshotPrivacy.text(engine.apiStatus), tint: http ? .green : .orange)
                 } else {
                     Row(L("상태"), L("꺼짐 — 설정 › 웹 서버 › 원격 제어에서 켜기"))

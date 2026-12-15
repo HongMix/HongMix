@@ -38,8 +38,8 @@ The **Web features** list shows, for each page, the port, status, **Copy**, **Ne
 | Page | Port | For whom | Protection |
 |---|---|---|---|
 | **Web remote** | 8088 | Preview/Program, CUT and AUTO from a phone or iPad | Password (optional) |
-| **HTTP API** | 8088 | vMix-style commands `/api/?Function=…` and the status XML | Password (optional) |
-| **TCP API · Companion** | 8099 | Stream Deck, Companion and vMix-compatible equipment | IP restriction |
+| **HTTP API** | 8088 | HTTP API commands `/api/?Function=…` and the status XML | Password (optional) |
+| **TCP API** | 8099 | Stream Deck and other control equipment (tools that connect over TCP) | IP restriction |
 | **Moderator (Talent Cue)** | 8088 | The moderator sends messages and timers; full-screen button | Link key |
 | **Video Cue remote** | 8088 | Cue GO/STOP and thumbnails from another device | Link key |
 | **Audio Mixer remote** | 8088 | Faders and mute from a phone | Link key |

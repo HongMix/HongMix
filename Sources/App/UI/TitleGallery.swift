@@ -57,7 +57,7 @@ struct TitleGallery: View {
                 Button(L("템플릿 폴더 열기")) { NSWorkspace.shared.open(TitleLibrary.folder) }
                 Button(L("vMix GT 가져오기 (실험적)…")) { pickGT() }.disabled(reading)
                 Spacer()
-                Text(L("타이틀 편집에서 '내 템플릿으로 저장'한 디자인이 ★로 표시됩니다."))
+                Text(L("H 타이틀 편집기에서 '내 템플릿으로 저장'한 디자인이 ★로 표시됩니다."))
                     .font(.caption).foregroundColor(.secondary)
                     .multilineTextAlignment(.trailing)
                     .fixedSize(horizontal: false, vertical: true)

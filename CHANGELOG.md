@@ -13,8 +13,13 @@ _Unreleased_
 - **Google Sheets**: fixed HTTP 400 on sheets other than the first tab. A Tab menu was added, and when a sheet can't be read the error says why.
 - **Default input names follow the language** (names you typed stay as they are).
 
+**Changed**
+- **HongMix's own words everywhere**: screens, the manual and the Companion module now describe HongMix's own API and the **HongMix Companion module** (hongmix-switcher 0.6.1) instead of vMix. Function names, ports 8088/8099 and existing Companion and Stream Deck buttons work as before.
+- **H Titles**: the title tools are named **H Title Desk** and **H Title Editor**. API and Companion action ids are unchanged.
+- Window shortcuts (Video Cue Space/Esc, MultiLayouts, H Title Desk keys) now find their window by id, so they keep working in any language.
+
 **Fixed**
-- The app quit when another project was opened with Title Desk open (3.0.0).
+- The app quit when another project was opened with H Title Desk open (3.0.0).
 - A 1–2 s freeze going from slow motion back to 1×; 0.25× logged as a frozen clip.
 - Changing a data source's path, header or rows ↔ columns while it was loading was ignored.
 - A JSON or XML file nested thousands deep could crash the app.

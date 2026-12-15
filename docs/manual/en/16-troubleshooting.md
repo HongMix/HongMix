@@ -116,46 +116,7 @@ Print it and use it.
 - [ ] Clean up the replay buffer and old recordings in **Settings › Storage**
 - [ ] Confirm Do Not Disturb is off
 
-# Appendix B. vMix feature map
-
-A map for people who know vMix. "Close" means the same goal but a different way of doing it.
-
-| vMix | HongMix | Notes |
-|---|---|---|
-| Preview / Output, Cut, Fade, Quick Play, T-Bar | Same | Shortcuts are the vMix default set too |
-| Overlay 1–4 | **Overlays 1–8** | 8 channels |
-| Stinger | Stinger | Media input + cut point |
-| Inputs (Camera, Video, List, Image, Photos, PowerPoint, Colour, NDI, SRT, Web Browser, Audio, Desktop Capture) | Same | PowerPoint and Keynote without Office |
-| Virtual Set | Virtual Set | |
-| Multi View (layers of an input) | **Layers** tab, **MultiLayouts** | MultiLayouts adds scenes and animation |
-| Multiview output | Several **MultiViews** | Scope and audio-meter cells |
-| Title Designer / GT Titles | **Title** + title editor | Gallery and My Template |
-| Data Sources | **Data Sources** | Excel, CSV, JSON, XML, Google Sheets, all-rows ticker |
-| Audio Mixer, Buses A–G | Same + per-bus own level | Detailed EQ, noise reduction |
-| Audio plugins (VST) | **Audio Unit** (experimental) | No VST |
-| Recording, MultiCorder | **REC**, **MultiCorder** | Backup disk and continue-on-another-disk |
-| Streaming (multiple destinations) | Several **STREAM** outputs + dual path | Vertical 9:16 simulcast, platform recommendations |
-| External Output, Fullscreen | **EXTERNAL** (NDI, DeckLink), **DISPLAY** | Per-output formats, interlaced |
-| Fill & Key | Fill & Key | DeckLink external key |
-| Instant Replay | **Replay** (4 cameras) | AI slow motion, 9:16 export |
-| vMix Call | **Remote Guests** (VDO.Ninja) | Close — external service, needs internet |
-| Web Controller | **Web remote** | Desktop, iPad and phone layouts |
-| Tally (web) | **/tally** | |
-| Web API, TCP API | Same (8088 / 8099) | Use the Companion vMix module as is |
-| Shortcuts | **Settings › Shortcuts** | |
-| Triggers | Input settings › **Triggers** | |
-| Scripting (VB.NET) | **Scripts** | Close — one API call per line + Sleep |
-| PTZ | **PTZ** | VISCA and NDI, person tracking |
-| Video Delay / Stream Delay | **Broadcast delay** + DUMP | Up to 6 hours |
-| Colour correction, LUT | Color Adjust, LUT | |
-| Chroma key | Chroma key + **AI background removal** | |
-| Countdown, Clock | Countdown title, **Clock**, Test Signal countdown | |
-| Lists / Playlist | **List**, **Video Cue** | Video Cue runs cues with GO/STOP/PANIC |
-| (none) | Talent Cue, Teleprompter, Remote Studio, Rundown, Scheduler | Extra HongMix tools |
-| (none) | Black-box incident log, auto recovery, freeze detection, pre-show and pre-flight checks | On-air safety |
-| (none) | Multiple HyperDecks and Videohubs, X-Touch | Blackmagic and Mackie control |
-
-# Appendix C. Requirements and credits
+# Appendix B. Requirements and credits
 
 ## Requirements
 

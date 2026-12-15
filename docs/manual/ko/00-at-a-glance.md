@@ -16,7 +16,7 @@ HongMix 한 대로 할 수 있는 일을 흐름대로 묶으면 이렇습니다.
 | **현장 도구** | Talent Cue(무대 타이머), Video Cue(큐 재생), Teleprompter, Remote Studio(맥 두 대 연결), Rundown, 스케줄러 | [3](03-inputs.md)·[9](09-outputs.md) |
 | **다시보기·자막** | 4캠 인스턴트 리플레이·AI 슬로모션, 실시간 자막·번역 | [10](10-replay-captions.md) |
 | **지키기** | 시작 전 점검·송출 전 점검, 신호 끊김 백업, 블랙박스 사고 기록, 자동 복구(Backstage), 먹통 감지, 맥 정리, 저장 공간 정리 | [11](11-on-air-safety.md) |
-| **조작하기** | 웹 리모트·탤리·휴대폰 링크, vMix 호환 API, Companion·Stream Deck, Scripts, MIDI·X-Touch, HyperDeck·Videohub 여러 대 | [12](12-web-remote.md)·[13](13-external-control.md)·[14](14-hyperdeck-videohub.md) |
+| **조작하기** | 웹 리모트·탤리·휴대폰 링크, HTTP·TCP API, Companion·Stream Deck, Scripts, MIDI·X-Touch, HyperDeck·Videohub 여러 대 | [12](12-web-remote.md)·[13](13-external-control.md)·[14](14-hyperdeck-videohub.md) |
 
 > [!NOTE]
 > **처음이라면 이 순서로 읽으세요**

@@ -3,7 +3,7 @@ from tlib import api, rec, REG, MEDIA
 def ov(x): return re.findall(r'<overlay number="(\d)"[^>]*>(\d+)</overlay>', x)
 TD="TitleDesk (2.9.6)"
 api("AddInput", value="Title|LowerThird"); time.sleep(1.5)
-s,t=api("OpenWindow", value="titledesk"); time.sleep(2); rec(TD,"OpenWindow titledesk", s==200 and any(w['name']=='Title Desk' for w in tlib.windows()), [w['name'] for w in tlib.windows()])
+s,t=api("OpenWindow", value="titledesk"); time.sleep(2); rec(TD,"OpenWindow titledesk", s==200 and any(w['name'] in ('H 타이틀 데스크','H Title Desk') for w in tlib.windows()), [w['name'] for w in tlib.windows()])
 for fn,v in [("TitleDeskSelect","1"),("TitleDeskTake",None),("TitleDeskUpdate",None),("TitleDeskOut",None),("TitleDeskNext",None),("TitleDeskTake",None),("TitleDeskPrevious",None),("TitleDeskNextRow",None),("TitleDeskPreviousRow",None),("TitleDeskToggle","1"),("TitleDeskToggle","1"),("TitleDeskTake","2"),("TitleDeskAllOut",None)]:
     s,t=api(fn,value=v) if v else api(fn); time.sleep(1.0); x=tlib.state()
     rec(TD,f"{fn} {v or ''}", s==200, f"{s} {t[:70]} overlays={ov(x)}")

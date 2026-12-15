@@ -1,7 +1,7 @@
 HongMix 3.0.0 설명서
 ==================================
 
-HongMix는 Apple Silicon 맥용 무료 라이브 프로덕션 스위처입니다. 화면 구성·단축키·원격 API가 vMix와 같아서 vMix에 익숙한 분, Bitfocus Companion·Stream Deck을 쓰는 분은 그대로 옮겨 올 수 있습니다.
+HongMix는 Apple Silicon 맥용 무료 라이브 프로덕션 스위처입니다. 방송 스위처에 익숙한 화면 구성과 단축키, HTTP·TCP 원격 API를 갖춰 Bitfocus Companion·Stream Deck으로 바로 조작할 수 있습니다.
 
 장마다 어디에 있나 → 무엇을 하나 → 순서대로 하기로 씁니다. 현장에서 바로 떠올릴 수 있게 이럴 때 쓰세요 상자와 팁 / 주의를 붙였습니다.
 
@@ -25,7 +25,7 @@ HongMix는 Apple Silicon 맥용 무료 라이브 프로덕션 스위처입니다
 | 5. 오버레이 1~8 | 오버레이 채널에 입력 올리기와 설정 |
 | 6. 입력 설정 | 위치, 레이어·PIP, 색 보정·LUT, Key, AI 화질 올리기, 트리거, PTZ, Camera Control (CCU), AR 따라가기 |
 | 7. 오디오 믹서 | 채널, 버스, 입력별 오디오 지연, 플러그인, 상세 EQ, 덕킹, X-Touch, Audio Player, 한 버스만 음소거 |
-| 8. 타이틀과 MultiView | 타이틀, 카운트다운, 점수판, 데이터 소스, 스코프·미터 칸이 있는 MultiView, Title Desk |
+| 8. 타이틀과 MultiView | 타이틀, 카운트다운, 점수판, 데이터 소스, 스코프·미터 칸이 있는 MultiView, H 타이틀 데스크 |
 | 9. 출력 | 포맷·스캔, 녹화, 송출, NDI·DeckLink, A/V 싱크 측정, 디스플레이, MultiCorder, 무대 도구 |
 | 10. 리플레이와 실시간 자막 | 카메라 4대 즉시 리플레이, 슬로모션, 실시간 자막·번역 |
 | 11. 방송 안전 | 방송 전·직전 점검, 새 버전 알림, 신호 끊김 대비, 블랙박스, 자동 복구 |
@@ -42,8 +42,7 @@ HongMix는 Apple Silicon 맥용 무료 라이브 프로덕션 스위처입니다
 
 부록 (16장에 있음)
 - 부록 A. 현장 체크리스트
-- 부록 B. vMix 기능 대응표
-- 부록 C. 요구 사항과 저작권 고지
+- 부록 B. 요구 사항과 저작권 고지
 
 > [!NOTE]
 > 처음이라면 이 순서로 읽으세요
@@ -65,7 +64,7 @@ HongMix 한 대로 할 수 있는 일을 흐름대로 묶으면 이렇습니다.
 | 현장 도구 | Talent Cue(무대 타이머), Video Cue(큐 재생), Teleprompter, Remote Studio(맥 두 대 연결), Rundown, 스케줄러 | 3·9 |
 | 다시보기·자막 | 4캠 인스턴트 리플레이·AI 슬로모션, 실시간 자막·번역 | 10 |
 | 지키기 | 시작 전 점검·송출 전 점검, 신호 끊김 백업, 블랙박스 사고 기록, 자동 복구(Backstage), 먹통 감지, 맥 정리, 저장 공간 정리 | 11 |
-| 조작하기 | 웹 리모트·탤리·휴대폰 링크, vMix 호환 API, Companion·Stream Deck, Scripts, MIDI·X-Touch, HyperDeck·Videohub 여러 대 | 12·13·14 |
+| 조작하기 | 웹 리모트·탤리·휴대폰 링크, HTTP·TCP API, Companion·Stream Deck, Scripts, MIDI·X-Touch, HyperDeck·Videohub 여러 대 | 12·13·14 |
 
 > [!NOTE]
 > 처음이라면 이 순서로 읽으세요
@@ -210,7 +209,7 @@ HongMix는 장비가 하나도 없어도 정상적으로 켜집니다. 쓰지 �
 
 <img src="../../screenshots/2.9.0/01-main-ko.png" width="640" alt="HongMix 메인 스위처 화면">
 
-메인 화면은 vMix와 같은 배치입니다.
+메인 화면은 방송 스위처에서 익숙한 배치입니다: 위에 PREVIEW와 PROGRAM, 가운데 전환 버튼, 아래에 입력 타일과 오디오 믹서.
 
 | 영역 | 역할 |
 | PREVIEW (왼쪽 모니터) | 다음에 내보낼 화면. 여기서 다음 장면을 준비합니다. |
@@ -248,7 +247,7 @@ HongMix는 장비가 하나도 없어도 정상적으로 켜집니다. 쓰지 �
 | Scopes | 파형·벡터스코프·히스토그램 창 |
 | MultiView | MultiView 편집기 |
 | 슬라이더 아이콘 (오른쪽 끝) | Audio Mixer 보이기/숨기기 |
-| ⋯ 도구 (맨 오른쪽) | MultiCorder 시작, MultiCorder 설정…, 모든 출력 보기…, PTZ·Camera Control (CCU)·Talent Cue·Video Cue·Title Desk·MultiLayouts·Remote Guests(옵션을 켰을 때만) 창, Overlay 설정…, Rundown / 큐시트, 스케줄러…, 자막…, 송출 전 점검…, 상황판 / 블랙박스…, 스냅샷 저장 |
+| ⋯ 도구 (맨 오른쪽) | MultiCorder 시작, MultiCorder 설정…, 모든 출력 보기…, PTZ·Camera Control (CCU)·Talent Cue·Video Cue·H 타이틀 데스크·MultiLayouts·Remote Guests(옵션을 켰을 때만) 창, Overlay 설정…, Rundown / 큐시트, 스케줄러…, 자막…, 송출 전 점검…, 상황판 / 블랙박스…, 스냅샷 저장 |
 | 막대 아이콘 (왼쪽 끝) | 통계 및 모니터링 창 (입력별 fps·늦은 프레임·최근 2분 그래프) |
 
 > [!NOTE]
@@ -297,13 +296,13 @@ HongMix는 장비가 하나도 없어도 정상적으로 켜집니다. 쓰지 �
 
 순서대로
 1. 믹서 보이기/숨기기: 오른쪽 끝(오른쪽에서 두 번째)의 슬라이더 아이콘을 누릅니다.
-2. 도구 창 열기: 맨 오른쪽 ⋯ 도구 › Camera Control (CCU), Title Desk, PTZ, Talent Cue, Video Cue, MultiLayouts … Audio Player는 메뉴 막대의 도구 › Audio Player에서 엽니다.
+2. 도구 창 열기: 맨 오른쪽 ⋯ 도구 › Camera Control (CCU), H 타이틀 데스크, PTZ, Talent Cue, Video Cue, MultiLayouts … Audio Player는 메뉴 막대의 도구 › Audio Player에서 엽니다.
 
 옵션과 기본값: 없음. 위치는 고정입니다.
 
 자주 하는 실수
 - *"믹서 버튼이 없어졌어요."* 오른쪽 끝, ⋯ 도구 옆으로 옮겼습니다.
-- *"⋯ 도구에 Title Desk / Camera Control이 없어요."* 3.0.0인지 확인하세요 (설정 › 정보). 메뉴 막대 도구에도 있습니다.
+- *"⋯ 도구에 H 타이틀 데스크 / Camera Control이 없어요."* 3.0.0인지 확인하세요 (설정 › 정보). 메뉴 막대 도구에도 있습니다.
 
 3. 입력 추가
 ================
@@ -504,7 +503,7 @@ HongMix에는 OMT 라이브러리가 들어 있지 않습니다. 터미널에서
     sudo rm /usr/local/lib/libomt.dylib /usr/local/lib/libvmx.dylib
 
 > [!NOTE]
-> 설치 순서는 Apple Silicon 맥에서 확인했지만, 실제 OMT 송신기와는 아직 시험하지 못했습니다. 검증된 구성이 필요하면 기존 vMix 모듈을 쓰세요.
+> 설치 순서는 Apple Silicon 맥에서 확인했지만, 실제 OMT 송신기와는 아직 시험하지 못했습니다. 검증된 구성이 필요하면 NDI나 SRT 입력을 쓰세요.
 
 Stream / SRT (SRT·RTMP·RTSP·HLS)
 ----------------------------------------------------------------
@@ -582,7 +581,7 @@ Title
 무엇인가: 글자를 바꿀 수 있는 그래픽입니다. 하단 자막, 이름 자막, 전체 화면 텍스트, 카운트다운, 스코어보드 등.
 
 1. Add Input › Title에서 갤러리의 템플릿을 고릅니다.
-2. 추가한 뒤 입력의 ⚙ 메뉴 › 타이틀 편집…에서 텍스트·색·위치(드래그)·애니메이션·프리셋을 바꿉니다.
+2. 추가한 뒤 입력의 ⚙ 메뉴 › H 타이틀 편집기…에서 텍스트·색·위치(드래그)·애니메이션·프리셋을 바꿉니다.
 
 - 글자는 API(SetText 등)나 Data Sources로 스프레드시트·피드에서 넣을 수 있습니다. 8장을 보세요.
 
@@ -866,7 +865,7 @@ NDI를 UYVY로 받기 (설정 › 엔진 › 고급 (엔진), 기본 꺼짐)는 
 | ⌘W | 앞에 있는 도구 창·시트 닫기 (메인 스위처와 디스플레이 출력은 닫지 않음) |
 | ⌘+ / ⌘− / ⌘0 | 인터페이스 확대 / 축소 / 실제 크기 |
 
-설정 › 단축키에서 어떤 키에든 기능을 붙일 수 있습니다(vMix 기본 세트 제공).
+설정 › 단축키에서 어떤 키에든 기능을 붙일 수 있습니다(기본 세트 제공).
 
 > [!WARNING]
 > 출력 중 새 프로젝트
@@ -946,9 +945,9 @@ Stinger 1–4 (2.9.4)
 키보드·MIDI·API
 ------------------------
 
-- 단축키: 설정 › 단축키의 vMix 기본 세트 추가가 F1~F4에 Overlay 1~4를 넣습니다. 오버레이 단축키마다 입력을 고르세요(OverlayInputN은 입력이 필요합니다). OverlayInputNIn, OverlayInputNOut, OverlayInputAllOff도 지정할 수 있습니다.
+- 단축키: 설정 › 단축키의 기본 세트 추가가 F1~F4에 Overlay 1~4를 넣습니다. 오버레이 단축키마다 입력을 고르세요(OverlayInputN은 입력이 필요합니다). OverlayInputNIn, OverlayInputNOut, OverlayInputAllOff도 지정할 수 있습니다.
 - MIDI: 오버레이 함수를 Learn으로 버튼에 연결합니다(13장).
-- API(vMix 호환, N = 1–8):
+- API(N = 1–8):
 
 | 함수 | 동작 |
 | OverlayInputN (Input=) | 꺼져 있거나 다른 입력이면 올리고, 그 입력이 올라가 있으면 내림 |
@@ -1380,7 +1379,7 @@ HongMix 쪽 끊김과 소스 쪽 끊김을 나눠 보여 주고, 아주 짧은 �
 글자와 디자인 편집
 --------------------
 
-1. 입력 ⚙ 메뉴 › 타이틀 편집….
+1. 입력 ⚙ 메뉴 › H 타이틀 편집기….
 2. 칸에 글자를 넣습니다. 큰 미리보기에서 글자와 박스를 끌어 위치·크기를 바꿉니다.
 3. 색, 그라데이션, 그림자, 외곽선, 폰트, 등장/퇴장 효과(페이드·슬라이드·와이프·팝).
 4. 필드를 추가하거나 지웁니다.
@@ -1406,7 +1405,7 @@ Data Sources (데이터 소스)
 
 <img src="../../screenshots/3.0.0/06-data-link-popover-ko.png" width="360" alt="필드 링크 팝오버 — 타이틀 필드를 데이터 열에 연결">
 
-<img src="../../screenshots/3.0.0/07-data-title-desk-next-row-ko.png" width="640" alt="Title Desk — 방송 중 고정된 타이틀, 다음 줄 대기">
+<img src="../../screenshots/3.0.0/07-data-title-desk-next-row-ko.png" width="640" alt="H 타이틀 데스크 — 방송 중 고정된 타이틀, 다음 줄 대기">
 
 윈도우 › Data Sources에서 Excel·CSV·JSON·XML/RSS·텍스트·Google 시트를 읽어 타이틀 필드에 연결합니다. 데이터가 바뀌면 타이틀도 따라 바뀝니다.
 
@@ -1460,7 +1459,7 @@ JSON · XML · Excel은 시트 / 경로 칸을 직접 쓰지 않고 눌러서 �
 
 타이틀 필드를 열에 연결하기 (3.0.0)
 
-타이틀을 엽니다(타이틀 입력을 더블클릭하거나 Title Desk에서 카드 편집). 미리보기 아래 데이터 바에 이 타이틀이 읽는 소스, 행 n/N, ◀ ▶, ⟳가 나옵니다.
+타이틀을 엽니다(타이틀 입력을 더블클릭하거나 H 타이틀 데스크에서 카드 편집). 미리보기 아래 데이터 바에 이 타이틀이 읽는 소스, 행 n/N, ◀ ▶, ⟳가 나옵니다.
 
 1. Window › Data Sources에서 소스를 추가합니다. 예제 docs/examples/players.csv, players.json(JSON 경로 players)으로 먼저 해 보세요.
 2. 필드 줄 오른쪽 🔗 버튼을 누르거나 미리보기의 글상자를 클릭하면 팝업이 열립니다.
@@ -1478,7 +1477,7 @@ JSON · XML · Excel은 시트 / 경로 칸을 직접 쓰지 않고 눌러서 �
 
 데이터가 얼마나 최신인지 불로 보여 줍니다. 초록 최신, 노랑 지연 1m(새로고침 간격의 3배 동안, 최소 10초 동안 좋은 값이 없음), 빨강 오류(마지막 새로고침 실패).
 
-Title Desk의 데이터 카드에는 🔗 소스 · 행 n/N, 고정 중이면 자물쇠, 지연되면 노란 경고와 시간이 나옵니다. 카드의 ◀ ▶는 그 카드의 행을 옮기고, 헤더의 데이터 새로고침은 모든 소스를 다시 읽습니다.
+H 타이틀 데스크의 데이터 카드에는 🔗 소스 · 행 n/N, 고정 중이면 자물쇠, 지연되면 노란 경고와 시간이 나옵니다. 카드의 ◀ ▶는 그 카드의 행을 옮기고, 헤더의 데이터 새로고침은 모든 소스를 다시 읽습니다.
 
 API: DataSourceRefresh(Value=이름, 비우면 전부), DataSourceFreezeOn / Off / OnOff, DataSourceKeepLastOn / Off / OnOff, TitleBindField(Input, SelectedName=필드, Value=이름,열, Format={{country}} · {{chips}}, NumberFormat=true), TitleUnbindField, TitleSetRow / TitleNextRow / TitlePrevRow(Input=타이틀). 상태에는 소스마다 stale, failed, ageSeconds가 있습니다. Companion: 다음/이전 행·새로고침·고정 토글 동작, 지연 피드백, 변수.
 
@@ -1486,7 +1485,7 @@ API: DataSourceRefresh(Value=이름, 비우면 전부), DataSourceFreezeOn / Off
 
 - 이전 행 / 다음 행으로 선택 행을 옮깁니다. 창에 선택 행: n / N이 나옵니다.
 - 자동 다음 행은 간격(1–600초)마다 저절로 넘깁니다. 반복은 마지막 행 다음에 첫 행으로 돌아갑니다(끄면 마지막 행에서 멈춤).
-- API(vMix 호환, Value = 소스 이름): DataSourceNextRow, DataSourcePreviousRow, DataSourceSelectRow(Value=이름,,행, 0부터 셈), DataSourceAutoNextOn / Off / OnOff. HongMix 추가: DataSourceLoopOn / Off / OnOff, DataSourceTransposeOn / Off.
+- API(Value = 소스 이름): DataSourceNextRow, DataSourcePreviousRow, DataSourceSelectRow(Value=이름,,행, 0부터 셈), DataSourceAutoNextOn / Off / OnOff. 그 밖에: DataSourceLoopOn / Off / OnOff, DataSourceTransposeOn / Off.
 
 > [!TIP]
 > 이럴 때 쓰세요 선거 개표·스포츠 결과·후원자 명단처럼 바뀌는 데이터를 하단 티커로. Google 시트는 링크가 있는 모든 사용자로 공유해야 읽힙니다.
@@ -1534,16 +1533,16 @@ Scopes 창
 
 아래쪽 바 Scopes: 웨이브폼·RGB 퍼레이드·벡터스코프·히스토그램을 별도 창으로 봅니다. +로 창을 더 열어 카메라마다 따로 볼 수 있습니다. 메인 화면 Preview/Program에는 Safe Areas(90% 액션 세이프 / 80% 타이틀 세이프 / 중앙 표시)를 켤 수 있습니다.
 
-Title Desk (3.0.0)
-------------------------------------
+H 타이틀 데스크 (3.0.0)
+----------------------------------
 
-<p align="center"><img src="../../screenshots/3.0.0/d-title-desk-card-ko.png" width="300" alt="Title Desk 카드"> <img src="../../screenshots/3.0.0/d-title-desk-take-bar-ko.png" width="560" alt="TAKE / OUT / NEXT"></p>
+<p align="center"><img src="../../screenshots/3.0.0/d-title-desk-card-ko.png" width="300" alt="H 타이틀 데스크 카드"> <img src="../../screenshots/3.0.0/d-title-desk-take-bar-ko.png" width="560" alt="TAKE / OUT / NEXT"></p>
 
 방송의 모든 타이틀을 한 창에서 다룹니다: 전부 썸네일로 보고, 글자를 고치고, 키 하나로 다음 타이틀을 올립니다.
 
 순서대로
-1. 먼저 타이틀 입력을 만듭니다 (Add Input › Title, 또는 Title Desk의 라이브러리에서 새 타이틀…). 타이틀 입력마다 데스크에 칸이 하나 생깁니다 ("5 · Lower third"). 새 칸은 비어 있는 첫 오버레이를 씁니다.
-2. 열기: 아래쪽 바 ⋯ 도구 › Title Desk, 또는 메뉴 막대 도구 › Title Desk. 처음엔 갤러리가 열립니다: 모든 페이지가 실제 글자와 페이지 번호가 든 썸네일로 보입니다. 빨간 테두리 = Program에 나감, 초록 = NEXT. 검색(이름·번호·글자), 필터, 썸네일 크기 슬라이더를 씁니다.
+1. 먼저 타이틀 입력을 만듭니다 (Add Input › Title, 또는 H 타이틀 데스크의 라이브러리에서 새 타이틀…). 타이틀 입력마다 데스크에 칸이 하나 생깁니다 ("5 · Lower third"). 새 칸은 비어 있는 첫 오버레이를 씁니다.
+2. 열기: 아래쪽 바 ⋯ 도구 › H 타이틀 데스크, 또는 메뉴 막대 도구 › H 타이틀 데스크. 처음엔 갤러리가 열립니다: 모든 페이지가 실제 글자와 페이지 번호가 든 썸네일로 보입니다. 빨간 테두리 = Program에 나감, 초록 = NEXT. 검색(이름·번호·글자), 필터, 썸네일 크기 슬라이더를 씁니다.
 3. 카드를 클릭하면 그 카드가 선택되고(NEXT) 데스크가 열립니다: 위에 PREVIEW (다음), 옆에 Program 화면, 아래에 카드의 필드. 클릭만으로는 절대 방송에 나가지 않습니다. 방송은 TAKE 버튼, F1, 스페이스, 또는 켜기/끄기 칸의 켜짐/꺼짐 버튼으로만 나갑니다. 글자를 고치면 카드에 남고, TAKE를 눌러야 방송에 나갑니다.
 4. TAKE는 NEXT 카드를 그 칸의 오버레이로 올립니다. OUT은 그 타이틀을 내립니다 (두 번 = 바로 컷). 모두 내리기: ⇧Esc. NEXT ▶는 다음 카드로.
 5. 방송 중 오타 고치기: 필드를 고치면 바로 나가지 않고 대기합니다. TAKE 버튼이 주황 테두리의 변경 적용 (TAKE)로 바뀝니다. TAKE를 누르면 다시 내보내며 적용하고, UPDATE(⌘↩)를 누르면 내렸다 올리지 않고 바뀐 글자만 바꿉니다.
@@ -1551,7 +1550,7 @@ Title Desk (3.0.0)
 7. 되돌리기: 카드 삭제·추가·복제·편집, 가져오기는 ⌘Z, 편집 › 실행 취소, 또는 위쪽의 되돌리기 버튼으로 되돌립니다 (되돌릴 것이 있을 때만 켜집니다).
 - 페이지 더 만들기: 페이지 추가 (지금 글자로). 데이터: 데이터 연결…로 칸을 데이터 원본(Window › Data Sources)에 연결하고 모든 행으로 카드 만들기. ← →로 행을 넘깁니다.
 
-Title Desk가 앞에 있을 때 키: F1 TAKE, F2 OUT, F3 NEXT (그리고 스페이스 TAKE, Esc OUT, ↓ ↑ 다음/이전 카드, ← → 행, 번호 + ↩, ⌘↩ UPDATE).
+H 타이틀 데스크가 앞에 있을 때 키: F1 TAKE, F2 OUT, F3 NEXT (그리고 스페이스 TAKE, Esc OUT, ↓ ↑ 다음/이전 카드, ← → 행, 번호 + ↩, ⌘↩ UPDATE).
 
 옵션과 기본값
 - F1 TAKE · F2 OUT · F3 NEXT: 켬.
@@ -1566,12 +1565,12 @@ Title Desk가 앞에 있을 때 키: F1 TAKE, F2 OUT, F3 NEXT (그리고 스페�
 - *고친 글자가 방송에 안 나가요.* 일부러 그렇습니다 (실수 방지). 변경 적용 (TAKE)를 누르거나, UPDATE(⌘↩)를 누르세요.
 - *카드를 클릭했는데 방송에 안 나가요.* 클릭은 선택만 합니다. TAKE(F1·스페이스)를 누르세요. 클릭으로 내보내려면 카드 클릭으로 바로 송출을 켜고 자물쇠를 푸세요.
 - *카드를 잘못 지웠어요.* ⌘Z 또는 되돌리기.
-- *F1–F3이 안 돼요.* Title Desk 창이 앞에 있어야 하고 옵션이 켜져 있어야 합니다. 키보드에 따라 fn과 함께 누르세요.
+- *F1–F3이 안 돼요.* H 타이틀 데스크 창이 앞에 있어야 하고 옵션이 켜져 있어야 합니다. 키보드에 따라 fn과 함께 누르세요.
 - *두 타이틀이 서로 바뀌어요.* 같은 오버레이를 씁니다. 한 칸의 오버레이를 바꾸세요.
 - *"이 카드의 데이터 행이 없어 TAKE하지 않았습니다".* 데이터 원본이 바뀌었습니다. 행을 다시 고르세요.
 
 > [!WARNING]
-> 실험적 (Title Desk의 AR 따라가기) — 실장비 확인 전, GitHub 이슈로 알려 주세요.
+> 실험적 (H 타이틀 데스크의 AR 따라가기) — 실장비 확인 전, GitHub 이슈로 알려 주세요.
 
 vMix GT 타이틀 가져오기 (3.0.0, 실험)
 --------------------------------------------------------
@@ -1581,7 +1580,7 @@ vMix GT 타이틀 가져오기 (3.0.0, 실험)
 직접 만든 vMix GT 타이틀(.gtzip)을 HongMix 타이틀 템플릿으로 가져옵니다. 하단 자막을 처음부터 다시 만들 필요가 없습니다.
 
 따라 하기
-1. 타이틀 갤러리를 엽니다: Add Input › Title, 또는 Title Desk의 라이브러리에서 새 타이틀….
+1. 타이틀 갤러리를 엽니다: Add Input › Title, 또는 H 타이틀 데스크의 라이브러리에서 새 타이틀….
 2. vMix GT 가져오기 (실험적)…를 누르고, 직접 만들었거나 사용 권한이 있는 .gtzip 파일을 고릅니다. .gtxml만 있어도 되지만 이미지는 빠집니다.
 3. 가져오기 보고서가 열립니다. 원본 미리보기와 HongMix 변환 결과를 나란히 보여 주고, 그대로 가져옴, 비슷하게 바꿈, 빠짐 세 목록과 정지 화면 기준 예상 재현도를 알려 줍니다.
 4. 이름을 정하고 내 템플릿으로 가져오기를 누릅니다. 내 템플릿에 저장되고 새 타이틀에 바로 쓰입니다. 취소하면 버립니다.
@@ -1598,8 +1597,8 @@ vMix GT 타이틀 가져오기 (3.0.0, 실험)
 
 자주 하는 실수
 - *"GT 파일이 아니거나 손상되었습니다 (ZIP이 아님)".* .gtzip 파일을 고르세요. 이름만 바꾼 파일은 안 됩니다.
-- *글꼴이 달라 보여요.* 그 글꼴이 이 맥에 설치돼 있어야 합니다. 설치하거나 타이틀 편집기에서 다른 글꼴을 고르세요.
-- *위치가 다르거나 빠진 게 있어요.* 보고서의 비슷하게 바꿈, 빠짐을 보고 타이틀 편집기에서 고치세요.
+- *글꼴이 달라 보여요.* 그 글꼴이 이 맥에 설치돼 있어야 합니다. 설치하거나 H 타이틀 편집기에서 다른 글꼴을 고르세요.
+- *위치가 다르거나 빠진 게 있어요.* 보고서의 비슷하게 바꿈, 빠짐을 보고 H 타이틀 편집기에서 고치세요.
 
 > [!NOTE]
 > vMix·GT Title Designer는 StudioCoast의 이름이며 HongMix는 제휴 관계가 아닙니다. 직접 만들었거나 사용 권한이 있는 파일만 가져오세요. HongMix에는 vMix 타이틀이 들어 있지 않습니다.
@@ -1971,7 +1970,7 @@ NDI 출력마다 자기 이름을 갖고, 외부 출력 목록에 출력마다 �
 
 자주 하는 실수
 - *"NDI 이름 '…'은(는) '…' 출력이 이미 쓰고 있습니다. 다른 이름을 고르세요".* 같은 NDI 이름으로 두 출력을 보낼 수 없습니다. 하나의 이름을 바꾸고 다시 시작하세요.
-- *예전 프로젝트에 같은 이름의 출력이 두 개 있었어요.* 그래도 열립니다. 뒤의 것은 "이름 (2)", "이름 (3)"으로 바뀝니다. 받는 쪽(vMix, OBS, 모니터)을 새 이름으로 바꾸세요.
+- *예전 프로젝트에 같은 이름의 출력이 두 개 있었어요.* 그래도 열립니다. 뒤의 것은 "이름 (2)", "이름 (3)"으로 바뀝니다. 받는 쪽(다른 스위처, OBS, 모니터)을 새 이름으로 바꾸세요.
 
 AUX 비디오 매트릭스 (2.9.4)
 ----------------------------------------
@@ -2240,8 +2239,8 @@ macOS의 위젯 도우미(배달·스포츠 같은 실시간 현황 위젯)가 H
 
 | 페이지 | 포트 | 누구용 | 보호 |
 | 웹 리모트 | 8088 | 휴대폰·아이패드에서 Preview/Program, CUT·AUTO | 비밀번호(선택) |
-| HTTP API | 8088 | vMix 방식 명령 /api/?Function=…과 상태 XML | 비밀번호(선택) |
-| TCP API · Companion | 8099 | Stream Deck·Companion·vMix 호환 장비 | IP 제한 |
+| HTTP API | 8088 | HTTP API 명령 /api/?Function=…과 상태 XML | 비밀번호(선택) |
+| TCP API | 8099 | Stream Deck·외부 제어 장비 (TCP로 붙는 도구) | IP 제한 |
 | 사회자 (Talent Cue) | 8088 | 사회자가 메시지·타이머를 보냄, 전체 화면 버튼 | 링크 키 |
 | Video Cue 리모트 | 8088 | 다른 기기에서 큐 GO/STOP·썸네일 | 링크 키 |
 | 오디오 믹서 리모트 | 8088 | 휴대폰으로 페이더·뮤트 | 링크 키 |
@@ -2360,7 +2359,7 @@ macOS의 위젯 도우미(배달·스포츠 같은 실시간 현황 위젯)가 H
 13. 외부 제어
 ==================
 
-HongMix는 vMix API를 그대로 지원하므로 기존 컨트롤러를 그대로 씁니다. 먼저 원격 제어를 켜세요 (12장).
+HongMix는 HTTP·TCP API로 Companion, Stream Deck, 스크립트 등 외부 컨트롤러와 연결됩니다. 먼저 원격 제어를 켜세요 (12장).
 
 | 방식 | 주소 |
 | HTTP Web API | http://<맥 IP>:8088/api/?Function=Cut |
@@ -2373,7 +2372,7 @@ HongMix는 vMix API를 그대로 지원하므로 기존 컨트롤러를 그대�
 TCP API (포트 8099)
 ----------------------------------
 
-TCP API는 Companion 등 컨트롤러가 즉시 피드백을 받는 데 쓰는 vMix TCP 프로토콜입니다. 명령은 한 줄에 하나입니다.
+TCP API는 컨트롤러가 즉시 피드백을 받는 데 쓰는 한 줄 텍스트 프로토콜입니다. 명령은 한 줄에 하나입니다.
 
 | 명령 | 하는 일 |
 | FUNCTION Cut · FUNCTION PreviewInput Input=2 | 함수 실행(HTTP와 이름·매개변수가 같음) |
@@ -2390,13 +2389,15 @@ TCP API는 Companion 등 컨트롤러가 즉시 피드백을 받는 데 쓰는 v
 Bitfocus Companion / Stream Deck
 ----------------------------------------------------------------
 
-1. Companion에서 vMix 모듈을 추가합니다.
-2. 맥의 IP와 포트 8088을 넣습니다. 상태 피드백에는 TCP 8099도 씁니다.
-3. 평소처럼 vMix 액션(Cut, Fade, 오버레이, SetText, StartStreaming 등)을 씁니다.
+Companion에서는 HongMix 모듈(hongmix-switcher)을 씁니다. HongMix의 모든 함수가 액션으로 들어 있고, 탤리·상태·Video Cue 진행률·Talent Cue 타이머가 실시간으로 버튼에 표시됩니다. 입력·큐·장면에 맞춰 버튼(프리셋)도 자동으로 생깁니다.
 
-기존 vMix 모듈은 따로 설치할 것이 없습니다. HongMix 전용 함수는 Scripting - Run custom command 액션에 함수 이름과 &로 이은 매개변수를 적습니다(예: VideoCueGo, SetOutputSource&Value=NDI 2,Preview).
+1. Companion 5.1 이상을 준비합니다. HongMix 모듈은 아직 Companion 기본 목록에 없으므로, HongMix 릴리스의 hongmix-switcher-<버전>.tgz를 Companion › Modules › Import module package로 가져옵니다.
+2. 연결에서 HongMix를 추가하고, 맥 IP(같은 맥이면 127.0.0.1), 포트 8088, 비밀번호(HongMix에 정했다면)를 넣습니다.
+3. HongMix에서 원격 제어를 네트워크의 기기로 켭니다. 링크만은 Companion을 막습니다.
+4. 프리셋에서 버튼을 끌어다 놓거나, 액션 목록에서 원하는 함수를 고릅니다.
 
-새 HongMix Companion 모듈(Video Cue 진행률, Talent Cue 타이머, MultiLayout 장면, 입력·큐를 따라 생기는 버튼)은 아직 Companion 목록에 없고 Companion 5.1 이상이 필요합니다. companion-module/ 폴더를 받아 Node.js 22에서 npm install, npm run package로 만든 .tgz를 Companion › Modules에서 가져옵니다. 이 순서는 아직 직접 확인하지 못했으므로, 확인된 환경이 필요하면 기존 vMix 모듈을 쓰세요.
+> [!NOTE]
+> HongMix의 HTTP·TCP API는 vMix용 도구와도 호환되므로, 예전에 만든 Companion·Stream Deck 버튼은 IP만 바꿔 그대로 씁니다.
 
 API 예시
 ------------
@@ -2409,7 +2410,7 @@ API 예시
     http://<맥 IP>:8088/api/?Function=OpenWindow&Value=replay
     http://<맥 IP>:8088/api/?Function=ShowInputProperties&Input=2&Value=3
 
-함수 없이 /api/를 부르면 vMix 형식 XML 상태를 돌려줍니다. SRT 입력마다 <inputSrtStats>, 그리고 <hmVideoCue>, <hmMultiLayout>, <hmOutputs>, HyperDeck·Videohub 상태가 들어 있습니다. Companion vMix 모듈은 이 HongMix 요소를 읽지 않지만, XML을 읽는 모듈이나 직접 만든 스크립트는 읽을 수 있습니다.
+함수 없이 /api/를 부르면 XML 상태를 돌려줍니다. SRT 입력마다 <inputSrtStats>, 그리고 <hmVideoCue>, <hmMultiLayout>, <hmOutputs>, HyperDeck·Videohub 상태가 들어 있습니다. 직접 만든 스크립트에서 읽을 수 있습니다. Companion HongMix 모듈은 더 가벼운 상태 푸시(아래)를 씁니다.
 
 > [!NOTE]
 > 포맷 문자열 API·Companion·웹 리모트의 format은 예전처럼 "1080p 50"입니다(2.8.9에서 잠깐 공백 없이 바뀌었다가 2.9.0에서 되돌림). 새 필드 formatLabel("1080p50")과 scan("p" 또는 "i")을 함께 줍니다.
@@ -2507,7 +2508,7 @@ TCP 로그인과 토큰 (2.9.4)
 --------------------------------------
 설정 › 네트워크 › TCP에도 비밀번호 요구를 켜면 TCP 8099 클라이언트는 첫 줄에 AUTH <비밀번호 또는 토큰>을 보내야 합니다 (응답 AUTH OK / AUTH ER). 10초 안에 보내지 않거나 다른 명령을 먼저 보내면 연결을 끊습니다. 1분에 5번 틀리면 그 기기는 1분 기다립니다. 이 맥도 예외가 아닙니다.
 TCP 토큰은 비밀번호 대신 씁니다. "전환만" 토큰은 컷·전환·스팅어·오버레이·볼륨·음소거·런다운 다음/이전만 되고, 파일·설정·출력 시작/정지는 FUNCTION ER Not allowed with this token으로 거절됩니다. "전체"는 비밀번호와 같습니다. 토큰은 만들 때 한 번만 전체가 보이니 복사해 두세요.
-- 주의: Companion vMix 모듈은 AUTH를 보내지 않습니다. 켜기 전에 Companion 쪽 설정을 확인하세요. 끄면 예전처럼 로그인 없이 됩니다.
+- 주의: AUTH를 보내지 못하는 TCP 도구는 접속할 수 없습니다. 켜기 전에 쓰는 도구를 확인하세요. Companion HongMix 모듈은 HTTP라 상관없습니다. 끄면 예전처럼 로그인 없이 됩니다.
 
 상태 API와 실시간 푸시 (2.9.5)
 --------------------------------------------
@@ -2521,7 +2522,7 @@ Companion 모듈이나 직접 만든 도구가 HongMix 상태를 한 번에 읽�
 | ws://<맥 IP>:8088/api/ws | 같은 내용을 WebSocket으로 ({"state":…} 다음 {"patch":…}). 비밀번호가 있으면 Basic 인증 또는 X-HongMix-Key 헤더. "링크만" 모드에서는 열리지 않음 |
 
 - 함수 목록은 기계가 읽을 수 있게 docs/api/functions.json에 매개변수 형식(args), 분류(category, Companion 묶음), 결과가 보이는 상태 경로(state), safe(false = 방송 중 위험: 입력 삭제·초기화·지우기 등, 모듈이 먼저 묻기)를 담았습니다.
-- /companion.json과 vMix XML은 예전과 똑같습니다. 같은 값을 한곳에서 만들어 서로 어긋나지 않습니다.
+- /companion.json과 XML 상태는 예전과 똑같습니다. 같은 값을 한곳에서 만들어 서로 어긋나지 않습니다.
 - 아무도 구독하지 않으면 푸시는 전혀 돌지 않습니다.
 
 14. HyperDeck과 Videohub
@@ -2592,8 +2593,8 @@ Videohub
 | 일반 | 언어, 추가 기능, 충돌 안전망, 실수 방지, 재생 설정, 방송 안전 | 아래 |
 | 화면 모양 | 스킨, 하드웨어 모양, 컴팩트, 모듈 열, 시계 | 아래 |
 | 저장 공간 | 항목별 사용량, 자동 정리, 녹화 파일 휴지통으로 | 아래 |
-| 정보 | 버전, 만든 사람, 문의, 오픈소스 고지 보기 | 부록 C |
-| 단축키 | 키 ↔ 기능 연결(vMix 기본 세트) | 4장 |
+| 정보 | 버전, 만든 사람, 문의, 오픈소스 고지 보기 | 부록 B |
+| 단축키 | 키 ↔ 기능 연결(기본 세트) | 4장 |
 | MIDI | MIDI 매핑·학습·템플릿·LED 탤리, Mackie Control (X-Touch) | 13장·7장 |
 
 비디오
@@ -2828,46 +2829,7 @@ API 포맷 문자열이 2.8.9에서 바뀌어 Companion 버튼이 안 맞습니�
 - [ ] 설정 › 저장 공간에서 리플레이 버퍼·오래된 녹화 정리
 - [ ] 방해 금지 끄기 확인
 
-부록 B. vMix 기능 대응표
-==================================
-
-vMix에 익숙한 분을 위한 대응표입니다. "가까움"은 같은 목적이지만 방식이 다른 경우입니다.
-
-| vMix | HongMix | 비고 |
-| Preview / Output, Cut, Fade, Quick Play, T-Bar | 같음 | 단축키도 vMix 기본 세트 |
-| Overlay 1–4 | 오버레이 1~8 | 채널 8개 |
-| Stinger | Stinger | 미디어 입력 + 컷 지점 |
-| Inputs (Camera, Video, List, Image, Photos, PowerPoint, Colour, NDI, SRT, Web Browser, Audio, Desktop Capture) | 같음 | PowerPoint·Keynote는 Office 없이 |
-| Virtual Set | Virtual Set | |
-| Multi View (입력의 레이어) | 레이어 탭, MultiLayouts | MultiLayouts는 장면·애니메이션 |
-| Multiview 출력 | MultiView 여러 개 | 스코프·오디오 미터 칸 |
-| Title Designer / GT Titles | Title + 타이틀 편집기 | 갤러리·내 템플릿 |
-| Data Sources | Data Sources | Excel·CSV·JSON·XML·Google 시트, 모든 행 티커 |
-| Audio Mixer, Buses A–G | 같음 + 버스별 자체 레벨 | 상세 EQ, 노이즈 감소 |
-| Audio plugins (VST) | Audio Unit (실험적) | VST 미지원 |
-| Recording, MultiCorder | REC, MultiCorder | 백업 디스크·이어서 녹화 |
-| Streaming (여러 대상) | STREAM 여러 개 + 이중 경로 | 세로 9:16 동시 송출, 플랫폼 권장값 |
-| External Output, Fullscreen | EXTERNAL(NDI·DeckLink), DISPLAY | 출력별 포맷, 인터레이스 |
-| Fill & Key | Fill & Key | DeckLink 외부 키 |
-| Instant Replay | Replay (4캠) | AI 슬로모션, 9:16 내보내기 |
-| vMix Call | Remote Guests (VDO.Ninja) | 가까움 — 외부 서비스, 인터넷 필요 |
-| Web Controller | 웹 리모트 | 데스크톱·아이패드·휴대폰 배치 |
-| Tally (웹) | /tally | |
-| Web API, TCP API | 같음 (8088 / 8099) | Companion vMix 모듈 그대로 |
-| Shortcuts | 설정 › 단축키 | |
-| Triggers | 입력 설정 › 트리거 | |
-| Scripting (VB.NET) | Scripts | 가까움 — API 한 줄씩 + Sleep |
-| PTZ | PTZ | VISCA·NDI, 사람 추적 |
-| Video Delay / Stream Delay | 방송 딜레이 + DUMP | 최대 6시간 |
-| Colour correction, LUT | 색 보정, LUT | |
-| Chroma key | 크로마키 + AI 배경 제거 | |
-| Countdown, Clock | 카운트다운 타이틀, Clock, Test Signal 카운트다운 | |
-| Lists / Playlist | List, Video Cue | Video Cue는 GO/STOP/PANIC 큐 운영 |
-| (없음) | Talent Cue, Teleprompter, Remote Studio, Rundown, 스케줄러 | HongMix 추가 도구 |
-| (없음) | 블랙박스 사고 기록, 자동 복구, 먹통 감지, 시작 전·송출 전 점검 | 방송 안전 |
-| (없음) | HyperDeck·Videohub 여러 대, X-Touch | Blackmagic·Mackie 제어 |
-
-부록 C. 요구 사항과 저작권 고지
+부록 B. 요구 사항과 저작권 고지
 ======================================
 
 요구 사항
@@ -3034,7 +2996,7 @@ Web Browser 입력과 디스플레이 출력
 
 1. 단축키 추가를 누른 뒤 키를 누릅니다 (⌘ ⌥ ⇧ ⌃ 조합 가능).
 2. 기능을 고르고, 필요하면 입력과 값을 넣습니다.
-3. 또는 vMix 기본 세트 추가 (F1~F4 오버레이, F5 녹화, F6 송출, F12 FTB)를 누릅니다.
+3. 또는 기본 세트 추가 (F1~F4 오버레이, F5 녹화, F6 송출, F12 FTB)를 누릅니다.
 
 - 내 단축키가 위의 기본 키보다 우선합니다 (예: Space에 다른 기능을 붙이면 Space는 더 이상 Cut이 아닙니다).
 - 입력란이나 웹 페이지에 타이핑하는 중에는 동작하지 않습니다.
@@ -3394,7 +3356,7 @@ HongMix 화면과 이 설명서에 나오는 말을 짧게 풀었습니다. 용�
 | RTMP / RTSP / HLS | 다른 스트림 프로토콜. 대부분의 방송 사이트는 RTMP로 받습니다. HongMix는 RTMP 푸시를 받을 수도 있습니다 |
 | DeckLink / UltraStudio | Blackmagic SDI·HDMI 카드와 장치. Desktop Video 드라이버가 필요합니다 (1장) |
 | HyperDeck / Videohub | HongMix로 제어할 수 있는 Blackmagic 녹화기와 비디오 라우터 (14장) |
-| Companion / Stream Deck | vMix 호환 API로 HongMix를 움직이는 버튼 컨트롤러 (13장) |
+| Companion / Stream Deck | HongMix API로 HongMix를 움직이는 버튼 컨트롤러 (13장) |
 | API | 원격 명령: HTTP 8088 포트, TCP 8099 포트. 함수 이름은 FUNCTIONS.md에 |
 
 출력과 녹화
@@ -3485,7 +3447,7 @@ ME 2를 보낼 수 있는 다른 곳
 Companion
 ------------------
 
-vMix 모듈이 아니라 HongMix 모듈(hongmix-switcher 0.4.0 이상)을 쓰세요. ME 2 동작(Preview 입력, Cut, Auto, 오버레이 1~4, FTB, Cut/Auto 둘 다, 따라가기/따로, Master FTB, ME 2 켜기/끄기), 피드백(주황 = ME 2 Program, 초록 = ME 2 Preview, ME 2 켜짐, ME 2 FTB, Master FTB), 변수 me2_on, me2_program, me2_preview, 32버튼짜리 프리셋 페이지 ME 2가 있습니다. 피드백은 실시간으로 밀어 줍니다.
+HongMix 모듈(hongmix-switcher 0.4.0 이상)을 쓰세요. ME 2 동작(Preview 입력, Cut, Auto, 오버레이 1~4, FTB, Cut/Auto 둘 다, 따라가기/따로, Master FTB, ME 2 켜기/끄기), 피드백(주황 = ME 2 Program, 초록 = ME 2 Preview, ME 2 켜짐, ME 2 FTB, Master FTB), 변수 me2_on, me2_program, me2_preview, 32버튼짜리 프리셋 페이지 ME 2가 있습니다. 피드백은 실시간으로 밀어 줍니다.
 
 MIDI와 X-Touch
 --------------------------

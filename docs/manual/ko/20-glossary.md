@@ -64,7 +64,7 @@ HongMix 화면과 이 설명서에 나오는 말을 짧게 풀었습니다. 용�
 | **RTMP / RTSP / HLS** | 다른 스트림 프로토콜. 대부분의 방송 사이트는 RTMP로 받습니다. HongMix는 RTMP 푸시를 받을 수도 있습니다 |
 | **DeckLink / UltraStudio** | Blackmagic SDI·HDMI 카드와 장치. **Desktop Video** 드라이버가 필요합니다 ([1장](01-installation.md#추가-설치와-설정)) |
 | **HyperDeck / Videohub** | HongMix로 제어할 수 있는 Blackmagic 녹화기와 비디오 라우터 ([14장](14-hyperdeck-videohub.md)) |
-| **Companion / Stream Deck** | vMix 호환 API로 HongMix를 움직이는 버튼 컨트롤러 ([13장](13-external-control.md)) |
+| **Companion / Stream Deck** | HongMix API로 HongMix를 움직이는 버튼 컨트롤러 ([13장](13-external-control.md)) |
 | **API** | 원격 명령: HTTP 8088 포트, TCP 8099 포트. 함수 이름은 [FUNCTIONS.md](../../FUNCTIONS.md)에 |
 
 ## 출력과 녹화

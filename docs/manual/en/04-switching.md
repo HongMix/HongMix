@@ -41,7 +41,7 @@ Turn on **Settings › Appearance › Show the clock above the transition column
 | ⌘W | Close the front tool window or sheet (does not close the main switcher or display output) |
 | ⌘+ / ⌘− / ⌘0 | Interface zoom in / out / actual size |
 
-In **Settings › Shortcuts** you can assign any function to any key (a vMix default set is provided).
+In **Settings › Shortcuts** you can assign any function to any key (a default set is provided).
 
 > [!WARNING]
 > **New project while outputs are running**

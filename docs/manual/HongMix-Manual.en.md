@@ -2,7 +2,7 @@
 
 # HongMix 3.0.0 Manual
 
-HongMix is a free live production switcher for Apple Silicon Macs. Its screen layout, shortcuts and remote API match vMix, so if you already know vMix, or use Bitfocus Companion or a Stream Deck, you can move over as-is.
+HongMix is a free live production switcher for Apple Silicon Macs. It has the screen layout and shortcuts broadcast operators know, and an HTTP and TCP remote API that Bitfocus Companion and Stream Deck drive directly.
 
 Each chapter follows the same pattern: **where it is → what it does → step by step**. Boxes marked **Use it when** show real-world situations; **Tip** and **Warning** boxes cover the details that matter on show day.
 
@@ -26,7 +26,7 @@ Each chapter follows the same pattern: **where it is → what it does → step b
 | [5. Overlays 1–8](#5-overlays-18) | Putting inputs on overlay channels and their settings |
 | [6. Input settings](#6-input-settings) | Position, layers and PIP, color and LUTs, Key, AI upscaling, triggers, PTZ, Camera Control (CCU), AR follow |
 | [7. Audio mixer](#7-audio-mixer) | Channels, buses, per-input audio delay, plugins, detailed EQ, ducking, X-Touch, Audio Player, one-bus mute |
-| [8. Titles and MultiView](#8-titles-and-multiview) | Titles, countdowns, scoreboards, Data Sources, MultiView with scope and meter cells, Title Desk |
+| [8. Titles and MultiView](#8-titles-and-multiview) | Titles, countdowns, scoreboards, Data Sources, MultiView with scope and meter cells, H Title Desk |
 | [9. Outputs](#9-outputs) | Formats and scan, recording, streaming, NDI/DeckLink, A/V Sync Measure, display, MultiCorder, stage tools |
 | [10. Replay and live captions](#10-replay-and-live-captions) | 4-camera instant replay, slow motion, live captions and translation |
 | [11. On-air safety](#11-on-air-safety) | Pre-show and pre-flight checks, update notice, failover, black box, auto recovery |
@@ -43,8 +43,7 @@ Each chapter follows the same pattern: **where it is → what it does → step b
 
 **Appendices** (in chapter 16)
 - [Appendix A. Field checklist](#appendix-a-field-checklist)
-- [Appendix B. vMix feature map](#appendix-b-vmix-feature-map)
-- [Appendix C. Requirements and credits](#appendix-c-requirements-and-credits)
+- [Appendix B. Requirements and credits](#appendix-b-requirements-and-credits)
 
 > [!NOTE]
 > **New here? Read in this order.**
@@ -68,7 +67,7 @@ Here is what one HongMix can do, grouped by workflow. Jump to the chapter on the
 | **Show tools** | Talent Cue (stage timer), Video Cue (cue playback), Teleprompter, Remote Studio (link two Macs), Rundown, Scheduler | [3](#3-adding-inputs), [9](#9-outputs) |
 | **Replay and captions** | 4-camera instant replay and AI slow motion, live captions and translation | [10](#10-replay-and-live-captions) |
 | **Protect** | Pre-show and pre-flight checks, signal-loss backup, black-box incident log, auto recovery (Backstage), freeze detection, Mac cleanup, storage cleanup | [11](#11-on-air-safety) |
-| **Control** | Web remote, tally, phone links, vMix-compatible API, Companion and Stream Deck, Scripts, MIDI and X-Touch, multiple HyperDecks and Videohubs | [12](#12-web-remote-and-web-server), [13](#13-external-control), [14](#14-hyperdeck-and-videohub) |
+| **Control** | Web remote, tally, phone links, HTTP and TCP API, Companion and Stream Deck, Scripts, MIDI and X-Touch, multiple HyperDecks and Videohubs | [12](#12-web-remote-and-web-server), [13](#13-external-control), [14](#14-hyperdeck-and-videohub) |
 
 > [!NOTE]
 > **New here? Read in this order.**
@@ -215,7 +214,7 @@ The app stays; all app settings (language, every Settings option, shortcuts, MID
 
 <img src="../../screenshots/2.9.0/01-main-en.png" width="640" alt="HongMix main switcher window">
 
-The main window has the same layout as vMix.
+The main window has the layout broadcast switchers use: PREVIEW and PROGRAM on top, the transition buttons between them, and the input tiles and audio mixer below.
 
 | Area | Role |
 |---|---|
@@ -253,7 +252,7 @@ The main window has the same layout as vMix.
 | **Scopes** | Waveform, vectorscope and histogram window |
 | **MultiView** | MultiView editor |
 | Slider icon (right end) | Show/hide the Audio Mixer |
-| **⋯ Tools** (far right) | **Start MultiCorder**, **MultiCorder Settings…**, **All Outputs…**, the windows **PTZ**, **Camera Control (CCU)**, **Talent Cue**, **Video Cue**, **Title Desk**, **MultiLayouts** and **Remote Guests** (only when the option is on), **Overlay Settings…**, **Rundown / Cue Sheet**, **Scheduler…**, **Captions…**, **Pre-flight Check…**, **Status Board / Black Box…**, **Save Snapshot** |
+| **⋯ Tools** (far right) | **Start MultiCorder**, **MultiCorder Settings…**, **All Outputs…**, the windows **PTZ**, **Camera Control (CCU)**, **Talent Cue**, **Video Cue**, **H Title Desk**, **MultiLayouts** and **Remote Guests** (only when the option is on), **Overlay Settings…**, **Rundown / Cue Sheet**, **Scheduler…**, **Captions…**, **Pre-flight Check…**, **Status Board / Black Box…**, **Save Snapshot** |
 | Bar-graph icon (far left) | **Statistics & Monitoring** window (fps per input, late frames, 2-minute graph) |
 
 > [!NOTE]
@@ -301,13 +300,13 @@ The Audio Mixer toggle and the **⋯ Tools** menu sit together at the **right en
 
 **Step by step**
 1. Show or hide the mixer: click the slider icon at the right end (second from the right).
-2. Open a tool window: click **⋯ Tools** (far right) › **Camera Control (CCU)**, **Title Desk**, **PTZ**, **Talent Cue**, **Video Cue**, **MultiLayouts** … The **Audio Player** opens from the menu bar: **Tools › Audio Player**.
+2. Open a tool window: click **⋯ Tools** (far right) › **Camera Control (CCU)**, **H Title Desk**, **PTZ**, **Talent Cue**, **Video Cue**, **MultiLayouts** … The **Audio Player** opens from the menu bar: **Tools › Audio Player**.
 
 **Options and defaults**: none; the position is fixed.
 
 **Common mistakes**
 - *"The mixer button is gone."* It moved to the right end, next to **⋯ Tools**.
-- *"Title Desk / Camera Control is not in ⋯ Tools."* Check you are on 3.0.0 (**Settings › About**). Both are also in the menu bar under **Tools**.
+- *"H Title Desk / Camera Control is not in ⋯ Tools."* Check you are on 3.0.0 (**Settings › About**). Both are also in the menu bar under **Tools**.
 
 ---
 
@@ -506,7 +505,7 @@ sudo rm /usr/local/lib/libomt.dylib /usr/local/lib/libvmx.dylib
 ```
 
 > [!NOTE]
-> The install steps have been verified on an Apple Silicon Mac, but have not yet been tested with a real OMT sender. If you need a verified setup, use the existing vMix module.
+> The install steps have been verified on an Apple Silicon Mac, but have not yet been tested with a real OMT sender. If you need a verified setup, use an NDI or SRT input.
 
 ### Stream / SRT (SRT, RTMP, RTSP, HLS)
 
@@ -582,7 +581,7 @@ This appears only when **Settings › General › Extra features › Remote Gues
 **What it is**: a graphic with editable text: lower thirds, name straps, full-screen text, countdowns, a scoreboard.
 
 1. Choose **Add Input** › **Title** and pick a template from the gallery.
-2. After adding, use the input's ⚙ menu › **Edit Title…** to change text, colors, position (drag), animation and presets.
+2. After adding, use the input's ⚙ menu › **H Title Editor…** to change text, colors, position (drag), animation and presets.
 
 - Text can come from the API (`SetText` …) or from a spreadsheet or feed with [Data Sources](#data-sources). See [Chapter 8](#8-titles-and-multiview).
 
@@ -856,7 +855,7 @@ Turn on **Settings › Appearance › Show the clock above the transition column
 | ⌘W | Close the front tool window or sheet (does not close the main switcher or display output) |
 | ⌘+ / ⌘− / ⌘0 | Interface zoom in / out / actual size |
 
-In **Settings › Shortcuts** you can assign any function to any key (a vMix default set is provided).
+In **Settings › Shortcuts** you can assign any function to any key (a default set is provided).
 
 > [!WARNING]
 > **New project while outputs are running**
@@ -935,9 +934,9 @@ Open **⋯ Tools › Overlay Settings…** and choose the channel at the top (**
 
 ### Keyboard, MIDI and API
 
-- **Shortcuts**: in **Settings › Shortcuts**, **Add vMix default set** puts Overlay 1–4 on F1–F4. Choose the **Input** for each overlay shortcut (`OverlayInputN` needs one). You can also assign `OverlayInputNIn`, `OverlayInputNOut` and `OverlayInputAllOff`.
+- **Shortcuts**: in **Settings › Shortcuts**, **Add the default set** puts Overlay 1–4 on F1–F4. Choose the **Input** for each overlay shortcut (`OverlayInputN` needs one). You can also assign `OverlayInputNIn`, `OverlayInputNOut` and `OverlayInputAllOff`.
 - **MIDI**: map any overlay function to a button with **Learn** ([Chapter 13](#midi)).
-- **API** (vMix compatible, N = 1–8):
+- **API** (N = 1–8):
 
 | Function | Action |
 |---|---|
@@ -1356,7 +1355,7 @@ Tells HongMix's own audio gaps apart from the source's, and can hide very short 
 
 ### Editing text and design
 
-1. In the input's ⚙ menu, choose **Edit Title…**.
+1. In the input's ⚙ menu, choose **H Title Editor…**.
 2. Type text into the fields. In the large preview, drag text and boxes to change position and size.
 3. Color, gradient, shadow, outline, font, and in/out effects (fade, slide, wipe, pop).
 4. Add or remove fields.
@@ -1379,7 +1378,7 @@ The **Add Input › Title › Scoreboard** template shows score, period and game
 
 <img src="../../screenshots/3.0.0/06-data-link-popover-en.png" width="360" alt="Field link popover — link a title field to a data column">
 
-<img src="../../screenshots/3.0.0/07-data-title-desk-next-row-en.png" width="640" alt="Title Desk — a frozen on-air title with the next row waiting">
+<img src="../../screenshots/3.0.0/07-data-title-desk-next-row-en.png" width="640" alt="H Title Desk — a frozen on-air title with the next row waiting">
 
 In **Window › Data Sources**, read Excel, CSV, JSON, XML/RSS, text and Google Sheets and link them to title fields. When the data changes, the titles change with it.
 
@@ -1435,7 +1434,7 @@ Under **Title links (column → title field)**, pick the **Title** input, what t
 
 #### Link a title field to a column (3.0.0)
 
-Open the title (**double-click the title input**, or **Title Desk** › card › edit). The **data bar** under the preview shows the source the title reads, **Row n/N**, **◀ ▶** and **⟳**.
+Open the title (**double-click the title input**, or **H Title Desk** › card › edit). The **data bar** under the preview shows the source the title reads, **Row n/N**, **◀ ▶** and **⟳**.
 
 1. **Add a source** in **Window › Data Sources**. Try the examples `docs/examples/players.csv` and `players.json` (JSON path `players`).
 2. **Click the 🔗 button** at the right of a field row, **or click a text box on the preview**. A popover opens:
@@ -1453,7 +1452,7 @@ Two safety options sit in the data bar (per source):
 
 A light shows how fresh the data is: green **Fresh**, amber **Stale 1m** (no good read for 3 refresh intervals, at least 10 s), red **Error** (the last refresh failed).
 
-In the **Title Desk** every card with data shows `🔗 source · row n/N`, a lock when frozen and an amber warning with the age when stale. **◀ ▶** on a card move its row; **Refresh data** in the header reads every source again.
+In the **H Title Desk** every card with data shows `🔗 source · row n/N`, a lock when frozen and an amber warning with the age when stale. **◀ ▶** on a card move its row; **Refresh data** in the header reads every source again.
 
 API: `DataSourceRefresh` (Value=name; empty = all), `DataSourceFreezeOn` / `Off` / `OnOff`, `DataSourceKeepLastOn` / `Off` / `OnOff`, `TitleBindField` (Input, SelectedName=field, Value=name,column, Format=`{{country}} · {{chips}}`, NumberFormat=true), `TitleUnbindField`, `TitleSetRow` / `TitleNextRow` / `TitlePrevRow` (Input=title). The state lists each source with `stale`, `failed` and `ageSeconds`. Companion: actions for next / previous row, refresh and freeze toggle, a **stale** feedback and variables.
 
@@ -1461,7 +1460,7 @@ API: `DataSourceRefresh` (Value=name; empty = all), `DataSourceFreezeOn` / `Off`
 
 - **Previous Row** / **Next Row** move the selected row; the window shows **Selected row: n / N**.
 - **Auto next row** steps on its own every **Gap** seconds (1–600). **Loop** goes back to the first row after the last one (off: stops on the last row).
-- API (vMix compatible, Value = the source name): `DataSourceNextRow`, `DataSourcePreviousRow`, `DataSourceSelectRow` (Value=Name,,Row, counted from 0), `DataSourceAutoNextOn` / `Off` / `OnOff`. HongMix adds `DataSourceLoopOn` / `Off` / `OnOff` and `DataSourceTransposeOn` / `Off`.
+- API (Value = the source name): `DataSourceNextRow`, `DataSourcePreviousRow`, `DataSourceSelectRow` (Value=Name,,Row, counted from 0), `DataSourceAutoNextOn` / `Off` / `OnOff`. Also: `DataSourceLoopOn` / `Off` / `OnOff` and `DataSourceTransposeOn` / `Off`.
 
 > [!TIP]
 > **Use it when** you need changing data, such as election results, sports scores or a sponsor list, as a lower-third ticker. A Google Sheet is only readable if it is shared as **Anyone with the link**.
@@ -1508,15 +1507,15 @@ In the cell popup, **Scopes · audio** turns a cell into a measuring instrument.
 **Scopes** on the bottom bar: view the waveform, RGB parade, vectorscope and histogram in a separate window. Open more windows with **+** to watch each camera separately. On the main window's Preview/Program you can turn on **Safe Areas** (90% action safe / 80% title safe / center mark).
 
 
-### Title Desk (3.0.0)
+### H Title Desk (3.0.0)
 
-<p align="center"><img src="../../screenshots/3.0.0/d-title-desk-card-en.png" width="300" alt="Title Desk card"> <img src="../../screenshots/3.0.0/d-title-desk-take-bar-en.png" width="560" alt="TAKE / OUT / NEXT"></p>
+<p align="center"><img src="../../screenshots/3.0.0/d-title-desk-card-en.png" width="300" alt="H Title Desk card"> <img src="../../screenshots/3.0.0/d-title-desk-take-bar-en.png" width="560" alt="TAKE / OUT / NEXT"></p>
 
 One window to run every title of the show: see all of them as thumbnails, fix the text, and put the next one on air with one key.
 
 **Step by step**
-1. Make title inputs first (**Add Input › Title**, or in the Title Desk **New Title from Library…**). Each title input gets its own section on the desk ("5 · Lower third"); a new section takes the first free overlay.
-2. Open it: **⋯ Tools › Title Desk** on the bottom bar, or **Tools › Title Desk** in the menu bar. It opens on the **Gallery**: every page as a thumbnail with its real text and page number. Red border = on Program, green = NEXT. Use **Search** (name, number, text), filters and the **Thumbnail size** slider.
+1. Make title inputs first (**Add Input › Title**, or in the H Title Desk **New Title from Library…**). Each title input gets its own section on the desk ("5 · Lower third"); a new section takes the first free overlay.
+2. Open it: **⋯ Tools › H Title Desk** on the bottom bar, or **Tools › H Title Desk** in the menu bar. It opens on the **Gallery**: every page as a thumbnail with its real text and page number. Red border = on Program, green = NEXT. Use **Search** (name, number, text), filters and the **Thumbnail size** slider.
 3. Click a card: it becomes NEXT and the **Desk** opens with **PREVIEW (next)** over the Program picture and the card's fields. **A click never puts a card on air.** Only the **TAKE** button, **F1**, **Space**, or the **On/Off** key of an on/off section does. Type the text; typed text stays in the card and goes on air only with **TAKE**.
 4. **TAKE** puts the NEXT card on air on its section's overlay. **OUT** takes that title out (press twice = cut at once). **All out**: **⇧Esc**. **NEXT ▶** moves to the next card.
 5. Fix a typo on air: the edit waits instead of going live. The TAKE button turns into **Apply Changes (TAKE)** with an orange border. **TAKE** sends it again with the new text; **UPDATE** (**⌘↩**) changes only the text, with no out and in.
@@ -1524,7 +1523,7 @@ One window to run every title of the show: see all of them as thumbnails, fix th
 7. Undo: deleting, adding, duplicating or editing cards, and Import, can be undone with **⌘Z**, **Edit › Undo**, or the **Undo** button at the top (enabled only when there is something to undo).
 - More pages: **Add page (with the current text)**. Data: **Link Data…** links the section to a Data Source (Window › Data Sources) and **Make a Card for Every Row**; arrows **← →** step rows.
 
-**Keys while the Title Desk is in front**: **F1** TAKE, **F2** OUT, **F3** NEXT (plus **Space** TAKE, **Esc** OUT, **↓ ↑** next/previous card, **← →** rows, number + **↩**, **⌘↩** UPDATE).
+**Keys while the H Title Desk is in front**: **F1** TAKE, **F2** OUT, **F3** NEXT (plus **Space** TAKE, **Esc** OUT, **↓ ↑** next/previous card, **← →** rows, number + **↩**, **⌘↩** UPDATE).
 
 **Options and defaults**
 - **F1 TAKE · F2 OUT · F3 NEXT**: on.
@@ -1539,12 +1538,12 @@ One window to run every title of the show: see all of them as thumbnails, fix th
 - *Typed text doesn't go on air.* That's on purpose (no accidents). Press **Apply Changes (TAKE)**, or **UPDATE** (⌘↩).
 - *Clicking a card doesn't put it on air.* A click only selects. Press **TAKE** (F1, Space). To take by click, turn on **Click card to take** and unlock the lock.
 - *Deleted a card by mistake.* **⌘Z** or **Undo**.
-- *F1–F3 do nothing.* The Title Desk window must be in front, and the option must be on. On some keyboards press **fn** with F1–F3.
+- *F1–F3 do nothing.* The H Title Desk window must be in front, and the option must be on. On some keyboards press **fn** with F1–F3.
 - *Two titles replace each other.* They share an overlay. Pick another overlay in one section.
 - *"this card's data row is gone, not taken".* The Data Source changed; pick the row again.
 
 > [!WARNING]
-> **Experimental (AR follow in the Title Desk) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.**
+> **Experimental (AR follow in the H Title Desk) — not yet checked on real equipment. Please tell us how it works with a GitHub issue.**
 
 
 ### Import vMix GT titles (3.0.0, experimental)
@@ -1554,7 +1553,7 @@ One window to run every title of the show: see all of them as thumbnails, fix th
 Bring your own vMix GT title designs (`.gtzip`) into HongMix as a title template, so you don't have to rebuild a lower third by hand.
 
 **Step by step**
-1. Open the title gallery: **Add Input › Title**, or in the Title Desk **New Title from Library…**.
+1. Open the title gallery: **Add Input › Title**, or in the H Title Desk **New Title from Library…**.
 2. Click **Import vMix GT… (experimental)** and pick a `.gtzip` file that you made yourself or are allowed to use. A bare `.gtxml` also works, without its images.
 3. The import report opens: the original preview next to the **HongMix result**, and three lists: **Imported as is**, **Approximated**, **Left out**, with an estimated match for the still picture.
 4. Give it a name and click **Import as my template**. It is saved in your templates and picked for the new title. **Cancel** throws it away.
@@ -1571,8 +1570,8 @@ Bring your own vMix GT title designs (`.gtzip`) into HongMix as a title template
 
 **Common mistakes**
 - *"Not a GT file, or damaged (not a ZIP)".* Pick the `.gtzip` file as vMix saved it; a renamed or broken file is refused.
-- *Fonts look different.* The title uses the font only if it is installed on this Mac. Install it, or choose another in the title editor.
-- *Something moved or is missing.* Check **Approximated** and **Left out** in the report, then fix it in the title editor.
+- *Fonts look different.* The title uses the font only if it is installed on this Mac. Install it, or choose another in the H Title Editor.
+- *Something moved or is missing.* Check **Approximated** and **Left out** in the report, then fix it in the H Title Editor.
 
 > [!NOTE]
 > vMix and GT Title Designer are names of StudioCoast; HongMix is not affiliated with them. Import only files you made yourself or have the right to use. HongMix does not include any vMix titles.
@@ -1940,7 +1939,7 @@ Every NDI output gets its own name, and the External Outputs list can show what 
 
 **Common mistakes**
 - *"NDI name '…' is already used by output '…'. Choose another name."* Two outputs can't send under the same NDI name: rename one and start it again.
-- *An old project had two outputs with the same name.* It still opens; the later ones are renamed "Name (2)", "Name (3)". Update the receivers (vMix, OBS, monitors) to the new names.
+- *An old project had two outputs with the same name.* It still opens; the later ones are renamed "Name (2)", "Name (3)". Update the receivers (other switchers, OBS, monitors) to the new names.
 
 ---
 
@@ -2209,8 +2208,8 @@ The **Web features** list shows, for each page, the port, status, **Copy**, **Ne
 | Page | Port | For whom | Protection |
 |---|---|---|---|
 | **Web remote** | 8088 | Preview/Program, CUT and AUTO from a phone or iPad | Password (optional) |
-| **HTTP API** | 8088 | vMix-style commands `/api/?Function=…` and the status XML | Password (optional) |
-| **TCP API · Companion** | 8099 | Stream Deck, Companion and vMix-compatible equipment | IP restriction |
+| **HTTP API** | 8088 | HTTP API commands `/api/?Function=…` and the status XML | Password (optional) |
+| **TCP API** | 8099 | Stream Deck and other control equipment (tools that connect over TCP) | IP restriction |
 | **Moderator (Talent Cue)** | 8088 | The moderator sends messages and timers; full-screen button | Link key |
 | **Video Cue remote** | 8088 | Cue GO/STOP and thumbnails from another device | Link key |
 | **Audio Mixer remote** | 8088 | Faders and mute from a phone | Link key |
@@ -2331,7 +2330,7 @@ Add `?role=` to the address and the page opens straight in that role. The device
 
 ## 13. External control
 
-HongMix fully supports the vMix API, so your existing controllers work as they are. Turn on remote control first ([Chapter 12](#enable-remote-control)).
+HongMix connects to Companion, Stream Deck, scripts and other external controllers through its HTTP and TCP API. Turn on remote control first ([Chapter 12](#enable-remote-control)).
 
 | Method | Address |
 |---|---|
@@ -2344,7 +2343,7 @@ Every function, with its parameters, is listed in the **[API function reference]
 
 ### TCP API (port 8099)
 
-The TCP API is the vMix TCP protocol that Companion and other controllers use for instant feedback. Each command is one line:
+The TCP API is a one-line text protocol that controllers use for instant feedback. Each command is one line:
 
 | Command | What it does |
 |---|---|
@@ -2361,13 +2360,15 @@ The TCP API is the vMix TCP protocol that Companion and other controllers use fo
 
 ### Bitfocus Companion / Stream Deck
 
-1. In Companion, add the **vMix** module.
-2. Enter the Mac's IP and port **8088**. TCP 8099 is also used for status feedback.
-3. Use the usual vMix actions (Cut, Fade, overlays, SetText, StartStreaming and so on).
+In Companion, use the **HongMix module** (hongmix-switcher). Every HongMix function is an action, and tally, state, Video Cue progress and the Talent Cue timer show live on the buttons. Buttons (presets) are made for your inputs, cues and scenes automatically.
 
-With the existing vMix module there is nothing extra to install. For HongMix-specific functions, use the **Scripting - Run custom command** action and write the function name followed by parameters joined with `&` (for example `VideoCueGo`, `SetOutputSource&Value=NDI 2,Preview`).
+1. Use Companion 5.1 or later. The HongMix module is not in Companion's built-in list yet, so import `hongmix-switcher-<version>.tgz` from the HongMix release with **Companion › Modules › Import module package**.
+2. Add a **HongMix** connection and enter the Mac's IP (`127.0.0.1` on the same Mac), port **8088**, and the password if one is set in HongMix.
+3. In HongMix, turn remote control on with **Devices on the network**. **Links only** blocks Companion.
+4. Drag buttons from the presets, or pick any function from the action list.
 
-The new **HongMix Companion module** (Video Cue progress, Talent Cue timer, MultiLayout scenes, and buttons that follow inputs and cues) is not in the Companion list yet and requires Companion 5.1 or later. Get the `companion-module/` folder, run `npm install` and `npm run package` on Node.js 22, and import the resulting `.tgz` in Companion › Modules. **We have not verified these steps ourselves yet, so if you need a verified environment, use the existing vMix module.**
+> [!NOTE]
+> HongMix's HTTP and TCP API also works with tools made for vMix, so Companion and Stream Deck buttons you already have keep working after changing only the IP.
 
 ### API examples
 
@@ -2381,7 +2382,7 @@ http://<Mac IP>:8088/api/?Function=OpenWindow&Value=replay
 http://<Mac IP>:8088/api/?Function=ShowInputProperties&Input=2&Value=3
 ```
 
-Calling `/api/` with no function returns the vMix-format XML status. It includes `<inputSrtStats>` for each SRT input, plus `<hmVideoCue>`, `<hmMultiLayout>`, `<hmOutputs>` and HyperDeck and Videohub state. The Companion vMix module does not read these HongMix elements, but modules that parse the XML and your own scripts can.
+Calling `/api/` with no function returns the XML status. It includes `<inputSrtStats>` for each SRT input, plus `<hmVideoCue>`, `<hmMultiLayout>`, `<hmOutputs>` and HyperDeck and Videohub state, for your own scripts to read. The Companion HongMix module uses the lighter state push (below).
 
 > [!NOTE]
 > **Format string** In the API, Companion and the web remote, `format` is `"1080p 50"` as before (it briefly changed to no space in 2.8.9 and was restored in 2.9.0). The new fields `formatLabel` (`"1080p50"`) and `scan` (`"p"` or `"i"`) are provided alongside.
@@ -2481,7 +2482,7 @@ The HongMix module for Bitfocus Companion: every HongMix function as a button, w
 ### TCP sign-in and tokens (2.9.4)
 Turn on **Settings › Network › Require password on TCP too** and TCP 8099 clients must send `AUTH <password or token>` as their first line (reply `AUTH OK` / `AUTH ER`). A client that sends nothing within 10 s, or another command first, is disconnected. After 5 wrong tries in a minute, that device waits a minute. This Mac isn't exempt.
 **TCP tokens** can be used instead of the password. A "Switch only" token can cut, run transitions, stingers and overlays, set volume and mute, and go to the next/previous rundown item; files, settings and output start/stop are refused (`FUNCTION ER Not allowed with this token`). "Full" equals the password. A token is shown in full only when it's made, so copy it then.
-- Note: Companion's vMix module doesn't send AUTH. Check your Companion setup before turning this on. Off = as before, no sign-in.
+- Note: TCP tools that can't send AUTH won't connect. Check yours before turning this on. The Companion HongMix module uses HTTP and isn't affected. Off = as before, no sign-in.
 
 ### State API and live push (2.9.5)
 A Companion module or your own tool can read HongMix's whole state at once and then receive only what changes. Sign-in is as before (the web/HTTP password for HTTP, AUTH for TCP).
@@ -2495,7 +2496,7 @@ A Companion module or your own tool can read HongMix's whole state at once and t
 | `ws://<Mac IP>:8088/api/ws` | The same over WebSocket (`{"state":…}`, then `{"patch":…}`). With a password set, use Basic auth or the `X-HongMix-Key` header. Not open in "links only" mode |
 
 - For machines, `docs/api/functions.json` now gives each function's parameters (`args`), `category` (Companion grouping), the state paths that show its result (`state`), and `safe` (`false` = dangerous on air: removing an input, resets, clears… a module should ask first).
-- `/companion.json` and the vMix XML are unchanged. Their values now come from one place, so they can't disagree.
+- `/companion.json` and the XML status are unchanged. Their values now come from one place, so they can't disagree.
 - With no subscriber, the push doesn't run at all.
 
 ---
@@ -2568,8 +2569,8 @@ Open **Settings** with **⌘,**. There are 10 tabs: **Video · Network · Web se
 | **General** | Language, Extra features, Crash safety net, Safety, Playback, On-Air Safety | Below |
 | **Appearance** | Skin, hardware look, compact, modules layout, clock | Below |
 | **Storage** | Usage by type, Automatic cleanup, Move recordings to the Trash | Below |
-| **About** | Version, credits, contact, open-source **View notices** | [Appendix C](#appendix-c-requirements-and-credits) |
-| **Shortcuts** | Key ↔ function assignments (vMix default set) | [Chapter 4](#shortcuts) |
+| **About** | Version, credits, contact, open-source **View notices** | [Appendix B](#appendix-b-requirements-and-credits) |
+| **Shortcuts** | Key ↔ function assignments (default set) | [Chapter 4](#shortcuts) |
 | **MIDI** | MIDI mappings, learn, templates, LED tally, Mackie Control (X-Touch) | [Chapter 13](#midi), [Chapter 7](#x-touch--mackie-control) |
 
 ### Video
@@ -2797,46 +2798,7 @@ Print it and use it.
 - [ ] Clean up the replay buffer and old recordings in **Settings › Storage**
 - [ ] Confirm Do Not Disturb is off
 
-## Appendix B. vMix feature map
-
-A map for people who know vMix. "Close" means the same goal but a different way of doing it.
-
-| vMix | HongMix | Notes |
-|---|---|---|
-| Preview / Output, Cut, Fade, Quick Play, T-Bar | Same | Shortcuts are the vMix default set too |
-| Overlay 1–4 | **Overlays 1–8** | 8 channels |
-| Stinger | Stinger | Media input + cut point |
-| Inputs (Camera, Video, List, Image, Photos, PowerPoint, Colour, NDI, SRT, Web Browser, Audio, Desktop Capture) | Same | PowerPoint and Keynote without Office |
-| Virtual Set | Virtual Set | |
-| Multi View (layers of an input) | **Layers** tab, **MultiLayouts** | MultiLayouts adds scenes and animation |
-| Multiview output | Several **MultiViews** | Scope and audio-meter cells |
-| Title Designer / GT Titles | **Title** + title editor | Gallery and My Template |
-| Data Sources | **Data Sources** | Excel, CSV, JSON, XML, Google Sheets, all-rows ticker |
-| Audio Mixer, Buses A–G | Same + per-bus own level | Detailed EQ, noise reduction |
-| Audio plugins (VST) | **Audio Unit** (experimental) | No VST |
-| Recording, MultiCorder | **REC**, **MultiCorder** | Backup disk and continue-on-another-disk |
-| Streaming (multiple destinations) | Several **STREAM** outputs + dual path | Vertical 9:16 simulcast, platform recommendations |
-| External Output, Fullscreen | **EXTERNAL** (NDI, DeckLink), **DISPLAY** | Per-output formats, interlaced |
-| Fill & Key | Fill & Key | DeckLink external key |
-| Instant Replay | **Replay** (4 cameras) | AI slow motion, 9:16 export |
-| vMix Call | **Remote Guests** (VDO.Ninja) | Close — external service, needs internet |
-| Web Controller | **Web remote** | Desktop, iPad and phone layouts |
-| Tally (web) | **/tally** | |
-| Web API, TCP API | Same (8088 / 8099) | Use the Companion vMix module as is |
-| Shortcuts | **Settings › Shortcuts** | |
-| Triggers | Input settings › **Triggers** | |
-| Scripting (VB.NET) | **Scripts** | Close — one API call per line + Sleep |
-| PTZ | **PTZ** | VISCA and NDI, person tracking |
-| Video Delay / Stream Delay | **Broadcast delay** + DUMP | Up to 6 hours |
-| Colour correction, LUT | Color Adjust, LUT | |
-| Chroma key | Chroma key + **AI background removal** | |
-| Countdown, Clock | Countdown title, **Clock**, Test Signal countdown | |
-| Lists / Playlist | **List**, **Video Cue** | Video Cue runs cues with GO/STOP/PANIC |
-| (none) | Talent Cue, Teleprompter, Remote Studio, Rundown, Scheduler | Extra HongMix tools |
-| (none) | Black-box incident log, auto recovery, freeze detection, pre-show and pre-flight checks | On-air safety |
-| (none) | Multiple HyperDecks and Videohubs, X-Touch | Blackmagic and Mackie control |
-
-## Appendix C. Requirements and credits
+## Appendix B. Requirements and credits
 
 ### Requirements
 
@@ -2999,7 +2961,7 @@ In the **Remote Guests** window, **⌘Return** sends the chat message.
 
 1. Click **Add Shortcut**, then press the key (with ⌘ ⌥ ⇧ ⌃ if you like).
 2. Choose the function, and if needed an input and a value.
-3. Or click **Add vMix default set (F1–F4 overlays, F5 record, F6 stream, F12 FTB)**.
+3. Or click **Add the default set (F1–F4 overlays, F5 record, F6 stream, F12 FTB)**.
 
 - Your own shortcut **takes priority** over the built-in keys above (for example, if you put Space on something else, Space no longer cuts).
 - They don't fire while you are typing in a text field or a web page.
@@ -3362,7 +3324,7 @@ Words that appear on HongMix's screens and in this manual, in short. The link af
 | **RTMP / RTSP / HLS** | Other stream protocols. RTMP is what most streaming sites take; HongMix can also receive an RTMP push |
 | **DeckLink / UltraStudio** | Blackmagic SDI / HDMI cards and boxes. Need the **Desktop Video** driver ([Chapter 1](#extra-installs-and-settings)) |
 | **HyperDeck / Videohub** | Blackmagic recorders and video routers that HongMix can control ([Chapter 14](#14-hyperdeck-and-videohub)) |
-| **Companion / Stream Deck** | Button controllers that drive HongMix through its vMix-compatible API ([Chapter 13](#13-external-control)) |
+| **Companion / Stream Deck** | Button controllers that drive HongMix through its API ([Chapter 13](#13-external-control)) |
 | **API** | Remote commands: HTTP on port 8088, TCP on port 8099. Function names are in [FUNCTIONS.md](../FUNCTIONS.en.md) |
 
 ### Outputs and recording
@@ -3451,7 +3413,7 @@ Choose **ME 2** as the source of an output (Record, Stream, NDI…), of Output 2
 
 ### Companion
 
-Use the **HongMix module** (hongmix-switcher, 0.4.0 or later), not the vMix module. It has ME 2 actions (Preview input, Cut, Auto, overlays 1–4, FTB, Cut/Auto both, follow/own, Master FTB, ME 2 on/off), feedbacks (orange = ME 2 Program, green = ME 2 Preview, ME 2 on, ME 2 FTB, Master FTB), the variables `me2_on`, `me2_program`, `me2_preview`, and a preset page **ME 2** with 32 buttons. Feedback is pushed live.
+Use the **HongMix module** (hongmix-switcher, 0.4.0 or later). It has ME 2 actions (Preview input, Cut, Auto, overlays 1–4, FTB, Cut/Auto both, follow/own, Master FTB, ME 2 on/off), feedbacks (orange = ME 2 Program, green = ME 2 Preview, ME 2 on, ME 2 FTB, Master FTB), the variables `me2_on`, `me2_program`, `me2_preview`, and a preset page **ME 2** with 32 buttons. Feedback is pushed live.
 
 ### MIDI and X-Touch
 

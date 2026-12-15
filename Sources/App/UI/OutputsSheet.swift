@@ -867,7 +867,7 @@ struct RemoteControlSection: View {
                     get: { APIAccess.tcpNeedsList },
                     set: { UserDefaults.standard.set($0, forKey: APIAccess.tcpNeedsListKey); tcpRuleTick += 1 }))
                     .id(tcpRuleTick)
-                Text(APIAccess.tcpNeedsList ? L("다른 웹사이트가 브라우저를 통해 명령을 보내는 것은 항상 차단됩니다. 비밀번호를 정하면 웹 리모트·HTTP API 접속 때 묻습니다(사용자 이름은 아무거나). 카메라 탤리(/tally)는 보기만 할 수 있어 비밀번호 없이 열립니다. TCP 8099(Companion vMix 모듈)는 비밀번호를 물을 수 없어서, 비밀번호를 정하면 이 맥과 허용한 IP에서만 열립니다. 바꾼 설정은 바로 적용됩니다.") : L("다른 웹사이트가 브라우저를 통해 명령을 보내는 것은 항상 차단됩니다. 비밀번호를 정하면 웹 리모트·HTTP API 접속 때 묻습니다(사용자 이름은 아무거나). 카메라 탤리(/tally)는 보기만 할 수 있어 비밀번호 없이 열립니다. TCP 8099(Companion vMix 모듈)는 IP 제한만 적용됩니다. 바꾼 설정은 바로 적용됩니다."))
+                Text(APIAccess.tcpNeedsList ? L("다른 웹사이트가 브라우저를 통해 명령을 보내는 것은 항상 차단됩니다. 비밀번호를 정하면 웹 리모트·HTTP API 접속 때 묻습니다(사용자 이름은 아무거나). 카메라 탤리(/tally)는 보기만 할 수 있어 비밀번호 없이 열립니다. TCP 8099(TCP API)는 비밀번호를 물을 수 없어서, 비밀번호를 정하면 이 맥과 허용한 IP에서만 열립니다. 바꾼 설정은 바로 적용됩니다.") : L("다른 웹사이트가 브라우저를 통해 명령을 보내는 것은 항상 차단됩니다. 비밀번호를 정하면 웹 리모트·HTTP API 접속 때 묻습니다(사용자 이름은 아무거나). 카메라 탤리(/tally)는 보기만 할 수 있어 비밀번호 없이 열립니다. TCP 8099(TCP API)는 IP 제한만 적용됩니다. 바꾼 설정은 바로 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
                 TCPWarning(apiMode: apiMode, apiPassword: apiPassword, apiAllowed: apiAllowed, tick: $tcpRuleTick)
                 TCPSignInControls(apiPassword: apiPassword)
@@ -914,7 +914,7 @@ private struct TCPWarning: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(L("⚠︎ TCP 8099는 비밀번호 없이 열려 있습니다"))
                     .font(.callout.weight(.semibold)).foregroundColor(.orange)
-                Text(L("Companion의 vMix 모듈은 비밀번호를 보낼 수 없어, 같은 네트워크의 어떤 기기든 8099로 HongMix를 조작할 수 있습니다."))
+                Text(L("TCP 8099로 붙는 도구는 비밀번호를 보낼 수 없어, 같은 네트워크의 어떤 기기든 8099로 HongMix를 조작할 수 있습니다. Companion은 HongMix 모듈(HTTP, 비밀번호 지원)을 쓰세요."))
                     .font(.caption).foregroundColor(.secondary)
                 Ticker(every: 2) { _ in
                     let peers = engine.tcpAPI.remotePeers

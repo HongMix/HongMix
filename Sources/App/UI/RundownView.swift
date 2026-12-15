@@ -158,7 +158,7 @@ struct RundownView: View {
                             .lineLimit(1)
                         Spacer(minLength: 0)
                     }
-                    Text(L("예: Fade(Input=카메라1) → OverlayInput1In(Input=이름 자막) → SetText … 모든 vMix 함수 사용 가능"))
+                    Text(L("예: Fade(Input=카메라1) → OverlayInput1In(Input=이름 자막) → SetText … 모든 HongMix 함수 사용 가능"))
                         .font(.caption).foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }

@@ -2,14 +2,14 @@
 
 > English: [FUNCTIONS.en.md](FUNCTIONS.en.md) · 이 파일은 `scripts/gen-functions.py`가 `docs/api/functions.json`에서 만듭니다. 직접 고치지 말고 JSON을 고친 뒤 스크립트를 실행하세요.
 
-HongMix는 HTTP(`http://<IP>:8088/api/?Function=이름&Input=…&Value=…`)와 TCP 8099(`FUNCTION 이름 Input=…&Value=…`)로 제어합니다. 함수 이름과 파라미터 이름(Input, Value, Duration, SelectedName, SelectedIndex)은 vMix 공개 Web/TCP API와 같게 맞췄기 때문에, 기존 Companion·Stream Deck 버튼과 스크립트를 IP만 바꿔서 쓸 수 있습니다. 같은 맥에서는 `localhost`를 씁니다. 웹 페이지(웹 리모트, 탤리 등)는 [설명서 13장](manual/ko/13-external-control.md)을 보세요.
+HongMix는 HTTP(`http://<IP>:8088/api/?Function=이름&Input=…&Value=…`)와 TCP 8099(`FUNCTION 이름 Input=…&Value=…`)로 제어합니다. 함수 이름과 파라미터 이름(Input, Value, Duration, SelectedName, SelectedIndex)은 널리 쓰이는 스위처 Web/TCP API 형식을 따르므로, 그 형식에 맞춘 Companion·Stream Deck 버튼과 스크립트를 IP만 바꿔서 쓸 수 있습니다. 같은 맥에서는 `localhost`를 씁니다. 웹 페이지(웹 리모트, 탤리 등)는 [설명서 13장](manual/ko/13-external-control.md)을 보세요.
 
 **공통 규칙**
 
 - 함수 이름은 대소문자를 가리지 않습니다 (`cut` = `Cut`).
 - `Input`에는 입력 번호(1부터), 입력 이름, 또는 key(UUID)를 넣을 수 있습니다.
 - 표의 `[ ]`는 생략할 수 있는 파라미터입니다. 함수 이름의 `1–8`은 번호 하나, `[A–G]`는 글자 하나를 뜻합니다 (예: `OverlayInput3In`, `BusCAudio`). `A/B`는 그중 하나입니다.
-- <sup>HM</sup> 표시는 vMix에 없는 HongMix 전용 함수입니다.
+- <sup>HM</sup> 표시는 HongMix가 더한 함수입니다 (공통 형식에는 없음).
 - 다른 기기에서 부를 때: 파일을 읽는 주소(BrowserNavigate, DataSourceAdd)는 http(s)만, Snapshot 파일은 `~/Pictures/HongMix` 안의 이름만 받습니다. 시험용 함수 중 일부는 이 맥에서만 부를 수 있습니다 (맨 아래 부록).
 
 **응답**
@@ -359,16 +359,16 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `SetCaptionLetterSpacing` <sup>HM</sup> | Value=-4–16 | 자간을 정합니다. |
 | `SetCaptionLineSpacing` <sup>HM</sup> | Value=90–200 (%) | 줄 간격을 정합니다. |
 | `SetCaptionChars` <sup>HM</sup> | Value=6–40 | 줄당 글자 수를 정합니다. |
-| `TitleDeskTake` <sup>HM</sup> | Value (optional) | Title Desk: 다음 카드를 그 타이틀 입력의 오버레이에 냅니다 (Value = 번호나 카드 이름: 그 카드). 그 오버레이에 다른 것이 있으면 먼저 내립니다. |
-| `TitleDeskOut` <sup>HM</sup> | Value (optional) | Title Desk: 다음 카드의 오버레이를 내립니다 (Value = 1~8: 그 오버레이). |
-| `TitleDeskAllOut` <sup>HM</sup> |  | Title Desk: 데스크가 쓰는 모든 오버레이를 내립니다. |
-| `TitleDeskNext` <sup>HM</sup> |  | Title Desk: 다음 카드를 NEXT로 고릅니다 (끝이면 다음 타이틀 입력으로). |
-| `TitleDeskPrevious` <sup>HM</sup> |  | Title Desk: 이전 카드를 NEXT로 고릅니다. |
-| `TitleDeskSelect` <sup>HM</sup> | Value | Title Desk: 이 번호나 이름의 카드를 NEXT로 고릅니다. |
-| `TitleDeskNextRow` <sup>HM</sup> |  | Title Desk: 다음 카드가 데이터 카드이면 다음 행(다음 선수)을 보여 줍니다. |
-| `TitleDeskPreviousRow` <sup>HM</sup> |  | Title Desk: 다음 데이터 카드가 이전 행을 보여 줍니다. |
-| `TitleDeskToggle` <sup>HM</sup> | Value | Title Desk: 이 번호나 이름의 카드가 방송 중이 아니면 내보내고, 방송 중이면 내립니다 (점수판·로고 버튼). NEXT는 그대로입니다. |
-| `TitleDeskUpdate` <sup>HM</sup> |  | Title Desk: 방송 중인 NEXT 카드의 바꾼 글자를 바로 내보냅니다 (내리고 올리지 않음). |
+| `TitleDeskTake` <sup>HM</sup> | Value (optional) | H 타이틀 데스크: 다음 카드를 그 타이틀 입력의 오버레이에 냅니다 (Value = 번호나 카드 이름: 그 카드). 그 오버레이에 다른 것이 있으면 먼저 내립니다. |
+| `TitleDeskOut` <sup>HM</sup> | Value (optional) | H 타이틀 데스크: 다음 카드의 오버레이를 내립니다 (Value = 1~8: 그 오버레이). |
+| `TitleDeskAllOut` <sup>HM</sup> |  | H 타이틀 데스크: 데스크가 쓰는 모든 오버레이를 내립니다. |
+| `TitleDeskNext` <sup>HM</sup> |  | H 타이틀 데스크: 다음 카드를 NEXT로 고릅니다 (끝이면 다음 타이틀 입력으로). |
+| `TitleDeskPrevious` <sup>HM</sup> |  | H 타이틀 데스크: 이전 카드를 NEXT로 고릅니다. |
+| `TitleDeskSelect` <sup>HM</sup> | Value | H 타이틀 데스크: 이 번호나 이름의 카드를 NEXT로 고릅니다. |
+| `TitleDeskNextRow` <sup>HM</sup> |  | H 타이틀 데스크: 다음 카드가 데이터 카드이면 다음 행(다음 선수)을 보여 줍니다. |
+| `TitleDeskPreviousRow` <sup>HM</sup> |  | H 타이틀 데스크: 다음 데이터 카드가 이전 행을 보여 줍니다. |
+| `TitleDeskToggle` <sup>HM</sup> | Value | H 타이틀 데스크: 이 번호나 이름의 카드가 방송 중이 아니면 내보내고, 방송 중이면 내립니다 (점수판·로고 버튼). NEXT는 그대로입니다. |
+| `TitleDeskUpdate` <sup>HM</sup> |  | H 타이틀 데스크: 방송 중인 NEXT 카드의 바꾼 글자를 바로 내보냅니다 (내리고 올리지 않음). |
 | `ARFollow` <sup>HM</sup> | Input=graphic, Value=camera,x,y,w,h | AR 따라가기: 그래픽(예: 오버레이의 이름 타이틀)이 그 상자(왼쪽 위부터 0…1) 안의 대상 옆에 붙어 따라갑니다. 카메라가 Program에 있을 때만 보입니다. |
 | `ARFollowAuto` <sup>HM</sup> | Input=graphic, Value=camera | ARFollow와 같지만, 카메라에서 찾은 가장 큰 사람(없으면 가장 큰 다른 대상)을 따라갑니다. |
 | `ARFollowStop` <sup>HM</sup> | [Input=graphic] | AR 따라가기를 멈춥니다. Input이 없으면 모두. |
@@ -694,7 +694,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 
 ## 지원하지 않는 함수
 
-아래 vMix 함수(이름이 이렇게 시작하는 것)는 일부러 구현하지 않았고 `Not supported in HongMix: 이름`으로 답합니다. 리플레이 함수 중 위 표에 없는 것도 같은 답을 합니다.
+아래 함수(이름이 이렇게 시작하는 것)는 공통 형식에는 있지만 HongMix가 일부러 구현하지 않았고 `Not supported in HongMix: 이름`으로 답합니다. 리플레이 함수 중 위 표에 없는 것도 같은 답을 합니다.
 
 - `PlayList…`
 - `NextPlayList`

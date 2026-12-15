@@ -14,7 +14,7 @@ struct TCPSignInControls: View {
     var body: some View {
         Toggle(L("TCP에도 비밀번호 요구"), isOn: $requireAuth)
             .onChange(of: requireAuth) { _, _ in apply() }
-        Text(L("켜면 TCP 8099 클라이언트는 먼저 AUTH <비밀번호 또는 토큰>을 보내야 합니다. 이 Mac에서 접속해도 마찬가지입니다. Companion vMix 모듈은 AUTH를 보내지 않으니, 켜기 전에 Companion 쪽 설정을 확인하세요."))
+        Text(L("켜면 TCP 8099 클라이언트는 먼저 AUTH <비밀번호 또는 토큰>을 보내야 합니다. 이 Mac에서 접속해도 마찬가지입니다. AUTH를 보내지 못하는 TCP 도구는 접속할 수 없으니, 켜기 전에 쓰는 도구를 확인하세요. Companion HongMix 모듈은 HTTP를 써서 상관없습니다."))
             .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
         if requireAuth && apiPassword.isEmpty && tokens.isEmpty {
             Label(L("비밀번호나 토큰이 없어서 TCP 로그인이 적용되지 않습니다."), systemImage: "exclamationmark.triangle.fill")

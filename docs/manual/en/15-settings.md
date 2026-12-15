@@ -13,8 +13,8 @@ Open **Settings** with **⌘,**. There are 10 tabs: **Video · Network · Web se
 | **General** | Language, Extra features, Crash safety net, Safety, Playback, On-Air Safety | Below |
 | **Appearance** | Skin, hardware look, compact, modules layout, clock | Below |
 | **Storage** | Usage by type, Automatic cleanup, Move recordings to the Trash | Below |
-| **About** | Version, credits, contact, open-source **View notices** | [Appendix C](16-troubleshooting.md#appendix-c-requirements-and-credits) |
-| **Shortcuts** | Key ↔ function assignments (vMix default set) | [Chapter 4](04-switching.md#shortcuts) |
+| **About** | Version, credits, contact, open-source **View notices** | [Appendix B](16-troubleshooting.md#appendix-b-requirements-and-credits) |
+| **Shortcuts** | Key ↔ function assignments (default set) | [Chapter 4](04-switching.md#shortcuts) |
 | **MIDI** | MIDI mappings, learn, templates, LED tally, Mackie Control (X-Touch) | [Chapter 13](13-external-control.md#midi), [Chapter 7](07-audio-mixer.md#x-touch--mackie-control) |
 
 ## Video

@@ -112,7 +112,7 @@ struct TitleDeskWindow: View {
                 Button(L("가져오기…")) { importDesk() }
             } label: { Image(systemName: "ellipsis.circle") }
             .menuStyle(.borderlessButton).fixedSize()
-            .help(L("Title Desk 메뉴: 새 타이틀 · 단축키 · 모두 내리기 · 내보내기/가져오기"))
+            .help(L("H 타이틀 데스크 메뉴: 새 타이틀 · 단축키 · 모두 내리기 · 내보내기/가져오기"))
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
     }
@@ -826,7 +826,7 @@ struct TitleDeskWindow: View {
         p.allowedContentTypes = [.json, .data]
         guard p.runModal() == .OK, let url = p.url else { return }
         guard let data = try? Data(contentsOf: url), let d = try? JSONDecoder().decode(TitleDeskDoc.self, from: data) else {
-            engine.lastMessage = L("Title Desk: 파일을 읽지 못했습니다")
+            engine.lastMessage = L("H 타이틀 데스크: 파일을 읽지 못했습니다")
             return
         }
         undoable(L("가져오기")) {
@@ -941,7 +941,7 @@ private struct TitleDeskKeys: NSViewRepresentable {
                 case 36, 76:   // Return: the typed number becomes NEXT
                     guard !d.typedNumber.isEmpty else { return ev }
                     if let id = Int(d.typedNumber).flatMap({ TitleDeskPlan.card(number: $0, in: d.doc) }) { d.next = id }
-                    else { e.lastMessage = Lf("Title Desk: %@번 카드가 없습니다", d.typedNumber) }
+                    else { e.lastMessage = Lf("H 타이틀 데스크: %@번 카드가 없습니다", d.typedNumber) }
                     d.typedNumber = ""
                 case 51: if d.typedNumber.isEmpty { return ev }; d.typedNumber.removeLast()
                 case 49: d.take(nil, e)

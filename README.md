@@ -8,7 +8,7 @@
 
 <p align="center">
   <b>A free live production switcher for the Mac. One MacBook (Apple Silicon) is the whole control room.</b><br>
-  vMix-style layout · vMix-compatible API · SRT · RTMP · NDI® · DeckLink · English / 한국어
+  Pro switcher layout · HTTP / TCP control API · SRT · RTMP · NDI® · DeckLink · English / 한국어
 </p>
 
 <p align="center">
@@ -20,7 +20,7 @@
 </p>
 
 > [!NOTE]
-> **🆕 HongMix 3.0.0 is out (2026-12-15)** — the biggest update yet: **ME 2** (a second mix/effects bank, off by default), **Camera Control (CCU)** like an RCP, **Virtual PTZ** (several shots cut out of one camera, with person follow), the **Title Desk** and **data-driven titles**, **vMix GT title import** (experimental), RTMPS that verifies certificates, lip sync for NDI / OMT / SRT inputs, and 11 community pull requests. The main window looks as before; big new features stay off until you use them. [What's new](CHANGELOG.md)
+> **🆕 HongMix 3.0.0 is out (2026-12-15)** — the biggest update yet: **ME 2** (a second mix/effects bank, off by default), **Camera Control (CCU)** like an RCP, **Virtual PTZ** (several shots cut out of one camera, with person follow), the **H Title Desk** and **data-driven titles**, **vMix GT title import** (experimental), RTMPS that verifies certificates, lip sync for NDI / OMT / SRT inputs, and 11 community pull requests. The main window looks as before; big new features stay off until you use them. [What's new](CHANGELOG.md)
 >
 > **Download:** [PKG installer (recommended)](https://github.com/HongMix/HongMix/releases/download/v3.0.0/HongMix-3.0.0.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.0/HongMix-3.0.0.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.0/SHA256.txt) · [Companion module](https://github.com/HongMix/HongMix/releases/download/v3.0.0/hongmix-switcher-0.6.0.tgz)
 
@@ -42,7 +42,7 @@
   </tr>
   <tr>
     <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-me2-controls-en.png" width="100%" alt="ME 2"><br><b>ME 2</b><br><sub>A second mix/effects bank</sub></td>
-    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-title-desk-take-bar-en.png" width="100%" alt="Title Desk"><br><b>Title Desk</b><br><sub>Data-driven titles: TAKE / NEXT</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-title-desk-take-bar-en.png" width="100%" alt="H Title Desk"><br><b>H Title Desk</b><br><sub>Data-driven titles: TAKE / NEXT</sub></td>
     <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-ar-follow.gif" width="100%" alt="AR follow"><br><b>AR follow</b><br><sub>Graphics that follow a person</sub></td>
   </tr>
   <tr>
@@ -66,7 +66,7 @@
 - ✔ **Blackmagic gear, several of each:** HyperDecks and Videohubs, plus X-Touch / Mackie Control motor faders
 - ✔ **Built for "don't drop the show":** pre-flight checks, incident black box, freeze detection and automatic crash recovery (Backstage)
 - ✔ **Measured, not guessed:** a built-in Test Signal reads A/V offset and left/right on any path, to the frame
-- ✔ **Your muscle memory works:** vMix-style shortcuts and a vMix-compatible HTTP / TCP API, so Companion and Stream Deck connect as they are
+- ✔ **Your muscle memory works:** the familiar switcher layout and shortcuts, plus an HTTP / TCP API and our own Companion module
 
 ## What it can do
 
@@ -93,7 +93,7 @@
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/healthbanner-en.png" width="420" alt="System health banner in the top bar"><br><b>It watches the Mac, not just the show</b><br>A Pre-show Check at launch (load, battery, heat, network) and a Pre-flight Check before air (outputs, backups, SRT quality, disks, silence, clipping). If a macOS widget starts stalling the window, a banner names the cause and Mac Cleanup restarts only the widget helpers. An incident black box keeps about 10 s of Program around every drop or loss, with an SRT verdict.</td>
-    <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/remote-en.png" width="420" alt="Remote control settings"><br><b>Control it from anything</b><br>The vMix HTTP 8088 / TCP 8099 API, so the Companion vMix module and Stream Deck work by changing one IP; MIDI learn with LED tally. Phones get a web remote, red / green tally pages, a moderator page with stage timer and messages, a mixer page for the sound engineer and a Video Cue inbox where editors upload clips. Every page has its own switch and key.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/remote-en.png" width="420" alt="Remote control settings"><br><b>Control it from anything</b><br>The HTTP 8088 / TCP 8099 API and the HongMix Companion module for Stream Deck; MIDI learn with LED tally. Phones get a web remote, red / green tally pages, a moderator page with stage timer and messages, a mixer page for the sound engineer and a Video Cue inbox where editors upload clips. Every page has its own switch and key.</td>
   </tr>
 </table>
 
@@ -138,13 +138,13 @@
 |---|---|
 | **Inputs** | Cameras & capture cards (FaceTime, iPhone Continuity, USB HDMI), **SRT** listener/caller/rendezvous, **RTMP** server, URL/UDP/HLS, **NDI®**, **Blackmagic DeckLink**, **OMT** (external libomt), media and **List** inputs, images/PDF/slides, titles, **Clock**, **Test Signal** (bars, sweep / flash A/V sync, countdown), screen/window capture, **web browser** (Chromium, with audio), audio devices, **Remote Guests** (VDO.Ninja, waiting room, stage / green-room groups; off by default), virtual inputs, backup input on signal loss, per-input **Never on air** |
 | **Switching** | Cut, 4 transition slots, T‑bar, stingers, **8 overlay channels**, FTB, **triggers**, **rundown (cue sheet)**, scheduler, scripts, Quick Play, Video Cue lists/groups, MultiLayout scenes, **ME 2** (a second mix/effects bank with Master Overlays, off by default) |
-| **Picture & titles** | Metal GPU compositing, **layers** (2/4/9/16‑split, PIP), MultiLayouts, color correction, classic/advanced chroma key, AI background removal, AI upscaling, **3D LUTs (.cube)**, output rotation/mirroring, **scopes** (window and MultiView cells), titles, **Scoreboard** (score, period, game clock), Data Sources tickers, **Title Desk** (TAKE / OUT / NEXT), **data-linked titles**, **vMix GT title import** (experimental) |
+| **Picture & titles** | Metal GPU compositing, **layers** (2/4/9/16‑split, PIP), MultiLayouts, color correction, classic/advanced chroma key, AI background removal, AI upscaling, **3D LUTs (.cube)**, output rotation/mirroring, **scopes** (window and MultiView cells), titles, **Scoreboard** (score, period, game clock), Data Sources tickers, **H Title Desk** (TAKE / OUT / NEXT), **data-linked titles**, **vMix GT title import** (experimental) |
 | **Audio** | Master + buses A–G, per-input bus send levels, bus names/colors, input noise reduction, **detailed parametric EQ + live spectrum**, compressor / gate / delay, experimental **Audio Unit effects**, **auto ducking**, EBU R128 **LUFS**, per-channel interface inputs, **Mackie Control / X-Touch** motor faders and scribble strips, headphone monitor, **MultiView audio meters** |
 | **Output** | Per-output source/overlay selection, RTMP / SRT with **dual path** and **return feed**, platform recommendations, **9:16 / 1:1 reframing**, recording (H.264 / HEVC / ProRes) with resolution/half-fps and **multitrack audio**, **broadcast delay + DUMP**, MultiCorder, NDI/DeckLink with **per-output format** (size, p/i, rate), **interlaced output** (1080i50/59.94/60, 576i50, 480i59.94), **Aux** outputs that follow Output 2–4, MultiView/Talent/display windows, independent canvas size and frame rate |
 | **PTZ** | VISCA over IP (Sony), VISCA TCP (PTZOptics), VISCA UDP, NDI PTZ; presets, joystick, **person tracking** (on-device Vision) with size hold and pan/tilt lock, control-surface style |
 | **Camera control** | **CCU** panel like an RCP (Blackmagic, VISCA incl. Sony FR7 / BRC paint, Panasonic AW, Canon PTZ), camera wall, HongMix Correction; **Virtual PTZ**: several inputs cut out of one camera, person follow A–D |
 | **Ops tools** | Pre‑show and Pre‑flight checks, USB speed warning, SRT dashboard, incident black box, redacted app log, three session backups, **freeze detection and automatic show recovery** (Backstage), Mac Cleanup and system-health banner, storage and recording cleanup, live captions/translation, Replay, data sources, Video Cue, Talent Cue, teleprompter, **Test Signal with TEST SIGNAL warnings** |
-| **Control** | vMix‑compatible HTTP 8088 / TCP 8099 API, Companion module and `/companion.json`, phone tally, web remote, protected Video Cue/Audio Mixer/Talent links, **one-page web-server controls and self-check**, per-page switches, full-screen moderator page, **37 caption languages**, **access control** (local/network/links-only, IP allow list, password, opt-in `X-HongMix-Key` for web pages on this Mac), MIDI, Videohub and HyperDeck (several of each), Remote Studio |
+| **Control** | HTTP 8088 / TCP 8099 API, HongMix Companion module and `/companion.json`, phone tally, web remote, protected Video Cue/Audio Mixer/Talent links, **one-page web-server controls and self-check**, per-page switches, full-screen moderator page, **37 caption languages**, **access control** (local/network/links-only, IP allow list, password, opt-in `X-HongMix-Key` for web pages on this Mac), MIDI, Videohub and HyperDeck (several of each), Remote Studio |
 | **Language** | English / 한국어, switchable live |
 
 <details>
@@ -172,7 +172,7 @@
 - **Video Cue**: cue lists with groups, fades, in/out points, end actions and **GO / STOP / PANIC**; several outputs, per-output frames, background, test card and a protected phone link. **GO never waits** for the media check.
 - **MultiLayouts**: up to eight boxes per scene; scenes change with fly-in, grow, fade or cut; **TAKE** puts a prepared scene on air.
 - **Scoreboard**: a scoreboard title with score, period and game clock, run from its module column or the `Scoreboard*` API.
-- Shortcuts follow vMix and can be changed in Settings › Shortcuts.
+- Shortcuts use the familiar switcher keys and can be changed in Settings › Shortcuts.
 
 **Picture**
 - **Position** editor on the picture (drag, resize, crop) with exact pixel values, Fit / Fill / Stretch and separate X / Y zoom.
@@ -212,7 +212,7 @@
 - **Talent Cue**, **Teleprompter** and **Data Sources** (Excel, JSON, XML/RSS, text, Google Sheets) for titles and tickers.
 
 **Control**
-- **HTTP 8088 / TCP 8099** follow the vMix API, so the Companion vMix module and Stream Deck work by pointing them at the Mac. HongMix-only functions are listed in [docs/FUNCTIONS.md](docs/FUNCTIONS.md); the XML state adds Video Cue, MultiLayout, output, HyperDeck and Videohub blocks for feedback.
+- **HTTP 8088 / TCP 8099**: the HongMix Companion module and Stream Deck connect by pointing them at the Mac. Every function is listed in [docs/FUNCTIONS.md](docs/FUNCTIONS.md); the XML state adds Video Cue, MultiLayout, output, HyperDeck and Videohub blocks for feedback.
 - **Settings › Web server** lists every web page and port (web remote, API, TCP, moderator, Video Cue, mixer, teleprompter, inbox, tally, Backstage link) with copy / new link, an on/off switch each and **Check all**.
 - **Web remote** works on a laptop, iPad or phone; **tally** pages show red / green per camera and cannot switch anything.
 - **PTZ**: VISCA over IP (Sony, UDP 52381), VISCA TCP (PTZOptics, 5678), VISCA UDP (1259) and NDI PTZ; presets, joystick, control-surface style and **person tracking** (follows the person nearest the middle, optional size hold by zoom, pan or tilt lock; joystick, preset or Home stops it).
@@ -252,7 +252,7 @@ Numbers from our own test runs on an Apple Silicon MacBook. Your Mac, sources an
 
 ## Latest version
 
-> **3.0.0** (latest release, includes the unreleased 2.9.6): ME 2, Camera Control (CCU), Virtual PTZ, Title Desk, data-driven titles, vMix GT import, RTMPS certificate check, lip sync for network inputs, Audio Player, Replay → Program with stingers, smoother tiles.<br>
+> **3.0.0** (latest release, includes the unreleased 2.9.6): ME 2, Camera Control (CCU), Virtual PTZ, H Title Desk, data-driven titles, vMix GT import, RTMPS certificate check, lip sync for network inputs, Audio Player, Replay → Program with stingers, smoother tiles.<br>
 > **2.9.1** (includes 2.9.0): A/V Sync Measure (flash + beep, or Lip Sync Check from faces), per-input audio delay up to 6 s with a slider, NDI health, phone pages (push, tally vibrate, home-screen app, roles), new-version notice, lighter input tiles (0 drops vs 34 in the same 15-min stress test).<br>
 > **2.8.9**: recording A/V sync fixed, interlaced output on DeckLink / NDI, per-output resolution, scan and frame rate.<br>
 > Every version, with screenshots: **[CHANGELOG.md](CHANGELOG.md)** · [Releases](https://github.com/HongMix/HongMix/releases)
@@ -272,7 +272,7 @@ Open the lid. Plug in your camera, your SRT feed and your NDI sources. Go live.
 
 - **1.5 ms** average render per frame at 1080p59.94, **0 dropped frames** on an M‑series Mac
 - **Almost zero setup:** FFmpeg, SRT, the NDI® runtime and a Chromium web engine are all inside one installer. Only optional extras need their own install: the OMT library for OMT input, and Blackmagic Desktop Video for DeckLink cards (see "Extra installs").
-- **Your muscle memory still works:** the layout, the shortcuts and the HTTP/TCP API follow vMix, so Bitfocus Companion and Stream Deck connect as they are
+- **Your muscle memory still works:** the familiar switcher layout and shortcuts, and an HTTP/TCP API that Bitfocus Companion and Stream Deck drive directly
 
 ## Why I built this
 
@@ -299,7 +299,7 @@ Confirmed working on Apple Silicon:
 - H.264 recording with multitrack audio
 - Layers and LUTs
 - Broadcast delay
-- vMix-compatible API with Companion-style clients
+- HTTP/TCP control API and a Companion module
 - Recording A/V sync (2.8.9): media files and Test Signal within ±6 ms at 23.976–59.94 fps
 - Test Signal sound at 29.97 and 59.94 fps (2.9.0): +0.1 ms in recordings
 - Test Signal: frame-exact countdown and same-sample beeps in recordings at 23.976, 25, 29.97, 50 and 59.94 fps
@@ -330,7 +330,7 @@ Yes, that's exactly what HongMix is:
 - All in one free installer
 
 **Does it work with Bitfocus Companion and Stream Deck?**
-Yes. HongMix speaks the vMix HTTP (8088) and TCP (8099) API, so the Companion vMix module connects by pointing it at your Mac's IP.
+Yes. Use the HongMix Companion module (HTTP 8088, live feedback). The API also works with tools made for vMix, so existing buttons keep working after changing only the IP.
 
 **Can I use LiveU / SRT feeds, capture cards, DeckLink or an iPhone as a camera?**
 - SRT feeds (e.g. LiveU): connect as caller or listener.
@@ -342,7 +342,7 @@ Yes. HongMix speaks the vMix HTTP (8088) and TCP (8099) API, so the Companion vM
 Add a **Test Signal** (2.8.8), put it on Program and look at the far end: the white flash and the beep should arrive together, and the left beep should come with the lit **L** box. The gap between them is the A/V offset of that path.
 
 **Is it OBS?**
-No. OBS is a great streaming encoder. HongMix is a production switcher in the vMix tradition: Preview/Program, transitions, overlays, multi-bus audio, titles and a control API.
+No. OBS is a great streaming encoder. HongMix is a classic production switcher: Preview/Program, transitions, overlays, multi-bus audio, titles and a control API.
 
 **Which Macs?** Any Apple Silicon Mac on macOS 14 or later. Intel Macs are not supported.
 
@@ -381,8 +381,8 @@ Manuals: [English](docs/manual/HongMix-Manual.en.md) · [한국어](docs/manual/
 | Everything basic (cameras, SRT/RTMP, NDI, web browser, recording, streaming, Test Signal) | Nothing. It's all in the installer | — |
 | **OMT input** | Install `libomt.dylib` and `libvmx.dylib` as described in the [English manual](docs/manual/HongMix-Manual.en.md#omt); allow Local Network | Add Input › OMT says the library was not found |
 | **Blackmagic DeckLink cards** | Install Blackmagic **Desktop Video** from Blackmagic Support | No DeckLink devices listed |
-| **Companion / Stream Deck** | **Settings › Web server**: remote control on; allow **Devices on the network**. The vMix module works as before | No connection; **Links only** does not permit Companion |
-| **HongMix Companion module** | Companion 5.1+, Node.js 22 and a locally packaged module; see the manual. This install path has **not yet been verified by us** | Use the existing vMix module instead |
+| **Companion / Stream Deck** | **Settings › Web server**: remote control on; allow **Devices on the network**. Use the HongMix module | No connection; **Links only** does not permit Companion |
+| **HongMix Companion module** | Companion 5.1+; import `hongmix-switcher-<version>.tgz` from the release (Modules › Import module package); see the manual | Check the IP, port 8088 and the password |
 | **Web remote, Talent / Video Cue / Mixer links** | Remote control on in **Settings › Web server**; choose **Links only** if only protected links should open | Links do not open |
 | **HyperDeck / Videohub** | Settings › Blackmagic: turn on **Use HyperDecks** / **Use Videohub routers**, then add each device by address (ports 9993 / 9990) | Tools stay hidden |
 | **X-Touch / Mackie Control** | Settings › MIDI: turn on Mackie Control and pick the port | Faders do not move |

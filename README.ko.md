@@ -8,7 +8,7 @@
 
 <p align="center">
   <b>맥용 무료 라이브 프로덕션 스위처. 맥북(Apple Silicon) 한 대가 부조정실이 됩니다.</b><br>
-  vMix 스타일 화면 · vMix 호환 API · SRT · RTMP · NDI® · DeckLink · 한국어 / English
+  방송 스위처 화면 · HTTP / TCP 제어 API · SRT · RTMP · NDI® · DeckLink · 한국어 / English
 </p>
 
 <p align="center">
@@ -20,7 +20,7 @@
 </p>
 
 > [!NOTE]
-> **🆕 HongMix 3.0.0 출시 (2026-12-15)** — 지금까지 가장 큰 업데이트: **ME 2**(두 번째 믹스/이펙트, 기본 꺼짐), RCP 같은 **카메라 컨트롤(CCU)**, **가상 PTZ**(카메라 한 대로 여러 샷, 사람 따라가기), **Title Desk**와 **데이터 타이틀**, **vMix GT 타이틀 가져오기**(실험), 인증서를 확인하는 RTMPS, NDI / OMT / SRT 입력 립싱크, 커뮤니티 PR 11개. 메인 창은 그대로이고, 큰 새 기능은 쓰기 전까지 꺼져 있습니다. [새 기능](CHANGELOG.ko.md)
+> **🆕 HongMix 3.0.0 출시 (2026-12-15)** — 지금까지 가장 큰 업데이트: **ME 2**(두 번째 믹스/이펙트, 기본 꺼짐), RCP 같은 **카메라 컨트롤(CCU)**, **가상 PTZ**(카메라 한 대로 여러 샷, 사람 따라가기), **H 타이틀 데스크**와 **데이터 타이틀**, **vMix GT 타이틀 가져오기**(실험), 인증서를 확인하는 RTMPS, NDI / OMT / SRT 입력 립싱크, 커뮤니티 PR 11개. 메인 창은 그대로이고, 큰 새 기능은 쓰기 전까지 꺼져 있습니다. [새 기능](CHANGELOG.ko.md)
 >
 > **다운로드:** [PKG 설치 파일 (권장)](https://github.com/HongMix/HongMix/releases/download/v3.0.0/HongMix-3.0.0.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.0/HongMix-3.0.0.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.0/SHA256.txt) · [Companion 모듈](https://github.com/HongMix/HongMix/releases/download/v3.0.0/hongmix-switcher-0.6.0.tgz)
 
@@ -42,7 +42,7 @@
   </tr>
   <tr>
     <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-me2-controls-ko.png" width="100%" alt="ME 2"><br><b>ME 2</b><br><sub>두 번째 M/E 뱅크</sub></td>
-    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-title-desk-take-bar-ko.png" width="100%" alt="Title Desk"><br><b>Title Desk</b><br><sub>데이터 타이틀 TAKE / NEXT</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-title-desk-take-bar-ko.png" width="100%" alt="H 타이틀 데스크"><br><b>H 타이틀 데스크</b><br><sub>데이터 타이틀 TAKE / NEXT</sub></td>
     <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-ar-follow.gif" width="100%" alt="AR 따라가기"><br><b>AR 따라가기</b><br><sub>그래픽이 사람을 따라감</sub></td>
   </tr>
   <tr>
@@ -66,7 +66,7 @@
 - ✔ **블랙매직 장비 여러 대:** HyperDeck·Videohub 여러 대, X-Touch / Mackie Control 모터 페이더
 - ✔ **"방송은 안 끊긴다"가 기준:** 송출 전 점검, 사고 블랙박스, 먹통 감지, 충돌 자동 복구(Backstage)
 - ✔ **감으로 말고 숫자로:** 내장 테스트 신호로 어느 경로든 A/V 어긋남과 좌우 채널을 프레임 단위로 확인
-- ✔ **손에 익은 그대로:** vMix식 단축키와 vMix 호환 HTTP / TCP API. Companion·Stream Deck을 그대로 연결
+- ✔ **손에 익은 그대로:** 익숙한 스위처 화면·단축키, HTTP / TCP API와 전용 Companion 모듈
 
 ## 이런 것도 됩니다
 
@@ -93,7 +93,7 @@
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/healthbanner-ko.png" width="420" alt="위쪽 바의 시스템 건강 배너"><br><b>쇼만이 아니라 맥까지 지켜봅니다</b><br>실행할 때 시작 전 점검(부하·배터리·발열·네트워크), 온에어 전에 송출 전 점검(출력·백업·SRT 품질·디스크·무음·클리핑). macOS 위젯이 창을 멈추게 하면 배너가 원인을 알려 주고, 맥 정리는 위젯 도우미만 다시 띄웁니다. 사고 블랙박스는 드롭·끊김마다 앞뒤 약 10초 Program 화면과 SRT 판정을 남깁니다.</td>
-    <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/remote-ko.png" width="420" alt="원격 제어 설정"><br><b>무엇으로든 조작</b><br>vMix HTTP 8088 / TCP 8099 API라 Companion vMix 모듈과 Stream Deck은 IP 하나만 바꾸면 됩니다. MIDI 학습과 LED 탤리. 휴대폰에는 웹 리모트, 빨강·초록 탤리 화면, 무대 타이머·메시지용 사회자 화면, 음향 감독용 믹서 화면, 편집자가 영상을 올리는 Video Cue 받은 편지함. 페이지마다 따로 켜고 끄고 키를 바꿉니다.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/2.9.0/remote-ko.png" width="420" alt="원격 제어 설정"><br><b>무엇으로든 조작</b><br>HTTP 8088 / TCP 8099 API와 HongMix Companion 모듈로 Stream Deck을 바로 연결합니다. MIDI 학습과 LED 탤리. 휴대폰에는 웹 리모트, 빨강·초록 탤리 화면, 무대 타이머·메시지용 사회자 화면, 음향 감독용 믹서 화면, 편집자가 영상을 올리는 Video Cue 받은 편지함. 페이지마다 따로 켜고 끄고 키를 바꿉니다.</td>
   </tr>
 </table>
 
@@ -138,13 +138,13 @@
 |---|---|
 | **입력** | 카메라·캡처카드(FaceTime, 아이폰 연속성, USB HDMI), **SRT**, **RTMP** 수신, URL/UDP/HLS, **NDI®**, **Blackmagic DeckLink**, **OMT**(외부 libomt), 미디어·**List**, 이미지/PDF/슬라이드, 타이틀, **시계**, **테스트 신호**(컬러바, 스윕·플래시 A/V 싱크, 카운트다운), 화면·창 캡처, **웹 브라우저**(소리 포함), 오디오 장치, **원격 게스트**(VDO.Ninja, 대기실, 무대·대기실 그룹, 기본 꺼짐), 가상 입력, 신호 끊김 시 백업 입력, 입력별 **방송 금지** |
 | **스위칭** | Cut, 전환 4슬롯, T‑바, 스팅어, **오버레이 8채널**, FTB, **트리거**, **런다운(큐시트)**, 스케줄러, 스크립트, Quick Play, Video Cue 목록·그룹, MultiLayout 장면, **ME 2**(Master Overlay가 있는 두 번째 믹스/이펙트, 기본 꺼짐) |
-| **화면·타이틀** | Metal GPU 합성, **레이어**(2·4·9·16분할, PIP), MultiLayouts, 색 보정, 크로마키, AI 배경 제거, AI 업스케일, **3D LUT(.cube)**, 출력 회전·반전, **스코프**(창·MultiView 칸), 타이틀, **스코어보드**(점수·피리어드·게임 시계), 데이터 소스 티커, **Title Desk**(TAKE / OUT / NEXT), **데이터 연결 타이틀**, **vMix GT 타이틀 가져오기**(실험) |
+| **화면·타이틀** | Metal GPU 합성, **레이어**(2·4·9·16분할, PIP), MultiLayouts, 색 보정, 크로마키, AI 배경 제거, AI 업스케일, **3D LUT(.cube)**, 출력 회전·반전, **스코프**(창·MultiView 칸), 타이틀, **스코어보드**(점수·피리어드·게임 시계), 데이터 소스 티커, **H 타이틀 데스크**(TAKE / OUT / NEXT), **데이터 연결 타이틀**, **vMix GT 타이틀 가져오기**(실험) |
 | **오디오** | Master + 버스 A~G, 입력별 버스 레벨, 버스 이름·색, 입력용 노이즈 감소, **상세 파라메트릭 EQ·실시간 스펙트럼**, 컴프·게이트·딜레이, 실험적 **Audio Unit 효과**, **자동 더킹**, EBU R128 **LUFS**, 인터페이스 채널별 입력, **Mackie Control·X-Touch** 모터 페이더·스크리블, 헤드폰 모니터, **MultiView 오디오 미터** |
 | **출력** | 출력별 소스·오버레이 선택, RTMP·SRT(**이중 경로**, **리턴 피드**), 플랫폼 권장값, **9:16·1:1 리프레임**, 해상도·절반 fps·**멀티트랙 오디오** 녹화, **방송 딜레이 + DUMP**, MultiCorder, NDI/DeckLink **출력별 포맷**(크기·p/i·레이트), **인터레이스 출력**(1080i50/59.94/60, 576i50, 480i59.94), Output 2–4를 따라가는 **Aux** 출력, MultiView·Talent·디스플레이 창, 독립 캔버스 크기·프레임레이트 |
 | **PTZ** | VISCA over IP(Sony), VISCA TCP(PTZOptics), VISCA UDP, NDI PTZ. 프리셋, 조이스틱, 맥 안 Vision으로 **사람 추적**(크기 유지, 팬·틸트 잠금), 컨트롤 서피스 모양 |
 | **카메라 컨트롤** | RCP 같은 **CCU** 패널(Blackmagic, VISCA·소니 FR7 / BRC 페인트, 파나소닉 AW, 캐논 PTZ), 카메라 월, HongMix 보정. **가상 PTZ**: 카메라 한 대 화면에서 입력 여러 개, 사람 A–D 따라가기 |
 | **운영 도구** | 시작 전·송출 전 점검, USB 속도 경고, SRT 상황판, 사고 블랙박스, 비밀값을 가리는 앱 로그, 세션 백업 3개, **먹통 감지·방송 자동 복구**(Backstage), 맥 정리·시스템 건강 배너, 저장 공간·녹화 파일 정리, 실시간 자막·번역, Replay, 데이터 소스, Video Cue, Talent Cue, 텔레프롬프터, **TEST SIGNAL 경고가 붙는 테스트 신호** |
-| **제어** | vMix 호환 HTTP 8088 / TCP 8099 API, Companion 모듈·`/companion.json`, 휴대폰 탤리, 웹 리모트, 보호된 Video Cue·Audio Mixer·Talent 링크, **한 화면 웹 서버 제어·자체 점검**, 웹페이지별 스위치, 사회자 전체 화면, **37개 자막 언어**, **접근 제어**(로컬/네트워크/링크만, IP 제한·비밀번호, 이 맥의 웹페이지용 `X-HongMix-Key`는 선택), MIDI, Videohub·HyperDeck(여러 대), Remote Studio |
+| **제어** | HTTP 8088 / TCP 8099 API, HongMix Companion 모듈·`/companion.json`, 휴대폰 탤리, 웹 리모트, 보호된 Video Cue·Audio Mixer·Talent 링크, **한 화면 웹 서버 제어·자체 점검**, 웹페이지별 스위치, 사회자 전체 화면, **37개 자막 언어**, **접근 제어**(로컬/네트워크/링크만, IP 제한·비밀번호, 이 맥의 웹페이지용 `X-HongMix-Key`는 선택), MIDI, Videohub·HyperDeck(여러 대), Remote Studio |
 | **언어** | 한국어 / English (설정에서 바로 전환) |
 
 <details>
@@ -172,7 +172,7 @@
 - **Video Cue**: 그룹, 페이드, 시작·끝 지점, 끝난 뒤 동작이 있는 큐 목록과 **GO / STOP / PANIC**. 출력 여러 개, 출력별 프레임, 배경, 테스트 카드, 보호된 휴대폰 링크. **GO는 미디어 검사를 기다리지 않습니다.**
 - **MultiLayouts**: 장면마다 최대 8칸, 날아오기·커지기·페이드·컷으로 장면 전환, **TAKE**로 준비한 장면을 송출.
 - **스코어보드**: 점수·피리어드·게임 시계가 있는 스코어보드 타이틀. 모듈 열이나 `Scoreboard*` API로 조작합니다.
-- 단축키는 vMix와 같고 설정 › 단축키에서 바꿀 수 있습니다.
+- 단축키는 익숙한 스위처 키이고 설정 › 단축키에서 바꿀 수 있습니다.
 
 **화면**
 - **위치** 편집: 화면에서 끌어 옮기고 크기·자르기, 픽셀 값 입력, 맞춤·채우기·늘이기, 가로·세로 따로 확대.
@@ -212,7 +212,7 @@
 - 타이틀·티커용 **Talent Cue**, **텔레프롬프터**, **데이터 소스**(Excel, JSON, XML/RSS, 텍스트, Google 시트).
 
 **제어**
-- **HTTP 8088 / TCP 8099**는 vMix API를 따릅니다. Companion vMix 모듈과 Stream Deck은 IP만 이 맥으로 바꾸면 됩니다. HongMix 전용 함수는 [docs/FUNCTIONS.md](docs/FUNCTIONS.md)에 있고, XML 상태에 Video Cue·MultiLayout·출력·HyperDeck·Videohub 피드백이 들어 있습니다.
+- **HTTP 8088 / TCP 8099**: HongMix Companion 모듈과 Stream Deck은 IP만 이 맥으로 넣으면 됩니다. 모든 함수는 [docs/FUNCTIONS.md](docs/FUNCTIONS.md)에 있고, XML 상태에 Video Cue·MultiLayout·출력·HyperDeck·Videohub 피드백이 들어 있습니다.
 - **설정 › 웹 서버**: 웹 리모트, API, TCP, 사회자, Video Cue, 믹서, 텔레프롬프터, 받은 편지함, 탤리, Backstage 링크를 포트별로 모아 복사·새 링크·켜기/끄기와 **전체 점검**을 제공합니다.
 - **웹 리모트**는 노트북·아이패드·휴대폰에서, **탤리** 화면은 카메라별 빨강·초록 표시만 하고 아무것도 바꾸지 못합니다.
 - **PTZ**: VISCA over IP(Sony, UDP 52381), VISCA TCP(PTZOptics, 5678), VISCA UDP(1259), NDI PTZ. 프리셋, 조이스틱, 컨트롤 서피스 모양, **사람 추적**(화면 가운데에 가까운 사람을 따라감, 줌으로 크기 유지·팬/틸트 잠금 선택, 조이스틱·프리셋·홈으로 멈춤).
@@ -252,7 +252,7 @@ Apple Silicon 맥북에서 직접 돌린 시험 결과입니다. 맥·소스·�
 
 ## 최신 버전
 
-> **3.0.0**(최신 릴리스, 게시하지 않은 2.9.6 포함): ME 2, 카메라 컨트롤(CCU), 가상 PTZ, Title Desk, 데이터 타이틀, vMix GT 가져오기, RTMPS 인증서 확인, 네트워크 입력 립싱크, Audio Player, 스팅어 리플레이, 더 부드러운 타일.<br>
+> **3.0.0**(최신 릴리스, 게시하지 않은 2.9.6 포함): ME 2, 카메라 컨트롤(CCU), 가상 PTZ, H 타이틀 데스크, 데이터 타이틀, vMix GT 가져오기, RTMPS 인증서 확인, 네트워크 입력 립싱크, Audio Player, 스팅어 리플레이, 더 부드러운 타일.<br>
 > **2.9.1**(2.9.0 포함): A/V 싱크 측정(번쩍+삐 정밀 측정, 얼굴로 보는 싱크 검사), 입력별 오디오 지연 최대 6초(슬라이더), NDI 상태, 폰 페이지(푸시·탤리 진동·홈 화면 앱·역할별 페이지), 새 버전 알림, 가벼워진 입력 타일(같은 15분 부하 시험에서 드롭 34 → 0).<br>
 > **2.8.9**: 녹화 A/V 싱크 수정, DeckLink·NDI 인터레이스 출력, 출력별 해상도·주사 방식·프레임레이트.<br>
 > 모든 버전과 스크린샷: **[CHANGELOG.ko.md](CHANGELOG.ko.md)** · [Releases](https://github.com/HongMix/HongMix/releases)
@@ -272,7 +272,7 @@ HongMix는 그 답을 바꾸려고 만든 프로그램입니다. Apple Silicon�
 
 - **프레임당 평균 1.5ms 렌더**: 1080p59.94에서 M 시리즈 맥 기준 **프레임 드롭 0**
 - **설치 거의 한 번으로 끝**: FFmpeg, SRT, NDI® 런타임, Chromium 웹 엔진이 설치 파일 하나에 다 들어 있습니다. 따로 설치하는 것은 선택 기능뿐입니다: OMT 입력용 OMT 라이브러리, DeckLink 카드용 Blackmagic Desktop Video(“추가 설치” 참고).
-- **손에 익은 그대로**: vMix와 같은 화면 구성·단축키·HTTP/TCP API를 씁니다. 그래서 Companion이나 Stream Deck을 그대로 연결할 수 있습니다.
+- **손에 익은 그대로**: 익숙한 스위처 화면 구성·단축키에 HTTP/TCP API가 있어 Companion이나 Stream Deck으로 바로 조작합니다.
 
 ## 만든 이유
 
@@ -300,7 +300,7 @@ Apple Silicon 맥에서 동작을 확인했습니다.
 - H.264 녹화와 멀티트랙 오디오
 - 레이어, LUT
 - 방송 딜레이
-- vMix 호환 API(Companion 방식 연결)
+- HTTP/TCP 제어 API와 Companion 모듈
 - 녹화 A/V 싱크(2.8.9): 미디어 파일·테스트 신호 모두 23.976–59.94 fps에서 ±6 ms 이내
 - 테스트 신호 소리 29.97·59.94 fps(2.9.0): 녹화에서 +0.1 ms
 - 테스트 신호: 23.976·25·29.97·50·59.94 fps 녹화에서 카운트다운 프레임 정확, 삑 위치 샘플 단위 일정
@@ -331,7 +331,7 @@ HongMix가 바로 그겁니다.
 - 이 모든 게 무료 설치 파일 하나에 들어 있습니다.
 
 **Companion · Stream Deck 연결되나요?**
-됩니다. vMix HTTP(8088)/TCP(8099) API를 그대로 지원합니다. Companion의 vMix 모듈에서 IP만 이 맥으로 바꾸면 연결됩니다.
+됩니다. HongMix Companion 모듈(HTTP 8088, 실시간 피드백)을 쓰세요. API는 vMix용 도구와도 호환되어, 예전에 만든 버튼도 IP만 바꾸면 그대로 됩니다.
 
 **LiveU·SRT 피드, 캡처카드, DeckLink, 아이폰 카메라도 되나요?**
 - SRT 피드(LiveU 등): 콜러·리스너로 연결됩니다.
@@ -343,7 +343,7 @@ HongMix가 바로 그겁니다.
 **테스트 신호**(2.8.8)를 Program에 올리고 받는 쪽을 보세요. 흰 번쩍임과 삑이 같이 와야 하고, 왼쪽 삑은 켜진 **L** 상자와 함께 와야 합니다. 둘 사이의 차이가 그 경로의 A/V 어긋남입니다.
 
 **OBS랑 뭐가 달라요?**
-OBS는 훌륭한 송출 프로그램입니다. HongMix는 vMix 계열의 프로덕션 스위처입니다. Preview/Program, 전환, 오버레이, 멀티 버스 오디오, 자막, 제어 API 중심이라 쓰는 방식이 다릅니다.
+OBS는 훌륭한 송출 프로그램입니다. HongMix는 전통적인 프로덕션 스위처입니다. Preview/Program, 전환, 오버레이, 멀티 버스 오디오, 자막, 제어 API 중심이라 쓰는 방식이 다릅니다.
 
 **어떤 맥에서 되나요?** macOS 14 이상의 Apple Silicon 맥(M1 이후 전 모델)입니다. 인텔 맥은 지원하지 않습니다.
 
@@ -382,8 +382,8 @@ OBS는 훌륭한 송출 프로그램입니다. HongMix는 vMix 계열의 프로�
 | 기본 기능(카메라, SRT/RTMP, NDI, 웹 브라우저, 녹화·송출, 테스트 신호) | 없음. 설치 파일에 들어 있습니다 | — |
 | **OMT 입력** | [한국어 설명서](docs/manual/HongMix-Manual.ko.md#omt)에 따라 `libomt.dylib`와 `libvmx.dylib` 설치, 로컬 네트워크 허용 | 입력 추가 › OMT에 라이브러리를 찾을 수 없다고 표시 |
 | **Blackmagic DeckLink 카드** | Blackmagic 지원 사이트에서 **Desktop Video** 설치 | DeckLink 장치가 목록에 안 나옴 |
-| **Companion / Stream Deck** | **설정 › 웹 서버**에서 원격 제어 켜기, **같은 네트워크의 장비** 허용. 기존 vMix 모듈은 그대로 사용 | 연결 안 됨. **링크만** 모드에서도 안 됨 |
-| **HongMix Companion 모듈** | Companion 5.1+, Node.js 22와 직접 만든 모듈 패키지. 설명서 참고. 이 설치 방법은 **아직 직접 확인하지 못함** | 기존 vMix 모듈 사용 |
+| **Companion / Stream Deck** | **설정 › 웹 서버**에서 원격 제어 켜기, **같은 네트워크의 장비** 허용. HongMix 모듈 사용 | 연결 안 됨. **링크만** 모드에서도 안 됨 |
+| **HongMix Companion 모듈** | Companion 5.1+, 릴리스의 `hongmix-switcher-<버전>.tgz`를 Modules › Import module package로 가져오기. 설명서 참고 | IP·포트 8088·비밀번호 확인 |
 | **웹 리모트·사회자·Video Cue·믹서 링크** | **설정 › 웹 서버**에서 원격 제어 켜기. 링크만 열려면 **링크만** 선택 | 링크가 안 열림 |
 | **HyperDeck / Videohub** | 설정 › 블랙매직에서 **HyperDeck 사용** / **Videohub 라우터 사용**을 켜고 장비를 주소로 추가(포트 9993 / 9990) | 도구가 안 보임 |
 | **X-Touch / Mackie Control** | 설정 › MIDI에서 Mackie Control을 켜고 포트 선택 | 페이더가 안 움직임 |
