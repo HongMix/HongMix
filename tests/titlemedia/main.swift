@@ -433,6 +433,26 @@ do {
     check(survived > 400, "PSD truncated / corrupted \(survived) ways: no crash")
 } catch { failures += 1; print("  FAIL hostile threw \(error)") }
 
+print("Hold while on air (3.0.1)")
+do {
+    var f = TitleField(id: "G.Video", kind: .video, x: 0, y: 0, w: 1, h: 1)
+    f.mediaInEnd = 1.2; f.mediaOutStart = 4.0
+    let d = 6.0
+    func at(_ t: Double, out: Double? = nil) -> Double? { TitleTimeline.mediaTime(f, TitleClock(t: t, outT: out, rest: false), duration: d) }
+    check(at(3) == 1.2 && at(30) == 1.2, "freeze (old default): stays on the IN frame")
+    f.mediaHoldPlay = true
+    check(at(0.5) == 0.5 && at(2.5) == 2.5, "hold-play: plays on past IN (\(at(2.5) ?? -1))")
+    check(abs((at(30) ?? 0) - (4.0 - 1.0 / 60)) < 1e-9, "hold-play: longer stay stops one frame before OUT (\(at(30) ?? -1))")
+    check(at(30, out: 0.5) == 4.5, "OUT still plays from the OUT marker")
+    f.mediaOutStart = 0
+    check(abs((at(30) ?? 0) - (d - 1.0 / 120)) < 1e-9, "hold-play without OUT: plays to the end and holds")
+    // a title saved before 3.0.1 has no key: it keeps the IN freeze
+    let old = try JSONEncoder().encode(TitleField(id: "X.Video", kind: .video, x: 0, y: 0, w: 1, h: 1))
+    var json = try JSONSerialization.jsonObject(with: old) as! [String: Any]; json.removeValue(forKey: "mediaHoldPlay")
+    let back = try JSONDecoder().decode(TitleField.self, from: JSONSerialization.data(withJSONObject: json))
+    check(back.mediaHoldPlay == false, "old saved titles keep the IN freeze")
+} catch { failures += 1; print("  FAIL hold \(error)") }
+
 print("Text colour (3.0.1)")
 do {
     // #FDE68A text and a #FDE68A box drawn into the same DeviceRGB buffer the program output uses: same pixels

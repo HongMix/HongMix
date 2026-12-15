@@ -69,7 +69,7 @@ final class TitlePreviewPlayer: ObservableObject {
             end = max(end, f.inDelay + TitleTimeline.inDuration(f, doc))
             if f.kind == .video || f.kind == .lottie {
                 let d = media.duration(f)
-                end = max(end, f.inDelay + (f.mediaInEnd > 0 ? f.mediaInEnd : (f.mediaLoop ? 2 : d)))
+                end = max(end, f.inDelay + (f.mediaInEnd > 0 ? TitleTimeline.holdEnd(f, d: d) : (f.mediaLoop ? 2 : d)))
             }
             if f.showUntil > 0 { end = max(end, f.showUntil + TitleTimeline.outDuration(f, doc)) }
         }
@@ -314,7 +314,7 @@ struct TitleTimelineStrip: View {
                     RoundedRectangle(cornerRadius: 3).fill(Color.white.opacity(0.06))
                     if f.kind == .video || f.kind == .lottie {
                         let d = player.media.duration(f)
-                        let hold = f.mediaInEnd > 0 ? f.mediaInEnd : d
+                        let hold = f.mediaInEnd > 0 ? TitleTimeline.holdEnd(f, d: d) : d
                         seg(Color.purple.opacity(0.8), x: f.inDelay * pps, w: max(4, hold * pps), text: f.mediaLoop ? L("반복") : L("재생 → 멈춤"))
                     } else {
                         let end = f.showUntil > 0 ? f.showUntil : span
@@ -438,9 +438,18 @@ struct TitleFieldTiming: View {
             HStack(spacing: 10) {
                 number(L("멈춤 (들어오기 끝)"), $title.document.fields[index].mediaInEnd, 0...max(1, d), zeroText: L("끝까지"))
                 number(L("나가기 시작"), $title.document.fields[index].mediaOutStart, 0...max(1, d), zeroText: L("없음"))
-                if f.kind == .video && !TitleMediaImport.videoExts.contains((f.imagePath as NSString).pathExtension.lowercased()) {
-                    number(L("초당 장수"), $title.document.fields[index].mediaRate, 0...120, zeroText: "30")
+            }
+            if f.mediaInEnd > 0 {
+                // 3.0.1: AE-like hold (play the IN–OUT part, stop just before OUT) or the older freeze on the IN frame
+                Picker(L("송출 중 머무를 때"), selection: $title.document.fields[index].mediaHoldPlay) {
+                    Text(L("IN–OUT 사이 움직임 재생 (AE처럼)")).tag(true)
+                    Text(L("IN 프레임에서 멈춤")).tag(false)
                 }
+                .pickerStyle(.radioGroup).font(.caption)
+                .help(L("머무는 시간이 IN–OUT 구간보다 길면 OUT 바로 앞 프레임에서 멈춥니다."))
+            }
+            if f.kind == .video && !TitleMediaImport.videoExts.contains((f.imagePath as NSString).pathExtension.lowercased()) {
+                number(L("초당 장수"), $title.document.fields[index].mediaRate, 0...120, zeroText: "30")
             }
             if f.kind == .video {
                 Button(scanning ? L("읽는 중…") : L("알파에서 멈춤·나가기 다시 찾기")) { rescan(f) }.disabled(scanning)

@@ -246,6 +246,7 @@ extension TitleMediaImport {
                 v.stretch = true
                 if mIn > 0 { v.mediaInEnd = mIn }
                 if mOut > mIn { v.mediaOutStart = mOut }
+                v.mediaHoldPlay = true          // 3.0.1: like AE, the part between IN and OUT plays while on air
                 var isDir: ObjCBool = false
                 if fm.fileExists(atPath: bu.path, isDirectory: &isDir), isDir.boolValue { v.mediaRate = fps }
                 fields.append(v)

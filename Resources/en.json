@@ -4284,5 +4284,9 @@
   "조정·칠 레이어 %@개는 빠짐 (색 보정은 그림에 반영되지 않음): %@": "%@ adjustment or fill layer(s) left out (their color changes aren't in the picture): %@",
   "레이어 마스크와 클리핑 마스크는 그림에 적용해 가져옴": "Layer masks and clipping masks are applied to the pictures",
   "레이어 스타일(그림자·획·색/그라디언트 오버레이) %@개 → 그대로 그림": "Layer styles (shadow, stroke, color/gradient overlay) on %@ layer(s) → drawn as in Photoshop",
-  "레이어 효과 중 광선·경사·새틴·패턴 등은 빠짐: %@ — 타이틀 편집기에서 비슷하게 다시 줄 수 있음": "Glow, bevel, satin, pattern and similar effects left out: %@ — you can add something similar in the title editor"
+  "레이어 효과 중 광선·경사·새틴·패턴 등은 빠짐: %@ — 타이틀 편집기에서 비슷하게 다시 줄 수 있음": "Glow, bevel, satin, pattern and similar effects left out: %@ — you can add something similar in the title editor",
+  "송출 중 머무를 때": "While on air",
+  "IN–OUT 사이 움직임 재생 (AE처럼)": "Play the motion between IN and OUT (like After Effects)",
+  "IN 프레임에서 멈춤": "Freeze on the IN frame",
+  "머무는 시간이 IN–OUT 구간보다 길면 OUT 바로 앞 프레임에서 멈춥니다.": "If the title stays on longer than the IN–OUT part, it stops on the frame just before OUT."
 }

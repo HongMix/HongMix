@@ -118,9 +118,17 @@ enum TitleTimeline {
     }
 
     private static func hold(_ f: TitleField, _ lt: Double, last: Double, d: Double) -> Double {
-        if f.mediaInEnd > 0 { return min(max(0, lt), min(last, f.mediaInEnd)) }
+        if f.mediaInEnd > 0 { return min(max(0, lt), min(last, holdEnd(f, d: d))) }
         if f.mediaLoop { return lt.truncatingRemainder(dividingBy: d) }
         return min(max(0, lt), last)
+    }
+
+    /// 3.0.1: where an on-air media field stops. Hold-play runs past the In point up to one frame before Out
+    /// (or the end without an Out point); otherwise it stays on the In point's frame.
+    static func holdEnd(_ f: TitleField, d: Double) -> Double {
+        guard f.mediaHoldPlay, f.mediaInEnd > 0 else { return f.mediaInEnd }
+        let last = max(0, d - 1.0 / 120)
+        return f.mediaOutStart > f.mediaInEnd ? min(last, max(f.mediaInEnd, f.mediaOutStart - 1.0 / 60)) : last
     }
 
     /// Something on screen is still moving at this clock (the input must keep redrawing).
@@ -137,7 +145,7 @@ enum TitleTimeline {
                 } else {
                     if f.mediaLoop { return true }
                     let lt = c.t - f.inDelay
-                    let end = f.mediaInEnd > 0 ? f.mediaInEnd : d
+                    let end = f.mediaInEnd > 0 ? holdEnd(f, d: d) : d
                     if lt < end + 0.1 { return true }
                 }
             }

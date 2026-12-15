@@ -85,6 +85,7 @@ struct TitleField: Codable, Equatable, Identifiable {
     var mediaInEnd: Double = 0          // > 0: the In part ends here; the media holds this frame while on air
     var mediaOutStart: Double = 0       // > 0: Out plays the media from here to its end
     var mediaRate: Double = 0           // PNG sequence frames per second (0 = 30)
+    var mediaHoldPlay = false           // 3.0.1: on air, play on from the In point to just before Out (AE-like); false = hold the In frame
     var lottieField = ""                // this text field is the text of layer `lottieLayer` inside lottie field `lottieField`
     var lottieLayer = ""
     // 3.0.1 — per-field timeline ("" / 0 = the document's own In/Out, as before)
@@ -184,6 +185,7 @@ struct TitleField: Codable, Equatable, Identifiable {
         mediaInEnd = c.value(.mediaInEnd, d.mediaInEnd)
         mediaOutStart = c.value(.mediaOutStart, d.mediaOutStart)
         mediaRate = c.value(.mediaRate, d.mediaRate)
+        mediaHoldPlay = c.value(.mediaHoldPlay, d.mediaHoldPlay)
         lottieField = c.value(.lottieField, d.lottieField)
         lottieLayer = c.value(.lottieLayer, d.lottieLayer)
         animIn = c.value(.animIn, d.animIn)
