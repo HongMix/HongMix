@@ -21,7 +21,7 @@ PING_BG = "http://127.0.0.1:8088/api/ping-bg"   # 2.9.6: answered off HongMix's 
 # HongMix's HTTP password (Basic auth, any user name), only from the environment: never stored or logged
 _pw = os.environ.get("HONGMIX_API_PASSWORD", "")
 AUTH = ("Basic " + __import__("base64").b64encode((":" + _pw).encode()).decode()) if _pw else ""
-BUNDLE = "com.hongseunghoon.HongMix"
+BUNDLE = os.environ.get("HONGMIX_BUNDLE", "com.hongseunghoon.HongMix")   # QC copy: its own id
 SESSION = os.path.expanduser("~/Library/Application Support/HongMix/last-session.bmix")
 SRT_PORT = 9119
 SRT_OUT_PORT = 9201          # STREAM output → a local ffmpeg listener (nothing leaves the Mac)

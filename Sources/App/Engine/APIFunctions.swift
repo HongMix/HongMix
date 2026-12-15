@@ -102,7 +102,7 @@ enum APIProcessor {
 
     /// Returns nil on success, or an error message.
     /// Test hooks and diagnostics: they click, read or write anywhere, so only from this Mac.
-    static let localOnly: Set<String> = ["browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
+    static let localOnly: Set<String> = ["titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
                                          "snapshotview", "clickwindow", "dragwindow", "snapshotwindow",
                                          "testscreenschanged", "showfocusapproval", "avsyncopen", "avsyncclose",
                                          "testreframeoutput", "keywindow", "typewindow", "doubleclickwindow",
@@ -1201,6 +1201,11 @@ enum APIProcessor {
             } else if q["format"] == nil && field.kind != .table { return "Value=Source,Column (or Format=template)" }
             e.dataSources.setLink(input: t.id, field: f, kind: field.kind, source: src, column: col,
                                   template: q["format"] ?? "", numberFormat: ["1", "true", "on", "yes"].contains((q["numberformat"] ?? "").lowercased()))
+        case "titleholdplay":     // 3.0.1 QC hook: Input=title Value=1|0 — every video field: play IN→OUT on air (1) or freeze on IN (0)
+            guard let t = title, ["0", "1"].contains(value) else { return "Input=title, Value=1|0" }
+            var d = t.document
+            for i in d.fields.indices where d.fields[i].kind == .video { d.fields[i].mediaHoldPlay = value == "1" }
+            t.document = d
         case "titleunbindfield":  // 3.0.0: Input=title SelectedName=field — back to direct input (the text stays)
             guard let t = title, let f = q["selectedname"] else { return "Input, SelectedName=field" }
             e.dataSources.unlink(input: t.id, field: f)
@@ -1345,6 +1350,33 @@ enum APIProcessor {
         case "donotdisturbonoff": FocusGuard.shared.toggle()
         case "showfocusapproval": FocusGuard.shared.askApproval()   // HongMix test hook (screenshots): the approval sheet
         case "startupcheck", "showstartupcheck": StartupCheckWindow.show(engine: e)
+        // HongMix test hooks (3.0.1 start-window QC): save / open a project at Value=path without the file panels,
+        // through the same steps as File › Save / Open (recent list, last-opened time, program thumbnail)
+        case "testsaveproject":
+            guard value.hasPrefix("/"), let data = ProjectIO.encode(e) else { return "Value=/path/name.bmix" }
+            let u = URL(fileURLWithPath: value)
+            do { try data.write(to: u, options: .atomic) } catch { return "not saved: \(error.localizedDescription)" }
+            RecentProjects.add(u); RecentProjects.saveThumbnail(e, for: u)
+        case "testclosebutton":  // HongMix test hook (#139 QC): clicks the switcher's red close button
+            guard let b = SwitcherCloseButton.switcher?.standardWindowButton(.closeButton) else { return "no switcher window" }
+            b.performClick(nil)
+        case "testreopen":       // HongMix test hook (#139 QC): what a Dock-icon click does → "shown" / "nothing to show"
+            return SwitcherCloseButton.showSwitcher() ? "shown" : "nothing to show"
+        case "testmenu":         // HongMix test hook: Value=Menu/Item[/Sub] — runs that menu-bar item (as the operator would)
+            let parts = value.split(separator: "/").map(String.init)
+            var menu = NSApp.mainMenu, item: NSMenuItem?
+            for (i, t) in parts.enumerated() {
+                item = menu?.items.first { $0.title == t }
+                if i < parts.count - 1 { menu = item?.submenu; menu?.update() }
+            }
+            guard let it = item, let m = it.menu, let idx = Optional(m.index(of: it)), idx >= 0 else { return "no menu item \(value)" }
+            m.performActionForItem(at: idx)
+        case "dismissmodal":     // HongMix test hook: Value=1|2 — answers an app-modal alert (button 1 / 2)
+            guard NSApp.modalWindow != nil else { return "no modal alert" }
+            NSApp.stopModal(withCode: value == "2" ? .alertSecondButtonReturn : .alertFirstButtonReturn)
+        case "testopenproject":
+            guard value.hasPrefix("/") else { return "Value=/path/name.bmix" }
+            return ProjectIO.open(URL(fileURLWithPath: value), into: e) ? "opened" : "not opened"
         case "dismisssheet":         // HongMix test hook: Value=1|2 — answers the sheet on the main window (button 1 / 2)
             guard let w = FullscreenOutput.switcherWindow?.attachedSheet != nil ? FullscreenOutput.switcherWindow
                     : NSApp.windows.first(where: { $0.attachedSheet != nil }), let sh = w.attachedSheet else { return "No sheet" }
@@ -1655,9 +1687,12 @@ enum APIProcessor {
             }
         case "snapshotwindow":   // HongMix extension: PNG of the main window (UI layout check)
             return snapshotWindow(value) ? nil : "Snapshot failed"
-        case "resizewindow":     // HongMix extension: Value=width,height
-            let p = value.split(separator: ",").compactMap { dbl($0) }
-            guard p.count == 2, let w = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil && $0.styleMask.contains(.titled) }) else { return "Value=width,height" }
+        case "resizewindow":     // HongMix extension: Value=width,height[,window title] (3.0.1: title picks the window)
+            let parts = value.split(separator: ",", maxSplits: 2).map { String($0).trimmingCharacters(in: .whitespaces) }
+            let p = parts.prefix(2).compactMap { dbl(Substring($0)) }
+            let title = parts.count > 2 ? parts[2] : nil
+            guard p.count == 2, let w = NSApp.windows.first(where: { win in win.isVisible && win.contentView != nil && win.styleMask.contains(.titled)
+                    && (title.map { win.title.localizedCaseInsensitiveContains($0) } ?? true) }) else { return "Value=width,height[,title]" }
             w.setContentSize(NSSize(width: p[0], height: p[1]))
             return nil
         case "mainwindowsize":   // HongMix test hook: Value=width,height — the switcher window itself (large README shots),

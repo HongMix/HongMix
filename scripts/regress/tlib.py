@@ -4,6 +4,7 @@ Paths come from the environment so the suite runs from any clone:
   HONGMIX_REGRESS_OUT    results, state dumps, winlist binary (default $TMPDIR/hongmix-regress)
   HONGMIX_REGRESS_DIR    test folder for recordings / replay / stream files (deleted by the operator afterwards)
   HONGMIX_REGRESS_MEDIA  test media (default <repo>/build/stress/media, made by scripts/make-test-media.sh)
+  HONGMIX_FAKE_HOME      throwaway home folder: the app runs with CFFIXED_USER_HOME there (operator settings untouched)
   HONGMIX_CRASH_BASELINE file listing the DiagnosticReports names present before the run (optional)
 """
 import json, os, subprocess, sys, time, urllib.parse, urllib.request, re, tempfile
@@ -19,7 +20,7 @@ MEDIA = os.environ.get("HONGMIX_REGRESS_MEDIA", REPO + "/build/stress/media")
 SHOTS = os.environ.get("HONGMIX_REGRESS_SHOTS", T + "/shots")
 CRASH_BASELINE = os.environ.get("HONGMIX_CRASH_BASELINE", T + "/crash-baseline.txt")
 os.makedirs(T, exist_ok=True); os.makedirs(REG, exist_ok=True)
-BUNDLE = hs.BUNDLE
+BUNDLE = os.environ.get("HONGMIX_BUNDLE", hs.BUNDLE)   # the QC copy has its own id (own settings domain)
 RESULTS = T + "/results.jsonl"
 
 def api(fn=None, timeout=10, **p):
@@ -71,7 +72,11 @@ def state():
 
 def launch(wait=60):
     if ours_only(): raise SystemExit("already running")
-    subprocess.run(["open", "-g", "-n", APP])
+    # HONGMIX_FAKE_HOME: run with a throwaway home (settings, Application Support) so the operator's are never touched
+    fake = os.environ.get("HONGMIX_FAKE_HOME")
+    env = ["--env", "CFFIXED_USER_HOME=" + fake] if fake else []
+    if fake: os.makedirs(fake + "/Library/Preferences", exist_ok=True)
+    subprocess.run(["open", "-g", "-n"] + env + [APP])
     t0 = time.time()
     while time.time() - t0 < wait:
         if api(timeout=3)[0] == 200:

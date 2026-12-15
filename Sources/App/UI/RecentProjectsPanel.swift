@@ -65,7 +65,9 @@ extension RecentProjects {
 
     static func thumbURL(_ path: String) -> URL {
         var h: UInt64 = 1469598103934665603                     // FNV-1a of the path: one small file per project
-        for b in path.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
+        // NFC first: Korean names come back decomposed from the file system but composed from other places,
+        // and both spellings must find the same picture
+        for b in path.precomposedStringWithCanonicalMapping.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
         return thumbFolder.appendingPathComponent(String(h, radix: 16) + ".jpg")
     }
 
@@ -283,6 +285,7 @@ struct RecentProjectsPanel: View {
         }
         .buttonStyle(.borderless)
         .help(e.pinned ? L("고정 풀기") : L("맨 위에 고정"))
+        .accessibilityLabel(e.pinned ? L("고정 풀기") : L("맨 위에 고정"))
     }
 
     @ViewBuilder private func menu(_ e: (path: String, pinned: Bool), missing: Bool) -> some View {
