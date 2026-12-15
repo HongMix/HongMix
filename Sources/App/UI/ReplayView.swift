@@ -778,8 +778,10 @@ struct ReplaySettingsSheet: View {
             HStack { Spacer(); Button(L("닫기")) { dismiss() }.keyboardShortcut(.defaultAction) }
         }
         .padding(16)
-        .frame(width: 600, height: 720)
+        .frame(width: 600, height: Self.height)
     }
+    /// 720 in the app; the 3.0.0 release-shot hook ("replaysettings-tall") draws the whole form once.
+    static var height: CGFloat = 720
 }
 
 

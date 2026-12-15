@@ -266,6 +266,18 @@ enum UISnapshots {
             return nil
         case "general":
             return view(GeneralSettings().frame(width: 640, height: 900), size: NSSize(width: 640, height: 900), to: path)
+        case "general-tall":     // 3.0.0 release shots: the whole General tab (Safety options at the bottom)
+            return view(GeneralSettings().frame(width: 640, height: 2600), size: NSSize(width: 640, height: 2600), to: path)
+        case "arfollow":     // 3.0.0 release shots: AR follow window for the first video input (offscreen)
+            guard let cam = engine.inputs.first(where: { $0.kind == .media }) else { return "no video input" }
+            return view(ARFollowView(camera: cam).environment(engine), size: NSSize(width: 860, height: 640), to: path)
+        case "outputs":      // 3.0.0 release shots: External Outputs list (with "outputsShowSource" on if set)
+            return view(OutputsSheet().environment(engine), size: NSSize(width: 900, height: 640), to: path)
+        case "replaysettings-tall":  // 3.0.0 release shots: Replay settings down to "REPLAY → Program" (#132)
+            ReplaySettingsSheet.height = 1500
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { ReplaySettingsSheet.height = 720 }
+            return view(ReplaySettingsSheet().environment(engine).background(Color(white: 0.12)),
+                        size: NSSize(width: 632, height: 1532), to: path)
         case "topbar":
             return view(TopBar().environment(engine).padding(4).background(Color(white: 0.09)),
                         size: NSSize(width: 1500, height: 44), to: path)
