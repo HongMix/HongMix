@@ -132,3 +132,115 @@ struct TitleDeskBulkSheet: View {
         done()
     }
 }
+
+/// 3.0.1 batch edit: one font / text color / box color for several title inputs at once. "Undo" in the sheet
+/// puts every title back as it was before this sheet's changes.
+struct TitleDeskBatchEditSheet: View {
+    @Environment(SwitcherEngine.self) var engine
+    @ObservedObject private var desk = TitleDeskEngine.shared
+    let done: () -> Void
+
+    @ViewState private var chosen: Set<UUID> = []
+    @ViewState private var useFont = false
+    @ViewState private var font = "Helvetica Neue"
+    @ViewState private var useText = false
+    @ViewState private var textColor = Color.white
+    @ViewState private var useBox = false
+    @ViewState private var boxColor = Color(red: 0.76, green: 0.12, blue: 0.18)
+    @ViewState private var backup: [UUID: TitleDocument] = [:]
+
+    private var titles: [TitleInput] {
+        desk.doc.groups.compactMap { engine.input(withID: $0.title) as? TitleInput }
+    }
+    private static let families: [String] = NSFontManager.shared.availableFontFamilies.sorted()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L("일괄 편집")).font(.headline)
+            Text(L("고른 타이틀 모두에 같은 글꼴·색을 넣습니다. 체크한 항목만 바뀝니다.")).font(.callout).foregroundColor(.secondary)
+            HStack(alignment: .top, spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text(L("대상")).font(.caption.bold())
+                        Spacer()
+                        Button(L("모두")) { chosen = Set(titles.map(\.id)) }.controlSize(.small)
+                    }
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 3) {
+                            ForEach(titles, id: \.id) { t in
+                                Toggle(isOn: Binding(get: { chosen.contains(t.id) },
+                                                     set: { v in if v { chosen.insert(t.id) } else { chosen.remove(t.id) } })) {
+                                    Text("\(engine.number(of: t)). \(t.name)").lineLimit(1)
+                                }
+                                .toggleStyle(.checkbox)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(width: 240, height: 200)
+                }
+                Form {
+                    HStack {
+                        Toggle(L("글꼴"), isOn: $useFont)
+                        Picker("", selection: $font) { ForEach(Self.families, id: \.self) { Text($0).tag($0) } }
+                            .labelsHidden().frame(width: 200).disabled(!useFont)
+                    }
+                    HStack {
+                        Toggle(L("글자 색"), isOn: $useText)
+                        ColorPicker("", selection: $textColor, supportsOpacity: false).labelsHidden().disabled(!useText)
+                    }
+                    HStack {
+                        Toggle(L("상자(띠) 색"), isOn: $useBox)
+                        ColorPicker("", selection: $boxColor, supportsOpacity: false).labelsHidden().disabled(!useBox)
+                    }
+                    Text(L("상자 색은 맨 뒤의 큰 도형(띠·배경 상자)에만 들어갑니다.")).font(.caption).foregroundColor(.secondary)
+                }
+                .formStyle(.grouped)
+                .frame(width: 380)
+            }
+            HStack {
+                if !backup.isEmpty {
+                    Button(L("이번에 바꾼 것 되돌리기")) { revert() }
+                }
+                Spacer()
+                Button(L("닫기"), action: done).keyboardShortcut(.cancelAction)
+                Button(Lf("%@개에 적용", "\(chosen.count)")) { apply() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(chosen.isEmpty || !(useFont || useText || useBox))
+            }
+        }
+        .padding(16)
+        .frame(width: 700)
+    }
+
+    private func hex(_ c: Color) -> String {
+        let n = NSColor(c).usingColorSpace(.sRGB) ?? .white
+        return String(format: "#%02X%02X%02X", Int(n.redComponent * 255), Int(n.greenComponent * 255), Int(n.blueComponent * 255))
+    }
+
+    private func apply() {
+        let tc = hex(textColor), bc = hex(boxColor)
+        for t in titles where chosen.contains(t.id) {
+            if backup[t.id] == nil { backup[t.id] = t.document }
+            var d = t.document
+            // the box = the largest shape behind the first text field
+            let firstText = d.fields.firstIndex { $0.kind == .text } ?? d.fields.count
+            let box = d.fields.indices.filter { $0 < firstText && d.fields[$0].kind == .shape }
+                .max { d.fields[$0].w * d.fields[$0].h < d.fields[$1].w * d.fields[$1].h }
+            for i in d.fields.indices {
+                if d.fields[i].kind == .text || d.fields[i].kind == .table {
+                    if useFont { d.fields[i].fontName = font }
+                    if useText && !d.fields[i].isLottieText { d.fields[i].color = tc }
+                }
+                if useBox, i == box { d.fields[i].color = bc }
+            }
+            t.document = d
+        }
+        engine.lastMessage = Lf("일괄 편집: 타이틀 %@개를 바꿨습니다", "\(chosen.count)")
+    }
+
+    private func revert() {
+        for t in titles { if let d = backup[t.id] { t.document = d } }
+        backup = [:]
+    }
+}

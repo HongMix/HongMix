@@ -4241,5 +4241,15 @@
   "명단을 붙여 넣으면 줄마다 카드가 한꺼번에 생깁니다 (예: 홍길동, 기자)": "Paste a list and every line becomes a card at once (e.g. John Smith, Reporter)",
   "파일에서 새 타이틀…": "New title from file…",
   "파일에서 새 타이틀": "New title from file",
-  "디자인 파일(vMix GT · PSD · AI · Lottie · MOV · .htitle)을 이 창에 끌어다 놓아도 됩니다.": "You can also drop a design file (vMix GT · PSD · AI · Lottie · MOV · .htitle) on this window."
+  "디자인 파일(vMix GT · PSD · AI · Lottie · MOV · .htitle)을 이 창에 끌어다 놓아도 됩니다.": "You can also drop a design file (vMix GT · PSD · AI · Lottie · MOV · .htitle) on this window.",
+  "일괄 편집": "Batch edit",
+  "고른 타이틀 모두에 같은 글꼴·색을 넣습니다. 체크한 항목만 바뀝니다.": "Gives every chosen title the same font and colors. Only the ticked items change.",
+  "상자(띠) 색": "Box (bar) color",
+  "상자 색은 맨 뒤의 큰 도형(띠·배경 상자)에만 들어갑니다.": "The box color goes only to the large shape behind the text (bar or background box).",
+  "이번에 바꾼 것 되돌리기": "Undo these changes",
+  "%@개에 적용": "Apply to %@",
+  "일괄 편집: 타이틀 %@개를 바꿨습니다": "Batch edit: %@ titles changed",
+  "일괄 편집 (글꼴·색)…": "Batch edit (font, colors)…",
+  "일괄 편집…": "Batch edit…",
+  "여러 타이틀의 글꼴·글자 색·띠 색을 한 번에 바꿉니다": "Changes the font, text color and bar color of several titles at once"
 }

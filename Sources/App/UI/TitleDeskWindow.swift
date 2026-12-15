@@ -31,6 +31,7 @@ struct TitleDeskWindow: View {
     @ViewState private var linking: UUID?                // the section whose data link sheet is open
     @ViewState private var fromLibrary = false
     @ViewState private var bulk = false                  // 3.0.1 Bulk from Script
+    @ViewState private var batchEdit = false
     @ViewState private var dropTarget = false
     @ViewState private var dropPending: TitleImportPending?
     @ViewState private var dropError: String?
@@ -86,6 +87,7 @@ struct TitleDeskWindow: View {
                 TitleDeskDataSheet(group: groupBinding(id), groupIndex: k) { linking = nil }
             }
         }
+        .sheet(isPresented: $batchEdit) { TitleDeskBatchEditSheet { batchEdit = false } }
         .sheet(isPresented: $bulk) {
             TitleDeskBulkSheet(undoable: { name, change in undoable(name, change) }) { bulk = false }
         }
@@ -138,6 +140,7 @@ struct TitleDeskWindow: View {
                 Button(L("라이브러리에서 새 타이틀…")) { fromLibrary = true }
                 Button(L("원고로 한꺼번에 만들기…")) { bulk = true }
                 Button(L("파일에서 새 타이틀…")) { let u = TitleImportFlow.pick(multiple: false); if !u.isEmpty { importDropped(u) } }
+                Button(L("일괄 편집 (글꼴·색)…")) { batchEdit = true }.disabled(desk.doc.groups.isEmpty)
                 Divider()
                 Toggle(L("F1 TAKE · F2 OUT · F3 NEXT"), isOn: $fKeys)
                 Toggle(L("카드 클릭으로 바로 송출"), isOn: $clickTakeOption)
@@ -246,6 +249,9 @@ struct TitleDeskWindow: View {
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
                 Button { bulk = true } label: { Label(L("원고로 한꺼번에…"), systemImage: "text.badge.plus") }
                     .help(L("명단을 붙여 넣으면 줄마다 카드가 한꺼번에 생깁니다 (예: 홍길동, 기자)"))
+                Button { batchEdit = true } label: { Label(L("일괄 편집…"), systemImage: "paintbrush") }
+                    .disabled(desk.doc.groups.isEmpty)
+                    .help(L("여러 타이틀의 글꼴·글자 색·띠 색을 한 번에 바꿉니다"))
                 Spacer()
                 Image(systemName: "photo").font(.system(size: 9)).foregroundColor(.secondary)
                 Slider(value: $thumbWidth, in: 120...320).frame(width: 130).help(L("썸네일 크기"))
