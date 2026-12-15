@@ -153,6 +153,7 @@ enum GTImporter {
         var sampleNames: [String] = []
         var seqCount = 0, seqLayerNames: [String] = []
         var fieldOfElement: [String: Int] = [:]          // 3.0.1: GT element name → field index (per-element animations)
+        var fieldsOfGroup: [String: (depth: Int, fields: [Int])] = [:]   // 3.0.1: GT Layer (group) name → the fields inside it
 
         for (index, e) in gt.elements.enumerated() {
             var penalty = 0.0
@@ -326,6 +327,11 @@ enum GTImporter {
             }
             if sampleNames.count < 3 { sampleNames.append(f.id) }
             if !e.name.isEmpty, fieldOfElement[e.name.lowercased()] == nil { fieldOfElement[e.name.lowercased()] = fields.count }
+            for (d, g) in e.layerPath.enumerated() where !g.isEmpty {
+                var entry = fieldsOfGroup[g.lowercased()] ?? (d, [])
+                entry.depth = max(entry.depth, d); entry.fields.append(fields.count)
+                fieldsOfGroup[g.lowercased()] = entry
+            }
             fields.append(f)
             penalties.append(min(1, penalty))
         }
@@ -341,8 +347,9 @@ enum GTImporter {
 
         // animations: the document-level in / out effect
         let (effect, seconds, inCount) = transition(gt.animations)
-        let perElement = applyElementAnimations(gt.animations, to: &doc.fields, fieldOf: fieldOfElement)
-        let (loops, changes) = applyStoryboardExtras(gt.animations, to: &doc.fields, fieldOf: fieldOfElement)
+        let targets = AnimTargets(element: fieldOfElement, group: fieldsOfGroup)
+        let perElement = applyElementAnimations(gt.animations, to: &doc.fields, targets: targets)
+        let (loops, changes) = applyStoryboardExtras(gt.animations, to: &doc.fields, targets: targets)
         if loops > 0 { add(.approx, Lf("연속(Continuous) 애니메이션 %@개 → 필드 '반복' (숨쉬기·깜빡임·떠 있기 중 가까운 것)", "\(loops)")) }
         if changes > 0 { add(.exact, Lf("데이터 바뀔 때(DataChanging/DataChanged) %@개 → 필드 '데이터 바뀔 때' 애니메이션", "\(changes)")) }
         if let effect {
@@ -427,8 +434,31 @@ enum GTImporter {
 
     /// 3.0.1: per-element In/Out (kind, delay, duration) onto the fields, when the elements don't all move alike.
     /// Returns how many animations were applied (0 = the document-wide effect is enough, nothing changed).
-    static func applyElementAnimations(_ anims: [GTAnimation], to fields: inout [TitleField], fieldOf: [String: Int]) -> Int {
-        let usable = anims.filter { isTransition($0.storyboard) && isUsedKind($0.kind) && fieldOf[$0.object.lowercased()] != nil }
+    /// 3.0.1: where a GT animation lands. An element name → that field; a Layer (group) name → every field inside it
+    /// (GT moves the whole group). Order of application: outer group, inner group, the element's own (the most specific wins).
+    struct AnimTargets {
+        var element: [String: Int] = [:]
+        var group: [String: (depth: Int, fields: [Int])] = [:]
+        func fields(_ object: String) -> [Int] {
+            let k = object.lowercased()
+            if let i = element[k] { return [i] }
+            return group[k]?.fields ?? []
+        }
+        /// higher = applied later = wins
+        func rank(_ object: String) -> Int {
+            let k = object.lowercased()
+            return element[k] != nil ? 1_000_000 : (group[k]?.depth ?? -1)
+        }
+        func sorted(_ anims: [GTAnimation]) -> [GTAnimation] {
+            anims.enumerated().sorted { (a, b) in
+                let ra = rank(a.element.object), rb = rank(b.element.object)
+                return ra != rb ? ra < rb : a.offset < b.offset
+            }.map(\.element)
+        }
+    }
+
+    static func applyElementAnimations(_ anims: [GTAnimation], to fields: inout [TitleField], targets: AnimTargets) -> Int {
+        let usable = targets.sorted(anims.filter { isTransition($0.storyboard) && isUsedKind($0.kind) && !targets.fields($0.object).isEmpty })
         let ins = usable.filter { $0.storyboard.lowercased() == "transitionin" }
         let sigs = Set(ins.map { "\($0.kind.lowercased())|\($0.direction.lowercased())|\($0.delay)|\($0.duration)" })
         let outs = usable.filter { $0.storyboard.lowercased() == "transitionout" }
@@ -437,12 +467,13 @@ enum GTImporter {
         // as in GT, an element without its own In / Out just appears / disappears
         for i in fields.indices { fields[i].animIn = "none"; fields[i].animOut = "none" }
         for a in usable {
-            guard let i = fieldOf[a.object.lowercased()] else { continue }
             let eff = effect(for: a)
-            if a.storyboard.lowercased() == "transitionin" {
-                fields[i].animIn = eff; fields[i].inDelay = max(0, a.delay); fields[i].inDuration = max(0.05, a.duration)
-            } else {
-                fields[i].animOut = eff; fields[i].outDelay = max(0, a.delay); fields[i].outDuration = max(0.05, a.duration)
+            for i in targets.fields(a.object) where fields.indices.contains(i) {
+                if a.storyboard.lowercased() == "transitionin" {
+                    fields[i].animIn = eff; fields[i].inDelay = max(0, a.delay); fields[i].inDuration = max(0.05, a.duration)
+                } else {
+                    fields[i].animOut = eff; fields[i].outDelay = max(0, a.delay); fields[i].outDuration = max(0.05, a.duration)
+                }
             }
         }
         return usable.count
@@ -454,16 +485,18 @@ enum GTImporter {
     }
 
     /// 3.0.1: Continuous → the field's loop; DataChanging / DataChanged → its "when the data changes" effect.
-    static func applyStoryboardExtras(_ anims: [GTAnimation], to fields: inout [TitleField], fieldOf: [String: Int]) -> (Int, Int) {
+    static func applyStoryboardExtras(_ anims: [GTAnimation], to fields: inout [TitleField], targets: AnimTargets) -> (Int, Int) {
         var loops = 0, changes = Set<Int>()
-        for a in anims {
-            guard let i = fieldOf[a.object.lowercased()] else { continue }
+        for a in targets.sorted(anims) {
+            let hit = targets.fields(a.object).filter { fields.indices.contains($0) }
+            if hit.isEmpty { continue }
+            if a.storyboard.lowercased() == "continuous" { loops += 1 }
+            for i in hit {
             switch a.storyboard.lowercased() {
             case "continuous":
                 let k = a.kind.lowercased()
                 fields[i].animLoop = k.contains("blink") || k.contains("fade") || k.contains("flash") || k.contains("opacity") ? "blink"
                                    : k.contains("fly") || k.contains("move") || k.contains("slide") ? "float" : "pulse"
-                loops += 1
             case "datachanged", "datachanging":
                 guard fields[i].kind == .text else { continue }
                 // the DataChanged (new text in) effect wins over DataChanging (old text out)
@@ -473,6 +506,7 @@ enum GTImporter {
                 }
                 changes.insert(i)
             default: continue
+            }
             }
         }
         return (loops, changes.count)

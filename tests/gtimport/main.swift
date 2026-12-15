@@ -329,10 +329,13 @@ do {
     let spot = field(d, "Spot.Fill")!
     check(spot.gradient.isEmpty && spot.color != "#00000000", "radial gradient becomes a flat colour: \(spot.color)")
     check(d.inOutEffect == .wipe && near(d.animateSeconds, 0.8), "Expand -> wipe, 0.2+0.6 s: \(d.inOutEffect) \(d.animateSeconds)")
-    // 3.0.1: the delayed element keeps its own In (others cut in, as in GT)
+    // 3.0.1: the delayed element keeps its own In; the rest of Group A gets the group's Fade (as in GT)
     let animated = d.fields.filter { $0.animIn != "none" && !$0.animIn.isEmpty }
-    check(!animated.isEmpty && animated.allSatisfy { $0.animIn == "wipe" && near($0.inDelay, 0.2) && near($0.inDuration, 0.6) },
-          "per-element In kept: \(animated.map { "\($0.id) \($0.animIn) \($0.inDelay)" })")
+    let barIn = field(d, "Bar.Fill")!
+    check(barIn.animIn == "wipe" && near(barIn.inDelay, 0.2) && near(barIn.inDuration, 0.6)
+          && animated.filter { $0.id != "Bar.Fill" }.allSatisfy { $0.animIn == "fade" && near($0.inDuration, 0.5) }
+          && animated.count > 1,
+          "per-element In kept, group Fade on the rest: \(animated.map { "\($0.id) \($0.animIn) \($0.inDelay)" })")
     // report
     let rep = lower.report
     func has(_ l: GTReportItem.Level, _ s: String) -> Bool { rep.items(l).contains { $0.text.contains(s) } }
@@ -470,6 +473,29 @@ func sheetSnapshot(_ name: String, english: Bool) {
 }
 
 _ = NSApplication.shared
+// 3.0.1: In / Out put on a GT Layer (group) reach every field inside it; an element's own effect wins over its group's
+do {
+    var fs = ["LT1", "LT2", "Score", "Logo"].map { TitleField(id: $0 + ".Text", text: $0, x: 0.1, y: 0.1, w: 0.3, h: 0.1, fontSize: 0.06) }
+    let t = GTImporter.AnimTargets(element: ["lt1": 0, "lt2": 1, "score": 2, "logo": 3],
+                                   group: ["scorebug": (0, [2, 3]), "inner": (1, [3])])
+    let anims = [
+        GTAnimation(storyboard: "TransitionIn", kind: "Fly", object: "ScoreBug", delay: 0.2, duration: 0.5, direction: "Bottom"),
+        GTAnimation(storyboard: "TransitionIn", kind: "Fade", object: "Logo", delay: 0.4, duration: 0.3),
+        GTAnimation(storyboard: "TransitionOut", kind: "Fade", object: "LT1"),
+        GTAnimation(storyboard: "TransitionOut", kind: "Fade", object: "LT2", delay: 0.1),
+        GTAnimation(storyboard: "TransitionOut", kind: "Fly", object: "ScoreBug", direction: "Bottom"),
+        GTAnimation(storyboard: "Continuous", kind: "Blink", object: "Inner"),
+    ]
+    let n = GTImporter.applyElementAnimations(anims, to: &fs, targets: t)
+    let (loops, _) = GTImporter.applyStoryboardExtras(anims, to: &fs, targets: t)
+    check(n == 5, "group animations count as applied (\(n))")
+    check(fs[2].animIn == TitleAnimation.slideUp.rawValue && abs(fs[2].inDelay - 0.2) < 1e-9, "group In reaches its child: \(fs[2].animIn) \(fs[2].inDelay)")
+    check(fs[3].animIn == TitleAnimation.fade.rawValue && abs(fs[3].inDelay - 0.4) < 1e-9, "element's own In wins over its group: \(fs[3].animIn)")
+    check(fs[2].animOut == TitleAnimation.slideUp.rawValue && fs[3].animOut == TitleAnimation.slideUp.rawValue, "group Out reaches both children")
+    check(fs[0].animOut == TitleAnimation.fade.rawValue && fs[1].animOut == TitleAnimation.fade.rawValue, "LT1 / LT2 Out kept")
+    check(loops == 1 && fs[3].animLoop == "blink" && fs[2].animLoop != "blink", "Continuous on an inner group → only its fields loop")
+}
+
 NSApp.setActivationPolicy(.prohibited)
 if let data = try? Data(contentsOf: URL(fileURLWithPath: enJSON)), let t = try? JSONDecoder().decode([String: String].self, from: data) {
     AppLanguage.table = t
