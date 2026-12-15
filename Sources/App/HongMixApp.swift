@@ -79,6 +79,7 @@ struct HongMixApp: App {
                     .keyboardShortcut("n")
                 Button(L("프로젝트 열기…")) { ProjectIO.open(into: engine) }
                     .keyboardShortcut("o")
+                RecentProjectsMenu(engine: engine)
                 // here, not in .saveItem: on macOS 26 the replaced .saveItem group isn't shown (only the system Close)
                 Button(L("프로젝트 저장…")) { ProjectIO.save(engine) }
                     .keyboardShortcut("s")
@@ -645,6 +646,7 @@ enum ProjectIO {
         guard panel.runModal() == .OK, let url = panel.url, let data = encode(engine) else { return }
         do {
             try data.write(to: url, options: .atomic)
+            RecentProjects.add(url)
             AppLog.info("Project saved: \(url.path)")
         } catch {
             AppLog.error("Project not saved (\(url.path)): \(error.localizedDescription)")
@@ -657,11 +659,16 @@ enum ProjectIO {
         panel.allowedContentTypes = [fileType, .json]
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        open(url, into: engine)
+    }
+
+    static func open(_ url: URL, into engine: SwitcherEngine) {
         do {
             let data = try Data(contentsOf: url)
             let project = try JSONDecoder().decode(ProjectFile.self, from: data)
             guard confirmReplace(engine) else { return }
             engine.load(project: project)
+            RecentProjects.add(url)
             AppLog.info("Project opened: \(url.path)")
         } catch {
             AppLog.error("Project not opened (\(url.path)): \(error)")
@@ -731,6 +738,39 @@ enum WindowCloser {
             NSSound.beep(); return
         }
         w.performClose(nil)
+    }
+}
+
+/// File › Open Recent: the last 10 projects opened or saved (files that no longer exist are left out).
+enum RecentProjects {
+    static let key = "recentProjects"     // paths, newest first, one per line
+    static let limit = 10
+
+    static func list(_ raw: String) -> [URL] {
+        raw.split(separator: "\n").map { URL(fileURLWithPath: String($0)) }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    static func add(_ url: URL) {
+        let d = UserDefaults.standard
+        let old = (d.string(forKey: key) ?? "").split(separator: "\n").map(String.init).filter { $0 != url.path }
+        d.set(([url.path] + old).prefix(limit).joined(separator: "\n"), forKey: key)
+    }
+}
+
+struct RecentProjectsMenu: View {
+    let engine: SwitcherEngine
+    @AppStorage(RecentProjects.key) private var raw = ""
+
+    var body: some View {
+        let urls = RecentProjects.list(raw)
+        Menu(L("최근 프로젝트 열기")) {
+            ForEach(urls, id: \.self) { u in
+                Button(u.deletingPathExtension().lastPathComponent) { ProjectIO.open(u, into: engine) }
+            }
+            if !urls.isEmpty { Divider() }
+            Button(L("목록 지우기")) { raw = "" }.disabled(urls.isEmpty)
+        }
     }
 }
 

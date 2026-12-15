@@ -742,6 +742,7 @@
  "상태 그래프 (최근 2분)": "Health Graphs (last 2 min)",
  "새 데이터 소스": "New Data Source",
  "새 프로젝트": "New Project",
+ "최근 프로젝트 열기": "Open Recent",
  "다른 프로젝트를 열면 모든 출력이 중지됩니다.": "Opening another project stops all outputs.",
  "새 항목": "New Item",
  "새 항목 %@": "New Item %@",
