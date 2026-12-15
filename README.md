@@ -20,14 +20,14 @@
 </p>
 
 > [!NOTE]
-> **🆕 HongMix 2.9.5 is out (2026-12-13)** — **sturdier on air**: Chromium loads only when a browser input needs it, a safe start after a crash loop, clear reasons when a stream fails, a **state API** for Companion and your own tools (`/api/state`, WebSocket push), and **audio on its own clock** (experimental, off). The switcher looks as before (only the bottom bar is tidier) and every new option is off by default.
+> **🆕 HongMix 3.0.0 is out (2026-12-15)** — the biggest update yet: **ME 2** (a second mix/effects bank, off by default), **Camera Control (CCU)** like an RCP, **Virtual PTZ** (several shots cut out of one camera, with person follow), the **Title Desk** and **data-driven titles**, **vMix GT title import** (experimental), RTMPS that verifies certificates, lip sync for NDI / OMT / SRT inputs, and 11 community pull requests. The main window looks as before; big new features stay off until you use them. [What's new](CHANGELOG.md)
 >
-> **Download:** [PKG installer (recommended)](https://github.com/HongMix/HongMix/releases/download/v2.9.5/HongMix-2.9.5.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v2.9.5/HongMix-2.9.5.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v2.9.5/SHA256.txt) · [Companion module](https://github.com/HongMix/HongMix/releases/download/v2.9.5/hongmix-switcher-0.2.0.tgz) · [Release notes](https://github.com/HongMix/HongMix/releases/tag/v2.9.5)
+> **Download:** [PKG installer (recommended)](https://github.com/HongMix/HongMix/releases/download/v3.0.0/HongMix-3.0.0.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.0/HongMix-3.0.0.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.0/SHA256.txt) · [Companion module](https://github.com/HongMix/HongMix/releases/download/v3.0.0/hongmix-switcher-0.6.0.tgz)
 
 <p align="center">
-  <img src="docs/screenshots/2.9.4/colormatch-en.png" width="32%" alt="Camera Color Match with scopes">
-  <img src="docs/screenshots/2.9.4/stinger-en.png" width="24%" alt="Stinger 1–4 settings">
-  <img src="docs/screenshots/2.9.4/auxmatrix-en.png" width="40%" alt="AUX video matrix">
+  <img src="docs/screenshots/3.0.0/09-vptz-editor-en.png" width="34%" alt="Virtual PTZ editor">
+  <img src="docs/screenshots/3.0.0/04-ccu-panel-en.png" width="34%" alt="Camera Control (CCU)">
+  <img src="docs/screenshots/3.0.0/02-me2-window-en.png" width="28%" alt="ME 2 window">
 </p>
 
 <p align="center">
@@ -110,11 +110,12 @@
 | Area | Features |
 |---|---|
 | **Inputs** | Cameras & capture cards (FaceTime, iPhone Continuity, USB HDMI), **SRT** listener/caller/rendezvous, **RTMP** server, URL/UDP/HLS, **NDI®**, **Blackmagic DeckLink**, **OMT** (external libomt), media and **List** inputs, images/PDF/slides, titles, **Clock**, **Test Signal** (bars, sweep / flash A/V sync, countdown), screen/window capture, **web browser** (Chromium, with audio), audio devices, **Remote Guests** (VDO.Ninja, waiting room, stage / green-room groups; off by default), virtual inputs, backup input on signal loss, per-input **Never on air** |
-| **Switching** | Cut, 4 transition slots, T‑bar, stingers, **8 overlay channels**, FTB, **triggers**, **rundown (cue sheet)**, scheduler, scripts, Quick Play, Video Cue lists/groups, MultiLayout scenes |
-| **Picture & titles** | Metal GPU compositing, **layers** (2/4/9/16‑split, PIP), MultiLayouts, color correction, classic/advanced chroma key, AI background removal, AI upscaling, **3D LUTs (.cube)**, output rotation/mirroring, **scopes** (window and MultiView cells), titles, **Scoreboard** (score, period, game clock), Data Sources tickers |
+| **Switching** | Cut, 4 transition slots, T‑bar, stingers, **8 overlay channels**, FTB, **triggers**, **rundown (cue sheet)**, scheduler, scripts, Quick Play, Video Cue lists/groups, MultiLayout scenes, **ME 2** (a second mix/effects bank with Master Overlays, off by default) |
+| **Picture & titles** | Metal GPU compositing, **layers** (2/4/9/16‑split, PIP), MultiLayouts, color correction, classic/advanced chroma key, AI background removal, AI upscaling, **3D LUTs (.cube)**, output rotation/mirroring, **scopes** (window and MultiView cells), titles, **Scoreboard** (score, period, game clock), Data Sources tickers, **Title Desk** (TAKE / OUT / NEXT), **data-linked titles**, **vMix GT title import** (experimental) |
 | **Audio** | Master + buses A–G, per-input bus send levels, bus names/colors, input noise reduction, **detailed parametric EQ + live spectrum**, compressor / gate / delay, experimental **Audio Unit effects**, **auto ducking**, EBU R128 **LUFS**, per-channel interface inputs, **Mackie Control / X-Touch** motor faders and scribble strips, headphone monitor, **MultiView audio meters** |
 | **Output** | Per-output source/overlay selection, RTMP / SRT with **dual path** and **return feed**, platform recommendations, **9:16 / 1:1 reframing**, recording (H.264 / HEVC / ProRes) with resolution/half-fps and **multitrack audio**, **broadcast delay + DUMP**, MultiCorder, NDI/DeckLink with **per-output format** (size, p/i, rate), **interlaced output** (1080i50/59.94/60, 576i50, 480i59.94), **Aux** outputs that follow Output 2–4, MultiView/Talent/display windows, independent canvas size and frame rate |
 | **PTZ** | VISCA over IP (Sony), VISCA TCP (PTZOptics), VISCA UDP, NDI PTZ; presets, joystick, **person tracking** (on-device Vision) with size hold and pan/tilt lock, control-surface style |
+| **Camera control** | **CCU** panel like an RCP (Blackmagic, VISCA incl. Sony FR7 / BRC paint, Panasonic AW, Canon PTZ), camera wall, HongMix Correction; **Virtual PTZ**: several inputs cut out of one camera, person follow A–D |
 | **Ops tools** | Pre‑show and Pre‑flight checks, USB speed warning, SRT dashboard, incident black box, redacted app log, three session backups, **freeze detection and automatic show recovery** (Backstage), Mac Cleanup and system-health banner, storage and recording cleanup, live captions/translation, Replay, data sources, Video Cue, Talent Cue, teleprompter, **Test Signal with TEST SIGNAL warnings** |
 | **Control** | vMix‑compatible HTTP 8088 / TCP 8099 API, Companion module and `/companion.json`, phone tally, web remote, protected Video Cue/Audio Mixer/Talent links, **one-page web-server controls and self-check**, per-page switches, full-screen moderator page, **37 caption languages**, **access control** (local/network/links-only, IP allow list, password, opt-in `X-HongMix-Key` for web pages on this Mac), MIDI, Videohub and HyperDeck (several of each), Remote Studio |
 | **Language** | English / 한국어, switchable live |
@@ -219,10 +220,12 @@ Numbers from our own test runs on an Apple Silicon MacBook. Your Mac, sources an
 - **Interlaced output has not yet been checked on a real DeckLink card in this round**; HyperDeck, Videohub and X-Touch were tested with simulated devices. Reports from real hardware are very welcome.
 - **Media files: when HongMix re-aligns a file's sound to the picture, you may hear a short click.** A fix is planned.
 - Ad-hoc signed, not notarized yet, so macOS asks once on first launch.
+- **New in 3.0.0, not yet checked on real equipment:** CCU with real cameras (tested with simulated cameras), Virtual PTZ follow in a live show (tested on recorded footage; in a wide shot one of four people can be missed now and then), vMix GT import with many real titles, and the Companion module package in a released Companion. Sony Alpha / Cinema Line control is not in the download (Sony's SDK can't be shared).
 
 ## Latest version
 
-> **2.9.1** (latest release, includes 2.9.0): A/V Sync Measure (flash + beep, or Lip Sync Check from faces), per-input audio delay up to 6 s with a slider, NDI health, phone pages (push, tally vibrate, home-screen app, roles), new-version notice, lighter input tiles (0 drops vs 34 in the same 15-min stress test).<br>
+> **3.0.0** (latest release, includes the unreleased 2.9.6): ME 2, Camera Control (CCU), Virtual PTZ, Title Desk, data-driven titles, vMix GT import, RTMPS certificate check, lip sync for network inputs, Audio Player, Replay → Program with stingers, smoother tiles.<br>
+> **2.9.1** (includes 2.9.0): A/V Sync Measure (flash + beep, or Lip Sync Check from faces), per-input audio delay up to 6 s with a slider, NDI health, phone pages (push, tally vibrate, home-screen app, roles), new-version notice, lighter input tiles (0 drops vs 34 in the same 15-min stress test).<br>
 > **2.8.9**: recording A/V sync fixed, interlaced output on DeckLink / NDI, per-output resolution, scan and frame rate.<br>
 > Every version, with screenshots: **[CHANGELOG.md](CHANGELOG.md)** · [Releases](https://github.com/HongMix/HongMix/releases)
 

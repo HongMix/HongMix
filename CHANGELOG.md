@@ -2,16 +2,27 @@
 
 Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix/releases). Back to the [README](README.md) · [한국어](CHANGELOG.ko.md)
 
-## 2.9.6 — Title Desk, Camera Control, Audio Player
+## 3.0.0 — ME 2, CCU, Virtual PTZ, data titles, GT import
 
-_Not released yet_
+_Released 2026-12-15 · includes everything from the unreleased 2.9.6_
+
+**Big new features**
+- **ME 2 and Master Overlays** (off by default): a second mix/effects bank. Settings › ME 2 in three steps, the ME 2 window (⌥⌘2), an ME 2 multiview, tally (red, yellow or off), MIDI / X-Touch. Rendered only when something shows it. (PR #123)
+- **Virtual PTZ**: several inputs cut out of one camera picture (Tools › Virtual PTZ). Drag the box, follow a person A–D without zooming, presets 1–8, overview, ISO recording. The source is decoded once.
+- **Data-driven titles**: link a title field to a Data Source, step rows, freeze while on air, keep the last value, stale warning; Title Desk data row.
+- **Import vMix GT titles** (experimental): `.gtzip` to a title template with an import report.
+- **CCU v7**: one-camera RCP panel, camera wall, HongMix Correction tab, Blackmagic (REST / ATEM), VISCA (Sony FR7 / BRC paint), Panasonic AW and Canon PTZ (experimental). The scroll wheel never changes values.
+- **RTMPS** (#124): the server certificate is verified (switch per output), addresses are cleaned up, errors name the cause. `StreamingSetVerifyTLS`.
+- **Lip sync for NDI / OMT / SRT inputs** (on): the picture waits for the 120 ms sound buffer.
+- **OMT** input explains how to install its libraries, with a link to the manual (OMT is still not bundled).
+- **Lighter**: no per-frame arrays in the render loop and monitor tick; 15-minute load × 3 passes with UI stalls 362–436 ms (2.9.5: 439–705 ms).
 
 **New tools**
 - **Title Desk** (⋯ Tools or Tools › Title Desk): every title as a thumbnail in a gallery, one section per title input, and a desk with PREVIEW (next) and PROGRAM. Typed text goes on air only with TAKE. Keys while it is in front: **F1 TAKE / F2 OUT / F3 NEXT** (option, on), Space, Esc (twice = cut, ⇧Esc all out), number + Return jumps to a page, **⌘Return UPDATE** fixes the text on air without out and in. Data rows, hold timer, out on next cut, export/import, `TitleDesk*` API. (PR #126, otiumvisuals)
 - **Camera Control (CCU)** (⋯ Tools or Tools › Camera Control): a camera wall with tally and a panel for iris, gain, shutter and white balance, plus HongMix Correction. PTZ moves cameras; Camera Control sets how their picture looks. VISCA works now; other camera types are saved for a later version. (PR #127, otiumvisuals)
 - **Audio Player** (Tools › Audio Player): playlists, shuffle, repeat, crossfade, its own mixer channel. **A new Audio Player channel starts at −∞: raise its fader.** Nothing plays when a project opens. (PR #133, otiumvisuals)
 - **AR follow**: a graphic sticks next to a person, horse or car (tile right-click › AR: follow with a graphic…). It tracks only while the camera is on Preview or Program. Experimental. (PR #125, otiumvisuals)
-- **Companion module 0.3.0**: feedback pushed live from HongMix, one action per API function, and a "Dangerous on air" tick for functions that can disturb the show. Experimental.
+- **Companion module 0.6.0**: feedback pushed live from HongMix, one action per API function, a "Dangerous on air" tick for functions that can disturb the show, and preset pages for ME 2 (32 buttons), CCU, Virtual PTZ and Data. Experimental.
 
 **Switching, replay and outputs**
 - Replay → Program: Cut, Mix, Wipe or Stinger 1–4, going in and coming back (default Cut, as before); the replay starts as it goes out, and your own CUT / AUTO is never cancelled by it. (#132)
@@ -23,8 +34,7 @@ _Not released yet_
 **Audio**
 - Option: the audio key mutes one bus only, or Master only (Settings › General › Safety, off). POST / PRE labels on bus sends. (PR #131)
 - A click on a fader's dB scale selects the strip instead of moving the fader. (#130)
-- Statistics splits audio underruns into "ring starved" (HongMix's side) and "source silent" (the sender's side).
-- Options, off, experimental: **Fill short audio gaps** and **Adaptive audio buffer for NDI and SRT** (never more than one frame, to keep lip sync).
+- Statistics splits audio underruns into "ring starved" and "source silent". **Fill short audio gaps** is on; the **adaptive audio buffer for NDI and SRT** is an option (off, never more than one frame).
 
 **Main window and smoothness**
 - Bottom bar: the Audio Mixer toggle and the ⋯ Tools menu sit at the right end.
@@ -37,7 +47,7 @@ _Not released yet_
 - Chromium in a separate process (HongMix Web Host): Chromium can no longer change the whole app's memory handling next to NDI.
 
 **Help**
-- Manual (KO/EN): a how-to section for every 2.9.6 feature. Camera Control and Audio Player show a short hint when there is nothing to show yet.
+- Manual (KO/EN): a how-to section for every 3.0.0 feature, with screenshots. Camera Control and Audio Player show a short hint when there is nothing to show yet.
 
 **Fixes**
 - API `CloseWindow` with "Video Call" reaches the Remote Guests window again.

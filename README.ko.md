@@ -20,14 +20,14 @@
 </p>
 
 > [!NOTE]
-> **🆕 HongMix 2.9.5 출시 (2026-12-13)** — **방송 중 더 단단하게**: Chromium은 브라우저 입력이 필요할 때만 올리고, 충돌이 반복되면 안전하게 시작하고, 송출이 실패하면 이유를 알려 줍니다. Companion과 내 도구를 위한 **상태 API**(`/api/state`, WebSocket 푸시)와 **오디오 자체 클럭**(실험적, 기본 꺼짐)도 들어 있습니다. 방송 화면은 그대로이고(아래쪽 바만 정리) 새 옵션은 모두 기본 꺼짐입니다.
+> **🆕 HongMix 3.0.0 출시 (2026-12-15)** — 지금까지 가장 큰 업데이트: **ME 2**(두 번째 믹스/이펙트, 기본 꺼짐), RCP 같은 **카메라 컨트롤(CCU)**, **가상 PTZ**(카메라 한 대로 여러 샷, 사람 따라가기), **Title Desk**와 **데이터 타이틀**, **vMix GT 타이틀 가져오기**(실험), 인증서를 확인하는 RTMPS, NDI / OMT / SRT 입력 립싱크, 커뮤니티 PR 11개. 메인 창은 그대로이고, 큰 새 기능은 쓰기 전까지 꺼져 있습니다. [새 기능](CHANGELOG.ko.md)
 >
-> **다운로드:** [PKG 설치 파일 (권장)](https://github.com/HongMix/HongMix/releases/download/v2.9.5/HongMix-2.9.5.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v2.9.5/HongMix-2.9.5.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v2.9.5/SHA256.txt) · [Companion 모듈](https://github.com/HongMix/HongMix/releases/download/v2.9.5/hongmix-switcher-0.2.0.tgz) · [릴리스 노트](https://github.com/HongMix/HongMix/releases/tag/v2.9.5)
+> **다운로드:** [PKG 설치 파일 (권장)](https://github.com/HongMix/HongMix/releases/download/v3.0.0/HongMix-3.0.0.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.0/HongMix-3.0.0.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.0/SHA256.txt) · [Companion 모듈](https://github.com/HongMix/HongMix/releases/download/v3.0.0/hongmix-switcher-0.6.0.tgz)
 
 <p align="center">
-  <img src="docs/screenshots/2.9.4/colormatch-ko.png" width="32%" alt="스코프가 있는 카메라 색 맞춤">
-  <img src="docs/screenshots/2.9.4/stinger-ko.png" width="24%" alt="스팅어 1–4 설정">
-  <img src="docs/screenshots/2.9.4/auxmatrix-ko.png" width="40%" alt="AUX 영상 매트릭스">
+  <img src="docs/screenshots/3.0.0/09-vptz-editor-ko.png" width="34%" alt="가상 PTZ 편집">
+  <img src="docs/screenshots/3.0.0/04-ccu-panel-ko.png" width="34%" alt="카메라 컨트롤(CCU)">
+  <img src="docs/screenshots/3.0.0/02-me2-window-ko.png" width="28%" alt="ME 2 창">
 </p>
 
 <p align="center">
@@ -110,11 +110,12 @@
 | 구분 | 기능 |
 |---|---|
 | **입력** | 카메라·캡처카드(FaceTime, 아이폰 연속성, USB HDMI), **SRT**, **RTMP** 수신, URL/UDP/HLS, **NDI®**, **Blackmagic DeckLink**, **OMT**(외부 libomt), 미디어·**List**, 이미지/PDF/슬라이드, 타이틀, **시계**, **테스트 신호**(컬러바, 스윕·플래시 A/V 싱크, 카운트다운), 화면·창 캡처, **웹 브라우저**(소리 포함), 오디오 장치, **원격 게스트**(VDO.Ninja, 대기실, 무대·대기실 그룹, 기본 꺼짐), 가상 입력, 신호 끊김 시 백업 입력, 입력별 **방송 금지** |
-| **스위칭** | Cut, 전환 4슬롯, T‑바, 스팅어, **오버레이 8채널**, FTB, **트리거**, **런다운(큐시트)**, 스케줄러, 스크립트, Quick Play, Video Cue 목록·그룹, MultiLayout 장면 |
-| **화면·타이틀** | Metal GPU 합성, **레이어**(2·4·9·16분할, PIP), MultiLayouts, 색 보정, 크로마키, AI 배경 제거, AI 업스케일, **3D LUT(.cube)**, 출력 회전·반전, **스코프**(창·MultiView 칸), 타이틀, **스코어보드**(점수·피리어드·게임 시계), 데이터 소스 티커 |
+| **스위칭** | Cut, 전환 4슬롯, T‑바, 스팅어, **오버레이 8채널**, FTB, **트리거**, **런다운(큐시트)**, 스케줄러, 스크립트, Quick Play, Video Cue 목록·그룹, MultiLayout 장면, **ME 2**(Master Overlay가 있는 두 번째 믹스/이펙트, 기본 꺼짐) |
+| **화면·타이틀** | Metal GPU 합성, **레이어**(2·4·9·16분할, PIP), MultiLayouts, 색 보정, 크로마키, AI 배경 제거, AI 업스케일, **3D LUT(.cube)**, 출력 회전·반전, **스코프**(창·MultiView 칸), 타이틀, **스코어보드**(점수·피리어드·게임 시계), 데이터 소스 티커, **Title Desk**(TAKE / OUT / NEXT), **데이터 연결 타이틀**, **vMix GT 타이틀 가져오기**(실험) |
 | **오디오** | Master + 버스 A~G, 입력별 버스 레벨, 버스 이름·색, 입력용 노이즈 감소, **상세 파라메트릭 EQ·실시간 스펙트럼**, 컴프·게이트·딜레이, 실험적 **Audio Unit 효과**, **자동 더킹**, EBU R128 **LUFS**, 인터페이스 채널별 입력, **Mackie Control·X-Touch** 모터 페이더·스크리블, 헤드폰 모니터, **MultiView 오디오 미터** |
 | **출력** | 출력별 소스·오버레이 선택, RTMP·SRT(**이중 경로**, **리턴 피드**), 플랫폼 권장값, **9:16·1:1 리프레임**, 해상도·절반 fps·**멀티트랙 오디오** 녹화, **방송 딜레이 + DUMP**, MultiCorder, NDI/DeckLink **출력별 포맷**(크기·p/i·레이트), **인터레이스 출력**(1080i50/59.94/60, 576i50, 480i59.94), Output 2–4를 따라가는 **Aux** 출력, MultiView·Talent·디스플레이 창, 독립 캔버스 크기·프레임레이트 |
 | **PTZ** | VISCA over IP(Sony), VISCA TCP(PTZOptics), VISCA UDP, NDI PTZ. 프리셋, 조이스틱, 맥 안 Vision으로 **사람 추적**(크기 유지, 팬·틸트 잠금), 컨트롤 서피스 모양 |
+| **카메라 컨트롤** | RCP 같은 **CCU** 패널(Blackmagic, VISCA·소니 FR7 / BRC 페인트, 파나소닉 AW, 캐논 PTZ), 카메라 월, HongMix 보정. **가상 PTZ**: 카메라 한 대 화면에서 입력 여러 개, 사람 A–D 따라가기 |
 | **운영 도구** | 시작 전·송출 전 점검, USB 속도 경고, SRT 상황판, 사고 블랙박스, 비밀값을 가리는 앱 로그, 세션 백업 3개, **먹통 감지·방송 자동 복구**(Backstage), 맥 정리·시스템 건강 배너, 저장 공간·녹화 파일 정리, 실시간 자막·번역, Replay, 데이터 소스, Video Cue, Talent Cue, 텔레프롬프터, **TEST SIGNAL 경고가 붙는 테스트 신호** |
 | **제어** | vMix 호환 HTTP 8088 / TCP 8099 API, Companion 모듈·`/companion.json`, 휴대폰 탤리, 웹 리모트, 보호된 Video Cue·Audio Mixer·Talent 링크, **한 화면 웹 서버 제어·자체 점검**, 웹페이지별 스위치, 사회자 전체 화면, **37개 자막 언어**, **접근 제어**(로컬/네트워크/링크만, IP 제한·비밀번호, 이 맥의 웹페이지용 `X-HongMix-Key`는 선택), MIDI, Videohub·HyperDeck(여러 대), Remote Studio |
 | **언어** | 한국어 / English (설정에서 바로 전환) |
@@ -219,10 +220,12 @@ Apple Silicon 맥북에서 직접 돌린 시험 결과입니다. 맥·소스·�
 - **이번 회차에서 실제 DeckLink 카드로 인터레이스 출력은 아직 확인하지 못했습니다.** HyperDeck·Videohub·X-Touch는 시뮬레이터 장비로 시험했습니다. 실제 장비 제보를 환영합니다.
 - **미디어 파일: 소리를 화면에 다시 맞출 때 짧은 틱 소리가 날 수 있습니다.** 고칠 예정입니다.
 - 임시(ad-hoc) 서명이고 아직 공증 전이라 처음 실행할 때 macOS가 한 번 확인합니다.
+- **3.0.0 새 기능 중 실장비로 아직 확인하지 못한 것:** 실제 카메라와 CCU(가짜 카메라로 시험), 생방송에서 가상 PTZ 따라가기(녹화 영상으로 시험, 와이드에서 4명 중 1명을 가끔 놓침), 많은 실제 vMix GT 타이틀, 출시된 Companion에서의 모듈 패키지. 소니 Alpha / Cinema Line 제어는 다운로드에 들어 있지 않습니다(소니 SDK 배포 불가).
 
 ## 최신 버전
 
-> **2.9.1**(최신 릴리스, 2.9.0 포함): A/V 싱크 측정(번쩍+삐 정밀 측정, 얼굴로 보는 싱크 검사), 입력별 오디오 지연 최대 6초(슬라이더), NDI 상태, 폰 페이지(푸시·탤리 진동·홈 화면 앱·역할별 페이지), 새 버전 알림, 가벼워진 입력 타일(같은 15분 부하 시험에서 드롭 34 → 0).<br>
+> **3.0.0**(최신 릴리스, 게시하지 않은 2.9.6 포함): ME 2, 카메라 컨트롤(CCU), 가상 PTZ, Title Desk, 데이터 타이틀, vMix GT 가져오기, RTMPS 인증서 확인, 네트워크 입력 립싱크, Audio Player, 스팅어 리플레이, 더 부드러운 타일.<br>
+> **2.9.1**(2.9.0 포함): A/V 싱크 측정(번쩍+삐 정밀 측정, 얼굴로 보는 싱크 검사), 입력별 오디오 지연 최대 6초(슬라이더), NDI 상태, 폰 페이지(푸시·탤리 진동·홈 화면 앱·역할별 페이지), 새 버전 알림, 가벼워진 입력 타일(같은 15분 부하 시험에서 드롭 34 → 0).<br>
 > **2.8.9**: 녹화 A/V 싱크 수정, DeckLink·NDI 인터레이스 출력, 출력별 해상도·주사 방식·프레임레이트.<br>
 > 모든 버전과 스크린샷: **[CHANGELOG.ko.md](CHANGELOG.ko.md)** · [Releases](https://github.com/HongMix/HongMix/releases)
 
