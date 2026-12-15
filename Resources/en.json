@@ -4096,7 +4096,6 @@
   "글자 레이어 %@개 → 고칠 수 있고 데이터 연결 가능: %@": "%@ text layers → editable and data-linkable: %@",
   "대지 %@개 중 첫 번째만 가져옴": "Only the first of %@ artboards imported",
   "레이어 %@개 → 글자 %@개(고칠 수 있음) · 그림 %@개": "%@ layers → editable text: %@ · pictures: %@",
-  "레이어 효과(그림자·획 등)는 빠짐: %@ — 타이틀 편집기의 외곽선·그림자로 다시 줄 수 있음": "Layer effects (shadow, stroke …) left out: %@ — add them back with the title editor's outline and shadow",
   "마커 없음: 끝까지 재생 후 마지막 장면 유지 (편집기에서 멈춤·나가기 시점 지정)": "No markers: plays to the end and holds the last frame (set the hold and Out points in the editor)",
   "문서 크기 %@×%@ → 16:9 화면에 맞춤": "Document size %@×%@ → fitted to the 16:9 frame",
   "뽑을 수 있는 글자가 없습니다 (윤곽선으로 바뀐 글자)": "No text to extract (text converted to outlines)",
@@ -4281,5 +4280,9 @@
   "실험 기능: Acrobat 레이어 %@개 → 레이어마다 벡터 그림": "Experimental: %@ Acrobat layers → one vector picture per layer",
   "글자는 그림 그대로입니다 (레이어 모드에서는 텍스트 필드로 바꾸지 않음)": "Text stays part of the art (layer mode doesn't turn it into text fields)",
   "적용할 타이틀": "Titles to change",
-  "모두 고르기": "Select all"
+  "모두 고르기": "Select all",
+  "조정·칠 레이어 %@개는 빠짐 (색 보정은 그림에 반영되지 않음): %@": "%@ adjustment or fill layer(s) left out (their color changes aren't in the picture): %@",
+  "레이어 마스크와 클리핑 마스크는 그림에 적용해 가져옴": "Layer masks and clipping masks are applied to the pictures",
+  "레이어 스타일(그림자·획·색/그라디언트 오버레이) %@개 → 그대로 그림": "Layer styles (shadow, stroke, color/gradient overlay) on %@ layer(s) → drawn as in Photoshop",
+  "레이어 효과 중 광선·경사·새틴·패턴 등은 빠짐: %@ — 타이틀 편집기에서 비슷하게 다시 줄 수 있음": "Glow, bevel, satin, pattern and similar effects left out: %@ — you can add something similar in the title editor"
 }

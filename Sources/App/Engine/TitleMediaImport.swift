@@ -323,9 +323,17 @@ enum TitleMediaImport {
                 }
                 f.opacity = l.opacity
                 f.visible = !hidden
+                // 3.0.1: layer style → the field's shadow and outline
+                if let fx = l.effects {
+                    if fx.shadow != nil { f.shadow = true }
+                    if let st = fx.stroke, f.fontSize > 0 {
+                        f.strokeColor = hex(st.r, st.g, st.b)
+                        f.strokeWidth = min(25, st.size * fit.scale / 1080 / f.fontSize * 100)
+                    }
+                    if fx.color != nil || fx.gradient != nil || !fx.others.isEmpty { effects.append(l.name) }
+                } else if l.hasEffects { effects.append(l.name) }
                 fields.append(f)
                 texts += 1
-                if l.hasEffects { effects.append(l.name) }
                 continue
             }
             guard let img = l.image else { continue }
@@ -338,7 +346,7 @@ enum TitleMediaImport {
             f.visible = !hidden
             fields.append(f)
             images += 1
-            if l.hasEffects { effects.append(l.name) }
+            if l.hasEffects && (!l.effectsBaked || !(l.effects?.others.isEmpty ?? true)) { effects.append(l.name) }
             if l.blendMode != "norm" && l.blendMode != "pass" { blends.append(l.name) }
         }
         notes.append(.init(level: .ok, text: Lf("레이어 %@개 → 글자 %@개(고칠 수 있음) · 그림 %@개", "\(texts + images)", "\(texts)", "\(images)")))
@@ -346,10 +354,15 @@ enum TitleMediaImport {
         if hiddenCount > 0 { notes.append(.init(level: .ok, text: Lf("숨긴 레이어 %@개도 가져옴 (숨김 상태)", "\(hiddenCount)"))) }
         for f in missingFonts.sorted() { notes.append(.init(level: .changed, text: Lf("글꼴 \"%@\" 없음 → 기본 글꼴로 표시 (설치하면 바로 바뀜)", f))) }
         if !effects.isEmpty {
-            notes.append(.init(level: .changed, text: Lf("레이어 효과(그림자·획 등)는 빠짐: %@ — 타이틀 편집기의 외곽선·그림자로 다시 줄 수 있음",
+            notes.append(.init(level: .changed, text: Lf("레이어 효과 중 광선·경사·새틴·패턴 등은 빠짐: %@ — 타이틀 편집기에서 비슷하게 다시 줄 수 있음",
                                                          effects.prefix(4).joined(separator: ", "))))
         }
         if !blends.isEmpty { notes.append(.init(level: .changed, text: Lf("혼합 모드는 '보통'으로: %@", blends.prefix(4).joined(separator: ", ")))) }
+        let styled = doc.layers.filter { $0.effectsBaked || ($0.text != nil && ($0.effects?.shadow != nil || $0.effects?.stroke != nil)) }.count
+        if styled > 0 { notes.append(.init(level: .ok, text: Lf("레이어 스타일(그림자·획·색/그라디언트 오버레이) %@개 → 그대로 그림", "\(styled)"))) }
+        let adj = doc.layers.filter { $0.isAdjustment }.map(\.name)
+        if !adj.isEmpty { notes.append(.init(level: .changed, text: Lf("조정·칠 레이어 %@개는 빠짐 (색 보정은 그림에 반영되지 않음): %@", "\(adj.count)", adj.prefix(4).joined(separator: ", ")))) }
+        if doc.layers.contains(where: { $0.hasMask || $0.clipped }) { notes.append(.init(level: .ok, text: L("레이어 마스크와 클리핑 마스크는 그림에 적용해 가져옴"))) }
         if doc.layers.contains(where: { $0.isSmartObject }) { notes.append(.init(level: .ok, text: L("고급 개체는 보이는 그림 그대로 가져옴"))) }
         if fields.isEmpty { notes.append(.init(level: .missing, text: L("가져올 레이어가 없습니다 (빈 PSD)"))) }
         if doc.width * 9 != doc.height * 16 {

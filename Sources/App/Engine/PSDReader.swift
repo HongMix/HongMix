@@ -1,6 +1,7 @@
 import Foundation
 import CoreGraphics
 import Compression
+import CoreImage
 
 // Photoshop (.psd / .psb) reader for title import. Own code, no third-party parser.
 // Reads the layer records (bounds, opacity, hidden, names, groups), each layer's pixels (raw / RLE / ZIP, 8-bit RGB)
@@ -34,6 +35,23 @@ struct PSDLayer {
     var hasMask: Bool
     var clipped: Bool                  // clipping mask onto the layer below
     var isSmartObject: Bool
+    var isAdjustment: Bool = false     // 3.0.1: adjustment / fill layer (no pixels of its own: not imported, reported)
+    var effects: PSDEffects? = nil     // 3.0.1: layer style (image layers: already drawn into `image`; text: for the field)
+    var effectsBaked = false           // 3.0.1: the image already shows the layer style
+}
+
+/// 3.0.1: the layer-style effects HongMix reproduces (drop shadow, stroke, colour and gradient overlay).
+struct PSDEffects {
+    struct Shadow { var r = 0.0, g = 0.0, b = 0.0, opacity = 0.75, angle = 120.0, distance = 5.0, blur = 5.0, spread = 0.0 }
+    struct Stroke { var r = 0.0, g = 0.0, b = 0.0, opacity = 1.0, size = 3.0, position = "OutF" }
+    struct Overlay { var r = 0.0, g = 0.0, b = 0.0, opacity = 1.0 }
+    struct Gradient { var stops: [(Double, Double, Double, Double)] = []; var angle = 90.0; var opacity = 1.0; var reverse = false }
+    var shadow: Shadow?
+    var stroke: Stroke?
+    var color: Overlay?
+    var gradient: Gradient?
+    var others: [String] = []          // effects present but not reproduced (glow, bevel, satin, pattern …)
+    var isEmpty: Bool { shadow == nil && stroke == nil && color == nil && gradient == nil }
 }
 
 struct PSDDocument {
@@ -135,6 +153,12 @@ enum PSDReader {
         var effects = false
         var mask = false
         var smart = false
+        var adjustment = false
+        var fx: PSDEffects?
+        // 3.0.1: the layer mask (channel -2): its rectangle, the value outside it, disabled flag
+        var maskTop = 0, maskLeft = 0, maskBottom = 0, maskRight = 0
+        var maskDefault: UInt8 = 255
+        var maskDisabled = false
     }
 
     private static func readLayers(_ s: inout PSDStream, psb: Bool, gray: Bool, warnings: inout [String]) throws -> [PSDLayer] {
@@ -164,6 +188,13 @@ enum PSDReader {
             let extraEnd = s.p + extra
             let maskLen = Int(try s.u32())
             r.mask = maskLen > 0
+            let maskStart = s.p
+            if maskLen >= 18 {
+                r.maskTop = Int(try s.i32()); r.maskLeft = Int(try s.i32()); r.maskBottom = Int(try s.i32()); r.maskRight = Int(try s.i32())
+                r.maskDefault = try s.u8()
+                r.maskDisabled = (try s.u8()) & 0x02 != 0
+            }
+            s.p = maskStart
             try s.skip(maskLen)
             try s.skip(Int(try s.u32()))                      // blending ranges
             let nameLen = Int(try s.u8())
@@ -190,10 +221,17 @@ enum PSDReader {
                     r.fill = s.d[start]
                 case "TySh":
                     r.text = try? parseTypeTool(s.d.subdata(in: start..<(start + len)))
-                case "lfx2", "lrFX", "lmfx":
+                case "lfx2", "lmfx":
+                    r.effects = true
+                    var b = PSDStream(s.d, at: start - s.d.startIndex)
+                    if (try? b.u32()) != nil, (try? b.u32()) != nil, let d = try? readDescriptor(&b) { r.fx = parseEffects(d) }
+                case "lrFX":
                     r.effects = true
                 case "SoLd", "PlLd", "SoLE":
                     r.smart = true
+                case "levl", "curv", "brit", "blnc", "hue2", "hue ", "vibA", "expA", "mixr", "clrL", "nvrt", "post", "thrs",
+                     "grdm", "selc", "CgEd", "phfl", "blwh", "SoCo", "GdFl", "PtFl":
+                    r.adjustment = true
                 default: break
                 }
                 s.p = start + len
@@ -211,6 +249,8 @@ enum PSDReader {
                 w = 0; h = 0
             }
             var planes: [Int16: [UInt8]] = [:]
+            var mw = r.maskRight - r.maskLeft, mh = r.maskBottom - r.maskTop
+            if mw < 0 || mh < 0 || mw > 30000 || mh > 30000 || mw * mh > 16384 * 16384 { mw = 0; mh = 0 }   // same limit as the layer
             for ch in r.channels {
                 let start = s.p
                 guard ch.len >= 2, start + ch.len <= s.d.endIndex else { throw PSDError.truncated }
@@ -219,8 +259,27 @@ enum PSDReader {
                     if let px = try? decodeChannel(&s, comp: comp, w: w, h: h, end: start + ch.len, psb: psb) {
                         planes[ch.id] = px
                     }
+                } else if ch.id == -2, mw > 0, mh > 0, mw * mh <= 400_000_000 {
+                    let comp = try s.u16()
+                    if let px = try? decodeChannel(&s, comp: comp, w: mw, h: mh, end: start + ch.len, psb: psb) {
+                        planes[-2] = px
+                    }
                 }
                 s.p = start + ch.len
+            }
+            // 3.0.1: apply the layer mask to the layer's alpha (Photoshop shows the layer through it)
+            if w > 0, h > 0, r.mask, !r.maskDisabled, (planes[-2] != nil || r.maskDefault == 0) {
+                var a = planes[-1] ?? [UInt8](repeating: 255, count: w * h)
+                let m = planes[-2]
+                for y in 0..<h {
+                    let my = r.top + y - r.maskTop
+                    for x in 0..<w {
+                        let mx = r.left + x - r.maskLeft
+                        let mv = (m != nil && mx >= 0 && my >= 0 && mx < mw && my < mh) ? m![my * mw + mx] : r.maskDefault
+                        if mv != 255 { a[y * w + x] = UInt8((Int(a[y * w + x]) * Int(mv) + 127) / 255) }
+                    }
+                }
+                planes[-1] = a
             }
             images.append(w > 0 && h > 0 ? makeImage(planes, w: w, h: h, gray: gray) : nil)
         }
@@ -246,9 +305,25 @@ enum PSDReader {
             temp.append(PSDLayer(name: r.name, rect: rect, opacity: opacity, hidden: r.hidden,
                                  blendMode: r.blend, groupPath: stack.map(\.name), groupHidden: stack.contains { $0.hidden },
                                  image: images[i], text: r.text, hasEffects: r.effects, hasMask: r.mask,
-                                 clipped: r.clipping, isSmartObject: r.smart))
+                                 clipped: r.clipping, isSmartObject: r.smart, isAdjustment: r.adjustment, effects: r.fx))
         }
         out = temp.reversed()
+        // 3.0.1: clipping masks — a clipped layer only shows where its base (the nearest unclipped layer below) has pixels
+        var base: Int? = nil
+        for i in out.indices {
+            if !out[i].clipped { base = (out[i].image != nil && out[i].text == nil) ? i : nil; continue }
+            guard let b = base, let img = out[i].image, let bimg = out[b].image, out[i].text == nil else { continue }
+            out[i].image = clip(img, at: out[i].rect, to: bimg, at: out[b].rect)
+            if out[i].image == nil { out[i].rect = .zero }
+        }
+        // 3.0.1: draw the layer style into image layers (text layers keep theirs as field settings)
+        for i in out.indices where out[i].text == nil {
+            guard let fx = out[i].effects, !fx.isEmpty, let img = out[i].image,
+                  let baked = applyEffects(fx, to: img) else { continue }
+            out[i].image = baked.image
+            out[i].rect = out[i].rect.insetBy(dx: -baked.pad, dy: -baked.pad)
+            out[i].effectsBaked = true
+        }
         return out
     }
 
@@ -308,6 +383,180 @@ enum PSDReader {
             compression_decode_buffer(&out, expected, src.bindMemory(to: UInt8.self).baseAddress!, body.count, nil, COMPRESSION_ZLIB)
         }
         return n == expected ? out : nil
+    }
+
+    // MARK: - Layer style (3.0.1)
+
+    static func parseEffects(_ d: [String: DescValue]) -> PSDEffects? {
+        if case .bool(false)? = d["masterFXSwitch"] { return nil }
+        func obj(_ k: String) -> [String: DescValue]? {
+            if case .object(let o)? = d[k] { if case .bool(false)? = o["enab"] { return nil }; return o }
+            if case .list(let l)? = d[k + "Multi"] ?? d[multiKey(k)] {
+                for v in l { if case .object(let o) = v, case .bool(true)? = o["enab"] { return o } }
+            }
+            return nil
+        }
+        func num(_ o: [String: DescValue], _ k: String, _ def: Double) -> Double {
+            switch o[k] { case .number(let v)?: return v; case .int(let v)?: return Double(v); default: return def }
+        }
+        func color(_ o: [String: DescValue]) -> (Double, Double, Double) {
+            guard case .object(let c)? = o["Clr "] else { return (0, 0, 0) }
+            if c["redFloat"] != nil { return (num(c, "redFloat", 0), num(c, "greenFloat", 0), num(c, "blueFloat", 0)) }
+            return (num(c, "Rd  ", 0) / 255, num(c, "Grn ", 0) / 255, num(c, "Bl  ", 0) / 255)
+        }
+        var fx = PSDEffects()
+        if let o = obj("DrSh") {
+            let c = color(o)
+            fx.shadow = .init(r: c.0, g: c.1, b: c.2, opacity: num(o, "Opct", 75) / 100, angle: num(o, "lagl", 120),
+                              distance: num(o, "Dstn", 5), blur: num(o, "blur", 5), spread: num(o, "Ckmt", 0))
+        }
+        if let o = obj("FrFX") {
+            var paint = "SClr"; if case .text(let t)? = o["PntT"] { paint = t }
+            if paint == "SClr" {
+                let c = color(o); var pos = "OutF"; if case .text(let t)? = o["Styl"] { pos = t }
+                fx.stroke = .init(r: c.0, g: c.1, b: c.2, opacity: num(o, "Opct", 100) / 100, size: num(o, "Sz  ", 3), position: pos)
+            } else { fx.others.append("stroke (gradient/pattern)") }
+        }
+        if let o = obj("SoFi") { let c = color(o); fx.color = .init(r: c.0, g: c.1, b: c.2, opacity: num(o, "Opct", 100) / 100) }
+        if let o = obj("GrFl"), case .object(let g)? = o["Grad"], case .list(let cl)? = g["Clrs"] {
+            var stops: [(Double, Double, Double, Double)] = []
+            for v in cl { if case .object(let st) = v { let c = color(st); stops.append((num(st, "Lctn", 0) / 4096, c.0, c.1, c.2)) } }
+            var type = "Lnr "; if case .text(let t)? = o["Type"] { type = t }
+            if stops.count >= 2, type == "Lnr " {
+                var rev = false; if case .bool(let b)? = o["Rvrs"] { rev = b }
+                fx.gradient = .init(stops: stops.sorted { $0.0 < $1.0 }, angle: num(o, "Angl", 90), opacity: num(o, "Opct", 100) / 100, reverse: rev)
+            } else { fx.others.append("gradient overlay (\(type.trimmingCharacters(in: .whitespaces)))") }
+        }
+        for (k, n) in [("IrSh", "inner shadow"), ("OrGl", "outer glow"), ("IrGl", "inner glow"), ("ebbl", "bevel"), ("ChFX", "satin"), ("patternFill", "pattern overlay")]
+            where obj(k) != nil { fx.others.append(n) }
+        return fx.isEmpty && fx.others.isEmpty ? nil : fx
+    }
+    private static func multiKey(_ k: String) -> String {
+        ["DrSh": "dropShadowMulti", "FrFX": "frameFXMulti", "SoFi": "solidFillMulti", "GrFl": "gradientFillMulti"][k] ?? k
+    }
+
+    /// Draws drop shadow, colour / gradient overlay and stroke around a layer image; returns it with the margin added on each side.
+    static func applyEffects(_ fx: PSDEffects, to img: CGImage) -> (image: CGImage, pad: CGFloat)? {
+        let w = img.width, h = img.height
+        let strokeOut: Double = fx.stroke.map { $0.position == "InsF" ? 0 : ($0.position == "CtrF" ? $0.size / 2 : $0.size) } ?? 0
+        let shadowReach: Double = fx.shadow.map { $0.distance + $0.blur * 1.5 + $0.spread / 100 * $0.blur } ?? 0
+        let pad = CGFloat(ceil(max(strokeOut, shadowReach)) + 2)
+        let W = w + Int(pad) * 2, H = h + Int(pad) * 2
+        guard W * H <= 120_000_000 else { return nil }
+        let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+        func ctx() -> CGContext? {
+            CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4, space: cs,
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        }
+        let at = CGRect(x: pad, y: pad, width: CGFloat(w), height: CGFloat(h))
+        // the shape, filled with one colour (from the layer's alpha)
+        func tinted(_ r: Double, _ g: Double, _ b: Double, dilate: Double = 0, erodeInside: Double = 0) -> CGImage? {
+            guard let c = ctx() else { return nil }
+            if dilate > 0 {
+                let steps = max(16, Int(dilate * 6))
+                for ring in stride(from: dilate, to: 0, by: -max(1, dilate / 4)) {
+                    for k in 0..<steps {
+                        let t = Double(k) / Double(steps) * 2 * .pi
+                        c.draw(img, in: at.offsetBy(dx: CGFloat(cos(t) * ring), dy: CGFloat(sin(t) * ring)))
+                    }
+                }
+            }
+            c.draw(img, in: at)
+            c.setBlendMode(.sourceIn)
+            c.setFillColor(CGColor(srgbRed: r, green: g, blue: b, alpha: 1))
+            c.fill(CGRect(x: 0, y: 0, width: W, height: H))
+            return c.makeImage()
+        }
+        guard let out = ctx() else { return nil }
+        // 1. drop shadow
+        if let sh = fx.shadow, let shape = tinted(sh.r, sh.g, sh.b, dilate: sh.spread / 100 * sh.blur) {
+            let a = sh.angle * .pi / 180
+            let dx = -cos(a) * sh.distance, dy = -sin(a) * sh.distance      // CG y is up; light from `angle`
+            var ci = CIImage(cgImage: shape)
+            if sh.blur > 0.5 { ci = ci.clampedToExtent().applyingGaussianBlur(sigma: sh.blur / 2.5).cropped(to: CIImage(cgImage: shape).extent) }
+            if let blurred = CIContext(options: [.useSoftwareRenderer: false]).createCGImage(ci, from: CGRect(x: 0, y: 0, width: W, height: H)) {
+                out.saveGState(); out.setAlpha(sh.opacity)
+                out.draw(blurred, in: CGRect(x: CGFloat(dx), y: CGFloat(dy), width: CGFloat(W), height: CGFloat(H)))
+                out.restoreGState()
+            }
+        }
+        // 2. outside / centre stroke sits behind the fill edge
+        if let st = fx.stroke, st.position != "InsF", let ring = tinted(st.r, st.g, st.b, dilate: st.position == "CtrF" ? st.size / 2 : st.size) {
+            out.saveGState(); out.setAlpha(st.opacity); out.draw(ring, in: CGRect(x: 0, y: 0, width: W, height: H)); out.restoreGState()
+        }
+        // 3. the layer, then its overlays (gradient below colour), clipped to its own shape
+        out.draw(img, in: at)
+        func overlay(_ draw: (CGContext) -> Void, opacity: Double) {
+            guard let c = ctx() else { return }
+            c.clip(to: at)                      // destinationIn below only touches the image's own rectangle
+            draw(c)
+            c.setBlendMode(.destinationIn); c.draw(img, in: at)
+            if let o = c.makeImage() { out.saveGState(); out.setAlpha(opacity); out.draw(o, in: CGRect(x: 0, y: 0, width: W, height: H)); out.restoreGState() }
+        }
+        if let g = fx.gradient {
+            var stops = g.stops; if g.reverse { stops = stops.map { (1 - $0.0, $0.1, $0.2, $0.3) }.sorted { $0.0 < $1.0 } }
+            let colors = stops.map { CGColor(srgbRed: $0.1, green: $0.2, blue: $0.3, alpha: 1) } as CFArray
+            if let grad = CGGradient(colorsSpace: cs, colors: colors, locations: stops.map { CGFloat($0.0) }) {
+                overlay({ c in
+                    let a = g.angle * .pi / 180, cx = at.midX, cy = at.midY
+                    let half = abs(cos(a)) * at.width / 2 + abs(sin(a)) * at.height / 2
+                    c.drawLinearGradient(grad, start: CGPoint(x: cx - CGFloat(cos(a)) * half, y: cy - CGFloat(sin(a)) * half),
+                                         end: CGPoint(x: cx + CGFloat(cos(a)) * half, y: cy + CGFloat(sin(a)) * half),
+                                         options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+                }, opacity: g.opacity)
+            }
+        }
+        if let co = fx.color {
+            overlay({ c in c.setFillColor(CGColor(srgbRed: co.r, green: co.g, blue: co.b, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: W, height: H)) }, opacity: co.opacity)
+        }
+        // 4. inside stroke: the band just inside the edge
+        if let st = fx.stroke, st.position == "InsF", let c = ctx() {
+            c.clip(to: at)
+            c.setFillColor(CGColor(srgbRed: st.r, green: st.g, blue: st.b, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: W, height: H))
+            // cut out the shape shrunk by `size` (= the shape minus everything within size of its outside)
+            c.setBlendMode(.destinationOut)
+            let steps = max(16, Int(st.size * 6))
+            if let inner = ctx() {
+                inner.setFillColor(CGColor(gray: 0, alpha: 1)); inner.fill(CGRect(x: 0, y: 0, width: W, height: H))
+                inner.setBlendMode(.destinationOut)
+                for k in 0..<steps {
+                    let t = Double(k) / Double(steps) * 2 * .pi
+                    inner.draw(img, in: at.offsetBy(dx: CGFloat(cos(t) * st.size), dy: CGFloat(sin(t) * st.size)))
+                }
+                // `inner` is now: opaque where some shifted copy is missing → outside or near the edge; invert to get the core
+                if let notCore = inner.makeImage(), let core = ctx() {
+                    core.draw(img, in: at); core.setBlendMode(.destinationOut); core.draw(notCore, in: CGRect(x: 0, y: 0, width: W, height: H))
+                    if let coreImg = core.makeImage() { c.draw(coreImg, in: CGRect(x: 0, y: 0, width: W, height: H)) }
+                }
+            }
+            c.setBlendMode(.destinationIn); c.draw(img, in: at)
+            if let band = c.makeImage() { out.saveGState(); out.setAlpha(st.opacity); out.draw(band, in: CGRect(x: 0, y: 0, width: W, height: H)); out.restoreGState() }
+        }
+        guard let result = out.makeImage() else { return nil }
+        return (result, pad)
+    }
+
+    /// The layer image with its alpha multiplied by the base layer's alpha (both in document pixels). nil = nothing left.
+    static func clip(_ img: CGImage, at r: CGRect, to base: CGImage, at br: CGRect) -> CGImage? {
+        let w = img.width, h = img.height
+        guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return img }
+        c.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+        c.setBlendMode(.destinationIn)
+        // CG is bottom-left: the base's top-left (br.minX - r.minX, br.minY - r.minY) in layer pixels
+        let bx = br.minX - r.minX, byTop = br.minY - r.minY
+        c.draw(base, in: CGRect(x: bx, y: CGFloat(h) - byTop - br.height, width: br.width, height: br.height))
+        // outside the base: nothing (destinationIn only touches where the base is drawn)
+        c.setBlendMode(.clear)
+        let inside = CGRect(x: bx, y: CGFloat(h) - byTop - br.height, width: br.width, height: br.height)
+        for rest in [CGRect(x: -1, y: -1, width: CGFloat(w) + 2, height: max(0, inside.minY + 1)),
+                     CGRect(x: -1, y: inside.maxY, width: CGFloat(w) + 2, height: max(0, CGFloat(h) - inside.maxY + 1)),
+                     CGRect(x: -1, y: -1, width: max(0, inside.minX + 1), height: CGFloat(h) + 2),
+                     CGRect(x: inside.maxX, y: -1, width: max(0, CGFloat(w) - inside.maxX + 1), height: CGFloat(h) + 2)] where !rest.isEmpty {
+            c.fill(rest)
+        }
+        return c.makeImage()
     }
 
     private static func makeImage(_ planes: [Int16: [UInt8]], w: Int, h: Int, gray: Bool) -> CGImage? {
@@ -458,7 +707,7 @@ enum PSDReader {
             var a: [DescValue] = []
             for _ in 0..<n { a.append(try value(&s)) }
             return .list(a)
-        case "enum": _ = try key(&s); _ = try key(&s); return .other
+        case "enum": _ = try key(&s); return .text(try key(&s))
         case "type", "GlbC": _ = try s.unicode(); _ = try key(&s); return .other
         case "tdta", "alis", "Pth ": return .data(try s.bytes(Int(try s.u32())))
         case "UnFl":
