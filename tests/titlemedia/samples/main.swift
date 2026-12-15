@@ -47,6 +47,25 @@ for u in files {
             inks.append(ink(c))
             MediaDummies.writePNG(c.makeImage()!, out.appendingPathComponent("\(base)-\(["in", "hold", "rest", "out"][i]).png"))
         }
+        // SEQ=<folder> : render TAKE → hold → OUT as 30 fps frames (SEQ_EDIT="Field.Text=new text;…" applied first, like UPDATE)
+        if let seq = ProcessInfo.processInfo.environment["SEQ"] {
+            var d2 = doc
+            for pair in (ProcessInfo.processInfo.environment["SEQ_EDIT"] ?? "").split(separator: ";") {
+                let kv = pair.split(separator: "=", maxSplits: 1).map(String.init)
+                if kv.count == 2, let k = d2.fields.firstIndex(where: { $0.id == kv[0] }) { d2.fields[k].text = kv[1] }
+            }
+            let dir = URL(fileURLWithPath: seq); try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let inLen = Double(ProcessInfo.processInfo.environment["SEQ_IN"] ?? "2") ?? 2
+            var clocks: [TitleClock] = []
+            for f in 0..<Int(inLen * 30) { clocks.append(TitleClock(t: Double(f) / 30, outT: nil, rest: false)) }
+            for _ in 0..<30 { clocks.append(TitleClock(t: inLen, outT: nil, rest: false)) }
+            for f in 0..<60 { clocks.append(TitleClock(t: inLen + 1, outT: Double(f) / 30, rest: false)) }
+            for (n, clk) in clocks.enumerated() {
+                let c = render(d2, clk, media: media)
+                MediaDummies.writePNG(c.makeImage()!, dir.appendingPathComponent(String(format: "f%04d.png", n)))
+            }
+            print("  seq \(clocks.count) frames → \(seq)")
+        }
         // edit the first editable text and check the picture changes
         if let i = doc.fields.firstIndex(where: { $0.kind == .text && $0.mode == .plain }) {
             let before = ink(render(doc, .resting, media: media))

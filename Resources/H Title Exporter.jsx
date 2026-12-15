@@ -70,15 +70,87 @@
         for (var i = 1; i < p.numKeys; i++) e.push(p.keyOutInterpolationType(i) === KeyframeInterpolationType.LINEAR ? "linear" : "ease");
         return e;
     }
+    // the real AE speed graph between keys, as Lottie bezier handles [outX, outY, inX, inY] (0…1 of time / value)
+    function bez(p) {
+        var b = [];
+        if (!p || p.numKeys < 2 || (p.expressionEnabled && p.expression !== "")) return b;
+        for (var i = 1; i < p.numKeys; i++) {
+            var oT = p.keyOutInterpolationType(i), iT = p.keyInInterpolationType(i + 1);
+            if (oT === KeyframeInterpolationType.HOLD) { b.push("hold"); continue; }
+            var dt = p.keyTime(i + 1) - p.keyTime(i);
+            var v0 = p.keyValue(i), v1 = p.keyValue(i + 1), dv = 0;
+            if (v0 instanceof Array) { for (var k = 0; k < Math.min(v0.length, 2); k++) dv += (v1[k] - v0[k]) * (v1[k] - v0[k]); dv = Math.sqrt(dv); }
+            else dv = Math.abs(v1 - v0);
+            if (dt <= 0 || dv < 1e-6) { b.push([0.333, 0, 0.667, 1]); continue; }
+            var oe = p.keyOutTemporalEase(i)[0], ie = p.keyInTemporalEase(i + 1)[0];
+            var ox = oT === KeyframeInterpolationType.LINEAR ? 0 : oe.influence / 100;
+            var ix = iT === KeyframeInterpolationType.LINEAR ? 0 : ie.influence / 100;
+            var oy = oT === KeyframeInterpolationType.LINEAR ? 0 : oe.speed * ox * dt / dv;
+            var iy = iT === KeyframeInterpolationType.LINEAR ? 0 : ie.speed * ix * dt / dv;
+            if (oT === KeyframeInterpolationType.LINEAR) { ox = 0; oy = 0; }
+            if (iT === KeyframeInterpolationType.LINEAR) { ix = 0; iy = 0; }
+            b.push([ox, oy, 1 - ix, 1 - iy]);
+        }
+        return b;
+    }
+    // ---------- parenting: the layer's world transform (2D affine), parents included ----------
+    function local(layer, t) {
+        var a = tr(layer, "ADBE Anchor Point").valueAtTime(t, false), p = tr(layer, "ADBE Position").valueAtTime(t, false);
+        var s = tr(layer, "ADBE Scale").valueAtTime(t, false), r = tr(layer, "ADBE Rotate Z").valueAtTime(t, false) * Math.PI / 180;
+        var sx = s[0] / 100, sy = s[1] / 100, c = Math.cos(r), n = Math.sin(r);
+        // T(p) · R(r) · S(s) · T(-a), as [a b c d tx ty] with x' = a x + c y + tx, y' = b x + d y + ty
+        var m = [c * sx, n * sx, -n * sy, c * sy, 0, 0];
+        m[4] = p[0] - (m[0] * a[0] + m[2] * a[1]); m[5] = p[1] - (m[1] * a[0] + m[3] * a[1]);
+        return m;
+    }
+    function mul(A, B) { return [A[0] * B[0] + A[2] * B[1], A[1] * B[0] + A[3] * B[1], A[0] * B[2] + A[2] * B[3], A[1] * B[2] + A[3] * B[3],
+                                 A[0] * B[4] + A[2] * B[5] + A[4], A[1] * B[4] + A[3] * B[5] + A[5]]; }
+    function parentWorld(layer, t) { var m = [1, 0, 0, 1, 0, 0]; for (var q2 = layer.parent; q2; q2 = q2.parent) m = mul(local(q2, t), m); return m; }
+    // a parented layer: its position / scale / rotation baked one key per frame in comp space
+    function bakeParented(layer, o) {
+        var pos = [], sc = [], rot = [], end = Math.ceil(comp.duration * fps);
+        for (var f = 0; f <= end; f++) {
+            var t = f / fps, W = parentWorld(layer, t);
+            var p = tr(layer, "ADBE Position").valueAtTime(t, false), s = tr(layer, "ADBE Scale").valueAtTime(t, false);
+            var r = tr(layer, "ADBE Rotate Z").valueAtTime(t, false);
+            var psx = Math.sqrt(W[0] * W[0] + W[1] * W[1]), psy = Math.sqrt(W[2] * W[2] + W[3] * W[3]);
+            pos.push([t, W[0] * p[0] + W[2] * p[1] + W[4], W[1] * p[0] + W[3] * p[1] + W[5]]);
+            sc.push([t, s[0] * psx, s[1] * psy]);
+            rot.push([t, r + Math.atan2(W[1], W[0]) * 180 / Math.PI]);
+        }
+        var lin = []; for (var k = 0; k < end; k++) lin.push("linear");
+        o.position = pos; o.positionEase = lin; o.positionBez = [];
+        o.scale = sc; o.scaleEase = lin; o.scaleBez = [];
+        o.rotation = rot; o.rotationEase = lin; o.rotationBez = [];
+        return o;
+    }
+    // text effects HongMix draws itself (the text stays editable): Drop Shadow → shadow, Glow → glow
+    function textStyle(layer) {
+        var fx = layer.property("ADBE Effect Parade"), m = layer.property("ADBE Mask Parade"), st = { ok: true };
+        if ((m && m.numProperties > 0) || layer.trackMatteType !== TrackMatteType.NO_TRACK_MATTE) { st.ok = false; return st; }
+        for (var i = 1; fx && i <= fx.numProperties; i++) {
+            var e = fx.property(i);
+            if (!e.enabled) continue;
+            if (e.matchName === "ADBE Drop Shadow") {
+                st.shadow = { color: e.property(1).value, opacity: e.property(2).value / 255, direction: e.property(3).value,
+                              distance: e.property(4).value, softness: e.property(5).value };
+            } else if (e.matchName === "ADBE Glo2") {
+                var radius = 10, intensity = 1;
+                try { radius = e.property("ADBE Glo2-0004").value; intensity = e.property("ADBE Glo2-0005").value; } catch (eg) {}
+                st.glow = { radius: radius, intensity: intensity };
+            } else { st.ok = false; }
+        }
+        return st;
+    }
     function transform(layer, o) {
         var pos = tr(layer, "ADBE Position"), sc = tr(layer, "ADBE Scale"), rot = tr(layer, "ADBE Rotate Z"), op = tr(layer, "ADBE Opacity");
         o.anchor = prop(tr(layer, "ADBE Anchor Point"), 2);
-        o.position = prop(pos, 2); o.positionEase = ease(pos);
-        o.scale = prop(sc, 2); o.scaleEase = ease(sc);
-        o.rotation = prop(rot, 1); o.rotationEase = ease(rot);
-        o.opacity = prop(op, 1); o.opacityEase = ease(op);
+        o.position = prop(pos, 2); o.positionEase = ease(pos); o.positionBez = bez(pos);
+        o.scale = prop(sc, 2); o.scaleEase = ease(sc); o.scaleBez = bez(sc);
+        o.rotation = prop(rot, 1); o.rotationEase = ease(rot); o.rotationBez = bez(rot);
+        o.opacity = prop(op, 1); o.opacityEase = ease(op); o.opacityBez = bez(op);
         o.inPoint = Math.max(0, layer.inPoint); o.outPoint = Math.min(comp.duration, layer.outPoint);
-        if (layer.parent) warnings.push("Layer '" + layer.name + "' has a parent: exported without the parent's motion.");
+        if (layer.parent) bakeParented(layer, o);   // the parent's motion baked in (one key per frame)
         if (layer.threeDLayer) warnings.push("Layer '" + layer.name + "' is 3D: exported flat (2D).");
         return o;
     }
@@ -103,7 +175,7 @@
     g.alignChildren = "left";
     for (i = 0; i < texts.length; i++) {
         var cb = g.add("checkbox", undefined, texts[i].name + "  —  \"" + String(texts[i].property("Source Text").value.text).substr(0, 30) + "\"");
-        cb.value = !hasEffects(texts[i]);
+        cb.value = textStyle(texts[i]).ok;
         boxes.push(cb);
     }
     if (texts.length === 0) g.add("statictext", undefined, "(no text layers — text can still be added in HongMix)");
@@ -154,6 +226,10 @@
                       justify: d.justification === ParagraphJustification.RIGHT_JUSTIFY ? "right"
                              : d.justification === ParagraphJustification.CENTER_JUSTIFY ? "center" : "left" };
             if (d.applyStroke) { o.strokeColor = d.strokeColor; o.strokeWidth = d.strokeWidth; }
+            var sty = textStyle(layer);
+            if (sty.shadow) o.shadow = sty.shadow;
+            if (sty.glow) o.glow = sty.glow;
+            if (!sty.ok) warnings.push("Text '" + layer.name + "' has effects HongMix can't draw: it is editable, but those effects are left out.");
             if (d.boxText) { try { o.box = [d.boxTextPos[0], d.boxTextPos[1], d.boxTextSize[0], d.boxTextSize[1]]; } catch (e) {} }
             if (layer.property("Source Text").numKeys > 1) warnings.push("Text of '" + layer.name + "' changes over time: only its first value is used.");
             layers.push(transform(layer, o));

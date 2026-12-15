@@ -258,6 +258,19 @@ extension TitleMediaImport {
             var r = try TitleMediaImport.lottie(animURL, uid: uid, name: title)
             // the generated JSON is ours: drop the Lottie importer's generic notes about it, keep font notes
             r.notes.removeAll { $0.level == .ok }
+            // 3.0.1: AE Drop Shadow / Glow on a text layer → the field's own shadow / glow (text stays editable)
+            for l in src where (l["type"] as? String) == "text" {
+                let lname = (l["name"] as? String) ?? ""
+                for i in r.fields.indices where r.fields[i].kind == .text && (r.fields[i].id == lname + ".Text" || r.fields[i].id.hasPrefix(lname + ".")) {
+                    if l["shadow"] is [String: Any] { r.fields[i].shadow = true }
+                    if let g = l["glow"] as? [String: Any] {
+                        let c = (l["color"] as? [Double]) ?? [1, 1, 1]
+                        r.fields[i].glowColor = TitleMediaImport.hex(c.count > 0 ? c[0] : 1, c.count > 1 ? c[1] : 1, c.count > 2 ? c[2] : 1)
+                        let size = max(1, (l["size"] as? Double) ?? 60)
+                        r.fields[i].glowSize = min(1, max(0.05, ((g["radius"] as? Double) ?? 10) / size))
+                    }
+                }
+            }
             fields += r.fields
             notes += r.notes
         }
@@ -275,13 +288,21 @@ extension TitleMediaImport {
         func prop(_ key: String, _ def: [Double]) -> [String: Any] {
             if let keys = l[key] as? [[Double]], keys.count > 1, keys.allSatisfy({ $0.count == def.count + 1 }) {
                 let easeKeys = (l[key + "Ease"] as? [String]) ?? []
+                let bezKeys = (l[key + "Bez"] as? [Any]) ?? []     // 3.0.1: AE's own speed graph per segment
                 var k: [[String: Any]] = []
                 for (n, kf) in keys.enumerated() {
                     var e: [String: Any] = ["t": kf[0] * fps, "s": Array(kf.dropFirst())]
                     if n < keys.count - 1 {
-                        let linear = n < easeKeys.count && easeKeys[n] == "linear"
-                        e["o"] = ["x": [linear ? 0.0 : 0.333], "y": [linear ? 0.0 : 0.0]]
-                        e["i"] = ["x": [linear ? 1.0 : 0.667], "y": [1.0]]
+                        if n < bezKeys.count, (bezKeys[n] as? String) == "hold" {
+                            e["h"] = 1
+                        } else if n < bezKeys.count, let b = bezKeys[n] as? [Double], b.count == 4, b.allSatisfy({ $0.isFinite }) {
+                            e["o"] = ["x": [min(1, max(0, b[0]))], "y": [b[1]]]
+                            e["i"] = ["x": [min(1, max(0, b[2]))], "y": [b[3]]]
+                        } else {
+                            let linear = n < easeKeys.count && easeKeys[n] == "linear"
+                            e["o"] = ["x": [linear ? 0.0 : 0.333], "y": [linear ? 0.0 : 0.0]]
+                            e["i"] = ["x": [linear ? 1.0 : 0.667], "y": [1.0]]
+                        }
                     }
                     k.append(e)
                 }
