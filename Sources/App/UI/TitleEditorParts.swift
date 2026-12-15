@@ -434,6 +434,7 @@ struct TitleFieldTiming: View {
                 Spacer()
                 Toggle(L("반복"), isOn: $title.document.fields[index].mediaLoop).toggleStyle(.checkbox)
             }
+            if d > 0 { TitleSectionBar(duration: d, inEnd: f.mediaInEnd, outStart: f.mediaOutStart, loop: f.mediaLoop) }
             HStack(spacing: 10) {
                 number(L("멈춤 (들어오기 끝)"), $title.document.fields[index].mediaInEnd, 0...max(1, d), zeroText: L("끝까지"))
                 number(L("나가기 시작"), $title.document.fields[index].mediaOutStart, 0...max(1, d), zeroText: L("없음"))
@@ -485,6 +486,40 @@ struct TitleFieldTiming: View {
 }
 
 // MARK: - File import (drop / pick) + report
+
+/// 3.0.1: the three sections of a movie / Lottie layer — In (plays on TAKE), Hold (stays or loops), Out (plays on OUT).
+struct TitleSectionBar: View {
+    let duration: Double
+    let inEnd: Double
+    let outStart: Double
+    let loop: Bool
+
+    var body: some View {
+        let d = max(0.01, duration)
+        let a = inEnd > 0 ? min(d, inEnd) : (outStart > 0 ? outStart : d)
+        let b = outStart > 0 ? max(a, min(d, outStart)) : d
+        GeometryReader { g in
+            HStack(spacing: 1) {
+                seg(L("들어오기"), BC.ok, w: g.size.width * a / d)
+                seg(loop ? L("머무르기 · 반복") : L("머무르기"), Color.gray.opacity(0.5), w: g.size.width * (b - a) / d)
+                seg(L("나가기"), BC.onAir, w: g.size.width * (d - b) / d)
+            }
+        }
+        .frame(height: 16)
+        .clipShape(RoundedRectangle(cornerRadius: 3))
+        .help(L("TAKE = 들어오기 → 머무르기에서 멈춤(반복) · OUT = 나가기로 이어짐"))
+    }
+
+    @ViewBuilder private func seg(_ t: String, _ c: Color, w: CGFloat) -> some View {
+        if w > 0.5 {
+            ZStack {
+                c
+                if w > 50 { Text(t).font(.system(size: 9, weight: .bold)).foregroundColor(.white).lineLimit(1) }
+            }
+            .frame(width: w)
+        }
+    }
+}
 
 struct TitleImportPending: Identifiable {
     let id = UUID()

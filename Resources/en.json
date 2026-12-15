@@ -4219,5 +4219,8 @@
   "방송 중 글자가 바뀌면(데이터 연결·SetText·데스크) 옛 글자가 나가고 새 글자가 들어옵니다": "When the text changes on air (data link, SetText, desk), the old text goes out and the new text comes in",
   "숨쉬기 (크기)": "Breathe (size)",
   "없음 (바로 바뀜)": "None (changes at once)",
-  "페이지 전환 등 %@개는 아직 지원하지 않습니다 (%@)": "%@ page transitions and others are not supported yet (%@)"
+  "페이지 전환 등 %@개는 아직 지원하지 않습니다 (%@)": "%@ page transitions and others are not supported yet (%@)",
+  "TAKE = 들어오기 → 머무르기에서 멈춤(반복) · OUT = 나가기로 이어짐": "TAKE = In → stops in Hold (or loops) · OUT = continues into Out",
+  "머무르기 · 반복": "Hold · loop",
+  "머무르기": "Hold"
 }
