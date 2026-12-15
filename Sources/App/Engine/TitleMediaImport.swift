@@ -396,7 +396,7 @@ enum TitleMediaImport {
         if opaque || peak > 0.995 { return AlphaScan(inEnd: 0, outStart: 0, box: nil, hasAlpha: false, duration: d) }
         let full = samples.filter { $0.cov >= peak * 0.97 }
         let inEnd = full.first?.t ?? 0, outStart = full.last?.t ?? 0
-        let box = full.first?.box
+        let box = full.isEmpty ? nil : full[full.count / 2].box      // middle of the hold: the graphic at rest
         // a graphic that is complete only at the very end (no Out) or from the start (no In) gets no point
         return AlphaScan(inEnd: inEnd > step * 1.5 ? inEnd : 0,
                          outStart: outStart < d - step * 2.5 && outStart > inEnd ? outStart + step : 0,

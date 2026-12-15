@@ -110,5 +110,173 @@ do {
     check(true, "corrupted JSON does not crash")
 } catch { failures += 1; print("  FAIL Lottie threw \(error)") }
 
+
+func renderDoc(_ doc: TitleDocument, _ clock: TitleClock, media: TitleMediaCache) -> CGContext {
+    let W = 960, H = 540
+    let ctx = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4,
+                        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    TitleRenderer.draw(doc, in: ctx, width: CGFloat(W), height: CGFloat(H), anim: 1, countdown: "05:00", tickerTime: 0,
+                       images: TitleImageCache(), time: clock, media: media)
+    return ctx
+}
+func pixel(_ c: CGContext, _ fx: Double, _ fy: Double) -> (Int, Int, Int, Int) {      // fractions, top-left origin
+    let W = c.width, H = c.height
+    let p = c.data!.bindMemory(to: UInt8.self, capacity: W * H * 4)
+    let o = (min(H - 1, Int(fy * Double(H))) * W + min(W - 1, Int(fx * Double(W)))) * 4
+    return (Int(p[o]), Int(p[o + 1]), Int(p[o + 2]), Int(p[o + 3]))
+}
+func savePNG(_ c: CGContext, _ n: String) { MediaDummies.writePNG(c.makeImage()!, out.appendingPathComponent(n)) }
+func inkCount(_ c: CGContext, _ r: (Double, Double, Double, Double), white: Bool = true) -> Int {
+    var n = 0
+    for y in stride(from: r.1, to: r.1 + r.3, by: 0.004) { for x in stride(from: r.0, to: r.0 + r.2, by: 0.004) {
+        let p = pixel(c, x, y); if white ? (p.0 > 230 && p.1 > 230 && p.2 > 230) : p.3 > 0 { n += 1 } } }
+    return n
+}
+
+print("Timeline")
+do {
+    var doc = TitleDocument(template: .blank)
+    var f = TitleField(id: "A.Text", text: "A", x: 0.1, y: 0.1, w: 0.3, h: 0.1)
+    f.inDelay = 0.5; f.inDuration = 0.4; f.animIn = "slideLeft"; f.outDuration = 0.2
+    doc.fields = [f]
+    check(TitleTimeline.isTimed(doc), "own timing switches the timed path on")
+    check(!TitleTimeline.isTimed(TitleDocument(template: .lowerThird)), "built-in templates stay on the old path")
+    check(TitleTimeline.presence(f, doc, TitleClock(t: 0.2, outT: nil, rest: false)).amount == 0, "before delay: hidden")
+    check(abs(TitleTimeline.presence(f, doc, TitleClock(t: 0.7, outT: nil, rest: false)).amount - 0.5) < 0.001, "half way in")
+    check(TitleTimeline.presence(f, doc, TitleClock(t: 3, outT: 0.1, rest: false)).amount == 0.5, "half way out")
+    check(TitleTimeline.presence(f, doc, .resting).amount == 1, "resting = fully shown")
+    var v = TitleField(id: "V", kind: .video, x: 0, y: 0, w: 1, h: 1)
+    v.mediaInEnd = 0.5; v.mediaOutStart = 1.5
+    check(TitleTimeline.mediaTime(v, TitleClock(t: 0.25, outT: nil, rest: false), duration: 2) == 0.25, "media plays the In")
+    check(TitleTimeline.mediaTime(v, TitleClock(t: 9, outT: nil, rest: false), duration: 2) == 0.5, "media holds at the In end")
+    check(TitleTimeline.mediaTime(v, TitleClock(t: 9, outT: 0.2, rest: false), duration: 2) == 1.7, "Out plays from the Out point")
+    check(TitleTimeline.mediaTime(v, TitleClock(t: 9, outT: 0.6, rest: false), duration: 2) == nil, "gone after the media ends")
+    check(TitleTimeline.mediaTime(v, .resting, duration: 2) == 0.5, "editor shows the held frame")
+    v.mediaInEnd = 0; v.mediaOutStart = 0; v.mediaLoop = true
+    check(abs((TitleTimeline.mediaTime(v, TitleClock(t: 4.5, outT: nil, rest: false), duration: 2) ?? 0) - 0.5) < 1e-9, "loop")
+    // old documents decode with the new keys at their defaults
+    let old = try JSONEncoder().encode(TitleDocument(template: .lowerThird))
+    var json = try JSONSerialization.jsonObject(with: old) as! [String: Any]
+    var fs = json["fields"] as! [[String: Any]]
+    for i in fs.indices { for k in ["mediaLoop", "animIn", "inDelay", "locked", "lottieField"] { fs[i].removeValue(forKey: k) } }
+    json["fields"] = fs
+    let back = try JSONDecoder().decode(TitleDocument.self, from: JSONSerialization.data(withJSONObject: json))
+    check(back == TitleDocument(template: .lowerThird), "pre-3.0.2 title files load unchanged")
+} catch { failures += 1; print("  FAIL timeline threw \(error)") }
+
+print("Import: PNG")
+do {
+    let full = out.appendingPathComponent("dummy-full.png"), logo = out.appendingPathComponent("dummy-logo.png")
+    MediaDummies.writePNGArt(full, w: 1920, h: 1080); MediaDummies.writePNGArt(logo, w: 300, h: 200)
+    let a = try TitleMediaImport.fields(for: full), b = try TitleMediaImport.fields(for: logo, ids: Set(a.fields.map(\.id)))
+    check(a.fields.count == 1 && a.fields[0].w == 1 && a.fields[0].h == 1, "16:9 art → full-frame background")
+    check(b.fields[0].kind == .image && abs(b.fields[0].w - 300.0 / 1920) < 0.001, "logo → native size, centred")
+    check(a.fields[0].id != b.fields[0].id, "unique field ids")
+    check(b.notes.contains { $0.text.contains("알파") }, "alpha noted")
+} catch { failures += 1; print("  FAIL png threw \(error)") }
+
+print("Import: PSD")
+do {
+    let layers = [
+        TestPSDLayer(name: "bar", left: 100, top: 800, width: 900, height: 160, rgba: { _, _ in (194, 31, 47, 255) }),
+        TestPSDLayer(name: "Name", left: 130, top: 815, width: 400, height: 70, rgba: { _, _ in (255, 255, 255, 255) },
+                     text: ("HONG GILDONG", "Helvetica-Bold", 64, (1, 1, 1), 0)),
+        TestPSDLayer(name: "Role", left: 130, top: 900, width: 400, height: 40, rgba: { _, _ in (220, 220, 220, 255) },
+                     text: ("Anchor", "NoSuchFont-Regular", 34, (0.9, 0.9, 0.9), 0), effects: true),
+    ]
+    let url = out.appendingPathComponent("dummy-lower.psd")
+    try PSDWriter.write(width: 1920, height: 1080, layers: layers).write(to: url)
+    let r = try TitleMediaImport.fields(for: url)
+    check(r.fields.map(\.kind) == [.image, .text, .text], "bar → image, two type layers → text fields")
+    check(r.fields[1].text == "HONG GILDONG" && r.fields[1].fontName == "Helvetica" && r.fields[1].bold, "text, font family, bold")
+    check(abs(r.fields[1].fontSize - 64.0 / 1080) < 0.001, "font size kept")
+    check(abs(r.fields[0].x - 100.0 / 1920) < 0.001 && abs(r.fields[0].y - 800.0 / 1080) < 0.001, "positions kept")
+    check(r.fields[2].originalFont == "NoSuchFont-Regular" && r.notes.contains { $0.level == .changed && $0.text.contains("NoSuchFont") }, "missing font reported")
+    check(r.notes.contains { $0.text.contains("효과") }, "effects reported")
+    var doc = TitleDocument(template: .blank); doc.fields = r.fields
+    let c = renderDoc(doc, .resting, media: TitleMediaCache())
+    savePNG(c, "import-psd.png")
+    check(pixel(c, 0.4, 0.85).0 > 150, "bar drawn")
+    check(inkCount(c, (0.07, 0.76, 0.2, 0.06)) > 30, "editable name text drawn")
+} catch { failures += 1; print("  FAIL psd threw \(error)") }
+
+print("Import: AI / PDF")
+do {
+    let url = out.appendingPathComponent("dummy-event.pdf")
+    MediaDummies.writePDF(url)
+    let ai = out.appendingPathComponent("dummy-event.ai")
+    try? FileManager.default.removeItem(at: ai); try FileManager.default.copyItem(at: url, to: ai)
+    let r = try TitleMediaImport.fields(for: ai, extractPDFText: true)
+    check(r.fields.first?.kind == .image && FileManager.default.fileExists(atPath: r.fields[0].imagePath), "artboard → sharp image file")
+    let texts = r.fields.filter { $0.kind == .text }.map(\.text)
+    check(texts.contains("EVENT 2026") && texts.contains("DAY 1"), "text lines → text fields \(texts)")
+    let t = r.fields.first { $0.text == "EVENT 2026" }
+    check(t.map { abs($0.x - 110.0 / 1280) < 0.02 && $0.y > 0.6 && $0.y < 0.75 } == true, "text placed where it was \(t.map { "\($0.x),\($0.y)" } ?? "")")
+    check((try? TitleMediaImport.fields(for: out.appendingPathComponent("dummy-lottie.json"))) != nil, "json routed to Lottie")
+} catch { failures += 1; print("  FAIL pdf threw \(error)") }
+
+print("Import: Lottie")
+do {
+    let url = out.appendingPathComponent("dummy-lottie.json")
+    let r = try TitleMediaImport.fields(for: url)
+    check(r.fields.first?.kind == .lottie && r.fields.count == 3, "animation + 2 text fields")
+    check(abs((r.fields.first?.mediaInEnd ?? 0) - 28.0 / 60) < 0.001 && abs((r.fields.first?.mediaOutStart ?? 0) - 110.0 / 60) < 0.001, "TAKE/OUT from markers")
+    check(r.fields[1].lottieLayer == "NAME" && r.fields[1].lottieField == r.fields[0].id, "text field linked to its layer")
+    var doc = TitleDocument(template: .blank); doc.fields = r.fields
+    let media = TitleMediaCache()
+    let held = renderDoc(doc, TitleClock(t: 5, outT: nil, rest: false), media: media)
+    doc.fields[1].text = "LEE YOUNGHEE"
+    let changed = renderDoc(doc, TitleClock(t: 5, outT: nil, rest: false), media: media)
+    savePNG(held, "import-lottie-held.png"); savePNG(changed, "import-lottie-changed.png")
+    let a = inkCount(held, (0.09, 0.76, 0.4, 0.06)), b = inkCount(changed, (0.09, 0.76, 0.4, 0.06))
+    check(a > 20 && b > 20 && a != b, "edited text drawn inside the animation (\(a) → \(b))")
+    doc.fields[1].visible = false
+    check(inkCount(renderDoc(doc, TitleClock(t: 5, outT: nil, rest: false), media: media), (0.09, 0.76, 0.4, 0.06)) < a / 4, "hiding the text field hides the layer text")
+    check(inkCount(renderDoc(doc, TitleClock(t: 5, outT: 2, rest: false), media: media), (0.05, 0.7, 0.5, 0.2), white: false) == 0, "after Out: gone")
+} catch { failures += 1; print("  FAIL lottie threw \(error)") }
+
+print("Import: alpha MOV (ProRes 4444) + PNG sequence")
+do {
+    let mov = out.appendingPathComponent("dummy-lowerthird-alpha.mov")
+    try MediaDummies.writeAlphaMovie(mov)
+    let t0 = CFAbsoluteTimeGetCurrent()
+    let r = try TitleMediaImport.fields(for: mov, newTitle: true)
+    print(String(format: "  info import scan %.0f ms", (CFAbsoluteTimeGetCurrent() - t0) * 1000))
+    let v = r.fields[0]
+    check(v.kind == .video && r.fields.count == 3, "video layer + name/role text fields")
+    check(abs(v.mediaInEnd - 0.5) < 0.12, "In end found from alpha (\(v.mediaInEnd))")
+    check(abs(v.mediaOutStart - 1.5) < 0.15, "Out start found from alpha (\(v.mediaOutStart))")
+    let name = r.fields[1]
+    check(name.x > 0.05 && name.x < 0.12 && name.y > 0.72 && name.y < 0.8, "name placed on the bar (\(name.x), \(name.y))")
+    var doc = TitleDocument(template: .blank); doc.fields = r.fields
+    doc.fields[1].text = "HONG"
+    let media = TitleMediaCache()
+    let mid = renderDoc(doc, TitleClock(t: 1.0, outT: nil, rest: false), media: media)
+    savePNG(mid, "import-mov-held.png")
+    check(pixel(mid, 0.3, 0.83).0 > 150 && pixel(mid, 0.3, 0.83).3 > 200, "movie frame drawn with alpha")
+    check(pixel(mid, 0.8, 0.3).3 == 0, "transparent outside the graphic")
+    check(inkCount(mid, (name.x, name.y, name.w, name.h)) > 20, "name text on top")
+    let early = renderDoc(doc, TitleClock(t: 0.05, outT: nil, rest: false), media: media)
+    check(inkCount(early, (name.x, name.y, name.w, name.h)) == 0, "text waits for the graphic")
+    let leaving = renderDoc(doc, TitleClock(t: 3, outT: 0.3, rest: false), media: media)
+    savePNG(leaving, "import-mov-out.png")
+    check(inkCount(leaving, (name.x, name.y, name.w, name.h)) == 0, "text gone during Out")
+    check(pixel(renderDoc(doc, TitleClock(t: 3, outT: 0.8, rest: false), media: media), 0.3, 0.83).3 == 0, "gone after Out")
+    // backwards seek (re-take) works
+    _ = renderDoc(doc, TitleClock(t: 0.2, outT: nil, rest: false), media: media)
+    check(pixel(renderDoc(doc, TitleClock(t: 1.0, outT: nil, rest: false), media: media), 0.3, 0.83).3 > 200, "re-take seeks back")
+    // decode cost while playing
+    let t1 = CFAbsoluteTimeGetCurrent()
+    for i in 0..<60 { _ = renderDoc(doc, TitleClock(t: Double(i) / 30, outT: nil, rest: false), media: media) }
+    print(String(format: "  info movie layer frame (960×540 render + decode) avg %.2f ms", (CFAbsoluteTimeGetCurrent() - t1) / 60 * 1000))
+    let seq = out.appendingPathComponent("dummy-sequence")
+    MediaDummies.writeSequence(seq)
+    let s = try TitleMediaImport.fields(for: seq, newTitle: true)      // sequences play at 30 fps unless set
+    check(s.fields[0].kind == .video && s.fields[0].mediaInEnd > 0, "PNG sequence folder → video layer with In/Out")
+    var sd = TitleDocument(template: .blank); sd.fields = s.fields
+    check(pixel(renderDoc(sd, TitleClock(t: 1.0, outT: nil, rest: false), media: TitleMediaCache()), 0.3, 0.83).3 > 200, "sequence frame drawn")
+    check((try? TitleMediaImport.fields(for: out.appendingPathComponent("nope.mov"))) == nil, "missing movie → error, no crash")
+} catch { failures += 1; print("  FAIL movie threw \(error)") }
+
 print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)
