@@ -7,7 +7,12 @@ struct TitleCanvas: View {
     @Binding var selected: String?
     /// 3.0.0: a click on a box (not a drag): the editor opens that field's data link popover.
     var onTap: ((String) -> Void)? = nil
+    /// 3.0.2: local In/Out preview (drawn here only), extra selected fields, files dropped on the picture.
+    var player: TitlePreviewPlayer? = nil
+    var multi: Set<String> = []
+    var onDrop: (([URL]) -> Void)? = nil
     @Environment(\.toolSnapshot) private var snapshot
+    @ViewState private var dropTarget = false
     @ViewState private var start: TitleField? = nil
     @ViewState private var guides: [CGFloat] = []
 
@@ -25,7 +30,19 @@ struct TitleCanvas: View {
                         }
                     }
                 }
-                if snapshot {
+                if let player, player.playing {
+                    // 3.0.2: preview playback — drawn here with its own clock; the input (maybe on air) is untouched
+                    TimelineView(.animation(minimumInterval: 1.0 / 30)) { tl in
+                        let now = CACurrentMediaTime()
+                        if let c = player.clock(now, inHold: 0),
+                           let img = Self.rendered(title.document, clock: c, media: player.media) {
+                            Image(decorative: img, scale: 1).resizable()
+                        }
+                    }
+                    Text(player.label).font(.system(size: 10, weight: .heavy)).foregroundColor(.black)
+                        .padding(.horizontal, 5).padding(.vertical, 1).background(BC.amber)
+                        .padding(6).allowsHitTesting(false)
+                } else if snapshot {
                     // offscreen screenshots can't capture the live (GPU) preview: draw the document the same way instead
                     if let img = Self.rendered(title.document) { Image(decorative: img, scale: 1).resizable() }
                 } else {
@@ -38,9 +55,9 @@ struct TitleCanvas: View {
                     .allowsHitTesting(false)
                 ForEach(title.document.fields.indices, id: \.self) { i in
                     let f = title.document.fields[i]
-                    if f.visible {
+                    if f.visible && !f.isLottieText {
                         let r = CGRect(x: f.x * size.width, y: f.y * size.height, width: f.w * size.width, height: f.h * size.height)
-                        let sel = selected == f.id
+                        let sel = selected == f.id || multi.contains(f.id)
                         Rectangle()
                             .fill(Color.yellow.opacity(sel ? 0.08 : 0.001))
                             .overlay(Rectangle().stroke(sel ? Color.yellow : Color.white.opacity(0.35),
@@ -49,7 +66,8 @@ struct TitleCanvas: View {
                             .offset(x: r.minX, y: r.minY)
                             .gesture(move(i, size))
                             .onTapGesture { selected = f.id; onTap?(f.id) }
-                        if sel {
+                            .allowsHitTesting(!f.locked)
+                        if sel && !f.locked {
                             Rectangle().fill(Color.yellow).frame(width: 9, height: 9)
                                 .offset(x: r.maxX - 4.5, y: r.maxY - 4.5)
                                 .gesture(resize(i, size))
@@ -70,20 +88,37 @@ struct TitleCanvas: View {
                 .allowsHitTesting(false)
             }
             .clipped()
+            .overlay {
+                if dropTarget {
+                    RoundedRectangle(cornerRadius: 4).stroke(BC.amber, style: StrokeStyle(lineWidth: 3, dash: [8, 5]))
+                        .background(BC.amber.opacity(0.08))
+                        .overlay(Text(L("놓으면 타이틀에 넣기 — PNG · PSD · AI · Lottie · MOV")).font(.system(size: 12, weight: .bold))
+                            .padding(6).background(Color.black.opacity(0.7)).foregroundColor(.white))
+                        .allowsHitTesting(false)
+                }
+            }
+            .onDrop(of: TitleImportFlow.dropTypes, isTargeted: Binding(get: { dropTarget }, set: { dropTarget = $0 && onDrop != nil })) { providers in
+                guard let onDrop else { return false }
+                TitleImportFlow.urls(from: providers) { if !$0.isEmpty { onDrop($0) } }
+                return true
+            }
         }
         .aspectRatio(16.0 / 9.0, contentMode: .fit)
     }
 
     /// Screenshot preview: the title document drawn at 960×540 (anim 1 = fully in).
-    private static func rendered(_ doc: TitleDocument) -> CGImage? {
+    private static func rendered(_ doc: TitleDocument, clock: TitleClock = .resting, media: TitleMediaCache? = nil) -> CGImage? {
         let w = 960, h = 540
         let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
         guard let cg = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info) else { return nil }
         TitleRenderer.draw(doc, in: cg, width: CGFloat(w), height: CGFloat(h), anim: 1,
-                           countdown: TitleInput.formatCountdown(doc.countdownSeconds), tickerTime: 0, images: TitleImageCache())
+                           countdown: TitleInput.formatCountdown(doc.countdownSeconds), tickerTime: 0, images: canvasImages,
+                           time: clock, media: media)
         return cg.makeImage()
     }
+
+    private static let canvasImages = TitleImageCache()
 
     private func snap(_ values: [Double]) -> (Double, [Double]) {
         let targets: [Double] = [0, 0.05, 0.1, 0.5, 0.9, 0.95, 1]

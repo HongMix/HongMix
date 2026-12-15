@@ -10,6 +10,9 @@ struct TitleGallery: View {
     @ViewState private var pending: GTPending?
     @ViewState private var importError: String?
     @ViewState private var reading = false
+    @ViewState private var filePending: TitleImportPending?   // 3.0.2 "create from file"
+    @ViewState private var dropTarget = false
+    @ViewState private var fileError: String?
     @ViewState private var category: String = "전체"   // internal id (the Korean key, shown via L()): L() here broke English
 
     private let columns = [GridItem(.adaptive(minimum: 168, maximum: 220), spacing: 10)]
@@ -40,13 +43,34 @@ struct TitleGallery: View {
                                 }
                         }
                     }
-                    ForEach(TitleTemplate.allCases.filter { category == "전체" || $0.category.rawValue == category }) { t in
+                    if category == "전체" || category == TitleTemplate.blank.category.rawValue {
+                        tile(TitleDocument(template: .blank), title: L("빈 타이틀"))
+                            .overlay(alignment: .top) {
+                                Image(systemName: "plus").font(.system(size: 26, weight: .light))
+                                    .foregroundColor(.white.opacity(0.7)).padding(.top, 30).allowsHitTesting(false)
+                            }
+                            .help(L("빈 화면에서 시작합니다 — 편집에서 텍스트·도형·이미지·영상·Lottie를 넣으세요"))
+                        createFromFileTile
+                    }
+                    ForEach(TitleTemplate.allCases.filter { $0 != .blank && (category == "전체" || $0.category.rawValue == category) }) { t in
                         tile(TitleDocument(template: t), title: t.label)
                     }
                 }
                 .padding(2)
             }
             .frame(minHeight: 260)
+            .overlay {
+                if dropTarget {
+                    RoundedRectangle(cornerRadius: 6).stroke(BC.amber, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                        .background(BC.amber.opacity(0.08))
+                        .overlay(Text(L("놓으면 새 타이틀로 만들기 — PNG · PSD · AI · Lottie · MOV")).font(.callout.bold()).foregroundColor(BC.amber))
+                        .allowsHitTesting(false)
+                }
+            }
+            .onDrop(of: TitleImportFlow.dropTypes, isTargeted: $dropTarget) { providers in
+                TitleImportFlow.urls(from: providers) { urls in if !urls.isEmpty { createFromFiles(urls) } }
+                return true
+            }
             HStack {
                 Button(L("템플릿 파일 가져오기…")) {
                     let p = NSOpenPanel()
@@ -63,6 +87,16 @@ struct TitleGallery: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .sheet(item: $filePending) { p in
+            TitleImportReportSheet(pending: p, confirm: {
+                if var doc = p.document {
+                    if doc.name.isEmpty { doc.name = L("빈 타이틀") }
+                    selection = doc
+                    onPick(doc)
+                }
+                filePending = nil
+            }, cancel: { filePending = nil })
+        }
         .sheet(item: $pending) { p in
             GTImportSheet(result: p.result, existingNames: library.templates.map(\.name), save: { name in
                 if library.save(p.result.document, name: name) != nil {
@@ -78,10 +112,44 @@ struct TitleGallery: View {
                 pending = nil
             })
         }
+        .alert(L("파일을 가져오지 못했습니다"), isPresented: Binding(get: { fileError != nil }, set: { if !$0 { fileError = nil } })) {
+            Button(L("확인"), role: .cancel) {}
+        } message: { Text(fileError ?? "") }
         .alert(L("GT 파일을 가져오지 못했습니다"), isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
             Button(L("확인"), role: .cancel) {}
         } message: {
             Text(importError ?? "")
+        }
+    }
+
+    private var createFromFileTile: some View {
+        Button { let u = TitleImportFlow.pick(); if !u.isEmpty { createFromFiles(u) } } label: {
+            VStack(spacing: 4) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 4).fill(Color.white.opacity(0.05))
+                    RoundedRectangle(cornerRadius: 4).stroke(Color.white.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+                    VStack(spacing: 4) {
+                        Image(systemName: reading ? "hourglass" : "square.and.arrow.down").font(.system(size: 22, weight: .light))
+                        Text(L("PNG · PSD · AI · Lottie · MOV")).font(.system(size: 9)).foregroundColor(.secondary)
+                    }
+                }
+                .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                Text(L("파일에서 만들기…")).font(.system(size: 11)).lineLimit(1)
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(reading)
+        .help(L("디자인 파일이나 애프터 이펙트 렌더로 새 타이틀을 만듭니다 — 글자는 고칠 수 있는 필드가 됩니다"))
+    }
+
+    private func createFromFiles(_ urls: [URL]) {
+        reading = true
+        TitleImportFlow.read(urls, ids: [], newTitle: true) { r in
+            reading = false
+            switch r {
+            case .success(let p): filePending = p
+            case .failure(let e): fileError = e.localizedDescription
+            }
         }
     }
 
