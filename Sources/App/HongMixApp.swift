@@ -433,6 +433,7 @@ enum AfterLaunch {
     static func run(_ engine: SwitcherEngine) {
         DisplayMap.shared.start(engine: engine)
         OutputWindows.shared.start(engine: engine)
+        SwitcherCloseButton.shared.install()
         VideohubEngine.shared.start()
         ScrollBench.install()
         HyperDeckEngine.shared.start()
@@ -732,6 +733,28 @@ enum WindowCloser {
         }
         w.performClose(nil)
     }
+}
+
+/// The red close button on the switcher window quits HongMix (same as ⌘Q, so it still asks while outputs run).
+/// Without this the window only hid: HongMix's hidden helper windows kept the app running with no way back.
+final class SwitcherCloseButton: NSObject {
+    static let shared = SwitcherCloseButton()
+    private var token: Any?
+
+    func install() {
+        guard token == nil else { return }
+        hook()
+        token = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeMainNotification, object: nil, queue: .main) { [weak self] _ in self?.hook() }
+    }
+
+    private func hook() {
+        guard let w = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") ?? false }),
+              let b = w.standardWindowButton(.closeButton), b.target !== self else { return }
+        b.target = self
+        b.action = #selector(quit)
+    }
+
+    @objc private func quit() { ProjectIO.requestQuit() }
 }
 
 /// View › Modules, only with the modules layout on (Settings › General).
