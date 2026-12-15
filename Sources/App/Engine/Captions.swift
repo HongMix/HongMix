@@ -58,6 +58,8 @@ final class CaptionEngine: ObservableObject {
     @Published private(set) var status = ""
     @Published private(set) var lastText = ""
     @Published private(set) var lastTranslation = ""
+    /// 3.0.1: the last finished lines (newest first), for "add a correction" in the caption window.
+    @Published private(set) var recentLines: [CaptionHistoryLine] = []
 
     /// Spoken languages: the ones macOS speech recognition offers (SFSpeechRecognizer; the new engine where it has
     /// the language). 2.8.5: all of Europe it covers, Southeast Asia and Chinese (Mandarin, Taiwan, Cantonese).
@@ -188,6 +190,9 @@ final class CaptionEngine: ObservableObject {
     }
 
     private var glossaryTerms: [String] { settings.useGlossary ? CaptionGlossary.terms(path: settings.termsPath) : [] }
+
+    /// Re-reads the corrections list (after the in-app editor saved it).
+    func reloadCorrections() { loadCorrections() }
 
     private func loadCorrections() {
         corrections = settings.useGlossary ? CaptionGlossary.corrections(path: settings.correctionsPath) : []
@@ -801,6 +806,16 @@ final class CaptionEngine: ObservableObject {
     }
 
     private func publish(_ text: String, _ translation: String) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !t.isEmpty {
+            // a growing partial line replaces itself; a new sentence becomes a new history line
+            if let first = recentLines.first, t.hasPrefix(first.text) || first.text.hasPrefix(t) {
+                if t.count >= first.text.count { recentLines[0].text = t }
+            } else {
+                recentLines.insert(CaptionHistoryLine(time: Date(), text: t), at: 0)
+                if recentLines.count > 20 { recentLines.removeLast(recentLines.count - 20) }
+            }
+        }
         lastText = text
         lastTranslation = translation
         guard let e = engine else { return }
@@ -852,4 +867,11 @@ final class CaptionEngine: ObservableObject {
         fh.write(block.data(using: .utf8)!)
         segmentStart = end
     }
+}
+
+
+struct CaptionHistoryLine: Identifiable, Equatable {
+    let id = UUID()
+    var time: Date
+    var text: String
 }

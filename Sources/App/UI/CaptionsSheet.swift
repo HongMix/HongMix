@@ -6,6 +6,7 @@ struct CaptionsSheet: View {
     @Environment(SwitcherEngine.self) var engine
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var captions: CaptionEngine
+    @ViewState private var correcting: String?        // 3.0.1: the corrections editor ("" = just open it)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -47,6 +48,10 @@ struct CaptionsSheet: View {
                 if captions.settings.useGlossary {
                     GlossaryFileRow(title: L("용어집 (.txt, 한 줄에 하나)"), path: $captions.settings.termsPath, types: ["txt"])
                     GlossaryFileRow(title: L("교정 목록 (.csv: 원문,교정문)"), path: $captions.settings.correctionsPath, types: ["csv", "txt"])
+                    LabeledContent("") {
+                        Button(L("교정 목록 편집…")) { correcting = "" }
+                            .help(L("CSV를 따로 만들지 않고 여기서 '이렇게 들리면 → 이렇게 고침'을 고칩니다"))
+                    }
                 }
                 CaptionStyleSection(captions: captions)
             }
@@ -64,6 +69,25 @@ struct CaptionsSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(4)
             }
+            if !captions.recentLines.isEmpty {
+                GroupBox(L("최근 자막 — 잘못 들은 말은 '고칠 말 추가'")) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 3) {
+                            ForEach(captions.recentLines.prefix(20)) { l in
+                                HStack(spacing: 8) {
+                                    Text(l.time, format: .dateTime.hour().minute().second())
+                                        .font(.caption.monospacedDigit()).foregroundColor(.secondary)
+                                    Text(l.text).lineLimit(1).truncationMode(.tail)
+                                    Spacer()
+                                    Button(L("고칠 말 추가")) { correcting = l.text }.controlSize(.small)
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(height: 96)
+                }
+            }
 
             HStack {
                 Button(L("테스트 문장 보내기")) { captions.sendTest() }
@@ -77,6 +101,9 @@ struct CaptionsSheet: View {
                 .help(L("자막을 보여줄 타이틀 입력을 만듭니다 — 오버레이로 올리면 방송에 나갑니다"))
                 Spacer()
                 Button(L("닫기")) { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+            .sheet(isPresented: Binding(get: { correcting != nil }, set: { if !$0 { correcting = nil } })) {
+                CaptionCorrectionsSheet(captions: captions, addFrom: correcting ?? "") { correcting = nil }
             }
             Text(L("오디오는 맥 안에서 인식합니다(지원 언어). 번역은 macOS 번역 기능을 쓰며, 처음엔 시스템 설정 › 일반 › 언어 및 지역 › 번역 언어에서 언어를 내려받아야 합니다. '듣는 오디오'를 해설 마이크만 보낸 버스로 정하면 가장 정확합니다."))
                 .font(.caption).foregroundColor(.secondary)

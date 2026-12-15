@@ -4258,5 +4258,19 @@
   "디자인": "Design",
   "빠른 수정: 바꿀 글자·그림만 보이고 디자인은 잠깁니다 · 디자인: 레이어·정렬·효과 전부": "Quick Edit: only the text and pictures to change, the design is locked · Design: layers, alignment, effects — everything",
   "고칠 수 있는 칸만 보입니다. 디자인은 잠겨 있어 실수로 망가지지 않습니다.": "Only the editable boxes are shown. The design is locked, so it can't be broken by accident.",
-  "이 타이틀에는 고칠 수 있는 글자·그림이 없습니다. '디자인'에서 텍스트 필드를 넣으세요.": "This title has no text or pictures to edit. Add a text field in 'Design'."
+  "이 타이틀에는 고칠 수 있는 글자·그림이 없습니다. '디자인'에서 텍스트 필드를 넣으세요.": "This title has no text or pictures to edit. Add a text field in 'Design'.",
+  "자막 교정 목록": "Caption corrections",
+  "음성 인식이 잘못 알아듣는 말을 바로잡습니다. 저장하면 다음 줄부터 바로 적용됩니다 (이미 나간 자막은 바꾸지 않음).": "Fixes words speech recognition gets wrong. Saved changes apply from the next line (captions already on air are not changed).",
+  "이렇게 들리면": "Heard as",
+  "이렇게 고침": "Write as",
+  "예: 국정 감사": "e.g. grand ma",
+  "예: 국정감사": "e.g. grandma",
+  "이 줄 지우기": "Delete this line",
+  "줄 추가": "Add line",
+  "%@줄": "%@ lines",
+  "저장하고 적용": "Save and apply",
+  "교정 목록 편집…": "Edit corrections…",
+  "CSV를 따로 만들지 않고 여기서 '이렇게 들리면 → 이렇게 고침'을 고칩니다": "Edit 'heard as → write as' right here, no CSV file needed",
+  "최근 자막 — 잘못 들은 말은 '고칠 말 추가'": "Recent captions — use 'Add correction' for misheard words",
+  "고칠 말 추가": "Add correction"
 }
