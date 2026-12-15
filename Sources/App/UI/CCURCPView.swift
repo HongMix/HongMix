@@ -154,7 +154,7 @@ struct CCURCPView: View {
                         .help(L("공식 문서로 만들었지만 실제 카메라로 확인하지 못한 기능입니다. GitHub에 시험 결과를 알려 주세요."))
                 }
             }
-            Text(proto == .none ? ccu.noControlReason(c) : (err.map { Lf("카메라 응답 없음: %@", $0) } ?? CCUEngine.brandName(b)))
+            Text(proto == .none ? ccu.noControlReason(c) : (err.map { $0 == L("응답 없음") ? L("카메라 응답 없음") : Lf("카메라 응답 없음: %@", $0) } ?? CCUEngine.brandName(b)))
                 .font(.system(size: 10)).foregroundColor(err != nil ? .red : .secondary).lineLimit(1).truncationMode(.tail)
         }
         .frame(maxWidth: 360, alignment: .trailing)
