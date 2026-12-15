@@ -2,6 +2,12 @@ HongMix — Third-party software notices / 오픈소스 고지
 ================================================================
 HongMix © 2026 Hong Seunghoon (홍승훈). HongMix is an independent program. It is not affiliated with
 or endorsed by StudioCoast Pty Ltd (vMix) — "vMix" is mentioned only to describe API compatibility.
+"vMix" and "GT Title Designer" are also named to describe the optional title import (3.0.0); HongMix reads
+files the user owns with its own code and includes no vMix titles or code.
+Sony, Alpha and Cinema Line are trademarks of Sony Group Corporation. The Sony Camera Remote SDK is not
+included in this download (Sony's licence does not allow redistribution).
+Community contributions: Niels Gietelink (otiumvisuals) — ME 2, CCU window, Title Desk, AR follow, Audio
+Player and more (GitHub pull requests #123, #125–#134), contributed under the HongMix licence.
 
 FFmpeg — LGPL v3 (configured with --enable-version3, WITHOUT --enable-gpl / --enable-nonfree)
   libavcodec, libavformat, libavutil, libswscale, libswresample — dynamically linked
