@@ -10,6 +10,7 @@ HongMix's safety features come in four layers: **checks before the show → moni
 
 It opens when the app starts, and you can open it any time from **HongMix menu › Pre-show Check…** (to stop it, clear **Show at every launch** or **Settings › General › On-Air Safety › Show the pre-show check at launch**).
 
+- **Recent Projects** (3.0.1, right column — a strip on top when the window is narrow): **Continue last session** (autosave time, input and output counts) and the 10 latest projects (a thumbnail of the program when it was saved, when you last opened it, input and output counts). Click the pin to keep one on top. If a file is gone (external drive unplugged?) it says File not found (external drive?) with **Find…**. Double-click or **Open** to open; with outputs running, it asks first.
 - **This Mac**: CPU and GPU use, free memory, **Disk free**, battery and power adapter, temperature, Do Not Disturb, microphone permission, other programs using lots of CPU.
 - **Devices**: monitors, PTZ cameras, capture devices (USB 2.0 warning).
 - **Network (all connections)**: the IP assigned to each connection, link speed, and, if selected, the internet (download / upload / latency) and the public IP, plus the **Remote control addresses**.

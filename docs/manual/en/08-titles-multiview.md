@@ -287,7 +287,7 @@ Start from an empty screen, or bring in a design file or an After Effects render
 | AI · PDF | The artwork **stays vector** (sharp at any size), and the text inside it becomes one text field per line. The original text is taken out of the art so it **isn't drawn twice** (over 40 lines it stays, with a note). Hidden layers stay hidden |
 | AI · PDF layers (experimental, off) | Turn on **Experimental: import PDF/AI layers separately** in the editor's **＋ Add** menu: layers saved with Illustrator's "Create Acrobat Layers" become one picture each |
 | PSD 16/32-bit · CMYK | Imported as one flattened picture (save as 8-bit RGB for layers) |
-| vMix GT (.gtzip · .gtxml) | Positions, text, shapes, images and per-element animation as they are. Missing fonts and what isn't supported yet are in the report |
+| vMix GT (.gtzip · .gtxml) | Positions, text, shapes, images and per-element animation as they are (In / Out on a group reaches every element in it, 3.0.1). Missing fonts and what isn't supported yet are in the report |
 | Lottie .lottie (dotLottie) | Unpacked; the first animation and its pictures are imported |
 | MOGRT | The poster picture as background, text controls as text fields. The After Effects motion inside can't be drawn without AE — use the **H Title Exporter** |
 | .htitle (H Title Exporter) | AE text as editable fields, the rest as alpha video, markers as hold and Out points |
@@ -298,12 +298,13 @@ Start from an empty screen, or bring in a design file or an After Effects render
 **Using a lower third made in After Effects**
 1. **Best — Lottie**: export JSON from AE with Bodymovin (LottieFiles). Keep the text as AE text layers and you can edit it in HongMix. Add composition markers `TAKE` (where to hold) and `OUT` (where Out starts) if you can.
 2. **Rendered as video**: ProRes 4444 (alpha) MOV, MOV or MP4 without alpha, and PNG sequence folders all work. Render only the graphic without text and put the text on top as HongMix text fields. Then you never re-render to change a name.
-3. **Easiest — H Title Exporter for After Effects**: get `H Title Exporter.jsx` with **Get the After Effects script…** (gallery, or the editor's ＋ menu) and give it to the designer. In their AE, once: **Settings › Scripting & Expressions › Allow Scripts to Write Files and Access Network**. Then **File › Scripts › Run Script File…** → tick the text layers to keep editable → save, and you get a `.htitle` folder. Composition markers `IN` (or `TAKE`) and `OUT` become the hold and Out points. Drop it on HongMix and you're done. **The playout Mac needs no AE.**
+3. **Easiest — H Title Exporter for After Effects**: get `H Title Exporter.jsx` with **Get the After Effects script…** (gallery, or the editor's ＋ menu) and give it to the designer. In their AE, once: **Settings › Scripting & Expressions › Allow Scripts to Write Files and Access Network**. Then **File › Scripts › Run Script File…** → tick the text layers to keep editable → save, and you get a `.htitle` folder. Composition markers `IN` (or `TAKE`) and `OUT` become the hold and Out points. Drop it on HongMix and you're done. **The playout Mac needs no AE.** Parent (Null) motion and the Graph Editor's ease curves come along, and Drop Shadow / Glow on text stay editable (text with other effects comes in as a picture).
 4. A video field's **Hold (end of In)** and **Out starts** times set where TAKE holds and where OUT continues. With alpha, **Find hold and Out again from alpha** finds them for you.
+5. **While on air** (3.0.1): **Play the motion between IN and OUT (like After Effects)** is the default for newly imported AE, Lottie and video titles. After TAKE it plays past the IN marker up to just before the OUT marker; if the title stays on longer, it stops on the frame just before OUT. Example: IN 1.2 s · OUT 4.0 s → the light sweep from 1.2 to 4.0 s runs, then it waits on the frame just before 4.0 s. Choose **Freeze on the IN frame** for the old behavior (titles saved before 3.0.1 keep it).
 
 **Common mistakes**
 - *The font looks different.* If the font isn't on this Mac a similar one is used and the report lists it under **Changed**. Install the font.
-- *PSD effects (shadow, stroke) are missing.* Layer effects are not imported yet. Rasterize them, or use the editor's outline and shadow.
+- *PSD effects look different.* Since 3.0.1, layer masks and clipping masks are applied to the pictures, and drop shadow, stroke and color / gradient overlay are drawn as in Photoshop (on text layers they become the editable field's shadow and outline). Glow, bevel, satin, pattern and adjustment layers are left out and listed in the report. Rasterize the effect if you need it.
 - *I can't edit the Lottie text.* Text converted to shapes can't be edited; export it as text layers. A Lottie with no text at all can still get text on top with **Add field › Text**.
 
 > [!NOTE]
