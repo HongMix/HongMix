@@ -253,7 +253,7 @@ enum UISnapshots {
                         size: NSSize(width: 520, height: 470), to: path)
         case let n where n.hasPrefix("newproject"):   // New Project window, "newproject:2" = step 2 (1-3)
             let step = max(0, min(2, (Int(n.split(separator: ":").last ?? "") ?? 1) - 1))
-            let c = NewProjectChoices.current(formatID: engine.format.id, layout: BottomLayout.savedDefault(), modulesOn: ModulesLayout.on)
+            let c = NewProjectChoices.current(formatID: engine.format.id, layout: engine.bottomLayout, modulesOn: ModulesLayout.on)
             return view(NewProjectView(start: c, current: engine.format, firstLaunch: false, step: step, onCancel: {}, onStart: { _ in })
                             .background(Color(white: 0.13)), size: NSSize(width: 560, height: 520), to: path)
         case "me2settings":  // 2.9.6: Settings › ME 2 (off: the 3 steps; on: steps + details)
