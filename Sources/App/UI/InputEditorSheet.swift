@@ -39,6 +39,32 @@ struct InputEditorSheet: View {
 
         var id: String { rawValue }
 
+        /// The name shown in the list: Korean in KO (product names such as NDI, OMT, Video Cue stay as they are).
+        /// rawValue stays the stable id (Category.order, API, saved choices).
+        var title: String {
+            switch self {
+            case .video: return L("비디오")
+            case .list: return L("목록")
+            case .colour: return L("색")
+            case .desktop: return L("화면 캡처")
+            case .image: return L("이미지")
+            case .photos: return L("사진")
+            case .powerpoint: return L("PDF 슬라이드")
+            case .title: return L("타이틀")
+            case .camera: return L("카메라")
+            case .stream: return L("스트림 / SRT")
+            case .browser: return L("웹 브라우저")
+            case .audio: return L("오디오 입력")
+            case .videoCall: return L("원격 게스트")
+            case .virtualSet: return L("가상 세트")
+            case .replay: return L("인스턴트 리플레이")
+            case .clock: return L("시계")
+            case .prompter: return L("텔레프롬프터")
+            case .testSignal: return L("테스트 신호")
+            default: return rawValue
+            }
+        }
+
         /// The heading the category sits under in the list.
         enum Group: CaseIterable {
             case video, audio, media, network, content, production
@@ -264,7 +290,7 @@ struct InputEditorSheet: View {
                         if !cats.isEmpty {
                             Section(g.title) {
                                 ForEach(cats) { c in
-                                    Label(c.rawValue, systemImage: c.symbol).tag(c)
+                                    Label(c.title, systemImage: c.symbol).tag(c)
                                         .foregroundColor(c == .audioPlayer && playerExists ? .secondary : nil)
                                 }
                             }
@@ -392,7 +418,7 @@ struct InputEditorSheet: View {
             }
         default:
             Section {
-                Text(Lf("%@ 입력은 HongMix에서 아직 지원하지 않습니다.", "\(category.rawValue)"))
+                Text(Lf("%@ 입력은 HongMix에서 아직 지원하지 않습니다.", category.title))
                     .foregroundColor(.secondary)
             }
         }

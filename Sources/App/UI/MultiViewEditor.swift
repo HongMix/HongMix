@@ -225,7 +225,7 @@ struct MultiViewEditor: View {
                       systemImage: "speedometer")
                     .font(.caption).foregroundColor(.orange)
             }
-            Text(L("Output 2–4(외부 출력 · NDI · 녹화)와 디스플레이 출력 ⚙에서도 이 MultiView를 고를 수 있습니다."))
+            Text(L("출력 2–4(외부 출력 · NDI · 녹화)와 디스플레이 출력 ⚙에서도 이 MultiView를 고를 수 있습니다."))
                 .font(.caption).foregroundColor(.secondary)
         }
         .padding(16)
