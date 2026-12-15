@@ -31,19 +31,29 @@
 
 <table>
   <tr>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-vptz-en.png" width="100%" alt="Virtual PTZ"><br><b>Virtual PTZ</b><br><sub>Many shots from one camera, auto-follow</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-ai-background.png" width="100%" alt="AI background removal"><br><b>AI background removal</b><br><sub>Keep the people, no green screen</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-captions-en.png" width="100%" alt="Live AI captions + translation"><br><b>Live AI captions + translation</b><br><sub>On-device speech, 37 languages</sub></td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-test-signal-en.png" width="100%" alt="Lip-sync measurement"><br><b>Lip-sync measurement</b><br><sub>Test Signal reads A/V offset to the frame</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-scopes-en.png" width="100%" alt="Waveform & scopes"><br><b>Waveform & scopes</b><br><sub>Waveform, parade, vectorscope, histogram</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-ccu-controls-en.png" width="100%" alt="Camera Control (CCU)"><br><b>Camera Control (CCU)</b><br><sub>Paint and expose like an RCP</sub></td>
+  </tr>
+  <tr>
     <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-me2-controls-en.png" width="100%" alt="ME 2"><br><b>ME 2</b><br><sub>A second mix/effects bank</sub></td>
-    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-ccu-controls-en.png" width="100%" alt="Camera Control (CCU)"><br><b>Camera Control (CCU)</b><br><sub>Paint and expose cameras like an RCP</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-title-desk-take-bar-en.png" width="100%" alt="Title Desk"><br><b>Title Desk</b><br><sub>Data-driven titles: TAKE / NEXT</sub></td>
     <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-ar-follow.gif" width="100%" alt="AR follow"><br><b>AR follow</b><br><sub>Graphics that follow a person</sub></td>
   </tr>
   <tr>
-    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-title-desk-take-bar-en.png" width="100%" alt="Title Desk"><br><b>Title Desk</b><br><sub>Data titles: TAKE / NEXT</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-lipsync-audio-en.png" width="100%" alt="Lip sync for NDI · OMT · SRT"><br><b>Lip sync for NDI · OMT · SRT</b><br><sub>Per-input delay, gap filling</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-replay-en.png" width="100%" alt="Instant replay"><br><b>Instant replay</b><br><sub>Replay → Program transitions</sub></td>
     <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-toolviewer-en.png" width="100%" alt="ToolViewer"><br><b>ToolViewer</b><br><sub>Four tools on one screen</sub></td>
-    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-lipsync-audio-en.png" width="100%" alt="Lip sync · gap filling"><br><b>Lip sync · gap filling</b><br><sub>NDI · OMT · SRT inputs</sub></td>
   </tr>
 </table>
 
 <p align="center">
-  <img src="docs/screenshots/2.9.0/01-main-en.png" alt="HongMix main switcher: inputs, Preview, Program, transitions and the audio mixer" width="100%">
+  <img src="docs/screenshots/3.0.0/main-en.png" alt="HongMix main switcher: inputs, Preview, Program, transitions and the audio mixer" width="100%">
 </p>
 
 - ✔ **Every common pipe in and out:** SRT, RTMP, NDI® 6, DeckLink, USB capture, web pages, files and slides, all in one free installer

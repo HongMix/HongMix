@@ -31,19 +31,29 @@
 
 <table>
   <tr>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-vptz-ko.png" width="100%" alt="가상 PTZ"><br><b>가상 PTZ</b><br><sub>카메라 1대로 여러 샷, 사람 자동 추적</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-ai-background.png" width="100%" alt="AI 배경 제거"><br><b>AI 배경 제거</b><br><sub>그린스크린 없이 사람만 남김</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-captions-ko.png" width="100%" alt="실시간 AI 자막 · 번역"><br><b>실시간 AI 자막 · 번역</b><br><sub>Mac 안에서 음성 인식, 37개 언어</sub></td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-test-signal-ko.png" width="100%" alt="립싱크 측정"><br><b>립싱크 측정</b><br><sub>테스트 신호로 A/V 어긋남을 프레임 단위로</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-scopes-ko.png" width="100%" alt="웨이브폼 · 스코프"><br><b>웨이브폼 · 스코프</b><br><sub>웨이브폼, 퍼레이드, 벡터스코프, 히스토그램</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-ccu-controls-ko.png" width="100%" alt="카메라 컨트롤 (CCU)"><br><b>카메라 컨트롤 (CCU)</b><br><sub>RCP처럼 색·노출 조정</sub></td>
+  </tr>
+  <tr>
     <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-me2-controls-ko.png" width="100%" alt="ME 2"><br><b>ME 2</b><br><sub>두 번째 M/E 뱅크</sub></td>
-    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-ccu-controls-ko.png" width="100%" alt="Camera Control (CCU)"><br><b>Camera Control (CCU)</b><br><sub>RCP처럼 카메라 색·노출</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-title-desk-take-bar-ko.png" width="100%" alt="Title Desk"><br><b>Title Desk</b><br><sub>데이터 타이틀 TAKE / NEXT</sub></td>
     <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-ar-follow.gif" width="100%" alt="AR 따라가기"><br><b>AR 따라가기</b><br><sub>그래픽이 사람을 따라감</sub></td>
   </tr>
   <tr>
-    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-title-desk-take-bar-ko.png" width="100%" alt="Title Desk"><br><b>Title Desk</b><br><sub>데이터 타이틀 TAKE / NEXT</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-lipsync-audio-ko.png" width="100%" alt="NDI · OMT · SRT 립싱크"><br><b>NDI · OMT · SRT 립싱크</b><br><sub>입력별 지연, 끊김 메우기</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-replay-ko.png" width="100%" alt="인스턴트 리플레이"><br><b>인스턴트 리플레이</b><br><sub>리플레이 → Program 전환</sub></td>
     <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-toolviewer-ko.png" width="100%" alt="ToolViewer"><br><b>ToolViewer</b><br><sub>도구 4개를 한 화면에</sub></td>
-    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-lipsync-audio-ko.png" width="100%" alt="립싱크 · 끊김 메우기"><br><b>립싱크 · 끊김 메우기</b><br><sub>NDI · OMT · SRT 입력</sub></td>
   </tr>
 </table>
 
 <p align="center">
-  <img src="docs/screenshots/2.9.0/01-main-ko.png" alt="HongMix 메인 스위처: 입력, Preview, Program, 전환, 오디오 믹서" width="100%">
+  <img src="docs/screenshots/3.0.0/main-ko.png" alt="HongMix 메인 스위처: 입력, Preview, Program, 전환, 오디오 믹서" width="100%">
 </p>
 
 - ✔ **들어오고 나가는 길은 거의 다:** SRT, RTMP, NDI® 6, DeckLink, USB 캡처, 웹 페이지, 파일·슬라이드. 무료 설치 파일 하나에
