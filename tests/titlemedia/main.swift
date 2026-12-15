@@ -433,5 +433,38 @@ do {
     check(survived > 400, "PSD truncated / corrupted \(survived) ways: no crash")
 } catch { failures += 1; print("  FAIL hostile threw \(error)") }
 
+print("Text colour (3.0.1)")
+do {
+    // #FDE68A text and a #FDE68A box drawn into the same DeviceRGB buffer the program output uses: same pixels
+    var doc = TitleDocument(template: .blank)
+    var box = TitleField(id: "Box.Fill", text: "", x: 0.05, y: 0.1, w: 0.3, h: 0.5); box.kind = .shape; box.color = "#FDE68A"
+    var plain = TitleField(id: "P.Text", text: "\u{2588}\u{2588}", x: 0.4, y: 0.1, w: 0.25, h: 0.5, fontSize: 0.4); plain.color = "#FDE68A"
+    var block = plain; block.id = "B.Text"; block.x = 0.7; block.valign = "center"; block.wrap = true
+    doc.fields = [box, plain, block]
+    let W = 960, H = 540
+    for space in [("device", CGColorSpaceCreateDeviceRGB()), ("sRGB", CGColorSpace(name: CGColorSpace.sRGB)!)] {
+        let ctx = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4,
+                            space: space.1, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.setFillColor(CGColor(gray: 0, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: W, height: H))
+        TitleRenderer.draw(doc, in: ctx, width: CGFloat(W), height: CGFloat(H), anim: 1, countdown: "", tickerTime: 0,
+                           images: TitleImageCache(), time: TitleClock(), media: TitleMediaCache())
+        let px = ctx.data!.assumingMemoryBound(to: UInt8.self)
+        func at(_ fx: Double) -> [Int] {
+            // brightest pixel along the row through the middle of the field (the glyph's inside, not its edge)
+            var best = [0, 0, 0]
+            for x in Int(fx * Double(W))..<Int((fx + 0.25) * Double(W)) {
+                let o = (H / 2 - 30) * W * 4 + x * 4      // rows are top-down in this buffer
+                let c = [Int(px[o]), Int(px[o + 1]), Int(px[o + 2])]
+                if c.reduce(0, +) > best.reduce(0, +) { best = c }
+            }
+            return best
+        }
+        let b = at(0.05), p = at(0.4), k = at(0.7)
+        print("    \(space.0): box \(b) · text \(p) · block text \(k)")
+        check(b == [253, 230, 138], "\(space.0): box #FDE68A exact \(b)")
+        check(p == b && k == b, "\(space.0): text same as box: \(p) \(k)")
+    }
+}
+
 print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)
