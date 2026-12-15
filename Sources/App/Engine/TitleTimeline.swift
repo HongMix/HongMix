@@ -10,11 +10,57 @@ struct TitleClock: Equatable {
     var t: Double = 0
     var outT: Double? = nil
     var rest = true
+    /// 3.0.1: fields whose text just changed (data / SetText) → seconds since, and the text before.
+    var changes: [String: TitleChange] = [:]
 
     static let resting = TitleClock()
 }
 
+struct TitleChange: Equatable {
+    var t: Double
+    var old: String
+}
+
 enum TitleTimeline {
+    static let loopEffects = ["pulse", "blink", "float"]
+
+    /// The passes to draw for a field: normally itself once (nil = its normal presence). During a
+    /// "data changed" animation: the old text going out then the new one coming in ("cross": both at once).
+    static func changePasses(_ f: TitleField, _ doc: TitleDocument, _ c: TitleClock)
+        -> [(TitleField, Double?, TitleAnimation?)] {
+        guard !f.animChange.isEmpty, let ch = c.changes[f.id], !c.rest, c.outT == nil else { return [(f, nil, nil)] }
+        let d = inDuration(f, doc)
+        let p = max(0, min(1, ch.t / d))
+        if p >= 1 { return [(f, nil, nil)] }
+        var old = f
+        old.text = ch.old
+        if f.animChange == "cross" {
+            return [(old, 1 - p, .fade), (f, p, .fade)]
+        }
+        let eff = TitleAnimation(rawValue: f.animChange) ?? .fade
+        return p < 0.5 ? [(old, 1 - p * 2, eff)] : [(f, (p - 0.5) * 2, eff)]
+    }
+
+    /// A gentle repeating motion while the field is fully in. Returns an alpha factor.
+    static func applyLoop(_ kind: String, t: Double, rect: CGRect, H: CGFloat, in cg: CGContext) -> CGFloat {
+        let w = sin(t * 2 * .pi / 1.6)
+        switch kind {
+        case "pulse":
+            let s = CGFloat(1 + 0.025 * w)
+            cg.translateBy(x: rect.midX, y: rect.midY)
+            cg.scaleBy(x: s, y: s)
+            cg.translateBy(x: -rect.midX, y: -rect.midY)
+            return 1
+        case "blink":
+            return CGFloat(0.8 + 0.2 * cos(t * 2 * .pi / 1.6))
+        case "float":
+            cg.translateBy(x: 0, y: CGFloat(w) * H * 0.004)
+            return 1
+        default:
+            return 1
+        }
+    }
+
     /// The document uses per-field timing (some field has its own animation, delay, media …).
     static func isTimed(_ doc: TitleDocument) -> Bool { doc.fields.contains { $0.hasOwnTiming } }
 
@@ -81,6 +127,8 @@ enum TitleTimeline {
     static func isMoving(_ doc: TitleDocument, _ c: TitleClock, durations: (TitleField) -> Double) -> Bool {
         if c.rest { return false }
         for f in doc.fields where f.visible {
+            if !f.animLoop.isEmpty && c.outT == nil { return true }
+            if !f.animChange.isEmpty, let ch = c.changes[f.id], ch.t < inDuration(f, doc) + 0.05 { return true }
             if f.kind == .video || f.kind == .lottie {
                 let d = durations(f)
                 if d <= 0 { continue }

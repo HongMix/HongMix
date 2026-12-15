@@ -342,6 +342,9 @@ enum GTImporter {
         // animations: the document-level in / out effect
         let (effect, seconds, inCount) = transition(gt.animations)
         let perElement = applyElementAnimations(gt.animations, to: &doc.fields, fieldOf: fieldOfElement)
+        let (loops, changes) = applyStoryboardExtras(gt.animations, to: &doc.fields, fieldOf: fieldOfElement)
+        if loops > 0 { add(.approx, Lf("연속(Continuous) 애니메이션 %@개 → 필드 '반복' (숨쉬기·깜빡임·떠 있기 중 가까운 것)", "\(loops)")) }
+        if changes > 0 { add(.exact, Lf("데이터 바뀔 때(DataChanging/DataChanged) %@개 → 필드 '데이터 바뀔 때' 애니메이션", "\(changes)")) }
         if let effect {
             doc.inOutEffect = effect
             doc.animateSeconds = seconds
@@ -353,11 +356,11 @@ enum GTImporter {
             }
         }
         if !seqLayerNames.isEmpty { add(.exact, Lf("이미지 시퀀스 → 반복 재생 영상 레이어: %@", names(seqLayerNames))) }
-        let other = Dictionary(grouping: gt.animations.filter { !isTransition($0.storyboard) }, by: { $0.storyboard })
+        let other = Dictionary(grouping: gt.animations.filter { !isTransition($0.storyboard) && !isExtra($0.storyboard) }, by: { $0.storyboard })
         if !other.isEmpty {
             let kinds = Set(other.values.flatMap { $0.map(\.kind) }).sorted().joined(separator: ", ")
             let n = other.values.reduce(0) { $0 + $1.count }
-            add(.missing, Lf("페이지·연속·데이터 전환 %@개는 아직 지원하지 않습니다 (%@)", "\(n)", kinds))
+            add(.missing, Lf("페이지 전환 등 %@개는 아직 지원하지 않습니다 (%@)", "\(n)", kinds))
         }
         let loose = gt.animations.filter { isTransition($0.storyboard) && !isUsedKind($0.kind) }
         if !loose.isEmpty {
@@ -443,6 +446,36 @@ enum GTImporter {
             }
         }
         return usable.count
+    }
+
+    static func isExtra(_ storyboard: String) -> Bool {
+        let l = storyboard.lowercased()
+        return l == "continuous" || l == "datachanging" || l == "datachanged"
+    }
+
+    /// 3.0.1: Continuous → the field's loop; DataChanging / DataChanged → its "when the data changes" effect.
+    static func applyStoryboardExtras(_ anims: [GTAnimation], to fields: inout [TitleField], fieldOf: [String: Int]) -> (Int, Int) {
+        var loops = 0, changes = Set<Int>()
+        for a in anims {
+            guard let i = fieldOf[a.object.lowercased()] else { continue }
+            switch a.storyboard.lowercased() {
+            case "continuous":
+                let k = a.kind.lowercased()
+                fields[i].animLoop = k.contains("blink") || k.contains("fade") || k.contains("flash") || k.contains("opacity") ? "blink"
+                                   : k.contains("fly") || k.contains("move") || k.contains("slide") ? "float" : "pulse"
+                loops += 1
+            case "datachanged", "datachanging":
+                guard fields[i].kind == .text else { continue }
+                // the DataChanged (new text in) effect wins over DataChanging (old text out)
+                if a.storyboard.lowercased() == "datachanged" || fields[i].animChange.isEmpty {
+                    let e = effect(for: a)
+                    fields[i].animChange = e == "none" ? "cross" : e
+                }
+                changes.insert(i)
+            default: continue
+            }
+        }
+        return (loops, changes.count)
     }
 
     static func effect(for a: GTAnimation) -> String {

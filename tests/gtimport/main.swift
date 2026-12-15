@@ -162,6 +162,7 @@ let lowerThirdXML = """
   <Storyboard Type="TransitionOut"><Storyboard.Animations><Fade Object="Group A"/></Storyboard.Animations></Storyboard>
   <Storyboard Type="Page1"><Storyboard.Animations><Zoom Object="Live Dot"/></Storyboard.Animations></Storyboard>
   <Storyboard Type="Continuous"><Storyboard.Animations><Blink Object="Live Dot" Speed="0.5"/></Storyboard.Animations></Storyboard>
+  <Storyboard Type="DataChanged"><Storyboard.Animations><Fly Object="Name" Direction="Bottom" Duration="0.4"/></Storyboard.Animations></Storyboard>
 </Composition>
 """
 
@@ -210,7 +211,7 @@ do {
     check(gt.elements[0].fill?.stops.count == 3, "three gradient stops")
     check(gt.elements[5].unsupported == ["Mask"], "Mask noted: \(gt.elements[5].unsupported)")
     check(gt.elements[3].shadow, "shadow flag")
-    check(gt.animations.count == 5, "five animations, got \(gt.animations.count)")
+    check(gt.animations.count == 6, "six animations, got \(gt.animations.count)")
     check(gt.animations.contains { $0.storyboard == "TransitionIn" && $0.kind == "Expand" && near($0.delay, 0.2) }, "Expand in the default storyboard")
     check(gt.animations.contains { $0.storyboard == "Continuous" && $0.kind == "Blink" }, "Continuous Blink")
     // nested layers add up
@@ -320,6 +321,8 @@ do {
           "gradient stops incl. alpha: \(bar.gradient)")
     check(near(bar.gradX1, 1) && near(bar.gradY1, 0), "gradient direction")
     let dot = field(d, "Live Dot.Fill")!
+    check(dot.animLoop == "blink", "GT Continuous Blink → field loop 'blink'")
+    check(field(d, "Name.Text")?.animChange == TitleAnimation.slideUp.rawValue, "GT DataChanged Fly → 'when the data changes' slide up")
     check(dot.ellipse && near(dot.borderWidth, 6.0 / 1080) && dot.borderColor == "#FFFFFF", "ellipse with outline")
     let tilt = field(d, "Tilt.Fill")!
     check(near(tilt.opacity, 0.5) && near(tilt.rotation, 90, 0.01), "opacity, rotation in degrees: \(tilt.rotation)")
@@ -341,7 +344,8 @@ do {
     check(has(.approx, "1") , "approx: group flattened")
     check(has(.missing, "Mask"), "missing: Mask")
     check(has(.missing, "Wobble"), "missing: unknown element")
-    check(has(.missing, "Blink") && has(.missing, "Zoom"), "missing: page / continuous animations")
+    check(has(.missing, "Zoom") && !has(.missing, "Blink"), "missing: page animation only (Continuous is mapped now)")
+    check(has(.approx, "Continuous") && has(.exact, "DataChang"), "report: Continuous → loop, DataChanged → change animation")
     check(rep.fidelity > 40 && rep.fidelity < 100, "fidelity is a plausible number: \(rep.fidelity)")
     // the title round-trips through JSON (.bmtitle) with the new fields
     let enc = JSONEncoder(); enc.outputFormatting = [.sortedKeys]

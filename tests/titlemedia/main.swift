@@ -287,6 +287,34 @@ do {
     check((try? TitleMediaImport.fields(for: out.appendingPathComponent("nope.mov"))) == nil, "missing movie → error, no crash")
 } catch { failures += 1; print("  FAIL movie threw \(error)") }
 
+print("Timeline: loop + when the data changes")
+do {
+    var f = TitleField(id: "Name", kind: .text, text: "NEW", x: 0.1, y: 0.7, w: 0.5, h: 0.1)
+    f.animChange = TitleAnimation.fade.rawValue; f.inDuration = 0.4
+    var doc = TitleDocument(template: .blank); doc.fields = [f]
+    check(f.hasOwnTiming && TitleTimeline.isTimed(doc), "change/loop make the field timed")
+    var c = TitleClock(t: 5, outT: nil, rest: false)
+    check(TitleTimeline.changePasses(f, doc, c).count == 1 && TitleTimeline.changePasses(f, doc, c)[0].1 == nil, "no change → one normal pass")
+    c.changes["Name"] = TitleChange(t: 0.1, old: "OLD")
+    let p1 = TitleTimeline.changePasses(f, doc, c)
+    check(p1.count == 1 && p1[0].0.text == "OLD" && abs((p1[0].1 ?? 0) - 0.5) < 0.01, "first half: old text going out")
+    c.changes["Name"] = TitleChange(t: 0.3, old: "OLD")
+    let p2 = TitleTimeline.changePasses(f, doc, c)
+    check(p2.count == 1 && p2[0].0.text == "NEW" && abs((p2[0].1 ?? 0) - 0.5) < 0.01, "second half: new text coming in")
+    check(TitleTimeline.isMoving(doc, c, durations: { _ in 0 }), "running change keeps the title redrawing")
+    c.changes["Name"] = TitleChange(t: 0.5, old: "OLD")
+    check(!TitleTimeline.isMoving(doc, c, durations: { _ in 0 }), "finished change → still again")
+    f.animChange = "cross"; doc.fields = [f]
+    c.changes["Name"] = TitleChange(t: 0.2, old: "OLD")
+    check(TitleTimeline.changePasses(f, doc, c).count == 2, "crossfade draws both texts")
+    var g = f; g.animChange = ""; g.animLoop = "pulse"; doc.fields = [g]
+    check(TitleTimeline.isMoving(doc, TitleClock(t: 9, outT: nil, rest: false), durations: { _ in 0 }), "loop keeps moving while in")
+    check(!TitleTimeline.isMoving(doc, TitleClock(t: 9, outT: 5, rest: false), durations: { _ in 0 }), "loop stops after Out")
+    let m = TitleMediaCache()
+    let a = renderDoc(doc, TitleClock(t: 0.4, outT: nil, rest: false), media: m), b = renderDoc(doc, TitleClock(t: 0.8, outT: nil, rest: false), media: m)
+    check(inkCount(a, (0.1, 0.7, 0.5, 0.1)) != inkCount(b, (0.1, 0.7, 0.5, 0.1)), "pulse changes the drawing over time")
+} 
+
 print("Import: .htitle (H Title Exporter package)")
 do {
     let pkg = out.appendingPathComponent("lower.htitle")

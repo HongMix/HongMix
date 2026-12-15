@@ -96,11 +96,14 @@ struct TitleField: Codable, Equatable, Identifiable {
     var outDuration: Double = 0
     var showUntil: Double = 0           // > 0: goes out by itself this many seconds after the take
     var locked = false                  // editor: can't be selected / moved on the canvas
+    // 3.0.1 (vMix GT storyboards Continuous / DataChanging·DataChanged)
+    var animLoop = ""                   // "" none · pulse · blink · float — while the field is fully in
+    var animChange = ""                 // "" none · a TitleAnimation raw value (old text goes out, new comes in) · "cross"
 
     /// Uses the per-field timeline (anything else draws exactly as before 3.0.2).
     var hasOwnTiming: Bool {
         !animIn.isEmpty || !animOut.isEmpty || inDelay > 0 || inDuration > 0 || outDelay > 0 || outDuration > 0
-            || showUntil > 0 || kind == .video || kind == .lottie
+            || showUntil > 0 || kind == .video || kind == .lottie || !animLoop.isEmpty || !animChange.isEmpty
     }
     var isLottieText: Bool { !lottieField.isEmpty }
 
@@ -189,6 +192,8 @@ struct TitleField: Codable, Equatable, Identifiable {
         outDuration = c.value(.outDuration, d.outDuration)
         showUntil = c.value(.showUntil, d.showUntil)
         locked = c.value(.locked, d.locked)
+        animLoop = c.value(.animLoop, d.animLoop)
+        animChange = c.value(.animChange, d.animChange)
     }
 
     // small builders used by the template definitions
@@ -263,11 +268,30 @@ final class TitleInput: InputSource {
     private var takeAt: CFTimeInterval = 0
     private var outAt: CFTimeInterval = 0
     private let media = TitleMediaCache()
+    // 3.0.1 "when the data changes" animation (stateLock): last text seen per field, running changes
+    private var seenText: [String: String] = [:]
+    private var changeAt: [String: (at: CFTimeInterval, old: String)] = [:]
 
     /// Caller holds stateLock.
     private func timelineClock(_ now: CFTimeInterval) -> TitleClock {
         guard takeAt > 0 else { return .resting }
-        return TitleClock(t: now - takeAt, outT: outAt > 0 ? now - outAt : nil, rest: false)
+        var c = TitleClock(t: now - takeAt, outT: outAt > 0 ? now - outAt : nil, rest: false)
+        for (id, ch) in changeAt { c.changes[id] = TitleChange(t: now - ch.at, old: ch.old) }
+        return c
+    }
+
+    /// Caller holds stateLock. Starts a change animation for every taken field whose text changed.
+    private func noteTextChanges(_ doc: TitleDocument, now: CFTimeInterval) {
+        for f in doc.fields where !f.animChange.isEmpty && f.kind == .text {
+            if let old = seenText[f.id], old != f.text, takeAt > 0, outAt == 0 {
+                changeAt[f.id] = (now, old)
+            }
+            seenText[f.id] = f.text
+        }
+        for (id, ch) in changeAt {
+            let dur = doc.fields.first { $0.id == id }.map { TitleTimeline.inDuration($0, doc) } ?? 0
+            if now - ch.at > dur + 0.05 { changeAt[id] = nil }
+        }
     }
     private var tickerOrigin: CFTimeInterval = CACurrentMediaTime()
     private var docSnapshot: TitleDocument          // render-thread copy (stateLock)
@@ -352,6 +376,9 @@ final class TitleInput: InputSource {
         let doc = docSnapshot
         let animating = animStart > 0 && now - animStart < max(0.05, doc.animateSeconds) + 0.05
         let capAnimating = capStart > 0 && now - capStart < (capFrame?.style.animationMs ?? 0) / 1000 + 0.05
+        if !docSnapshot.fields.isEmpty, docSnapshot.fields.contains(where: { !$0.animChange.isEmpty }) {
+            noteTextChanges(doc, now: now)
+        }
         let clock = timelineClock(now)
         var needs = dirty || animating || capAnimating
         dirty = false
@@ -534,7 +561,11 @@ final class TitleInput: InputSource {
         animFrom = out ? 1 : 0
         animTo = out ? 0 : 1
         animStart = CACurrentMediaTime()
-        if out { outAt = animStart } else { takeAt = animStart; outAt = 0 }
+        if out { outAt = animStart } else {
+            takeAt = animStart; outAt = 0
+            changeAt = [:]
+            seenText = Dictionary(docSnapshot.fields.map { ($0.id, $0.text) }, uniquingKeysWith: { a, _ in a })
+        }
         stateLock.unlock()
     }
 
@@ -980,9 +1011,12 @@ enum TitleRenderer {
         cg.saveGState()
         cg.translateBy(x: 0, y: H)
         cg.scaleBy(x: 1, y: -1)
-        for f in doc.fields where f.visible && !f.isLottieText {
+        for f0 in doc.fields where f0.visible && !f0.isLottieText {
+          // a running "data changed" animation draws the old text going out, then the new one coming in
+          for (f, changeAmount, changeEffect) in TitleTimeline.changePasses(f0, doc, time) {
             let rect = CGRect(x: f.x * W, y: f.y * H, width: f.w * W, height: f.h * H)
-            let (amount, effect) = TitleTimeline.presence(f, doc, time)
+            var (amount, effect) = TitleTimeline.presence(f, doc, time)
+            if let ca = changeAmount, amount >= 0.999 { amount = ca; effect = changeEffect }
             if amount <= 0.001 && !(f.kind == .video || f.kind == .lottie) { continue }
             cg.saveGState()
             var alpha: CGFloat = 1
@@ -995,6 +1029,9 @@ enum TitleRenderer {
                 alpha = TitleTimeline.apply(effect, amount: amount, rect: rect, W: W, H: H, in: cg)
             }
             if alpha <= 0.001 { cg.restoreGState(); continue }
+            if amount >= 0.999, changeAmount == nil, !f.animLoop.isEmpty {
+                alpha *= TitleTimeline.applyLoop(f.animLoop, t: time.rest ? 0 : time.t, rect: rect, H: H, in: cg)
+            }
             cg.setAlpha(alpha * CGFloat(max(0, min(1, f.opacity))))
             if f.rotation != 0 {
                 cg.translateBy(x: rect.midX, y: rect.midY)
@@ -1004,6 +1041,7 @@ enum TitleRenderer {
             drawContent(f, rect: rect, W: W, H: H, in: cg, doc: doc, countdown: countdown, clock: clock,
                         tickerTime: tickerTime, images: images, time: time, media: media)
             cg.restoreGState()
+          }
         }
         cg.restoreGState()
     }

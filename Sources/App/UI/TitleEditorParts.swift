@@ -386,6 +386,25 @@ struct TitleFieldTiming: View {
                     number(L("길이"), $title.document.fields[index].outDuration, 0...5, zeroText: L("문서 설정"))
                 }
                 HStack(spacing: 10) {
+                    Picker(L("반복"), selection: $title.document.fields[index].animLoop) {
+                        Text(L("없음")).tag("")
+                        Text(L("숨쉬기 (크기)")).tag("pulse")
+                        Text(L("깜빡임 (밝기)")).tag("blink")
+                        Text(L("떠 있기 (위아래)")).tag("float")
+                    }
+                    .fixedSize()
+                    .help(L("다 들어온 뒤 계속 부드럽게 움직입니다 (vMix GT의 Continuous)"))
+                    if f.kind == .text {
+                        Picker(L("데이터 바뀔 때"), selection: $title.document.fields[index].animChange) {
+                            Text(L("없음 (바로 바뀜)")).tag("")
+                            Text(L("겹쳐 바뀌기")).tag("cross")
+                            ForEach(TitleAnimation.allCases) { Text($0.label).tag($0.rawValue) }
+                        }
+                        .fixedSize()
+                        .help(L("방송 중 글자가 바뀌면(데이터 연결·SetText·데스크) 옛 글자가 나가고 새 글자가 들어옵니다"))
+                    }
+                }
+                HStack(spacing: 10) {
                     number(L("자동으로 나가기"), $title.document.fields[index].showUntil, 0...600, zeroText: L("안 함"))
                     Text(L("초 뒤 (TAKE부터)")).font(.caption).foregroundColor(.secondary)
                     Spacer()
@@ -394,6 +413,7 @@ struct TitleFieldTiming: View {
                         title.document.fields[index].inDelay = 0; title.document.fields[index].inDuration = 0
                         title.document.fields[index].outDelay = 0; title.document.fields[index].outDuration = 0
                         title.document.fields[index].showUntil = 0
+                        title.document.fields[index].animLoop = ""; title.document.fields[index].animChange = ""
                     }
                     .disabled(!f.hasOwnTiming || f.kind == .video || f.kind == .lottie)
                 }
