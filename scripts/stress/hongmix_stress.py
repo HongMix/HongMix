@@ -400,7 +400,8 @@ class Runner:
                        "signalLost": {str(k): v.get("signalLost") for k, v in s["inputStats"].items()},
                        "active": s["active"], "recording": s["recording"]}
                 self.samples.append(rec)
-                self.log.write("sample", **{k: v for k, v in rec.items() if k != "positions"})
+                self.log.write("sample", **{k: v for k, v in rec.items() if k != "positions"},
+                               clipPos={t: v[0] for t, v in rec["positions"].items() if t in self.titles})   # clip-stall diagnosis
             except Exception as e:
                 self.log.write("error", where="sample", msg=str(e)[:200])
             self.stop_sampling.wait(self.args.interval)
@@ -784,7 +785,7 @@ class Runner:
             for title, (pos, dur, _) in s.get("positions", {}).items():
                 if title in self.titles and not title.endswith(".png"):
                     by_title.setdefault(title, []).append((s["t"], pos, dur))
-        stuck = []
+        stuck, stuck_windows = [], []
         for title, seq in by_title.items():
             total += 1
             # every 30 s window must show progress (a looping clip never stops)
@@ -797,13 +798,13 @@ class Runner:
                     moved = True
                 if t1 - win_start >= 30:
                     if not moved and not self.in_restart(win_start, t1):
-                        ok = False
+                        ok = False; stuck_windows.append((title, round(win_start), round(t1)))
                     win_start = None
             moving += ok
             if not ok:
                 stuck.append(title)
         pct = round(100 * moving / total, 1) if total else None
-        self.results["tests"]["clipsKeepPlaying"] = {"pct": pct, "stuck": stuck}
+        self.results["tests"]["clipsKeepPlaying"] = {"pct": pct, "stuck": stuck, "stuckWindows": stuck_windows[:8]}
         return pct
 
     def check_recordings(self):

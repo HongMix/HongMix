@@ -700,7 +700,15 @@ final class ImageInput: InputSource {
     override func start() {
         let path = (config.imagePath as NSString).expandingTildeInPath
         genLock.lock(); loadGen += 1; let gen = loadGen; genLock.unlock()
-        if loadsSynchronously { load(path, gen: gen); return }
+        if loadsSynchronously {
+            // 3.0.1: never read the file on the main thread (a NAS that hangs or a macOS folder-access prompt
+            // froze the whole app — API, tally, Companion — for minutes in a soak). Load beside it and wait at most
+            // 0.25 s: a local still is ready in the same pass as before; a slow one appears when it has loaded.
+            let done = DispatchSemaphore(value: 0)
+            DispatchQueue.global(qos: .userInteractive).async { [self] in load(path, gen: gen); done.signal() }
+            _ = done.wait(timeout: .now() + 0.25)
+            return
+        }
         postStatus(Int32(MC_STATE_CONNECTING), L("불러오는 중…"))
         Self.loadQueue.async { [weak self] in self?.load(path, gen: gen) }
     }
