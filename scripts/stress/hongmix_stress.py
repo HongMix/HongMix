@@ -22,13 +22,16 @@ PING_BG = "http://127.0.0.1:8088/api/ping-bg"   # 2.9.6: answered off HongMix's 
 _pw = os.environ.get("HONGMIX_API_PASSWORD", "")
 AUTH = ("Basic " + __import__("base64").b64encode((":" + _pw).encode()).decode()) if _pw else ""
 BUNDLE = os.environ.get("HONGMIX_BUNDLE", "com.hongseunghoon.HongMix")   # QC copy: its own id
-SESSION = os.path.expanduser("~/Library/Application Support/HongMix/last-session.bmix")
+# HONGMIX_FAKE_HOME: the app runs with CFFIXED_USER_HOME there (session, incidents, recordings stay out of the operator's home)
+FAKE_HOME = os.environ.get("HONGMIX_FAKE_HOME")
+HOME_DIR = FAKE_HOME or os.path.expanduser("~")
+SESSION = os.path.join(HOME_DIR, "Library/Application Support/HongMix/last-session.bmix")
 SRT_PORT = 9119
 SRT_OUT_PORT = 9201          # STREAM output → a local ffmpeg listener (nothing leaves the Mac)
 WEB_PORT = 8766              # local page for the Browser input
 NDI_NAME = "HongMix Stress"
 # HONGMIX_STRESS_BACKGROUND=1: launch with open -g (HongMix stays behind the frontmost app; the screen is not taken)
-OPEN_BG = ["-g"] if os.environ.get("HONGMIX_STRESS_BACKGROUND") == "1" else []
+OPEN_BG = (["-g"] if os.environ.get("HONGMIX_STRESS_BACKGROUND") == "1" else []) + (["--env", "CFFIXED_USER_HOME=" + FAKE_HOME] if FAKE_HOME else [])
 NDI_COUNT = 6
 NDI_LIB = "/Library/NDI SDK for Apple/lib/macOS/libndi.dylib"
 
@@ -142,7 +145,7 @@ class HangWatch:
     ~/Movies/HongMix/Incidents too; `sample` is the outside view). At the end, this run's uiHang incident folders are
     copied into the run folder with their stacks demangled (`xcrun swift-demangle`)."""
 
-    INCIDENTS = os.path.expanduser("~/Movies/HongMix/Incidents")
+    INCIDENTS = os.path.join(HOME_DIR, "Movies/HongMix/Incidents")
 
     def __init__(self, folder, log, pid_fn):
         self.folder, self.log, self.pid_fn = folder, log, pid_fn

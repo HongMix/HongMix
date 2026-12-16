@@ -28,7 +28,7 @@ for _ in range(40):
     time.sleep(1.5); ev=re.search(r'<hmReplay[^>]*>',tlib.state()).group(0)
     if 'exporting="0"' in ev: break
 new=[f for f in set(glob.glob(REG+"/**/*", recursive=True))-before if os.path.isfile(f)]
-new+= [f for f in glob.glob(os.path.expanduser("~/Movies/HongMix*/**/*"),recursive=True) if os.path.getmtime(f)>time.time()-120]
+new+= [f for f in glob.glob(os.path.join(os.environ.get("HONGMIX_FAKE_HOME") or os.path.expanduser("~"), "Movies/HongMix*/**/*"),recursive=True) if os.path.getmtime(f)>time.time()-120]
 print("new files", new)
 vids=[f for f in new if f.lower().endswith((".mp4",".mov"))]
 if vids:

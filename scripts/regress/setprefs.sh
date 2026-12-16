@@ -2,7 +2,7 @@
 # Clean test prefs for the regression run. This DELETES the main app's defaults domain:
 # back up both domains (main + Backstage) and Application Support first, restore byte-for-byte afterwards.
 if [ "$HONGMIX_PREFS_BACKED_UP" != "1" ]; then echo "back up the operator's settings first, then HONGMIX_PREFS_BACKED_UP=1 $0" >&2; exit 1; fi
-D=com.hongseunghoon.HongMix
+D=${HONGMIX_BUNDLE:-com.hongseunghoon.HongMix}   # QC copy: its own domain (operator settings untouched)
 LANGV=${1:-ko}
 defaults delete $D >/dev/null 2>&1
 defaults write $D apiEnabled -bool true
