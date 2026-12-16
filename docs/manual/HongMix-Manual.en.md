@@ -261,7 +261,7 @@ The main window has the layout broadcast switchers use: PREVIEW and PROGRAM on t
 ### Menu bar
 
 - **HongMix** menu: **Settings…** (⌘,), **Audio Unit plugins…**, **Pre-show Check…**, **Show Log**, **Quit HongMix**.
-- **File**: **New Project** (⌘N), **Open Project…** (⌘O), **Open Recent** (last 10, 3.0.1), **Save Project…** (⌘S), **Close Window** (⌘W). Projects autosave every 5 seconds and keep the 3 most recent session backups.
+- **File**: **Turn On Features…** (⌘N, 3.0.1), **New Project…** (⌘⇧N, 3.0.1, asks first), **Open Project…** (⌘O), **Open Recent** (last 10, 3.0.1), **Save Project…** (⌘S), **Close Window** (⌘W). Projects autosave every 5 seconds and keep the 3 most recent session backups.
 - **The switcher window's red close button** (3.0.1): by default it only hides the window; outputs, recording and streaming go on. Click the Dock icon or choose **Window › HongMix** to bring it back. Turn on **Settings › General › Red close button quits HongMix** to make it quit like ⌘Q (asks while outputs run, the session is saved).
 - **View › Modules**: add modules when the modules layout is on ([Appearance in Chapter 15](#appearance)).
 - **Window**: all the tool windows (Rundown, Data Sources, Audio Mixer, Replay, Scopes, PTZ Control, MultiView, Talent Cue, Remote Studio, Teleprompter, Scripts, Video Cue, MultiLayouts, plus Videohub, HyperDeck and Remote Guests when enabled), and **Zoom In** (⌘+) / **Zoom Out** (⌘−) / **Actual Size** (⌘0) for the interface.
@@ -272,6 +272,55 @@ The main window has the layout broadcast switchers use: PREVIEW and PROGRAM on t
 > [!TIP]
 > **Use it when — interface zoom**
 > Text is too small on a 4K monitor, or tiles overflow on a laptop screen: adjust with ⌘+ / ⌘−. It only zooms as far as fits on the screen.
+
+### Turn On Features (⌘N)
+
+<p align="center"><img src="../../screenshots/3.0.1/features-en.png" width="760" alt="Turn On Features window"></p>
+
+Turn on the features you want in one place. Open it with **File › Turn On Features…** (⌘N), the top of the Tools menu, or the **[Turn On Features…]** button on the start window. This window never changes the project, outputs or recording.
+
+**Example: to use a HyperDeck**
+1. Press ⌘N.
+2. On the HyperDeck row, click **[Turn On & Open]**.
+3. The HyperDeck window opens. From then on, **[Open]** brings it up directly.
+
+<p align="center"><img src="../../screenshots/3.0.1/features-turn-on-open-ko.gif" width="760" alt="Turn On & Open in action"></p>
+
+- 41 features are grouped as **Audio / Cameras / Graphics & Show / Devices & Links / Monitoring / Labs**. Use the search field at the top; the badge at the top right shows whether you are on air.
+- Each row has an icon, a name, a status line (for example "Recording 3 · Connected 4", "In a call: 2", "Not in use") and one button.
+
+| State | Button |
+|---|---|
+| Off | **[Turn On & Open]** (turns it on and opens its window) |
+| Feature without a window | **[Turn On]** → shows "On" |
+| On | **[Open]**, or **[Forward]** if its window is already open |
+
+- To turn one off, use the row's **…** menu › **[Turn Off…]**. It asks "Turn it off?" once. Tool windows (the Tools-menu tools) have no off; the ✕ on a window only closes the window.
+- Module features have a row option **Attach below the main window** (off by default).
+- **Labs** features carry a yellow **experimental** badge and ask once on first enable: "This is an experimental feature. Try it before you go on air." They share one setting with the matching Settings switch, and rows marked "needs restart" apply after a restart.
+
+<p align="center"><img src="../../screenshots/3.0.1/features-labs-en.png" width="760" alt="Labs features"></p>
+
+#### Why can't I turn it off?
+
+While a feature is in use, its row shows a **🔒** and the reason, and turning it off is blocked. This protects your show.
+
+<p align="center"><img src="../../screenshots/3.0.1/features-locks-en.png" width="760" alt="Locked features"></p>
+
+| Locked when | Reason |
+|---|---|
+| HyperDeck | Recording or playing |
+| Videohub | Routing in use |
+| Remote Guests | A guest is in a call |
+| ME 2 | Used on air |
+| Replay | Replay is recording |
+| Audio player, Video Cue | Playing on PGM |
+
+- With **Lock all turning off while on air** (bottom of the window, on by default), every feature's off is locked while you stream or record.
+- The off switches in Settings (Remote Guests, Videohub, HyperDeck, ME 2) follow the same locks.
+- The lock lifts when you stop using it (for example, stop the recording).
+
+> Turn On Features is based on PR #142 by Niels Gietelink (@otiumvisuals), reshaped for HongMix. Thank you!
 
 ### Working with input tiles
 
@@ -862,7 +911,7 @@ Turn on **Settings › Appearance › Show the clock above the transition column
 | ⌥1 – ⌥4 | Transitions 1–4 |
 | ⇧⌘B | FTB |
 | ⌘I | Add input |
-| ⌘N / ⌘O / ⌘S | New / Open / Save project |
+| ⌘⇧N / ⌘O / ⌘S | New (asks first) / Open / Save project |
 | ⌘W | Close the front tool window or sheet (does not close the main switcher or display output) |
 | ⌘+ / ⌘− / ⌘0 | Interface zoom in / out / actual size |
 
@@ -870,7 +919,7 @@ In **Settings › Shortcuts** you can assign any function to any key (a default 
 
 > [!WARNING]
 > **New project while outputs are running**
-> ⌘N or Open stops all outputs. Don't turn off **Settings › General › Safety › Ask before New / Open while streaming or recording** (on by default).
+> ⌘⇧N (New Project) or Open stops all outputs. Don't turn off **Settings › General › Safety › Ask before New / Open while streaming or recording** (on by default).
 
 ### Direct live / On take
 
@@ -2491,9 +2540,20 @@ Calling `/api/` with no function returns the XML status. It includes `<inputSrtS
 | Remote Studio | `RemoteStudioConnect`, `RemoteStudioDisconnect`, `RemoteStudioToggle` |
 | Scripts | `ScriptStart` (Value=name), `ScriptStop`, `ScriptStopAll` |
 | Scoreboard | `ScoreboardScore`, `ScoreboardPeriod`, `ScoreboardClock`, `ScoreboardReset` |
+| Turn On Features (3.0.1) | `FeaturesWindow` (opens the window), `FeatureOn` (Value = feature id; turns on only), `FeatureOpen` (Value = feature id; turns on and opens its window). There is no API to turn a feature off |
 | Other | `RundownNext`, `ClockStart` / `ClockStop` / `ClockReset`, `OpenWindow` / `CloseWindow`, `ShowInputProperties`, `AddInput` (Value=`TestSignal`, `VideoCue`, `MultiLayout` …), audio `SetBusSend`, `PluginOn`, `AudioPlugin*` and ducking functions |
 
 For exact parameters, see the [API function reference](../FUNCTIONS.en.md).
+
+#### Turn On Features API (3.0.1)
+
+Example: `/api/?Function=FeatureOpen&Value=hyperdeck`. `/api/state` has a `features` list of `{id, name, on, locked, window, experimental}`, so you can read what is on and what is locked.
+
+A Labs (experimental) feature can be turned on from the API only after it was turned on once in the Turn On Features window (until then the answer is `experimental`). A window opened from the API doesn't take the keyboard from the window you are working in.
+
+Feature ids: `audiomixer`, `audioplayer`, `audiomatrix`, `avsync`, `ptz`, `virtualptz`, `ccu`, `colormatch`, `replay`, `titledesk`, `rundown`, `datasources`, `prompter`, `talentcue`, `videocue`, `scripts`, `stingers`, `multilayouts`, `me2`, `hyperdeck`, `videohub`, `remoteguests`, `remotestudio`, `auxmatrix`, `toolsmenu`, `toolviewer`, `scopes`, `multiview`, `statistics`, `backstage`, `modules`, `auplugins`, `dlscheduled`, `dlhotplug`, `ndiuyvy`, `framesync`, `singlegpuwait`, `ownclock`, `lipsynccapture`, `adaptivejitter`, `chromiumoop`
+
+Companion module **0.6.2** adds actions for these functions, the feedbacks **Feature on** (green) and **Feature in use (locked)** (orange), and a **Turn On Features** preset page (one button per feature plus the window button). There is no New Project API or Companion action.
 
 ### Scripts
 
@@ -2686,11 +2746,12 @@ You can change it after stopping all outputs. Inputs are scaled to the program f
 | | **Blackmagic Videohub** | Videohub window and API ([Chapter 14](#videohub)) | Off |
 | | **Blackmagic HyperDeck** | HyperDeck window, tile and API ([Chapter 14](#hyperdeck)) | Off |
 | | **Tools menu and ToolViewer** | A Tools menu next to Window in the menu bar, and ToolViewer (⇧⌘T) for 4 tools on one screen | Off |
+| **Updates** | **Show it in the top bar when a new version is out** (3.0.1) | Shows "Update available · x.y.z" next to the format. Click it for "Don't remind me about this version" or the release page. Hidden while recording or streaming; it never downloads or installs | Off |
 | **Crash safety net** | **Backstage …** | Keep the Talent Display and moderator link alive if HongMix stops, and restart automatically ([Chapter 11](#auto-recovery-backstage)) | Off |
 | | **After a restart, resume streams, recordings and overlays** | Restore outputs, overlays and playback positions after a restart | Off |
 | | **Freeze detection** / **Freeze timeout** | Restart if the window and the picture are frozen for more than 10, 20 or 30 seconds | Off / 10 s |
 | **Safety** | **Ask before closing an input** | Ask before closing with ✕ (Undo brings it back) | On |
-| | **Ask before New / Open while streaming or recording** | ⌘N and Open stop all outputs, so ask once more | On |
+| | **Ask before New / Open while streaming or recording** | ⌘⇧N (New Project) and Open stop all outputs, so ask once more | On |
 | | **ON AIR shows the stream connection** | ON AIR turns an orange NOT CONNECTED when every stream connection drops | Off |
 | | **First click acts in windows in the back** | Buttons in a back window such as Video Cue act on the first click | Off |
 | **Playback** | **File frame-rate conform (60 ↔ 59.94)** | Plays a 60.00 file 0.1% slower in a 59.94 program to remove the drop that happened about every 17 seconds (sound is matched too) | |
@@ -2703,6 +2764,12 @@ You can change it after stopping all outputs. Inputs are scaled to the program f
 | | **Audio Unit plugins (experimental)** | Use AU effects ([Chapter 7](#audio-unit-plugins-experimental)) | Off |
 | | **Turn on / off Do Not Disturb when HongMix opens / quits**, **Approve…** | [Chapter 11](#do-not-disturb) | |
 | | **Show the pre-show check at launch**, **Test internet speed in the pre-show check** | [Chapter 11](#pre-show-check) | |
+
+**Top-bar update badge (3.0.1)**
+
+<p align="center"><img src="../../screenshots/3.0.1/update-badge-en.png" width="560" alt="Update badge in the top bar"></p>
+
+Based on PR #141 by Niels Gietelink (@otiumvisuals). Thank you!
 
 > [!IMPORTANT]
 > **Production Mac**
@@ -2934,7 +3001,8 @@ Every key HongMix knows, by window. A window's keys work only while that window 
 |---|---|
 | ⌘, | HongMix › **Settings…** |
 | ⌘Q | HongMix › **Quit HongMix**. While something is streaming or recording, it asks first (**Quitting stops all outputs and finalizes the recordings.**) |
-| ⌘N | File › **New Project** |
+| ⌘N | File › **Turn On Features…** (3.0.1) |
+| ⌘⇧N | File › **New Project…** (3.0.1: asks first, Return = Cancel) |
 | ⌘O | File › **Open Project…** |
 | ⌘S | File › **Save Project…** (always asks for a file name, see [Chapter 18](#saving-and-opening-a-project)) |
 | ⌘W | File › **Close Window**: closes the front tool window or sheet. It never closes the main switcher window or a Display output; there it only beeps. A question box (for example "Stop the stream?") must be answered with a button, so ⌘W beeps there too |
@@ -2942,7 +3010,7 @@ Every key HongMix knows, by window. A window's keys work only while that window 
 | ⇧⌘T | Tools › **ToolViewer** (only when **Settings › General › Extra features › Tools menu and ToolViewer** is on) |
 
 > [!WARNING]
-> ⌘N and ⌘O stop every output. Keep **Settings › General › Safety › Ask before New / Open while streaming or recording** on (default).
+> ⌘⇧N and ⌘O stop every output. Keep **Settings › General › Safety › Ask before New / Open while streaming or recording** on (default).
 
 ### Replay
 
@@ -3075,9 +3143,25 @@ A **project** (`.bmix` file) is one show: inputs, outputs, overlays, MultiViews 
 
 | Item | What it does |
 |---|---|
-| **New Project** (⌘N) | Starts an empty project. The program format and scan (p/i) stay as they were. The bottom-bar layout is the one you saved with **Use this layout for new projects** |
+| **New Project…** (⌘⇧N) | Starts an empty project. The program format and scan (p/i) stay as they were. The bottom-bar layout is the one you saved with **Use this layout for new projects** |
 | **Open Project…** (⌘O) | Opens a `.bmix` file (a `.json` project works too) |
 | **Save Project…** (⌘S) | Saves everything to a `.bmix` file. It **asks for a name and place every time** (suggested name `HongMix Project.bmix`); there is no separate Save As |
+
+**New Project always asks first** (3.0.1). If there is any input, you see this:
+
+<p align="center"><img src="../../screenshots/3.0.1/new-project-ask-en.png" width="520" alt="New Project question"></p>
+
+| Button | What it does |
+|---|---|
+| **Save and Start New** | Saves the current project, then starts fresh |
+| **Start New Without Saving** | Starts fresh without saving (a session backup is still kept) |
+| **Cancel** (default, Return) | Does nothing. Pressing Enter by mistake never erases anything |
+
+If outputs are running, a red **⚠** warning says all outputs will stop.
+
+<p align="center"><img src="../../screenshots/3.0.1/new-project-onair-ko.png" width="520" alt="New Project warning while on air (Korean UI)"></p>
+
+> There is no API or Companion action for New Project. There never was; a person has to press it on purpose so nothing is erased by accident.
 
 - New Project and Open Project **stop every output**. While anything is streaming or recording, HongMix asks first (**Opening another project stops all outputs.**) as long as **Settings › General › Safety › Ask before New / Open while streaming or recording** is on (default).
 - Before New or Open replaces the current session, HongMix saves it and keeps a backup ([below](#session-backups)).
@@ -3107,7 +3191,13 @@ In the same folder HongMix keeps the **three previous sessions**:
 
 A backup is made at every launch (before the last session is opened) and before **New Project** or **Open Project…**. If the session hasn't changed since the last backup, no new one is made, so a crash loop can't push out the good ones.
 
-**Recovering a session**
+**Restore from the start window (3.0.1)**
+
+<p align="center"><img src="../../screenshots/3.0.1/restore-session-en.png" width="560" alt="Restore a previous session"></p>
+
+**Restore a previous session** on the start window lists the three kept sessions with date and input count. Click **[Restore]** on the one you want. These are the backups made automatically before a new project or opening another.
+
+**Restoring by hand**
 1. In Finder, **Go › Go to Folder…** (⇧⌘G), type `~/Library/Application Support/HongMix` and press Return.
 2. Copy the backup you want (for example `last-session.1.bmix`) to the Desktop. The names shift at the next backup, so work on a copy.
 3. In HongMix, **File › Open Project…** and choose the copy.

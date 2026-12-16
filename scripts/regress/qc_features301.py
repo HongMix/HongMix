@@ -86,7 +86,7 @@ dw("startupCheckShow", "bool", "false")
 subprocess.run(["defaults", "delete", BUNDLE, "featuresExperimentalSeen"], capture_output=True)
 
 try:
-    tlib.launch()
+    rec(A, "app started", tlib.launch(wait=150))
     api("SetLanguage", value="ko"); time.sleep(1)
     media = os.path.join(tlib.REPO, "build/stress/media")
     api("AddInput", value="Video|" + os.path.join(media, "04_h264_1080p50_bars.mp4")); time.sleep(2)
@@ -172,6 +172,9 @@ try:
     api("StopRecording"); time.sleep(2)
 
     # 7. labs: experimental badge, on through the same key
+    r = api("FeatureOn", value="ndiuyvy")
+    rec(A, "labs from the API: refused before the one-time question", "experimental" in str(r) and not feat("ndiuyvy").get("on"), str(r))
+    subprocess.run(["defaults", "write", BUNDLE, "featuresExperimentalSeen", "-array", "ndiuyvy"]); time.sleep(1)
     api("FeatureOn", value="ndiuyvy")
     v = subprocess.run(["defaults", "read", BUNDLE, "ndiReceiveUYVY"], capture_output=True, text=True).stdout.strip()
     rec(A, "labs: on writes the Settings key", v == "1", f"ndiReceiveUYVY={v}")

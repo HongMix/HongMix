@@ -612,6 +612,7 @@ enum ProjectIO {
             AppLog.error("Backup not readable: \(url.lastPathComponent)"); return false
         }
         guard confirmReplace(engine) else { return false }
+        if !engine.inputs.isEmpty { autosave(engine); backupSession() }      // the current one becomes a kept session too (undo)
         MainActor.assumeIsolated { DemoSession.shared.projectReplaced() }
         engine.load(project: project)
         AppLog.info("Session restored from \(url.lastPathComponent)")

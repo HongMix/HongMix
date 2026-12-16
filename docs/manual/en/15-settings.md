@@ -40,11 +40,12 @@ You can change it after stopping all outputs. Inputs are scaled to the program f
 | | **Blackmagic Videohub** | Videohub window and API ([Chapter 14](14-hyperdeck-videohub.md#videohub)) | Off |
 | | **Blackmagic HyperDeck** | HyperDeck window, tile and API ([Chapter 14](14-hyperdeck-videohub.md#hyperdeck)) | Off |
 | | **Tools menu and ToolViewer** | A Tools menu next to Window in the menu bar, and ToolViewer (⇧⌘T) for 4 tools on one screen | Off |
+| **Updates** | **Show it in the top bar when a new version is out** (3.0.1) | Shows "Update available · x.y.z" next to the format. Click it for "Don't remind me about this version" or the release page. Hidden while recording or streaming; it never downloads or installs | Off |
 | **Crash safety net** | **Backstage …** | Keep the Talent Display and moderator link alive if HongMix stops, and restart automatically ([Chapter 11](11-on-air-safety.md#auto-recovery-backstage)) | Off |
 | | **After a restart, resume streams, recordings and overlays** | Restore outputs, overlays and playback positions after a restart | Off |
 | | **Freeze detection** / **Freeze timeout** | Restart if the window and the picture are frozen for more than 10, 20 or 30 seconds | Off / 10 s |
 | **Safety** | **Ask before closing an input** | Ask before closing with ✕ (Undo brings it back) | On |
-| | **Ask before New / Open while streaming or recording** | ⌘N and Open stop all outputs, so ask once more | On |
+| | **Ask before New / Open while streaming or recording** | ⌘⇧N (New Project) and Open stop all outputs, so ask once more | On |
 | | **ON AIR shows the stream connection** | ON AIR turns an orange NOT CONNECTED when every stream connection drops | Off |
 | | **First click acts in windows in the back** | Buttons in a back window such as Video Cue act on the first click | Off |
 | **Playback** | **File frame-rate conform (60 ↔ 59.94)** | Plays a 60.00 file 0.1% slower in a 59.94 program to remove the drop that happened about every 17 seconds (sound is matched too) | |
@@ -57,6 +58,12 @@ You can change it after stopping all outputs. Inputs are scaled to the program f
 | | **Audio Unit plugins (experimental)** | Use AU effects ([Chapter 7](07-audio-mixer.md#audio-unit-plugins-experimental)) | Off |
 | | **Turn on / off Do Not Disturb when HongMix opens / quits**, **Approve…** | [Chapter 11](11-on-air-safety.md#do-not-disturb) | |
 | | **Show the pre-show check at launch**, **Test internet speed in the pre-show check** | [Chapter 11](11-on-air-safety.md#pre-show-check) | |
+
+**Top-bar update badge (3.0.1)**
+
+<p align="center"><img src="../../screenshots/3.0.1/update-badge-en.png" width="560" alt="Update badge in the top bar"></p>
+
+Based on PR #141 by Niels Gietelink (@otiumvisuals). Thank you!
 
 > [!IMPORTANT]
 > **Production Mac**

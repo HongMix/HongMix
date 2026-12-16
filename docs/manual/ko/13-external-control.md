@@ -73,9 +73,20 @@ http://<맥 IP>:8088/api/?Function=ShowInputProperties&Input=2&Value=3
 | Remote Studio | `RemoteStudioConnect`, `RemoteStudioDisconnect`, `RemoteStudioToggle` |
 | Scripts | `ScriptStart` (Value=이름), `ScriptStop`, `ScriptStopAll` |
 | 스코어보드 | `ScoreboardScore`, `ScoreboardPeriod`, `ScoreboardClock`, `ScoreboardReset` |
+| 기능 켜기 (3.0.1) | `FeaturesWindow` (기능 켜기 창 열기), `FeatureOn` (Value=기능 id, 켜기만), `FeatureOpen` (Value=기능 id, 켜고 창 열기). 끄는 API는 없습니다 |
 | 그 밖 | `RundownNext`, `ClockStart` / `ClockStop` / `ClockReset`, `OpenWindow` / `CloseWindow`, `ShowInputProperties`, `AddInput` (Value=`TestSignal`, `VideoCue`, `MultiLayout` …), 오디오 `SetBusSend`·`PluginOn`·`AudioPlugin*`·더킹 함수 |
 
 정확한 매개변수는 [API 함수 목록](../../FUNCTIONS.md)을 보세요.
+
+### 기능 켜기 API (3.0.1)
+
+예: `/api/?Function=FeatureOpen&Value=hyperdeck`. `/api/state`의 `features`에 기능마다 `{id, name, on, locked, window, experimental}`가 있어 켜짐·잠김을 읽을 수 있습니다.
+
+실험실(실험적) 기능은 기능 켜기 창에서 한 번 켜서 질문에 답한 뒤에만 API로 켤 수 있습니다 (그 전에는 `experimental` 답). API로 연 창은 지금 쓰는 창의 키보드를 빼앗지 않습니다.
+
+기능 id: `audiomixer`, `audioplayer`, `audiomatrix`, `avsync`, `ptz`, `virtualptz`, `ccu`, `colormatch`, `replay`, `titledesk`, `rundown`, `datasources`, `prompter`, `talentcue`, `videocue`, `scripts`, `stingers`, `multilayouts`, `me2`, `hyperdeck`, `videohub`, `remoteguests`, `remotestudio`, `auxmatrix`, `toolsmenu`, `toolviewer`, `scopes`, `multiview`, `statistics`, `backstage`, `modules`, `auplugins`, `dlscheduled`, `dlhotplug`, `ndiuyvy`, `framesync`, `singlegpuwait`, `ownclock`, `lipsynccapture`, `adaptivejitter`, `chromiumoop`
+
+Companion 모듈 **0.6.2**에는 이 함수의 액션, 피드백 **Feature on**(초록)과 **Feature in use (locked)**(주황), 프리셋 페이지 **Turn On Features**(기능마다 버튼 하나와 창 열기 버튼)가 있습니다. **새 프로젝트** API·Companion 액션은 없습니다.
 
 ## Scripts
 

@@ -158,24 +158,24 @@ struct EngineOptionsSettings: View {
                 Toggle(L("녹화 실패 시 새 파일로 자동 재시작"), isOn: $recordAutoRetry)
                 Text(L("디스크 쓰기 오류로 녹화가 멈추면 2·5·10초 뒤 새 파일로 다시 시작합니다 (최대 5번). 직접 정지하면 다시 시작하지 않습니다."))
                     .font(.caption).foregroundColor(.secondary)
-                Toggle(isOn: $dlScheduled) { untested(L("DeckLink 예약 재생 (카드 클럭, 실험적)")) }
+                Toggle(isOn: $dlScheduled.offGuard("dlscheduled")) { untested(L("DeckLink 예약 재생 (카드 클럭, 실험적)")) }
                 Text(L("DeckLink 출력을 카드 클럭으로 내보냅니다 (3프레임 미리 채움, 모자라면 마지막 프레임 반복). 출력을 다시 시작하면 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
-                Toggle(isOn: $dlHotplug) { untested(L("DeckLink 재연결 시 출력 자동 복구 (실험적)")) }
+                Toggle(isOn: $dlHotplug.offGuard("dlhotplug")) { untested(L("DeckLink 재연결 시 출력 자동 복구 (실험적)")) }
                 Text(L("DeckLink 장치를 뺐다 다시 꽂으면 같은 이름의 장치로 출력과 입력을 다시 엽니다. 출력·입력을 다시 시작하면 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
             }
             Section(L("고급 (엔진)")) {
-                Toggle(isOn: $ndiUYVY) { untested(L("NDI를 UYVY로 받기 (실험적)")) }
+                Toggle(isOn: $ndiUYVY.offGuard("ndiuyvy")) { untested(L("NDI를 UYVY로 받기 (실험적)")) }
                 Text(L("NDI 입력을 BGRA 대신 UYVY(4:2:2)로 받아 입력마다 메모리와 복사량을 절반으로 줄입니다. 알파가 있는 소스는 그대로 BGRA로 받습니다. NDI 입력을 다시 시작하면 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
-                Toggle(isOn: $frameSync) { untested(L("입력 프레임 싱크 (실험적)")) }
+                Toggle(isOn: $frameSync.offGuard("framesync")) { untested(L("입력 프레임 싱크 (실험적)")) }
                 Text(L("입력 프레임이 틱 경계에 걸려 반복·건너뜀이 생길 때 고르는 시점을 반 프레임 옮깁니다. 입력마다 프레임 2장을 더 씁니다. 앱을 다시 시작하면 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
-                Toggle(isOn: $singleGPUWait) { untested(L("GPU 대기 한 번 (실험적)")) }
+                Toggle(isOn: $singleGPUWait.offGuard("singlegpuwait")) { untested(L("GPU 대기 한 번 (실험적)")) }
                 Text(L("Program·Preview·버스·디스플레이가 패스마다가 아니라 프레임마다 한 번만 GPU를 기다립니다. 렌더는 조금 빨라지지만, 시험에서 NDI로 되돌려 받는 소리의 끊김이 늘었습니다. 앱을 다시 시작하면 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
-                Toggle(isOn: $ownClock) { untested(L("오디오 자체 클럭 (실험적)")) }
+                Toggle(isOn: $ownClock.offGuard("ownclock")) { untested(L("오디오 자체 클럭 (실험적)")) }
                 Text(L("오디오 믹스를 영상 렌더와 따로 10ms마다 돌립니다. 영상 렌더가 잠깐 멈춰도 출력 소리가 끊기지 않습니다. 리플레이·MultiCorder ISO 소리는 약 10–20ms 늦을 수 있습니다. 앱을 다시 시작하면 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("오디오 끊김 메우기"), isOn: $concealUnderflow)
@@ -184,16 +184,16 @@ struct EngineOptionsSettings: View {
                 Toggle(L("NDI·SRT 입력 립싱크"), isOn: $lipSyncNetwork)
                 Text(L("NDI·OMT·SRT 입력의 소리는 끊기지 않게 120ms 버퍼를 거쳐 나갑니다. 켜면(기본) 그 입력의 영상도 같은 시간만큼 늦춰 소리와 맞춥니다. 끄면 영상이 소리보다 약 7프레임 먼저 나갑니다. 바로 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
-                Toggle(isOn: $lipSyncCapture) { untested(L("캡처 입력 립싱크 (실험적)")) }
+                Toggle(isOn: $lipSyncCapture.offGuard("lipsynccapture")) { untested(L("캡처 입력 립싱크 (실험적)")) }
                 Text(L("DeckLink·카메라·화면 캡처 입력의 영상도 소리 버퍼만큼(120ms) 늦춥니다. 실제 장비로는 아직 시험하지 못했습니다. 바로 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
-                Toggle(isOn: $adaptiveJitter) { untested(L("NDI·SRT 적응형 오디오 버퍼 (실험적)")) }
+                Toggle(isOn: $adaptiveJitter.offGuard("adaptivejitter")) { untested(L("NDI·SRT 적응형 오디오 버퍼 (실험적)")) }
                 Text(L("NDI·네트워크 스트림 입력의 소리가 늦게 와서 버퍼가 비면 버퍼를 최대 1프레임까지 늘리고, 20초 동안 괜찮으면 천천히 줄입니다. 립싱크를 지키려고 1프레임을 넘지 않습니다 (늘어난 시간은 통계에 표시). 바로 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("Chromium 항상 미리 준비"), isOn: $chromiumAlways)
                 Text(L("끄면(기본) 마지막 세션에 Chromium 브라우저 입력이 있을 때만 시작할 때 Chromium을 준비합니다. 그 밖에는 브라우저 입력을 다음 시작까지 Safari/WebKit으로 표시합니다. Chromium은 앱 전체의 메모리 관리를 바꾸므로 쓰지 않을 때는 올리지 않는 편이 안전합니다. 앱을 다시 시작하면 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
-                Toggle(isOn: $chromiumOOP) { untested(L("Chromium 별도 프로세스 (실험적)")) }
+                Toggle(isOn: $chromiumOOP.offGuard("chromiumoop")) { untested(L("Chromium 별도 프로세스 (실험적)")) }
                 Text(L("Chromium을 HongMix 안에 올리지 않고 작은 도우미 프로그램(HongMix Web Host)에서 돌립니다. Chromium이 앱 전체의 메모리 관리를 바꾸지 않아 NDI 수신과 함께 쓸 때 더 안전합니다. 도우미가 멈추면 브라우저 입력을 1·2·4초 뒤 다시 엽니다. 화면은 GPU로 넘겨받아 한 번 더 복사합니다. 켜면 브라우저 입력을 언제든 Chromium으로 열 수 있습니다. 앱을 다시 시작하면 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
                 Picker(L("브라우저 팝업"), selection: $popupMode) {

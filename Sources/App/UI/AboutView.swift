@@ -76,14 +76,15 @@ struct GeneralSettings: View {
                     }))
                 Text(L("네트워크의 HyperDeck을 재생 장치로 씁니다 (Tools › HyperDeck, API HyperDeckPlay 등). 연결한 입력이 Program에 오르면 재생, 내려가면 정지합니다. 끄면(기본) 아무것도 보이지 않습니다."))
                     .font(.caption).foregroundColor(.secondary)
-                Toggle(L("Tools 메뉴와 ToolViewer"), isOn: $toolsMenu)
+                Toggle(L("Tools 메뉴와 ToolViewer"), isOn: $toolsMenu.offGuard("toolsmenu"))
                 Text(L("메뉴 막대의 윈도우 옆에 도구 창을 모은 Tools 메뉴를 둡니다. ToolViewer (⇧⌘T)는 도구 4개까지 한 화면에 보여 줍니다 (두 번째 모니터용). 끄면(기본) 메뉴는 예전 그대로입니다."))
                     .font(.caption).foregroundColor(.secondary)
             }
             Section(L("충돌 안전망")) {
                 Toggle(L("Backstage: HongMix가 멈춰도 Talent Display·사회자 링크 유지, 자동 재시작"), isOn: Binding(
                     get: { Backstage.enabled },
-                    set: { UserDefaults.standard.set($0, forKey: Backstage.enabledKey); BackstageLink.start(); syncRecovery() }))
+                    set: { if !$0, Backstage.enabled, FeatureCenter.refuseOff("backstage") { return }
+                           UserDefaults.standard.set($0, forKey: Backstage.enabledKey); BackstageLink.start(); syncRecovery() }))
                 Text(L("작은 보조 프로세스가 Talent 화면을 계속 그리고 사회자 링크(포트 8089)를 받습니다. HongMix가 정상 종료 없이 사라지면 다시 시작합니다(2분에 최대 3번)."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("다시 켜지면 송출·녹화·오버레이 이어가기"), isOn: Binding(
@@ -171,7 +172,7 @@ struct GeneralSettings: View {
                 Toggle(L("오디오 출력이 장치 클럭을 따라감"), isOn: $followDeviceClock)
                 Text(L("켜면 오디오 장치의 클럭에 맞춰 아주 조금(최대 ±0.5%) 리샘플해서, 긴 방송에서 소리가 밀리거나 끊기는 것을 막습니다. 출력 장치를 다시 시작할 때 적용됩니다. 끄면(기본) 이전 버전과 같습니다."))
                     .font(.caption).foregroundColor(.secondary)
-                Toggle(L("Audio Unit 플러그인 (실험적)"), isOn: Binding(get: { auPlugins }, set: { auPlugins = $0; AUHost.shared.setEnabled($0) }))
+                Toggle(L("Audio Unit 플러그인 (실험적)"), isOn: Binding(get: { auPlugins }, set: { if !$0, auPlugins, FeatureCenter.refuseOff("auplugins") { return }; auPlugins = $0; AUHost.shared.setEnabled($0) }))
                 Text(L("켜면 오디오 채널·버스·Master에 Audio Unit 플러그인을 걸 수 있습니다. 플러그인은 HongMix 밖의 별도 프로세스에서 돌고, 너무 느리거나 멈춘 플러그인은 자동으로 건너뜁니다(소리는 원음으로 계속). 끄면(기본) 플러그인을 쓰지 않습니다."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("HongMix를 켜면 방해 금지 켜기"), isOn: Binding(get: { focus.autoOn }, set: { focus.autoOn = $0 }))
@@ -247,7 +248,7 @@ struct AppearanceSettings: View {
                 Text(L("R 칩은 리플레이 CAM으로 지정된 입력에만 보이고 (지정은 ⚙ 메뉴 › 리플레이 소스), 타일 머리에 속성을 바로 여는 버튼이 생깁니다."))
                 Toggle(L("컴팩트 모양"), isOn: $compactLook)
                 Text(L("위쪽 상태 줄을 별도 띠 없이 창 배경에 두고, 하드웨어 모양의 오디오 채널을 기본 모양의 크기로 줄이고, 트랜지션 탭을 한 줄로 붙입니다."))
-                Toggle(L("모듈 열 (실험적)"), isOn: $modulesLayout)
+                Toggle(L("모듈 열 (실험적)"), isOn: $modulesLayout.offGuard("modules"))
                 Text(L("입력과 오디오 믹서 사이에 빠른 조작 열을 둡니다 (Video Cue · Talent Cue · 스코어보드 · Replay · PTZ), 보기 › 모듈에서 추가합니다. 끄면(기본) 메인 창은 예전 그대로입니다."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("트랜지션 열 위에 시계 표시"), isOn: $transitionClock)

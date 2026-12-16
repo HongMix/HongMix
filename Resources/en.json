@@ -4404,5 +4404,6 @@
   "사용 안 함": "Not in use",
   "켜짐 · 창 열림": "On · window open",
   "켜짐 · 다시 시작하면 적용": "On · applies after a restart",
-  "지금은 %@을(를) 끌 수 없습니다": "%@ can't be turned off right now"
+  "지금은 %@을(를) 끌 수 없습니다": "%@ can't be turned off right now",
+  "지금 켜기": "Turn On"
 }

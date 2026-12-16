@@ -1379,10 +1379,14 @@ enum APIProcessor {
             guard let f = FeatureCenter.feature(value) else {
                 return "Value=" + FeatureCenter.all.map(\.id).joined(separator: "|")
             }
+            // 3.0.1 review: an experimental feature is turned on from the API only after the window's one-time question
+            if MainActor.assumeIsolated({ f.experimental && !FeatureCenter.shared.isOn(f) && !FeatureCenter.shared.experimentalConfirmed(f) }) {
+                return "experimental: turn it on once in Turn On Features (⌘N) first"
+            }
             MainActor.assumeIsolated {
                 let c = FeatureCenter.shared
                 if !c.isOn(f) { c.turnOn(f) }
-                if fn == "featureopen" { c.open(f) }
+                if fn == "featureopen" { c.open(f, keepFocus: true) }
             }
         case "testfeatureoff":   // HongMix test hook (3.0.1 QC): what the window's Turn Off does → "off" / "locked: …"
             return MainActor.assumeIsolated { () -> String in

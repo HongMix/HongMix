@@ -65,7 +65,7 @@ export function presetDefinitions(state) {
 		id: 'features',
 		name: 'Turn On Features',
 		description: 'Turn on & open a tool (green = on, orange = in use, locked against turning off)',
-		definitions: ['features_window', ...FEATURES.map((f) => {
+		definitions: ['features_window', ...FEATURES.filter((f) => !f.label.endsWith('(labs)')).map((f) => {
 			const id = `feature_${f.id}`
 			p[id] = simple(f.label, f.label.replace(/ \(labs\)$/, ''), 'api_FeatureOpen', { Value: f.id }, [
 				{ feedbackId: 'feature_on', options: { feature: f.id }, style: { bgcolor: GREEN } },

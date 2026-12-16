@@ -213,6 +213,8 @@ final class FeatureCenter: ObservableObject {
             if g.connected || !g.call.guests.isEmpty { return L("원격 게스트 통화 중") }
         case "me2":
             if let e, e.me2 != nil, !e.me2Usage().isEmpty { return L("ME 2를 송출·출력에 쓰는 중") }
+        case "toolsmenu", "modules":    // turning these off hides busy tools
+            for id in ["replay", "audioplayer", "videocue"] { if let f2 = Self.feature(id), let r = inUse(f2) { return r } }
         case "replay":
             if ReplayEngine.shared.recording { return L("리플레이 녹화 중") }
         case "audioplayer":
@@ -318,14 +320,21 @@ final class FeatureCenter: ObservableObject {
     }
 
     /// Opens (or brings forward) its window. false = it has none.
-    @discardableResult func open(_ f: Feature) -> Bool {
+    /// `keepFocus` (API / Companion): the window comes up but the key window (the operator's keyboard) stays where it was.
+    @discardableResult func open(_ f: Feature, keepFocus: Bool = false) -> Bool {
+        let key = keepFocus ? NSApp.keyWindow : nil
+        defer {
+            if let key {
+                for t in [0.05, 0.3] { DispatchQueue.main.asyncAfter(deadline: .now() + t) { if NSApp.keyWindow !== key, key.isVisible { key.makeKey() } } }
+            }
+        }
         if let a = f.openAction { a(); return true }
         guard let w = f.window else { return false }
         if let win = NSApp.windows.first(where: { win in
             guard let raw = win.identifier?.rawValue else { return false }
             return win.isVisible && (raw == w || raw.hasPrefix(w + "-"))
         }) {
-            win.makeKeyAndOrderFront(nil)
+            if keepFocus { win.orderFront(nil) } else { win.makeKeyAndOrderFront(nil) }
         } else {
             openWindow?(id: w)
         }
@@ -387,5 +396,15 @@ struct OpenWindowCapture: View {
     var body: some View {
         Color.clear.frame(width: 0, height: 0)
             .onAppear { FeatureCenter.shared.openWindow = openWindow }
+    }
+}
+
+extension Binding where Value == Bool {
+    /// 3.0.1: a Settings toggle that is refused while the feature is in use (or while on air, the lock-all option), like ⌘N's Turn Off.
+    @MainActor func offGuard(_ id: String) -> Binding<Bool> {
+        Binding(get: { wrappedValue }, set: { v in
+            if !v, wrappedValue, FeatureCenter.refuseOff(id) { return }
+            wrappedValue = v
+        })
     }
 }

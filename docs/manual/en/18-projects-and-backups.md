@@ -10,9 +10,25 @@ A **project** (`.bmix` file) is one show: inputs, outputs, overlays, MultiViews 
 
 | Item | What it does |
 |---|---|
-| **New Project** (⌘N) | Starts an empty project. The program format and scan (p/i) stay as they were. The bottom-bar layout is the one you saved with **Use this layout for new projects** |
+| **New Project…** (⌘⇧N) | Starts an empty project. The program format and scan (p/i) stay as they were. The bottom-bar layout is the one you saved with **Use this layout for new projects** |
 | **Open Project…** (⌘O) | Opens a `.bmix` file (a `.json` project works too) |
 | **Save Project…** (⌘S) | Saves everything to a `.bmix` file. It **asks for a name and place every time** (suggested name `HongMix Project.bmix`); there is no separate Save As |
+
+**New Project always asks first** (3.0.1). If there is any input, you see this:
+
+<p align="center"><img src="../../screenshots/3.0.1/new-project-ask-en.png" width="520" alt="New Project question"></p>
+
+| Button | What it does |
+|---|---|
+| **Save and Start New** | Saves the current project, then starts fresh |
+| **Start New Without Saving** | Starts fresh without saving (a session backup is still kept) |
+| **Cancel** (default, Return) | Does nothing. Pressing Enter by mistake never erases anything |
+
+If outputs are running, a red **⚠** warning says all outputs will stop.
+
+<p align="center"><img src="../../screenshots/3.0.1/new-project-onair-ko.png" width="520" alt="New Project warning while on air (Korean UI)"></p>
+
+> There is no API or Companion action for New Project. There never was; a person has to press it on purpose so nothing is erased by accident.
 
 - New Project and Open Project **stop every output**. While anything is streaming or recording, HongMix asks first (**Opening another project stops all outputs.**) as long as **Settings › General › Safety › Ask before New / Open while streaming or recording** is on (default).
 - Before New or Open replaces the current session, HongMix saves it and keeps a backup ([below](#session-backups)).
@@ -42,7 +58,13 @@ In the same folder HongMix keeps the **three previous sessions**:
 
 A backup is made at every launch (before the last session is opened) and before **New Project** or **Open Project…**. If the session hasn't changed since the last backup, no new one is made, so a crash loop can't push out the good ones.
 
-**Recovering a session**
+**Restore from the start window (3.0.1)**
+
+<p align="center"><img src="../../screenshots/3.0.1/restore-session-en.png" width="560" alt="Restore a previous session"></p>
+
+**Restore a previous session** on the start window lists the three kept sessions with date and input count. Click **[Restore]** on the one you want. These are the backups made automatically before a new project or opening another.
+
+**Restoring by hand**
 1. In Finder, **Go › Go to Folder…** (⇧⌘G), type `~/Library/Application Support/HongMix` and press Return.
 2. Copy the backup you want (for example `last-session.1.bmix`) to the Desktop. The names shift at the next backup, so work on a copy.
 3. In HongMix, **File › Open Project…** and choose the copy.

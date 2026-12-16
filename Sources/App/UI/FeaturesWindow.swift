@@ -61,7 +61,7 @@ struct FeaturesView: View {
             Text(L("송출·녹화와 프로젝트는 그대로입니다. 설정에서 다시 켤 수 있습니다."))
         }
         .alert(L("실험적 기능입니다"), isPresented: Binding(get: { askExperimental != nil }, set: { if !$0 { askExperimental = nil } })) {
-            Button(L("켜기")) {
+            Button(L("지금 켜기")) {
                 if let f = askExperimental { center.markExperimentalConfirmed(f); turnOnAndOpen(f) }
                 askExperimental = nil
             }
@@ -132,7 +132,7 @@ struct FeaturesView: View {
     @ViewBuilder private func mainButton(_ f: Feature, on: Bool) -> some View {
         let hasWindow = center.hasWindow(f)
         if !on {
-            Button(hasWindow ? L("켜고 열기") : L("켜기")) { requestOn(f) }
+            Button(hasWindow ? L("켜고 열기") : L("지금 켜기")) { requestOn(f) }
                 .buttonStyle(.borderedProminent).controlSize(.small).fixedSize()
         } else if hasWindow {
             Button(center.isWindowOpen(f) ? L("앞으로") : L("열기")) { center.open(f) }

@@ -73,9 +73,20 @@ Calling `/api/` with no function returns the XML status. It includes `<inputSrtS
 | Remote Studio | `RemoteStudioConnect`, `RemoteStudioDisconnect`, `RemoteStudioToggle` |
 | Scripts | `ScriptStart` (Value=name), `ScriptStop`, `ScriptStopAll` |
 | Scoreboard | `ScoreboardScore`, `ScoreboardPeriod`, `ScoreboardClock`, `ScoreboardReset` |
+| Turn On Features (3.0.1) | `FeaturesWindow` (opens the window), `FeatureOn` (Value = feature id; turns on only), `FeatureOpen` (Value = feature id; turns on and opens its window). There is no API to turn a feature off |
 | Other | `RundownNext`, `ClockStart` / `ClockStop` / `ClockReset`, `OpenWindow` / `CloseWindow`, `ShowInputProperties`, `AddInput` (Value=`TestSignal`, `VideoCue`, `MultiLayout` …), audio `SetBusSend`, `PluginOn`, `AudioPlugin*` and ducking functions |
 
 For exact parameters, see the [API function reference](../../FUNCTIONS.en.md).
+
+### Turn On Features API (3.0.1)
+
+Example: `/api/?Function=FeatureOpen&Value=hyperdeck`. `/api/state` has a `features` list of `{id, name, on, locked, window, experimental}`, so you can read what is on and what is locked.
+
+A Labs (experimental) feature can be turned on from the API only after it was turned on once in the Turn On Features window (until then the answer is `experimental`). A window opened from the API doesn't take the keyboard from the window you are working in.
+
+Feature ids: `audiomixer`, `audioplayer`, `audiomatrix`, `avsync`, `ptz`, `virtualptz`, `ccu`, `colormatch`, `replay`, `titledesk`, `rundown`, `datasources`, `prompter`, `talentcue`, `videocue`, `scripts`, `stingers`, `multilayouts`, `me2`, `hyperdeck`, `videohub`, `remoteguests`, `remotestudio`, `auxmatrix`, `toolsmenu`, `toolviewer`, `scopes`, `multiview`, `statistics`, `backstage`, `modules`, `auplugins`, `dlscheduled`, `dlhotplug`, `ndiuyvy`, `framesync`, `singlegpuwait`, `ownclock`, `lipsynccapture`, `adaptivejitter`, `chromiumoop`
+
+Companion module **0.6.2** adds actions for these functions, the feedbacks **Feature on** (green) and **Feature in use (locked)** (orange), and a **Turn On Features** preset page (one button per feature plus the window button). There is no New Project API or Companion action.
 
 ## Scripts
 
