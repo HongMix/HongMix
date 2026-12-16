@@ -97,7 +97,7 @@ struct FeaturesView: View {
 
     private func row(_ f: Feature) -> some View {
         let on = center.isOn(f)
-        let lock = on ? center.offLock(f) : nil
+        let lock = on && f.kind.canTurnOff ? center.offLock(f) : nil      // tool windows have no off: no lock either
         let busy = center.inUse(f)
         return HStack(spacing: 10) {
             Image(systemName: f.icon).font(.system(size: 15)).frame(width: 26)

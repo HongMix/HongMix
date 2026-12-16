@@ -102,7 +102,7 @@ enum APIProcessor {
 
     /// Returns nil on success, or an error message.
     /// Test hooks and diagnostics: they click, read or write anywhere, so only from this Mac.
-    static let localOnly: Set<String> = ["testguestcall", "titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
+    static let localOnly: Set<String> = ["testfeatureoff", "nonmodalpress", "testrestorebackup", "testguestcall", "titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
                                          "snapshotview", "clickwindow", "dragwindow", "snapshotwindow",
                                          "testscreenschanged", "showfocusapproval", "avsyncopen", "avsyncclose",
                                          "testreframeoutput", "keywindow", "typewindow", "doubleclickwindow",
@@ -1384,6 +1384,23 @@ enum APIProcessor {
                 if !c.isOn(f) { c.turnOn(f) }
                 if fn == "featureopen" { c.open(f) }
             }
+        case "testfeatureoff":   // HongMix test hook (3.0.1 QC): what the window's Turn Off does → "off" / "locked: …"
+            return MainActor.assumeIsolated { () -> String in
+                guard let f = FeatureCenter.feature(value) else { return "unknown feature" }
+                let c = FeatureCenter.shared
+                if !f.kind.canTurnOff { return "no off (tool window)" }
+                if let r = c.offLock(f) { return "locked: " + r }
+                return c.turnOff(f) ? "off" : "not off"
+            }
+        case "nonmodalpress":    // HongMix test hook (3.0.1 QC): Value=alertID,return|1|2|3 — a key/button on a floating alert
+            let p = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            guard p.count == 2, let a = NonModalAlert.showing(p[0]) else { return "no alert" }
+            let b = p[1] == "return" ? a.buttons.first { $0.keyEquivalent == "\r" } : Int(p[1]).flatMap { $0 >= 1 && $0 <= a.buttons.count ? a.buttons[$0 - 1] : nil }
+            guard let b else { return "no such button" }
+            b.performClick(nil)
+            return "pressed " + b.title
+        case "testrestorebackup": // HongMix test hook (3.0.1 QC): Value=1–3 — the start window's Restore button
+            return ProjectIO.restoreBackup(ProjectIO.backupURL(Int(value) ?? 1), into: e) ? "restored" : "not restored"
         case "testguestcall":    // HongMix test hook (3.0.1 QC): Value=n dummy guests in the call model, 0 = none
             GuestCallEngine.shared.testSetDummyGuests(Int(value) ?? 0)
             return "guests \(GuestCallEngine.shared.call.guests.count)"

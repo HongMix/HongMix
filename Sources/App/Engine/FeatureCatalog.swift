@@ -329,7 +329,7 @@ final class FeatureCenter: ObservableObject {
         } else {
             openWindow?(id: w)
         }
-        NSApp.activate(ignoringOtherApps: true)
+        // no NSApp.activate: from the API / Companion it must not take the screen (from a click the app is in front already)
         tick += 1
         return true
     }
@@ -365,7 +365,7 @@ final class FeatureCenter: ObservableObject {
     func stateList() -> [[String: Any]] {
         Self.all.map { f in
             let on = isOn(f)
-            return ["id": f.id, "name": f.title, "on": on, "locked": on && offLock(f) != nil, "window": isWindowOpen(f),
+            return ["id": f.id, "name": f.title, "on": on, "locked": on && f.kind.canTurnOff && offLock(f) != nil, "window": isWindowOpen(f),
                     "experimental": f.experimental]
         }
     }
@@ -374,7 +374,7 @@ final class FeatureCenter: ObservableObject {
     func xml() -> String {
         var s = "<features lockOnAir=\"\(Self.lockOnAir)\">"
         for f in Self.all {
-            let locked = isOn(f) && offLock(f) != nil
+            let locked = isOn(f) && f.kind.canTurnOff && offLock(f) != nil
             s += "<feature id=\"\(f.id)\" on=\"\(isOn(f))\" locked=\"\(locked)\" window=\"\(isWindowOpen(f))\"/>"
         }
         return s + "</features>"

@@ -61,8 +61,8 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Rundown, Schedule & Scripts](#rundown-schedule--scripts) | 9 | 9 | 6 |
 | [Windows & UI](#windows--ui) | 22 | 23 | 23 |
 | [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 87 | 96 | 74 |
-| [Test hooks](#appendix-test-hooks) | 48 | 48 | 48 |
-| **Total** | **579** | **773** | **368** |
+| [Test hooks](#appendix-test-hooks) | 51 | 51 | 51 |
+| **Total** | **582** | **776** | **371** |
 
 ## Transition
 
@@ -795,3 +795,6 @@ For development and screenshots; don't use them on air. Functions marked “this
 | `TestReopen` <sup>HM</sup> |  | Does what a Dock-icon click does (answers shown / nothing to show). | this Mac only |
 | `TestSaveProject` <sup>HM</sup> | Value=/path/name.bmix | Saves the project to that file the way Save does. | this Mac only |
 | `TitleHoldPlay` <sup>HM</sup> | Input=title, Value=1\|0 | 1: a title plays IN→OUT while on air; 0: freezes on the IN frame. | this Mac only |
+| `TestFeatureOff` <sup>HM</sup> | Value=feature id | What Turn On Features' Turn Off does (answers off / locked: reason). | this Mac only |
+| `NonModalPress` <sup>HM</sup> | Value=alert id,return\|1\|2\|3 | Presses Return or a button on a floating alert. | this Mac only |
+| `TestRestoreBackup` <sup>HM</sup> | Value=1–3 | The start window's Restore button for a kept session. | this Mac only |

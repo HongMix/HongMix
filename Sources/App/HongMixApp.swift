@@ -1138,6 +1138,5 @@ enum FeaturesWindowOpener {
         } else {
             FeatureCenter.shared.openWindow?(id: "features")
         }
-        NSApp.activate(ignoringOtherApps: true)
     }
 }

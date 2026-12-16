@@ -13514,5 +13514,72 @@
   "state": [],
   "since": "3.0.1",
   "safe": false
+ },
+ {
+  "name": "TestFeatureOff",
+  "section": "Test hooks",
+  "params": "Value=feature id",
+  "en": "What Turn On Features' Turn Off does (answers off / locked: reason).",
+  "ko": "기능 켜기 창의 끄기와 같은 동작을 합니다 (off / locked: 이유).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "feature id"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
+ },
+ {
+  "name": "NonModalPress",
+  "section": "Test hooks",
+  "params": "Value=alert id,return|1|2|3",
+  "en": "Presses Return or a button on a floating alert.",
+  "ko": "떠 있는 경고창에서 Return이나 버튼을 누릅니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "alert id,return|1|2|3"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
+ },
+ {
+  "name": "TestRestoreBackup",
+  "section": "Test hooks",
+  "params": "Value=1–3",
+  "en": "The start window's Restore button for a kept session.",
+  "ko": "시작 창의 되살리기 버튼 (보관된 세션 1–3).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "number",
+    "optional": false,
+    "min": 1,
+    "max": 3
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
  }
 ]

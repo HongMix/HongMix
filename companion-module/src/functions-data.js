@@ -9562,5 +9562,51 @@ export default [
 				]
 			}
 		]
+	},
+	{
+		"name": "TestFeatureOff",
+		"category": "System",
+		"en": "What Turn On Features' Turn Off does (answers off / locked: reason).",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "feature id"
+			}
+		]
+	},
+	{
+		"name": "NonModalPress",
+		"category": "System",
+		"en": "Presses Return or a button on a floating alert.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "alert id,return|1|2|3"
+			}
+		]
+	},
+	{
+		"name": "TestRestoreBackup",
+		"category": "System",
+		"en": "The start window's Restore button for a kept session.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "number",
+				"optional": false,
+				"min": 1,
+				"max": 3
+			}
+		]
 	}
 ]

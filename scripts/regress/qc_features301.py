@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""3.0.1 QC in the real app: Turn On Features (⌘N), the locks, ⌘⇧N New Project (asks, Return = Cancel),
+Restore a Previous Session. Run with the QC copy (qcenv) and a fake home. A dummy HyperDeck on 127.0.0.1
+(hd_dummy.py) and dummy guests (TestGuestCall) stand in for gear. Evidence: <out>/ (KO/EN pictures, GIF).
+Usage: qc_features301.py <evidence folder>"""
+import os, sys, time, json, re, subprocess, plistlib, uuid, unicodedata
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tlib
+from tlib import api, rec
+
+OUT = sys.argv[1]; os.makedirs(OUT, exist_ok=True)
+TMP = os.path.join(tlib.T, "feat"); os.makedirs(TMP, exist_ok=True)
+BUNDLE = tlib.BUNDLE
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOOLS = "/private/tmp/claude-501/s/289255294981/scratchpad/tools"
+A = "Turn On Features"
+
+def dw(key, typ, val): subprocess.run(["defaults", "write", BUNDLE, key, "-" + typ, str(val)])
+def nfc(s): return unicodedata.normalize("NFC", s or "")
+
+def feat(fid):
+    for f in tlib.jstate().get("features", []):
+        if f["id"] == fid: return f
+    return {}
+
+def inputs(): return len(tlib.jstate().get("inputs", []))
+def dropped(): m = re.search(r'<renderStats [^>]*dropped="(\d+)"', tlib.state()); return int(m.group(1)) if m else -1
+
+def raw_windows():
+    ps = tlib.ours_only()
+    if not ps: return []
+    out = subprocess.run([tlib.T + "/winlist", str(ps[0])], capture_output=True, text=True).stdout
+    return json.loads(out or "[]")
+
+def win(names, any_layer=False):
+    for w in (raw_windows() if any_layer else tlib.windows()):
+        n = nfc(w.get("name"))
+        if any(nfc(m) == n or nfc(m) in n for m in names) and w["w"] > 50 and w.get("onscreen", True): return w
+    return None
+
+def shot(names, path, wait=1.2, any_layer=False):
+    time.sleep(wait)
+    w = win(names, any_layer)
+    ok = bool(w) and tlib.shot(w["id"], path)
+    if not ok: print("no shot", names, [(nfc(x.get("name")), x["layer"], x.get("onscreen")) for x in raw_windows()][:12], flush=True)
+    if ok: subprocess.run([TOOLS + "/maskip", path], capture_output=True)
+    return ok
+
+def alert_shot(path, wait=1.5):
+    t = time.time(); c = []
+    while time.time() - t < 8 and not c:
+        time.sleep(0.5)
+        c = [w for w in raw_windows() if w["layer"] != 0 and w.get("onscreen") and w["w"] > 200 and w["h"] > 200]
+    if not c: print("alert windows", [(w["layer"], w.get("onscreen"), w["w"], w["h"]) for w in raw_windows() if w["layer"] != 0], flush=True)
+    ok = bool(c) and tlib.shot(max(c, key=lambda w: w["w"] * w["h"])["id"], path)
+    rec(A, "alert picture " + os.path.basename(path), ok, path)
+    return ok
+
+def view(name, path):
+    if os.path.exists(path): os.remove(path)
+    api("SnapshotView", value=f"{name},{path}")
+    for _ in range(150):
+        if os.path.exists(path) and os.path.getsize(path) > 0: time.sleep(0.2); return True
+        time.sleep(0.1)
+    return False
+
+def crop(src, dst, text, above, below):
+    r = subprocess.run([TOOLS + "/cropat", src, dst, text, str(above), str(below)], capture_output=True, text=True)
+    return r.returncode == 0
+
+def wait_for(get, cond, timeout=8):
+    t = time.time()
+    while time.time() - t < timeout:
+        v = get()
+        if cond(v): return v
+        time.sleep(0.2)
+    return get()
+
+# ---------- setup: dummy HyperDeck on 127.0.0.1 only, everything off ----------
+hd = subprocess.Popen([sys.executable, os.path.join(HERE, "hd_dummy.py"), "19993"], stdout=subprocess.DEVNULL)
+dev = [{"id": str(uuid.uuid4()).upper(), "name": "Dummy Deck", "host": "127.0.0.1:19993", "enabled": True, "offAction": "stop"}]
+subprocess.run(["defaults", "write", BUNDLE, "hyperdeckDevices", "-data", json.dumps(dev).encode().hex()])
+for k in ("hyperdeckEnabled", "videohubEnabled", "remoteGuestsEnabled", "toolsMenu", "modulesLayout", "backstageEnabled"):
+    dw(k, "bool", "false")
+dw("startupCheckShow", "bool", "false")
+subprocess.run(["defaults", "delete", BUNDLE, "featuresExperimentalSeen"], capture_output=True)
+
+try:
+    tlib.launch()
+    api("SetLanguage", value="ko"); time.sleep(1)
+    media = os.path.join(tlib.REPO, "build/stress/media")
+    api("AddInput", value="Video|" + os.path.join(media, "04_h264_1080p50_bars.mp4")); time.sleep(2)
+    api("AddInput", value="Title|LowerThird"); time.sleep(1)
+    n0 = inputs(); prog0 = tlib.jstate().get("program")
+    rec(A, "test project", n0 >= 2, f"{n0} inputs")
+
+    # 1. the window, everything off (KO / EN, full length offscreen)
+    for lg in ("ko", "en"):
+        api("SetLanguage", value=lg); time.sleep(1.2)
+        p = os.path.join(OUT, f"01-features-all-off-{lg}.png")
+        rec(A, f"window renders ({lg})", view("features", p), p)
+    api("SetLanguage", value="ko"); time.sleep(1)
+
+    # 2. ⌘N = File › 기능 켜기… opens the window, nothing is erased
+    r = api("TestMenu", value="파일/기능 켜기…")
+    w = wait_for(lambda: win(["기능 켜기", "Turn On Features"]), bool)
+    rec(A, "⌘N menu item opens the window", bool(w), str(r))
+    rec(A, "⌘N erases nothing", inputs() == n0, f"{inputs()} of {n0} inputs")
+    view("features", os.path.join(TMP, "f1.png")); crop(os.path.join(TMP, "f1.png"), os.path.join(TMP, "g1.png"), "HyperDeck", 60, 220)
+
+    # 3. turn on & open: HyperDeck (off → on, its own window opens; the features window shows 앞으로)
+    api("FeatureOpen", value="hyperdeck")
+    hw = wait_for(lambda: win(["HyperDeck"]), bool)
+    f = wait_for(lambda: feat("hyperdeck"), lambda f: f.get("on") and f.get("window"))
+    rec(A, "HyperDeck: turn on & open", bool(hw) and f.get("on") and f.get("window"), json.dumps(f))
+    view("features", os.path.join(TMP, "f2.png")); crop(os.path.join(TMP, "f2.png"), os.path.join(TMP, "g2.png"), "HyperDeck", 60, 220)
+    view("hyperdeck", os.path.join(TMP, "g3.png"))
+    rec(A, "HyperDeck window is its own window (window list)", any(nfc(x.get("name")) == "HyperDeck" for x in raw_windows()),
+        [nfc(x.get("name")) for x in raw_windows() if x.get("name")])
+    st = wait_for(lambda: (tlib.jstate().get("hyperdecks") or [{}])[0], lambda d: d.get("connection") == "connected", 10)
+    rec(A, "dummy HyperDeck connected (127.0.0.1)", st.get("connection") == "connected", json.dumps(st))
+
+    # 4. lock: HyperDeck recording → can't be turned off
+    api("HyperDeckRecord", value="1")
+    st = wait_for(lambda: (tlib.jstate().get("hyperdecks") or [{}])[0], lambda d: d.get("status") == "record", 8)
+    f = wait_for(lambda: feat("hyperdeck"), lambda f: f.get("locked"))
+    r = api("TestFeatureOff", value="hyperdeck")
+    rec(A, "HyperDeck recording: locked", f.get("locked") and "locked" in str(r), f"{st.get('status')} · {r}")
+    p = os.path.join(TMP, "lock-hd-ko.png"); view("features", p)
+    crop(p, os.path.join(OUT, "04-lock-hyperdeck-ko.png"), "HyperDeck", 40, 60)
+    api("HyperDeckStop", value="1")
+    wait_for(lambda: (tlib.jstate().get("hyperdecks") or [{}])[0], lambda d: d.get("status") != "record", 6)
+    f = wait_for(lambda: feat("hyperdeck"), lambda f: not f.get("locked"))
+    rec(A, "HyperDeck stopped: unlocked", not f.get("locked"), json.dumps(f))
+
+    # 5. lock: remote guests in a call
+    api("FeatureOn", value="remoteguests")
+    api("TestGuestCall", value="2")
+    f = wait_for(lambda: feat("remoteguests"), lambda f: f.get("locked"))
+    r = api("TestFeatureOff", value="remoteguests")
+    rec(A, "guests in a call: locked", f.get("locked") and "locked" in str(r), str(r))
+    p = os.path.join(TMP, "lock-guest-ko.png"); view("features", p)
+    crop(p, os.path.join(OUT, "05-lock-guests-ko.png"), "Remote Guests", 40, 60)
+    api("TestGuestCall", value="0")
+    r = api("TestFeatureOff", value="remoteguests")
+    rec(A, "no call: turns off", "'off'" in str(r) and not feat("remoteguests").get("on"), str(r))
+
+    # 6. on air: recording runs; turn on & open many things; drops stay 0; every off is locked
+    api("StartRecording"); time.sleep(4)
+    rec_on = tlib.jstate().get("recording")
+    d0 = dropped()
+    for fid in ("audiomixer", "scopes", "multiview", "replay", "titledesk", "virtualptz"):
+        api("FeatureOpen", value=fid); time.sleep(0.8)
+    api("FeatureOn", value="me2"); time.sleep(1)
+    api("FeatureOpen", value="me2"); time.sleep(2)
+    d1 = dropped()
+    js = tlib.jstate()
+    rec(A, "on air: turn on & open, drops 0", rec_on and js.get("recording") and d1 == d0, f"dropped {d0} → {d1}, recording {js.get('recording')}")
+    rec(A, "ME 2 turned on empty: Program unchanged", js.get("program") == prog0 and feat("me2").get("on"), f"program {prog0} → {js.get('program')}")
+    r = api("TestFeatureOff", value="toolsmenu")
+    rec(A, "on air: every off locked", "locked" in str(r), str(r))
+    for lg in ("ko", "en"):
+        api("SetLanguage", value=lg); time.sleep(1.2)
+        p = os.path.join(OUT, f"06-on-air-{lg}.png"); view("features", p)
+    api("SetLanguage", value="ko"); time.sleep(1)
+    # ⌘⇧N while recording: red warning, Return = Cancel, recording goes on
+    api("TestMenu", value="파일/새 프로젝트…"); time.sleep(1.2)
+    alert_shot(os.path.join(OUT, "08-new-project-on-air-ko.png"))
+    r = api("NonModalPress", value="newProject,return")
+    time.sleep(1)
+    rec(A, "⌘⇧N on air: Return = Cancel, recording goes on", "취소" in str(r) and tlib.jstate().get("recording") and inputs() == n0, str(r))
+    api("StopRecording"); time.sleep(2)
+
+    # 7. labs: experimental badge, on through the same key
+    api("FeatureOn", value="ndiuyvy")
+    v = subprocess.run(["defaults", "read", BUNDLE, "ndiReceiveUYVY"], capture_output=True, text=True).stdout.strip()
+    rec(A, "labs: on writes the Settings key", v == "1", f"ndiReceiveUYVY={v}")
+    p = os.path.join(TMP, "labs-ko.png"); view("features", p)
+    crop(p, os.path.join(OUT, "07-labs-ko.png"), "실험실", 10, 420)
+    api("SetLanguage", value="en"); time.sleep(1.2)
+    p = os.path.join(TMP, "labs-en.png"); view("features", p)
+    crop(p, os.path.join(OUT, "07-labs-en.png"), "Module columns", 60, 420)
+    api("SetLanguage", value="ko"); time.sleep(1)
+
+    # 8. ⌘⇧N: asks; Return = Cancel; [Don't Save] empties; Restore brings it back
+    api("TestMenu", value="파일/새 프로젝트…"); time.sleep(1.2)
+    alert_shot(os.path.join(OUT, "09-new-project-asks-ko.png"))
+    r = api("NonModalPress", value="newProject,return")
+    rec(A, "⌘⇧N: Return = Cancel (nothing erased)", "취소" in str(r) and inputs() == n0, str(r))
+    api("TestMenu", value="파일/새 프로젝트…"); time.sleep(1.2)
+    r = api("NonModalPress", value="newProject,2"); time.sleep(2)
+    rec(A, "⌘⇧N: Start New Without Saving empties", inputs() == 0, f"{r} · {inputs()} inputs")
+    p = os.path.join(TMP, "start-ko.png"); view("startup", p)
+    crop(p, os.path.join(OUT, "10-restore-ko.png"), "이전 세션 되살리기", 30, 140)
+    r = api("TestRestoreBackup", value="1"); time.sleep(2)
+    rec(A, "Restore a previous session brings the inputs back", inputs() == n0, f"{r} · {inputs()} of {n0}")
+    api("SetLanguage", value="en"); time.sleep(1.2)
+    r = api("TestMenu", value="File/New Project…")
+    if "no menu" in str(r): r = api("TestMenu", value="파일/새 프로젝트…")      # menu titles change on the next launch
+    print("EN menu:", r, flush=True); time.sleep(1.2)
+    alert_shot(os.path.join(OUT, "09-new-project-asks-en.png"))
+    api("NonModalPress", value="newProject,3")
+    p = os.path.join(TMP, "start-en.png"); view("startup", p)
+    crop(p, os.path.join(OUT, "10-restore-en.png"), "Restore a Previous Session", 30, 140)
+    api("SetLanguage", value="ko")
+    rec(A, "no crash", not tlib.crashes(), str(tlib.crashes()))
+finally:
+    tlib.quit_app()
+    hd.terminate()
+
+# GIF: features window before → after (앞으로) → the HyperDeck window that opened on its own
+frames = [os.path.join(TMP, g) for g in ("g1.png", "g2.png", "g3.png") if os.path.exists(os.path.join(TMP, g))]
+if len(frames) == 3:
+    lst = os.path.join(TMP, "frames.txt")
+    open(lst, "w").write("".join(f"file '{f}'\nduration 1.6\n" for f in frames) + f"file '{frames[-1]}'\n")
+    gif = os.path.join(OUT, "03-turn-on-open-hyperdeck-ko.gif")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-vf",
+                    "scale=900:-2:flags=lanczos,pad=ceil(iw/2)*2:ceil(ih/2)*2,split[a][b];[a]palettegen[p];[b][p]paletteuse", gif])
+    for i, f in enumerate(frames): subprocess.run(["cp", f, os.path.join(OUT, f"03-step{i + 1}-ko.png")])
+print(open(os.path.join(tlib.T, "results.txt")).read() if os.path.exists(os.path.join(tlib.T, "results.txt")) else "")
