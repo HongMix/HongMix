@@ -327,7 +327,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static let translatedWindowTitles: [String: String] = [
         "avsync": "A/V 싱크 측정", "audiomatrix": "오디오 매트릭스", "auxmatrix": "AUX 영상 매트릭스",
         "stingers": "Stinger 설정", "colormatch": "카메라 색 맞춤", DetailedEQ.windowID: "상세 EQ",
-        "statistics": "통계 및 모니터링", "titledesk": "H 타이틀 데스크",
+        "statistics": "통계 및 모니터링", "titledesk": "H 타이틀 데스크", "features": "기능 켜기",
     ]
 
     @MainActor static func retitleWindows() {
@@ -381,7 +381,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var quitKeyMonitor: Any?
     private var firstClickMonitor: Any?
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    /// 3.0.1: not while the switcher is only hidden (its red close button) — closing the last tool window must not quit.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        !(SwitcherCloseButton.switcher.map { !$0.isVisible && !$0.isMiniaturized } ?? false)
+    }
     /// #139: a Dock click brings back the switcher hidden with its red close button (helper windows count as
     /// "visible windows", so AppKit alone would do nothing).
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -651,8 +654,10 @@ enum ProjectIO {
         alert.buttons[0].keyEquivalent = ""
         alert.buttons[1].keyEquivalent = "\r"          // Return = Cancel
         alert.buttons[0].contentTintColor = .systemRed
+        let gen = engine.projectGeneration
         NonModalAlert.show(alert, id: "replaceGuard", replace: true, focus: true) { r in
-            if r == .alertFirstButtonReturn { proceed() }
+            // answered late: another project was opened meanwhile — don't replace that one
+            if r == .alertFirstButtonReturn, engine.projectGeneration == gen { proceed() }
         }
     }
 
@@ -677,11 +682,20 @@ enum ProjectIO {
         a.buttons[2].keyEquivalent = "\r"            // Return = Cancel
         a.buttons[1].keyEquivalent = ""
         if running { a.buttons[1].contentTintColor = .systemRed; a.buttons[0].contentTintColor = .systemRed }
-        NonModalAlert.show(a, id: "newProject", focus: true) { r in
+        let gen = engine.projectGeneration
+        // answered late: another project opened meanwhile = do nothing; outputs started meanwhile = ask again (with the warning)
+        func stillValid() -> Bool {
+            guard engine.projectGeneration == gen else { return false }
+            if !running, engine.outputs.contains(where: { $0.running }) { newProject(engine, then: done); return false }
+            return true
+        }
+        NonModalAlert.show(a, id: "newProject", replace: true, focus: true) { r in
             switch r {
             case .alertFirstButtonReturn:
-                save(engine) { ok in if ok { makeEmptyProject(engine); done?() } }
+                guard stillValid() else { return }
+                save(engine) { ok in if ok, stillValid() { makeEmptyProject(engine); done?() } }
             case .alertSecondButtonReturn:
+                guard stillValid() else { return }
                 makeEmptyProject(engine); done?()
             default: break
             }
@@ -1149,11 +1163,16 @@ private struct ToolsMenuItems: View {
 
 /// Opens the Turn On Features window from anywhere (menus, start window, API, Companion).
 enum FeaturesWindowOpener {
-    @MainActor static func show() {
+    /// `keepFocus` (API, Companion): shown, but the operator's key window keeps the keyboard.
+    @MainActor static func show(keepFocus: Bool = false) {
+        let key = keepFocus ? NSApp.keyWindow : nil
         if let w = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("features") == true && $0.isVisible }) {
-            w.makeKeyAndOrderFront(nil)
+            if keepFocus { w.orderFront(nil) } else { w.makeKeyAndOrderFront(nil) }
         } else {
             FeatureCenter.shared.openWindow?(id: "features")
+        }
+        if let key {
+            for t in [0.05, 0.3] { DispatchQueue.main.asyncAfter(deadline: .now() + t) { if NSApp.keyWindow !== key, key.isVisible { key.makeKey() } } }
         }
     }
 }

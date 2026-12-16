@@ -102,7 +102,7 @@ enum APIProcessor {
 
     /// Returns nil on success, or an error message.
     /// Test hooks and diagnostics: they click, read or write anywhere, so only from this Mac.
-    static let localOnly: Set<String> = ["testfeatureoff", "nonmodalpress", "testrestorebackup", "testguestcall", "titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
+    static let localOnly: Set<String> = ["scrollwindowtoend", "testfeatureoff", "nonmodalpress", "testrestorebackup", "testguestcall", "titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
                                          "snapshotview", "clickwindow", "dragwindow", "snapshotwindow",
                                          "testscreenschanged", "showfocusapproval", "avsyncopen", "avsyncclose",
                                          "testreframeoutput", "keywindow", "typewindow", "doubleclickwindow",
@@ -1374,7 +1374,7 @@ enum APIProcessor {
         // 3.0.1 Turn On Features (⌘N): open the window, turn a feature on (same as Settings), on + open its window.
         // Never off from the API (the window asks first and locks while in use).
         case "featureswindow":
-            MainActor.assumeIsolated { FeaturesWindowOpener.show() }
+            MainActor.assumeIsolated { FeaturesWindowOpener.show(keepFocus: true) }
         case "featureon", "featureopen":
             guard let f = FeatureCenter.feature(value) else {
                 return "Value=" + FeatureCenter.all.map(\.id).joined(separator: "|")
@@ -1387,6 +1387,25 @@ enum APIProcessor {
                 let c = FeatureCenter.shared
                 if !c.isOn(f) { c.turnOn(f) }
                 if fn == "featureopen" { c.open(f, keepFocus: true) }
+            }
+        case "scrollwindowtoend":   // HongMix test hook (3.0.1 QC): Value=window title — scrolls its first scroll view to the end
+            return MainActor.assumeIsolated { () -> String in
+                let parts = value.components(separatedBy: "|")      // "title|min": first shrink it to its minimum size
+                guard let w = NSApp.windows.first(where: { $0.isVisible && $0.title.localizedCaseInsensitiveContains(parts[0]) }),
+                      let root = w.contentView else { return "no window" }
+                if parts.count > 1 {
+                    var f = w.frame; let h = max(w.minSize.height, w.frameRect(forContentRect: NSRect(origin: .zero, size: w.contentMinSize)).height)
+                    f.origin.y += f.height - h; f.size.height = h; w.setFrame(f, display: true); root.layoutSubtreeIfNeeded()
+                }
+                func find(_ v: NSView) -> NSScrollView? {
+                    if let s = v as? NSScrollView, (s.documentView?.frame.height ?? 0) > s.contentView.bounds.height { return s }
+                    for c in v.subviews { if let s = find(c) { return s } }
+                    return nil
+                }
+                guard let sv = find(root), let doc = sv.documentView else { return "no scroll view" }
+                let y = doc.isFlipped ? max(0, doc.frame.height - sv.contentView.bounds.height) : 0
+                sv.contentView.scroll(to: NSPoint(x: 0, y: y)); sv.reflectScrolledClipView(sv.contentView)
+                return "scrolled"
             }
         case "testfeatureoff":   // HongMix test hook (3.0.1 QC): what the window's Turn Off does → "off" / "locked: …"
             return MainActor.assumeIsolated { () -> String in

@@ -14,6 +14,7 @@ final class TitleMediaCache {
     static let shared = TitleMediaCache()
     private let lock = NSLock()
     private var videos: [String: TitleVideoDecoder] = [:]
+    private var videoFailedAt: [String: Date] = [:]   // a slow or missing movie is tried again (5 s) instead of blank for good
     private var sequences: [String: TitlePNGSequence] = [:]
     /// 3.0.1: a title input's own cache (its render thread) never opens a movie or parses a Lottie file itself:
     /// that happens on `loadQueue` (started by `warm` when the document is set); until then the layer is skipped.
@@ -81,15 +82,19 @@ final class TitleMediaCache {
         guard background else { return videoNow(path) }   // callers of the shared cache hold the lock
         if path.isEmpty { return nil }
         lock.lock()
-        let v = videos[path]
+        var v = videos[path]
+        if let f = v, f.failed, Date().timeIntervalSince(videoFailedAt[path] ?? .distantPast) > 5 {
+            videos[path] = nil; videoFailedAt[path] = nil; v = nil
+        }
         lock.unlock()
         if let v { return v.failed ? nil : v }
         startLoad("video:" + path) { [weak self] in
             let d = TitleVideoDecoder(url: URL(fileURLWithPath: (path as NSString).expandingTildeInPath))
             guard let self else { return }
             self.lock.lock()
-            if self.videos.count >= 8 { self.videos.removeAll() }
+            if self.videos.count >= 8 { self.videos.removeAll(); self.videoFailedAt.removeAll() }
             self.videos[path] = d
+            if d.failed { self.videoFailedAt[path] = Date() }
             self.lock.unlock()
         }
         return nil

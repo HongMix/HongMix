@@ -970,8 +970,7 @@ enum TitleRenderer {
                     r.origin.y = rect.midY - r.height / 2
                 }
                 let dev = r.applying(cg.userSpaceToDeviceSpaceTransform)
-                if let img = images.vector(f.imagePath, pixelWidth: Int(abs(dev.width).rounded(.up)),
-                                           pixelHeight: Int(abs(dev.height).rounded(.up))) {
+                if let img = images.vector(f.imagePath, pixelWidth: titlePixels(dev.width), pixelHeight: titlePixels(dev.height)) {
                     cg.saveGState()
                     cg.translateBy(x: 0, y: r.maxY + r.minY)
                     cg.scaleBy(x: 1, y: -1)
@@ -1096,7 +1095,8 @@ enum TitleRenderer {
         let headerRows: CGFloat = m.header == nil ? 0 : 1
         if f.tableRows > 0 { return (f.tableRows, rect.height / (CGFloat(f.tableRows) + headerRows)) }
         let rowH = max(4, CGFloat(f.fontSize) * H * 1.7)
-        return (max(1, Int(rect.height / rowH) - Int(headerRows)), rowH)
+        let rows = rect.height / rowH   // a broken document (NaN, 1e300) must not trap on the render thread
+        return (max(1, (rows.isFinite ? Int(min(rows, 10_000)) : 1) - Int(headerRows)), rowH)
     }
 
     /// Table field: header row, alternating row fills, highlighted (selected) row, auto-sized columns,
@@ -1376,3 +1376,6 @@ enum TitleRenderer {
         return cg.makeImage()
     }
 }
+
+/// Device pixels for a size from a document (finite, 1…8192): corrupt numbers must not trap while on air.
+func titlePixels(_ v: CGFloat) -> Int { v.isFinite ? Int(min(8192, max(1, abs(v).rounded(.up)))) : 1 }

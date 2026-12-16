@@ -121,6 +121,24 @@ try:
     rec(A, "⌘N erases nothing", inputs() == n0, f"{inputs()} of {n0} inputs")
     view("features", os.path.join(TMP, "f1.png")); crop(os.path.join(TMP, "f1.png"), os.path.join(TMP, "g1.png"), "HyperDeck", 60, 220)
 
+    # 2b. smallest window: the last row and the footer are reachable by scrolling; search field stays on top (KO / EN)
+    for lg, title, last, foot, search in (("ko", "기능 켜기", "Chromium", "끄기 전부 잠금", "찾기"),
+                                          ("en", "Turn On Features", "Chromium", "Lock turning off", "Search")):
+        api("SetLanguage", value=lg); time.sleep(1.2)
+        r = api("ScrollWindowToEnd", value="기능 켜기|min")
+        if "no window" in str(r): r = api("ScrollWindowToEnd", value="Turn On Features|min")
+        for _ in range(8):           # the list is lazy: it grows while it scrolls — scroll until the end stays put
+            time.sleep(0.3); api("ScrollWindowToEnd", value="기능 켜기")
+        time.sleep(0.8)
+        w = win(["기능 켜기", "Turn On Features"])
+        p = os.path.join(OUT, f"13-features-min-height-bottom-{lg}.png")
+        okshot = bool(w) and tlib.shot(w["id"], p)
+        txt = subprocess.run([TOOLS + "/ocr", p], capture_output=True, text=True).stdout if okshot and os.path.exists(TOOLS + "/ocr") else ""
+        found = [k for k in (last, foot) if k.lower() in txt.lower()] if txt else []
+        rec(A, f"min height {w['h'] if w else '?'} px: bottom row + footer visible ({lg})",
+            okshot and (not txt or len(found) == 2), f"{r} · seen {found} · {p}")
+    api("SetLanguage", value="ko"); time.sleep(1)
+
     # 3. turn on & open: HyperDeck (off → on, its own window opens; the features window shows 앞으로)
     api("FeatureOpen", value="hyperdeck")
     hw = wait_for(lambda: win(["HyperDeck"]), bool)

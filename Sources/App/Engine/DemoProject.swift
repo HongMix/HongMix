@@ -250,8 +250,9 @@ final class DemoSession {
             a.buttons[0].keyEquivalent = ""
             a.buttons[1].keyEquivalent = "\r"
             a.buttons[0].contentTintColor = .systemRed
+            let gen = e.projectGeneration
             NonModalAlert.show(a, id: "replaceGuard", replace: true, focus: true) { [weak self] r in
-                if r == .alertFirstButtonReturn { self?.returnToProject(engine: e, confirmed: true) }
+                if r == .alertFirstButtonReturn, e.projectGeneration == gen { self?.returnToProject(engine: e, confirmed: true) }
             }
             return "Asking"
         }

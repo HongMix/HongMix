@@ -22,7 +22,6 @@ struct TitleChange: Equatable {
 }
 
 enum TitleTimeline {
-    static let loopEffects = ["pulse", "blink", "float"]
 
     /// The passes to draw for a field: normally itself once (nil = its normal presence). During a
     /// "data changed" animation: the old text going out then the new one coming in ("cross": both at once).

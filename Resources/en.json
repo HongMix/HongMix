@@ -2747,7 +2747,6 @@
   "다른 웹사이트가 브라우저를 통해 명령을 보내는 것은 항상 차단됩니다. 비밀번호를 정하면 웹 리모트·HTTP API 접속 때 묻습니다(사용자 이름은 아무거나). 카메라 탤리(/tally)는 보기만 할 수 있어 비밀번호 없이 열립니다. TCP 8099(TCP API)는 IP 제한만 적용됩니다. 바꾼 설정은 바로 적용됩니다.": "Commands sent by other websites through a browser are always blocked. With a password, the web remote and HTTP API ask for it (any user name). The camera tally (/tally) is view-only and opens without the password. TCP 8099 (the TCP API) uses the IP limit only. Changes apply immediately.",
   "비밀번호가 있으면 TCP 8099도 이 맥과 허용한 IP에서만": "With a password, TCP 8099 only from this Mac and the listed IPs",
   "송출·녹화 중 새 프로젝트·열기 전에 확인": "Ask before New / Open while streaming or recording",
-  "⌘N이나 열기는 모든 출력을 멈춥니다. 출력이 켜져 있으면 한 번 더 묻습니다.": "⌘N and Open stop every output. While an output runs, HongMix asks first.",
   "탤리 규칙 하나로 (레이어·MultiLayout 상자 속 입력도 빨강)": "One tally rule (inputs in layers and MultiLayout boxes light red too)",
   "켜면 Program·오버레이에 보이는 레이어, MultiLayout 상자, 가상 입력의 원본도 방송 중(빨강)으로 알리고, 전환 중 들어오는 소스도 MultiView 테두리가 빨강이 됩니다. 끄면(기본) 이전 버전과 같습니다.": "On: layers, MultiLayout boxes and virtual-input originals seen in Program or an overlay are tallied on air (red), and the incoming source of a transition gets a red MultiView border. Off (default): as before.",
   "오디오 출력이 장치 클럭을 따라감": "Audio outputs follow the device clock",
@@ -4407,5 +4406,7 @@
   "새로 만들까요?": "Start a new project?",
   "지금 세팅(입력 %@개)이 모두 지워집니다. 지우기 전 세션은 시작 창의 ‘이전 세션 되살리기’로 되돌릴 수 있습니다.": "The current setup (%@ inputs) will be cleared. The session before that can be brought back from the start window (Restore a Previous Session).",
   "저장하고 새로": "Save and New",
-  "저장 안 하고 새로": "New Without Saving"
+  "저장 안 하고 새로": "New Without Saving",
+  "H 타이틀 데스크: 그 타이틀이 이미 다른 곳에 나가고 있어 TAKE하지 않았습니다": "H Title Desk: that title is already on air elsewhere, so the TAKE was skipped",
+  "다른 프로젝트 열기·되살리기는 모든 출력을 멈춥니다. 출력이 켜져 있으면 한 번 더 묻습니다. 새로 만들기는 이 설정과 상관없이 항상 묻습니다.": "Opening or restoring another project stops every output. While outputs run, it asks once more. New always asks, whatever this setting."
 }

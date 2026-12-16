@@ -141,6 +141,11 @@ enum NonModalAlert {
         (w as? NSPanel)?.worksWhenModal = true
         w.center()
         open[ObjectIdentifier(w)] = (a, t, id)
+        // 3.0.1: the focused button answers Space — make it the Return button (the caller's safe choice, e.g. Cancel),
+        // never the first (risky) one: an operator's Space-to-cut must not press [Continue]
+        if let safe = a.buttons.first(where: { $0.keyEquivalent == "\r" }) {
+            w.initialFirstResponder = safe; w.makeFirstResponder(safe)
+        }
         if focus { w.makeKeyAndOrderFront(nil) } else { w.orderFront(nil) }
     }
 }

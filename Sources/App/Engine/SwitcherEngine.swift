@@ -3643,7 +3643,11 @@ final class SwitcherEngine {
         return p
     }
 
+    /// 3.0.1: counts project loads — a non-modal question answered later acts only if the project is still the same.
+    private(set) var projectGeneration = 0
+
     func load(project: ProjectFile) {
+        projectGeneration &+= 1
         AVSyncTap.shared.abortMeasure(L("프로젝트를 열어 측정을 멈췄습니다."))   // B1: never carry a test signal over
         snapshotForceBus2 = false          // SnapshotMultiView test hook never carries over
         // Load Chromium before ANYTHING of the project starts a decoder: dlopen runs CEF's static initialisers,

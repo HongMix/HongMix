@@ -21,7 +21,6 @@ struct LottieKeyframe {
 struct LottieValue {
     var fixed: [Double]
     var keys: [LottieKeyframe]
-    var isAnimated: Bool { !keys.isEmpty }
 
     static let zero = LottieValue(fixed: [0], keys: [])
     static func const(_ v: [Double]) -> LottieValue { LottieValue(fixed: v, keys: []) }
@@ -376,14 +375,15 @@ final class LottieComposition {
     /// Text layers anywhere in the animation (precomps included), by layer name, first text as default.
     var textLayers: [(name: String, text: String)] {
         var out: [(String, String)] = []
-        var seen = Set<String>()
-        func walk(_ ls: [LottieLayer]) {
+        var seen = Set<String>(), visited = Set<String>()
+        func walk(_ ls: [LottieLayer], _ depth: Int) {
+            guard depth < 32 else { return }                 // a precomp that refers to itself must not recurse forever
             for l in ls {
                 if l.type == 5, !seen.contains(l.name) { seen.insert(l.name); out.append((l.name, l.texts.first?.text.replacingOccurrences(of: "\r", with: "\n") ?? "")) }
-                if l.type == 0, let r = l.refId, let sub = precomps[r] { walk(sub) }
+                if l.type == 0, let r = l.refId, let sub = precomps[r], visited.insert(r).inserted { walk(sub, depth + 1) }
             }
         }
-        walk(layers)
+        walk(layers, 0)
         return out
     }
 

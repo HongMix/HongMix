@@ -179,12 +179,14 @@ final class FeatureCenter: ObservableObject {
     }
 
     /// Its window is open now.
-    func isWindowOpen(_ f: Feature) -> Bool {
+    func isWindowOpen(_ f: Feature, in open: [String]? = nil) -> Bool {
         guard let w = f.window else { return false }
-        return NSApp.windows.contains { win in
-            guard win.isVisible, let raw = win.identifier?.rawValue else { return false }
-            return raw == w || raw.hasPrefix(w + "-")
-        }
+        return (open ?? Self.openWindowIDs()).contains { raw in raw == w || raw.hasPrefix(w + "-") }
+    }
+
+    /// Identifiers of the visible windows (one scan of NSApp.windows for a whole list).
+    static func openWindowIDs() -> [String] {
+        NSApp.windows.compactMap { $0.isVisible ? $0.identifier?.rawValue : nil }
     }
 
     static var onAir: Bool {
@@ -195,7 +197,7 @@ final class FeatureCenter: ObservableObject {
     /// Why it can't be turned off now (nil = it can). Tool windows have no "off" (only close the window).
     func offLock(_ f: Feature) -> String? {
         if let own = inUse(f) { return own }
-        if Self.lockOnAir, Self.anyOutputRunning { return L("송출·녹화 중에는 끌 수 없습니다 (설정: 끄기 전부 잠금)") }
+        if Self.lockOnAir, Self.onAir { return L("송출·녹화 중에는 끌 수 없습니다 (설정: 끄기 전부 잠금)") }
         return nil
     }
 
@@ -372,9 +374,10 @@ final class FeatureCenter: ObservableObject {
 
     /// API / Companion: "features" in /api/state — id, on, locked (can't be turned off now), window (open).
     func stateList() -> [[String: Any]] {
-        Self.all.map { f in
+        let open = Self.openWindowIDs()
+        return Self.all.map { f in
             let on = isOn(f)
-            return ["id": f.id, "name": f.title, "on": on, "locked": on && f.kind.canTurnOff && offLock(f) != nil, "window": isWindowOpen(f),
+            return ["id": f.id, "name": f.title, "on": on, "locked": on && f.kind.canTurnOff && offLock(f) != nil, "window": isWindowOpen(f, in: open),
                     "experimental": f.experimental]
         }
     }
@@ -382,9 +385,11 @@ final class FeatureCenter: ObservableObject {
     /// API / Companion: `<features>` in the state XML (on / locked per feature).
     func xml() -> String {
         var s = "<features lockOnAir=\"\(Self.lockOnAir)\">"
+        let open = Self.openWindowIDs()
         for f in Self.all {
-            let locked = isOn(f) && f.kind.canTurnOff && offLock(f) != nil
-            s += "<feature id=\"\(f.id)\" on=\"\(isOn(f))\" locked=\"\(locked)\" window=\"\(isWindowOpen(f))\"/>"
+            let on = isOn(f)
+            let locked = on && f.kind.canTurnOff && offLock(f) != nil
+            s += "<feature id=\"\(f.id)\" on=\"\(on)\" locked=\"\(locked)\" window=\"\(isWindowOpen(f, in: open))\"/>"
         }
         return s + "</features>"
     }

@@ -304,8 +304,13 @@ extension DataLinkBarRow {
         a.informativeText = Lf("'%@'이(가) 방송 중입니다. 새 행(%@)이 바로 화면에 나갑니다.", title.name, "\(row + 1)")
         a.addButton(withTitle: L("지금 적용"))
         a.addButton(withTitle: L("취소"))
-        let m = manager, id = title.id      // 3.0.1: non-modal while on air
-        NonModalAlert.show(a, id: "dataApply", replace: true, focus: true) { r in if r == .alertFirstButtonReturn { m.applyPending(title: id) } }
+        a.buttons[0].keyEquivalent = ""
+        a.buttons[1].keyEquivalent = "\r"          // Return = Cancel (on air)
+        let m = manager, id = title.id, src = source      // 3.0.1: non-modal while on air
+        NonModalAlert.show(a, id: "dataApply", replace: true, focus: true) { r in
+            // Companion / a refresh may have moved the row meanwhile: apply only the row the question named
+            if r == .alertFirstButtonReturn, m.pendingRow(src, title: id) == row { m.applyPending(title: id) }
+        }
     }
 }
 

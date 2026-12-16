@@ -3164,14 +3164,14 @@ A **project** (`.bmix` file) is one show: inputs, outputs, overlays, MultiViews 
 
 If outputs are running, a red **⚠** warning says all outputs will stop.
 
-<p align="center"><img src="../../screenshots/3.0.1/new-project-onair-ko.png" width="520" alt="New Project warning while on air (Korean UI)"></p>
+<p align="center"><img src="../../screenshots/3.0.1/new-project-onair-en.png" width="520" alt="New Project warning while on air"></p>
 
 > There is no API or Companion action for New Project. There never was; a person has to press it on purpose so nothing is erased by accident.
 
 > [!NOTE]
 > This question (and every "outputs are running" confirmation: opening a project, restoring a session, stopping a recording or stream) doesn't stop anything while it waits. The API, Companion buttons, tally and rendering keep running, and a recording keeps going. Opening a project while on air: Return = Cancel.
 
-<p align="center"><img src="../../screenshots/3.0.1/open-onair-ko.png" width="520" alt="Open Project question while recording (Korean UI)"></p>
+<p align="center"><img src="../../screenshots/3.0.1/open-onair-en.png" width="520" alt="Open Project question while recording"></p>
 
 The Save and Open file panels no longer block the API either.
 

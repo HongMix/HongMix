@@ -13581,5 +13581,27 @@
   "state": [],
   "since": "3.0.1",
   "safe": false
+ },
+ {
+  "name": "ScrollWindowToEnd",
+  "section": "Test hooks",
+  "params": "Value=window title",
+  "en": "Scrolls the window's first scroll view to the end (UI check).",
+  "ko": "그 창의 첫 스크롤 영역을 끝까지 내립니다 (화면 점검).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "window title"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
  }
 ]

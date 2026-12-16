@@ -61,8 +61,8 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [런다운 · 예약 · 스크립트 (Rundown & Schedule)](#런다운--예약--스크립트-rundown--schedule) | 9 | 9 | 6 |
 | [창 · 화면 (Windows & UI)](#창--화면-windows--ui) | 22 | 23 | 23 |
 | [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 87 | 96 | 74 |
-| [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 51 | 51 | 51 |
-| **합계** | **582** | **776** | **371** |
+| [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 52 | 52 | 52 |
+| **합계** | **583** | **777** | **372** |
 
 ## 전환 (Transition)
 
@@ -798,3 +798,4 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `TestFeatureOff` <sup>HM</sup> | Value=feature id | 기능 켜기 창의 끄기와 같은 동작을 합니다 (off / locked: 이유). | 이 맥만 |
 | `NonModalPress` <sup>HM</sup> | Value=alert id,return\|1\|2\|3 | 떠 있는 경고창에서 Return이나 버튼을 누릅니다. | 이 맥만 |
 | `TestRestoreBackup` <sup>HM</sup> | Value=1–3 | 시작 창의 되살리기 버튼 (보관된 세션 1–3). | 이 맥만 |
+| `ScrollWindowToEnd` <sup>HM</sup> | Value=window title | 그 창의 첫 스크롤 영역을 끝까지 내립니다 (화면 점검). | 이 맥만 |

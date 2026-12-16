@@ -119,7 +119,7 @@ struct GeneralSettings: View {
                 Text(L("입력 타일의 ✕나 메뉴로 닫을 때 한 번 더 묻습니다. 닫은 입력은 위쪽 Undo로 되돌릴 수 있습니다."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("송출·녹화 중 새 프로젝트·열기 전에 확인"), isOn: $confirmReplaceLive)
-                Text(L("⌘N이나 열기는 모든 출력을 멈춥니다. 출력이 켜져 있으면 한 번 더 묻습니다."))
+                Text(L("다른 프로젝트 열기·되살리기는 모든 출력을 멈춥니다. 출력이 켜져 있으면 한 번 더 묻습니다. 새로 만들기는 이 설정과 상관없이 항상 묻습니다."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("빨간 닫기 버튼으로 HongMix 종료"), isOn: $closeButtonQuits)
                 Text(L("끄면(기본) 스위처 창만 숨기고 송출·녹화는 계속됩니다. Dock 아이콘이나 윈도우 메뉴로 다시 엽니다. 켜면 ⌘Q처럼 종료합니다 (출력 중이면 묻고, 세션은 자동 저장)."))

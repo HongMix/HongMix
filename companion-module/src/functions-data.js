@@ -9608,5 +9608,20 @@ export default [
 				"max": 3
 			}
 		]
+	},
+	{
+		"name": "ScrollWindowToEnd",
+		"category": "System",
+		"en": "Scrolls the window's first scroll view to the end (UI check).",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "window title"
+			}
+		]
 	}
 ]

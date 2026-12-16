@@ -254,6 +254,13 @@ final class TitleDeskEngine: ObservableObject {
         let card = effective(doc.groups[at.group].cards[at.card], group: at.group, e)   // the data as it is now
         // someone keyed the channel in meanwhile (a Stream Deck, the main window): leave it alone
         guard !e.overlayOn[overlay - 1], let t = e.input(withID: card.title) as? TitleInput else { return }
+        // while it waited the operator may have put that title on Program or another overlay: don't rewrite live text
+        let tid: UUID = t.id
+        var elsewhere = e.programID == tid
+        for i in 0..<SwitcherEngine.overlayCount where i != overlay - 1 && e.overlayOn[i] && e.overlayIDs[i] == tid { elsewhere = true }
+        if elsewhere {
+            e.lastMessage = L("H 타이틀 데스크: 그 타이틀이 이미 다른 곳에 나가고 있어 TAKE하지 않았습니다"); return
+        }
         keyIn(card, group: at.group, pick: p.pick, overlay: overlay, t, e)
     }
 
