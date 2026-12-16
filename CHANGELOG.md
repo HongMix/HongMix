@@ -7,6 +7,10 @@ Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix
 _Unreleased_
 
 **New**
+- **H Titles**: drop a PSD, AI, Lottie or AE file and get a broadcast title, with an import report. Also: caption corrections, **Virtual PTZ joystick**, **recent projects** and **Restore a previous session** (3 automatic backups) on the start window, an optional **update badge** in the top bar.
+- **Turn On Features (⌘N)**: turn on only the features you use and open them right away (41 features, search, on-air badge). Locked while on air.
+- **[New] button** at the top left (File › New Project… does the same). **New Project has no shortcut** (⌘N is Turn On Features). It always asks first: Return = Cancel, so nothing is erased by accident.
+- **Non-modal confirmations**: the New question and every "outputs are running" question (open a project, restore a session, back from a demo, stop recording or stream, apply data to an on-air title) no longer stop anything while they wait. The API, Companion, tally and rendering keep running. Space and Return both answer Cancel, and a late answer does nothing if another project was opened meanwhile.
 - **Demo project** (Help › Try a Demo Project…): pick Interview, Performance or Basic (offline) and the switcher fills up with no cameras. It won't start while on air or recording, and it opens with every output off. **Back to My Project** brings your project back as it was.
 - **Data Sources › Find Path**: pick a table from a tree (JSON, XML, RSS, Atom) or a sheet list (Excel) and see its rows × columns and a preview.
 - **Choose File… and drag and drop** take CSV, TSV, Excel, JSON, XML, RSS and Atom, and set the format for you.

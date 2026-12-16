@@ -20,9 +20,11 @@
 </p>
 
 > [!NOTE]
-> **🆕 HongMix 3.0.0 is out (2026-12-15)** — the biggest update yet: **ME 2** (a second mix/effects bank, off by default), **Camera Control (CCU)** like an RCP, **Virtual PTZ** (several shots cut out of one camera, with person follow), the **H Title Desk** and **data-driven titles**, **vMix GT title import** (experimental), RTMPS that verifies certificates, lip sync for NDI / OMT / SRT inputs, and 11 community pull requests. The main window looks as before; big new features stay off until you use them. [What's new](CHANGELOG.md)
+> **🆕 HongMix 3.0.1 is out (2026-12-15)** — a follow-up to 3.0.0: **H Titles** (drop a PSD, AI, Lottie or AE file, get a broadcast title), **Try a Demo Project** (no camera needed), **Data Sources › Find Path** (click a path instead of typing it), a **Virtual PTZ joystick**, **recent projects** and **Restore a previous session** on the start window, **Turn On Features** (⌘N), a **[New]** button that always asks first, and stability fixes for live shows. [What's new](CHANGELOG.md)
 >
-> **Download:** [PKG installer (recommended)](https://github.com/HongMix/HongMix/releases/download/v3.0.0/HongMix-3.0.0.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.0/HongMix-3.0.0.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.0/SHA256.txt) · [Companion module](https://github.com/HongMix/HongMix/releases/download/v3.0.0/hongmix-switcher-0.6.0.tgz)
+> **Heads-up:** ⌘N is now **Turn On Features**. **New Project has no shortcut**: use the **[New]** button at the top left.
+>
+> **Download:** [PKG installer (recommended)](https://github.com/HongMix/HongMix/releases/download/v3.0.1/HongMix-3.0.1.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.1/HongMix-3.0.1.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.1/SHA256.txt) · [Companion module](https://github.com/HongMix/HongMix/releases/download/v3.0.1/hongmix-switcher-0.6.2.tgz)
 
 <p align="center">
   <img src="docs/screenshots/3.0.0/vptz-demo-en.gif" width="100%" alt="Virtual PTZ demo"><br>
@@ -30,6 +32,21 @@
 </p>
 
 <table>
+  <tr>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.1/titles-import-report-en.png" width="100%" alt="H Titles import"><br><b>H Titles</b><br><sub>Drop a PSD, AI, Lottie or AE file, get a broadcast title</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.1/start-recent-en.png" width="60%" alt="Recent projects"><br><b>Recent projects</b><br><sub>See a thumbnail, open it from the start window</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.1/ptz-joystick-en.png" width="100%" alt="Virtual PTZ joystick"><br><b>Virtual PTZ joystick</b><br><sub>Drive a virtual camera with joystick and presets</sub></td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.1/features-en.png" width="100%" alt="Turn On Features"><br><b>Turn On Features (⌘N)</b><br><sub>Turn on only what you use, open it right away. Locked while on air</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.1/new-project-ask-en.png" width="100%" alt="New Project question"><br><b>New Project asks first</b><br><sub>Enter = Cancel, so nothing is erased by accident</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.1/restore-session-en.png" width="100%" alt="Restore a previous session"><br><b>Restore a previous session</b><br><sub>Pick one of 3 automatic backups on the start window</sub></td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.1/update-badge-en.png" width="100%" alt="Update badge"><br><b>Update badge</b><br><sub>New version notice in the top bar (option, off by default)</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.1/new-button-en.png" width="100%" alt="New button"></td>
+    <td width="33%"></td>
+  </tr>
   <tr>
     <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-vptz-en.png" width="100%" alt="Virtual PTZ"><br><b>Virtual PTZ</b><br><sub>Many shots from one camera, auto-follow</sub></td>
     <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-ai-background.png" width="100%" alt="AI background removal"><br><b>AI background removal</b><br><sub>Keep the people, no green screen</sub></td>
@@ -252,7 +269,8 @@ Numbers from our own test runs on an Apple Silicon MacBook. Your Mac, sources an
 
 ## Latest version
 
-> **3.0.0** (latest release, includes the unreleased 2.9.6): ME 2, Camera Control (CCU), Virtual PTZ, H Title Desk, data-driven titles, vMix GT import, RTMPS certificate check, lip sync for network inputs, Audio Player, Replay → Program with stingers, smoother tiles.<br>
+> **3.0.1** (latest release): H Titles (PSD / AI / Lottie / AE import), Try a Demo Project, Find Path for data sources, Virtual PTZ joystick, recent projects, Restore a previous session, Turn On Features (⌘N), [New] button that asks first, stability fixes.<br>
+> **3.0.0** (includes the unreleased 2.9.6): ME 2, Camera Control (CCU), Virtual PTZ, H Title Desk, data-driven titles, vMix GT import, RTMPS certificate check, lip sync for network inputs, Audio Player, Replay → Program with stingers, smoother tiles.<br>
 > **2.9.1** (includes 2.9.0): A/V Sync Measure (flash + beep, or Lip Sync Check from faces), per-input audio delay up to 6 s with a slider, NDI health, phone pages (push, tally vibrate, home-screen app, roles), new-version notice, lighter input tiles (0 drops vs 34 in the same 15-min stress test).<br>
 > **2.8.9**: recording A/V sync fixed, interlaced output on DeckLink / NDI, per-output resolution, scan and frame rate.<br>
 > Every version, with screenshots: **[CHANGELOG.md](CHANGELOG.md)** · [Releases](https://github.com/HongMix/HongMix/releases)

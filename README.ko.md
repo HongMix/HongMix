@@ -20,9 +20,11 @@
 </p>
 
 > [!NOTE]
-> **🆕 HongMix 3.0.0 출시 (2026-12-15)** — 지금까지 가장 큰 업데이트: **ME 2**(두 번째 믹스/이펙트, 기본 꺼짐), RCP 같은 **카메라 컨트롤(CCU)**, **가상 PTZ**(카메라 한 대로 여러 샷, 사람 따라가기), **H 타이틀 데스크**와 **데이터 타이틀**, **vMix GT 타이틀 가져오기**(실험), 인증서를 확인하는 RTMPS, NDI / OMT / SRT 입력 립싱크, 커뮤니티 PR 11개. 메인 창은 그대로이고, 큰 새 기능은 쓰기 전까지 꺼져 있습니다. [새 기능](CHANGELOG.ko.md)
+> **🆕 HongMix 3.0.1 출시 (2026-12-15)** — 3.0.0 다음 개선판: **H 타이틀**(PSD·AI·Lottie·AE 파일을 끌어 놓으면 방송용 타이틀), **체험 프로젝트**(카메라 없이 바로), **데이터 소스 › 경로 찾기**(경로를 눌러서 고름), **가상 PTZ 조이스틱**, 시작 창의 **최근 프로젝트**와 **이전 세션 되살리기**, **기능 켜기**(⌘N), 항상 먼저 묻는 **[새로 만들기]** 버튼, 방송 안정성 수정. [새 기능](CHANGELOG.ko.md)
 >
-> **다운로드:** [PKG 설치 파일 (권장)](https://github.com/HongMix/HongMix/releases/download/v3.0.0/HongMix-3.0.0.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.0/HongMix-3.0.0.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.0/SHA256.txt) · [Companion 모듈](https://github.com/HongMix/HongMix/releases/download/v3.0.0/hongmix-switcher-0.6.0.tgz)
+> **주의:** ⌘N은 이제 **기능 켜기**입니다. **새 프로젝트에는 단축키가 없습니다.** 위쪽 막대 왼쪽의 **[새로 만들기]** 버튼을 쓰세요.
+>
+> **다운로드:** [PKG 설치 파일 (권장)](https://github.com/HongMix/HongMix/releases/download/v3.0.1/HongMix-3.0.1.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.1/HongMix-3.0.1.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.1/SHA256.txt) · [Companion 모듈](https://github.com/HongMix/HongMix/releases/download/v3.0.1/hongmix-switcher-0.6.2.tgz)
 
 <p align="center">
   <img src="docs/screenshots/3.0.0/vptz-demo-ko.gif" width="100%" alt="가상 PTZ 데모"><br>
@@ -30,6 +32,21 @@
 </p>
 
 <table>
+  <tr>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.1/titles-import-report-ko.png" width="100%" alt="H 타이틀 가져오기"><br><b>H 타이틀</b><br><sub>PSD·AI·Lottie·AE 파일을 끌어 놓으면 방송용 타이틀</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.1/start-recent-ko.png" width="60%" alt="최근 프로젝트"><br><b>최근 프로젝트</b><br><sub>시작 창에서 썸네일 보고 바로 열기</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.1/ptz-joystick-ko.png" width="100%" alt="가상 PTZ 조이스틱"><br><b>가상 PTZ 조이스틱</b><br><sub>가상 카메라도 조이스틱·프리셋으로</sub></td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.1/features-ko.png" width="100%" alt="기능 켜기"><br><b>기능 켜기 (⌘N)</b><br><sub>쓸 기능만 켜고 바로 열기. 방송 중엔 잠금</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.1/new-project-ask-ko.png" width="100%" alt="새 프로젝트 확인"><br><b>새 프로젝트는 먼저 묻기</b><br><sub>Enter = 취소라서 실수로 안 지워짐</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.1/restore-session-ko.png" width="100%" alt="이전 세션 되살리기"><br><b>이전 세션 되살리기</b><br><sub>시작 창에서 자동 백업 3개 중 골라 복구</sub></td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.1/update-badge-ko.png" width="100%" alt="업데이트 표시"><br><b>업데이트 표시</b><br><sub>위쪽 막대에 새 버전 알림 (옵션, 기본 꺼짐)</sub></td>
+    <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.1/new-button-ko.png" width="100%" alt="새로 만들기 버튼"></td>
+    <td width="33%"></td>
+  </tr>
   <tr>
     <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-vptz-ko.png" width="100%" alt="가상 PTZ"><br><b>가상 PTZ</b><br><sub>카메라 1대로 여러 샷, 사람 자동 추적</sub></td>
     <td width="33%" align="center" valign="top"><img src="docs/screenshots/3.0.0/g-ai-background.png" width="100%" alt="AI 배경 제거"><br><b>AI 배경 제거</b><br><sub>그린스크린 없이 사람만 남김</sub></td>
@@ -252,7 +269,8 @@ Apple Silicon 맥북에서 직접 돌린 시험 결과입니다. 맥·소스·�
 
 ## 최신 버전
 
-> **3.0.0**(최신 릴리스, 게시하지 않은 2.9.6 포함): ME 2, 카메라 컨트롤(CCU), 가상 PTZ, H 타이틀 데스크, 데이터 타이틀, vMix GT 가져오기, RTMPS 인증서 확인, 네트워크 입력 립싱크, Audio Player, 스팅어 리플레이, 더 부드러운 타일.<br>
+> **3.0.1**(최신 릴리스): H 타이틀(PSD / AI / Lottie / AE 가져오기), 체험 프로젝트, 데이터 소스 경로 찾기, 가상 PTZ 조이스틱, 최근 프로젝트, 이전 세션 되살리기, 기능 켜기(⌘N), 먼저 묻는 [새로 만들기] 버튼, 안정성 수정.<br>
+> **3.0.0**(게시하지 않은 2.9.6 포함): ME 2, 카메라 컨트롤(CCU), 가상 PTZ, H 타이틀 데스크, 데이터 타이틀, vMix GT 가져오기, RTMPS 인증서 확인, 네트워크 입력 립싱크, Audio Player, 스팅어 리플레이, 더 부드러운 타일.<br>
 > **2.9.1**(2.9.0 포함): A/V 싱크 측정(번쩍+삐 정밀 측정, 얼굴로 보는 싱크 검사), 입력별 오디오 지연 최대 6초(슬라이더), NDI 상태, 폰 페이지(푸시·탤리 진동·홈 화면 앱·역할별 페이지), 새 버전 알림, 가벼워진 입력 타일(같은 15분 부하 시험에서 드롭 34 → 0).<br>
 > **2.8.9**: 녹화 A/V 싱크 수정, DeckLink·NDI 인터레이스 출력, 출력별 해상도·주사 방식·프레임레이트.<br>
 > 모든 버전과 스크린샷: **[CHANGELOG.ko.md](CHANGELOG.ko.md)** · [Releases](https://github.com/HongMix/HongMix/releases)
