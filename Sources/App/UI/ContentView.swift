@@ -542,6 +542,7 @@ struct TopBar: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundColor(.secondary)
                 .lineLimit(1)
+                .background(OpenWindowCapture())      // 3.0.1: lets Turn On Features / API open tool windows
             TopBarUpdateBadge()
             if let t = engine.undoTitle {
                 Button { engine.undoClose() } label: {

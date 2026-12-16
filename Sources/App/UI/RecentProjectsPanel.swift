@@ -124,6 +124,9 @@ struct RecentProjectInfo: Equatable {
 final class RecentProjectsModel: ObservableObject {
     @Published var info: [String: RecentProjectInfo] = [:]
     @Published var lastSession: RecentProjectInfo?
+    /// 3.0.1 "이전 세션 되살리기": last-session.1–3.bmix (newest first)
+    @Published var backups: [BackupEntry] = []
+    struct BackupEntry: Equatable { let path: String; let info: RecentProjectInfo }
     private let queue = DispatchQueue(label: "hongmix.recentprojects", qos: .utility)
 
     func load(_ paths: [String]) {
@@ -131,10 +134,13 @@ final class RecentProjectsModel: ObservableObject {
             var m: [String: RecentProjectInfo] = [:]
             for p in paths { m[p] = RecentProjectInfo.read(p) }
             let last = RecentProjectInfo.read(ProjectFile.autosaveURL.path)
+            let b = (1...3).map { ProjectIO.backupURL($0).path }
+                .map { RecentProjectsModel.BackupEntry(path: $0, info: RecentProjectInfo.read($0)) }.filter(\.info.exists)
             DispatchQueue.main.async {
                 guard let self else { return }
                 if self.info != m { self.info = m }
                 if self.lastSession != last { self.lastSession = last }
+                if self.backups != b { self.backups = b }
             }
         }
     }
@@ -161,6 +167,7 @@ struct RecentProjectsPanel: View {
         Panel(title: L("최근 프로젝트")) {
             VStack(alignment: .leading, spacing: 8) {
                 lastSessionRow
+                backupsRow
                 TextField(L("이름으로 찾기"), text: $search).textFieldStyle(.roundedBorder).font(.system(size: 12))
                 if strip {
                     ScrollView(.horizontal) {
@@ -206,6 +213,38 @@ struct RecentProjectsPanel: View {
         }
         .padding(8)
         .background(RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(0.12)))
+    }
+
+    /// 3.0.1: the three sessions kept before something replaced the project (⌘⇧N, Open …).
+    @ViewBuilder private var backupsRow: some View {
+        if !model.backups.isEmpty {
+            DisclosureGroup {
+                VStack(spacing: 4) {
+                    ForEach(Array(model.backups.enumerated()), id: \.offset) { _, b in
+                        HStack(spacing: 8) {
+                            Image(systemName: "arrow.uturn.backward.circle").foregroundColor(.secondary)
+                            Text(backupDetail(b.info)).font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 4)
+                            Button(L("되살리기")) {
+                                if ProjectIO.restoreBackup(URL(fileURLWithPath: b.path), into: engine) { onOpened() }
+                            }
+                            .controlSize(.small)
+                        }
+                    }
+                }
+                .padding(.top, 4)
+            } label: {
+                Text(Lf("이전 세션 되살리기 (%@개)", "\(model.backups.count)")).font(.system(size: 12, weight: .semibold))
+            }
+            .padding(.horizontal, 8)
+        }
+    }
+
+    private func backupDetail(_ b: RecentProjectInfo) -> String {
+        var parts: [String] = []
+        if let m = b.modified { parts.append(Self.time.string(from: m)) }
+        parts.append(counts(b))
+        return parts.joined(separator: " · ")
     }
 
     private func lastSessionDetail(_ s: RecentProjectInfo?, current: Bool) -> String {
@@ -300,9 +339,13 @@ struct RecentProjectsPanel: View {
     private var buttons: some View {
         // wraps onto two lines in a narrow column instead of cutting a label
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 6) { newButton; otherButton; Spacer(minLength: 0); openButton }
+            HStack(spacing: 6) { featuresButton; newButton; otherButton; Spacer(minLength: 0); openButton }
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) { newButton; otherButton }
+                HStack(spacing: 6) { featuresButton; newButton }
+                HStack { otherButton; Spacer(minLength: 0); openButton }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                featuresButton; newButton; otherButton
                 HStack { Spacer(minLength: 0); openButton }
             }
         }
@@ -310,7 +353,10 @@ struct RecentProjectsPanel: View {
     }
 
     private var newButton: some View {
-        Button(L("새 프로젝트")) { ProjectIO.newProject(engine); if engine.inputs.isEmpty { onOpened() } }
+        Button(L("새 프로젝트…")) { ProjectIO.newProject(engine, then: onOpened) }
+    }
+    private var featuresButton: some View {
+        Button(L("기능 켜기…")) { FeaturesWindowOpener.show() }.help(L("도구와 꺼져 있는 기능을 켜고 엽니다 (⌘N). 프로젝트는 그대로입니다."))
     }
     private var otherButton: some View {
         Button(L("다른 파일 열기…")) { ProjectIO.open(into: engine) }

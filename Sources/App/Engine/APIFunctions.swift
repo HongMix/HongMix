@@ -1371,6 +1371,19 @@ enum APIProcessor {
             }
             guard let it = item, let m = it.menu, let idx = Optional(m.index(of: it)), idx >= 0 else { return "no menu item \(value)" }
             m.performActionForItem(at: idx)
+        // 3.0.1 Turn On Features (⌘N): open the window, turn a feature on (same as Settings), on + open its window.
+        // Never off from the API (the window asks first and locks while in use).
+        case "featureswindow":
+            MainActor.assumeIsolated { FeaturesWindowOpener.show() }
+        case "featureon", "featureopen":
+            guard let f = FeatureCenter.feature(value) else {
+                return "Value=" + FeatureCenter.all.map(\.id).joined(separator: "|")
+            }
+            MainActor.assumeIsolated {
+                let c = FeatureCenter.shared
+                if !c.isOn(f) { c.turnOn(f) }
+                if fn == "featureopen" { c.open(f) }
+            }
         case "dismissmodal":     // HongMix test hook: Value=1|2 — answers an app-modal alert (button 1 / 2)
             guard NSApp.modalWindow != nil else { return "no modal alert" }
             NSApp.stopModal(withCode: value == "2" ? .alertSecondButtonReturn : .alertFirstButtonReturn)
@@ -2537,6 +2550,7 @@ enum APIProcessor {
         x += "</schedule>"
         x += HyperDeckEngine.shared.xml { esc($0) }   // HongMix: decks for Companion feedback (option on)
         x += VideohubEngine.shared.xml { esc($0) }
+        x += MainActor.assumeIsolated { FeatureCenter.shared.xml() }      // 3.0.1: Turn On Features (Companion feedback)
         x += "</vmix>"
         return x
     }

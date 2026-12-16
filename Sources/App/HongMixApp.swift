@@ -249,6 +249,14 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 1400, height: 820)
+        Window(L("기능 켜기"), id: "features") {      // 3.0.1 ⌘N (from PR #142, otiumvisuals)
+            FeaturesView()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 720, height: 680)
+        .commandsRemoved()
         Window("ToolViewer", id: "toolviewer") {
             ToolViewer()
                 .id(language + skin + look)
@@ -435,7 +443,6 @@ enum AfterLaunch {
         UpdateCheck.shared.start { UpdateNotice.onAir }   // 10 s after launch, once per 24 h, never while live
         FocusGuard.shared.launch {
             if SystemCheck.showAtLaunch { StartupCheckWindow.show(engine: engine) }
-            NewProjectWindow.showAtFirstLaunch(engine: engine)     // in front of the pre-show check
         }
     }
 }
@@ -595,6 +602,22 @@ enum ProjectIO {
         }
     }
 
+    static func backupURL(_ i: Int) -> URL {
+        ProjectFile.autosaveURL.deletingLastPathComponent().appendingPathComponent("last-session.\(i).bmix")
+    }
+
+    /// 3.0.1 start window › "이전 세션 되살리기": opens a kept session (not added to the recent list).
+    @discardableResult static func restoreBackup(_ url: URL, into engine: SwitcherEngine) -> Bool {
+        guard let data = try? Data(contentsOf: url), let project = try? JSONDecoder().decode(ProjectFile.self, from: data) else {
+            AppLog.error("Backup not readable: \(url.lastPathComponent)"); return false
+        }
+        guard confirmReplace(engine) else { return false }
+        MainActor.assumeIsolated { DemoSession.shared.projectReplaced() }
+        engine.load(project: project)
+        AppLog.info("Session restored from \(url.lastPathComponent)")
+        return true
+    }
+
     /// Keeps the previous three sessions (last-session.1–3.bmix) before something replaces the current one.
     static func backupSession() {
         let fm = FileManager.default
@@ -611,8 +634,6 @@ enum ProjectIO {
     }
 
     /// ⌘N / Open stop every output: ask first while something is on air, then keep a backup of the session.
-    /// The New Project window's Start: the same question and session backup as ⌘N.
-    static func confirmReplaceForNew(_ engine: SwitcherEngine) -> Bool { confirmReplace(engine) }
 
     private static func confirmReplace(_ engine: SwitcherEngine) -> Bool {
         if ReplaceGuard.asks, engine.outputs.contains(where: { $0.running }) {
@@ -628,43 +649,69 @@ enum ProjectIO {
         return true
     }
 
-    /// ⌘N: the New Project window (name, format, tools, settings) — or, with it turned off, an empty project at once.
-    static func newProject(_ engine: SwitcherEngine) {
-        if NewProjectWindow.enabled { NewProjectWindow.show(engine: engine); return }
-        guard confirmReplace(engine) else { return }
-        newProject(engine, choices: nil)
+    /// File › New Project… (⌘⇧N, 3.0.1; was ⌘N): an empty project. With any input it always asks first —
+    /// [Save and New] / [Don't Save] / [Cancel], Cancel is the default (Return never empties the project) — with a
+    /// red warning while outputs run. Non-modal: the API, Companion and tally keep answering while it waits.
+    static func newProject(_ engine: SwitcherEngine, then done: (() -> Void)? = nil) {
+        let running = engine.outputs.contains { $0.running }
+        guard !engine.inputs.isEmpty || running else { makeEmptyProject(engine); done?(); return }
+        let a = NSAlert()
+        a.messageText = L("새 프로젝트를 만들까요?")
+        var info = Lf("지금 프로젝트의 입력 %@개가 모두 지워집니다. 지우기 전 세션은 시작 창의 ‘이전 세션 되살리기’로 되돌릴 수 있습니다.", "\(engine.inputs.count)")
+        if running {
+            a.alertStyle = .critical
+            info = L("⚠️ 송출/녹화가 진행 중입니다. 새 프로젝트를 만들면 모든 출력이 중지됩니다.") + "\n\n" + info
+        }
+        a.informativeText = info
+        a.addButton(withTitle: L("저장하고 새로 만들기"))
+        a.addButton(withTitle: L("저장 안 하고 새로 만들기"))
+        a.addButton(withTitle: L("취소"))
+        a.buttons[0].keyEquivalent = ""
+        a.buttons[2].keyEquivalent = "\r"            // Return = Cancel
+        a.buttons[1].keyEquivalent = ""
+        if running { a.buttons[1].contentTintColor = .systemRed; a.buttons[0].contentTintColor = .systemRed }
+        NonModalAlert.show(a, id: "newProject", focus: true) { r in
+            switch r {
+            case .alertFirstButtonReturn:
+                guard save(engine) else { return }
+                makeEmptyProject(engine); done?()
+            case .alertSecondButtonReturn:
+                makeEmptyProject(engine); done?()
+            default: break
+            }
+        }
     }
 
-    /// The empty project; `choices` from the New Project window (nil = same format, saved default layout).
-    static func newProject(_ engine: SwitcherEngine, choices: NewProjectChoices?) {
+    /// The empty project (same format and scan, saved default layout); the session is backed up first.
+    static func makeEmptyProject(_ engine: SwitcherEngine) {
+        autosave(engine)
+        backupSession()
         MainActor.assumeIsolated { DemoSession.shared.projectReplaced() }      // 3.0.1: a demo ends here (its saved project is kept)
-        let formatID = choices?.formatID ?? engine.format.id
         // 2.8.10: a new project keeps the scan too (was: 1080i50 silently became 1080p50)
-        let interlaced = engine.scanInterlaced && formatID == engine.format.id
-        var empty = ProjectFile(formatID: formatID, interlaced: interlaced ? true : nil, inputs: [], outputs: [], programIndex: nil,
-                                previewIndex: nil, transitions: nil, masterVolume: 1)
-        empty.name = choices.map { $0.name.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
-        // "make this my default layout", with the tools ticked in the window
-        empty.bottomLayout = choices.map { $0.layout(from: BottomLayout.savedDefault()) } ?? BottomLayout.savedDefault()
+        var empty = ProjectFile(formatID: engine.format.id, interlaced: engine.scanInterlaced ? true : nil, inputs: [], outputs: [],
+                                programIndex: nil, previewIndex: nil, transitions: nil, masterVolume: 1)
+        empty.bottomLayout = BottomLayout.savedDefault()      // "make this my default layout"
         engine.load(project: empty)
-        if choices?.me2 == true { engine.setME2Enabled(true) }     // empty project: nothing on it, nothing on air
-        AppLog.info("New project \(empty.name ?? "") \(formatID)")
+        engine.projectName = ""
+        AppLog.info("New project \(engine.format.id)")
     }
 
-    static func save(_ engine: SwitcherEngine) {
+    @discardableResult static func save(_ engine: SwitcherEngine) -> Bool {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [fileType]
         panel.nameFieldStringValue = engine.projectName.isEmpty ? L("HongMix 프로젝트.bmix") : engine.projectName + ".bmix"
-        guard panel.runModal() == .OK, let url = panel.url, let data = encode(engine) else { return }
+        guard panel.runModal() == .OK, let url = panel.url, let data = encode(engine) else { return false }
         do {
             try data.write(to: url, options: .atomic)
             engine.projectName = url.deletingPathExtension().lastPathComponent
             RecentProjects.add(url)
             RecentProjects.saveThumbnail(engine, for: url)      // 3.0.1: the start window's list shows the program
             AppLog.info("Project saved: \(url.path)")
+            return true
         } catch {
             AppLog.error("Project not saved (\(url.path)): \(error.localizedDescription)")
             NSAlert(error: error).runModal()
+            return false
         }
     }
 
@@ -843,8 +890,11 @@ struct AppMenuCommands: Commands {
     var body: some Commands {
         let _ = language
         CommandGroup(replacing: .newItem) {
-            Button(L("새 프로젝트")) { ProjectIO.newProject(engine) }
+            // 3.0.1: ⌘N opens Turn On Features (nothing is erased); a new, empty project is ⌘⇧N and always asks first
+            Button(L("기능 켜기…")) { FeaturesWindowOpener.show() }
                 .keyboardShortcut("n")
+            Button(L("새 프로젝트…")) { ProjectIO.newProject(engine) }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
             Button(L("프로젝트 열기…")) { ProjectIO.open(into: engine) }
                 .keyboardShortcut("o")
             RecentProjectsMenu(engine: engine)      // #140 (otiumvisuals)
@@ -1044,6 +1094,8 @@ private struct ToolsMenuItems: View {
     @AppStorage(VideohubEngine.enabledKey) private var videohub = false
     @AppStorage(HyperDeckEngine.enabledKey) private var hyperdeck = false
     var body: some View {
+        Button(L("기능 켜기…")) { openWindow(id: "features") }
+        Divider()
         Button("ToolViewer") { openWindow(id: "toolviewer") }
             .keyboardShortcut("t", modifiers: [.command, .shift])
         Divider()
@@ -1078,3 +1130,14 @@ private struct ToolsMenuItems: View {
     }
 }
 
+/// Opens the Turn On Features window from anywhere (menus, start window, API, Companion).
+enum FeaturesWindowOpener {
+    @MainActor static func show() {
+        if let w = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("features") == true && $0.isVisible }) {
+            w.makeKeyAndOrderFront(nil)
+        } else {
+            FeatureCenter.shared.openWindow?(id: "features")
+        }
+        NSApp.activate(ignoringOtherApps: true)
+    }
+}

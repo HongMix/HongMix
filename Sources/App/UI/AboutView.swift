@@ -10,7 +10,6 @@ struct GeneralSettings: View {
     @AppStorage(VideohubEngine.enabledKey) private var videohub = false
     @AppStorage(HyperDeckEngine.enabledKey) private var hyperdeck = false
     @AppStorage(ToolsMenu.key) private var toolsMenu = false
-    @AppStorage(NewProjectChoices.showKey) private var newProjectWindow = true
     @AppStorage(InputConfig.newVideoLoopKey) private var newVideoLoop = false
     @AppStorage(InputTileRate.key) private var tileFPS = 6
     @AppStorage(TileScroll.key) private var tileScrollPause = false
@@ -48,12 +47,12 @@ struct GeneralSettings: View {
             Text(L("바꾸면 화면이 바로 새 언어로 바뀝니다. 송출·녹화는 그대로 계속됩니다."))
                 .font(.caption).foregroundColor(.secondary)
             Section(L("추가 기능")) {
-                Toggle(L("새 프로젝트를 만들 때 이 창 보기"), isOn: $newProjectWindow)
-                Text(L("파일 › 새 프로젝트에서 이름, 형식, 도구와 자주 쓰는 설정을 고르는 창을 엽니다. 끄면 바로 빈 프로젝트를 만듭니다."))
+                Text(L("한 번에 켜고 열려면 파일 › 기능 켜기… (⌘N)를 쓰세요. 쓰는 중인 기능은 끌 수 없습니다."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("Remote Guests (VDO.Ninja)"), isOn: Binding(
                     get: { remoteGuests },
                     set: { on in
+                        if !on, FeatureCenter.refuseOff("remoteguests") { return }      // 3.0.1: in a call
                         remoteGuests = on
                         if !on { GuestCallEngine.shared.stop() }      // off ends a running call (nothing left hidden)
                     }))
@@ -62,6 +61,7 @@ struct GeneralSettings: View {
                 Toggle(L("Blackmagic Videohub"), isOn: Binding(
                     get: { videohub },
                     set: { on in
+                        if !on, FeatureCenter.refuseOff("videohub") { return }
                         videohub = on
                         if on { VideohubEngine.shared.start() } else { VideohubEngine.shared.disconnect() }
                     }))
@@ -70,6 +70,7 @@ struct GeneralSettings: View {
                 Toggle(L("Blackmagic HyperDeck"), isOn: Binding(
                     get: { hyperdeck },
                     set: { on in
+                        if !on, FeatureCenter.refuseOff("hyperdeck") { return }
                         hyperdeck = on
                         if on { HyperDeckEngine.shared.start() } else { HyperDeckEngine.shared.disconnect() }
                     }))

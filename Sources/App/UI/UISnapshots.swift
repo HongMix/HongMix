@@ -279,11 +279,9 @@ enum UISnapshots {
             let k = CCUEngine.shared.cameras(engine).firstIndex { $0.id == id } ?? 0
             return view(CCUConnectionSheet(input: i, key: k) {}.environment(engine).background(Color(white: 0.13)),
                         size: NSSize(width: 520, height: 470), to: path)
-        case "newproject":   // the New Project window (File › New Project)
-            let c = NewProjectChoices.current(formatID: engine.format.id, layout: engine.bottomLayout,
-                                              modulesOn: ModulesLayout.on, me2: engine.me2 != nil)
-            return view(NewProjectView(start: c, current: engine.format, firstLaunch: false, onCancel: {}, onStart: { _ in })
-                            .background(Color(white: 0.13)), size: NSSize(width: 640, height: 560), to: path)
+        case "features":     // 3.0.1 Turn On Features (⌘N), full height
+            return view(FeaturesView(snapshot: true).environment(engine).background(Color(white: 0.13)),
+                        size: NSSize(width: 720, height: 1500), to: path)
         case "me2settings":  // 2.9.6: Settings › ME 2 (off: the 3 steps; on: steps + details)
             return view(ME2Settings().environment(engine).frame(width: 640, height: 1000),
                         size: NSSize(width: 640, height: 1000), to: path)

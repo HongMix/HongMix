@@ -86,6 +86,7 @@ struct ME2OffButton: View {
 
     var body: some View {
         Button(L("ME 2 끄기")) {
+            if FeatureCenter.refuseOff("me2") { return }      // 3.0.1: same lock as Turn On Features
             used = engine.me2Usage()
             if used.isEmpty { engine.setME2Enabled(false) } else { asking = true }
         }
@@ -533,6 +534,7 @@ struct ME2SetupSteps: View {
                     VStack(alignment: .trailing, spacing: 8) {
                         Toggle("", isOn: Binding(get: { engine.me2 != nil }, set: { v in
                             if v { turnOn() } else {
+                                if FeatureCenter.refuseOff("me2") { return }      // 3.0.1: same lock
                                 used = engine.me2Usage()
                                 if used.isEmpty { engine.setME2Enabled(false) } else { asking = true }
                             }
