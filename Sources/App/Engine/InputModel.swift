@@ -1401,6 +1401,9 @@ class InputSource: ObservableObject, Identifiable {
     /// Called when the input goes to Output (program) or an overlay.
     func didGoLive() {}
 
+    /// 3.0.1: main thread only — which "opening" the slow-open warning belongs to.
+    private var openWarnGen = 0
+
     func postStatus(_ state: Int32, _ message: String) {
         DispatchQueue.main.async {
             // 2.9.1: assign only on change — every write tells the input's views (and the engine) to redraw
@@ -1409,6 +1412,19 @@ class InputSource: ObservableObject, Identifiable {
             if text != self.status {
                 AppLog.write(state == Int32(MC_STATE_ERROR) ? "WARN " : "INFO ", "Input \(self.name): \(text)")
                 self.status = text
+            }
+            // 3.0.1: a file whose open() never returns (a disk that stopped answering, a macOS folder-access
+            // question nobody sees) used to sit at "opening" for ever without a word. Say so after 10 s; the
+            // decoder keeps waiting and takes over as soon as the file opens.
+            if message == "여는 중" {
+                self.openWarnGen &+= 1
+                let g = self.openWarnGen          // only the newest open may warn (a reopen starts a new 10 s)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
+                    guard let self, self.openWarnGen == g, self.state == state, self.status == text else { return }
+                    let warn = L("파일이 10초째 열리지 않습니다 — 디스크가 응답하는지, macOS가 폴더 접근을 묻고 있지 않은지 확인하세요")
+                    AppLog.warn("Input \(self.name): \(warn)")
+                    self.status = warn
+                }
             }
         }
     }

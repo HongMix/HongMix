@@ -4408,5 +4408,7 @@
   "저장하고 새로": "Save and New",
   "저장 안 하고 새로": "New Without Saving",
   "H 타이틀 데스크: 그 타이틀이 이미 다른 곳에 나가고 있어 TAKE하지 않았습니다": "H Title Desk: that title is already on air elsewhere, so the TAKE was skipped",
-  "다른 프로젝트 열기·되살리기는 모든 출력을 멈춥니다. 출력이 켜져 있으면 한 번 더 묻습니다. 새로 만들기는 이 설정과 상관없이 항상 묻습니다.": "Opening or restoring another project stops every output. While outputs run, it asks once more. New always asks, whatever this setting."
+  "다른 프로젝트 열기·되살리기는 모든 출력을 멈춥니다. 출력이 켜져 있으면 한 번 더 묻습니다. 새로 만들기는 이 설정과 상관없이 항상 묻습니다.": "Opening or restoring another project stops every output. While outputs run, it asks once more. New always asks, whatever this setting.",
+  "파일이 10초째 열리지 않습니다 — 디스크가 응답하는지, macOS가 폴더 접근을 묻고 있지 않은지 확인하세요": "The file hasn't opened for 10 s — check that the disk is answering and that macOS isn't asking for folder access",
+  "디스크가 응답하지 않습니다 (네트워크·외장 디스크 확인)": "The disk isn't answering (check the network or external disk)"
 }

@@ -9623,5 +9623,35 @@ export default [
 				"format": "window title"
 			}
 		]
+	},
+	{
+		"name": "TestBlockMain",
+		"category": "System",
+		"en": "Holds the main thread for that long (a stand-in for a stuck disk), to check the hang watchdog's record and that the outputs keep running.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "ms (1–20000)"
+			}
+		]
+	},
+	{
+		"name": "TestSlowDisk",
+		"category": "System",
+		"en": "Makes every bounded file check take that much longer (a stand-in for a disk that stopped answering), to check that the app and the API stay responsive. 0 = off.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "ms (0 = off, ≤ 60000)"
+			}
+		]
 	}
 ]

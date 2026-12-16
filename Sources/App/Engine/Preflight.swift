@@ -73,7 +73,13 @@ extension SwitcherEngine {
         // 6. recording disk
         let recs = outputs.filter { $0.config.kind == .record }
         let folder = ((recs.first?.config.recordFolder ?? "~/Movies") as NSString).expandingTildeInPath
-        if let free = DiskSpace.freeBytes(at: folder) {
+        // 3.0.1: asked beside main, bounded — a recording disk that stopped answering froze GO LIVE (and the app)
+        // (a sleeping disk may need a moment to wake: a warning, not a failure; checking again asks again)
+        let answer = SlowDisk.run(key: "free:" + folder, timeout: 1) { DiskSpace.freeBytes(at: folder) }
+        if answer == nil {
+            add(.warn, L("녹화 디스크"), L("디스크가 응답하지 않습니다 (네트워크·외장 디스크 확인)"))
+        }
+        if let free = answer ?? nil {
             let kbps = max(1, recs.map { $0.config.videoKbps + $0.config.audioKbps }.reduce(0, +))
             let hours = Double(free) * 8 / 1000 / Double(kbps) / 3600
             let gb = Double(free) / 1e9

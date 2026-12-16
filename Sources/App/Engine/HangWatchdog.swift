@@ -23,6 +23,10 @@ enum HangWatchdog {
         var lastEnd: Date?
     }
     nonisolated(unsafe) private static var episode: Episode?   // watchdog thread only
+    /// 3.0.1: the output heartbeat when the current hang began (watchdog thread only), to tell whether the
+    /// program output kept going while main was stuck.
+    nonisolated(unsafe) private static var framesAtHang: UInt64 = 0
+    nonisolated(unsafe) private static var droppedAtHang: UInt64 = 0
 
     /// Main thread, once (after the launch: the start-up work isn't a hang).
     static func start() {
@@ -44,7 +48,21 @@ enum HangWatchdog {
     static func snapshot() -> [String: Any] {
         let cur = mc_hang_current_ms()
         return ["count": Int(mc_hang_count()), "longestMs": Int(mc_hang_longest_ms()),
-                "hungNow": cur >= UInt64(thresholdMs), "mainLagMs": Int(cur), "watching": mc_hang_running() != 0]
+                "hungNow": cur >= UInt64(thresholdMs), "mainLagMs": Int(cur), "watching": mc_hang_running() != 0,
+                "render": renderSnapshot()]
+    }
+
+    /// 3.0.1: the program output's heartbeat, lock-free (frames rendered, the drop total, ms since the last frame).
+    static func renderSnapshot() -> [String: Any] {
+        ["frames": Int(mc_hang_render_frames()), "dropped": Int(mc_hang_render_dropped()),
+         "lastFrameAgoMs": mc_hang_render_age_ms() == UInt64.max ? -1 : Int(mc_hang_render_age_ms())]
+    }
+
+    /// One line for the hang record: is the output still running right now?
+    private static func outputLine() -> String {
+        let age = mc_hang_render_age_ms()
+        if age == UInt64.max { return "program output not started" }
+        return age < 1000 ? "program output running (last frame \(age) ms ago)" : "program output NOT running (last frame \(age) ms ago)"
     }
 
     // MARK: watchdog thread
@@ -80,9 +98,11 @@ enum HangWatchdog {
         } else if let raw = rawPath {
             try? fm.removeItem(atPath: raw)
         }
-        appendLine("\(f.string(from: start))\t#\(e.count)\tbegan (\(ms) ms without an answer)\n", to: e.folder)
+        framesAtHang = mc_hang_render_frames(); droppedAtHang = mc_hang_render_dropped()
+        let out = outputLine()
+        appendLine("\(f.string(from: start))\t#\(e.count)\tbegan (\(ms) ms without an answer); \(out)\n", to: e.folder)
         episode = e
-        AppLog.error("UI hang: the main thread hasn't answered for \(ms) ms; stacks in \(e.folder)")
+        AppLog.error("UI hang: the main thread hasn't answered for \(ms) ms (\(out)); stacks in \(e.folder)")
     }
 
     private static func ended(ms: UInt64) {
@@ -93,8 +113,14 @@ enum HangWatchdog {
         e.lastEnd = now
         episode = e
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
-        appendLine("\(f.string(from: now))\t#\(e.count)\tended after \(ms) ms\n", to: e.folder)
-        AppLog.warn("UI hang ended after \(ms) ms")
+        // frames the output made since the hang was noticed (the first `thresholdMs` aren't in it), and drops
+        let made = mc_hang_render_frames() &- framesAtHang
+        let dNow = mc_hang_render_dropped()
+        let dropped = dNow >= droppedAtHang ? dNow - droppedAtHang : dNow      // the counter may reset meanwhile
+        let expected = Int((Double(ms &- min(ms, UInt64(thresholdMs))) / 1000 * mc_hang_render_fps()).rounded())
+        let out = "output during it: \(made) frames (≈\(expected) expected), \(dropped) dropped"
+        appendLine("\(f.string(from: now))\t#\(e.count)\tended after \(ms) ms; \(out)\n", to: e.folder)
+        AppLog.warn("UI hang ended after \(ms) ms; \(out)")
         let (folder, count, longest, total, first) = (e.folder, e.count, e.longestMs, e.totalMs, e.firstStart)
         DispatchQueue.main.async {
             ProjectIO.engineRef?.blackbox.hangEnded(folder: folder, ms: ms, count: count, longestMs: longest,

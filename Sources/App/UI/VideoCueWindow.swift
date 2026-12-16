@@ -826,15 +826,30 @@ struct CueThumb: View {
     @Published private(set) var duration = 0.0
     private var generator: AVAssetImageGenerator?
     private var path = ""
+    private static let thumbQueue = DispatchQueue(label: "HongMix.cueStillThumb", qos: .userInitiated)
 
     func open(_ cue: VideoCue) {
         path = cue.path
         let url = URL(fileURLWithPath: cue.path)
         if cue.kind == .still {
-            if let src = CGImageSourceCreateWithURL(url as CFURL, nil) {
-                image = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true,
-                                                                      kCGImageSourceThumbnailMaxPixelSize: 1280,
-                                                                      kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary)
+            // 3.0.1: decoded beside main (a still on a disk that stopped answering froze the app), on one serial
+            // queue (a dead disk parks one thread, not one per click); the old cue's picture goes at once
+            image = nil
+            let want = cue.path
+            Self.thumbQueue.async { [weak self] in
+                var thumb: CGImage?
+                if let src = CGImageSourceCreateWithURL(url as CFURL, nil) {
+                    thumb = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                                                         kCGImageSourceThumbnailMaxPixelSize: 1280,
+                                                                         kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary)
+                }
+                nonisolated(unsafe) let done = thumb
+                DispatchQueue.main.async { [weak self] in
+                    MainActor.assumeIsolated {
+                        guard let self, self.path == want else { return }
+                        self.image = done
+                    }
+                }
             }
             return
         }

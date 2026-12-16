@@ -414,7 +414,7 @@ final class VideoCueEngine: ObservableObject {
             var b = CueBackground(kind: kind)
             if kind == .color { b.color = parts[1] } else {
                 guard APIProcessor.remotePathOK(parts[1]) else { return "From another device only files in Movies, Pictures, Music, Desktop, Downloads or an external disk" }
-                guard FileManager.default.fileExists(atPath: parts[1]) else { return "File not found" }
+                if let e = Self.fileCheck(parts[1]) { return e }
                 b.path = parts[1]
             }
             list.background = b
@@ -424,8 +424,11 @@ final class VideoCueEngine: ObservableObject {
             guard parts.count == 2, let n = Int(parts[0]), outs.indices.contains(n - 1) else { return "Value=output,path|none" }
             if parts[1].lowercased() == "none" { list.setFrame(nil, for: outs[n - 1]); return nil }
             guard APIProcessor.remotePathOK(parts[1]) else { return "From another device only files in Movies, Pictures, Music, Desktop, Downloads or an external disk" }
-            guard FileManager.default.fileExists(atPath: parts[1]) else { return "File not found" }
-            list.setFrame(CueFrame.detect(parts[1]), for: outs[n - 1])
+            if let e = Self.fileCheck(parts[1]) { return e }
+            // 3.0.1: the frame's transparent area is found by decoding the PNG — beside main, bounded
+            let p = parts[1]
+            guard let f = SlowDisk.run(key: "frame:" + p, timeout: 1, { CueFrame.detect(p) }) else { return Self.diskSlow }
+            list.setFrame(f, for: outs[n - 1])
         case "videocuepause":       // pause / play the live cue
             guard liveCue != nil else { return "Nothing playing" }
             togglePause()
@@ -447,18 +450,36 @@ final class VideoCueEngine: ObservableObject {
             do { try saveList(shown, to: URL(fileURLWithPath: (value as NSString).expandingTildeInPath)) } catch { return error.localizedDescription }
         case "videocuelistload":    // Value = file path — a saved cue list as a new playlist
             guard APIProcessor.remotePathOK(value) else { return "From another device only files in Movies, Pictures, Music, Desktop, Downloads or an external disk" }
-            guard !value.isEmpty, FileManager.default.fileExists(atPath: (value as NSString).expandingTildeInPath) else { return "File not found" }
-            do {
-                let url = URL(fileURLWithPath: (value as NSString).expandingTildeInPath)
+            guard !value.isEmpty else { return "File not found" }
+            let url = URL(fileURLWithPath: (value as NSString).expandingTildeInPath)
+            let remote = APIProcessor.isRemoteCall
+            // 3.0.1: the list file and the check of every cue's media are read beside main (a NAS that stopped
+            // answering froze the whole app). Usually in within 1 s, as before; a slower disk adds the playlist
+            // when the read is done (logged), instead of holding main.
+            typealias Read = Result<(VideoCueList, Int), Error>?
+            func finish(_ read: Read) -> String? {
+                guard let result = read else { return "File not found" }
+                guard let (l, missing) = try? result.get() else { return "Not a cue list file" }
                 // 2.9.4: from another device the media inside the list must pass the same check as VideoCueAdd
-                if APIProcessor.isRemoteCall {
-                    let (l, _) = try VideoCueEngine.readList(from: url)
+                if remote {
                     let paths = l.cues.map(\.path) + [l.background?.path ?? ""] + (l.frames ?? [:]).values.map(\.path)
                     guard paths.filter({ !$0.isEmpty }).allSatisfy(APIProcessor.remotePathOK) else { return "From another device only files in Movies, Pictures, Music, Desktop, Downloads or an external disk" }
                 }
-                let missing = try loadList(from: url)
-                if missing > 0 { return "Loaded; \(missing) media file(s) not found on this Mac" }
-            } catch { return "Not a cue list file" }
+                addLoadedList(l, from: url)
+                return missing > 0 ? "Loaded; \(missing) media file(s) not found on this Mac" : nil
+            }
+            let read = SlowDisk.run(key: "list:" + url.path, timeout: 1, late: { (r: Read) in
+                if let e = finish(r) { AppLog.warn("VideoCueListLoad (slow disk): \(e)") }
+                else { AppLog.info("VideoCueListLoad (slow disk): \(url.lastPathComponent) loaded") }
+            }) { () -> Read in
+                guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+                return Result { try VideoCueEngine.readList(from: url) }
+            }
+            guard let read else {
+                AppLog.info("VideoCueListLoad: \(url.lastPathComponent) is on a slow disk — added when read")
+                return nil
+            }
+            return finish(read)
         case "videocuelistadd":     // Value = name (shows the new playlist)
             addList(name: value.isEmpty ? "Cue List \(lists.count + 1)" : value)
         case "videocuegroupadd":    // Value = name,first-last (cue numbers in the shown playlist, e.g. Ads,2-4) [,through=0]
@@ -483,7 +504,7 @@ final class VideoCueEngine: ObservableObject {
         case "videocueadd":
             // 2.9.4: the path check first, so another device can't learn which files exist elsewhere
             guard !value.isEmpty, APIProcessor.remotePathOK(value) else { return value.isEmpty ? "Value=file path" : "From another device only files in Movies, Pictures, Music, Desktop, Downloads or an external disk" }
-            guard FileManager.default.fileExists(atPath: value) else { return "Value=file path" }
+            guard SlowDisk.exists(value) != false else { return "Value=file path" }   // 3.0.1: bounded; no answer = the loader reports it
             add(paths: [value])
         default: return "Unknown Video Cue function"
         }
@@ -584,6 +605,16 @@ final class VideoCueEngine: ObservableObject {
         lock.lock(); testCardShown = testCard; lock.unlock()
     }
 
+    /// 3.0.1: the API's file check, bounded (see SlowDisk): nil = there; else the answer for the caller.
+    static let diskSlow = "The disk didn't answer in time — try again"
+    static func fileCheck(_ path: String) -> String? {
+        switch SlowDisk.exists(path) {
+        case true?: return nil
+        case false?: return "File not found"
+        case nil: return diskSlow
+        }
+    }
+
     /// (Re)open the background deck: a colour, a still or a looping silent video.
     /// One still per output that has a frame (PNG with transparency, drawn over everything).
     private func applyFrames() {
@@ -591,7 +622,8 @@ final class VideoCueEngine: ObservableObject {
         closeQueue.async { old.values.forEach { $0.stop() } }
         var fresh: [UUID: InputSource] = [:], areas: [UUID: CGRect] = [:]
         for (k, f) in list.frames ?? [:] {
-            guard let id = UUID(uuidString: k), FileManager.default.fileExists(atPath: f.path) else { continue }
+            // 3.0.1: bounded check (a stuck disk: open it anyway, the loader reports it beside main)
+            guard let id = UUID(uuidString: k), SlowDisk.exists(f.path) != false else { continue }
             var cfg = InputConfig(kind: .image, name: "Video Cue frame"); cfg.imagePath = f.path
             let d = ImageInput(config: cfg)
             d.loadsSynchronously = true          // as in 2.6.0: no gap while frames / backgrounds change on air
@@ -614,13 +646,13 @@ final class VideoCueEngine: ObservableObject {
             var cfg = InputConfig(kind: .color, name: "Video Cue background"); cfg.color = b.color
             deck = ColorInput(config: cfg)
         case .image:
-            guard FileManager.default.fileExists(atPath: b.path) else { return }
+            guard SlowDisk.exists(b.path) != false else { return }
             var cfg = InputConfig(kind: .image, name: "Video Cue background"); cfg.imagePath = b.path
             let img = ImageInput(config: cfg)
             img.loadsSynchronously = true
             deck = img
         case .video:
-            guard FileManager.default.fileExists(atPath: b.path) else { return }
+            guard SlowDisk.exists(b.path) != false else { return }
             var cfg = InputConfig(kind: .media, name: "Video Cue background"); cfg.url = b.path; cfg.loop = true
             deck = FFmpegInput(config: cfg)
         }

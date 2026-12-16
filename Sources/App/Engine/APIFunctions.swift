@@ -102,7 +102,7 @@ enum APIProcessor {
 
     /// Returns nil on success, or an error message.
     /// Test hooks and diagnostics: they click, read or write anywhere, so only from this Mac.
-    static let localOnly: Set<String> = ["scrollwindowtoend", "testfeatureoff", "nonmodalpress", "testrestorebackup", "testguestcall", "titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
+    static let localOnly: Set<String> = ["testslowdisk", "testblockmain", "scrollwindowtoend", "testfeatureoff", "nonmodalpress", "testrestorebackup", "testguestcall", "titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
                                          "snapshotview", "clickwindow", "dragwindow", "snapshotwindow",
                                          "testscreenschanged", "showfocusapproval", "avsyncopen", "avsyncclose",
                                          "testreframeoutput", "keywindow", "typewindow", "doubleclickwindow",
@@ -1388,6 +1388,14 @@ enum APIProcessor {
                 if !c.isOn(f) { c.turnOn(f) }
                 if fn == "featureopen" { c.open(f, keepFocus: true) }
             }
+        case "testslowdisk":   // HongMix test hook (3.0.1 QC): Value=ms (0 = off, ≤ 60000) — every bounded file check
+            // (SlowDisk) takes that much longer, to check that main and the API stay responsive on a stuck disk
+            guard let ms = UInt32(value), ms <= 60000 else { return "Value=0…60000 (ms)" }
+            SlowDisk.testDelayMs = ms
+        case "testblockmain":   // HongMix test hook (3.0.1 QC): Value=ms (≤ 20000) — main sleeps that long (a stand-in for
+            // a stuck disk), to check the hang watchdog's record and that the outputs keep running while main is stuck
+            guard let ms = Int(value), ms > 0, ms <= 20000 else { return "Value=1…20000 (ms)" }
+            DispatchQueue.main.async { usleep(useconds_t(ms) * 1000) }
         case "scrollwindowtoend":   // HongMix test hook (3.0.1 QC): Value=window title — scrolls its first scroll view to the end
             return MainActor.assumeIsolated { () -> String in
                 let parts = value.components(separatedBy: "|")      // "title|min": first shrink it to its minimum size
@@ -1636,7 +1644,11 @@ enum APIProcessor {
             catch { return error.localizedDescription }
         case "projectopenfrom":      // Value=file — like File › Open, without the panel or the on-air question
             do {
-                let data = try Data(contentsOf: URL(fileURLWithPath: (value as NSString).expandingTildeInPath))
+                // 3.0.1: read beside main, bounded (an API call must not freeze the app on a stuck disk)
+                let url = URL(fileURLWithPath: (value as NSString).expandingTildeInPath)
+                guard let read = SlowDisk.run(key: "project:" + url.path, timeout: 1, { Result { try Data(contentsOf: url) } })
+                else { return VideoCueEngine.diskSlow }
+                let data = try read.get()
                 let project = try JSONDecoder().decode(ProjectFile.self, from: data)
                 MainActor.assumeIsolated { DemoSession.shared.projectReplaced() }
                 e.load(project: project)
@@ -1788,7 +1800,11 @@ enum APIProcessor {
             case "listadd":
                 guard remotePathOK(value) else { return pathRefused }
                 let path = (value as NSString).expandingTildeInPath
-                guard FileManager.default.fileExists(atPath: path) else { return "File not found: \(value)" }
+                switch SlowDisk.exists(path) {      // 3.0.1: bounded (a disk that stopped answering froze the app)
+                case false?: return "File not found: \(value)"
+                case nil: return VideoCueEngine.diskSlow
+                default: break
+                }
                 list.addItems([path])
             case "listremove":
                 guard let n = Int(value), list.playlist.indices.contains(n - 1) else { return "Value=1…\(list.playlist.count)" }

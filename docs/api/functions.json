@@ -13603,5 +13603,49 @@
   "state": [],
   "since": "3.0.1",
   "safe": false
+ },
+ {
+  "name": "TestBlockMain",
+  "section": "Test hooks",
+  "params": "Value=ms (1–20000)",
+  "en": "Holds the main thread for that long (a stand-in for a stuck disk), to check the hang watchdog's record and that the outputs keep running.",
+  "ko": "메인 스레드를 그 시간만큼 멈춥니다 (응답 없는 디스크 흉내). 멈춤 감시 기록과 출력이 계속 도는지 점검합니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "ms (1–20000)"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
+ },
+ {
+  "name": "TestSlowDisk",
+  "section": "Test hooks",
+  "params": "Value=ms (0 = off, ≤ 60000)",
+  "en": "Makes every bounded file check take that much longer (a stand-in for a disk that stopped answering), to check that the app and the API stay responsive. 0 = off.",
+  "ko": "파일 확인(디스크 접근)마다 그 시간만큼 더 걸리게 합니다 (응답 없는 디스크 흉내). 앱과 API가 계속 답하는지 점검합니다. 0 = 끄기.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "ms (0 = off, ≤ 60000)"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
  }
 ]

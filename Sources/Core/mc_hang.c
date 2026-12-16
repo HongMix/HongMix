@@ -434,3 +434,22 @@ uint64_t mc_hang_current_ms(void) {
     return n > s ? (n - s) / 1000000ull : 0;
 }
 int mc_hang_running(void) { return atomic_load(&running) && !atomic_load(&stop_flag); }
+
+/* 3.0.1: output heartbeat (render thread writes, anyone reads; no lock so a stuck main can't block either side). */
+static _Atomic uint64_t render_frames, render_dropped, render_last_ns;
+void mc_hang_note_render(uint64_t dropped) {
+    atomic_fetch_add_explicit(&render_frames, 1, memory_order_relaxed);
+    atomic_store_explicit(&render_dropped, dropped, memory_order_relaxed);
+    atomic_store_explicit(&render_last_ns, now_ns(), memory_order_relaxed);
+}
+uint64_t mc_hang_render_frames(void) { return atomic_load_explicit(&render_frames, memory_order_relaxed); }
+uint64_t mc_hang_render_dropped(void) { return atomic_load_explicit(&render_dropped, memory_order_relaxed); }
+uint64_t mc_hang_render_age_ms(void) {
+    uint64_t t = atomic_load_explicit(&render_last_ns, memory_order_relaxed);
+    if (!t) return UINT64_MAX;
+    uint64_t n = now_ns();
+    return n > t ? (n - t) / 1000000 : 0;
+}
+static _Atomic uint64_t render_fps_milli;
+void mc_hang_set_render_fps(double fps) { atomic_store_explicit(&render_fps_milli, (uint64_t)(fps > 0 ? fps * 1000.0 : 0), memory_order_relaxed); }
+double mc_hang_render_fps(void) { return (double)atomic_load_explicit(&render_fps_milli, memory_order_relaxed) / 1000.0; }

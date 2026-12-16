@@ -839,6 +839,7 @@ struct MLSceneControls: View {
 struct MLPreviewPicture: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var ml: MultiLayoutInput
+    @ObservedObject private var pictures = MLImageCache.arrived    // 3.0.1: redraw when a slow picture arrives
     var scene: Int
     var size: CGSize
 
@@ -896,12 +897,24 @@ struct MLPreviewPicture: View {
 /// Background / foreground pictures for the preview drawing (read once per path).
 enum MLImageCache {
     private static var store: [String: NSImage] = [:]
+    private static var failed: [String: Date] = [:]   // tried again after 5 s (a file may turn up)
+    /// Bumped when a picture that missed its wait arrives, so the preview draws it.
+    final class Arrived: ObservableObject { @Published var count = 0 }
+    static let arrived = Arrived()
     static func image(_ path: String) -> NSImage? {
         guard !path.isEmpty else { return nil }
         if let i = store[path] { return i }
-        let i = NSImage(contentsOfFile: (path as NSString).expandingTildeInPath)
-        if let i { store[path] = i }
-        return i
+        if let t = failed[path], Date().timeIntervalSince(t) < 5 { return nil }
+        // 3.0.1: read beside main, bounded; a file that isn't there isn't read again on every redraw, and one on a
+        // disk that stopped answering is shown when it arrives (the next redraw)
+        let full = (path as NSString).expandingTildeInPath
+        let got = SlowDisk.run(key: "mlimg:" + full, late: { (i: NSImage?) in
+            if let i { store[path] = i } else { failed[path] = Date() }
+            arrived.count &+= 1
+        }) { NSImage(contentsOfFile: full) }
+        guard let got else { return nil }                // no answer yet
+        if let i = got { store[path] = i } else { failed[path] = Date() }
+        return got
     }
 }
 

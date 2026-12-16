@@ -776,6 +776,7 @@ final class SwitcherEngine {
 
     private func startRenderThread() {
         VideoSlot.programFPS = format.fps
+        mc_hang_set_render_fps(format.fps)          // 3.0.1: for the hang watchdog's thread (no main-thread state there)
         SlideOutput.size = CGSize(width: format.width, height: format.height)   // [Slides/Virtual Set] render size
         // program rate changed → re-evaluate each file's 60 ↔ 59.94 conform
         NotificationCenter.default.post(name: .hongMixRateConformChanged, object: nil)
@@ -2519,6 +2520,7 @@ final class SwitcherEngine {
             renderMsMax = max(renderMsMax, ms)
             let droppedNow = droppedCount
             stateLock.unlock()
+            mc_hang_note_render(UInt64(max(0, droppedNow)))   // 3.0.1: output heartbeat for the hang watchdog / ping-bg
             mvThrottle.add(ms: ms)
             mvTicks += 1
             if mvTicks >= max(1, Int(renderFormat.fps.rounded())) {      // once a second

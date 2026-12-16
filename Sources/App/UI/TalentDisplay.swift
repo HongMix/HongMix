@@ -20,9 +20,14 @@ enum TalentImages {
     static func image(_ path: String) -> NSImage? {
         guard !path.isEmpty else { return nil }
         if let i = cache[path] { return i }
-        let i = NSImage(contentsOfFile: path)
-        cache[path] = .some(i)
-        return i
+        // 3.0.1: read beside main, bounded (a disk that stopped answering froze the display and the app);
+        // a late picture is kept for the next redraw
+        let got = SlowDisk.run(key: "talentimg:" + path, late: { (i: NSImage?) in cache[path] = .some(i) }) {
+            NSImage(contentsOfFile: path)
+        }
+        guard let got else { return nil }
+        cache[path] = .some(got)
+        return got
     }
     /// After picking or clearing a file (the same path may now hold another picture).
     static func reset() { cache.removeAll() }
