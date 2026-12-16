@@ -1,5 +1,6 @@
 import { combineRgb } from '@companion-module/base'
 import { addCcuPresets } from './ccu-presets.js'
+import { FEATURES } from './features.js'
 
 const WHITE = combineRgb(255, 255, 255)
 const BLACK = combineRgb(0, 0, 0)
@@ -55,6 +56,23 @@ export function presetDefinitions(state) {
 			{ id: 'preview', type: 'template', name: 'Preview', presetId: 'pvw', templateVariableName: 'input', templateValues: perInput },
 			{ id: 'program', type: 'template', name: 'Program (cut)', presetId: 'pgm', templateVariableName: 'input', templateValues: perInput },
 		],
+	})
+
+	// Turn On Features (HongMix 3.0.1+): the window, and one "turn on & open" button per feature
+	// (green = on, orange = in use: can't be turned off). The module never turns anything off.
+	p.features_window = simple('Turn On Features window', 'FEATURES', 'api_FeaturesWindow', {}, [], '14')
+	S.push({
+		id: 'features',
+		name: 'Turn On Features',
+		description: 'Turn on & open a tool (green = on, orange = in use, locked against turning off)',
+		definitions: ['features_window', ...FEATURES.map((f) => {
+			const id = `feature_${f.id}`
+			p[id] = simple(f.label, f.label.replace(/ \(labs\)$/, ''), 'api_FeatureOpen', { Value: f.id }, [
+				{ feedbackId: 'feature_on', options: { feature: f.id }, style: { bgcolor: GREEN } },
+				{ feedbackId: 'feature_locked', options: { feature: f.id }, style: { bgcolor: ORANGE, color: BLACK } },
+			], '14')
+			return id
+		})],
 	})
 
 	// PTZ: follow the person nearest the middle; yellow while tracking

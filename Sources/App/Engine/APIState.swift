@@ -98,6 +98,7 @@ enum APIState {
         d["videohubs"] = VideohubEngine.shared.devices.map { v -> [String: Any] in
             ["number": v.number, "name": v.name, "enabled": v.enabled, "connection": "\(v.status)"]
         }
+        d["features"] = MainActor.assumeIsolated { FeatureCenter.shared.stateList() }     // 3.0.1 Turn On Features
         let matched = MainActor.assumeIsolated { Set(ColorMatchModel.shared.undo.keys) }
         d["colorMatched"] = e.inputs.enumerated().compactMap { k, i in matched.contains(i.id) ? k + 1 : nil }
         d["mainHangs"] = HangWatchdog.counts()          // 2.9.6: UI hangs seen (live lag: /api/ping-bg, answered off main)

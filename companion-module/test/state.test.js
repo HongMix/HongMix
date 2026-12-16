@@ -159,3 +159,12 @@ test('data sources: stale feedback, freeze feedback and variables', () => {
 	assert.equal(variableValues(S).data_stale, 'false')
 	assert.notEqual(shapeKey(D), shapeKey(S))
 })
+
+test('Turn On Features feedbacks (3.0.1): on / locked by feature id', () => {
+	const st = { features: [{ id: 'hyperdeck', on: true, locked: true }, { id: 'me2', on: true, locked: false }, { id: 'videohub', on: false, locked: false }] }
+	assert.equal(feedbackState(st, 'feature_on', { feature: 'hyperdeck' }), true)
+	assert.equal(feedbackState(st, 'feature_locked', { feature: 'HyperDeck' }), true)
+	assert.equal(feedbackState(st, 'feature_locked', { feature: 'me2' }), false)
+	assert.equal(feedbackState(st, 'feature_on', { feature: 'videohub' }), false)
+	assert.equal(feedbackState({}, 'feature_on', { feature: 'hyperdeck' }), false) // older HongMix: no list
+})

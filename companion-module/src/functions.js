@@ -189,6 +189,7 @@ const LISTS = [
 	{ list: 'buses', prefix: 'bus', key: 'bus' },
 	{ list: 'hyperdecks', prefix: 'hyperdeck', key: 'number' },
 	{ list: 'videohubs', prefix: 'videohub', key: 'number' },
+	{ list: 'features', prefix: 'feature', key: 'id' }, // 3.0.1 Turn On Features
 	{ list: 'transitions', prefix: 'transition', key: 'number' },
 	{ list: 'stingers', prefix: 'stinger', key: 'number' },
 	{ list: 'dataSources', prefix: 'data', key: 'number' },

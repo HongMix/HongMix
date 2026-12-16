@@ -361,6 +361,15 @@ final class FeatureCenter: ObservableObject {
         return true
     }
 
+    /// API / Companion: "features" in /api/state — id, on, locked (can't be turned off now), window (open).
+    func stateList() -> [[String: Any]] {
+        Self.all.map { f in
+            let on = isOn(f)
+            return ["id": f.id, "name": f.title, "on": on, "locked": on && offLock(f) != nil, "window": isWindowOpen(f),
+                    "experimental": f.experimental]
+        }
+    }
+
     /// API / Companion: `<features>` in the state XML (on / locked per feature).
     func xml() -> String {
         var s = "<features lockOnAir=\"\(Self.lockOnAir)\">"

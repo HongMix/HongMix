@@ -1,6 +1,7 @@
 import { combineRgb } from '@companion-module/base'
 import { choices, ccuCameraOption, ccuControlOption } from './actions.js'
 import { feedbackState } from './state.js'
+import { FEATURES } from './features.js'
 import { compare, inputStateFields, valueAt } from './functions.js'
 
 const RED = { bgcolor: combineRgb(200, 0, 0), color: combineRgb(255, 255, 255) }
@@ -18,6 +19,7 @@ export function feedbackDefinitions(self) {
 	// Video Cue: which player (buttons made before players existed: player 1)
 	const cuePlayer = { type: 'number', id: 'player', label: 'Video Cue player', default: 1, min: 1, max: 8 }
 	const vcCue = { type: 'dropdown', id: 'cue', label: 'Cue (names: player 1; a number works for any player)', choices: c.cues, default: '1', allowCustom: true }
+	const feature = { type: 'dropdown', id: 'feature', label: 'Feature', choices: FEATURES, default: 'hyperdeck', allowCustom: true }
 	const dataSource = { type: 'textinput', id: 'source', label: 'Data source name (empty = any source)', default: '' }
 	const defs = {
 		program: fb('Input is on Program', RED, [input]),
@@ -26,6 +28,9 @@ export function feedbackDefinitions(self) {
 		overlay: fb('Overlay channel is on', RED, [{ type: 'dropdown', id: 'channel', label: 'Channel', choices: c.overlays, default: '1' }]),
 		muted: fb('Input audio is off', RED, [input]),
 		ptz_tracking: fb('PTZ camera is tracking a person', YELLOW, [input]),
+		// Turn On Features (HongMix 3.0.1+)
+		feature_on: fb('Feature is on (Turn On Features)', GREEN, [feature]),
+		feature_locked: fb('Feature is locked: in use, can\'t be turned off', ORANGE, [feature]),
 		// Virtual PTZ (HongMix 3.0.0+)
 		vptz_following: fb('Virtual PTZ: auto-follow is on', YELLOW, [vptzIn]),
 		vptz_face: fb('Virtual PTZ: following this person', GREEN, [vptzIn,

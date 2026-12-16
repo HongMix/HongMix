@@ -59,10 +59,10 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [Talent Cue · 프롬프터 (Talent/Prompter)](#talent-cue--프롬프터-talentprompter) | 20 | 20 | 20 |
 | [스코어보드 (Scoreboard)](#스코어보드-scoreboard) | 4 | 4 | 4 |
 | [런다운 · 예약 · 스크립트 (Rundown & Schedule)](#런다운--예약--스크립트-rundown--schedule) | 9 | 9 | 6 |
-| [창 · 화면 (Windows & UI)](#창--화면-windows--ui) | 19 | 20 | 20 |
+| [창 · 화면 (Windows & UI)](#창--화면-windows--ui) | 22 | 23 | 23 |
 | [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 87 | 96 | 74 |
-| [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 40 | 40 | 40 |
-| **합계** | **568** | **762** | **357** |
+| [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 48 | 48 | 48 |
+| **합계** | **579** | **773** | **368** |
 
 ## 전환 (Transition)
 
@@ -599,6 +599,9 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `ResizeWindow` <sup>HM</sup> | Value=width,height | 첫 번째 창의 내용 크기를 바꿉니다. |
 | `DemoStart` <sup>HM</sup> | Value=interview\|performance\|basic | 체험 프로젝트를 엽니다 (도움말 › 체험 프로젝트). ON AIR·녹화 중에는 거절하고, 지금 프로젝트는 먼저 저장합니다. 이 맥에서만 됩니다. |
 | `DemoReturn` <sup>HM</sup> |  | 체험을 끝내고 체험 전 프로젝트를 그대로 다시 엽니다. 이 맥에서만 됩니다. |
+| `FeaturesWindow` <sup>HM</sup> |  | 기능 켜기 창(⌘N)을 엽니다. 아무것도 켜거나 끄지 않습니다. |
+| `FeatureOn` <sup>HM</sup> | Value=audiomixer\|audioplayer\|audiomatrix\|avsync\|ptz\|virtualptz\|ccu\|colormatch\|replay\|titledesk\|rundown\|datasources\|prompter\|talentcue\|videocue\|scripts\|stingers\|multilayouts\|me2\|hyperdeck\|videohub\|remoteguests\|remotestudio\|auxmatrix\|toolsmenu\|toolviewer\|scopes\|multiview\|statistics\|backstage\|modules\|auplugins\|dlscheduled\|dlhotplug\|ndiuyvy\|framesync\|singlegpuwait\|ownclock\|lipsynccapture\|adaptivejitter\|chromiumoop | 기능을 켭니다. 설정의 토글과 같은 방법입니다(창은 띄우지 않음). 프로젝트와 출력은 바뀌지 않습니다. API로는 끌 수 없습니다. |
+| `FeatureOpen` <sup>HM</sup> | Value=audiomixer\|audioplayer\|audiomatrix\|avsync\|ptz\|virtualptz\|ccu\|colormatch\|replay\|titledesk\|rundown\|datasources\|prompter\|talentcue\|videocue\|scripts\|stingers\|multilayouts\|me2\|hyperdeck\|videohub\|remoteguests\|remotestudio\|auxmatrix\|toolsmenu\|toolviewer\|scopes\|multiview\|statistics\|backstage\|modules\|auplugins\|dlscheduled\|dlhotplug\|ndiuyvy\|framesync\|singlegpuwait\|ownclock\|lipsynccapture\|adaptivejitter\|chromiumoop | 기능이 꺼져 있으면 켜고, 그 창을 엽니다(이미 열려 있으면 앞으로). |
 
 ## 원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)
 
@@ -784,3 +787,11 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `OutputWindowExit` <sup>HM</sup> |  | 출력 창에 Esc를 실행합니다. | 모든 기기 |
 | `ColorMatchTest` <sup>HM</sup> | Input=reference, Value=targets[;chart\|scene\|face[;parade\|vector\|wave]] | 그 기준·대상으로 카메라 색 맞춤 창을 엽니다 (시험용). | 이 맥만 |
 | `StingerSettingsTab` <sup>HM</sup> | Value=1–4 | Stinger 설정을 그 탭으로 엽니다 (시험용). | 이 맥만 |
+| `DismissModal` <sup>HM</sup> | Value=1\|2 | 앱 모달 경고창에 답합니다 (버튼 1 또는 2). | 이 맥만 |
+| `TestCloseButton` <sup>HM</sup> |  | 스위처 창의 빨간 닫기 버튼을 누릅니다. | 이 맥만 |
+| `TestGuestCall` <sup>HM</sup> | Value=number | 통화 모델에 더미 게스트를 그 수만큼 넣습니다 (0 = 없음). 네트워크는 쓰지 않습니다. | 이 맥만 |
+| `TestMenu` <sup>HM</sup> | Value=Menu/Item[/Sub] | 메뉴 막대 항목을 누릅니다. | 이 맥만 |
+| `TestOpenProject` <sup>HM</sup> | Value=/path/name.bmix | 파일 › 열기처럼 프로젝트 파일을 엽니다 (opened / not opened). | 이 맥만 |
+| `TestReopen` <sup>HM</sup> |  | Dock 아이콘 클릭과 같은 동작을 합니다 (shown / nothing to show). | 이 맥만 |
+| `TestSaveProject` <sup>HM</sup> | Value=/path/name.bmix | 저장과 같은 방법으로 프로젝트를 그 파일에 저장합니다. | 이 맥만 |
+| `TitleHoldPlay` <sup>HM</sup> | Input=title, Value=1\|0 | 1: 송출 중 IN→OUT 사이를 재생, 0: IN 프레임에서 멈춤. | 이 맥만 |

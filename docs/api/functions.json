@@ -13197,5 +13197,322 @@
   "category": "PTZ",
   "state": [],
   "safe": true
+ },
+ {
+  "name": "FeaturesWindow",
+  "section": "Windows & UI",
+  "params": "",
+  "en": "Opens the Turn On Features window (⌘N). Nothing is turned on or off.",
+  "ko": "기능 켜기 창(⌘N)을 엽니다. 아무것도 켜거나 끄지 않습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": true
+ },
+ {
+  "name": "FeatureOn",
+  "section": "Windows & UI",
+  "params": "Value=audiomixer|audioplayer|audiomatrix|avsync|ptz|virtualptz|ccu|colormatch|replay|titledesk|rundown|datasources|prompter|talentcue|videocue|scripts|stingers|multilayouts|me2|hyperdeck|videohub|remoteguests|remotestudio|auxmatrix|toolsmenu|toolviewer|scopes|multiview|statistics|backstage|modules|auplugins|dlscheduled|dlhotplug|ndiuyvy|framesync|singlegpuwait|ownclock|lipsynccapture|adaptivejitter|chromiumoop",
+  "en": "Turns a feature on, the same way as its Settings toggle (no window). The project and outputs don't change. There is no off from the API.",
+  "ko": "기능을 켭니다. 설정의 토글과 같은 방법입니다(창은 띄우지 않음). 프로젝트와 출력은 바뀌지 않습니다. API로는 끌 수 없습니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": false,
+    "values": [
+     "audiomixer",
+     "audioplayer",
+     "audiomatrix",
+     "avsync",
+     "ptz",
+     "virtualptz",
+     "ccu",
+     "colormatch",
+     "replay",
+     "titledesk",
+     "rundown",
+     "datasources",
+     "prompter",
+     "talentcue",
+     "videocue",
+     "scripts",
+     "stingers",
+     "multilayouts",
+     "me2",
+     "hyperdeck",
+     "videohub",
+     "remoteguests",
+     "remotestudio",
+     "auxmatrix",
+     "toolsmenu",
+     "toolviewer",
+     "scopes",
+     "multiview",
+     "statistics",
+     "backstage",
+     "modules",
+     "auplugins",
+     "dlscheduled",
+     "dlhotplug",
+     "ndiuyvy",
+     "framesync",
+     "singlegpuwait",
+     "ownclock",
+     "lipsynccapture",
+     "adaptivejitter",
+     "chromiumoop"
+    ]
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": true
+ },
+ {
+  "name": "FeatureOpen",
+  "section": "Windows & UI",
+  "params": "Value=audiomixer|audioplayer|audiomatrix|avsync|ptz|virtualptz|ccu|colormatch|replay|titledesk|rundown|datasources|prompter|talentcue|videocue|scripts|stingers|multilayouts|me2|hyperdeck|videohub|remoteguests|remotestudio|auxmatrix|toolsmenu|toolviewer|scopes|multiview|statistics|backstage|modules|auplugins|dlscheduled|dlhotplug|ndiuyvy|framesync|singlegpuwait|ownclock|lipsynccapture|adaptivejitter|chromiumoop",
+  "en": "Turns a feature on if it is off and opens its window (or brings it to the front).",
+  "ko": "기능이 꺼져 있으면 켜고, 그 창을 엽니다(이미 열려 있으면 앞으로).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": false,
+    "values": [
+     "audiomixer",
+     "audioplayer",
+     "audiomatrix",
+     "avsync",
+     "ptz",
+     "virtualptz",
+     "ccu",
+     "colormatch",
+     "replay",
+     "titledesk",
+     "rundown",
+     "datasources",
+     "prompter",
+     "talentcue",
+     "videocue",
+     "scripts",
+     "stingers",
+     "multilayouts",
+     "me2",
+     "hyperdeck",
+     "videohub",
+     "remoteguests",
+     "remotestudio",
+     "auxmatrix",
+     "toolsmenu",
+     "toolviewer",
+     "scopes",
+     "multiview",
+     "statistics",
+     "backstage",
+     "modules",
+     "auplugins",
+     "dlscheduled",
+     "dlhotplug",
+     "ndiuyvy",
+     "framesync",
+     "singlegpuwait",
+     "ownclock",
+     "lipsynccapture",
+     "adaptivejitter",
+     "chromiumoop"
+    ]
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": true
+ },
+ {
+  "name": "DismissModal",
+  "section": "Test hooks",
+  "params": "Value=1|2",
+  "en": "Answers an app-modal alert (button 1 or 2).",
+  "ko": "앱 모달 경고창에 답합니다 (버튼 1 또는 2).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": false,
+    "values": [
+     "1",
+     "2"
+    ]
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
+ },
+ {
+  "name": "TestCloseButton",
+  "section": "Test hooks",
+  "params": "",
+  "en": "Clicks the switcher window's red close button.",
+  "ko": "스위처 창의 빨간 닫기 버튼을 누릅니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
+ },
+ {
+  "name": "TestGuestCall",
+  "section": "Test hooks",
+  "params": "Value=number",
+  "en": "Puts that many dummy guests in the call model (0 = none); no network.",
+  "ko": "통화 모델에 더미 게스트를 그 수만큼 넣습니다 (0 = 없음). 네트워크는 쓰지 않습니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "number",
+    "optional": false,
+    "step": 1
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
+ },
+ {
+  "name": "TestMenu",
+  "section": "Test hooks",
+  "params": "Value=Menu/Item[/Sub]",
+  "en": "Presses a menu-bar item.",
+  "ko": "메뉴 막대 항목을 누릅니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "Menu/Item[/Sub]"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
+ },
+ {
+  "name": "TestOpenProject",
+  "section": "Test hooks",
+  "params": "Value=/path/name.bmix",
+  "en": "Opens a project file like File › Open (answers opened / not opened).",
+  "ko": "파일 › 열기처럼 프로젝트 파일을 엽니다 (opened / not opened).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "file",
+    "optional": false,
+    "format": "/path/name.bmix"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
+ },
+ {
+  "name": "TestReopen",
+  "section": "Test hooks",
+  "params": "",
+  "en": "Does what a Dock-icon click does (answers shown / nothing to show).",
+  "ko": "Dock 아이콘 클릭과 같은 동작을 합니다 (shown / nothing to show).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
+ },
+ {
+  "name": "TestSaveProject",
+  "section": "Test hooks",
+  "params": "Value=/path/name.bmix",
+  "en": "Saves the project to that file the way Save does.",
+  "ko": "저장과 같은 방법으로 프로젝트를 그 파일에 저장합니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "file",
+    "optional": false,
+    "format": "/path/name.bmix"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
+ },
+ {
+  "name": "TitleHoldPlay",
+  "section": "Test hooks",
+  "params": "Input=title, Value=1|0",
+  "en": "1: a title plays IN→OUT while on air; 0: freezes on the IN frame.",
+  "ko": "1: 송출 중 IN→OUT 사이를 재생, 0: IN 프레임에서 멈춤.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": false,
+    "format": "title"
+   },
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": false,
+    "values": [
+     "1",
+     "0"
+    ]
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.1",
+  "safe": false
  }
 ]

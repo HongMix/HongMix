@@ -327,6 +327,11 @@ export function feedbackState(state, id, o = {}) {
 			const want = String(o.source ?? '').trim().toLowerCase()
 			return (state.dataSources ?? []).some((d) => d.freezeOnAir && (!want || String(d.name).toLowerCase() === want))
 		}
+		// Turn On Features (HongMix 3.0.1+): on / locked (in use, can't be turned off now)
+		case 'feature_on':
+			return !!(state.features ?? []).find((f) => f.id === String(o.feature ?? '').toLowerCase())?.on
+		case 'feature_locked':
+			return !!(state.features ?? []).find((f) => f.id === String(o.feature ?? '').toLowerCase())?.locked
 		// Virtual PTZ: input '' = the one selected in HongMix
 		case 'vptz_following':
 			return !!vptzOf(state, o.input)?.following

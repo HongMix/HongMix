@@ -102,7 +102,7 @@ enum APIProcessor {
 
     /// Returns nil on success, or an error message.
     /// Test hooks and diagnostics: they click, read or write anywhere, so only from this Mac.
-    static let localOnly: Set<String> = ["titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
+    static let localOnly: Set<String> = ["testguestcall", "titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
                                          "snapshotview", "clickwindow", "dragwindow", "snapshotwindow",
                                          "testscreenschanged", "showfocusapproval", "avsyncopen", "avsyncclose",
                                          "testreframeoutput", "keywindow", "typewindow", "doubleclickwindow",
@@ -1384,6 +1384,9 @@ enum APIProcessor {
                 if !c.isOn(f) { c.turnOn(f) }
                 if fn == "featureopen" { c.open(f) }
             }
+        case "testguestcall":    // HongMix test hook (3.0.1 QC): Value=n dummy guests in the call model, 0 = none
+            GuestCallEngine.shared.testSetDummyGuests(Int(value) ?? 0)
+            return "guests \(GuestCallEngine.shared.call.guests.count)"
         case "dismissmodal":     // HongMix test hook: Value=1|2 — answers an app-modal alert (button 1 / 2)
             guard NSApp.modalWindow != nil else { return "no modal alert" }
             NSApp.stopModal(withCode: value == "2" ? .alertSecondButtonReturn : .alertFirstButtonReturn)

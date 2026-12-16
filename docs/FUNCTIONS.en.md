@@ -59,10 +59,10 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Talent Cue & Prompter](#talent-cue--prompter) | 20 | 20 | 20 |
 | [Scoreboard](#scoreboard) | 4 | 4 | 4 |
 | [Rundown, Schedule & Scripts](#rundown-schedule--scripts) | 9 | 9 | 6 |
-| [Windows & UI](#windows--ui) | 19 | 20 | 20 |
+| [Windows & UI](#windows--ui) | 22 | 23 | 23 |
 | [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 87 | 96 | 74 |
-| [Test hooks](#appendix-test-hooks) | 40 | 40 | 40 |
-| **Total** | **568** | **762** | **357** |
+| [Test hooks](#appendix-test-hooks) | 48 | 48 | 48 |
+| **Total** | **579** | **773** | **368** |
 
 ## Transition
 
@@ -599,6 +599,9 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `ResizeWindow` <sup>HM</sup> | Value=width,height | Resizes the first titled window's content. |
 | `DemoStart` <sup>HM</sup> | Value=interview\|performance\|basic | Opens a demo project (Help › Try a Demo Project): refused while on air or recording; the current project is saved first. This Mac only. |
 | `DemoReturn` <sup>HM</sup> |  | Closes the demo and reopens the project that was open before it, exactly as it was. This Mac only. |
+| `FeaturesWindow` <sup>HM</sup> |  | Opens the Turn On Features window (⌘N). Nothing is turned on or off. |
+| `FeatureOn` <sup>HM</sup> | Value=audiomixer\|audioplayer\|audiomatrix\|avsync\|ptz\|virtualptz\|ccu\|colormatch\|replay\|titledesk\|rundown\|datasources\|prompter\|talentcue\|videocue\|scripts\|stingers\|multilayouts\|me2\|hyperdeck\|videohub\|remoteguests\|remotestudio\|auxmatrix\|toolsmenu\|toolviewer\|scopes\|multiview\|statistics\|backstage\|modules\|auplugins\|dlscheduled\|dlhotplug\|ndiuyvy\|framesync\|singlegpuwait\|ownclock\|lipsynccapture\|adaptivejitter\|chromiumoop | Turns a feature on, the same way as its Settings toggle (no window). The project and outputs don't change. There is no off from the API. |
+| `FeatureOpen` <sup>HM</sup> | Value=audiomixer\|audioplayer\|audiomatrix\|avsync\|ptz\|virtualptz\|ccu\|colormatch\|replay\|titledesk\|rundown\|datasources\|prompter\|talentcue\|videocue\|scripts\|stingers\|multilayouts\|me2\|hyperdeck\|videohub\|remoteguests\|remotestudio\|auxmatrix\|toolsmenu\|toolviewer\|scopes\|multiview\|statistics\|backstage\|modules\|auplugins\|dlscheduled\|dlhotplug\|ndiuyvy\|framesync\|singlegpuwait\|ownclock\|lipsynccapture\|adaptivejitter\|chromiumoop | Turns a feature on if it is off and opens its window (or brings it to the front). |
 
 ## Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)
 
@@ -784,3 +787,11 @@ For development and screenshots; don't use them on air. Functions marked “this
 | `OutputWindowExit` <sup>HM</sup> |  | Esc on the output window. | any device |
 | `ColorMatchTest` <sup>HM</sup> | Input=reference, Value=targets[;chart\|scene\|face[;parade\|vector\|wave]] | Opens Color Match with that reference and targets (test hook). | this Mac only |
 | `StingerSettingsTab` <sup>HM</sup> | Value=1–4 | Opens Stinger settings on that tab (test hook). | this Mac only |
+| `DismissModal` <sup>HM</sup> | Value=1\|2 | Answers an app-modal alert (button 1 or 2). | this Mac only |
+| `TestCloseButton` <sup>HM</sup> |  | Clicks the switcher window's red close button. | this Mac only |
+| `TestGuestCall` <sup>HM</sup> | Value=number | Puts that many dummy guests in the call model (0 = none); no network. | this Mac only |
+| `TestMenu` <sup>HM</sup> | Value=Menu/Item[/Sub] | Presses a menu-bar item. | this Mac only |
+| `TestOpenProject` <sup>HM</sup> | Value=/path/name.bmix | Opens a project file like File › Open (answers opened / not opened). | this Mac only |
+| `TestReopen` <sup>HM</sup> |  | Does what a Dock-icon click does (answers shown / nothing to show). | this Mac only |
+| `TestSaveProject` <sup>HM</sup> | Value=/path/name.bmix | Saves the project to that file the way Save does. | this Mac only |
+| `TitleHoldPlay` <sup>HM</sup> | Input=title, Value=1\|0 | 1: a title plays IN→OUT while on air; 0: freezes on the IN frame. | this Mac only |

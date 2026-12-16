@@ -9322,5 +9322,245 @@ export default [
 				]
 			}
 		]
+	},
+	{
+		"name": "FeaturesWindow",
+		"category": "System",
+		"en": "Opens the Turn On Features window (⌘N). Nothing is turned on or off.",
+		"scope": "all",
+		"safe": true,
+		"args": []
+	},
+	{
+		"name": "FeatureOn",
+		"category": "System",
+		"en": "Turns a feature on, the same way as its Settings toggle (no window). The project and outputs don't change. There is no off from the API.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": false,
+				"values": [
+					"audiomixer",
+					"audioplayer",
+					"audiomatrix",
+					"avsync",
+					"ptz",
+					"virtualptz",
+					"ccu",
+					"colormatch",
+					"replay",
+					"titledesk",
+					"rundown",
+					"datasources",
+					"prompter",
+					"talentcue",
+					"videocue",
+					"scripts",
+					"stingers",
+					"multilayouts",
+					"me2",
+					"hyperdeck",
+					"videohub",
+					"remoteguests",
+					"remotestudio",
+					"auxmatrix",
+					"toolsmenu",
+					"toolviewer",
+					"scopes",
+					"multiview",
+					"statistics",
+					"backstage",
+					"modules",
+					"auplugins",
+					"dlscheduled",
+					"dlhotplug",
+					"ndiuyvy",
+					"framesync",
+					"singlegpuwait",
+					"ownclock",
+					"lipsynccapture",
+					"adaptivejitter",
+					"chromiumoop"
+				]
+			}
+		]
+	},
+	{
+		"name": "FeatureOpen",
+		"category": "System",
+		"en": "Turns a feature on if it is off and opens its window (or brings it to the front).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": false,
+				"values": [
+					"audiomixer",
+					"audioplayer",
+					"audiomatrix",
+					"avsync",
+					"ptz",
+					"virtualptz",
+					"ccu",
+					"colormatch",
+					"replay",
+					"titledesk",
+					"rundown",
+					"datasources",
+					"prompter",
+					"talentcue",
+					"videocue",
+					"scripts",
+					"stingers",
+					"multilayouts",
+					"me2",
+					"hyperdeck",
+					"videohub",
+					"remoteguests",
+					"remotestudio",
+					"auxmatrix",
+					"toolsmenu",
+					"toolviewer",
+					"scopes",
+					"multiview",
+					"statistics",
+					"backstage",
+					"modules",
+					"auplugins",
+					"dlscheduled",
+					"dlhotplug",
+					"ndiuyvy",
+					"framesync",
+					"singlegpuwait",
+					"ownclock",
+					"lipsynccapture",
+					"adaptivejitter",
+					"chromiumoop"
+				]
+			}
+		]
+	},
+	{
+		"name": "DismissModal",
+		"category": "System",
+		"en": "Answers an app-modal alert (button 1 or 2).",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": false,
+				"values": [
+					"1",
+					"2"
+				]
+			}
+		]
+	},
+	{
+		"name": "TestCloseButton",
+		"category": "System",
+		"en": "Clicks the switcher window's red close button.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": []
+	},
+	{
+		"name": "TestGuestCall",
+		"category": "System",
+		"en": "Puts that many dummy guests in the call model (0 = none); no network.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "number",
+				"optional": false,
+				"step": 1
+			}
+		]
+	},
+	{
+		"name": "TestMenu",
+		"category": "System",
+		"en": "Presses a menu-bar item.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "Menu/Item[/Sub]"
+			}
+		]
+	},
+	{
+		"name": "TestOpenProject",
+		"category": "System",
+		"en": "Opens a project file like File › Open (answers opened / not opened).",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "file",
+				"optional": false,
+				"format": "/path/name.bmix"
+			}
+		]
+	},
+	{
+		"name": "TestReopen",
+		"category": "System",
+		"en": "Does what a Dock-icon click does (answers shown / nothing to show).",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": []
+	},
+	{
+		"name": "TestSaveProject",
+		"category": "System",
+		"en": "Saves the project to that file the way Save does.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "file",
+				"optional": false,
+				"format": "/path/name.bmix"
+			}
+		]
+	},
+	{
+		"name": "TitleHoldPlay",
+		"category": "System",
+		"en": "1: a title plays IN→OUT while on air; 0: freezes on the IN frame.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": false,
+				"format": "title"
+			},
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": false,
+				"values": [
+					"1",
+					"0"
+				]
+			}
+		]
 	}
 ]

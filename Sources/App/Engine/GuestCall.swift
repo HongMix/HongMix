@@ -505,3 +505,13 @@ final class GuestCallEngine: ObservableObject {
     }
 }
 
+
+extension GuestCallEngine {
+    /// Test hook (API "testguestcall", local only): `n` dummy guests in the call model (0 = none), no network.
+    func testSetDummyGuests(_ n: Int) {
+        var d: [String: Any] = [:]
+        for i in 0..<max(0, n) { d["\(i)"] = ["streamID": "dummy\(i + 1)", "label": "Guest \(i + 1)"] }
+        guard let data = try? JSONSerialization.data(withJSONObject: d) else { return }
+        if n == 0 { for g in call.guests { call.forget(g.streamID) } } else { call.update(details: data) }
+    }
+}
