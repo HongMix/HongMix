@@ -4311,11 +4311,7 @@
   "프로젝트": "Project",
   "Tools 메뉴": "Tools menu",
   "기능 켜기": "Turn On Features",
-  "새 프로젝트를 만들까요?": "Start a new project?",
-  "지금 프로젝트의 입력 %@개가 모두 지워집니다. 지우기 전 세션은 시작 창의 ‘이전 세션 되살리기’로 되돌릴 수 있습니다.": "All %@ inputs of this project will be removed. The session before that can be brought back from the start window (Restore a Previous Session).",
   "⚠️ 송출/녹화가 진행 중입니다. 새 프로젝트를 만들면 모든 출력이 중지됩니다.": "⚠️ Streaming/recording is running. A new project stops every output.",
-  "저장하고 새로 만들기": "Save and Start New",
-  "저장 안 하고 새로 만들기": "Start New Without Saving",
   "기능 켜기…": "Turn On Features…",
   "새 프로젝트…": "New Project…",
   "한 번에 켜고 열려면 파일 › 기능 켜기… (⌘N)를 쓰세요. 쓰는 중인 기능은 끌 수 없습니다.": "To turn on and open in one step, use File › Turn On Features… (⌘N). A feature in use can't be turned off.",
@@ -4405,5 +4401,11 @@
   "켜짐 · 창 열림": "On · window open",
   "켜짐 · 다시 시작하면 적용": "On · applies after a restart",
   "지금은 %@을(를) 끌 수 없습니다": "%@ can't be turned off right now",
-  "지금 켜기": "Turn On"
+  "지금 켜기": "Turn On",
+  "새로 만들기": "New",
+  "새 프로젝트: 지금 세팅을 지우기 전에 묻습니다": "New project: asks before the current setup is cleared",
+  "새로 만들까요?": "Start a new project?",
+  "지금 세팅(입력 %@개)이 모두 지워집니다. 지우기 전 세션은 시작 창의 ‘이전 세션 되살리기’로 되돌릴 수 있습니다.": "The current setup (%@ inputs) will be cleared. The session before that can be brought back from the start window (Restore a Previous Session).",
+  "저장하고 새로": "Save and New",
+  "저장 안 하고 새로": "New Without Saving"
 }

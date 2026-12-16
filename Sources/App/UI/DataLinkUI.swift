@@ -304,7 +304,8 @@ extension DataLinkBarRow {
         a.informativeText = Lf("'%@'이(가) 방송 중입니다. 새 행(%@)이 바로 화면에 나갑니다.", title.name, "\(row + 1)")
         a.addButton(withTitle: L("지금 적용"))
         a.addButton(withTitle: L("취소"))
-        if a.runModal() == .alertFirstButtonReturn { manager.applyPending(title: title.id) }
+        let m = manager, id = title.id      // 3.0.1: non-modal while on air
+        NonModalAlert.show(a, id: "dataApply", replace: true, focus: true) { r in if r == .alertFirstButtonReturn { m.applyPending(title: id) } }
     }
 }
 

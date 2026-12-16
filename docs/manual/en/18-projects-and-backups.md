@@ -10,18 +10,22 @@ A **project** (`.bmix` file) is one show: inputs, outputs, overlays, MultiViews 
 
 | Item | What it does |
 |---|---|
-| **New Project…** (⌘⇧N) | Starts an empty project. The program format and scan (p/i) stay as they were. The bottom-bar layout is the one you saved with **Use this layout for new projects** |
+| **New Project…** (no shortcut) | Starts an empty project. The program format and scan (p/i) stay as they were. The bottom-bar layout is the one you saved with **Use this layout for new projects** |
 | **Open Project…** (⌘O) | Opens a `.bmix` file (a `.json` project works too) |
 | **Save Project…** (⌘S) | Saves everything to a `.bmix` file. It **asks for a name and place every time** (suggested name `HongMix Project.bmix`); there is no separate Save As |
 
-**New Project always asks first** (3.0.1). If there is any input, you see this:
+**New Project has no shortcut.** Click the **[New]** button right after the "HongMix" name in the top bar (File › New Project… does the same).
+
+<p align="center"><img src="../../screenshots/3.0.1/new-button-en.png" width="520" alt="The New button in the top bar"></p>
+
+**New Project always asks first** (3.0.1). If there is any input, you see "Start a new project?": "The current setup (N inputs) will be cleared. The session before that can be brought back from the start window (Restore a Previous Session)."
 
 <p align="center"><img src="../../screenshots/3.0.1/new-project-ask-en.png" width="520" alt="New Project question"></p>
 
 | Button | What it does |
 |---|---|
-| **Save and Start New** | Saves the current project, then starts fresh |
-| **Start New Without Saving** | Starts fresh without saving (a session backup is still kept) |
+| **Save and New** | Saves the current project, then starts fresh |
+| **New Without Saving** | Starts fresh without saving (a session backup is still kept) |
 | **Cancel** (default, Return) | Does nothing. Pressing Enter by mistake never erases anything |
 
 If outputs are running, a red **⚠** warning says all outputs will stop.
@@ -29,6 +33,13 @@ If outputs are running, a red **⚠** warning says all outputs will stop.
 <p align="center"><img src="../../screenshots/3.0.1/new-project-onair-ko.png" width="520" alt="New Project warning while on air (Korean UI)"></p>
 
 > There is no API or Companion action for New Project. There never was; a person has to press it on purpose so nothing is erased by accident.
+
+> [!NOTE]
+> This question (and every "outputs are running" confirmation: opening a project, restoring a session, stopping a recording or stream) doesn't stop anything while it waits. The API, Companion buttons, tally and rendering keep running, and a recording keeps going. Opening a project while on air: Return = Cancel.
+
+<p align="center"><img src="../../screenshots/3.0.1/open-onair-ko.png" width="520" alt="Open Project question while recording (Korean UI)"></p>
+
+The Save and Open file panels no longer block the API either.
 
 - New Project and Open Project **stop every output**. While anything is streaming or recording, HongMix asks first (**Opening another project stops all outputs.**) as long as **Settings › General › Safety › Ask before New / Open while streaming or recording** is on (default).
 - Before New or Open replaces the current session, HongMix saves it and keeps a backup ([below](#session-backups)).

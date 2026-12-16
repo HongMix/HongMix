@@ -236,17 +236,24 @@ final class DemoSession {
 
     /// "Back to My Project": the project saved when the demo started, exactly as it was.
     /// `fromAPI`: never a modal alert (it would block the main queue: API, Companion, tally) — refuse instead.
-    @discardableResult
-    func returnToProject(engine e: SwitcherEngine, fromAPI: Bool = false) -> String? {
+    @discardableResult func returnToProject(engine e: SwitcherEngine, fromAPI: Bool = false, confirmed: Bool = false) -> String? {
         guard active != nil else { return "No demo open" }
         if fromAPI, let why = blockReason(e) { return why }
-        if blockReason(e) != nil {          // something started during the demo: the switch stops it
+        if !confirmed, blockReason(e) != nil {          // something started during the demo: the switch stops it
+            // 3.0.1: non-modal (runModal held the main queue: API, Companion, tally); Return = Cancel
             let a = NSAlert()
+            a.alertStyle = .critical
             a.messageText = L("송출/녹화가 진행 중입니다")
             a.informativeText = L("다른 프로젝트를 열면 모든 출력이 중지됩니다.")
             a.addButton(withTitle: L("계속"))
             a.addButton(withTitle: L("취소"))
-            if a.runModal() != .alertFirstButtonReturn { return "Cancelled" }
+            a.buttons[0].keyEquivalent = ""
+            a.buttons[1].keyEquivalent = "\r"
+            a.buttons[0].contentTintColor = .systemRed
+            NonModalAlert.show(a, id: "replaceGuard", replace: true, focus: true) { [weak self] r in
+                if r == .alertFirstButtonReturn { self?.returnToProject(engine: e, confirmed: true) }
+            }
+            return "Asking"
         }
         do {
             let data = try Data(contentsOf: Self.returnURL)

@@ -53,8 +53,21 @@ def alert_shot(path, wait=1.5):
         c = [w for w in raw_windows() if w["layer"] != 0 and w.get("onscreen") and w["w"] > 200 and w["h"] > 200]
     if not c: print("alert windows", [(w["layer"], w.get("onscreen"), w["w"], w["h"]) for w in raw_windows() if w["layer"] != 0], flush=True)
     ok = bool(c) and tlib.shot(max(c, key=lambda w: w["w"] * w["h"])["id"], path)
-    rec(A, "alert picture " + os.path.basename(path), ok, path)
+    # a picture only: a floating panel hides while the (background-launched) test app is not active
+    print(("picture " if ok else "picture missed (app in background) ") + os.path.basename(path), flush=True)
     return ok
+
+def alive_while(tag):
+    """While a popup waits: the API answers fast, a Companion-style button (Cut) switches and the tally follows,
+    the renderer keeps going (no new drops), the recording keeps running."""
+    t = time.time(); js = tlib.jstate(); dt = time.time() - t
+    d0 = dropped(); p0, v0 = js.get("program"), js.get("preview")
+    r = api("Cut"); time.sleep(1.0)
+    js2 = tlib.jstate(); d1 = dropped()
+    tally = js2.get("program") == v0 and js2.get("preview") == p0
+    rec(A, f"{tag}: API {dt*1000:.0f} ms, Cut + tally, render, recording", dt < 0.5 and tally and d1 == d0 and js2.get("recording"),
+        f"api {dt*1000:.0f} ms · Cut {r[0]} · program {p0}→{js2.get('program')} · dropped {d0}→{d1} · recording {js2.get('recording')}")
+    api("Cut"); time.sleep(0.5)
 
 def view(name, path):
     if os.path.exists(path): os.remove(path)
@@ -80,7 +93,7 @@ def wait_for(get, cond, timeout=8):
 hd = subprocess.Popen([sys.executable, os.path.join(HERE, "hd_dummy.py"), "19993"], stdout=subprocess.DEVNULL)
 dev = [{"id": str(uuid.uuid4()).upper(), "name": "Dummy Deck", "host": "127.0.0.1:19993", "enabled": True, "offAction": "stop"}]
 subprocess.run(["defaults", "write", BUNDLE, "hyperdeckDevices", "-data", json.dumps(dev).encode().hex()])
-for k in ("hyperdeckEnabled", "videohubEnabled", "remoteGuestsEnabled", "toolsMenu", "modulesLayout", "backstageEnabled"):
+for k in ("hyperdeckEnabled", "videohubEnabled", "remoteGuestsEnabled", "toolsMenu", "modulesLayout", "backstageEnabled", "ndiReceiveUYVY"):
     dw(k, "bool", "false")
 dw("startupCheckShow", "bool", "false")
 subprocess.run(["defaults", "delete", BUNDLE, "featuresExperimentalSeen"], capture_output=True)
@@ -163,12 +176,24 @@ try:
         api("SetLanguage", value=lg); time.sleep(1.2)
         p = os.path.join(OUT, f"06-on-air-{lg}.png"); view("features", p)
     api("SetLanguage", value="ko"); time.sleep(1)
-    # ⌘⇧N while recording: red warning, Return = Cancel, recording goes on
+    # [새로 만들기] (same action as File › 새 프로젝트…, no shortcut) while recording: red warning, nothing stops while it waits
+    api("PreviewInput", input="2"); time.sleep(0.5)
     api("TestMenu", value="파일/새 프로젝트…"); time.sleep(1.2)
     alert_shot(os.path.join(OUT, "08-new-project-on-air-ko.png"))
+    alive_while("New Project popup on air")
     r = api("NonModalPress", value="newProject,return")
     time.sleep(1)
-    rec(A, "⌘⇧N on air: Return = Cancel, recording goes on", "취소" in str(r) and tlib.jstate().get("recording") and inputs() == n0, str(r))
+    rec(A, "New on air: Return = Cancel, recording goes on", "취소" in str(r) and tlib.jstate().get("recording") and inputs() == n0, str(r))
+    # Open Project while recording: the ReplaceGuard question is non-modal too
+    proj = os.path.join(tlib.T, "feat-open-test.bmix"); api("TestSaveProject", value=proj); time.sleep(1)
+    r = api("TestOpenProject", value=proj); time.sleep(1.2)
+    rec(A, "Open on air: asks (non-modal)", "asking" in str(r), str(r))
+    alert_shot(os.path.join(OUT, "11-open-on-air-ko.png"))
+    print("alerts after shot", [(w["layer"], w.get("onscreen"), w["w"], w["h"]) for w in raw_windows() if w["layer"] != 0], flush=True)
+    alive_while("Open Project question on air")
+    print("alerts before press", [(w["layer"], w.get("onscreen"), w["w"], w["h"]) for w in raw_windows() if w["layer"] != 0], flush=True)
+    r = api("NonModalPress", value="replaceGuard,return"); time.sleep(1)
+    rec(A, "Open on air: Return = Cancel, recording goes on", "취소" in str(r) and tlib.jstate().get("recording") and inputs() == n0, str(r))
     api("StopRecording"); time.sleep(2)
 
     # 7. labs: experimental badge, on through the same key
@@ -185,14 +210,14 @@ try:
     crop(p, os.path.join(OUT, "07-labs-en.png"), "Module columns", 60, 420)
     api("SetLanguage", value="ko"); time.sleep(1)
 
-    # 8. ⌘⇧N: asks; Return = Cancel; [Don't Save] empties; Restore brings it back
+    # 8. New Project: asks; Return = Cancel; [Don't Save] empties; Restore brings it back
     api("TestMenu", value="파일/새 프로젝트…"); time.sleep(1.2)
     alert_shot(os.path.join(OUT, "09-new-project-asks-ko.png"))
     r = api("NonModalPress", value="newProject,return")
-    rec(A, "⌘⇧N: Return = Cancel (nothing erased)", "취소" in str(r) and inputs() == n0, str(r))
+    rec(A, "New: Return = Cancel (nothing erased)", "취소" in str(r) and inputs() == n0, str(r))
     api("TestMenu", value="파일/새 프로젝트…"); time.sleep(1.2)
     r = api("NonModalPress", value="newProject,2"); time.sleep(2)
-    rec(A, "⌘⇧N: Start New Without Saving empties", inputs() == 0, f"{r} · {inputs()} inputs")
+    rec(A, "New: New Without Saving empties", inputs() == 0, f"{r} · {inputs()} inputs")
     p = os.path.join(TMP, "start-ko.png"); view("startup", p)
     crop(p, os.path.join(OUT, "10-restore-ko.png"), "이전 세션 되살리기", 30, 140)
     r = api("TestRestoreBackup", value="1"); time.sleep(2)
@@ -205,6 +230,11 @@ try:
     api("NonModalPress", value="newProject,3")
     p = os.path.join(TMP, "start-en.png"); view("startup", p)
     crop(p, os.path.join(OUT, "10-restore-en.png"), "Restore a Previous Session", 30, 140)
+    api("SetLanguage", value="ko")
+    for lg, txt in (("ko", "새로 만들기"), ("en", "New")):
+        api("SetLanguage", value=lg); time.sleep(1.5)
+        p = os.path.join(TMP, f"main-{lg}.png"); api("SnapshotWindow", value=p); time.sleep(1.5)
+        rec(A, f"[새로 만들기] button in the top bar ({lg})", crop(p, os.path.join(OUT, f"12-new-button-{lg}.png"), txt, 30, 30), p)
     api("SetLanguage", value="ko")
     rec(A, "no crash", not tlib.crashes(), str(tlib.crashes()))
 finally:

@@ -1404,7 +1404,9 @@ enum APIProcessor {
             b.performClick(nil)
             return "pressed " + b.title
         case "testrestorebackup": // HongMix test hook (3.0.1 QC): Value=1–3 — the start window's Restore button
-            return ProjectIO.restoreBackup(ProjectIO.backupURL(Int(value) ?? 1), into: e) ? "restored" : "not restored"
+            var did = false
+            guard ProjectIO.restoreBackup(ProjectIO.backupURL(Int(value) ?? 1), into: e, then: { did = true }) else { return "not restored" }
+            return did ? "restored" : "asking"
         case "testguestcall":    // HongMix test hook (3.0.1 QC): Value=n dummy guests in the call model, 0 = none
             GuestCallEngine.shared.testSetDummyGuests(Int(value) ?? 0)
             return "guests \(GuestCallEngine.shared.call.guests.count)"
@@ -1413,7 +1415,9 @@ enum APIProcessor {
             NSApp.stopModal(withCode: value == "2" ? .alertSecondButtonReturn : .alertFirstButtonReturn)
         case "testopenproject":
             guard value.hasPrefix("/") else { return "Value=/path/name.bmix" }
-            return ProjectIO.open(URL(fileURLWithPath: value), into: e) ? "opened" : "not opened"
+            var did = false
+            guard ProjectIO.open(URL(fileURLWithPath: value), into: e, then: { did = true }) else { return "not opened" }
+            return did ? "opened" : "asking"
         case "dismisssheet":         // HongMix test hook: Value=1|2 — answers the sheet on the main window (button 1 / 2)
             guard let w = FullscreenOutput.switcherWindow?.attachedSheet != nil ? FullscreenOutput.switcherWindow
                     : NSApp.windows.first(where: { $0.attachedSheet != nil }), let sh = w.attachedSheet else { return "No sheet" }

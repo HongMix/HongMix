@@ -133,7 +133,9 @@ enum NonModalAlert {
             b.target = t
             b.action = #selector(Target.press(_:))
         }
-        a.layout()
+        let keys = a.buttons.map(\.keyEquivalent)      // 3.0.1: layout() may give Return back to the first button —
+        a.layout()                                     // keep the caller's choice (Return = Cancel on the risky questions)
+        for (b, k) in zip(a.buttons, keys) { b.keyEquivalent = k }
         let w = a.window
         w.level = .floating
         (w as? NSPanel)?.worksWhenModal = true

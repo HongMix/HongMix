@@ -51,7 +51,7 @@ The main window has the layout broadcast switchers use: PREVIEW and PROGRAM on t
 ## Menu bar
 
 - **HongMix** menu: **Settings…** (⌘,), **Audio Unit plugins…**, **Pre-show Check…**, **Show Log**, **Quit HongMix**.
-- **File**: **Turn On Features…** (⌘N, 3.0.1), **New Project…** (⌘⇧N, 3.0.1, asks first), **Open Project…** (⌘O), **Open Recent** (last 10, 3.0.1), **Save Project…** (⌘S), **Close Window** (⌘W). Projects autosave every 5 seconds and keep the 3 most recent session backups.
+- **File**: **Turn On Features…** (⌘N, 3.0.1), **New Project…** (no shortcut, 3.0.1, asks first; same as the **[New]** button at the top left of the top bar), **Open Project…** (⌘O), **Open Recent** (last 10, 3.0.1), **Save Project…** (⌘S), **Close Window** (⌘W). Projects autosave every 5 seconds and keep the 3 most recent session backups.
 - **The switcher window's red close button** (3.0.1): by default it only hides the window; outputs, recording and streaming go on. Click the Dock icon or choose **Window › HongMix** to bring it back. Turn on **Settings › General › Red close button quits HongMix** to make it quit like ⌘Q (asks while outputs run, the session is saved).
 - **View › Modules**: add modules when the modules layout is on ([Appearance in Chapter 15](15-settings.md#appearance)).
 - **Window**: all the tool windows (Rundown, Data Sources, Audio Mixer, Replay, Scopes, PTZ Control, MultiView, Talent Cue, Remote Studio, Teleprompter, Scripts, Video Cue, MultiLayouts, plus Videohub, HyperDeck and Remote Guests when enabled), and **Zoom In** (⌘+) / **Zoom Out** (⌘−) / **Actual Size** (⌘0) for the interface.

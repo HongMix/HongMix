@@ -226,7 +226,7 @@ struct RecentProjectsPanel: View {
                             Text(backupDetail(b.info)).font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 4)
                             Button(L("되살리기")) {
-                                if ProjectIO.restoreBackup(URL(fileURLWithPath: b.path), into: engine) { onOpened() }
+                                ProjectIO.restoreBackup(URL(fileURLWithPath: b.path), into: engine, then: onOpened)
                             }
                             .controlSize(.small)
                         }
@@ -373,7 +373,7 @@ struct RecentProjectsPanel: View {
         guard FileManager.default.fileExists(atPath: path) else {      // gone since the list was read: mark it, no error dialog
             model.load(RecentProjects.paths(recentRaw) + RecentProjects.paths(pinnedRaw)); return
         }
-        if ProjectIO.open(URL(fileURLWithPath: path), into: engine) { onOpened() }
+        ProjectIO.open(URL(fileURLWithPath: path), into: engine, then: onOpened)
     }
 
     private func locate(_ old: String) {

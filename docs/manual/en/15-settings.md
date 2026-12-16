@@ -45,7 +45,7 @@ You can change it after stopping all outputs. Inputs are scaled to the program f
 | | **After a restart, resume streams, recordings and overlays** | Restore outputs, overlays and playback positions after a restart | Off |
 | | **Freeze detection** / **Freeze timeout** | Restart if the window and the picture are frozen for more than 10, 20 or 30 seconds | Off / 10 s |
 | **Safety** | **Ask before closing an input** | Ask before closing with ✕ (Undo brings it back) | On |
-| | **Ask before New / Open while streaming or recording** | ⌘⇧N (New Project) and Open stop all outputs, so ask once more | On |
+| | **Ask before New / Open while streaming or recording** | **[New]** (New Project) and Open stop all outputs, so ask once more | On |
 | | **ON AIR shows the stream connection** | ON AIR turns an orange NOT CONNECTED when every stream connection drops | Off |
 | | **First click acts in windows in the back** | Buttons in a back window such as Video Cue act on the first click | Off |
 | **Playback** | **File frame-rate conform (60 ↔ 59.94)** | Plays a 60.00 file 0.1% slower in a 59.94 program to remove the drop that happened about every 17 seconds (sound is matched too) | |

@@ -607,15 +607,17 @@ enum ProjectIO {
     }
 
     /// 3.0.1 start window › "이전 세션 되살리기": opens a kept session (not added to the recent list).
-    @discardableResult static func restoreBackup(_ url: URL, into engine: SwitcherEngine) -> Bool {
+    /// false = the file can't be read. Otherwise it is restored now, or after the (non-modal) outputs question: `then`.
+    @discardableResult static func restoreBackup(_ url: URL, into engine: SwitcherEngine, then done: (() -> Void)? = nil) -> Bool {
         guard let data = try? Data(contentsOf: url), let project = try? JSONDecoder().decode(ProjectFile.self, from: data) else {
             AppLog.error("Backup not readable: \(url.lastPathComponent)"); return false
         }
-        guard confirmReplace(engine) else { return false }
-        if !engine.inputs.isEmpty { autosave(engine); backupSession() }      // the current one becomes a kept session too (undo)
-        MainActor.assumeIsolated { DemoSession.shared.projectReplaced() }
-        engine.load(project: project)
-        AppLog.info("Session restored from \(url.lastPathComponent)")
+        confirmReplace(engine) {      // also keeps the current session (autosave + backup) first: restoring can be undone
+            MainActor.assumeIsolated { DemoSession.shared.projectReplaced() }
+            engine.load(project: project)
+            AppLog.info("Session restored from \(url.lastPathComponent)")
+            done?()
+        }
         return true
     }
 
@@ -634,38 +636,42 @@ enum ProjectIO {
         try? fm.copyItem(at: cur, to: n(1))
     }
 
-    /// ⌘N / Open stop every output: ask first while something is on air, then keep a backup of the session.
-
-    private static func confirmReplace(_ engine: SwitcherEngine) -> Bool {
-        if ReplaceGuard.asks, engine.outputs.contains(where: { $0.running }) {
-            let alert = NSAlert()
-            alert.messageText = L("송출/녹화가 진행 중입니다")
-            alert.informativeText = L("다른 프로젝트를 열면 모든 출력이 중지됩니다.")
-            alert.addButton(withTitle: L("계속"))
-            alert.addButton(withTitle: L("취소"))
-            if alert.runModal() != .alertFirstButtonReturn { return false }
+    /// Open / Restore stop every output: ask first while something is on air, then keep a backup of the session.
+    /// 3.0.1: a floating, non-modal question (was runModal: while it waited the main queue — API, Companion,
+    /// tally — was held). `go` runs after [Continue]; Return = Cancel.
+    static func confirmReplace(_ engine: SwitcherEngine, _ go: @escaping () -> Void) {
+        let proceed = { autosave(engine); backupSession(); go() }
+        guard ReplaceGuard.asks, engine.outputs.contains(where: { $0.running }) else { proceed(); return }
+        let alert = NSAlert()
+        alert.alertStyle = .critical
+        alert.messageText = L("송출/녹화가 진행 중입니다")
+        alert.informativeText = L("다른 프로젝트를 열면 모든 출력이 중지됩니다.")
+        alert.addButton(withTitle: L("계속"))
+        alert.addButton(withTitle: L("취소"))
+        alert.buttons[0].keyEquivalent = ""
+        alert.buttons[1].keyEquivalent = "\r"          // Return = Cancel
+        alert.buttons[0].contentTintColor = .systemRed
+        NonModalAlert.show(alert, id: "replaceGuard", replace: true, focus: true) { r in
+            if r == .alertFirstButtonReturn { proceed() }
         }
-        autosave(engine)
-        backupSession()
-        return true
     }
 
-    /// File › New Project… (⌘⇧N, 3.0.1; was ⌘N): an empty project. With any input it always asks first —
+    /// [새로 만들기] at the top left of the switcher / File › New Project… (3.0.1: no shortcut; ⌘N is Turn On Features): an empty project. With any input it always asks first —
     /// [Save and New] / [Don't Save] / [Cancel], Cancel is the default (Return never empties the project) — with a
     /// red warning while outputs run. Non-modal: the API, Companion and tally keep answering while it waits.
     static func newProject(_ engine: SwitcherEngine, then done: (() -> Void)? = nil) {
         let running = engine.outputs.contains { $0.running }
         guard !engine.inputs.isEmpty || running else { makeEmptyProject(engine); done?(); return }
         let a = NSAlert()
-        a.messageText = L("새 프로젝트를 만들까요?")
-        var info = Lf("지금 프로젝트의 입력 %@개가 모두 지워집니다. 지우기 전 세션은 시작 창의 ‘이전 세션 되살리기’로 되돌릴 수 있습니다.", "\(engine.inputs.count)")
+        a.messageText = L("새로 만들까요?")
+        var info = Lf("지금 세팅(입력 %@개)이 모두 지워집니다. 지우기 전 세션은 시작 창의 ‘이전 세션 되살리기’로 되돌릴 수 있습니다.", "\(engine.inputs.count)")
         if running {
             a.alertStyle = .critical
             info = L("⚠️ 송출/녹화가 진행 중입니다. 새 프로젝트를 만들면 모든 출력이 중지됩니다.") + "\n\n" + info
         }
         a.informativeText = info
-        a.addButton(withTitle: L("저장하고 새로 만들기"))
-        a.addButton(withTitle: L("저장 안 하고 새로 만들기"))
+        a.addButton(withTitle: L("저장하고 새로"))
+        a.addButton(withTitle: L("저장 안 하고 새로"))
         a.addButton(withTitle: L("취소"))
         a.buttons[0].keyEquivalent = ""
         a.buttons[2].keyEquivalent = "\r"            // Return = Cancel
@@ -674,8 +680,7 @@ enum ProjectIO {
         NonModalAlert.show(a, id: "newProject", focus: true) { r in
             switch r {
             case .alertFirstButtonReturn:
-                guard save(engine) else { return }
-                makeEmptyProject(engine); done?()
+                save(engine) { ok in if ok { makeEmptyProject(engine); done?() } }
             case .alertSecondButtonReturn:
                 makeEmptyProject(engine); done?()
             default: break
@@ -697,11 +702,19 @@ enum ProjectIO {
         AppLog.info("New project \(engine.format.id)")
     }
 
-    @discardableResult static func save(_ engine: SwitcherEngine) -> Bool {
+    /// 3.0.1: the save panel no longer runs a modal loop (`begin`): the API, Companion and tally keep answering.
+    static func save(_ engine: SwitcherEngine, then done: ((Bool) -> Void)? = nil) {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [fileType]
         panel.nameFieldStringValue = engine.projectName.isEmpty ? L("HongMix 프로젝트.bmix") : engine.projectName + ".bmix"
-        guard panel.runModal() == .OK, let url = panel.url, let data = encode(engine) else { return false }
+        panel.begin { r in
+            guard r == .OK, let url = panel.url else { done?(false); return }
+            done?(write(engine, to: url))
+        }
+    }
+
+    private static func write(_ engine: SwitcherEngine, to url: URL) -> Bool {
+        guard let data = encode(engine) else { return false }
         do {
             try data.write(to: url, options: .atomic)
             engine.projectName = url.deletingPathExtension().lastPathComponent
@@ -711,7 +724,7 @@ enum ProjectIO {
             return true
         } catch {
             AppLog.error("Project not saved (\(url.path)): \(error.localizedDescription)")
-            NSAlert(error: error).runModal()
+            NonModalAlert.show(NSAlert(error: error), id: "projectError", replace: true, focus: true)
             return false
         }
     }
@@ -720,25 +733,29 @@ enum ProjectIO {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [fileType, .json]
         panel.allowsMultipleSelection = false
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        open(url, into: engine)
+        panel.begin { r in      // 3.0.1: no modal loop
+            guard r == .OK, let url = panel.url else { return }
+            open(url, into: engine)
+        }
     }
 
-    /// true = the project is open now (false: unreadable, missing, or the operator said no while outputs run).
-    @discardableResult static func open(_ url: URL, into engine: SwitcherEngine) -> Bool {
+    /// false = unreadable or missing. Otherwise it opens now, or after the non-modal outputs question (then `done`).
+    @discardableResult static func open(_ url: URL, into engine: SwitcherEngine, then done: (() -> Void)? = nil) -> Bool {
         do {
             let data = try Data(contentsOf: url)
             let project = try JSONDecoder().decode(ProjectFile.self, from: data)
-            guard confirmReplace(engine) else { return false }
-            MainActor.assumeIsolated { DemoSession.shared.projectReplaced() }  // 3.0.1
-            engine.load(project: project)
-            if engine.projectName.isEmpty { engine.projectName = url.deletingPathExtension().lastPathComponent }
-            RecentProjects.add(url)
-            AppLog.info("Project opened: \(url.path)")
+            confirmReplace(engine) {
+                MainActor.assumeIsolated { DemoSession.shared.projectReplaced() }  // 3.0.1
+                engine.load(project: project)
+                if engine.projectName.isEmpty { engine.projectName = url.deletingPathExtension().lastPathComponent }
+                RecentProjects.add(url)
+                AppLog.info("Project opened: \(url.path)")
+                done?()
+            }
             return true
         } catch {
             AppLog.error("Project not opened (\(url.path)): \(error)")
-            NSAlert(error: error).runModal()
+            NonModalAlert.show(NSAlert(error: error), id: "projectError", replace: true, focus: true)
             return false
         }
     }
@@ -894,8 +911,7 @@ struct AppMenuCommands: Commands {
             // 3.0.1: ⌘N opens Turn On Features (nothing is erased); a new, empty project is ⌘⇧N and always asks first
             Button(L("기능 켜기…")) { FeaturesWindowOpener.show() }
                 .keyboardShortcut("n")
-            Button(L("새 프로젝트…")) { ProjectIO.newProject(engine) }
-                .keyboardShortcut("n", modifiers: [.command, .shift])
+            Button(L("새 프로젝트…")) { ProjectIO.newProject(engine) }      // 3.0.1: no shortcut (also the [새로 만들기] button)
             Button(L("프로젝트 열기…")) { ProjectIO.open(into: engine) }
                 .keyboardShortcut("o")
             RecentProjectsMenu(engine: engine)      // #140 (otiumvisuals)

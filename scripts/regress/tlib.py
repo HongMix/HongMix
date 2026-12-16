@@ -91,7 +91,11 @@ def quit_app():
     for fn in ("StopRecording", "StopExternal", "StopStreaming", "StopMultiCorder", "ReplayStopRecording", "AudioPlayerStop"):
         api(fn)
     time.sleep(2)
-    for p in ours_only():
+    # 3.0.1: p7 checks the relaunch against the number of inputs open right before this quit (was a fixed 18)
+    try:
+        n = len(re.findall(r'<input key', state()))
+        if n: open(os.path.join(T, "inputs-before-relaunch.txt"), "w").write(str(n))
+    except Exception:
         pass
     subprocess.run(["osascript", "-e", "with timeout of 30 seconds", "-e", f'tell application id "{BUNDLE}" to quit', "-e", "end timeout"], capture_output=True)
     for _ in range(40):
