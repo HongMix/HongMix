@@ -136,6 +136,7 @@ struct MIDISettingsView: View {
 /// Behringer X-Touch / Mackie Control: on/off and connection status.
 private struct MackieSection: View {
     @ObservedObject var mackie: MackieControl
+    @ViewState private var networkHelp = false
 
     var body: some View {
         Section(L("Mackie Control (Behringer X-Touch)")) {
@@ -146,6 +147,9 @@ private struct MackieSection: View {
                 if !mackie.port.isEmpty { Text(mackie.port).tag(mackie.port) }
             }
             .help(L("네트워크: macOS 'MIDI 네트워크 설정'에서 X-Touch에 연결한 뒤 그 세션을 여기서 고르세요"))
+            Button { networkHelp.toggle() } label: { Label(L("네트워크로 연결하는 방법"), systemImage: "info.circle") }
+                .buttonStyle(.link)
+                .popover(isPresented: $networkHelp, arrowEdge: .bottom) { NetworkHelp() }
             if let name = mackie.deviceName {
                 LabeledContent(L("연결됨"), value: mackie.enabled ? Lf("%@ · 채널 %@", name, "\(mackie.bankStart + 1)–\(mackie.bankStart + 8)") : name)
             } else {
@@ -154,5 +158,24 @@ private struct MackieSection: View {
             Text(L("페이더 = 오디오 믹서의 입력 채널 (페이더 9 = Master) · MUTE, SOLO · SELECT = Preview · REC = 오디오가 비디오를 따름 · 노브 = 밸런스 (누르면 가운데) · BANK/CHANNEL = 다음 채널"))
                 .font(.caption).foregroundColor(.secondary)
         }
+    }
+}
+
+/// X-Touch over Ethernet: the steps in macOS, since HongMix only sees the MIDI port that a network session makes.
+private struct NetworkHelp: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L("X-Touch를 네트워크로 연결하기")).font(.headline)
+            ForEach([
+                L("1. X-Touch: 채널 1의 SELECT를 누른 채 전원을 켜고 설정에서 Mode = MC, Ifc = Network, Role = Slave, 포트 5004로 설정합니다."),
+                L("2. Mac: '오디오 MIDI 설정'을 열고 '윈도우 → MIDI 스튜디오 보기'를 선택한 뒤 도구 막대의 지구본 아이콘을 누릅니다 (MIDI 네트워크 설정)."),
+                L("3. '새 세션 만들기 → RTP'를 고르고 켭니다. 세션 이름을 'X-Touch'로 바꾸면 HongMix가 자동으로 찾습니다. 연결 정책: 모든 사람."),
+                L("4. '추가'로 X-Touch의 IP 주소와 포트 5004를 넣고, 그 항목을 선택한 뒤 '연결'을 누릅니다. X-Touch가 '연결된 피어'에 보이면 성공입니다."),
+                L("5. HongMix: 위의 'MIDI 포트'에서 그 세션을 고르세요 (이름이 'X-Touch'이면 자동)."),
+                L("네트워크 MIDI 2가 아니라 RTP를 고르세요. Mac을 다시 시작한 뒤에는 '연결'을 다시 눌러야 할 수 있습니다."),
+            ], id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
+        }
+        .padding()
+        .frame(width: 420)
     }
 }
