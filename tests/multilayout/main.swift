@@ -209,6 +209,25 @@ check(p.frames(at: 10.25).last?.plain == 0.5 && p.frames(at: 10.5).last?.plain =
 p.enter(from: cam2, at: 20)
 check(p.frames(at: 20).first { $0.box == 1 }?.plain == 1 && p.frames(at: 20.5).first { $0.box == 1 }?.plain == 0, "enter: the look comes back as it shrinks")
 
+// A related input (a virtual copy, or a set that has the box's camera as a layer): no box shows it, but the box
+// with its relative grows / shrinks and crossfades to it, so the cut at the end doesn't jump
+let studioSet = UUID()
+p = MLPlayer(settings: set)
+p.take(scene: 0, at: 0)
+check(p.exit(to: studioSet, at: 10) == nil, "unrelated and in no box: no exit animation")
+check(p.exit(to: studioSet, at: 10, related: [cam2]) == 0.5, "related: the box of its relative grows")
+near(p.frames(at: 10.5).first { $0.box == 1 }?.rect, full, "related exit: full screen at the end")
+check(p.frames(at: 10.5).map(\.input) == [studioSet], "related exit: ends showing the input switched to")
+check(p.frames(at: 10.25).filter { $0.box == 1 }.map(\.input) == [cam2, studioSet], "related exit: crossfades from the box's input")
+p.enter(from: studioSet, at: 20, related: [cam2])
+near(p.frames(at: 20).first { $0.box == 1 }?.rect, full, "related enter: its relative's box starts full screen")
+check(p.frames(at: 20).contains { $0.box == 1 && $0.input == studioSet }, "related enter: starts showing the input that was on air")
+check(p.frames(at: 20.5).filter { $0.box == 1 }.map(\.input) == [cam2], "related enter: ends on the box's own input")
+p.enter(from: cam2, at: 30, related: [cam1])
+check(p.frames(at: 30).filter { $0.box == 0 }.allSatisfy { $0.rect.x < 0 }, "an exact box wins over a related one")
+p.take(scene: 0, at: 40)
+check(p.frames(at: 40.1).filter { $0.box == 1 }.map(\.input) == [cam2], "a scene take ends the crossfade")
+
 // A project whose scene list was empty: the first scene added goes on air
 var none = MultiLayoutSettings(); none.boxes[0].inputID = cam1
 p = MLPlayer(settings: none)
