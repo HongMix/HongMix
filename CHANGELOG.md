@@ -4,7 +4,7 @@ Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix
 
 ## 3.0.1 — Demo project, Find Path, stability
 
-_Unreleased_
+_Released 2026-12-17_
 
 **New**
 - **H Titles**: drop a PSD, AI, Lottie or AE file and get a broadcast title, with an import report. Also: caption corrections, **Virtual PTZ joystick**, **recent projects** and **Restore a previous session** (3 automatic backups) on the start window, an optional **update badge** in the top bar.
@@ -23,6 +23,7 @@ _Unreleased_
 - Window shortcuts (Video Cue Space/Esc, MultiLayouts, H Title Desk keys) now find their window by id, so they keep working in any language.
 
 **Fixed**
+- A disk that stops answering (a sleeping NAS or USB disk, a macOS folder-access question) could freeze the whole app for minutes (seen in a 3.0.0 soak: Video Cue stills read on the main thread). File checks and reads now run beside the main thread with a short bounded wait; a file input stuck at "opening" for 10 s says so; the hang watchdog records whether the outputs kept running.
 - The app quit when another project was opened with H Title Desk open (3.0.0).
 - A 1–2 s freeze going from slow motion back to 1×; 0.25× logged as a frozen clip.
 - Changing a data source's path, header or rows ↔ columns while it was loading was ignored.
