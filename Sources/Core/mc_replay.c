@@ -66,6 +66,7 @@ struct mc_replay_store {
     int64_t frame0;             // first frame ever written (-1 = none): segment = (frame - frame0) / seg_frames
     int64_t bytes, limit;
     int low_seg;                // oldest segment still on disk
+    int64_t protect_from;       // 3.0.2 Simple Delay (lock): segments holding frames >= this are never deleted (-1 = none)
     rp_stream *s;
     pthread_mutex_t lock;       // index, bytes, limit, read fds. Mutated only by w_lock holders (+ limit).
 
@@ -133,6 +134,7 @@ mc_replay_store *mc_replay_store_open2(const char *dir, int streams, int seg_fra
     st->dir = strdup(dir);
     st->n = streams;
     st->seg_frames = seg_frames > 0 ? seg_frames : 3600;
+    st->protect_from = -1;
     st->frame0 = -1;
     st->block_when_full = block_when_full;
     st->s = (rp_stream *)calloc((size_t)streams, sizeof(rp_stream));
@@ -193,10 +195,16 @@ static int droppable_segment_locked(mc_replay_store *st) {
     return st->low_seg < newest ? st->low_seg : -1;
 }
 
+/* 3.0.2 (Simple Delay): the segment holds frames a delay channel has not shown yet. Lock held. */
+static int segment_protected_locked(mc_replay_store *st, int seg) {
+    return st->protect_from >= 0 && st->frame0 >= 0
+        && st->frame0 + (int64_t)(seg + 1) * st->seg_frames > st->protect_from;
+}
+
 static void enforce_limit_locked(mc_replay_store *st) {
     while (st->limit > 0 && st->bytes > st->limit) {
         int seg = droppable_segment_locked(st);
-        if (seg < 0) break;
+        if (seg < 0 || segment_protected_locked(st, seg)) break;   // over the limit rather than delete what is still to air
         drop_segment_locked(st, seg);
     }
 }
@@ -241,6 +249,7 @@ static int writer_put(mc_replay_store *st, const rp_pending *d) {
         // drop the oldest segment (all streams) and try once more; this may close our own fd (reopened above)
         pthread_mutex_lock(&st->lock);
         int old = droppable_segment_locked(st);
+        if (old >= 0 && segment_protected_locked(st, old)) old = -1;   // a delay still needs it: the write fails (counted)
         if (old >= 0) drop_segment_locked(st, old);
         pthread_mutex_unlock(&st->lock);
         if (old < 0) break;
@@ -488,6 +497,20 @@ void mc_replay_store_set_limit(mc_replay_store *st, int64_t max_bytes) {
     pthread_mutex_unlock(&st->q_lock);
 }
 
+void mc_replay_store_protect_from(mc_replay_store *st, int64_t frame) {
+    if (!st) return;
+    pthread_mutex_lock(&st->lock);
+    int64_t was = st->protect_from;
+    st->protect_from = frame >= 0 ? frame : -1;
+    pthread_mutex_unlock(&st->lock);
+    if (was >= 0 && (frame < 0 || frame > was)) {      // less is protected now: the limit may delete again (writer thread)
+        pthread_mutex_lock(&st->q_lock);
+        st->enforce = 1;
+        pthread_cond_signal(&st->q_work);
+        pthread_mutex_unlock(&st->q_lock);
+    }
+}
+
 int64_t mc_replay_store_bytes(mc_replay_store *st) {
     if (!st) return 0;
     pthread_mutex_lock(&st->lock);
@@ -557,6 +580,7 @@ static void clear_locked(mc_replay_store *st) {
     st->bytes = 0;
     st->frame0 = -1;
     st->low_seg = 0;
+    st->protect_from = -1;
 }
 
 void mc_replay_store_clear(mc_replay_store *st) {

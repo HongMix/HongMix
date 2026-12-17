@@ -47,6 +47,8 @@ for mode in "${MODES[@]}"; do
   b audio_ring tests/audio_ring_test.c Sources/Core/mc_audio_ring.c -lpthread && t audio_ring "$OUT/$mode-audio_ring"
   b replay_seal tests/replay_seal_test.c Sources/Core/mc_replay.c $(pkg-config --cflags --libs libavcodec libswscale libavutil) \
       -Wl,-rpath,"$FFP/lib" -framework CoreVideo -framework CoreFoundation && t replay_seal "$OUT/$mode-replay_seal"
+  b replay_protect tests/replay_protect_test.c Sources/Core/mc_replay.c $(pkg-config --cflags --libs libavcodec libswscale libavutil) \
+      -Wl,-rpath,"$FFP/lib" -framework CoreVideo -framework CoreFoundation && t replay_protect "$OUT/$mode-replay_protect"
   b audio_drift tests/audio_drift_test.c Sources/Core/mc_audio_ring.c -lm && t audio_drift "$OUT/$mode-audio_drift"
   b cc608 tests/cc608_test.c Sources/Core/mc_cc608.c -lpthread && t cc608 "$OUT/$mode-cc608"
   # core_test: file decode -> record, SRT loopback (input/output/pixel threads). Compiled together with the sanitizer.

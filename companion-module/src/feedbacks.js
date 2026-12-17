@@ -21,6 +21,7 @@ export function feedbackDefinitions(self) {
 	const vcCue = { type: 'dropdown', id: 'cue', label: 'Cue (names: player 1; a number works for any player)', choices: c.cues, default: '1', allowCustom: true }
 	const feature = { type: 'dropdown', id: 'feature', label: 'Feature', choices: FEATURES, default: 'hyperdeck', allowCustom: true }
 	const dataSource = { type: 'textinput', id: 'source', label: 'Data source name (empty = any source)', default: '' }
+	const replayCh = { type: 'dropdown', id: 'channel', label: 'Channel', choices: [{ id: 'A', label: 'A' }, { id: 'B', label: 'B' }], default: 'A' }
 	const defs = {
 		program: fb('Input is on Program', RED, [input]),
 		preview: fb('Input is on Preview', GREEN, [input]),
@@ -90,6 +91,10 @@ export function feedbackDefinitions(self) {
 		]),
 		// data sources (HongMix 3.0.0)
 		data_stale: fb('Data: a source is stale or failed (amber)', ORANGE, [dataSource]),
+		replay_delay_on: fb('Replay: channel is in Simple Delay mode', ORANGE, [replayCh]),
+		replay_delay_held: fb('Replay: Simple Delay is held (delay growing)', YELLOW, [replayCh]),
+		replay_delay_live: fb('Replay: Simple Delay is at LIVE (no delay)', RED, [replayCh]),
+		replay_delay_locked: fb('Replay: Simple Delay is locked', ORANGE, [replayCh]),
 		data_freeze: fb('Data: freeze while on air is on', RED, [dataSource]),
 	}
 	for (const [id, d] of Object.entries(defs)) d.callback = (f) => feedbackState(self.state, id, f.options)

@@ -5982,6 +5982,152 @@ export default [
 		]
 	},
 	{
+		"name": "ReplayDelayMode",
+		"category": "Replay",
+		"en": "Switches a replay channel between Replay and Simple Delay (plays the recording at now − N).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "Channel=A|B"
+			},
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": false,
+				"values": [
+					"On",
+					"Off",
+					"Toggle"
+				]
+			}
+		]
+	},
+	{
+		"name": "ReplayDelaySet",
+		"category": "Replay",
+		"en": "Sets the Simple Delay (0 = LIVE). Never more than the replay buffer keeps; applies on air without asking.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "Channel=A|B"
+			},
+			{
+				"name": "Value",
+				"type": "number",
+				"optional": false,
+				"unit": "s"
+			}
+		]
+	},
+	{
+		"name": "ReplayDelayLive",
+		"category": "Replay",
+		"en": "Simple Delay to LIVE (no delay).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "Channel=A|B"
+			}
+		]
+	},
+	{
+		"name": "ReplayDelayHold",
+		"category": "Replay",
+		"en": "Holds the Simple Delay picture (the delay grows) or resumes; empty = toggle.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "Channel=A|B"
+			},
+			{
+				"name": "Value",
+				"type": "bool",
+				"optional": true,
+				"values": [
+					"On",
+					"Off"
+				]
+			}
+		]
+	},
+	{
+		"name": "ReplayDelayNudge",
+		"category": "Replay",
+		"en": "Changes the Simple Delay by seconds (+ = more delay, as far back as the recording goes).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "Channel=A|B"
+			},
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "seconds (+/-)"
+			}
+		]
+	},
+	{
+		"name": "ReplayDelayLock",
+		"category": "Replay",
+		"en": "Locks the Simple Delay (value, Hold and LIVE can't be changed).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "Channel=A|B"
+			},
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": false,
+				"values": [
+					"On",
+					"Off",
+					"Toggle"
+				]
+			}
+		]
+	},
+	{
+		"name": "ReplayDelayBoth",
+		"category": "Replay",
+		"en": "Sets the same Simple Delay on every channel in Simple Delay mode.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "number",
+				"optional": false,
+				"unit": "s"
+			}
+		]
+	},
+	{
 		"name": "ReplaySetSpeed",
 		"category": "Replay",
 		"en": "Sets the replay speed.",
@@ -9592,6 +9738,43 @@ export default [
 				"format": "alert id,return|1|2|3"
 			}
 		]
+	},
+	{
+		"name": "TestCaptionLine",
+		"category": "System",
+		"en": "Sends one finished Live Captions line (Value=line or line|translation; \"clear\" clears; \"off\" ends test mode) to the closed-caption outputs, without the recogniser. Returns sent/skipped counts and the pairs waiting per output.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false
+			}
+		]
+	},
+	{
+		"name": "TestReplayDelayPending",
+		"category": "System",
+		"en": "Shows a Simple Delay channel's question box (change on air, LIVE on air, too long for the buffer) for close-ups; clear removes it.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "A|B,change|live|toobig|clear"
+			}
+		]
+	},
+	{
+		"name": "TestWindowIDs",
+		"category": "System",
+		"en": "Lists every window's identifier (+ visible, − not) and whether the app is hidden.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": []
 	},
 	{
 		"name": "TestRestoreBackup",

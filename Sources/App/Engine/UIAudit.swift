@@ -90,6 +90,19 @@ enum UIAudit {
         }
     }
 
+    /// 3.0.2 QC (TestPressButton): one button of one window, pressed through accessibility (what a click does).
+    /// `match` = a part of its label, `nth` = which of the matches (1-based). Returns the pressed label, or the labels
+    /// of that window's buttons when nothing matched.
+    static func pressOne(window: String, match: String, nth: Int) -> String {
+        guard let w = NSApp.windows.first(where: { $0.isVisible && ($0.title.localizedCaseInsensitiveContains(window)
+                || ($0.identifier?.rawValue ?? "").localizedCaseInsensitiveContains(window)) }) else { return "no window " + window }
+        let all = controls(w)
+        let hits = all.filter { $0.label.localizedCaseInsensitiveContains(match) }
+        guard nth >= 1, nth <= hits.count else { return "no match; buttons: " + all.map(\.label).joined(separator: " | ") }
+        doPress(hits[nth - 1].el)
+        return "pressed: " + hits[nth - 1].label
+    }
+
     /// Value=file[,press][,window id or title part]
     /// Menu bar check (3.0.1 QC): every item, after validation. "dead" = enabled with no action and no submenu (a placeholder).
     /// Nothing is invoked. Writes [{path, enabled, dead, key}] and returns an error naming dead items, if any.

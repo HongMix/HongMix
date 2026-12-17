@@ -86,6 +86,7 @@ enum CompanionState {
         ] as [String: Any]
         d["captions"] = e.captions.running
         d["replayRecording"] = ReplayEngine.shared.recording
+        d["replayDelay"] = ReplayEngine.shared.delayState()     // 3.0.2 Simple Delay: channel A, B
         CCUEngine.shared.state(e, &d)       // 2.9.6: CCU panel values per CAM key
         d["dataSources"] = e.dataSources.sources.enumerated().map { k, s -> [String: Any] in    // 3.0.0
             var age = -1, stale = false, failed = false

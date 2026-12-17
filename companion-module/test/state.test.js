@@ -168,3 +168,27 @@ test('Turn On Features feedbacks (3.0.1): on / locked by feature id', () => {
 	assert.equal(feedbackState(st, 'feature_on', { feature: 'videohub' }), false)
 	assert.equal(feedbackState({}, 'feature_on', { feature: 'hyperdeck' }), false) // older HongMix: no list
 })
+
+test('Replay Simple Delay (3.0.2): variables and feedbacks per channel; older HongMix never on', () => {
+	const s = {
+		replayDelay: [
+			{ channel: 'A', mode: 'delay', delay: 600, distance: 3725.5, held: true, building: false, locked: true, onAir: true, camera: 1, max: 13800 },
+			{ channel: 'B', mode: 'replay', delay: 0, distance: 0, held: false, building: false, locked: false, onAir: false, camera: 3, max: 13800 },
+		],
+	}
+	const v = variableValues(s)
+	assert.equal(v.replay_a_mode, 'delay')
+	assert.equal(v.replay_a_delay, '10:00')
+	assert.equal(v.replay_a_distance, '1:02:05')
+	assert.equal(v.replay_b_mode, 'replay')
+	assert.equal(v.replay_b_delay, '')
+	assert.equal(feedbackState(s, 'replay_delay_on', { channel: 'A' }), true)
+	assert.equal(feedbackState(s, 'replay_delay_on', { channel: 'B' }), false)
+	assert.equal(feedbackState(s, 'replay_delay_held', { channel: 'A' }), true)
+	assert.equal(feedbackState(s, 'replay_delay_locked', { channel: 'A' }), true)
+	assert.equal(feedbackState(s, 'replay_delay_live', { channel: 'A' }), false)
+	const live = { replayDelay: [{ channel: 'A', mode: 'delay', delay: 0, distance: 0, held: false }] }
+	assert.equal(feedbackState(live, 'replay_delay_live', { channel: 'A' }), true)
+	assert.equal(feedbackState(S, 'replay_delay_on', { channel: 'A' }), false)
+	assert.equal(variableValues(S).replay_a_mode, undefined)
+})

@@ -39,6 +39,10 @@ struct ReplaySettings: Codable, Equatable {
     var inDurationMs = 500
     var outTransition: ReplayTake = .cut
     var outDurationMs = 500
+    // 3.0.2 Simple Delay (idea: Doug, PokerGO): channel A / B plays the recording at "now − N" (off = Replay)
+    var delayMode: [Bool] = [false, false]
+    var delaySeconds: [Double] = [600, 600]
+    var delayUnits: [Int] = [1, 1]        // unit shown: 0 = s, 1 = min, 2 = h
 
     static let maxCameras = 4
 
@@ -115,6 +119,16 @@ struct ReplaySettings: Codable, Equatable {
         inDurationMs = c.value(.inDurationMs, d.inDurationMs)
         outTransition = c.value(.outTransition, d.outTransition)
         outDurationMs = c.value(.outDurationMs, d.outDurationMs)
+        delayMode = Self.two(c.value(.delayMode, d.delayMode), false)
+        delaySeconds = Self.two(c.value(.delaySeconds, d.delaySeconds), 600).map { max(1, $0) }
+        delayUnits = Self.two(c.value(.delayUnits, d.delayUnits), 1).map { max(0, min(2, $0)) }
+    }
+
+    /// Exactly two values (channel A, B).
+    static func two<T>(_ a: [T], _ fill: T) -> [T] {
+        var r = Array(a.prefix(2))
+        while r.count < 2 { r.append(fill) }
+        return r
     }
 }
 
@@ -180,6 +194,14 @@ struct ReplayChannelUI: Equatable {
     var eventNumber: Int?
     var attached = false            // a Replay A/B input exists
     var smoothing = ""              // "", "BLEND", "AI", "AI RT"
+    // 3.0.2 Simple Delay
+    var delay = false
+    var target: Int64 = 0           // applied delay (frames)
+    var distance: Int64 = 0         // shown picture behind the recording head (frames)
+    var held = false
+    var building = false            // the delay was raised past the footage: waits until the distance reaches it
+    var locked = false
+    var head: Int64 = -1            // newest recorded frame (the incoming picture's TC)
 }
 
 struct ReplayStatus: Equatable {
@@ -190,6 +212,33 @@ struct ReplayStatus: Equatable {
     var hoursLeft: Double = 0
     var limitBytes: Int64 = 0
     var error: String?
+    var delayMax: Double?           // 3.0.2: longest Simple Delay the buffer keeps now (s), nil = unknown
+    var delayWarning: String?       // 3.0.2: the buffer can no longer keep a running delay comfortably
+}
+
+/// 3.0.2 Simple Delay: what a channel asks the operator (in the window, never a modal dialog).
+enum ReplayDelayPending: Equatable {
+    case change(seconds: Double)                                     // the channel is on air
+    case live                                                        // LIVE on air
+    case tooBig(seconds: Double, needed: Int64, usable: Int64, max: Double)
+}
+
+/// 3.0.2 Simple Delay: durations as people read them ("3시간 50분" / "3 h 50 min", "30초" / "30 s").
+enum ReplayText {
+    static func duration(_ seconds: Double) -> String {
+        let s = max(0, seconds)
+        if s >= 3600 {
+            let h = Int(s / 3600), m = Int((s - Double(h) * 3600) / 60)
+            return m > 0 ? Lf("%@시간", "\(h)") + " " + Lf("%@분", "\(m)") : Lf("%@시간", "\(h)")
+        }
+        if s >= 60 {
+            let m = Int(s / 60), r = Int(s.rounded()) - m * 60
+            return r > 0 && m < 10 ? Lf("%@분", "\(m)") + " " + Lf("%@초", "\(r)") : Lf("%@분", "\(m)")
+        }
+        let t = s < 10 ? (s * 10).rounded() / 10 : s.rounded()       // 5.03 → "5", 4.96 → "5", 7.45 → "7.5"
+        let v = t == t.rounded() ? "\(Int(t))" : String(format: "%.1f", t)
+        return Lf("%@초", v)
+    }
 }
 
 /// Replay A / Replay B: shows what its replay channel plays.
@@ -248,6 +297,8 @@ final class ReplayEngine: ObservableObject {
     @Published private(set) var aiInfo = ""
     /// Channels the transport buttons act on (A, B or both).
     @Published var selected: Set<Int> = [0]
+    /// 3.0.2 Simple Delay: the question a channel shows (on-air change / LIVE, too long for the buffer).
+    @Published var delayPending: [ReplayDelayPending?] = [nil, nil]
 
     /// Deck A / Deck B pictures for the replay window (filled even without Replay A/B inputs).
     let deckSlots = [VideoSlot(), VideoSlot()]
@@ -271,6 +322,13 @@ final class ReplayEngine: ObservableObject {
         var smoothing = ""
         var finished = false
         var gen = 0                 // bumped by every user change (player never overwrites a newer change)
+        // 3.0.2 Simple Delay: plays the recording at head − target; the player keeps pos there
+        var delay = false
+        var target: Int64 = 0
+        var held = false
+        var building = false
+        var locked = false
+        var audioNext: Int64 = -1   // next audio frame to hand out (gap-free across player ticks)
     }
     private struct AIClipRef {
         let id: UUID
@@ -416,6 +474,7 @@ final class ReplayEngine: ObservableObject {
         playerAudioFollow = settings.audioFollowsCamera
         lock.unlock()
         if settings.slots != old.slots { applySlots() }
+        if settings.delayMode != old.delayMode { syncDelayModes() }
         if settings.aiSlow && !old.aiSlow { prepareAI() }
         refreshLimit()
     }
@@ -498,7 +557,13 @@ final class ReplayEngine: ObservableObject {
         }
         startBusy = false
         format = fmt
+        let oldFps = fps
         fps = fmt.fps
+        if oldFps != fps {      // 3.0.2: a Simple Delay is kept in frames: the same seconds at the new rate
+            lock.lock()
+            for c in 0..<2 where ch[c].delay { ch[c].target = Int64((Double(ch[c].target) / oldFps * fps).rounded()) }
+            lock.unlock()
+        }
         let folder = settings.folderPath
         do { try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true) } catch {
             return Lf("리플레이 폴더를 만들 수 없음: %@", folder)
@@ -656,7 +721,18 @@ final class ReplayEngine: ObservableObject {
         let clips = aiIndex
         aiIndex = []
         aiEpoch += 1
-        for i in 0..<2 { ch[i] = ChannelState() }
+        for i in 0..<2 {
+            let old = ch[i]
+            ch[i] = ChannelState()
+            // 3.0.2: a Simple Delay channel stays one across a new recording (start, clear, format change):
+            // re-armed from its saved delay, waiting ("building") until the new recording reaches it
+            if settings.delayMode[i] {
+                ch[i].delay = true; ch[i].live = false; ch[i].camera = old.camera; ch[i].locked = old.locked
+                ch[i].target = old.delay ? old.target : Int64((settings.delaySeconds[i] * fps).rounded())
+                ch[i].building = ch[i].target > 0
+            }
+        }
+        recordingGap = nil
         lock.unlock()
         aiClips = [:]
         let dir = storeDir
@@ -746,6 +822,8 @@ final class ReplayEngine: ObservableObject {
         liveFrames = live
         hooksFinished += 1
         if recordingNow {
+            // 3.0.2: recording stopped and started again on the same buffer: the frames in between were never recorded
+            if head >= 0 && tick - head > 2 { recordingGap = (head + 1, tick) }
             head = tick
             // Re-anchor tick → wall clock every second: render-loop catch-ups never accumulate.
             if needAnchor || (clockAnchors.last.map { tick - $0.tick >= 60 } ?? true) {
@@ -901,6 +979,7 @@ final class ReplayEngine: ObservableObject {
             s.bufferedSeconds = 0; s.bytes = 0; s.error = nil
         }
         s.free = cachedFreeSpace() ?? status.free
+        delayStatus(&s)
         let perHour = Double(estimate(cameras: max(1, cams > 0 ? cams : settings.assignedCount)).perHour)
         s.hoursLeft = perHour > 0 ? Double(max(0, s.free - ReplayEngine.reserve)) / perHour : 0
         if s != status { status = s }
@@ -995,6 +1074,7 @@ final class ReplayEngine: ObservableObject {
         let st = store, h = head, live = liveFrames
         let kind = ReplaySettings.codecKind(recCodec)
         let first = st.map { firstFrame($0) } ?? -1
+        let gap = recordingGap
         var states = ch
         let targets = inputsByChannel
         let clips = aiIndex
@@ -1007,6 +1087,41 @@ final class ReplayEngine: ObservableObject {
             func show(_ pb: CVPixelBuffer) {
                 deckSlots[c].ingest(pixelBuffer: pb)
                 for i in ins { i.video.ingest(pixelBuffer: pb) }
+            }
+            if s.delay {
+                // 3.0.2 Simple Delay: the recording at head − target, every tick; sound handed out frame by frame
+                s.smoothing = ""
+                guard let st = st, h >= 0 else { states[c] = s; continue }
+                if !s.held {
+                    let want = Double(h - s.target)
+                    if s.target <= 0 || want >= s.pos { s.pos = want; s.building = false }
+                    else { s.building = true }               // raised past the footage: wait here until the distance is there
+                }
+                if first >= 0, s.pos < Double(first) { s.pos = Double(first); if s.target > 0 { s.building = true } }
+                let f = Int64(s.pos)
+                if let g = gap, f >= g.from, f < g.to { s.building = true }
+                if !s.held, s.target <= 0, s.camera < live.count, let pb = live[s.camera] {
+                    show(pb); s.shown = -1                   // LIVE: the camera as it comes in
+                } else if f != s.shown || s.camera != s.shownCamera {
+                    if let pb = frame(f, cam: min(s.camera, Self.cams - 1), st: st, channel: c, kind: kind) {
+                        show(pb); s.shown = f; s.shownCamera = s.camera; s.shownSmooth = false
+                    }
+                }
+                if !s.held && !s.building && !ins.isEmpty {
+                    let last = mc_replay_store_last(st, Self.audioStream)
+                    let upTo = min(f, last)
+                    var g = s.audioNext
+                    if g < 0 || g > upTo + 1 || upTo - g > 8 { g = upTo }      // start, a jump, or a long gap: no backlog
+                    while g <= upTo {
+                        handAudio(st, camera: s.camera, frame: g, follow: audioFollow, to: ins)
+                        g += 1
+                    }
+                    s.audioNext = g
+                } else {
+                    s.audioNext = -1
+                }
+                states[c] = s
+                continue
             }
             if s.live {
                 if s.camera < live.count, let pb = live[s.camera] { show(pb) }
@@ -1062,22 +1177,7 @@ final class ReplayEngine: ObservableObject {
             s.smoothing = mode
             // audio only at normal forward speed (no time-stretch)
             if s.playing && !s.reverse && abs(s.speed - 1) < 0.001, !ins.isEmpty {
-                var data: UnsafeMutablePointer<UInt8>?
-                var got: Int64 = 0
-                // the shown angle's own audio; program audio if that CAM has none for this frame
-                var n = audioFollow ? mc_replay_store_read(st, Self.camAudioStream(s.camera), f, &data, &got) : -1
-                if n <= 0 || got != f {
-                    if let d = data { free(d); data = nil }
-                    n = mc_replay_store_read(st, Self.audioStream, f, &data, &got)
-                }
-                if n > 0, let d = data {
-                    if got == f {
-                        d.withMemoryRebound(to: Float.self, capacity: Int(n) / 4) { p in
-                            for i in ins { i.noteAudioFrame(); i.audio.write(p, frames: Int(n) / 8) }
-                        }
-                    }
-                    free(d)
-                }
+                handAudio(st, camera: s.camera, frame: f, follow: audioFollow, to: ins)
             }
             if s.finished { s.finished = false; finishedChannels.append(c) }
             states[c] = s
@@ -1086,7 +1186,10 @@ final class ReplayEngine: ObservableObject {
         // keep the user's latest changes; only take over what the player advanced
         for c in 0..<2 {
             ch[c].smoothing = states[c].smoothing
+            // the sound this tick handed out stays handed out, also when a user change discards the rest (no doubles)
+            if ch[c].delay && states[c].delay { ch[c].audioNext = states[c].audioNext }
             guard ch[c].gen == states[c].gen && !states[c].live else { continue }
+            ch[c].building = states[c].building
             ch[c].pos = states[c].pos
             ch[c].shown = states[c].shown
             ch[c].shownCamera = states[c].shownCamera
@@ -1102,6 +1205,25 @@ final class ReplayEngine: ObservableObject {
         if uiCounter % 6 == 0 { DispatchQueue.main.async { self.publishUI() } }
     }
 
+    /// One frame of replay sound to the channel's inputs: the shown angle's own audio, else program audio.
+    private func handAudio(_ st: OpaquePointer, camera: Int, frame f: Int64, follow: Bool, to ins: [ReplayInput]) {
+        var data: UnsafeMutablePointer<UInt8>?
+        var got: Int64 = 0
+        var n = follow ? mc_replay_store_read(st, Self.camAudioStream(camera), f, &data, &got) : -1
+        if n <= 0 || got != f {
+            if let d = data { free(d); data = nil }
+            n = mc_replay_store_read(st, Self.audioStream, f, &data, &got)
+        }
+        if n > 0, let d = data {
+            if got == f {
+                d.withMemoryRebound(to: Float.self, capacity: Int(n) / 4) { p in
+                    for i in ins { i.noteAudioFrame(); i.audio.write(p, frames: Int(n) / 8) }
+                }
+            }
+            free(d)
+        }
+    }
+
     private func publishUI() {
         lock.lock()
         let h = head
@@ -1112,16 +1234,20 @@ final class ReplayEngine: ObservableObject {
                                     position: s.live ? max(0, h) : Int64(s.pos),
                                     behindLive: s.live || h < 0 ? 0 : Double(h) / fps - s.pos / fps,
                                     eventNumber: s.eventNumber, attached: !(inputsByChannel[c] ?? []).isEmpty,
-                                    smoothing: s.smoothing)
+                                    smoothing: s.smoothing, delay: s.delay, target: s.target,
+                                    distance: s.delay && h >= 0 ? max(0, h - Int64(s.pos)) : 0,
+                                    held: s.held, building: s.building, locked: s.locked, head: h)
         }
         lock.unlock()
         if ui != channelsUI { live.channels = ui }
     }
 
-    private func modify(_ channels: Set<Int>? = nil, _ f: (inout ChannelState, Int64) -> Void) {
+    /// Replay transport on the selected (or given) channels. A channel in Simple Delay mode is left alone unless
+    /// `delayToo` (camera pick): play / pause / jump / speed / events / LIVE never move a running delay.
+    private func modify(_ channels: Set<Int>? = nil, delayToo: Bool = false, _ f: (inout ChannelState, Int64) -> Void) {
         lock.lock()
         let h = head
-        for c in channels ?? selected where c < 2 { f(&ch[c], h); ch[c].gen += 1 }
+        for c in channels ?? selected where c < 2 && (delayToo || !ch[c].delay) { f(&ch[c], h); ch[c].gen += 1 }
         lock.unlock()
         publishUI()
     }
@@ -1366,49 +1492,342 @@ final class ReplayEngine: ObservableObject {
     func setReverse(_ on: Bool) { modify { s, _ in s.reverse = on } }
 
     func setCamera(_ k: Int, channels: Set<Int>? = nil) {
-        modify(channels) { s, _ in s.camera = max(0, min(ReplaySettings.maxCameras - 1, k)) }
+        modify(channels, delayToo: true) { s, _ in
+            if !(s.delay && s.locked) { s.camera = max(0, min(ReplaySettings.maxCameras - 1, k)) }
+        }
+    }
+
+    // MARK: Simple Delay (3.0.2, idea: Doug, PokerGO)
+    //
+    // A channel in Simple Delay mode plays Replay's own recording at "now − N", continuously: no second encoder,
+    // no extra disk writes. Settings and storage stay Replay's. While a channel delays, the store never deletes
+    // footage it has not shown yet (mc_replay_store_protect_from); the longest delay is what the buffer keeps now.
+
+    static let delayMinSeconds = 1.0
+    /// Longest value Apply / the API takes at all (30 days): keeps the byte math far from Int64 overflow.
+    static let delayLimitSeconds = 30.0 * 86400
+    /// lock: frames never recorded (Replay recording stopped and started on the same buffer). A delay showing
+    /// them holds the last picture and says it is building, instead of a wrong distance.
+    private var recordingGap: (from: Int64, to: Int64)?
+    /// Room kept on top of the delay: the store deletes whole 1-minute segments, plus the frames in flight.
+    static let delayMarginSeconds = 90.0
+
+    private var delayWarnLevel = 0      // main: 0 none, 1 low, 2 can't keep the delay
+
+    func isDelay(_ c: Int) -> Bool { lock.lock(); defer { lock.unlock() }; return c >= 0 && c < 2 && ch[c].delay }
+
+    /// Channel modes follow the settings (the picker, a loaded project). Off = Replay, live at once.
+    private func syncDelayModes() {
+        lock.lock()
+        let h = head, st = store
+        let first = st.map { firstFrame($0) } ?? -1
+        for c in 0..<2 {
+            let on = settings.delayMode[c]
+            guard ch[c].delay != on else { continue }
+            if on {
+                ch[c].delay = true
+                ch[c].live = false; ch[c].playing = false; ch[c].stopFrame = nil; ch[c].eventNumber = nil
+                ch[c].speed = 1; ch[c].reverse = false; ch[c].held = false
+                ch[c].target = Int64((settings.delaySeconds[c] * fps).rounded())
+                ch[c].pos = Double(max(h - ch[c].target, first >= 0 ? first : max(0, h)))
+                ch[c].shown = -1; ch[c].audioNext = -1
+            } else {
+                ch[c].delay = false; ch[c].held = false; ch[c].building = false; ch[c].locked = false
+                ch[c].live = true; ch[c].playing = false
+            }
+            ch[c].gen += 1
+        }
+        lock.unlock()
+        for c in 0..<2 where !settings.delayMode[c] { delayPending[c] = nil }
+        updateProtection()
+        publishUI()
+    }
+
+    /// The mode picker (saved with the project). Simple Delay reads Replay's recording: while it is off the
+    /// channel says so and offers to start it.
+    func setDelayMode(_ c: Int, _ on: Bool) {
+        guard c >= 0, c < 2 else { return }
+        var s = settings
+        s.delayMode[c] = on
+        settings = s
+        delayPending[c] = nil
+    }
+
+    /// Bytes Replay writes per second now (cameras recording, or set up) — the delay's cost.
+    var bytesPerSecond: Double {
+        lock.lock(); let cams = recCameras.compactMap { $0 }.count; lock.unlock()
+        return Double(estimate(cameras: max(1, cams > 0 ? cams : settings.assignedCount)).perHour) / 3600
+    }
+
+    /// What the buffer can keep now (bytes), the same rule as refreshLimit: auto-delete = free space − reserve
+    /// (+ what it already holds) capped by the maximum size, at least 1 GB; else the maximum size, or (no limit,
+    /// nothing is deleted) what fits on the disk. nil = free space not measured yet.
+    func delayRetentionBytes() -> Int64? {
+        guard let free = cachedFreeSpace() else { return nil }
+        lock.lock(); let st = store; lock.unlock()
+        let used = st.map { mc_replay_store_bytes($0) } ?? 0
+        let room = used + max(0, free - ReplayEngine.reserve)
+        let maxBytes = Int64(settings.maxGB * 1e9)
+        if settings.autoDelete { return max(settings.maxGB > 0 ? min(maxBytes, room) : room, 1_000_000_000) }
+        return settings.maxGB > 0 ? min(maxBytes, used + free) : room
+    }
+
+    /// Longest Simple Delay the buffer keeps now (s): retention − margin. nil = unknown.
+    func delayMaxSeconds() -> Double? {
+        guard let r = delayRetentionBytes() else { return nil }
+        let bps = bytesPerSecond
+        guard bps > 0 else { return nil }
+        return max(0, Double(r) / bps - Self.delayMarginSeconds)
+    }
+
+    /// Bytes a delay of `seconds` needs in the buffer.
+    func delayNeededBytes(_ seconds: Double) -> Int64 {
+        let s = min(max(0, seconds.isFinite ? seconds : 0), Self.delayLimitSeconds)
+        return Int64((s + Self.delayMarginSeconds) * max(0, bytesPerSecond))
+    }
+
+    /// A Replay A/B input of this channel is on air.
+    func delayOnAir(_ c: Int) -> Bool {
+        guard let e = engine else { return false }
+        return e.inputs.contains { ($0 as? ReplayInput)?.channel == c && e.isOnAir($0.id) }
+    }
+
+    enum DelayResult: Equatable { case applied, asked, locked, refused }
+
+    /// Apply (window, API). On air it asks first (`confirmed` = the answer, or the API); never more than the buffer keeps.
+    @discardableResult
+    func applyDelay(_ c: Int, seconds raw: Double, confirmed: Bool = false) -> DelayResult {
+        guard c >= 0, c < 2, isDelay(c) else { return .refused }
+        lock.lock(); let locked = ch[c].locked; lock.unlock()
+        if locked { return .locked }
+        let seconds = min(max(Self.delayMinSeconds, raw.isFinite ? raw : 0), Self.delayLimitSeconds)
+        if let mx = delayMaxSeconds(), seconds > mx + 0.5 {
+            delayPending[c] = .tooBig(seconds: seconds, needed: delayNeededBytes(seconds),
+                                      usable: delayRetentionBytes() ?? 0, max: mx)
+            return .asked
+        }
+        if !confirmed && delayOnAir(c) { delayPending[c] = .change(seconds: seconds); return .asked }
+        setTarget(c, frames: Int64((seconds * fps).rounded()))
+        delayPending[c] = nil
+        return .applied
+    }
+
+    /// Both channels (the Monitor tab's "Apply the same delay to both"): each as its own Apply.
+    func applyDelayBoth(seconds: Double, confirmed: Bool = false) -> [DelayResult] {
+        (0..<2).map { isDelay($0) ? applyDelay($0, seconds: seconds, confirmed: confirmed) : .refused }
+    }
+
+    /// LIVE: no delay (dump). On air it asks first.
+    @discardableResult
+    func delayLive(_ c: Int, confirmed: Bool = false) -> DelayResult {
+        guard c >= 0, c < 2, isDelay(c) else { return .refused }
+        lock.lock(); let locked = ch[c].locked, already = ch[c].target == 0 && !ch[c].held; lock.unlock()
+        if locked { return .locked }
+        if already { return .applied }
+        if !confirmed && delayOnAir(c) { delayPending[c] = .live; return .asked }
+        lock.lock()
+        ch[c].held = false; ch[c].target = 0; ch[c].building = false; ch[c].shown = -1; ch[c].gen += 1
+        lock.unlock()
+        delayPending[c] = nil
+        AppLog.info("Replay \(c == 0 ? "A" : "B") Simple Delay: LIVE")
+        updateProtection(); publishUI()
+        return .applied
+    }
+
+    /// Hold: the picture stops, the delay grows by the hold. Release: plays on from there.
+    @discardableResult
+    func delayHold(_ c: Int, _ on: Bool? = nil) -> DelayResult {
+        guard c >= 0, c < 2, isDelay(c) else { return .refused }
+        lock.lock()
+        if ch[c].locked { lock.unlock(); return .locked }
+        let hold = on ?? !ch[c].held
+        if hold != ch[c].held {
+            if hold {
+                ch[c].held = true
+            } else {
+                ch[c].held = false
+                ch[c].target = max(ch[c].target, head - Int64(ch[c].pos))   // grew by the hold (a build-up still pending stays)
+                ch[c].building = false
+            }
+            ch[c].gen += 1
+        }
+        let t = ch[c].target
+        lock.unlock()
+        if !hold { rememberDelay(c, frames: t) }
+        publishUI()
+        return .applied
+    }
+
+    /// −10 s / +10 s: shorter jumps ahead, longer goes back as far as the footage reaches.
+    @discardableResult
+    func delayNudge(_ c: Int, seconds: Double) -> DelayResult {
+        guard c >= 0, c < 2, isDelay(c) else { return .refused }
+        lock.lock(); let locked = ch[c].locked, t = ch[c].target, held = ch[c].held, pos = ch[c].pos, h = head; lock.unlock()
+        if locked { return .locked }
+        let now = held ? Double(max(0, h - Int64(pos))) / fps : Double(t) / fps
+        let want = max(0, now + seconds)
+        if want > now, let mx = delayMaxSeconds(), want > mx + 0.5 {
+            delayPending[c] = .tooBig(seconds: want, needed: delayNeededBytes(want), usable: delayRetentionBytes() ?? 0, max: mx)
+            return .asked
+        }
+        if held { lock.lock(); ch[c].held = false; lock.unlock() }
+        setTarget(c, frames: Int64((want * fps).rounded()))
+        return .applied
+    }
+
+    /// API / Companion state, channel A then B: mode, applied delay and distance from live (s), held, building,
+    /// locked, on air, camera (1–4), max (s, -1 = unknown).
+    func delayState() -> [[String: Any]] {
+        let ui = channelsUI
+        let mx = live.status.delayMax.map { ($0 * 10).rounded() / 10 } ?? -1
+        return (0..<min(2, ui.count)).map { c -> [String: Any] in
+            let u = ui[c]
+            let r = { (f: Int64) in (Double(f) / self.fps * 100).rounded() / 100 }
+            return ["channel": c == 0 ? "A" : "B", "mode": u.delay ? "delay" : "replay",
+                    "delay": u.delay ? r(u.target) : 0, "distance": u.delay ? r(u.distance) : 0,
+                    "held": u.held, "building": u.building, "locked": u.locked,
+                    "onAir": delayOnAir(c), "camera": u.camera + 1, "max": mx,
+                    "warning": u.delay ? (live.status.delayWarning ?? "") : ""]
+        }
+    }
+
+    func setDelayLocked(_ c: Int, _ on: Bool) {
+        guard c >= 0, c < 2 else { return }
+        lock.lock(); ch[c].locked = on; lock.unlock()     // the player doesn't use it: no gen bump
+        if on { delayPending[c] = nil }
+        publishUI()
+    }
+
+    /// New delay (frames). Longer: back as far as the footage goes, the rest builds up (the picture waits).
+    private func setTarget(_ c: Int, frames: Int64) {
+        lock.lock()
+        let h = head, st = store
+        let first = st.map { firstFrame($0) } ?? -1
+        let old = ch[c].target
+        ch[c].target = max(0, frames)
+        ch[c].held = false
+        if h >= 0 && (frames > old || old == 0) {
+            let want = h - frames
+            ch[c].pos = Double(max(want, first >= 0 ? first : want))
+            ch[c].building = want < (first >= 0 ? first : want)
+        }
+        ch[c].shown = -1; ch[c].audioNext = -1
+        ch[c].gen += 1
+        if let st { mc_replay_store_protect_from(st, protectionFrameLocked()) }   // before the writer can delete the new position
+        lock.unlock()
+        rememberDelay(c, frames: frames)
+        AppLog.info("Replay \(c == 0 ? "A" : "B") Simple Delay: \(String(format: "%.2f", Double(frames) / fps)) s")
+        updateProtection()
+        publishUI()
+    }
+
+    /// The applied delay is saved with the project (the value field shows it).
+    private func rememberDelay(_ c: Int, frames: Int64) {
+        let secs = Double(frames) / fps
+        guard secs >= Self.delayMinSeconds else { return }
+        var s = settings
+        s.delaySeconds[c] = secs
+        let units: [Double] = [1, 60, 3600]
+        let inUnit = secs / units[s.delayUnits[c]]
+        if abs(inUnit * 100 - (inUnit * 100).rounded()) > 0.01 {     // more than two decimals: the largest even unit
+            s.delayUnits[c] = secs.truncatingRemainder(dividingBy: 3600) == 0 ? 2 : (secs.truncatingRemainder(dividingBy: 60) == 0 ? 1 : 0)
+        }
+        settings = s
+    }
+
+    /// Footage a delay channel has not shown yet is never deleted (a few seconds of slack before it).
+    private func updateProtection() {
+        lock.lock()
+        let st = store, from = protectionFrameLocked()
+        lock.unlock()
+        if let st { mc_replay_store_protect_from(st, from) }
+    }
+
+    /// lock: oldest frame a delay channel still needs (2 s of slack), -1 = none.
+    private func protectionFrameLocked() -> Int64 {
+        var from: Int64 = -1
+        for c in 0..<2 where ch[c].delay {
+            let p = max(0, Int64(ch[c].pos) - Int64(2 * fps))
+            from = from < 0 ? p : min(from, p)
+        }
+        return from
+    }
+
+    /// Status (1×/s): the longest delay now, and an early warning when the buffer shrinks under a running delay.
+    private func delayStatus(_ s: inout ReplayStatus) {
+        updateProtection()
+        s.delayMax = delayMaxSeconds()
+        lock.lock()
+        let longest = (0..<2).filter { ch[$0].delay }.map { max(ch[$0].target, ch[$0].held ? head - Int64(ch[$0].pos) : 0) }.max()
+        lock.unlock()
+        guard let longest, longest > 0, let mx = s.delayMax else { s.delayWarning = nil; delayWarnLevel = 0; return }
+        let need = Double(longest) / fps
+        let level = mx < need ? 2 : (mx < need * 1.25 + 300 ? 1 : 0)
+        defer { delayWarnLevel = level }
+        if mx < Self.delayMinSeconds {       // no room at all (disk nearly full, or a new empty buffer on a full disk)
+            s.delayWarning = Lf("리플레이 디스크에 지연을 담을 공간이 없습니다 — 지금 지연(%@)의 남은 구간은 지우지 않고 지키지만, 새 녹화가 실패할 수 있습니다. 공간을 비우거나 리플레이 설정 › 저장 위치를 바꾸세요.",
+                                ReplayText.duration(need))
+        } else if mx < need {
+            s.delayWarning = Lf("리플레이 버퍼가 줄어 지금 지연(%@)을 다 담지 못합니다 — 남은 지연 구간은 지우지 않고 지키지만, 새 녹화가 실패할 수 있습니다. 지연을 %@ 이하로 줄이거나 공간을 비우세요.",
+                                ReplayText.duration(need), ReplayText.duration(mx))
+        } else if mx < need * 1.25 + 300 {
+            s.delayWarning = Lf("리플레이 버퍼 여유가 줄고 있습니다 — 지금 최대 지연 %@ (적용 %@).",
+                                ReplayText.duration(mx), ReplayText.duration(need))
+        } else {
+            s.delayWarning = nil
+        }
+        if level > delayWarnLevel, let w = s.delayWarning {      // logged once per step up, not on every number change
+            engine?.blackbox.record(.outputError, w)
+            engine?.lastMessage = w
+        }
     }
 
     // MARK: Events
 
-    /// Mark In at the replay position (when replaying) or at "now" (live).
-    func markIn() {
-        let at = markPoint()
+    /// Mark In at the replay position (when replaying) or at "now" (live). 3.0.2: `channel` = that channel's
+    /// picture (a Simple Delay channel marks the delayed picture), else the selected one.
+    func markIn(channel: Int? = nil) {
+        let at = markPoint(channel)
         pendingIn = at
+        pendingChannel = channel
     }
 
     @discardableResult
-    func markOut() -> String? {
-        let out = markPoint()
-        guard let i = pendingIn else { return markInOut(seconds: 5) }
+    func markOut(channel: Int? = nil) -> String? {
+        let c = channel ?? pendingChannel          // OUT on the channel the IN was marked on
+        let out = markPoint(c)
+        guard let i = pendingIn else { return markInOut(seconds: 5, channel: c) }
         pendingIn = nil
-        return addEvent(inFrame: min(i, out), outFrame: max(i, out))
+        pendingChannel = nil
+        return addEvent(inFrame: min(i, out), outFrame: max(i, out), channel: c)
     }
+    private var pendingChannel: Int?
 
     /// Event of the last N seconds (one button, like "-5 s / -10 s / -20 s").
     @discardableResult
-    func markInOut(seconds: Double) -> String? {
-        let out = markPoint()
+    func markInOut(seconds: Double, channel: Int? = nil) -> String? {
+        let out = markPoint(channel)
         pendingIn = nil
-        return addEvent(inFrame: max(0, out - Int64(seconds * fps)), outFrame: out)
+        pendingChannel = nil
+        return addEvent(inFrame: max(0, out - Int64(seconds * fps)), outFrame: out, channel: channel)
     }
 
-    private func markPoint() -> Int64 {
+    private func markPoint(_ channel: Int? = nil) -> Int64 {
         lock.lock(); defer { lock.unlock() }
-        let c = selected.min() ?? 0
+        let c = channel ?? selected.min() ?? 0
         return ch[c].live ? head : Int64(ch[c].pos)
     }
 
     /// 2.9.6: no clip without pictures (right after Start Recording the marks were before the first frame:
     /// an empty event with TC 00:00:00:00). IN is moved to the first recorded frame.
     @discardableResult
-    private func addEvent(inFrame rawIn: Int64, outFrame: Int64) -> String? {
+    private func addEvent(inFrame rawIn: Int64, outFrame: Int64, channel: Int? = nil) -> String? {
         lock.lock(); let st = store; lock.unlock()
         let first = st.map { firstFrame($0) } ?? -1
         guard first >= 0, outFrame > first else { return "No replay video recorded yet" }
         let inFrame = max(rawIn, first)
         guard outFrame > inFrame, outFrame >= 0 else { return "Clip too short" }
-        lock.lock(); let cam = ch[selected.min() ?? 0].camera; lock.unlock()
+        lock.lock(); let cam = ch[channel ?? selected.min() ?? 0].camera; lock.unlock()
         let n = (events.map { $0.number }.max() ?? 0) + 1
         let e = ReplayEvent(number: n, inFrame: inFrame, outFrame: outFrame, camera: cam)
         events.append(e)
@@ -1476,6 +1895,7 @@ final class ReplayEngine: ObservableObject {
     func replayToProgram() -> String? {
         guard let e = engine else { return nil }
         guard let ev = events.last else { return L("이벤트가 없습니다 (Mark In/Out 먼저)") }
+        if isDelay(0) { return L("채널 A가 단순 지연 모드입니다 — 리플레이 모드로 바꾸면 클립 TAKE를 쓸 수 있습니다") }
         guard let a = e.inputs.first(where: { ($0 as? ReplayInput)?.channel == 0 }) else {
             return L("Replay A 입력이 없습니다 — 입력 추가 › Instant Replay")
         }
@@ -1565,7 +1985,7 @@ final class ReplayEngine: ObservableObject {
     }
 
     func seekTimeline(_ frame: Double, channel: Int) {
-        modify([channel]) { s, h in
+        modify([channel]) { s, h in      // not a Simple Delay channel (modify skips it)
             s.live = frame >= Double(h - 1)
             s.pos = max(0, min(Double(h), frame.rounded(.down)))
             s.playing = false
@@ -1576,11 +1996,11 @@ final class ReplayEngine: ObservableObject {
 
     func pendingDuration() -> String? {
         guard let i = pendingIn else { return nil }
-        let out = markPoint()
+        let out = markPoint(pendingChannel)
         return elapsedTimecode(frames: abs(out - i))
     }
 
-    private func elapsedTimecode(frames: Int64) -> String {
+    func elapsedTimecode(frames: Int64) -> String {
         let rate = max(1, Int(fps.rounded()))
         let seconds = Int(Double(frames) / fps)
         let base = Int64((Double(seconds) * fps).rounded(.down))
@@ -1647,6 +2067,48 @@ final class ReplayEngine: ObservableObject {
         case "replayfastbackward": setReverse(true); setSpeed(2); play()
         case "replayforward": setReverse(false)
         case "replayreverse": setReverse(true)
+        // 3.0.2 Simple Delay: Channel=A|B (default: the selected channel)
+        case "replaydelaymode", "replaydelayset", "replaydelaylive", "replaydelayhold", "replaydelaynudge", "replaydelaylock":
+            let chs = (q["channel"] ?? "").uppercased()
+            let c = chs == "B" || chs == "2" ? 1 : (chs == "A" || chs == "1" ? 0 : (selected.min() ?? 0))
+            func result(_ r: DelayResult) -> String? {
+                switch r {
+                case .applied: return nil
+                case .locked: return "Channel \(c == 0 ? "A" : "B") is locked"
+                case .refused: return "Channel \(c == 0 ? "A" : "B") is not in Simple Delay mode"
+                case .asked:
+                    if case .tooBig(_, let need, let usable, let mx)? = delayPending[c] {
+                        if mx < ReplayEngine.delayMinSeconds {
+                            return "No room for a delay in the Replay buffer now: free up space on the Replay disk or change Replay settings › Storage (can keep \(OutputConfig.bytesText(usable)))"
+                        }
+                        return "Does not fit in the Replay buffer: needs \(OutputConfig.bytesText(need)), can keep \(OutputConfig.bytesText(usable)), maximum \(Int(mx)) s"
+                    }
+                    return nil
+                }
+            }
+            let lv = value.lowercased()
+            switch fn {
+            case "replaydelaymode":       // Value=On|Off|Toggle (Simple Delay ↔ Replay)
+                let on = lv == "toggle" || lv.isEmpty ? !isDelay(c) : (lv == "on" || lv == "1" || lv == "true" || lv == "delay")
+                setDelayMode(c, on)
+                if on && !recording { return "Simple Delay is on; it starts once Replay recording runs (ReplayStartRecording)" }
+            case "replaydelayset":        // Value=seconds (never more than the buffer keeps; applies on air without asking)
+                guard let v = v, v >= 0 else { return "Value=seconds" }
+                return result(v == 0 ? delayLive(c, confirmed: true) : applyDelay(c, seconds: v, confirmed: true))
+            case "replaydelaylive": return result(delayLive(c, confirmed: true))
+            case "replaydelayhold":       // Value=On|Off (empty = toggle)
+                return result(delayHold(c, lv.isEmpty ? nil : (lv == "on" || lv == "1" || lv == "true")))
+            case "replaydelaynudge":      // Value=±seconds (default +10)
+                return result(delayNudge(c, seconds: v ?? 10))
+            case "replaydelaylock":       // Value=On|Off|Toggle
+                let on = lv == "toggle" || lv.isEmpty ? !channelsUI[c].locked : (lv == "on" || lv == "1" || lv == "true")
+                setDelayLocked(c, on)
+            default: break
+            }
+        case "replaydelayboth":           // Value=seconds: the same delay on every Simple Delay channel
+            guard let v = v, v > 0 else { return "Value=seconds" }
+            let r = applyDelayBoth(seconds: v, confirmed: true)
+            if !r.contains(.applied) { return "No Simple Delay channel took it (mode, lock or buffer)" }
         case "replayselectchannela": selected = [0]
         case "replayselectchannelb": selected = [1]
         case "replayselectchannelab": selected = [0, 1]

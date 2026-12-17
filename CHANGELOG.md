@@ -2,6 +2,16 @@
 
 Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix/releases). Back to the [README](README.md) · [한국어](CHANGELOG.ko.md)
 
+## 3.0.2 — Simple Delay, closed captions (draft)
+
+_Not released yet_
+
+**New**
+- **Simple Delay in Replay**: each Replay channel (A / B) can play the Replay recording N s / min / h behind live through the same Replay A / B inputs. Incoming and going-out pictures, distance from live, delayed and live TC, Hold, ±10 s, LIVE (non-modal question when on Program), Lock, CAM 1–4, Mark In / Out on the delayed picture. The maximum is what the Replay buffer keeps (also in Settings › Storage); auto-delete never removes the delay window; recording off is explained, with a button to start it. Monitor tab with "Apply the same delay to both". API and Companion actions and state. Thanks to Doug (PokerGO) for the idea.
+- **CAM buttons per channel** under each Replay picture (Decks A·B and Monitor tabs): the source name, one click switches that channel's angle.
+- **Closed captions (CEA-608)** in H.264 streams and recordings (#143, basvcds).
+- First-launch pointer to Turn On Features, option to open it after [New] (#142, otiumvisuals).
+
 ## 3.0.1 — Demo project, Find Path, stability
 
 _Released 2026-12-17_

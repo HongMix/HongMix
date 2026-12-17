@@ -17,6 +17,20 @@ export function cuePlayer(state, p) {
 	return state?.videoCuePlayers?.find((x) => x.player === n) ?? null
 }
 
+/** "1:05:09" / "10:00" from seconds (Replay Simple Delay). */
+export function hms(seconds) {
+	if (typeof seconds !== 'number' || Number.isNaN(seconds) || seconds < 0) return ''
+	const s = Math.floor(seconds)
+	const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60
+	return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`
+}
+
+/** Replay Simple Delay channel 'A' / 'B' (HongMix 3.0.2), else null. */
+export function replayDelay(state, channel) {
+	const c = String(channel ?? 'A').toUpperCase()
+	return (state?.replayDelay ?? []).find((d) => d.channel === c) ?? null
+}
+
 /** Players 2, 3, … as HongMix lists them. */
 const morePlayers = (state) => (state?.videoCuePlayers ?? []).filter((x) => x.player > 1)
 
@@ -56,6 +70,12 @@ export function variableDefinitions(state) {
 		me2_preview_name: { name: 'ME 2 Preview input name' },
 		data_stale: { name: 'Data: some data source is stale or failed (true/false)' },
 		data_stale_count: { name: 'Data: number of stale data sources' },
+	}
+	for (const ch of ['a', 'b']) {    // Replay Simple Delay (HongMix 3.0.2)
+		const C = ch.toUpperCase()
+		defs[`replay_${ch}_mode`] = { name: `Replay ${C}: mode (replay / delay)` }
+		defs[`replay_${ch}_delay`] = { name: `Replay ${C}: Simple Delay applied (h:mm:ss)` }
+		defs[`replay_${ch}_distance`] = { name: `Replay ${C}: distance from live (h:mm:ss)` }
 	}
 	for (const i of state?.inputs ?? []) defs[`input_${i.number}_name`] = { name: `Input ${i.number}: name` }
 	for (const d of state?.dataSources ?? []) defs[`data_${d.number}_name`] = { name: `Data source ${d.number}: name` }
@@ -179,6 +199,13 @@ export function variableValues(state) {
 		me2_preview_name: state.me2?.on ? inputName(state, state.me2.preview) : '',
 		data_stale: String(staleSources(state).length > 0),
 		data_stale_count: staleSources(state).length,
+	}
+	for (const d of state.replayDelay ?? []) {
+		const ch = String(d.channel ?? '').toLowerCase()
+		if (ch !== 'a' && ch !== 'b') continue
+		v[`replay_${ch}_mode`] = d.mode ?? ''
+		v[`replay_${ch}_delay`] = d.mode === 'delay' ? hms(d.delay) : ''
+		v[`replay_${ch}_distance`] = d.mode === 'delay' ? hms(d.distance) : ''
 	}
 	for (const d of state.dataSources ?? []) v[`data_${d.number}_name`] = d.name
 	for (const i of state.inputs ?? []) v[`input_${i.number}_name`] = i.name
@@ -320,6 +347,17 @@ export function feedbackState(state, id, o = {}) {
 			if (typeof n !== 'number' || o.value === '' || Number.isNaN(want)) return false
 			return o.op === 'gt' ? n > want : o.op === 'lt' ? n < want : n === want
 		}
+		// Replay Simple Delay (HongMix 3.0.2; older HongMix: no replayDelay, never on)
+		case 'replay_delay_on':
+			return replayDelay(state, o.channel)?.mode === 'delay'
+		case 'replay_delay_held':
+			return !!replayDelay(state, o.channel)?.held
+		case 'replay_delay_live': {
+			const d = replayDelay(state, o.channel)
+			return d?.mode === 'delay' && !d.held && Number(d.delay) === 0
+		}
+		case 'replay_delay_locked':
+			return !!replayDelay(state, o.channel)?.locked
 		// data sources (HongMix 3.0.0; older HongMix: no dataSources, never on)
 		case 'data_stale':
 			return staleSources(state, o.source).length > 0

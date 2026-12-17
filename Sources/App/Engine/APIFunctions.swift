@@ -102,7 +102,7 @@ enum APIProcessor {
 
     /// Returns nil on success, or an error message.
     /// Test hooks and diagnostics: they click, read or write anywhere, so only from this Mac.
-    static let localOnly: Set<String> = ["testcaptionline", "testwindowids", "testslowdisk", "testblockmain", "scrollwindowtoend", "testfeatureoff", "nonmodalpress", "testrestorebackup", "testguestcall", "titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
+    static let localOnly: Set<String> = ["testcaptionline", "testreplaydelaypending", "testpressbutton", "testreplaycamframes", "testwindowids", "testslowdisk", "testblockmain", "scrollwindowtoend", "testfeatureoff", "nonmodalpress", "testrestorebackup", "testguestcall", "titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
                                          "snapshotview", "clickwindow", "dragwindow", "snapshotwindow",
                                          "testscreenschanged", "showfocusapproval", "avsyncopen", "avsyncclose",
                                          "testreframeoutput", "keywindow", "typewindow", "doubleclickwindow",
@@ -1362,6 +1362,18 @@ enum APIProcessor {
             b.performClick(nil)
         case "testreopen":       // HongMix test hook (#139 QC): what a Dock-icon click does → "shown" / "nothing to show"
             return SwitcherCloseButton.showSwitcher() ? "shown" : "nothing to show"
+        case "testreplaydelaypending":   // HongMix test hook (3.0.2 QC close-ups): Value=A|B,change|live|toobig|clear
+            let p = value.lowercased().split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            let c = p.first == "b" ? 1 : 0, r = ReplayEngine.shared
+            switch p.count > 1 ? p[1] : "clear" {
+            case "change": r.delayPending[c] = .change(seconds: 900)
+            case "live": r.delayPending[c] = .live
+            case "toobig":
+                let mx = r.delayMaxSeconds() ?? 13_800
+                let ask = ((mx + 3600) / 3600).rounded(.up) * 3600      // a whole number of hours above the max: really too big
+                r.delayPending[c] = .tooBig(seconds: ask, needed: r.delayNeededBytes(ask), usable: r.delayRetentionBytes() ?? 0, max: mx)
+            default: r.delayPending[c] = nil
+            }
         case "testcaptionline":  // HongMix test hook (3.0.2 #143 QC): Value=line[|translation] as a finished Live Captions line
                                  // (no recogniser, no Translation framework), "clear" = the caption cleared → sent/skipped/pending per output
             let feed = e.closedCaptions
@@ -1594,6 +1606,16 @@ enum APIProcessor {
                     }
                 }
             }
+        case "testreplaycamframes":  // 3.0.2 QC hook: the Replay CAM buttons on screen → "A1=x,y,w,h;…" (window points)
+            return MainActor.assumeIsolated {
+                ReplayCamButtons.frames.sorted { $0.key < $1.key }.map { k, r in
+                    "\(k)=\(Int(r.midX)),\(Int(r.midY)),\(Int(r.width)),\(Int(r.height))" }.joined(separator: ";")
+            }
+        case "testpressbutton":      // 3.0.2 QC hook: Value=window|label part|n — that button pressed via accessibility
+            let p = value.split(separator: "|").map { String($0).trimmingCharacters(in: .whitespaces) }
+            guard p.count >= 2 else { return "Value=window|label part[|n]" }
+            let n = p.count > 2 ? Int(p[2]) ?? 1 : 1
+            return MainActor.assumeIsolated { UIAudit.pressOne(window: p[0], match: p[1], nth: n) }
         case "uiaudit":              // 3.0.1 QC hook: Value=file[,press][,window] — "no dummy buttons" check (async)
             let p = value.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
             guard let f = p.first, !f.isEmpty else { return "Value=file[,press][,window]" }
@@ -2471,6 +2493,12 @@ enum APIProcessor {
         x += "<hmCaptions running=\"\(tf(e.captions.running))\" rows=\"\(cf.rows.count)\" layout=\"\(cf.style.preset)\" status=\"\(esc(e.captions.status))\">\(esc(cf.rows.map(\.text).joined(separator: " / ")))</hmCaptions>"
         let rp = ReplayEngine.shared
         x += "<hmReplay events=\"\(rp.events.count)\" recording=\"\(tf(rp.recording))\" exporting=\"\(rp.exports.count)\">\(esc(rp.exportMessage))</hmReplay>"
+        for d in rp.delayState() {    // 3.0.2 Simple Delay (one per channel)
+            x += "<hmReplayDelay channel=\"\(d["channel"] ?? "")\" mode=\"\(d["mode"] ?? "")\" delay=\"\(d["delay"] ?? 0)\" "
+            x += "distance=\"\(d["distance"] ?? 0)\" held=\"\(tf(d["held"] as? Bool ?? false))\" building=\"\(tf(d["building"] as? Bool ?? false))\" "
+            x += "locked=\"\(tf(d["locked"] as? Bool ?? false))\" onAir=\"\(tf(d["onAir"] as? Bool ?? false))\" camera=\"\(d["camera"] ?? 1)\" "
+            x += "max=\"\(d["max"] ?? -1)\">\(esc(d["warning"] as? String ?? ""))</hmReplayDelay>"
+        }
         x += "<fullscreen>\(tf(FullscreenOutput.shared.isShowing))</fullscreen>"
         for vc in VideoCueEngine.players {    // Video Cue (player 1 first): the list, the selected cue and the one on air (feedback for Companion / Stream Deck)
             let liveCue = vc.liveIndex

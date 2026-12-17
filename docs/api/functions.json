@@ -8455,6 +8455,201 @@
   "safe": true
  },
  {
+  "name": "ReplayDelayMode",
+  "section": "Replay",
+  "params": "Channel=A|B, Value=On|Off|Toggle",
+  "en": "Switches a replay channel between Replay and Simple Delay (plays the recording at now − N).",
+  "ko": "리플레이 채널을 리플레이 ↔ 단순 지연(녹화를 '지금 − N'에 재생)으로 바꿉니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "category": "Replay",
+  "state": [],
+  "since": "3.0.2",
+  "safe": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "Channel=A|B"
+   },
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": false,
+    "values": [
+     "On",
+     "Off",
+     "Toggle"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "ReplayDelaySet",
+  "section": "Replay",
+  "params": "Channel=A|B, Value=seconds",
+  "en": "Sets the Simple Delay (0 = LIVE). Never more than the replay buffer keeps; applies on air without asking.",
+  "ko": "단순 지연 시간을 정합니다(0 = LIVE). 리플레이 버퍼가 담을 수 있는 만큼만; 온에어 중에도 묻지 않고 적용합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "category": "Replay",
+  "state": [],
+  "since": "3.0.2",
+  "safe": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "Channel=A|B"
+   },
+   {
+    "name": "Value",
+    "type": "number",
+    "optional": false,
+    "unit": "s"
+   }
+  ]
+ },
+ {
+  "name": "ReplayDelayLive",
+  "section": "Replay",
+  "params": "Channel=A|B",
+  "en": "Simple Delay to LIVE (no delay).",
+  "ko": "단순 지연을 LIVE(지연 없음)로.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "category": "Replay",
+  "state": [],
+  "since": "3.0.2",
+  "safe": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "Channel=A|B"
+   }
+  ]
+ },
+ {
+  "name": "ReplayDelayHold",
+  "section": "Replay",
+  "params": "Channel=A|B, [Value=On|Off]",
+  "en": "Holds the Simple Delay picture (the delay grows) or resumes; empty = toggle.",
+  "ko": "단순 지연 화면을 멈춤(지연이 늘어남)/이어서. 비우면 전환.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "category": "Replay",
+  "state": [],
+  "since": "3.0.2",
+  "safe": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "Channel=A|B"
+   },
+   {
+    "name": "Value",
+    "type": "bool",
+    "optional": true,
+    "values": [
+     "On",
+     "Off"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "ReplayDelayNudge",
+  "section": "Replay",
+  "params": "Channel=A|B, Value=seconds (+/-)",
+  "en": "Changes the Simple Delay by seconds (+ = more delay, as far back as the recording goes).",
+  "ko": "단순 지연을 초 단위로 바꿉니다(+ = 지연 늘림, 녹화가 남아 있는 만큼).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "category": "Replay",
+  "state": [],
+  "since": "3.0.2",
+  "safe": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "Channel=A|B"
+   },
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "seconds (+/-)"
+   }
+  ]
+ },
+ {
+  "name": "ReplayDelayLock",
+  "section": "Replay",
+  "params": "Channel=A|B, Value=On|Off|Toggle",
+  "en": "Locks the Simple Delay (value, Hold and LIVE can't be changed).",
+  "ko": "단순 지연 잠금(값·멈춤·LIVE 변경 막기).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "category": "Replay",
+  "state": [],
+  "since": "3.0.2",
+  "safe": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "Channel=A|B"
+   },
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": false,
+    "values": [
+     "On",
+     "Off",
+     "Toggle"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "ReplayDelayBoth",
+  "section": "Replay",
+  "params": "Value=seconds",
+  "en": "Sets the same Simple Delay on every channel in Simple Delay mode.",
+  "ko": "단순 지연 모드인 모든 채널에 같은 지연을 적용합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "category": "Replay",
+  "state": [],
+  "since": "3.0.2",
+  "safe": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "number",
+    "optional": false,
+    "unit": "s"
+   }
+  ]
+ },
+ {
   "name": "ReplaySetSpeed",
   "section": "Replay",
   "params": "Value=speed (1 = normal; above 4 = percent)",
@@ -13575,6 +13770,65 @@
     "optional": false
    }
   ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.2",
+  "safe": false
+ },
+ {
+  "name": "TestReplayDelayPending",
+  "section": "Test hooks",
+  "params": "Value=A|B,change|live|toobig|clear",
+  "en": "Shows a Simple Delay channel's question box (change on air, LIVE on air, too long for the buffer) for close-ups; clear removes it.",
+  "ko": "단순 지연 채널의 질문 상자(온에어 중 변경, 온에어 중 LIVE, 버퍼보다 긺)를 화면 확인용으로 띄웁니다; clear 로 닫습니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "A|B,change|live|toobig|clear"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.2",
+  "safe": false
+ },
+ {
+  "name": "TestPressButton",
+  "section": "Test hooks",
+  "params": "Value=window|label part[|n]",
+  "en": "Presses one button of a window through accessibility, the same as a click (QC); answers with the pressed label, or the window's button labels when nothing matched.",
+  "ko": "창의 버튼 하나를 접근성(accessibility)으로 누릅니다 — 클릭과 같습니다(QC). 누른 버튼 이름을, 없으면 그 창의 버튼 이름들을 돌려줍니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "window|label part[|n]"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.2",
+  "safe": false
+ },
+ {
+  "name": "TestReplayCamFrames",
+  "section": "Test hooks",
+  "params": "",
+  "en": "Where the Replay window's per-channel CAM buttons are now (window points, centre and size), for click tests (QC).",
+  "ko": "리플레이 창의 채널별 CAM 버튼 위치(창 기준 포인트, 가운데·크기)를 돌려줍니다 — 클릭 시험용(QC).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [],
   "category": "System",
   "state": [],
   "since": "3.0.2",

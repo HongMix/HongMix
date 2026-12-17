@@ -23,7 +23,7 @@ HongMix is controlled over HTTP (`http://<IP>:8088/api/?Function=Name&Input=…&
 
 The XML state has an `<inputSrtStats>` element for every SRT input with the attributes `number`, `connected`, `mode`, `rttMs`, `lossPercent`, `lost`, `retransmitted`, `dropped`, `recentDrops`, `rateMbps`, `bufferMs`, `latencyMs` and `recommendedLatencyMs`. The peer address and passphrase are never included.
 
-HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>` (scenes and boxes), `<hmOutputs>` (every output and its source), `<dataSources>`, `<schedule>`, `<hmCaptions>`, `<hmReplay>`, and with their options on the HyperDeck and Videohub state.
+HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>` (scenes and boxes), `<hmOutputs>` (every output and its source), `<dataSources>`, `<schedule>`, `<hmCaptions>`, `<hmReplay>`, `<hmReplayDelay>` (Simple Delay per channel A/B), and with their options on the HyperDeck and Videohub state.
 
 **TCP 8099 commands**
 
@@ -55,14 +55,14 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [NDI / SRT / OMT](#ndi--srt--omt) | 4 | 4 | 2 |
 | [MultiView, Monitors & MultiLayout](#multiview-monitors--multilayout) | 15 | 17 | 12 |
 | [ME 2 & Master Overlays](#me-2--master-overlays) | 10 | 21 | 21 |
-| [Replay](#replay) | 33 | 46 | 2 |
+| [Replay](#replay) | 40 | 53 | 9 |
 | [Talent Cue & Prompter](#talent-cue--prompter) | 20 | 20 | 20 |
 | [Scoreboard](#scoreboard) | 4 | 4 | 4 |
 | [Rundown, Schedule & Scripts](#rundown-schedule--scripts) | 9 | 9 | 6 |
 | [Windows & UI](#windows--ui) | 22 | 23 | 23 |
 | [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 87 | 96 | 74 |
-| [Test hooks](#appendix-test-hooks) | 56 | 56 | 56 |
-| **Total** | **587** | **781** | **376** |
+| [Test hooks](#appendix-test-hooks) | 59 | 59 | 59 |
+| **Total** | **597** | **791** | **386** |
 
 ## Transition
 
@@ -513,6 +513,13 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `ReplayExportLastEvent` | [Value=horizontal\|vertical\|square] | Exports the last event as a file (default: last aspect used). |
 | `ReplayExportEvent` | Value2 or Selection=event number, [Value=aspect] | Exports that event. |
 | `ReplayToVideoCue` <sup>HM</sup> | [Value=event number] | Exports the event (default: last) to the Video Cue list Replays. |
+| `ReplayDelayMode` <sup>HM</sup> | Channel=A\|B, Value=On\|Off\|Toggle | Switches a replay channel between Replay and Simple Delay (plays the recording at now − N). |
+| `ReplayDelaySet` <sup>HM</sup> | Channel=A\|B, Value=seconds | Sets the Simple Delay (0 = LIVE). Never more than the replay buffer keeps; applies on air without asking. |
+| `ReplayDelayLive` <sup>HM</sup> | Channel=A\|B | Simple Delay to LIVE (no delay). |
+| `ReplayDelayHold` <sup>HM</sup> | Channel=A\|B, [Value=On\|Off] | Holds the Simple Delay picture (the delay grows) or resumes; empty = toggle. |
+| `ReplayDelayNudge` <sup>HM</sup> | Channel=A\|B, Value=seconds (+/-) | Changes the Simple Delay by seconds (+ = more delay, as far back as the recording goes). |
+| `ReplayDelayLock` <sup>HM</sup> | Channel=A\|B, Value=On\|Off\|Toggle | Locks the Simple Delay (value, Hold and LIVE can't be changed). |
+| `ReplayDelayBoth` <sup>HM</sup> | Value=seconds | Sets the same Simple Delay on every channel in Simple Delay mode. |
 | `ReplaySetSpeed` | Value=speed (1 = normal; above 4 = percent) | Sets the replay speed. |
 | `ReplayChangeSpeed` | Value=change | Changes the speed by that amount. |
 | `ReplayJumpFrames` | Value=frames (+/-) | Jumps by frames. |
@@ -798,6 +805,9 @@ For development and screenshots; don't use them on air. Functions marked “this
 | `TestFeatureOff` <sup>HM</sup> | Value=feature id | What Turn On Features' Turn Off does (answers off / locked: reason). | this Mac only |
 | `NonModalPress` <sup>HM</sup> | Value=alert id,return\|1\|2\|3 | Presses Return or a button on a floating alert. | this Mac only |
 | `TestCaptionLine` <sup>HM</sup> | Value | Sends one finished Live Captions line (Value=line or line\|translation; "clear" clears; "off" ends test mode) to the closed-caption outputs, without the recogniser. Returns sent/skipped counts and the pairs waiting per output. | this Mac only |
+| `TestReplayDelayPending` <sup>HM</sup> | Value=A\|B,change\|live\|toobig\|clear | Shows a Simple Delay channel's question box (change on air, LIVE on air, too long for the buffer) for close-ups; clear removes it. | this Mac only |
+| `TestPressButton` <sup>HM</sup> | Value=window\|label part[\|n] | Presses one button of a window through accessibility, the same as a click (QC); answers with the pressed label, or the window's button labels when nothing matched. | this Mac only |
+| `TestReplayCamFrames` <sup>HM</sup> |  | Where the Replay window's per-channel CAM buttons are now (window points, centre and size), for click tests (QC). | this Mac only |
 | `TestWindowIDs` <sup>HM</sup> |  | Lists every window's identifier (+ visible, − not) and whether the app is hidden. | this Mac only |
 | `TestRestoreBackup` <sup>HM</sup> | Value=1–3 | The start window's Restore button for a kept session. | this Mac only |
 | `ScrollWindowToEnd` <sup>HM</sup> | Value=window title | Scrolls the window's first scroll view to the end (UI check). | this Mac only |

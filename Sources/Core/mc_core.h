@@ -264,6 +264,9 @@ int64_t mc_replay_store_last(mc_replay_store *st, int stream);
 int mc_replay_store_read(mc_replay_store *st, int stream, int64_t frame, uint8_t **data, int64_t *got_frame);
 /* Ring buffer: keep total bytes <= max_bytes by deleting the oldest segments (all streams together). 0 = no limit. */
 void mc_replay_store_set_limit(mc_replay_store *st, int64_t max_bytes);
+/* 3.0.2 (Replay Simple Delay): never delete a segment holding frames >= frame — neither for the limit (the store
+   stays over it) nor on a full disk (the new write fails, counted in write_errors). -1 = protect nothing (Replay). */
+void mc_replay_store_protect_from(mc_replay_store *st, int64_t frame);
 int64_t mc_replay_store_bytes(mc_replay_store *st);
 /* Deletes everything (keeps the store open). */
 void mc_replay_store_clear(mc_replay_store *st);
