@@ -27,7 +27,7 @@ final class GuestCallEngine: ObservableObject {
     static let blankPage = "data:text/html,<html><body style='margin:0;background:black'></body></html>"
 
     private var director: BrowserInput?
-    private var returnPage: BrowserInput?
+    private var returnPage: ReturnWebPage?
     /// The return feed's state: "" (off), "connecting", "live" or an error message.
     @Published private(set) var returnState = ""
     /// The switcher (audio mixer for the return sound); set by SwitcherEngine.
@@ -262,14 +262,9 @@ final class GuestCallEngine: ObservableObject {
                         URLQueryItem(name: "h", value: r.returnHD ? "1080" : "720"),
                         URLQueryItem(name: "audio", value: r.returnAudio == "off" ? "0" : "1")]
         if r.useGroups { q.queryItems?.append(URLQueryItem(name: "groups", value: "1")) }   // off: no group message at all
-        var c = InputConfig(kind: .browser, name: "Video Call return")
-        c.browserURL = q.url!.absoluteString
-        c.browserWidth = 640
-        c.browserHeight = 360
-        let p = BrowserInput(config: c)
-        p.headless = true          // its picture goes out through WebRTC, not into HongMix
-        p.start()
-        returnPage = p
+        if ReturnWebPage.logStats { q.queryItems?.append(URLQueryItem(name: "stats", value: "1")) }
+        // WebKit, not the embedded Chromium: H.264 in hardware instead of a software VP8 encode per viewer
+        returnPage = ReturnWebPage(url: q.url!)
     }
 
     private func stopReturn() {

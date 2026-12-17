@@ -2,9 +2,10 @@ import Foundation
 import Network
 import CoreImage
 import CoreVideo
+import WebKit
 
 /// Video Call return feed: what the guests see and hear. A small server on this Mac only (127.0.0.1, its own
-/// random port, independent of the remote-control API) gives a hidden embedded-browser page three things:
+/// random port, independent of the remote-control API) gives a hidden WebKit page (ReturnWebPage) three things:
 ///   /return.html   the page: draws the picture on a canvas, plays the PCM through an AudioWorklet and
 ///                  publishes both into the room with the VDO.Ninja SDK (MPL-2.0, loaded from its CDN)
 ///   /video.mjpg    the chosen picture (Program, Preview or an input) as MJPEG
@@ -276,6 +277,22 @@ final class GuestReturnServer {
     static let page = #"""
     <!doctype html><html><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>hm:loading</title>
     <style>html,body{margin:0;background:#000}</style>
+    <script>
+    // diagnostics only (stats=1, WebKit page): every 5 s the encoder stats of each connection go to HongMix's log
+    if (new URLSearchParams(location.search).get('stats') === '1' && window.webkit && webkit.messageHandlers.hmStats) {
+      const PCS = [], O = window.RTCPeerConnection;
+      window.RTCPeerConnection = class extends O { constructor(...a) { super(...a); PCS.push(this); } };
+      setInterval(async () => {
+        const out = [];
+        for (const pc of PCS) { if (pc.connectionState === 'closed') continue; const s = await pc.getStats(); const codecs = {};
+          s.forEach(r => { if (r.type === 'codec') codecs[r.id] = r.mimeType; });
+          s.forEach(r => { if (r.type === 'outbound-rtp' && r.kind === 'video') out.push({ codec: codecs[r.codecId], w: r.frameWidth, h: r.frameHeight,
+            fps: r.framesPerSecond, enc: r.encoderImplementation, qlr: r.qualityLimitationReason, n: r.framesEncoded,
+            msPerFrame: r.framesEncoded ? +(r.totalEncodeTime / r.framesEncoded * 1000).toFixed(1) : null }); }); }
+        webkit.messageHandlers.hmStats.postMessage(JSON.stringify(out));
+      }, 5000);
+    }
+    </script>
     <script src="https://cdn.jsdelivr.net/npm/@vdoninja/sdk@1.6.2/vdoninja-sdk.min.js" integrity="sha384-iXIABSAjT3iB+DUdaYjt8O02v1Qnggw0AevOH7rex+pKdKkhGEpgK18V796ri4Tf" crossorigin="anonymous"></script></head>
     <body><canvas id="c" style="display:none"></canvas><img id="v" style="display:none">
     <script>
@@ -349,7 +366,8 @@ final class GuestReturnServer {
         const vdo = new VDONinjaSDK(opts);
         await vdo.connect();
         await vdo.joinRoom({ room: P.get('room'), password: P.get('password') || undefined });
-        await vdo.publish(stream, { streamID: P.get('sid'), label: P.get('label') || 'HongMix' });
+        // h264: WebKit encodes it in hardware (VideoToolbox), once per viewer
+        await vdo.publish(stream, { streamID: P.get('sid'), label: P.get('label') || 'HongMix', videoCodec: 'h264' });
         // Only with the Remote Guests option "groups" on (groups=1): in both guest groups (stage + green room), or
         // guests in a group would filter it out. The SDK has no group option, so the VDO.Ninja "group" message goes
         // out raw (private SDK call) to every viewer, again for viewers who join later. Option off: no group message.
@@ -362,4 +380,66 @@ final class GuestReturnServer {
     })();
     </script></body></html>
     """#
+}
+
+/// The return page runs in WebKit, not the embedded Chromium: WebKit encodes H.264 in hardware (VideoToolbox);
+/// our CEF build has no H.264 encoder, and VP8 in software (once per viewer) took 1.5–4.5 cores at 1080p.
+/// Nothing is captured from it: its picture only leaves through WebRTC. It sits in an invisible window (a
+/// WKWebView outside a window is throttled). Main thread.
+final class ReturnWebPage: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+    /// Diagnostics: the page logs its encoder stats every 5 s (env HONGMIX_RETURN_STATS=1).
+    static var logStats: Bool { ProcessInfo.processInfo.environment["HONGMIX_RETURN_STATS"] == "1" }
+
+    private(set) var pageTitle = ""
+    private var web: WKWebView?
+    private var window: NSWindow?
+    private var titleWatch: NSKeyValueObservation?
+
+    init(url: URL) {
+        super.init()
+        let cfg = WKWebViewConfiguration()
+        cfg.mediaTypesRequiringUserActionForPlayback = []      // the AudioContext of the return sound starts by itself
+        cfg.userContentController.add(self, name: "hmStats")
+        let w = WKWebView(frame: NSRect(x: 0, y: 0, width: 64, height: 36), configuration: cfg)
+        let occl = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
+        if w.responds(to: occl) { w.perform(occl, with: false as NSNumber) }
+        titleWatch = w.observe(\.title, options: [.new]) { [weak self] v, _ in
+            let t = v.title ?? ""
+            DispatchQueue.main.async { self?.pageTitle = t }
+        }
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 64, height: 36), styleMask: [.borderless],
+                           backing: .buffered, defer: false)
+        win.isReleasedWhenClosed = false
+        win.contentView = w
+        win.alphaValue = 0
+        win.ignoresMouseEvents = true
+        win.hasShadow = false
+        win.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) - 1)
+        win.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        win.orderFrontRegardless()
+        window = win
+        web = w
+        w.navigationDelegate = self
+        w.load(URLRequest(url: url))
+    }
+
+    /// WebKit's page process died (crash, memory pressure): the title would stay "hm:live" with nothing sent.
+    func webViewWebContentProcessDidTerminate(_ w: WKWebView) {
+        AppLog.info("Remote Guests: return page (WebKit) process ended, reloading")
+        w.reload()
+    }
+
+    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
+        if let s = m.body as? String { AppLog.info("Remote Guests: return stats (WebKit) \(s)") }
+    }
+
+    func stop() {
+        titleWatch = nil
+        web?.configuration.userContentController.removeScriptMessageHandler(forName: "hmStats")
+        web?.load(URLRequest(url: URL(string: "about:blank")!))
+        web = nil
+        window?.orderOut(nil)
+        window?.contentView = nil
+        window = nil
+    }
 }
