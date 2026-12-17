@@ -76,7 +76,9 @@ def launch(wait=60):
     fake = os.environ.get("HONGMIX_FAKE_HOME")
     env = ["--env", "CFFIXED_USER_HOME=" + fake] if fake else []
     if fake: os.makedirs(fake + "/Library/Preferences", exist_ok=True)
-    subprocess.run(["open", "-g", "-n"] + env + [APP])
+    # HONGMIX_HIDDEN=1 (offscreen SnapshotView shots only): launch hidden too, so no window shows up on the operator's screen
+    hidden = ["-j"] if os.environ.get("HONGMIX_HIDDEN") == "1" else []
+    subprocess.run(["open", "-g", "-n"] + hidden + env + [APP])
     t0 = time.time()
     while time.time() - t0 < wait:
         if api(timeout=3)[0] == 200:

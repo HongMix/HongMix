@@ -664,9 +664,15 @@ enum ProjectIO {
     /// [새로 만들기] at the top left of the switcher / File › New Project… (3.0.1: no shortcut; ⌘N is Turn On Features): an empty project. With any input it always asks first —
     /// [Save and New] / [Don't Save] / [Cancel], Cancel is the default (Return never empties the project) — with a
     /// red warning while outputs run. Non-modal: the API, Companion and tally keep answering while it waits.
-    static func newProject(_ engine: SwitcherEngine, then done: (() -> Void)? = nil) {
+    /// 3.0.2 (#142): with Settings › "Open Turn On Features after [New]" on, the Turn On Features window opens once the
+    /// empty project is really made (never on Cancel; the API makes no new project through here).
+    static func newProject(_ engine: SwitcherEngine, then done0: (() -> Void)? = nil) {
+        let done: () -> Void = {
+            done0?()
+            if FeaturesAfterNew.enabled { DispatchQueue.main.async { MainActor.assumeIsolated { FeaturesWindowOpener.show() } } }
+        }
         let running = engine.outputs.contains { $0.running }
-        guard !engine.inputs.isEmpty || running else { makeEmptyProject(engine); done?(); return }
+        guard !engine.inputs.isEmpty || running else { makeEmptyProject(engine); done(); return }
         let a = NSAlert()
         a.messageText = L("새로 만들까요?")
         var info = Lf("지금 세팅(입력 %@개)이 모두 지워집니다. 지우기 전 세션은 시작 창의 ‘이전 세션 되살리기’로 되돌릴 수 있습니다.", "\(engine.inputs.count)")
@@ -686,17 +692,17 @@ enum ProjectIO {
         // answered late: another project opened meanwhile = do nothing; outputs started meanwhile = ask again (with the warning)
         func stillValid() -> Bool {
             guard engine.projectGeneration == gen else { return false }
-            if !running, engine.outputs.contains(where: { $0.running }) { newProject(engine, then: done); return false }
+            if !running, engine.outputs.contains(where: { $0.running }) { newProject(engine, then: done0); return false }
             return true
         }
         NonModalAlert.show(a, id: "newProject", replace: true, focus: true) { r in
             switch r {
             case .alertFirstButtonReturn:
                 guard stillValid() else { return }
-                save(engine) { ok in if ok, stillValid() { makeEmptyProject(engine); done?() } }
+                save(engine) { ok in if ok, stillValid() { makeEmptyProject(engine); done() } }
             case .alertSecondButtonReturn:
                 guard stillValid() else { return }
-                makeEmptyProject(engine); done?()
+                makeEmptyProject(engine); done()
             default: break
             }
         }
@@ -1159,6 +1165,12 @@ private struct ToolsMenuItems: View {
         Divider()
         ToolWindowToggles(shortcuts: true)   // 2.9.4 v2: ⌥⌘A / ⌥⌘U / ⌥⌘C / ⌥⌘S
     }
+}
+
+/// 3.0.2 (#142, otiumvisuals): Settings › General › Extra Features option, off by default.
+enum FeaturesAfterNew {
+    static let key = "openFeaturesAfterNew"
+    static var enabled: Bool { UserDefaults.standard.bool(forKey: key) }
 }
 
 /// Opens the Turn On Features window from anywhere (menus, start window, API, Companion).

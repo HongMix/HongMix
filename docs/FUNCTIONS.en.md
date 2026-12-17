@@ -61,8 +61,8 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Rundown, Schedule & Scripts](#rundown-schedule--scripts) | 9 | 9 | 6 |
 | [Windows & UI](#windows--ui) | 22 | 23 | 23 |
 | [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 87 | 96 | 74 |
-| [Test hooks](#appendix-test-hooks) | 54 | 54 | 54 |
-| **Total** | **585** | **779** | **374** |
+| [Test hooks](#appendix-test-hooks) | 55 | 55 | 55 |
+| **Total** | **586** | **780** | **375** |
 
 ## Transition
 
@@ -797,6 +797,7 @@ For development and screenshots; don't use them on air. Functions marked “this
 | `TitleHoldPlay` <sup>HM</sup> | Input=title, Value=1\|0 | 1: a title plays IN→OUT while on air; 0: freezes on the IN frame. | this Mac only |
 | `TestFeatureOff` <sup>HM</sup> | Value=feature id | What Turn On Features' Turn Off does (answers off / locked: reason). | this Mac only |
 | `NonModalPress` <sup>HM</sup> | Value=alert id,return\|1\|2\|3 | Presses Return or a button on a floating alert. | this Mac only |
+| `TestWindowIDs` <sup>HM</sup> |  | Lists every window's identifier (+ visible, − not) and whether the app is hidden. | this Mac only |
 | `TestRestoreBackup` <sup>HM</sup> | Value=1–3 | The start window's Restore button for a kept session. | this Mac only |
 | `ScrollWindowToEnd` <sup>HM</sup> | Value=window title | Scrolls the window's first scroll view to the end (UI check). | this Mac only |
 | `TestBlockMain` <sup>HM</sup> | Value=ms (1–20000) | Holds the main thread for that long (a stand-in for a stuck disk), to check the hang watchdog's record and that the outputs keep running. | this Mac only |

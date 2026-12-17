@@ -146,6 +146,15 @@ final class RecentProjectsModel: ObservableObject {
     }
 }
 
+private struct HintArrow: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.midX, y: r.maxY)); p.closeSubpath()
+        return p
+    }
+}
+
 struct RecentProjectsPanel: View {
     @Environment(SwitcherEngine.self) var engine
     @AppStorage(RecentProjects.key) private var recentRaw = ""
@@ -153,6 +162,9 @@ struct RecentProjectsPanel: View {
     @StateObject private var model = RecentProjectsModel()
     @ViewState private var search = ""
     @ViewState private var selected: String?
+    /// 3.0.2 (#142): first launch only — [Turn On Features…] stands out once, with a short note
+    @AppStorage(FeaturesHint.key) private var hintShown = false
+    @ViewState private var hint = false
     /// true: a horizontal strip above the check (narrow window); false: the right column
     let strip: Bool
     let onOpened: () -> Void
@@ -183,10 +195,17 @@ struct RecentProjectsPanel: View {
                     Text(search.isEmpty ? L("아직 연 프로젝트가 없습니다. 저장하거나 열면 여기에 나옵니다.") : L("찾는 이름이 없습니다"))
                         .font(.system(size: 11)).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
+                if hint { hintNote }
                 buttons
             }
         }
-        .onAppear { model.load(RecentProjects.paths(recentRaw) + RecentProjects.paths(pinnedRaw)) }
+        .onAppear {
+            model.load(RecentProjects.paths(recentRaw) + RecentProjects.paths(pinnedRaw))
+            if !hintShown {      // remembered the moment it is shown; people who already have projects never see it
+                hint = FeaturesHint.shouldShow(shown: hintShown, recent: recentRaw, pinned: pinnedRaw)
+                hintShown = true
+            }
+        }
         .onChange(of: recentRaw + "\n" + pinnedRaw) { _, _ in
             model.load(RecentProjects.paths(recentRaw) + RecentProjects.paths(pinnedRaw))
         }
@@ -339,10 +358,10 @@ struct RecentProjectsPanel: View {
     private var buttons: some View {
         // wraps onto two lines in a narrow column instead of cutting a label
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 6) { featuresButton; newButton; otherButton; Spacer(minLength: 0); openButton }
+            HStack(alignment: .firstTextBaseline, spacing: 6) { featuresButton; newButton; otherButton; Spacer(minLength: 0); openButton }
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) { featuresButton; newButton }
-                HStack { otherButton; Spacer(minLength: 0); openButton }
+                HStack(alignment: .firstTextBaseline, spacing: 6) { featuresButton; newButton }
+                HStack(alignment: .firstTextBaseline, spacing: 6) { otherButton; Spacer(minLength: 0); openButton }
             }
             VStack(alignment: .leading, spacing: 6) {
                 featuresButton; newButton; otherButton
@@ -353,10 +372,33 @@ struct RecentProjectsPanel: View {
     }
 
     private var newButton: some View {
-        Button(L("새 프로젝트…")) { ProjectIO.newProject(engine, then: onOpened) }
+        Button(L("새 프로젝트…")) { hint = false; ProjectIO.newProject(engine, then: onOpened) }
     }
-    private var featuresButton: some View {
-        Button(L("기능 켜기…")) { FeaturesWindowOpener.show() }.help(L("도구와 꺼져 있는 기능을 켜고 엽니다 (⌘N). 프로젝트는 그대로입니다."))
+    @ViewBuilder private var featuresButton: some View {
+        let b = Button(L("기능 켜기…")) { hint = false; FeaturesWindowOpener.show() }
+            .help(L("도구와 꺼져 있는 기능을 켜고 엽니다 (⌘N). 프로젝트는 그대로입니다."))
+        // same size and baseline as the other buttons: an accent outline drawn over it (no shadow, and it shows
+        // even while the window isn't key, unlike a prominent fill)
+        if hint {
+            b.overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 2))   // inside: gaps stay even
+        } else { b }
+    }
+    /// The one-time note above the buttons; its arrow points at [Turn On Features…] (always the first button).
+    private var hintNote: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L("처음이세요? 여기서 시작하세요")).font(.system(size: 12, weight: .semibold))
+                Text(L("쓸 기능(리플레이, 자막, 타이틀, 원격 게스트…)을 여기서 켜고 엽니다. 나중에도 ⌘N으로 열 수 있습니다."))
+                    .font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
+                Button(L("알겠어요")) { hint = false }.controlSize(.small).padding(.top, 2)
+            }
+            .foregroundColor(.white)
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.accentColor))
+            HintArrow().fill(Color.accentColor).frame(width: 14, height: 7).padding(.leading, 22)
+        }
+        .accessibilityElement(children: .contain)
     }
     private var otherButton: some View {
         Button(L("다른 파일 열기…")) { ProjectIO.open(into: engine) }

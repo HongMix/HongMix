@@ -4410,5 +4410,9 @@
   "H 타이틀 데스크: 그 타이틀이 이미 다른 곳에 나가고 있어 TAKE하지 않았습니다": "H Title Desk: that title is already on air elsewhere, so the TAKE was skipped",
   "다른 프로젝트 열기·되살리기는 모든 출력을 멈춥니다. 출력이 켜져 있으면 한 번 더 묻습니다. 새로 만들기는 이 설정과 상관없이 항상 묻습니다.": "Opening or restoring another project stops every output. While outputs run, it asks once more. New always asks, whatever this setting.",
   "파일이 10초째 열리지 않습니다 — 디스크가 응답하는지, macOS가 폴더 접근을 묻고 있지 않은지 확인하세요": "The file hasn't opened for 10 s — check that the disk is answering and that macOS isn't asking for folder access",
-  "디스크가 응답하지 않습니다 (네트워크·외장 디스크 확인)": "The disk isn't answering (check the network or external disk)"
+  "디스크가 응답하지 않습니다 (네트워크·외장 디스크 확인)": "The disk isn't answering (check the network or external disk)",
+  "[새로 만들기] 후 기능 켜기 창 열기": "Open Turn On Features after [New]",
+  "새 프로젝트를 만든 뒤 기능 켜기 창을 띄워, 이번 방송에 쓸 기능을 바로 고르게 합니다. 끄면(기본) 아무 창도 뜨지 않습니다.": "After a new project is created, opens the Turn On Features window so you can pick this show's features right away. Off (default): no window opens.",
+  "처음이세요? 여기서 시작하세요": "New here? Start here",
+  "쓸 기능(리플레이, 자막, 타이틀, 원격 게스트…)을 여기서 켜고 엽니다. 나중에도 ⌘N으로 열 수 있습니다.": "Turn on and open the features you need (Replay, Captions, Titles, Remote Guests…). You can open this later with ⌘N."
 }

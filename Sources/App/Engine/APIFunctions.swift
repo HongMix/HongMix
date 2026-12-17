@@ -102,7 +102,7 @@ enum APIProcessor {
 
     /// Returns nil on success, or an error message.
     /// Test hooks and diagnostics: they click, read or write anywhere, so only from this Mac.
-    static let localOnly: Set<String> = ["testslowdisk", "testblockmain", "scrollwindowtoend", "testfeatureoff", "nonmodalpress", "testrestorebackup", "testguestcall", "titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
+    static let localOnly: Set<String> = ["testwindowids", "testslowdisk", "testblockmain", "scrollwindowtoend", "testfeatureoff", "nonmodalpress", "testrestorebackup", "testguestcall", "titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
                                          "snapshotview", "clickwindow", "dragwindow", "snapshotwindow",
                                          "testscreenschanged", "showfocusapproval", "avsyncopen", "avsyncclose",
                                          "testreframeoutput", "keywindow", "typewindow", "doubleclickwindow",
@@ -1362,6 +1362,9 @@ enum APIProcessor {
             b.performClick(nil)
         case "testreopen":       // HongMix test hook (#139 QC): what a Dock-icon click does → "shown" / "nothing to show"
             return SwitcherCloseButton.showSwitcher() ? "shown" : "nothing to show"
+        case "testwindowids":    // HongMix test hook (3.0.2 QC): every window's identifier ("+" visible, "-" not), app hidden or not
+            let ids = NSApp.windows.compactMap { w in w.identifier.map { (w.isVisible ? "+" : "-") + $0.rawValue } }
+            return (NSApp.isHidden ? "hidden;" : "shown;") + ids.joined(separator: ",")
         case "testmenu":         // HongMix test hook: Value=Menu/Item[/Sub] — runs that menu-bar item (as the operator would)
             let parts = value.split(separator: "/").map(String.init)
             var menu = NSApp.mainMenu, item: NSMenuItem?

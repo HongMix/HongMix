@@ -13560,6 +13560,21 @@
   "safe": false
  },
  {
+  "name": "TestWindowIDs",
+  "section": "Test hooks",
+  "params": "",
+  "en": "Lists every window's identifier (+ visible, − not) and whether the app is hidden.",
+  "ko": "모든 창의 식별자(+ 보임, − 안 보임)와 앱이 숨겨져 있는지 알려 줍니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [],
+  "category": "System",
+  "state": [],
+  "since": "3.0.2",
+  "safe": false
+ },
+ {
   "name": "TestRestoreBackup",
   "section": "Test hooks",
   "params": "Value=1–3",

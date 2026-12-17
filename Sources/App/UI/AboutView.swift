@@ -10,6 +10,7 @@ struct GeneralSettings: View {
     @AppStorage(VideohubEngine.enabledKey) private var videohub = false
     @AppStorage(HyperDeckEngine.enabledKey) private var hyperdeck = false
     @AppStorage(ToolsMenu.key) private var toolsMenu = false
+    @AppStorage(FeaturesAfterNew.key) private var featuresAfterNew = false
     @AppStorage(InputConfig.newVideoLoopKey) private var newVideoLoop = false
     @AppStorage(InputTileRate.key) private var tileFPS = 6
     @AppStorage(TileScroll.key) private var tileScrollPause = false
@@ -46,39 +47,49 @@ struct GeneralSettings: View {
             .pickerStyle(.radioGroup)
             Text(L("바꾸면 화면이 바로 새 언어로 바뀝니다. 송출·녹화는 그대로 계속됩니다."))
                 .font(.caption).foregroundColor(.secondary)
+            // 3.0.2 (승훈): each description sits in its toggle's row (one text column, one switch column; no divider
+            // between a switch and its own text)
             Section(L("추가 기능")) {
                 Text(L("한 번에 켜고 열려면 파일 › 기능 켜기… (⌘N)를 쓰세요. 쓰는 중인 기능은 끌 수 없습니다."))
                     .font(.caption).foregroundColor(.secondary)
-                Toggle(L("Remote Guests (VDO.Ninja)"), isOn: Binding(
+                Toggle(isOn: $featuresAfterNew) {      // 3.0.2 (#142)
+                    Text(L("[새로 만들기] 후 기능 켜기 창 열기"))
+                    Text(L("새 프로젝트를 만든 뒤 기능 켜기 창을 띄워, 이번 방송에 쓸 기능을 바로 고르게 합니다. 끄면(기본) 아무 창도 뜨지 않습니다."))
+                }
+                Toggle(isOn: Binding(
                     get: { remoteGuests },
                     set: { on in
                         if !on, FeatureCenter.refuseOff("remoteguests") { return }      // 3.0.1: in a call
                         remoteGuests = on
                         if !on { GuestCallEngine.shared.stop() }      // off ends a running call (nothing left hidden)
-                    }))
-                Text(L("원격 게스트를 브라우저 링크로 받습니다 (VDO.Ninja, 무료, 앱·계정 필요 없음): 아래쪽 버튼, 입력 추가 › Remote Guest. 끄면(기본) 아무것도 보이지 않습니다."))
-                    .font(.caption).foregroundColor(.secondary)
-                Toggle(L("Blackmagic Videohub"), isOn: Binding(
+                    })) {
+                    Text(L("Remote Guests (VDO.Ninja)"))
+                    Text(L("원격 게스트를 브라우저 링크로 받습니다 (VDO.Ninja, 무료, 앱·계정 필요 없음): 아래쪽 버튼, 입력 추가 › Remote Guest. 끄면(기본) 아무것도 보이지 않습니다."))
+                }
+                Toggle(isOn: Binding(
                     get: { videohub },
                     set: { on in
                         if !on, FeatureCenter.refuseOff("videohub") { return }
                         videohub = on
                         if on { VideohubEngine.shared.start() } else { VideohubEngine.shared.disconnect() }
-                    }))
-                Text(L("네트워크의 Videohub 라우터를 Tools › Videohub 창과 API (VideohubRoute Value=출력,입력)로 전환합니다. 끄면(기본) 아무것도 보이지 않습니다."))
-                    .font(.caption).foregroundColor(.secondary)
-                Toggle(L("Blackmagic HyperDeck"), isOn: Binding(
+                    })) {
+                    Text(L("Blackmagic Videohub"))
+                    Text(L("네트워크의 Videohub 라우터를 Tools › Videohub 창과 API (VideohubRoute Value=출력,입력)로 전환합니다. 끄면(기본) 아무것도 보이지 않습니다."))
+                }
+                Toggle(isOn: Binding(
                     get: { hyperdeck },
                     set: { on in
                         if !on, FeatureCenter.refuseOff("hyperdeck") { return }
                         hyperdeck = on
                         if on { HyperDeckEngine.shared.start() } else { HyperDeckEngine.shared.disconnect() }
-                    }))
-                Text(L("네트워크의 HyperDeck을 재생 장치로 씁니다 (Tools › HyperDeck, API HyperDeckPlay 등). 연결한 입력이 Program에 오르면 재생, 내려가면 정지합니다. 끄면(기본) 아무것도 보이지 않습니다."))
-                    .font(.caption).foregroundColor(.secondary)
-                Toggle(L("Tools 메뉴와 ToolViewer"), isOn: $toolsMenu.offGuard("toolsmenu"))
-                Text(L("메뉴 막대의 윈도우 옆에 도구 창을 모은 Tools 메뉴를 둡니다. ToolViewer (⇧⌘T)는 도구 4개까지 한 화면에 보여 줍니다 (두 번째 모니터용). 끄면(기본) 메뉴는 예전 그대로입니다."))
-                    .font(.caption).foregroundColor(.secondary)
+                    })) {
+                    Text(L("Blackmagic HyperDeck"))
+                    Text(L("네트워크의 HyperDeck을 재생 장치로 씁니다 (Tools › HyperDeck, API HyperDeckPlay 등). 연결한 입력이 Program에 오르면 재생, 내려가면 정지합니다. 끄면(기본) 아무것도 보이지 않습니다."))
+                }
+                Toggle(isOn: $toolsMenu.offGuard("toolsmenu")) {
+                    Text(L("Tools 메뉴와 ToolViewer"))
+                    Text(L("메뉴 막대의 윈도우 옆에 도구 창을 모은 Tools 메뉴를 둡니다. ToolViewer (⇧⌘T)는 도구 4개까지 한 화면에 보여 줍니다 (두 번째 모니터용). 끄면(기본) 메뉴는 예전 그대로입니다."))
+                }
             }
             Section(L("충돌 안전망")) {
                 Toggle(L("Backstage: HongMix가 멈춰도 Talent Display·사회자 링크 유지, 자동 재시작"), isOn: Binding(
