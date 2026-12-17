@@ -1301,7 +1301,8 @@ final class SwitcherEngine {
         if !overlay, HyperDeckEngine.enabled { HyperDeckEngine.shared.goingLive(i.id) }   // linked deck rolls during the mix
         // [MultiLayout] on Program: animate in from what was there (a transition calls this before the swap)
         if !overlay, let ml = i as? MultiLayoutInput {
-            ml.enterAir(from: programID == i.id ? programBefore : programID, seconds: layoutAutoSeconds)
+            let prev = programID == i.id ? programBefore : programID
+            ml.enterAir(from: prev, seconds: layoutAutoSeconds, related: layoutRelatives(of: prev))
         }
         i.didGoLive()
         // vMix behaviour: media placed in a layer follows its parent onto Program/overlay.
@@ -1424,11 +1425,26 @@ final class SwitcherEngine {
     /// AUTO: the MultiLayout's box grows to full screen *during* the transition (same time), CUT: first, then the cut.
     @ObservationIgnored private var layoutAutoSeconds: Double?
 
+    /// Inputs a MultiLayout box may stand in for `id` when going on / off air: its original and the other
+    /// virtual copies of it, its visible layers, and the inputs that have it as a visible layer.
+    private func layoutRelatives(of id: UUID?) -> Set<UUID> {
+        guard let i = input(withID: id) else { return [] }
+        let root = (i as? VirtualInput)?.sourceID ?? i.id
+        var s: Set<UUID> = [root]
+        for x in inputs {
+            if (x as? VirtualInput)?.sourceID == root { s.insert(x.id) }
+            if x.layers.contains(where: { $0.visible && $0.inputID == i.id }) { s.insert(x.id) }
+        }
+        for l in i.layers where l.visible { if let c = l.inputID { s.insert(c) } }
+        s.remove(i.id)
+        return s
+    }
+
     private func afterLayoutExit(to incoming: UUID?, seconds auto: Double? = nil, _ action: @escaping () -> Void) {
         if layoutExitToken != nil { cancelLayoutExit(); action(); return }
         if let auto {
             guard let ml = input(withID: programID) as? MultiLayoutInput, incoming != programID,
-                  ml.exitAir(to: incoming, seconds: auto) != nil else { action(); return }
+                  ml.exitAir(to: incoming, seconds: auto, related: layoutRelatives(of: incoming)) != nil else { action(); return }
             action()
             // the transition may not start after all: never leave the MultiLayout showing only the grown box
             DispatchQueue.main.asyncAfter(deadline: .now() + auto + 0.5) { [weak self, weak ml] in
@@ -1438,7 +1454,7 @@ final class SwitcherEngine {
             return
         }
         guard let ml = input(withID: programID) as? MultiLayoutInput, incoming != programID,
-              let d = ml.exitAir(to: incoming), d > 0 else { action(); return }
+              let d = ml.exitAir(to: incoming, related: layoutRelatives(of: incoming)), d > 0 else { action(); return }
         let token = UUID()
         layoutExitToken = token
         DispatchQueue.main.asyncAfter(deadline: .now() + d) { [weak self] in

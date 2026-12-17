@@ -106,17 +106,17 @@ final class MultiLayoutInput: InputSource {
 
     /// Going on Program after `input`: its box grows out of the full screen, the others come in.
     /// `seconds`: the AUTO transition's time (the boxes move with it); nil = the scene's own time (CUT).
-    func enterAir(from input: UUID?, seconds: Double? = nil) {
+    func enterAir(from input: UUID?, seconds: Double? = nil, related: Set<UUID> = []) {
         guard multiLayout.animateOnAir else { return }
-        mlLock.lock(); player.enter(from: input, at: CACurrentMediaTime(), seconds: seconds); mlLock.unlock()
+        mlLock.lock(); player.enter(from: input, at: CACurrentMediaTime(), seconds: seconds, related: related); mlLock.unlock()
     }
 
     /// Program leaves for `input`: its box grows to full screen first. Returns the seconds to wait before
     /// switching (nil = switch at once).
-    func exitAir(to input: UUID?, seconds: Double? = nil) -> Double? {
+    func exitAir(to input: UUID?, seconds: Double? = nil, related: Set<UUID> = []) -> Double? {
         guard multiLayout.animateOnAir else { return nil }
         mlLock.lock(); defer { mlLock.unlock() }
-        return player.exit(to: input, at: CACurrentMediaTime(), seconds: seconds)
+        return player.exit(to: input, at: CACurrentMediaTime(), seconds: seconds, related: related)
     }
 
     /// Back to the live scene at once (after an exit, or when an exit's switch didn't happen).

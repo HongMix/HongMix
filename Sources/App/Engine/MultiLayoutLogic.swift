@@ -192,11 +192,15 @@ struct MLPlayer {
     private var top: Int?
     /// Per box: the input it showed before its input changed, and when (for the crossfade).
     private var inputWas: [(input: UUID?, at: Double)?] = Array(repeating: nil, count: MLScene.boxCount)
+    /// Going on / off air via a box that shows a *related* input (a virtual copy, or a layer of it): during the
+    /// animation that box crossfades from `from` to `to`, so the full-screen end matches the input switched to.
+    private var swap: (box: Int, from: UUID?, to: UUID?)?
 
     init(settings: MultiLayoutSettings) { self.settings = settings }
 
     mutating func take(scene index: Int, at t: Double) {
         override = nil
+        swap = nil
         guard settings.scenes.indices.contains(index) else { return }
         let now = boxes(at: t)
         from = (0..<MLScene.boxCount).map { k in now[k] }
@@ -219,15 +223,21 @@ struct MLPlayer {
     /// The MultiLayout goes on air after `input` (Cut / transition): the box showing that input starts full
     /// screen and moves to its place, the other boxes come in the live scene's way.
     /// `seconds`: the transition's time (AUTO), so the boxes move with it; nil = the scene's own time.
-    mutating func enter(from input: UUID?, at t: Double, seconds: Double? = nil) {
+    /// `related`: inputs that count as the same picture when no box shows `input` itself (see `swap`).
+    mutating func enter(from input: UUID?, at t: Double, seconds: Double? = nil, related: Set<UUID> = []) {
         if settings.scenes.indices.contains(settings.scene) { to = settings.scenes[settings.scene] }   // after an exit
         top = nil
+        swap = nil
         override = seconds
         guard let to else { return }
         from = (0..<MLScene.boxCount).map { k in
             let b = to.boxes[k]
             guard b.visible, let input, (b.input ?? settings.boxes[k].inputID) == input else { return nil }
             return MLBoxFrame(box: k, input: input, rect: .full, plain: 1)
+        }
+        if let input, from.allSatisfy({ $0 == nil }), let k = relatedBox(to, related) {
+            from[k] = MLBoxFrame(box: k, input: input, rect: .full, plain: 1)
+            swap = (k, input, to.boxes[k].input ?? settings.boxes[k].inputID)
         }
         instant = false
         start = t
@@ -236,11 +246,12 @@ struct MLPlayer {
     /// The switcher leaves this MultiLayout for `input`: if a box of the live scene shows it, that box grows
     /// to full screen on top and the others go (the scene's way). Returns how long that takes (then the
     /// switcher cuts), or nil when no box shows the input.
-    mutating func exit(to input: UUID?, at t: Double, seconds: Double? = nil) -> Double? {
+    mutating func exit(to input: UUID?, at t: Double, seconds: Double? = nil, related: Set<UUID> = []) -> Double? {
         guard let input, settings.scenes.indices.contains(settings.scene) else { return nil }
         let live = settings.scenes[settings.scene]
-        guard let k = (0..<MLScene.boxCount).first(where: { live.boxes[$0].visible && (live.boxes[$0].input ?? settings.boxes[$0].inputID) == input })
-        else { return nil }
+        let exact = (0..<MLScene.boxCount).first(where: { live.boxes[$0].visible && (live.boxes[$0].input ?? settings.boxes[$0].inputID) == input })
+        guard let k = exact ?? relatedBox(live, related) else { return nil }
+        swap = exact == nil ? (k, live.boxes[k].input ?? settings.boxes[k].inputID, input) : nil
         var out = live
         for j in 0..<MLScene.boxCount where j != k { out.boxes[j].visible = false }
         out.boxes[k].rect = .full
@@ -256,6 +267,7 @@ struct MLPlayer {
     /// Back to the live scene at once (an exit whose switch didn't happen, or the MultiLayout left Program).
     mutating func restoreLive(at t: Double) {
         override = nil
+        swap = nil
         guard settings.scenes.indices.contains(settings.scene) else { return }
         to = settings.scenes[settings.scene]
         from = Array(repeating: nil, count: MLScene.boxCount)
@@ -286,13 +298,25 @@ struct MLPlayer {
         if input != was.input { inputWas[k] = (was.input, t) }
     }
 
+    /// The first visible box of `scene` whose input is in `related`.
+    private func relatedBox(_ scene: MLScene, _ related: Set<UUID>) -> Int? {
+        (0..<MLScene.boxCount).first { k in
+            scene.boxes[k].visible && (scene.boxes[k].input ?? settings.boxes[k].inputID).map(related.contains) == true
+        }
+    }
+
     func frames(at t: Double) -> [MLBoxFrame] {
         var out: [MLBoxFrame] = []
         var all = boxes(at: t)
         if let top, let f = all[top] { all.remove(at: top); all.append(f) }
+        let dur = override ?? to?.seconds ?? 0
+        let p = dur > 0 && !instant ? min(1, max(0, (t - start) / dur)) : 1
         for f in all {
             guard let f else { continue }
-            if let w = inputWas[f.box], w.input != f.input, settings.inputFade > 0, t - w.at < settings.inputFade {
+            if let s = swap, s.box == f.box {
+                var new = f; new.input = s.to
+                if p < 1 { var old = f; old.input = s.from; new.opacity = f.opacity * p; out += [old, new] } else { out.append(new) }
+            } else if let w = inputWas[f.box], w.input != f.input, settings.inputFade > 0, t - w.at < settings.inputFade {
                 var old = f; old.input = w.input
                 var new = f; new.opacity = f.opacity * max(0, t - w.at) / settings.inputFade
                 out += [old, new]
