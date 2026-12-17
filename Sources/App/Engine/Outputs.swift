@@ -64,6 +64,12 @@ struct OutputConfig: Codable, Identifiable, Equatable {
     var hardwareEncoder: Bool = true
     /// Streams: constant bitrate instead of capped VBR (SRT/MPEG-TS also padded to a fixed rate).
     var cbr: Bool = false
+    /// 3.0.2 (#143): CEA-608 closed captions from Live Captions in the H.264 (streams and recordings). Off by default.
+    var ccEnabled = false
+    /// "original" (the spoken language) or "translation" (Live Captions' translation)
+    var ccSource = "original"
+    /// Closed captions can go into this output (streams and recordings, H.264).
+    var ccSupported: Bool { (kind == .stream || kind == .record) && videoCodec == "h264" }
 
     // recording
     var recordFolder: String = "~/Movies/HongMix"
@@ -261,6 +267,8 @@ extension OutputConfig {
         d.fmtInterlaced = c.value(.fmtInterlaced, d.fmtInterlaced)
         d.verifyTLS = c.value(.verifyTLS, d.verifyTLS)
         d.cbr = c.value(.cbr, d.cbr)
+        d.ccEnabled = c.value(.ccEnabled, d.ccEnabled)
+        d.ccSource = c.value(.ccSource, d.ccSource)
         d.source = try? c.decodeIfPresent(BusSource.self, forKey: .source)
         d.audioMinusInput = try? c.decodeIfPresent(UUID.self, forKey: .audioMinusInput)
         d.audioMinusInput2 = try? c.decodeIfPresent(UUID.self, forKey: .audioMinusInput2)
@@ -767,6 +775,20 @@ final class OutputChannel: ObservableObject, Identifiable {
 
     private let lock = OSAllocatedUnfairLock()   // 2.9.4 A17: render thread pushes; owner boost, never held across a close
     private var ffOut: OpaquePointer? { didSet { let v = ffOut; audioTargets.withLock { $0.ff = v } } }
+    /// 3.0.2 (#143): this run was opened with closed captions (cc608) — fixed until the output restarts.
+    private var ccOpened = false
+    /// Closed captions go out now (main thread: ffOut is set and cleared there).
+    var ccActive: Bool { ccOpened && ffOut != nil && config.ccEnabled }
+    enum CCPush { case sent, skipped, off }
+    /// Main thread. A line is skipped (not queued) when the output already holds more than the backlog limit.
+    func pushCC(_ pairs: [UInt16]) -> CCPush {
+        guard ccOpened, let f = ffOut else { return .off }
+        if Int(mc_output_cc_pending(f)) > ClosedCaptionFeed.backlogPairs { return .skipped }
+        let n = pairs.withUnsafeBufferPointer { mc_output_push_cc(f, $0.baseAddress, Int32($0.count)) }
+        return n > 0 ? .sent : .skipped
+    }
+    /// Pairs waiting in this output (-1 = no captions on this run).
+    var ccPending: Int { ffOut.map { Int(mc_output_cc_pending($0)) } ?? -1 }
     /// Status-callback context of ffOut (released after mc_output_close returns).
     private var ffBox: Unmanaged<OutputStatusBox>?
     /// Bumped on every start/stop. A status callback carries the generation it was opened with, so a
@@ -946,6 +968,8 @@ final class OutputChannel: ObservableObject, Identifiable {
             cfg.reconnect = c.kind == .stream ? 1 : 0
             cfg.hardware = c.hardwareEncoder ? 1 : 0
             cfg.cbr = c.kind == .stream && c.cbr ? 1 : 0
+            let cc = c.ccEnabled && c.ccSupported
+            cfg.cc608 = cc ? 1 : 0          // 3.0.2 (#143): off = the output is exactly as before
             cfg.pixelbuffer_input = 1
             cfg.delay_ms = Int32(c.effectiveDelaySeconds * 1000)
             var delayDir: UnsafeMutablePointer<CChar>? = nil
@@ -1015,6 +1039,7 @@ final class OutputChannel: ObservableObject, Identifiable {
             ffOut = h
             ffBox = box
             lock.unlock()
+            ccOpened = cc
         case .ndi:
             guard mc_ndi_available() != 0 else { return fail(L("NDI 런타임이 설치되어 있지 않음")) }
             guard let x = Self.externalFormat(c, program: format, programInterlaced: SwitcherEngine.liveInterlaced) else {

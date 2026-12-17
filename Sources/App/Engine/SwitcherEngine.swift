@@ -418,6 +418,8 @@ final class SwitcherEngine {
     let scheduler = Scheduler()
     let rundown = Rundown()
     let captions = CaptionEngine()
+    /// 3.0.2 (#143): finished caption lines → CEA-608 in the outputs that have closed captions on
+    let closedCaptions = ClosedCaptionFeed()
     let midi = MIDIControl()   // MIDI controllers (MIDIControl.swift)
     @ObservationIgnored private var appActivity: NSObjectProtocol?
     @ObservationIgnored private var pendingSwitchToken = UUID()
@@ -710,6 +712,7 @@ final class SwitcherEngine {
         TitleDeskEngine.shared.attach(self)
         ScoreboardClocks.shared.engine = self
         captions.engine = self
+        closedCaptions.engine = self
         midi.start(engine: self)   // MIDI: CoreMIDI client, mappings, LED tally
         ShortcutManager.shared.install(engine: self)
         PTZManager.shared.attach(engine: self)   // PTZ: "Move to preset when put in Preview" hook (PTZ.swift)

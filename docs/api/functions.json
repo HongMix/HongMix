@@ -13560,6 +13560,27 @@
   "safe": false
  },
  {
+  "name": "TestCaptionLine",
+  "section": "Test hooks",
+  "params": "Value",
+  "en": "Sends one finished Live Captions line (Value=line or line|translation; \"clear\" clears; \"off\" ends test mode) to the closed-caption outputs, without the recogniser. Returns sent/skipped counts and the pairs waiting per output.",
+  "ko": "인식기 없이 실시간 자막의 다 말한 한 줄(Value=문장 또는 문장|번역, \"clear\"는 지우기, \"off\"는 시험 끝)을 숨김 자막 출력으로 보냅니다. 보낸·건너뛴 줄 수와 출력마다 남은 양을 알려 줍니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.2",
+  "safe": false
+ },
+ {
   "name": "TestWindowIDs",
   "section": "Test hooks",
   "params": "",

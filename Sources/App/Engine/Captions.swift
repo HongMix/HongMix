@@ -263,6 +263,7 @@ final class CaptionEngine: ObservableObject {
                 currentBase += 1
                 if finals.count > 12 { finals.removeFirst(finals.count - 12) }
                 writeSRT(t, start: start, end: max(end, start + 0.5))
+                finishedLine(t)
             }
         } else {
             volatileText = t
@@ -300,6 +301,7 @@ final class CaptionEngine: ObservableObject {
         try? srtFile?.close(); srtFile = nil
         clearRows()
         publish("", "")
+        captionsCleared()      // closed captions: the last line doesn't stay on viewers' screens
         status = L("중지됨")
     }
 
@@ -407,6 +409,7 @@ final class CaptionEngine: ObservableObject {
                 && Date().timeIntervalSince(lastVoice) > settings.clearAfter {
                 clearRows()
                 publish("", "")
+                captionsCleared()
             }
             return
         }
@@ -431,6 +434,7 @@ final class CaptionEngine: ObservableObject {
             && Date().timeIntervalSince(lastVoice) > settings.clearAfter {
             clearRows()
             publish("", "")
+            captionsCleared()
         }
     }
 
@@ -758,6 +762,7 @@ final class CaptionEngine: ObservableObject {
     func clearCaptions() {
         clearRows()
         publish("", "")
+        captionsCleared()
     }
 
     /// Korean recognition that came back as only kana / hanzi is a wrong-language guess: drop it.
@@ -770,6 +775,23 @@ final class CaptionEngine: ObservableObject {
         }
         return foreign > 0 && (hangul == 0 || foreign > hangul)
     }
+
+    // MARK: closed captions (3.0.2, #143)
+
+    /// Translation language for closed captions, nil when translation is off (or failed this session).
+    var ccTranslationTarget: String? {
+        let t = translateTarget
+        return t.isEmpty || translationBroken ? nil : t
+    }
+    /// Test hook (TestCaptionLine): a fixed translation instead of the Translation framework.
+    static var testTranslation: ((String) -> String)?
+    /// One finished line, translated for closed captions (same session as the on-screen translation).
+    func translateLine(_ text: String, done: @escaping (String?) -> Void) {
+        if let t = Self.testTranslation { done(t(text)); return }
+        translate(text, done: done)
+    }
+    private func finishedLine(_ t: String) { engine?.closedCaptions.finished(t) }
+    private func captionsCleared() { engine?.closedCaptions.cleared() }
 
     private func translate(_ text: String, done: @escaping (String?) -> Void) {
         #if canImport(Translation)
@@ -856,6 +878,7 @@ final class CaptionEngine: ObservableObject {
 
     private func commit(_ text: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !t.isEmpty { finishedLine(t) }      // closed captions: whether or not an .srt is written
         guard !t.isEmpty, let fh = srtFile else { return }
         let end = Date().timeIntervalSince(sessionStart)
         srtIndex += 1

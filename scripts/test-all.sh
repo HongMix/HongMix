@@ -46,6 +46,7 @@ cc_plain() {
 run i18n python3 -I scripts/check-i18n.py
 run audio_ring cc_run audio_ring tests/audio_ring_test.c Sources/Core/mc_audio_ring.c -lpthread
 run audio_drift cc_run audio_drift tests/audio_drift_test.c Sources/Core/mc_audio_ring.c -lm
+run cc608 cc_run cc608 tests/cc608_test.c Sources/Core/mc_cc608.c -lpthread   # 3.0.2 (#143): caption ring + 608 rate
 # replay_store measures timing (no drops with a big queue): plain -O2, sanitizers slow it into false failures
 [ $TIMED = 1 ] && run replay_store cc_plain replay_store $(pkg-config --cflags libavcodec) tests/replay_store_test.c Sources/Core/mc_replay.c \
   $(pkg-config --libs libavcodec libswscale libavutil) -framework CoreVideo -framework CoreFoundation
@@ -59,6 +60,8 @@ for f in tests/*/run.sh; do
   run "$d" bash "$f" "$OUT/$d"
 done
 run core bash scripts/test-core.sh
+[ $TIMED = 1 ] && run cc608_core bash tests/cc608_core_test.sh   # 3.0.2 (#143): captions in H.264 read back (real time, ~45 s)
+[ $TIMED = 0 ] && skip cc608_core
 if [ $QUICK = 0 ] && [ $TIMED = 1 ]; then
   run loop_gap bash tests/loop_gap_test.sh
   run split bash tests/split_test.sh

@@ -604,6 +604,10 @@ extension OutputEditor {
             StreamBox(title: L("고급")) { streamAdvanced }
                 .fixedSize(horizontal: false, vertical: true)
                 .disabled(output.running)
+            StreamBox(title: L("숨김 자막 (CC)")) {      // 3.0.2 (#143)
+                ClosedCaptionSection(output: output, captions: engine.captions, feed: engine.closedCaptions, compact: true)
+            }
+            .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .padding(14)

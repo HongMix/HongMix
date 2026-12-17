@@ -1,6 +1,7 @@
 // FFmpeg-based output: RTMP/RTMPS (FLV), SRT/UDP (MPEG-TS) streaming and file recording.
 // Video encoders prefer VideoToolbox (h264/hevc/prores) and fall back to software.
 #include "mc_core.h"
+#include "mc_cc608.h"
 #include "mc_util.h"
 #define MC_SRT_INTERNAL 1
 #include "mc_srt.h"
@@ -46,6 +47,7 @@ static void pb_release(void *pb) {
 }
 
 struct mc_output {
+    mc_cc608 *cc;                 /* 3.0.2 (#143): CEA-608 closed captions (H.264 only); NULL = off */
     mc_output_config cfg;
     char *url, *format, *vcodec;
     mc_status_cb status_cb;
@@ -1347,6 +1349,57 @@ static void open_timing_bsf(mc_output *o, osession *s) {
     s->vbsf = b;
 }
 
+/* 3.0.2 (#143): CEA-608 closed captions. Each encoded H.264 frame of an output with captions on gets one
+   A/53 cc_data triple as an SEI NAL (user_data_registered_itu_t_t35, "GA94"), put right before the frame's first
+   slice. Done on the encoded packet, not through FFmpeg's a53cc: FFmpeg 9's VideoToolbox encoder fails the frame
+   ("Invalid data") when it appends captions to an SEI that VideoToolbox wrote itself. Any problem here leaves
+   the packet as it was (the frame always goes out). Packets are Annex B (VideoToolbox/x264 in FFmpeg). */
+static size_t cc_sei_nal(const uint8_t t[3], uint8_t *out) {
+    const uint8_t payload[14] = {0xB5, 0x00, 0x31, 'G', 'A', '9', '4', 0x03, 0x40 | 1, 0x00, t[0], t[1], t[2], 0xFF};
+    uint8_t raw[2 + sizeof payload + 1];
+    size_t n = 0;
+    raw[n++] = 0x04;                       /* payloadType 4 */
+    raw[n++] = (uint8_t)sizeof payload;    /* payloadSize 14 */
+    memcpy(raw + n, payload, sizeof payload); n += sizeof payload;
+    raw[n++] = 0x80;                       /* rbsp trailing bits */
+    size_t o = 0;
+    out[o++] = 0; out[o++] = 0; out[o++] = 0; out[o++] = 1; out[o++] = 0x06;   /* start code, nal_unit_type 6 */
+    int zeros = 0;
+    for (size_t i = 0; i < n; i++) {       /* emulation prevention */
+        if (zeros >= 2 && raw[i] <= 3) { out[o++] = 0x03; zeros = 0; }
+        out[o++] = raw[i];
+        zeros = raw[i] == 0 ? zeros + 1 : 0;
+    }
+    return o;
+}
+
+static void insert_cc(mc_output *o, osession *s, AVPacket *pkt) {
+    if (!o->cc || !s->venc || s->venc->codec_id != AV_CODEC_ID_H264 || !pkt->data || pkt->size < 5) return;
+    uint8_t t[3];
+    mc_cc608_next(o->cc, t);               /* one slot per frame (no B-frames: packet order = frame order) */
+    const uint8_t *d = pkt->data;
+    int at = -1;
+    for (int i = 0; i + 3 < pkt->size; i++) {   /* first VCL NAL (1 = slice, 5 = IDR), 3- or 4-byte start code */
+        if (d[i] == 0 && d[i + 1] == 0 && d[i + 2] == 1) {
+            int type = d[i + 3] & 0x1F;
+            if (type == 1 || type == 5) { at = (i > 0 && d[i - 1] == 0) ? i - 1 : i; break; }
+            i += 2;
+        }
+    }
+    if (at < 0) return;
+    uint8_t nal[40];
+    size_t nn = cc_sei_nal(t, nal);
+    AVPacket *np = av_packet_alloc();
+    if (!np) return;
+    if (av_new_packet(np, pkt->size + (int)nn) < 0 || av_packet_copy_props(np, pkt) < 0) { av_packet_free(&np); return; }
+    memcpy(np->data, d, (size_t)at);
+    memcpy(np->data + at, nal, nn);
+    memcpy(np->data + at + nn, d + at, (size_t)(pkt->size - at));
+    av_packet_unref(pkt);
+    av_packet_move_ref(pkt, np);
+    av_packet_free(&np);
+}
+
 static int write_packets(mc_output *o, osession *s, AVCodecContext *enc, AVStream *st) {
     AVPacket *pkt = av_packet_alloc();
     int ret = 0;
@@ -1357,6 +1410,7 @@ static int write_packets(mc_output *o, osession *s, AVCodecContext *enc, AVStrea
             break;
         }
         if (ret < 0) break;
+        if (enc == s->venc) insert_cc(o, s, pkt);      /* 3.0.2 (#143): off = returns at once */
         if (enc == s->venc && s->vbsf) {
             // 1 packet in, 1 out (header rewrite); a packet the filter rejects is passed through as is
             AVPacket *raw = av_packet_clone(pkt);
@@ -2003,6 +2057,7 @@ mc_output *mc_output_open(const mc_output_config *cfg, mc_status_cb status_cb, v
     o->status_cb = status_cb;
     o->user = user;
     o->is_network = strstr(o->url, "://") != NULL && strncmp(o->url, "file:", 5) != 0;
+    if (cfg->cc608 && !cfg->packet_cb) o->cc = mc_cc608_new(cfg->fps_num, cfg->fps_den);   /* 3.0.2 (#143) */
     pthread_mutex_init(&o->lock, NULL);
     pthread_mutex_init(&o->srt_lock, NULL);
     pthread_cond_init(&o->cond, NULL);
@@ -2014,6 +2069,7 @@ mc_output *mc_output_open(const mc_output_config *cfg, mc_status_cb status_cb, v
     avformat_network_init();
     if (pthread_create(&o->thread, NULL, output_thread, o) != 0) {
         for (int i = 0; i < VQ_SLOTS; i++) free(o->vq[i].data);
+        mc_cc608_free(o->cc);
         free(o->url);
         free(o->format);
         free(o->vcodec);
@@ -2151,7 +2207,17 @@ void mc_output_close(mc_output *o) {
     free(o->mirror_dir);
     free(o->spill_dir);
     free(o->backup_path);
+    mc_cc608_free(o->cc);      /* after the join: the output thread no longer reads it */
     free(o);
+}
+
+/* 3.0.2 (#143): closed captions. Same thread rules as push_video (the caller owns `o` until close). */
+int mc_output_push_cc(mc_output *o, const uint16_t *pairs, int n) {
+    return o && o->cc ? mc_cc608_push(o->cc, pairs, n) : 0;
+}
+
+int mc_output_cc_pending(mc_output *o) {
+    return o && o->cc ? mc_cc608_pending(o->cc) : -1;
 }
 
 int mc_output_split(mc_output *o, const char *new_path) {

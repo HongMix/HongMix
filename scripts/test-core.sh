@@ -19,7 +19,7 @@ mkdir -p build
 "$FFMPEG" -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=640x360:rate=30 \
   -f lavfi -i sine=frequency=440:sample_rate=44100 -t 4 -c:v libx264 -pix_fmt yuv420p -c:a aac /tmp/mc_src.mp4
 SRTD="$HOMEBREW_PREFIX/opt/srt"
-cc -std=gnu11 -O2 -ISources/Core -I"$SRTD/include" tests/core_test.c Sources/Core/mc_input.c Sources/Core/mc_output.c \
+cc -std=gnu11 -O2 -ISources/Core -I"$SRTD/include" tests/core_test.c Sources/Core/mc_input.c Sources/Core/mc_output.c Sources/Core/mc_cc608.c \
   Sources/Core/mc_pixel.c Sources/Core/mc_srt.c -L"$SRTD/lib" -lsrt -Wl,-rpath,"$SRTD/lib" -o $OUT $(pkg-config --cflags --libs $PKG) -Wl,-rpath,$FFP/lib -lpthread -lm \
   $( [ "$(uname)" = Darwin ] && echo "-framework VideoToolbox -framework CoreVideo -framework CoreMedia -framework CoreFoundation" )
 # Check the exit status explicitly (and keep the log for the encoder line): a failed run must fail the script.

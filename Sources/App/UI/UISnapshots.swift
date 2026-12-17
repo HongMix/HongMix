@@ -350,6 +350,15 @@ enum UISnapshots {
             return view(OutputEditor(output: OutputChannel(config: c)).environment(engine).frame(width: 740, height: 1000),
                         size: NSSize(width: 740, height: 1000), to: path)   // 3.0.0: the Outputs sheet's stream editor minimum (was 620)
         default:
+            // 3.0.2 (#143): "outputeditor:<output name>[:height]" — Edit Output of that output as it is now (running or
+            // not), 740 wide like the Outputs sheet's editor
+            if name.hasPrefix("outputeditor:") {
+                let p = name.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+                guard let o = engine.outputs.first(where: { $0.config.name == p[1] }) else { return "No output \(p[1])" }
+                let h = CGFloat(p.count > 2 ? Double(p[2]) ?? 1000 : 1000)
+                return view(OutputEditor(output: o).environment(engine).frame(width: 740, height: h),
+                            size: NSSize(width: 740, height: h), to: path)
+            }
             // "inputmonitor-<n>": open the monitor window of input n (captured from the screen — it shows video)
             // "props-<n>-<tab>": Input Settings of input n on a tab (3 = Position, 6 = Layers) — 2.1.4
             let parts = name.lowercased().split(separator: "-")

@@ -102,7 +102,7 @@ enum APIProcessor {
 
     /// Returns nil on success, or an error message.
     /// Test hooks and diagnostics: they click, read or write anywhere, so only from this Mac.
-    static let localOnly: Set<String> = ["testwindowids", "testslowdisk", "testblockmain", "scrollwindowtoend", "testfeatureoff", "nonmodalpress", "testrestorebackup", "testguestcall", "titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
+    static let localOnly: Set<String> = ["testcaptionline", "testwindowids", "testslowdisk", "testblockmain", "scrollwindowtoend", "testfeatureoff", "nonmodalpress", "testrestorebackup", "testguestcall", "titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
                                          "snapshotview", "clickwindow", "dragwindow", "snapshotwindow",
                                          "testscreenschanged", "showfocusapproval", "avsyncopen", "avsyncclose",
                                          "testreframeoutput", "keywindow", "typewindow", "doubleclickwindow",
@@ -1362,6 +1362,20 @@ enum APIProcessor {
             b.performClick(nil)
         case "testreopen":       // HongMix test hook (#139 QC): what a Dock-icon click does → "shown" / "nothing to show"
             return SwitcherCloseButton.showSwitcher() ? "shown" : "nothing to show"
+        case "testcaptionline":  // HongMix test hook (3.0.2 #143 QC): Value=line[|translation] as a finished Live Captions line
+                                 // (no recogniser, no Translation framework), "clear" = the caption cleared → sent/skipped/pending per output
+            let feed = e.closedCaptions
+            ClosedCaptionFeed.testCaptionsRunning = value != "off"
+            if value == "off" { return nil }
+            if value == "clear" { feed.cleared() }
+            else {
+                let parts = value.components(separatedBy: "|")
+                let tr = parts.count > 1 ? parts[1] : nil
+                CaptionEngine.testTranslation = { tr ?? $0 }
+                feed.finished(parts[0])
+            }
+            let pend = e.outputs.map { "\($0.config.name)=\($0.ccPending)" }.joined(separator: ",")
+            return "sent=\(feed.sentLines);skipped=\(feed.skipped);pending=\(pend)"
         case "testwindowids":    // HongMix test hook (3.0.2 QC): every window's identifier ("+" visible, "-" not), app hidden or not
             let ids = NSApp.windows.compactMap { w in w.identifier.map { (w.isVisible ? "+" : "-") + $0.rawValue } }
             return (NSApp.isHidden ? "hidden;" : "shown;") + ids.joined(separator: ",")

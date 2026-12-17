@@ -174,6 +174,8 @@ typedef struct {
     int cbr;                      // streams: constant bitrate (VideoToolbox constant_bit_rate / x264 nal-hrd cbr;
                                   // MPEG-TS/SRT also padded to a fixed muxrate). 0 = capped VBR (default).
                                   // Falls back to capped VBR with a warning when the encoder can't do CBR.
+    int cc608;                    // 3.0.2 (#143): CEA-608 closed captions in H.264 (A/53 SEI), fed by mc_output_push_cc.
+                                  // 0 = off (default): the output is exactly as before.
 } mc_output_config;
 
 #define MC_MAX_XTRACKS 8
@@ -209,6 +211,11 @@ void mc_output_close(mc_output *out);
 /* Broadcast delay "dump": throw away everything held back (from the newest keyframe on, the output
    goes out live) and stop delaying until the output restarts. */
 void mc_output_dump_delay(mc_output *out);
+/* 3.0.2 (#143): CEA-608 byte pairs (odd parity set) for an output opened with cc608 = 1. All or nothing:
+   returns n, or 0 (no room / captions off). One producer thread. */
+int mc_output_push_cc(mc_output *out, const uint16_t *pairs, int n);
+/* Pairs still waiting to go out; -1 = captions off for this output. */
+int mc_output_cc_pending(mc_output *out);
 /* "New file every N min" without a gap: at the next video frame (forced keyframe) the recording
    continues in new_path with the same video encoder — no frame or sample lost; each file's timestamps
    start at 0 and its audio is cut on the same instant. Files only (not streams, not with a delay):

@@ -4414,5 +4414,19 @@
   "[새로 만들기] 후 기능 켜기 창 열기": "Open Turn On Features after [New]",
   "새 프로젝트를 만든 뒤 기능 켜기 창을 띄워, 이번 방송에 쓸 기능을 바로 고르게 합니다. 끄면(기본) 아무 창도 뜨지 않습니다.": "After a new project is created, opens the Turn On Features window so you can pick this show's features right away. Off (default): no window opens.",
   "처음이세요? 여기서 시작하세요": "New here? Start here",
-  "쓸 기능(리플레이, 자막, 타이틀, 원격 게스트…)을 여기서 켜고 엽니다. 나중에도 ⌘N으로 열 수 있습니다.": "Turn on and open the features you need (Replay, Captions, Titles, Remote Guests…). You can open this later with ⌘N."
+  "쓸 기능(리플레이, 자막, 타이틀, 원격 게스트…)을 여기서 켜고 엽니다. 나중에도 ⌘N으로 열 수 있습니다.": "Turn on and open the features you need (Replay, Captions, Titles, Remote Guests…). You can open this later with ⌘N.",
+  "숨김 자막 (CC)": "Closed Captions",
+  "숨김 자막(CC) 넣기": "Embed closed captions (CC)",
+  "실시간 자막의 다 말한 문장만 영상 안(CEA-608)에 넣습니다. 화면 자막(Program)이 없어도 나갑니다. 시청자가 플레이어의 CC 버튼으로 켭니다. YouTube는 스트림 설정 › 자막을 \"내장 608/708\"로 두세요.": "Embeds only finished lines from Live Captions in the video (CEA-608). Works without captions on Program. Viewers turn them on with the player's CC button. On YouTube, set Stream settings › Captions to \"Embedded 608/708\".",
+  "보낼 자막": "Captions to send",
+  "원문 (%@)": "Original (%@)",
+  "번역 (%@)": "Translation (%@)",
+  "번역 (끔)": "Translation (off)",
+  "숨김 자막은 H.264에서만 넣을 수 있습니다.": "Closed captions can be embedded in H.264 only.",
+  "%@ 자막은 CEA-608로 보낼 수 없습니다 (608은 영어·서유럽 글자만). 이 출력에는 자막이 나가지 않습니다. 실시간 자막에서 번역(예: English)을 켜고 '번역'을 고르세요. 한국어 등 다른 글자의 CC(CEA-708)는 다음 단계입니다.": "%@ can't be sent as CEA-608 (608 has English and Western European letters only). No captions go out on this output. Turn on translation (e.g. English) in Live Captions and choose 'Translation'. CC in Korean and other scripts (CEA-708) comes in a later step.",
+  "번역이 꺼져 있어 보낼 문장이 없습니다. 도구 › 자막…에서 번역할 언어를 고르세요.": "Translation is off, so there are no lines to send. Choose a translation language in Tools › Captions…",
+  "실시간 자막이 꺼져 있어 보낼 문장이 없습니다. 도구 › 자막…에서 시작하세요.": "Live Captions are off, so there are no lines to send. Start them in Tools › Captions…",
+  "자막 켜짐 — 아직 보낸 줄 없음": "Captions on — no line sent yet",
+  "자막 켜짐 — 마지막 줄 %@초 전 보냄": "Captions on — last line sent %@ s ago",
+  "출력을 시작하면 자막을 넣습니다.": "Captions are embedded once the output starts."
 }

@@ -13,7 +13,7 @@ FFMPEG="$FFP/bin/ffmpeg"; [ -x "$FFMPEG" ] || FFMPEG=ffmpeg
 FFPROBE="$FFP/bin/ffprobe"; [ -x "$FFPROBE" ] || FFPROBE=ffprobe
 SRTD="$HOMEBREW_PREFIX/opt/srt"
 W="${TMPDIR:-/tmp}/hm-stream-soak"; rm -rf "$W"; mkdir -p "$W"
-cc -std=gnu11 -O2 -ISources/Core -I"$SRTD/include" tests/delay_reconnect_test.c Sources/Core/mc_output.c \
+cc -std=gnu11 -O2 -ISources/Core -I"$SRTD/include" tests/delay_reconnect_test.c Sources/Core/mc_output.c Sources/Core/mc_cc608.c \
   Sources/Core/mc_pixel.c Sources/Core/mc_srt.c -L"$SRTD/lib" -lsrt -Wl,-rpath,"$SRTD/lib" -o "$W/tx" \
   $(pkg-config --cflags --libs $PKG) -Wl,-rpath,$FFP/lib -lpthread -lm \
   -framework VideoToolbox -framework CoreVideo -framework CoreMedia -framework CoreFoundation || exit 1

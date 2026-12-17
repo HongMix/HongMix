@@ -398,12 +398,14 @@ struct OutputEditor: View {
                 if !OutputEditor.snapshotLower { Group { streamFields }.disabled(output.running) }
                 ReframeSection(output: output)
                 streamQualitySection
+                ClosedCaptionSection(output: output, captions: engine.captions, feed: engine.closedCaptions)   // 3.0.2 (#143)
                 Section { delayRows }.disabled(output.running)
                 backupSection.disabled(output.running)
             case .record:
                 Group { recordFields }.disabled(output.running)
                 ReframeSection(output: output)
                 Group { encoderFields }.disabled(output.running)
+                ClosedCaptionSection(output: output, captions: engine.captions, feed: engine.closedCaptions)   // 3.0.2 (#143)
             case .ndi:
                 Section("NDI") {
                     TextField(L("NDI 소스 이름"), text: $output.config.ndiName)
