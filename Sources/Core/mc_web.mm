@@ -507,6 +507,11 @@ int mc_web_init(void) {
     CefString(&s.root_cache_path) = std::string([cache UTF8String]);
     CefString(&s.cache_path) = std::string([[cache stringByAppendingPathComponent:@"Default"] UTF8String]);
     CefString(&s.locale) = "ko";
+    // diagnostics only: HONGMIX_CEF_DEBUG_PORT=9222 opens the DevTools protocol on 127.0.0.1 (off by default)
+    if (const char *dbg = getenv("HONGMIX_CEF_DEBUG_PORT")) {
+        int port = atoi(dbg);
+        if (port >= 1024 && port <= 65535) s.remote_debugging_port = port;
+    }
 
     // the one delayed-work timer, before CefInitialize (which may already ask for work): created disarmed (far
     // future), armed by moving its fire date
