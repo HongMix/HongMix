@@ -255,10 +255,14 @@ struct SlideControls: View {
 /// a 0.25 s timer). A plain timer updates only the views that read the date.
 struct TickerContext { let date: Date }
 
+/// Non-generic on purpose: setting a `ViewState<Date>` rebuilt its generic key path at runtime on every tick,
+/// which showed up as a large share of the main thread with many tickers on screen.
+final class TickerClock: ObservableObject { @Published var now = Date() }
+
 struct Ticker<Content: View>: View {
     let seconds: Double
     private let content: (TickerContext) -> Content
-    @ViewState private var now = Date()
+    @StateObject private var clock = TickerClock()
 
     init(every seconds: Double, @ViewBuilder content: @escaping (TickerContext) -> Content) {
         self.seconds = seconds
@@ -267,14 +271,15 @@ struct Ticker<Content: View>: View {
 
     var body: some View {
         // task(id:) restarts only when the period changes, not on every parent update
-        content(TickerContext(date: now)).task(id: seconds) {
-            now = Date()
+        content(TickerContext(date: clock.now)).task(id: seconds) {
+            // a new view's clock is already current; only a restart (period changed) needs a fresh date now
+            if Date().timeIntervalSince(clock.now) >= 0.05 { clock.now = Date() }
             while !Task.isCancelled {
                 // on the period's boundary (a clock turns at the full second, like the wall clock) and without drift
                 let t = Date().timeIntervalSinceReferenceDate
                 let wait = (t / seconds).rounded(.down) * seconds + seconds - t
                 try? await Task.sleep(for: .seconds(max(0.01, wait)))
-                now = Date()
+                clock.now = Date()
             }
         }
     }
