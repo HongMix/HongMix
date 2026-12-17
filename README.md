@@ -85,6 +85,19 @@
 - ✔ **Measured, not guessed:** a built-in Test Signal reads A/V offset and left/right on any path, to the frame
 - ✔ **Your muscle memory works:** the familiar switcher layout and shortcuts, plus an HTTP / TCP API and our own Companion module
 
+## New in 3.0.2
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/cc-record-en.png" width="420" alt="Edit Output, Closed Captions section on a recording"><br><b>Closed captions (CC) in your stream and recordings</b><br>Per output: <b>Embed closed captions (CC)</b> puts the finished lines of Live Captions into the H.264 video as CEA-608, the captions viewers turn on with the player's CC button. Works on RTMP / SRT streams and MOV / MP4 / TS recordings, with or without captions on Program. Send the original or the translation. If captions fall more than 6 s behind, later lines are skipped so they never drift away from the show.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/cc-stream-en.png" width="420" alt="Stream output editor with the Closed Captions box"><br><b>Same switch in the stream editor</b><br>The stream editor gets its own Closed Captions box under Advanced, with what goes out and when the last line went. Off by default; HEVC outputs show why it can't be turned on.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/cc-korean-warning-en.png" width="420" alt="Warning: Korean can't be sent as CEA-608"><br><b>Tells you when a language can't go out</b><br>CEA-608 carries English and Western European letters only. For Korean, Japanese, Chinese or Cyrillic speech the output says so and suggests sending the translation instead (CEA-708 comes later).</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/features-hint-en.png" width="420" alt="Start window with the first-launch note on Turn On Features"><br><b>A first-launch pointer to Turn On Features</b><br>The very first time, the start window points at <b>Turn On Features…</b> once, then never again. Settings › General can also open that window after every <b>[New]</b> (off by default).</td>
+  </tr>
+</table>
+
 ## What it can do
 
 <table>
@@ -260,6 +273,7 @@ Numbers from our own test runs on an Apple Silicon MacBook. Your Mac, sources an
 
 ## Known limits
 
+- **Closed captions are CEA-608 only** (English and Western European letters), H.264 streams and recordings only; not on NDI, DeckLink or HEVC yet. Checked by reading them back from recordings and local RTMP / SRT loopback streams, not yet on YouTube or a real player.
 - **Interlaced is for DeckLink and NDI only.** Recording, streams and MultiView stay progressive at the same rate.
 - **Automatic recovery needs Backstage**, which is off by default (**Settings › General › Crash safety net**). Bringing streams and recordings back after a restart is a separate switch (**After a restart, resume streams, recordings and overlays**), also off by default. Quitting from the menu never triggers a restore, and Replay recording is not restarted.
 - **Interlaced output has not yet been checked on a real DeckLink card in this round**; HyperDeck, Videohub and X-Touch were tested with simulated devices. Reports from real hardware are very welcome.
@@ -269,6 +283,7 @@ Numbers from our own test runs on an Apple Silicon MacBook. Your Mac, sources an
 
 ## Latest version
 
+> **3.0.2** (not released yet): closed captions (CEA-608) per stream / recording output, first-launch pointer to Turn On Features, option to open it after [New].<br>
 > **3.0.1** (latest release): H Titles (PSD / AI / Lottie / AE import), Try a Demo Project, Find Path for data sources, Virtual PTZ joystick, recent projects, Restore a previous session, Turn On Features (⌘N), [New] button that asks first, stability fixes.<br>
 > **3.0.0** (includes the unreleased 2.9.6): ME 2, Camera Control (CCU), Virtual PTZ, H Title Desk, data-driven titles, vMix GT import, RTMPS certificate check, lip sync for network inputs, Audio Player, Replay → Program with stingers, smoother tiles.<br>
 > **2.9.1** (includes 2.9.0): A/V Sync Measure (flash + beep, or Lip Sync Check from faces), per-input audio delay up to 6 s with a slider, NDI health, phone pages (push, tally vibrate, home-screen app, roles), new-version notice, lighter input tiles (0 drops vs 34 in the same 15-min stress test).<br>
