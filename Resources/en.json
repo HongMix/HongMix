@@ -4410,5 +4410,13 @@
   "H 타이틀 데스크: 그 타이틀이 이미 다른 곳에 나가고 있어 TAKE하지 않았습니다": "H Title Desk: that title is already on air elsewhere, so the TAKE was skipped",
   "다른 프로젝트 열기·되살리기는 모든 출력을 멈춥니다. 출력이 켜져 있으면 한 번 더 묻습니다. 새로 만들기는 이 설정과 상관없이 항상 묻습니다.": "Opening or restoring another project stops every output. While outputs run, it asks once more. New always asks, whatever this setting.",
   "파일이 10초째 열리지 않습니다 — 디스크가 응답하는지, macOS가 폴더 접근을 묻고 있지 않은지 확인하세요": "The file hasn't opened for 10 s — check that the disk is answering and that macOS isn't asking for folder access",
-  "디스크가 응답하지 않습니다 (네트워크·외장 디스크 확인)": "The disk isn't answering (check the network or external disk)"
+  "디스크가 응답하지 않습니다 (네트워크·외장 디스크 확인)": "The disk isn't answering (check the network or external disk)",
+  "네트워크로 연결하는 방법": "How to connect over the network",
+  "X-Touch를 네트워크로 연결하기": "Connecting the X-Touch over the network",
+  "1. X-Touch: 채널 1의 SELECT를 누른 채 전원을 켜고 설정에서 Mode = MC, Ifc = Network, Role = Slave, 포트 5004로 설정합니다.": "1. X-Touch: hold SELECT of channel 1 while switching it on, and in setup choose Mode = MC, Ifc = Network, Role = Slave, port 5004.",
+  "2. Mac: '오디오 MIDI 설정'을 열고 '윈도우 → MIDI 스튜디오 보기'를 선택한 뒤 도구 막대의 지구본 아이콘을 누릅니다 (MIDI 네트워크 설정).": "2. Mac: open 'Audio MIDI Setup', choose 'Window → Show MIDI Studio', then click the globe icon in the toolbar (MIDI Network Setup).",
+  "3. '새 세션 만들기 → RTP'를 고르고 켭니다. 세션 이름을 'X-Touch'로 바꾸면 HongMix가 자동으로 찾습니다. 연결 정책: 모든 사람.": "3. Choose 'Create New Session → RTP' and switch it on. Rename the session to 'X-Touch' and HongMix finds it by itself. Connection policy: Anyone.",
+  "4. '추가'로 X-Touch의 IP 주소와 포트 5004를 넣고, 그 항목을 선택한 뒤 '연결'을 누릅니다. X-Touch가 '연결된 피어'에 보이면 성공입니다.": "4. Click 'Add', enter the X-Touch's IP address and port 5004, select that entry and click 'Connect'. When the X-Touch shows under 'Connected peers', it works.",
+  "5. HongMix: 위의 'MIDI 포트'에서 그 세션을 고르세요 (이름이 'X-Touch'이면 자동).": "5. HongMix: pick that session under 'MIDI port' above (automatic when it is named 'X-Touch').",
+  "네트워크 MIDI 2가 아니라 RTP를 고르세요. Mac을 다시 시작한 뒤에는 '연결'을 다시 눌러야 할 수 있습니다.": "Pick RTP, not Network MIDI 2. After restarting the Mac you may have to click 'Connect' again."
 }
