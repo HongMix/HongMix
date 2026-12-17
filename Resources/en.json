@@ -4486,5 +4486,7 @@
   "3. '새 세션 만들기 → RTP'를 고르고 켭니다. 세션 이름을 'X-Touch'로 바꾸면 HongMix가 자동으로 찾습니다. 연결 정책: 모든 사람.": "3. Choose 'Create New Session → RTP' and switch it on. Rename the session to 'X-Touch' and HongMix finds it by itself. Connection policy: Anyone.",
   "4. '추가'로 X-Touch의 IP 주소와 포트 5004를 넣고, 그 항목을 선택한 뒤 '연결'을 누릅니다. X-Touch가 '연결된 피어'에 보이면 성공입니다.": "4. Click 'Add', enter the X-Touch's IP address and port 5004, select that entry and click 'Connect'. When the X-Touch shows under 'Connected peers', it works.",
   "5. HongMix: 위의 'MIDI 포트'에서 그 세션을 고르세요 (이름이 'X-Touch'이면 자동).": "5. HongMix: pick that session under 'MIDI port' above (automatic when it is named 'X-Touch').",
-  "네트워크 MIDI 2가 아니라 RTP를 고르세요. Mac을 다시 시작한 뒤에는 '연결'을 다시 눌러야 할 수 있습니다.": "Pick RTP, not Network MIDI 2. After restarting the Mac you may have to click 'Connect' again."
+  "네트워크 MIDI 2가 아니라 RTP를 고르세요. Mac을 다시 시작한 뒤에는 '연결'을 다시 눌러야 할 수 있습니다.": "Pick RTP, not Network MIDI 2. After restarting the Mac you may have to click 'Connect' again.",
+  "바에서 제거": "Remove from bar",
+  "사용한 도구를 아래 바에 표시": "Show used tools on the bottom bar"
 }

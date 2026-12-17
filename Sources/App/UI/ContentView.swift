@@ -995,10 +995,18 @@ struct BottomBar: View {
     @AppStorage(GuestCallEngine.enabledKey) private var remoteGuests = false   // Settings › Remote Guests
     @ObservedObject private var mixerDock = MixerDock.shared
     @AppStorage(ModulesLayout.key) private var modulesOn = false
+    @AppStorage(BarTools.key) private var barTools = ""
+    @AppStorage(BarTools.onKey) private var barToolsOn = false   // option, off: tools stay in ⋯ Tools only (2.9.5)
     @Environment(SwitcherEngine.self) var engine
     @Environment(\.openWindow) private var openWindow
     @Binding var sheet: SheetRequest?
     @Binding var outputsSheet: OutputKind?
+
+    /// Opens a tool from ⋯ Tools; with the option on it gets a bar button from then on.
+    private func openTool(_ id: String) {
+        openWindow(id: id)
+        if barToolsOn { barTools = BarTools.adding(id, to: barTools) }
+    }
     @ViewState private var utilitySheet: UtilitySheet?
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -1048,6 +1056,10 @@ struct BottomBar: View {
             // 2.9.5 (승훈): PTZ, Talent Cue, Video Cue, MultiLayouts, Remote Guests moved into Tools
             ToolBarWindowButton(title: "MultiView", symbol: "rectangle.split.3x3", windowID: "multiview",
                                 help: L("MultiView — 레이아웃 · 칸마다 화면 선택 · 여러 개 만들어 모니터에 보내기"))
+            ForEach(BarTools.pinned(barToolsOn ? barTools : "").filter { $0.id != "videocall" || remoteGuests }, id: \.id) { t in
+                ToolBarWindowButton(title: t.title, symbol: t.symbol, windowID: t.id, help: t.title)
+                    .contextMenu { Button(L("바에서 제거")) { barTools = BarTools.removing(t.id, from: barTools) } }
+            }
             Spacer()
             // 2.9.6 (승훈): Audio Mixer toggle and ⋯ Tools sit at the right end of the bar
             Button {
@@ -1070,13 +1082,14 @@ struct BottomBar: View {
                 Button(L("MultiCorder 설정…")) { utilitySheet = .multiCorder }
                 Button(L("모든 출력 보기…")) { utilitySheet = .allOutputs }
                 Divider()
-                Button("PTZ") { openWindow(id: "ptz") }
-                Button("Camera Control (CCU)") { openWindow(id: "ccu") }
-                Button("Talent Cue") { openWindow(id: "talentcue") }
-                Button("Video Cue") { openWindow(id: "videocue") }
-                Button(L("H 타이틀 데스크")) { openWindow(id: "titledesk") }
-                Button("MultiLayouts") { openWindow(id: "multilayouts") }
-                if remoteGuests { Button("Remote Guests") { openWindow(id: "videocall") } }
+                Button("PTZ") { openTool("ptz") }
+                Button("Camera Control (CCU)") { openTool("ccu") }
+                Button("Talent Cue") { openTool("talentcue") }
+                Button("Video Cue") { openTool("videocue") }
+                Button(L("H 타이틀 데스크")) { openTool("titledesk") }
+                Button("MultiLayouts") { openTool("multilayouts") }
+                if remoteGuests { Button("Remote Guests") { openTool("videocall") } }
+                Toggle(L("사용한 도구를 아래 바에 표시"), isOn: $barToolsOn)
                 Divider()
                 ToolWindowToggles()     // 2.9.4 v2: AUX / audio matrix / colour match / Stinger (✓ = open)
                 Divider()
@@ -1342,6 +1355,24 @@ struct FullscreenBarButton: View {
 }
 
 /// Bottom-bar shortcut to a tool window (Instant Replay, Scopes).
+/// Option (off): tools opened once from ⋯ Tools get a bar button again (as before 2.9.5 moved them into the menu);
+/// right-click › remove. Stored as comma-separated window ids.
+enum BarTools {
+    static let key = "barTools"
+    static let onKey = "barToolsOn"
+    static let all: [(id: String, title: String, symbol: String)] = [
+        ("ptz", "PTZ", "video.circle"), ("ccu", "CCU", "camera.aperture"), ("talentcue", "Talent Cue", "text.bubble"),
+        ("videocue", "Video Cue", "play.rectangle"), ("titledesk", "H Title Desk", "textformat"),
+        ("multilayouts", "MultiLayouts", "square.grid.2x2"), ("videocall", "Remote Guests", "person.2.wave.2"),
+    ]
+    private static func ids(_ raw: String) -> [String] { raw.split(separator: ",").map(String.init) }
+    static func pinned(_ raw: String) -> [(id: String, title: String, symbol: String)] {
+        let set = Set(ids(raw)); return all.filter { set.contains($0.id) }
+    }
+    static func adding(_ id: String, to raw: String) -> String { ids(raw).contains(id) ? raw : (ids(raw) + [id]).joined(separator: ",") }
+    static func removing(_ id: String, from raw: String) -> String { ids(raw).filter { $0 != id }.joined(separator: ",") }
+}
+
 struct ToolBarWindowButton: View {
     @Environment(\.openWindow) private var openWindow
     let title: String
