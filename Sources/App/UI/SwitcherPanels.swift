@@ -531,6 +531,7 @@ struct InputGrid: View {
     @AppStorage("tileButtonsOnHover") private var tileButtonsOnHover = false
     @AppStorage("inputDockLeft") private var inputDockLeft = false
     @AppStorage(ModulesLayout.key) private var modulesOn = false
+    @AppStorage(InterfaceZoom.key) private var zoom = 1.0
     @ViewState private var fileDropTarget = false
 
     private var widths: (CGFloat, CGFloat) {
@@ -601,7 +602,9 @@ struct InputGrid: View {
                 .padding(.horizontal, 8).frame(height: 26)
                 Divider().overlay(Color.black.opacity(0.35))
                 Group {
-                if TileGridAppKit.enabled {
+                // Zoomed (≠ 100 %), SwiftUI scales the AppKit grid with a layer transform and the tiles' own SwiftUI
+                // then misses every click: zoomed, the SwiftUI grid is used (Window › Zoom Out on a laptop screen)
+                if TileGridAppKit.enabled && InterfaceZoom.effective(zoom) == 1 {
                     // 2.9.6 option: AppKit scroll view, one hosting view per tile — a scroll step does no SwiftUI work
                     AppKitTileGrid(engine: engine, folded: foldedInputs, expanded: expandedInputs, sheet: $sheet,
                                    minWidth: inputDockLeft ? 180 : widths.0, maxWidth: inputDockLeft ? 260 : widths.1,
