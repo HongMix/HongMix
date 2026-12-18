@@ -39,6 +39,7 @@ _Not released yet_
   - MultiLayout: a box changed on air shows its new input.
   - The hardware H.264 return option no longer changes the default Chromium return feed.
   - Virtual PTZ presets 9 and up show in PTZ Control.
+  - Replay window (267): at its minimum size with delay decks the header fits, and small source pictures show their whole timecode.
 
 ## 3.0.1 — Demo project, Find Path, stability
 

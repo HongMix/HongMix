@@ -407,11 +407,16 @@ struct ReplayView: View {
                     Color.black
                     MonitorView(fps: 15) { i.currentFrame() }
                     TimelineView(.periodic(from: .now, by: 0.2)) { ctx in
-                        Text("\(replay.recordTimecode()) · \(replay.systemTimecode(ctx.date).prefix(8))")
-                            .font(.system(size: 9, weight: .semibold, design: .monospaced)).foregroundColor(.white)
-                            .lineLimit(1).minimumScaleFactor(0.6)
-                            .padding(.horizontal, 4).padding(.vertical, 1)
-                            .background(Color.black.opacity(0.65)).padding(4)
+                        // 3.0.2 audit: a small picture (narrow window with a delay deck) shows the REC TC alone, whole
+                        ViewThatFits(in: .horizontal) {
+                            Text("\(replay.recordTimecode()) · \(replay.systemTimecode(ctx.date).prefix(8))")
+                            Text(replay.recordTimecode())
+                            Text(replay.recordTimecode()).minimumScaleFactor(0.5)
+                        }
+                        .font(.system(size: 9, weight: .semibold, design: .monospaced)).foregroundColor(.white)
+                        .lineLimit(1)
+                        .padding(.horizontal, 4).padding(.vertical, 1)
+                        .background(Color.black.opacity(0.65)).padding(4)
                     }
                 }
                 .aspectRatio(16 / 9, contentMode: .fit)
@@ -647,7 +652,8 @@ struct ReplayView: View {
                     .onTapGesture(count: 2) { replay.playEvent(e, channels: [0]) }
                 }
             }
-            .frame(minHeight: 120, idealHeight: 180, maxHeight: 240)
+            // 3.0.2: with a Simple Delay deck the list gives up some height first (the window's minimum is 820)
+            .frame(minHeight: replay.settings.delayMode.contains(true) ? 70 : 120, idealHeight: 180, maxHeight: 240)
         }
     }
 }

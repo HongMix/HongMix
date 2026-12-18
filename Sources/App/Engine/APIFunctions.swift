@@ -1634,7 +1634,7 @@ enum APIProcessor {
             return MainActor.assumeIsolated { GuestCallEngine.shared.testReturn(value.lowercased()) }
         case "testreplaycamframes":  // 3.0.2 QC hook: the Replay CAM buttons on screen → "A1=x,y,w,h;…" (window points)
             return MainActor.assumeIsolated {
-                ReplayCamButtons.frames.sorted { $0.key < $1.key }.map { k, r in
+                ReplayCamButtons.frames.sorted { $0.key < $1.key }.map { k, f in let r = f.rect; return
                     "\(k)=\(Int(r.midX)),\(Int(r.midY)),\(Int(r.width)),\(Int(r.height))" }.joined(separator: ";")
             }
         case "testpressbutton":      // 3.0.2 QC hook: Value=window|label part|n — that button pressed via accessibility

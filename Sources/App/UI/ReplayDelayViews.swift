@@ -317,8 +317,8 @@ struct ReplayDelayNeedsRecording: View {
                 Text(L("먼저 아래 REPLAY SOURCES 에서 CAM 소스를 고르세요.")).font(.caption).foregroundColor(.orange)
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, minHeight: 180)
+        .padding(12)
+        .frame(maxWidth: .infinity, minHeight: 120)      // 3.0.2 audit: fits the 1360 × 820 minimum with two decks
         .background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.5)))
     }
 }
@@ -468,6 +468,7 @@ struct ReplayCamButtons: View {
     @ObservedObject var replay = ReplayEngine.shared
     let channel: Int
     let ui: ReplayChannelUI
+    @ViewState private var qcToken = UUID()   // QC frames: which row on screen set a button's frame
 
     var body: some View {
         HStack(spacing: 6) {
@@ -497,14 +498,19 @@ struct ReplayCamButtons: View {
                 .help(input == nil ? Lf("CAM %@: 비어 있음", "\(k + 1)")
                       : Lf("%@ (CAM %@) — 채널 %@ 앵글로", name, "\(k + 1)", channel == 0 ? "A" : "B"))
                 // QC (TestReplayCamFrames): where each button is, so a test can click it like a mouse would
+                // (a mode switch swaps the deck: the new row may report before the old row's onDisappear runs,
+                // so a row only clears the frame it set itself)
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { r in
-                    ReplayCamButtons.frames["\(channel == 0 ? "A" : "B")\(k + 1)"] = r
+                    ReplayCamButtons.frames["\(channel == 0 ? "A" : "B")\(k + 1)"] = (qcToken, r)
                 }
-                .onDisappear { ReplayCamButtons.frames["\(channel == 0 ? "A" : "B")\(k + 1)"] = nil }
+                .onDisappear {
+                    let key = "\(channel == 0 ? "A" : "B")\(k + 1)"
+                    if ReplayCamButtons.frames[key]?.token == qcToken { ReplayCamButtons.frames[key] = nil }
+                }
             }
         }
     }
 
     /// Main thread: the buttons on screen now (window coordinates, top-left), "A1" … "B4". Read by a test hook only.
-    static var frames: [String: CGRect] = [:]
+    static var frames: [String: (token: UUID, rect: CGRect)] = [:]
 }

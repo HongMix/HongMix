@@ -36,11 +36,13 @@ tlib.launch(); time.sleep(4)
 api("VirtualPTZCreate", input="Code1", value="Wide,start=center"); time.sleep(1)
 api("CutDirect", input="Wide"); api("VirtualPTZSelect", input="Wide")
 api("OpenWindow", value="ptz"); time.sleep(2)
-subprocess.run(["open", "-b", B])                      # activate the QC copy only (its own bundle id)
+subprocess.run(["open", tlib.APP])                     # activate the QC copy only (its own path: open -b did not find it)
 time.sleep(1.5)
 names = [w["name"] for w in tlib.windows()]
 ptzwin = next((n for n in names if "PTZ" in n.upper()), None)
-q.rec("K0 PTZ Control window open (QC copy, visible)", ptzwin is not None, str(names))
+front = subprocess.run(["lsappinfo", "info", "-only", "bundleid", subprocess.run(["lsappinfo", "front"], capture_output=True,
+                       text=True).stdout.strip()], capture_output=True, text=True).stdout
+q.rec("K0 PTZ Control window open, QC copy in front", ptzwin is not None and B in front, f"{names}; front {front.strip()}")
 api("VirtualPTZSetBox", input="Wide", value="0.3,0.3,0.4"); time.sleep(0.5)
 b0 = box(); hold(2, 1.0); b1 = box(); hold(0, 1.0); b2 = box()
 q.rec("K1 D held: right; A held: left", b0 and b1 and b2 and b1[0] > b0[0] + 0.01 and b2[0] < b1[0] - 0.01, f"{b0} → {b1} → {b2}")

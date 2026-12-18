@@ -70,6 +70,13 @@ def find_text(wid, path, content_h, match):
     tlib.shot(wid, path)
     W = int(subprocess.run(["sips", "-g", "pixelHeight", path], capture_output=True, text=True).stdout.split()[-1])
     hits = [r for r in ocr(path) if (match(r[4]) if callable(match) else r[4] == match)]
+    if not hits:            # small labels (80 % zoom) can slip past OCR at 1×: read a 2× copy, map back
+        Wp = int(subprocess.run(["sips", "-g", "pixelWidth", path], capture_output=True, text=True).stdout.split()[-1])
+        c = path[:-4] + "-2x.png"
+        subprocess.run(["sips", "-z", str(W * 2), str(Wp * 2), path, "--out", c], capture_output=True)
+        hits = [(x / 2, y / 2, w / 2, h / 2, t) for x, y, w, h, t in ocr(c)
+                if (match(t) if callable(match) else t == match)]
+        os.remove(c)
     return W, hits
 
 
@@ -93,6 +100,11 @@ def zoom():
         title = Hpx / 2 - 1000
         cuts = sorted(hits, key=lambda r: r[0])         # tile 1's Cut left of tile 2's
         pts = [((x + w / 2) / 2, (y + h / 2) / 2 - title) for x, y, w, h, _ in cuts]
+        src = "OCR"
+        if len(pts) < 2:    # OCR missed the small labels: the buttons' own frames (accessibility), still real clicks
+            fs = [f for f in (frame_of("HongMix", "Cut", n) for n in range(1, 13)) if f and f[2] < 120 and f[1] > 400]
+            pts = sorted(((fx + fw / 2, fy + fh / 2) for fx, fy, fw, fh in fs), key=lambda t: t[0])[:2]
+            src = f"accessibility frames ({len(fs)})"
         ok = 0; tries = []
         for k in range(8):
             want = 2 if k % 2 == 0 else 1          # tile 2's Cut, then tile 1's
@@ -102,7 +114,7 @@ def zoom():
             a = active(); ok += a == want; tries.append(f"{want}→{a}")
         if len(cuts) >= 2: RESULT.setdefault("zoom", {})[z] = cuts[1][0] - cuts[0][0]   # tile pitch in pixels
         q.rec(f"Z{'1' if z == '0.8' else '2'} {LABEL} zoom {z}: real clicks on tile Cut switch Program",
-              ok == 8, f"{ok}/8 ({', '.join(tries)}); Cut buttons {len(cuts)}")
+              ok == 8, f"{ok}/8 ({', '.join(tries)}); Cut buttons {len(cuts)} by OCR; points from {src}")
         tlib.quit_app(); time.sleep(2)
     dd("interfaceZoom")
     zz = RESULT.get("zoom", {})

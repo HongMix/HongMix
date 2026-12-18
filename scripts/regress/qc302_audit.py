@@ -33,8 +33,39 @@ def ocr(path):
     return out
 
 
+def judge(words, W, H=0):
+    """clipped = ends in … / ... and is not (close to) an app string ending in …; edge = a real word (2+ letters)
+    touching the picture's edge. OCR noise (an icon read as a letter, "eait" for "edit") is matched fuzzily."""
+    import difflib
+    def base(t): return t.rstrip("…").rstrip(".").strip()
+    def known(t):
+        b = base(t)
+        if b in ellipsis_ok or any(k.startswith(b) for k in ellipsis_ok): return True
+        tail = b.split(" ", 1)[1] if " " in b and not b.split(" ", 1)[0].isascii() else b   # "트 Bulk…": icon glyph
+        return any(difflib.SequenceMatcher(None, tail.lower(), k.lower()).ratio() >= 0.8 for k in ellipsis_ok)
+    clipped = [w[4] for w in words if re.search(r"(…|\.\.\.)$", w[4]) and not known(w[4])]
+    edge = [w[4] for w in words if (w[0] + w[2] >= W - 2 or w[0] <= 1 or (H and (w[1] <= 1 or w[1] + w[3] >= H - 2)))
+            and sum(c.isalnum() for c in w[4]) >= 2]
+    return clipped, edge
+
+
+def height(p):
+    return int(subprocess.run(["sips", "-g", "pixelHeight", p], capture_output=True, text=True).stdout.split()[-1])
+
+
 def width(p):
     return int(subprocess.run(["sips", "-g", "pixelWidth", p], capture_output=True, text=True).stdout.split()[-1])
+
+
+if len(sys.argv) > 2 and sys.argv[2] == "--recheck":      # judge the pictures already taken (no app)
+    rows = []
+    for lang in ("ko", "en"):
+        for f in sorted(os.listdir(os.path.join(OUT, lang))):
+            if f.endswith(".png"):
+                p = os.path.join(OUT, lang, f); c, e = judge(ocr(p), width(p), height(p))
+                if c or e: print("FAIL", lang, f, c, e)
+                rows.append((lang, f, not (c or e)))
+    print(f"recheck: {sum(r[2] for r in rows)}/{len(rows)} PASS"); sys.exit(0)
 
 
 rows = []
@@ -58,10 +89,7 @@ for lang in ("ko", "en"):
         time.sleep(0.2)
         W = width(p)
         words = ocr(p)
-        clipped = [w[4] for w in words if re.search(r"(…|\.\.\.)$", w[4])
-                   and w[4].rstrip("…").rstrip(".").strip() not in ellipsis_ok
-                   and not any(k.startswith(w[4].rstrip("…").rstrip(".").strip()) and k.endswith("…") for k in ellipsis_ok)]
-        edge = [w[4] for w in words if w[0] + w[2] >= W - 2 or w[0] <= 1]
+        clipped, edge = judge(words, W, height(p))
         rows.append((lang, n, "FAIL" if clipped or edge else "PASS", "; ".join(clipped[:4] + [f"edge: {e}" for e in edge[:3]])))
         print(rows[-1], flush=True)
     tlib.quit_app(); time.sleep(3)
