@@ -95,11 +95,18 @@
   <tr>
     <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/cc-korean-warning-en.png" width="420" alt="Warning: Korean can't be sent as CEA-608"><br><b>Tells you when a language can't go out</b><br>CEA-608 carries English and Western European letters only. For Korean, Japanese, Chinese or Cyrillic speech the output says so and suggests sending the translation instead (CEA-708 comes later).</td>
     <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/features-hint-en.png" width="420" alt="Start window with the first-launch note on Turn On Features"><br><b>A first-launch pointer to Turn On Features</b><br>The very first time, the start window points at <b>Turn On Features…</b> once, then never again. Settings › General can also open that window after every <b>[New]</b> (off by default).</td>
+  </tr>
   <tr>
     <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/simple-delay-en.png" width="420" alt="Replay deck A in Simple Delay: incoming and going-out pictures, delay, CAM buttons"><br><b>Simple Delay in Replay</b><br>Each Replay channel (A / B) can be a <b>Simple Delay</b>: it plays the Replay recording N seconds, minutes or hours behind live, through the same Replay A / B inputs. Incoming and going-out pictures side by side, distance from live, Hold, ±10 s, LIVE (asks first when on Program), Lock, Mark In / Out on the delayed picture. The maximum is what the Replay buffer keeps, and auto-delete never removes the delay window. Idea: Doug (PokerGO).</td>
     <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/simple-delay-monitor-en.png" width="420" alt="Replay Monitor tab with both channels and per-channel CAM buttons"><br><b>Monitor tab and one-click angles</b><br>The <b>Monitor</b> tab shows both channels at a glance and can apply the same delay to both. Every channel has its own CAM 1–4 buttons under its picture, with the source name: one click switches that channel (in Simple Delay, the delayed picture). The [A] / [B] buttons and keys 1–4 work as before.</td>
   </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/vptz-surface-en.png" width="420" alt="PTZ Control with a Virtual PTZ input: joystick, zoom fader, Speed and Smooth knobs, presets"><br><b>Virtual PTZ in PTZ Control</b><br>A Virtual PTZ input gets the same control surface as a PTZ camera: joystick and Home, zoom fader, <b>Speed</b> and <b>Smooth</b> knobs (saved with the input), presets 1–8 and W A S D · Q E keys. The default speed matches 3.0.1's joystick. Thanks to angeloruggieri (#150).</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/tool-bar-en.png" width="420" alt="Bottom bar with pinned tool buttons"><br><b>Tool buttons on the bottom bar</b><br>Optional (Settings › General › Extra features, off by default): a tool opened from ⋯ Tools keeps a button on the bottom bar; right-click › Remove from bar. On a narrow window the buttons become icons. Thanks to otiumvisuals (#147).</td>
+  </tr>
 </table>
+
+Also in 3.0.2: <b>Remote Guests return feed in hardware H.264</b> (option, experimental; falls back to Chromium by itself, #144) · MultiLayout <b>Animate on air</b> through virtual copies (#145) · lighter clocks (#146) · X-Touch network setup help in Settings › MIDI (#148) · clicks inside input tiles at 80 % interface zoom fixed (#149). Thanks to otiumvisuals, basvcds (#143 closed captions) and angeloruggieri.
 
 ## What it can do
 
@@ -286,7 +293,7 @@ Numbers from our own test runs on an Apple Silicon MacBook. Your Mac, sources an
 
 ## Latest version
 
-> **3.0.2** (not released yet): Simple Delay in Replay (per channel; idea by Doug of PokerGO) and per-channel CAM buttons, closed captions (CEA-608) per stream / recording output, first-launch pointer to Turn On Features, option to open it after [New].<br>
+> **3.0.2** (not released yet): Simple Delay in Replay (per channel; idea by Doug of PokerGO) and per-channel CAM buttons, closed captions (CEA-608) per stream / recording output, first-launch pointer to Turn On Features, option to open it after [New], Virtual PTZ in PTZ Control, tool buttons on the bottom bar, hardware H.264 return feed for Remote Guests.<br>
 > **3.0.1** (latest release): H Titles (PSD / AI / Lottie / AE import), Try a Demo Project, Find Path for data sources, Virtual PTZ joystick, recent projects, Restore a previous session, Turn On Features (⌘N), [New] button that asks first, stability fixes.<br>
 > **3.0.0** (includes the unreleased 2.9.6): ME 2, Camera Control (CCU), Virtual PTZ, H Title Desk, data-driven titles, vMix GT import, RTMPS certificate check, lip sync for network inputs, Audio Player, Replay → Program with stingers, smoother tiles.<br>
 > **2.9.1** (includes 2.9.0): A/V Sync Measure (flash + beep, or Lip Sync Check from faces), per-input audio delay up to 6 s with a slider, NDI health, phone pages (push, tally vibrate, home-screen app, roles), new-version notice, lighter input tiles (0 drops vs 34 in the same 15-min stress test).<br>
