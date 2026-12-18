@@ -15,7 +15,12 @@ import qc302_simple_delay as q
 import tlib
 from tlib import api
 
-assert os.environ.get("HONGMIX_HIDDEN") == "1", "hidden launch only"
+# hidden launch only — except the night run's visible check (HONGMIX_VISIBLE_OK=1, 승훈's OK): Q144_VISIBLE=1
+if os.environ.get("Q144_VISIBLE") == "1":
+    assert os.environ.get("HONGMIX_VISIBLE_OK") == "1", "visible run needs HONGMIX_VISIBLE_OK=1"
+    os.environ.pop("HONGMIX_HIDDEN", None)
+else:
+    assert os.environ.get("HONGMIX_HIDDEN") == "1", "hidden launch only"
 OUT, C1, C2 = ARGS[:3]
 os.makedirs(OUT, exist_ok=True)
 B = tlib.BUNDLE
@@ -106,7 +111,8 @@ def run_path(webkit, preload=True):
     q.rec(f"R{2 if webkit else 1} {tag}: path {want}, return state live",
           r.get("path") == want and r.get("state") == "live", f"{r}; live after {t:.0f} s" if t else str(r))
     tlib.windows()                          # builds the window-list helper
-    q.rec(f"R0 {tag}: no HongMix window on screen (hidden launch)", not tlib.windows(), str([w["name"] for w in tlib.windows()]))
+    if os.environ.get("Q144_VISIBLE") != "1":
+        q.rec(f"R0 {tag}: no HongMix window on screen (hidden launch)", not tlib.windows(), str([w["name"] for w in tlib.windows()]))
     if webkit:
         wins = json.loads(subprocess.run([os.path.join(tlib.T, "winlist"), str(app), "all"], capture_output=True, text=True).stdout or "[]")
         small = [w for w in wins if w["w"] <= 64 and w["h"] <= 36]
