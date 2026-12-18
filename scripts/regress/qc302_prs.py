@@ -64,10 +64,20 @@ def ocr(path):
     return out
 
 
-def find_text(wid, path, content_h, match):
+def find_text(wid, path, content_h, match, app=False):
     """Window `wid` shot to `path`; where `match` (exact text, or a callable) is, in content points from the
     top-left (what ClickWindow takes): pixels / scale, minus the title bar."""
-    tlib.shot(wid, path)
+    # the app's own picture of its content view (SnapshotWindow), not macOS screencapture: a `screencapture -l` of
+    # this window was the last thing before the 2026-12-18 03:42 WindowServer watchdog hang. Content only (no title
+    # bar), so callers' title offset comes out 0. (app=True: zoom; the Mackie popover window still uses screencapture)
+    if app:        # the main window
+        if os.path.exists(path): os.remove(path)
+        api("SnapshotWindow", value=path)
+        for _ in range(40):
+            if os.path.exists(path) and os.path.getsize(path) > 0: break
+            time.sleep(0.25)
+    else:
+        tlib.shot(wid, path)
     W = int(subprocess.run(["sips", "-g", "pixelHeight", path], capture_output=True, text=True).stdout.split()[-1])
     hits = [r for r in ocr(path) if (match(r[4]) if callable(match) else r[4] == match)]
     if not hits:            # small labels (80 % zoom) can slip past OCR at 1×: read a 2× copy, map back
@@ -95,7 +105,7 @@ def zoom():
         tlib.launch(); time.sleep(4)
         api("MainWindowSize", value="1600,1000"); time.sleep(2)
         wid = [w for w in tlib.windows() if w["name"].startswith("HongMix")][0]["id"]
-        Hpx, hits = find_text(wid, os.path.join(OUT, f"zoom-{z}-{LABEL}.png"), 1000, "Cut")
+        Hpx, hits = find_text(wid, os.path.join(OUT, f"zoom-{z}-{LABEL}.png"), 1000, "Cut", app=True)
         scale = Hpx / (1000 + 28)                       # retina 2×; title bar 28 pt
         title = Hpx / 2 - 1000
         cuts = sorted(hits, key=lambda r: r[0])         # tile 1's Cut left of tile 2's

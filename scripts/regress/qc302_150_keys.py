@@ -55,6 +55,8 @@ api("VirtualPTZSavePreset", input="Wide", value="1"); time.sleep(0.3)
 api("VirtualPTZSetBox", input="Wide", value="0.5,0.5,0.4"); time.sleep(0.5)
 api("KeyWindow", value="PTZ,32"); time.sleep(2.5)
 b = box()
-q.rec("K4 U recalls preset 1", b and abs(b[0] - 0.1) < 0.03 and abs(b[2] - 0.3) < 0.03, str(b))
+# TestVPTZBox reports the centre: preset 1 saved at x 0.1, w 0.3 → centre 0.25
+q.rec("K4 U recalls preset 1 (centre 0.25, width 0.3)", b and abs(b[0] - 0.25) < 0.03 and abs(b[1] - 0.25) < 0.03
+      and abs(b[2] - 0.3) < 0.03, str(b))
 tlib.quit_app()
 q.write_md(MD, "3.0.2 #150 — W A S D · Q E · U keys (visible QC copy, night run)")

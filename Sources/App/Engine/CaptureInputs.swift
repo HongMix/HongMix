@@ -25,7 +25,12 @@ struct CaptureTargets {
     var displays: [Display] = []
     var windows: [Window] = []
 
+    /// QC only (HONGMIX_QC_NO_SCREEN_CAPTURE=1, set by test launches of the QC copy): no ScreenCaptureKit call and
+    /// no permission request anywhere, so a test copy never shows the Screen Recording alert. The shipped app never sets it.
+    static let qcNoScreenCapture = ProcessInfo.processInfo.environment["HONGMIX_QC_NO_SCREEN_CAPTURE"] == "1"
+
     static func load(_ done: @escaping (CaptureTargets, String?) -> Void) {
+        if qcNoScreenCapture { DispatchQueue.main.async { done(CaptureTargets(), nil) }; return }
         // onScreenWindowsOnly must be false: windows on another desktop or in a full-screen Space
         // (e.g. Chrome in full screen) are not "on screen" and were missing from the list.
         SCShareableContent.getExcludingDesktopWindows(true, onScreenWindowsOnly: false) { content, error in
@@ -207,7 +212,7 @@ final class ScreenCaptureInput: InputSource {
     /// then keep retrying, so the input starts by itself as soon as the operator switches it on —
     /// no need to delete and re-add the input.
     private func waitForPermission(_ detail: String?) {
-        if !ScreenCaptureInput.askedThisLaunch {
+        if !ScreenCaptureInput.askedThisLaunch && !CaptureTargets.qcNoScreenCapture {
             ScreenCaptureInput.askedThisLaunch = true
             DispatchQueue.main.async { _ = CGRequestScreenCaptureAccess() }
         }
@@ -349,7 +354,7 @@ final class ScreenCaptureInput: InputSource {
     ///  • window capture  → only the window's owning app, on any display, so the sound keeps flowing
     ///    while the window is minimised, covered or on another Space.
     private func beginAudio() {
-        guard active, config.captureAudio, queue.sync(execute: { audioStream == nil }) else { return }
+        guard active, config.captureAudio, !CaptureTargets.qcNoScreenCapture, queue.sync(execute: { audioStream == nil }) else { return }
         audioOutput.owner = self
         let wantDisplay = config.screenDisplayID
         let wantWindow = config.screenWindowID
@@ -965,7 +970,7 @@ final class BrowserInput: InputSource {
         }
         // QC only (HONGMIX_QC_NO_SCREEN_CAPTURE=1, set by test launches): straight to the slower path, so an unsigned
         // or re-signed test copy never asks for Screen Recording. Not set by anything in the shipped app.
-        if ProcessInfo.processInfo.environment["HONGMIX_QC_NO_SCREEN_CAPTURE"] == "1" { startSnapshotFallback(); return }
+        if CaptureTargets.qcNoScreenCapture { startSnapshotFallback(); return }
         // give WindowServer a moment to register the window
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
             SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: false) { content, _ in
