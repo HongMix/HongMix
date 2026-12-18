@@ -41,7 +41,7 @@ def box():
 
 
 def setbox(x, y, w):
-    api("VirtualPTZSetBox", value=f"{x},{y},{w}"); time.sleep(0.4)
+    api("VirtualPTZSetBox", input="Wide", value=f"{x},{y},{w}"); time.sleep(0.4)
 
 
 def drive(x, y, z, secs, raw=False, after=0.8):
@@ -80,37 +80,45 @@ tlib.APP, tlib.EXE = NEW, NEW + "/Contents/MacOS/HongMix"
 tlib.launch(); time.sleep(4)
 st = tlib.state()
 q.rec("V1b 3.0.2 opens it: the Virtual PTZ input is there", "Wide" in st, "")
-api("CutDirect", input="Wide"); time.sleep(1)
+api("CutDirect", input="Wide"); api("VirtualPTZSelect", input="Wide"); time.sleep(1)
 b0 = box()
 q.rec("V1c it is driven from the surface (TestVPTZDrive)", b0 is not None, str(b0))
 
-# --- V2: defaults = 3.0.1
+# --- V2: defaults = 3.0.1 (steady speed while held, past the ease: box widths of the source per second)
 W = 0.4
-setbox(0.5 - W / 2, 0.3, W)
-a_raw, b_raw = drive(1, 0, 0, 0.5, raw=True)
-setbox(0.5 - W / 2, 0.3, W)
-s0 = box()
-a_d, b_d = drive(1, 0, 0, 0.5)
-raw_d = b_raw[0] - 0.5
-drv_d = b_d[0] - s0[0]
-q.rec("V2 default Speed / Smooth: same distance as 3.0.1's joystick (±15 %)", raw_d > 0.05 and abs(drv_d / raw_d - 1) <= 0.15,
-      f"3.0.1 raw {raw_d:.3f} · surface {drv_d:.3f} (box widths of the source)")
+def rate(raw=False):
+    setbox(0.0, 0.3, W)                     # left edge: room to move right
+    pre = "raw:" if raw else ""
+    api("TestVPTZDrive", value=f"{pre}1,0,0")
+    t_end = time.time() + 0.5
+    while time.time() < t_end:
+        time.sleep(0.15)
+        if raw: api("TestVPTZDrive", value=f"{pre}1,0,0")
+    t1 = time.time(); b1 = box()
+    t_end = time.time() + 0.6
+    while time.time() < t_end:
+        time.sleep(0.15)
+        if raw: api("TestVPTZDrive", value=f"{pre}1,0,0")
+    t2 = time.time(); b2 = box()
+    api("TestVPTZDrive", value=f"{pre}0,0,0"); time.sleep(0.5)
+    return (b2[0] - b1[0]) / (t2 - t1)
+raw_r, drv_r = rate(True), rate()
+q.rec("V2 default Speed / Smooth: same speed as 3.0.1's joystick (±15 %)", raw_r > 0.05 and abs(drv_r / raw_r - 1) <= 0.15,
+      f"3.0.1 {raw_r:.3f} · surface {drv_r:.3f} source widths / s")
 
 # --- V3: Speed
 res = {}
 for sp in (1.0, 0.3):
-    api("VirtualPTZJoystickSpeed", value=str(sp)); time.sleep(0.2)
-    setbox(0.5 - W / 2, 0.3, W); s = box()
-    _, e = drive(1, 0, 0, 0.5)
-    res[sp] = (e[0] - s[0]) / drv_d
-api("VirtualPTZJoystickSpeed", value="0.6")
-q.rec("V3 Speed knob: 1.0 ≈ 1.67×, 0.3 ≈ 0.5× the default", abs(res[1.0] - 1.667) < 0.25 and abs(res[0.3] - 0.5) < 0.12,
+    api("VirtualPTZJoystickSpeed", input="Wide", value=str(sp)); time.sleep(0.2)
+    res[sp] = rate() / drv_r
+api("VirtualPTZJoystickSpeed", input="Wide", value="0.6")
+q.rec("V3 Speed knob: 1.0 ≈ 1.67×, 0.3 ≈ 0.5× the default (±15 %)", abs(res[1.0] / 1.667 - 1) < 0.15 and abs(res[0.3] / 0.5 - 1) < 0.15,
       f"1.0 → {res[1.0]:.2f}×, 0.3 → {res[0.3]:.2f}×")
 
 # --- V4: Smooth
 out = {}
 for sm in (0.0, 1.0):
-    api("VirtualPTZSmooth", value=str(sm)); time.sleep(0.2)
+    api("VirtualPTZSmooth", input="Wide", value=str(sm)); time.sleep(0.2)
     setbox(0.5 - W / 2, 0.3, W); s = box()
     api("TestVPTZDrive", value="1,0,0"); time.sleep(0.3)
     early = box()[0] - s[0]
@@ -119,7 +127,7 @@ for sm in (0.0, 1.0):
     api("TestVPTZDrive", value="0,0,0"); time.sleep(1.4)
     glide = box()[0] - at
     out[sm] = (early, glide)
-api("VirtualPTZSmooth", value="0.3")
+api("VirtualPTZSmooth", input="Wide", value="0.3")
 q.rec("V4 Smooth: 0 s starts / stops at once, 1 s eases in and glides on after release",
       out[1.0][0] < 0.5 * out[0.0][0] and out[0.0][1] < 0.01 and out[1.0][1] > 0.02,
       f"first 0.3 s: {out[0.0][0]:.3f} (0 s) vs {out[1.0][0]:.3f} (1 s) · after release: {out[0.0][1]:.3f} vs {out[1.0][1]:.3f}")
@@ -152,7 +160,7 @@ q.rec("V7 Program render while the box moves: max ≤ 33 ms, no dropped frames",
       f"render max {mx:.1f} ms, dropped {drops}, samples {len(samples)}")
 
 # --- V6: saved with the input
-api("VirtualPTZJoystickSpeed", value="0.8"); api("VirtualPTZSmooth", value="1.2"); api("VirtualPTZSpeed", value="0.25")
+api("VirtualPTZJoystickSpeed", input="Wide", value="0.8"); api("VirtualPTZSmooth", input="Wide", value="1.2"); api("VirtualPTZSpeed", input="Wide", value="0.25")
 time.sleep(0.5)
 tlib.quit_app(); time.sleep(3)
 cfg, _ = vptz_cfg()
@@ -191,10 +199,11 @@ for lang in ("ko", "en"):
         want = ["속도", "부드럽게", "홈", "줌"] if lang == "ko" else ["Speed", "Smooth", "Home", "Zoom"]
         focus = "포커스" if lang == "ko" else "Focus"
         right = max((x[0] + x[2] for x in words), default=0)
-        miss = [x for x in want if x not in txt]
+        flat = txt.lower().replace(" ", "")          # labels are drawn in capitals (SPEED); OCR spaces Hangul
+        miss = [x for x in want if x.lower().replace(" ", "") not in flat]
         presets = all(str(n) in txt for n in range(1, 9))
         q.rec(f"V8 {lang} {w} pt: Speed / Smooth / Home / Zoom, presets 1–8, no Focus, nothing past the edge",
-              not miss and presets and focus not in txt and right <= Wpx - 4,
+              not miss and presets and focus.lower() not in flat and right <= Wpx - 4,
               f"missing {miss}; rightmost {right:.0f}/{Wpx} px")
     tlib.quit_app(); time.sleep(2)
 dw("appLanguage", "string", "en"); dw("AppleLanguages", "array", "en")

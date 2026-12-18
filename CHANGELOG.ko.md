@@ -14,6 +14,7 @@ _아직 출시 전_
 - **Mackie Control**: 설정 › MIDI에 X-Touch를 네트워크로 연결하는 방법 안내 (#148, otiumvisuals).
 - **아래 바의 도구 버튼** (옵션, 기본 꺼짐; 설정 › 일반 › 추가 기능 또는 ⋯ Tools): ⋯ Tools에서 연 도구가 바에 버튼으로 남고, 오른쪽 클릭 › 바에서 제거. 창이 좁으면 아이콘만 보입니다 (#147, otiumvisuals).
 - **Remote Guests: 하드웨어 H.264 리턴 피드** (옵션, 기본 꺼짐, Remote Guests 창의 *리턴 피드: 하드웨어 H.264 (실험)*): 게스트에게 가는 화면을 WebKit이 보내 CPU를 덜 씁니다. 페이지가 계속 멈추면(3번 다시 읽기) 그 통화는 저절로 Chromium으로 돌아갑니다 (#144, otiumvisuals).
+- **PTZ Control의 가상 PTZ**: 가상 PTZ 입력도 PTZ 카메라와 같은 조종판 — 조이스틱과 홈, 줌 페이더, 속도·부드럽게 노브(입력마다 저장), 프리셋 1~8, W A S D · Q E 키. API `VirtualPTZJoystickSpeed`, `VirtualPTZSmooth` (#150, angeloruggieri).
 
 **바뀐 것**
 - **MultiLayout "방송 진입 애니메이션"**이 관련 입력(가상 복사본, 그 레이어)을 보여 주는 박스로도 컷 대신 애니메이션합니다 (#145, otiumvisuals).
