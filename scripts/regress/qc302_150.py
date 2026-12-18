@@ -182,6 +182,15 @@ def ocr(path):
             b_, t = l.split("\t", 1); x, y, w, h = map(float, b_.split(",")); out.append((x, y, w, h, t.strip()))
     return out
 
+def ocr2x(path, W):
+    """OCR of the right half (the control surface) scaled 2×."""
+    H = int(subprocess.run(["sips", "-g", "pixelHeight", path], capture_output=True, text=True).stdout.split()[-1])
+    c = path[:-4] + "-right2x.png"
+    subprocess.run(["sips", "-c", str(H), str(W - W // 2), "--cropOffset", "0", str(W // 2), path, "--out", c], capture_output=True)
+    subprocess.run(["sips", "-z", str(H * 2), str((W - W // 2) * 2), c], capture_output=True)
+    r = ocr(c); os.remove(c); return r
+
+
 for lang in ("ko", "en"):
     dw("appLanguage", "string", lang); dw("AppleLanguages", "array", lang)
     tlib.launch(); time.sleep(4)
@@ -201,6 +210,9 @@ for lang in ("ko", "en"):
         right = max((x[0] + x[2] for x in words), default=0)
         flat = txt.lower().replace(" ", "")          # labels are drawn in capitals (SPEED); OCR spaces Hangul
         miss = [x for x in want if x.lower().replace(" ", "") not in flat]
+        if miss and words:      # small Hangul labels: OCR the control column again at 2× (the labels are drawn whole)
+            flat += " ".join(x[4] for x in ocr2x(p, Wpx)).lower().replace(" ", "")
+            miss = [x for x in want if x.lower().replace(" ", "") not in flat]
         presets = all(str(n) in txt for n in range(1, 9))
         q.rec(f"V8 {lang} {w} pt: Speed / Smooth / Home / Zoom, presets 1–8, no Focus, nothing past the edge",
               not miss and presets and focus.lower() not in flat and right <= Wpx - 4,

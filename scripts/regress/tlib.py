@@ -75,6 +75,8 @@ def launch(wait=60):
     # HONGMIX_FAKE_HOME: run with a throwaway home (settings, Application Support) so the operator's are never touched
     fake = os.environ.get("HONGMIX_FAKE_HOME")
     env = ["--env", "CFFIXED_USER_HOME=" + fake] if fake else []
+    # QC copies don't ask for Screen Recording (browser inputs take the slower path); QC_SCREEN_CAPTURE=1 = the real path
+    if fake and os.environ.get("QC_SCREEN_CAPTURE") != "1": env += ["--env", "HONGMIX_QC_NO_SCREEN_CAPTURE=1"]
     for kv in os.environ.get("HONGMIX_LAUNCH_ENV", "").split():   # extra app environment, e.g. HONGMIX_RETURN_STATS=1
         env += ["--env", kv]
     if fake: os.makedirs(fake + "/Library/Preferences", exist_ok=True)

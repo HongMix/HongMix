@@ -5,7 +5,7 @@ Usage: promptwatch.py <winlist binary> <log file>   (runs until killed; one line
 import json, subprocess, sys, time
 WL, LOG = sys.argv[1], sys.argv[2]
 OWNERS = ("UserNotificationCenter", "CoreServicesUIAgent", "SecurityAgent", "universalAccessAuthWarn", "tccd",
-          "Shortcuts Events", "System Events", "coreautha", "LocalAuthenticationRemoteService", "screencapture",
+          "Shortcuts Events", "System Events", "coreautha", "LocalAuthenticationRemoteService",
           "ScreenSharingAgent", "Control Center", "제어 센터", "NetAuthAgent", "loginwindow")
 seen = set()
 while True:

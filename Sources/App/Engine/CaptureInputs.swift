@@ -963,6 +963,9 @@ final class BrowserInput: InputSource {
             self?.stream = nil
             self?.startSnapshotFallback()
         }
+        // QC only (HONGMIX_QC_NO_SCREEN_CAPTURE=1, set by test launches): straight to the slower path, so an unsigned
+        // or re-signed test copy never asks for Screen Recording. Not set by anything in the shipped app.
+        if ProcessInfo.processInfo.environment["HONGMIX_QC_NO_SCREEN_CAPTURE"] == "1" { startSnapshotFallback(); return }
         // give WindowServer a moment to register the window
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
             SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: false) { content, _ in
