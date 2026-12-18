@@ -312,6 +312,12 @@ enum UISnapshots {
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { ReplaySettingsSheet.height = 720 }
             return view(ReplaySettingsSheet().environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 632, height: 1532), to: path)
+        // 3.0.2 (#147): the bottom bar at a given width ("bottombar-1280"), to check the pinned tools fit
+        case let n where n.hasPrefix("bottombar-"):
+            let w = CGFloat(Double(n.dropFirst("bottombar-".count)) ?? 1280)
+            return view(BottomBar(sheet: .constant(nil), outputsSheet: .constant(nil)).environment(engine)
+                            .frame(width: w, height: 46).background(Color(white: 0.09)),
+                        size: NSSize(width: w, height: 46), to: path)
         case "topbar":
             return view(TopBar().environment(engine).padding(4).background(Color(white: 0.09)),
                         size: NSSize(width: 1500, height: 44), to: path)

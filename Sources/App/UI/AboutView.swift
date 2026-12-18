@@ -11,6 +11,7 @@ struct GeneralSettings: View {
     @AppStorage(HyperDeckEngine.enabledKey) private var hyperdeck = false
     @AppStorage(ToolsMenu.key) private var toolsMenu = false
     @AppStorage(FeaturesAfterNew.key) private var featuresAfterNew = false
+    @AppStorage(BarTools.onKey) private var barToolsOn = false      // 3.0.2 (#147)
     @AppStorage(InputConfig.newVideoLoopKey) private var newVideoLoop = false
     @AppStorage(InputTileRate.key) private var tileFPS = 6
     @AppStorage(TileScroll.key) private var tileScrollPause = false
@@ -55,6 +56,10 @@ struct GeneralSettings: View {
                 Toggle(isOn: $featuresAfterNew) {      // 3.0.2 (#142)
                     Text(L("[새로 만들기] 후 기능 켜기 창 열기"))
                     Text(L("새 프로젝트를 만든 뒤 기능 켜기 창을 띄워, 이번 방송에 쓸 기능을 바로 고르게 합니다. 끄면(기본) 아무 창도 뜨지 않습니다."))
+                }
+                Toggle(isOn: $barToolsOn) {      // 3.0.2 (#147, otiumvisuals): the same switch as in ⋯ Tools
+                    Text(L("사용한 도구를 아래 바에 표시"))
+                    Text(L("⋯ Tools에서 연 도구(PTZ, CCU, Talent Cue, Video Cue, H 타이틀 데스크, MultiLayouts, Remote Guests)가 그 뒤로 아래 바에 버튼으로 남습니다. 버튼을 오른쪽 클릭 › 바에서 제거. 끄면(기본) 바는 그대로입니다."))
                 }
                 Toggle(isOn: Binding(
                     get: { remoteGuests },

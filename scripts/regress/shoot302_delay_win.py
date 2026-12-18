@@ -5,6 +5,8 @@ Metal monitors, so these are the ones with pictures. The QC copy is launched in 
 a hidden app's windows are not on screen to capture), the window is sized, shot and the app quit right away.
 Usage: shoot302_delay_win.py <out dir> <cam1.mp4> <cam2.mp4>"""
 import os, sys, time, subprocess
+if os.environ.get("HONGMIX_VISIBLE_OK") != "1":    # 3.0.2 (승훈): no test window on his screen without his OK
+    sys.exit("This test needs visible windows: run only with 승훈's OK (HONGMIX_VISIBLE_OK=1)")
 os.environ.pop("HONGMIX_HIDDEN", None)          # window-id capture needs the window on screen (still never activated)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.argv, ARGS = [sys.argv[0], "lib"], sys.argv[1:]

@@ -12,6 +12,7 @@ _Not released yet_
 - **Closed captions (CEA-608)** in H.264 streams and recordings (#143, basvcds).
 - First-launch pointer to Turn On Features, option to open it after [New] (#142, otiumvisuals).
 - **Mackie Control**: Settings › MIDI shows how to connect an X-Touch over the network (#148, otiumvisuals).
+- **Tool buttons on the bottom bar** (option, off by default; Settings › General › Extra features or ⋯ Tools): a tool opened from ⋯ Tools keeps a bar button; right-click › Remove from bar. On a narrow window they show as icons (#147, otiumvisuals).
 
 **Changed**
 - **MultiLayout "Animate on air"** also animates through a box that shows a related input (a virtual copy or a layer of it) instead of cutting (#145, otiumvisuals).

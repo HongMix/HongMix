@@ -4488,5 +4488,7 @@
   "5. HongMix: 위의 'MIDI 포트'에서 그 세션을 고르세요 (이름이 'X-Touch'이면 자동).": "5. HongMix: pick that session under 'MIDI port' above (automatic when it is named 'X-Touch').",
   "네트워크 MIDI 2가 아니라 RTP를 고르세요. Mac을 다시 시작한 뒤에는 '연결'을 다시 눌러야 할 수 있습니다.": "Pick RTP, not Network MIDI 2. After restarting the Mac you may have to click 'Connect' again.",
   "바에서 제거": "Remove from bar",
-  "사용한 도구를 아래 바에 표시": "Show used tools on the bottom bar"
+  "사용한 도구를 아래 바에 표시": "Show used tools on the bottom bar",
+  "⋯ Tools에서 연 도구(PTZ, CCU, Talent Cue, Video Cue, H 타이틀 데스크, MultiLayouts, Remote Guests)가 그 뒤로 아래 바에 버튼으로 남습니다. 버튼을 오른쪽 클릭 › 바에서 제거. 끄면(기본) 바는 그대로입니다.": "A tool you open from ⋯ Tools (PTZ, CCU, Talent Cue, Video Cue, H Title Desk, MultiLayouts, Remote Guests) keeps a button on the bottom bar from then on. Right-click the button › Remove from bar. Off (default): the bar stays as it is.",
+  "바에 둔 도구": "Tools on the bar"
 }

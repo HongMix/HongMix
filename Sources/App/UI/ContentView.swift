@@ -1002,6 +1002,33 @@ struct BottomBar: View {
     @Binding var sheet: SheetRequest?
     @Binding var outputsSheet: OutputKind?
 
+    private func pinnedTools(_ tools: [(id: String, title: String, symbol: String)], iconOnly: Bool) -> some View {
+        HStack(spacing: 6) {
+            ForEach(tools, id: \.id) { t in
+                ToolBarWindowButton(title: t.title, symbol: t.symbol, windowID: t.id, help: t.title, iconOnly: iconOnly)
+                    .contextMenu { Button(L("바에서 제거")) { barTools = BarTools.removing(t.id, from: barTools) } }
+            }
+        }
+    }
+
+    private func pinnedMenu(_ tools: [(id: String, title: String, symbol: String)]) -> some View {
+        Menu {
+            ForEach(tools, id: \.id) { t in Button { openWindow(id: t.id) } label: { Label(t.title, systemImage: t.symbol) } }
+            Divider()
+            Menu(L("바에서 제거")) {
+                ForEach(tools, id: \.id) { t in Button(t.title) { barTools = BarTools.removing(t.id, from: barTools) } }
+            }
+        } label: {
+            Image(systemName: "pin").font(.system(size: 11, weight: .semibold)).foregroundColor(.white)
+                .frame(width: 30, height: 30)
+                .background(Theme.button)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+                .hmBevel(cornerRadius: Theme.radius)
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .help(L("바에 둔 도구"))
+    }
+
     /// Opens a tool from ⋯ Tools; with the option on it gets a bar button from then on.
     private func openTool(_ id: String) {
         openWindow(id: id)
@@ -1056,9 +1083,14 @@ struct BottomBar: View {
             // 2.9.5 (승훈): PTZ, Talent Cue, Video Cue, MultiLayouts, Remote Guests moved into Tools
             ToolBarWindowButton(title: "MultiView", symbol: "rectangle.split.3x3", windowID: "multiview",
                                 help: L("MultiView — 레이아웃 · 칸마다 화면 선택 · 여러 개 만들어 모니터에 보내기"))
-            ForEach(BarTools.pinned(barToolsOn ? barTools : "").filter { $0.id != "videocall" || remoteGuests }, id: \.id) { t in
-                ToolBarWindowButton(title: t.title, symbol: t.symbol, windowID: t.id, help: t.title)
-                    .contextMenu { Button(L("바에서 제거")) { barTools = BarTools.removing(t.id, from: barTools) } }
+            let pinned = BarTools.pinned(barToolsOn ? barTools : "").filter { $0.id != "videocall" || remoteGuests }
+            if !pinned.isEmpty {
+                // 3.0.2 (#147): names when they fit, else icons only (the name in the tooltip): never past the window
+                ViewThatFits(in: .horizontal) {
+                    pinnedTools(pinned, iconOnly: false)
+                    pinnedTools(pinned, iconOnly: true)
+                    pinnedMenu(pinned)          // the narrowest window: one button with the list
+                }
             }
             Spacer()
             // 2.9.6 (승훈): Audio Mixer toggle and ⋯ Tools sit at the right end of the bar
@@ -1354,7 +1386,6 @@ struct FullscreenBarButton: View {
     }
 }
 
-/// Bottom-bar shortcut to a tool window (Instant Replay, Scopes).
 /// Option (off): tools opened once from ⋯ Tools get a bar button again (as before 2.9.5 moved them into the menu);
 /// right-click › remove. Stored as comma-separated window ids.
 enum BarTools {
@@ -1373,19 +1404,21 @@ enum BarTools {
     static func removing(_ id: String, from raw: String) -> String { ids(raw).filter { $0 != id }.joined(separator: ",") }
 }
 
+/// Bottom-bar shortcut to a tool window (Instant Replay, Scopes).
 struct ToolBarWindowButton: View {
     @Environment(\.openWindow) private var openWindow
     let title: String
     let symbol: String
     let windowID: String
     let help: String
+    var iconOnly = false        // 3.0.2 (#147): a narrow bar shows pinned tools as icons
 
     var body: some View {
         let mono = AppSkin.isMono
         Button { openWindow(id: windowID) } label: {
             HStack(spacing: 5) {
                 Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
-                Text(title).font(.system(size: 12, weight: .semibold))
+                if !iconOnly { Text(title).font(.system(size: 12, weight: .semibold)) }
             }
             .lineLimit(1).fixedSize()
             .foregroundColor(.white)

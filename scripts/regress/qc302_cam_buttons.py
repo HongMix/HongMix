@@ -7,6 +7,8 @@ clips: CAM 2 frames carry bit 22), Lock and an empty CAM do nothing; the old pat
 ReplayACamera / ReplayBCamera.
 Usage: qc302_cam_buttons.py <results.md> <cam1.mp4> <cam2.mp4>"""
 import os, sys, time, re, shutil, subprocess
+if os.environ.get("HONGMIX_VISIBLE_OK") != "1":    # 3.0.2 (승훈): no test window on his screen without his OK
+    sys.exit("This test needs visible windows: run only with 승훈's OK (HONGMIX_VISIBLE_OK=1)")
 os.environ.pop("HONGMIX_HIDDEN", None)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.argv, ARGS = [sys.argv[0], "lib"], sys.argv[1:]
