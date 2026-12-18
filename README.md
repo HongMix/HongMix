@@ -106,7 +106,7 @@
   </tr>
 </table>
 
-Also in 3.0.2: <b>Remote Guests return feed in hardware H.264</b> (option, experimental; falls back to Chromium by itself, #144) · MultiLayout <b>Animate on air</b> through virtual copies (#145) · lighter clocks (#146) · X-Touch network setup help in Settings › MIDI (#148) · clicks inside input tiles at 80 % interface zoom fixed (#149). Thanks to otiumvisuals, basvcds (#143 closed captions) and angeloruggieri.
+Also in 3.0.2: <b>Remote Guests return feed in hardware H.264</b> (option, experimental; falls back to Chromium by itself, #144) · MultiLayout <b>Animate when going on air</b> through virtual copies (#145) · lighter clocks (#146) · X-Touch network setup help in Settings › MIDI (#148) · clicks inside input tiles at 80 % interface zoom fixed (#149). Thanks to otiumvisuals, basvcds (#143 closed captions) and angeloruggieri.
 
 ## What it can do
 

@@ -191,7 +191,8 @@ struct ReplayView: View {
         VStack(alignment: .trailing, spacing: 1) {
             Text(label).font(.system(size: 8, weight: .bold)).foregroundColor(color).lineLimit(1)
             Text(value).font(.system(size: 17, weight: .semibold, design: .monospaced)).foregroundColor(.white)
-            Text(sub).font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundColor(subColor).lineLimit(1)
+            Text(sub).font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundColor(subColor)
+                .lineLimit(1).minimumScaleFactor(0.7)      // "REC START  오전 10:37:25" is wider than the box
         }
         .padding(.horizontal, 9)
         .frame(width: 172, height: 56, alignment: .trailing)
@@ -409,7 +410,11 @@ struct ReplayView: View {
                     TimelineView(.periodic(from: .now, by: 0.2)) { ctx in
                         // 3.0.2 audit: a small picture (narrow window with a delay deck) shows the REC TC alone, whole
                         ViewThatFits(in: .horizontal) {
-                            Text("\(replay.recordTimecode()) · \(replay.systemTimecode(ctx.date).prefix(8))")
+                            // both times down to 7 pt (3.0.1 shrank them too), then the REC TC alone
+                            ForEach([9, 8, 7], id: \.self) { size in
+                                Text("\(replay.recordTimecode()) · \(replay.systemTimecode(ctx.date).prefix(8))")
+                                    .font(.system(size: CGFloat(size), weight: .semibold, design: .monospaced))
+                            }
                             Text(replay.recordTimecode())
                             Text(replay.recordTimecode()).minimumScaleFactor(0.5)
                         }

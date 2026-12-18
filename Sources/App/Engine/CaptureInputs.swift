@@ -257,7 +257,8 @@ final class ScreenCaptureInput: InputSource {
         guard queue.sync(execute: { stream == nil }) else { return }
         // Check silently first: every ScreenCaptureKit call without permission makes macOS show
         // its "would like to record" alert again. Retries only poll this (no alert).
-        guard CGPreflightScreenCaptureAccess() else {
+        // (QC flag: as without permission, even when this copy has it, so no ScreenCaptureKit call is made)
+        guard !CaptureTargets.qcNoScreenCapture, CGPreflightScreenCaptureAccess() else {
             waitForPermission(nil)
             return
         }

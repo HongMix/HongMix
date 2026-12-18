@@ -17,7 +17,7 @@ _Not released yet_
 - **Virtual PTZ in PTZ Control**: a Virtual PTZ input gets the same control surface as a PTZ camera — joystick and Home, zoom fader, Speed and Smooth knobs (saved with the input), presets 1–8, W A S D · Q E keys. API `VirtualPTZJoystickSpeed`, `VirtualPTZSmooth` (#150, angeloruggieri).
 
 **Changed**
-- **MultiLayout "Animate on air"** also animates through a box that shows a related input (a virtual copy or a layer of it) instead of cutting (#145, otiumvisuals).
+- **MultiLayout "Animate when going on air"** also animates through a box that shows a related input (a virtual copy or a layer of it) instead of cutting (#145, otiumvisuals).
 - **Lighter clocks**: the ticking clocks redraw with less main-thread work (#146, otiumvisuals).
 
 **Fixed**
@@ -39,7 +39,7 @@ _Not released yet_
   - MultiLayout: a box changed on air shows its new input.
   - The hardware H.264 return option no longer changes the default Chromium return feed.
   - Virtual PTZ presets 9 and up show in PTZ Control.
-  - Replay window (267): at its minimum size with delay decks the header fits, and small source pictures show their whole timecode.
+  - Replay window (269): at its minimum size with delay decks the header fits, also while a delay question or warning shows; small pictures show their whole timecode, and REC START shows its whole time in Korean.
 
 ## 3.0.1 — Demo project, Find Path, stability
 

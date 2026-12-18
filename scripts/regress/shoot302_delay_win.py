@@ -3,6 +3,8 @@
 (screencapture -l: no activation, no focus change), KO and EN. Offscreen renders (shoot302_delay.py) cannot show the
 Metal monitors, so these are the ones with pictures. The QC copy is launched in the background (open -g, not hidden:
 a hidden app's windows are not on screen to capture), the window is sized, shot and the app quit right away.
+screencapture runs only with HONGMIX_ALLOW_SCREENCAPTURE=1 (see tlib.shot). Without it the app draws the window itself
+(SnapshotAllWindows): right for checking the layout, but the live monitors are empty, so not for the README.
 Usage: shoot302_delay_win.py <out dir> <cam1.mp4> <cam2.mp4>"""
 import os, sys, time, subprocess
 if os.environ.get("HONGMIX_VISIBLE_OK") != "1":    # 3.0.2 (승훈): no test window on his screen without his OK
@@ -32,7 +34,17 @@ def replay_window():
     return None
 
 
-def run(lang, delay, monitor, file, size=(1640, 1100)):
+def picture(path):
+    if os.environ.get("HONGMIX_ALLOW_SCREENCAPTURE") == "1":
+        wid = replay_window()
+        return wid is not None and tlib.shot(wid, path)
+    shots = tlib.app_shots(os.path.join(OUT, "all"))
+    src = next((p for t, p in shots.items() if "eplay" in t or "리플레이" in t), None)
+    if src: os.replace(src, path)
+    return src is not None
+
+
+def run(lang, delay, monitor, file, size=(1640, 1100), small=None):
     dw("appLanguage", "string", lang); dw("AppleLanguages", "array", lang)
     dw("replayMonitorTab", "bool", "true" if monitor else "false")
     q.project(D, [C1, C2], 2, delay, [600, 600], os.path.join(D, "replay"))
@@ -46,18 +58,20 @@ def run(lang, delay, monitor, file, size=(1640, 1100)):
     if delay[1]: api("ReplayDelaySet", channel="B", value="8")
     api("OpenWindow", value="replay"); time.sleep(2)
     api("MainWindowSize", value=f"{size[0]},{size[1]},replay"); time.sleep(12)    # delays reached, pictures running
-    wid = replay_window()
-    path = f"{OUT}/{file}-{lang}.png"
-    ok = wid is not None and tlib.shot(wid, path)
-    print(os.path.basename(path), "ok" if ok else "MISSING", wid)
+    def take(name):
+        path = f"{OUT}/{name}-{lang}.png"
+        print(os.path.basename(path), "ok" if picture(path) else "MISSING", flush=True)
+    take(file)
+    if small:           # the same project in a smaller window, same launch
+        api("MainWindowSize", value=f"{small[1][0]},{small[1][1]},replay"); time.sleep(3)
+        take(small[0])
     api("ReplayStopRecording"); time.sleep(1)
     tlib.quit_app(); time.sleep(2)
 
 
 for lang in ("ko", "en"):
-    run(lang, [True, False], False, "w1-decks-a-delay")
+    run(lang, [True, False], False, "w1-decks-a-delay", small=("w5-decks-a-delay-min", (1440, 860)))
     run(lang, [True, True], False, "w2-decks-both-delay")
     run(lang, [False, True], False, "w3-decks-a-replay-b-delay")
     run(lang, [True, True], True, "w4-monitor-both")
-    run(lang, [True, False], False, "w5-decks-a-delay-min", size=(1440, 860))
 subprocess.run(["defaults", "delete", B, "replayMonitorTab"], capture_output=True)

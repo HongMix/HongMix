@@ -66,7 +66,7 @@ private struct DelayPicture: View {
                     Color.black
                     MonitorView(fps: fps, source: frame)
                     Text(burn).font(.system(size: 10, weight: .semibold, design: .monospaced))
-                        .lineLimit(1).minimumScaleFactor(0.6)
+                        .lineLimit(1).minimumScaleFactor(0.45)
                         .foregroundColor(.white)
                         .padding(.horizontal, 5).padding(.vertical, 1)
                         .background(RoundedRectangle(cornerRadius: 3).fill(Color.black.opacity(0.65)))
@@ -124,7 +124,8 @@ struct ReplayDelayPair: View {
             .onAppear { rowWidth = g.size.width }
             .onChange(of: g.size.width) { _, v in rowWidth = v }
         }
-        .frame(minHeight: 90, idealHeight: Self.fullHeight(rowWidth), maxHeight: Self.fullHeight(rowWidth))
+        // a question under the pictures: in a window at its minimum size they give up some height for it
+        .frame(minHeight: replay.delayPending[channel] == nil ? 90 : 66, idealHeight: Self.fullHeight(rowWidth), maxHeight: Self.fullHeight(rowWidth))
     }
 
     @ViewState private var rowWidth: CGFloat = 900
@@ -400,7 +401,7 @@ struct ReplayMonitorTab: View {
                     ReplayLive { live in row(c, live.channels[c]) }
                 }
             }
-            ReplayLive { live in
+            ReplayLive { live in                // the note below makes room for it, and for a question
                 if let w = live.status.delayWarning {
                     Label(w, systemImage: "exclamationmark.triangle.fill").font(.system(size: 11)).foregroundColor(.orange)
                         .fixedSize(horizontal: false, vertical: true)
@@ -414,9 +415,13 @@ struct ReplayMonitorTab: View {
             }
             .padding(8)
             .background(RoundedRectangle(cornerRadius: 6).fill(Color(white: 0.12)))
-            Text(L("리플레이 모드인 채널은 여기서 \"리플레이 중\"으로 표시됩니다. 지연 값·멈춤·LIVE 는 채널마다 따로입니다."))
-                .font(.caption).foregroundColor(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            ReplayLive { live in
+                if live.status.delayWarning == nil && !replay.delayPending.contains(where: { $0 != nil }) {
+                    Text(L("리플레이 모드인 채널은 여기서 \"리플레이 중\"으로 표시됩니다. 지연 값·멈춤·LIVE 는 채널마다 따로입니다."))
+                        .font(.caption).foregroundColor(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
         }
         .onAppear {
             guard !loaded else { return }
@@ -440,7 +445,7 @@ struct ReplayMonitorTab: View {
             if !ui.delay {
                 ReplayDelayPendingBox(channel: c)
                 Text(L("리플레이 중")).font(.system(size: 15, weight: .semibold)).foregroundColor(.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 180)
+                    .frame(maxWidth: .infinity, minHeight: 120)
                     .background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.5)))
                 ReplayCamButtons(channel: c, ui: ui)
             } else if !replay.recording {

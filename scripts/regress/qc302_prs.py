@@ -10,7 +10,8 @@ Usage: qc302_prs.py <part> <out dir> <cam1.mp4> <cam2.mp4> [label]"""
 import json, os, re, subprocess, sys, time, glob
 if os.environ.get("HONGMIX_VISIBLE_OK") != "1":    # 3.0.2 (승훈): no test window on his screen without his OK
     sys.exit("This test needs visible windows: run only with 승훈's OK (HONGMIX_VISIBLE_OK=1)")
-os.environ.pop("HONGMIX_HIDDEN", None)
+if os.environ.get("CLOCK_HIDDEN") != "1":          # CLOCK_HIDDEN=1 (with CLOCK_CPU_ONLY): the CPU with no window drawn
+    os.environ.pop("HONGMIX_HIDDEN", None)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.argv, ARGS = [sys.argv[0], "lib"], sys.argv[1:]
 import qc302_simple_delay as q
@@ -64,28 +65,21 @@ def ocr(path):
     return out
 
 
-def find_text(wid, path, content_h, match, app=False):
-    """Window `wid` shot to `path`; where `match` (exact text, or a callable) is, in content points from the
-    top-left (what ClickWindow takes): pixels / scale, minus the title bar."""
-    # the app's own picture of its content view (SnapshotWindow), not macOS screencapture: a `screencapture -l` of
-    # this window was the last thing before the 2026-12-18 03:42 WindowServer watchdog hang. Content only (no title
-    # bar), so callers' title offset comes out 0. (app=True: zoom; the Mackie popover window still uses screencapture)
-    if app:        # the main window
-        if os.path.exists(path): os.remove(path)
-        api("SnapshotWindow", value=path)
-        for _ in range(40):
-            if os.path.exists(path) and os.path.getsize(path) > 0: break
-            time.sleep(0.25)
-    else:
-        tlib.shot(wid, path)
+def find_text(path, match):
+    """In the in-app picture `path` (content view, 2×, no title bar): where `match` (exact text, or a callable) is, in content points from the
+    top-left (what ClickWindow takes) = pixels / 2. Returns (height in pixels, hits)."""
     W = int(subprocess.run(["sips", "-g", "pixelHeight", path], capture_output=True, text=True).stdout.split()[-1])
     hits = [r for r in ocr(path) if (match(r[4]) if callable(match) else r[4] == match)]
     if not hits:            # small labels (80 % zoom) can slip past OCR at 1×: read a 2× copy, map back
         Wp = int(subprocess.run(["sips", "-g", "pixelWidth", path], capture_output=True, text=True).stdout.split()[-1])
-        c = path[:-4] + "-2x.png"
-        subprocess.run(["sips", "-z", str(W * 2), str(Wp * 2), path, "--out", c], capture_output=True)
-        hits = [(x / 2, y / 2, w / 2, h / 2, t) for x, y, w, h, t in ocr(c)
-                if (match(t) if callable(match) else t == match)]
+        # in a whole-window picture OCR still skips them: strips of the left half (sips ignores a crop as wide as the picture)
+        c = path[:-4] + "-2x.png"; Wc, hs = Wp // 2, W * 35 // 100
+        for y0 in (W // 2, W * 60 // 100):
+            subprocess.run(["sips", "-c", str(hs), str(Wc), "--cropOffset", str(y0), "0", path, "--out", c], capture_output=True)
+            subprocess.run(["sips", "-z", str(hs * 2), str(Wc * 2), c], capture_output=True)
+            hits = [(x / 2, y / 2 + y0, w / 2, h / 2, t) for x, y, w, h, t in ocr(c)
+                    if (match(t) if callable(match) else t == match)]
+            if len(hits) >= 2: break
         os.remove(c)
     return W, hits
 
@@ -104,9 +98,9 @@ def zoom():
         dw("interfaceZoom", "float", z)
         tlib.launch(); time.sleep(4)
         api("MainWindowSize", value="1600,1000"); time.sleep(2)
-        wid = [w for w in tlib.windows() if w["name"].startswith("HongMix")][0]["id"]
-        Hpx, hits = find_text(wid, os.path.join(OUT, f"zoom-{z}-{LABEL}.png"), 1000, "Cut", app=True)
-        scale = Hpx / (1000 + 28)                       # retina 2×; title bar 28 pt
+        p = os.path.join(OUT, f"zoom-{z}-{LABEL}.png")
+        if not tlib.app_shot(p): q.rec(f"Z {LABEL} zoom {z}: in-app picture", False, "SnapshotWindow failed"); tlib.quit_app(); continue
+        Hpx, hits = find_text(p, "Cut")
         title = Hpx / 2 - 1000
         cuts = sorted(hits, key=lambda r: r[0])         # tile 1's Cut left of tile 2's
         pts = [((x + w / 2) / 2, (y + h / 2) / 2 - title) for x, y, w, h, _ in cuts]
@@ -122,7 +116,7 @@ def zoom():
             px, py = pts[want - 1]
             api("ClickWindow", value=f"HongMix,{px:.0f},{py:.0f}"); time.sleep(0.6)
             a = active(); ok += a == want; tries.append(f"{want}→{a}")
-        if len(cuts) >= 2: RESULT.setdefault("zoom", {})[z] = cuts[1][0] - cuts[0][0]   # tile pitch in pixels
+        if len(pts) >= 2: RESULT.setdefault("zoom", {})[z] = (pts[1][0] - pts[0][0]) * 2   # tile pitch in pixels
         q.rec(f"Z{'1' if z == '0.8' else '2'} {LABEL} zoom {z}: real clicks on tile Cut switch Program",
               ok == 8, f"{ok}/8 ({', '.join(tries)}); Cut buttons {len(cuts)} by OCR; points from {src}")
         tlib.quit_app(); time.sleep(2)
@@ -171,7 +165,8 @@ def ml():
     for name, t in marks:
         win = [s for (ts, s) in sc if t - 0.3 <= ts <= t + 2.5]
         mx = max(win) if win else -1
-        q.rec(f"M {LABEL} {name}: biggest frame-to-frame change", True, f"scene max {mx:.3f} ({len(win)} frames)")
+        # 3.0.1 (258) jumped 0.255 / 0.402 on the two CUTs through the virtual copy; an animated move stays near 0.02–0.05
+        q.rec(f"M {LABEL} {name}: biggest frame-to-frame change < 0.1", 0 <= mx < 0.1, f"scene max {mx:.3f} ({len(win)} frames)")
         RESULT.setdefault("ml", []).append((name, mx))
 
 
@@ -199,7 +194,8 @@ def mackie():
         link = "네트워크로 연결하는 방법" if lang == "ko" else "How to connect over the network"
         r = "no Snapshot midi window"
         if sw:
-            Hpx, hits = find_text(sw[0]["id"], os.path.join(OUT, f"mackie-before-{lang}.png"), 820, lambda t: link in t)
+            before = tlib.app_shots(os.path.join(OUT, f"mackie-{lang}-before")).get("Snapshot midi")
+            Hpx, hits = find_text(before, lambda t: link in t) if before else (0, [])
             title = Hpx / 2 - 820
             if hits:
                 x, y, w, h, _ = hits[0]
@@ -210,59 +206,87 @@ def mackie():
         ws = allwins()
         main = [w for w in ws if w["name"] == "Snapshot midi"]
         pop = [w for w in ws if w["name"] != "Snapshot midi" and not w["name"].startswith("HongMix") and w["h"] > 150 and w["w"] < 700]
-        if main: tlib.shot(main[0]["id"], os.path.join(OUT, f"mackie-settings-{lang}.png"))
-        shot = os.path.join(OUT, f"mackie-popover-{lang}.png")
-        ok = bool(pop) and tlib.shot(pop[0]["id"], shot)
-        q.rec(f"K {lang}: X-Touch network popover opens and is captured", ok and r.startswith("pressed"), f"{r[:60]}; windows {[(w['name'], w.get('w'), w.get('h')) for w in ws]}"[:300])
-        if ok and OCR:
+        shot = tlib.app_shots(os.path.join(OUT, f"mackie-{lang}-open")).get("window", "") if main else ""
+        ok = bool(pop)           # opened; its text is judged below from the in-app picture
+        q.rec(f"K {lang}: X-Touch network popover opens", ok and r.startswith("pressed"), f"{r[:60]}; windows {[(w['name'], w.get('w'), w.get('h')) for w in ws]}"[:300])
+        if ok and OCR and shot:
             txt = subprocess.run([OCR, shot], capture_output=True, text=True).stdout
             lines = [l.split("\t", 1)[1] for l in txt.splitlines() if "\t" in l]
             open(os.path.join(OUT, f"mackie-popover-{lang}.txt"), "w").write("\n".join(lines))
+            print(f"INFO K {lang} popover text lines (in-app picture): {len(lines)}")
         tlib.quit_app(); time.sleep(2)
     dw("appLanguage", "string", "en"); dw("AppleLanguages", "array", "en")
 
 
 # ---------------------------------------------------------------------------------------------------------------- #146
+def cpu_secs(pid):
+    """CPU time the process has used so far (s). Not ps %cpu: that is a running average, so work done just before
+    (the pictures) leaks into it."""
+    t = subprocess.run(["ps", "-o", "time=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+    parts = [float(x) for x in t.replace("-", ":").split(":")]
+    return sum(v * 60 ** (len(parts) - 1 - k) for k, v in enumerate(parts))
+
+
+def share(pid):
+    """% of the app's main window that no other window covers (winshare.swift: positions only, no capture)."""
+    b = tlib.T + "/winshare"
+    if not os.path.exists(b): subprocess.run(["swiftc", "-O", "-o", b, os.path.join(tlib.HERE, "winshare.swift")], check=True)
+    return int(subprocess.run([b, str(pid)], capture_output=True, text=True).stdout.strip() or -1)
+
+
+def cpu_over(pid, secs):
+    """(% of one core over secs, WindowServer's %, the Mac's load average, % of the window uncovered at the start and
+    end): nothing else is asked of the app meanwhile."""
+    sh = share(pid)
+    ws = int(subprocess.run(["pgrep", "-x", "WindowServer"], capture_output=True, text=True).stdout.split()[0])
+    t0, a, w = time.time(), cpu_secs(pid), cpu_secs(ws)
+    time.sleep(secs)
+    d = time.time() - t0
+    return (cpu_secs(pid) - a) / d * 100, (cpu_secs(ws) - w) / d * 100, os.getloadavg()[0], sh, share(pid)
+
+
 def clock():
+    """CLOCK_CPU_ONLY=1: only the CPU part (the A/B repeat runs against 3.0.1)."""
     d = os.path.join(tlib.T, "prs-clock")
+    only = os.environ.get("CLOCK_CPU_ONLY") == "1"
     fresh(d, 0)
     tlib.launch(); time.sleep(6)
     api("MainWindowSize", value="1600,1000"); time.sleep(2)
     pid = tlib.pid()[0]
     api("StartRecording"); rec0 = time.time()
-    wid = [w for w in tlib.windows() if w["name"].startswith("HongMix")][0]["id"]
-    errs = []
-    for k in range(15):
-        p = os.path.join(OUT, f"clock-{LABEL}-{k}.png")
-        t = time.time(); tlib.shot(wid, p); t2 = time.time()
-        txt = subprocess.run([OCR, p], capture_output=True, text=True).stdout if OCR else ""
-        hh = [m.group(0) for m in re.finditer(r"\b(\d{2}):(\d{2}):(\d{2})\b", txt)]
-        el = (t + t2) / 2 - rec0          # the REC timer: seconds since recording started (whole seconds shown)
-        best = None
-        for h in hh:
-            H, M, Sx = map(int, h.split(":"))
-            diff = (H * 3600 + M * 60 + Sx) - el
-            if -3 <= diff <= 0.5 and (best is None or abs(diff) < abs(best)): best = diff
-        errs.append(best)
-        time.sleep(1.7)
-    got = [e for e in errs if e is not None]
-    q.rec(f"C1 {LABEL} bottom-bar REC timer vs time since StartRecording (15 reads; whole seconds, redrawn once a second → up to −2 s)",
-          len(got) >= 13 and all(-2.3 <= e <= 0.3 for e in got),
-          "offsets s: " + ", ".join("—" if e is None else f"{e:+.2f}" for e in errs))
-    # CPU over 60 s and the main thread's share in Ticker code (sample, 10 s)
-    cpu = []
-    for _ in range(60):
-        r = subprocess.run(["ps", "-o", "%cpu=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
-        if r: cpu.append(float(r))
-        time.sleep(1)
-    sp = os.path.join(OUT, f"sample-{LABEL}.txt")
-    subprocess.run(["sample", str(pid), "10", "-file", sp], capture_output=True)
-    st = open(sp).read() if os.path.exists(sp) else ""
-    tick = sum(int(m.group(1)) for m in re.finditer(r"^\s*[+!:| ]*(\d+) .*Ticker", st, re.M)) if st else 0
-    main = re.search(r"Thread_\d+\s+DispatchQueue_1: com\.apple\.main-thread.*?\n\s*\+?\s*(\d+)", st)
-    q.rec(f"C2 {LABEL} CPU with clocks running (60 s, idle project)", True,
-          f"avg {sum(cpu) / max(1, len(cpu)):.1f} % · max {max(cpu) if cpu else 0:.1f} % · Ticker samples {tick}")
-    RESULT["clock"] = {"cpu": sum(cpu) / max(1, len(cpu)), "ticker": tick, "errs": errs}
+    time.sleep(10)                      # settled
+    secs = 30
+    before = cpu_over(pid, secs)        # no picture has been taken in this launch yet
+    q.rec(f"C2 {LABEL} CPU with clocks running, before any picture ({secs} s)", True,
+          "app {:.1f} % · WindowServer {:.1f} % · load {:.1f} · window uncovered {}→{} %".format(*before))
+    RESULT["clock"] = {"cpu_before": before}
+    if not only:
+        errs, durs = [], []
+        for k in range(15):
+            p = os.path.join(OUT, f"clock-{LABEL}-{k}.png")
+            t = time.time(); tlib.app_shot(p); t2 = time.time()
+            txt = subprocess.run([OCR, p], capture_output=True, text=True).stdout if OCR else ""
+            hh = [m.group(0) for m in re.finditer(r"\b(\d{2}):(\d{2}):(\d{2})\b", txt)]
+            # the REC timer: whole seconds since recording started. The app draws the window first, then paints the
+            # monitors in and writes the PNG, so the picture's moment is the request (t), not the middle of the call.
+            el = t - rec0; durs.append(t2 - t)
+            best = None
+            for h in hh:
+                H, M, Sx = map(int, h.split(":"))
+                diff = (H * 3600 + M * 60 + Sx) - el
+                if -3 <= diff <= 1.5 and (best is None or abs(diff) < abs(best)): best = diff
+            errs.append(best)
+            time.sleep(1.23)            # not a whole number of seconds per round: the reads walk through the second
+        got = [e for e in errs if e is not None]
+        q.rec(f"C1 {LABEL} bottom-bar REC timer vs time since StartRecording (15 reads; whole seconds, redrawn once a second → up to −2 s)",
+              len(got) >= 13 and all(-2.3 <= e <= 0.3 for e in got),
+              "offsets s: " + ", ".join("—" if e is None else f"{e:+.2f}" for e in errs)
+              + f"; one picture took {sum(durs) / len(durs):.2f} s")
+        pct = subprocess.run(["ps", "-o", "%cpu=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+        after = cpu_over(pid, secs)
+        q.rec(f"C3 {LABEL} CPU right after the pictures ({secs} s)", True,
+              "app {:.1f} % · WindowServer {:.1f} % · load {:.1f} · window uncovered {}→{} %".format(*after) + f" · ps %cpu at the start {pct}")
+        RESULT["clock"].update(cpu_after=after, ps_pct_after=pct, errs=errs, picture_s=durs)
     api("StopRecording"); time.sleep(2)
     tlib.quit_app(); time.sleep(2)
 

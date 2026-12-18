@@ -122,9 +122,33 @@ def windows():
     return [w for w in json.loads(out or "[]") if w["layer"] == 0 and w["w"] > 50 and w["h"] > 50 and w["onscreen"]]
 
 def shot(win_id, path):
+    """macOS screencapture of one window. Refused unless HONGMIX_ALLOW_SCREENCAPTURE=1: on 2026-12-18 03:42 a
+    `screencapture -l` was the last call before WindowServer hung and the operator was logged out.
+    Use app_shot / app_shots (the app draws its own windows, no WindowServer capture)."""
+    if os.environ.get("HONGMIX_ALLOW_SCREENCAPTURE") != "1":
+        raise RuntimeError("screencapture refused (HONGMIX_ALLOW_SCREENCAPTURE=1 to allow): use tlib.app_shot")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     r = subprocess.run(["screencapture", "-x", "-o", "-l", str(win_id), path], capture_output=True, text=True)
     return os.path.exists(path)
+
+def app_shot(path):
+    """The main window's content view drawn by the app (SnapshotWindow): no title bar; live monitors painted in."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if os.path.exists(path): os.remove(path)
+    api("SnapshotWindow", value=path)
+    return os.path.exists(path) and os.path.getsize(path) > 0
+
+def app_shots(folder):
+    """Every visible window of the app, popovers too, drawn by the app (SnapshotAllWindows) -> {title: png path}.
+    An untitled window (a popover) is "window"; live monitors stay empty."""
+    for f in (os.listdir(folder) if os.path.isdir(folder) else []):
+        if re.match(r"\d+-.*\.png$", f): os.remove(os.path.join(folder, f))
+    api("SnapshotAllWindows", value=folder)
+    out = {}
+    for f in sorted(os.listdir(folder) if os.path.isdir(folder) else []):
+        m = re.match(r"\d+-(.*)\.png$", f)
+        if m: out.setdefault(m.group(1), os.path.join(folder, f))
+    return out
 
 def defaults_write(key, typ, val):
     subprocess.run(["defaults", "write", BUNDLE, key, "-" + typ, str(val)])
