@@ -11,6 +11,14 @@ _Not released yet_
 - **CAM buttons per channel** under each Replay picture (Decks A·B and Monitor tabs): the source name, one click switches that channel's angle.
 - **Closed captions (CEA-608)** in H.264 streams and recordings (#143, basvcds).
 - First-launch pointer to Turn On Features, option to open it after [New] (#142, otiumvisuals).
+- **Mackie Control**: Settings › MIDI shows how to connect an X-Touch over the network (#148, otiumvisuals).
+
+**Changed**
+- **MultiLayout "Animate on air"** also animates through a box that shows a related input (a virtual copy or a layer of it) instead of cutting (#145, otiumvisuals).
+- **Lighter clocks**: the ticking clocks redraw with less main-thread work (#146, otiumvisuals).
+
+**Fixed**
+- With the interface zoomed (e.g. 80%), clicks inside input tiles (Cut, overlay keys, ⚙) were lost (#149, otiumvisuals).
 
 ## 3.0.1 — Demo project, Find Path, stability
 

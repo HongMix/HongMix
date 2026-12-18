@@ -1615,7 +1615,8 @@ enum APIProcessor {
             let p = value.split(separator: "|").map { String($0).trimmingCharacters(in: .whitespaces) }
             guard p.count >= 2 else { return "Value=window|label part[|n]" }
             let n = p.count > 2 ? Int(p[2]) ?? 1 : 1
-            return MainActor.assumeIsolated { UIAudit.pressOne(window: p[0], match: p[1], nth: n) }
+            let frame = p.count > 3 && p[3].lowercased() == "frame"     // …|n|frame: where it is, not pressed
+            return MainActor.assumeIsolated { UIAudit.pressOne(window: p[0], match: p[1], nth: n, frameOnly: frame) }
         case "uiaudit":              // 3.0.1 QC hook: Value=file[,press][,window] — "no dummy buttons" check (async)
             let p = value.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
             guard let f = p.first, !f.isEmpty else { return "Value=file[,press][,window]" }

@@ -13800,9 +13800,9 @@
  {
   "name": "TestPressButton",
   "section": "Test hooks",
-  "params": "Value=window|label part[|n]",
-  "en": "Presses one button of a window through accessibility, the same as a click (QC); answers with the pressed label, or the window's button labels when nothing matched.",
-  "ko": "창의 버튼 하나를 접근성(accessibility)으로 누릅니다 — 클릭과 같습니다(QC). 누른 버튼 이름을, 없으면 그 창의 버튼 이름들을 돌려줍니다.",
+  "params": "Value=window|label part[|n[|frame]]",
+  "en": "Presses one button of a window through accessibility, the same as a click (QC); answers with the pressed label, or the window's button labels when nothing matched. With |frame it only answers where the button is (window content points from the top-left).",
+  "ko": "창의 버튼 하나를 접근성(accessibility)으로 누릅니다 — 클릭과 같습니다(QC). 누른 버튼 이름을, 없으면 그 창의 버튼 이름들을 돌려줍니다. |frame 을 붙이면 누르지 않고 위치(창 내용 기준, 왼쪽 위부터 포인트)만 돌려줍니다.",
   "aliases": [],
   "scope": "this Mac only",
   "hongmix_extension": true,
@@ -13811,7 +13811,7 @@
     "name": "Value",
     "type": "text",
     "optional": false,
-    "format": "window|label part[|n]"
+    "format": "window|label part[|n[|frame]]"
    }
   ],
   "category": "System",

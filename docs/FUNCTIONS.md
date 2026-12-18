@@ -806,7 +806,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `NonModalPress` <sup>HM</sup> | Value=alert id,return\|1\|2\|3 | 떠 있는 경고창에서 Return이나 버튼을 누릅니다. | 이 맥만 |
 | `TestCaptionLine` <sup>HM</sup> | Value | 인식기 없이 실시간 자막의 다 말한 한 줄(Value=문장 또는 문장\|번역, "clear"는 지우기, "off"는 시험 끝)을 숨김 자막 출력으로 보냅니다. 보낸·건너뛴 줄 수와 출력마다 남은 양을 알려 줍니다. | 이 맥만 |
 | `TestReplayDelayPending` <sup>HM</sup> | Value=A\|B,change\|live\|toobig\|clear | 단순 지연 채널의 질문 상자(온에어 중 변경, 온에어 중 LIVE, 버퍼보다 긺)를 화면 확인용으로 띄웁니다; clear 로 닫습니다. | 이 맥만 |
-| `TestPressButton` <sup>HM</sup> | Value=window\|label part[\|n] | 창의 버튼 하나를 접근성(accessibility)으로 누릅니다 — 클릭과 같습니다(QC). 누른 버튼 이름을, 없으면 그 창의 버튼 이름들을 돌려줍니다. | 이 맥만 |
+| `TestPressButton` <sup>HM</sup> | Value=window\|label part[\|n[\|frame]] | 창의 버튼 하나를 접근성(accessibility)으로 누릅니다 — 클릭과 같습니다(QC). 누른 버튼 이름을, 없으면 그 창의 버튼 이름들을 돌려줍니다. \|frame 을 붙이면 누르지 않고 위치(창 내용 기준, 왼쪽 위부터 포인트)만 돌려줍니다. | 이 맥만 |
 | `TestReplayCamFrames` <sup>HM</sup> |  | 리플레이 창의 채널별 CAM 버튼 위치(창 기준 포인트, 가운데·크기)를 돌려줍니다 — 클릭 시험용(QC). | 이 맥만 |
 | `TestWindowIDs` <sup>HM</sup> |  | 모든 창의 식별자(+ 보임, − 안 보임)와 앱이 숨겨져 있는지 알려 줍니다. | 이 맥만 |
 | `TestRestoreBackup` <sup>HM</sup> | Value=1–3 | 시작 창의 되살리기 버튼 (보관된 세션 1–3). | 이 맥만 |

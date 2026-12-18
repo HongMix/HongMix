@@ -806,7 +806,7 @@ For development and screenshots; don't use them on air. Functions marked “this
 | `NonModalPress` <sup>HM</sup> | Value=alert id,return\|1\|2\|3 | Presses Return or a button on a floating alert. | this Mac only |
 | `TestCaptionLine` <sup>HM</sup> | Value | Sends one finished Live Captions line (Value=line or line\|translation; "clear" clears; "off" ends test mode) to the closed-caption outputs, without the recogniser. Returns sent/skipped counts and the pairs waiting per output. | this Mac only |
 | `TestReplayDelayPending` <sup>HM</sup> | Value=A\|B,change\|live\|toobig\|clear | Shows a Simple Delay channel's question box (change on air, LIVE on air, too long for the buffer) for close-ups; clear removes it. | this Mac only |
-| `TestPressButton` <sup>HM</sup> | Value=window\|label part[\|n] | Presses one button of a window through accessibility, the same as a click (QC); answers with the pressed label, or the window's button labels when nothing matched. | this Mac only |
+| `TestPressButton` <sup>HM</sup> | Value=window\|label part[\|n[\|frame]] | Presses one button of a window through accessibility, the same as a click (QC); answers with the pressed label, or the window's button labels when nothing matched. With \|frame it only answers where the button is (window content points from the top-left). | this Mac only |
 | `TestReplayCamFrames` <sup>HM</sup> |  | Where the Replay window's per-channel CAM buttons are now (window points, centre and size), for click tests (QC). | this Mac only |
 | `TestWindowIDs` <sup>HM</sup> |  | Lists every window's identifier (+ visible, − not) and whether the app is hidden. | this Mac only |
 | `TestRestoreBackup` <sup>HM</sup> | Value=1–3 | The start window's Restore button for a kept session. | this Mac only |

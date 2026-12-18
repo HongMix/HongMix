@@ -93,12 +93,22 @@ enum UIAudit {
     /// 3.0.2 QC (TestPressButton): one button of one window, pressed through accessibility (what a click does).
     /// `match` = a part of its label, `nth` = which of the matches (1-based). Returns the pressed label, or the labels
     /// of that window's buttons when nothing matched.
-    static func pressOne(window: String, match: String, nth: Int) -> String {
+    static func pressOne(window: String, match: String, nth: Int, frameOnly: Bool = false) -> String {
         guard let w = NSApp.windows.first(where: { $0.isVisible && ($0.title.localizedCaseInsensitiveContains(window)
                 || ($0.identifier?.rawValue ?? "").localizedCaseInsensitiveContains(window)) }) else { return "no window " + window }
         let all = controls(w)
         let hits = all.filter { $0.label.localizedCaseInsensitiveContains(match) }
         guard nth >= 1, nth <= hits.count else { return "no match; buttons: " + all.map(\.label).joined(separator: " | ") }
+        if frameOnly {
+            // where it is, in the window's content points from the top-left (what ClickWindow takes): the element's
+            // accessibility frame (screen, top-left origin) minus the content view's top-left on the same screen
+            guard let pos = (attr(hits[nth - 1].el, .position) as? NSValue)?.pointValue,
+                  let size = (attr(hits[nth - 1].el, .size) as? NSValue)?.sizeValue, let cv = w.contentView,
+                  let primary = NSScreen.screens.first else { return "no frame" }
+            let c = w.convertToScreen(cv.convert(cv.bounds, to: nil))
+            let x = pos.x - c.minX, y = pos.y - (primary.frame.maxY - c.maxY)
+            return String(format: "frame %.1f,%.1f,%.1f,%.1f", x, y, size.width, size.height)
+        }
         doPress(hits[nth - 1].el)
         return "pressed: " + hits[nth - 1].label
     }
