@@ -217,6 +217,7 @@ struct MLPlayer {
         guard settings.boxes.indices.contains(k) else { return }
         let now = boxes(at: t)
         settings.boxes[k].inputID = id
+        if swap?.box == k { swap = nil }      // 3.0.2 review: the box shows its new input, not the related one
         noteInputChange(box: k, was: now[k], at: t)
     }
 
@@ -289,6 +290,9 @@ struct MLPlayer {
             to = live
             instant = true
         }
+        // 3.0.2 review: a box given another input in the editor drops the related-input swap
+        if let s = swap, let to, (to.boxes[s.box].input ?? settings.boxes[s.box].inputID) != s.to,
+           (to.boxes[s.box].input ?? settings.boxes[s.box].inputID) != s.from { swap = nil }
         for k in 0..<MLScene.boxCount { noteInputChange(box: k, was: now[k], at: t) }
     }
 

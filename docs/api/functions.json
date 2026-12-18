@@ -12461,7 +12461,7 @@
  {
   "name": "KeyWindow",
   "section": "Test hooks",
-  "params": "Value=title,keycode[,shift|cmd]",
+  "params": "Value=title,keycode[,shift|cmd|down|up]",
   "en": "Sends a key press to that window, as from a real keyboard (never touches the keyboard).",
   "ko": "그 창에 키 누름을 보냅니다. 실제 키보드처럼 처리됩니다 (키보드는 건드리지 않음).",
   "aliases": [],
@@ -12472,7 +12472,7 @@
     "name": "Value",
     "type": "text",
     "optional": false,
-    "format": "title,keycode[,shift|cmd]"
+    "format": "title,keycode[,shift|cmd|down|up]"
    }
   ],
   "category": "System",

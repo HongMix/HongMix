@@ -7,7 +7,7 @@ import CoreImage
 /// surfaces keep working. Main thread only.
 enum APIProcessor {
     /// QC hook TestVPTZDrive (3.0.2, #150): the surface driver it runs, kept between calls.
-    nonisolated(unsafe) static var testDrive: (VirtualInput, VirtualPTZDriver)?
+    nonisolated(unsafe) static var testDrive: VirtualPTZDriver?
 
     /// Function families that exist in the reference but are intentionally not implemented.
     static let unsupportedPrefixes = ["script", "playlist",
@@ -1621,8 +1621,11 @@ enum APIProcessor {
                 let n = value.dropFirst(raw ? 4 : 0).split(separator: ",").compactMap { Double($0) }
                 guard n.count == 3, n.allSatisfy(\.isFinite) else { return "Value=x,y,z or raw:x,y,z" }
                 if raw { vp.joystick(v, x: n[0], y: n[1], z: n[2], e: e); return "ok" }
-                if APIProcessor.testDrive?.0 !== v { APIProcessor.testDrive = (v, VirtualPTZDriver(input: v)) }
-                let d = APIProcessor.testDrive!.1
+                if APIProcessor.testDrive?.input !== v {
+                    APIProcessor.testDrive?.stopAll()
+                    APIProcessor.testDrive = VirtualPTZDriver(input: v)      // the driver holds the input weakly
+                }
+                let d = APIProcessor.testDrive!
                 if n[0] == 0 && n[1] == 0 { d.stopMove() } else { d.move(panSpeed: n[0], tiltSpeed: -n[1]) }
                 if n[2] == 0 { d.zoomStop() } else { d.zoom(n[2]) }
                 return "ok"
@@ -1803,8 +1806,11 @@ enum APIProcessor {
                 return "Value=title,keycode[,shift|cmd] or title,text"
             }
             w.makeKeyAndOrderFront(nil)
+            // 3.0.2: ",down" / ",up" post only that half, so a test can hold a key (PTZ W A S D)
+            let half = p.count > 2 ? p[2].lowercased() : ""
+            let types: [NSEvent.EventType] = half.contains("down") ? [.keyDown] : half.contains("up") ? [.keyUp] : [.keyDown, .keyUp]
             func key(_ code: UInt16, _ chars: String, _ flags: NSEvent.ModifierFlags) {
-                for t in [NSEvent.EventType.keyDown, .keyUp] {
+                for t in types {
                     if let ev = NSEvent.keyEvent(with: t, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                                                  windowNumber: w.windowNumber, context: nil, characters: chars,
                                                  charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code) {
@@ -1817,7 +1823,8 @@ enum APIProcessor {
             } else {
                 guard let code = UInt16(p[1].trimmingCharacters(in: .whitespaces)) else { return "keycode" }
                 let m = p.count > 2 ? p[2].lowercased() : ""
-                let chars: String = [49: " ", 53: "\u{1b}", 36: "\r", 123: "\u{F702}", 124: "\u{F703}", 125: "\u{F701}", 126: "\u{F700}"][Int(code)] ?? ""
+                let chars: String = [49: " ", 53: "\u{1b}", 36: "\r", 123: "\u{F702}", 124: "\u{F703}", 125: "\u{F701}", 126: "\u{F700}",
+                                     0: "a", 1: "s", 2: "d", 13: "w", 12: "q", 14: "e", 32: "u"][Int(code)] ?? ""
                 key(code, chars, m.contains("shift") ? .shift : m.contains("cmd") ? .command : [])
             }
         case "snapshotwindow":   // HongMix extension: PNG of the main window (UI layout check)

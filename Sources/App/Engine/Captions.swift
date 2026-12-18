@@ -316,9 +316,14 @@ final class CaptionEngine: ObservableObject {
         request = req
         taskStarted = Date()
         segmentStart = Date().timeIntervalSince(sessionStart)
+        taskGen &+= 1
+        let gen = taskGen
         task = r.recognitionTask(with: req) { [weak self] result, error in
             guard let self = self else { return }
             DispatchQueue.main.async {
+                // 3.0.2 review: a task already replaced (finish() on restart) can still deliver its final
+                // result; it was committed already, so it would go out twice (SRT and CC) and restart the new task
+                guard gen == self.taskGen else { return }
                 if let res = result {
                     if self.failures > 0 {
                         self.failures = 0
@@ -380,6 +385,8 @@ final class CaptionEngine: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: w)
     }
 
+    /// Bumped by startTask: callbacks of an older task are ignored.
+    private var taskGen = 0
     private func restartTask() {
         guard running else { return }
         taskText = ""

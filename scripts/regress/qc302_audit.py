@@ -44,6 +44,7 @@ for lang in ("ko", "en"):
     subprocess.run(["defaults", "write", B, "remoteGuestsEnabled", "-bool", "true"])
     tlib.launch(); time.sleep(4)
     api("VirtualPTZCreate", input="1", value="Wide,start=center"); time.sleep(1)
+    for ch in ("A", "B"): api("ReplayDelayMode", value="on", channel=ch)   # replaymin = the delay decks at their minimum
     d = os.path.join(OUT, lang); os.makedirs(d, exist_ok=True)
     for n in names:
         p = os.path.join(d, n.replace(":", "-") + ".png")

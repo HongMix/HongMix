@@ -276,6 +276,7 @@ final class GuestCallEngine: ObservableObject {
         if r.useGroups { q.queryItems?.append(URLQueryItem(name: "groups", value: "1")) }   // off: no group message at all
         if Self.returnWebKit && !webKitGaveUp {
             if ReturnWebPage.logStats { q.queryItems?.append(URLQueryItem(name: "stats", value: "1")) }
+            q.queryItems?.append(URLQueryItem(name: "codec", value: "h264"))   // WebKit only: Chromium (option off) stays as 3.0.1
             // WebKit, not the embedded Chromium: H.264 in hardware instead of a software VP8 encode per viewer
             returnPage = ReturnWebPage(url: q.url!, onGiveUp: { [weak self] in self?.webKitFailed() })
             return

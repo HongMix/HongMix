@@ -5,7 +5,8 @@
 #   full-qc.sh soak  [out]   integrated soak 60 min (all 3.0.2 features) + the same on 3.0.1 (258)   ~2 h 15 min
 #   full-qc.sh night [out]   visible-window parts (needs HONGMIX_VISIBLE_OK=1: 승훈's OK, when he isn't at the Mac):
 #                            UI audit with presses KO/EN, CAM buttons, PR bundle clicks, README window shots,
-#                            WebKit fallback visible check. Never activates any app; each QC app quits after use.
+#                            WebKit fallback visible check, #150 W A S D keys (activates the QC copy only, never the
+#                            operator's HongMix). Each QC app quits after use. Prompts seen go to $OUT/prompts.log.
 # Env: QC_ENV (file that exports HONGMIX_APP / HONGMIX_BUNDLE / HONGMIX_FAKE_HOME / HONGMIX_REGRESS_OUT,
 #      HONGMIX_PREFS_BACKED_UP=1), CAM1 / CAM2 (code clips, mkcodeclip.sh), OLD_APP (3.0.1 258 QC copy), OCR_BIN.
 set -u
@@ -28,9 +29,18 @@ step() {   # step <name> <command…>: runs it, logs, adds a summary row (PASS =
   pgrep -f "$HONGMIX_APP/Contents/MacOS/HongMix" >/dev/null && python3 -c "import sys; sys.path.insert(0,'scripts/regress'); import tlib; tlib.quit_app()" || true
 }
 S=scripts/regress
+# permission / system prompts that show up meanwhile: logged for 승훈 (never answered here)
+WL=${WINLIST:-}
+if [ -n "$WL" ] && [ -x "$WL" ]; then
+  python3 $S/promptwatch.py "$WL" "$OUT/prompts.log" & PW=$!; trap 'kill $PW 2>/dev/null' EXIT
+fi
 if [ "$PART" = day ]; then
   export HONGMIX_HIDDEN=1
-  step unit scripts/test-all.sh --quick
+  if [ -n "${UNIT_LOG:-}" ]; then   # already run this round (test-all --quick log ending in "exit N")
+    step unit bash -c "while ! grep -q '^exit ' '$UNIT_LOG'; do sleep 15; done; cat '$UNIT_LOG'; grep -q '^exit 0' '$UNIT_LOG'"
+  else
+    step unit scripts/test-all.sh --quick
+  fi
   step i18n python3 scripts/check-i18n.py
   step functions python3 scripts/gen-functions.py
   # default off: with no 3.0.2 option on, the release regression cases behave as in 3.0.1
@@ -56,6 +66,7 @@ elif [ "$PART" = night ]; then
   for L in ko en; do
     step uiaudit-$L bash -c "python3 -c \"import sys; sys.path.insert(0,'$S'); import tlib; tlib.launch()\" && python3 $S/uiaudit.py $L"
   done
+  step vptz-keys-150 python3 $S/qc302_150_keys.py "$OUT/vptz-keys.md" "$CAM1" "$CAM2"
   step cam-buttons python3 $S/qc302_cam_buttons.py "$OUT/cam-buttons.md" "$CAM1" "$CAM2"
   for P in zoom ml mackie clock; do step prs-$P python3 $S/qc302_prs.py $P "$OUT/prs" "$CAM1" "$CAM2"; done
   step readme-shots python3 $S/shoot302_delay_win.py "$OUT/readme-shots" "$CAM1" "$CAM2"

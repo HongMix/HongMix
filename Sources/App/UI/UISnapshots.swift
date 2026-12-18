@@ -64,7 +64,7 @@ enum UISnapshots {
             // 3.0.2: replaydecks / replaymonitor pick the tab first; …min = the window's minimum size with Simple Delay
             let n = name.lowercased(), d = UserDefaults.standard
             if n != "replay" { d.set(n.hasPrefix("replaymonitor"), forKey: ReplayView.monitorTabKey) }
-            let size = n.hasSuffix("min") ? NSSize(width: 1440, height: 860) : NSSize(width: 1640, height: 1100)
+            let size = n.hasSuffix("min") ? ReplayView.delayMinSize : NSSize(width: 1640, height: 1100)
             return view(ReplayView().environment(engine).background(Color(white: 0.08)), size: size, to: path)
         case "datasources":     // Data window, first source selected
             return view(DataSourcesSheet(manager: engine.dataSources, select: engine.dataSources.sources.first?.id).environment(engine).background(Color(white: 0.12)),

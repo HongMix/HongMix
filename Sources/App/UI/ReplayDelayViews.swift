@@ -192,7 +192,8 @@ struct ReplayDelayTransport: View {
                 replay.delayLive(channel)
             }
             .disabled(ui.target == 0 && !ui.held)
-            key(ui.locked ? L("🔒 잠김") : L("🔒 잠금"),     // the Monitor tab too: an icon alone read as a dead button ui.locked ? Color.orange.opacity(0.55) : ReplayKey.neutral,
+            // the Monitor tab too: an icon alone read as a dead button
+            key(ui.locked ? L("🔒 잠김") : L("🔒 잠금"), ui.locked ? Color.orange.opacity(0.55) : ReplayKey.neutral,
                 help: L("잠금: 지연 값·멈춤·LIVE 를 실수로 바꾸지 않게 막습니다")) { replay.setDelayLocked(channel, !ui.locked) }
         }
         .disabled(!replay.recording)
@@ -257,6 +258,9 @@ struct ReplayDelayPendingBox: View {
                 case .live:
                     Button("LIVE") { replay.delayLive(channel, confirmed: true) }
                     Button(L("취소")) { replay.delayPending[channel] = nil }
+                case .mode(let on):
+                    Button(on ? L("단순 지연으로") : L("리플레이로")) { replay.setDelayMode(channel, on, confirmed: true) }
+                    Button(L("취소")) { replay.delayPending[channel] = nil }
                 case .tooBig(_, _, _, let mx):
                     if mx >= ReplayEngine.delayMinSeconds {
                         Button(Lf("%@ 적용", ReplayText.duration(mx))) { replay.applyDelay(channel, seconds: mx.rounded(.down)) }
@@ -285,6 +289,9 @@ struct ReplayDelayPendingBox: View {
             return Lf("이 채널은 PGM 에 나가는 중입니다. 지연을 바꾸면 화면이 건너뜁니다 (새 지연 %@).", ReplayText.duration(s))
         case .live:
             return L("이 채널은 PGM 에 나가는 중입니다. LIVE 로 바꾸면 지연된 부분을 건너뛰고 실시간 화면이 나갑니다.")
+        case .mode(let on):
+            return on ? L("이 채널은 PGM 에 나가는 중입니다. 단순 지연으로 바꾸면 화면이 지연된 시점으로 건너뜁니다.")
+                      : L("이 채널은 PGM 에 나가는 중입니다. 리플레이로 바꾸면 지연 없이 실시간 화면이 나갑니다.")
         case .tooBig(_, _, let usable, let mx) where mx < ReplayEngine.delayMinSeconds:
             return Lf("지금 리플레이 디스크에 지연을 담을 공간이 없습니다 (보관 가능 %@). 공간을 비우거나 리플레이 설정 › 저장 위치를 바꾸세요.",
                       OutputConfig.bytesText(usable))
@@ -431,6 +438,7 @@ struct ReplayMonitorTab: View {
             }
             .lineLimit(1)
             if !ui.delay {
+                ReplayDelayPendingBox(channel: c)
                 Text(L("리플레이 중")).font(.system(size: 15, weight: .semibold)).foregroundColor(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 180)
                     .background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.5)))
@@ -482,6 +490,8 @@ struct ReplayCamButtons: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("\(name), CAM \(k + 1)")
+                .accessibilityAddTraits(on ? .isSelected : [])
                 .disabled(input == nil || (ui.delay && ui.locked))
                 .opacity(input == nil ? 0.35 : 1)
                 .help(input == nil ? Lf("CAM %@: 비어 있음", "\(k + 1)")

@@ -120,7 +120,7 @@ struct ReplaySettings: Codable, Equatable {
         outTransition = c.value(.outTransition, d.outTransition)
         outDurationMs = c.value(.outDurationMs, d.outDurationMs)
         delayMode = Self.two(c.value(.delayMode, d.delayMode), false)
-        delaySeconds = Self.two(c.value(.delaySeconds, d.delaySeconds), 600).map { max(1, $0) }
+        delaySeconds = Self.two(c.value(.delaySeconds, d.delaySeconds), 600).map { min(max(1, $0.isFinite ? $0 : 600), 30 * 86400) }
         delayUnits = Self.two(c.value(.delayUnits, d.delayUnits), 1).map { max(0, min(2, $0)) }
     }
 
@@ -221,6 +221,7 @@ enum ReplayDelayPending: Equatable {
     case change(seconds: Double)                                     // the channel is on air
     case live                                                        // LIVE on air
     case tooBig(seconds: Double, needed: Int64, usable: Int64, max: Double)
+    case mode(delay: Bool)                                           // 3.0.2 review: Replay ↔ Simple Delay on air
 }
 
 /// 3.0.2 Simple Delay: durations as people read them ("3시간 50분" / "3 h 50 min", "30초" / "30 s").
@@ -232,7 +233,7 @@ enum ReplayText {
             return m > 0 ? Lf("%@시간", "\(h)") + " " + Lf("%@분", "\(m)") : Lf("%@시간", "\(h)")
         }
         if s >= 60 {
-            let m = Int(s / 60), r = Int(s.rounded()) - m * 60
+            let all = Int(s.rounded()), m = all / 60, r = all % 60      // 119.7 → 2 min, not "1 min 60 s"
             return r > 0 && m < 10 ? Lf("%@분", "\(m)") + " " + Lf("%@초", "\(r)") : Lf("%@분", "\(m)")
         }
         let t = s < 10 ? (s * 10).rounded() / 10 : s.rounded()       // 5.03 → "5", 4.96 → "5", 7.45 → "7.5"
@@ -475,6 +476,13 @@ final class ReplayEngine: ObservableObject {
         lock.unlock()
         if settings.slots != old.slots { applySlots() }
         if settings.delayMode != old.delayMode { syncDelayModes() }
+        else if settings.delaySeconds != old.delaySeconds && !rememberingDelay {   // 3.0.2 review: a loaded project's delay
+            for c in 0..<2 where settings.delayMode[c] {
+                let f = Int64((settings.delaySeconds[c] * fps).rounded())
+                lock.lock(); let t = ch[c].target; lock.unlock()
+                if t != f { setTarget(c, frames: f) }
+            }
+        }
         if settings.aiSlow && !old.aiSlow { prepareAI() }
         refreshLimit()
     }
@@ -1545,8 +1553,12 @@ final class ReplayEngine: ObservableObject {
 
     /// The mode picker (saved with the project). Simple Delay reads Replay's recording: while it is off the
     /// channel says so and offers to start it.
-    func setDelayMode(_ c: Int, _ on: Bool) {
-        guard c >= 0, c < 2 else { return }
+    /// On air it asks first (the picture would jump); `confirmed` = the answer, or the API.
+    func setDelayMode(_ c: Int, _ on: Bool, confirmed: Bool = false) {
+        guard c >= 0, c < 2, settings.delayMode[c] != on else { return }
+        lock.lock(); let locked = ch[c].delay && ch[c].locked; lock.unlock()
+        if locked { return }                                        // 3.0.2 review: Lock holds the mode too
+        if !confirmed && delayOnAir(c) { delayPending[c] = .mode(delay: on); return }
         var s = settings
         s.delayMode[c] = on
         settings = s
@@ -1670,6 +1682,7 @@ final class ReplayEngine: ObservableObject {
             delayPending[c] = .tooBig(seconds: want, needed: delayNeededBytes(want), usable: delayRetentionBytes() ?? 0, max: mx)
             return .asked
         }
+        if want < Self.delayMinSeconds { return delayLive(c) }     // 3.0.2 review: to 0 = LIVE, with its on-air question
         if held { lock.lock(); ch[c].held = false; lock.unlock() }
         setTarget(c, frames: Int64((want * fps).rounded()))
         return .applied
@@ -1722,9 +1735,13 @@ final class ReplayEngine: ObservableObject {
     }
 
     /// The applied delay is saved with the project (the value field shows it).
+    /// Set while rememberDelay saves the applied value, so settingsChanged doesn't apply it again.
+    private var rememberingDelay = false
     private func rememberDelay(_ c: Int, frames: Int64) {
         let secs = Double(frames) / fps
         guard secs >= Self.delayMinSeconds else { return }
+        rememberingDelay = true
+        defer { rememberingDelay = false }
         var s = settings
         s.delaySeconds[c] = secs
         let units: [Double] = [1, 60, 3600]
@@ -1790,11 +1807,18 @@ final class ReplayEngine: ObservableObject {
         let at = markPoint(channel)
         pendingIn = at
         pendingChannel = channel
+        lock.lock(); pendingFrom = channel ?? selected.min() ?? 0; lock.unlock()
     }
+    /// The channel whose timeline the pending IN was taken from (an OUT on another channel can't pair with it).
+    private var pendingFrom = 0
 
     @discardableResult
     func markOut(channel: Int? = nil) -> String? {
         let c = channel ?? pendingChannel          // OUT on the channel the IN was marked on
+        if let channel, pendingIn != nil, channel != pendingFrom {
+            markIn(channel: channel)               // 3.0.2 review: another channel's timeline — this is a fresh IN
+            return nil
+        }
         let out = markPoint(c)
         guard let i = pendingIn else { return markInOut(seconds: 5, channel: c) }
         pendingIn = nil
@@ -2090,7 +2114,9 @@ final class ReplayEngine: ObservableObject {
             switch fn {
             case "replaydelaymode":       // Value=On|Off|Toggle (Simple Delay ↔ Replay)
                 let on = lv == "toggle" || lv.isEmpty ? !isDelay(c) : (lv == "on" || lv == "1" || lv == "true" || lv == "delay")
-                setDelayMode(c, on)
+                lock.lock(); let locked = ch[c].delay && ch[c].locked; lock.unlock()
+                if locked { return "Channel \(c == 0 ? "A" : "B") is locked" }
+                setDelayMode(c, on, confirmed: true)
                 if on && !recording { return "Simple Delay is on; it starts once Replay recording runs (ReplayStartRecording)" }
             case "replaydelayset":        // Value=seconds (never more than the buffer keeps; applies on air without asking)
                 guard let v = v, v >= 0 else { return "Value=seconds" }

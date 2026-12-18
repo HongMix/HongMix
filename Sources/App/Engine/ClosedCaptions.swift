@@ -18,6 +18,11 @@ final class ClosedCaptionFeed {
     // translation for "Translation" outputs, one line at a time and in order
     private var toTranslate: [String] = []
     private var translating = false
+    /// Bumped by a clear: a translation that was on its way from before it is dropped (it would stay on screen).
+    private var clearGen = 0
+    /// One line is at most this many characters (3 rows of 32): a long recogniser result keeps its end, so
+    /// captions can't fall far behind the picture.
+    static let maxLineChars = 96
 
     /// Test hook (TestCaptionLine): lines arrive without the recogniser, so the editor counts captions as running.
     static var testCaptionsRunning = false
@@ -56,17 +61,19 @@ final class ClosedCaptionFeed {
     /// The caption was cleared (silence, or Clear in the captions window).
     func cleared() {
         guard let e = engine else { return }
-        for o in e.outputs where o.ccActive { _ = o.pushCC(CEA608.clearPairs()) }
+        clearGen += 1
+        toTranslate.removeAll()
+        for o in e.outputs where o.ccActive { _ = o.pushCC(CEA608.clearPairs(), force: true) }   // 2 pairs: never skipped
     }
 
     private func translateNext() {
         guard !translating, !toTranslate.isEmpty, let e = engine else { return }
         translating = true
-        let line = toTranslate.removeFirst()
+        let line = toTranslate.removeFirst(), gen = clearGen
         e.captions.translateLine(line) { [weak self] tr in
             guard let self else { return }
             self.translating = false
-            if let tr, let e = self.engine {
+            if let tr, gen == self.clearGen, let e = self.engine {
                 self.send(tr, to: e.outputs.filter { $0.ccActive && $0.config.ccSource == Source.translation.rawValue })
             }
             self.translateNext()
@@ -74,6 +81,11 @@ final class ClosedCaptionFeed {
     }
 
     private func send(_ text: String, to outs: [OutputChannel]) {
+        var text = text
+        if text.count > Self.maxLineChars {
+            let tail = String(text.suffix(Self.maxLineChars))
+            text = tail.firstIndex(of: " ").map { String(tail[tail.index(after: $0)...]) } ?? tail
+        }
         let pairs = CEA608.encodeLine(text, start: true)
         guard !pairs.isEmpty else { return }
         var any = false

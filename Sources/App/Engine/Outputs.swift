@@ -781,9 +781,10 @@ final class OutputChannel: ObservableObject, Identifiable {
     var ccActive: Bool { ccOpened && ffOut != nil && config.ccEnabled }
     enum CCPush { case sent, skipped, off }
     /// Main thread. A line is skipped (not queued) when the output already holds more than the backlog limit.
-    func pushCC(_ pairs: [UInt16]) -> CCPush {
+    /// `force`: a clear goes out even over the limit (else the last line could stay on screen).
+    func pushCC(_ pairs: [UInt16], force: Bool = false) -> CCPush {
         guard ccOpened, let f = ffOut else { return .off }
-        if Int(mc_output_cc_pending(f)) > ClosedCaptionFeed.backlogPairs { return .skipped }
+        if !force && Int(mc_output_cc_pending(f)) > ClosedCaptionFeed.backlogPairs { return .skipped }
         let n = pairs.withUnsafeBufferPointer { mc_output_push_cc(f, $0.baseAddress, Int32($0.count)) }
         return n > 0 ? .sent : .skipped
     }

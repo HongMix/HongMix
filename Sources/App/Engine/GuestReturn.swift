@@ -367,7 +367,7 @@ final class GuestReturnServer {
         await vdo.connect();
         await vdo.joinRoom({ room: P.get('room'), password: P.get('password') || undefined });
         // h264: WebKit encodes it in hardware (VideoToolbox), once per viewer
-        await vdo.publish(stream, { streamID: P.get('sid'), label: P.get('label') || 'HongMix', videoCodec: 'h264' });
+        await vdo.publish(stream, { streamID: P.get('sid'), label: P.get('label') || 'HongMix', ...(P.get('codec') ? { videoCodec: P.get('codec') } : {}) });
         // Only with the Remote Guests option "groups" on (groups=1): in both guest groups (stage + green room), or
         // guests in a group would filter it out. The SDK has no group option, so the VDO.Ninja "group" message goes
         // out raw (private SDK call) to every viewer, again for viewers who join later. Option off: no group message.
@@ -413,6 +413,7 @@ final class ReturnWebPage: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         cfg.mediaTypesRequiringUserActionForPlayback = []      // the AudioContext of the return sound starts by itself
         // 3.0.2: the page is never seen — WebKit must not suspend it as an inactive page
         cfg.preferences.inactiveSchedulingPolicy = .none
+        if Self.logStats { cfg.userContentController.add(self, name: "hmStats") }
         let w = WKWebView(frame: NSRect(x: 0, y: 0, width: 64, height: 36), configuration: cfg)
         let occl = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
         if w.responds(to: occl) { w.perform(occl, with: false as NSNumber) }

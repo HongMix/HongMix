@@ -4492,5 +4492,9 @@
   "하드웨어 H.264 리턴 피드가 계속 멈춰, 이번 통화는 기본(Chromium) 리턴 피드로 보냅니다.": "The hardware H.264 return feed kept stopping, so this call sends the standard (Chromium) return feed.",
   "리턴 피드: 하드웨어 H.264 (실험)": "Return feed: hardware H.264 (experimental)",
   "켜면 게스트에게 가는 화면을 WebKit이 하드웨어 H.264로 보내 CPU를 덜 씁니다. 끄면(기본) 지금처럼 Chromium(VP8)으로 보냅니다. WebKit 페이지가 계속 멈추면 그 통화는 저절로 Chromium으로 돌아갑니다.": "On: WebKit sends what the guests see as hardware H.264, using less CPU. Off (default): Chromium (VP8) sends it, as before. If the WebKit page keeps stopping, that call goes back to Chromium by itself.",
-  "W A S D 이동 · Q E 줌 · Shift 빠르게 · U I O J K L M , = 프리셋 1~8 · 키는 이 창이 앞에 있을 때만": "W A S D move · Q E zoom · Shift faster · U I O J K L M , = presets 1–8 · keys only while this window is in front"
+  "W A S D 이동 · Q E 줌 · Shift 빠르게 · U I O J K L M , = 프리셋 1~8 · 키는 이 창이 앞에 있을 때만": "W A S D move · Q E zoom · Shift faster · U I O J K L M , = presets 1–8 · keys only while this window is in front",
+  "단순 지연으로": "To Simple Delay",
+  "리플레이로": "To Replay",
+  "이 채널은 PGM 에 나가는 중입니다. 단순 지연으로 바꾸면 화면이 지연된 시점으로 건너뜁니다.": "This channel is on Program. Switching to Simple Delay jumps the picture back to the delayed point.",
+  "이 채널은 PGM 에 나가는 중입니다. 리플레이로 바꾸면 지연 없이 실시간 화면이 나갑니다.": "This channel is on Program. Switching to Replay puts the live picture on air, without the delay."
 }

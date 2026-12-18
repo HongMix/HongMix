@@ -1354,13 +1354,24 @@ static void open_timing_bsf(mc_output *o, osession *s) {
    slice. Done on the encoded packet, not through FFmpeg's a53cc: FFmpeg 9's VideoToolbox encoder fails the frame
    ("Invalid data") when it appends captions to an SEI that VideoToolbox wrote itself. Any problem here leaves
    the packet as it was (the frame always goes out). Packets are Annex B (VideoToolbox/x264 in FFmpeg). */
-static size_t cc_sei_nal(const uint8_t t[3], uint8_t *out) {
-    const uint8_t payload[14] = {0xB5, 0x00, 0x31, 'G', 'A', '9', '4', 0x03, 0x40 | 1, 0x00, t[0], t[1], t[2], 0xFF};
+static size_t cc_sei_nal(const uint8_t t[3], int count, uint8_t *out) {
+    /* 3.0.2 review: A/53 wants a fixed cc_count per frame rate (20 at 29.97, 10 at 59.94, 24 at 25 …):
+       the 608 triple first, then cc_valid = 0 padding (0xFA 00 00) */
+    if (count < 1) count = 1;
+    if (count > 31) count = 31;
+    uint8_t payload[9 + 31 * 3 + 1];
+    size_t m = 0;
+    const uint8_t head[9] = {0xB5, 0x00, 0x31, 'G', 'A', '9', '4', 0x03, (uint8_t)(0x40 | count)};
+    memcpy(payload, head, sizeof head); m = sizeof head;
+    payload[m++] = 0xFF;                   /* em_data (reserved) */
+    payload[m++] = t[0]; payload[m++] = t[1]; payload[m++] = t[2];
+    for (int k = 1; k < count; k++) { payload[m++] = 0xFA; payload[m++] = 0x00; payload[m++] = 0x00; }
+    payload[m++] = 0xFF;                   /* marker_bits */
     uint8_t raw[2 + sizeof payload + 1];
     size_t n = 0;
     raw[n++] = 0x04;                       /* payloadType 4 */
-    raw[n++] = (uint8_t)sizeof payload;    /* payloadSize 14 */
-    memcpy(raw + n, payload, sizeof payload); n += sizeof payload;
+    raw[n++] = (uint8_t)m;                 /* payloadSize */
+    memcpy(raw + n, payload, m); n += m;
     raw[n++] = 0x80;                       /* rbsp trailing bits */
     size_t o = 0;
     out[o++] = 0; out[o++] = 0; out[o++] = 0; out[o++] = 1; out[o++] = 0x06;   /* start code, nal_unit_type 6 */
@@ -1387,8 +1398,9 @@ static void insert_cc(mc_output *o, osession *s, AVPacket *pkt) {
         }
     }
     if (at < 0) return;
-    uint8_t nal[40];
-    size_t nn = cc_sei_nal(t, nal);
+    uint8_t nal[256];
+    int fn = o->cfg.fps_num > 0 ? o->cfg.fps_num : 30000, fd = o->cfg.fps_den > 0 ? o->cfg.fps_den : 1001;
+    size_t nn = cc_sei_nal(t, (int)((600.0 * fd) / fn + 0.5), nal);
     AVPacket *np = av_packet_alloc();
     if (!np) return;
     if (av_new_packet(np, pkt->size + (int)nn) < 0 || av_packet_copy_props(np, pkt) < 0) { av_packet_free(&np); return; }

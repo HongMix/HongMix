@@ -20,7 +20,11 @@ struct VirtualPTZControlBody: View {
         _drive = StateObject(wrappedValue: VirtualPTZDriver(input: input))
     }
 
-    private var presetNumbers: [Int] { Array(1...8) }
+    /// 1–8 always; presets 9 and up saved through the API (or 3.0.1) follow, so they stay reachable (3.0.2 review).
+    private var presetNumbers: [Int] {
+        let more = (input.vptz?.presets ?? []).map(\.number).filter { $0 > 8 }
+        return Array(1...8) + Array(Set(more)).sorted().prefix(8)
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {

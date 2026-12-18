@@ -23,6 +23,7 @@ struct ReplayLive<Content: View>: View {
 }
 
 struct ReplayView: View {
+    static let delayMinSize = NSSize(width: 1360, height: 820)   // height as 3.0.1
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var replay = ReplayEngine.shared
     @ViewState private var showSettings = false
@@ -58,8 +59,9 @@ struct ReplayView: View {
         }
         .padding(12)
         .background(BrushedMetal(base: AppLook.hardware ? Theme.window : Color(white: 0.08)))
-        // 3.0.2: a Simple Delay deck shows incoming and going-out side by side (1.6 : 1): a wider minimum
-        .frame(minWidth: delays.contains(true) ? 1440 : 1200, minHeight: delays.contains(true) ? 860 : 820)
+        // 3.0.2: a Simple Delay deck shows incoming and going-out side by side (1.6 : 1): a wider minimum,
+        // still inside a 13" MacBook's default screen (1440 × 900 / 1470 × 956 points, menu bar and Dock)
+        .frame(minWidth: delays.contains(true) ? Self.delayMinSize.width : 1200, minHeight: delays.contains(true) ? Self.delayMinSize.height : 820)
         .sheet(isPresented: $showSettings) { ReplaySettingsSheet().environment(engine) }
         .sheet(isPresented: Binding(get: { !exportEvents.isEmpty }, set: { if !$0 { exportEvents = [] } })) {
             ReplayExportSheet(events: exportEvents, fps: replay.frameRate)
@@ -248,6 +250,7 @@ struct ReplayView: View {
                 Button(L("LIVE")) { replay.goLive([c]) }.disabled(ui.live).controlSize(.small)
             }
             .lineLimit(1)
+            ReplayDelayPendingBox(channel: c)          // 3.0.2 review: switching to Simple Delay on air asks first
             ZStack(alignment: .bottomLeading) {
                 Color.black
                 MonitorView(fps: 30) { replay.deckSlots[c].latest() }

@@ -783,7 +783,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `SnapshotWindow` <sup>HM</sup> | [Value=path] | 모니터를 포함한 메인 창을 PNG로 저장합니다. | 이 맥만 |
 | `ClickWindow` <sup>HM</sup> | Value=title\|sheet,x,y | 그 창에 클릭을 보냅니다 (실제 포인터는 움직이지 않음). | 이 맥만 |
 | `DoubleClickWindow` <sup>HM</sup> | Value=title,x,y | 그 창에 더블클릭을 보냅니다 (실제 포인터는 움직이지 않음). | 이 맥만 |
-| `KeyWindow` <sup>HM</sup> | Value=title,keycode[,shift\|cmd] | 그 창에 키 누름을 보냅니다. 실제 키보드처럼 처리됩니다 (키보드는 건드리지 않음). | 이 맥만 |
+| `KeyWindow` <sup>HM</sup> | Value=title,keycode[,shift\|cmd\|down\|up] | 그 창에 키 누름을 보냅니다. 실제 키보드처럼 처리됩니다 (키보드는 건드리지 않음). | 이 맥만 |
 | `TypeWindow` <sup>HM</sup> | Value=title,text | 그 창의 선택된 칸에 글자를 입력합니다. | 이 맥만 |
 | `DragWindow` <sup>HM</sup> | Value=title\|sheet,x,y,x2,y2 | 그 창에 드래그를 보냅니다. | 이 맥만 |
 | `TestScreensChanged` <sup>HM</sup> |  | macOS 화면 구성 변경 알림을 흉내 냅니다. | 이 맥만 |

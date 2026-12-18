@@ -22,6 +22,23 @@ _Not released yet_
 
 **Fixed**
 - With the interface zoomed (e.g. 80%), clicks inside input tiles (Cut, overlay keys, ⚙) were lost (#149, otiumvisuals).
+- Review fixes (266):
+  - Simple Delay:
+    - a loaded project applies its delay;
+    - the Lock button shows orange when locked; Lock also holds the Replay / Simple Delay mode;
+    - switching the mode on air asks first;
+    - −10 s down to 0 asks like LIVE;
+    - Mark In / Out on different channels no longer pair;
+    - the Replay window minimum with a delay deck is 1360 × 820.
+  - Closed captions:
+    - a clear is never dropped;
+    - a translation from before a clear is dropped;
+    - long recognizer lines keep their last 3 rows;
+    - cc_count follows the frame rate (A/53);
+    - a restarted recognizer can't send its last line twice.
+  - MultiLayout: a box changed on air shows its new input.
+  - The hardware H.264 return option no longer changes the default Chromium return feed.
+  - Virtual PTZ presets 9 and up show in PTZ Control.
 
 ## 3.0.1 — Demo project, Find Path, stability
 

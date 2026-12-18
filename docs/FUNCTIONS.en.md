@@ -783,7 +783,7 @@ For development and screenshots; don't use them on air. Functions marked “this
 | `SnapshotWindow` <sup>HM</sup> | [Value=path] | PNG of the main window including the monitors. | this Mac only |
 | `ClickWindow` <sup>HM</sup> | Value=title\|sheet,x,y | Sends a click to that window (never moves the pointer). | this Mac only |
 | `DoubleClickWindow` <sup>HM</sup> | Value=title,x,y | Sends a double click to that window (never moves the pointer). | this Mac only |
-| `KeyWindow` <sup>HM</sup> | Value=title,keycode[,shift\|cmd] | Sends a key press to that window, as from a real keyboard (never touches the keyboard). | this Mac only |
+| `KeyWindow` <sup>HM</sup> | Value=title,keycode[,shift\|cmd\|down\|up] | Sends a key press to that window, as from a real keyboard (never touches the keyboard). | this Mac only |
 | `TypeWindow` <sup>HM</sup> | Value=title,text | Types text into that window's focused field. | this Mac only |
 | `DragWindow` <sup>HM</sup> | Value=title\|sheet,x,y,x2,y2 | Sends a drag to that window. | this Mac only |
 | `TestScreensChanged` <sup>HM</sup> |  | Fakes the macOS screen-parameters-changed notification. | this Mac only |

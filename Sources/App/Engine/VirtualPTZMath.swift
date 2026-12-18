@@ -354,8 +354,10 @@ struct VirtualPTZConfig: Codable, Equatable {
     var moveSeconds = 1.5
     var mode: VPTZCameraMode = .cut
     /// 3.0.2 (#150): PTZ Control surface — Speed (joystick and zoom, 0.05…1) and Smooth (ease in / out, 0…2 s).
-    var driveSpeed = VirtualPTZDriver.defaultSpeed
-    var driveSmooth = VirtualPTZDriver.defaultSmooth
+    /// Here, not in VirtualPTZDrive.swift: the math compiles on its own (scripts/test-all.sh virtualptz).
+    static let defaultDriveSpeed = 0.6, defaultDriveSmooth = 0.3
+    var driveSpeed = VirtualPTZConfig.defaultDriveSpeed
+    var driveSmooth = VirtualPTZConfig.defaultDriveSmooth
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -370,10 +372,10 @@ struct VirtualPTZConfig: Codable, Equatable {
         let s: Double = v(.moveSeconds, 1.5)
         moveSeconds = s.isFinite ? min(10, max(0.2, s)) : 1.5
         mode = v(.mode, VPTZCameraMode.cut)
-        let sp: Double = v(.driveSpeed, VirtualPTZDriver.defaultSpeed)
-        driveSpeed = sp.isFinite ? min(1, max(0.05, sp)) : VirtualPTZDriver.defaultSpeed
-        let sm: Double = v(.driveSmooth, VirtualPTZDriver.defaultSmooth)
-        driveSmooth = sm.isFinite ? min(2, max(0, sm)) : VirtualPTZDriver.defaultSmooth
+        let sp: Double = v(.driveSpeed, VirtualPTZConfig.defaultDriveSpeed)
+        driveSpeed = sp.isFinite ? min(1, max(0.05, sp)) : VirtualPTZConfig.defaultDriveSpeed
+        let sm: Double = v(.driveSmooth, VirtualPTZConfig.defaultDriveSmooth)
+        driveSmooth = sm.isFinite ? min(2, max(0, sm)) : VirtualPTZConfig.defaultDriveSmooth
     }
 
     var moveDuration: Double { smooth ? moveSeconds : 0 }

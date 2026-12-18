@@ -20,9 +20,9 @@ extension PTZController: PTZDrive {}
 /// the box is drawn as before. Speed / Smooth are saved with the input (VirtualPTZConfig.driveSpeed /
 /// driveSmooth); the defaults (0.6, 0.3 s) move it the way 3.0.1's joystick and zoom buttons did.
 final class VirtualPTZDriver: PTZDrive, ObservableObject {
-    static let defaultSpeed = 0.6, defaultSmooth = 0.3
+    static let defaultSpeed = VirtualPTZConfig.defaultDriveSpeed, defaultSmooth = VirtualPTZConfig.defaultDriveSmooth
 
-    private weak var input: VirtualInput?
+    private(set) weak var input: VirtualInput?
     private var target = (x: 0.0, y: 0.0, z: 0.0)
     private var cur = (x: 0.0, y: 0.0, z: 0.0)
     private var timer: Timer?
