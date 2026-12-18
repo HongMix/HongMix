@@ -86,7 +86,7 @@ q.rec("V1c it is driven from the surface (TestVPTZDrive)", b0 is not None, str(b
 
 # --- V2: defaults = 3.0.1 (steady speed while held, past the ease: box widths of the source per second)
 W = 0.4
-def rate(raw=False):
+def rate(raw=False, span=0.6):
     setbox(0.0, 0.3, W)                     # left edge: room to move right
     pre = "raw:" if raw else ""
     api("TestVPTZDrive", value=f"{pre}1,0,0")
@@ -95,13 +95,15 @@ def rate(raw=False):
         time.sleep(0.15)
         if raw: api("TestVPTZDrive", value=f"{pre}1,0,0")
     t1 = time.time(); b1 = box()
-    t_end = time.time() + 0.6
+    t_end = time.time() + span              # V3 at Speed 1.0 uses 0.3 s: 0.6 s reached the right edge (cx 1 − W/2)
     while time.time() < t_end:
         time.sleep(0.15)
         if raw: api("TestVPTZDrive", value=f"{pre}1,0,0")
     t2 = time.time(); b2 = box()
     api("TestVPTZDrive", value=f"{pre}0,0,0"); time.sleep(0.5)
+    LAST[:] = [round(b1[0], 3), round(b2[0], 3)]     # centre x at both reads (edge check: max 1 − W/2)
     return (b2[0] - b1[0]) / (t2 - t1)
+LAST = []
 raw_r, drv_r = rate(True), rate()
 q.rec("V2 default Speed / Smooth: same speed as 3.0.1's joystick (±15 %)", raw_r > 0.05 and abs(drv_r / raw_r - 1) <= 0.15,
       f"3.0.1 {raw_r:.3f} · surface {drv_r:.3f} source widths / s")
@@ -110,10 +112,11 @@ q.rec("V2 default Speed / Smooth: same speed as 3.0.1's joystick (±15 %)", raw_
 res = {}
 for sp in (1.0, 0.3):
     api("VirtualPTZJoystickSpeed", input="Wide", value=str(sp)); time.sleep(0.2)
-    res[sp] = rate() / drv_r
+    res[sp] = rate(span=0.3) / drv_r
+    res[f"x{sp}"] = list(LAST)
 api("VirtualPTZJoystickSpeed", input="Wide", value="0.6")
 q.rec("V3 Speed knob: 1.0 ≈ 1.67×, 0.3 ≈ 0.5× the default (±15 %)", abs(res[1.0] / 1.667 - 1) < 0.15 and abs(res[0.3] / 0.5 - 1) < 0.15,
-      f"1.0 → {res[1.0]:.2f}×, 0.3 → {res[0.3]:.2f}×")
+      f"1.0 → {res[1.0]:.2f}× (cx {res['x1.0']}), 0.3 → {res[0.3]:.2f}× (cx {res['x0.3']}); edge {1 - W / 2:.2f}")
 
 # --- V4: Smooth
 out = {}
