@@ -104,7 +104,7 @@ enum APIProcessor {
 
     /// Returns nil on success, or an error message.
     /// Test hooks and diagnostics: they click, read or write anywhere, so only from this Mac.
-    static let localOnly: Set<String> = ["testcaptionline", "testreplaydelaypending", "testpressbutton", "testreplaycamframes", "testguestreturn", "testvptzdrive", "testvptzbox", "testwindowids", "testslowdisk", "testblockmain", "scrollwindowtoend", "testfeatureoff", "nonmodalpress", "testrestorebackup", "testguestcall", "titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
+    static let localOnly: Set<String> = ["testcaptionline", "testreplaydelaypending", "testreplaytrace", "testpressbutton", "testreplaycamframes", "testguestreturn", "testvptzdrive", "testvptzbox", "testwindowids", "testslowdisk", "testblockmain", "scrollwindowtoend", "testfeatureoff", "nonmodalpress", "testrestorebackup", "testguestcall", "titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
                                          "snapshotview", "clickwindow", "dragwindow", "snapshotwindow",
                                          "testscreenschanged", "showfocusapproval", "avsyncopen", "avsyncclose",
                                          "testreframeoutput", "keywindow", "typewindow", "doubleclickwindow",
@@ -1364,6 +1364,9 @@ enum APIProcessor {
             b.performClick(nil)
         case "testreopen":       // HongMix test hook (#139 QC): what a Dock-icon click does → "shown" / "nothing to show"
             return SwitcherCloseButton.showSwitcher() ? "shown" : "nothing to show"
+        case "testreplaytrace":  // HongMix test hook (3.0.2 QC): Value=start | <path> (CSV: pick / hook / show, time, frame)
+            if value == "start" { ReplayTrace.start(); return "tracing" }
+            return ReplayTrace.dump(value) ? "written" : "write failed"
         case "testreplaydelaypending":   // HongMix test hook (3.0.2 QC close-ups): Value=A|B,change|live|toobig|clear
             let p = value.lowercased().split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
             let c = p.first == "b" ? 1 : 0, r = ReplayEngine.shared

@@ -18,7 +18,7 @@ _Not released yet_
 
 **Changed**
 - **MultiLayout "Animate when going on air"** also animates through a box that shows a related input (a virtual copy or a layer of it) instead of cutting (#145, otiumvisuals).
-- **Lighter clocks**: the ticking clocks redraw with less main-thread work (#146, otiumvisuals).
+- **Clocks**: a simpler timer object behind the ticking clocks. They look and run the same, and CPU use measured the same (#146, otiumvisuals).
 
 **Fixed**
 - With the interface zoomed (e.g. 80%), clicks inside input tiles (Cut, overlay keys, ⚙) were lost (#149, otiumvisuals).

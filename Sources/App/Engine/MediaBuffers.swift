@@ -156,6 +156,22 @@ final class VideoSlot {
         lock.lock()
         defer { lock.unlock() }
         if let s = _substitute { renderedArrival = 0; return s }
+        if pinTick == VideoSlot.renderTickID, let p = pinned { renderedArrival = p.at; return p.pb }
+        return pickForRenderLocked()
+    }
+
+    /// 3.0.2: one picture per render tick for a Replay camera, taken at the start of the tick. Replay asked for it a few
+    /// ms into the tick, at a moment that moves with the load: a source frame arriving around then was recorded twice
+    /// or not at all, although Program showed every one. Render thread.
+    private var pinned: (pb: CVPixelBuffer, at: CFTimeInterval)?
+    private var pinTick: UInt64 = .max
+    func pinForTick() {
+        lock.lock(); defer { lock.unlock() }
+        guard _substitute == nil, let pb = pickForRenderLocked() else { pinned = nil; return }
+        pinned = (pb, renderedArrival); pinTick = VideoSlot.renderTickID
+    }
+
+    private func pickForRenderLocked() -> CVPixelBuffer? {
         if avDelay > 0, !followsProgramRate, let picked = pickDelayedLocked() {
             renderedArrival = picked.at
             return picked.pb

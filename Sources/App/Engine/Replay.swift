@@ -244,6 +244,8 @@ enum ReplayText {
 
 /// Replay A / Replay B: shows what its replay channel plays.
 final class ReplayInput: InputSource {
+    fileprivate var upcoming: [Upcoming] = []     // upcomingLock
+    fileprivate let upcomingLock = NSLock()
     var channel: Int { max(0, min(1, config.replayChannel)) }
     override func start() {
         ReplayEngine.shared.attach(self, channel: channel)
@@ -253,6 +255,53 @@ final class ReplayInput: InputSource {
         ReplayEngine.shared.detach(self)
         video.clear()
         audio.clear()
+    }
+}
+
+extension ReplayInput {
+    typealias Upcoming = (pb: CVPixelBuffer, due: UInt64, frame: Int64)
+
+    /// 3.0.2: the pictures for the next render ticks, handed over early. If the player is late (a busy Mac), Program
+    /// still gets the right frame instead of repeating one.
+    func setUpcoming(_ u: [Upcoming]) {
+        upcomingLock.lock(); upcoming = u; upcomingLock.unlock()
+    }
+
+    /// The player was on time for that tick.
+    func dropUpcoming(through due: UInt64) {
+        upcomingLock.lock(); upcoming.removeAll { $0.due <= due }; upcomingLock.unlock()
+    }
+
+    /// Render thread, start of a tick, before the picture is picked. Only exactly on its tick: never an old one.
+    func showUpcomingIfDue() {
+        upcomingLock.lock()
+        let now = VideoSlot.renderTickID, u = upcoming.first { $0.due == now }
+        upcoming.removeAll { $0.due <= now }
+        upcomingLock.unlock()
+        guard let u = u else { return }
+        video.ingest(pixelBuffer: u.pb)
+        ReplayTrace.note(.rescue, u.frame)
+    }
+}
+
+/// QC only (API TestReplayTrace): when Program picks its pictures, when a frame is recorded, when Deck A hands one over.
+enum ReplayTrace {
+    enum Kind: Int { case pick = 0, hook, show, camStart, camHook, rescue }
+    nonisolated(unsafe) static var on = false
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var rows: [(Int, Double, Int64)] = []
+    static func note(_ k: Kind, _ v: Int64) {
+        guard on else { return }
+        let t = CACurrentMediaTime()
+        lock.lock(); rows.append((k.rawValue, t, v)); lock.unlock()
+    }
+    static func start() { lock.lock(); rows.removeAll(); rows.reserveCapacity(400_000); lock.unlock(); on = true }
+    static func dump(_ path: String) -> Bool {
+        on = false
+        lock.lock(); let r = rows; rows = []; lock.unlock()
+        let names = ["pick", "hook", "show", "camStart", "camHook", "rescue"]
+        let text = r.map { "\(names[$0.0]),\(String(format: "%.6f", $0.1)),\($0.2)" }.joined(separator: "\n")
+        return (try? text.write(toFile: path, atomically: true, encoding: .utf8)) != nil
     }
 }
 
@@ -329,7 +378,6 @@ final class ReplayEngine: ObservableObject {
         var held = false
         var building = false
         var locked = false
-        var audioNext: Int64 = -1   // next audio frame to hand out (gap-free across player ticks)
     }
     private struct AIClipRef {
         let id: UUID
@@ -372,6 +420,16 @@ final class ReplayEngine: ObservableObject {
     // player
     private let queue = DispatchQueue(label: "replay.player", qos: .userInteractive)
     private var timer: DispatchSourceTimer?
+    /// 3.0.2: the render clock drives the player (renderHook, right after a frame is recorded). Its own timer ran at
+    /// the same rate but at a random distance from the render tick: when the two fell close together, a delayed or
+    /// replayed picture missed its tick every now and then (one frame repeated, the next one skipped, on air).
+    private var kick: DispatchSourceUserDataAdd?    // lock
+    private var lastHook: CFTimeInterval = 0        // lock; when the render thread last came by
+    private var hookTickID: UInt64 = 0              // lock; VideoSlot.renderTickID of that tick
+    static let qcTimerOnly = ProcessInfo.processInfo.environment["HONGMIX_QC_REPLAY_TIMER"] == "1"   // QC A/B: the old clock
+    private static let qcLateMs = UInt32(ProcessInfo.processInfo.environment["HONGMIX_QC_REPLAY_LATE_MS"] ?? "") ?? 0   // QC: a busy Mac
+    private var qcTicks = 0
+    private static let ahead: Int64 = 3             // pictures (and frames of sound) in reserve against a late player
     private var decoders: [OpaquePointer?] = [nil, nil]
     private var decoderKind = -1
     private var aiDecoders: [OpaquePointer?] = [nil, nil]
@@ -829,6 +887,9 @@ final class ReplayEngine: ObservableObject {
         }
         liveFrames = live
         hooksFinished += 1
+        lastHook = CACurrentMediaTime()
+        hookTickID = VideoSlot.renderTickID
+        let wake = kick
         if recordingNow {
             // 3.0.2: recording stopped and started again on the same buffer: the frames in between were never recorded
             if head >= 0 && tick - head > 2 { recordingGap = (head + 1, tick) }
@@ -840,6 +901,8 @@ final class ReplayEngine: ObservableObject {
             }
         }
         lock.unlock()
+        ReplayTrace.note(.hook, tick)
+        if !Self.qcTimerOnly { wake?.add(data: 1) }     // the player gets nearly the whole frame period (calls coalesce)
     }
 
     /// Hooks started so far (taken right after encoders leave `outs`).
@@ -1014,9 +1077,22 @@ final class ReplayEngine: ObservableObject {
         let t = DispatchSource.makeTimerSource(flags: .strict, queue: queue)
         let interval = 1.0 / max(1, (engine?.format.fps ?? 59.94))
         t.schedule(deadline: .now(), repeating: interval, leeway: .milliseconds(1))
-        t.setEventHandler { [weak self] in self?.playerTick() }
+        t.setEventHandler { [weak self] in self?.timerTick() }
         t.resume()
         timer = t
+        let k = DispatchSource.makeUserDataAddSource(queue: queue)
+        // render ticks that came while the player was busy arrive as one call: ordinary replay moves on by all of them
+        k.setEventHandler { [weak self, weak k] in self?.playerTick(steps: max(1, min(10, Int(k?.data ?? 1)))) }
+        k.resume()
+        lock.lock(); kick = k; lock.unlock()
+    }
+
+    /// Player queue. Only when the render thread has nothing for replay (recording off and no live angle shown).
+    private func timerTick() {
+        lock.lock()
+        let driven = !Self.qcTimerOnly && CACurrentMediaTime() - lastHook < 2.5 / max(1, fps)
+        lock.unlock()
+        if !driven { playerTick() }
     }
 
     private func pixelBuffer() -> CVPixelBuffer? {
@@ -1060,7 +1136,7 @@ final class ReplayEngine: ObservableObject {
         if decoders[c] == nil { decoders[c] = mc_replay_dec_open_hw(Int32(kind)) }
         guard let dec = decoders[c], let pb = Self.decodeHW(dec, d, n, format.width, format.height) else { return nil }
         frameCache[c].append((f, cam, pb))
-        if frameCache[c].count > 4 { frameCache[c].removeFirst() }
+        if frameCache[c].count > 4 + Int(Self.ahead) { frameCache[c].removeFirst() }
         return pb
     }
 
@@ -1077,24 +1153,33 @@ final class ReplayEngine: ObservableObject {
         return aiDecoders[c].flatMap { Self.decodeHW($0, d, n, format.width, format.height) }
     }
 
-    private func playerTick() {
+    private func playerTick(steps: Int = 1) {
+        if Self.qcLateMs > 0 { qcTicks += 1; if qcTicks % 97 == 0 { usleep(min(200, Self.qcLateMs) * 1000) } }
         lock.lock()
         let st = store, h = head, live = liveFrames
         let kind = ReplaySettings.codecKind(recCodec)
         let first = st.map { firstFrame($0) } ?? -1
-        let gap = recordingGap
+        let gap = recordingGap, tickID = hookTickID
         var states = ch
         let targets = inputsByChannel
         let clips = aiIndex
         let smooth = playerSmooth, useAI = playerAI, audioFollow = playerAudioFollow
         lock.unlock()
         var finishedChannels: [Int] = []
-        for c in 0..<2 {
+        // The deck whose next picture is already decoded goes first: a jump on the other one (its picture has to be read
+        // and decoded now) must not make this one miss its tick.
+        func ready(_ c: Int) -> Bool {
+            let s = states[c]
+            if s.live || (s.delay && (s.held || s.target <= 0)) { return true }
+            let f = s.delay ? h - s.target : Int64((s.pos + (s.playing ? (s.reverse ? -1 : 1) * s.speed * Double(steps) : 0)).rounded(.down))
+            return (f == s.shown && s.camera == s.shownCamera) || frameCache[c].contains { $0.frame == f && $0.cam == s.camera }
+        }
+        for c in !ready(0) && ready(1) ? [1, 0] : [0, 1] {
             var s = states[c]
             let ins = targets[c] ?? []
             func show(_ pb: CVPixelBuffer) {
                 deckSlots[c].ingest(pixelBuffer: pb)
-                for i in ins { i.video.ingest(pixelBuffer: pb) }
+                for i in ins { i.video.ingest(pixelBuffer: pb); i.dropUpcoming(through: tickID &+ 1) }
             }
             if s.delay {
                 // 3.0.2 Simple Delay: the recording at head − target, every tick; sound handed out frame by frame
@@ -1115,23 +1200,13 @@ final class ReplayEngine: ObservableObject {
                         show(pb); s.shown = f; s.shownCamera = s.camera; s.shownSmooth = false
                     }
                 }
-                if !s.held && !s.building && !ins.isEmpty {
-                    let last = mc_replay_store_last(st, Self.audioStream)
-                    let upTo = min(f, last)
-                    var g = s.audioNext
-                    if g < 0 || g > upTo + 1 || upTo - g > 8 { g = upTo }      // start, a jump, or a long gap: no backlog
-                    while g <= upTo {
-                        handAudio(st, camera: s.camera, frame: g, follow: audioFollow, to: ins)
-                        g += 1
-                    }
-                    s.audioNext = g
-                } else {
-                    s.audioNext = -1
-                }
+                if c == 0 { ReplayTrace.note(.show, f) }
+                sound(c, st, s.held || s.building ? nil : f, camera: s.camera, follow: audioFollow, upTo: nil, to: ins)
                 states[c] = s
                 continue
             }
             if s.live {
+                if let st = st { sound(c, st, nil, camera: s.camera, follow: audioFollow, upTo: nil, to: ins) }
                 if s.camera < live.count, let pb = live[s.camera] { show(pb) }
                 s.smoothing = ""
                 states[c] = s
@@ -1139,7 +1214,7 @@ final class ReplayEngine: ObservableObject {
             }
             guard let st = st else { continue }
             if s.playing {
-                s.pos += (s.reverse ? -1 : 1) * s.speed
+                s.pos += (s.reverse ? -1 : 1) * s.speed * Double(steps)
                 if let stop = s.stopFrame, !s.reverse, s.pos >= Double(stop) {
                     s.pos = Double(stop); s.playing = false; s.finished = true
                 }
@@ -1184,18 +1259,37 @@ final class ReplayEngine: ObservableObject {
             }
             s.smoothing = mode
             // audio only at normal forward speed (no time-stretch)
-            if s.playing && !s.reverse && abs(s.speed - 1) < 0.001, !ins.isEmpty {
-                handAudio(st, camera: s.camera, frame: f, follow: audioFollow, to: ins)
-            }
+            let heard = s.playing && !s.reverse && abs(s.speed - 1) < 0.001
+            sound(c, st, heard ? f : nil, camera: s.camera, follow: audioFollow, upTo: s.stopFrame, to: ins)
             if s.finished { s.finished = false; finishedChannels.append(c) }
             states[c] = s
+        }
+        // The next pictures are decoded now and go out with their tick numbers: the render thread takes them itself while
+        // the player is late. At most two new pictures are decoded per tick and deck: one keeps pace, the other fills the reserve after a jump.
+        if !Self.qcTimerOnly {
+            for c in 0..<2 {
+                let s = states[c], f = Int64(s.pos)
+                let runs = s.delay ? !s.held && !s.building
+                                   : !s.live && s.playing && !s.reverse && abs(s.speed - 1) < 0.001
+                var up: [ReplayInput.Upcoming] = []
+                if runs, let st = st, s.shown == f, s.camera < Self.cams {
+                    let last = min(mc_replay_store_last(st, Int32(s.camera)), s.delay ? .max : s.stopFrame ?? .max)
+                    var decoded = 0
+                    for k in Int64(1)...Self.ahead where f + k <= last {
+                        let cached = frameCache[c].contains { $0.frame == f + k && $0.cam == s.camera }
+                        if !cached && decoded >= 2 { break }
+                        guard let pb = frame(f + k, cam: s.camera, st: st, channel: c, kind: kind) else { break }
+                        if !cached { decoded += 1 }
+                        up.append((pb, tickID &+ 1 &+ UInt64(k), f + k))
+                    }
+                }
+                for i in targets[c] ?? [] { i.setUpcoming(up) }
+            }
         }
         lock.lock()
         // keep the user's latest changes; only take over what the player advanced
         for c in 0..<2 {
             ch[c].smoothing = states[c].smoothing
-            // the sound this tick handed out stays handed out, also when a user change discards the rest (no doubles)
-            if ch[c].delay && states[c].delay { ch[c].audioNext = states[c].audioNext }
             guard ch[c].gen == states[c].gen && !states[c].live else { continue }
             ch[c].building = states[c].building
             ch[c].pos = states[c].pos
@@ -1213,23 +1307,89 @@ final class ReplayEngine: ObservableObject {
         if uiCounter % 6 == 0 { DispatchQueue.main.async { self.publishUI() } }
     }
 
-    /// One frame of replay sound to the channel's inputs: the shown angle's own audio, else program audio.
-    private func handAudio(_ st: OpaquePointer, camera: Int, frame f: Int64, follow: Bool, to ins: [ReplayInput]) {
-        var data: UnsafeMutablePointer<UInt8>?
-        var got: Int64 = 0
-        var n = follow ? mc_replay_store_read(st, Self.camAudioStream(camera), f, &data, &got) : -1
-        if n <= 0 || got != f {
-            if let d = data { free(d); data = nil }
-            n = mc_replay_store_read(st, Self.audioStream, f, &data, &got)
+    /// Player queue. What each channel's inputs have been given (their rings play one block per render tick).
+    private struct SoundOut {
+        var next: Int64 = -1                        // next frame to hand over (-1 = silent)
+        var camera = -1
+        var blocks: [(frame: Int64, pcm: [Float])] = []   // the newest blocks handed over: what a jump fades out of
+        var off = 0                                 // ticks in a row the sound was 2+ frames away from its picture
+    }
+    private var soundOut = [SoundOut(), SoundOut()]
+
+    /// 3.0.2: the sound of frame `f` goes out with its picture. `f` was just shown, so its block has to be the next one
+    /// the mixer reads; the blocks after it (already recorded) wait behind it as a reserve against a late player tick.
+    /// At LIVE nothing later is recorded: the sound then runs one frame behind, which is its reserve.
+    /// nil, a jump or another angle: what is left of the old sound fades out over 5 ms while the new one fades in.
+    private func sound(_ c: Int, _ st: OpaquePointer, _ f: Int64?, camera: Int, follow: Bool, upTo: Int64?, to ins: [ReplayInput]) {
+        var o = soundOut[c]
+        defer { soundOut[c] = o }
+        guard let first = ins.first else { o = SoundOut(); return }
+        /// The block the mixer would play next if nothing changed.
+        func pending() -> [Float]? {
+            var left = first.audio.available
+            for b in o.blocks.reversed() { left -= b.pcm.count / 2; if left <= 0 { return left > -b.pcm.count / 2 ? b.pcm : nil } }
+            return nil
         }
-        if n > 0, let d = data {
-            if got == f {
-                d.withMemoryRebound(to: Float.self, capacity: Int(n) / 4) { p in
-                    for i in ins { i.noteAudioFrame(); i.audio.write(p, frames: Int(n) / 8) }
+        func write(_ pcm: [Float]) {
+            pcm.withUnsafeBufferPointer { p in for i in ins { i.noteAudioFrame(); i.audio.write(p.baseAddress!, frames: pcm.count / 2) } }
+        }
+        let fade = 240
+        guard let f = f else {
+            if o.next >= 0 {
+                let old = pending()
+                for i in ins { i.audio.clear() }
+                if var t = old {
+                    for k in 0..<(t.count / 2) { let g = max(0, 1 - Float(k) / Float(fade)); t[k * 2] *= g; t[k * 2 + 1] *= g }
+                    write(t + [Float](repeating: 0, count: 256))     // a little more than one tick reads: it starts for sure
                 }
             }
-            free(d)
+            o = SoundOut(); return
         }
+        let last = mc_replay_store_last(st, Self.audioStream)
+        let lead = Self.ahead
+        let end = min(f + lead, upTo.map { max(f, $0) } ?? .max, last)
+        var jump = o.next < 0 || o.camera != camera || o.next < f - 1 || o.next > f + lead + 1
+        if !jump, let n = o.blocks.last.map({ $0.pcm.count / 2 }), n > 0 {       // after a stall: is the sound still with the picture?
+            let plays = o.next - Int64((Double(first.audio.available) / Double(n)).rounded())
+            o.off = abs(plays - f) >= 2 ? o.off + 1 : 0
+            if o.off >= 15 { jump = true }
+        }
+        var old: [Float]?
+        if jump {
+            old = o.next >= 0 ? pending() : nil
+            for i in ins { i.audio.clear() }
+            o = SoundOut(); o.camera = camera
+            o.next = f + 1 > last ? max(0, f - 1) : f
+        }
+        while o.next <= end {
+            var pcm = audioBlock(st, camera: camera, frame: o.next, follow: follow)
+            if jump {
+                for k in 0..<min(fade, pcm.count / 2) {
+                    let g = Float(k) / Float(fade)
+                    for x in [k * 2, k * 2 + 1] { pcm[x] = pcm[x] * g + (old.map { x < $0.count ? $0[x] : 0 } ?? 0) * (1 - g) }
+                }
+                jump = false
+            }
+            write(pcm)
+            o.blocks.append((o.next, pcm))
+            if o.blocks.count > Int(lead) + 3 { o.blocks.removeFirst() }
+            o.next += 1
+        }
+    }
+
+    /// One recorded frame of sound: the shown angle's own, else Program's; silence for a frame that has none (the
+    /// frames after it keep their place).
+    private func audioBlock(_ st: OpaquePointer, camera: Int, frame f: Int64, follow: Bool) -> [Float] {
+        for stream in (follow ? [Self.camAudioStream(camera), Self.audioStream] : [Self.audioStream]) {
+            var data: UnsafeMutablePointer<UInt8>?
+            var got: Int64 = 0
+            let n = mc_replay_store_read(st, stream, f, &data, &got)
+            defer { if let d = data { free(d) } }
+            if n >= 8, got == f, let d = data {
+                return d.withMemoryRebound(to: Float.self, capacity: Int(n) / 4) { Array(UnsafeBufferPointer(start: $0, count: Int(n) / 8 * 2)) }
+            }
+        }
+        return [Float](repeating: 0, count: Int((48_000 / max(1, fps)).rounded()) * 2)
     }
 
     private func publishUI() {
@@ -1538,7 +1698,7 @@ final class ReplayEngine: ObservableObject {
                 ch[c].speed = 1; ch[c].reverse = false; ch[c].held = false
                 ch[c].target = Int64((settings.delaySeconds[c] * fps).rounded())
                 ch[c].pos = Double(max(h - ch[c].target, first >= 0 ? first : max(0, h)))
-                ch[c].shown = -1; ch[c].audioNext = -1
+                ch[c].shown = -1
             } else {
                 ch[c].delay = false; ch[c].held = false; ch[c].building = false; ch[c].locked = false
                 ch[c].live = true; ch[c].playing = false
@@ -1724,7 +1884,7 @@ final class ReplayEngine: ObservableObject {
             ch[c].pos = Double(max(want, first >= 0 ? first : want))
             ch[c].building = want < (first >= 0 ? first : want)
         }
-        ch[c].shown = -1; ch[c].audioNext = -1
+        ch[c].shown = -1
         ch[c].gen += 1
         if let st { mc_replay_store_protect_from(st, protectionFrameLocked()) }   // before the writer can delete the new position
         lock.unlock()

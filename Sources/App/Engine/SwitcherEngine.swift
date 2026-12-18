@@ -2930,6 +2930,7 @@ final class SwitcherEngine {
 
     private func renderTick(_ tick: Int64) {
         VideoSlot.renderTickID &+= 1      // inputFrameSync: one pick decision per tick
+        ReplayTrace.note(.pick, tick)
         let fmt = renderFormat
         let now = CACurrentMediaTime()
         // 1. Snapshot + advance animated state
@@ -2991,6 +2992,18 @@ final class SwitcherEngine {
         if let stinger = st.mes[0].stinger { find(stinger.id)?.video.markProgramFrameUse() }
         for overlay in st.master.overlays where overlay.alpha > 0 { find(overlay.id)?.video.markProgramFrameUse() }
 
+        // 3.0.2: the Replay cameras are picked now, with Program, not when Replay records them later in the tick
+        if ReplayEngine.shared.wantsFrames {
+            let cams = ReplayEngine.shared.renderCameraIDs
+            for (k, id) in cams.enumerated() {
+                guard let slot = find(id)?.video else { continue }
+                if k == 0 { ReplayTrace.note(.camStart, Int64(slot.frameCount)) }
+                if !ReplayEngine.qcTimerOnly { slot.pinForTick() }
+            }
+        }
+        // …and the decks themselves: an output or monitor that shows a deck directly is drawn after the player was woken,
+        // and would now and then catch the next picture a tick early
+        if !ReplayEngine.qcTimerOnly { for i in ins where i.kind == .replay { (i as? ReplayInput)?.showUpcomingIfDue(); i.video.pinForTick() } }
         composeLayers(ins, fmt: fmt)
         tickMarks.append(("state", CACurrentMediaTime()))
         // 2. Program (Output 1), and ME 2 in the same GPU pass when something shows it this frame
@@ -3256,6 +3269,7 @@ final class SwitcherEngine {
             // Instant replay: record the selected cameras (program format) + master audio, feed live angles
             if ReplayEngine.shared.wantsFrames {
                 // every replay camera in one GPU pass (one wait, not one per camera), reusing frames already drawn
+                if ReplayTrace.on, let s = ReplayEngine.shared.renderCameraIDs.first.flatMap({ find($0)?.video }) { ReplayTrace.note(.camHook, Int64(s.frameCount)) }
                 let replayFrames = fullFrames(ReplayEngine.shared.renderCameraIDs)
                 ReplayEngine.shared.renderHook(tick: tick, audio: UnsafePointer(audioMixer.bus(0)), frames: n,
                                                sourceAudio: { [audioMixer] id in audioMixer.iso(id) }) { id in

@@ -645,7 +645,9 @@ final class AudioMixer: ObservableObject {
             // priming requirement exceeds that lookahead and can make file inputs starve.
             // Use 50 ms for files while preserving the larger live-device safety margin.
             // Video Cue: its ring gets exactly one block right before each mix, so no cushion (no added delay)
-            let cushion = input.kind == .media ? fileInputCushion : input.kind == .videoCue ? 0
+            // 3.0.2: Replay hands over each frame's sound with its picture, plus a small reserve (ReplayEngine.sound):
+            // the 120 ms capture cushion it got before put replay and Simple Delay sound ~130 ms behind the picture
+            let cushion = input.kind == .media ? fileInputCushion : input.kind == .videoCue || (input.kind == .replay && !ReplayEngine.qcTimerOnly) ? 0
                 : input.kind == .browser ? Self.browserInputCushion : Self.liveInputCushion
             let sourceBuffer = ring.mixSnapshot
             if input.mixBufferGeneration != sourceBuffer.generation {
