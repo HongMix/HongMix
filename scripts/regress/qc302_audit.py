@@ -33,6 +33,13 @@ def ocr(path):
     return out
 
 
+def top_cut(w):
+    """Top edge: OCR boxes of an icon + label overshoot by a few px (y −5 on a 53 px box at a toolbar); a word is cut
+    only when a real part of it (over a quarter of its height) lies above the picture, or it sits flush at y ≤ 1 with
+    a small box (text actually starting at the edge)."""
+    return (w[1] < 0 and -w[1] > w[3] / 4) or (0 <= w[1] <= 1)
+
+
 def judge(words, W, H=0):
     """clipped = ends in … / ... and is not (close to) an app string ending in …; edge = a real word (2+ letters)
     touching the picture's edge. OCR noise (an icon read as a letter, "eait" for "edit") is matched fuzzily."""
@@ -44,7 +51,7 @@ def judge(words, W, H=0):
         tail = b.split(" ", 1)[1] if " " in b and not b.split(" ", 1)[0].isascii() else b   # "트 Bulk…": icon glyph
         return any(difflib.SequenceMatcher(None, tail.lower(), k.lower()).ratio() >= 0.8 for k in ellipsis_ok)
     clipped = [w[4] for w in words if re.search(r"(…|\.\.\.)$", w[4]) and not known(w[4])]
-    edge = [w[4] for w in words if (w[0] + w[2] >= W - 2 or w[0] <= 1 or (H and (w[1] <= 1 or w[1] + w[3] >= H - 2)))
+    edge = [w[4] for w in words if (w[0] + w[2] >= W - 2 or w[0] <= 1 or (H and (top_cut(w) or w[1] + w[3] >= H - 2)))
             and sum(c.isalnum() for c in w[4]) >= 2]
     return clipped, edge
 
