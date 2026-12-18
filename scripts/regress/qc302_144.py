@@ -145,7 +145,7 @@ def run_path(webkit, preload=True):
 
 res = {}
 ONLY = os.environ.get("Q144_ONLY")         # "webkit": that path only (diagnostics)
-for webkit in ((True,) if ONLY == "webkit" else (False, True, None)):
+for webkit in ((True,) if ONLY == "webkit" else (None,) if ONLY == "nochromium" else (False, True, None)):
     if webkit is None:                      # 3.0.1 behavior check: Chromium not loaded at launch, option off
         run_path(False, preload=False)
         api("GuestCallStop"); time.sleep(1); tlib.quit_app(); time.sleep(3)

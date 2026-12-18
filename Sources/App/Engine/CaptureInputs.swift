@@ -630,6 +630,8 @@ final class BrowserInput: InputSource {
     /// True while keystrokes go to the page (after clicking it in a monitor). Esc or clicking elsewhere ends it.
     @Published private(set) var keyboardFocused = false
     private(set) var webView: WKWebView?
+    /// 3.0.2: the WebKit page's title → pageTitle (as Chromium reports it; the Remote Guests return status reads it)
+    private var titleWatch: NSKeyValueObservation?
     private var timer: Timer?
     private var closeObserver: NSObjectProtocol?
     private let audioBridge = BrowserAudioBridge()
@@ -896,6 +898,7 @@ final class BrowserInput: InputSource {
         let w = max(320, config.browserWidth), h = max(180, config.browserHeight)
         let wcfg = WKWebViewConfiguration()
         wcfg.mediaTypesRequiringUserActionForPlayback = []
+        wcfg.preferences.inactiveSchedulingPolicy = .none      // 3.0.2: never suspended as an inactive page
         audioBridge.owner = self
         let ucc = WKUserContentController()
         ucc.add(audioBridge, name: "bmAudio")
@@ -925,10 +928,17 @@ final class BrowserInput: InputSource {
         win.ignoresMouseEvents = true
         win.hasShadow = false
         win.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        // 3.0.2: stays ordered in when HongMix is hidden (⌘H): ordered out, the page got no rendering updates and
+        // ran at ~1 fps (a Remote Guests return feed without Chromium too). Below the desktop: still never seen.
+        win.canHide = false
         if let screen = NSScreen.main { win.setFrameOrigin(NSPoint(x: screen.frame.minX, y: screen.frame.minY)) }
         win.orderFrontRegardless()
         window = win
         webView = web
+        titleWatch = web.observe(\.title, options: [.new]) { [weak self] v, _ in
+            let t = v.title ?? ""
+            DispatchQueue.main.async { self?.pageTitle = t }
+        }
         pool = PixelBufferFactory.makePool(width: w, height: h, minimumCount: 3)
         navigate(config.browserURL)
         startWindowCapture(width: w, height: h)
@@ -1015,6 +1025,7 @@ final class BrowserInput: InputSource {
             guard let win = self.window else { return }
             if on {
                 win.styleMask = [.titled, .closable, .resizable]
+                win.canHide = true          // a real window now: ⌘H hides it like the others
                 win.title = Lf("%@ — 브라우저 (창을 닫으면 숨김)", "\(self.name)")
                 win.level = .normal
                 win.alphaValue = 1
@@ -1032,6 +1043,7 @@ final class BrowserInput: InputSource {
                 if let o = self.closeObserver { NotificationCenter.default.removeObserver(o) }
                 self.closeObserver = nil
                 win.styleMask = [.borderless]
+                win.canHide = false
                 win.level = BrowserInput.hiddenLevel
                 win.ignoresMouseEvents = true
                 win.orderFrontRegardless()
@@ -1183,6 +1195,7 @@ final class BrowserInput: InputSource {
             self.window?.orderOut(nil)
             self.window?.contentView = nil
             self.webView = nil
+            self.titleWatch = nil
             self.window = nil
             self.drawGen.withLock { $0 += 1; self.video.clear() }
         }
