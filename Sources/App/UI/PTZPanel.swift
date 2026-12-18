@@ -108,7 +108,7 @@ struct PTZPanel: View {
 /// Round joystick: drag the knob, release to stop. Sends a keep-alive every 200 ms while held still
 /// (the engine stops the camera by itself if no update arrives for 500 ms).
 struct PTZJoystick: View {
-    @ObservedObject var ptz: PTZController
+    let ptz: any PTZDrive          // a camera or (3.0.2) a Virtual PTZ input
     @ViewState private var offset: CGSize = .zero
     @ViewState private var dragging = false
 

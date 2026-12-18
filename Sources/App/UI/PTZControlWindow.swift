@@ -64,7 +64,7 @@ struct PTZControlWindow: View {
             }
             if let v = current as? VirtualInput, v.ptz != nil {
                 ScrollView(.vertical) {
-                    VirtualPTZControlBody(input: v).id(v.id).frame(maxWidth: .infinity, alignment: .topLeading)
+                    VirtualPTZControlBody(input: v, nextCamera: { nextCamera() }, selectCamera: { selectCamera($0) }).id(v.id).frame(maxWidth: .infinity, alignment: .topLeading)
                 }
             } else if let input = current {
                 // scrolls when the window is shorter than the controls (a 1280×800 screen fits the window)
@@ -362,7 +362,7 @@ struct HoldButton: View {
 /// Keyboard state → PTZ commands. Keys are matched by physical key code, so they also work with a
 /// Korean (or any) input source active.
 final class PTZKeyboard: ObservableObject {
-    private weak var ptz: PTZController?
+    private weak var ptz: (any PTZDrive)?
     private var nextCamera: (() -> Void)?
     private var selectCamera: ((Int) -> Void)?
     private var held = Set<UInt16>()
@@ -384,7 +384,7 @@ final class PTZKeyboard: ObservableObject {
         ["U", "I", "O", "J", "K", "L", "M", ",", "."].indices.contains(n - 1) ? ["U", "I", "O", "J", "K", "L", "M", ",", "."][n - 1] : nil
     }
 
-    func bind(ptz: PTZController, nextCamera: @escaping () -> Void, selectCamera: @escaping (Int) -> Void) {
+    func bind(ptz: any PTZDrive, nextCamera: @escaping () -> Void, selectCamera: @escaping (Int) -> Void) {
         stopAll()
         self.ptz = ptz
         self.nextCamera = nextCamera
@@ -399,10 +399,10 @@ final class PTZKeyboard: ObservableObject {
         if let n = Self.presetKeys[code] { ptz?.recallPreset(n); return true }
         if let n = Self.digits[code] { stopAll(); selectCamera?(n); return true }
         switch code {
-        case Self.f: ptz?.focusAuto()
+        case Self.f: (ptz as? PTZController)?.focusAuto()
         case Self.tab: stopAll(); nextCamera?()
-        case Self.z: held.insert(code); ptz?.focusNear()
-        case Self.x: held.insert(code); ptz?.focusFar()
+        case Self.z: held.insert(code); (ptz as? PTZController)?.focusNear()
+        case Self.x: held.insert(code); (ptz as? PTZController)?.focusFar()
         default: held.insert(code); apply()
         }
         return true
@@ -411,7 +411,7 @@ final class PTZKeyboard: ObservableObject {
     func keyUp(_ code: UInt16) -> Bool {
         guard Self.handled.contains(code) else { return false }
         guard held.remove(code) != nil else { return true }
-        if code == Self.z || code == Self.x { ptz?.focusStop() } else { apply() }
+        if code == Self.z || code == Self.x { (ptz as? PTZController)?.focusStop() } else { apply() }
         return true
     }
 
@@ -452,12 +452,12 @@ final class PTZKeyboard: ObservableObject {
         if zoomActive { ptz?.zoomStop() }
         panTiltActive = false
         zoomActive = false
-        if hadFocus { ptz?.focusStop() }
+        if hadFocus { (ptz as? PTZController)?.focusStop() }
     }
 }
 
 /// Installs a local key monitor while its window is key; stops everything when the window loses focus.
-private struct PTZKeyCatcher: NSViewRepresentable {
+struct PTZKeyCatcher: NSViewRepresentable {
     let keys: PTZKeyboard
 
     func makeNSView(context: Context) -> CatcherView {

@@ -60,9 +60,9 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [스코어보드 (Scoreboard)](#스코어보드-scoreboard) | 4 | 4 | 4 |
 | [런다운 · 예약 · 스크립트 (Rundown & Schedule)](#런다운--예약--스크립트-rundown--schedule) | 9 | 9 | 6 |
 | [창 · 화면 (Windows & UI)](#창--화면-windows--ui) | 22 | 23 | 23 |
-| [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 87 | 96 | 74 |
-| [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 60 | 60 | 60 |
-| **합계** | **598** | **792** | **387** |
+| [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 89 | 98 | 76 |
+| [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 62 | 62 | 62 |
+| **합계** | **602** | **796** | **391** |
 
 ## 전환 (Transition)
 
@@ -701,6 +701,8 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `VirtualPTZFollowFace` <sup>HM</sup> | [Input=Virtual PTZ], Value=A\|B\|C\|D | 사람 A–D(가상 PTZ 창에 보이는 글자)를 따라가고 자동 따라가기를 켭니다. |
 | `VirtualPTZSpeed` <sup>HM</sup> | [Input=Virtual PTZ], Value=0–1 | 따라가기 속도: 0 = 부드럽게, 1 = 빠르게. |
 | `VirtualPTZMode` <sup>HM</sup> | [Input=Virtual PTZ], Value=Cut\|Glide | Cut = 따로 있는 카메라(기본). Glide = 움직이는 한 카메라: 같은 원본의 다른 가상 PTZ 입력에서 넘어오면 상자가 그 자리에서 미끄러져 옵니다. |
+| `VirtualPTZJoystickSpeed` <sup>HM</sup> | [Input=Virtual PTZ], Value=0.05…1 | 가상 PTZ 입력의 PTZ Control 속도 노브: 조이스틱·줌 페이더·W A S D · Q E 키로 움직이는 빠르기 (0.05…1, 기본 0.6). 따라가기 속도(VirtualPTZSpeed)와는 따로입니다. |
+| `VirtualPTZSmooth` <sup>HM</sup> | [Input=Virtual PTZ], Value=0…2 | 가상 PTZ 입력의 PTZ Control 부드럽게 노브: 조이스틱·줌·키 움직임이 서서히 시작·정지하는 시간 (0…2초, 기본 0.3). |
 
 ## 지원하지 않는 함수
 
@@ -809,6 +811,8 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `TestPressButton` <sup>HM</sup> | Value=window\|label part[\|n[\|frame]] | 창의 버튼 하나를 접근성(accessibility)으로 누릅니다 — 클릭과 같습니다(QC). 누른 버튼 이름을, 없으면 그 창의 버튼 이름들을 돌려줍니다. \|frame 을 붙이면 누르지 않고 위치(창 내용 기준, 왼쪽 위부터 포인트)만 돌려줍니다. | 이 맥만 |
 | `TestReplayCamFrames` <sup>HM</sup> |  | 리플레이 창의 채널별 CAM 버튼 위치(창 기준 포인트, 가운데·크기)를 돌려줍니다 — 클릭 시험용(QC). | 이 맥만 |
 | `TestGuestReturn` <sup>HM</sup> | Value=\|crash\|viewurl | Remote Guests 리턴 피드의 상태와 보내는 페이지(webkit / cef)를 돌려줍니다. crash 는 WebKit 페이지 프로세스가 죽은 것처럼 만듭니다(QC). viewurl 은 게스트가 리턴 피드를 보는 링크를 돌려줍니다. | 이 맥만 |
+| `TestVPTZDrive` <sup>HM</sup> | Value=x,y,z\|raw:x,y,z | 선택한 가상 PTZ 입력을 PTZ Control 조종판처럼 움직입니다(−1…1, 속도·부드럽게 적용; 0,0,0 = 놓기). raw: 는 3.0.1처럼 엔진 조이스틱을 바로 씁니다(QC). | 이 맥만 |
+| `TestVPTZBox` <sup>HM</sup> |  | 선택한 가상 PTZ 입력의 지금 상자: cx,cy,w (QC). | 이 맥만 |
 | `TestWindowIDs` <sup>HM</sup> |  | 모든 창의 식별자(+ 보임, − 안 보임)와 앱이 숨겨져 있는지 알려 줍니다. | 이 맥만 |
 | `TestRestoreBackup` <sup>HM</sup> | Value=1–3 | 시작 창의 되살리기 버튼 (보관된 세션 1–3). | 이 맥만 |
 | `ScrollWindowToEnd` <sup>HM</sup> | Value=window title | 그 창의 첫 스크롤 영역을 끝까지 내립니다 (화면 점검). | 이 맥만 |

@@ -60,9 +60,9 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Scoreboard](#scoreboard) | 4 | 4 | 4 |
 | [Rundown, Schedule & Scripts](#rundown-schedule--scripts) | 9 | 9 | 6 |
 | [Windows & UI](#windows--ui) | 22 | 23 | 23 |
-| [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 87 | 96 | 74 |
-| [Test hooks](#appendix-test-hooks) | 60 | 60 | 60 |
-| **Total** | **598** | **792** | **387** |
+| [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 89 | 98 | 76 |
+| [Test hooks](#appendix-test-hooks) | 62 | 62 | 62 |
+| **Total** | **602** | **796** | **391** |
 
 ## Transition
 
@@ -701,6 +701,8 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `VirtualPTZFollowFace` <sup>HM</sup> | [Input=Virtual PTZ], Value=A\|B\|C\|D | Follows person A–D (letters as shown in the Virtual PTZ window) and turns auto-follow on. |
 | `VirtualPTZSpeed` <sup>HM</sup> | [Input=Virtual PTZ], Value=0–1 | Follow speed: 0 = smooth, 1 = fast. |
 | `VirtualPTZMode` <sup>HM</sup> | [Input=Virtual PTZ], Value=Cut\|Glide | Cut = a separate camera (default). Glide = one camera that moves: taken from another Virtual PTZ input of the same source, the box glides from there. |
+| `VirtualPTZJoystickSpeed` <sup>HM</sup> | [Input=Virtual PTZ], Value=0.05…1 | PTZ Control Speed knob of a Virtual PTZ input: how fast the joystick, zoom fader and W A S D · Q E keys move it (0.05…1, default 0.6). VirtualPTZSpeed (follow speed) is separate. |
+| `VirtualPTZSmooth` <sup>HM</sup> | [Input=Virtual PTZ], Value=0…2 | PTZ Control Smooth knob of a Virtual PTZ input: seconds to ease in and out of a joystick / zoom / key move (0…2, default 0.3). |
 
 ## Not supported
 
@@ -809,6 +811,8 @@ For development and screenshots; don't use them on air. Functions marked “this
 | `TestPressButton` <sup>HM</sup> | Value=window\|label part[\|n[\|frame]] | Presses one button of a window through accessibility, the same as a click (QC); answers with the pressed label, or the window's button labels when nothing matched. With \|frame it only answers where the button is (window content points from the top-left). | this Mac only |
 | `TestReplayCamFrames` <sup>HM</sup> |  | Where the Replay window's per-channel CAM buttons are now (window points, centre and size), for click tests (QC). | this Mac only |
 | `TestGuestReturn` <sup>HM</sup> | Value=\|crash\|viewurl | Remote Guests return feed: its state and which page sends it (webkit / cef); crash ends the WebKit page as if its process died (QC). viewurl returns the link a guest sees the return feed at. | this Mac only |
+| `TestVPTZDrive` <sup>HM</sup> | Value=x,y,z\|raw:x,y,z | Drives the selected Virtual PTZ input the way the PTZ Control surface does (rates −1…1, with its Speed / Smooth; 0,0,0 = release), or raw: the engine joystick as 3.0.1 sent it (QC). | this Mac only |
+| `TestVPTZBox` <sup>HM</sup> |  | The selected Virtual PTZ input's box now: cx,cy,w (QC). | this Mac only |
 | `TestWindowIDs` <sup>HM</sup> |  | Lists every window's identifier (+ visible, − not) and whether the app is hidden. | this Mac only |
 | `TestRestoreBackup` <sup>HM</sup> | Value=1–3 | The start window's Restore button for a kept session. | this Mac only |
 | `ScrollWindowToEnd` <sup>HM</sup> | Value=window title | Scrolls the window's first scroll view to the end (UI check). | this Mac only |

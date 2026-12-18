@@ -13394,6 +13394,62 @@
   "safe": true
  },
  {
+  "name": "VirtualPTZJoystickSpeed",
+  "section": "Remote",
+  "params": "[Input=Virtual PTZ], Value=0.05…1",
+  "en": "PTZ Control Speed knob of a Virtual PTZ input: how fast the joystick, zoom fader and W A S D · Q E keys move it (0.05…1, default 0.6). VirtualPTZSpeed (follow speed) is separate.",
+  "ko": "가상 PTZ 입력의 PTZ Control 속도 노브: 조이스틱·줌 페이더·W A S D · Q E 키로 움직이는 빠르기 (0.05…1, 기본 0.6). 따라가기 속도(VirtualPTZSpeed)와는 따로입니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "since": "3.0.2",
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": true,
+    "format": "Virtual PTZ"
+   },
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "0.05…1"
+   }
+  ],
+  "category": "PTZ",
+  "state": [],
+  "safe": true
+ },
+ {
+  "name": "VirtualPTZSmooth",
+  "section": "Remote",
+  "params": "[Input=Virtual PTZ], Value=0…2",
+  "en": "PTZ Control Smooth knob of a Virtual PTZ input: seconds to ease in and out of a joystick / zoom / key move (0…2, default 0.3).",
+  "ko": "가상 PTZ 입력의 PTZ Control 부드럽게 노브: 조이스틱·줌·키 움직임이 서서히 시작·정지하는 시간 (0…2초, 기본 0.3).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "since": "3.0.2",
+  "args": [
+   {
+    "name": "Input",
+    "type": "input",
+    "optional": true,
+    "format": "Virtual PTZ"
+   },
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "0…2"
+   }
+  ],
+  "category": "PTZ",
+  "state": [],
+  "safe": true
+ },
+ {
   "name": "FeaturesWindow",
   "section": "Windows & UI",
   "params": "",
@@ -13851,6 +13907,43 @@
     "format": "|crash|viewurl"
    }
   ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.2",
+  "safe": false
+ },
+ {
+  "name": "TestVPTZDrive",
+  "section": "Test hooks",
+  "params": "Value=x,y,z|raw:x,y,z",
+  "en": "Drives the selected Virtual PTZ input the way the PTZ Control surface does (rates −1…1, with its Speed / Smooth; 0,0,0 = release), or raw: the engine joystick as 3.0.1 sent it (QC).",
+  "ko": "선택한 가상 PTZ 입력을 PTZ Control 조종판처럼 움직입니다(−1…1, 속도·부드럽게 적용; 0,0,0 = 놓기). raw: 는 3.0.1처럼 엔진 조이스틱을 바로 씁니다(QC).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "x,y,z|raw:x,y,z"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.2",
+  "safe": false
+ },
+ {
+  "name": "TestVPTZBox",
+  "section": "Test hooks",
+  "params": "",
+  "en": "The selected Virtual PTZ input's box now: cx,cy,w (QC).",
+  "ko": "선택한 가상 PTZ 입력의 지금 상자: cx,cy,w (QC).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [],
   "category": "System",
   "state": [],
   "since": "3.0.2",

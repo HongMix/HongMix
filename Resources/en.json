@@ -4117,8 +4117,6 @@
   "Virtual PTZ 창 열기…": "Open Virtual PTZ Window…",
   "가상 PTZ": "Virtual PTZ",
   "나가는 화면": "Output",
-  "누르고 있는 동안 가깝게": "Zoom in while held",
-  "누르고 있는 동안 넓게": "Zoom out while held",
   "누르면 이 위치로 이동": "Click to move here",
   "비어 있음 — 누르면 지금 위치를 저장": "Empty — click to save the current position",
   "사람 따라가기": "Follow person",
@@ -4493,5 +4491,6 @@
   "바에 둔 도구": "Tools on the bar",
   "하드웨어 H.264 리턴 피드가 계속 멈춰, 이번 통화는 기본(Chromium) 리턴 피드로 보냅니다.": "The hardware H.264 return feed kept stopping, so this call sends the standard (Chromium) return feed.",
   "리턴 피드: 하드웨어 H.264 (실험)": "Return feed: hardware H.264 (experimental)",
-  "켜면 게스트에게 가는 화면을 WebKit이 하드웨어 H.264로 보내 CPU를 덜 씁니다. 끄면(기본) 지금처럼 Chromium(VP8)으로 보냅니다. WebKit 페이지가 계속 멈추면 그 통화는 저절로 Chromium으로 돌아갑니다.": "On: WebKit sends what the guests see as hardware H.264, using less CPU. Off (default): Chromium (VP8) sends it, as before. If the WebKit page keeps stopping, that call goes back to Chromium by itself."
+  "켜면 게스트에게 가는 화면을 WebKit이 하드웨어 H.264로 보내 CPU를 덜 씁니다. 끄면(기본) 지금처럼 Chromium(VP8)으로 보냅니다. WebKit 페이지가 계속 멈추면 그 통화는 저절로 Chromium으로 돌아갑니다.": "On: WebKit sends what the guests see as hardware H.264, using less CPU. Off (default): Chromium (VP8) sends it, as before. If the WebKit page keeps stopping, that call goes back to Chromium by itself.",
+  "W A S D 이동 · Q E 줌 · Shift 빠르게 · U I O J K L M , = 프리셋 1~8 · 키는 이 창이 앞에 있을 때만": "W A S D move · Q E zoom · Shift faster · U I O J K L M , = presets 1–8 · keys only while this window is in front"
 }

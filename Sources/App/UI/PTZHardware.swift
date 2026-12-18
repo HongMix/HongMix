@@ -44,7 +44,7 @@ struct PTZJoystickFace: View {
 
 /// Vertical spring-back zoom fader: up = tele (T), down = wide (W), speed by distance from the middle.
 struct PTZZoomFader: View {
-    @ObservedObject var ptz: PTZController
+    let ptz: any PTZDrive          // a camera or (3.0.2) a Virtual PTZ input
     @ViewState private var y: CGFloat = 0
     /// Resets by itself when the drag ends or is cancelled (window lost focus, sheet, …): the keep-alive can never
     /// go on zooming after a drag that never reported its end.

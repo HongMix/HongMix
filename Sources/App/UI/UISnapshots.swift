@@ -114,6 +114,13 @@ enum UISnapshots {
             let add = n.hasPrefix("captioncorrections:") ? String(name.dropFirst("captioncorrections:".count)) : ""
             return view(CaptionCorrectionsSheet(captions: engine.captions, addFrom: add, done: {}).padding(4).background(Color(white: 0.12)),
                         size: NSSize(width: 700, height: 560), to: path)
+        // 3.0.2 (#150): the same panel offscreen (layout / KO-EN fit; the picture may be black): "ptzvirtual-<width>"
+        case let n where n.hasPrefix("ptzvirtual-"):
+            guard let v = engine.inputs.compactMap({ $0 as? VirtualInput }).first(where: { $0.ptz != nil }) else { return "No Virtual PTZ input" }
+            let w = CGFloat(Double(n.dropFirst("ptzvirtual-".count)) ?? 1000)
+            return view(VirtualPTZControlBody(input: v).environment(engine).padding(16).frame(width: w, height: 560, alignment: .topLeading)
+                            .background(Color(white: 0.12)),
+                        size: NSSize(width: w, height: 560), to: path)
         case "ptzvirtual":         // 3.0.1: Tools › PTZ Control panel of the first Virtual PTZ input (live picture: real window)
             guard let v = engine.inputs.compactMap({ $0 as? VirtualInput }).first(where: { $0.ptz != nil }) else { return "No Virtual PTZ input" }
             return window(VirtualPTZControlBody(input: v).environment(engine).padding(12).frame(width: 1000, height: 560),

@@ -6,6 +6,8 @@ import CoreImage
 /// Function names and parameters follow the public vMix Web/TCP API reference so existing control
 /// surfaces keep working. Main thread only.
 enum APIProcessor {
+    /// QC hook TestVPTZDrive (3.0.2, #150): the surface driver it runs, kept between calls.
+    nonisolated(unsafe) static var testDrive: (VirtualInput, VirtualPTZDriver)?
 
     /// Function families that exist in the reference but are intentionally not implemented.
     static let unsupportedPrefixes = ["script", "playlist",
@@ -102,7 +104,7 @@ enum APIProcessor {
 
     /// Returns nil on success, or an error message.
     /// Test hooks and diagnostics: they click, read or write anywhere, so only from this Mac.
-    static let localOnly: Set<String> = ["testcaptionline", "testreplaydelaypending", "testpressbutton", "testreplaycamframes", "testguestreturn", "testwindowids", "testslowdisk", "testblockmain", "scrollwindowtoend", "testfeatureoff", "nonmodalpress", "testrestorebackup", "testguestcall", "titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
+    static let localOnly: Set<String> = ["testcaptionline", "testreplaydelaypending", "testpressbutton", "testreplaycamframes", "testguestreturn", "testvptzdrive", "testvptzbox", "testwindowids", "testslowdisk", "testblockmain", "scrollwindowtoend", "testfeatureoff", "nonmodalpress", "testrestorebackup", "testguestcall", "titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
                                          "snapshotview", "clickwindow", "dragwindow", "snapshotwindow",
                                          "testscreenschanged", "showfocusapproval", "avsyncopen", "avsyncclose",
                                          "testreframeoutput", "keywindow", "typewindow", "doubleclickwindow",
@@ -1605,6 +1607,25 @@ enum APIProcessor {
                         try? j.write(to: URL(fileURLWithPath: file))
                     }
                 }
+            }
+        case "testvptzdrive", "testvptzbox":   // 3.0.2 QC hooks (#150): Value=x,y,z (PTZ Control surface rates, −1…1;
+            // 0,0,0 = release) or raw:x,y,z (the engine joystick as 3.0.1's surface sent it) · TestVPTZBox: cx,cy,w now
+            return MainActor.assumeIsolated { () -> String in
+                let vp = VirtualPTZEngine.shared
+                guard let v = vp.input(vp.selected, e) ?? vp.inputs(e).first, let live = v.ptz else { return "No Virtual PTZ input" }
+                if fn == "testvptzbox" {
+                    let b = live.peek.box
+                    return String(format: "%.5f,%.5f,%.5f", b.cx, b.cy, b.w)
+                }
+                let raw = value.lowercased().hasPrefix("raw:")
+                let n = value.dropFirst(raw ? 4 : 0).split(separator: ",").compactMap { Double($0) }
+                guard n.count == 3, n.allSatisfy(\.isFinite) else { return "Value=x,y,z or raw:x,y,z" }
+                if raw { vp.joystick(v, x: n[0], y: n[1], z: n[2], e: e); return "ok" }
+                if APIProcessor.testDrive?.0 !== v { APIProcessor.testDrive = (v, VirtualPTZDriver(input: v)) }
+                let d = APIProcessor.testDrive!.1
+                if n[0] == 0 && n[1] == 0 { d.stopMove() } else { d.move(panSpeed: n[0], tiltSpeed: -n[1]) }
+                if n[2] == 0 { d.zoomStop() } else { d.zoom(n[2]) }
+                return "ok"
             }
         case "testguestreturn":      // 3.0.2 QC hook: Value=""|crash|viewurl — Remote Guests return feed state / path (#144)
             return MainActor.assumeIsolated { GuestCallEngine.shared.testReturn(value.lowercased()) }

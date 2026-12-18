@@ -428,6 +428,12 @@ final class VirtualPTZEngine: ObservableObject {
         case "virtualptzspeed":
             guard let s = Double(value), s.isFinite else { return "Value=0…1 (0 = smooth, 1 = fast)" }
             v.vptz?.follow.speed = max(0, min(1, s))
+        case "virtualptzjoystickspeed":       // 3.0.2 (#150): PTZ Control Speed knob (joystick, zoom fader, keys)
+            guard let s = Double(value), s.isFinite else { return "Value=0.05…1 (default 0.6)" }
+            v.vptz?.driveSpeed = max(0.05, min(1, s))
+        case "virtualptzsmooth":              // 3.0.2 (#150): PTZ Control Smooth knob (ease in / out, seconds)
+            guard let s = Double(value), s.isFinite else { return "Value=0…2 seconds (default 0.3)" }
+            v.vptz?.driveSmooth = max(0, min(2, s))
         case "virtualptzmode":
             guard let m = VPTZCameraMode.allCases.first(where: { $0.rawValue == value.lowercased() }) else { return "Value=Cut|Glide" }
             v.vptz?.mode = m
