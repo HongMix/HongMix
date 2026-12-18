@@ -7,6 +7,7 @@ import AppKit
 struct GuestCallWindow: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var gc = GuestCallEngine.shared
+    @AppStorage(GuestCallEngine.returnWebKitKey) private var returnWebKit = false     // 3.0.2 (#144)
     @ViewState private var chatTo: String? = nil
     @ViewState private var draft = ""
     @ViewState private var serverDraft = ""
@@ -146,6 +147,15 @@ struct GuestCallWindow: View {
                     }
                     .frame(width: 260)
                     Toggle("1080p", isOn: Binding(get: { r.returnHD }, set: { gc.setReturn(hd: $0) }))
+                }
+                // 3.0.2 (#144, otiumvisuals): option, off by default (Chromium as before)
+                Toggle(L("리턴 피드: 하드웨어 H.264 (실험)"), isOn: $returnWebKit)
+                    .disabled(gc.active)
+                    .help(L("통화 중에는 바꿀 수 없음"))
+                Text(L("켜면 게스트에게 가는 화면을 WebKit이 하드웨어 H.264로 보내 CPU를 덜 씁니다. 끄면(기본) 지금처럼 Chromium(VP8)으로 보냅니다. WebKit 페이지가 계속 멈추면 그 통화는 저절로 Chromium으로 돌아갑니다."))
+                    .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                if !gc.returnNote.isEmpty {
+                    Text(gc.returnNote).font(.caption).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
                 }
                 Toggle(L("그룹으로 무대와 대기실 나누기"),
                        isOn: Binding(get: { r.useGroups }, set: { gc.setUseGroups($0) }))

@@ -4490,5 +4490,8 @@
   "바에서 제거": "Remove from bar",
   "사용한 도구를 아래 바에 표시": "Show used tools on the bottom bar",
   "⋯ Tools에서 연 도구(PTZ, CCU, Talent Cue, Video Cue, H 타이틀 데스크, MultiLayouts, Remote Guests)가 그 뒤로 아래 바에 버튼으로 남습니다. 버튼을 오른쪽 클릭 › 바에서 제거. 끄면(기본) 바는 그대로입니다.": "A tool you open from ⋯ Tools (PTZ, CCU, Talent Cue, Video Cue, H Title Desk, MultiLayouts, Remote Guests) keeps a button on the bottom bar from then on. Right-click the button › Remove from bar. Off (default): the bar stays as it is.",
-  "바에 둔 도구": "Tools on the bar"
+  "바에 둔 도구": "Tools on the bar",
+  "하드웨어 H.264 리턴 피드가 계속 멈춰, 이번 통화는 기본(Chromium) 리턴 피드로 보냅니다.": "The hardware H.264 return feed kept stopping, so this call sends the standard (Chromium) return feed.",
+  "리턴 피드: 하드웨어 H.264 (실험)": "Return feed: hardware H.264 (experimental)",
+  "켜면 게스트에게 가는 화면을 WebKit이 하드웨어 H.264로 보내 CPU를 덜 씁니다. 끄면(기본) 지금처럼 Chromium(VP8)으로 보냅니다. WebKit 페이지가 계속 멈추면 그 통화는 저절로 Chromium으로 돌아갑니다.": "On: WebKit sends what the guests see as hardware H.264, using less CPU. Off (default): Chromium (VP8) sends it, as before. If the WebKit page keeps stopping, that call goes back to Chromium by itself."
 }

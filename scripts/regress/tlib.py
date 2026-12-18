@@ -75,6 +75,8 @@ def launch(wait=60):
     # HONGMIX_FAKE_HOME: run with a throwaway home (settings, Application Support) so the operator's are never touched
     fake = os.environ.get("HONGMIX_FAKE_HOME")
     env = ["--env", "CFFIXED_USER_HOME=" + fake] if fake else []
+    for kv in os.environ.get("HONGMIX_LAUNCH_ENV", "").split():   # extra app environment, e.g. HONGMIX_RETURN_STATS=1
+        env += ["--env", kv]
     if fake: os.makedirs(fake + "/Library/Preferences", exist_ok=True)
     # HONGMIX_HIDDEN=1 (offscreen SnapshotView shots only): launch hidden too, so no window shows up on the operator's screen
     hidden = ["-j"] if os.environ.get("HONGMIX_HIDDEN") == "1" else []

@@ -27,7 +27,17 @@ final class GuestCallEngine: ObservableObject {
     static let blankPage = "data:text/html,<html><body style='margin:0;background:black'></body></html>"
 
     private var director: BrowserInput?
-    private var returnPage: ReturnWebPage?
+    private var returnPage: ReturnPageHost?
+    /// 3.0.2 (#144, otiumvisuals): the return page in WebKit (H.264 in hardware) instead of the embedded Chromium.
+    /// Option, off by default (Chromium as before); per Mac.
+    static let returnWebKitKey = "guestReturnWebKit"
+    static var returnWebKit: Bool { UserDefaults.standard.bool(forKey: returnWebKitKey) }
+    /// This call: WebKit's page process kept dying, so the return feed went back to Chromium.
+    private var webKitGaveUp = false
+    /// Shown under the return feed status when WebKit gave up ("" = nothing to say).
+    @Published private(set) var returnNote = ""
+    /// Which page sends the return feed now: "webkit", "cef" or "" (off). QC hook TestGuestReturn.
+    var returnPath: String { returnPage is ReturnWebPage ? "webkit" : returnPage == nil ? "" : "cef" }
     /// The return feed's state: "" (off), "connecting", "live" or an error message.
     @Published private(set) var returnState = ""
     /// The switcher (audio mixer for the return sound); set by SwitcherEngine.
@@ -175,6 +185,8 @@ final class GuestCallEngine: ObservableObject {
     /// Close the director page and take every guest off the inputs.
     func stop() {
         stopReturn()
+        webKitGaveUp = false
+        returnNote = ""
         stopTimers()
         director?.stop()
         director = nil
@@ -262,9 +274,43 @@ final class GuestCallEngine: ObservableObject {
                         URLQueryItem(name: "h", value: r.returnHD ? "1080" : "720"),
                         URLQueryItem(name: "audio", value: r.returnAudio == "off" ? "0" : "1")]
         if r.useGroups { q.queryItems?.append(URLQueryItem(name: "groups", value: "1")) }   // off: no group message at all
-        if ReturnWebPage.logStats { q.queryItems?.append(URLQueryItem(name: "stats", value: "1")) }
-        // WebKit, not the embedded Chromium: H.264 in hardware instead of a software VP8 encode per viewer
-        returnPage = ReturnWebPage(url: q.url!)
+        if Self.returnWebKit && !webKitGaveUp {
+            if ReturnWebPage.logStats { q.queryItems?.append(URLQueryItem(name: "stats", value: "1")) }
+            // WebKit, not the embedded Chromium: H.264 in hardware instead of a software VP8 encode per viewer
+            returnPage = ReturnWebPage(url: q.url!, onGiveUp: { [weak self] in self?.webKitFailed() })
+            return
+        }
+        var c = InputConfig(kind: .browser, name: "Video Call return")
+        c.browserURL = q.url!.absoluteString
+        c.browserWidth = 640
+        c.browserHeight = 360
+        let p = BrowserInput(config: c)
+        p.headless = true          // its picture goes out through WebRTC, not into HongMix
+        p.start()
+        returnPage = p
+    }
+
+    /// WebKit's page process died more than ReturnWebPage.maxReloads times: the rest of this call uses Chromium.
+    private func webKitFailed() {
+        guard returnPage is ReturnWebPage else { return }
+        AppLog.info("Remote Guests: return page (WebKit) kept stopping, back to the standard (Chromium) return feed")
+        webKitGaveUp = true
+        returnNote = L("하드웨어 H.264 리턴 피드가 계속 멈춰, 이번 통화는 기본(Chromium) 리턴 피드로 보냅니다.")
+        stopReturn()
+        startReturn()
+    }
+
+    /// QC hook (TestGuestReturn): Value=crash ends the WebKit page as if its process died; "" reports.
+    func testReturn(_ v: String) -> String {
+        if v == "viewurl" {      // QC: the return feed as a guest sees it (a local dummy guest page)
+            guard let r = room else { return "No room" }
+            return r.viewURL(streamID: r.returnStreamID).absoluteString
+        }
+        if v == "crash" {
+            guard let p = returnPage as? ReturnWebPage else { return "No WebKit return page" }
+            p.simulateProcessEnd()
+        }
+        return "state=\(returnState);path=\(returnPath);note=\(returnNote)"
     }
 
     private func stopReturn() {

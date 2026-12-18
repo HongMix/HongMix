@@ -61,8 +61,8 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [런다운 · 예약 · 스크립트 (Rundown & Schedule)](#런다운--예약--스크립트-rundown--schedule) | 9 | 9 | 6 |
 | [창 · 화면 (Windows & UI)](#창--화면-windows--ui) | 22 | 23 | 23 |
 | [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 87 | 96 | 74 |
-| [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 59 | 59 | 59 |
-| **합계** | **597** | **791** | **386** |
+| [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 60 | 60 | 60 |
+| **합계** | **598** | **792** | **387** |
 
 ## 전환 (Transition)
 
@@ -808,6 +808,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `TestReplayDelayPending` <sup>HM</sup> | Value=A\|B,change\|live\|toobig\|clear | 단순 지연 채널의 질문 상자(온에어 중 변경, 온에어 중 LIVE, 버퍼보다 긺)를 화면 확인용으로 띄웁니다; clear 로 닫습니다. | 이 맥만 |
 | `TestPressButton` <sup>HM</sup> | Value=window\|label part[\|n[\|frame]] | 창의 버튼 하나를 접근성(accessibility)으로 누릅니다 — 클릭과 같습니다(QC). 누른 버튼 이름을, 없으면 그 창의 버튼 이름들을 돌려줍니다. \|frame 을 붙이면 누르지 않고 위치(창 내용 기준, 왼쪽 위부터 포인트)만 돌려줍니다. | 이 맥만 |
 | `TestReplayCamFrames` <sup>HM</sup> |  | 리플레이 창의 채널별 CAM 버튼 위치(창 기준 포인트, 가운데·크기)를 돌려줍니다 — 클릭 시험용(QC). | 이 맥만 |
+| `TestGuestReturn` <sup>HM</sup> | Value=\|crash\|viewurl | Remote Guests 리턴 피드의 상태와 보내는 페이지(webkit / cef)를 돌려줍니다. crash 는 WebKit 페이지 프로세스가 죽은 것처럼 만듭니다(QC). viewurl 은 게스트가 리턴 피드를 보는 링크를 돌려줍니다. | 이 맥만 |
 | `TestWindowIDs` <sup>HM</sup> |  | 모든 창의 식별자(+ 보임, − 안 보임)와 앱이 숨겨져 있는지 알려 줍니다. | 이 맥만 |
 | `TestRestoreBackup` <sup>HM</sup> | Value=1–3 | 시작 창의 되살리기 버튼 (보관된 세션 1–3). | 이 맥만 |
 | `ScrollWindowToEnd` <sup>HM</sup> | Value=window title | 그 창의 첫 스크롤 영역을 끝까지 내립니다 (화면 점검). | 이 맥만 |

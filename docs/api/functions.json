@@ -13835,6 +13835,28 @@
   "safe": false
  },
  {
+  "name": "TestGuestReturn",
+  "section": "Test hooks",
+  "params": "Value=|crash|viewurl",
+  "en": "Remote Guests return feed: its state and which page sends it (webkit / cef); crash ends the WebKit page as if its process died (QC). viewurl returns the link a guest sees the return feed at.",
+  "ko": "Remote Guests 리턴 피드의 상태와 보내는 페이지(webkit / cef)를 돌려줍니다. crash 는 WebKit 페이지 프로세스가 죽은 것처럼 만듭니다(QC). viewurl 은 게스트가 리턴 피드를 보는 링크를 돌려줍니다.",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "|crash|viewurl"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "since": "3.0.2",
+  "safe": false
+ },
+ {
   "name": "TestWindowIDs",
   "section": "Test hooks",
   "params": "",

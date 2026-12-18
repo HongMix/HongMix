@@ -386,7 +386,14 @@ final class GuestReturnServer {
 /// our CEF build has no H.264 encoder, and VP8 in software (once per viewer) took 1.5–4.5 cores at 1080p.
 /// Nothing is captured from it: its picture only leaves through WebRTC. It sits in an invisible window (a
 /// WKWebView outside a window is throttled). Main thread.
-final class ReturnWebPage: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+/// The page that sends the return feed: the embedded Chromium (BrowserInput, default) or WebKit (ReturnWebPage).
+protocol ReturnPageHost: AnyObject {
+    var pageTitle: String { get }
+    func stop()
+}
+extension BrowserInput: ReturnPageHost {}
+
+final class ReturnWebPage: NSObject, WKScriptMessageHandler, WKNavigationDelegate, ReturnPageHost {
     /// Diagnostics: the page logs its encoder stats every 5 s (env HONGMIX_RETURN_STATS=1).
     static var logStats: Bool { ProcessInfo.processInfo.environment["HONGMIX_RETURN_STATS"] == "1" }
 
@@ -394,12 +401,18 @@ final class ReturnWebPage: NSObject, WKScriptMessageHandler, WKNavigationDelegat
     private var web: WKWebView?
     private var window: NSWindow?
     private var titleWatch: NSKeyValueObservation?
+    /// 3.0.2: a page process that keeps dying is reloaded at most this many times (1, 2, 4 s apart), then onGiveUp.
+    static let maxReloads = 3
+    private var reloads = 0
+    private let onGiveUp: () -> Void
 
-    init(url: URL) {
+    init(url: URL, onGiveUp: @escaping () -> Void = {}) {
+        self.onGiveUp = onGiveUp
         super.init()
         let cfg = WKWebViewConfiguration()
         cfg.mediaTypesRequiringUserActionForPlayback = []      // the AudioContext of the return sound starts by itself
-        cfg.userContentController.add(self, name: "hmStats")
+        // 3.0.2: the page is never seen — WebKit must not suspend it as an inactive page
+        cfg.preferences.inactiveSchedulingPolicy = .none
         let w = WKWebView(frame: NSRect(x: 0, y: 0, width: 64, height: 36), configuration: cfg)
         let occl = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
         if w.responds(to: occl) { w.perform(occl, with: false as NSNumber) }
@@ -416,6 +429,11 @@ final class ReturnWebPage: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         win.hasShadow = false
         win.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) - 1)
         win.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        win.sharingType = .none          // 3.0.2: never in a screen recording or screenshot
+        // 3.0.2: stays ordered in when HongMix is hidden (⌘H): an ordered-out page gets no rendering updates, and the
+        // canvas capture it sends fell to ~1 fps. Transparent, below the desktop, not captured: still never seen.
+        win.canHide = false
+        // borderless: never key or main, so it can't take the keyboard focus from the operator
         win.orderFrontRegardless()
         window = win
         web = w
@@ -424,10 +442,25 @@ final class ReturnWebPage: NSObject, WKScriptMessageHandler, WKNavigationDelegat
     }
 
     /// WebKit's page process died (crash, memory pressure): the title would stay "hm:live" with nothing sent.
+    /// 3.0.2: reloads are capped with a growing wait; after maxReloads the caller goes back to Chromium.
     func webViewWebContentProcessDidTerminate(_ w: WKWebView) {
-        AppLog.info("Remote Guests: return page (WebKit) process ended, reloading")
-        w.reload()
+        pageTitle = ""          // not "live" while nothing is sent
+        reloads += 1
+        guard reloads <= Self.maxReloads else {
+            AppLog.info("Remote Guests: return page (WebKit) process ended \(reloads) times, giving up")
+            onGiveUp()
+            return
+        }
+        let wait = Double(1 << (reloads - 1))
+        AppLog.info("Remote Guests: return page (WebKit) process ended, reloading in \(Int(wait)) s (\(reloads)/\(Self.maxReloads))")
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self, weak w] in
+            guard let self, let w, self.web === w else { return }
+            w.reload()
+        }
     }
+
+    /// QC: what a dying page process does (TestGuestReturn crash).
+    func simulateProcessEnd() { if let w = web { webViewWebContentProcessDidTerminate(w) } }
 
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
         if let s = m.body as? String { AppLog.info("Remote Guests: return stats (WebKit) \(s)") }

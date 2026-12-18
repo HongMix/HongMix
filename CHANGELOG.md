@@ -13,6 +13,7 @@ _Not released yet_
 - First-launch pointer to Turn On Features, option to open it after [New] (#142, otiumvisuals).
 - **Mackie Control**: Settings › MIDI shows how to connect an X-Touch over the network (#148, otiumvisuals).
 - **Tool buttons on the bottom bar** (option, off by default; Settings › General › Extra features or ⋯ Tools): a tool opened from ⋯ Tools keeps a bar button; right-click › Remove from bar. On a narrow window they show as icons (#147, otiumvisuals).
+- **Remote Guests: return feed in hardware H.264** (option, off by default, *Return feed: hardware H.264 (experimental)* in the Remote Guests window): WebKit sends what the guests see, using less CPU. If its page keeps stopping (3 reloads), that call goes back to Chromium by itself (#144, otiumvisuals).
 
 **Changed**
 - **MultiLayout "Animate on air"** also animates through a box that shows a related input (a virtual copy or a layer of it) instead of cutting (#145, otiumvisuals).

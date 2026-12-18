@@ -102,7 +102,7 @@ enum APIProcessor {
 
     /// Returns nil on success, or an error message.
     /// Test hooks and diagnostics: they click, read or write anywhere, so only from this Mac.
-    static let localOnly: Set<String> = ["testcaptionline", "testreplaydelaypending", "testpressbutton", "testreplaycamframes", "testwindowids", "testslowdisk", "testblockmain", "scrollwindowtoend", "testfeatureoff", "nonmodalpress", "testrestorebackup", "testguestcall", "titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
+    static let localOnly: Set<String> = ["testcaptionline", "testreplaydelaypending", "testpressbutton", "testreplaycamframes", "testguestreturn", "testwindowids", "testslowdisk", "testblockmain", "scrollwindowtoend", "testfeatureoff", "nonmodalpress", "testrestorebackup", "testguestcall", "titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
                                          "snapshotview", "clickwindow", "dragwindow", "snapshotwindow",
                                          "testscreenschanged", "showfocusapproval", "avsyncopen", "avsyncclose",
                                          "testreframeoutput", "keywindow", "typewindow", "doubleclickwindow",
@@ -1606,6 +1606,8 @@ enum APIProcessor {
                     }
                 }
             }
+        case "testguestreturn":      // 3.0.2 QC hook: Value=""|crash|viewurl — Remote Guests return feed state / path (#144)
+            return MainActor.assumeIsolated { GuestCallEngine.shared.testReturn(value.lowercased()) }
         case "testreplaycamframes":  // 3.0.2 QC hook: the Replay CAM buttons on screen → "A1=x,y,w,h;…" (window points)
             return MainActor.assumeIsolated {
                 ReplayCamButtons.frames.sorted { $0.key < $1.key }.map { k, r in
