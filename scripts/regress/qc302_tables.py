@@ -88,7 +88,7 @@ try:
             time.sleep(min(1, max(.02, t - now())))
         if why: break
         f(*a, **k)
-    look(); ended = now(); exports = str(re.findall(r"<hmReplay [^>]*>[^<]*", tlib.state()))[:200]; call("StopRecording"); api("StopStreaming"); api("ReplayStopRecording"); time.sleep(6); alive = tlib.alive() and int(tlib.pid()[0]) == pid; HWL = open(HW).read().split("\n") if os.path.exists(HW) else []
+    look(); ended = now(); exports = str(re.findall(r"<hmReplay [^>]*>[^<]*", tlib.state()))[:200]; call("StopRecording"); api("StopStreaming"); api("ReplayStopRecording"); time.sleep(6); K.get("heap") and open(K["heap"], "w").write(sh("heap", str(pid))); alive = tlib.alive() and int(tlib.pid()[0]) == pid; HWL = open(HW).read().split("\n") if os.path.exists(HW) else []
 finally:
     if tlib.pid(): tlib.quit_app(); time.sleep(1)
     recv.terminate(); recv.wait(); shutil.rmtree(os.path.join(D, "replay"), ignore_errors=True)
