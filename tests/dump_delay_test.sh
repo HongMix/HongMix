@@ -13,7 +13,7 @@ FFPROBE="$FFP/bin/ffprobe"; [ -x "$FFPROBE" ] || FFPROBE=ffprobe
 SRTD="$HOMEBREW_PREFIX/opt/srt"
 W="${TMPDIR:-/tmp}/hm-dump-test"; rm -rf "$W"; mkdir -p "$W"
 BIN="$W/dump_delay_test"
-cc -std=gnu11 -O2 -ISources/Core -I"$SRTD/include" tests/dump_delay_test.c Sources/Core/mc_output.c Sources/Core/mc_cc608.c \
+cc -std=gnu11 -O2 -ISources/Core -I"$SRTD/include" tests/dump_delay_test.c Sources/Core/mc_output.c Sources/Core/mc_movie.c Sources/Core/mc_cc608.c \
   Sources/Core/mc_pixel.c Sources/Core/mc_srt.c -L"$SRTD/lib" -lsrt -Wl,-rpath,"$SRTD/lib" -o "$BIN" \
   $(pkg-config --cflags --libs $PKG) -Wl,-rpath,$FFP/lib -lpthread -lm \
   -framework VideoToolbox -framework CoreVideo -framework CoreMedia -framework CoreFoundation || exit 1

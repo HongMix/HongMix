@@ -169,7 +169,7 @@ test('Turn On Features feedbacks (3.0.1): on / locked by feature id', () => {
 	assert.equal(feedbackState({}, 'feature_on', { feature: 'hyperdeck' }), false) // older HongMix: no list
 })
 
-test('Replay Simple Delay (3.0.2): variables and feedbacks per channel; older HongMix never on', () => {
+test('Replay Delay (3.0.2): variables and feedbacks per channel; older HongMix never on', () => {
 	const s = {
 		replayDelay: [
 			{ channel: 'A', mode: 'delay', delay: 600, distance: 3725.5, held: true, building: false, locked: true, onAir: true, camera: 1, max: 13800 },

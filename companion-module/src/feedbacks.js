@@ -91,10 +91,10 @@ export function feedbackDefinitions(self) {
 		]),
 		// data sources (HongMix 3.0.0)
 		data_stale: fb('Data: a source is stale or failed (amber)', ORANGE, [dataSource]),
-		replay_delay_on: fb('Replay: channel is in Simple Delay mode', ORANGE, [replayCh]),
-		replay_delay_held: fb('Replay: Simple Delay is held (delay growing)', YELLOW, [replayCh]),
-		replay_delay_live: fb('Replay: Simple Delay is at LIVE (no delay)', RED, [replayCh]),
-		replay_delay_locked: fb('Replay: Simple Delay is locked', ORANGE, [replayCh]),
+		replay_delay_on: fb('Replay: channel is in Delay mode', ORANGE, [replayCh]),
+		replay_delay_held: fb('Replay: Delay is held (delay growing)', YELLOW, [replayCh]),
+		replay_delay_live: fb('Replay: Delay is at LIVE (no delay)', RED, [replayCh]),
+		replay_delay_locked: fb('Replay: Delay is locked', ORANGE, [replayCh]),
 		data_freeze: fb('Data: freeze while on air is on', RED, [dataSource]),
 	}
 	for (const [id, d] of Object.entries(defs)) d.callback = (f) => feedbackState(self.state, id, f.options)

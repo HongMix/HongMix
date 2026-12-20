@@ -70,6 +70,10 @@ def crashes():
 def state():
     return api()[1]
 
+def rate():
+    """The format the app really runs at (an unknown formatID in a project becomes 1080p29.97 without a word)."""
+    m = re.search(r"<format>([^<]*)</format>", state() or ""); return m[1].replace(" ", "") if m else "?"
+
 def launch(wait=60):
     if ours_only(): raise SystemExit("already running")
     # HONGMIX_FAKE_HOME: run with a throwaway home (settings, Application Support) so the operator's are never touched
@@ -77,6 +81,8 @@ def launch(wait=60):
     env = ["--env", "CFFIXED_USER_HOME=" + fake] if fake else []
     # QC copies don't ask for Screen Recording (browser inputs take the slower path); QC_SCREEN_CAPTURE=1 = the real path
     if fake and os.environ.get("QC_SCREEN_CAPTURE") != "1": env += ["--env", "HONGMIX_QC_NO_SCREEN_CAPTURE=1"]
+    # the first-launch Encoding Test would run into every other test; QC_FIRSTRUN=1 = test it (hidden: without its window)
+    env += ["--env", "HONGMIX_QC_FIRSTRUN=" + ("nowindow" if os.environ.get("QC_FIRSTRUN") == "1" else "off")]
     for kv in os.environ.get("HONGMIX_LAUNCH_ENV", "").split():   # extra app environment, e.g. HONGMIX_RETURN_STATS=1
         env += ["--env", kv]
     if fake: os.makedirs(fake + "/Library/Preferences", exist_ok=True)
@@ -104,6 +110,9 @@ def quit_app():
     except Exception:
         pass
     subprocess.run(["osascript", "-e", "with timeout of 30 seconds", "-e", f'tell application id "{BUNDLE}" to quit', "-e", "end timeout"], capture_output=True)
+    if pid():       # 3.0.2: asks when that deletes recorded Replay footage; here that is meant
+        try: api("NonModalPress", timeout=3, value="quitWhileLive,1")
+        except Exception: pass
     for _ in range(40):
         if not pid(): return True
         time.sleep(0.5)
@@ -204,3 +213,15 @@ def ensure_replay_inputs():
         if input_number(title="Replay " + ch) is None:
             api("AddInput", value="Replay|" + ch); time.sleep(1)
     return input_number(title="Replay A")
+
+
+def must_write(folders, within=10, least=50000):
+    """QC: every file the check at the end needs is really being written, or stop now instead of after the whole run.
+    folders = {name: folder}; one recording (mov, mp4, ts, mkv, bin) per folder has to grow past `least` bytes."""
+    import glob
+    t = time.time(); need = dict(folders)
+    while need and time.time() - t < within:
+        for n, d in list(need.items()):
+            if any(os.path.getsize(f) > least for e in ("mov", "mp4", "ts", "mkv", "bin") for f in glob.glob(os.path.join(d, "**", "*." + e), recursive=True) if os.path.exists(f)): need.pop(n)
+        time.sleep(.25)
+    if need: quit_app(); raise SystemExit(f"Error: stopped after {within} s, nothing is recorded for {', '.join(need)}")

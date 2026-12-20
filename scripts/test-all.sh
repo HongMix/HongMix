@@ -55,6 +55,8 @@ run replay_seal cc_run replay_seal $(pkg-config --cflags libavcodec) tests/repla
   $(pkg-config --libs libavcodec libswscale libavutil) -Wl,-rpath,"$FFP/lib" -framework CoreVideo -framework CoreFoundation
 run replay_protect cc_run replay_protect $(pkg-config --cflags libavcodec) tests/replay_protect_test.c Sources/Core/mc_replay.c \
   $(pkg-config --libs libavcodec libswscale libavutil) -Wl,-rpath,"$FFP/lib" -framework CoreVideo -framework CoreFoundation
+run replay_deck cc_run replay_deck $(pkg-config --cflags libavcodec) tests/replay_deck_test.c Sources/Core/mc_replay.c \
+  $(pkg-config --libs libavcodec libswscale libavutil) -Wl,-rpath,"$FFP/lib" -framework CoreVideo -framework CoreFoundation
 for f in tests/*/run.sh; do
   d="$(basename "$(dirname "$f")")"
   # ptz drives a fake camera over real UDP/TCP with millisecond sleeps (throttle, dead-man)

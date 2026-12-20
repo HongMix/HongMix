@@ -332,7 +332,6 @@
   "%.2f / %.2f 초": "%.2f / %.2f s",
   "%.2f초": "%.2f s",
   "%@ · %.0f kbps · %.1f MB · 드롭 %lld": "%@ · %.0f kbps · %.1f MB · drops %lld",
-  "%@ · %.0f kbps · %.1f MB · 드롭 %lld · 대기 %d/8": "%@ · %.0f kbps · %.1f MB · drops %lld · queue %d/8",
   "%@ · %d×%d %.2f fps 고정": "%@ · %d×%d locked at %.2f fps",
   "%@ · 컷 지점 %@ms": "%@ · cut point %@ ms",
   "%@ — 브라우저 (창을 닫으면 숨김)": "%@ — Browser (closing the window hides it)",
@@ -4496,5 +4495,7 @@
   "단순 지연으로": "To Simple Delay",
   "리플레이로": "To Replay",
   "이 채널은 PGM 에 나가는 중입니다. 단순 지연으로 바꾸면 화면이 지연된 시점으로 건너뜁니다.": "This channel is on Program. Switching to Simple Delay jumps the picture back to the delayed point.",
-  "이 채널은 PGM 에 나가는 중입니다. 리플레이로 바꾸면 지연 없이 실시간 화면이 나갑니다.": "This channel is on Program. Switching to Replay puts the live picture on air, without the delay."
+  "이 채널은 PGM 에 나가는 중입니다. 리플레이로 바꾸면 지연 없이 실시간 화면이 나갑니다.": "This channel is on Program. Switching to Replay puts the live picture on air, without the delay.",
+  "%@ · %.0f kbps · %.1f MB · 드롭 %lld · 대기 %d/%d": "%@ · %.0f kbps · %.1f MB · drops %lld · queue %d/%d",
+  "리플레이는 최대 1080p로 녹화합니다. 지금 프로그램(%@)은 줄여서 녹화하고, 리플레이와 단순 지연은 다시 키워서 내보냅니다. 여러 카메라를 동시에 4K로 녹화하면 맥의 비디오 인코더가 안정적으로 따라가지 못하기 때문입니다.": "Replay records up to 1080p. This program (%@) is scaled down for recording, and Replay and Simple Delay scale it back up. 4K on several cameras at once is more than the Mac's video encoder can keep up with reliably."
 }

@@ -13,12 +13,16 @@
 #include <libavutil/hwcontext.h>
 #ifdef __APPLE__
 #include <CoreVideo/CoreVideo.h>
+#include <CoreMedia/CoreMedia.h>
+#include <VideoToolbox/VideoToolbox.h>
 #endif
 #include <libavutil/opt.h>
 #include <errno.h>
+#include <stdatomic.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <unistd.h>
 #include <dirent.h>
 
@@ -59,6 +63,19 @@ typedef struct {
     int stream;
 } rp_pending;
 
+#define RP_DECKS 2
+#define RP_AHEAD 32                         /* packets: 0.53 s at 59.94 */
+#define RP_AHEAD_BYTES (32LL << 20)         /* and at most this much per deck */
+typedef struct { uint8_t *data; int size, stream; int64_t frame; } rp_ahead;
+typedef struct { rp_ahead p[RP_AHEAD]; int64_t from, last; int stream, window; } rp_deck;
+#define RP_TRASH_THREADS 4                 // one as a rule; the others help when the disk deletes slowly
+/* Behind with deleting, the writer waits when the volume has less than this free, or this much waits to be deleted.
+   4 recordings of ProRes 422 1080p59.94 write 147 MB/s: 6 GB last 27 s down to the 2 GB at which a recording goes to another disk. */
+#define RP_TRASH_ROOM 6000000000LL
+#define RP_TRASH_MOST 12000000000LL        // two minutes of 4 cameras in ProRes LT (6.1 GB a minute); also with what decks hold back
+#define RP_FREE_LAST 3000000000LL          // less free than this: the recordings come first, decks protect nothing any more
+typedef struct rp_trash { struct rp_trash *next; int fd[2]; int64_t size; char path[]; } rp_trash;
+
 struct mc_replay_store {
     char *dir;
     int n;
@@ -67,6 +84,11 @@ struct mc_replay_store {
     int64_t bytes, limit;
     int low_seg;                // oldest segment still on disk
     int64_t protect_from;       // 3.0.2 Simple Delay (lock): segments holding frames >= this are never deleted (-1 = none)
+    int64_t protect_deck;       // 3.0.2 (lock): the same for a deck that plays or is on air, but only while there is room (deck_pressure)
+    int64_t free_bytes;         // lock: free space of the volume, asked once a second while a deck is protected (-1 = not asked)
+    int64_t free_ns;            // writer
+    int short_now, short_dropped;       // writer: the volume is short and a Simple Delay holds footage: nothing new is kept
+    _Atomic int pressure;       // see mc_replay_store_pressure
     rp_stream *s;
     pthread_mutex_t lock;       // index, bytes, limit, read fds. Mutated only by w_lock holders (+ limit).
 
@@ -83,16 +105,39 @@ struct mc_replay_store {
     int64_t *last_enq;          // per stream: newest frame accepted (-1 = none)
     int block_when_full;
     int stop, enforce;
-    int64_t dropped, dropped_bytes, write_errors;
+    int64_t dropped, dropped_bytes, write_errors, written;
     uint64_t max_queued;
 
     pthread_mutex_t w_lock;     // writer holds it around each packet's I/O; clear/close take it to exclude it
     pthread_t thread;
     int thread_ok;
+
+    uint64_t epoch;             // lock; +1 per clear: file names start over
+    // read-ahead (a_lock, a leaf lock)
+    pthread_mutex_t a_lock;
+    pthread_cond_t a_work;
+    rp_deck ah[RP_DECKS];
+    uint64_t a_epoch;
+    pthread_t a_thread;
+    int a_thread_ok, a_stop;
+    // 3.0.2: dropped segments wait here for their own thread (t_lock, a leaf lock): deleting a minute of 4 cameras took
+    // 100-270 ms, and with the index locked both decks stood still for that long, once a minute
+    pthread_mutex_t t_lock;
+    pthread_cond_t t_work, t_done;
+    rp_trash *t_head, *t_tail;
+    int t_count, t_busy, t_stop, t_threads, t_most;   // files waiting or in work, in work, threads running, most that waited
+    pthread_t t_thread[RP_TRASH_THREADS];
+    int64_t t_bytes, t_bytes_most;                     // size of the files waiting
+    int64_t roomy_ns;                                  // writer: the volume had room when last asked
 };
 
 /* Test hook: called on the writer thread before each packet's write (simulates a slow disk). */
 void (*mc_replay_debug_write_hook)(int stream, int size) = NULL;
+/* Test hook: every `n`th read from the disk takes `ms` longer (0 = off). */
+static _Atomic int g_test_delete_ms;
+void mc_replay_debug_slow_deletes(int ms) { atomic_store(&g_test_delete_ms, ms); }
+static _Atomic int g_test_read_ms, g_test_read_every, g_test_read_n;
+void mc_replay_debug_slow_reads(int ms, int every) { atomic_store(&g_test_read_every, every > 0 ? every : 1); atomic_store(&g_test_read_ms, ms); }
 
 #define RP_DEFAULT_QUEUE (64LL << 20)
 #define RP_QUEUE_PACKETS 16384
@@ -103,6 +148,10 @@ static void seg_path(mc_replay_store *st, int stream, int seg, char *buf, size_t
 
 static void *writer_main(void *arg);
 
+static void ahead_free(mc_replay_store *st) {
+    for (int c = 0; c < RP_DECKS; c++) for (int k = 0; k < RP_AHEAD; k++) { free(st->ah[c].p[k].data); st->ah[c].p[k].data = NULL; }
+}
+
 static void store_free(mc_replay_store *st) {
     for (int i = 0; st->s && i < st->n; i++) free(st->s[i].e);
     free(st->s);
@@ -111,6 +160,12 @@ static void store_free(mc_replay_store *st) {
     free(st->pend_n);
     free(st->last_enq);
     free(st->dir);
+    ahead_free(st);
+    pthread_mutex_destroy(&st->a_lock);
+    pthread_cond_destroy(&st->a_work);
+    pthread_mutex_destroy(&st->t_lock);
+    pthread_cond_destroy(&st->t_work);
+    pthread_cond_destroy(&st->t_done);
     pthread_mutex_destroy(&st->lock);
     pthread_mutex_destroy(&st->q_lock);
     pthread_mutex_destroy(&st->w_lock);
@@ -129,12 +184,21 @@ mc_replay_store *mc_replay_store_open2(const char *dir, int streams, int seg_fra
     pthread_mutex_init(&st->lock, NULL);
     pthread_mutex_init(&st->q_lock, NULL);
     pthread_mutex_init(&st->w_lock, NULL);
+    pthread_mutex_init(&st->a_lock, NULL);
+    pthread_cond_init(&st->a_work, NULL);
+    pthread_mutex_init(&st->t_lock, NULL);
+    pthread_cond_init(&st->t_work, NULL);
+    pthread_cond_init(&st->t_done, NULL);
+    for (int c = 0; c < RP_DECKS; c++) {
+        st->ah[c].from = -1; st->ah[c].window = RP_AHEAD;
+        for (int k = 0; k < RP_AHEAD; k++) st->ah[c].p[k].frame = -1;
+    }
     pthread_cond_init(&st->q_work, NULL);
     pthread_cond_init(&st->q_done, NULL);
     st->dir = strdup(dir);
     st->n = streams;
     st->seg_frames = seg_frames > 0 ? seg_frames : 3600;
-    st->protect_from = -1;
+    st->protect_from = st->protect_deck = st->free_bytes = -1;
     st->frame0 = -1;
     st->block_when_full = block_when_full;
     st->s = (rp_stream *)calloc((size_t)streams, sizeof(rp_stream));
@@ -158,7 +222,8 @@ mc_replay_store *mc_replay_store_open2(const char *dir, int streams, int seg_fra
         struct dirent *de;
         char p[1100];
         while ((de = readdir(d))) {
-            if (de->d_name[0] == 's' && strstr(de->d_name, ".bin")) {
+            int a = -1, b = -1, len = 0;                      // only names this store writes itself: s00_000000.bin
+            if (sscanf(de->d_name, "s%2d_%6d.bin%n", &a, &b, &len) == 2 && len == (int)strlen(de->d_name) && len == 14) {
                 snprintf(p, sizeof(p), "%s/%s", dir, de->d_name);
                 unlink(p);
             }
@@ -170,20 +235,117 @@ mc_replay_store *mc_replay_store_open2(const char *dir, int streams, int seg_fra
     return st;
 }
 
-/* Caller holds w_lock and lock. */
+static int64_t slow_now(void);
+
+static void trash_one(rp_trash *t) {
+    for (int k = 0; k < 2; k++) if (t->fd[k] >= 0) close(t->fd[k]);
+    unlink(t->path);
+    free(t);
+}
+
+static void *trash_main(void *arg) {
+    mc_replay_store *st = (mc_replay_store *)arg;
+#ifdef __APPLE__
+    pthread_setname_np("replay.delete");
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0);      // as the writer, which waits for it when it falls behind
+#endif
+    pthread_mutex_lock(&st->t_lock);
+    for (;;) {
+        while (!st->t_head && !st->t_stop) pthread_cond_wait(&st->t_work, &st->t_lock);
+        rp_trash *t = st->t_head;
+        if (!t) break;
+        st->t_head = t->next;
+        if (!st->t_head) st->t_tail = NULL;
+        st->t_busy++;
+        pthread_mutex_unlock(&st->t_lock);
+        int64_t q0 = slow_now();
+        int test_ms = atomic_load(&g_test_delete_ms);
+        if (test_ms > 0) usleep((useconds_t)test_ms * 1000);
+        int64_t size = t->size;
+        trash_one(t);
+        mc_replay_slow_note(6, q0);
+        pthread_mutex_lock(&st->t_lock);
+        st->t_bytes -= size;
+        st->t_busy--;
+        st->t_count--;
+        pthread_cond_broadcast(&st->t_done);
+    }
+    pthread_mutex_unlock(&st->t_lock);
+    return NULL;
+}
+
+/* Deletes `path` soon, on its own thread. */
+static void trash_put(mc_replay_store *st, const char *path, int64_t size, int fd0, int fd1) {
+    rp_trash *t = (rp_trash *)malloc(sizeof(rp_trash) + strlen(path) + 1);
+    if (!t) { if (fd0 >= 0) close(fd0); if (fd1 >= 0) close(fd1); unlink(path); return; }
+    t->next = NULL; t->size = size; t->fd[0] = fd0; t->fd[1] = fd1;
+    strcpy(t->path, path);
+    pthread_mutex_lock(&st->t_lock);
+    // more than one dropped segment waits: one thread does not keep up, files are independent of each other
+    if (st->t_threads == 0 || (st->t_count >= st->n && st->t_threads < RP_TRASH_THREADS))
+        if (pthread_create(&st->t_thread[st->t_threads], NULL, trash_main, st) == 0) st->t_threads++;
+    if (st->t_threads > 0) {
+        if (st->t_tail) st->t_tail->next = t; else st->t_head = t;
+        st->t_tail = t;
+        st->t_bytes += size;
+        if (st->t_bytes > st->t_bytes_most) st->t_bytes_most = st->t_bytes;
+        if (++st->t_count > st->t_most) st->t_most = st->t_count;
+        t = NULL;
+        pthread_cond_signal(&st->t_work);
+    }
+    pthread_mutex_unlock(&st->t_lock);
+    if (t) trash_one(t);
+}
+
+/* Waits until everything put there is gone. Not with `lock` held. */
+static void trash_drain(mc_replay_store *st) {
+    pthread_mutex_lock(&st->t_lock);
+    while (st->t_head || st->t_busy) pthread_cond_wait(&st->t_done, &st->t_lock);
+    pthread_mutex_unlock(&st->t_lock);
+}
+
+/* Writer thread, no lock held. A disk that deletes more slowly than footage comes in must not cost footage while there is
+   room: recording goes on and the buffer is larger than its set size for a while. Only when that grows past RP_TRASH_MOST or
+   the volume gets short
+   does the writer wait here (its queue takes the packets meanwhile) until at most one dropped segment is left. */
+static void trash_keep_up(mc_replay_store *st) {
+    pthread_mutex_lock(&st->t_lock);
+    while (st->t_count > st->n) {
+        int64_t now = (int64_t)clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+        int much = st->t_bytes > RP_TRASH_MOST;
+        if (!much && st->roomy_ns && now - st->roomy_ns < 500000000) break;
+        pthread_mutex_unlock(&st->t_lock);
+        struct statvfs v;
+        int roomy = !much && statvfs(st->dir, &v) == 0 && (int64_t)v.f_bavail * (int64_t)v.f_frsize > RP_TRASH_ROOM;
+        pthread_mutex_lock(&st->t_lock);
+        st->roomy_ns = roomy ? now : 0;
+        if (roomy) break;
+        struct timespec ts;
+        clock_gettime(CLOCK_REALTIME, &ts);
+        ts.tv_nsec += 100000000;
+        if (ts.tv_nsec >= 1000000000) { ts.tv_sec++; ts.tv_nsec -= 1000000000; }
+        if (st->t_count > st->n) pthread_cond_timedwait(&st->t_done, &st->t_lock, &ts);
+    }
+    pthread_mutex_unlock(&st->t_lock);
+}
+
+/* Caller holds w_lock and lock. The index forgets it now; the files go on their own thread. */
 static void drop_segment_locked(mc_replay_store *st, int seg) {
     char p[1100];
     for (int i = 0; i < st->n; i++) {
         rp_stream *s = &st->s[i];
+        int64_t size = 0;
         while (s->count > 0 && s->e[s->head % s->cap].seg <= seg) {
+            size += s->e[s->head % s->cap].size;
             st->bytes -= s->e[s->head % s->cap].size;
             s->head++;
             s->count--;
         }
-        if (s->r_seg == seg && s->r_fd >= 0) { close(s->r_fd); s->r_fd = -1; s->r_seg = -1; }
-        if (s->w_seg == seg && s->w_fd >= 0) { close(s->w_fd); s->w_fd = -1; }
+        int r = -1, w = -1;
+        if (s->r_seg == seg && s->r_fd >= 0) { r = s->r_fd; s->r_fd = -1; s->r_seg = -1; }
+        if (s->w_seg == seg && s->w_fd >= 0) { w = s->w_fd; s->w_fd = -1; }
         seg_path(st, i, seg, p, sizeof(p));
-        unlink(p);
+        trash_put(st, p, size, r, w);
     }
     if (st->low_seg <= seg) st->low_seg = seg + 1;
 }
@@ -201,12 +363,115 @@ static int segment_protected_locked(mc_replay_store *st, int seg) {
         && st->frame0 + (int64_t)(seg + 1) * st->seg_frames > st->protect_from;
 }
 
+/* A deck that plays (or stands on air) needs this segment: deleting it would throw the picture on air forward. How long may it
+   hold the limit up? 0 = keep it. 1 = the buffer is RP_TRASH_MOST over its size: keep it, but the deck may not fall further
+   behind. 2 = the volume is short: keep it, the deck closes up a little faster than it records. 3 = delete it now. Lock held. */
+static int64_t g_test_most;          // test: instead of RP_TRASH_MOST (0 = off)
+static _Atomic int64_t g_test_free = -1;       // test: free space of the volume (-1 = the real one)
+void mc_replay_debug_room(int64_t most, int64_t free_bytes) { g_test_most = most; atomic_store(&g_test_free, free_bytes); }
+
+static int deck_pressure_locked(mc_replay_store *st) {
+    if (st->free_bytes >= 0 && st->free_bytes < RP_FREE_LAST) return 3;
+    if (st->free_bytes >= 0 && st->free_bytes < RP_TRASH_ROOM) return 2;
+    pthread_mutex_lock(&st->t_lock);
+    int64_t waiting = st->t_bytes;
+    pthread_mutex_unlock(&st->t_lock);
+    return st->bytes - st->limit + waiting > (g_test_most > 0 ? g_test_most : RP_TRASH_MOST) ? 1 : 0;
+}
+
 static void enforce_limit_locked(mc_replay_store *st) {
+    int p = 0;
     while (st->limit > 0 && st->bytes > st->limit) {
         int seg = droppable_segment_locked(st);
         if (seg < 0 || segment_protected_locked(st, seg)) break;   // over the limit rather than delete what is still to air
+        if (st->protect_deck >= 0 && st->frame0 >= 0 && st->frame0 + (int64_t)(seg + 1) * st->seg_frames > st->protect_deck) {
+            p = deck_pressure_locked(st);
+            int was = atomic_load(&st->pressure);
+            if (p < was && was < 3) p = was;        // it stays until the buffer fits again: the speed on air must not go up and down
+            if (p < 3) break;
+        }
         drop_segment_locked(st, seg);
     }
+    atomic_store(&st->pressure, p);
+}
+
+/* Writer thread, no lock held. */
+static void ask_free(mc_replay_store *st) {
+    int64_t now = (int64_t)clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    if (st->free_ns && now - st->free_ns < 1000000000) return;
+    st->free_ns = now;
+    pthread_mutex_lock(&st->lock);
+    int want = st->protect_from >= 0 || (st->protect_deck >= 0 && st->limit > 0 && st->bytes > st->limit);
+    pthread_mutex_unlock(&st->lock);
+    struct statvfs v;
+    int64_t pretend = atomic_load(&g_test_free);
+    int64_t f = want && pretend >= 0 ? pretend : want && statvfs(st->dir, &v) == 0 ? (int64_t)v.f_bavail * (int64_t)v.f_frsize : -1;
+    pthread_mutex_lock(&st->lock);
+    st->free_bytes = f;
+    pthread_mutex_unlock(&st->lock);
+    st->short_dropped = 0;
+    if (f < 0 || f >= RP_TRASH_ROOM) st->short_now = 0; else if (f < RP_FREE_LAST) st->short_now = 1;
+}
+
+/* Writer. A short volume (under 3 GB, until there are 6 GB again): the recordings come first. A Simple Delay keeps the footage it
+   still has to show, so its picture stays right for the length of the delay; older footage goes, and new footage is not kept
+   (counted as a failed write). In one piece: the delay stands still once for that long, not on and off. 1 = do not write. */
+static int short_volume(mc_replay_store *st) {
+    if (!st->short_now) return 0;
+    pthread_mutex_lock(&st->lock);
+    int delay = st->protect_from >= 0, seg = st->short_dropped ? -1 : droppable_segment_locked(st);
+    if (delay && seg >= 0 && !segment_protected_locked(st, seg)) { drop_segment_locked(st, seg); st->short_dropped = 1; }
+    pthread_mutex_unlock(&st->lock);
+    return delay;
+}
+
+/* ---- QC: which step of Replay was slow ---- */
+static const char *const slow_names[] = {"read: lock wait", "read: disk", "read: open", "decode", "write: disk", "write: lock wait",
+    "write: delete old", "write: open", "deck: waited to run", "deck: whole tick", "read: queue lock", "write: index grow",
+    "clip: handed over late", "clip: converting the picture", "program: tick late", "ahead: disk", "cam 1: recorded"};
+#define SLOW_MAX 80000
+static struct { int64_t at_ns; int64_t us; int kind; } *slow_ev;
+static _Atomic int slow_n, slow_is_on;
+
+static int64_t slow_now(void) {
+#ifdef __APPLE__
+    return atomic_load_explicit(&slow_is_on, memory_order_relaxed) ? (int64_t)clock_gettime_nsec_np(CLOCK_UPTIME_RAW) : 0;
+#else
+    return 0;
+#endif
+}
+
+void mc_replay_slow_on(int on) {
+    if (on && !slow_ev) slow_ev = calloc(SLOW_MAX, sizeof(*slow_ev));
+    if (on) atomic_store(&slow_n, 0);
+    atomic_store(&slow_is_on, on && slow_ev != NULL);
+}
+
+void mc_replay_slow_note(int kind, int64_t t0_ns) {
+    int64_t now = slow_now();
+    if (!now || t0_ns <= 0 || now - t0_ns < (kind == 9 ? 20000000 : 6000000)) return;
+    int i = atomic_fetch_add(&slow_n, 1);
+    if (i < SLOW_MAX) { slow_ev[i].at_ns = t0_ns; slow_ev[i].us = (now - t0_ns) / 1000; slow_ev[i].kind = kind; }
+}
+
+/* QC: when CAM 1's picture came out of its encoder (the last column is its frame number, not a time). */
+static void slow_recorded(int64_t frame) {
+    int64_t now = slow_now();
+    if (!now) return;
+    int i = atomic_fetch_add(&slow_n, 1);
+    if (i < SLOW_MAX) { slow_ev[i].at_ns = now; slow_ev[i].us = frame; slow_ev[i].kind = 16; }
+}
+
+int mc_replay_slow_dump(const char *path) {
+    atomic_store(&slow_is_on, 0);
+    FILE *f = path ? fopen(path, "w") : NULL;
+    if (!f) return -1;
+    int n = atomic_load(&slow_n);
+    if (n > SLOW_MAX) n = SLOW_MAX;
+    for (int i = 0; i < n; i++)
+        fprintf(f, "%.6f,%s,%lld\n", (double)slow_ev[i].at_ns / 1e9, slow_names[slow_ev[i].kind], (long long)slow_ev[i].us);
+    fclose(f);
+    return n;
 }
 
 /* Writer thread (w_lock held): writes one queued packet, then publishes its index entry. 0 = ok. */
@@ -219,6 +484,8 @@ static int writer_put(mc_replay_store *st, const rp_pending *d) {
     int seg = (int)((d->frame - st->frame0) / st->seg_frames);
     pthread_mutex_unlock(&st->lock);
     if (dup) return 0;                                  // out of order: ignore
+    if (short_volume(st)) return -1;
+    int64_t q0 = slow_now();
     if (mc_replay_debug_write_hook) mc_replay_debug_write_hook(d->stream, d->size);
     int ok = 0;
     for (int attempt = 0; attempt < 2 && !ok; attempt++) {
@@ -231,7 +498,9 @@ static int writer_put(mc_replay_store *st, const rp_pending *d) {
             s->w_seg = seg;
             struct stat sb;
             s->w_off = (s->w_fd >= 0 && fstat(s->w_fd, &sb) == 0) ? sb.st_size : 0;
+            mc_replay_slow_note(7, q0);
         }
+        q0 = slow_now();
         if (s->w_fd >= 0) {
             const uint8_t *p = data;
             int left = d->size;
@@ -241,6 +510,7 @@ static int writer_put(mc_replay_store *st, const rp_pending *d) {
                 if (w <= 0) break;
                 p += w; left -= (int)w;
             }
+            mc_replay_slow_note(4, q0);
             if (left == 0) { ok = 1; break; }
             // disk full: give back the partial write
             if (ftruncate(s->w_fd, s->w_off) != 0) { /* best effort */ }
@@ -253,12 +523,16 @@ static int writer_put(mc_replay_store *st, const rp_pending *d) {
         if (old >= 0) drop_segment_locked(st, old);
         pthread_mutex_unlock(&st->lock);
         if (old < 0) break;
+        trash_drain(st);                                // the room is needed now
     }
     if (!ok) return -1;
     int64_t off = s->w_off;
     s->w_off += d->size;
     // publish only now that the bytes are in the file
+    q0 = slow_now();
     pthread_mutex_lock(&st->lock);
+    mc_replay_slow_note(5, q0);
+    q0 = slow_now();
     int indexed = 1;
     if (s->count == s->cap) {
         int64_t nc = s->cap ? s->cap * 2 : 8192;
@@ -276,6 +550,7 @@ static int writer_put(mc_replay_store *st, const rp_pending *d) {
         e->frame = d->frame; e->off = off; e->size = d->size; e->seg = seg;
         s->count++;
         st->bytes += d->size;
+        mc_replay_slow_note(11, q0);
         enforce_limit_locked(st);
     }
     pthread_mutex_unlock(&st->lock);
@@ -328,11 +603,13 @@ static void *writer_main(void *arg) {
             st->pend_n[d.stream]--;
             st->ring_r = d.end;
             if (st->pq_count == 0) st->ring_r = st->ring_w = 0;   // empty: restart at 0 (no wrap padding)
-            if (err) st->write_errors++;
+            if (err) st->write_errors++; else st->written += d.size;
             pthread_cond_broadcast(&st->q_done);
             pthread_mutex_unlock(&st->q_lock);
         }
         pthread_mutex_unlock(&st->w_lock);
+        ask_free(st);
+        trash_keep_up(st);
     }
     return NULL;
 }
@@ -429,6 +706,20 @@ int64_t mc_replay_store_first(mc_replay_store *st, int stream) {
     return f;
 }
 
+int64_t mc_replay_store_holes(mc_replay_store *st, int stream, int64_t *stored) {
+    int64_t miss = 0, n = 0;
+    if (st && stream >= 0 && stream < st->n) {
+        pthread_mutex_lock(&st->lock);
+        rp_stream *s = &st->s[stream];
+        n = s->count;
+        for (int64_t k = 1; k < s->count; k++)
+            miss += s->e[(s->head + k) % s->cap].frame - s->e[(s->head + k - 1) % s->cap].frame - 1;
+        pthread_mutex_unlock(&st->lock);
+    }
+    if (stored) *stored = n;
+    return miss;
+}
+
 int64_t mc_replay_store_last(mc_replay_store *st, int stream) {
     if (!st || stream < 0 || stream >= st->n) return -1;
     int64_t q = pending_edge(st, stream, 1);      // queued packets are newer than any indexed one
@@ -440,18 +731,32 @@ int64_t mc_replay_store_last(mc_replay_store *st, int stream) {
     return f;
 }
 
-int mc_replay_store_read(mc_replay_store *st, int stream, int64_t frame, uint8_t **data, int64_t *got_frame) {
-    if (!st || stream < 0 || stream >= st->n || !data) return -1;
-    *data = NULL;
+/* As mc_replay_store_last without a search: the newest picture taken in (also one a full disk then refused). */
+int64_t mc_replay_store_newest(mc_replay_store *st, int stream) {
+    if (!st || stream < 0 || stream >= st->n) return -1;
+    pthread_mutex_lock(&st->q_lock);
+    int64_t f = st->last_enq[stream];
+    pthread_mutex_unlock(&st->q_lock);
+    return f;
+}
+
+/* Reads one packet from the queue or the disk. 3.0.2: the index lock is held only to look the packet up, never during
+   disk I/O: one slow read used to hold up the writer and both decks. `by_deck`: for the QC timing only. */
+static int store_read_now(mc_replay_store *st, int stream, int64_t frame, uint8_t **data, int64_t *got_frame, int by_deck) {
     // Not yet on disk? Serve it from the queue. Queued packets are newer than every indexed one of the
     // stream, and a packet is indexed before it leaves the queue, so queue-then-index never misses one.
     int psize = 0;
     int64_t pframe = 0;
-    if (read_pending(st, stream, frame, data, &psize, &pframe) == 1) {
+    int64_t q0 = slow_now();
+    int queued = read_pending(st, stream, frame, data, &psize, &pframe);
+    if (by_deck) mc_replay_slow_note(10, q0);
+    if (queued == 1) {
         if (got_frame) *got_frame = pframe;
         return psize;
     }
+    q0 = slow_now();
     pthread_mutex_lock(&st->lock);
+    if (by_deck) mc_replay_slow_note(0, q0);
     rp_stream *s = &st->s[stream];
     if (s->count == 0 || frame < s->e[s->head % s->cap].frame) { pthread_mutex_unlock(&st->lock); return -1; }
     // binary search: newest entry with e.frame <= frame
@@ -461,28 +766,156 @@ int mc_replay_store_read(mc_replay_store *st, int stream, int64_t frame, uint8_t
         if (s->e[(s->head + mid) % s->cap].frame <= frame) lo = mid; else hi = mid - 1;
     }
     rp_entry e = s->e[(s->head + lo) % s->cap];
-    if (s->r_fd < 0 || s->r_seg != e.seg) {
-        if (s->r_fd >= 0) close(s->r_fd);
+    int fd = s->r_fd >= 0 && s->r_seg == e.seg ? dup(s->r_fd) : -1;      // our own: the segment may be dropped meanwhile
+    uint64_t epoch = st->epoch;
+    pthread_mutex_unlock(&st->lock);
+    if (fd < 0) {
         char p[1100];
         seg_path(st, stream, e.seg, p, sizeof(p));
-        s->r_fd = open(p, O_RDONLY);
-        s->r_seg = e.seg;
+        q0 = slow_now();
+        fd = open(p, O_RDONLY);
+        if (by_deck) mc_replay_slow_note(2, q0);
+        if (fd < 0) return -1;                                           // deleted just now
+        int keep = dup(fd), old = -1;
+        pthread_mutex_lock(&st->lock);
+        if (st->epoch != epoch) {                                        // cleared meanwhile: this name may be a new file
+            pthread_mutex_unlock(&st->lock);
+            close(fd);
+            if (keep >= 0) close(keep);
+            return -1;
+        }
+        if (e.seg >= st->low_seg) { old = s->r_fd; s->r_fd = keep; s->r_seg = e.seg; } else old = keep;
+        pthread_mutex_unlock(&st->lock);
+        if (old >= 0) close(old);
     }
-    int fd = s->r_fd;
-    uint8_t *buf = fd >= 0 ? (uint8_t *)malloc((size_t)e.size + AV_INPUT_BUFFER_PADDING_SIZE) : NULL;
+    uint8_t *buf = (uint8_t *)malloc((size_t)e.size + AV_INPUT_BUFFER_PADDING_SIZE);
     int got = 0;
+    q0 = slow_now();
+    int test_ms = atomic_load(&g_test_read_ms);
+    if (test_ms > 0 && stream < 4 && atomic_fetch_add(&g_test_read_n, 1) % atomic_load(&g_test_read_every) == 0) usleep((useconds_t)test_ms * 1000);
     while (buf && got < e.size) {
         ssize_t r = pread(fd, buf + got, (size_t)(e.size - got), e.off + got);
         if (r < 0 && errno == EINTR) continue;
         if (r <= 0) break;
         got += (int)r;
     }
-    pthread_mutex_unlock(&st->lock);
+    mc_replay_slow_note(by_deck ? 1 : 15, q0);
+    close(fd);
     if (!buf || got != e.size) { free(buf); return -1; }
     memset(buf + e.size, 0, AV_INPUT_BUFFER_PADDING_SIZE);
     *data = buf;
     if (got_frame) *got_frame = e.frame;
     return e.size;
+}
+
+/* ---- 3.0.2: read-ahead. A deck playing forward has its next packets in memory (about half a second), read by a thread of
+   their own: a disk that answers late for a moment no longer reaches the picture. ---- */
+
+/* a_lock held. */
+static void ahead_purge_locked(mc_replay_store *st) {
+    for (int c = 0; c < RP_DECKS; c++) {
+        for (int k = 0; k < RP_AHEAD; k++) { free(st->ah[c].p[k].data); memset(&st->ah[c].p[k], 0, sizeof(rp_ahead)); st->ah[c].p[k].frame = -1; }
+        st->ah[c].from = -1;
+    }
+    st->a_epoch++;
+}
+
+static void *ahead_main(void *arg) {
+    mc_replay_store *st = (mc_replay_store *)arg;
+#ifdef __APPLE__
+    pthread_setname_np("replay.ahead");
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0);
+#endif
+    pthread_mutex_lock(&st->a_lock);
+    while (!st->a_stop) {
+        int deck = -1, stream = 0;
+        int64_t frame = -1;
+        for (int k = 0; k < RP_AHEAD && deck < 0; k++)
+            for (int c = 0; c < RP_DECKS; c++) {
+                rp_deck *d = &st->ah[c];
+                if (d->from < 0 || k >= d->window) continue;
+                rp_ahead *p = &d->p[(d->from + k) % RP_AHEAD];
+                if (p->frame == d->from + k && p->stream == d->stream) continue;
+                if (d->from + k > d->last) continue;                     // not recorded yet
+                deck = c; stream = d->stream; frame = d->from + k;
+                break;
+            }
+        if (deck < 0) { pthread_cond_wait(&st->a_work, &st->a_lock); continue; }
+        uint64_t epoch = st->a_epoch;
+        pthread_mutex_unlock(&st->a_lock);
+        uint8_t *data = NULL;
+        int64_t got = -1;
+        int n = store_read_now(st, stream, frame, &data, &got, 0);
+        if (n > 0 && got != frame) { free(data); data = NULL; n = 0; }   // no such picture: the deck asks itself
+        pthread_mutex_lock(&st->a_lock);
+        rp_deck *d = &st->ah[deck];
+        if (epoch == st->a_epoch && d->stream == stream && d->from >= 0 && frame >= d->from && frame < d->from + RP_AHEAD) {
+            rp_ahead *p = &d->p[frame % RP_AHEAD];
+            free(p->data);
+            p->data = data; p->size = n > 0 ? n : 0; p->frame = frame; p->stream = stream;
+            if (n > 0) { int64_t w = RP_AHEAD_BYTES / n; d->window = w < 4 ? 4 : w > RP_AHEAD ? RP_AHEAD : (int)w; }
+        } else {
+            free(data);
+        }
+    }
+    pthread_mutex_unlock(&st->a_lock);
+    return NULL;
+}
+
+void mc_replay_store_ahead(mc_replay_store *st, int deck, int stream, int64_t frame) {
+    if (!st || deck < 0 || deck >= RP_DECKS || stream < 0 || stream >= st->n) return;
+    int64_t last = -1;
+    if (frame >= 0) {                                                    // newest one on disk: the queue is memory already
+        pthread_mutex_lock(&st->lock);
+        rp_stream *s = &st->s[stream];
+        if (s->count > 0) last = s->e[(s->head + s->count - 1) % s->cap].frame;
+        pthread_mutex_unlock(&st->lock);
+    }
+    pthread_mutex_lock(&st->a_lock);
+    rp_deck *d = &st->ah[deck];
+    if (frame < 0 && d->from >= 0)
+        for (int k = 0; k < RP_AHEAD; k++) { free(d->p[k].data); d->p[k].data = NULL; d->p[k].frame = -1; }
+    d->from = frame; d->stream = stream; d->last = last;
+    if (frame >= 0)                                                      // shown already, or of another CAM: give the memory back
+        for (int k = 0; k < RP_AHEAD; k++) {
+            rp_ahead *p = &d->p[k];
+            if (p->data && (p->frame < frame || p->frame >= frame + d->window || p->stream != stream)) { free(p->data); p->data = NULL; p->frame = -1; }
+        }
+    if (frame >= 0 && !st->a_thread_ok && !st->a_stop) st->a_thread_ok = pthread_create(&st->a_thread, NULL, ahead_main, st) == 0;
+    pthread_cond_signal(&st->a_work);
+    pthread_mutex_unlock(&st->a_lock);
+}
+
+/* Memory the read-ahead holds now. */
+int64_t mc_replay_store_ahead_bytes(mc_replay_store *st) {
+    int64_t n = 0;
+    if (!st) return 0;
+    pthread_mutex_lock(&st->a_lock);
+    for (int c = 0; c < RP_DECKS; c++) for (int k = 0; k < RP_AHEAD; k++) if (st->ah[c].p[k].data) n += st->ah[c].p[k].size;
+    pthread_mutex_unlock(&st->a_lock);
+    return n;
+}
+
+int mc_replay_store_read(mc_replay_store *st, int stream, int64_t frame, uint8_t **data, int64_t *got_frame) {
+    if (!st || stream < 0 || stream >= st->n || !data) return -1;
+    *data = NULL;
+    if (frame >= 0) {
+        pthread_mutex_lock(&st->a_lock);
+        for (int c = 0; c < RP_DECKS; c++) {
+            rp_ahead *p = &st->ah[c].p[frame % RP_AHEAD];
+            if (!p->data || p->frame != frame || p->stream != stream) continue;
+            uint8_t *buf = (uint8_t *)malloc((size_t)p->size + AV_INPUT_BUFFER_PADDING_SIZE);
+            int n = p->size;
+            if (buf) { memcpy(buf, p->data, (size_t)n); memset(buf + n, 0, AV_INPUT_BUFFER_PADDING_SIZE); }
+            pthread_mutex_unlock(&st->a_lock);
+            if (!buf) return -1;
+            *data = buf;
+            if (got_frame) *got_frame = frame;
+            return n;
+        }
+        pthread_mutex_unlock(&st->a_lock);
+    }
+    return store_read_now(st, stream, frame, data, got_frame, 1);
 }
 
 void mc_replay_store_set_limit(mc_replay_store *st, int64_t max_bytes) {
@@ -510,6 +943,15 @@ void mc_replay_store_protect_from(mc_replay_store *st, int64_t frame) {
         pthread_mutex_unlock(&st->q_lock);
     }
 }
+
+void mc_replay_store_protect_deck(mc_replay_store *st, int64_t frame) {
+    if (!st) return;
+    pthread_mutex_lock(&st->lock);
+    st->protect_deck = frame >= 0 ? frame : -1;         // the next packet written applies it
+    pthread_mutex_unlock(&st->lock);
+}
+
+int mc_replay_store_pressure(mc_replay_store *st) { return st ? atomic_load(&st->pressure) : 0; }
 
 int64_t mc_replay_store_bytes(mc_replay_store *st) {
     if (!st) return 0;
@@ -561,6 +1003,11 @@ void mc_replay_store_get_stats(mc_replay_store *st, mc_replay_store_stats *out) 
     out->dropped_packets = st->dropped;
     out->dropped_bytes = st->dropped_bytes;
     out->write_errors = st->write_errors;
+    out->written_bytes = st->written;
+    pthread_mutex_lock(&st->t_lock);
+    out->delete_bytes = st->t_bytes; out->delete_bytes_most = st->t_bytes_most;
+    out->delete_waiting = st->t_count; out->delete_most = st->t_most;
+    pthread_mutex_unlock(&st->t_lock);
     pthread_mutex_unlock(&st->q_lock);
 }
 
@@ -580,7 +1027,8 @@ static void clear_locked(mc_replay_store *st) {
     st->bytes = 0;
     st->frame0 = -1;
     st->low_seg = 0;
-    st->protect_from = -1;
+    st->protect_from = st->protect_deck = -1;
+    atomic_store(&st->pressure, 0);
 }
 
 void mc_replay_store_clear(mc_replay_store *st) {
@@ -589,9 +1037,14 @@ void mc_replay_store_clear(mc_replay_store *st) {
     pthread_mutex_lock(&st->q_lock);
     discard_queue_locked(st);
     pthread_mutex_unlock(&st->q_lock);
+    trash_drain(st);                           // the new files get the same names
+    pthread_mutex_lock(&st->a_lock);           // in one step for a deck: no old picture under a new number
     pthread_mutex_lock(&st->lock);
     clear_locked(st);
+    st->epoch++;
     pthread_mutex_unlock(&st->lock);
+    ahead_purge_locked(st);
+    pthread_mutex_unlock(&st->a_lock);
     pthread_mutex_unlock(&st->w_lock);
 }
 
@@ -617,6 +1070,19 @@ void mc_replay_store_close(mc_replay_store *st, int delete_files) {
     }
     if (st->thread_ok) pthread_join(st->thread, NULL);
     st->thread_ok = 0;
+    pthread_mutex_lock(&st->a_lock);
+    st->a_stop = 1;
+    pthread_cond_signal(&st->a_work);
+    int a = st->a_thread_ok;
+    pthread_mutex_unlock(&st->a_lock);
+    if (a) pthread_join(st->a_thread, NULL);
+    pthread_mutex_lock(&st->t_lock);
+    st->t_stop = 1;                            // it empties its list first
+    pthread_cond_broadcast(&st->t_work);
+    int t = st->t_threads;
+    pthread_mutex_unlock(&st->t_lock);
+    for (int k = 0; k < t; k++) pthread_join(st->t_thread[k], NULL);
+    st->t_threads = 0;
     pthread_mutex_lock(&st->w_lock);
     pthread_mutex_lock(&st->lock);
     if (delete_files) {
@@ -652,7 +1118,10 @@ void mc_replay_sink_free(mc_replay_sink *s) { free(s); }
 void mc_replay_sink_cb(void *user, const uint8_t *data, int size, int64_t frame, int key) {
     (void)key;
     mc_replay_sink *s = (mc_replay_sink *)user;
-    if (s && s->st) mc_replay_store_write(s->st, s->stream, frame, data, size);
+    if (s && s->st) {
+        mc_replay_store_write(s->st, s->stream, frame, data, size);
+        if (s->stream == 0) slow_recorded(frame);
+    }
 }
 
 
@@ -668,8 +1137,72 @@ struct mc_replay_dec {
 #ifdef __APPLE__
     CVPixelBufferPoolRef pool;  // BGRA output when a frame comes back in software
     int pw, ph;
+    int prores;                 // 1 = Proxy, 3 = LT, 0 = not ProRes or hardware not asked for
+    VTDecompressionSessionRef vt;
+    CMVideoFormatDescriptionRef vfd;
+    int vw, vh, vt_bad;         // vt_bad: this Mac's VideoToolbox refused ProRes: software from then on
 #endif
 };
+
+#ifdef __APPLE__
+/* 3.0.2: ProRes through VideoToolbox itself. FFmpeg's hardware path needs the ProRes type from a file header, which a
+   Replay packet does not have ("Unknown prores profile"), so every ProRes replay picture was decoded on the CPU
+   (~10 ms of CPU each); and it returns 10-bit pictures the mixer cannot draw. Here: 8-bit 4:2:2, two planes. */
+static void prores_out(void *ref, void *frame, OSStatus st, VTDecodeInfoFlags fl, CVImageBufferRef img, CMTime pts, CMTime dur) {
+    (void)ref; (void)fl; (void)pts; (void)dur;
+    if (st == noErr && img && frame) *(CVPixelBufferRef *)frame = CVPixelBufferRetain(img);
+}
+
+static void prores_close(mc_replay_dec *d) {
+    if (d->vt) { VTDecompressionSessionInvalidate(d->vt); CFRelease(d->vt); d->vt = NULL; }
+    if (d->vfd) { CFRelease(d->vfd); d->vfd = NULL; }
+}
+
+static int prores_open(mc_replay_dec *d, int w, int h) {
+    prores_close(d);
+    const void *ek[] = {kCMFormatDescriptionExtension_ColorPrimaries, kCMFormatDescriptionExtension_TransferFunction,
+                        kCMFormatDescriptionExtension_YCbCrMatrix};
+    const void *ev[] = {kCMFormatDescriptionColorPrimaries_ITU_R_709_2, kCMFormatDescriptionTransferFunction_ITU_R_709_2,
+                        kCMFormatDescriptionYCbCrMatrix_ITU_R_709_2};
+    CFDictionaryRef ext = CFDictionaryCreate(NULL, ek, ev, 3, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    OSStatus e = CMVideoFormatDescriptionCreate(NULL, d->prores == 3 ? kCMVideoCodecType_AppleProRes422LT : kCMVideoCodecType_AppleProRes422Proxy,
+                                                w, h, ext, &d->vfd);
+    CFRelease(ext);
+    if (e != noErr) return -1;
+    int fmt = kCVPixelFormatType_422YpCbCr8BiPlanarVideoRange;
+    CFNumberRef cf = CFNumberCreate(NULL, kCFNumberIntType, &fmt);
+    CFDictionaryRef ios = CFDictionaryCreate(NULL, NULL, NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    const void *k[] = {kCVPixelBufferPixelFormatTypeKey, kCVPixelBufferIOSurfacePropertiesKey, kCVPixelBufferMetalCompatibilityKey};
+    const void *v[] = {cf, ios, kCFBooleanTrue};
+    CFDictionaryRef attrs = CFDictionaryCreate(NULL, k, v, 3, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    VTDecompressionOutputCallbackRecord cb = {prores_out, NULL};
+    e = VTDecompressionSessionCreate(NULL, d->vfd, NULL, attrs, &cb, &d->vt);
+    CFRelease(attrs); CFRelease(ios); CFRelease(cf);
+    if (e != noErr) { prores_close(d); return -1; }
+    VTSessionSetProperty(d->vt, kVTDecompressionPropertyKey_RealTime, kCFBooleanTrue);
+    d->vw = w; d->vh = h;
+    return 0;
+}
+
+/* One ProRes packet -> retained picture, or NULL (the caller decodes it in software). */
+static CVPixelBufferRef prores_decode(mc_replay_dec *d, const uint8_t *data, int size) {
+    if (!d->prores || d->vt_bad || size < 20 || memcmp(data + 4, "icpf", 4) != 0) return NULL;
+    int w = data[16] << 8 | data[17], h = data[18] << 8 | data[19];      /* frame header: the picture's own size */
+    if (w < 2 || h < 2) return NULL;
+    if (!d->vt || d->vw != w || d->vh != h) if (prores_open(d, w, h) < 0) { d->vt_bad = 1; return NULL; }
+    CMBlockBufferRef bb = NULL; CMSampleBufferRef sb = NULL; CVPixelBufferRef out = NULL;
+    size_t n = (size_t)size;
+    if (CMBlockBufferCreateWithMemoryBlock(NULL, (void *)data, n, kCFAllocatorNull, NULL, 0, n, 0, &bb) == noErr &&
+        CMSampleBufferCreateReady(NULL, bb, d->vfd, 1, 0, NULL, 1, &n, &sb) == noErr) {
+        OSStatus e = VTDecompressionSessionDecodeFrame(d->vt, sb, 0, &out, NULL);      /* no async flag: done on return */
+        if (e == noErr) VTDecompressionSessionWaitForAsynchronousFrames(d->vt);
+        if (e == kVTInvalidSessionErr) prores_close(d);                                /* opened again for the next picture */
+    }
+    if (sb) CFRelease(sb);
+    if (bb) CFRelease(bb);
+    return out;
+}
+#endif
 
 
 static enum AVPixelFormat replay_hw_format(AVCodecContext *c, const enum AVPixelFormat *fmts) {
@@ -684,11 +1217,15 @@ static enum AVPixelFormat replay_hw_format(AVCodecContext *c, const enum AVPixel
 }
 
 static mc_replay_dec *dec_open(int codec_kind, int hardware) {
-    enum AVCodecID id = codec_kind == 1 ? AV_CODEC_ID_PRORES : codec_kind == 2 ? AV_CODEC_ID_HEVC : AV_CODEC_ID_H264;
+    enum AVCodecID id = codec_kind == 1 || codec_kind == 3 ? AV_CODEC_ID_PRORES : codec_kind == 2 ? AV_CODEC_ID_HEVC : AV_CODEC_ID_H264;
     const AVCodec *codec = avcodec_find_decoder(id);
     if (!codec) return NULL;
     mc_replay_dec *d = (mc_replay_dec *)calloc(1, sizeof(*d));
     d->c = avcodec_alloc_context3(codec);
+    if (id == AV_CODEC_ID_PRORES) d->c->codec_tag = codec_kind == 3 ? MKTAG('a', 'p', 'c', 's') : MKTAG('a', 'p', 'c', 'o');
+#ifdef __APPLE__
+    if (id == AV_CODEC_ID_PRORES && hardware) { d->prores = codec_kind; hardware = 0; }      // see prores_decode
+#endif
     d->c->flags |= AV_CODEC_FLAG_LOW_DELAY;     // intra-only: one packet in, one picture out
     d->c->thread_count = codec_kind == 0 ? 2 : 0;   // ProRes/HEVC slices scale across all performance cores
     d->c->thread_type = FF_THREAD_SLICE;
@@ -707,7 +1244,7 @@ static mc_replay_dec *dec_open(int codec_kind, int hardware) {
     return d;
 }
 
-/* codec: 0 = H.264 intra, 1 = ProRes, 2 = HEVC intra. Software decode into BGRA (mc_replay_dec_decode). */
+/* codec: 0 = H.264 intra, 1 = ProRes Proxy, 2 = HEVC intra, 3 = ProRes LT. Software decode into BGRA (mc_replay_dec_decode). */
 mc_replay_dec *mc_replay_dec_open_codec(int codec_kind) { return dec_open(codec_kind, 0); }
 
 /* Same, decoding on the VideoToolbox engine (Apple Silicon: ~0.3 ms per 1080p frame vs 2–4 ms in
@@ -761,10 +1298,20 @@ static int to_bgra(mc_replay_dec *d, AVFrame *f, uint8_t *bgra, int stride, int 
     return 0;
 }
 
+static int dec_decode_pb(mc_replay_dec *d, const uint8_t *data, int size, int w, int h, void **out_pb);
 int mc_replay_dec_decode_pb(mc_replay_dec *d, const uint8_t *data, int size, int w, int h, void **out_pb) {
+    int64_t q0 = slow_now();
+    int r = dec_decode_pb(d, data, size, w, h, out_pb);
+    mc_replay_slow_note(3, q0);
+    return r;
+}
+
+static int dec_decode_pb(mc_replay_dec *d, const uint8_t *data, int size, int w, int h, void **out_pb) {
 #ifdef __APPLE__
     if (!d || !data || size <= 0 || !out_pb) return -1;
     *out_pb = NULL;
+    CVPixelBufferRef fast = prores_decode(d, data, size);
+    if (fast) { *out_pb = fast; return 0; }
     if (dec_frame(d, data, size) < 0) return -1;
     AVFrame *f = d->frm;
     if (f->format == AV_PIX_FMT_VIDEOTOOLBOX && f->data[3]) {
@@ -824,6 +1371,9 @@ int mc_replay_dec_decode(mc_replay_dec *d, const uint8_t *data, int size, uint8_
 
 void mc_replay_dec_close(mc_replay_dec *d) {
     if (!d) return;
+#ifdef __APPLE__
+    prores_close(d);
+#endif
     if (d->sws) sws_freeContext(d->sws);
 #ifdef __APPLE__
     if (d->pool) CVPixelBufferPoolRelease(d->pool);

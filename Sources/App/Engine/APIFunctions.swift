@@ -104,7 +104,7 @@ enum APIProcessor {
 
     /// Returns nil on success, or an error message.
     /// Test hooks and diagnostics: they click, read or write anywhere, so only from this Mac.
-    static let localOnly: Set<String> = ["testcaptionline", "testreplaydelaypending", "testreplaytrace", "testpressbutton", "testreplaycamframes", "testguestreturn", "testvptzdrive", "testvptzbox", "testwindowids", "testslowdisk", "testblockmain", "scrollwindowtoend", "testfeatureoff", "nonmodalpress", "testrestorebackup", "testguestcall", "titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
+    static let localOnly: Set<String> = ["testcaptionline", "testreplaydelaypending", "testreplaytrace", "testclipclock", "testpressbutton", "testreplaycamframes", "testguestreturn", "testvptzdrive", "testvptzbox", "testwindowids", "testslowdisk", "testblockmain", "scrollwindowtoend", "testfeatureoff", "nonmodalpress", "testrestorebackup", "testguestcall", "titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
                                          "snapshotview", "clickwindow", "dragwindow", "snapshotwindow",
                                          "testscreenschanged", "showfocusapproval", "avsyncopen", "avsyncclose",
                                          "testreframeoutput", "keywindow", "typewindow", "doubleclickwindow",
@@ -1364,8 +1364,26 @@ enum APIProcessor {
             b.performClick(nil)
         case "testreopen":       // HongMix test hook (#139 QC): what a Dock-icon click does → "shown" / "nothing to show"
             return SwitcherCloseButton.showSwitcher() ? "shown" : "nothing to show"
+        case "testclipclock":    // HongMix test hook (3.0.2 QC): Value=mode,phase us,drift ppm (mc_input_test_clip_clock)
+            let v = value.split(separator: ",").compactMap { Int32($0) }
+            guard v.count == 3 else { return "Value=mode,phase,ppm" }
+            mc_input_test_clip_clock(v[0], v[1], v[2])
+            return nil
         case "testreplaytrace":  // HongMix test hook (3.0.2 QC): Value=start | <path> (CSV: pick / hook / show, time, frame)
+            if value.lowercased() == "holes" { return ReplayEngine.shared.qcHoles() }
+            if value == "size" { return ReplayEngine.shared.qcSize }
+            if value.lowercased() == "encoders" { return (ReplayEngine.shared.qcEncoders() + e.outputs.compactMap { $0.qcTiming() }).joined(separator: " ;; ") }
             if value == "start" { ReplayTrace.start(); return "tracing" }
+            if value.hasPrefix("slowdisk=") {      // slowdisk=<ms per file and second>,<ms per clean-up>,<1 = clean up as before 3.0.2>
+                let v = value.dropFirst(9).split(separator: ",").compactMap { Int32($0) }
+                mc_output_debug_slow_disk(v.first ?? 0, v.count > 1 ? v[1] : 0, v.count > 2 ? v[2] : 0); mc_output_debug_slow_every(v.count > 3 ? v[3] : 1); return "set"
+            }
+            if value.hasPrefix("edge=") { ReplayEngine.qcEdge = Int64(value.dropFirst(5)); return "set" }
+            if value.hasPrefix("slowdelete=") { mc_replay_debug_slow_deletes(Int32(value.dropFirst(11)) ?? 0); return "set" }
+            if value.hasPrefix("slowread=") {      // slowread=<ms>,<every n-th read>
+                let v = value.dropFirst(9).split(separator: ",").compactMap { Int32($0) }
+                mc_replay_debug_slow_reads(v.first ?? 0, v.count > 1 ? v[1] : 1); return "set"
+            }
             return ReplayTrace.dump(value) ? "written" : "write failed"
         case "testreplaydelaypending":   // HongMix test hook (3.0.2 QC close-ups): Value=A|B,change|live|toobig|clear
             let p = value.lowercased().split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
@@ -2674,7 +2692,7 @@ enum APIProcessor {
         }
         x += "</hmOutputs>"
         for o in e.outputs where o.running {
-            x += "<outputStats name=\"\(esc(o.config.name))\" kind=\"\(o.config.kind.rawValue)\" state=\"\(o.state)\" message=\"\(esc(o.message))\" stats=\"\(esc(o.statsText))\" delayMs=\"\(o.delayBufferedMs)\" dumped=\"\(tf(o.delayDumped))\" file=\"\(esc(o.lastFile))\" backupFile=\"\(esc(o.backupFile))\" backupState=\"\(o.backupState)\" mainDiskFailed=\"\(tf(o.mainDiskFailed))\" spills=\"\(o.spillCount)\" remaining=\"\(o.remainingSeconds.map { String(Int($0)) } ?? "")\" backupRemaining=\"\(o.backupRemainingSeconds.map { String(Int($0)) } ?? "")\" diskWarning=\"\(tf(e.recordingSafety.diskWarning))\" uptime=\"\(Int(o.uptime ?? 0))\" reconnects=\"\(o.reconnectCount)\" kbpsHistory=\"\(o.kbpsHistoryText())\" />"
+            x += "<outputStats name=\"\(esc(o.config.name))\" kind=\"\(o.config.kind.rawValue)\" state=\"\(o.state)\" message=\"\(esc(o.message))\" stats=\"\(esc(o.statsText))\" framesLost=\"\(o.framesLost)\" delayMs=\"\(o.delayBufferedMs)\" dumped=\"\(tf(o.delayDumped))\" file=\"\(esc(o.lastFile))\" backupFile=\"\(esc(o.backupFile))\" backupState=\"\(o.backupState)\" mainDiskFailed=\"\(tf(o.mainDiskFailed))\" spills=\"\(o.spillCount)\" remaining=\"\(o.remainingSeconds.map { String(Int($0)) } ?? "")\" backupRemaining=\"\(o.backupRemainingSeconds.map { String(Int($0)) } ?? "")\" diskWarning=\"\(tf(e.recordingSafety.diskWarning))\" uptime=\"\(Int(o.uptime ?? 0))\" reconnects=\"\(o.reconnectCount)\" kbpsHistory=\"\(o.kbpsHistoryText())\" />"
         }
         for b in e.inputs.compactMap({ $0 as? BrowserInput }) {
             let st = b.video.stats
@@ -2683,6 +2701,10 @@ enum APIProcessor {
         }
         x += String(format: "<renderStats avgMs=\"%.2f\" maxMs=\"%.2f\" dropped=\"%d\" droppedRaw=\"%d\" uiStallMs=\"%.0f\" outputMonitorFps=\"%d\" uiUpdates=\"%@\" slowTick=\"%@\" />",
                     e.renderMs, e.renderMsPeak, e.droppedTicks, e.droppedRawTicks, e.uiStallMs, MonitorRenderer.drawsPerSecond, esc(e.uiUpdateReport), esc(e.slowTickReport))
+        x += "<encoderLoss " + EncoderLoss.Kind.allCases.map { "\($0.rawValue)=\"\(EncoderLoss.total($0))\"" }.joined(separator: " ")
+        x += " last=\"\(EncoderLoss.lastDate.map { ISO8601DateFormatter().string(from: $0) } ?? "")\" />"
+        let reads = ReplayEngine.shared.deckReads
+        x += "<replayDecks early=\"\(reads.early)\" missing=\"\(reads.missing)\" />"
         x += "<schedule>"
         let now = Date()
         let iso = ISO8601DateFormatter()

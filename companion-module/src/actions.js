@@ -181,39 +181,39 @@ export function actionDefinitions(state, send, call, log) {
 			options: [{ type: 'textinput', id: 'clip', label: 'Clip number (empty = last clip)', default: '' }],
 			callback: (a) => send('ReplayToVideoCue', a.options.clip ? { value: a.options.clip } : {}),
 		},
-		// Replay Simple Delay (HongMix 3.0.2): channel A / B
+		// Replay Delay (HongMix 3.0.2): channel A / B
 		replay_delay_mode: {
-			name: 'Replay: mode (Replay / Simple Delay)',
-			options: [rch, { type: 'dropdown', id: 'mode', label: 'Mode', choices: [{ id: 'On', label: 'Simple Delay' }, { id: 'Off', label: 'Replay' }, { id: 'Toggle', label: 'Toggle' }], default: 'On' }],
+			name: 'Replay: mode (Replay / Delay)',
+			options: [rch, { type: 'dropdown', id: 'mode', label: 'Mode', choices: [{ id: 'On', label: 'Delay' }, { id: 'Off', label: 'Replay' }, { id: 'Toggle', label: 'Toggle' }], default: 'On' }],
 			callback: (a) => send('ReplayDelayMode', { Channel: a.options.channel, value: a.options.mode }),
 		},
 		replay_delay_set: {
-			name: 'Replay: Simple Delay — set delay (seconds; never more than the buffer keeps)',
+			name: 'Replay: Delay — set delay (seconds; never more than the buffer keeps)',
 			options: [rch, { type: 'textinput', id: 'seconds', label: 'Delay (seconds, 0 = LIVE)', default: '600', useVariables: true }],
 			callback: async (a, context) => send('ReplayDelaySet', { Channel: a.options.channel, value: await vars(a.options.seconds, context) }),
 		},
 		replay_delay_live: {
-			name: 'Replay: Simple Delay — LIVE (no delay)',
+			name: 'Replay: Delay — LIVE (no delay)',
 			options: [rch],
 			callback: (a) => send('ReplayDelayLive', { Channel: a.options.channel }),
 		},
 		replay_delay_hold: {
-			name: 'Replay: Simple Delay — Hold (the delay grows) / resume',
+			name: 'Replay: Delay — Hold (the delay grows) / resume',
 			options: [rch, { type: 'dropdown', id: 'hold', label: 'Hold', choices: [{ id: '', label: 'Toggle' }, { id: 'On', label: 'Hold' }, { id: 'Off', label: 'Resume' }], default: '' }],
 			callback: (a) => send('ReplayDelayHold', a.options.hold ? { Channel: a.options.channel, value: a.options.hold } : { Channel: a.options.channel }),
 		},
 		replay_delay_nudge: {
-			name: 'Replay: Simple Delay — nudge (−10 s / +10 s)',
+			name: 'Replay: Delay — nudge (−10 s / +10 s)',
 			options: [rch, { type: 'number', id: 'seconds', label: 'Seconds (+ = more delay)', default: 10, min: -3600, max: 3600 }],
 			callback: (a) => send('ReplayDelayNudge', { Channel: a.options.channel, value: String(a.options.seconds) }),
 		},
 		replay_delay_lock: {
-			name: 'Replay: Simple Delay — lock',
+			name: 'Replay: Delay — lock',
 			options: [rch, { type: 'dropdown', id: 'lock', label: 'Lock', choices: [{ id: 'Toggle', label: 'Toggle' }, { id: 'On', label: 'Lock' }, { id: 'Off', label: 'Unlock' }], default: 'Toggle' }],
 			callback: (a) => send('ReplayDelayLock', { Channel: a.options.channel, value: a.options.lock }),
 		},
 		replay_delay_both: {
-			name: 'Replay: Simple Delay — same delay on both channels (seconds)',
+			name: 'Replay: Delay — same delay on both channels (seconds)',
 			options: [{ type: 'textinput', id: 'seconds', label: 'Delay (seconds)', default: '600', useVariables: true }],
 			callback: async (a, context) => send('ReplayDelayBoth', { value: await vars(a.options.seconds, context) }),
 		},

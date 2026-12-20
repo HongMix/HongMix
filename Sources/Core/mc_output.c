@@ -7,6 +7,7 @@
 #include "mc_srt.h"
 #include "mc_stream_err.h"
 #include "mc_frame_fit.h"
+#include "mc_movie.h"
 
 #include <libavformat/avformat.h>
 #include <libavcodec/avcodec.h>
@@ -25,17 +26,58 @@
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #ifdef __APPLE__
+#include <sys/sysctl.h>
+#endif
+#ifdef __APPLE__
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreVideo/CoreVideo.h>
 #include <VideoToolbox/VideoToolbox.h>
 #endif
 
-#define VQ_SLOTS 8
+/* 3.0.2: pictures waiting for the encoder. Was 8 for every output (133 ms at 59.94), shorter than the stalls of a
+   busy hardware encoder, so recordings and Replay lost pictures. Now up to 1 s, limited by memory (vq_capacity).
+   Files and Replay keep their own times, so a longer queue delays nothing on air. */
+#define VQ_SLOTS 60
+#define VQ_BYTES (256LL * 1024 * 1024)
+
+static int vq_capacity(const mc_output_config *c) {
+    if (!c->pixelbuffer_input || c->width < 1 || c->height < 1) return 8;   /* CPU copies: as before */
+    int64_t n = VQ_BYTES / ((int64_t)c->width * c->height * 4);
+    return n < 12 ? 12 : n > VQ_SLOTS ? VQ_SLOTS : (int)n;
+}
+
+/* All outputs together never hold more than 1/8 of the Mac's memory (8 GB: 1 GB): past that a queue keeps only the old
+   8 pictures. A picture shared by several outputs counts once per output, so the real use is at most this. */
+static _Atomic int64_t g_held, g_held_max;
+static int64_t held_limit(void) {
+    static _Atomic int64_t lim;
+    int64_t l = atomic_load(&lim);
+    if (!l) {
+        l = (int64_t)1 << 30;
+#ifdef __APPLE__
+        uint64_t mem = 0; size_t sz = sizeof mem;
+        if (sysctlbyname("hw.memsize", &mem, &sz, NULL, 0) == 0 && mem > 0) l = (int64_t)(mem / 8);
+#endif
+        atomic_store(&lim, l);
+    }
+    return l;
+}
+static void held_add(const mc_output_config *c, int d) {
+    int64_t v = atomic_fetch_add(&g_held, (int64_t)c->width * c->height * 4 * d) + (int64_t)c->width * c->height * 4 * d;
+    int64_t m = atomic_load(&g_held_max);
+    while (v > m && !atomic_compare_exchange_weak(&g_held_max, &m, v)) {}
+}
+
+/* 3.0.2: which outputs give way first when the encoder cannot keep up (mc_output_config.priority). While a more
+   important one has a growing queue, a less important one takes every other picture (counted as lost). Time until
+   which priority 0 / 1 gives way. */
+static _Atomic int64_t g_give_way[2];
 
 typedef struct {
     uint8_t *data;   // BGRA copy (mc_output_push_video), allocated on first use
     void *pb;        // retained CVPixelBufferRef (mc_output_push_pixelbuffer)
     int64_t tick;
+    int64_t pushed_us;
 } vslot;
 
 static void pb_release(void *pb) {
@@ -60,9 +102,26 @@ struct mc_output {
     atomic_int stop;
     atomic_int abort_io;
 
+    /* where frames wait, for "which part is the limit" (3.0.2). Plain counters; stage says what the thread is in. */
+    atomic_int stage;             /* 0 waiting / not scheduled, 1 encoding, 2 writing (disk, network, replay store) */
+    int64_t t_drop[3], t_queue_max, t_enc_max, t_mux_max, t_wake_max, t_enc_sum, t_mux_sum, t_n, t_mux_now;
+    int64_t t_drop_first_us, t_drop_last_us;
+    /* 3.0.2, lock: every picture by its number, in and out (see mc_output_stats.frames_lost) */
+    int64_t c_in, c_out;          /* newest tick handed over / newest picture out of the encoder (this session) */
+    int64_t c_unpushed, c_hole, c_after;   /* never handed over / missing in the encoder's output / lost behind it */
+    int was_up;
+    /* 3.0.2: work on files nobody writes to any more (a delay segment that has aired, the finished half of a split recording)
+       is done on its own thread: on the output thread the encoder waits for it, and a slow disk costs pictures. */
+    pthread_mutex_t j_lock;
+    pthread_cond_t j_cond;
+    struct out_job *j_head, *j_tail;
+    pthread_t j_thread;
+    int j_running, j_busy, j_stop;
     // queues (lock)
     vslot vq[VQ_SLOTS];
-    int vq_head, vq_count;
+    int vq_head, vq_count, vq_cap;
+    unsigned shed_n;
+    int64_t t_shed;
     mc_audio_fifo afifo;
     mc_audio_fifo xfifo[MC_MAX_XTRACKS];   // multitrack: written/read in lockstep with afifo
     int nx;                                // extra tracks in use
@@ -171,10 +230,11 @@ typedef struct osession_s {
     AVFormatContext *moc;     // backup (mirror) muxer with the same streams, or NULL
     char *mpath;
     int64_t m_good;
-    int64_t ck_us;            // timeline time of the last checkpoint (INT64_MIN = none yet)
+    int64_t ck_us; int ck_n;            // timeline time of the last checkpoint (INT64_MIN = none yet)
     struct kpkt *keep;        // packets written since the last checkpoint (spill replay)
     int nkeep, ckeep;
     int is_prev;              // old file being finished after a split
+    AVFormatContext **dead; int ndead;        // files that failed: closed, but their streams are still looked at (sink_abandon)
     // Delay dump: the content skipped by a dump is cut out of the timeline. Subtracted (µs, converted to
     // each stream's time base) from every packet written after the dump, so receivers and files see a
     // continuous timeline instead of a multi-second jump.
@@ -197,10 +257,30 @@ typedef struct kpkt { AVPacket *p; AVRational tb; } kpkt;
    muxer error there would drop the connection again. */
 static int file_write(mc_output *o, osession *s, AVPacket *p);
 
+/* A picture that came out of the encoder and still does not reach the file or the stream. */
+static void lost_after(mc_output *o) {
+    pthread_mutex_lock(&o->lock);
+    o->c_after++;
+    pthread_mutex_unlock(&o->lock);
+}
+
+static int mux_write_now(mc_output *o, osession *s, AVPacket *p);
 static int mux_write(mc_output *o, osession *s, AVPacket *p) {
+    int was = atomic_exchange(&o->stage, 2);
+    int64_t t = mc_now_us();
+    int r = mux_write_now(o, s, p);
+    o->t_mux_now += mc_now_us() - t;
+    atomic_store(&o->stage, was);
+    return r;
+}
+
+static int mux_write_now(mc_output *o, osession *s, AVPacket *p) {
     int i = p->stream_index;
     if (i >= 0 && i < (int)(sizeof(s->last_dts) / sizeof(s->last_dts[0])) && p->dts != AV_NOPTS_VALUE) {
-        if (s->last_dts[i] != INT64_MIN && p->dts <= s->last_dts[i]) return 0;
+        if (s->last_dts[i] != INT64_MIN && p->dts <= s->last_dts[i]) {
+            if (s->vst && i == s->vst->index) lost_after(o);
+            return 0;
+        }
         s->last_dts[i] = p->dts;
     }
     if (!o->is_network) return file_write(o, s, p);
@@ -214,11 +294,35 @@ static void afifo_clear_all(mc_output *o) {
 }
 
 // lock held
+static void note_drop(mc_output *o) {       /* lock held */
+    o->stats.frames_dropped++;
+    int k = atomic_load(&o->stage);
+    o->t_drop[k < 0 || k > 2 ? 0 : k]++;
+    o->t_drop_last_us = mc_now_us();
+    if (!o->t_drop_first_us) o->t_drop_first_us = o->t_drop_last_us;
+}
+
+/* Lock held, once per pushed picture. 1 = leave this one out so a more important output keeps all of its own. */
+static int give_way(mc_output *o) {
+    int p = o->cfg.priority, q = o->vq_count;
+    if (p < 0) return 0;                         /* offline render: waits for the encoder itself */
+    int64_t now = mc_now_us();
+    int low = o->vq_cap / 4 > 4 ? o->vq_cap / 4 : 4, high = o->vq_cap / 2 > 6 ? o->vq_cap / 2 : 6;
+    if (p >= 1 && q >= low) atomic_store(&g_give_way[0], now + 500000);
+    if (p >= 2 && q >= high) atomic_store(&g_give_way[1], now + 500000);
+    if (p >= 2 || now >= atomic_load(&g_give_way[p])) return 0;
+    if (++o->shed_n % 2) return 0;
+    o->t_shed++;
+    note_drop(o);
+    return 1;
+}
+
 static void vq_drop_head(mc_output *o) {
     vslot *v = &o->vq[o->vq_head];
+    if (v->pb) held_add(&o->cfg, -1);
     pb_release(v->pb);
     v->pb = NULL;
-    o->vq_head = (o->vq_head + 1) % VQ_SLOTS;
+    o->vq_head = (o->vq_head + 1) % o->vq_cap;
     o->vq_count--;
 }
 
@@ -330,7 +434,10 @@ static AVCodecContext *try_open_video(mc_output *o, const char *name, const enum
         int want_cbr = o->cfg.cbr && !o->cbr_fallback && cq == 0 && !is_prores;
         if (global_header) c->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
         if (strstr(name, "videotoolbox")) {
-            av_dict_set(&opts, "realtime", "1", 0);
+            /* 3.0.2: "realtime" was 1. On a busy Mac that made the hardware encoder slower (4 Replay cameras + 2
+               H.264: up to 200 ms per picture, frames lost); left unset it took at most 48 ms. -1 = unset. */
+            av_dict_set(&opts, "realtime", "-1", 0);
+            if (!is_prores) av_dict_set(&opts, "prio_speed", "1", 0);
             av_dict_set(&opts, "allow_sw", "1", 0);
             if (strstr(name, "h264")) av_dict_set(&opts, "profile", "high", 0);
             if (is_prores) av_dict_set(&opts, "profile", prores_profile(o->vcodec), 0);
@@ -371,7 +478,8 @@ static AVCodecContext *try_open_video(mc_output *o, const char *name, const enum
             c->rc_buffer_size = (int)(c->bit_rate * 2);
             if (global_header) c->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
             AVDictionary *o2 = NULL;
-            av_dict_set(&o2, "realtime", "1", 0);
+            av_dict_set(&o2, "realtime", "-1", 0);
+            av_dict_set(&o2, "prio_speed", "1", 0);
             av_dict_set(&o2, "allow_sw", "1", 0);
             if (strstr(name, "h264")) av_dict_set(&o2, "profile", "high", 0);
             ret = avcodec_open2(c, codec, &o2);
@@ -452,12 +560,55 @@ static AVCodecContext *open_audio_encoder(mc_output *o, int pcm, int global_head
     return c;
 }
 
+/* Ends a file. A .mov/.mp4 becomes an ordinary movie here: ffmpeg adds the index at the end and then, last, changes a few bytes at the
+   front. If the power went between the two, those bytes could reach the disk before the index, and the file would not open at all: so
+   everything else has to be on the disk before the first step back. A kill or a full disk leaves the fragments as they were. */
+static _Thread_local int64_t (*g_fin_seek)(void *, int64_t, int);
+static _Thread_local AVIOContext *g_fin_pb;
+static _Thread_local int g_fin_fd = -1;
+static _Atomic int g_index_in_memory;    /* QC: 1 = ffmpeg keeps the index while recording and writes it at the stop (hybrid_fragmented) */
+void mc_output_debug_index(int in_memory) { atomic_store(&g_index_in_memory, in_memory); }
+/* A finished .mov/.mp4: closed as fragments, then made an ordinary movie on a thread of its own (mc_movie.c). */
+static void index_later(mc_output *o, int is_movie, const char *path) {
+    if (is_movie && path && !o->is_network && !atomic_load(&g_index_in_memory)) mc_movie_finish_later(path);
+}
+static int is_movie(const AVFormatContext *oc) { return oc && (strcmp(oc->oformat->name, "mov") == 0 || strcmp(oc->oformat->name, "mp4") == 0); }
+static _Atomic int g_fin_test_ms;        /* QC: the disk takes this much longer to put the index down */
+void mc_output_debug_slow_finish(int ms) { atomic_store(&g_fin_test_ms, ms); }
+static int64_t finish_seek(void *op, int64_t pos, int whence) {
+    if (g_fin_fd >= 0 && !(whence & AVSEEK_SIZE)) {
+        int r = -1, slow = atomic_load(&g_fin_test_ms);
+        if (slow > 0) mc_sleep_us((int64_t)slow * 1000);
+#ifdef F_BARRIERFSYNC
+        r = fcntl(g_fin_fd, F_BARRIERFSYNC);
+#endif
+        if (r < 0) r = fsync(g_fin_fd);     // a volume without barriers (network, exFAT)
+        if (r < 0) { int e = errno ? errno : EIO; g_fin_pb->error = AVERROR(e); return AVERROR(e); }   // leave the front alone
+        close(g_fin_fd); g_fin_fd = -1;
+    }
+    return g_fin_seek(op, pos, whence);
+}
+static int write_trailer_safely(AVFormatContext *oc) {
+    const char *m = oc->oformat->name;
+    if ((strcmp(m, "mov") != 0 && strcmp(m, "mp4") != 0) || !oc->pb || !oc->pb->seek || !oc->url) return av_write_trailer(oc);
+    g_fin_fd = open(strncmp(oc->url, "file:", 5) == 0 ? oc->url + 5 : oc->url, O_RDONLY);
+    g_fin_pb = oc->pb; g_fin_seek = oc->pb->seek; oc->pb->seek = finish_seek;
+    int r = av_write_trailer(oc);
+    avio_flush(oc->pb);
+    oc->pb->seek = g_fin_seek;
+    if (g_fin_fd >= 0) { close(g_fin_fd); g_fin_fd = -1; }
+    return r;
+}
 static void dq_clear(mc_output *o);
 static int dq_flush(mc_output *o, osession *s, int all);
 static void split_finish(mc_output *o, osession *s, int force);
 static void keep_clear(osession *s);
-static void sink_close(AVFormatContext **poc, int trailer, const char *path, int64_t truncate_to);
+static int sink_close(AVFormatContext **poc, int trailer, const char *path, int64_t truncate_to);
+static void close_failed(mc_output *o, const char *path, int r);
+static _Atomic int g_test_write_every = 1;
+static _Atomic int g_test_write_ms;      /* QC: every file's once-a-second checkpoint takes this much longer */
 
+static void dead_free(osession *s);
 static void osession_close(mc_output *o, osession *s, int write_trailer, int keep_queue) {
     if (s->prev) split_finish(o, s, 1);   // stop right after a split: complete the old file too
     free(s->split_pending);
@@ -468,10 +619,14 @@ static void osession_close(mc_output *o, osession *s, int write_trailer, int kee
     if (!keep_queue && !o->is_network && write_trailer && s->oc && o->dq_count > 0) dq_flush(o, s, 1);
     if (!keep_queue) dq_clear(o);
     else if (o->dq_count > 0 && o->outage_us == 0) o->outage_us = mc_now_us();
+    int index = 0;
     if (s->oc) {
         if (write_trailer) {
             o->io_deadline_us = o->is_network ? mc_now_us() + 3000000 : 0;
-            av_write_trailer(s->oc);
+            int r = write_trailer_safely(s->oc);
+            if (r >= 0 && s->oc->pb && s->oc->pb->error < 0) r = s->oc->pb->error;
+            if (r < 0 && !o->is_network) close_failed(o, s->path, r);
+            index = r >= 0 && is_movie(s->oc);
         }
         if (s->srt) {
             if (s->oc->pb) {
@@ -489,11 +644,13 @@ static void osession_close(mc_output *o, osession *s, int write_trailer, int kee
         }
         avformat_free_context(s->oc);
     }
-    if (s->moc) sink_close(&s->moc, write_trailer, NULL, 0);   // backup file
+    index_later(o, index, s->path);
+    if (s->moc) { int mv = write_trailer && is_movie(s->moc), r = sink_close(&s->moc, write_trailer, NULL, 0); if (r < 0) close_failed(o, s->mpath, r); else index_later(o, mv, s->mpath); }   // backup file
     free(s->path);
     free(s->mpath);
     keep_clear(s);
     free(s->keep);
+    dead_free(s);
     if (s->vbsf) av_bsf_free(&s->vbsf);
     if (s->venc) avcodec_free_context(&s->venc);
     if (s->aenc) avcodec_free_context(&s->aenc);
@@ -529,7 +686,13 @@ static void file_mux_opts(mc_output *o, AVFormatContext *oc, AVDictionary **mopt
     if (!o->is_network && (strcmp(muxname, "mp4") == 0 || strcmp(muxname, "mov") == 0)) {
         // Fragments are cut explicitly by the ~1 s checkpoints at video keyframes (file_write), which
         // also tell exactly what is safely on disk (needed to continue on another disk without a gap).
-        av_dict_set(mopts, "movflags", "+frag_custom+empty_moov+default_base_moof", 0);
+        // 3.0.2: delay_moov = the header goes out with the first fragment. Written before it, the header could not say that
+        // the sound starts 1,024 samples early (AAC), and the first picture was shown 21 ms too long instead (38.0, not 16.7 ms).
+        // After the stop the file gets an ordinary index (index_later): Apple's reader takes 1 of every 1,024 PCM samples from a
+        // fragmented file (ProRes recordings had no sound) and plays AAC 44 ms early. ffmpeg's hybrid_fragmented does the same but
+        // holds the index in memory: 1.4 GB for 12 hours with 8 sound tracks.
+        av_dict_set(mopts, "movflags", atomic_load(&g_index_in_memory) ? "+frag_custom+empty_moov+delay_moov+default_base_moof+hybrid_fragmented"
+                                                                       : "+frag_custom+empty_moov+delay_moov+default_base_moof", 0);
     }
     if (o->is_network && o->cfg.cbr && strcmp(muxname, "mpegts") == 0) {
         // CBR transport stream: null-pad to a fixed rate (video + audio + ~12 % TS/PES overhead).
@@ -558,6 +721,17 @@ static void owarn(mc_output *o, const char *fmt, ...) {
     pthread_mutex_unlock(&o->lock);
     fprintf(stderr, "mc_output: %s\n", buf);
     if (o->status_cb) o->status_cb(o->user, state, buf);
+}
+
+/* A finished file whose end could not be written (disk full, unplugged): everything up to its last checkpoint is in it. */
+static void close_failed(mc_output *o, const char *path, int r) {
+    char e[128];
+    av_strerror(r, e, sizeof(e));
+    fprintf(stderr, "mc_output: the end of %s could not be written: %s\n", path ? path : "?", e);
+    pthread_mutex_lock(&o->lock);
+    o->stats.close_errors++;
+    pthread_mutex_unlock(&o->lock);
+    owarn(o, "이전 녹화 파일 마무리 중 쓰기 실패");
 }
 
 static void dir_of(const char *path, char *dir, size_t n) {
@@ -629,14 +803,37 @@ static void keep_push(osession *s, const AVPacket *p, AVRational tb) {
 }
 
 /* Closes a file muxer; optionally cuts the file back to its last good checkpoint size. */
-static void sink_close(AVFormatContext **poc, int trailer, const char *path, int64_t truncate_to) {
+/* < 0: the end of the file could not be written. */
+static int sink_close(AVFormatContext **poc, int trailer, const char *path, int64_t truncate_to) {
     AVFormatContext *oc = *poc;
-    if (!oc) return;
-    if (trailer) av_write_trailer(oc);
-    if (oc->pb) avio_closep(&oc->pb);
+    int r = 0;
+    if (!oc) return 0;
+    if (trailer) r = write_trailer_safely(oc);
+    if (trailer && r >= 0 && oc->pb && oc->pb->error < 0) r = oc->pb->error;
+    if (oc->pb) { int c = avio_closep(&oc->pb); if (trailer && r >= 0) r = c; }
     avformat_free_context(oc);
     *poc = NULL;
     if (path && truncate_to > 0 && truncate(path, truncate_to) != 0) { /* best effort */ }
+    return r < 0 ? r : 0;
+}
+
+/* A file that failed. Its streams stay until the session (or the split's old half) ends: packets that come out of the encoders
+   after it still read their stream's index and time base. Freed at once, that was memory no longer ours: a crash on air. */
+static void sink_abandon(osession *s, AVFormatContext **poc, const char *path, int64_t truncate_to) {
+    AVFormatContext *oc = *poc;
+    if (!oc) return;
+    if (oc->pb) avio_closep(&oc->pb);
+    *poc = NULL;
+    if (path && truncate_to > 0 && truncate(path, truncate_to) != 0) { /* best effort */ }
+    AVFormatContext **d = realloc(s->dead, (size_t)(s->ndead + 1) * sizeof(*d));
+    if (!d) return;                                  // never freed rather than too early
+    s->dead = d;
+    s->dead[s->ndead++] = oc;
+}
+static void dead_free(osession *s) {
+    for (int i = 0; i < s->ndead; i++) avformat_free_context(s->dead[i]);
+    free(s->dead);
+    s->dead = NULL; s->ndead = 0;
 }
 
 /* Writes one timeline packet (time base tb) to a file muxer; `base_us` is subtracted. Takes p. */
@@ -657,6 +854,7 @@ static int sink_put(AVFormatContext *oc, AVPacket *p, AVRational tb, int64_t bas
 static int sink_flush(AVFormatContext *oc, int64_t *good) {
     int r = av_interleaved_write_frame(oc, NULL);
     if (r >= 0) r = av_write_frame(oc, NULL);   // muxers that can flush (mov fragment, mpegts PES) do so
+    if (r >= 0) r = av_write_frame(oc, NULL);   // 3.0.2: .mov/.mp4 write only the header the first time; the pictures too (nothing left = nothing written)
     if (oc->pb) {
         avio_flush(oc->pb);
         if (r >= 0 && oc->pb->error < 0) r = oc->pb->error;
@@ -767,7 +965,7 @@ static int main_failover(mc_output *o, osession *s, int err) {
     if (s->moc) {
         // The backup has every packet: it simply becomes the main file.
         repoint_streams(s, s->moc);   // before the dead muxer (and its streams) is freed
-        sink_close(&dead, 0, s->path, s->good);
+        sink_abandon(s, &dead, s->path, s->good);
         s->oc = s->moc;
         s->moc = NULL;
         free(s->path);
@@ -791,7 +989,7 @@ static int main_failover(mc_output *o, osession *s, int err) {
     char e2[128] = "";
     if (sp && open_like(o, dead, sp, &nc, e2, sizeof(e2)) == 0) {
         repoint_streams(s, nc);
-        sink_close(&dead, 0, s->path, s->good);
+        sink_abandon(s, &dead, s->path, s->good);
         s->oc = nc;
         free(s->path);
         s->path = sp;
@@ -825,14 +1023,14 @@ static int main_failover(mc_output *o, osession *s, int err) {
     free(sp);
     if (s->is_prev) {
         // old file being finished after a split: lose only its tail, the recording itself goes on
-        sink_close(&s->oc, 0, s->path, s->good);
+        sink_abandon(s, &s->oc, s->path, s->good);
         owarn(o, "이전 녹화 파일 마무리 중 쓰기 실패");
         return 0;
     }
     if (s->path && !o->is_network) {
         // nothing takes over (disk full, no backup / spill folder): end the file at the last complete
         // fragment instead of leaving a half-written one and writing a trailer onto the full disk
-        sink_close(&s->oc, 0, s->path, s->good);
+        sink_abandon(s, &s->oc, s->path, s->good);
     }
     return err;
 }
@@ -877,17 +1075,23 @@ static int checkpoint(mc_output *o, osession *s) {
 
 static int file_write(mc_output *o, osession *s, AVPacket *p) {
     if (!s->oc || p->stream_index < 0 || p->stream_index >= (int)s->oc->nb_streams) {   // old file that failed
+        if (s->vst && p->stream_index == s->vst->index) lost_after(o);
         av_packet_unref(p);
         return 0;
     }
     AVRational tb = s->oc->streams[p->stream_index]->time_base;
     if (s->vst && p->stream_index == s->vst->index && (p->flags & AV_PKT_FLAG_KEY) && p->dts != AV_NOPTS_VALUE) {
         int64_t t = av_rescale_q(p->dts, tb, AV_TIME_BASE_Q);
-        if (s->ck_us == INT64_MIN || t - s->ck_us >= 1000000) {   // new fragment at this keyframe
+        // 3.0.2: none before the very first picture: that wrote the header with nothing in the file yet, so it could not say where the
+        // sound starts. ffmpeg then showed the sound 21 ms late, Apple's players (which guess) up to 44 ms early.
+        if (s->ck_us == INT64_MIN) s->ck_us = t;
+        else if (t - s->ck_us >= 1000000) {       // new fragment at this keyframe
             s->ck_us = t;
+            int slow = atomic_load(&g_test_write_ms);
+            if (slow > 0 && ++s->ck_n % atomic_load(&g_test_write_every) == 0) mc_sleep_us((int64_t)slow * 1000);
             int r = checkpoint(o, s);
             if (r < 0) { av_packet_unref(p); return r; }
-            if (!s->oc) { av_packet_unref(p); return 0; }
+            if (!s->oc) { lost_after(o); av_packet_unref(p); return 0; }
             // (p keeps its time base tb; sink_put rescales if a file that took over differs)
         }
     }
@@ -1066,6 +1270,87 @@ static int osession_open(mc_output *o, osession *s, char *err, int errlen) {
     return 0;
 }
 
+// ---- clean-up on its own thread ----
+typedef struct out_job { struct out_job *next; AVFormatContext *oc; char path[]; } out_job;
+void mc_output_debug_slow_every(int n) { atomic_store(&g_test_write_every, n > 0 ? n : 1); }
+static _Atomic int g_test_clean_ms, g_test_clean_inline;
+void mc_output_debug_slow_disk(int write_ms, int clean_ms, int inline_clean) {
+    atomic_store(&g_test_write_ms, write_ms);
+    atomic_store(&g_test_clean_ms, clean_ms);
+    atomic_store(&g_test_clean_inline, inline_clean);
+}
+
+static void job_do(mc_output *o, out_job *j) {
+    int ms = atomic_load(&g_test_clean_ms);
+    if (ms > 0) mc_sleep_us((int64_t)ms * 1000);
+    if (j->oc) { int mv = is_movie(j->oc), r = sink_close(&j->oc, 1, NULL, 0); if (r < 0) close_failed(o, j->path, r); else index_later(o, mv, j->path); }
+    else unlink(j->path);
+    free(j);
+}
+
+static void *job_main(void *arg) {
+    mc_output *o = (mc_output *)arg;
+#ifdef __APPLE__
+    pthread_setname_np("output.files");
+    pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
+#endif
+    pthread_mutex_lock(&o->j_lock);
+    for (;;) {
+        while (!o->j_head && !o->j_stop) pthread_cond_wait(&o->j_cond, &o->j_lock);
+        out_job *j = o->j_head;
+        if (!j) break;
+        o->j_head = j->next;
+        if (!o->j_head) o->j_tail = NULL;
+        o->j_busy = 1;
+        pthread_mutex_unlock(&o->j_lock);
+        job_do(o, j);
+        pthread_mutex_lock(&o->j_lock);
+        o->j_busy = 0;
+        pthread_cond_broadcast(&o->j_cond);
+    }
+    pthread_mutex_unlock(&o->j_lock);
+    return NULL;
+}
+
+/* Deletes `path`, or completes and closes the file `oc` at `path` (taken over), soon. */
+static void job_put(mc_output *o, const char *path, AVFormatContext *oc) {
+    out_job *j = (out_job *)malloc(sizeof(*j) + (path ? strlen(path) : 0) + 1);
+    if (!j) {
+        if (oc) { int mv = is_movie(oc), r = sink_close(&oc, 1, NULL, 0); if (r < 0) close_failed(o, path, r); else index_later(o, mv, path); } else unlink(path);
+        return;
+    }
+    j->next = NULL; j->oc = oc;
+    strcpy(j->path, path ? path : "");
+    pthread_mutex_lock(&o->j_lock);
+    if (!o->j_running && !atomic_load(&g_test_clean_inline)) o->j_running = pthread_create(&o->j_thread, NULL, job_main, o) == 0;
+    if (o->j_running) {
+        if (o->j_tail) o->j_tail->next = j; else o->j_head = j;
+        o->j_tail = j;
+        j = NULL;
+        pthread_cond_broadcast(&o->j_cond);
+    }
+    pthread_mutex_unlock(&o->j_lock);
+    if (j) job_do(o, j);
+}
+
+/* Everything put there is done. */
+static void job_drain(mc_output *o) {
+    pthread_mutex_lock(&o->j_lock);
+    while (o->j_head || o->j_busy) pthread_cond_wait(&o->j_cond, &o->j_lock);
+    pthread_mutex_unlock(&o->j_lock);
+}
+
+static void job_end(mc_output *o) {
+    pthread_mutex_lock(&o->j_lock);
+    o->j_stop = 1;                     // it empties its list first
+    pthread_cond_broadcast(&o->j_cond);
+    int running = o->j_running;
+    pthread_mutex_unlock(&o->j_lock);
+    if (running) pthread_join(o->j_thread, NULL);
+    pthread_mutex_destroy(&o->j_lock);
+    pthread_cond_destroy(&o->j_cond);
+}
+
 // ---- broadcast delay queue (output thread) ----
 #ifndef SPOOL_SEG_US
 #define SPOOL_SEG_US   (60LL * 1000000)       // new segment file every minute …
@@ -1106,7 +1391,7 @@ static void spool_gc(mc_output *o) {
     while (o->low_seg < keep) {
         if (o->r_fd >= 0 && o->r_seg == o->low_seg) { close(o->r_fd); o->r_fd = -1; }
         spool_path(o, o->low_seg, path, sizeof(path));
-        unlink(path);
+        job_put(o, path, NULL);
         o->low_seg++;
     }
 }
@@ -1116,6 +1401,7 @@ static void spool_close(mc_output *o) {
     if (o->w_fd >= 0) close(o->w_fd);
     if (o->r_fd >= 0) close(o->r_fd);
     o->w_fd = o->r_fd = -1;
+    job_drain(o);                      // the folder goes too
     char path[1100];
     for (int i = o->low_seg; i <= o->w_seg; i++) { spool_path(o, i, path, sizeof(path)); unlink(path); }
     rmdir(o->spool_dir);
@@ -1209,7 +1495,10 @@ static void dq_push(mc_output *o, AVPacket *pkt, AVRational tb, int64_t release)
     e->size = pkt->size; e->stream_index = pkt->stream_index; e->flags = pkt->flags;
     // side data (rare: encoder parameter changes) only survives in RAM
     int disk = o->cfg.delay_dir && o->cfg.delay_dir[0] && !o->spool_failed && pkt->side_data_elems == 0;
-    if (!disk || spool_write(o, pkt, e) != 0) e->mem = av_packet_clone(pkt);
+    if (!disk || spool_write(o, pkt, e) != 0) {
+        e->mem = av_packet_clone(pkt);
+        if (!e->mem) { lost_after(o); return; }      // no memory left: leave it out (an empty entry would be read as one on disk)
+    }
     o->dq_count++;
 }
 
@@ -1294,9 +1583,7 @@ static int dq_flush(mc_output *o, osession *s, int all) {
         }
         popped = 1;
         if (!p) {   // unreadable from disk: skip it (decoder recovers at the next keyframe)
-            pthread_mutex_lock(&o->lock);
-            o->stats.frames_dropped++;
-            pthread_mutex_unlock(&o->lock);
+            lost_after(o);
             continue;
         }
         int size = p->size;
@@ -1423,6 +1710,12 @@ static int write_packets(mc_output *o, osession *s, AVCodecContext *enc, AVStrea
         }
         if (ret < 0) break;
         if (enc == s->venc) insert_cc(o, s, pkt);      /* 3.0.2 (#143): off = returns at once */
+        if (enc == s->venc && pkt->pts != AV_NOPTS_VALUE) {      // no B-frames: pictures come out in order, one per tick
+            pthread_mutex_lock(&o->lock);
+            if (pkt->pts > o->c_out + 1) o->c_hole += pkt->pts - o->c_out - 1;
+            if (pkt->pts > o->c_out) o->c_out = pkt->pts;
+            pthread_mutex_unlock(&o->lock);
+        }
         if (enc == s->venc && s->vbsf) {
             // 1 packet in, 1 out (header rewrite); a packet the filter rejects is passed through as is
             AVPacket *raw = av_packet_clone(pkt);
@@ -1434,9 +1727,14 @@ static int write_packets(mc_output *o, osession *s, AVCodecContext *enc, AVStrea
         }
         if (o->cfg.packet_cb) {
             // instant replay: hand the encoded frame to the replay store instead of muxing it
-            if (st == s->vst)
+            if (st == s->vst) {
+                int was = atomic_exchange(&o->stage, 2);
+                int64_t t = mc_now_us();
                 o->cfg.packet_cb(o->cfg.packet_user, pkt->data, pkt->size, pkt->pts + o->base_tick,
                                  (pkt->flags & AV_PKT_FLAG_KEY) != 0);
+                o->t_mux_now += mc_now_us() - t;
+                atomic_store(&o->stage, was);
+            }
             pthread_mutex_lock(&o->lock);
             o->stats.bytes_written += pkt->size;
             pthread_mutex_unlock(&o->lock);
@@ -1829,12 +2127,14 @@ static void split_finish(mc_output *o, osession *s, int force) {
     int timed_out = s->prev_vdone && mc_now_us() - s->prev_t0 > 3000000;
     if (!force && !(s->prev_vdone && s->prev_adone) && !timed_out) return;
     split_finish_audio(o, s);
-    if (p->oc) sink_close(&p->oc, 1, NULL, 0);
-    if (p->moc) sink_close(&p->moc, 1, NULL, 0);   // its backup file
+    if (p->oc) job_put(o, p->path, p->oc);
+    if (p->moc) job_put(o, p->mpath, p->moc);          // its backup file
+    p->oc = p->moc = NULL;
     free(p->path);
     free(p->mpath);
     keep_clear(p);
     free(p->keep);
+    dead_free(p);
     if (p->aenc) avcodec_free_context(&p->aenc);
     for (int i = 0; i < MC_MAX_XTRACKS; i++) if (p->xenc[i]) avcodec_free_context(&p->xenc[i]);
     free(p);
@@ -1843,6 +2143,9 @@ static void split_finish(mc_output *o, osession *s, int force) {
 
 static void *output_thread(void *arg) {
     mc_output *o = (mc_output *)arg;
+#ifdef __APPLE__
+    pthread_set_qos_class_self_np(o->cfg.priority > 0 ? QOS_CLASS_USER_INTERACTIVE : QOS_CLASS_USER_INITIATED, 0);
+#endif
     size_t fsize = (size_t)o->cfg.width * o->cfg.height * 4;
     uint8_t *local = o->cfg.pixelbuffer_input ? NULL : (uint8_t *)malloc(fsize);
     int attempt = 0;
@@ -1887,6 +2190,8 @@ static void *output_thread(void *arg) {
         afifo_clear_all(o);
         o->need_sync = 1;
         o->accepting = 1;
+        o->was_up = 1;
+        o->c_out = -1;
         o->kbps_t0 = mc_now_us();
         o->kbps_bytes = 0;
         pthread_mutex_unlock(&o->lock);
@@ -1898,8 +2203,10 @@ static void *output_thread(void *arg) {
         sessions++;
         t_avlog[0] = 0;
         for (;;) {
+            int idle = 0;
             pthread_mutex_lock(&o->lock);
             while (!atomic_load(&o->stop) && o->vq_count == 0 && o->afifo.count < s.achunk_frames) {
+                idle = 1;
                 struct timespec ts;
                 clock_gettime(CLOCK_REALTIME, &ts);
                 ts.tv_nsec += 100 * 1000000;
@@ -1918,14 +2225,17 @@ static void *output_thread(void *arg) {
             if (have_video) {
                 vslot *v = &o->vq[o->vq_head];
                 pts = v->tick - o->base_tick;
+                int64_t waited = mc_now_us() - v->pushed_us;
+                if (idle && waited > o->t_wake_max) o->t_wake_max = waited;
                 if (v->pb) {
                     pb = v->pb;          // ownership moves to the encoder
                     v->pb = NULL;
+                    held_add(&o->cfg, -1);
                 } else if (local && v->data) {
                     memcpy(local, v->data, fsize);
                     have_bgra = 1;
                 }
-                o->vq_head = (o->vq_head + 1) % VQ_SLOTS;
+                o->vq_head = (o->vq_head + 1) % o->vq_cap;
                 o->vq_count--;
             }
             if (o->split_req) {
@@ -1951,7 +2261,15 @@ static void *output_thread(void *arg) {
                 }
             }
             if (have_video && (pb || have_bgra)) {
+                int64_t te = mc_now_us();
+                o->t_mux_now = 0;
+                atomic_store(&o->stage, 1);
                 ret = pb ? encode_video_pb(o, &s, pb, pts) : encode_video(o, &s, local, o->cfg.width * 4, pts);
+                atomic_store(&o->stage, 0);
+                te = mc_now_us() - te - o->t_mux_now;
+                if (te > o->t_enc_max) o->t_enc_max = te;
+                if (o->t_mux_now > o->t_mux_max) o->t_mux_max = o->t_mux_now;
+                o->t_enc_sum += te; o->t_mux_sum += o->t_mux_now; o->t_n++;
                 if (ret >= 0) {
                     pthread_mutex_lock(&o->lock);
                     o->stats.frames_encoded++;
@@ -2013,7 +2331,14 @@ static void *output_thread(void *arg) {
         pthread_mutex_lock(&o->lock);
         o->accepting = 0;
         pthread_mutex_unlock(&o->lock);
-        if (!failed) flush_encoders(o, &s);
+        if (!failed) {
+            flush_encoders(o, &s);
+            pthread_mutex_lock(&o->lock);
+            int64_t tail = !o->need_sync && !o->is_network ? o->c_in - o->base_tick - o->c_out : 0;
+            if (tail > 0) o->c_hole += tail;
+            pthread_mutex_unlock(&o->lock);
+            if (tail > 0) fprintf(stderr, "mc_output: %lld picture(s) missing at the end of %s\n", (long long)tail, o->url);
+        }
         osession_close(o, &s, !failed || !o->is_network,
                        failed && o->is_network && o->cfg.reconnect && !atomic_load(&o->stop));
         if (atomic_load(&o->stop)) break;
@@ -2072,9 +2397,13 @@ mc_output *mc_output_open(const mc_output_config *cfg, mc_status_cb status_cb, v
     if (cfg->cc608 && !cfg->packet_cb) o->cc = mc_cc608_new(cfg->fps_num, cfg->fps_den);   /* 3.0.2 (#143) */
     pthread_mutex_init(&o->lock, NULL);
     pthread_mutex_init(&o->srt_lock, NULL);
+    pthread_mutex_init(&o->j_lock, NULL);
+    pthread_cond_init(&o->j_cond, NULL);
     pthread_cond_init(&o->cond, NULL);
     atomic_init(&o->stop, 0);
     atomic_init(&o->abort_io, 0);
+    atomic_init(&o->stage, 0);
+    o->vq_cap = vq_capacity(&o->cfg);
     mc_afifo_init(&o->afifo, MC_AUDIO_RATE * 2);
     o->nx = cfg->extra_audio_tracks < 0 ? 0 : (cfg->extra_audio_tracks > MC_MAX_XTRACKS ? MC_MAX_XTRACKS : cfg->extra_audio_tracks);
     for (int i = 0; i < o->nx; i++) mc_afifo_init(&o->xfifo[i], MC_AUDIO_RATE * 2);
@@ -2100,21 +2429,28 @@ void mc_output_push_video(mc_output *o, const uint8_t *bgra, int stride, int64_t
     int w = o->cfg.width, h = o->cfg.height;
     pthread_mutex_lock(&o->lock);
     if (!o->accepting) {
+        if (o->is_network && o->was_up && !atomic_load(&o->stop)) o->stats.frames_offline++;
         pthread_mutex_unlock(&o->lock);
         return;
     }
+    if (!o->need_sync && tick > o->c_in + 1) o->c_unpushed += tick - o->c_in - 1;
+    o->c_in = tick;
     if (o->need_sync) {
         o->need_sync = 0;
         o->base_tick = tick;
         vq_clear(o);
         afifo_clear_all(o);
     }
-    if (o->vq_count == VQ_SLOTS) {
+    if (give_way(o)) {
+        pthread_mutex_unlock(&o->lock);
+        return;
+    }
+    if (o->vq_count == o->vq_cap) {
         // encoder is behind: drop the oldest queued frame
         vq_drop_head(o);
-        o->stats.frames_dropped++;
+        note_drop(o);
     }
-    vslot *v = &o->vq[(o->vq_head + o->vq_count) % VQ_SLOTS];
+    vslot *v = &o->vq[(o->vq_head + o->vq_count) % o->vq_cap];
     if (!v->data) v->data = (uint8_t *)malloc((size_t)w * h * 4);
     if (!v->data) {
         pthread_mutex_unlock(&o->lock);
@@ -2124,7 +2460,9 @@ void mc_output_push_video(mc_output *o, const uint8_t *bgra, int stride, int64_t
     else
         for (int y = 0; y < h; y++) memcpy(v->data + (size_t)y * w * 4, bgra + (size_t)y * stride, (size_t)w * 4);
     v->tick = tick;
+    v->pushed_us = mc_now_us();
     o->vq_count++;
+    if (o->vq_count > o->t_queue_max) o->t_queue_max = o->vq_count;
     o->stats.queue_depth = o->vq_count;
     pthread_cond_signal(&o->cond);
     pthread_mutex_unlock(&o->lock);
@@ -2135,23 +2473,33 @@ void mc_output_push_pixelbuffer(mc_output *o, void *pixel_buffer, int64_t tick) 
     if (!o || !pixel_buffer) return;
     pthread_mutex_lock(&o->lock);
     if (!o->accepting) {
+        if (o->is_network && o->was_up && !atomic_load(&o->stop)) o->stats.frames_offline++;
         pthread_mutex_unlock(&o->lock);
         return;
     }
+    if (!o->need_sync && tick > o->c_in + 1) o->c_unpushed += tick - o->c_in - 1;
+    o->c_in = tick;
     if (o->need_sync) {
         o->need_sync = 0;
         o->base_tick = tick;
         vq_clear(o);
         afifo_clear_all(o);
     }
-    if (o->vq_count == VQ_SLOTS) {
-        vq_drop_head(o);
-        o->stats.frames_dropped++;
+    if (give_way(o)) {
+        pthread_mutex_unlock(&o->lock);
+        return;
     }
-    vslot *v = &o->vq[(o->vq_head + o->vq_count) % VQ_SLOTS];
+    if (o->vq_count == o->vq_cap || (o->vq_count >= 8 && atomic_load(&g_held) >= held_limit())) {
+        vq_drop_head(o);
+        note_drop(o);
+    }
+    vslot *v = &o->vq[(o->vq_head + o->vq_count) % o->vq_cap];
     v->pb = (void *)CFRetain((CFTypeRef)pixel_buffer);
+    held_add(&o->cfg, 1);
     v->tick = tick;
+    v->pushed_us = mc_now_us();
     o->vq_count++;
+    if (o->vq_count > o->t_queue_max) o->t_queue_max = o->vq_count;
     o->stats.queue_depth = o->vq_count;
     pthread_cond_signal(&o->cond);
     pthread_mutex_unlock(&o->lock);
@@ -2168,7 +2516,8 @@ void mc_output_push_audio_tracks(mc_output *o, const float *stereo, const float 
     if (!o || !stereo || frames <= 0) return;
     pthread_mutex_lock(&o->lock);
     if (o->accepting && !o->need_sync) {
-        o->audio_dropped += mc_afifo_write(&o->afifo, stereo, frames);
+        int64_t over = mc_afifo_write(&o->afifo, stereo, frames);
+        o->audio_dropped += over; o->stats.audio_lost += over;
         for (int i = 0; i < o->nx; i++) {
             if (extra && i < nextra && extra[i]) mc_afifo_write(&o->xfifo[i], extra[i], frames);
             else {
@@ -2182,15 +2531,41 @@ void mc_output_push_audio_tracks(mc_output *o, const float *stereo, const float 
     pthread_mutex_unlock(&o->lock);
 }
 
+/* Lock held. The holes seen in the output include what the queue dropped; until those get there, the queue's own count. */
+static int64_t lost_now(mc_output *o) {
+    int64_t h = o->c_hole - o->c_unpushed;
+    return (h > o->stats.frames_dropped ? h : o->stats.frames_dropped) + o->c_after;
+}
+
+int mc_output_timing_text(mc_output *o, char *buf, int n) {
+    if (!o || !buf || n < 1) return 0;
+    pthread_mutex_lock(&o->lock);
+    double k = o->t_n > 0 ? 1.0 / (double)o->t_n / 1000.0 : 0;
+    int r = snprintf(buf, (size_t)n, "enc=%s frames=%lld lost=%lld gave_way=%lld queue_size=%d at_cpu=%lld at_encode=%lld at_write=%lld queue_max=%lld "
+                     "encode_avg=%.2f encode_max=%.1f write_avg=%.2f write_max=%.1f wake_max=%.1f held_max_mb=%lld behind_encoder=%lld not_handed_over=%lld offline=%lld audio_lost=%lld",
+                     o->stats.encoder, (long long)o->stats.frames_encoded, (long long)lost_now(o), (long long)o->t_shed, o->vq_cap,
+                     (long long)o->t_drop[0], (long long)o->t_drop[1], (long long)o->t_drop[2], (long long)o->t_queue_max,
+                     (double)o->t_enc_sum * k, (double)o->t_enc_max / 1000, (double)o->t_mux_sum * k, (double)o->t_mux_max / 1000,
+                     (double)o->t_wake_max / 1000, (long long)(atomic_load(&g_held_max) >> 20), (long long)o->c_after, (long long)o->c_unpushed,
+                     (long long)o->stats.frames_offline, (long long)o->stats.audio_lost);
+    pthread_mutex_unlock(&o->lock);
+    return r;
+}
+
 void mc_output_get_stats(mc_output *o, mc_output_stats *st) {
     if (!o || !st) return;
     pthread_mutex_lock(&o->lock);
     *st = o->stats;
     st->queue_depth = o->vq_count;
+    st->queue_size = o->vq_cap;
+    st->frames_lost = lost_now(o);
+    st->frames_unpushed = o->c_unpushed;
     pthread_mutex_unlock(&o->lock);
 }
 
-void mc_output_close(mc_output *o) {
+void mc_output_close(mc_output *o) { mc_output_finish(o, NULL); }
+
+void mc_output_finish(mc_output *o, mc_output_stats *last) {
     if (!o) return;
     atomic_store(&o->stop, 1);
     if (o->is_network) atomic_store(&o->abort_io, 1);
@@ -2198,6 +2573,7 @@ void mc_output_close(mc_output *o) {
     pthread_cond_signal(&o->cond);
     pthread_mutex_unlock(&o->lock);
     pthread_join(o->thread, NULL);
+    if (last) mc_output_get_stats(o, last);
     vq_clear(o);
     for (int i = 0; i < VQ_SLOTS; i++) {
         pb_release(o->vq[i].pb);
@@ -2212,6 +2588,7 @@ void mc_output_close(mc_output *o) {
     free(o->format);
     free(o->vcodec);
     dq_clear(o);
+    job_end(o);                // a split's old file is complete before this returns
     free(o->dq);
     free(o->split_req);
     free(o->cur_path);

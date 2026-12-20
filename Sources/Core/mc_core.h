@@ -77,6 +77,10 @@ typedef struct {
 mc_input *mc_input_open(const mc_input_config *cfg, mc_callbacks cb);
 void mc_input_close(mc_input *in);
 void mc_input_restart(mc_input *in);       // seek to start (files)
+/* 3.0.2: Program's tick, for file playback to stay half way between two of them (render thread, every tick). */
+void mc_input_note_program_tick(int64_t due_ns, int64_t frame_ns);
+/* QC: mode 0 normal, 1 never align (start at phase_us after a tick), 2 start there, then align; drift_ppm = file clock error. */
+void mc_input_test_clip_clock(int mode, int phase_us, int drift_ppm);
 void mc_input_set_paused(mc_input *in, int paused);  // files: pause/resume playback
 void mc_input_set_loop(mc_input *in, int loop);
 void mc_input_seek(mc_input *in, int64_t position_us);              // files
@@ -176,6 +180,9 @@ typedef struct {
                                   // Falls back to capped VBR with a warning when the encoder can't do CBR.
     int cc608;                    // 3.0.2 (#143): CEA-608 closed captions in H.264 (A/53 SEI), fed by mc_output_push_cc.
                                   // 0 = off (default): the output is exactly as before.
+    int priority;                 // 3.0.2: who keeps every picture when the encoder cannot keep up: 2 = Replay and
+                                  // Program recordings, 1 = streams, 0 = everything else (gives way first),
+                                  // -1 = offline render (never gives way, never makes others)
 } mc_output_config;
 
 #define MC_MAX_XTRACKS 8
@@ -187,6 +194,7 @@ typedef struct {
     int64_t bytes_written;
     double kbps;              // measured over the last ~second
     int queue_depth;
+    int queue_size;           // 3.0.2: pictures the queue holds
     char encoder[48];
     int delay_buffered_ms;    // broadcast delay: how much is currently held back
     int delay_on_disk;        // 1 = the delay is being held on disk
@@ -195,6 +203,13 @@ typedef struct {
     int main_failed;          // the main file failed; recording continues in the backup file
     int spills;               // times the recording continued in spill_dir
     int warning_seq;          // +1 for every recording-safety warning (text: mc_output_last_warning)
+    /* 3.0.2: what is missing in the file or stream, whoever lost it: counted from the pictures that come out, not where
+       one was thrown away (the encoder itself, a wrong size, a held packet that cannot be read back …). */
+    int64_t frames_lost;      // pictures handed over that did not get out (>= frames_dropped)
+    int64_t frames_unpushed;  // ticks no picture was handed over for (the render thread skipped them)
+    int64_t frames_offline;   // streams: pictures made while the connection was down
+    int close_errors;         // finished files (also parts of a split recording, backups) whose end could not be written
+    int64_t audio_lost;       // sound (frames of 48 kHz) thrown away because the encoder or the disk was behind
 } mc_output_stats;
 
 mc_output *mc_output_open(const mc_output_config *cfg, mc_status_cb status, void *user);
@@ -205,6 +220,8 @@ void mc_output_push_pixelbuffer(mc_output *out, void *pixel_buffer, int64_t tick
 void mc_output_push_audio(mc_output *out, const float *stereo, int frames);
 /* Multitrack: main stereo + cfg.extra_audio_tracks extra stereo buffers, pushed together (sample-aligned). */
 void mc_output_push_audio_tracks(mc_output *out, const float *stereo, const float *const *extra, int nextra, int frames);
+/* One line of timing counters (QC): where frames waited and where lost ones were held up. */
+int mc_output_timing_text(mc_output *o, char *buf, int n);
 void mc_output_get_stats(mc_output *out, mc_output_stats *stats);
 int mc_output_srt_stats(mc_output *out, mc_srt_stats *stats);   /* 1 = connected SRT session */
 void mc_output_close(mc_output *out);
@@ -255,11 +272,33 @@ typedef struct {
     int64_t queued_bytes, max_queued_bytes, queue_capacity;
     int64_t dropped_packets, dropped_bytes;   // queue full (disk too slow)
     int64_t write_errors;                     // disk write failed even after recycling the oldest segment
+    int64_t written_bytes;                    // everything ever put on disk (also what the limit deleted since)
+    int64_t delete_bytes, delete_bytes_most;  // their size: how far the buffer is over its set size (now / most)
+    int delete_waiting, delete_most;          // dropped files not deleted yet (now / most): the disk deletes slowly
 } mc_replay_store_stats;
 void mc_replay_store_get_stats(mc_replay_store *st, mc_replay_store_stats *stats);
 /* Oldest / newest frame held for a stream (-1 = none). */
 int64_t mc_replay_store_first(mc_replay_store *st, int stream);
 int64_t mc_replay_store_last(mc_replay_store *st, int stream);
+int64_t mc_replay_store_newest(mc_replay_store *st, int stream);
+/* QC: frame numbers missing between the first and last stored frame of a stream (reads the whole index: not while on air). */
+/* QC: every Replay step that took over 6 ms (when, what, us), kept while on. kind: see mc_replay.c. */
+void mc_replay_slow_on(int on);
+void mc_replay_slow_note(int kind, int64_t t0_ns);
+int mc_replay_slow_dump(const char *path);
+/* 3.0.2: `deck` (0/1) plays `stream` forward from `frame` on: keep its next packets in memory. frame -1 = no longer. */
+void mc_replay_store_ahead(mc_replay_store *st, int deck, int stream, int64_t frame);
+int64_t mc_replay_store_ahead_bytes(mc_replay_store *st);
+/* QC: recordings: each file's write once a second / each delay segment deleted or split file completed takes this much longer;
+   inline_clean 1 = clean up on the output thread, as before 3.0.2 */
+/* As mc_output_close; `last` (may be NULL) gets the counters after the encoder is empty and the file is complete. */
+void mc_output_finish(mc_output *o, mc_output_stats *last);
+void mc_output_debug_slow_disk(int write_ms, int clean_ms, int inline_clean);
+void mc_output_debug_index(int in_memory);   /* QC: 1 = recordings keep their index in memory (ffmpeg's way), 0 = mc_movie.c makes it */
+void mc_output_debug_slow_every(int n);      /* only every n-th of these writes is slow */
+void mc_replay_debug_slow_deletes(int ms);               /* QC: every file takes this much longer to delete */
+void mc_replay_debug_slow_reads(int ms, int every);      /* QC: simulates a disk that answers late */
+int64_t mc_replay_store_holes(mc_replay_store *st, int stream, int64_t *stored);
 /* Reads the packet for the newest frame <= `frame` into `*data` (malloc'd, caller frees). Returns size or -1. */
 int mc_replay_store_read(mc_replay_store *st, int stream, int64_t frame, uint8_t **data, int64_t *got_frame);
 /* Ring buffer: keep total bytes <= max_bytes by deleting the oldest segments (all streams together). 0 = no limit. */
@@ -267,6 +306,11 @@ void mc_replay_store_set_limit(mc_replay_store *st, int64_t max_bytes);
 /* 3.0.2 (Replay Simple Delay): never delete a segment holding frames >= frame — neither for the limit (the store
    stays over it) nor on a full disk (the new write fails, counted in write_errors). -1 = protect nothing (Replay). */
 void mc_replay_store_protect_from(mc_replay_store *st, int64_t frame);
+/* 3.0.2: the same for what a playing deck or one on air still needs, as long as there is room. Pressure: 0 = room; 1 = 12 GB
+   over the limit, together with files not deleted yet (nothing changes); 2 = the volume has under 6 GB, it has to close up; 3 = under 3 GB, nothing is protected (the recordings come first). */
+void mc_replay_store_protect_deck(mc_replay_store *st, int64_t frame);
+int mc_replay_store_pressure(mc_replay_store *st);
+void mc_replay_debug_room(int64_t most, int64_t free_bytes);     /* test: another cap than 12 GB, another free space (0, -1 = real) */
 int64_t mc_replay_store_bytes(mc_replay_store *st);
 /* Deletes everything (keeps the store open). */
 void mc_replay_store_clear(mc_replay_store *st);

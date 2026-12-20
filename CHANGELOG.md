@@ -2,12 +2,12 @@
 
 Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix/releases). Back to the [README](README.md) · [한국어](CHANGELOG.ko.md)
 
-## 3.0.2 — Simple Delay, closed captions (draft)
+## 3.0.2 — Delay, closed captions (draft)
 
 _Not released yet_
 
 **New**
-- **Simple Delay in Replay**: each Replay channel (A / B) can play the Replay recording N s / min / h behind live through the same Replay A / B inputs. Incoming and going-out pictures, distance from live, delayed and live TC, Hold, ±10 s, LIVE (non-modal question when on Program), Lock, CAM 1–4, Mark In / Out on the delayed picture. The maximum is what the Replay buffer keeps (also in Settings › Storage); auto-delete never removes the delay window; recording off is explained, with a button to start it. Monitor tab with "Apply the same delay to both". API and Companion actions and state. Thanks to Doug (PokerGO) for the idea.
+- **Delay in Replay**: each Replay channel (A / B) can play the Replay recording N s / min / h behind live through the same Replay A / B inputs. Incoming and going-out pictures, distance from live, delayed and live TC, Hold, ±10 s, LIVE (non-modal question when on Program), Lock, CAM 1–4, Mark In / Out on the delayed picture. The maximum is what the Replay buffer keeps (also in Settings › Storage); auto-delete never removes the delay window; recording off is explained, with a button to start it. Monitor tab with "Apply the same delay to both". API and Companion actions and state. Thanks to Doug (PokerGO) for the idea.
 - **CAM buttons per channel** under each Replay picture (Decks A·B and Monitor tabs): the source name, one click switches that channel's angle.
 - **Closed captions (CEA-608)** in H.264 streams and recordings (#143, basvcds).
 - First-launch pointer to Turn On Features, option to open it after [New] (#142, otiumvisuals).
@@ -22,10 +22,17 @@ _Not released yet_
 
 **Fixed**
 - With the interface zoomed (e.g. 80%), clicks inside input tiles (Cut, overlay keys, ⚙) were lost (#149, otiumvisuals).
+- **Replay and Delay, picture and sound** (273):
+  - every frame goes out once: Program could repeat one replay frame and skip the next now and then;
+  - replay sound goes out with its picture (it was about 130 ms late);
+  - working on one channel no longer disturbs the other channel's picture;
+  - jumps and camera changes crossfade the sound over 5 ms.
+- **Lost frames in recordings and Replay** (276): a busy video encoder could drop frames without telling. The encoder is now set up to work faster, recordings wait longer for it, and past its limit the main recording and Replay keep their frames first. Lost frames go to the log and the API (`encoderLoss`, `framesLost`).
+- **Replay records up to 1080p** (276): with a larger program (4K) it is scaled down for recording and back up on Program.
 - Review fixes (266):
-  - Simple Delay:
+  - Delay:
     - a loaded project applies its delay;
-    - the Lock button shows orange when locked; Lock also holds the Replay / Simple Delay mode;
+    - the Lock button shows orange when locked; Lock also holds the Replay / Delay mode;
     - switching the mode on air asks first;
     - −10 s down to 0 asks like LIVE;
     - Mark In / Out on different channels no longer pair;

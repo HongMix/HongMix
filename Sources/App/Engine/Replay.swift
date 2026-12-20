@@ -58,8 +58,8 @@ struct ReplaySettings: Codable, Equatable {
     var assignedCount: Int { slots.compactMap { $0 }.count }
     var isProRes: Bool { codec.hasPrefix("prores") }
     var isHEVC: Bool { codec == "hevc" }
-    /// Decoder family for a stored session: 0 = H.264, 1 = ProRes, 2 = HEVC.
-    static func codecKind(_ codec: String) -> Int { codec.hasPrefix("prores") ? 1 : (codec == "hevc" ? 2 : 0) }
+    /// Decoder family for a stored session: 0 = H.264, 1 = ProRes Proxy, 2 = HEVC, 3 = ProRes LT.
+    static func codecKind(_ codec: String) -> Int { codec == "prores_lt" ? 3 : codec.hasPrefix("prores") ? 1 : (codec == "hevc" ? 2 : 0) }
     /// Value for mc_output_config.video_kbps (negative = constant quality).
     var encoderKbps: Int32 { isHEVC ? -Int32(hevcQuality) : Int32(quality) }
 
@@ -216,12 +216,156 @@ struct ReplayStatus: Equatable {
     var delayWarning: String?       // 3.0.2: the buffer can no longer keep a running delay comfortably
 }
 
+/// 3.0.2: pictures the video encoders lost, since HongMix started. One log line per second and output while it
+/// happens; the totals are in the API state (<encoderLoss>).
+enum EncoderLoss {
+    enum Kind: String, CaseIterable {
+        case replay, recording, stream, multiCorder
+        case fileEnd                                 // files whose end could not be written
+        case replayDisk, streamOffline, sound        // packets the replay disk was too slow for; pictures while not connected; ms of sound
+    }
+    private static let lock = NSLock()
+    private static var seen: [UInt: Int64] = [:]            // running encoder -> count already reported
+    private static var totals: [Kind: Int64] = [:]
+    private static var last: Date?
+
+    static func note(_ kind: Kind, key: UInt, name: String, lost: Int64, closing: Bool = false) {
+        lock.lock()
+        let new = lost - (seen[key] ?? 0)
+        if closing { seen[key] = nil } else if new != 0 { seen[key] = lost }
+        if new > 0 { totals[kind, default: 0] += new; last = Date() }
+        lock.unlock()
+        guard new > 0 else { return }
+        switch kind {
+        case .replayDisk: AppLog.info("REPLAY DISK LOST FOOTAGE: \(name): \(new) packets (since it started: \(lost)) - the disk was too slow or a write failed")
+        case .fileEnd: AppLog.info("FILE NOT COMPLETE: \(name): the end of \(new) file(s) could not be written")
+        case .streamOffline: AppLog.info("STREAM NOT CONNECTED: \(name): \(new) frames not sent (since it started: \(lost))")
+        case .sound: AppLog.info("SOUND LOST: \(name): \(new) ms (since it started: \(lost) ms) - the encoder or the disk was behind")
+        default: AppLog.info("ENCODER LOST FRAMES: \(name): \(new) (since it started: \(lost)) - the video encoder could not keep up")
+        }
+    }
+
+    /// Files still being completed after a stop. Quitting right after "Stop" did not wait for them.
+    private static let closing = DispatchGroup()
+    static func closeLater(_ work: @escaping () -> Void) {
+        closing.enter()
+        DispatchQueue.global(qos: .userInitiated).async { work(); closing.leave() }
+    }
+    static func waitForFiles(until t: DispatchTime) {
+        if closing.wait(timeout: t) == .timedOut { NSLog("[output] a file was still being completed at quit (stalled disk?) - not waiting") }
+    }
+
+    /// Recordings get their index after the stop (mc_movie.c). What is not ready in time stays as it was recorded: whole, in fragments.
+    static func waitForIndexes(until t: DispatchTime) {
+        let now = DispatchTime.now().uptimeNanoseconds, left = t.uptimeNanoseconds > now ? (t.uptimeNanoseconds - now) / 1_000_000 : 0
+        let n = mc_movie_finish_wait(Int32(min(left, 12_000)))
+        if n > 0 { AppLog.info("Quit: \(n) recording(s) left in fragments, not indexed yet (nothing is lost)") }
+    }
+    static func logIndexes() {
+        mc_movie_finish_log { path, result, info in
+            guard let path, let i = info?.pointee, result != 1 else { return }
+            let name = (String(cString: path) as NSString).lastPathComponent
+            if result == 0 {
+                AppLog.info("Recording \(name): index ready in \(i.total_us / 1000) ms (\(i.fragments) fragments, \(i.index_bytes / 1024) KB)")
+            } else {
+                let why = withUnsafeBytes(of: i.why) { String(cString: $0.bindMemory(to: CChar.self).baseAddress!) }
+                AppLog.error("Recording \(name) stays in fragments, nothing is lost: \(why)")
+            }
+        }
+    }
+
+    /// Closes the output and counts what it lost up to its very last picture.
+    static func close(_ kind: Kind, _ output: OpaquePointer, name: String) {
+        var st = mc_output_stats(); mc_output_finish(output, &st)
+        note(kind, output: output, name: name, stats: st, closing: true)
+        guard st.close_errors > 0 else { return }
+        note(.fileEnd, key: UInt(bitPattern: output) &+ 3, name: name, lost: Int64(st.close_errors), closing: true)
+        // after a stop nobody reads this output's warnings any more: the same line the recording safety warnings use
+        DispatchQueue.main.async { SwitcherEngine.main?.lastMessage = "⚠︎ \(name): \(L("이전 녹화 파일 마무리 중 쓰기 실패"))" }
+    }
+
+    /// Everything one output can lose, from its counters.
+    static func note(_ kind: Kind, output: OpaquePointer, name: String, stats st: mc_output_stats, closing: Bool = false) {
+        let k = UInt(bitPattern: output)
+        note(kind, key: k, name: name, lost: st.frames_lost, closing: closing)
+        note(.sound, key: k &+ 1, name: name, lost: st.audio_lost / 48, closing: closing)
+        if kind == .stream { note(.streamOffline, key: k &+ 2, name: name, lost: st.frames_offline, closing: closing) }
+    }
+
+    static func total(_ k: Kind) -> Int64 { lock.lock(); defer { lock.unlock() }; return totals[k] ?? 0 }
+    static var lastDate: Date? { lock.lock(); defer { lock.unlock() }; return last }
+}
+
+/// 3.0.2: scales one Replay camera to the recorded size (program larger than 1080p) off the render thread, in order.
+final class ReplayFeed {
+    let width: Int, height: Int
+    private let queue: DispatchQueue
+    private let scaler: OutputScaler
+    private let lock = NSLock()
+    private var waiting = 0
+    private var count: Int64 = 0
+    private let name: String
+
+    init(cam: Int, width: Int, height: Int) {
+        self.width = width; self.height = height
+        name = "Replay CAM \(cam + 1) (scaling)"
+        queue = DispatchQueue(label: "replay.scale.\(cam + 1)", qos: .userInteractive)
+        scaler = OutputScaler(width: width, height: height)
+    }
+
+    /// Render thread: never waits. The caller closes `out` only after drain().
+    func push(_ pb: CVPixelBuffer, to out: OpaquePointer, tick: Int64) {
+        lock.lock(); let full = waiting >= 8; if !full { waiting += 1 }; lock.unlock()
+        if full { lost(); return }
+        queue.async { [self] in
+            if let s = scaler.scale(pb) { mc_output_push_pixelbuffer(out, Unmanaged.passUnretained(s).toOpaque(), tick) } else { lost() }
+            lock.lock(); waiting -= 1; lock.unlock()
+        }
+    }
+
+    func drain() { queue.sync {} }
+
+    private func lost() {
+        lock.lock(); count += 1; let n = count; lock.unlock()
+        let key = UInt(bitPattern: Unmanaged.passUnretained(self).toOpaque()), name = name
+        DispatchQueue.main.async { EncoderLoss.note(.replay, key: key, name: name, lost: n) }
+    }
+}
+
 /// 3.0.2 Simple Delay: what a channel asks the operator (in the window, never a modal dialog).
 enum ReplayDelayPending: Equatable {
     case change(seconds: Double)                                     // the channel is on air
     case live                                                        // LIVE on air
     case tooBig(seconds: Double, needed: Int64, usable: Int64, max: Double)
     case mode(delay: Bool)                                           // 3.0.2 review: Replay ↔ Simple Delay on air
+}
+
+/// 3.0.2: how much Replay really writes per camera. The larger of the last 3 minutes and the whole recording; up at once,
+/// down slowly (1 % every 10 s), so the numbers and the longest delay do not jump about. Needs a minute of recording.
+struct ReplaySizeMeter {
+    static let audioTrack = 48_000.0 * 8           // bytes per second: stereo, 32 bit float
+    private var key = "", run = ""
+    private var rows: [(t: Double, bytes: Int64)] = []
+    private var value: Double?                     // video bytes per second and camera
+    private var changed = 0.0
+
+    func perCamera(_ k: String) -> Double? { k == key ? value : nil }
+
+    mutating func add(key k: String, run r: String, cameras: Int, written: Int64, now: Double) {
+        if k != key || r != run { self = ReplaySizeMeter(); key = k; run = r }       // another camera, format or recording
+        guard cameras > 0 else { self = ReplaySizeMeter(); return }                   // stopped
+        if let l = rows.last, now - l.t < 0.9 { return }
+        rows.append((now, written))
+        guard let first = rows.first, now - first.t >= 60, written > first.bytes else { return }
+        let n = Double(cameras), sound = Self.audioTrack * (n + 1)
+        func rate(_ a: (t: Double, bytes: Int64)) -> Double { max(0, (Double(written - a.bytes) / (now - a.t) - sound) / n) }
+        let recent = rows.first { now - $0.t <= 180 } ?? first
+        let seen = max(rate(first), now - recent.t >= 60 ? rate(recent) : 0)
+        if rows.count > 400 { rows.removeSubrange(1..<200) }                          // the first one stays: the whole recording
+        guard let v = value else { value = seen; changed = now; return }
+        if seen > v * 1.02 { value = seen; changed = now }
+        else if seen < v * 0.98, now - changed >= 10 { value = max(seen, v * 0.99); changed = now }
+    }
 }
 
 /// 3.0.2 Simple Delay: durations as people read them ("3시간 50분" / "3 h 50 min", "30초" / "30 s").
@@ -280,13 +424,13 @@ extension ReplayInput {
         upcomingLock.unlock()
         guard let u = u else { return }
         video.ingest(pixelBuffer: u.pb)
-        ReplayTrace.note(.rescue, u.frame)
+        ReplayTrace.note(channel == 0 ? .rescue : .rescueB, u.frame)
     }
 }
 
 /// QC only (API TestReplayTrace): when Program picks its pictures, when a frame is recorded, when Deck A hands one over.
 enum ReplayTrace {
-    enum Kind: Int { case pick = 0, hook, show, camStart, camHook, rescue }
+    enum Kind: Int { case pick = 0, hook, show, camStart, camHook, rescue, showB, rescueB, slowTick, early, earlyB, behind }
     nonisolated(unsafe) static var on = false
     private static let lock = NSLock()
     nonisolated(unsafe) private static var rows: [(Int, Double, Int64)] = []
@@ -295,11 +439,12 @@ enum ReplayTrace {
         let t = CACurrentMediaTime()
         lock.lock(); rows.append((k.rawValue, t, v)); lock.unlock()
     }
-    static func start() { lock.lock(); rows.removeAll(); rows.reserveCapacity(400_000); lock.unlock(); on = true }
+    static func start() { mc_replay_slow_on(1); lock.lock(); rows.removeAll(); rows.reserveCapacity(400_000); lock.unlock(); on = true }
     static func dump(_ path: String) -> Bool {
         on = false
+        _ = mc_replay_slow_dump(path + ".slow.csv")
         lock.lock(); let r = rows; rows = []; lock.unlock()
-        let names = ["pick", "hook", "show", "camStart", "camHook", "rescue"]
+        let names = ["pick", "hook", "show", "camStart", "camHook", "rescue", "showB", "rescueB", "slowTick", "early", "earlyB", "behind"]
         let text = r.map { "\(names[$0.0]),\(String(format: "%.6f", $0.1)),\($0.2)" }.joined(separator: "\n")
         return (try? text.write(toFile: path, atomically: true, encoding: .utf8)) != nil
     }
@@ -396,6 +541,7 @@ final class ReplayEngine: ObservableObject {
     /// still hold it has finished (closing it mid-push freed it under the render thread).
     private var hooksStarted: UInt64 = 0, hooksFinished: UInt64 = 0
     private var sinks = [OpaquePointer?](repeating: nil, count: ReplayEngine.cams)
+    private var feeds: [ReplayFeed] = []         // 3.0.2 (lock): one per CAM when the program is larger than 1080p, else empty
     private var recCameras = [UUID?](repeating: nil, count: ReplayEngine.cams)   // source of each CAM slot
     private var recCodec = "h264"
     private var liveFrames = [CVPixelBuffer?](repeating: nil, count: ReplayEngine.cams)
@@ -429,6 +575,50 @@ final class ReplayEngine: ObservableObject {
     static let qcTimerOnly = ProcessInfo.processInfo.environment["HONGMIX_QC_REPLAY_TIMER"] == "1"   // QC A/B: the old clock
     private static let qcLateMs = UInt32(ProcessInfo.processInfo.environment["HONGMIX_QC_REPLAY_LATE_MS"] ?? "") ?? 0   // QC: a busy Mac
     private var qcTicks = 0
+    /// 3.0.2: a deck that has caught up with the recording cannot show the newest picture: it is still being compressed (3
+    /// pictures as a rule; 11 to 12 with nine HEVC encoders at work). Asking too early gave the picture before it: one
+    /// repeated, the next one skipped. Every tick notes how far the recording of each camera is behind; a deck stays one
+    /// picture further back than the worst of the last 10 to 20 s, and from the start no less than the most measured for the
+    /// format. Both decks share one distance, so A and B at the edge show the same moment. At the edge it only ever steps back: closing up again
+    /// would skip pictures on air. That waits until the user moves the deck or it has left the edge.
+    /// An encoder has at most 60 pictures waiting (VQ_SLOTS; 49 measured with nine H.264 encoders, which lost pictures by then).
+    /// Further back the deck does not go: it then shows the newest picture there is.
+    private static let edgeMost: Int64 = 62
+    private static func edgeStart(_ kind: Int) -> Int64 { kind == 1 || kind == 3 ? 6 : 12 }       // most measured on 282: ProRes 5, H.264 and HEVC 12 (nine encoders)
+    nonisolated(unsafe) static var qcEdge: Int64?   // QC: TestReplayTrace Value=edge=<pictures> (0 = as before)
+    private var behind: Int64 = 0, atEdge: [(pos: Double, cam: Int)?] = [nil, nil]      // player queue
+    private var lagNow = [Int64](repeating: 0, count: ReplayEngine.cams), lagBefore = [Int64](repeating: 0, count: ReplayEngine.cams), lagTicks = 0
+    /// Player queue, each tick, for the cameras being recorded (`h` = the tick just taken in).
+    private func noteLag(_ st: OpaquePointer, _ h: Int64) {
+        lagTicks += 1
+        if lagTicks >= Int(10 * fps) { lagTicks = 0; lagBefore = lagNow; lagNow = lagNow.map { _ in 0 } }
+        for k in 0..<Self.cams where recCams[k] {
+            let last = mc_replay_store_newest(st, Int32(k))
+            if last >= 0, h - last <= Self.edgeMost { lagNow[k] = max(lagNow[k], h - last) }
+        }
+    }
+    /// Start of a tick: one distance for both decks. `states` before they move.
+    private func setBehind(_ st: OpaquePointer, _ h: Int64, _ states: [ChannelState], _ kind: Int) {
+        if let q = Self.qcEdge { behind = q; return }
+        for c in 0..<2 {        // the user moved it, or changed its angle
+            if let e = atEdge[c], states[c].live || states[c].delay || !states[c].playing || e.pos != states[c].pos || e.cam != min(states[c].camera, Self.cams - 1) { atEdge[c] = nil }
+        }
+        let held = atEdge.compactMap { $0?.cam }
+        if held.isEmpty {       // any camera may be picked next: the slowest one counts
+            behind = min(Self.edgeMost, max(Self.edgeStart(kind), (0..<Self.cams).map { recCams[$0] ? max(lagNow[$0], lagBefore[$0]) + 1 : 0 }.max() ?? 0))
+            return
+        }
+        for k in held where recordingCam(k) {
+            let last = mc_replay_store_last(st, Int32(k))
+            if last >= 0, h - last > behind, behind < Self.edgeMost {
+                behind = min(Self.edgeMost, h - last)
+                ReplayTrace.note(.behind, behind)
+            }
+        }
+    }
+    private var deckTight = false                   // lock: the last thing logged about it
+    private var onAirDeck = [false, false]          // lock: what delayOnAir said last (main thread, once a second)
+    private var earlyCount = 0, gapCount = 0        // lock: pictures asked for too early / never recorded (an older one stands in)
     private static let ahead: Int64 = 3             // pictures (and frames of sound) in reserve against a late player
     private var decoders: [OpaquePointer?] = [nil, nil]
     private var decoderKind = -1
@@ -568,10 +758,12 @@ final class ReplayEngine: ObservableObject {
         }
         if !closing.isEmpty {
             let mark = hooksMark()
+            lock.lock(); let scale = feeds; lock.unlock()
             encoderCloses.enter()
             DispatchQueue.global(qos: .userInitiated).async {
                 if self.waitForHooks(mark, store: st) {
-                    for (o, s) in closing { mc_output_close(o); if let s = s { mc_replay_sink_free(s) } }
+                    scale.forEach { $0.drain() }
+                    for (o, s) in closing { Self.closeEncoder(o, nil); if let s = s { mc_replay_sink_free(s) } }
                 }
                 self.encoderCloses.leave()
             }
@@ -580,6 +772,18 @@ final class ReplayEngine: ObservableObject {
     }
 
     // MARK: Recording
+
+    /// 3.0.2: Replay records at most 1080p worth of pixels (counted in pixels, so vertical programs too), at the
+    /// program's frame rate. 4K on several cameras at once is more than the Mac's video encoder keeps up with.
+    static func recordFormat(_ f: VideoFormat) -> VideoFormat {
+        let limit = 1920 * 1080
+        guard f.width * f.height > limit else { return f }
+        let k = (Double(limit) / Double(f.width * f.height)).squareRoot()
+        var r = f
+        r.width = Int((Double(f.width) * k).rounded()) & ~1
+        r.height = Int((Double(f.height) * k).rounded()) & ~1
+        return r
+    }
 
     private func openEncoder(slot k: Int, store st: OpaquePointer) -> (OpaquePointer, OpaquePointer?)? {
         guard let sink = mc_replay_sink_new(st, Int32(k)) else { return nil }
@@ -593,6 +797,7 @@ final class ReplayEngine: ObservableObject {
         cfg.pixelbuffer_input = 1
         cfg.packet_cb = mc_replay_sink_cb
         cfg.packet_user = UnsafeMutableRawPointer(sink)
+        cfg.priority = 2                        // 3.0.2: Replay keeps every picture before other outputs do
         let u = strdup("replay:"), f = strdup("null"), v = strdup(recCodec)
         cfg.url = UnsafePointer(u); cfg.format = UnsafePointer(f); cfg.video_codec = UnsafePointer(v)
         let h = mc_output_open(&cfg, nil, nil)
@@ -607,7 +812,7 @@ final class ReplayEngine: ObservableObject {
         if clearing { return L("리플레이를 지우는 중입니다 — 잠시 뒤 다시 누르세요") }
         let slots = settings.slots.map { id in id.flatMap { e.input(withID: $0) != nil ? $0 : nil } }
         guard slots.contains(where: { $0 != nil }) else { return L("리플레이 소스(CAM 1–4)를 먼저 고르세요") }
-        let fmt = e.format
+        let fmt = Self.recordFormat(e.format)
         lock.lock()
         let sameSetup = store != nil && recCodec == settings.codec && format.width == fmt.width && format.height == fmt.height
             && format.fpsNum == fmt.fpsNum && format.fpsDen == fmt.fpsDen
@@ -644,7 +849,7 @@ final class ReplayEngine: ObservableObject {
             let perSecond = settings.kbpsPerCamera(width: fmt.width, height: fmt.height, fps: fmt.fps) * 1000 / 8
                 * Double(Self.cams) + 48_000 * 8 * Double(Self.cams + 1)
             let queueBytes = Int64(min(512e6, max(64e6, perSecond * 2.5)))
-            guard let st = mc_replay_store_open2(dir, Self.streamCount, Int32((60 * fps).rounded()), queueBytes, 0) else {
+            guard let st = mc_replay_store_open2(dir, Self.streamCount, Int32((Self.segmentSeconds * fps).rounded()), queueBytes, 0) else {
                 return L("리플레이 저장소를 열 수 없음")
             }
             storeDir = dir
@@ -660,7 +865,12 @@ final class ReplayEngine: ObservableObject {
             events.removeAll()
             pendingIn = nil
         }
+        let needScale = fmt.width != e.format.width || fmt.height != e.format.height
         lock.lock()
+        if !needScale { feeds = [] }
+        else if feeds.first.map({ $0.width != fmt.width || $0.height != fmt.height }) ?? true {
+            feeds = (0..<Self.cams).map { ReplayFeed(cam: $0, width: fmt.width, height: fmt.height) }
+        }
         recCameras = slots
         needAnchor = true
         let st = store
@@ -674,6 +884,8 @@ final class ReplayEngine: ObservableObject {
             }
         }
         guard opened > 0 else { return L("리플레이 인코더를 시작할 수 없음") }
+        recSizeKey = sizeKey(fmt)
+        sizeMeter = ReplaySizeMeter()
         recording = true
         recordingStartedAt = Date()
         refreshLimit()
@@ -690,7 +902,7 @@ final class ReplayEngine: ObservableObject {
     func stopRecording() {
         guard recording else { return }
         lock.lock()
-        let o = outs, s = sinks
+        let o = outs, s = sinks, scale = feeds
         outs = Array(repeating: nil, count: Self.cams)
         sinks = Array(repeating: nil, count: Self.cams)
         let mark = hooksStarted
@@ -700,7 +912,8 @@ final class ReplayEngine: ObservableObject {
         encoderCloses.enter()
         DispatchQueue.global(qos: .userInitiated).async {
             if self.waitForHooks(mark, store: st) {
-                for h in o.compactMap({ $0 }) { mc_output_close(h) }      // flushes the last frames into the store
+                scale.forEach { $0.drain() }
+                for (k, h) in o.enumerated() { if let h { Self.closeEncoder(h, k) } }   // flushes the last frames into the store
                 for k in s.compactMap({ $0 }) { mc_replay_sink_free(k) }
             }
             self.encoderCloses.leave()
@@ -852,7 +1065,7 @@ final class ReplayEngine: ObservableObject {
     func renderHook(tick: Int64, audio: UnsafePointer<Float>, frames n: Int,
                     sourceAudio: (UUID) -> UnsafePointer<Float>?, render: (UUID) -> CVPixelBuffer?) {
         lock.lock()
-        let cams = recCameras, o = outs, st = store
+        let cams = recCameras, o = outs, st = store, scale = feeds
         if st != nil { hooksStarted += 1 }
         lock.unlock()
         guard let st = st else { return }
@@ -862,7 +1075,8 @@ final class ReplayEngine: ObservableObject {
             guard let id = cams[k], let pb = render(id) else { continue }
             live[k] = pb
             if let out = o[k] {
-                mc_output_push_pixelbuffer(out, Unmanaged.passUnretained(pb).toOpaque(), tick)
+                if k < scale.count { scale[k].push(pb, to: out, tick: tick) }
+                else { mc_output_push_pixelbuffer(out, Unmanaged.passUnretained(pb).toOpaque(), tick) }
                 recordingNow = true
             }
         }
@@ -1018,6 +1232,11 @@ final class ReplayEngine: ObservableObject {
     func refreshStatus() {
         lock.lock()
         let st = store, cams = recCameras.compactMap { $0 }.count, h = head
+        for (k, o) in outs.enumerated() {
+            guard let o else { continue }
+            var es = mc_output_stats(); mc_output_get_stats(o, &es)
+            EncoderLoss.note(.replay, key: UInt(bitPattern: o), name: "Replay CAM \(k + 1)", lost: es.frames_lost)
+        }
         if let st = st {
             // drop clock anchors older than the oldest footage (keep the one that covers it)
             let first = firstFrame(st)
@@ -1036,7 +1255,11 @@ final class ReplayEngine: ObservableObject {
             // The disk could not keep up (queue full → packets dropped) or failed: say so, never stall the program.
             var qs = mc_replay_store_stats()
             mc_replay_store_get_stats(st, &qs)
+            lock.lock(); let ids = recCameras.map { $0?.uuidString ?? "-" }.joined(), codec = recCodec; lock.unlock()
+            sizeMeter.add(key: recSizeKey,          // as recorded, whatever the settings say by now
+                          run: "\(UInt(bitPattern: st)) \(ids) \(codec)", cameras: cams, written: qs.written_bytes, now: CACurrentMediaTime())
             var problems: [String] = []
+            EncoderLoss.note(.replayDisk, key: UInt(bitPattern: st), name: "Replay", lost: qs.dropped_packets + qs.write_errors)
             if qs.dropped_packets > 0 { problems.append(Lf("리플레이 디스크가 느려 패킷 %@개를 버림", "\(qs.dropped_packets)")) }
             if qs.write_errors > 0 { problems.append(Lf("리플레이 디스크 쓰기 실패 %@회", "\(qs.write_errors)")) }
             s.error = problems.isEmpty ? nil : problems.joined(separator: " · ")
@@ -1048,6 +1271,7 @@ final class ReplayEngine: ObservableObject {
             }
         } else {
             s.bufferedSeconds = 0; s.bytes = 0; s.error = nil
+            sizeMeter = ReplaySizeMeter()
         }
         s.free = cachedFreeSpace() ?? status.free
         delayStatus(&s)
@@ -1058,12 +1282,27 @@ final class ReplayEngine: ObservableObject {
     }
 
     /// Estimated recording time for the given settings and disk (shown before recording starts).
+    /// What was measured holds only for this: format, size, rate, and the same recording (a new one starts over).
+    private func sizeKey(_ fmt: VideoFormat) -> String {
+        "\(settings.codec) \(settings.encoderKbps) \(fmt.width)x\(fmt.height) \(fmt.fps)"
+    }
+    private var sizeMeter = ReplaySizeMeter()      // main thread
+    /// QC (API TestReplayTrace Value=size): what the window says now.
+    var qcSize: String {
+        let n = recCameras.compactMap { $0 }.count, e = estimate(cameras: max(1, n > 0 ? n : settings.assignedCount))
+        return "perHour=\(e.perHour) hours=\(e.hours) free=\(e.free) measured=\(sizeMeter.perCamera(sizeKey(Self.recordFormat(engine?.format ?? format))) ?? 0) delayMax=\(delayMaxSeconds() ?? -1) warning=\(status.delayWarning ?? "")"
+    }
+    private var recSizeKey = ""                    // main thread: sizeKey of the recording that runs
+
     func estimate(cameras: Int) -> (perHour: Int64, hours: Double, free: Int64) {
-        let fmt = engine?.format ?? format
+        let fmt = engine.map { Self.recordFormat($0.format) } ?? format
         let free = cachedFreeSpace() ?? status.free
         let kbps = settings.kbpsPerCamera(width: fmt.width, height: fmt.height, fps: fmt.fps)
-        let videoBytesPerSec: Double = kbps * 1000 / 8 * Double(max(1, cameras))
-        let perHour = Int64((videoBytesPerSec + 48_000 * 8) * 3600)
+        // 3.0.2: sound is one track for Program and one per camera (it counted one in all), and once a minute is recorded
+        // what really went to disk counts, not the table: HEVC at constant quality takes far more for a detailed picture.
+        let n = Double(max(1, cameras))
+        let videoBytesPerSec: Double = (sizeMeter.perCamera(sizeKey(fmt)) ?? kbps * 1000 / 8) * n
+        let perHour = Int64((videoBytesPerSec + ReplaySizeMeter.audioTrack * (n + 1)) * 3600)
         let afterReserve: Int64 = free - ReplayEngine.reserve
         let usable: Int64 = settings.maxGB > 0 ? min(Int64(settings.maxGB * 1e9), afterReserve) : afterReserve
         let hours: Double = perHour > 0 ? Double(max(0, usable)) / Double(perHour) : 0
@@ -1086,6 +1325,31 @@ final class ReplayEngine: ObservableObject {
         k.resume()
         lock.lock(); kick = k; lock.unlock()
     }
+
+    /// 3.0.2: closes a CAM's encoder; pictures it lost go to the log and the API (EncoderLoss). cam nil = a CAM removed while recording.
+    private static func closeEncoder(_ o: OpaquePointer, _ cam: Int?) {
+        EncoderLoss.close(.replay, o, name: cam.map { "Replay CAM \($0 + 1)" } ?? "Replay")
+    }
+
+    /// QC: stored pictures and missing frame numbers per CAM ("stored/missing").
+    func qcHoles() -> String {
+        lock.lock(); defer { lock.unlock() }
+        return (0..<Self.cams).map { var n: Int64 = 0; let m = mc_replay_store_holes(store, Int32($0), &n); return "\(n)/\(m)" }.joined(separator: " ")
+    }
+
+    /// QC: where the Replay encoders' frames waited and were lost, per CAM.
+    func qcEncoders() -> [String] {
+        lock.lock(); defer { lock.unlock() }
+        return outs.enumerated().compactMap { k, o in
+            guard let o = o else { return nil }
+            var b = [CChar](repeating: 0, count: 512)
+            _ = mc_output_timing_text(o, &b, 512)
+            return "Replay CAM \(k + 1): " + String(cString: b)
+        }
+    }
+
+    /// API state: pictures a deck asked for before they were recorded, and ones missing in the recording.
+    var deckReads: (early: Int, missing: Int) { lock.lock(); defer { lock.unlock() }; return (earlyCount, gapCount) }
 
     /// Player queue. Only when the render thread has nothing for replay (recording off and no live angle shown).
     private func timerTick() {
@@ -1121,12 +1385,26 @@ final class ReplayEngine: ObservableObject {
         return Unmanaged<CVPixelBuffer>.fromOpaque(p).takeRetainedValue()
     }
 
+    private var recCams = [Bool](repeating: false, count: ReplayEngine.cams)       // player queue: what the last tick found recording
+    private func recordingCam(_ k: Int) -> Bool { recCams.indices.contains(k) && recCams[k] }
+
     /// Player queue: decoded recorded frame (cached: slow motion reuses the last few frames).
     private func frame(_ f: Int64, cam: Int, st: OpaquePointer, channel c: Int, kind: Int) -> CVPixelBuffer? {
         if let hit = frameCache[c].first(where: { $0.frame == f && $0.cam == cam }) { return hit.pb }
         var data: UnsafeMutablePointer<UInt8>?
         var got: Int64 = 0
-        let n = mc_replay_store_read(st, Int32(cam), f, &data, &got)
+        var n = mc_replay_store_read(st, Int32(cam), f, &data, &got)
+        if n > 0, got != f {                        // the store gives the newest picture up to f
+            let last = mc_replay_store_last(st, Int32(cam))
+            if last == f {                          // it came in between the two calls
+                free(data); data = nil
+                n = mc_replay_store_read(st, Int32(cam), f, &data, &got)
+            } else if last < f, recordingCam(cam), f - last <= Self.edgeMost {     // not recorded yet: never show (or remember) another picture as this one
+                ReplayTrace.note(c == 0 ? .early : .earlyB, f - last)
+                lock.lock(); earlyCount += 1; lock.unlock()
+                if Self.qcEdge != 0 { free(data); return nil }
+            } else if last > f { lock.lock(); gapCount += 1; lock.unlock() }       // lost while recording (counted there): the one before it
+        }
         guard n > 0, let d = data else { return nil }
         defer { free(d) }
         if decoderKind != kind {
@@ -1154,12 +1432,18 @@ final class ReplayEngine: ObservableObject {
     }
 
     private func playerTick(steps: Int = 1) {
+        let tickStart = ReplayTrace.on ? Int64(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) : 0
+        if ReplayTrace.on { lock.lock(); let due = lastHook; lock.unlock(); mc_replay_slow_note(8, Int64(due * 1e9)) }
+        defer { if tickStart > 0 { mc_replay_slow_note(9, tickStart) } }
         if Self.qcLateMs > 0 { qcTicks += 1; if qcTicks % 97 == 0 { usleep(min(200, Self.qcLateMs) * 1000) } }
         lock.lock()
         let st = store, h = head, live = liveFrames
         let kind = ReplaySettings.codecKind(recCodec)
         let first = st.map { firstFrame($0) } ?? -1
+        let pressure = st.map { mc_replay_store_pressure($0) } ?? 0
         let gap = recordingGap, tickID = hookTickID
+        recCams = outs.map { $0 != nil }
+        if let st = st, h >= 0 { noteLag(st, h); setBehind(st, h, ch, kind) }
         var states = ch
         let targets = inputsByChannel
         let clips = aiIndex
@@ -1200,7 +1484,7 @@ final class ReplayEngine: ObservableObject {
                         show(pb); s.shown = f; s.shownCamera = s.camera; s.shownSmooth = false
                     }
                 }
-                if c == 0 { ReplayTrace.note(.show, f) }
+                ReplayTrace.note(c == 0 ? .show : .showB, f)
                 sound(c, st, s.held || s.building ? nil : f, camera: s.camera, follow: audioFollow, upTo: nil, to: ins)
                 states[c] = s
                 continue
@@ -1213,15 +1497,34 @@ final class ReplayEngine: ObservableObject {
                 continue
             }
             guard let st = st else { continue }
+            let angle = min(s.camera, Self.cams - 1)
+            let wasAt = atEdge[c]?.pos
+            atEdge[c] = nil
             if s.playing {
                 s.pos += (s.reverse ? -1 : 1) * s.speed * Double(steps)
+                // Under 6 GB free (see mc_replay_store_pressure): it closes up with the recording, a picture now and then,
+                // instead of being thrown forward when its footage is deleted. With more room slow motion keeps its speed.
+                if !s.reverse, pressure > 1, first >= 0, s.pos - Double(first) < 30 * fps {
+                    s.pos += max(0, 1.125 - s.speed) * Double(steps)
+                }
                 if let stop = s.stopFrame, !s.reverse, s.pos >= Double(stop) {
                     s.pos = Double(stop); s.playing = false; s.finished = true
                 }
                 if s.reverse, first >= 0, s.pos <= Double(first) { s.pos = Double(first); s.playing = false }
-                if !s.reverse, h >= 0, s.pos >= Double(h) { s.pos = Double(h) }
+                if !s.reverse, h >= 0 {
+                    if recordingCam(min(s.camera, Self.cams - 1)) {
+                        let most = h - behind
+                        if s.pos >= Double(most) {
+                            s.pos = max(wasAt ?? 0, Double(most))      // never backwards: the same picture until it is far enough
+                            atEdge[c] = (s.pos, angle)
+                        }
+                    } else if s.pos >= Double(h) { s.pos = Double(h) }          // stopped: up to the last picture
+                }
             }
-            if first >= 0 { s.pos = max(Double(first), s.pos) }
+            // a still picture stays on air when its footage is deleted; only playing on (or another angle) needs new footage
+            if first >= 0, s.playing || s.shown != Int64(s.pos.rounded(.down)) || s.shownCamera != s.camera {
+                s.pos = max(Double(first), s.pos)
+            }
             let f = Int64(s.pos.rounded(.down))
             let phase = s.pos - Double(f)
             var smoothed: CVPixelBuffer?
@@ -1258,6 +1561,7 @@ final class ReplayEngine: ObservableObject {
                 }
             }
             s.smoothing = mode
+            if s.speed == 1, !s.reverse { ReplayTrace.note(c == 0 ? .show : .showB, s.shown) }
             // audio only at normal forward speed (no time-stretch)
             let heard = s.playing && !s.reverse && abs(s.speed - 1) < 0.001
             sound(c, st, heard ? f : nil, camera: s.camera, follow: audioFollow, upTo: s.stopFrame, to: ins)
@@ -1284,6 +1588,10 @@ final class ReplayEngine: ObservableObject {
                     }
                 }
                 for i in targets[c] ?? [] { i.setUpcoming(up) }
+                if let st = st {
+                    let forward = s.delay ? !s.held && s.target > 0 : !s.live && s.playing && !s.reverse
+                    mc_replay_store_ahead(st, Int32(c), Int32(min(s.camera, Self.cams - 1)), forward ? f + 1 : -1)
+                }
             }
         }
         lock.lock()
@@ -1416,6 +1724,7 @@ final class ReplayEngine: ObservableObject {
         lock.lock()
         let h = head
         for c in channels ?? selected where c < 2 && (delayToo || !ch[c].delay) { f(&ch[c], h); ch[c].gen += 1 }
+        if let st = store { mc_replay_store_protect_deck(st, deckFrameLocked()) }     // before the writer can delete the new position
         lock.unlock()
         publishUI()
     }
@@ -1441,7 +1750,7 @@ final class ReplayEngine: ObservableObject {
             aiInfo = L("이 맥/macOS 는 AI 보간 미지원 — GPU 블렌딩으로 부드럽게")
             return
         }
-        let fmt = engine?.format ?? format
+        let fmt = engine.map { Self.recordFormat($0.format) } ?? format
         let w = fmt.width, h = fmt.height, rate = fmt.fps
         lock.lock(); let ready = bgAI != nil && aiPreparedSize == (w, h); lock.unlock()
         if ready { return }
@@ -1472,7 +1781,7 @@ final class ReplayEngine: ObservableObject {
     }
 
     private var aiRealtimeActive: Bool {
-        let fmt = engine?.format ?? format
+        let fmt = engine.map { Self.recordFormat($0.format) } ?? format
         return ReplayCaps.aiRealtime(width: fmt.width, height: fmt.height, fps: fmt.fps)
     }
 
@@ -1533,6 +1842,7 @@ final class ReplayEngine: ObservableObject {
         cfg.pixelbuffer_input = 1
         cfg.packet_cb = mc_replay_sink_cb
         cfg.packet_user = UnsafeMutableRawPointer(sink)
+        cfg.priority = -1                       // offline: never gives way to live outputs, never slows them
         let u = strdup("replay:"), f = strdup("null"), v = strdup("hevc")
         cfg.url = UnsafePointer(u); cfg.format = UnsafePointer(f); cfg.video_codec = UnsafePointer(v)
         let out = mc_output_open(&cfg, nil, nil)
@@ -1677,7 +1987,10 @@ final class ReplayEngine: ObservableObject {
     /// lock: frames never recorded (Replay recording stopped and started on the same buffer). A delay showing
     /// them holds the last picture and says it is building, instead of a wrong distance.
     private var recordingGap: (from: Int64, to: Int64)?
-    /// Room kept on top of the delay: the store deletes whole 1-minute segments, plus the frames in flight.
+    /// Seconds per file of the store, which deletes whole files: the buffer gets shorter by this much at a time. 3.0.2: 10 s, it was a
+    /// minute (8.7 GB of 4 cameras at once). The index is in memory only: files left by another version are just deleted.
+    static let segmentSeconds = ProcessInfo.processInfo.environment["HONGMIX_QC_REPLAY_SEGMENT"].flatMap(Double.init) ?? 10.0
+    /// Room kept on top of the delay: one file, plus the frames in flight and time to react (kept at what it was with 1-minute files).
     static let delayMarginSeconds = 90.0
 
     private var delayWarnLevel = 0      // main: 0 none, 1 low, 2 can't keep the delay
@@ -1914,10 +2227,32 @@ final class ReplayEngine: ObservableObject {
 
     /// Footage a delay channel has not shown yet is never deleted (a few seconds of slack before it).
     private func updateProtection() {
+        let air = (0..<2).map { delayOnAir($0) }
         lock.lock()
-        let st = store, from = protectionFrameLocked()
+        onAirDeck = air
+        if let st = store {                             // locked: the buffer may be closed on another thread
+            mc_replay_store_protect_from(st, protectionFrameLocked())
+            mc_replay_store_protect_deck(st, deckFrameLocked())
+        }
         lock.unlock()
-        if let st { mc_replay_store_protect_from(st, from) }
+    }
+
+    /// lock: oldest frame an ordinary replay still needs: one that plays, or stands on Program. -1 = none.
+    private func deckFrameLocked() -> Int64 {
+        var from: Int64 = -1
+        let tight = store.map { mc_replay_store_pressure($0) > 1 } ?? false
+        let first = store.map { firstFrame($0) } ?? -1
+        if tight != deckTight { deckTight = tight; AppLog.info("Replay buffer: \(tight ? "no more room to hold back footage for a deck" : "room again")") }
+        for c in 0..<2 where !ch[c].delay && !ch[c].live && (ch[c].playing || onAirDeck[c]) {
+            // No more room: only a deck playing forward is worth holding back for (it keeps up from now on). A still picture stays
+            // on air without its footage; footage that is gone already needs nothing.
+            if tight && (!ch[c].playing || ch[c].reverse) { continue }
+            if first >= 0, ch[c].pos < Double(first) { continue }
+            let slack = ch[c].playing && ch[c].reverse ? 2 + 2 * ch[c].speed : 2      // asked again once a second
+            let p = max(0, Int64(ch[c].pos - slack * fps))
+            from = from < 0 ? p : min(from, p)
+        }
+        return from
     }
 
     /// lock: oldest frame a delay channel still needs (2 s of slack), -1 = none.
@@ -1939,15 +2274,19 @@ final class ReplayEngine: ObservableObject {
         lock.unlock()
         guard let longest, longest > 0, let mx = s.delayMax else { s.delayWarning = nil; delayWarnLevel = 0; return }
         let need = Double(longest) / fps
-        let level = mx < need ? 2 : (mx < need * 1.25 + 300 ? 1 : 0)
+        var level = mx < need ? 2 : (mx < need * 1.25 + 300 ? 1 : 0)
+        // 3.0.2: the maximum follows the measured size: a warning goes away only with clear room, not back and forth
+        if level < delayWarnLevel {
+            if delayWarnLevel == 2, mx < need * 1.05 { level = 2 } else if mx < need * 1.35 + 360 { level = max(level, 1) }
+        }
         defer { delayWarnLevel = level }
         if mx < Self.delayMinSeconds {       // no room at all (disk nearly full, or a new empty buffer on a full disk)
             s.delayWarning = Lf("리플레이 디스크에 지연을 담을 공간이 없습니다 — 지금 지연(%@)의 남은 구간은 지우지 않고 지키지만, 새 녹화가 실패할 수 있습니다. 공간을 비우거나 리플레이 설정 › 저장 위치를 바꾸세요.",
                                 ReplayText.duration(need))
-        } else if mx < need {
+        } else if level == 2 {
             s.delayWarning = Lf("리플레이 버퍼가 줄어 지금 지연(%@)을 다 담지 못합니다 — 남은 지연 구간은 지우지 않고 지키지만, 새 녹화가 실패할 수 있습니다. 지연을 %@ 이하로 줄이거나 공간을 비우세요.",
                                 ReplayText.duration(need), ReplayText.duration(mx))
-        } else if mx < need * 1.25 + 300 {
+        } else if level == 1 {
             s.delayWarning = Lf("리플레이 버퍼 여유가 줄고 있습니다 — 지금 최대 지연 %@ (적용 %@).",
                                 ReplayText.duration(mx), ReplayText.duration(need))
         } else {

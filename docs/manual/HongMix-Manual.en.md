@@ -2100,6 +2100,7 @@ Every NDI output gets its own name, and the External Outputs list can show what 
 
 - AI slow motion uses a lot of GPU, so it is off in new projects. When on, it automatically switches to GPU blending when Program is busy and pauses background AI work.
 - The replay buffer is a temporary file for replays during the show. You can clean it up with **Settings › Storage › Clear the replay buffer when HongMix quits**. Saved clips and exported files are never deleted.
+- Replay records up to 1080p, at the program's frame rate. With a larger program (4K, for example) the cameras are scaled down for recording, and Replay and Delay scale them back up; the LIVE picture stays full size. 4K on several cameras at once is more than the Mac's video encoder can keep up with reliably.
 - Turning on **Settings › Appearance › Input tiles: R chip only on inputs assigned to a Replay CAM** keeps tiles tidy.
 
 > [!WARNING]

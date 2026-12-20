@@ -1,6 +1,11 @@
 #include <math.h>
 // FFmpeg-based input: media files, SRT (caller/listener), RTMP, UDP/TS, HLS.
 // Decodes video to BGRA and audio to 48 kHz stereo float, delivered via callbacks.
+#ifdef __APPLE__
+#include <mach/mach.h>
+#include <mach/mach_time.h>
+#include <mach/thread_policy.h>
+#endif
 #include "mc_core.h"
 #include "mc_util.h"
 #define MC_SRT_INTERNAL 1
@@ -20,6 +25,7 @@
 #include <stdatomic.h>
 #ifdef __APPLE__
 #include <CoreVideo/CoreVideo.h>
+#include <VideoToolbox/VideoToolbox.h>
 #include <dispatch/dispatch.h>
 #endif
 
@@ -105,6 +111,65 @@ struct mc_input {
     int clk_rate;
 };
 
+/* 3.0.2: the clock of file playback (picture, its sound, its pauses), and of nothing else. Program renders on the Mac's
+   raw hardware clock; files were paced on CLOCK_MONOTONIC, which macOS keeps steering to network time. The two ran
+   8 ppm apart (measured), so about every half hour a clip's pictures arrived right at the render tick for minutes and
+   were doubled and skipped. Live inputs, network and timeouts stay on mc_now_us. */
+static _Atomic int64_t g_tick_us, g_tick_ns;        /* latest Program tick (file clock, us) and its length (ns); 0 = none yet */
+static _Atomic int64_t g_tick_base_us;              /* file clock when it was reported */
+static _Atomic int g_clip_mode;                     /* QC: 0 = normal, 1 = no alignment (phase below kept), 2 = starts at that phase, then aligns */
+static _Atomic int g_clip_phase_us, g_clip_drift_ppm;
+static _Atomic int64_t g_clip_drift_t0;
+
+static int64_t raw_now_us(void) {
+#ifdef __APPLE__
+    int64_t t = (int64_t)(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1000);
+#else
+    int64_t t = mc_now_us();
+#endif
+    return t;
+}
+
+static int64_t file_now_us(void) {
+    int64_t t = raw_now_us();
+    int ppm = atomic_load_explicit(&g_clip_drift_ppm, memory_order_relaxed);
+    return ppm ? t + (int64_t)((double)(t - atomic_load(&g_clip_drift_t0)) * ppm / 1e6) : t;
+}
+
+/* Render thread, every tick: when it was due (raw uptime, ns) and the frame length. */
+void mc_input_note_program_tick(int64_t due_ns, int64_t frame_ns) {
+    int64_t now = file_now_us();
+    atomic_store(&g_tick_us, due_ns / 1000 + (now - raw_now_us()));     /* the two differ only in the QC drift test */
+    atomic_store(&g_tick_base_us, now);
+    atomic_store(&g_tick_ns, frame_ns);
+}
+
+void mc_input_test_clip_clock(int mode, int phase_us, int drift_ppm) {
+    atomic_store(&g_clip_mode, mode);
+    atomic_store(&g_clip_phase_us, phase_us);
+    atomic_store(&g_clip_drift_t0, raw_now_us());
+    atomic_store(&g_clip_drift_ppm, drift_ppm);
+}
+
+/* How far (us) a file picture due at `t` is from where it is safest: half way between two Program ticks. `rate` as in
+   rate_milli. Returns 0 with *ok = 0 when the file's rate is not a whole multiple or fraction of Program's (25 on 59.94:
+   its pictures fall anywhere by nature) or no tick is known. */
+static int64_t file_phase_error(int64_t t, int nominal_fps_milli, int rate, int64_t want_us, int *ok) {
+    *ok = 0;
+    int64_t tick = atomic_load(&g_tick_us), p_ns = atomic_load(&g_tick_ns);
+    if (p_ns <= 0 || nominal_fps_milli <= 0 || file_now_us() - atomic_load(&g_tick_base_us) > 500000) return 0;
+    double p = (double)p_ns / 1000, d = 1e9 / nominal_fps_milli * 1000 / rate;
+    double q = d >= p ? d / p : p / d, k = (double)(int64_t)(q + 0.5);
+    if (k < 1 || k > 8 || (q > k ? q - k : k - q) > k * 0.0002) return 0;
+    double g = d >= p ? p : d, want = want_us >= 0 ? (double)want_us : g / 2;
+    double e = (double)(t - tick) - want;
+    e -= g * (double)(int64_t)(e / g);             /* into (-g/2, g/2] */
+    if (e > g / 2) e -= g;
+    if (e <= -g / 2) e += g;
+    *ok = 1;
+    return (int64_t)e;
+}
+
 static int64_t play_clock_locked(mc_input *in, int64_t now) {
     int64_t t = now - in->pause_offset_us;
     if (in->paused_since_us) t -= now - in->paused_since_us;
@@ -158,7 +223,7 @@ static void queue_file_audio(mc_input *in, const float *samples, int frames, int
         mc_sleep_us(5000);
         pthread_mutex_lock(&in->audio_lock);
     }
-    c->queued_play_us = play_clock_locked(in, mc_now_us());
+    c->queued_play_us = play_clock_locked(in, file_now_us());
     if (in->audio_tail) in->audio_tail->next = c; else in->audio_head = c;
     in->audio_tail = c;
     in->audio_queue_frames += frames;
@@ -186,7 +251,7 @@ static void *audio_release_thread(void *opaque) {
             mc_sleep_us(5000);
             continue;
         }
-        int64_t released_us = play_clock_locked(in, mc_now_us());
+        int64_t released_us = play_clock_locked(in, file_now_us());
         int64_t presentation_us = released_us;
         if (c->pos_us != AV_NOPTS_VALUE) {
             if (!in->clk_valid) {
@@ -285,6 +350,9 @@ struct session {
     // instead of a full-frame CPU sws_scale to BGRA (≈12 ms/frame for 1080p 4:2:2 10-bit).
     CVPixelBufferPoolRef nv12_pool;
     int nv12_w, nv12_h, nv12_full;
+    CVPixelBufferPoolRef bgra_pool;      // 3.0.2: pictures made ready before they are due (ready_picture)
+    int bgra_w, bgra_h;
+    VTPixelTransferSessionRef transfer;
 #endif
     SwrContext *swr;
     int swr_rate, swr_fmt;
@@ -298,6 +366,7 @@ struct session {
     AVIOContext *srt_pb;
     // pacing
     int64_t base_wall_us;
+    int aligning;            // files: moving back half way between two Program ticks (pace)
     int64_t base_pts_us;
     // Audio packets are decoded by the demux thread while video is presented on a separate
     // thread. Keep an independent audio clock so audio timing cannot race the video clock.
@@ -411,6 +480,8 @@ static void session_close(session *s) {
     if (s->sws) sws_freeContext(s->sws);
 #ifdef __APPLE__
     if (s->nv12_pool) { CVPixelBufferPoolRelease(s->nv12_pool); s->nv12_pool = NULL; }
+    if (s->bgra_pool) { CVPixelBufferPoolRelease(s->bgra_pool); s->bgra_pool = NULL; }
+    if (s->transfer) { VTPixelTransferSessionInvalidate(s->transfer); CFRelease(s->transfer); s->transfer = NULL; }
 #endif
     if (s->swr) swr_free(&s->swr);
     av_channel_layout_uninit(&s->swr_layout);
@@ -775,19 +846,44 @@ static void pace(mc_input *in, session *s, int64_t pts_us) {
         pts_us > s->last_pts_us + 5000000 || rate != s->cur_rate_milli) {
         // first frame, discontinuity or rate change: re-anchor
         s->base_pts_us = pts_us;
-        s->base_wall_us = mc_now_us();
+        s->base_wall_us = file_now_us();
+        /* 3.0.2: start half way between two Program ticks (at most one tick later), picture and sound alike. Started
+           anywhere, one clip in several sat right at the tick for its whole length. */
+        int ok = 0, mode = atomic_load(&g_clip_mode);
+        int64_t e = in->is_file && s->vidx >= 0
+            ? file_phase_error(s->base_wall_us, s->nominal_fps_milli, rate, mode ? atomic_load(&g_clip_phase_us) : -1, &ok) : 0;
+        if (ok) {
+            double len = (double)atomic_load(&g_tick_ns) / 1000, d = 1e9 / s->nominal_fps_milli * 1000 / rate;
+            s->base_wall_us += e > 0 ? (int64_t)(d < len ? d : len) - e : -e;
+        }
         s->cur_rate_milli = rate;
         publish_media_clock(in, pts_us, s->base_wall_us, rate);
     }
     s->last_pts_us = pts_us;
     int64_t target = s->base_wall_us + (pts_us - s->base_pts_us) * 1000 / rate;
-    int64_t now = mc_now_us();
+    if (in->is_file && s->vidx >= 0 && atomic_load(&g_clip_mode) != 1) {
+        /* Program's ticks moved (a long stall), or the file loops or is timed a little off its rate: go back half way
+           between two ticks, 0.1 ms per picture. The sound's clock moves with it. */
+        int ok = 0;
+        int64_t e = file_phase_error(target, s->nominal_fps_milli, rate, -1, &ok), a = e < 0 ? -e : e;
+        if (!ok || a < 200) s->aligning = 0;
+        else if (a > 1500) s->aligning = 1;
+        if (s->aligning) {
+            int64_t step = e > 0 ? -100 : 100;
+            s->base_wall_us += step;
+            target += step;
+            pthread_mutex_lock(&in->audio_lock);
+            if (in->clk_valid) in->clk_play_us += step;
+            pthread_mutex_unlock(&in->audio_lock);
+        }
+    }
+    int64_t now = file_now_us();
     int raw_rate = atomic_load(&in->rate_milli);
     // 3.0.1: a rate change ends the wait (0.1× waits ~0.33 s per frame; 1× must not sit that out)
     while (target > now && !wake_requested(in) && atomic_load(&in->rate_milli) == raw_rate) {
         int64_t d = target - now;
         mc_sleep_us(d > 20000 ? 20000 : d);
-        now = mc_now_us();
+        now = file_now_us();
     }
 }
 
@@ -847,9 +943,8 @@ static void nv12_band(void *ctx, size_t band) {
     }
 }
 
-/// Returns 1 when the frame was delivered as an NV12 IOSurface (GPU does YUV→RGB), 0 to fall back.
-static int deliver_nv12(mc_input *in, session *s, AVFrame *f, AVFrame *src, int cs, int range) {
-    if (!in->cb.on_pixelbuffer) return 0;
+/// The frame as an NV12 IOSurface (GPU does YUV→RGB), to be released by the caller. NULL = not one of these formats.
+static CVPixelBufferRef make_nv12(session *s, AVFrame *src, int cs, int range) {
     int shift, vsub, planar;
     switch (src->format) {
     case AV_PIX_FMT_YUV420P: case AV_PIX_FMT_YUVJ420P: shift = 0; vsub = 0; planar = 1; break;
@@ -857,10 +952,10 @@ static int deliver_nv12(mc_input *in, session *s, AVFrame *f, AVFrame *src, int 
     case AV_PIX_FMT_YUV420P10LE: shift = 2; vsub = 0; planar = 1; break;
     case AV_PIX_FMT_YUV422P10LE: shift = 2; vsub = 1; planar = 1; break;
     case AV_PIX_FMT_NV12: shift = 0; vsub = 0; planar = 0; break;
-    default: return 0;
+    default: return NULL;
     }
     int w = src->width, h = src->height;
-    if (w < 2 || h < 2) return 0;
+    if (w < 2 || h < 2) return NULL;
     if (!s->nv12_pool || s->nv12_w != w || s->nv12_h != h || s->nv12_full != range) {
         if (s->nv12_pool) { CVPixelBufferPoolRelease(s->nv12_pool); s->nv12_pool = NULL; }
         OSType pf = range ? kCVPixelFormatType_420YpCbCr8BiPlanarFullRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
@@ -875,10 +970,10 @@ static int deliver_nv12(mc_input *in, session *s, AVFrame *f, AVFrame *src, int 
         CVPixelBufferPoolCreate(NULL, NULL, attrs, &s->nv12_pool);
         CFRelease(attrs); CFRelease(ios); CFRelease(cff); CFRelease(cfh); CFRelease(cfw);
         s->nv12_w = w; s->nv12_h = h; s->nv12_full = range;
-        if (!s->nv12_pool) return 0;
+        if (!s->nv12_pool) return NULL;
     }
     CVPixelBufferRef pb = NULL;
-    if (CVPixelBufferPoolCreatePixelBuffer(NULL, s->nv12_pool, &pb) != kCVReturnSuccess || !pb) return 0;
+    if (CVPixelBufferPoolCreatePixelBuffer(NULL, s->nv12_pool, &pb) != kCVReturnSuccess || !pb) return NULL;
     CVPixelBufferLockBaseAddress(pb, 0);
     nv12_job j = {
         .src = src,
@@ -897,12 +992,48 @@ static int deliver_nv12(mc_input *in, session *s, AVFrame *f, AVFrame *src, int 
                           (cs == AVCOL_SPC_BT709 || cs == AVCOL_SPC_BT2020_NCL || cs == AVCOL_SPC_BT2020_CL)
                               ? kCVImageBufferYCbCrMatrix_ITU_R_709_2 : kCVImageBufferYCbCrMatrix_ITU_R_601_4,
                           kCVAttachmentMode_ShouldPropagate);
-    int64_t pts = frame_pts_us(f, s->fmt->streams[s->vidx]->time_base);
-    in->cb.on_pixelbuffer(in->cb.user, (void *)pb, pts);
+    return pb;
+}
+
+static int deliver_nv12(mc_input *in, session *s, AVFrame *f, AVFrame *src, int cs, int range) {
+    CVPixelBufferRef pb = in->cb.on_pixelbuffer ? make_nv12(s, src, cs, range) : NULL;
+    if (!pb) return 0;
+    in->cb.on_pixelbuffer(in->cb.user, (void *)pb, frame_pts_us(f, s->fmt->streams[s->vidx]->time_base));
     CVPixelBufferRelease(pb);
     return 1;
 }
 #endif
+
+/* Colour of a software picture: what the stream says, else by size. */
+static void sw_colour(const AVFrame *src, int *cs, int *range) {
+    *cs = src->colorspace;
+    if (*cs == AVCOL_SPC_UNSPECIFIED) *cs = (src->height >= 720) ? AVCOL_SPC_BT709 : AVCOL_SPC_BT470BG;
+    *range = src->color_range == AVCOL_RANGE_JPEG || src->format == AV_PIX_FMT_YUVJ420P || src->format == AV_PIX_FMT_YUVJ422P ||
+             src->format == AV_PIX_FMT_YUVJ444P;
+}
+
+/* Sets up s->sws for this picture → BGRA. */
+static int sws_ready(session *s, AVFrame *src, int cs, int range) {
+    int w = src->width, h = src->height;
+    if (!s->sws || s->sws_w != w || s->sws_h != h || s->sws_fmt != src->format || s->sws_cs != cs ||
+        s->sws_range != range) {
+        if (s->sws) sws_freeContext(s->sws);
+        s->sws = mc_sws_get(w, h, src->format, w, h, AV_PIX_FMT_BGRA, SWS_BILINEAR);
+        if (!s->sws) return 0;
+        int sws_cs = SWS_CS_ITU601;
+        if (cs == AVCOL_SPC_BT709) sws_cs = SWS_CS_ITU709;
+        else if (cs == AVCOL_SPC_BT2020_NCL || cs == AVCOL_SPC_BT2020_CL) sws_cs = SWS_CS_BT2020;
+        const int *inv = sws_getCoefficients(sws_cs);
+        const int *tbl = sws_getCoefficients(SWS_CS_DEFAULT);
+        sws_setColorspaceDetails(s->sws, inv, range, tbl, 1, 0, 1 << 16, 1 << 16);
+        s->sws_w = w;
+        s->sws_h = h;
+        s->sws_fmt = src->format;
+        s->sws_cs = cs;
+        s->sws_range = range;
+    }
+    return 1;
+}
 
 static void deliver_video_locked(mc_input *in, session *s, AVFrame *f) {
     AVFrame *src = f;
@@ -923,30 +1054,13 @@ static void deliver_video_locked(mc_input *in, session *s, AVFrame *f) {
     }
     int w = src->width, h = src->height;
     if (w <= 0 || h <= 0) return;
-    int cs = src->colorspace;
-    if (cs == AVCOL_SPC_UNSPECIFIED) cs = (h >= 720) ? AVCOL_SPC_BT709 : AVCOL_SPC_BT470BG;
-    int range = src->color_range == AVCOL_RANGE_JPEG ? 1 : 0;
-    if (src->format == AV_PIX_FMT_YUVJ420P || src->format == AV_PIX_FMT_YUVJ422P ||
-        src->format == AV_PIX_FMT_YUVJ444P) range = 1;
+    int cs, range;
+    sw_colour(src, &cs, &range);
 #ifdef __APPLE__
     if (deliver_nv12(in, s, f, src, cs, range)) return;
 #endif
-    if (!s->sws || s->sws_w != w || s->sws_h != h || s->sws_fmt != src->format || s->sws_cs != cs ||
-        s->sws_range != range) {
-        if (s->sws) sws_freeContext(s->sws);
-        s->sws = mc_sws_get(w, h, src->format, w, h, AV_PIX_FMT_BGRA, SWS_BILINEAR);
-        if (!s->sws) return;
-        int sws_cs = SWS_CS_ITU601;
-        if (cs == AVCOL_SPC_BT709) sws_cs = SWS_CS_ITU709;
-        else if (cs == AVCOL_SPC_BT2020_NCL || cs == AVCOL_SPC_BT2020_CL) sws_cs = SWS_CS_BT2020;
-        const int *inv = sws_getCoefficients(sws_cs);
-        const int *tbl = sws_getCoefficients(SWS_CS_DEFAULT);
-        sws_setColorspaceDetails(s->sws, inv, range, tbl, 1, 0, 1 << 16, 1 << 16);
-        s->sws_w = w;
-        s->sws_h = h;
-        s->sws_fmt = src->format;
-        s->sws_cs = cs;
-        s->sws_range = range;
+    if (!sws_ready(s, src, cs, range)) return;
+    {
         int need = w * h * 4;
         if (need > s->bgra_size) {
             free(s->bgra);
@@ -1006,6 +1120,96 @@ static int queue_file_video(mc_input *in, session *s, AVFrame *f, int64_t pos_us
     return 0;
 }
 
+#ifdef __APPLE__
+static CVPixelBufferRef bgra_buffer(session *s, int w, int h) {
+    if (!s->bgra_pool || s->bgra_w != w || s->bgra_h != h) {
+        if (s->bgra_pool) { CVPixelBufferPoolRelease(s->bgra_pool); s->bgra_pool = NULL; }
+        int pf = kCVPixelFormatType_32BGRA, least = 4;
+        CFNumberRef n[4] = {CFNumberCreate(NULL, kCFNumberIntType, &w), CFNumberCreate(NULL, kCFNumberIntType, &h),
+                            CFNumberCreate(NULL, kCFNumberIntType, &pf), CFNumberCreate(NULL, kCFNumberIntType, &least)};
+        CFDictionaryRef ios = CFDictionaryCreate(NULL, NULL, NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+        const void *keys[] = {kCVPixelBufferWidthKey, kCVPixelBufferHeightKey, kCVPixelBufferPixelFormatTypeKey,
+                              kCVPixelBufferIOSurfacePropertiesKey, kCVPixelBufferMetalCompatibilityKey,
+                              kCVPixelBufferCGImageCompatibilityKey, kCVPixelBufferCGBitmapContextCompatibilityKey};
+        const void *vals[] = {n[0], n[1], n[2], ios, kCFBooleanTrue, kCFBooleanTrue, kCFBooleanTrue};
+        CFDictionaryRef attrs = CFDictionaryCreate(NULL, keys, vals, 7, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+        const void *pk[] = {kCVPixelBufferPoolMinimumBufferCountKey}, *pv[] = {n[3]};
+        CFDictionaryRef pa = CFDictionaryCreate(NULL, pk, pv, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+        CVPixelBufferPoolCreate(NULL, pa, attrs, &s->bgra_pool);
+        CFRelease(pa); CFRelease(attrs); CFRelease(ios);
+        for (int k = 0; k < 4; k++) CFRelease(n[k]);
+        s->bgra_w = w; s->bgra_h = h;
+        if (!s->bgra_pool) return NULL;
+    }
+    CVPixelBufferRef pb = NULL;
+    return CVPixelBufferPoolCreatePixelBuffer(NULL, s->bgra_pool, &pb) == kCVReturnSuccess ? pb : NULL;
+}
+
+static int app_takes_as_is(CVPixelBufferRef pb) {        // VideoSlot.ingest stores these without touching them
+    OSType k = CVPixelBufferGetPixelFormatType(pb);
+    return CVPixelBufferGetIOSurface(pb) && (k == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange ||
+           k == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange || k == kCVPixelFormatType_32BGRA);
+}
+
+/* 3.0.2: the clip's next picture in a form Program takes as it is, made BEFORE the picture is due: ProRes, 10-bit and software
+   clips were converted at the moment they were due, so they came later than the others by the time that took (one repeat and
+   one skip now and then). Same conversions as before. NULL = not possible here: converted when due, as before. */
+static CVPixelBufferRef ready_picture(mc_input *in, session *s, AVFrame *f) {
+    if (!in->cb.on_pixelbuffer) return NULL;
+    CVPixelBufferRef out = NULL;
+    pthread_mutex_lock(&s->deliver_lock);
+    if (f->format == AV_PIX_FMT_VIDEOTOOLBOX && f->data[3]) {
+        CVPixelBufferRef src = (CVPixelBufferRef)f->data[3];
+        atomic_store(&in->video_decode_mode, 1);
+        if (app_takes_as_is(src)) {
+            out = CVPixelBufferRetain(src);
+        } else {
+            int w = (int)CVPixelBufferGetWidth(src), h = (int)CVPixelBufferGetHeight(src);
+            if (!s->transfer && VTPixelTransferSessionCreate(NULL, &s->transfer) == noErr)
+                VTSessionSetProperty(s->transfer, kVTPixelTransferPropertyKey_RealTime, kCFBooleanTrue);
+            CFTypeRef m = CVBufferCopyAttachment(src, kCVImageBufferYCbCrMatrixKey, NULL);
+            if (m) CFRelease(m);
+            else CVBufferSetAttachment(src, kCVImageBufferYCbCrMatrixKey, h >= 720 ? kCVImageBufferYCbCrMatrix_ITU_R_709_2
+                                       : kCVImageBufferYCbCrMatrix_ITU_R_601_4, kCVAttachmentMode_ShouldPropagate);
+            out = s->transfer ? bgra_buffer(s, w, h) : NULL;
+            if (out && VTPixelTransferSessionTransferImage(s->transfer, src, out) != noErr) { CVPixelBufferRelease(out); out = NULL; }
+        }
+    } else if (!f->hw_frames_ctx && f->width > 1 && f->height > 1) {
+        int cs, range;
+        sw_colour(f, &cs, &range);
+        atomic_store(&in->video_decode_mode, 2);
+        out = make_nv12(s, f, cs, range);
+        if (!out && sws_ready(s, f, cs, range) && (out = bgra_buffer(s, f->width, f->height))) {
+            CVPixelBufferLockBaseAddress(out, 0);
+            uint8_t *dst[4] = {(uint8_t *)CVPixelBufferGetBaseAddress(out), NULL, NULL, NULL};
+            int stride[4] = {(int)CVPixelBufferGetBytesPerRow(out), 0, 0, 0};
+            sws_scale(s->sws, (const uint8_t *const *)f->data, f->linesize, 0, f->height, dst, stride);
+            CVPixelBufferUnlockBaseAddress(out, 0);
+        }
+    }
+    pthread_mutex_unlock(&s->deliver_lock);
+    return out;
+}
+
+/* 3.0.2: pictures are handed over half a tick before Program takes them; an ordinary thread now and then woke later than that
+   (8.6-11.7 ms measured: one repeat, one skip). Real-time, as the render thread, but only while waiting for and
+   handing over a picture that is ready (a pointer). Converting it, or one that has to be converted when due, runs at ordinary
+   priority. */
+static void release_realtime(int on) {
+    if (on) {
+        mach_timebase_info_data_t tb;
+        mach_timebase_info(&tb);
+        double per_ms = 1e6 * (double)tb.denom / (double)tb.numer;
+        thread_time_constraint_policy_data_t rt = {.period = (uint32_t)(16 * per_ms), .computation = (uint32_t)(1 * per_ms),
+                                                   .constraint = (uint32_t)(4 * per_ms), .preemptible = 1};
+        thread_policy_set(pthread_mach_thread_np(pthread_self()), THREAD_TIME_CONSTRAINT_POLICY, (thread_policy_t)&rt, THREAD_TIME_CONSTRAINT_POLICY_COUNT);
+    } else {
+        thread_extended_policy_data_t ex = {.timeshare = 1};
+        thread_policy_set(pthread_mach_thread_np(pthread_self()), THREAD_EXTENDED_POLICY, (thread_policy_t)&ex, THREAD_EXTENDED_POLICY_COUNT);
+    }
+}
+#endif
+
 static void *video_release_thread(void *opaque) {
     struct { mc_input *in; session *s; } *ctx = opaque;
     mc_input *in = ctx->in;
@@ -1015,6 +1219,7 @@ static void *video_release_thread(void *opaque) {
     // A decoded frame that is already due must outrank background decode/UI work. This mirrors the
     // dedicated high-priority presentation path used by broadcast players.
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+    int realtime = 0;
 #endif
     for (;;) {
         pthread_mutex_lock(&s->video_lock);
@@ -1061,7 +1266,7 @@ static void *video_release_thread(void *opaque) {
                 c->pos_us >= s->base_pts_us && rate == s->cur_rate_milli) {
                 int64_t target_us = s->base_wall_us +
                     (c->pos_us - s->base_pts_us) * 1000 / rate;
-                if (mc_now_us() - target_us > period_us * 3 / 2) {
+                if (file_now_us() - target_us > period_us * 3 / 2) {
                     s->last_pts_us = c->pos_us;
                     if (in->cb.on_video_drop) in->cb.on_video_drop(in->cb.user);
                     av_frame_free(&c->frame);
@@ -1069,14 +1274,34 @@ static void *video_release_thread(void *opaque) {
                     continue;
                 }
             }
+#ifdef __APPLE__
+            // a picture that takes work gets it now, at ordinary priority; then only its pointer is left to hand over
+            int as_is = c->frame->format == AV_PIX_FMT_VIDEOTOOLBOX && c->frame->data[3] && app_takes_as_is((CVPixelBufferRef)c->frame->data[3]);
+            if (!as_is && realtime) { release_realtime(0); realtime = 0; }
+            CVPixelBufferRef ready = ready_picture(in, s, c->frame);
+            if ((ready != NULL) != realtime) { realtime = ready != NULL; release_realtime(realtime); }
+#endif
             pace(in, s, c->pos_us);
             // A seek/restart can happen while pace is sleeping. Never flash a stale pre-seek frame.
             if (c->generation == atomic_load(&s->video_generation) && !atomic_load(&in->stop)) {
                 if (c->pos_us != AV_NOPTS_VALUE)
                     atomic_store(&in->position_us, (long long)(c->pos_us - c->loop_off_us));
+                int64_t q0 = raw_now_us() * 1000;
+#ifdef __APPLE__
+                if (ready) in->cb.on_pixelbuffer(in->cb.user, (void *)ready, frame_pts_us(c->frame, s->fmt->streams[s->vidx]->time_base));
+                else
+#endif
                 deliver_video(in, s, c->frame);
+                mc_replay_slow_note(13, q0);
+                if (s->base_pts_us != AV_NOPTS_VALUE && c->pos_us != AV_NOPTS_VALUE) {    /* QC: due by the clip's clock, shown how much later */
+                    int64_t late = file_now_us() - (s->base_wall_us + (c->pos_us - s->base_pts_us) * 1000 / s->cur_rate_milli);
+                    mc_replay_slow_note(12, (raw_now_us() - late) * 1000);
+                }
                 s->need_frame = 0;
             }
+#ifdef __APPLE__
+            if (ready) CVPixelBufferRelease(ready);
+#endif
         }
         av_frame_free(&c->frame);
         free(c);
@@ -1701,7 +1926,7 @@ mc_input *mc_input_open(const mc_input_config *cfg, mc_callbacks cb) {
 void mc_input_set_paused(mc_input *in, int paused) {
     if (!in) return;
     pthread_mutex_lock(&in->audio_lock);
-    int64_t now = mc_now_us();
+    int64_t now = file_now_us();
     if (paused && !in->paused_since_us) in->paused_since_us = now;
     else if (!paused && in->paused_since_us) {
         in->pause_offset_us += now - in->paused_since_us;

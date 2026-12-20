@@ -77,6 +77,7 @@ enum AppLog {
 
     /// FFmpeg errors (any decoder / muxer thread) into this log.
     static func captureFFmpeg() {
+        EncoderLoss.logIndexes()
         mc_log_set_sink { line in
             guard let line else { return }
             AppLog.write("FFMPG", String(cString: line))

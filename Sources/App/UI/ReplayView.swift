@@ -805,6 +805,10 @@ struct ReplaySettingsSheet: View {
                              : Lf("카메라 %@대 · 시간당 %@ · 남은 공간 확인 중…", cams, OutputConfig.bytesText(est.perHour)))
                             .font(.caption).monospacedDigit().foregroundColor(.secondary)
                     }
+                    if ReplayEngine.recordFormat(engine.format) != engine.format {      // 3.0.2: program larger than 1080p
+                        Text(Lf("리플레이는 최대 1080p로 녹화합니다. 지금 프로그램(%@)은 줄여서 녹화하고, 리플레이와 단순 지연은 다시 키워서 내보냅니다. 여러 카메라를 동시에 4K로 녹화하면 맥의 비디오 인코더가 안정적으로 따라가지 못하기 때문입니다.", "\(engine.format.width)×\(engine.format.height)"))
+                            .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
                     Text(L("형식을 바꾸면 다음 녹화 시작 때 새 세션으로 시작합니다."))
                         .font(.caption).foregroundColor(.secondary)
                 }

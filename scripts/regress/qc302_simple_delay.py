@@ -4,7 +4,8 @@ Sources are code clips (scripts/regress/mkcodeclip.sh): every frame carries its 
 which source frame it is. Program = Replay A. Two recordings start together:
   REC-PGM   Program (Replay A: the delayed picture)
   REC-SRC   CAM 1's source itself (the live picture)
-A delay of D is exact when the picture on REC-PGM at time t is the one REC-SRC had at t − D (±1 frame).
+A delay of D is exact when EVERY picture on REC-PGM in the window is the one REC-SRC had D earlier: the same distance
+throughout (within 1 frame of D + the Replay input's own latency), nothing repeated or skipped that the source did not.
 
   qc302_simple_delay.py func <results.md> <cam1.mp4> <cam2.mp4>
       5 s, Hold, ±10 s, camera change, Apply on air, LIVE, source drop and return, Lock, the clamp message,
@@ -21,6 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tlib
 from tlib import api
 import hongmix_stress as hs
+import qc302_lag as lag
 
 MODE = sys.argv[1]
 B = tlib.BUNDLE
@@ -70,6 +72,25 @@ def project(d, clips, cams, delay_mode, delay_s, replay_folder, max_gb=0.0, auto
     json.dump(p, open(S, "w"))
 
 
+def card(uid, name, fmt=""):
+    """The capture card as an input for a project, or None: HONGMIX_QC_CARD="<listcap>|<its exact name>". Only that one USB device is ever named, never another camera."""
+    tool, _, want = os.environ.get("HONGMIX_QC_CARD", "").partition("|")
+    if not want: return None
+    dev = [x.split("\t") for x in subprocess.run([tool], capture_output=True, text=True).stdout.split("\n") if x]
+    v = [d for d in dev if d[0] == "VIDEO" and d[3] == want and d[5] == "1970496032"]; a = [d for d in dev if d[0] == "SOUND" and d[3] == want]
+    return {"id": uid, "kind": "camera", "name": name, "cameraID": v[0][1], "audioDeviceID": a[0][1], "cameraFormat": fmt} if len(v) == 1 and len(a) == 1 else None
+
+
+def card_runs(name, sec=20):
+    """Do its pictures arrive? What the app says about it."""
+    t = time.time(); x = {}
+    while time.time() - t < sec:
+        x = next((dict(re.findall(r'(\w+)="([^"]*)"', m)) for m in re.findall(r"<inputStats ([^>]*)>", tlib.state()) if name in m), {})
+        if float(x.get("measuredFps", 0)) > 20: return True, x
+        time.sleep(.5)
+    return False, x
+
+
 def dstate():
     """<hmReplayDelay> per channel: {'A': {...}, 'B': {...}}. The API caches its state for 0.1 s (2.9.5): wait it out."""
     time.sleep(0.15)
@@ -87,20 +108,7 @@ def events():
     return int(m.group(1)) if m else -1
 
 
-def decode(path):
-    """[(pts, code)] of every frame (code None when the band isn't readable)."""
-    w, h = 480, 270
-    r = subprocess.run([FF, "-v", "info", "-i", path, "-map", "0:v", "-vf", f"scale={w}:{h},format=gray,showinfo",
-                        "-fps_mode", "passthrough", "-f", "rawvideo", "-"], capture_output=True, timeout=3600)
-    pts = [float(x) for x in re.findall(rb"pts_time:\s*([-\d.]+)", r.stderr)]
-    raw, frames = r.stdout, []
-    for i in range(min(len(raw) // (w * h), len(pts))):
-        px = raw[i * w * h:(i + 1) * w * h]; y = h // 36
-        lum = [px[y * w + (2 * k + 1) * w // 48] for k in range(24)]
-        v = 0
-        for l in lum: v = (v << 1) | (1 if l >= 128 else 0)
-        frames.append((pts[i], v if max(lum) - min(lum) >= 40 else None))
-    return frames
+decode = lag.decode          # [(pts, code)] of every frame (code None when the band isn't readable)
 
 
 def code_at(frames, t):
@@ -117,32 +125,20 @@ PIPE = {"frames": None}     # the Replay input's own latency in frames, measured
 
 
 def check_window(name, pgm, src, a, b, delay, cam2=False, step=0.25):
-    """REC-PGM at t vs REC-SRC at t − delay, t in [a, b): differences in frames, minus the Replay input's own
-    latency (the LIVE window's constant offset): 0 = the delay is exact."""
-    diffs, none = [], 0
-    t = a
-    while t < b:
-        cp, cs = code_at(pgm, t), code_at(src, t - delay)
-        if cp is None or cs is None: none += 1
-        elif cam2: diffs.append(0 if cp & CAM2_BIT else 99)
-        else: diffs.append(cs - cp)
-        t += step
+    """Every PGM frame in [a, b) against REC-SRC (3.0.2 273: was one sample per 0.25 s, which missed most 1-frame faults)."""
     if cam2:
-        ok = len(diffs) > 0 and diffs.count(0) >= 0.9 * len(diffs)
-        rec(name, ok, f"CAM 2 pictures {diffs.count(0)}/{len(diffs)} (t {a:.0f}–{b:.0f} s)")
+        w = [c for t, c in pgm if a <= t < b and c is not None]; n2 = sum(1 for c in w if c & CAM2_BIT)
+        rec(name, len(w) > 0 and n2 >= 0.9 * len(w), f"CAM 2 pictures {n2}/{len(w)} (t {a:.0f}–{b:.0f} s)")
         return
-    if delay == 0 and diffs and PIPE["frames"] is None:          # LIVE: what Replay adds with no delay at all
-        PIPE["frames"] = max(set(diffs), key=diffs.count)
-        rec("Replay input latency (LIVE, no delay): constant, ≤ 3 frames", PIPE["frames"] <= 3
-            and sum(1 for x in diffs if abs(x - PIPE["frames"]) <= 1) == len(diffs), f"{PIPE['frames']} frames")
-    off = PIPE["frames"] or 0
-    diffs = [x - off for x in diffs]
-    bad = [x for x in diffs if abs(x) > 1]
-    hist = {}
-    for x in diffs: hist[x] = hist.get(x, 0) + 1
-    rec(name, len(diffs) >= 0.8 * ((b - a) / step) and not bad,
-        f"delay {delay:.2f} s, t {a:.0f}–{b:.0f} s: {len(diffs)} samples, frame diff histogram {dict(sorted(hist.items()))}"
-        + (f", unreadable {none}" if none else ""))
+    a = max(a, delay + 0.4)                                      # the delayed picture must lie inside the source recording
+    x = lag.analyse(lag.grid(pgm, FPS), lag.grid(src, FPS), int(a * FPS), int(b * FPS), round(delay * FPS))
+    base = x.get("base_lag")
+    if delay == 0 and PIPE["frames"] is None and base is not None:   # LIVE: what Replay adds with no delay at all
+        PIPE["frames"] = base
+        rec("Replay input latency (LIVE, no delay): constant, ≤ 3 frames", 0 <= base <= 3 and list(x["hist"]) == [0], f"{base} frames")
+    ok = (base is not None and abs(base - (PIPE["frames"] or 0)) <= 1 and list(x["hist"]) == [0] and x["unmatched"] == 0
+          and x["added_repeats"] == 0 and x["added_skips"] == 0 and x["lost_by_recorder"] <= 0.02 * x["frames"])
+    rec(name, ok, f"delay {delay:.2f} s, t {a:.1f}–{b:.1f} s, every frame: {x}")
 
 
 def gaps(path):

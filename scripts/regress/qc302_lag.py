@@ -12,21 +12,40 @@ BREW = os.environ.get("HOMEBREW_PREFIX", "/opt/homebrew")
 FF = next((p for p in (BREW + "/opt/ffmpeg-full/bin/ffmpeg", BREW + "/opt/ffmpeg/bin/ffmpeg") if os.access(p, os.X_OK)), "ffmpeg")
 
 
-def decode(path):
+def decode_whole(path, head=()):
     """[(pts, code or None)] of every frame."""
     w, h = 480, 270
-    r = subprocess.run([FF, "-v", "info", "-i", path, "-map", "0:v", "-vf", f"scale={w}:{h},format=gray,showinfo",
-                        "-fps_mode", "passthrough", "-f", "rawvideo", "-"], capture_output=True, timeout=3600)
+    r = subprocess.run([FF, "-v", "info", *head, "-i", path, "-map", "0:v", "-vf", f"scale={w}:{h},format=gray,crop={w}:1:0:{h // 36},showinfo",
+                        "-fps_mode", "passthrough", "-f", "rawvideo", "-"], capture_output=True, timeout=20000)
     pts = [float(x) for x in re.findall(rb"pts_time:\s*([-\d.]+)", r.stderr)]
     raw, out = r.stdout, []
-    for i in range(min(len(raw) // (w * h), len(pts))):
-        y = h // 36
-        row = raw[i * w * h + y * w:i * w * h + (y + 1) * w]
+    for i in range(min(len(raw) // w, len(pts))):
+        row = raw[i * w:(i + 1) * w]
         lum = [row[(2 * k + 1) * w // 48] for k in range(24)]
         v = 0
         for l in lum: v = (v << 1) | (1 if l >= 128 else 0)
         out.append((pts[i], v if max(lum) - min(lum) >= 40 else None))
     return out
+
+
+ERRORS = {}      # file: lines of errors its decoder wrote (decode)
+
+
+def decode(path, check=True):
+    """[(pts, code or None)] of every frame: only the lines with the code are cut out and scaled (far quicker than whole pictures). The first 10 s are read both ways first; not the same → the old way."""
+    def read(head=()):
+        w = 480; r = subprocess.run([FF, "-v", "level+info", *head, "-i", path, "-map", "0:v", "-vf", "crop=iw:2*trunc(ih/540):0:2*trunc(ih*7/540),format=gray,scale=480:1,showinfo", "-fps_mode", "passthrough", "-f", "rawvideo", "-"], capture_output=True, timeout=20000)
+        pts = [float(x) for x in re.findall(rb"pts_time:\s*([-\d.]+)", r.stderr)]; raw, out = r.stdout, []; at = [(2 * k + 1) * w // 48 for k in range(24)]
+        for i in range(min(len(raw) // w, len(pts))):
+            o = i * w; lum = [raw[o + x] for x in at]; v = 0
+            for l in lum: v = (v << 1) | (1 if l >= 128 else 0)
+            out.append((pts[i], v if max(lum) - min(lum) >= 40 else None))
+        if not head: ERRORS[path] = sum(b"[error]" in x or b"[fatal]" in x for x in r.stderr.split(b"\n")) + (r.returncode != 0)
+        return out
+    if check:
+        ten = ("-t", "10"); x, y = read(ten), decode_whole(path, ten)
+        if x != y or len(x) < 100: print("the quick reader differs: the old way", path[-40:], len(x), len(y), sum(a != b for a, b in zip(x, y)), flush=True); return decode_whole(path)
+    return read()
 
 
 LOST = -1       # a frame the recorder itself dropped (a hole in the file's timestamps): not a delay fault, reported by name

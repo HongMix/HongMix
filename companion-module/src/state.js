@@ -17,7 +17,7 @@ export function cuePlayer(state, p) {
 	return state?.videoCuePlayers?.find((x) => x.player === n) ?? null
 }
 
-/** "1:05:09" / "10:00" from seconds (Replay Simple Delay). */
+/** "1:05:09" / "10:00" from seconds (Replay Delay). */
 export function hms(seconds) {
 	if (typeof seconds !== 'number' || Number.isNaN(seconds) || seconds < 0) return ''
 	const s = Math.floor(seconds)
@@ -25,7 +25,7 @@ export function hms(seconds) {
 	return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`
 }
 
-/** Replay Simple Delay channel 'A' / 'B' (HongMix 3.0.2), else null. */
+/** Replay Delay channel 'A' / 'B' (HongMix 3.0.2), else null. */
 export function replayDelay(state, channel) {
 	const c = String(channel ?? 'A').toUpperCase()
 	return (state?.replayDelay ?? []).find((d) => d.channel === c) ?? null
@@ -71,10 +71,10 @@ export function variableDefinitions(state) {
 		data_stale: { name: 'Data: some data source is stale or failed (true/false)' },
 		data_stale_count: { name: 'Data: number of stale data sources' },
 	}
-	for (const ch of ['a', 'b']) {    // Replay Simple Delay (HongMix 3.0.2)
+	for (const ch of ['a', 'b']) {    // Replay Delay (HongMix 3.0.2)
 		const C = ch.toUpperCase()
 		defs[`replay_${ch}_mode`] = { name: `Replay ${C}: mode (replay / delay)` }
-		defs[`replay_${ch}_delay`] = { name: `Replay ${C}: Simple Delay applied (h:mm:ss)` }
+		defs[`replay_${ch}_delay`] = { name: `Replay ${C}: Delay applied (h:mm:ss)` }
 		defs[`replay_${ch}_distance`] = { name: `Replay ${C}: distance from live (h:mm:ss)` }
 	}
 	for (const i of state?.inputs ?? []) defs[`input_${i.number}_name`] = { name: `Input ${i.number}: name` }
@@ -347,7 +347,7 @@ export function feedbackState(state, id, o = {}) {
 			if (typeof n !== 'number' || o.value === '' || Number.isNaN(want)) return false
 			return o.op === 'gt' ? n > want : o.op === 'lt' ? n < want : n === want
 		}
-		// Replay Simple Delay (HongMix 3.0.2; older HongMix: no replayDelay, never on)
+		// Replay Delay (HongMix 3.0.2; older HongMix: no replayDelay, never on)
 		case 'replay_delay_on':
 			return replayDelay(state, o.channel)?.mode === 'delay'
 		case 'replay_delay_held':

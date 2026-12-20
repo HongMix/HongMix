@@ -23,7 +23,7 @@ HongMix는 HTTP(`http://<IP>:8088/api/?Function=이름&Input=…&Value=…`)와 
 
 상태 XML에는 SRT 입력마다 `<inputSrtStats>`가 들어갑니다. `number`, `connected`, `mode`, `rttMs`, `lossPercent`, `lost`, `retransmitted`, `dropped`, `recentDrops`, `rateMbps`, `bufferMs`, `latencyMs`, `recommendedLatencyMs` 속성을 제공하며 상대 주소와 암호는 노출하지 않습니다.
 
-HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<hmMultiLayout>`(장면·상자), `<hmOutputs>`(모든 출력과 소스), `<dataSources>`, `<schedule>`, `<hmCaptions>`, `<hmReplay>`, `<hmReplayDelay>`(채널 A·B 단순 지연), 그리고 옵션을 켜면 HyperDeck·Videohub 상태.
+HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<hmMultiLayout>`(장면·상자), `<hmOutputs>`(모든 출력과 소스), `<dataSources>`, `<schedule>`, `<hmCaptions>`, `<hmReplay>`, `<hmReplayDelay>`(채널 A·B 딜레이), 그리고 옵션을 켜면 HyperDeck·Videohub 상태.
 
 **TCP 8099 명령**
 
@@ -513,13 +513,13 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `ReplayExportLastEvent` | [Value=horizontal\|vertical\|square] | 마지막 이벤트를 파일로 내보냅니다 (기본: 마지막으로 쓴 비율). |
 | `ReplayExportEvent` | Value2 or Selection=event number, [Value=aspect] | 지정한 이벤트를 내보냅니다. |
 | `ReplayToVideoCue` <sup>HM</sup> | [Value=event number] | 이벤트(기본: 마지막)를 Video Cue의 Replays 목록으로 보냅니다. |
-| `ReplayDelayMode` <sup>HM</sup> | Channel=A\|B, Value=On\|Off\|Toggle | 리플레이 채널을 리플레이 ↔ 단순 지연(녹화를 '지금 − N'에 재생)으로 바꿉니다. |
-| `ReplayDelaySet` <sup>HM</sup> | Channel=A\|B, Value=seconds | 단순 지연 시간을 정합니다(0 = LIVE). 리플레이 버퍼가 담을 수 있는 만큼만; 온에어 중에도 묻지 않고 적용합니다. |
-| `ReplayDelayLive` <sup>HM</sup> | Channel=A\|B | 단순 지연을 LIVE(지연 없음)로. |
-| `ReplayDelayHold` <sup>HM</sup> | Channel=A\|B, [Value=On\|Off] | 단순 지연 화면을 멈춤(지연이 늘어남)/이어서. 비우면 전환. |
-| `ReplayDelayNudge` <sup>HM</sup> | Channel=A\|B, Value=seconds (+/-) | 단순 지연을 초 단위로 바꿉니다(+ = 지연 늘림, 녹화가 남아 있는 만큼). |
-| `ReplayDelayLock` <sup>HM</sup> | Channel=A\|B, Value=On\|Off\|Toggle | 단순 지연 잠금(값·멈춤·LIVE 변경 막기). |
-| `ReplayDelayBoth` <sup>HM</sup> | Value=seconds | 단순 지연 모드인 모든 채널에 같은 지연을 적용합니다. |
+| `ReplayDelayMode` <sup>HM</sup> | Channel=A\|B, Value=On\|Off\|Toggle | 리플레이 채널을 리플레이 ↔ 딜레이(녹화를 '지금 − N'에 재생)로 바꿉니다. |
+| `ReplayDelaySet` <sup>HM</sup> | Channel=A\|B, Value=seconds | 딜레이 시간을 정합니다(0 = LIVE). 리플레이 버퍼가 담을 수 있는 만큼만; 온에어 중에도 묻지 않고 적용합니다. |
+| `ReplayDelayLive` <sup>HM</sup> | Channel=A\|B | 딜레이를 LIVE(딜레이 없음)로. |
+| `ReplayDelayHold` <sup>HM</sup> | Channel=A\|B, [Value=On\|Off] | 딜레이 화면을 멈춤(딜레이가 늘어남)/이어서. 비우면 전환. |
+| `ReplayDelayNudge` <sup>HM</sup> | Channel=A\|B, Value=seconds (+/-) | 딜레이를 초 단위로 바꿉니다(+ = 딜레이 늘림, 녹화가 남아 있는 만큼). |
+| `ReplayDelayLock` <sup>HM</sup> | Channel=A\|B, Value=On\|Off\|Toggle | 딜레이 잠금(값·멈춤·LIVE 변경 막기). |
+| `ReplayDelayBoth` <sup>HM</sup> | Value=seconds | 딜레이 모드인 모든 채널에 같은 딜레이를 적용합니다. |
 | `ReplaySetSpeed` | Value=speed (1 = normal; above 4 = percent) | 리플레이 속도를 정합니다. |
 | `ReplayChangeSpeed` | Value=change | 속도를 그만큼 바꿉니다. |
 | `ReplayJumpFrames` | Value=frames (+/-) | 프레임 단위로 이동합니다. |
@@ -807,7 +807,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `TestFeatureOff` <sup>HM</sup> | Value=feature id | 기능 켜기 창의 끄기와 같은 동작을 합니다 (off / locked: 이유). | 이 맥만 |
 | `NonModalPress` <sup>HM</sup> | Value=alert id,return\|1\|2\|3 | 떠 있는 경고창에서 Return이나 버튼을 누릅니다. | 이 맥만 |
 | `TestCaptionLine` <sup>HM</sup> | Value | 인식기 없이 실시간 자막의 다 말한 한 줄(Value=문장 또는 문장\|번역, "clear"는 지우기, "off"는 시험 끝)을 숨김 자막 출력으로 보냅니다. 보낸·건너뛴 줄 수와 출력마다 남은 양을 알려 줍니다. | 이 맥만 |
-| `TestReplayDelayPending` <sup>HM</sup> | Value=A\|B,change\|live\|toobig\|clear | 단순 지연 채널의 질문 상자(온에어 중 변경, 온에어 중 LIVE, 버퍼보다 긺)를 화면 확인용으로 띄웁니다; clear 로 닫습니다. | 이 맥만 |
+| `TestReplayDelayPending` <sup>HM</sup> | Value=A\|B,change\|live\|toobig\|clear | 딜레이 채널의 질문 상자(온에어 중 변경, 온에어 중 LIVE, 버퍼보다 긺)를 화면 확인용으로 띄웁니다; clear 로 닫습니다. | 이 맥만 |
 | `TestPressButton` <sup>HM</sup> | Value=window\|label part[\|n[\|frame]] | 창의 버튼 하나를 접근성(accessibility)으로 누릅니다 — 클릭과 같습니다(QC). 누른 버튼 이름을, 없으면 그 창의 버튼 이름들을 돌려줍니다. \|frame 을 붙이면 누르지 않고 위치(창 내용 기준, 왼쪽 위부터 포인트)만 돌려줍니다. | 이 맥만 |
 | `TestReplayCamFrames` <sup>HM</sup> |  | 리플레이 창의 채널별 CAM 버튼 위치(창 기준 포인트, 가운데·크기)를 돌려줍니다 — 클릭 시험용(QC). | 이 맥만 |
 | `TestGuestReturn` <sup>HM</sup> | Value=\|crash\|viewurl | Remote Guests 리턴 피드의 상태와 보내는 페이지(webkit / cef)를 돌려줍니다. crash 는 WebKit 페이지 프로세스가 죽은 것처럼 만듭니다(QC). viewurl 은 게스트가 리턴 피드를 보는 링크를 돌려줍니다. | 이 맥만 |

@@ -5984,7 +5984,7 @@ export default [
 	{
 		"name": "ReplayDelayMode",
 		"category": "Replay",
-		"en": "Switches a replay channel between Replay and Simple Delay (plays the recording at now − N).",
+		"en": "Switches a replay channel between Replay and Delay (plays the recording at now − N).",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -6009,7 +6009,7 @@ export default [
 	{
 		"name": "ReplayDelaySet",
 		"category": "Replay",
-		"en": "Sets the Simple Delay (0 = LIVE). Never more than the replay buffer keeps; applies on air without asking.",
+		"en": "Sets the Delay (0 = LIVE). Never more than the replay buffer keeps; applies on air without asking.",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -6030,7 +6030,7 @@ export default [
 	{
 		"name": "ReplayDelayLive",
 		"category": "Replay",
-		"en": "Simple Delay to LIVE (no delay).",
+		"en": "Delay to LIVE (no delay).",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -6045,7 +6045,7 @@ export default [
 	{
 		"name": "ReplayDelayHold",
 		"category": "Replay",
-		"en": "Holds the Simple Delay picture (the delay grows) or resumes; empty = toggle.",
+		"en": "Holds the Delay picture (the delay grows) or resumes; empty = toggle.",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -6069,7 +6069,7 @@ export default [
 	{
 		"name": "ReplayDelayNudge",
 		"category": "Replay",
-		"en": "Changes the Simple Delay by seconds (+ = more delay, as far back as the recording goes).",
+		"en": "Changes the Delay by seconds (+ = more delay, as far back as the recording goes).",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -6090,7 +6090,7 @@ export default [
 	{
 		"name": "ReplayDelayLock",
 		"category": "Replay",
-		"en": "Locks the Simple Delay (value, Hold and LIVE can't be changed).",
+		"en": "Locks the Delay (value, Hold and LIVE can't be changed).",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -6115,7 +6115,7 @@ export default [
 	{
 		"name": "ReplayDelayBoth",
 		"category": "Replay",
-		"en": "Sets the same Simple Delay on every channel in Simple Delay mode.",
+		"en": "Sets the same Delay on every channel in Delay mode.",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -9756,7 +9756,7 @@ export default [
 	{
 		"name": "TestReplayDelayPending",
 		"category": "System",
-		"en": "Shows a Simple Delay channel's question box (change on air, LIVE on air, too long for the buffer) for close-ups; clear removes it.",
+		"en": "Shows a Delay channel's question box (change on air, LIVE on air, too long for the buffer) for close-ups; clear removes it.",
 		"scope": "this Mac only",
 		"safe": false,
 		"args": [

@@ -809,6 +809,8 @@ final class SwitcherEngine {
         let closeDeadline = DispatchTime.now() + 12
         for o in outputs + remoteOutputs where o.running { o.stop(waitForClose: true, closeDeadline: closeDeadline) }
         stopMultiCorder(wait: true)
+        EncoderLoss.waitForFiles(until: closeDeadline)      // 3.0.2: stopped just before the quit
+        EncoderLoss.waitForIndexes(until: closeDeadline)
         stopRenderLoop()
         for i in inputs { i.stop() }
         api.stop()
@@ -2245,7 +2247,9 @@ final class SwitcherEngine {
         multiCorderError = nil
         multiCorderGen += 1
         let close = {
-            handles.values.forEach { mc_output_close($0) }   // joins the output threads → no more callbacks
+            for h in handles.values {
+                EncoderLoss.close(.multiCorder, h, name: "MultiCorder")
+            }   // joins the output threads → no more callbacks
             boxes.values.forEach { $0.release() }
         }
         if wait {
@@ -2253,7 +2257,7 @@ final class SwitcherEngine {
             let done = DispatchSemaphore(value: 0)
             DispatchQueue.global(qos: .userInitiated).async { close(); done.signal() }
             if done.wait(timeout: .now() + 10) == .timedOut { NSLog("[multicorder] close still running at quit — not waiting") }
-        } else { DispatchQueue.global(qos: .userInitiated).async(execute: close) }
+        } else { EncoderLoss.closeLater(close) }
         switchEvents.send()
     }
 
@@ -2275,7 +2279,7 @@ final class SwitcherEngine {
         let h = isoOutputs.removeValue(forKey: id)
         let box = isoBoxes.removeValue(forKey: id)
         stateLock.unlock()
-        if let h = h { DispatchQueue.global().async { mc_output_close(h); box?.release() } } else { box?.release() }
+        if let h = h { EncoderLoss.closeLater { EncoderLoss.close(.multiCorder, h, name: "MultiCorder"); box?.release() } } else { box?.release() }
     }
 
     // MARK: Snapshot
@@ -2520,12 +2524,18 @@ final class SwitcherEngine {
             if !keepGoing { break }
             let t0 = CACurrentMediaTime()
             tickMarks.removeAll(keepingCapacity: true)
+            mc_input_note_program_tick(Int64(Double(start) * Double(tb.numer) / Double(tb.denom) + Double(tick) * frameNs), Int64(frameNs))
+            mc_replay_slow_note(14, Int64(Double(start) * Double(tb.numer) / Double(tb.denom) + Double(tick) * frameNs))
             autoreleasepool { renderTick(tick) }
             SwitcherEngine.renderFrames &+= 1           // heartbeat for Backstage's frozen check (Recovery.swift)
             while SwitcherEngine.testFreezeRender { usleep(100_000) }    // SnapshotView "freezetest" only
             let t1 = CACurrentMediaTime()
             let ms = (t1 - t0) * 1000
             if ms > frameNs / 1_000_000 * 0.7 { noteStress() }
+            if ReplayTrace.on, ms > 8 {          // QC: each part of a slow tick: part number * 1,000,000 + microseconds
+                var from = t0
+                for (k, m) in (tickMarks + [("end", t1)]).enumerated() { ReplayTrace.note(.slowTick, Int64(k) * 1_000_000 + Int64((m.1 - from) * 1e6)); from = m.1 }
+            }
             stateLock.lock()
             renderMsAccum += ms
             renderMsCount += 1
@@ -2993,6 +3003,14 @@ final class SwitcherEngine {
         for overlay in st.master.overlays where overlay.alpha > 0 { find(overlay.id)?.video.markProgramFrameUse() }
 
         // 3.0.2: the Replay cameras are picked now, with Program, not when Replay records them later in the tick
+        // …and so are the inputs MultiCorder records and the ones an output sends directly: they were picked at the end of the
+        // tick, so a picture arriving meanwhile was in the file a tick early (one skip and one repeat), though not on Program
+        if !ReplayEngine.qcTimerOnly {
+            var direct = Set(isos.keys)
+            for o in outs where o.hasHandle { if case .input(let id)? = o.routing.source { direct.insert(id) } }
+            if ReplayEngine.shared.wantsFrames { direct.subtract(ReplayEngine.shared.renderCameraIDs) }
+            for id in direct { find(id)?.video.pinForTick() }
+        }
         if ReplayEngine.shared.wantsFrames {
             let cams = ReplayEngine.shared.renderCameraIDs
             for (k, id) in cams.enumerated() {
@@ -3530,6 +3548,12 @@ final class SwitcherEngine {
         droppedTicks = dropped
         for o in outputs + remoteOutputs { o.refreshStats() }   // Remote Studio's SEND bitrate too
         recordingSafety.update(self)   // [Recording safety hook]
+        stateLock.lock(); let isoNow = isoOutputs.map { (id, h) -> (UUID, OpaquePointer, mc_output_stats) in
+            var st = mc_output_stats(); mc_output_get_stats(h, &st)
+            return (id, h, st)
+        }
+        stateLock.unlock()
+        for (id, h, st) in isoNow { EncoderLoss.note(.multiCorder, output: h, name: "MultiCorder " + (input(withID: id)?.name ?? ""), stats: st) }
         // 2-minute health history for the Statistics graphs
         var rtt = 0.0, loss = 0.0
         for case let f as FFmpegInput in inputs {

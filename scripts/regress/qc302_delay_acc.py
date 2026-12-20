@@ -11,7 +11,8 @@ HOLD = float(sys.argv[7]) if len(sys.argv) > 7 else 20
 sys.argv = ["x", "lib"]
 import qc302_simple_delay as q, tlib, qc302_lag as lag
 from tlib import api
-RATE = {"1080p2997": 30000 / 1001, "1080p30": 30.0, "1080p50": 50.0, "1080p5994": 60000 / 1001, "1080p60": 60.0}[FMT]
+CLOCK = os.environ.get("ACC_CLOCK", ""); REF = float(os.environ.get("ACC_REF", "0"))      # seconds of the clip itself on Program first (no delay): the reference
+RATE = {"1080p25": 25.0, "1080p2997": 30000 / 1001, "1080p30": 30.0, "1080p50": 50.0, "1080p5994": 60000 / 1001, "1080p60": 60.0}[FMT]
 
 
 def audio(path):
@@ -66,6 +67,17 @@ def sync(frames, right, a, b):
     return r
 
 
+def cadence(F, a, b):
+    """Repeated / skipped source frames per minute in [a, b) s, and what the two rates alone must give."""
+    n = rep = skip = run = best = 0
+    for (t0, x), (t1, y) in zip(F, F[1:]):
+        if not a <= t0 < b or None in (x, y) or lag.LOST in (x, y) or y < x: continue
+        n += 1; rep += y == x; skip += max(0, y - x - 1); run = run + 1 if y == x else 0; best = max(best, run)
+    m = max(1e-9, n / RATE / 60)
+    return {"frames": n, "repeats": rep, "skips": skip, "repeats_min": round(rep / m, 1), "skips_min": round(skip / m, 1),
+            "expected_repeats_min": round(max(0, RATE - SRCFPS) * 60, 1), "expected_skips_min": round(max(0, SRCFPS - RATE) * 60, 1), "longest_freeze_frames": best}
+
+
 def main():
     D = os.path.join(tlib.T, "delay-acc"); shutil.rmtree(D, ignore_errors=True); os.makedirs(D); os.makedirs(OUT, exist_ok=True)
     q.setlang(); q.project(D, [CLIP], 1, [True, False], [DELAYS[0], 600], os.path.join(D, "replay"))
@@ -75,9 +87,10 @@ def main():
     json.dump(p, open(S, "w"))
     if tlib.pid(): tlib.quit_app(); time.sleep(2)
     assert tlib.launch(), "launch failed"
-    time.sleep(3); api("LoopOn", input="Code1"); api("AutoPauseOff", input="Code1"); api("Play", input="Code1"); time.sleep(1)
+    time.sleep(3); api("LoopOn", input="Code1"); api("AutoPauseOff", input="Code1"); CLOCK and print("clip clock", str(api("TestClipClock", value=CLOCK))[:60]); api("Play", input="Code1"); time.sleep(1)      # ACC_CLOCK=1,0,0: the clip changes right at the tick and is left there
     api("ReplayStartRecording"); t00 = time.time()
-    time.sleep(1); api("StartRecording"); t0 = time.time(); wins = []
+    time.sleep(1); api("StartRecording"); t0 = time.time(); wins = []; ref = None
+    if REF: api("CutDirect", input="1"); time.sleep(1); ra = time.time() - t0; time.sleep(REF); ref = (ra, time.time() - t0 - 0.4); api("CutDirect", input="2")
     for d in DELAYS:
         api("ReplayDelaySet", channel="A", value=str(d))
         time.sleep(max(0, d + 3 - (time.time() - t0)))     # the delayed picture must lie inside the source recording
@@ -90,7 +103,10 @@ def main():
     pg, sr = q.newest(D, "REC-PGM"), q.newest(D, "REC-SRC")
     P, Q = lag.grid(lag.decode(pg), RATE), lag.grid(lag.decode(sr), RATE); L, R = audio(pg)
     res = {"label": LABEL, "clip": os.path.basename(CLIP), "format": FMT, "load": round(os.getloadavg()[0], 1), "render": r,
-           "ok_run": alive and not tlib.crashes(), "delays": []}
+           "ok_run": alive and not tlib.crashes(), "delays": [],
+           "output_fps_measured": round((len(P) - 2) / (P[-1][0] - P[1][0]), 4), "output_fps_set": round(RATE, 4), "clip_fps": round(SRCFPS, 4)}
+    if ref: res["program_reference"] = cadence(P, *ref)
+    res["source_whole_run"] = cadence(Q, 2, Q[-1][0] - 1)
     f = os.path.join(OUT, LABEL + "-trace.csv")
     if os.path.exists(f):
         ev = [(k, float(t), int(v)) for k, t, v in (x.split(",") for x in open(f).read().split())]
@@ -114,14 +130,35 @@ def main():
             elif k == "camHook" and cs is not None: late += v != cs; n += 1
         res["camera_frame_arrived_mid_tick"] = f"{late} of {n} ticks"
         if margin: res["handed_over_before_pick_ms"] = {"min": round(margin[0], 2), "median": round(margin[len(margin) // 2], 2), "max": round(margin[-1], 2), "period": round(1000 / RATE, 2)}
+    E = []      # (second, ms from the clip's nearest picture change to the pick, how many pictures it went on): needs camAge
+    if os.path.exists(f):
+        cs = None; per = 1000 / SRCFPS
+        for k, t, v in ev:
+            if k == "camStart": step, cs = (v - cs if cs is not None else 1), v
+            elif k == "camAge" and cs is not None and v >= 0: E.append((t - ev[0][1] + tr0, min(v / 1000, abs(per - v / 1000)), step))
     for d, a, b in wins:
         x = lag.analyse(P, Q, int(a * RATE), int(b * RATE), round(d * RATE))
         x.update(repeat_at=[round(i / RATE, 2) for i in range(int(a * RATE) + 1, min(int(b * RATE), len(P))) if P[i][1] == P[i - 1][1] and i - 1 - round(d * RATE) >= 0 and Q[i - round(d * RATE) - x.get("base_lag", 0)][1] != Q[i - 1 - round(d * RATE) - x.get("base_lag", 0)][1]][:12], delay=d, from_s=round(a, 1), black=sum(1 for t, c in P if a <= t < b and c is None), sync=sync(P, R, a, b))
         c, s = breaks(L, a, b); x.update(clicks=len(c), click_at=c[:6], silences=s); res["delays"].append(x)
+        if E:
+            w = [e for e in E if a <= e[0] < b]; m = sorted(y for _, y, _ in w)
+            x["edge_ms"] = {"min": round(m[0], 2), "median": round(m[len(m) // 2], 2), "under_2ms": sum(y < 2 for y in m), "picks": len(m), "clip_repeated_or_skipped": [(round(t, 2), round(y, 2), n) for t, y, n in w if n != 1][:12],
+                            "nearest_around_added_repeats": [(r, *(round(min((y for t, y, _ in E if abs(t - r + back) < .3), default=-1), 2) for back in (0, d))) for r in x["repeat_at"]]}      # on air then, and when CAM 1 took that picture
     json.dump(res, open(os.path.join(OUT, LABEL + ".json"), "w"), indent=1)
-    print(LABEL, res.get("handed_over_before_pick_ms"), "run ok", res["ok_run"], res.get("player"), "mid-tick", res.get("camera_frame_arrived_mid_tick"), "late player, right frame anyway", sum(1 for k, _, _ in ev if k == "rescue"), "late hand-overs", res.get("late_hand_overs", [])[:6], "late ticks", res.get("late_render_ticks", [])[:6], flush=True)
+    # one line: verdicts are for the delay itself (added to what the source did) and, apart, for the source's own cadence
+    bad = []
     for x in res["delays"]:
-        print("   ", {k: x[k] for k in ("delay", "frames", "base_lag", "hist", "unmatched", "lost_by_recorder", "added_repeats", "added_skips", "longest_freeze_frames", "black", "sync", "clicks", "silences", "repeat_at") if k in x}, flush=True)
+        y = x["sync"]
+        if list(x.get("hist", {})) != [0] or x["unmatched"] or x["added_repeats"] or x["added_skips"] or x["black"]: bad.append(f"{x['delay']:g}s picture {x.get('hist')} +{x.get('added_repeats')}/-{x.get('added_skips')} unm {x['unmatched']}")
+        if x["clicks"] or x["silences"] or y.get("sound_moved_ms", 0) > 0.3 + y.get("picture_moved_ms", 0) or abs(y.get("median_ms", 0)) > 1000 / min(RATE, SRCFPS) + 1: bad.append(f"{x['delay']:g}s sound {y} clicks {x['clicks']} silences {x['silences']}")
+    c = res.get("program_reference") or res["source_whole_run"]; w = res["source_whole_run"]
+    extra = [round(k["repeats_min"] - k["expected_repeats_min"], 1) for k in (c, w)]
+    if abs(res["output_fps_measured"] - RATE) > 0.01: bad.append(f"output {res['output_fps_measured']} fps, set {RATE:.3f}")
+    if not res["ok_run"]: bad.append("crash / hang")
+    lost = sum(x.get("lost_by_recorder", 0) for x in res["delays"])
+    print(("FAIL " if bad else "PASS ") + LABEL, f"{SRCFPS:.2f}->{RATE:.2f}", "delays", [f"{x['delay']:g}s lag{x.get('base_lag')} av{x['sync'].get('median_ms')}" for x in res["delays"]], "edge", [x.get("edge_ms") for x in res["delays"]],
+          "SOURCE", "SMOOTH" if max(extra) < 1 else "JUDDER", f"pgm {c['repeats_min']}/{c['skips_min']} per min, whole run {w['repeats_min']}/{w['skips_min']}, forced {w['expected_repeats_min']}/{w['expected_skips_min']}",
+          f"lost {lost} load {res['load']}", *bad, flush=True)
 
 
 main()

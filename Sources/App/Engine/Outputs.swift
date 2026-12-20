@@ -520,7 +520,7 @@ struct StreamSample {
     var time: Date
     var kbps: Double
     var framesDropped: Int      // frames dropped during this second
-    var queueDepth: Int         // encoder input queue (of 8)
+    var queueDepth: Int         // encoder input queue
     var connected: Bool
     var rttMs: Double?          // SRT only
     var lossPercent: Double?
@@ -539,6 +539,8 @@ final class OutputChannel: ObservableObject, Identifiable {
         didSet { if message != oldValue, !message.isEmpty { AppLog.info("Output \(config.name): \(message)") } }
     }
     @Published private(set) var statsText: String = ""
+    private static weak var mainRecording: OutputChannel?      // 3.0.2, main thread
+    private(set) var framesLost: Int64 = 0          // 3.0.2: pictures this output's encoder lost since it started (API)
     @Published private(set) var lastFile: String = ""
     /// Latest encoder bitrate (not published — read by the health history every second).
     private(set) var lastKbps: Double = 0
@@ -665,9 +667,10 @@ final class OutputChannel: ObservableObject, Identifiable {
         ffBox = nil
         lock.unlock()
         generation += 1   // late callbacks of the failed encoder are stale
+        let lossName = config.name
         if let f {
-            DispatchQueue.global(qos: .userInitiated).async {
-                mc_output_close(f)
+            EncoderLoss.closeLater {
+                EncoderLoss.close(.recording, f, name: lossName)
                 box?.release()
             }
         } else {
@@ -972,6 +975,14 @@ final class OutputChannel: ObservableObject, Identifiable {
             let cc = c.ccEnabled && c.ccSupported
             cfg.cc608 = cc ? 1 : 0          // 3.0.2 (#143): off = the output is exactly as before
             cfg.pixelbuffer_input = 1
+            // 3.0.2: who keeps every picture when the encoder is full: the main recording (the first one of Program that
+            // was started) with Replay, then streams, then further recordings and MultiCorder
+            var main = false
+            if c.kind == .record && (c.source == nil || c.source == .program) {
+                if OutputChannel.mainRecording.map({ $0 === self || !$0.running }) ?? true { OutputChannel.mainRecording = self }
+                main = OutputChannel.mainRecording === self
+            }
+            cfg.priority = c.kind == .stream ? 1 : (main ? 2 : 0)
             cfg.delay_ms = Int32(c.effectiveDelaySeconds * 1000)
             var delayDir: UnsafeMutablePointer<CChar>? = nil
             if c.delayUsesDisk {
@@ -1208,13 +1219,14 @@ final class OutputChannel: ObservableObject, Identifiable {
         convA = 0; convB = 0; convScaler = nil
         lock.unlock()
         generation += 1   // callbacks still queued from this encoder are now stale
+        let lossKind: EncoderLoss.Kind = config.kind == .stream ? .stream : .recording, lossName = config.name
         // Closing can take a moment (flush + trailer); do it off the main thread for streams,
         // but synchronously enough that the handles are gone before we report "stopped".
         if let f = f, waitForClose {
             if let deadline = closeDeadline {
                 let done = DispatchSemaphore(value: 0)
                 DispatchQueue.global(qos: .userInitiated).async {
-                    mc_output_close(f)
+                    EncoderLoss.close(lossKind, f, name: lossName)
                     box?.release()
                     done.signal()
                 }
@@ -1222,12 +1234,12 @@ final class OutputChannel: ObservableObject, Identifiable {
                     NSLog("[output] %@: close still running at quit (stalled disk or network?) — not waiting", config.name)
                 }
             } else {
-                mc_output_close(f)
+                EncoderLoss.close(lossKind, f, name: lossName)
                 box?.release()
             }
         } else if let f = f {
-            DispatchQueue.global(qos: .userInitiated).async {
-                mc_output_close(f)   // joins the output thread → no more callbacks
+            EncoderLoss.closeLater {
+                EncoderLoss.close(lossKind, f, name: lossName)   // joins the output thread → no more callbacks
                 box?.release()
             }
         } else {
@@ -1457,7 +1469,9 @@ final class OutputChannel: ObservableObject, Identifiable {
         let d = dlOut
         if let d = d { mc_decklink_out_stats(d, &dl) }
         lock.unlock()
-        if f != nil {
+        if let f {
+            EncoderLoss.note(config.kind == .stream ? .stream : .recording, output: f, name: config.name, stats: st)
+            framesLost = st.frames_lost
             if config.kind == .record, cur[0] != 0 {   // follows the split once the new file is open
                 let path = String(cString: cur)
                 if path != lastFile { lastFile = path }
@@ -1470,8 +1484,8 @@ final class OutputChannel: ObservableObject, Identifiable {
             if delayBufferedMs != Int(st.delay_buffered_ms) { delayBufferedMs = Int(st.delay_buffered_ms) }
             if delayOnDisk != (st.delay_on_disk != 0) { delayOnDisk = st.delay_on_disk != 0 }
             if delayDiskBytes != st.delay_disk_bytes { delayDiskBytes = st.delay_disk_bytes }
-            statsText = String(format: L("%@ · %.0f kbps · %.1f MB · 드롭 %lld · 대기 %d/8"),
-                               enc, st.kbps, mb, st.frames_dropped, st.queue_depth)
+            statsText = String(format: L("%@ · %.0f kbps · %.1f MB · 드롭 %lld · 대기 %d/%d"),
+                               enc, st.kbps, mb, st.frames_lost, st.queue_depth, st.queue_size)
             if config.kind == .record {
                 updateRecordSafety(st, backup: String(cString: bak),
                                    warning: st.warning_seq != lastWarningSeq ? String(cString: warn) : nil)
@@ -1541,11 +1555,20 @@ extension OutputChannel {
         }
     }
 
+    /// QC: where this output's frames waited and were lost (nil = not running).
+    func qcTiming() -> String? {
+        lock.lock(); defer { lock.unlock() }
+        guard let f = ffOut else { return nil }
+        var b = [CChar](repeating: 0, count: 512)
+        _ = mc_output_timing_text(f, &b, 512)
+        return config.name + ": " + String(cString: b)
+    }
+
     /// Once a second (refreshStats) for network outputs: one sample of the 60-s monitor history.
     fileprivate func appendStreamSample(_ st: mc_output_stats) {
         let srt = srtStats()
-        let dropped = Int(max(0, st.frames_dropped - lastDroppedTotal))
-        lastDroppedTotal = st.frames_dropped
+        let dropped = Int(max(0, st.frames_lost - lastDroppedTotal))
+        lastDroppedTotal = st.frames_lost
         var retrans: Int?
         if let s = srt {
             if let l = lastRetrans { retrans = Int(max(0, s.retransmitted - l)) }
