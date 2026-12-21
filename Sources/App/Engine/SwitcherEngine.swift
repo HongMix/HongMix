@@ -555,6 +555,9 @@ final class SwitcherEngine {
     @ObservationIgnored private var renderOutputs: [OutputChannel] = []   // stateLock
     @ObservationIgnored private var isoOutputs: [UUID: OpaquePointer] = [:] // stateLock (MultiCorder)
     @ObservationIgnored private var isoBoxes: [UUID: Unmanaged<IsoStatusBox>] = [:] // stateLock — status callback contexts
+    /// The render thread pushes into ISO handles under this lock (step 6) and only into handles still in
+    /// isoOutputs; a close takes it once after removing its handles, so none is freed during a push.
+    private let isoPushLock = OSAllocatedUnfairLock()
     @ObservationIgnored private var mixer: MetalMixer?
     @ObservationIgnored private var renderThread: Thread?
     @ObservationIgnored private var running = false
@@ -2225,7 +2228,9 @@ final class SwitcherEngine {
         multiCorderOn = false
         multiCorderError = nil
         multiCorderGen += 1
+        let gate = isoPushLock
         let close = {
+            gate.withLock {}   // a tick that copied these handles before the removal finishes its push first
             handles.values.forEach { mc_output_close($0) }   // joins the output threads → no more callbacks
             boxes.values.forEach { $0.release() }
         }
@@ -2256,7 +2261,8 @@ final class SwitcherEngine {
         let h = isoOutputs.removeValue(forKey: id)
         let box = isoBoxes.removeValue(forKey: id)
         stateLock.unlock()
-        if let h = h { DispatchQueue.global().async { mc_output_close(h); box?.release() } } else { box?.release() }
+        let gate = isoPushLock
+        if let h = h { DispatchQueue.global().async { gate.withLock {}; mc_output_close(h); box?.release() } } else { box?.release() }
     }
 
     // MARK: Snapshot
@@ -3278,7 +3284,10 @@ final class SwitcherEngine {
         if !isos.isEmpty {
             let list = Array(isos)
             let isoFrames = fullFrames(list.map(\.key))
-            for (id, h) in list {
+            // `isos` is this tick's copy: stopISO / stopMultiCorder may have removed (and be closing) a handle since
+            isoPushLock.lock(); defer { isoPushLock.unlock() }
+            stateLock.lock(); let open = isoOutputs; stateLock.unlock()
+            for (id, h) in list where open[id] == h {
                 guard let f = isoFrames[id] else { continue }
                 mc_output_push_pixelbuffer(h, Unmanaged.passUnretained(f).toOpaque(), tick)
                 if let taps = ownAudioClock ? tickTaps : nil {
