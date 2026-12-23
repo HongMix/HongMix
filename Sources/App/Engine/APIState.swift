@@ -101,6 +101,12 @@ enum APIState {
         d["features"] = MainActor.assumeIsolated { FeatureCenter.shared.stateList() }     // 3.0.1 Turn On Features
         let matched = MainActor.assumeIsolated { Set(ColorMatchModel.shared.undo.keys) }
         d["colorMatched"] = e.inputs.enumerated().compactMap { k, i in matched.contains(i.id) ? k + 1 : nil }
+        func since(_ k: OutputKind) -> Double {
+            e.outputs.filter { $0.config.kind == k }.compactMap(\.liveSince).min().map { max(0, Date().timeIntervalSince($0)).rounded(.down) } ?? 0
+        }
+        d["recordingSeconds"] = since(.record)
+        d["streamingSeconds"] = since(.stream)
+        d["scriptsRunning"] = ScriptManager.shared.items.filter { ScriptManager.shared.running[$0.id] != nil }.map(\.name)
         d["mainHangs"] = HangWatchdog.counts()          // 2.9.6: UI hangs seen (live lag: /api/ping-bg, answered off main)
         return d
     }

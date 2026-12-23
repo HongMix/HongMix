@@ -58,11 +58,11 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Replay](#replay) | 33 | 46 | 2 |
 | [Talent Cue & Prompter](#talent-cue--prompter) | 20 | 20 | 20 |
 | [Scoreboard](#scoreboard) | 4 | 4 | 4 |
-| [Rundown, Schedule & Scripts](#rundown-schedule--scripts) | 9 | 9 | 6 |
+| [Rundown, Schedule & Scripts](#rundown-schedule--scripts) | 15 | 15 | 12 |
 | [Windows & UI](#windows--ui) | 22 | 23 | 23 |
 | [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 87 | 96 | 74 |
 | [Test hooks](#appendix-test-hooks) | 54 | 54 | 54 |
-| **Total** | **585** | **779** | **374** |
+| **Total** | **591** | **785** | **380** |
 
 ## Transition
 
@@ -575,6 +575,12 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `ScriptStart` | Value=script name | Starts a script. |
 | `ScriptStop` | Value=script name | Stops a script. |
 | `ScriptStopAll` |  | Stops all scripts. |
+| `MacroPress` <sup>HM</sup> | Value=page/key or the key's text | Presses a Macro Panel key and lets go: 1/5 = page 1 (counted from the left, or its name), key 5 (left to right, top to bottom). |
+| `MacroHold` <sup>HM</sup> | Value=page/key or the key's text | Runs a Macro Panel key's hold steps and then its release steps, as if it was held for half a second and let go. |
+| `MacroPanelOn` <sup>HM</sup> | Value=page/key or the key's text | A button elsewhere (Companion, a controller) goes down on a Macro Panel key: press steps, or hold steps after half a second. Send MacroPanelOff when it is let go. |
+| `MacroPanelOff` <sup>HM</sup> | Value=page/key or the key's text | The button is let go: runs the key's release steps. |
+| `MacroPage` <sup>HM</sup> | Value=page number, name, next or previous | Shows a page of the Macro Panel (a key with this function turns only the panel it is on). |
+| `MacroStopAll` <sup>HM</sup> |  | Stops all Macro Panel steps that are still waiting. |
 
 ## Windows & UI
 
@@ -582,7 +588,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 |---|---|---|
 | `OpenWindow` <sup>HM</sup> | Value=rundown\|replay\|scopes\|remotestudio\|avsync\|videohub\|hyperdeck\|datasources\|scripts\|audiomixer\|prompter\|talentcue\|videocue\|multilayouts\|toolviewer\|videocall\|multiview\|ptz\|statistics\|demo | Opens a tool window. |
 | `CloseWindow` <sup>HM</sup> | Value=window title or OpenWindow id | Closes that window like ⌘W. |
-| `ModuleAdd` <sup>HM</sup> | Value=audioMixer\|videoCue\|talentCue\|scoreboard\|replay\|ptz\|prompter | Adds a module column to the main window. |
+| `ModuleAdd` <sup>HM</sup> | Value=audioMixer\|videoCue\|talentCue\|scoreboard\|replay\|ptz\|prompter\|audioPlayer\|macros | Adds a module column to the main window. |
 | `ModuleClose` <sup>HM</sup> | Value=module | Closes the module column. |
 | `ModuleToggle` <sup>HM</sup> | Value=module | Opens or closes the module column. |
 | `SetMixerWidth` <sup>HM</sup> | Value=points (empty/auto = automatic) | Sets the audio mixer column width. |

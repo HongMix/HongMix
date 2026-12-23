@@ -9331,6 +9331,131 @@
   "safe": true
  },
  {
+  "name": "MacroPress",
+  "section": "Rundown & Schedule",
+  "params": "Value=page/key or the key's text",
+  "en": "Presses a Macro Panel key and lets go: 1/5 = page 1 (counted from the left, or its name), key 5 (left to right, top to bottom).",
+  "ko": "매크로 패널 버튼을 눌렀다 뗍니다: 1/5 = 1페이지(왼쪽부터 번호, 또는 이름)의 5번 버튼 (왼쪽 위부터 차례로).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "page/key or the key's text"
+   }
+  ],
+  "category": "Rundown",
+  "state": [],
+  "since": "3.0.2",
+  "safe": true
+ },
+ {
+  "name": "MacroHold",
+  "section": "Rundown & Schedule",
+  "params": "Value=page/key or the key's text",
+  "en": "Runs a Macro Panel key's hold steps and then its release steps, as if it was held for half a second and let go.",
+  "ko": "매크로 패널 버튼을 길게 눌렀다 뗀 것처럼 길게 동작과 뗌 동작을 실행합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "page/key or the key's text"
+   }
+  ],
+  "category": "Rundown",
+  "state": [],
+  "since": "3.0.2",
+  "safe": true
+ },
+ {
+  "name": "MacroPanelOn",
+  "section": "Rundown & Schedule",
+  "params": "Value=page/key or the key's text",
+  "en": "A button elsewhere (Companion, a controller) goes down on a Macro Panel key: press steps, or hold steps after half a second. Send MacroPanelOff when it is let go.",
+  "ko": "다른 곳의 버튼(Companion, 컨트롤러)이 매크로 패널 버튼을 누르기 시작합니다: 누름 동작, 또는 0.5초 뒤 길게 동작. 뗄 때 MacroPanelOff를 보내세요.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "page/key or the key's text"
+   }
+  ],
+  "category": "Rundown",
+  "state": [],
+  "since": "3.0.2",
+  "safe": true
+ },
+ {
+  "name": "MacroPanelOff",
+  "section": "Rundown & Schedule",
+  "params": "Value=page/key or the key's text",
+  "en": "The button is let go: runs the key's release steps.",
+  "ko": "버튼에서 손을 뗍니다: 뗌 동작을 실행합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "page/key or the key's text"
+   }
+  ],
+  "category": "Rundown",
+  "state": [],
+  "since": "3.0.2",
+  "safe": true
+ },
+ {
+  "name": "MacroPage",
+  "section": "Rundown & Schedule",
+  "params": "Value=page number, name, next or previous",
+  "en": "Shows a page of the Macro Panel (a key with this function turns only the panel it is on).",
+  "ko": "매크로 패널의 페이지를 보여 줍니다 (버튼에 넣으면 그 버튼이 있는 판만 바뀝니다).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "page number, name, next or previous"
+   }
+  ],
+  "category": "Rundown",
+  "state": [],
+  "since": "3.0.2",
+  "safe": true
+ },
+ {
+  "name": "MacroStopAll",
+  "section": "Rundown & Schedule",
+  "params": "",
+  "en": "Stops all Macro Panel steps that are still waiting.",
+  "ko": "아직 기다리는 매크로 단계를 모두 멈춥니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [],
+  "category": "Rundown",
+  "state": [],
+  "since": "3.0.2",
+  "safe": true
+ },
+ {
   "name": "OpenWindow",
   "section": "Windows & UI",
   "params": "Value=rundown|replay|scopes|remotestudio|avsync|videohub|hyperdeck|datasources|scripts|audiomixer|prompter|talentcue|videocue|multilayouts|toolviewer|videocall|multiview|ptz|statistics|demo",
@@ -9398,7 +9523,7 @@
  {
   "name": "ModuleAdd",
   "section": "Windows & UI",
-  "params": "Value=audioMixer|videoCue|talentCue|scoreboard|replay|ptz|prompter",
+  "params": "Value=audioMixer|videoCue|talentCue|scoreboard|replay|ptz|prompter|audioPlayer|macros",
   "en": "Adds a module column to the main window.",
   "ko": "메인 창에 모듈 열을 추가합니다.",
   "aliases": [],
@@ -9416,7 +9541,9 @@
      "scoreboard",
      "replay",
      "ptz",
-     "prompter"
+     "prompter",
+     "audioPlayer",
+     "macros"
     ]
    }
   ],

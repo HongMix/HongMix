@@ -249,6 +249,18 @@ export function actionDefinitions(state, send, call, log) {
 		},
 		master_ftb: simple('Master: fade to black (both MEs, toggle)', 'MasterFadeToBlack'),
 		// Virtual PTZ (HongMix 3.0.0+): Input empty = the Virtual PTZ selected in HongMix
+		// The Macro Panel stands on its own: a button here only presses key N there
+		macro_press: {
+			name: 'Macro Panel: press a key',
+			options: [
+				{ type: 'number', id: 'page', label: 'Page (1 = the first)', default: 1, min: 1, max: 50 },
+				{ type: 'number', id: 'key', label: 'Key (left to right, top to bottom)', default: 1, min: 1, max: 160 },
+				{ type: 'dropdown', id: 'mode', label: 'As', default: 'MacroPress', choices: [
+					{ id: 'MacroPress', label: 'Press and let go' }, { id: 'MacroPanelOn', label: 'Down (use Up on release)' },
+					{ id: 'MacroPanelOff', label: 'Up' }, { id: 'MacroHold', label: 'Hold steps' }] },
+			],
+			callback: (a) => send(a.options.mode || 'MacroPress', { value: `${a.options.page}/${a.options.key}` }),
+		},
 		vptz_select: {
 			name: 'Virtual PTZ: select (joystick / buttons without an input work on it)',
 			options: [vptzInput(c, false)],

@@ -295,6 +295,18 @@ export function presetDefinitions(state) {
 		],
 	})
 
+	// Macro Panel (HongMix 3.0.2+): key 1–32 of page 1 as plain buttons; down and up go through, so holding works too
+	const macro = (mode) => ({ actionId: 'macro_press', options: { page: expr('$(local:page)'), key: expr('$(local:key)'), mode } })
+	p.macro_key = { ...simple('Macro Panel key', 'MACRO\n$(local:page)/$(local:key)', 'macro_press', {}, [], 'auto', [local('page', 1), local('key', 1)]),
+		steps: [{ down: [macro('MacroPanelOn')], up: [macro('MacroPanelOff')] }] }
+	S.push({
+		id: 'macros',
+		name: 'Macro Panel',
+		description: 'Each button presses one key of the Macro Panel in HongMix (4 × 4 = key 1–16). For another page change "page" on the button.',
+		definitions: [{ id: 'macro_keys_t', type: 'template', name: 'Keys of page 1', presetId: 'macro_key', templateVariableName: 'key',
+			templateValues: Array.from({ length: 32 }, (_, i) => ({ name: `Key ${i + 1}`, value: i + 1 })) }],
+	})
+
 	addCcuPresets(state, p, S)
 	// Data sources (HongMix 3.0.0): rows, refresh, freeze; the source name is data source 1 (or edit the button)
 	const ds = '$(hongmix:data_1_name)'

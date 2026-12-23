@@ -6538,6 +6538,89 @@ export default [
 		"args": []
 	},
 	{
+		"name": "MacroPress",
+		"category": "Rundown",
+		"en": "Presses a Macro Panel key and lets go: 1/5 = page 1 (counted from the left, or its name), key 5 (left to right, top to bottom).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "page/key or the key's text"
+			}
+		]
+	},
+	{
+		"name": "MacroHold",
+		"category": "Rundown",
+		"en": "Runs a Macro Panel key's hold steps and then its release steps, as if it was held for half a second and let go.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "page/key or the key's text"
+			}
+		]
+	},
+	{
+		"name": "MacroPanelOn",
+		"category": "Rundown",
+		"en": "A button elsewhere (Companion, a controller) goes down on a Macro Panel key: press steps, or hold steps after half a second. Send MacroPanelOff when it is let go.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "page/key or the key's text"
+			}
+		]
+	},
+	{
+		"name": "MacroPanelOff",
+		"category": "Rundown",
+		"en": "The button is let go: runs the key's release steps.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "page/key or the key's text"
+			}
+		]
+	},
+	{
+		"name": "MacroPage",
+		"category": "Rundown",
+		"en": "Shows a page of the Macro Panel (a key with this function turns only the panel it is on).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "page number, name, next or previous"
+			}
+		]
+	},
+	{
+		"name": "MacroStopAll",
+		"category": "Rundown",
+		"en": "Stops all Macro Panel steps that are still waiting.",
+		"scope": "all",
+		"safe": true,
+		"args": []
+	},
+	{
 		"name": "OpenWindow",
 		"category": "System",
 		"en": "Opens a tool window.",
@@ -6606,7 +6689,9 @@ export default [
 					"scoreboard",
 					"replay",
 					"ptz",
-					"prompter"
+					"prompter",
+					"audioPlayer",
+					"macros"
 				]
 			}
 		]

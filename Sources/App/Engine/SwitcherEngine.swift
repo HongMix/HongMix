@@ -3625,6 +3625,7 @@ final class SwitcherEngine {
         p.videoCuePlayers = VideoCuePlayerFile.save(VideoCueEngine.players.dropFirst().map { ($0.allLists, $0.shown, !$0.outputs.isEmpty) })
         let ap = AudioPlayerEngine.shared.doc
         p.audioPlayer = ap == AudioPlayerDoc() ? nil : ap       // unused: not written (older builds ignore it anyway)
+        p.macroPanel = MacroPanel.shared.saved
         let pr = PrompterEngine.shared.doc
         p.prompter = pr          // always: profile settings (and the view links' ids) survive with an empty script
         p.busSources = busSources.map(\.forOlderBuilds)
@@ -3693,6 +3694,7 @@ final class SwitcherEngine {
         ducking = project.ducking ?? DuckSettings()
         if let r = project.replay { ReplayEngine.shared.settings = r }
         VideoCueEngine.shared.load(project.videoCue ?? VideoCueList(), lists: project.videoCueLists, shown: project.videoCueShown ?? 0)
+        MacroPanel.shared.load(project.macroPanel, modules: project.bottomLayout?.modules ?? [], engine: self)
         AudioPlayerEngine.shared.load(project.audioPlayer)       // stopped: nothing plays on load
         let more = project.videoCuePlayers ?? []
         // players the file doesn't have (made in the last project) start empty
@@ -4291,6 +4293,8 @@ struct ProjectFile: Codable {
     var videoCuePlayers: [VideoCuePlayerFile]? = nil
     /// Audio Player tracks and settings (AudioPlayerLogic.swift); nil = not used.
     var audioPlayer: AudioPlayerDoc? = nil
+    /// Macro Panel pages and keys (MacroPanelModel.swift); nil = not used.
+    var macroPanel: MacroPanelDoc? = nil
     /// Teleprompter script, speed and display profiles (PrompterLogic.swift); nil = not used.
     var prompter: PrompterDoc? = nil
     /// Module columns + mixer width (nil = none, automatic mixer).

@@ -221,6 +221,13 @@ struct HongMixApp: App {
                 .preferredColorScheme(.dark)
         }
         .defaultSize(width: 520, height: 600)
+        Window("Macro Panel", id: "macros") {
+            MacroPanelWindow()
+                .id(language + skin + look)
+                .environment(engine)
+                .preferredColorScheme(.dark)
+        }
+        .defaultSize(width: 1040, height: 640)
         Window("Video Cue", id: "videocue") {
             VideoCueWindow()
                 .id(language + skin + look)
@@ -711,6 +718,7 @@ enum ProjectIO {
         var empty = ProjectFile(formatID: engine.format.id, interlaced: engine.scanInterlaced ? true : nil, inputs: [], outputs: [],
                                 programIndex: nil, previewIndex: nil, transitions: nil, masterVolume: 1)
         empty.bottomLayout = BottomLayout.savedDefault()      // "make this my default layout"
+        empty.macroPanel = MacroPanel.savedDefault()          // "use in new projects"
         engine.load(project: empty)
         engine.projectName = ""
         AppLog.info("New project \(engine.format.id)")
@@ -1149,6 +1157,7 @@ private struct ToolsMenuItems: View {
         if hyperdeck { Button("HyperDeck") { openWindow(id: "hyperdeck") } }
         Button("Scripts") { openWindow(id: "scripts") }
         Button("Video Cue") { openWindow(id: "videocue") }
+        Button("Macro Panel") { openWindow(id: "macros") }
         Button("Audio Player") { openWindow(id: "audioplayer") }
         Button("Camera Control") { openWindow(id: "ccu") }
         Button(L("H 타이틀 데스크")) { openWindow(id: "titledesk") }

@@ -122,6 +122,12 @@ enum UISnapshots {
         case "replaysettings":
             return view(ReplaySettingsSheet().environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 720, height: 980), to: path)
+        case "macros", "macros:edit":
+            MacroPanel.shared.editing = name == "macros:edit"
+            return view(MacroPanelWindow().environment(engine), size: NSSize(width: 1040, height: 640), to: path)
+        case "macros:module":
+            return view(MacroPanelModule(module: ModuleConfig(kind: .macros)).environment(engine).background(Color(white: 0.12)),
+                        size: NSSize(width: 340, height: 300), to: path)
         case "videocue":
             return view(VideoCueWindow().environment(engine).background(Color(white: 0.12)),
                         size: NSSize(width: 1100, height: 720), to: path)

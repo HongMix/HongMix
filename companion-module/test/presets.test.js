@@ -66,3 +66,14 @@ test('Data preset page: every action and feedback exists, row actions send the s
 		['TitleNextRow', { Input: '3' }],
 	])
 })
+
+test('Macro Panel (3.0.2): a plain button per key, down and up', async () => {
+	const { structure, presets } = presetDefinitions(null)
+	const t = structure.find((s) => s.id === 'macros').definitions[0]
+	assert.deepEqual([t.templateValues.length, t.templateValues[15].value], [32, 16])
+	const sent = []
+	const actions = actionDefinitions(null, async (fn, p) => sent.push([fn, p]), null, () => {})
+	const { down, up } = presets.macro_key.steps[0]
+	for (const a of [down[0], up[0]]) await actions[a.actionId].callback({ options: { ...a.options, page: 2, key: 7 } })
+	assert.deepEqual(sent, [['MacroPanelOn', { value: '2/7' }], ['MacroPanelOff', { value: '2/7' }]])
+})

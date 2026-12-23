@@ -209,6 +209,7 @@ enum APIProcessor {
         if fn.hasPrefix("multilayout") { return MultiLayoutInput.api(fn, value, input, e) }
         if fn.hasPrefix("guestcall") { return GuestCallEngine.shared.api(fn, value) }   // refused with the option off
         if fn.hasPrefix("toolviewer") { return ToolViewerAPI.api(fn, value) }
+        if fn.hasPrefix("macro") { return MacroPanel.shared.api(fn, value, e) }
         if fn.hasPrefix("script") { return ScriptManager.shared.api(fn, value, e) }
         if fn.hasPrefix("videohub") { return VideohubEngine.shared.api(fn, value, device: q["device"]) }   // Device = number or name, else 1
         if fn.hasPrefix("hyperdeck") { return HyperDeckEngine.shared.api(fn, value, device: q["device"], input: input?.id) }

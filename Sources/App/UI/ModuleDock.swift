@@ -257,6 +257,7 @@ struct ModuleColumn: View {
         case .ptz: PTZModule(module: module)
         case .prompter: PrompterModule()
         case .audioPlayer: AudioPlayerModule()
+        case .macros: MacroPanelModule(module: module)
         default:
             Text(L("곧 제공됩니다")).font(.caption).foregroundColor(.secondary).padding()
         }
@@ -270,6 +271,7 @@ struct ModuleColumn: View {
         case .ptz: openWindow(id: "ptz")
         case .prompter: openWindow(id: "prompter")
         case .audioPlayer: openWindow(id: "audioplayer")
+        case .macros: openWindow(id: "macros")
         case .scoreboard, .audioMixer: break
         }
     }
