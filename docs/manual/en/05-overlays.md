@@ -1,4 +1,4 @@
-<sub>HongMix 3.0.0 Manual · [Contents](README.md)</sub>
+<sub>HongMix 3.0.2 Manual · [Contents](README.md)</sub>
 
 # 5. Overlays 1–8
 
@@ -72,6 +72,7 @@ The XML status (`/api`) lists the on-air input of each channel under `<overlays>
 
 - An input on an overlay that is on counts as **on air**: its tile, the MultiView border, the camera tally page, NDI tally and MIDI LEDs show it red, the same as Program.
 - With **One tally rule** on ([Chapter 15](15-settings.md)), inputs shown inside layers and MultiLayout boxes of an overlay light red too.
+- During a transition, the input coming in is **on air** (red) too, as soon as AUTO starts or the T-bar moves. With a stinger it turns red at the cut point. (3.0.2)
 
 ## Leaving overlays off an output
 

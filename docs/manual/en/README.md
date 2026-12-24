@@ -1,4 +1,4 @@
-# HongMix 3.0.0 Manual
+# HongMix 3.0.2 Manual
 
 HongMix is a free live production switcher for Apple Silicon Macs. It has the screen layout and shortcuts broadcast operators know, and an HTTP and TCP remote API that Bitfocus Companion and Stream Deck drive directly.
 
@@ -25,9 +25,9 @@ Each chapter follows the same pattern: **where it is → what it does → step b
 | [6. Input settings](06-input-settings.md) | Position, layers and PIP, color and LUTs, Key, AI upscaling, triggers, PTZ, Camera Control (CCU), AR follow |
 | [7. Audio mixer](07-audio-mixer.md) | Channels, buses, per-input audio delay, plugins, detailed EQ, ducking, X-Touch, Audio Player, one-bus mute |
 | [8. Titles and MultiView](08-titles-multiview.md) | Titles, countdowns, scoreboards, Data Sources, MultiView with scope and meter cells, H Title Desk |
-| [9. Outputs](09-outputs.md) | Formats and scan, recording, streaming, NDI/DeckLink, A/V Sync Measure, display, MultiCorder, stage tools |
-| [10. Replay and live captions](10-replay-captions.md) | 4-camera instant replay, slow motion, live captions and translation |
-| [11. On-air safety](11-on-air-safety.md) | Pre-show and pre-flight checks, update notice, failover, black box, auto recovery |
+| [9. Outputs](09-outputs.md) | Formats and scan, recording, Encoding Test, streaming, NDI/DeckLink, A/V Sync Measure, display, MultiCorder, stage tools |
+| [10. Replay and live captions](10-replay-captions.md) | 4-camera instant replay, slow motion, Delay per channel, live captions and translation, closed captions (CC) |
+| [11. On-air safety](11-on-air-safety.md) | Pre-show and pre-flight checks, frames lost and recording stopped notices, update notice, failover, black box, auto recovery |
 | [12. Web remote and Web server](12-web-remote.md) | Remote control, the Web server tab, web remote, phone pages and tally |
 | [13. External control](13-external-control.md) | Companion and Stream Deck, API examples, Scripts, MIDI |
 | [14. HyperDeck and Videohub](14-hyperdeck-videohub.md) | Adding several HyperDecks and Videohubs and controlling them |

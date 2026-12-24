@@ -1,4 +1,4 @@
-<sub>HongMix 3.0.0 Manual · [Contents](README.md)</sub>
+<sub>HongMix 3.0.2 Manual · [Contents](README.md)</sub>
 
 # 15. Settings tabs
 
@@ -100,6 +100,22 @@ Based on PR #141 by Niels Gietelink (@otiumvisuals). Thank you!
 
 > [!TIP]
 > After an event, back up your recordings and then clean up here. Plenty of free disk space before the next show is what lets the recording safety features work properly.
+
+## Added in 3.0.2
+
+- **Settings › General › Open Turn On Features after [New]** (off by default): opens the [Turn On Features](02-main-window.md#turn-on-features-n) window after a new project. On the very first launch, the start window points to **Turn On Features…**.
+- **Tool buttons on the bottom bar** (off by default): turn on **⋯ Tools › Show used tools on the bottom bar** (also in Settings › General), and each tool you open (PTZ, CCU, Talent Cue, Video Cue, H Title Desk, MultiLayouts, Remote Guests) keeps a button. Right-click › **Remove from bar**.
+- **Using the control API from scripts:** a script on this Mac that sends commands over HTTP should include the header `X-HongMix-Local: 1`. Without it, the command is treated like one from another device ([Chapter 12](12-web-remote.md#enable-remote-control)).
+- **Allow commands from the browser address bar and bookmarks** (Settings › Web server, off by default): when off, a browser can send commands only from the web remote. Companion, Stream Deck and scripts keep working.
+
+### Space Replay keeps free on the disk
+
+So that the program recording can go on when Replay has filled its share, Replay leaves **30 GB** free (it was 5 GB; this applies to existing projects too). It can look back that much less.
+
+- Choose 5, 10, 20, 30, 50 or 100 GB under **Replay settings › Storage › Space to Keep Free**.
+- With less than **your choice + 10 GB** available when it starts (40 GB with the default), it keeps **only 5 GB** free this time, records, and tells you.
+- If you change the storage folder while recording, the current buffer goes on in the old folder. The new folder is used the next time a new buffer starts.
+- With auto-delete off, Replay stops recording when only that much is left (it goes on while a channel is set to Delay).
 
 ## About
 

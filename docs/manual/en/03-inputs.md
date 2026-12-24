@@ -1,4 +1,4 @@
-<sub>HongMix 3.0.0 Manual · [Contents](README.md)</sub>
+<sub>HongMix 3.0.2 Manual · [Contents](README.md)</sub>
 
 # 3. Adding inputs
 
@@ -60,6 +60,7 @@ An **input** is anything HongMix can show or hear: a camera, a file, a network f
 4. The first time, allow **Screen & System Audio Recording** and relaunch HongMix.
 
 - **Chromium browsers (Chrome, Edge …)**: a browser window on another desktop stops drawing. When you pick such a window, **Keep (browser) drawing when hidden** appears with a **Relaunch (browser)** button. It reopens the browser in keep-drawing mode; tabs restore, and the browser asks first if a page has unsaved input.
+- **When the chosen window or display is not there (3.0.2)**: HongMix never sends another screen instead. It shows **Can't find the screen/window to capture** and looks again every few seconds. Restarting the app or the Mac makes a new window, so you may have to choose it again.
 
 > [!TIP]
 > To show a web page, a [Web Browser](#web-browser) input is lighter and needs no permission. Use Desktop Capture for apps (Keynote presenter view, a remote-desktop window, a spreadsheet).
@@ -247,6 +248,7 @@ sudo rm /usr/local/lib/libomt.dylib /usr/local/lib/libvmx.dylib
 
 - If the page is smaller than the output, it is shown centered at that size. Move it in input settings › Position.
 - You can operate the page directly in the Preview or Output monitor with the mouse and keyboard (click, scroll, type). Press **Esc** or click elsewhere to return to the switcher shortcuts.
+- **Back**, **Forward** and **Refresh** (3.0.2) are in the title bar of Preview and Program while a web page is on that monitor. They are only in HongMix's window, never in the picture you send. On Program the picture on air changes at once.
 - If the Chromium page process stops (a heavy or broken page), the input shows **The web page process stopped — reloading (1/3)** and reloads by itself after 1, 2 and 4 seconds. After more than 3 stops in a minute it gives up and asks you to restart the input, so a broken page can't keep loading the Mac.
 
 ## Remote Guest (VDO.Ninja remote guests)
@@ -263,6 +265,7 @@ This appears only when **Settings › General › Extra features › Remote Gues
 - **Use groups to separate the stage and the green room** (off by default): uses VDO.Ninja groups to split the stage and the green room, so waiting guests can only talk to the host.
 - If a guest drops briefly, the input is kept for 30 seconds. If they come back with the same name, the seat is not given up until you confirm **Back again — same person?**.
 - **LIVE** can only be turned on for guests who have been placed on an input. When it is on, that guest's sound keeps going out even if the picture is elsewhere.
+- **Return feed: hardware H.264 (experimental)** (3.0.2, off by default): sends the picture to the guest as hardware H.264 and uses less CPU. It cannot be changed during a call, and if it keeps stopping, that call goes back to the standard feed by itself.
 
 ## Title
 

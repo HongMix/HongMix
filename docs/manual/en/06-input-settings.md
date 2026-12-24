@@ -1,4 +1,4 @@
-<sub>HongMix 3.0.0 Manual · [Contents](README.md)</sub>
+<sub>HongMix 3.0.2 Manual · [Contents](README.md)</sub>
 
 # 6. Input settings
 
@@ -68,7 +68,7 @@ Runs functions automatically when an input enters or leaves Program, enters or l
 1. In the input settings **PTZ** tab of a live input (Camera, NDI, SRT, capture card), choose the **Connection**: VISCA (IP address, port, **VISCA address**) or NDI (controls through this input's NDI connection; only for cameras that support NDI PTZ).
 2. Click **Connect**.
 3. Move the camera to the position you want, type a name and click **+ Save current position** to make a preset. Right-click a preset = **Save current position again** / Delete. For Sony cameras, turn on **Presets start at 0 (Sony)**.
-4. **Move to preset when put in Preview**: when you put the input in Preview, the camera pre-moves to the chosen preset. **A camera that is in Program does not move.**
+4. **Move to preset when put in Preview**: when you put the input in Preview, the camera pre-moves to the chosen preset. **A camera that is on air does not move.** That includes a camera on an overlay, in a layer, on ME 2 or coming in with a transition (3.0.2).
 
 **PTZ Control window** (**⋯ Tools › PTZ** on the bottom bar)
 - **1–9** select a camera, **W A S D** pan/tilt (Shift = faster), **Q / E** zoom, **Z / X** focus, **F** autofocus, **U I O · J K L · M , .** = presets 1–9, **Home**.

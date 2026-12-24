@@ -1,4 +1,4 @@
-<sub>HongMix 3.0.0 Manual · [Contents](README.md)</sub>
+<sub>HongMix 3.0.2 Manual · [Contents](README.md)</sub>
 
 # 14. HyperDeck and Videohub
 
@@ -24,6 +24,8 @@ HongMix controls any number of Blackmagic HyperDecks (recorder/players) and Vide
 2. Click a clip in the list to **cue** it (play it from Program or with ▶).
 3. **When the connected input goes to Program, the HyperDeck plays.** **When it leaves Program**, choose **Play**, **Stop**, or **Stop, back to the clip start**.
 4. Previous clip / next clip, record / stop recording, clip length and time remaining.
+
+A deck that is recording keeps recording when its input leaves Program. (3.0.2)
 
 <img src="../../screenshots/2.8.6/04-hyperdecktile-en.png" width="504" alt="HyperDeck input tile">
 

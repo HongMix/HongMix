@@ -1,4 +1,4 @@
-<sub>HongMix 3.0.0 Manual · [Contents](README.md)</sub>
+<sub>HongMix 3.0.2 Manual · [Contents](README.md)</sub>
 
 # 12. Web remote and Web server
 
@@ -102,7 +102,7 @@ Treat link keys like passwords. Don't post them anywhere public, and don't reuse
 
 1. Copy the address with **Copy** on **Tally** and open it on the camera operator's phone (`http://<Mac IP>:8088/tally`).
 2. Choose that camera's input.
-3. If it is in Program, a red screen with **ON AIR**; if in Preview, a green screen with **PREVIEW**. Use **Change input** to pick another input.
+3. If it is in Program, a red screen with **ON AIR**; if in Preview, a green screen with **PREVIEW**. It is already red while the input is coming in with a transition. Use **Change input** to pick another input.
 
 Tally is view-only, so it opens without the HTTP password (the IP restriction still applies). It keeps the phone screen from sleeping; if a prompt appears, tap once. To also show red for inputs inside layers and MultiLayout boxes, turn on **Settings › General › On-Air Safety › One tally rule (inputs in layers and MultiLayout boxes light red too)**.
 

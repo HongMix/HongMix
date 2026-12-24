@@ -2,51 +2,121 @@
 
 Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix/releases). Back to the [README](README.md) · [한국어](CHANGELOG.ko.md)
 
-## 3.0.2 — Delay, closed captions (draft)
+## 3.0.2 — Delay, closed captions, Encoding Test
 
-_Not released yet_
+_2026-12-24_
+
+**Before you update**
+- Recordings can be up to about 1.4 times larger: they now reach the bitrate you set.
+- Replay keeps 30 GB free on its disk instead of 5 GB, in existing projects too.
+- After a program format change, the next Replay recording deletes the old footage and events without asking.
+- Companion on the same Mac needs HongMix module 0.7.0.
+- Commands from the browser's address bar or a bookmark are blocked by default.
+- Don't open a project that uses Delay in 3.0.1: the live picture goes out.
 
 **New**
-- **Delay in Replay**: each Replay channel (A / B) can play the Replay recording N s / min / h behind live through the same Replay A / B inputs. Incoming and going-out pictures, distance from live, delayed and live TC, Hold, ±10 s, LIVE (non-modal question when on Program), Lock, CAM 1–4, Mark In / Out on the delayed picture. The maximum is what the Replay buffer keeps (also in Settings › Storage); auto-delete never removes the delay window; recording off is explained, with a button to start it. Monitor tab with "Apply the same delay to both". API and Companion actions and state. Thanks to Doug (PokerGO) for the idea.
-- **CAM buttons per channel** under each Replay picture (Decks A·B and Monitor tabs): the source name, one click switches that channel's angle.
-- **Closed captions (CEA-608)** in H.264 streams and recordings (#143, basvcds).
-- First-launch pointer to Turn On Features, option to open it after [New] (#142, otiumvisuals).
-- **Mackie Control**: Settings › MIDI shows how to connect an X-Touch over the network (#148, otiumvisuals).
-- **Tool buttons on the bottom bar** (option, off by default; Settings › General › Extra features or ⋯ Tools): a tool opened from ⋯ Tools keeps a bar button; right-click › Remove from bar. On a narrow window they show as icons (#147, otiumvisuals).
-- **Remote Guests: return feed in hardware H.264** (option, off by default, *Return feed: hardware H.264 (experimental)* in the Remote Guests window): WebKit sends what the guests see, using less CPU. If its page keeps stopping (3 reloads), that call goes back to Chromium by itself (#144, otiumvisuals).
-- **Virtual PTZ in PTZ Control**: a Virtual PTZ input gets the same control surface as a PTZ camera — joystick and Home, zoom fader, Speed and Smooth knobs (saved with the input), presets 1–8, W A S D · Q E keys. API `VirtualPTZJoystickSpeed`, `VirtualPTZSmooth` (#150, angeloruggieri).
+- **Delay in Replay**: Replay channels A and B can each go out seconds, minutes or hours late, through the same Replay A / B inputs.
+  - Hold, −10 s / +10 s, LIVE (asks first when the channel is on air) and Lock.
+  - Monitor tab with both channels, and **Apply the same delay to both**.
+  - Auto-delete never touches footage that still has to go out.
+  - An output with a Delay channel and Master sound sends the delayed picture's own sound.
+  - A Delay input that is set on an output can't be closed.
+  - API and Companion actions and state.
+  - Thanks to Doug at PokerGO, a very close colleague of mine. Delay (sending a picture out a set time late) was built from an idea that came from Doug.
+- **CAM 1–4 buttons per channel** under each Replay picture, in Replay mode too.
+- **Closed captions (CEA-608)** in H.264 streams and recordings, set for each output, off by default (#143, basvcds).
+- **Encoding Test**: measures in about 40 seconds how much video this Mac can encode. Runs once by itself the first time you open 3.0.2.
+- **A question before it is too much**: when a recording, stream, MultiCorder or Replay you click would pass 100%. Shortcuts, the API and Companion start right away.
+- **Frames lost** and **REC STOPPED** notices in the top bar, with the reason when it is known and **Record to Another Folder**.
+- **Virtual PTZ in PTZ Control**: joystick, zoom fader, Speed and Smooth (saved with the input), presets 1–8, W A S D · Q E keys (#150, angeloruggieri).
+- **Macro Panel**: a page of buttons you make yourself (Window › Macro Panel): several actions per button for press, hold and release, tally lamps, live values, up to 50 pages. The ready-made REC and STREAM buttons stop only when held for half a second; pressing from another device is off until you allow it (#158, otiumvisuals).
+- **Back, Forward and Refresh** in the title bar of Preview and Program for Web Browser inputs. Never in the picture you send.
+- **Tool buttons on the bottom bar** (option, off): **⋯ Tools › Show used tools on the bottom bar** (#147, otiumvisuals).
+- **X-Touch over the network**: Settings › MIDI › How to connect over the network (#148, otiumvisuals).
+- **Remote Guests**: Return feed: hardware H.264 (experimental), off by default. If it keeps stopping, that call goes back to the standard feed by itself (#144, otiumvisuals).
+- **First launch**: the start window points to Turn On Features…. Option (off): Settings › General › Open Turn On Features after [New] (#142, otiumvisuals).
+- **Input frame sync** for capture cards and cameras (option): Settings › Engine. Up to 1 frame of delay.
 
 **Changed**
-- **MultiLayout "Animate when going on air"** also animates through a box that shows a related input (a virtual copy or a layer of it) instead of cutting (#145, otiumvisuals).
-- **Clocks**: a simpler timer object behind the ticking clocks. They look and run the same, and CPU use measured the same (#146, otiumvisuals).
+- **Recording quality**: a 1080p recording set to 20 Mb/s measured 14.2 Mb/s before and 20.2 Mb/s now. H.264 and HEVC recordings and MultiCorder; streams and Replay are unchanged.
+- **New defaults**: a recording you add is H.264 + MP4, MultiCorder in a new project is HEVC + MP4. Existing projects keep their settings.
+- **Replay disk space**: Replay settings › Storage › Space to Keep Free, 5 to 100 GB. With too little room at the start, it keeps 5 GB free that time and tells you.
+- **Replay records up to 1080p**: a 4K program is scaled down for Replay and back up on Program.
+- **Quit asks more often**: also for monitor and LED wall outputs, Remote Studio and Replay footage. Return and Space mean Cancel.
+- **MultiLayout "Animate when going on air"** also works through a virtual copy or a set that contains the camera (#145, otiumvisuals).
+- **Clocks**: a simpler timer behind the ticking clocks. CPU use measured the same in our project (#146, otiumvisuals).
+- **HongMix Companion module 0.7.0**: Delay, alerts, captions and Virtual PTZ controls. Needs Companion 5.1 or later.
 
-**Fixed**
-- With the interface zoomed (e.g. 80%), clicks inside input tiles (Cut, overlay keys, ⚙) were lost (#149, otiumvisuals).
-- **Replay and Delay, picture and sound** (273):
-  - every frame goes out once: Program could repeat one replay frame and skip the next now and then;
-  - replay sound goes out with its picture (it was about 130 ms late);
-  - working on one channel no longer disturbs the other channel's picture;
-  - jumps and camera changes crossfade the sound over 5 ms.
-- **Lost frames in recordings and Replay** (276): a busy video encoder could drop frames without telling. The encoder is now set up to work faster, recordings wait longer for it, and past its limit the main recording and Replay keep their frames first. Lost frames go to the log and the API (`encoderLoss`, `framesLost`).
-- **Replay records up to 1080p** (276): with a larger program (4K) it is scaled down for recording and back up on Program.
-- Review fixes (266):
-  - Delay:
-    - a loaded project applies its delay;
-    - the Lock button shows orange when locked; Lock also holds the Replay / Delay mode;
-    - switching the mode on air asks first;
-    - −10 s down to 0 asks like LIVE;
-    - Mark In / Out on different channels no longer pair;
-    - the Replay window minimum with a delay deck is 1360 × 820.
-  - Closed captions:
-    - a clear is never dropped;
-    - a translation from before a clear is dropped;
-    - long recognizer lines keep their last 3 rows;
-    - cc_count follows the frame rate (A/53);
-    - a restarted recognizer can't send its last line twice.
-  - MultiLayout: a box changed on air shows its new input.
-  - The hardware H.264 return option no longer changes the default Chromium return feed.
-  - Virtual PTZ presets 9 and up show in PTZ Control.
-  - Replay window (269): at its minimum size with delay decks the header fits, also while a delay question or warning shows; small pictures show their whole timecode, and REC START shows its whole time in Korean.
+**Fixed: on air**
+- Window capture sent the Mac's whole screen when its window was gone. A screen input whose monitor is gone no longer sends another screen either: choose the monitor again in the input's settings.
+- HongMix could quit when a List item was deleted just before the next file, on a cut-off emoji in JSON data, or when writing a log or caption file to a full disk.
+- A List could stop moving to the next file after Next or Previous in the last 5 seconds, or with a very short file.
+- A dead RTMP connection still showed as live and did not reconnect for minutes.
+- Opening another project froze monitor and LED wall outputs on the old picture.
+- Tally of the camera coming in stayed green during a transition. It now turns red when the transition starts.
+- "Move to preset when put in Preview" also moved PTZ cameras on an overlay or coming in with a transition.
+- A clip that left with a stinger kept playing off screen.
+- T-bar in the web remote: a small slip back at the end sent the previous picture out again.
+- Many video clips playing at once could freeze and not come back (#152, reported by otiumvisuals).
+- Live inputs with sound (SRT, NDI, RTMP) repeated and skipped pictures.
+- Right after connecting, SRT skipped pictures for several seconds and its sound was late.
+- Clips with sound only (WAV, MP3, M4A) skipped 12 ms again and again.
+- Some capture cards on automatic opened at 20 frames instead of 60 in a 59.94 project.
+- Browser inputs running in WebKit dropped to about 1 frame per second while HongMix was hidden.
+
+**Fixed: recordings and streams**
+- A stream or recording at a different size than Program could cost Program a frame.
+- Frames were lost when several recordings and streams ran together, more so when Replay was started first.
+- With an iPad as a second screen (Sidecar), recordings and Replay now lose far fewer frames. The problem is not completely gone: use a wired monitor while you record or stream.
+- Past the Mac's limit, the main program recording is protected first, then streams and a Delay, then Replay, then other recordings.
+- 4K59.94 H.264 lost frames even with a single recording.
+- 1080p recordings now wait up to 5 seconds for a stalled disk.
+- ProRes recordings had almost no sound in Apple apps. H.264 MOV sound was about 44 ms early there.
+- MultiCorder closes a file only after its last picture has been handed over (#151, #156, otiumvisuals).
+- MultiCorder: when an input's sound started later, the sound in its file ran ahead of the picture.
+
+**Fixed: Replay**
+- The last 1 to 3 pictures of a clip were not shown.
+- The picture could jump once when a Delay began, and its sound could stay one frame late after the delay was changed.
+- A picture could repeat and the next one be skipped, and the sound was about 130 ms late.
+- The picture stood still for a moment when Replay reached its size limit.
+- Channels A and B went back to camera 1 after Replay recording was stopped and started.
+- Sound could keep repeating after Replay was stopped.
+- When Replay stops storing a camera, it now says so on screen.
+- After a camera change during a clip TAKE, a later clip could end by going back to the old camera.
+- Changing the storage folder while recording counted the free space of the new disk.
+
+**Fixed: everything else**
+- SRT at a high bitrate could arrive without sound.
+- SRT without sound repeated and skipped pictures.
+- NDI without sound could judder slightly.
+- With the interface zoomed (for example 80%), clicks inside input tiles did nothing (#149, otiumvisuals).
+- Monitor names were cut off in the Outputs window, and the word Position was broken up in the AR follow window.
+- Companion: ON TAKE / APPLY keys did not light up, and CAPTIONS CLEAR could not be pressed (module 0.7.0).
+- Companion: the ready-made Video Cue keys and PTZ Track did nothing in Companion 5. Keys placed before are repaired when the module updates (module 0.7.0).
+- Video Cue: GO on a cue that can't play reported success to the API and Companion. It now says why, and PANIC stays on.
+- A narrow Preview cut the words in its title bar. The buttons now show icons only when there is no room.
+- Holding down a cut or transition key runs it only once. The same goes for overlay, FTB, Play/Pause, start/stop and fullscreen keys.
+- Triggers ran twice when a clip with sound went to Program.
+- A HyperDeck that was recording stopped when its input left Program.
+- An NDI input could stay marked as lost after a short error.
+- Reading a large List file without sound ahead of time used too much memory.
+- A project saved under a new name offered the old name at the next save.
+- After opening another project, Undo could bring back an input from the old one.
+- Autosave tries again after a failure.
+- Opening a second HongMix stopped the Backstage of the first.
+- A running output can't be removed from the output list. Stop it first.
+- Bulk from Script: the design list covered the window's title and buttons.
+- Virtual PTZ presets 9 and up show in PTZ Control.
+- General maintenance and hardening. Reports #153 and #154 by otiumvisuals.
+
+**API and development**
+- New functions: `ReplayDelayMode`, `ReplayDelaySet`, `ReplayDelayBoth`, `ReplayDelayLive`, `ReplayDelayHold`, `ReplayDelayNudge`, `ReplayDelayLock`, `VirtualPTZJoystickSpeed`, `VirtualPTZSmooth`.
+- New state: `replayDelay` in `/api/state`; `<hmReplayDelay>`, `<encoderLoss>` and `<hmRecordingStop>` in the XML.
+- Scripts on this Mac that send commands over HTTP should add the header `X-HongMix-Local: 1`. Without it they follow the rules for another device. TCP is unchanged.
+- When another device changes the stream address to a different server, the saved stream key is cleared. Send `StreamingSetURL` first, then `StreamingSetKey`.
+- Network inputs added through the API are named with a short address, not the full URL.
+- `tests/titlemedia` compiles again (#157, otiumvisuals).
 
 ## 3.0.1 — Demo project, Find Path, stability
 

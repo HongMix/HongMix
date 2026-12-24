@@ -1,4 +1,4 @@
-# HongMix 3.0.0 설명서
+# HongMix 3.0.2 설명서
 
 HongMix는 Apple Silicon 맥용 무료 라이브 프로덕션 스위처입니다. 방송 스위처에 익숙한 화면 구성과 단축키, HTTP·TCP 원격 API를 갖춰 Bitfocus Companion·Stream Deck으로 바로 조작할 수 있습니다.
 
@@ -25,9 +25,9 @@ HongMix는 Apple Silicon 맥용 무료 라이브 프로덕션 스위처입니다
 | [6. 입력 설정](06-input-settings.md) | 위치, 레이어·PIP, 색 보정·LUT, Key, AI 화질 올리기, 트리거, PTZ, Camera Control (CCU), AR 따라가기 |
 | [7. 오디오 믹서](07-audio-mixer.md) | 채널, 버스, 입력별 오디오 지연, 플러그인, 상세 EQ, 덕킹, X-Touch, Audio Player, 한 버스만 음소거 |
 | [8. 타이틀과 MultiView](08-titles-multiview.md) | 타이틀, 카운트다운, 점수판, 데이터 소스, 스코프·미터 칸이 있는 MultiView, H 타이틀 데스크 |
-| [9. 출력](09-outputs.md) | 포맷·스캔, 녹화, 송출, NDI·DeckLink, A/V 싱크 측정, 디스플레이, MultiCorder, 무대 도구 |
-| [10. 리플레이와 실시간 자막](10-replay-captions.md) | 카메라 4대 즉시 리플레이, 슬로모션, 실시간 자막·번역 |
-| [11. 방송 안전](11-on-air-safety.md) | 방송 전·직전 점검, 새 버전 알림, 신호 끊김 대비, 블랙박스, 자동 복구 |
+| [9. 출력](09-outputs.md) | 포맷·스캔, 녹화, 인코딩 테스트, 송출, NDI·DeckLink, A/V 싱크 측정, 디스플레이, MultiCorder, 무대 도구 |
+| [10. 리플레이와 실시간 자막](10-replay-captions.md) | 카메라 4대 즉시 리플레이, 슬로모션, 채널별 딜레이, 실시간 자막·번역, 숨김 자막(CC) |
+| [11. 방송 안전](11-on-air-safety.md) | 방송 전·직전 점검, 프레임 빠짐·녹화 멈춤 알림, 새 버전 알림, 신호 끊김 대비, 블랙박스, 자동 복구 |
 | [12. 웹 리모트와 웹 서버](12-web-remote.md) | 원격 제어, 웹 서버 탭, 웹 리모트, 폰 페이지, 탤리 |
 | [13. 외부 제어](13-external-control.md) | Companion·Stream Deck, API 예시, 스크립트, MIDI |
 | [14. HyperDeck과 Videohub](14-hyperdeck-videohub.md) | HyperDeck·Videohub 여러 대 추가와 제어 |

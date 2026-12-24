@@ -1,4 +1,4 @@
-<sub>HongMix 3.0.0 Manual · [Contents](README.md)</sub>
+<sub>HongMix 3.0.2 Manual · [Contents](README.md)</sub>
 
 # 11. On-air safety
 
@@ -59,6 +59,25 @@ Sometimes macOS widget helpers (live widgets such as deliveries and sports score
 ## Signal loss and failover
 
 Set a **Backup input** for every live input (input settings › General › **Signal Loss / Failover**, [Chapter 3](03-inputs.md#signal-loss-and-backup)).
+
+## Frames lost and recording stopped notices (3.0.2)
+
+They appear only in the top bar of your screen, never on Program or in a file.
+
+### Frames lost · N
+It reads **Frames lost** while frames are being lost and **Lost earlier** after it stops. Click it to see which output lost how many, and whether the program picture is OK. **OK** clears the notice.
+
+What to do:
+- **The Mac is asked to compress more than it can** → turn off a recording you don't need. Run the [Encoding Test](09-outputs.md#encoding-test-and-load-warning-302) before the show.
+- **The disk is writing slowly** → record to another disk.
+
+### ⚠ REC STOPPED
+Appears when a recording, MultiCorder or Replay should be recording and isn't. Click it for the **Recording stopped** panel, which gives the reason when it is known (disk not found, no space left, can't write).
+
+What to do:
+1. Check the disk connection and its free space.
+2. For a recording or MultiCorder, press **Record to Another Folder** to carry on. It applies to this recording only; your saved setting stays.
+3. The files up to the stop are still on that disk. Check them after the show.
 
 ## Incident Log (black box)
 

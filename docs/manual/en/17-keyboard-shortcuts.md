@@ -1,4 +1,4 @@
-<sub>HongMix 3.0.0 Manual · [Contents](README.md)</sub>
+<sub>HongMix 3.0.2 Manual · [Contents](README.md)</sub>
 
 # 17. Keyboard shortcuts
 
@@ -24,7 +24,7 @@ Every key HongMix knows, by window. A window's keys work only while that window 
 | Key | Menu item |
 |---|---|
 | ⌘, | HongMix › **Settings…** |
-| ⌘Q | HongMix › **Quit HongMix**. While something is streaming or recording, it asks first (**Quitting stops all outputs and finalizes the recordings.**) |
+| ⌘Q | HongMix › **Quit HongMix**. It asks first while something is streaming or recording, while a monitor or LED wall output or Remote Studio is running, and when quitting would delete Replay footage. Return and Space mean **Cancel**; to quit, click **Quit** (3.0.2) |
 | ⌘N | File › **Turn On Features…** (3.0.1) |
 | ⌘O | File › **Open Project…** |
 | ⌘S | File › **Save Project…** (always asks for a file name, see [Chapter 18](18-projects-and-backups.md#saving-and-opening-a-project)) |
@@ -49,6 +49,8 @@ In the **Replay** window ([Chapter 10](10-replay-captions.md#instant-replay)):
 | ← / → | Back 1 frame / Forward 1 frame |
 | I | **SET IN** |
 | O | **SET OUT / SAVE CLIP** |
+
+While the cursor is in a field (delay time, clip name), these keys type into that field.
 
 ## Video Cue
 
@@ -139,6 +141,8 @@ In the **Remote Guests** window, **⌘Return** sends the chat message.
 - When you stop a running recording or stream from the bottom bar, HongMix asks first, and **Return** chooses **Cancel**. To stop, click **Stop recording** / **Stop stream**.
 
 ## Your own shortcuts and other controllers
+
+Shortcuts that change the picture, such as cuts, transitions and overlays, run only once while you hold the key. (3.0.2)
 
 **Settings › Shortcuts** ([Chapter 15](15-settings.md#shortcuts)):
 

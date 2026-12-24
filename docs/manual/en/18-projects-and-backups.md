@@ -1,4 +1,4 @@
-<sub>HongMix 3.0.0 Manual · [Contents](README.md)</sub>
+<sub>HongMix 3.0.2 Manual · [Contents](README.md)</sub>
 
 # 18. Projects and backups
 
@@ -44,6 +44,8 @@ The Save and Open file panels no longer block the API either.
 - New Project and Open Project **stop every output**. While anything is streaming or recording, HongMix asks first (**Opening another project stops all outputs.**) as long as **Settings › General › Safety › Ask before New / Open while streaming or recording** is on (default).
 - Before New or Open replaces the current session, HongMix saves it and keeps a backup ([below](#session-backups)).
 - To keep versions of a show, save under a new name each time (for example `Sunday-v2.bmix`).
+- The project name follows the file name. A file you renamed or duplicated in Finder offers that name when you save. (3.0.2)
+- Monitor and LED wall outputs stay on when you open another project, and show the new one. (3.0.2)
 
 > [!WARNING]
 > A project file holds **stream keys** and **SRT passphrases** in plain text. Don't post a `.bmix` file publicly or attach it to an issue without removing them.

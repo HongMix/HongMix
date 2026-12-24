@@ -20,11 +20,75 @@
 </p>
 
 > [!NOTE]
-> **🆕 HongMix 3.0.1 is out (2026-12-15)** — a follow-up to 3.0.0: **H Titles** (drop a PSD, AI, Lottie or AE file, get a broadcast title), **Try a Demo Project** (no camera needed), **Data Sources › Find Path** (click a path instead of typing it), a **Virtual PTZ joystick**, **recent projects** and **Restore a previous session** on the start window, **Turn On Features** (⌘N), a **[New]** button that always asks first, and stability fixes for live shows. [What's new](CHANGELOG.md)
+> **🆕 HongMix 3.0.2 is out (2026-12-24)**: **Delay in Replay** (channels A and B can each go out seconds, minutes or hours late), **Encoding Test** (how much video this Mac can encode, and a question before it is too much), **closed captions (CEA-608)**, **Virtual PTZ in PTZ Control**, and fixes for lost, repeated and skipped frames. [What's new](CHANGELOG.md)
 >
-> **Heads-up:** ⌘N is now **Turn On Features**. **New Project has no shortcut**: use the **[New]** button at the top left.
+> **Before you update:** recordings can be up to about 1.4 times larger, Replay keeps 30 GB free on its disk, and Companion on the same Mac needs module 0.7.0.
 >
-> **Download:** [PKG installer (recommended)](https://github.com/HongMix/HongMix/releases/download/v3.0.1/HongMix-3.0.1.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.1/HongMix-3.0.1.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.1/SHA256.txt) · [Companion module](https://github.com/HongMix/HongMix/releases/download/v3.0.1/hongmix-switcher-0.6.2.tgz)
+> **Download:** [PKG installer (recommended)](https://github.com/HongMix/HongMix/releases/download/v3.0.2/HongMix-3.0.2.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.2/HongMix-3.0.2.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.2/SHA256SUMS.txt) · [Companion module](https://github.com/HongMix/HongMix/releases/download/v3.0.2/hongmix-switcher-0.7.0.tgz)
+
+## New in 3.0.2
+
+> **A note from the maker**
+>
+> The media encoding structure in 3.0.2 gave me a hard time. I have been working through the night for three days now, in the Bahamas, Canada and Korea. Honestly, parts of it were tough, but I am checking everything through to the end so that you can rely on it for live production.
+>
+> Delay in Replay exists thanks to Doug of PokerGO, a colleague and a really close friend of mine. Sending the picture out a set time later was Doug's idea. Thank you, Doug.
+>
+> I am doing my best to reply to your pull requests and feedback. If an answer takes a while, thank you for your patience. To everyone who has shared such good ideas, and so kindly: thank you, sincerely.
+>
+> — Seunghoon Hong
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/delay-deck-en.png" width="420" alt="Replay channel A in Delay mode"><br><b>Delay in Replay</b><br>Switch a Replay channel (A / B) from <b>Replay</b> to <b>Delay</b>, and it plays the Replay recording seconds, minutes or hours behind live, through the same Replay A / B inputs. Each channel has its own delay, <b>Hold</b>, <b>−10 s</b> / <b>+10 s</b>, <b>LIVE</b> (asks first when on air) and <b>Lock</b>. Until the delay has filled, the picture is black and silent, so start Replay recording early. Idea: Doug (PokerGO). <a href="docs/manual/en/10-replay-captions.md#delay-302">How to use it</a></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/delay-monitor-en.png" width="420" alt="Monitor tab with both channels"><br><b>Monitor tab and one-click angles</b><br>The <b>Monitor</b> tab shows both channels at a glance, and <b>Apply the same delay to both</b> sets them together. Every channel has its own <b>CAM 1–4</b> buttons under its picture, with the source name: one click switches that channel, in Replay and in Delay mode. The [A] / [B] buttons and keys 1–4 work as before.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/encoding-test-en.png" width="420" alt="Encoding Test"><br><b>Encoding Test: know the limit before the show</b><br>Measures in about 40 seconds how much video your Mac can encode, then shows what your streams, recordings and Replay cameras would use. If a click would go past 100%, HongMix asks first: <b>Cancel</b>, <b>Start Anyway</b> or, when it helps, <b>Use HEVC</b>. Open it from <b>Pre-show Check…</b>. <a href="docs/manual/en/09-outputs.md#encoding-test-and-load-warning-302">Details</a></td>
+    <td width="50%" valign="top"><b>You see it when something is lost</b><br><b>Frames lost</b> in the top bar names the output and what to do. <b>REC STOPPED</b> appears when a recording, MultiCorder or Replay should be recording and isn't, with <b>Record to Another Folder</b>. Only on your screen, never on Program. <a href="docs/manual/en/11-on-air-safety.md#frames-lost-and-recording-stopped-notices-302">Details</a></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/cc-record-en.png" width="420" alt="Edit Output, Closed Captions section on a recording"><br><b>Closed captions (CC) in your stream and recordings</b><br>Turn on <b>Embed closed captions (CC)</b> for an output, and the finished lines of Live Captions go into the H.264 video as CEA-608, which viewers turn on with the player's CC button. RTMP / SRT streams and MOV / MP4 / TS recordings, original or translation, with or without captions on Program. Off by default. Requested by basvcds (#143).</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/cc-korean-warning-en.png" width="420" alt="Warning: Korean can't be sent as CEA-608"><br><b>Tells you when a language can't go out</b><br>CEA-608 carries English and Western European letters only. For Korean, Japanese, Chinese or Cyrillic speech the output says so and suggests sending the translation instead.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/macro-panel-en.png" width="420" alt="Macro Panel"><br><b>Macro Panel: your own buttons</b><br>A page of buttons you make yourself, like a Stream Deck inside HongMix. One button runs several actions, lights up with the tally and shows live values. REC and STREAM stop only when you hold. Built by <b>@otiumvisuals</b> (#158).</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/browser-nav-en.png" width="420" alt="Back, Forward and Refresh in the Preview title bar"><br><b>Back, Forward and Refresh for web pages</b><br>In the title bar of Preview and Program when a Web Browser input is there. Never in the picture you send.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/vptz-surface-en.png" width="420" alt="PTZ Control with a Virtual PTZ input: joystick, zoom fader, Speed and Smooth knobs, presets"><br><b>Virtual PTZ in PTZ Control</b><br>A Virtual PTZ input gets the same control surface as a PTZ camera, without focus: joystick and Home, zoom fader, <b>Speed</b> and <b>Smooth</b> (saved with the input), presets 1–8 and W A S D · Q E keys. Thanks to angeloruggieri (#150).</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/tool-bar-en.png" width="420" alt="Bottom bar with pinned tool buttons"><br><b>Tool buttons on the bottom bar</b><br>Optional (<b>⋯ Tools › Show used tools on the bottom bar</b>, off by default): each tool you open keeps a button; right-click › <b>Remove from bar</b>. On a narrow window the buttons become icons. Thanks to otiumvisuals (#147).</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/features-hint-en.png" width="420" alt="Start window with the first-launch note on Turn On Features"><br><b>A first-launch pointer to Turn On Features</b><br>The very first time, the start window points at <b>Turn On Features…</b> once, then never again. <b>Settings › General › Open Turn On Features after [New]</b> (off by default) opens that window after every new project (#142).</td>
+    <td width="50%" valign="top"><b>Tally and Companion</b><br><b>Tally</b> turns red as soon as a transition to that camera starts; before, it stayed green until the end. The <b>HongMix Companion module 0.7.0</b> adds Delay, alerts, captions and Virtual PTZ controls. It needs <b>Companion 5.1 or later</b>, and Companion on the same Mac as HongMix needs this version. <a href="docs/manual/en/13-external-control.md">External control</a></td>
+  </tr>
+</table>
+
+Also in 3.0.2: recordings reach the bitrate you set · **MP4** for new recordings · Replay keeps **30 GB** free on its disk · **Remote Guests return feed in hardware H.264** (option, experimental, #144) · MultiLayout **Animate when going on air** through virtual copies (#145) · a simpler timer behind the clocks (#146) · X-Touch network setup help in Settings › MIDI (#148) · clicks inside input tiles at 80% interface zoom fixed (#149). Thanks to otiumvisuals, basvcds and angeloruggieri. Everything that changed: [CHANGELOG.md](CHANGELOG.md).
+
+> [!IMPORTANT]
+> **Before you update:** changing the program format now deletes the old Replay footage the next time Replay records. Commands from the browser's address bar or a bookmark are blocked unless you allow them. Don't open a project that uses Delay in 3.0.1, because the live picture goes out.
+>
+> **Don't use an iPad as a second screen for the Mac (Sidecar) while you record or stream.** Frames can be lost. Use a wired monitor. The web remote in the iPad's browser is fine.
+
+### How much we tested
+
+Since December 21 we have logged **more than 200 test runs, about 30 hours in total**. Many of them found problems, which we fixed and tested again. These are the results of the build we are releasing (299), on one M1 Max MacBook Pro at 1080p59.94.
+
+| Test | Result |
+|---|---|
+| One hour of everything at once: two webcams, two streams (1080p + 720p), three recordings, Replay, and two delays changed from 30 to 40 minutes | About 215,800 frames in each of the five files, **0 lost** |
+| Sound against picture in every output size, at 59.94, 50, 29.97 and 25 fps | Within 1 ms |
+| Macro Panel, in English and Korean | 29 of 29 checks passed in each |
+| Receiving SRT at 48 Mb/s | 8,175 frames, none lost, repeated or skipped |
+| Starting the app 10 times | 0 frames lost in all 10 |
+| Companion 5.2.0 with module 0.7.0 | 49 of 49 checks passed. About 2,800 random key presses: no crash, 1 frame lost once |
+| Access from another computer, and passwords | 7 of 7 checks passed |
+
+**To be honest:** the final build ran the one-hour test once. An earlier build lost 4 program frames in this test, and we have not confirmed why. Another lost 16 when an iPad used as a second screen was disconnected and came back, which is why we advise against it above. We have not tested other Macs, a real DeckLink output, or delays longer than 40 minutes. Please try it on your own Mac before an important show, and tell us in [Issues](https://github.com/HongMix/HongMix/issues) if something looks wrong.
+
+## Everything else HongMix already does
 
 <p align="center">
   <img src="docs/screenshots/3.0.0/vptz-demo-en.gif" width="100%" alt="Virtual PTZ demo"><br>
@@ -84,29 +148,6 @@
 - ✔ **Built for "don't drop the show":** pre-flight checks, incident black box, freeze detection and automatic crash recovery (Backstage)
 - ✔ **Measured, not guessed:** a built-in Test Signal reads A/V offset and left/right on any path, to the frame
 - ✔ **Your muscle memory works:** the familiar switcher layout and shortcuts, plus an HTTP / TCP API and our own Companion module
-
-## New in 3.0.2
-
-<table>
-  <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/cc-record-en.png" width="420" alt="Edit Output, Closed Captions section on a recording"><br><b>Closed captions (CC) in your stream and recordings</b><br>Per output: <b>Embed closed captions (CC)</b> puts the finished lines of Live Captions into the H.264 video as CEA-608, the captions viewers turn on with the player's CC button. Works on RTMP / SRT streams and MOV / MP4 / TS recordings, with or without captions on Program. Send the original or the translation. If captions fall more than 6 s behind, later lines are skipped so they never drift away from the show.</td>
-    <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/cc-stream-en.png" width="420" alt="Stream output editor with the Closed Captions box"><br><b>Same switch in the stream editor</b><br>The stream editor gets its own Closed Captions box under Advanced, with what goes out and when the last line went. Off by default; HEVC outputs show why it can't be turned on.</td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/cc-korean-warning-en.png" width="420" alt="Warning: Korean can't be sent as CEA-608"><br><b>Tells you when a language can't go out</b><br>CEA-608 carries English and Western European letters only. For Korean, Japanese, Chinese or Cyrillic speech the output says so and suggests sending the translation instead (CEA-708 comes later).</td>
-    <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/features-hint-en.png" width="420" alt="Start window with the first-launch note on Turn On Features"><br><b>A first-launch pointer to Turn On Features</b><br>The very first time, the start window points at <b>Turn On Features…</b> once, then never again. Settings › General can also open that window after every <b>[New]</b> (off by default).</td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/simple-delay-en.png" width="420" alt="Replay deck A in Simple Delay: incoming and going-out pictures, delay, CAM buttons"><br><b>Simple Delay in Replay</b><br>Each Replay channel (A / B) can be a <b>Simple Delay</b>: it plays the Replay recording N seconds, minutes or hours behind live, through the same Replay A / B inputs. Incoming and going-out pictures side by side, distance from live, Hold, ±10 s, LIVE (asks first when on Program), Lock, Mark In / Out on the delayed picture. The maximum is what the Replay buffer keeps, and auto-delete never removes the delay window. Idea: Doug (PokerGO).</td>
-    <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/simple-delay-monitor-en.png" width="420" alt="Replay Monitor tab with both channels and per-channel CAM buttons"><br><b>Monitor tab and one-click angles</b><br>The <b>Monitor</b> tab shows both channels at a glance and can apply the same delay to both. Every channel has its own CAM 1–4 buttons under its picture, with the source name: one click switches that channel (in Simple Delay, the delayed picture). The [A] / [B] buttons and keys 1–4 work as before.</td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/vptz-surface-en.png" width="420" alt="PTZ Control with a Virtual PTZ input: joystick, zoom fader, Speed and Smooth knobs, presets"><br><b>Virtual PTZ in PTZ Control</b><br>A Virtual PTZ input gets the same control surface as a PTZ camera: joystick and Home, zoom fader, <b>Speed</b> and <b>Smooth</b> knobs (saved with the input), presets 1–8 and W A S D · Q E keys. The default speed matches 3.0.1's joystick. Thanks to angeloruggieri (#150).</td>
-    <td width="50%" valign="top"><img src="docs/screenshots/3.0.2/tool-bar-en.png" width="420" alt="Bottom bar with pinned tool buttons"><br><b>Tool buttons on the bottom bar</b><br>Optional (Settings › General › Extra features, off by default): a tool opened from ⋯ Tools keeps a button on the bottom bar; right-click › Remove from bar. On a narrow window the buttons become icons. Thanks to otiumvisuals (#147).</td>
-  </tr>
-</table>
-
-Also in 3.0.2: <b>Remote Guests return feed in hardware H.264</b> (option, experimental; falls back to Chromium by itself, #144) · MultiLayout <b>Animate when going on air</b> through virtual copies (#145) · a simpler timer behind the clocks (#146) · X-Touch network setup help in Settings › MIDI (#148) · clicks inside input tiles at 80 % interface zoom fixed (#149). Thanks to otiumvisuals, basvcds (#143 closed captions) and angeloruggieri.
 
 ## What it can do
 
@@ -180,11 +221,11 @@ Also in 3.0.2: <b>Remote Guests return feed in hardware H.264</b> (option, exper
 | **Switching** | Cut, 4 transition slots, T‑bar, stingers, **8 overlay channels**, FTB, **triggers**, **rundown (cue sheet)**, scheduler, scripts, Quick Play, Video Cue lists/groups, MultiLayout scenes, **ME 2** (a second mix/effects bank with Master Overlays, off by default) |
 | **Picture & titles** | Metal GPU compositing, **layers** (2/4/9/16‑split, PIP), MultiLayouts, color correction, classic/advanced chroma key, AI background removal, AI upscaling, **3D LUTs (.cube)**, output rotation/mirroring, **scopes** (window and MultiView cells), titles, **Scoreboard** (score, period, game clock), Data Sources tickers, **H Title Desk** (TAKE / OUT / NEXT), **data-linked titles**, **vMix GT title import** (experimental) |
 | **Audio** | Master + buses A–G, per-input bus send levels, bus names/colors, input noise reduction, **detailed parametric EQ + live spectrum**, compressor / gate / delay, experimental **Audio Unit effects**, **auto ducking**, EBU R128 **LUFS**, per-channel interface inputs, **Mackie Control / X-Touch** motor faders and scribble strips, headphone monitor, **MultiView audio meters** |
-| **Output** | Per-output source/overlay selection, RTMP / SRT with **dual path** and **return feed**, platform recommendations, **9:16 / 1:1 reframing**, recording (H.264 / HEVC / ProRes) with resolution/half-fps and **multitrack audio**, **broadcast delay + DUMP**, MultiCorder, NDI/DeckLink with **per-output format** (size, p/i, rate), **interlaced output** (1080i50/59.94/60, 576i50, 480i59.94), **Aux** outputs that follow Output 2–4, MultiView/Talent/display windows, independent canvas size and frame rate |
-| **PTZ** | VISCA over IP (Sony), VISCA TCP (PTZOptics), VISCA UDP, NDI PTZ; presets, joystick, **person tracking** (on-device Vision) with size hold and pan/tilt lock, control-surface style |
+| **Output** | Per-output source/overlay selection, RTMP / SRT with **dual path** and **return feed**, platform recommendations, **9:16 / 1:1 reframing**, recording (H.264 / HEVC / ProRes) with resolution/half-fps and **multitrack audio**, **closed captions** (CEA-608, H.264), **broadcast delay + DUMP**, MultiCorder, NDI/DeckLink with **per-output format** (size, p/i, rate), **interlaced output** (1080i50/59.94/60, 576i50, 480i59.94), **Aux** outputs that follow Output 2–4, MultiView/Talent/display windows, independent canvas size and frame rate |
+| **PTZ** | VISCA over IP (Sony), VISCA TCP (PTZOptics), VISCA UDP, NDI PTZ, and Virtual PTZ inputs; presets, joystick, **person tracking** (on-device Vision) with size hold and pan/tilt lock, control-surface style |
 | **Camera control** | **CCU** panel like an RCP (Blackmagic, VISCA incl. Sony FR7 / BRC paint, Panasonic AW, Canon PTZ), camera wall, HongMix Correction; **Virtual PTZ**: several inputs cut out of one camera, person follow A–D |
-| **Ops tools** | Pre‑show and Pre‑flight checks, USB speed warning, SRT dashboard, incident black box, redacted app log, three session backups, **freeze detection and automatic show recovery** (Backstage), Mac Cleanup and system-health banner, storage and recording cleanup, live captions/translation, Replay, data sources, Video Cue, Talent Cue, teleprompter, **Test Signal with TEST SIGNAL warnings** |
-| **Control** | HTTP 8088 / TCP 8099 API, HongMix Companion module and `/companion.json`, phone tally, web remote, protected Video Cue/Audio Mixer/Talent links, **one-page web-server controls and self-check**, per-page switches, full-screen moderator page, **37 caption languages**, **access control** (local/network/links-only, IP allow list, password, opt-in `X-HongMix-Key` for web pages on this Mac), MIDI, Videohub and HyperDeck (several of each), Remote Studio |
+| **Ops tools** | Pre‑show and Pre‑flight checks, **Encoding Test**, **Frames lost** and **REC STOPPED** notices, USB speed warning, SRT dashboard, incident black box, redacted app log, three session backups, **freeze detection and automatic show recovery** (Backstage), Mac Cleanup and system-health banner, storage and recording cleanup, live captions/translation, Replay with **Delay** per channel, data sources, Video Cue, Talent Cue, teleprompter, **Test Signal with TEST SIGNAL warnings** |
+| **Control** | HTTP 8088 / TCP 8099 API, HongMix Companion module (Companion 5.1 or later) and `/companion.json`, phone tally, web remote, protected Video Cue/Audio Mixer/Talent links, **one-page web-server controls and self-check**, per-page switches, full-screen moderator page, **37 caption languages**, **access control** (local/network/links-only, IP allow list, password, opt-in `X-HongMix-Key` for web pages on this Mac), MIDI, Videohub and HyperDeck (several of each), Remote Studio |
 | **Language** | English / 한국어, switchable live |
 
 <details>
@@ -233,28 +274,31 @@ Also in 3.0.2: <b>Remote Guests return feed in hardware H.264</b> (option, exper
 - **Share the mixer**: a protected link gives a sound engineer faders, meters, mute, solo and bus keys on a phone or laptop.
 
 **Output**
-- **REC**: MP4, MOV or MPEG-TS with H.264, HEVC or ProRes 422; smaller recording size or half frame rate; new file every N minutes; backup recording to a second disk; continue on another disk when full; buses as extra audio tracks; **Test disk speed**. Stopping a running recording or stream asks first.
+- **REC**: MP4, MOV or MPEG-TS with H.264, HEVC or ProRes 422; smaller recording size or half frame rate; new file every N minutes; backup recording to a second disk; continue on another disk when full; buses as extra audio tracks; **Test disk speed**. New recordings are MP4 unless you change it. Stopping a running recording or stream asks first.
 - **STREAM**: several RTMP / SRT destinations, H.264 or HEVC, VBR or CBR, a platform list with recommended settings, **Dual Path** to a backup server, **broadcast delay** (5 s – 6 h) with **DUMP**, and **9:16 / 1:1 reframed** streams (crop, blur or black fill, live crop position). The stream monitor shows bitrate, drops, SRT RTT / loss and reconnects. A **Return feed** sends Program back to the field as an SRT listener.
 - **EXTERNAL**: NDI and DeckLink outputs with optional Fill & Key; each output can carry Program, Preview, a MultiView, Output 2–4 or one input, with chosen overlays left out. Since 2.8.9 each one can send its own resolution, p/i and frame rate, and the project can run interlaced (1080i, 576i, NTSC 480i on NDI).
 - **DISPLAY / output windows / MultiViews**: per-monitor source, **Identify monitors**, seven MultiView layouts with labels, scope cells and audio meters; a MultiView lowers its frame rate before Program does under heavy load.
 - **Aux**: an output or monitor set to “Output N (Aux)” follows Output 2–4, so changing Output N's source changes it too.
-- **MultiCorder** records chosen inputs to separate files.
+- **MultiCorder** records chosen inputs to separate files (HEVC + MP4 in a new project).
 - **Remote Studio** links two HongMix Macs over SRT, each sending the other a mix-minus.
 
 **Ops tools and safety**
 - **Pre-show Check** at launch (Mac load, battery, thermal, network, optional speed test) and **Pre-flight Check** for the show (outputs, backups, SRT quality, disks, silence, clipping) in green / yellow / red.
+- **Encoding Test** (Pre-show Check… › **Open**): how much your Mac can encode, and what a planned show would use. Only clicks ask before going past 100%; shortcuts, the API and Companion start right away.
+- **Quit asks first** while recording, streaming, a monitor or LED wall output or Remote Studio is running, or when quitting would delete Replay footage. Return and Space mean Cancel.
 - **Do Not Disturb** on at open and off at quit, with a top-bar button.
 - **Incident Log (black box)**: while streaming or recording, signal loss, drops, silence, SRT loss and output errors are saved with Program pictures from about 10 s around them, plus an SRT verdict (`~/Movies/HongMix/Incidents`).
 - **Crash safety net (Backstage)** relaunches HongMix after a crash, keeps the moderator link alive and, with **auto recovery**, brings back streams, recordings (in a new file), NDI / DeckLink outputs, MultiCorder and overlays; **freeze detection** restarts HongMix when window and picture stop for 10–30 s. Off by default.
 - **Storage** settings: space used, automatic incident-record cleanup, cache clearing, replay buffer cleared on quit; recordings are never deleted automatically.
-- **Instant Replay**: up to four sources, marks, slow motion and AI slow motion (off by default, GPU-heavy), export in 16:9, 9:16 or 1:1.
+- **Instant Replay**: up to four sources, marks, slow motion and AI slow motion (off by default, GPU-heavy), export in 16:9, 9:16 or 1:1. Records up to 1080p. How much disk it leaves free: Replay settings › Storage › **Space to Keep Free**.
+- **Delay**: Replay channel A or B plays the Replay recording behind live. The longest delay depends on the disk and is shown as **max**.
 - **Live captions** on the Mac (Speech Recognition): 37 spoken languages, 18 translation targets, styles, an `.srt` file per session.
 - **Talent Cue**, **Teleprompter** and **Data Sources** (Excel, JSON, XML/RSS, text, Google Sheets) for titles and tickers.
 
 **Control**
 - **HTTP 8088 / TCP 8099**: the HongMix Companion module and Stream Deck connect by pointing them at the Mac. Every function is listed in [docs/FUNCTIONS.md](docs/FUNCTIONS.md); the XML state adds Video Cue, MultiLayout, output, HyperDeck and Videohub blocks for feedback.
 - **Settings › Web server** lists every web page and port (web remote, API, TCP, moderator, Video Cue, mixer, teleprompter, inbox, tally, Backstage link) with copy / new link, an on/off switch each and **Check all**.
-- **Web remote** works on a laptop, iPad or phone; **tally** pages show red / green per camera and cannot switch anything.
+- **Web remote** works on a laptop, iPad or phone; **tally** pages show red / green per camera (red from the start of a transition) and cannot switch anything.
 - **PTZ**: VISCA over IP (Sony, UDP 52381), VISCA TCP (PTZOptics, 5678), VISCA UDP (1259) and NDI PTZ; presets, joystick, control-surface style and **person tracking** (follows the person nearest the middle, optional size hold by zoom, pan or tilt lock; joystick, preset or Home stops it).
 - **MIDI**: learn mode, templates and LED tally. **Videohub** routing and **HyperDeck** transport (several of each, off by default).
 
@@ -283,18 +327,21 @@ Numbers from our own test runs on an Apple Silicon MacBook. Your Mac, sources an
 
 ## Known limits
 
-- **Closed captions are CEA-608 only** (English and Western European letters), H.264 streams and recordings only; not on NDI, DeckLink or HEVC yet. Checked by reading them back from recordings and local RTMP / SRT loopback streams, not yet on YouTube or a real player.
+- **Closed captions are CEA-608 only** (English and Western European letters), H.264 streams and recordings only; not on NDI, DeckLink, HEVC or ProRes, and not on an output that shows a Delay channel. Checked by reading them back from recordings and local RTMP / SRT loopback streams, not yet on YouTube or a real player.
+- **How much a Mac can encode differs from Mac to Mac.** We have measured one so far (MacBook Pro, M1 Max, 32 GB). Run the Encoding Test on yours.
+- **Delay needs the Replay recording.** The delay fills again from the start after a restart.
+- **Companion module 0.7.0** needs Companion 5.1 or later and has not been tried on a real Stream Deck.
 - **Interlaced is for DeckLink and NDI only.** Recording, streams and MultiView stay progressive at the same rate.
 - **Automatic recovery needs Backstage**, which is off by default (**Settings › General › Crash safety net**). Bringing streams and recordings back after a restart is a separate switch (**After a restart, resume streams, recordings and overlays**), also off by default. Quitting from the menu never triggers a restore, and Replay recording is not restarted.
 - **Interlaced output has not yet been checked on a real DeckLink card in this round**; HyperDeck, Videohub and X-Touch were tested with simulated devices. Reports from real hardware are very welcome.
 - **Media files: when HongMix re-aligns a file's sound to the picture, you may hear a short click.** A fix is planned.
 - Ad-hoc signed, not notarized yet, so macOS asks once on first launch.
-- **New in 3.0.0, not yet checked on real equipment:** CCU with real cameras (tested with simulated cameras), Virtual PTZ follow in a live show (tested on recorded footage; in a wide shot one of four people can be missed now and then), vMix GT import with many real titles, and the Companion module package in a released Companion. Sony Alpha / Cinema Line control is not in the download (Sony's SDK can't be shared).
+- **New in 3.0.0, not yet checked on real equipment:** CCU with real cameras (tested with simulated cameras), Virtual PTZ follow in a live show (tested on recorded footage; in a wide shot one of four people can be missed now and then), vMix GT import with many real titles. Sony Alpha / Cinema Line control is not in the download (Sony's SDK can't be shared).
 
 ## Latest version
 
-> **3.0.2** (not released yet): Simple Delay in Replay (per channel; idea by Doug of PokerGO) and per-channel CAM buttons, closed captions (CEA-608) per stream / recording output, first-launch pointer to Turn On Features, option to open it after [New], Virtual PTZ in PTZ Control, tool buttons on the bottom bar, hardware H.264 return feed for Remote Guests.<br>
-> **3.0.1** (latest release): H Titles (PSD / AI / Lottie / AE import), Try a Demo Project, Find Path for data sources, Virtual PTZ joystick, recent projects, Restore a previous session, Turn On Features (⌘N), [New] button that asks first, stability fixes.<br>
+> **3.0.2** (latest release): Delay in Replay (per channel; idea by Doug of PokerGO) and per-channel CAM buttons, Encoding Test with a question before too much, Frames lost and REC STOPPED notices, closed captions (CEA-608) per stream / recording output, first-launch pointer to Turn On Features, option to open it after [New], Virtual PTZ in PTZ Control, tool buttons on the bottom bar, hardware H.264 return feed for Remote Guests, Companion module 0.7.0.<br>
+> **3.0.1**: H Titles (PSD / AI / Lottie / AE import), Try a Demo Project, Find Path for data sources, Virtual PTZ joystick, recent projects, Restore a previous session, Turn On Features (⌘N), [New] button that asks first, stability fixes.<br>
 > **3.0.0** (includes the unreleased 2.9.6): ME 2, Camera Control (CCU), Virtual PTZ, H Title Desk, data-driven titles, vMix GT import, RTMPS certificate check, lip sync for network inputs, Audio Player, Replay → Program with stingers, smoother tiles.<br>
 > **2.9.1** (includes 2.9.0): A/V Sync Measure (flash + beep, or Lip Sync Check from faces), per-input audio delay up to 6 s with a slider, NDI health, phone pages (push, tally vibrate, home-screen app, roles), new-version notice, lighter input tiles (0 drops vs 34 in the same 15-min stress test).<br>
 > **2.8.9**: recording A/V sync fixed, interlaced output on DeckLink / NDI, per-output resolution, scan and frame rate.<br>
@@ -373,7 +420,7 @@ Yes, that's exactly what HongMix is:
 - All in one free installer
 
 **Does it work with Bitfocus Companion and Stream Deck?**
-Yes. Use the HongMix Companion module (HTTP 8088, live feedback). The API also works with tools made for vMix, so existing buttons keep working after changing only the IP.
+Yes. Use the HongMix Companion module (HTTP 8088, live feedback) with Companion 5.1 or later. If Companion runs on the same Mac as HongMix, use module 0.7.0 with HongMix 3.0.2. The API also works with tools made for vMix, so existing buttons keep working after changing only the IP.
 
 **Can I use LiveU / SRT feeds, capture cards, DeckLink or an iPhone as a camera?**
 - SRT feeds (e.g. LiveU): connect as caller or listener.
@@ -425,7 +472,7 @@ Manuals: [English](docs/manual/HongMix-Manual.en.md) · [한국어](docs/manual/
 | **OMT input** | Install `libomt.dylib` and `libvmx.dylib` as described in the [English manual](docs/manual/HongMix-Manual.en.md#omt); allow Local Network | Add Input › OMT says the library was not found |
 | **Blackmagic DeckLink cards** | Install Blackmagic **Desktop Video** from Blackmagic Support | No DeckLink devices listed |
 | **Companion / Stream Deck** | **Settings › Web server**: remote control on; allow **Devices on the network**. Use the HongMix module | No connection; **Links only** does not permit Companion |
-| **HongMix Companion module** | Companion 5.1+; import `hongmix-switcher-<version>.tgz` from the release (Modules › Import module package); see the manual | Check the IP, port 8088 and the password |
+| **HongMix Companion module** | Companion 5.1 or later; import `hongmix-switcher-<version>.tgz` (0.7.0 for HongMix 3.0.2) from the release (Modules › Import module package); see the manual | Check the IP, port 8088 and the password |
 | **Web remote, Talent / Video Cue / Mixer links** | Remote control on in **Settings › Web server**; choose **Links only** if only protected links should open | Links do not open |
 | **HyperDeck / Videohub** | Settings › Blackmagic: turn on **Use HyperDecks** / **Use Videohub routers**, then add each device by address (ports 9993 / 9990) | Tools stay hidden |
 | **X-Touch / Mackie Control** | Settings › MIDI: turn on Mackie Control and pick the port | Faders do not move |
@@ -513,7 +560,9 @@ Remote control is **off by default**. Enable it in **Settings › Web server** i
 - Each web page has its own on/off switch; **New link** makes a new key and the old link stops working.
 - Optional: with a password set, restrict TCP 8099 to this Mac and the listed IPs. This is off by default so an existing Companion on another Mac keeps working.
 
-Commands that other websites send through a browser are blocked. The one opt-in exception is **Web pages may connect (browser on this Mac, password required)**: a page open in a browser on this Mac (e.g. a webinar platform) can then send the password in the `X-HongMix-Key` header. Browsers on other devices can't, and after 5 wrong passwords web pages are blocked for a minute. Off by default.
+Commands that other websites send through a browser are blocked, and since 3.0.2 so are commands typed into the browser's address bar or opened from a bookmark. If you use those, turn on **Settings › Web server › Allow commands from the browser address bar and bookmarks** (off by default). The web remote and Companion are not affected.
+
+The one opt-in exception is **Web pages may connect (browser on this Mac, password required)**: a page open in a browser on this Mac (e.g. a webinar platform) can then send the password in the `X-HongMix-Key` header. Browsers on other devices can't, and after 5 wrong passwords web pages are blocked for a minute. Off by default.
 
 
 ## Feedback

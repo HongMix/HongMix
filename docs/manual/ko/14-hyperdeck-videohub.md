@@ -1,4 +1,4 @@
-<sub>HongMix 3.0.0 설명서 · [목차](README.md)</sub>
+<sub>HongMix 3.0.2 설명서 · [목차](README.md)</sub>
 
 # 14. HyperDeck과 Videohub
 
@@ -24,6 +24,8 @@ Blackmagic HyperDeck(녹화·재생기)과 Videohub(라우터)를 IP만 다르�
 2. 클립 목록에서 클립을 클릭하면 **준비**합니다(재생은 Program 또는 ▶).
 3. **연결한 입력이 Program에 오르면 HyperDeck이 재생**합니다. **Program에서 내려가면**: **계속 재생**, **정지**, **정지하고 클립 처음으로** 중 고릅니다.
 4. 이전 클립 / 다음 클립, 녹화 / 녹화 정지, 클립 길이·남은 시간.
+
+덱이 녹화 중이면 연결한 입력이 Program에서 내려가도 녹화를 멈추지 않습니다. (3.0.2)
 
 <img src="../../screenshots/2.8.6/04-hyperdecktile-ko.png" width="504" alt="HyperDeck 입력 타일">
 

@@ -1,4 +1,4 @@
-<sub>HongMix 3.0.0 Manual · [Contents](README.md)</sub>
+<sub>HongMix 3.0.2 Manual · [Contents](README.md)</sub>
 
 # 10. Replay and live captions
 
@@ -15,6 +15,9 @@
 
 - AI slow motion uses a lot of GPU, so it is off in new projects. When on, it automatically switches to GPU blending when Program is busy and pauses background AI work.
 - The replay buffer is a temporary file for replays during the show. You can clean it up with **Settings › Storage › Clear the replay buffer when HongMix quits**. Saved clips and exported files are never deleted.
+- Replay records up to 1080p, at the program's frame rate. With a larger program (4K, for example) the cameras are scaled down for recording, and Replay and Delay scale them back up; the LIVE picture stays full size. 4K on several cameras at once is more than the Mac's video encoder can keep up with reliably.
+- If you change the program format, the next Replay recording starts a new buffer. **The old footage and events are deleted without asking**, so export the clips you need first.
+- Replay keeps 30 GB free on its disk: [chapter 15](15-settings.md#space-replay-keeps-free-on-the-disk).
 - Turning on **Settings › Appearance › Input tiles: R chip only on inputs assigned to a Replay CAM** keeps tiles tidy.
 
 > [!WARNING]
@@ -54,6 +57,56 @@ These keys work while the Replay window is in front. A key you also assigned in 
 4. Select a deck, double-click the clip, and check it with **Space**, **← / →**, the speed buttons and **1–4** for the best angle.
 5. On air: **TAKE clip** for the last event, or put the Replay A input on Program yourself and play the deck. Press **LIVE** to return a deck to live afterward.
 
+## Delay (3.0.2)
+
+Sends a camera out seconds, minutes or hours late. It plays Replay's own recording at "now minus the time you set". Channels A and B are separate, so two tables or two stages can run side by side. This is not the [broadcast delay](09-outputs.md#broadcast-delay-and-dump) of stream and recording outputs.
+
+### Turning it on
+1. In the **Replay** window, pick your cameras under **REPLAY SOURCES**.
+2. On **DECK A** or **DECK B**, switch **Replay** to **Delay**. Each channel has its own switch.
+3. Type a number next to **Delay**, choose **Seconds · Minutes · Hours**, and press **Apply**. **max** beside it is the longest time the disk can hold now.
+4. Press **Start Replay Recording**.
+5. Send the **Replay A** or **Replay B** input to Program or an output. No input yet? Use **Add Input › Instant Replay**.
+
+> [!WARNING]
+> **Until the delay has filled, the picture is black and there is no sound.** (If you switch Delay on while the channel is already on air, the picture of that moment stands still instead.) With a 30-minute delay that takes 30 minutes. Take the channel to air after its badge changes from **BUILDING** to **DELAY**. If you start recording at least as long before the show as your delay, there is no wait. If you make the delay longer while it is on air, the picture stands still until the new delay has filled.
+
+> [!WARNING]
+> **Do not open a project that uses Delay in 3.0.1.** 3.0.1 has no Delay, so the live picture goes out.
+
+### Controls on air
+
+| Button | What it does |
+|---|---|
+| **⏸ Hold** / **▶ Resume** | Freezes the picture and lets the delay grow. Resume plays on from where it stopped |
+| **−10 s** / **+10 s** | 10 s less delay (skips ahead) or more (as far back as the recording goes) |
+| **LIVE** | Drops the delay and goes live. Asks first when the channel is on an output |
+| **CAM 1–4** | Buttons under the picture. Change that channel's camera only |
+| **🔒 Lock** | Keeps the delay from being changed by accident |
+
+- On an output, changing the time or switching Replay ↔ Delay makes the picture jump, so HongMix asks first. It also asks before stopping the Replay recording or deleting all footage.
+- The **Monitor** tab (next to **Decks A·B**) shows both channels' incoming and outgoing pictures and has **Apply the same delay to both**.
+- Footage that has not gone out yet is never deleted automatically. If disk space runs low, the window warns you: shorten the delay or free up space.
+
+### Output sound, and closing the input
+- If an output's **Video Source** is **Replay A** or **Replay B** and its **Audio Bus** is **Master**, the delayed picture's own sound goes out instead of the live Master. The output settings say **Sound: Master is live, so this delayed picture's own sound goes out instead.** This sound does not follow the mixer's mute and fader. To send other sound, choose another bus.
+- Such an output gets no [closed captions](#closed-captions-cea-608-302), because they would run ahead of the picture.
+- A Delay input that is set on an output can't be closed. Choose another picture for that output first.
+- The camera, the delay time and the Replay / Delay switch of each channel are saved with the project. After a restart the delay fills again from the start.
+
+### Delay Lock
+- You cannot change that channel's delay time, Hold, ±10 s, LIVE, the Replay / Delay switch or the camera buttons.
+- Stopping the Replay recording and deleting its footage are refused too, because the delay plays from that recording.
+- Opening another project and changing the program format are not blocked. Lock is not saved with the project.
+
+### Clips and TAKE while delaying
+- **Mark In** / **Mark Out** on a Delay deck mark a clip at the Delay position. Clips go to the **CLIP BIN**.
+- A channel that is delaying is never used to play clips. **TAKE clip** plays on a channel in **Replay** mode (A first), so that channel needs its Replay input.
+- If both channels are set to Delay, clips cannot play. Switch one to **Replay**.
+
+> [!TIP]
+> **When to use it** Coverage where results must be held back for a while: air channel A with a delay and keep channel B on Replay for clips.
+
 ## Live captions
 
 1. Open **⋯ Tools › Captions…**.
@@ -74,6 +127,22 @@ These keys work while the Replay window is in front. A key you also assigned in 
 
 
 ## Replay → Program transitions (3.0.0)
+## Closed captions, CEA-608 (3.0.2)
+
+Puts Live Captions inside the video, so viewers turn them on and off with the player's CC button. The picture stays clean. Works in **H.264** streams and recordings, is **off by default**, and is set for each output.
+
+1. Start Live Captions in **⋯ Tools › Captions…**.
+2. In a stream's or recording's settings, under **Closed Captions**, turn on **Embed closed captions (CC)**.
+3. Under **Captions to send**, choose **Original** or **Translation**.
+4. On YouTube, set **Stream settings › Captions** to **Embedded 608/708**.
+
+<img src="../../screenshots/3.0.2/cc-stream-en.png" width="520" alt="Closed Captions (CC) in the stream settings">
+
+- Only finished lines are sent. They go out even without captions on Program.
+- An output whose video source is a Delay channel gets no captions.
+- **Language limits:** CEA-608 has English and Western European letters only. For Korean, Japanese, Chinese or Cyrillic speech, turn on translation (for example English) and send **Translation**. HongMix warns you when a language can't be sent.
+- HEVC and ProRes outputs cannot carry them. CEA-708 is not supported.
+
 
 <p align="center"><img src="../../screenshots/3.0.0/d-replay-to-program-en.png" width="480" alt="Replay → Program"></p>
 

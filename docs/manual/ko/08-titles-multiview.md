@@ -1,4 +1,4 @@
-<sub>HongMix 3.0.0 설명서 · [목차](README.md)</sub>
+<sub>HongMix 3.0.2 설명서 · [목차](README.md)</sub>
 
 # 8. 타이틀과 MultiView
 

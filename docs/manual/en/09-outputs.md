@@ -1,4 +1,4 @@
-<sub>HongMix 3.0.0 Manual · [Contents](README.md)</sub>
+<sub>HongMix 3.0.2 Manual · [Contents](README.md)</sub>
 
 # 9. Outputs
 
@@ -64,6 +64,9 @@ NDI and DeckLink outputs can each have their own resolution, p/i and frame rate.
 - Pressing **REC** while recording asks "The recording is running. Are you sure you want to stop it?" and the default button is **Cancel**. **STREAM** works the same way. The API `StopRecording` / `StopStreaming` does not ask.
 - If you start two recordings in the same folder in the same second, `_2` is added to the later file.
 - **Add Recording** lets you create several recording outputs (for example a ProRes master plus an H.264 proxy).
+- A running output can't be removed. Stop it first, then right-click › **Delete**. (3.0.2)
+- **New defaults (3.0.2):** a newly added recording is **H.264, MP4**, and MultiCorder in a new project is **HEVC, MP4** (both were H.264, MOV). Projects you already have keep their settings. **[New]** keeps a MultiCorder format you chose yourself, but H.264 + MOV, the same as the old default, becomes HEVC + MP4.
+- **Quality (3.0.2):** H.264 and HEVC recordings and MultiCorder now reach the bitrate you set. Files can be up to about 1.4 times larger than before, so plan the space or lower the bitrate.
 
 > [!TIP]
 > **Free disk space**
@@ -71,6 +74,20 @@ NDI and DeckLink outputs can each have their own resolution, p/i and frame rate.
 
 > [!WARNING]
 > HDDs get slower as they fill. Use an SSD for long recordings, and if the disk speed test says "tight", lower the bitrate.
+
+### Encoding Test and load warning (3.0.2)
+
+Measures in about 40 seconds how much video this Mac can encode at once. It runs once by itself the first time you open 3.0.2 (in a hurry, press **I need to go live now**; it measures next time).
+
+1. Open **Pre-show Check…** and press **Open** next to **Encoding Test**.
+2. If there is no result yet, press **Start Test**. Do it while nothing is streaming or recording.
+3. Pick the number of streams, recordings, camera recordings and Replay cameras, with codec, size and frame rate. Nothing is really started.
+4. Up to **85%** is the stable range, up to **100%** works with little room left, above that frames are lost. **Copy Result** copies the figures.
+
+- **It asks before you go over:** when the recording, stream, MultiCorder or Replay you click would pass 100%, choose **Cancel** or **Start Anyway**. **Use HEVC** also appears when it helps (this time only; your saved setting stays).
+- Closing or minimizing the window with the question starts nothing.
+- Only clicks ask. Shortcuts, the API and Companion start right away.
+- It covers encoding only. Check disk space and upload speed in the [Pre-show Check](11-on-air-safety.md#pre-show-check). Limits differ from Mac to Mac.
 
 ### Recording Safety (backup disk and spill)
 
@@ -271,6 +288,7 @@ MultiCorder records each chosen input to its own file, showing that input's own 
 
 - Files are named `<input number>_<input name>_<date_time>`, at the program resolution and frame rate.
 - The audio in each file is that input's pre-fader signal.
+- An input whose sound starts later (for example a paused clip) is recorded with silence until then, so sound and picture match. (3.0.2)
 - Settings can't be changed while MultiCorder records.
 - API: `StartMultiCorder`, `StopMultiCorder`, `StartStopMultiCorder`, `SetMultiCorder` (Input=…, Value=on/off).
 

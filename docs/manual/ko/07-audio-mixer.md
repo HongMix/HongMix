@@ -1,4 +1,4 @@
-<sub>HongMix 3.0.0 설명서 · [목차](README.md)</sub>
+<sub>HongMix 3.0.2 설명서 · [목차](README.md)</sub>
 
 # 7. 오디오 믹서
 
@@ -111,7 +111,7 @@ Behringer X-Touch(또는 Mackie Control 호환 장비)를 꽂으면 모터 페�
 
 1. X-Touch를 **MC 모드**로 켭니다(장비 메뉴).
 2. **설정 › MIDI › Mackie Control (Behringer X-Touch)**에서 **X-Touch를 믹서로 사용**을 켭니다.
-3. 포트는 **자동 (X-Touch / Mackie)**로 두거나 직접 고릅니다. 네트워크 연결은 macOS **MIDI 네트워크 설정**에서 X-Touch에 연결한 뒤 그 세션을 고릅니다.
+3. 포트는 **자동 (X-Touch / Mackie)**로 두거나 직접 고릅니다. 네트워크 연결은 macOS **MIDI 네트워크 설정**에서 X-Touch에 연결한 뒤 그 세션을 고릅니다. 전체 순서는 같은 화면의 **네트워크로 연결하는 방법**(3.0.2)을 누르면 나옵니다.
 4. "X-Touch를 찾을 수 없습니다"가 보이면 MC 모드와 케이블을 확인하고 **장치 다시 찾기**를 누릅니다.
 
 | X-Touch | HongMix |

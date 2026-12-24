@@ -1,4 +1,4 @@
-<sub>HongMix 3.0.0 Manual · [Contents](README.md)</sub>
+<sub>HongMix 3.0.2 Manual · [Contents](README.md)</sub>
 
 # 7. Audio mixer
 
@@ -111,7 +111,7 @@ Plug in a Behringer X-Touch (or a Mackie Control-compatible device) and its moto
 
 1. Turn the X-Touch on in **MC mode** (device menu).
 2. In **Settings › MIDI › Mackie Control (Behringer X-Touch)**, turn on **Use the X-Touch as a mixer**.
-3. Leave the port on **Automatic (X-Touch / Mackie)** or choose one yourself. For a network connection, connect to the X-Touch in macOS **MIDI Network Setup** and then pick that session.
+3. Leave the port on **Automatic (X-Touch / Mackie)** or choose one yourself. For a network connection, connect to the X-Touch in macOS **MIDI Network Setup** and then pick that session. **How to connect over the network** (3.0.2) on the same screen lists every step.
 4. If you see "No X-Touch found", check MC mode and the cable and click **Rescan devices**.
 
 | X-Touch | HongMix |
