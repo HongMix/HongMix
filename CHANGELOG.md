@@ -2,6 +2,24 @@
 
 Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix/releases). Back to the [README](README.md) · [한국어](CHANGELOG.ko.md)
 
+## 3.0.4 — Update with one button
+
+_2026-12-25_
+
+**Before you update**
+- Install 3.0.4 by hand once. From then on HongMix can update itself.
+- macOS may ask again for Screen Recording, Camera and Microphone after an update.
+
+**New**
+- **Update Now**: press it at the top of the Pre-show Check. HongMix downloads and checks the new version while you work; **Install and Restart** brings your project back in the new version.
+  - Nothing is downloaded or installed while recording, streaming or recording Replay.
+  - If the new version does not start, the previous version and its settings come back by themselves.
+  - **Go Back** returns to the previous version (also in Settings › About).
+  - Only files signed by the HongMix maintainer are installed.
+
+**Fixed**
+- Right after launch, the Pre-show Check could say "up to date" from an earlier check although a new version was out. It now asks GitHub when the window opens, and the notice is at the top.
+
 ## 3.0.3 — New Replay window, a sound for every camera
 
 _2026-12-25_

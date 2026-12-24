@@ -20,13 +20,27 @@
 </p>
 
 > [!NOTE]
+> **HongMix 3.0.4 (2026-12-25), 핫픽스**: **지금 업데이트**로 HongMix 안에서 새 버전을 설치합니다. 시작 전 점검이 예전 결과로 "최신입니다"라고 하던 문제도 고쳤습니다. 3.0.4는 한 번 직접 설치하세요. 그다음 버전부터 안에서 업데이트할 수 있습니다.
+>
 > **HongMix 3.0.3 (2026-12-25)**: 새 리플레이 창, 카메라마다 고르는 소리, 저장한 클립의 IN · OUT 고치기, 아래 바에 도구 고정, 브라우저 입력과 보안 수정.
 >
 > **🆕 HongMix 3.0.2 출시 (2026-12-24)**: **리플레이의 딜레이**(채널 A·B를 몇 초, 몇 분, 몇 시간 늦게 내보내기), **인코딩 테스트**(이 맥이 영상을 얼마나 인코딩할 수 있는지 재고, 너무 많이 켜기 전에 물음), **숨김 자막(CEA-608)**, **PTZ 조종 창에서 가상 PTZ**, 프레임이 빠지거나 반복되던 문제 수정. [새 기능](CHANGELOG.ko.md)
 >
 > **업데이트 전에:** 녹화 파일이 최대 약 1.4배 커질 수 있고, 리플레이가 디스크에 30 GB를 남겨 두며, 이 맥에서 Companion을 함께 쓰면 모듈 0.7.0이 필요합니다.
 >
-> **다운로드:** [PKG 설치 파일 (권장)](https://github.com/HongMix/HongMix/releases/download/v3.0.3/HongMix-3.0.3.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.3/HongMix-3.0.3.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.3/SHA256SUMS.txt) · [Companion 모듈](https://github.com/HongMix/HongMix/releases/download/v3.0.3/hongmix-switcher-0.7.1.tgz)
+> **다운로드:** [PKG 설치 파일 (권장)](https://github.com/HongMix/HongMix/releases/download/v3.0.4/HongMix-3.0.4.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.4/HongMix-3.0.4.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.4/SHA256SUMS.txt) · [Companion 모듈](https://github.com/HongMix/HongMix/releases/download/v3.0.4/hongmix-switcher-0.7.1.tgz)
+
+## 3.0.4: 버튼으로 업데이트
+
+<p align="center"><img src="docs/screenshots/3.0.4/update-ko.png" width="760" alt="지금 업데이트, 받는 중, 설치 준비, 업데이트 완료"></p>
+
+1. **시작 전 점검**을 열고 맨 위의 **지금 업데이트**를 누릅니다. 받는 동안 그대로 쓸 수 있습니다.
+2. 준비가 되면 **설치하고 다시 켜기**를 누릅니다. 하던 프로젝트가 다시 열립니다.
+3. 문제가 있으면 **되돌리기**를 누릅니다. 새 버전이 켜지지 않으면 이전 버전이 저절로 돌아옵니다.
+
+녹화, 송출, 리플레이 녹화 중에는 받지도 설치하지도 않습니다.
+
+[설명서](docs/manual/ko/11-on-air-safety.md) · [3.0.4 변경 내역](CHANGELOG.ko.md)
 
 ## 3.0.3: 리플레이 창
 
@@ -361,7 +375,8 @@ Apple Silicon 맥북에서 직접 돌린 시험 결과입니다. 맥·소스·�
 
 ## 최신 버전
 
-> **3.0.3**(최신 릴리스): 새 리플레이 창, 카메라별 소리, 클립 IN · OUT 고치기, 아래 바 도구 고정, 브라우저 입력과 보안 수정.<br>
+> **3.0.4**(최신 릴리스, 핫픽스): HongMix 안에서 버튼 한 번으로 업데이트, 켠 직후 잘못 나오던 "최신입니다" 수정.<br>
+> **3.0.3**: 새 리플레이 창, 카메라별 소리, 클립 IN · OUT 고치기, 아래 바 도구 고정, 브라우저 입력과 보안 수정.<br>
 > **3.0.2**: 리플레이 딜레이(채널별, PokerGO의 Doug 아이디어)와 채널별 CAM 버튼, 인코딩 테스트와 넘기 전 질문, 프레임 빠짐·REC 멈춤 알림, 스트림·녹화 출력마다 숨김 자막(CEA-608), 첫 실행 때 기능 켜기 안내, [새로 만들기] 뒤 기능 켜기 창 열기 옵션, PTZ Control의 가상 PTZ, 아래 막대 도구 버튼, 원격 게스트 하드웨어 H.264 리턴, Companion 모듈 0.7.0.<br>
 > **3.0.1**: H 타이틀(PSD / AI / Lottie / AE 가져오기), 체험 프로젝트, 데이터 소스 경로 찾기, 가상 PTZ 조이스틱, 최근 프로젝트, 이전 세션 되살리기, 기능 켜기(⌘N), 먼저 묻는 [새로 만들기] 버튼, 안정성 수정.<br>
 > **3.0.0**(게시하지 않은 2.9.6 포함): ME 2, 카메라 컨트롤(CCU), 가상 PTZ, H 타이틀 데스크, 데이터 타이틀, vMix GT 가져오기, RTMPS 인증서 확인, 네트워크 입력 립싱크, Audio Player, 스팅어 리플레이, 더 부드러운 타일.<br>

@@ -31,8 +31,21 @@ HongMix checks at every launch whether a new version is out and tells you.
 
 - **What it checks:** it fetches **only the latest version number** from GitHub. No server or account is needed, and nothing about your project or Mac is sent.
 - **When:** at every launch and on **Check again** in the Pre-show Check, only when you are not recording or streaming. With no internet it says "No internet connection — can't check for updates" and checks once more when the connection comes back.
-- **Where it shows:** in **Pre-show Check › Network**, as "New version %@ is available · Updating is recommended" with a download link. There is no popup and nothing installs automatically. You can keep using this version, so install after the show.
-- **How to turn it off:** turn off **Settings › About › Updates › Check for updates**. Turning off **Test internet speed in the pre-show check** also turns the update check off.
+- **Where it shows:** as a yellow bar at the top of the **Pre-show Check**. There is no popup, and nothing is downloaded or installed before you click.
+- **How to turn it off:** ✕ on the bar turns off the notice for this version only. Turn off **Settings › About › Updates › Check for updates** to stop checking. Turning off **Test internet speed** in the pre-show check also stops it.
+
+**Update Now**
+
+1. Click **Update Now** at the top of the Pre-show Check. You can keep using HongMix while it downloads, and **Cancel** stops it at any time.
+2. The file is checked when it has arrived. A file without the HongMix maintainer's signature, or one that was changed, is deleted and never installed.
+3. Click **Install and Restart**. HongMix quits, opens as the new version and brings back your project. **Later** keeps the download ready.
+
+- Nothing is downloaded or installed while recording, streaming or recording replay. A recording that starts during the download stops it at once.
+- If the new version does not start, the previous version and its settings come back by themselves.
+- **Going back:** click Go Back on the green bar after an update, or in **Settings › About › Updates**. One previous version is kept; you can delete it in Settings › About.
+- Settings and projects are backed up before each update in `~/Library/Application Support/HongMix/Updates/Settings Backup` (the last three).
+- macOS may ask again for Screen Recording, Camera and Microphone after an update. Don't update right before a show.
+- If it says HongMix can't be replaced where it is, install the PKG yourself once. Versions that only show **Open Download Page** are also installed by hand.
 
 <img src="../../screenshots/2.9.0/preflight-update-en.png" width="640" alt="New version notice in the Pre-show Check">
 

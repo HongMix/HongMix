@@ -20,13 +20,27 @@
 </p>
 
 > [!NOTE]
+> **HongMix 3.0.4 (2026-12-25), hotfix**: **Update Now** installs new versions from inside HongMix, and the Pre-show Check no longer says "up to date" from an old check. Install 3.0.4 by hand once; later versions can update from inside.
+>
 > **HongMix 3.0.3 (2026-12-25)**: a new Replay window, a sound choice for every camera, editable IN / OUT on saved clips, tools pinned to the bottom bar, Web Browser input and security fixes.
 >
 > **🆕 HongMix 3.0.2 is out (2026-12-24)**: **Delay in Replay** (channels A and B can each go out seconds, minutes or hours late), **Encoding Test** (how much video this Mac can encode, and a question before it is too much), **closed captions (CEA-608)**, **Virtual PTZ in PTZ Control**, and fixes for lost, repeated and skipped frames. [What's new](CHANGELOG.md)
 >
 > **Before you update:** recordings can be up to about 1.4 times larger, Replay keeps 30 GB free on its disk, and Companion on the same Mac needs module 0.7.0.
 >
-> **Download:** [PKG installer (recommended)](https://github.com/HongMix/HongMix/releases/download/v3.0.3/HongMix-3.0.3.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.3/HongMix-3.0.3.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.3/SHA256SUMS.txt) · [Companion module](https://github.com/HongMix/HongMix/releases/download/v3.0.3/hongmix-switcher-0.7.1.tgz)
+> **Download:** [PKG installer (recommended)](https://github.com/HongMix/HongMix/releases/download/v3.0.4/HongMix-3.0.4.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.4/HongMix-3.0.4.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.4/SHA256SUMS.txt) · [Companion module](https://github.com/HongMix/HongMix/releases/download/v3.0.4/hongmix-switcher-0.7.1.tgz)
+
+## 3.0.4: update with one button
+
+<p align="center"><img src="docs/screenshots/3.0.4/update-en.png" width="760" alt="Update Now, downloading, ready to install, updated"></p>
+
+1. Open the **Pre-show Check** and press **Update Now** at the top. You can keep working while it downloads.
+2. Press **Install and Restart** when you are ready. HongMix opens again with your project.
+3. If something is wrong, press **Go Back**. If the new version does not start, the previous one comes back by itself.
+
+Nothing is downloaded or installed while recording, streaming or recording Replay.
+
+[Manual](docs/manual/en/11-on-air-safety.md) · [What changed in 3.0.4](CHANGELOG.md)
 
 ## 3.0.3: the Replay window
 
@@ -361,7 +375,8 @@ Numbers from our own test runs on an Apple Silicon MacBook. Your Mac, sources an
 
 ## Latest version
 
-> **3.0.3** (latest release): a new Replay window, a sound choice for every camera, editable IN / OUT on saved clips, tools pinned to the bottom bar, Web Browser input and security fixes.<br>
+> **3.0.4** (latest release, hotfix): update with one button from inside HongMix, and a correct "up to date" answer right after launch.<br>
+> **3.0.3**: a new Replay window, a sound choice for every camera, editable IN / OUT on saved clips, tools pinned to the bottom bar, Web Browser input and security fixes.<br>
 > **3.0.2**: Delay in Replay (per channel; idea by Doug of PokerGO) and per-channel CAM buttons, Encoding Test with a question before too much, Frames lost and REC STOPPED notices, closed captions (CEA-608) per stream / recording output, first-launch pointer to Turn On Features, option to open it after [New], Virtual PTZ in PTZ Control, tool buttons on the bottom bar, hardware H.264 return feed for Remote Guests, Companion module 0.7.0.<br>
 > **3.0.1**: H Titles (PSD / AI / Lottie / AE import), Try a Demo Project, Find Path for data sources, Virtual PTZ joystick, recent projects, Restore a previous session, Turn On Features (⌘N), [New] button that asks first, stability fixes.<br>
 > **3.0.0** (includes the unreleased 2.9.6): ME 2, Camera Control (CCU), Virtual PTZ, H Title Desk, data-driven titles, vMix GT import, RTMPS certificate check, lip sync for network inputs, Audio Player, Replay → Program with stingers, smoother tiles.<br>
