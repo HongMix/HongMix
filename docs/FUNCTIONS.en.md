@@ -23,7 +23,7 @@ HongMix is controlled over HTTP (`http://<IP>:8088/api/?Function=Name&Input=…&
 
 The XML state has an `<inputSrtStats>` element for every SRT input with the attributes `number`, `connected`, `mode`, `rttMs`, `lossPercent`, `lost`, `retransmitted`, `dropped`, `recentDrops`, `rateMbps`, `bufferMs`, `latencyMs` and `recommendedLatencyMs`. The peer address and passphrase are never included.
 
-HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>` (scenes and boxes), `<hmOutputs>` (every output and its source), `<dataSources>`, `<schedule>`, `<hmCaptions>`, `<hmReplay>`, `<hmReplayDelay>` (Delay per channel A/B), and with their options on the HyperDeck and Videohub state.
+HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>` (scenes and boxes), `<hmOutputs>` (every output and its source), `<dataSources>`, `<schedule>`, `<hmCaptions>`, `<hmReplay>`, `<hmReplayDelay>` (Simple Delay per channel A/B), and with their options on the HyperDeck and Videohub state.
 
 **TCP 8099 commands**
 
@@ -58,11 +58,11 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [Replay](#replay) | 40 | 53 | 9 |
 | [Talent Cue & Prompter](#talent-cue--prompter) | 20 | 20 | 20 |
 | [Scoreboard](#scoreboard) | 4 | 4 | 4 |
-| [Rundown, Schedule & Scripts](#rundown-schedule--scripts) | 9 | 9 | 6 |
+| [Rundown, Schedule & Scripts](#rundown-schedule--scripts) | 15 | 15 | 12 |
 | [Windows & UI](#windows--ui) | 22 | 23 | 23 |
 | [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 89 | 98 | 76 |
-| [Test hooks](#appendix-test-hooks) | 62 | 62 | 62 |
-| **Total** | **602** | **796** | **391** |
+| [Test hooks](#appendix-test-hooks) | 69 | 69 | 69 |
+| **Total** | **615** | **809** | **404** |
 
 ## Transition
 
@@ -582,6 +582,12 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `ScriptStart` | Value=script name | Starts a script. |
 | `ScriptStop` | Value=script name | Stops a script. |
 | `ScriptStopAll` |  | Stops all scripts. |
+| `MacroPress` <sup>HM</sup> | Value=page/key or the key's text | Presses a Macro Panel key and lets go: 1/5 = page 1 (counted from the left, or its name), key 5 (left to right, top to bottom). |
+| `MacroHold` <sup>HM</sup> | Value=page/key or the key's text | Runs a Macro Panel key's hold steps and then its release steps, as if it was held for half a second and let go. |
+| `MacroPanelOn` <sup>HM</sup> | Value=page/key or the key's text | A button elsewhere (Companion, a controller) goes down on a Macro Panel key: press steps, or hold steps after half a second. Send MacroPanelOff when it is let go. |
+| `MacroPanelOff` <sup>HM</sup> | Value=page/key or the key's text&Duration=ms the button was down (optional) | The button is let go: runs the key's release steps. Hold steps that stop a recording or a stream run only now, and only when Duration says it was down for at least 500 ms; without Duration use MacroHold. |
+| `MacroPage` <sup>HM</sup> | Value=page number, name, next or previous | Shows a page of the Macro Panel (a key with this function turns only the panel it is on). |
+| `MacroStopAll` <sup>HM</sup> |  | Stops all Macro Panel steps that are still waiting. |
 
 ## Windows & UI
 
@@ -589,7 +595,7 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 |---|---|---|
 | `OpenWindow` <sup>HM</sup> | Value=rundown\|replay\|scopes\|remotestudio\|avsync\|videohub\|hyperdeck\|datasources\|scripts\|audiomixer\|prompter\|talentcue\|videocue\|multilayouts\|toolviewer\|videocall\|multiview\|ptz\|statistics\|demo | Opens a tool window. |
 | `CloseWindow` <sup>HM</sup> | Value=window title or OpenWindow id | Closes that window like ⌘W. |
-| `ModuleAdd` <sup>HM</sup> | Value=audioMixer\|videoCue\|talentCue\|scoreboard\|replay\|ptz\|prompter | Adds a module column to the main window. |
+| `ModuleAdd` <sup>HM</sup> | Value=audioMixer\|videoCue\|talentCue\|scoreboard\|replay\|ptz\|prompter\|audioPlayer\|macros | Adds a module column to the main window. |
 | `ModuleClose` <sup>HM</sup> | Value=module | Closes the module column. |
 | `ModuleToggle` <sup>HM</sup> | Value=module | Opens or closes the module column. |
 | `SetMixerWidth` <sup>HM</sup> | Value=points (empty/auto = automatic) | Sets the audio mixer column width. |
@@ -788,7 +794,7 @@ For development and screenshots; don't use them on air. Functions marked “this
 | `DragWindow` <sup>HM</sup> | Value=title\|sheet,x,y,x2,y2 | Sends a drag to that window. | this Mac only |
 | `TestScreensChanged` <sup>HM</sup> |  | Fakes the macOS screen-parameters-changed notification. | this Mac only |
 | `ShowFocusApproval` <sup>HM</sup> |  | Shows the Do Not Disturb approval sheet. | this Mac only |
-| `TestHitTest` <sup>HM</sup> | Value=title,x,y | Returns the view classes under that point. | any device |
+| `TestHitTest` <sup>HM</sup> | Value=title,x,y | Returns the view classes under that point. | this Mac only |
 | `TestReframeOutput` <sup>HM</sup> | Value=url,9:16\|1:1\|original,crop\|blur\|black[,height][,fx][,start] | Adds or reconfigures a stream output named Reframe Test. | this Mac only |
 | `OutputWindowFill` <sup>HM</sup> |  | The output window's green button (fill). | any device |
 | `OutputWindowZoomButton` <sup>HM</sup> |  | A real click on the output window's green button. | any device |
@@ -810,6 +816,13 @@ For development and screenshots; don't use them on air. Functions marked “this
 | `TestReplayDelayPending` <sup>HM</sup> | Value=A\|B,change\|live\|toobig\|clear | Shows a Delay channel's question box (change on air, LIVE on air, too long for the buffer) for close-ups; clear removes it. | this Mac only |
 | `TestPressButton` <sup>HM</sup> | Value=window\|label part[\|n[\|frame]] | Presses one button of a window through accessibility, the same as a click (QC); answers with the pressed label, or the window's button labels when nothing matched. With \|frame it only answers where the button is (window content points from the top-left). | this Mac only |
 | `TestReplayCamFrames` <sup>HM</sup> |  | Where the Replay window's per-channel CAM buttons are now (window points, centre and size), for click tests (QC). | this Mac only |
+| `TestClipClock` <sup>HM</sup> | Value=mode,phase,ppm | Shifts or drifts the clip clock for timing tests (QC). | this Mac only |
+| `TestEncodeLoad` <sup>HM</sup> | Value=text | Counts as if encoding needed that many percent (100 = as it is), for the encoder-load warnings (QC). | this Mac only |
+| `TestEncoderTest` <sup>HM</sup> | Value=start\|cancel\|clear\|old\|report | Runs, stops or clears the Encoder Test without its window, or returns its report (QC). | this Mac only |
+| `TestFirstRun` <sup>HM</sup> | Value=text | Shows, moves on or closes the first-launch screen (QC). | this Mac only |
+| `TestRecordingStop` <sup>HM</sup> | Value=close\|folder:/path | Presses the buttons of the "recording stopped" notice (QC). | this Mac only |
+| `TestReplayClear` <sup>HM</sup> |  | Presses "Delete all recorded footage and events" in the Replay settings, with its question (QC). | this Mac only |
+| `TestReplayTrace` <sup>HM</sup> | Value=text | Records and returns Replay timing details, and sets up disk and stall tests (QC). | this Mac only |
 | `TestGuestReturn` <sup>HM</sup> | Value=\|crash\|viewurl | Remote Guests return feed: its state and which page sends it (webkit / cef); crash ends the WebKit page as if its process died (QC). viewurl returns the link a guest sees the return feed at. | this Mac only |
 | `TestVPTZDrive` <sup>HM</sup> | Value=x,y,z\|raw:x,y,z | Drives the selected Virtual PTZ input the way the PTZ Control surface does (rates −1…1, with its Speed / Smooth; 0,0,0 = release), or raw: the engine joystick as 3.0.1 sent it (QC). | this Mac only |
 | `TestVPTZBox` <sup>HM</sup> |  | The selected Virtual PTZ input's box now: cx,cy,w (QC). | this Mac only |

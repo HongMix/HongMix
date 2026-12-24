@@ -23,7 +23,7 @@ HongMix는 HTTP(`http://<IP>:8088/api/?Function=이름&Input=…&Value=…`)와 
 
 상태 XML에는 SRT 입력마다 `<inputSrtStats>`가 들어갑니다. `number`, `connected`, `mode`, `rttMs`, `lossPercent`, `lost`, `retransmitted`, `dropped`, `recentDrops`, `rateMbps`, `bufferMs`, `latencyMs`, `recommendedLatencyMs` 속성을 제공하며 상대 주소와 암호는 노출하지 않습니다.
 
-HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<hmMultiLayout>`(장면·상자), `<hmOutputs>`(모든 출력과 소스), `<dataSources>`, `<schedule>`, `<hmCaptions>`, `<hmReplay>`, `<hmReplayDelay>`(채널 A·B 딜레이), 그리고 옵션을 켜면 HyperDeck·Videohub 상태.
+HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<hmMultiLayout>`(장면·상자), `<hmOutputs>`(모든 출력과 소스), `<dataSources>`, `<schedule>`, `<hmCaptions>`, `<hmReplay>`, `<hmReplayDelay>`(채널 A·B 단순 지연), 그리고 옵션을 켜면 HyperDeck·Videohub 상태.
 
 **TCP 8099 명령**
 
@@ -58,11 +58,11 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [리플레이 (Replay)](#리플레이-replay) | 40 | 53 | 9 |
 | [Talent Cue · 프롬프터 (Talent/Prompter)](#talent-cue--프롬프터-talentprompter) | 20 | 20 | 20 |
 | [스코어보드 (Scoreboard)](#스코어보드-scoreboard) | 4 | 4 | 4 |
-| [런다운 · 예약 · 스크립트 (Rundown & Schedule)](#런다운--예약--스크립트-rundown--schedule) | 9 | 9 | 6 |
+| [런다운 · 예약 · 스크립트 (Rundown & Schedule)](#런다운--예약--스크립트-rundown--schedule) | 15 | 15 | 12 |
 | [창 · 화면 (Windows & UI)](#창--화면-windows--ui) | 22 | 23 | 23 |
 | [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 89 | 98 | 76 |
-| [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 62 | 62 | 62 |
-| **합계** | **602** | **796** | **391** |
+| [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 69 | 69 | 69 |
+| **합계** | **615** | **809** | **404** |
 
 ## 전환 (Transition)
 
@@ -582,6 +582,12 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `ScriptStart` | Value=script name | 스크립트를 시작합니다. |
 | `ScriptStop` | Value=script name | 스크립트를 멈춥니다. |
 | `ScriptStopAll` |  | 모든 스크립트를 멈춥니다. |
+| `MacroPress` <sup>HM</sup> | Value=page/key or the key's text | 매크로 패널 버튼을 눌렀다 뗍니다: 1/5 = 1페이지(왼쪽부터 번호, 또는 이름)의 5번 버튼 (왼쪽 위부터 차례로). |
+| `MacroHold` <sup>HM</sup> | Value=page/key or the key's text | 매크로 패널 버튼을 길게 눌렀다 뗀 것처럼 '길게 누를 때'와 '손 뗄 때' 동작을 실행합니다. |
+| `MacroPanelOn` <sup>HM</sup> | Value=page/key or the key's text | 다른 곳의 버튼(Companion, 컨트롤러)이 매크로 패널 버튼을 누르기 시작합니다: '누를 때' 동작, 또는 0.5초 뒤 '길게 누를 때' 동작. 뗄 때 MacroPanelOff를 보내세요. |
+| `MacroPanelOff` <sup>HM</sup> | Value=page/key or the key's text&Duration=ms the button was down (optional) | 버튼에서 손을 뗍니다: '손 뗄 때' 동작을 실행합니다. 녹화·송출을 정지하는 '길게 누를 때' 동작은 이때, Duration이 500 ms 이상일 때만 실행됩니다. Duration을 보낼 수 없으면 MacroHold를 쓰세요. |
+| `MacroPage` <sup>HM</sup> | Value=page number, name, next or previous | 매크로 패널의 페이지를 보여 줍니다 (버튼에 넣으면 그 버튼이 있는 판만 바뀝니다). |
+| `MacroStopAll` <sup>HM</sup> |  | 아직 기다리는 매크로 단계를 모두 멈춥니다. |
 
 ## 창 · 화면 (Windows & UI)
 
@@ -589,7 +595,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 |---|---|---|
 | `OpenWindow` <sup>HM</sup> | Value=rundown\|replay\|scopes\|remotestudio\|avsync\|videohub\|hyperdeck\|datasources\|scripts\|audiomixer\|prompter\|talentcue\|videocue\|multilayouts\|toolviewer\|videocall\|multiview\|ptz\|statistics\|demo | 도구 창을 엽니다. |
 | `CloseWindow` <sup>HM</sup> | Value=window title or OpenWindow id | 제목이나 id가 맞는 창을 ⌘W처럼 닫습니다. |
-| `ModuleAdd` <sup>HM</sup> | Value=audioMixer\|videoCue\|talentCue\|scoreboard\|replay\|ptz\|prompter | 메인 창에 모듈 열을 추가합니다. |
+| `ModuleAdd` <sup>HM</sup> | Value=audioMixer\|videoCue\|talentCue\|scoreboard\|replay\|ptz\|prompter\|audioPlayer\|macros | 메인 창에 모듈 열을 추가합니다. |
 | `ModuleClose` <sup>HM</sup> | Value=module | 모듈 열을 닫습니다. |
 | `ModuleToggle` <sup>HM</sup> | Value=module | 모듈 열을 열거나 닫습니다. |
 | `SetMixerWidth` <sup>HM</sup> | Value=points (empty/auto = automatic) | 오디오 믹서 열 너비를 정합니다. |
@@ -788,7 +794,7 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `DragWindow` <sup>HM</sup> | Value=title\|sheet,x,y,x2,y2 | 그 창에 드래그를 보냅니다. | 이 맥만 |
 | `TestScreensChanged` <sup>HM</sup> |  | macOS 화면 구성 변경 알림을 흉내 냅니다. | 이 맥만 |
 | `ShowFocusApproval` <sup>HM</sup> |  | 방해금지 승인 시트를 보입니다. | 이 맥만 |
-| `TestHitTest` <sup>HM</sup> | Value=title,x,y | 그 위치에 있는 뷰 클래스 이름을 돌려줍니다. | 모든 기기 |
+| `TestHitTest` <sup>HM</sup> | Value=title,x,y | 그 위치에 있는 뷰 클래스 이름을 돌려줍니다. | 이 맥만 |
 | `TestReframeOutput` <sup>HM</sup> | Value=url,9:16\|1:1\|original,crop\|blur\|black[,height][,fx][,start] | 'Reframe Test' 송출 출력을 만들거나 다시 설정합니다. | 이 맥만 |
 | `OutputWindowFill` <sup>HM</sup> |  | 출력 창의 초록 버튼(채우기) 동작을 실행합니다. | 모든 기기 |
 | `OutputWindowZoomButton` <sup>HM</sup> |  | 출력 창의 초록 버튼을 실제로 클릭합니다. | 모든 기기 |
@@ -810,6 +816,13 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `TestReplayDelayPending` <sup>HM</sup> | Value=A\|B,change\|live\|toobig\|clear | 딜레이 채널의 질문 상자(온에어 중 변경, 온에어 중 LIVE, 버퍼보다 긺)를 화면 확인용으로 띄웁니다; clear 로 닫습니다. | 이 맥만 |
 | `TestPressButton` <sup>HM</sup> | Value=window\|label part[\|n[\|frame]] | 창의 버튼 하나를 접근성(accessibility)으로 누릅니다 — 클릭과 같습니다(QC). 누른 버튼 이름을, 없으면 그 창의 버튼 이름들을 돌려줍니다. \|frame 을 붙이면 누르지 않고 위치(창 내용 기준, 왼쪽 위부터 포인트)만 돌려줍니다. | 이 맥만 |
 | `TestReplayCamFrames` <sup>HM</sup> |  | 리플레이 창의 채널별 CAM 버튼 위치(창 기준 포인트, 가운데·크기)를 돌려줍니다 — 클릭 시험용(QC). | 이 맥만 |
+| `TestClipClock` <sup>HM</sup> | Value=mode,phase,ppm | 클립 시계를 밀거나 어긋나게 합니다 — 타이밍 시험용(QC). | 이 맥만 |
+| `TestEncodeLoad` <sup>HM</sup> | Value=text | 인코딩이 그만큼(%) 필요한 것처럼 셉니다(100 = 실제대로) — 인코더 부하 경고 시험용(QC). | 이 맥만 |
+| `TestEncoderTest` <sup>HM</sup> | Value=start\|cancel\|clear\|old\|report | 인코딩 테스트를 창 없이 시작·취소·지우기 하거나 결과를 돌려줍니다(QC). | 이 맥만 |
+| `TestFirstRun` <sup>HM</sup> | Value=text | 첫 실행 화면을 띄우거나 단계를 바꾸거나 닫습니다(QC). | 이 맥만 |
+| `TestRecordingStop` <sup>HM</sup> | Value=close\|folder:/path | "녹화가 멈췄습니다" 알림의 버튼을 누릅니다(QC). | 이 맥만 |
+| `TestReplayClear` <sup>HM</sup> |  | 리플레이 설정의 "녹화본과 이벤트 모두 지우기"를 누릅니다. 확인 창도 그대로 뜹니다 (점검용). | 이 맥만 |
+| `TestReplayTrace` <sup>HM</sup> | Value=text | 리플레이 타이밍 기록을 남기고 돌려주며, 디스크·멈춤 시험을 준비합니다(QC). | 이 맥만 |
 | `TestGuestReturn` <sup>HM</sup> | Value=\|crash\|viewurl | Remote Guests 리턴 피드의 상태와 보내는 페이지(webkit / cef)를 돌려줍니다. crash 는 WebKit 페이지 프로세스가 죽은 것처럼 만듭니다(QC). viewurl 은 게스트가 리턴 피드를 보는 링크를 돌려줍니다. | 이 맥만 |
 | `TestVPTZDrive` <sup>HM</sup> | Value=x,y,z\|raw:x,y,z | 선택한 가상 PTZ 입력을 PTZ Control 조종판처럼 움직입니다(−1…1, 속도·부드럽게 적용; 0,0,0 = 놓기). raw: 는 3.0.1처럼 엔진 조이스틱을 바로 씁니다(QC). | 이 맥만 |
 | `TestVPTZBox` <sup>HM</sup> |  | 선택한 가상 PTZ 입력의 지금 상자: cx,cy,w (QC). | 이 맥만 |

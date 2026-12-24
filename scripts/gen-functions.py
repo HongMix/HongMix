@@ -28,7 +28,7 @@ ROUTED_FILES = {
     "guestcall": "Engine/GuestCall.swift", "toolviewer": "UI/ToolViewer.swift", "script": "Engine/Scripts.swift",
     "videohub": "Engine/Videohub.swift", "hyperdeck": "Engine/HyperDeck.swift", "prompter": "Engine/Prompter.swift",
     "remotestudio": "Engine/RemoteLink.swift", "ptz": "Engine/PTZ.swift", "ccu": "Engine/CCUAPI.swift", "audioplayer": "Engine/AudioPlayer.swift",
-    "virtualptz": "Engine/VirtualPTZ.swift",
+    "virtualptz": "Engine/VirtualPTZ.swift", "macro": "Engine/MacroPanel.swift",
 }
 
 SECTIONS = [  # (key, English heading, Korean heading)
@@ -168,7 +168,7 @@ def code_names():
     names = set(fn_case_labels(perform))
     names |= set(re.findall(r'\bfn == "([a-z0-9]+)"', "\n".join(perform)))
     # numbered families: numberSuffix(fn, "transition") -> transition1…4 (setoutput: n >= 2)
-    m = re.search(r"guard rest.count == 1, let n = Int\(rest\), \((\d+)\.\.\.(\d+)\)\.contains\(n\)", src)
+    m = re.search(r"guard rest.count == 1, let n = (?:Int|apiInt)\(rest\), \((\d+)\.\.\.(\d+)\)\.contains\(n\)", src)
     lo, hi = int(m.group(1)), int(m.group(2))
     for p, rest in re.findall(r'numberSuffix\(fn, "([a-z]+)"\)(, n >= \d+)?', src):
         start = int(re.search(r"\d+", rest).group()) if rest else lo

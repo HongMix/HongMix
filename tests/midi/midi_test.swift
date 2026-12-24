@@ -7,6 +7,9 @@
 import Foundation
 import CoreMIDI
 
+/// The app's part that MIDIControl.swift tells about a used surface (3.0.2); nothing to do here.
+enum APIProcessor { static func surfaceUsed() {} }
+
 var failures = 0
 var checks = 0
 func check(_ ok: Bool, _ what: String, file: String = #file, line: Int = #line) {

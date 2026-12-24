@@ -9526,6 +9526,131 @@
   "safe": true
  },
  {
+  "name": "MacroPress",
+  "section": "Rundown & Schedule",
+  "params": "Value=page/key or the key's text",
+  "en": "Presses a Macro Panel key and lets go: 1/5 = page 1 (counted from the left, or its name), key 5 (left to right, top to bottom).",
+  "ko": "매크로 패널 버튼을 눌렀다 뗍니다: 1/5 = 1페이지(왼쪽부터 번호, 또는 이름)의 5번 버튼 (왼쪽 위부터 차례로).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "page/key or the key's text"
+   }
+  ],
+  "category": "Rundown",
+  "state": [],
+  "since": "3.0.2",
+  "safe": true
+ },
+ {
+  "name": "MacroHold",
+  "section": "Rundown & Schedule",
+  "params": "Value=page/key or the key's text",
+  "en": "Runs a Macro Panel key's hold steps and then its release steps, as if it was held for half a second and let go.",
+  "ko": "매크로 패널 버튼을 길게 눌렀다 뗀 것처럼 '길게 누를 때'와 '손 뗄 때' 동작을 실행합니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "page/key or the key's text"
+   }
+  ],
+  "category": "Rundown",
+  "state": [],
+  "since": "3.0.2",
+  "safe": true
+ },
+ {
+  "name": "MacroPanelOn",
+  "section": "Rundown & Schedule",
+  "params": "Value=page/key or the key's text",
+  "en": "A button elsewhere (Companion, a controller) goes down on a Macro Panel key: press steps, or hold steps after half a second. Send MacroPanelOff when it is let go.",
+  "ko": "다른 곳의 버튼(Companion, 컨트롤러)이 매크로 패널 버튼을 누르기 시작합니다: '누를 때' 동작, 또는 0.5초 뒤 '길게 누를 때' 동작. 뗄 때 MacroPanelOff를 보내세요.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "page/key or the key's text"
+   }
+  ],
+  "category": "Rundown",
+  "state": [],
+  "since": "3.0.2",
+  "safe": true
+ },
+ {
+  "name": "MacroPanelOff",
+  "section": "Rundown & Schedule",
+  "params": "Value=page/key or the key's text&Duration=ms the button was down (optional)",
+  "en": "The button is let go: runs the key's release steps. Hold steps that stop a recording or a stream run only now, and only when Duration says it was down for at least 500 ms; without Duration use MacroHold.",
+  "ko": "버튼에서 손을 뗍니다: '손 뗄 때' 동작을 실행합니다. 녹화·송출을 정지하는 '길게 누를 때' 동작은 이때, Duration이 500 ms 이상일 때만 실행됩니다. Duration을 보낼 수 없으면 MacroHold를 쓰세요.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "page/key or the key's text&Duration=ms the button was down (optional)"
+   }
+  ],
+  "category": "Rundown",
+  "state": [],
+  "since": "3.0.2",
+  "safe": true
+ },
+ {
+  "name": "MacroPage",
+  "section": "Rundown & Schedule",
+  "params": "Value=page number, name, next or previous",
+  "en": "Shows a page of the Macro Panel (a key with this function turns only the panel it is on).",
+  "ko": "매크로 패널의 페이지를 보여 줍니다 (버튼에 넣으면 그 버튼이 있는 판만 바뀝니다).",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "page number, name, next or previous"
+   }
+  ],
+  "category": "Rundown",
+  "state": [],
+  "since": "3.0.2",
+  "safe": true
+ },
+ {
+  "name": "MacroStopAll",
+  "section": "Rundown & Schedule",
+  "params": "",
+  "en": "Stops all Macro Panel steps that are still waiting.",
+  "ko": "아직 기다리는 매크로 단계를 모두 멈춥니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "args": [],
+  "category": "Rundown",
+  "state": [],
+  "since": "3.0.2",
+  "safe": true
+ },
+ {
   "name": "OpenWindow",
   "section": "Windows & UI",
   "params": "Value=rundown|replay|scopes|remotestudio|avsync|videohub|hyperdeck|datasources|scripts|audiomixer|prompter|talentcue|videocue|multilayouts|toolviewer|videocall|multiview|ptz|statistics|demo",
@@ -9593,7 +9718,7 @@
  {
   "name": "ModuleAdd",
   "section": "Windows & UI",
-  "params": "Value=audioMixer|videoCue|talentCue|scoreboard|replay|ptz|prompter",
+  "params": "Value=audioMixer|videoCue|talentCue|scoreboard|replay|ptz|prompter|audioPlayer|macros",
   "en": "Adds a module column to the main window.",
   "ko": "메인 창에 모듈 열을 추가합니다.",
   "aliases": [],
@@ -9611,7 +9736,9 @@
      "scoreboard",
      "replay",
      "ptz",
-     "prompter"
+     "prompter",
+     "audioPlayer",
+     "macros"
     ]
    }
   ],
@@ -12561,7 +12688,7 @@
   "en": "Returns the view classes under that point.",
   "ko": "그 위치에 있는 뷰 클래스 이름을 돌려줍니다.",
   "aliases": [],
-  "scope": "all",
+  "scope": "this Mac only",
   "hongmix_extension": true,
   "args": [
    {
@@ -13888,6 +14015,159 @@
   "category": "System",
   "state": [],
   "since": "3.0.2",
+  "safe": false
+ },
+ {
+  "name": "TestClipClock",
+  "section": "Test hooks",
+  "params": "Value=mode,phase,ppm",
+  "en": "Shifts or drifts the clip clock for timing tests (QC).",
+  "ko": "클립 시계를 밀거나 어긋나게 합니다 — 타이밍 시험용(QC).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "since": "3.0.2",
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "mode,phase,ppm"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "safe": false
+ },
+ {
+  "name": "TestEncodeLoad",
+  "section": "Test hooks",
+  "params": "Value=text",
+  "en": "Counts as if encoding needed that many percent (100 = as it is), for the encoder-load warnings (QC).",
+  "ko": "인코딩이 그만큼(%) 필요한 것처럼 셉니다(100 = 실제대로) — 인코더 부하 경고 시험용(QC).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "since": "3.0.2",
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "text"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "safe": false
+ },
+ {
+  "name": "TestEncoderTest",
+  "section": "Test hooks",
+  "params": "Value=start|cancel|clear|old|report",
+  "en": "Runs, stops or clears the Encoder Test without its window, or returns its report (QC).",
+  "ko": "인코딩 테스트를 창 없이 시작·취소·지우기 하거나 결과를 돌려줍니다(QC).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "since": "3.0.2",
+  "args": [
+   {
+    "name": "Value",
+    "type": "enum",
+    "optional": false,
+    "values": [
+     "start",
+     "cancel",
+     "clear",
+     "old",
+     "report"
+    ]
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "safe": false
+ },
+ {
+  "name": "TestFirstRun",
+  "section": "Test hooks",
+  "params": "Value=text",
+  "en": "Shows, moves on or closes the first-launch screen (QC).",
+  "ko": "첫 실행 화면을 띄우거나 단계를 바꾸거나 닫습니다(QC).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "since": "3.0.2",
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "text"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "safe": false
+ },
+ {
+  "name": "TestRecordingStop",
+  "section": "Test hooks",
+  "params": "Value=close|folder:/path",
+  "en": "Presses the buttons of the \"recording stopped\" notice (QC).",
+  "ko": "\"녹화가 멈췄습니다\" 알림의 버튼을 누릅니다(QC).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "since": "3.0.2",
+  "args": [
+   {
+    "name": "Value",
+    "type": "file",
+    "optional": false,
+    "format": "close|folder:/path"
+   }
+  ],
+  "category": "System",
+  "state": [],
+  "safe": false
+ },
+ {
+  "name": "TestReplayClear",
+  "section": "Test hooks",
+  "params": "",
+  "en": "Presses \"Delete all recorded footage and events\" in the Replay settings, with its question (QC).",
+  "ko": "리플레이 설정의 \"녹화본과 이벤트 모두 지우기\"를 누릅니다. 확인 창도 그대로 뜹니다 (점검용).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "since": "3.0.2",
+  "args": [],
+  "category": "System",
+  "state": [],
+  "safe": false
+ },
+ {
+  "name": "TestReplayTrace",
+  "section": "Test hooks",
+  "params": "Value=text",
+  "en": "Records and returns Replay timing details, and sets up disk and stall tests (QC).",
+  "ko": "리플레이 타이밍 기록을 남기고 돌려주며, 디스크·멈춤 시험을 준비합니다(QC).",
+  "aliases": [],
+  "scope": "this Mac only",
+  "hongmix_extension": true,
+  "since": "3.0.2",
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": false,
+    "format": "text"
+   }
+  ],
+  "category": "System",
+  "state": [],
   "safe": false
  },
  {

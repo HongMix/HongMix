@@ -21,7 +21,8 @@ QUICK=0; [ "${1:-}" = "--quick" ] && QUICK=1
 TIMED=1; [ "${CI:-}" = "true" ] && TIMED=0
 skip() { echo "skip  $1 (measures real time; run locally)"; }
 FAILED=()
-run() {   # run <name> <command...>
+run() {   # run <name> <command...>; ONLY_TESTS="name name" runs just these
+  [ -n "${ONLY_TESTS:-}" ] && case " $ONLY_TESTS " in *" $1 "*) ;; *) return 0;; esac
   local name="$1"; shift
   local t0=$SECONDS
   if "$@" > "$OUT/$name.log" 2>&1; then
@@ -49,14 +50,14 @@ run audio_drift cc_run audio_drift tests/audio_drift_test.c Sources/Core/mc_audi
 run cc608 cc_run cc608 tests/cc608_test.c Sources/Core/mc_cc608.c -lpthread   # 3.0.2 (#143): caption ring + 608 rate
 # replay_store measures timing (no drops with a big queue): plain -O2, sanitizers slow it into false failures
 [ $TIMED = 1 ] && run replay_store cc_plain replay_store $(pkg-config --cflags libavcodec) tests/replay_store_test.c Sources/Core/mc_replay.c \
-  $(pkg-config --libs libavcodec libswscale libavutil) -framework CoreVideo -framework CoreFoundation
+  $(pkg-config --libs libavcodec libswscale libavutil) -framework CoreVideo -framework CoreFoundation -framework CoreMedia -framework VideoToolbox
 [ $TIMED = 0 ] && skip replay_store
 run replay_seal cc_run replay_seal $(pkg-config --cflags libavcodec) tests/replay_seal_test.c Sources/Core/mc_replay.c \
-  $(pkg-config --libs libavcodec libswscale libavutil) -Wl,-rpath,"$FFP/lib" -framework CoreVideo -framework CoreFoundation
+  $(pkg-config --libs libavcodec libswscale libavutil) -Wl,-rpath,"$FFP/lib" -framework CoreVideo -framework CoreFoundation -framework CoreMedia -framework VideoToolbox
 run replay_protect cc_run replay_protect $(pkg-config --cflags libavcodec) tests/replay_protect_test.c Sources/Core/mc_replay.c \
-  $(pkg-config --libs libavcodec libswscale libavutil) -Wl,-rpath,"$FFP/lib" -framework CoreVideo -framework CoreFoundation
+  $(pkg-config --libs libavcodec libswscale libavutil) -Wl,-rpath,"$FFP/lib" -framework CoreVideo -framework CoreFoundation -framework CoreMedia -framework VideoToolbox
 run replay_deck cc_run replay_deck $(pkg-config --cflags libavcodec) tests/replay_deck_test.c Sources/Core/mc_replay.c \
-  $(pkg-config --libs libavcodec libswscale libavutil) -Wl,-rpath,"$FFP/lib" -framework CoreVideo -framework CoreFoundation
+  $(pkg-config --libs libavcodec libswscale libavutil) -Wl,-rpath,"$FFP/lib" -framework CoreVideo -framework CoreFoundation -framework CoreMedia -framework VideoToolbox
 for f in tests/*/run.sh; do
   d="$(basename "$(dirname "$f")")"
   # ptz drives a fake camera over real UDP/TCP with millisecond sleeps (throttle, dead-man)

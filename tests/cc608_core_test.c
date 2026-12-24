@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+int mc_pic_trace_flag = 0;   // 3.0.2: lives in mc_input.c, which this test does not link
 
 #define W 640
 #define H 360

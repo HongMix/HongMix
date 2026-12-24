@@ -19,6 +19,7 @@ mkdir -p "$OUT"
 export OCR_BIN
 SUM="$OUT/요약.md"; [ -f "$SUM" ] || printf '# 3.0.2 full-qc\n\n| 부분 | 결과 | 시간 | 기록 |\n|---|---|---|---|\n' > "$SUM"
 step() {   # step <name> <command…>: runs it, logs, adds a summary row (PASS = exit 0 and no "FAIL " lines)
+  [ -n "${ONLY:-}" ] && case " $ONLY " in *" $1 "*) ;; *) return;; esac      # ONLY="unit cc-143": just these
   local name=$1; shift; local log="$OUT/$name.log"; local t0=$(date +%s)
   echo "== $name $(date +%H:%M)"
   "$@" > "$log" 2>&1; local rc=$?

@@ -13,7 +13,7 @@ SRTD="$HOMEBREW_PREFIX/opt/srt"
 W="${TMPDIR:-/tmp}/hm-tail-seek-test"; rm -rf "$W"; mkdir -p "$W"
 BIN="$W/tail_seek_test"
 cc -std=gnu11 -O2 -ISources/Core -I"$SRTD/include" tests/tail_seek_test.c "$SRC_INPUT" \
-  Sources/Core/mc_pixel.c Sources/Core/mc_srt.c -L"$SRTD/lib" -lsrt -Wl,-rpath,"$SRTD/lib" -o "$BIN" \
+  tests/core_stubs.c Sources/Core/mc_pixel.c Sources/Core/mc_srt.c -L"$SRTD/lib" -lsrt -Wl,-rpath,"$SRTD/lib" -o "$BIN" \
   $(pkg-config --cflags --libs $PKG) -Wl,-rpath,$FFP/lib -lpthread -lm \
   -framework VideoToolbox -framework CoreVideo -framework CoreMedia -framework CoreFoundation || exit 1
 for spec in "a 2" "b 6"; do set -- $spec

@@ -8,7 +8,7 @@ from tlib import api
 lang = sys.argv[1] if len(sys.argv) > 1 else "ko"
 W = ["rundown", "replay", "scopes", "datasources", "scripts", "audiomixer", "prompter", "talentcue", "videocue",
      "multilayouts", "multiview", "ptz", "statistics", "titledesk", "audioplayer", "virtualptz", "toolviewer", "me2",
-     "avsync", "remotestudio"]          # videohub / hyperdeck / ccu: device windows — listed, never pressed (no real gear)
+     "avsync", "remotestudio", "macros"]          # videohub / hyperdeck / ccu: device windows — listed, never pressed (no real gear)
 api("SetLanguage", value=lang); time.sleep(1.5)
 rows = []
 for w in W + ["main"]:
@@ -21,7 +21,10 @@ for w in W + ["main"]:
     for _ in range(600):
         if os.path.exists(o) or not tlib.alive(): break
         time.sleep(0.5)
-    items = json.load(open(o)) if os.path.exists(o) else []
+    items = []
+    for _ in range(40):      # the app may still be writing the file
+        try: items = json.load(open(o)); break
+        except (OSError, ValueError): time.sleep(0.25)
     if w == "main": items = [i for i in items if i["window"] == "HongMix"]
     rows += items
     if w != "main": api("CloseWindow", value=w); time.sleep(0.5)

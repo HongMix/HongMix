@@ -14,7 +14,7 @@ SRTD="$HOMEBREW_PREFIX/opt/srt"
 W="${TMPDIR:-/tmp}/hm-split-test"; rm -rf "$W"; mkdir -p "$W"
 BIN="$W/split_test"
 cc -std=gnu11 -O2 -ISources/Core -I"$SRTD/include" tests/split_test.c Sources/Core/mc_output.c Sources/Core/mc_movie.c Sources/Core/mc_cc608.c \
-  Sources/Core/mc_pixel.c Sources/Core/mc_srt.c -L"$SRTD/lib" -lsrt -Wl,-rpath,"$SRTD/lib" -o "$BIN" \
+  tests/core_stubs.c Sources/Core/mc_pixel.c Sources/Core/mc_srt.c -L"$SRTD/lib" -lsrt -Wl,-rpath,"$SRTD/lib" -o "$BIN" \
   $(pkg-config --cflags --libs $PKG) -Wl,-rpath,$FFP/lib -lpthread -lm \
   -framework VideoToolbox -framework CoreVideo -framework CoreMedia -framework CoreFoundation || exit 1
 fail=0

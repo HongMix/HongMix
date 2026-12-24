@@ -11,7 +11,7 @@ SRTD="$HOMEBREW_PREFIX/opt/srt"
 W="${TMPDIR:-/tmp}/hm-loop-test"; rm -rf "$W"; mkdir -p "$W"
 BIN="$W/loop_gap_test"
 cc -std=gnu11 -O2 -ISources/Core -I"$SRTD/include" tests/loop_gap_test.c Sources/Core/mc_input.c \
-  Sources/Core/mc_pixel.c Sources/Core/mc_srt.c -L"$SRTD/lib" -lsrt -Wl,-rpath,"$SRTD/lib" -o "$BIN" \
+  tests/core_stubs.c Sources/Core/mc_pixel.c Sources/Core/mc_srt.c -L"$SRTD/lib" -lsrt -Wl,-rpath,"$SRTD/lib" -o "$BIN" \
   $(pkg-config --cflags --libs $PKG) -Wl,-rpath,$FFP/lib -lpthread -lm \
   -framework VideoToolbox -framework CoreVideo -framework CoreMedia -framework CoreFoundation || exit 1
 "$FFMPEG" -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=1280x720:rate=30 \

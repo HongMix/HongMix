@@ -88,5 +88,33 @@ do {
     check(!AudioBlockClock.enabled, "audioOwnClock off by default")
 }
 
+// 3.0.2: live pictures by their time stamps — the even line must stay at the stamps, also when the source changes its rate
+do {
+    struct R: RandomNumberGenerator { var x: UInt64 = 7; mutating func next() -> UInt64 { x = x &* 6364136223846793005 &+ 1442695040888963407; return x } }
+    let a = 1 / 59.94
+    func furthest(_ steps: [Double], jitter: Double) -> (Double, Double) {     // furthest from the true time, unevenness of the last 300 steps
+        var r = R(), c = PictureClock(), t = 10.0, prev = 0.0, far = 0.0, uneven = 0.0
+        for (i, s) in steps.enumerated() {
+            t += s
+            let j = Double.random(in: 0...max(jitter, 1e-9), using: &r), shown = c.arrived(pts: t + j, at: t + j + 0.05)
+            c.follow(at: t + j + 0.05)
+            if i > 60 { far = max(far, abs(shown - t)) }
+            if i > steps.count - 300 { uneven = max(uneven, abs(shown - prev - s)) }
+            prev = shown
+        }
+        return (far, uneven)
+    }
+    let faster = [Double](repeating: 2 * a, count: 180) + [Double](repeating: a, count: 900)
+    var blocks: [Double] = []
+    for i in 0..<14 { blocks += [Double](repeating: a, count: 20 + i * 5) + [Double](repeating: 2 * a, count: 8 + i * 2) }
+    for (name, steps) in [("30 to 60", faster), ("blocks of 60 and 30", blocks), ("first step of 4 pictures", [4 * a] + [Double](repeating: a, count: 600))] {
+        check(furthest(steps, jitter: 0).0 < 0.011, "picture clock, exact stamps, \(name): \(furthest(steps, jitter: 0))")
+        check(furthest(steps, jitter: 0.008).0 < 0.019, "picture clock, stamps 0-8 ms late, \(name): \(furthest(steps, jitter: 0.008))")
+    }
+    let even = [Double](repeating: a, count: 3000)
+    check(furthest(even, jitter: 0).1 < 1e-6, "picture clock: exact stamps are taken as they are")
+    check(furthest(even, jitter: 0.008).1 < 0.002, "picture clock: stamps 0-8 ms late are laid even: \(furthest(even, jitter: 0.008))")
+}
+
 if failures > 0 { print("\(failures) FAILED"); exit(1) }
 print("audioclock: all passed")

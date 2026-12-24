@@ -20,6 +20,8 @@ MEDIA = os.environ.get("HONGMIX_REGRESS_MEDIA", REPO + "/build/stress/media")
 SHOTS = os.environ.get("HONGMIX_REGRESS_SHOTS", T + "/shots")
 CRASH_BASELINE = os.environ.get("HONGMIX_CRASH_BASELINE", T + "/crash-baseline.txt")
 os.makedirs(T, exist_ok=True); os.makedirs(REG, exist_ok=True)
+# 3.0.2: this Mac's own rights over HTTP need this header (ignored by older builds)
+_op = urllib.request.build_opener(); _op.addheaders.append(("X-HongMix-Local", "1")); urllib.request.install_opener(_op)
 BUNDLE = os.environ.get("HONGMIX_BUNDLE", hs.BUNDLE)   # the QC copy has its own id (own settings domain)
 RESULTS = T + "/results.jsonl"
 
