@@ -20,11 +20,32 @@
 </p>
 
 > [!NOTE]
+> **HongMix 3.0.3 (2026-12-25)**: 새 리플레이 창, 카메라마다 고르는 소리, 저장한 클립의 IN · OUT 고치기, 아래 바에 도구 고정, 브라우저 입력과 보안 수정.
+>
 > **🆕 HongMix 3.0.2 출시 (2026-12-24)**: **리플레이의 딜레이**(채널 A·B를 몇 초, 몇 분, 몇 시간 늦게 내보내기), **인코딩 테스트**(이 맥이 영상을 얼마나 인코딩할 수 있는지 재고, 너무 많이 켜기 전에 물음), **숨김 자막(CEA-608)**, **PTZ 조종 창에서 가상 PTZ**, 프레임이 빠지거나 반복되던 문제 수정. [새 기능](CHANGELOG.ko.md)
 >
 > **업데이트 전에:** 녹화 파일이 최대 약 1.4배 커질 수 있고, 리플레이가 디스크에 30 GB를 남겨 두며, 이 맥에서 Companion을 함께 쓰면 모듈 0.7.0이 필요합니다.
 >
-> **다운로드:** [PKG 설치 파일 (권장)](https://github.com/HongMix/HongMix/releases/download/v3.0.2/HongMix-3.0.2.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.2/HongMix-3.0.2.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.2/SHA256SUMS.txt) · [Companion 모듈](https://github.com/HongMix/HongMix/releases/download/v3.0.2/hongmix-switcher-0.7.0.tgz)
+> **다운로드:** [PKG 설치 파일 (권장)](https://github.com/HongMix/HongMix/releases/download/v3.0.3/HongMix-3.0.3.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.3/HongMix-3.0.3.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.3/SHA256SUMS.txt) · [Companion 모듈](https://github.com/HongMix/HongMix/releases/download/v3.0.3/hongmix-switcher-0.7.1.tgz)
+
+## 3.0.3: 리플레이 창
+
+<p align="center"><img src="docs/screenshots/3.0.3/replay-ko.png" width="860" alt="3.0.3 리플레이 창"></p>
+
+1. **소스 고르기**: 카메라 그림 아래 **화면**에서 입력을 고릅니다. 그림을 클릭하면(또는 1–4 키) 선택한 덱의 앵글이 바뀝니다.
+2. **소리 고르기**: **소리**에서 그 카메라와 함께 녹화할 소리를 고릅니다. 그대로 두면 카메라 자기 소리입니다. 바꾸면 그때부터 녹화되는 장면에 적용됩니다.
+3. **클립 만들기**: **녹화 시작**을 누른 뒤 **SET IN**과 **SET OUT**, 또는 **QUICK 5s / 10s / 20s**를 누릅니다. **A** / **B**로 재생합니다.
+4. **IN · OUT 고치기**: 클립의 IN이나 OUT 시각을 더블클릭하고, 시각이나 +2, -1.5 같은 초를 쓴 뒤 **적용**을 누릅니다.
+
+<table>
+  <tr>
+    <td width="33%" valign="top"><img src="docs/screenshots/3.0.3/camera-sound-ko.png" width="280" alt="카메라마다 소리 고르기"><br><b>카메라마다 소리 고르기</b></td>
+    <td width="33%" valign="top"><img src="docs/screenshots/3.0.3/clip-edit-ko.png" width="280" alt="클립의 IN · OUT 고치기"><br><b>클립의 IN · OUT 고치기</b></td>
+    <td width="33%" valign="top"><img src="docs/screenshots/3.0.3/pin-tools-ko.png" width="280" alt="아래 바에 도구 고정"><br><b>아래 바에 도구 고정</b></td>
+  </tr>
+</table>
+
+[리플레이 설명서](docs/manual/ko/10-replay-captions.md#replay-창) · [3.0.3 변경 내역](CHANGELOG.ko.md)
 
 ## 3.0.2 새 기능
 
@@ -340,7 +361,8 @@ Apple Silicon 맥북에서 직접 돌린 시험 결과입니다. 맥·소스·�
 
 ## 최신 버전
 
-> **3.0.2**(최신 릴리스): 리플레이 딜레이(채널별, PokerGO의 Doug 아이디어)와 채널별 CAM 버튼, 인코딩 테스트와 넘기 전 질문, 프레임 빠짐·REC 멈춤 알림, 스트림·녹화 출력마다 숨김 자막(CEA-608), 첫 실행 때 기능 켜기 안내, [새로 만들기] 뒤 기능 켜기 창 열기 옵션, PTZ Control의 가상 PTZ, 아래 막대 도구 버튼, 원격 게스트 하드웨어 H.264 리턴, Companion 모듈 0.7.0.<br>
+> **3.0.3**(최신 릴리스): 새 리플레이 창, 카메라별 소리, 클립 IN · OUT 고치기, 아래 바 도구 고정, 브라우저 입력과 보안 수정.<br>
+> **3.0.2**: 리플레이 딜레이(채널별, PokerGO의 Doug 아이디어)와 채널별 CAM 버튼, 인코딩 테스트와 넘기 전 질문, 프레임 빠짐·REC 멈춤 알림, 스트림·녹화 출력마다 숨김 자막(CEA-608), 첫 실행 때 기능 켜기 안내, [새로 만들기] 뒤 기능 켜기 창 열기 옵션, PTZ Control의 가상 PTZ, 아래 막대 도구 버튼, 원격 게스트 하드웨어 H.264 리턴, Companion 모듈 0.7.0.<br>
 > **3.0.1**: H 타이틀(PSD / AI / Lottie / AE 가져오기), 체험 프로젝트, 데이터 소스 경로 찾기, 가상 PTZ 조이스틱, 최근 프로젝트, 이전 세션 되살리기, 기능 켜기(⌘N), 먼저 묻는 [새로 만들기] 버튼, 안정성 수정.<br>
 > **3.0.0**(게시하지 않은 2.9.6 포함): ME 2, 카메라 컨트롤(CCU), 가상 PTZ, H 타이틀 데스크, 데이터 타이틀, vMix GT 가져오기, RTMPS 인증서 확인, 네트워크 입력 립싱크, Audio Player, 스팅어 리플레이, 더 부드러운 타일.<br>
 > **2.9.1**(2.9.0 포함): A/V 싱크 측정(번쩍+삐 정밀 측정, 얼굴로 보는 싱크 검사), 입력별 오디오 지연 최대 6초(슬라이더), NDI 상태, 폰 페이지(푸시·탤리 진동·홈 화면 앱·역할별 페이지), 새 버전 알림, 가벼워진 입력 타일(같은 15분 부하 시험에서 드롭 34 → 0).<br>
@@ -559,7 +581,7 @@ HONGMIX_SIGN_ID="Apple Development: …" ./scripts/build-cli.sh  # 선택: 고�
 - 웹·HTTP 비밀번호
 - **링크만**: 다른 기기는 키가 있는 Talent Cue·Video Cue·Audio Mixer 링크와 탤리만 열 수 있습니다. 다른 기기의 Companion·Stream Deck·웹 리모트는 **같은 네트워크의 장비**를 골라야 합니다.
 - 웹 페이지마다 켜기/끄기가 있고, **새 링크**를 만들면 예전 링크는 더 이상 작동하지 않습니다.
-- 선택: 비밀번호를 정하면 TCP 8099도 이 맥과 허용 IP에서만 받습니다. 기본은 꺼져 있어 다른 맥의 기존 Companion이 그대로 동작합니다.
+- 선택: 비밀번호를 정하면 TCP 8099도 이 맥과 허용 IP에서만 받습니다. 새로 설정하면 기본으로 켜지고(3.0.3), 전부터 비밀번호를 쓰던 설정은 그대로라 다른 맥의 기존 Companion도 계속 동작합니다.
 
 다른 웹사이트가 브라우저를 통해 보내는 명령은 차단됩니다. 3.0.2부터는 브라우저 주소창에 넣거나 즐겨찾기로 여는 명령도 막습니다. 쓰고 있었다면 **설정 › 웹 서버 › 브라우저 주소창·즐겨찾기로 보낸 명령 허용**(기본 꺼짐)을 켜세요. 웹 리모트와 Companion은 그대로입니다.
 

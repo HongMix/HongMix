@@ -101,6 +101,14 @@ Based on PR #141 by Niels Gietelink (@otiumvisuals). Thank you!
 > [!TIP]
 > After an event, back up your recordings and then clean up here. Plenty of free disk space before the next show is what lets the recording safety features work properly.
 
+## Added in 3.0.3
+
+- **Pin tools to the bottom bar**: in **Turn On Features** (⌘N), click **[Pin]** next to a tool to put its button on the main window's bottom bar (blue edge). Click it again (**Pinned**), or right-click the button › **Remove from bar**, to take it off. This is separate from **Show used tools on the bottom bar** (3.0.2): pinned tools show even with that option off.
+- **Replay window**: REPLAY SOURCES shows big live pictures, and each CAM has its own sound choice. In CLIP BIN you can edit the name and IN / OUT of a saved clip ([Chapter 10](10-replay-captions.md#the-replay-window)).
+- **API functions**: `ReplayTrimIn`, `ReplayTrimOut`, `ReplaySetEventName`, `ReplayCameraSound`.
+- **TCP 8099**: with a password set, it works only from this Mac and the listed IPs (default for new setups). There is also a limit on repeated wrong passwords ([Chapter 13](13-external-control.md)).
+- **Browser inputs**: one added while HongMix is running opens in Chromium at once (helper program HongMix Web Host).
+
 ## Added in 3.0.2
 
 - **Settings › General › Open Turn On Features after [New]** (off by default): opens the [Turn On Features](02-main-window.md#turn-on-features-n) window after a new project. On the very first launch, the start window points to **Turn On Features…**.
@@ -143,7 +151,7 @@ Press a key to attach a function. You can also set an input number or name and a
 - **Input frame sync** (off): moves the pick point when input frames land on the tick boundary and repeat or skip. Applies after restarting the app.
 - **Audio on its own clock** (off, 2.9.5): the audio mix runs every 10 ms apart from the video render, so output sound keeps going when the render stalls briefly. Replay and ISO sound may be about 10–20 ms late. Applies after restarting the app.
 - **One GPU wait** (off, experimental, 2.9.5): Program, Preview, buses and displays wait for the GPU once per frame instead of once per pass. Rendering is a little faster, but in testing sound received back over NDI had more dropouts, so the default stays the 2.9.4 timing. Applies after restarting the app.
-- **Always prepare Chromium** (off, 2.9.5): when off, Chromium is prepared at launch only if the last session has a Chromium browser input; otherwise browser inputs show in Safari/WebKit until the next launch (Chromium changes how the whole app manages memory, so it is safer not to load it when unused). Applies after restarting the app.
+- **Always prepare Chromium** (off, 2.9.5): when off, Chromium is prepared at launch only if the last session has a Chromium browser input; a browser input added later opens Chromium in the helper program, HongMix Web Host (Chromium changes how the whole app manages memory, so it is safer not to load it when unused). Applies after restarting the app.
 - **Browser popups**: open in this input (default, as before) or block. Applies when the page reopens.
 - **Receive NDI as UYVY** (off, experimental, 3.0.0): NDI inputs arrive as UYVY (4:2:2) instead of BGRA, halving the memory and copying per input. Sources with alpha (key/fill) still arrive as BGRA. Color is converted as BT.709 for HD and up, BT.601 for SD, video levels. Applies when the NDI input restarts.
 - **Display refresh hint** (3.0.0): when the main display's refresh rate doesn't match the project frame rate (for example a 120 Hz ProMotion or 60 Hz screen with a 59.94 or 50 project), a short note appears at the top of this tab. Setting System Settings › Displays › Refresh Rate to match the project (59.94 Hz, 50 Hz …) makes thumbnails and previews move more smoothly. Outputs are not affected.

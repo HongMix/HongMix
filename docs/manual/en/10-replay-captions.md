@@ -9,7 +9,7 @@
 1. Press **Replay** on the bottom bar and open the replay settings.
 2. Choose the replay sources (CAM 1–4, up to 4), the recording format and the storage location. You can also assign them from the input ⚙ menu › replay source.
 3. Start recording, mark a moment, and play it back at normal speed or in slow motion.
-4. Export: the ⬇ on a clip (Command-click for several). 16:9, 9:16 or 1:1, one angle or all angles, normal, 50% or AI slow motion, 0–2 second handles, H.264, HEVC or ProRes. It is processed in the background. You can also send a clip to Video Cue.
+4. Export: **⋯** on a clip row › **Export this clip (MP4 · horizontal/vertical)**. For several, Command-click them, then press **Export N selected clips**. 16:9, 9:16 or 1:1, one angle or all angles, normal, 50% or AI slow motion, 0–2 second handles, H.264, HEVC or ProRes. It is processed in the background. You can also send a clip to Video Cue.
 
 <img src="../../screenshots/2.9.0/replaysettings-en.png" width="640" alt="Replay settings">
 
@@ -29,10 +29,18 @@
 |---|---|
 | Header | **Record** / **REC** (start and stop replay recording), status, disk time, **REC TC** |
 | **DECK A** / **DECK B** | Two playback decks. Badges show **LIVE** / **PLAY** / **PAUSE**, the angle (**CAM n**) and the slow-motion mode (**AI**, **AI RT**, **BLEND**). Click a deck's picture to select it. **LIVE** on a deck returns it to live |
-| **REPLAY SOURCES** | CAM 1–4. Click (or press 1–4) to switch the selected deck's angle; **▾** chooses the input |
+| **REPLAY SOURCES** | Big live pictures of CAM 1–4. Click a picture (or press 1–4) to change the angle of the selected deck. Under each picture, choose the input in **Picture** and the sound recorded with it in **Sound** (see [Camera sound](#camera-sound-303) below). An empty CAM is a **+** (**Choose source**) box |
 | Transport | **Back 5 s**, **Back 1 frame**, play/pause, **Forward 1 frame**, **Forward 5 s**, speed **25% · 50% · 75% · 100% · 200%** and a slider (5–200%), **Reverse**, **LIVE (selected channels)** |
 | Marks | **SET IN**, **SET OUT / SAVE CLIP**, **QUICK 5s / 10s / 20s** (save the last 5, 10 or 20 seconds as an event), **▶ Last clip**, **TAKE clip** |
-| **CLIP BIN** | Saved events with IN/OUT timecode and time of day, duration and angle. Double-click a clip to load it into Deck A. Export (⬇) and send to Video Cue from each row |
+| **CLIP BIN** | Saved clips: picture of the first frame, name, **IN**, **OUT**, **Length**, **Angle**. Double-click a clip to load it into a deck (Deck A, or B while A runs a Delay). The **A** / **B** buttons play it on that deck. **⋯** (or right-click) menu: **Edit Name and IN / OUT…**, **Angle**, export, add to the Video Cue list, **Delete Clip** |
+
+##### Camera sound (3.0.3)
+
+In **Sound**, choose what is recorded with each CAM: **This camera's own sound (default)**, the sound of another input, **Master**, bus A–G, or **No sound**. A change applies to what is recorded from then on. A bus that carries the replay's own sound is marked ⚠︎, because that sound is recorded again.
+
+##### Edit a saved clip (3.0.3)
+
+Double-click the IN or OUT time of a clip, or choose **⋯** › **Edit Name and IN / OUT…**. Type a name, and type a time, or seconds such as +2 or -1.5 to move it. There are also **−1s / −1f / +1f / +1s** and **Use Selected Deck's Position**. Nothing changes until you press **Apply**. Both points must be recorded, and OUT must be after IN. In a narrow window IN / OUT share one column, and you change the angle in the **⋯** menu.
 
 **TAKE clip** plays the last event on Replay A, puts Replay A on air, and cuts back to the previous input when it ends. It needs a Replay A input (**Add Input › Instant Replay**).
 

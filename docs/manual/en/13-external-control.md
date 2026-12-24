@@ -28,7 +28,7 @@ The TCP API is a one-line text protocol that controllers use for instant feedbac
 | `VERSION` · `QUIT` | Version, close the connection |
 
 > [!IMPORTANT]
-> **The HTTP password does not cover TCP 8099.** A TCP client can't be asked for a password, so by default port 8099 follows only **Allow** and **Only these IPs**. To restrict it when a password is set, turn on **With a password, TCP 8099 only from this Mac and the listed IPs** in **Settings › Web server** (off by default). Then TCP works from this Mac and from the IPs in the list only. See [Chapter 12](12-web-remote.md#enable-remote-control).
+> **With a password set, TCP 8099 works only from this Mac and the listed IPs**, because a TCP client can't be asked for a password. If you turn off **With a password, TCP 8099 only from this Mac and the listed IPs** in **Settings › Web server** (on by default), port 8099 asks for no password and follows only **Allow** and **Only these IPs**. The exception: with **Settings › Network › Require password on TCP too** on, TCP asks for the password itself, so no IP list is needed (if you turned the IP option above on yourself, the list still applies). Setups that already used a password in an earlier version stay open; we recommend turning this on. See [Chapter 12](12-web-remote.md#enable-remote-control).
 
 ## Bitfocus Companion / Stream Deck
 
@@ -193,7 +193,7 @@ The HongMix module for Bitfocus Companion: every HongMix function as a button, w
 [← 12. Web remote and Web server](12-web-remote.md) · [Contents](README.md) · [14. HyperDeck and Videohub →](14-hyperdeck-videohub.md)
 
 ## TCP sign-in and tokens (2.9.4)
-Turn on **Settings › Network › Require password on TCP too** and TCP 8099 clients must send `AUTH <password or token>` as their first line (reply `AUTH OK` / `AUTH ER`). A client that sends nothing within 10 s, or another command first, is disconnected. After 5 wrong tries in a minute, that device waits a minute. This Mac isn't exempt.
+Turn on **Settings › Network › Require password on TCP too** and TCP 8099 clients must send `AUTH <password or token>` as their first line (reply `AUTH OK` / `AUTH ER`). A client that sends nothing within 10 s, or another command first, is disconnected. After 5 wrong tries in a minute, that device waits a minute. This Mac isn't exempt. Also, after 60 wrong tries a minute from all devices together, other devices must wait out that minute. This Mac, devices that signed in before and listed IPs are exempt.
 **TCP tokens** can be used instead of the password. A "Switch only" token can cut, run transitions, stingers and overlays, set volume and mute, and go to the next/previous rundown item; files, settings and output start/stop are refused (`FUNCTION ER Not allowed with this token`). "Full" equals the password. A token is shown in full only when it's made, so copy it then.
 - Note: TCP tools that can't send AUTH won't connect. Check yours before turning this on. The Companion HongMix module uses HTTP and isn't affected. Off = as before, no sign-in.
 

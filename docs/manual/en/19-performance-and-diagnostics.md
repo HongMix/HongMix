@@ -156,7 +156,7 @@ Runs the built-in Chromium (browser inputs) in a small helper app, **HongMix Web
 2. Quit and restart HongMix.
 3. Browser inputs work as before. If the helper stops, browser inputs reopen after 1, 2 and 4 s (after more than 3 stops in a minute it gives up; reopen the input).
 
-**Options and defaults**: **off** (Chromium inside HongMix, as in 2.9.5). Pages arrive with one extra GPU copy.
+**Options and defaults**: **off** (Chromium inside HongMix, as in 2.9.5). Pages arrive with one extra GPU copy. Even when off, a browser input added while Chromium wasn't prepared at launch opens in the helper (3.0.3).
 
 **Common mistakes**
 - *No change after turning it on.* Restart HongMix.

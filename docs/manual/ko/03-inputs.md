@@ -246,6 +246,8 @@ sudo rm /usr/local/lib/libomt.dylib /usr/local/lib/libvmx.dylib
 | **Chromium (내장, 권장)** | 권한 없이 60fps, 페이지 소리는 오디오 믹서로. 일부 사이트의 H.264/AAC 영상은 재생되지 않음 |
 | **Safari / WebKit** | H.264/AAC 영상 재생. 화면 기록 권한 필요. 내장 Chromium이 없는 빌드에서는 자동으로 사용 |
 
+HongMix를 켠 뒤에 추가한 브라우저 입력도 바로 Chromium으로 엽니다. 시작할 때 Chromium을 준비하지 않았으면 도우미 프로그램 **HongMix Web Host**에서 엽니다(3.0.3).
+
 - 출력보다 작게 지정하면 가운데에 그 크기로 표시됩니다. 위치는 입력 설정 › Position에서 옮깁니다.
 - Preview·Output 모니터에서 페이지를 마우스·키보드로 바로 조작합니다(클릭, 스크롤, 입력). **Esc**나 다른 곳 클릭으로 스위처 단축키로 돌아옵니다.
 - **뒤로**, **앞으로**, **새로 고침**(3.0.2) 버튼이 Preview와 Program의 제목 줄에 있습니다. 그 모니터에 웹 페이지가 있을 때만 나오고, 내보내는 화면에는 나오지 않습니다. Program에서 누르면 방송 화면이 바로 바뀝니다.

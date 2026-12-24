@@ -2,6 +2,22 @@
 
 Newest first. Download builds from [Releases](https://github.com/HongMix/HongMix/releases). Back to the [README](README.md) · [한국어](CHANGELOG.ko.md)
 
+## 3.0.3 — New Replay window, a sound for every camera
+
+_2026-12-25_
+
+**New**
+- **Replay window**: bigger camera pictures, and every clip shows its first frame, IN, OUT and length. Transport and mark buttons share one row.
+- **Sound per camera**: choose what is recorded with each CAM: its own sound (default), another input, Master, bus A–G, or none.
+- **Edit saved clips**: change a clip's name, IN and OUT after you save it.
+- **Pin tools to the bottom bar**: press **Pin** next to a tool in Turn On Features (⌘N).
+- API and Companion module 0.7.1: `ReplayTrimIn`, `ReplayTrimOut`, `ReplaySetEventName`, `ReplayCameraSound`. Module 0.7.0 keeps working.
+
+**Fixed**
+- A Web Browser input added after HongMix had started opened in WebKit instead of Chromium: its sound was missing from the mixer and macOS showed the screen recording indicator.
+- Hardened external control and the web pages. Please update to 3.0.3.
+- With a password set, new setups accept TCP 8099 only from this Mac and the allowed IPs. Existing setups keep what they had.
+
 ## 3.0.2 — Delay, closed captions, Encoding Test
 
 _2026-12-24_

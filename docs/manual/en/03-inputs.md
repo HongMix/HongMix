@@ -246,6 +246,8 @@ sudo rm /usr/local/lib/libomt.dylib /usr/local/lib/libvmx.dylib
 | **Chromium (built-in, recommended)** | 60 fps with no permissions, and the page's sound goes to the audio mixer. H.264/AAC video on some sites does not play |
 | **Safari / WebKit** | Plays H.264/AAC video. Needs the Screen Recording permission. Used automatically if a build has no built-in Chromium |
 
+A browser input added while HongMix is running also opens in Chromium at once. If Chromium wasn't prepared at launch, it opens in the helper program **HongMix Web Host** (3.0.3).
+
 - If the page is smaller than the output, it is shown centered at that size. Move it in input settings › Position.
 - You can operate the page directly in the Preview or Output monitor with the mouse and keyboard (click, scroll, type). Press **Esc** or click elsewhere to return to the switcher shortcuts.
 - **Back**, **Forward** and **Refresh** (3.0.2) are in the title bar of Preview and Program while a web page is on that monitor. They are only in HongMix's window, never in the picture you send. On Program the picture on air changes at once.

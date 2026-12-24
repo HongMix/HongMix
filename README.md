@@ -20,11 +20,32 @@
 </p>
 
 > [!NOTE]
+> **HongMix 3.0.3 (2026-12-25)**: a new Replay window, a sound choice for every camera, editable IN / OUT on saved clips, tools pinned to the bottom bar, Web Browser input and security fixes.
+>
 > **🆕 HongMix 3.0.2 is out (2026-12-24)**: **Delay in Replay** (channels A and B can each go out seconds, minutes or hours late), **Encoding Test** (how much video this Mac can encode, and a question before it is too much), **closed captions (CEA-608)**, **Virtual PTZ in PTZ Control**, and fixes for lost, repeated and skipped frames. [What's new](CHANGELOG.md)
 >
 > **Before you update:** recordings can be up to about 1.4 times larger, Replay keeps 30 GB free on its disk, and Companion on the same Mac needs module 0.7.0.
 >
-> **Download:** [PKG installer (recommended)](https://github.com/HongMix/HongMix/releases/download/v3.0.2/HongMix-3.0.2.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.2/HongMix-3.0.2.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.2/SHA256SUMS.txt) · [Companion module](https://github.com/HongMix/HongMix/releases/download/v3.0.2/hongmix-switcher-0.7.0.tgz)
+> **Download:** [PKG installer (recommended)](https://github.com/HongMix/HongMix/releases/download/v3.0.3/HongMix-3.0.3.pkg) · [DMG](https://github.com/HongMix/HongMix/releases/download/v3.0.3/HongMix-3.0.3.dmg) · [SHA256](https://github.com/HongMix/HongMix/releases/download/v3.0.3/SHA256SUMS.txt) · [Companion module](https://github.com/HongMix/HongMix/releases/download/v3.0.3/hongmix-switcher-0.7.1.tgz)
+
+## 3.0.3: the Replay window
+
+<p align="center"><img src="docs/screenshots/3.0.3/replay-en.png" width="860" alt="The Replay window in 3.0.3"></p>
+
+1. **Choose the sources**: pick an input under each camera picture (**Picture**). Click a picture (or press 1–4) to switch the angle of the selected deck.
+2. **Choose the sound**: **Sound** is what gets recorded with that camera. Leave it as it is to record the camera's own sound. A change applies to what is recorded from then on.
+3. **Make a clip**: press **Record**, then **SET IN** and **SET OUT**, or **QUICK 5s / 10s / 20s**. Play it with **A** / **B**.
+4. **Edit IN and OUT**: double-click a clip's IN or OUT time, type a time or seconds such as +2 or -1.5, and press **Apply**.
+
+<table>
+  <tr>
+    <td width="33%" valign="top"><img src="docs/screenshots/3.0.3/camera-sound-en.png" width="280" alt="Choose the sound under each camera"><br><b>Choose the sound under each camera</b></td>
+    <td width="33%" valign="top"><img src="docs/screenshots/3.0.3/clip-edit-en.png" width="280" alt="Edit a clip's IN and OUT"><br><b>Edit a clip's IN and OUT</b></td>
+    <td width="33%" valign="top"><img src="docs/screenshots/3.0.3/pin-tools-en.png" width="280" alt="Pin tools to the bottom bar"><br><b>Pin tools to the bottom bar</b></td>
+  </tr>
+</table>
+
+[Replay manual](docs/manual/en/10-replay-captions.md) · [What changed in 3.0.3](CHANGELOG.md)
 
 ## New in 3.0.2
 
@@ -340,7 +361,8 @@ Numbers from our own test runs on an Apple Silicon MacBook. Your Mac, sources an
 
 ## Latest version
 
-> **3.0.2** (latest release): Delay in Replay (per channel; idea by Doug of PokerGO) and per-channel CAM buttons, Encoding Test with a question before too much, Frames lost and REC STOPPED notices, closed captions (CEA-608) per stream / recording output, first-launch pointer to Turn On Features, option to open it after [New], Virtual PTZ in PTZ Control, tool buttons on the bottom bar, hardware H.264 return feed for Remote Guests, Companion module 0.7.0.<br>
+> **3.0.3** (latest release): a new Replay window, a sound choice for every camera, editable IN / OUT on saved clips, tools pinned to the bottom bar, Web Browser input and security fixes.<br>
+> **3.0.2**: Delay in Replay (per channel; idea by Doug of PokerGO) and per-channel CAM buttons, Encoding Test with a question before too much, Frames lost and REC STOPPED notices, closed captions (CEA-608) per stream / recording output, first-launch pointer to Turn On Features, option to open it after [New], Virtual PTZ in PTZ Control, tool buttons on the bottom bar, hardware H.264 return feed for Remote Guests, Companion module 0.7.0.<br>
 > **3.0.1**: H Titles (PSD / AI / Lottie / AE import), Try a Demo Project, Find Path for data sources, Virtual PTZ joystick, recent projects, Restore a previous session, Turn On Features (⌘N), [New] button that asks first, stability fixes.<br>
 > **3.0.0** (includes the unreleased 2.9.6): ME 2, Camera Control (CCU), Virtual PTZ, H Title Desk, data-driven titles, vMix GT import, RTMPS certificate check, lip sync for network inputs, Audio Player, Replay → Program with stingers, smoother tiles.<br>
 > **2.9.1** (includes 2.9.0): A/V Sync Measure (flash + beep, or Lip Sync Check from faces), per-input audio delay up to 6 s with a slider, NDI health, phone pages (push, tally vibrate, home-screen app, roles), new-version notice, lighter input tiles (0 drops vs 34 in the same 15-min stress test).<br>
@@ -558,7 +580,7 @@ Remote control is **off by default**. Enable it in **Settings › Web server** i
 - Web/HTTP password
 - **Links only**: other devices reach only the key-protected Talent Cue, Video Cue and Audio Mixer links, plus tally. Companion, Stream Deck and the web remote from another device require **Devices on the network**.
 - Each web page has its own on/off switch; **New link** makes a new key and the old link stops working.
-- Optional: with a password set, restrict TCP 8099 to this Mac and the listed IPs. This is off by default so an existing Companion on another Mac keeps working.
+- Optional: with a password set, restrict TCP 8099 to this Mac and the listed IPs. On by default for new setups (3.0.3); setups that already used a password stay as they were, so an existing Companion on another Mac keeps working.
 
 Commands that other websites send through a browser are blocked, and since 3.0.2 so are commands typed into the browser's address bar or opened from a bookmark. If you use those, turn on **Settings › Web server › Allow commands from the browser address bar and bookmarks** (off by default). The web remote and Companion are not affected.
 

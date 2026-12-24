@@ -16,7 +16,7 @@ Remote control is **off by default**. While it is off, ports 8088 and 8099 are n
    - **Devices on the network (Companion · Stream Deck · phones)** — usually this one.
    - **Links only (Talent, Video Cue, Audio Mixer links, tally)** — only links with a key, and tally. The web remote and API are blocked from other devices.
    - **This Mac only** — won't open from phones or other computers.
-4. Optional: **Only these IPs (comma-separated, empty = all)** and **Web/HTTP password (empty = none)**. If you set a password, the browser asks for it (any user name). Turn on **With a password, TCP 8099 only from this Mac and the listed IPs** to restrict the TCP API too (off by default).
+4. Optional: **Only these IPs (comma-separated, empty = all)** and **Web/HTTP password (empty = none)**. If you set a password, the browser asks for it (any user name). Once a password is set, **With a password, TCP 8099 only from this Mac and the listed IPs** applies too (on by default). For Companion on another Mac, add that device's IP to the list. Setups that already used a password in an earlier version stay open, with a warning in Settings.
 
 Changes apply immediately.
 
@@ -39,7 +39,7 @@ The **Web features** list shows, for each page, the port, status, **Copy**, **Ne
 |---|---|---|---|
 | **Web remote** | 8088 | Preview/Program, CUT and AUTO from a phone or iPad | Password (optional) |
 | **HTTP API** | 8088 | HTTP API commands `/api/?Function=…` and the status XML | Password (optional) |
-| **TCP API** | 8099 | Stream Deck and other control equipment (tools that connect over TCP) | IP restriction |
+| **TCP API** | 8099 | Stream Deck and other control equipment (tools that connect over TCP) | IP restriction (with a password: this Mac and the listed IPs only) |
 | **Moderator (Talent Cue)** | 8088 | The moderator sends messages and timers; full-screen button | Link key |
 | **Video Cue remote** | 8088 | Cue GO/STOP and thumbnails from another device | Link key |
 | **Audio Mixer remote** | 8088 | Faders and mute from a phone | Link key |
