@@ -2544,7 +2544,7 @@ export default [
 		"name": "RelaunchChromeKeepDrawing",
 		"category": "Inputs",
 		"en": "Quits and relaunches the browser (tabs restored) so its hidden windows keep drawing for capture; needs Value=confirm.",
-		"scope": "all",
+		"scope": "this Mac only",
 		"safe": false,
 		"args": [
 			{
@@ -6124,6 +6124,91 @@ export default [
 				"type": "number",
 				"optional": false,
 				"unit": "s"
+			}
+		]
+	},
+	{
+		"name": "ReplayTrimIn",
+		"category": "Replay",
+		"en": "Moves the IN point of a saved clip by seconds (+ = later). Value2 empty = the last clip.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "number",
+				"optional": false,
+				"unit": "s"
+			},
+			{
+				"name": "Value2",
+				"type": "text",
+				"optional": true,
+				"format": "clip number"
+			}
+		]
+	},
+	{
+		"name": "ReplayTrimOut",
+		"category": "Replay",
+		"en": "Moves the OUT point of a saved clip by seconds (+ = later). Value2 empty = the last clip.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "number",
+				"optional": false,
+				"unit": "s"
+			},
+			{
+				"name": "Value2",
+				"type": "text",
+				"optional": true,
+				"format": "clip number"
+			}
+		]
+	},
+	{
+		"name": "ReplaySetEventName",
+		"category": "Replay",
+		"en": "Names a saved clip (up to 80 characters; empty = no name). Value2 empty = the last clip.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": true,
+				"format": "name"
+			},
+			{
+				"name": "Value2",
+				"type": "text",
+				"optional": true,
+				"format": "clip number"
+			}
+		]
+	},
+	{
+		"name": "ReplayCameraSound",
+		"category": "Replay",
+		"en": "Chooses the sound recorded with a CAM: its own (default), none, Master, bus A–G or another input. Applies from then on.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "number",
+				"optional": false,
+				"min": 1,
+				"max": 4
+			},
+			{
+				"name": "Value2",
+				"type": "text",
+				"optional": true,
+				"format": "Own|None|Master|A–G|input"
 			}
 		]
 	},
