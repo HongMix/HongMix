@@ -69,6 +69,21 @@ enum APIRules {
         return mode == "lan" && (password.isEmpty || allowed.contains(peer))
     }
 
+    /// after 3.0.2: the mode the "turn on" button next to a link sets. Remote control never used before: only the links open
+    /// ("links"). Used before (or a mode was chosen): nothing changes, so a Companion that already works keeps working.
+    static func modeForLinkButton(stored: String?, usedBefore: Bool) -> String? {
+        if stored == "off" { return "links" }
+        return stored == nil && !usedBefore ? "links" : nil
+    }
+
+    /// after 3.0.2: with a password set, TCP 8099 opens only for this Mac and the listed devices, unless the option was
+    /// switched off, or TCP asks for the password itself (sign-in option).
+    static func tcpNeedsList(option: Bool?, authRequired: Bool) -> Bool { option ?? !authRequired }
+
+    /// after 3.0.2, once per Mac: a setup made with an earlier version (password set, option never touched) stays open as it
+    /// was, so nothing is cut off by an update. Settings keeps showing its warning. True = store the option as off.
+    static func keepTCPOpen(seen: Bool, password: String, option: Bool?) -> Bool { !seen && !password.isEmpty && option == nil }
+
     /// A browser request must name this Mac by IP address, localhost or a .local (Bonjour) name. Any other
     /// host name in a browser request is a DNS-rebinding page that only looks same-origin.
     /// Web pages (Settings › Network › "Web pages may connect"): a page from another site, in a browser on this
@@ -90,6 +105,64 @@ enum APIRules {
             if failures.count >= 5 { blockedUntil = now + 60; failures = [] }
         }
         mutating func succeeded() { failures = [] }
+    }
+
+    /// after 3.0.2: wrong passwords from the network. Each device: 5 in a minute, then it waits a minute. All devices
+    /// together: `total` in a minute, then only devices that were right before may try (somebody with many addresses
+    /// can't keep guessing, and can't lock out the operator's own Companion or tablet either).
+    struct GuessGuard {
+        static let total = 60
+        private var devices: [String: WebPageGuard] = [:]
+        private var all: [Double] = []
+        private var good: Set<String> = []
+        /// `known`: a device the operator listed (Settings › Network): the limit of all devices together is not for it.
+        func blocked(peer: String, now: Double, known: Bool = false) -> Bool {
+            if devices[peer]?.blocked(now: now) == true { return true }
+            return !known && !good.contains(peer) && !APIRules.isLoopback(peer) && all.reduce(0) { $0 + (now - $1 < 60 ? 1 : 0) } >= Self.total
+        }
+        mutating func failed(peer: String, now: Double) {
+            if devices.count > 256 { devices = devices.filter { $0.value.blocked(now: now) } }
+            devices[peer, default: WebPageGuard()].failed(now: now)
+            all = all.filter { now - $0 < 60 } + [now]
+        }
+        mutating func succeeded(peer: String) {
+            devices[peer]?.succeeded()
+            if !good.contains(peer) {
+                if good.count >= 256 { good.removeAll() }
+                good.insert(peer)
+            }
+        }
+    }
+
+    /// after 3.0.2: one open TCP 8099 connection, for `tcpSeat`. `heard`: when its last line came (nil = it never sent one).
+    /// `listens`: it subscribed (a tally light or a button panel that only waits): never replaced. `signedIn`: may run commands.
+    struct TCPPlace { var peer: String; var since: Double; var heard: Double?; var listens = false; var signedIn = true }
+    enum TCPSeat: Equatable { case free, replace(Int), refuse }
+    static let tcpPlaces = 32, tcpPerDevice = 16, tcpThisMac = 16, tcpKeptForThisMac = 4
+    /// after 3.0.2: who gets one of the 32 places, the last 4 of them only this Mac. A device over its own share replaces its
+    /// own quietest connection that does not listen and was silent for 10 s. When all are taken, one that has not signed in makes room at once, then
+    /// one that never sent anything in 10 s. (Connections a dropped Wi-Fi left behind end by TCP keepalive.)
+    static func tcpSeat(_ open: [TCPPlace], peer: String, now: Double) -> TCPSeat {
+        func quietest(_ l: [Int]) -> Int? {
+            l.min { a, b in
+                let x = open[a], y = open[b]
+                if (x.heard == nil) != (y.heard == nil) { return x.heard == nil }
+                return (x.heard ?? x.since) < (y.heard ?? y.since)
+            }
+        }
+        let own = open.indices.filter { open[$0].peer == peer }
+        let mac = isLoopback(peer)
+        if own.count >= (mac ? tcpThisMac : tcpPerDevice) { return quietest(own.filter { !open[$0].listens && now - (open[$0].heard ?? open[$0].since) >= 10 }).map { .replace($0) } ?? .refuse }
+        if open.count < (mac ? tcpPlaces : tcpPlaces - tcpKeptForThisMac) { return .free }
+        let stranger = open.indices.filter { !open[$0].signedIn && !isLoopback(open[$0].peer) }
+        if let i = quietest(stranger) { return .replace(i) }
+        return quietest(open.indices.filter { open[$0].heard == nil && !open[$0].listens && now - open[$0].since >= 10 }).map { .replace($0) } ?? .refuse
+    }
+
+    /// after 3.0.2: live pictures, push updates and state sockets one other device may keep open (each kind; 16 or 32 in all).
+    static let livePerDevice = 8
+    static func liveAllowed(peer: String, open peers: [String]) -> Bool {
+        isLoopback(peer) || peers.reduce(0) { $0 + ($1 == peer ? 1 : 0) } < livePerDevice
     }
 
     /// 2.9.4: a line of an HTTP request (request line or header) arriving on the TCP API port.

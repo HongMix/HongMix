@@ -1049,27 +1049,25 @@ struct BottomBar: View {
     @ObservedObject private var mixerDock = MixerDock.shared
     @AppStorage(ModulesLayout.key) private var modulesOn = false
     @AppStorage(BarTools.key) private var barTools = ""
+    @AppStorage(BarTools.pinKey) private var barPins = ""
+    @AppStorage(HyperDeckEngine.enabledKey) private var hyperdeckOn = false     // a pinned HyperDeck / Videohub follows its feature
+    @AppStorage(VideohubEngine.enabledKey) private var videohubOn = false
     @AppStorage(BarTools.onKey) private var barToolsOn = false   // option, off: tools stay in ⋯ Tools only (2.9.5)
     @Environment(SwitcherEngine.self) var engine
     @Environment(\.openWindow) private var openWindow
     @Binding var sheet: SheetRequest?
     @Binding var outputsSheet: OutputKind?
 
-    private func pinnedTools(_ tools: [(id: String, title: String, symbol: String)], iconOnly: Bool) -> some View {
-        HStack(spacing: 6) {
-            ForEach(tools, id: \.id) { t in
-                ToolBarWindowButton(title: t.title, symbol: t.symbol, windowID: t.id, help: t.title, iconOnly: iconOnly)
-                    .contextMenu { Button(L("바에서 제거")) { barTools = BarTools.removing(t.id, from: barTools) } }
-            }
-        }
+    private func pinnedTools(_ tools: [BarTools.Tool], iconOnly: Bool) -> some View {
+        HStack(spacing: 6) { BarToolButtons(tools: tools, iconOnly: iconOnly) }
     }
 
-    private func pinnedMenu(_ tools: [(id: String, title: String, symbol: String)]) -> some View {
+    private func pinnedMenu(_ tools: [BarTools.Tool]) -> some View {
         Menu {
-            ForEach(tools, id: \.id) { t in Button { openWindow(id: t.id) } label: { Label(t.title, systemImage: t.symbol) } }
+            ForEach(tools) { t in Button { openWindow(id: t.id) } label: { Label(t.title, systemImage: t.symbol) } }
             Divider()
             Menu(L("바에서 제거")) {
-                ForEach(tools, id: \.id) { t in Button(t.title) { barTools = BarTools.removing(t.id, from: barTools) } }
+                ForEach(tools) { t in Button(t.title) { BarTools.remove(t.id) } }
             }
         } label: {
             Image(systemName: "pin").font(.system(size: 11, weight: .semibold)).foregroundColor(.white)
@@ -1082,10 +1080,10 @@ struct BottomBar: View {
         .help(L("바에 둔 도구"))
     }
 
-    /// Opens a tool from ⋯ Tools; with the option on it gets a bar button from then on.
+    /// Opens a tool from ⋯ Tools; with "Show used tools" on it gets a bar button from then on.
     private func openTool(_ id: String) {
         openWindow(id: id)
-        if barToolsOn { barTools = BarTools.adding(id, to: barTools) }
+        BarTools.use(id)
     }
     @ViewState private var utilitySheet: UtilitySheet?
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -1137,7 +1135,8 @@ struct BottomBar: View {
             // 2.9.5 (승훈): PTZ, Talent Cue, Video Cue, MultiLayouts, Remote Guests moved into Tools
             ToolBarWindowButton(title: "MultiView", symbol: "rectangle.split.3x3", windowID: "multiview",
                                 help: L("MultiView — 레이아웃 · 칸마다 화면 선택 · 여러 개 만들어 모니터에 보내기"))
-            let pinned = BarTools.pinned(barToolsOn ? barTools : "").filter { $0.id != "videocall" || remoteGuests }
+            let _ = (remoteGuests, hyperdeckOn, videohubOn)
+            let pinned = BarTools.tools(pins: barPins, used: barTools, usedOn: barToolsOn)
             if !pinned.isEmpty {
                 // 3.0.2 (#147): names when they fit, else icons only (the name in the tooltip): never past the window
                 ViewThatFits(in: .horizontal) {
@@ -1450,24 +1449,6 @@ struct FullscreenBarButton: View {
     }
 }
 
-/// Option (off): tools opened once from ⋯ Tools get a bar button again (as before 2.9.5 moved them into the menu);
-/// right-click › remove. Stored as comma-separated window ids.
-enum BarTools {
-    static let key = "barTools"
-    static let onKey = "barToolsOn"
-    static let all: [(id: String, title: String, symbol: String)] = [
-        ("ptz", "PTZ", "video.circle"), ("ccu", "CCU", "camera.aperture"), ("talentcue", "Talent Cue", "text.bubble"),
-        ("videocue", "Video Cue", "play.rectangle"), ("titledesk", "H Title Desk", "textformat"),
-        ("multilayouts", "MultiLayouts", "square.grid.2x2"), ("videocall", "Remote Guests", "person.2.wave.2"),
-    ]
-    private static func ids(_ raw: String) -> [String] { raw.split(separator: ",").map(String.init) }
-    static func pinned(_ raw: String) -> [(id: String, title: String, symbol: String)] {
-        let set = Set(ids(raw)); return all.filter { set.contains($0.id) }
-    }
-    static func adding(_ id: String, to raw: String) -> String { ids(raw).contains(id) ? raw : (ids(raw) + [id]).joined(separator: ",") }
-    static func removing(_ id: String, from raw: String) -> String { ids(raw).filter { $0 != id }.joined(separator: ",") }
-}
-
 /// Bottom-bar shortcut to a tool window (Instant Replay, Scopes).
 struct ToolBarWindowButton: View {
     @Environment(\.openWindow) private var openWindow
@@ -1476,6 +1457,7 @@ struct ToolBarWindowButton: View {
     let windowID: String
     let help: String
     var iconOnly = false        // 3.0.2 (#147): a narrow bar shows pinned tools as icons
+    var marked = false          // a tool the operator put there: blue edge
 
     var body: some View {
         let mono = AppSkin.isMono
@@ -1492,7 +1474,7 @@ struct ToolBarWindowButton: View {
             .clipShape(RoundedRectangle(cornerRadius: mono ? 15 : Theme.radius, style: .continuous))
             .hmBevel(cornerRadius: mono ? 15 : Theme.radius)
             .overlay(RoundedRectangle(cornerRadius: mono ? 15 : Theme.radius, style: .continuous)
-                .stroke(mono ? Color.white.opacity(0.10) : .clear, lineWidth: 1))
+                .strokeBorder(marked ? Color.accentColor : (mono ? Color.white.opacity(0.10) : .clear), lineWidth: marked ? 1.5 : 1))
         }
         .buttonStyle(.plain)
         .help(help)
@@ -1743,6 +1725,7 @@ private struct MixerLinkButton: View {
                             engine.applyRemoteControl()
                             remoteOn = APIAccess.enabled
                         }
+                        LinkButtonNote()
                     } else {
                         Text(link).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                         HStack {

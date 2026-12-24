@@ -197,7 +197,7 @@ struct EngineOptionsSettings: View {
                 Text(L("NDI·네트워크 스트림 입력의 소리가 늦게 와서 버퍼가 비면 버퍼를 최대 1프레임까지 늘리고, 20초 동안 괜찮으면 천천히 줄입니다. 립싱크를 지키려고 1프레임을 넘지 않습니다 (늘어난 시간은 통계에 표시). 바로 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("Chromium 항상 미리 준비"), isOn: $chromiumAlways)
-                Text(L("끄면(기본) 마지막 세션에 Chromium 브라우저 입력이 있을 때만 시작할 때 Chromium을 준비합니다. 그 밖에는 브라우저 입력을 다음 시작까지 Safari/WebKit으로 표시합니다. Chromium은 앱 전체의 메모리 관리를 바꾸므로 쓰지 않을 때는 올리지 않는 편이 안전합니다. 앱을 다시 시작하면 적용됩니다."))
+                Text(L("끄면(기본) 마지막 세션에 Chromium 브라우저 입력이 있을 때만 시작할 때 Chromium을 준비합니다. 그 밖에 추가한 브라우저 입력은 도우미 프로그램(HongMix Web Host)에서 Chromium으로 엽니다. Chromium은 앱 전체의 메모리 관리를 바꾸므로 쓰지 않을 때는 올리지 않는 편이 안전합니다. 앱을 다시 시작하면 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(isOn: $chromiumOOP.offGuard("chromiumoop")) { untested(L("Chromium 별도 프로세스 (실험적)")) }
                 Text(L("Chromium을 HongMix 안에 올리지 않고 작은 도우미 프로그램(HongMix Web Host)에서 돌립니다. Chromium이 앱 전체의 메모리 관리를 바꾸지 않아 NDI 수신과 함께 쓸 때 더 안전합니다. 도우미가 멈추면 브라우저 입력을 1·2·4초 뒤 다시 엽니다. 화면은 GPU로 넘겨받아 한 번 더 복사합니다. 켜면 브라우저 입력을 언제든 Chromium으로 열 수 있습니다. 앱을 다시 시작하면 적용됩니다."))

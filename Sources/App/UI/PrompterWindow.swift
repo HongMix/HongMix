@@ -560,12 +560,13 @@ private struct PrompterNetwork: View {
             if on && !remoteOn {
                 Text(L("원격 제어가 꺼져 있어 링크가 열리지 않습니다.")).font(.caption).foregroundColor(.orange)
                 Button(L("원격 제어 켜기")) { APIAccess.enableForLinks(); engine.applyRemoteControl(); remoteOn = APIAccess.enabled }
+                LinkButtonNote()
             }
             if on {
                 PrompterLinkRow(title: L("제어 링크 (PIN 필요)"), link: PrompterRemote.controlLink)
                 HStack(spacing: 12) {
                     Text("PIN").foregroundColor(.secondary)
-                    Text(pr.pin).font(.system(size: 26, weight: .bold, design: .monospaced))
+                    Text(PrompterPairing.shown(pr.pin)).font(.system(size: 26, weight: .bold, design: .monospaced))
                     Spacer()
                     if pr.remoteControl { Label(L("브라우저가 제어 중"), systemImage: "dot.radiowaves.left.and.right").foregroundColor(.green) }
                     Button(L("제어 가져오기")) { pr.takeOver() }

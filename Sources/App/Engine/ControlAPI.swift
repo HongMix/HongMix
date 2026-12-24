@@ -51,19 +51,36 @@ enum APIAccess {
 
     static func isLoopback(_ h: String) -> Bool { APIRules.isLoopback(h) }
 
-    /// The remote-link buttons (Talent Cue, Video Cue, Audio Mixer): turn remote control on as in 2.6.0 — the mode
-    /// stays what it was ("lan" when never chosen), so Companion / the web remote keep working later in the show.
-    /// "Links only" is chosen in Settings › Network.
+    /// The remote-link buttons (Talent Cue, Video Cue, Audio Mixer, Teleprompter): turn remote control on. after 3.0.2: used
+    /// for the first time, only the links open ("links"); a mode that was in use stays (APIRules.modeForLinkButton).
     static func enableForLinks() {
         let d = UserDefaults.standard
+        if let m = linkButtonMode { d.set(m, forKey: modeKey) }
         d.set(true, forKey: enabledKey)
-        if mode == "off" { d.set("lan", forKey: modeKey) }
     }
+    private static var linkButtonMode: String? {
+        let d = UserDefaults.standard
+        return APIRules.modeForLinkButton(stored: d.string(forKey: modeKey), usedBefore: d.object(forKey: enabledKey) != nil)
+    }
+    /// What that button is about to open (said under it): only the links, or everything as set before.
+    static var linkButtonOpensLinksOnly: Bool { (linkButtonMode ?? mode) == "links" }
 
-    /// Option (off by default): with a password set, TCP 8099 only from this Mac and the listed IPs. Off = as in
-    /// 2.6.0, TCP follows the mode / IP list only — a Companion on another Mac keeps working when a password is set.
+    /// With a password set, TCP 8099 only from this Mac and the listed IPs. after 3.0.2: on unless switched off; a setup
+    /// from an earlier version stays as it was (keepEarlierTCP). Off = TCP follows the mode / IP list only.
     static let tcpNeedsListKey = "apiTCPPasswordRule"
-    static var tcpNeedsList: Bool { UserDefaults.standard.bool(forKey: tcpNeedsListKey) }
+    static var tcpNeedsList: Bool {
+        APIRules.tcpNeedsList(option: UserDefaults.standard.object(forKey: tcpNeedsListKey) as? Bool, authRequired: tcpAuthRequired)
+    }
+    private static let tcpRuleSeenKey = "apiTCPRuleSeen"
+    /// Before the servers start: APIRules.keepTCPOpen.
+    static func keepEarlierTCP() {
+        let d = UserDefaults.standard
+        let seen = d.bool(forKey: tcpRuleSeenKey)
+        if APIRules.keepTCPOpen(seen: seen, password: password, option: d.object(forKey: tcpNeedsListKey) as? Bool) {
+            d.set(false, forKey: tcpNeedsListKey)
+        }
+        if !seen { d.set(true, forKey: tcpRuleSeenKey) }
+    }
 
     static func fullAccess(_ conn: NWConnection) -> Bool {
         guard let h = host(of: conn) else { return false }
@@ -140,8 +157,8 @@ final class HTTPAPIServer {
     private let queue = DispatchQueue(label: "HongMix.http")
     private let thumbQueue = DispatchQueue(label: "HongMix.http.thumbs", qos: .utility)   // JPEG work never delays commands
     private var webGuard = APIRules.WebPageGuard()   // queue
-    /// 2.9.4: wrong web/HTTP passwords per device: 5 in a minute → that device waits a minute (queue)
-    private var basicGuards: [String: APIRules.WebPageGuard] = [:]
+    /// 2.9.4: wrong web/HTTP passwords: 5 in a minute → that device waits a minute; after 3.0.2 also all together (queue)
+    private var basicGuard = APIRules.GuessGuard()
 
     /// 3.0.2: open requests per device (queue). A request takes milliseconds; the live picture, push updates and
     /// WebSocket have limits of their own and leave this count when they take their connection over.
@@ -264,17 +281,19 @@ final class HTTPAPIServer {
                 self.webGuard.succeeded()
             } else {
                 let now = ProcessInfo.processInfo.systemUptime
-                if self.basicGuards[peer]?.blocked(now: now) == true {
+                if self.basicGuard.blocked(peer: peer, now: now, known: APIAccess.allowed.contains(peer)), !APIAccess.password.isEmpty, !APIAccess.isLinkPath(authPath) {
                     self.reply(conn, "429 Too Many Requests", "text/plain; charset=utf-8", Data("too many wrong passwords, wait a minute".utf8))
                     return
                 }
                 if let deny = HTTPAPIServer.reject(headers, path: authPath) {
                     if deny.0.hasPrefix("401"), headers["authorization"] != nil {     // a password was sent, and it was wrong
-                        if self.basicGuards.count > 256 { self.basicGuards = self.basicGuards.filter { $0.value.blocked(now: now) } }
-                        self.basicGuards[peer, default: APIRules.WebPageGuard()].failed(now: now)
+                        self.basicGuard.failed(peer: peer, now: now)
                     }
                     self.reply(conn, deny.0, "text/plain; charset=utf-8", Data(deny.1.utf8), extra: deny.2)
                     return
+                }
+                if !APIAccess.password.isEmpty, headers["authorization"] != nil, !APIAccess.isLinkPath(authPath) {
+                    self.basicGuard.succeeded(peer: peer)
                 }
                 if path == "/api" || path == "/api/", !APIAccess.typedCommands,
                    !(APIProcessor.parseQuery(HTTPAPIServer.queryPart(target))["function"] ?? "").isEmpty,
@@ -580,8 +599,8 @@ final class TCPAPIServer {
     private var clients: [ObjectIdentifier: TCPClient] = [:]   // main thread
     private var eventSub: AnyCancellable?
     private var lastActs: [String: String] = [:]                // activator key -> value
-    /// 2.9.4: wrong AUTH lines per device: 5 in a minute → that device waits a minute (main thread)
-    private var authGuards: [String: APIRules.WebPageGuard] = [:]
+    /// 2.9.4: wrong AUTH lines: 5 in a minute → that device waits a minute; after 3.0.2 also all together (main thread)
+    private var authGuard = APIRules.GuessGuard()
 
     var isRunning: Bool { listener != nil }
     /// 2.9.4: addresses of the devices connected now (not this Mac), for Settings › Network.
@@ -590,7 +609,14 @@ final class TCPAPIServer {
     }
 
     func start(port: UInt16) -> Bool {
-        let params = NWParameters.tcp
+        // after 3.0.2: keepalive as on the web port: a device that left the network frees its place in seconds. A connection
+        // that only listens stays (its system answers the keepalive).
+        let tcp = NWProtocolTCP.Options()
+        tcp.enableKeepalive = true
+        tcp.keepaliveIdle = 10
+        tcp.keepaliveInterval = 5
+        tcp.keepaliveCount = 3
+        let params = NWParameters(tls: nil, tcp: tcp)
         params.allowLocalEndpointReuse = true      // turning remote control off → on re-binds at once
         guard let p = NWEndpoint.Port(rawValue: port), let l = try? NWListener(using: params, on: p) else { return false }
         l.newConnectionHandler = { [weak self] conn in
@@ -628,8 +654,21 @@ final class TCPAPIServer {
     }
 
     private func accept(_ conn: NWConnection) {
-        guard APIAccess.tcpPermits(conn), clients.count < 32 else { conn.cancel(); return }
+        guard APIAccess.tcpPermits(conn) else { conn.cancel(); return }
+        let peer = APIAccess.host(of: conn) ?? "?", now = ProcessInfo.processInfo.systemUptime
+        let keys = Array(clients.keys)
+        switch APIRules.tcpSeat(keys.compactMap { clients[$0]?.seat }, peer: peer, now: now) {
+        case .free: break
+        case .refuse: conn.cancel(); return
+        case .replace(let i):
+            if let old = clients.removeValue(forKey: keys[i]) {
+                if let id = old.stateSub { StatePush.shared.remove(id); old.stateSub = nil }
+                old.closed = true
+                old.conn.cancel()
+            }
+        }
         let client = TCPClient(conn: conn)
+        client.place = APIRules.TCPPlace(peer: peer, since: now, heard: nil)
         client.local = APIAccess.host(of: conn).map(APIRules.isLoopback) ?? false
         client.auth = APIRules.TCPAuthSession(required: APIAccess.tcpAuthRequired)
         let key = ObjectIdentifier(client)
@@ -683,7 +722,10 @@ final class TCPAPIServer {
                 client.conn.cancel()
                 return
             }
-            if !line.isEmpty { handle(line, client) }
+            if !line.isEmpty {
+                client.place.heard = ProcessInfo.processInfo.systemUptime
+                handle(line, client)
+            }
             if client.closed { client.buffer.removeAll(); return }
         }
     }
@@ -715,12 +757,15 @@ final class TCPAPIServer {
         let secret = cmd == "AUTH" ? String(line.dropFirst(4)).trimmingCharacters(in: .whitespaces) : ""
         let step: APIRules.TCPAuthSession.Step
         if cmd == "AUTH" {          // settings are read only here: polling lines (TALLY, XMLTEXT) stay cheap
-            let peer = APIAccess.host(of: client.conn) ?? "?", now = Date().timeIntervalSince1970
-            if authGuards.count > 256 { authGuards = authGuards.filter { $0.value.blocked(now: now) } }
-            var g = authGuards[peer] ?? APIRules.WebPageGuard()
-            step = client.auth.next(command: cmd, argument: secret, password: APIAccess.password, tokens: APIAccess.tcpTokens,
-                                    guard: &g, now: now)
-            authGuards[peer] = g
+            let peer = client.place.peer, now = ProcessInfo.processInfo.systemUptime
+            if authGuard.blocked(peer: peer, now: now, known: (APIAccess.allowed + APIAccess.tcpAllowed).contains(peer)) {
+                step = .authFailed("Too many wrong passwords, wait a minute")
+            } else {
+                var one = APIRules.WebPageGuard()       // the count is kept in authGuard
+                step = client.auth.next(command: cmd, argument: secret, password: APIAccess.password, tokens: APIAccess.tcpTokens,
+                                        guard: &one, now: now)
+                if step == .authOK { authGuard.succeeded(peer: peer) } else { authGuard.failed(peer: peer, now: now) }
+            }
         } else {
             var unused = APIRules.WebPageGuard()
             step = client.auth.next(command: cmd, argument: "", password: "", tokens: [], guard: &unused, now: 0)
@@ -892,6 +937,13 @@ final class TCPClient {
     var auth = APIRules.TCPAuthSession(required: false)   // 2.9.4: AUTH state and scope
     var closed = false         // an AUTH failure is closing it: ignore the lines after
     var stateSub: UUID?        // 2.9.5: SUBSCRIBE STATE (StatePush)
+    var place = APIRules.TCPPlace(peer: "?", since: 0, heard: nil)   // after 3.0.2: who holds one of the 32 places (main)
+    var seat: APIRules.TCPPlace {
+        var p = place
+        p.listens = !subs.isEmpty || stateSub != nil
+        p.signedIn = auth.scope != nil
+        return p
+    }
     let inFlight = OSAllocatedUnfairLock(initialState: 0)   // 2.9.5: sends not yet taken by the network
     init(conn: NWConnection) { self.conn = conn }
 }

@@ -1128,8 +1128,10 @@ final class AudioMixer: ObservableObject {
     func minus(_ id: UUID) -> UnsafeMutablePointer<Float>? { minusBufs[id] }
 
     /// Pre-fader feed of one input for the last mix (MultiCorder), if requested.
+    /// After 3.0.2 also a bus, by its feed ID (Replay: a CAM that records Master or a bus as its sound).
     func iso(_ id: UUID) -> UnsafePointer<Float>? {
-        isoBufs[id].map { UnsafePointer($0) }
+        if let p = isoBufs[id] { return UnsafePointer(p) }
+        return ReplayCamSound.bus(of: id).map { UnsafePointer(bus($0)) }
     }
 
     private func applyGain(_ p: UnsafeMutablePointer<Float>, _ n: Int, from g0: Float, to g1: Float) {

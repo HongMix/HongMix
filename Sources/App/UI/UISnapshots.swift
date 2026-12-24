@@ -323,6 +323,10 @@ enum UISnapshots {
             let k = CCUEngine.shared.cameras(engine).firstIndex { $0.id == id } ?? 0
             return view(CCUConnectionSheet(input: i, key: k) {}.environment(engine).background(Color(white: 0.13)),
                         size: NSSize(width: 520, height: 470), to: path)
+        case let n where n.hasPrefix("features-"):      // a given width ("features-640"): nothing may be cut
+            let w = CGFloat(Double(n.dropFirst("features-".count)) ?? 640)
+            return view(FeaturesView(snapshot: true).environment(engine).background(Color(white: 0.13)),
+                        size: NSSize(width: w, height: 2700), to: path)
         case "features":     // 3.0.1 Turn On Features (⌘N), full height
             return view(FeaturesView(snapshot: true).environment(engine).background(Color(white: 0.13)),
                         size: NSSize(width: 720, height: 2700), to: path)

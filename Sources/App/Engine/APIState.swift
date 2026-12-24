@@ -228,9 +228,14 @@ final class StateWebSocket {
     private let closedLock = OSAllocatedUnfairLock(initialState: false)   // set once, from any thread
     private var closed: Bool { closedLock.withLock { $0 } }
     private let inFlight = OSAllocatedUnfairLock(initialState: 0)   // sends not yet taken by the network
-    private static var open = 0   // main
+    private static var open: [String] = []   // main: the device of each open socket
 
-    init(_ conn: NWConnection, queue: DispatchQueue) { self.conn = conn; self.queue = queue }
+    private let peer: String
+
+    init(_ conn: NWConnection, queue: DispatchQueue) {
+        self.conn = conn; self.queue = queue
+        peer = APIAccess.host(of: conn) ?? "?"
+    }
 
     /// HTTP queue: answer the upgrade, then subscribe on main.
     func start(key: String, engine: SwitcherEngine) {
@@ -239,8 +244,10 @@ final class StateWebSocket {
         conn.send(content: Data(head.utf8), completion: .contentProcessed { _ in })
         receive()
         DispatchQueue.main.async {
-            guard StateWebSocket.open < 16 else { self.close(polite: false); return }
-            StateWebSocket.open += 1
+            guard StateWebSocket.open.count < 16, APIRules.liveAllowed(peer: self.peer, open: StateWebSocket.open) else {
+                self.close(polite: false); return
+            }
+            StateWebSocket.open.append(self.peer)
             let s = StatePush.Sub { [weak self] _, json in self?.sendText(json) }
             self.sub = s
             StatePush.shared.add(s, engine: engine)
@@ -290,7 +297,7 @@ final class StateWebSocket {
         DispatchQueue.main.async {
             if let s = self.sub {
                 StatePush.shared.remove(s.id)
-                StateWebSocket.open = max(0, StateWebSocket.open - 1)
+                if let i = StateWebSocket.open.firstIndex(of: self.peer) { StateWebSocket.open.remove(at: i) }
                 self.sub = nil
             }
         }

@@ -131,7 +131,7 @@ enum APIProcessor {
                                          "colormatchtest", "stingersettingstab", "snapshotmultiview", "mainwindowsize", "demostart", "demoreturn", "setlanguage",
                                          "datasourceset", "datasourceremove", "datasourcedump", "datasourceresolve",
                                          "datasourcetabs", "uiaudit", "datasourcepathtree", "datasourcefindpath", "titledump", "testdump", "projectsaveto",
-                                         "projectopenfrom", "captioncorrect", "titleimporttest", "testhittest"]
+                                         "projectopenfrom", "captioncorrect", "titleimporttest", "testhittest", "relaunchchromekeepdrawing"]
     /// Set while a call from another device runs (main thread): no local files, no test hooks.
     private static var remoteCaller = false
 

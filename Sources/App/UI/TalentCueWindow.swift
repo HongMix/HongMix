@@ -211,6 +211,7 @@ struct TalentCueWindow: View {
                     remoteOn = APIAccess.enabled
                 }
                 .cueKey(Theme.accent)
+                LinkButtonNote()
             } else {
                 HStack {
                     Text(link).textSelection(.enabled).font(.system(.body, design: .monospaced)).lineLimit(1)

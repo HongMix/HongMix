@@ -789,7 +789,7 @@ struct SettingsView: View {
                     .foregroundColor(.secondary)
                 LabeledContent(L("NDI 런타임"), value: String(cString: mc_ndi_version()))
                 LabeledContent(L("웹 브라우저 엔진"), value: mc_web_available() == 0 ? L("Safari/WebKit (내장 엔진 없음)")
-                               : ChromiumLoad.loaded ? String(cString: mc_web_version()) : L("Chromium (다시 시작하면 사용)"))
+                               : ChromiumLoad.afterRestart ? L("Chromium (다시 시작하면 사용)") : String(cString: mc_web_version()))
                 LabeledContent("DeckLink", value: mc_decklink_available() != 0 ? L("사용 가능") : L("없음"))
                 LabeledContent(L("웹 리모트 / API"), value: engine.apiStatus)
                 Text(L("원격 제어·웹 링크·포트는 설정 › 웹 서버에 있습니다.")).font(.caption).foregroundColor(.secondary)
@@ -956,10 +956,44 @@ private struct TCPWarning: View {
                     .font(.caption2).foregroundColor(.secondary)
             }
             .padding(.vertical, 2)
-        } else if APIAccess.tcpNeedsList && !APIAccess.tcpAllowed.isEmpty {
-            Text(Lf("TCP 8099만 허용한 기기: %@", SnapshotPrivacy.text(APIAccess.tcpAllowed.joined(separator: ", "))))
-                .font(.caption).foregroundColor(.secondary)
+        } else if APIAccess.tcpNeedsList {
+            VStack(alignment: .leading, spacing: 6) {
+                if !APIAccess.tcpAllowed.isEmpty {
+                    Text(Lf("TCP 8099만 허용한 기기: %@", SnapshotPrivacy.text(APIAccess.tcpAllowed.joined(separator: ", "))))
+                        .font(.caption).foregroundColor(.secondary)
+                }
+                // after 3.0.2: the rule is on by itself once a password is set: a tool that is connected now would not
+                // get in again, so it is offered here before that happens in a show
+                if APIAccess.enabled && apiMode == "lan" && !apiPassword.isEmpty {
+                    Ticker(every: 2) { _ in
+                        let ok = Set(APIAccess.allowed + APIAccess.tcpAllowed)
+                        let left = engine.tcpAPI.remotePeers.filter { !ok.contains($0) }
+                        if !left.isEmpty {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(Lf("⚠︎ TCP 8099로 연결된 %@은(는) 허용 목록에 없어, 끊기면 다시 연결되지 않습니다.",
+                                        SnapshotPrivacy.text(left.joined(separator: ", "))))
+                                    .font(.caption).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
+                                Button(L("이 기기 허용")) {
+                                    let all = Array(Set(APIAccess.tcpAllowed + left)).sorted()
+                                    UserDefaults.standard.set(all.joined(separator: ", "), forKey: APIAccess.tcpAllowKey)
+                                    tick += 1
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
+    }
+}
+
+/// after 3.0.2: under every "turn remote control on" button next to a link: what other devices will be able to open.
+struct LinkButtonNote: View {
+    var body: some View {
+        Text(APIAccess.linkButtonOpensLinksOnly
+             ? L("켜면 다른 기기는 링크와 탤리만 열 수 있습니다. Companion·웹 리모트도 쓰려면 설정 › 웹 서버에서 바꾸세요.")
+             : L("켜면 전에 정한 범위대로 열립니다 (설정 › 웹 서버)."))
+            .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }
 

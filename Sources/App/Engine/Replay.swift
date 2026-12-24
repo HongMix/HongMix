@@ -1,4 +1,5 @@
 import Foundation
+import Accelerate
 import CoreVideo
 import AppKit
 import AVFoundation
@@ -46,6 +47,9 @@ struct ReplaySettings: Codable, Equatable {
     var delayUnits: [Int] = [1, 1]        // unit shown: 0 = s, 1 = min, 2 = h
     var delayCamera: [Int] = [0, 0]       // the camera each Delay channel plays: after a restart table 2 must not come back as table 1
 
+    // After 3.0.2: what each CAM records as its sound (ReplayCamSound.text; "" = the camera's own, as before)
+    var cameraAudio: [String] = ["", "", "", ""]
+
     static let maxCameras = 4
     static let keepChoices = [5, 10, 20, 30, 50, 100]
 
@@ -57,6 +61,9 @@ struct ReplaySettings: Codable, Equatable {
     var slots: [UUID?] {
         (0..<Self.maxCameras).map { i in i < cameraIDs.count ? UUID(uuidString: cameraIDs[i]) : nil }
     }
+
+    /// CAM 1–4 → what it records as its sound.
+    var sounds: [ReplayCamSound] { Self.normalized(cameraAudio).map { ReplayCamSound($0) } }
 
     var assignedCount: Int { slots.compactMap { $0 }.count }
     var isProRes: Bool { codec.hasPrefix("prores") }
@@ -101,6 +108,7 @@ struct ReplaySettings: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = ReplaySettings()
         cameraIDs = Self.normalized(c.value(.cameraIDs, d.cameraIDs))
+        cameraAudio = Self.normalized(c.value(.cameraAudio, d.cameraAudio))
         quality = c.value(.quality, d.quality)
         codec = c.value(.codec, d.codec)
         hevcQuality = c.value(.hevcQuality, d.hevcQuality)
@@ -601,6 +609,9 @@ final class ReplayEngine: ObservableObject {
     private var sinks = [OpaquePointer?](repeating: nil, count: ReplayEngine.cams)
     private var feeds: [ReplayFeed] = []         // 3.0.2 (lock): one per CAM when the program is larger than 1080p, else empty
     private var recCameras = [UUID?](repeating: nil, count: ReplayEngine.cams)   // source of each CAM slot
+    private var recSounds = [UUID?](repeating: nil, count: ReplayEngine.cams)    // lock: mixer feed each CAM slot records (nil = silence)
+    private var tickSounds = [UUID?](repeating: nil, count: ReplayEngine.cams)   // lock: recSounds as this tick's mix was asked for
+    private var soundWas = [UUID?](repeating: nil, count: ReplayEngine.cams)     // lock: … and recorded in the last tick
     private var recCodec = "h264"
     private var liveFrames = [CVPixelBuffer?](repeating: nil, count: ReplayEngine.cams)
     private var head: Int64 = -1                   // newest frame recorded
@@ -698,6 +709,7 @@ final class ReplayEngine: ObservableObject {
 
     // background AI
     private let aiQueue = DispatchQueue(label: "replay.ai", qos: .utility)          // clip renders (cancel fast)
+    private let pictureQueue = DispatchQueue(label: "replay.pictures", qos: .utility)
     private let aiLoadQueue = DispatchQueue(label: "replay.ai.load", qos: .utility) // ML model loading (slow)
     private var bgAI: AIInterpolator?              // lock; used only on aiQueue
     private var aiPreparedSize = (0, 0)            // lock
@@ -733,6 +745,20 @@ final class ReplayEngine: ObservableObject {
         return liveDeck
     }
 
+    /// What CAM slot `k` records as its sound now (peak, falling 20 dB a second); not recording: the mixer's meter of that feed.
+    func camLevel(_ k: Int) -> (Float, Float) {
+        lock.lock()
+        let rec = outs[k] != nil, l = camLevels[k], feed = recSounds[k]
+        lock.unlock()
+        if rec { return l }
+        guard let feed, let m = engine?.audioMixer else { return (0, 0) }
+        return ReplayCamSound.bus(of: feed).map { m.busMeter($0) } ?? m.meter(for: feed)
+    }
+    private var camLevels = [(Float, Float)](repeating: (0, 0), count: ReplayEngine.cams)   // lock
+
+    /// Changes with every new recording buffer: frame numbers start again.
+    var recordingNumber: Int { lock.lock(); defer { lock.unlock() }; return aiEpoch }
+
     private var windowVisible = false
     /// The replay window reports whether its deck monitors are on screen.
     func setWindowVisible(_ on: Bool) {
@@ -740,12 +766,32 @@ final class ReplayEngine: ObservableObject {
         if on { startPlayer() }
     }
 
-    /// Inputs whose own (pre-fader) audio the mixer must provide this tick: the recording CAM sources.
-    var sourceAudioIDs: Set<UUID> {
+    /// Render thread, once a tick before the mix: the mixer feeds (pre-fader inputs, buses) the recording CAMs need in this
+    /// tick's renderHook; one that was just changed fades out once more.
+    func tickAudioIDs() -> Set<UUID> {
         lock.lock(); defer { lock.unlock() }
+        tickSounds = recSounds
         var ids = Set<UUID>()
-        for k in 0..<Self.cams where outs[k] != nil { if let id = recCameras[k] { ids.insert(id) } }
+        for k in 0..<Self.cams where outs[k] != nil {
+            if let id = recSounds[k] { ids.insert(id) }
+            if let id = soundWas[k] { ids.insert(id) }
+        }
         return ids
+    }
+
+    /// Main thread: the feeds of the CAMs, after a change of source, sound or inputs.
+    func updateSounds() {
+        let sounds = settings.sounds, slots = settings.slots, e = engine
+        let feeds = (0..<Self.cams).map { k in sounds[k].feed(camera: slots[k]) { e?.input(withID: $0) != nil } }
+        lock.lock(); recSounds = feeds; lock.unlock()
+    }
+
+    /// CAM slot `k` records this as its sound (while recording: from the next frame, faded over 5 ms).
+    func setSound(_ k: Int, _ s: ReplayCamSound) {
+        guard k >= 0, k < Self.cams else { return }
+        var a = ReplaySettings.normalized(settings.cameraAudio)
+        a[k] = s.text
+        settings.cameraAudio = a
     }
 
     /// Inputs the render hook asks a frame for this tick (CAM slots with a source).
@@ -772,7 +818,11 @@ final class ReplayEngine: ObservableObject {
         } else {
             ids[slot] = ""
         }
-        settings.cameraIDs = ids
+        var next = settings
+        next.cameraIDs = ids
+        next.cameraAudio = ReplaySettings.normalized(next.cameraAudio)
+        for k in ids.indices where ids[k].isEmpty { next.cameraAudio[k] = "" }     // an emptied CAM starts again with its own sound
+        settings = next
     }
 
     /// CAM slot (0…3) an input is assigned to.
@@ -787,6 +837,7 @@ final class ReplayEngine: ObservableObject {
         playerAudioFollow = settings.audioFollowsCamera
         lock.unlock()
         if settings.slots != old.slots && !loadingProject { applySlots() }
+        else if settings.cameraAudio != old.cameraAudio { updateSounds() }
         if settings.delayMode != old.delayMode { syncDelayModes() }
         else if settings.delaySeconds != old.delaySeconds && !rememberingDelay {   // 3.0.2 review: a loaded project's delay
             for c in 0..<2 where settings.delayMode[c] {
@@ -841,6 +892,7 @@ final class ReplayEngine: ObservableObject {
     /// While recording, start/stop per-slot encoders so a source can be added, swapped or removed live.
     private func applySlots() {
         guard let e = engine else { return }
+        updateSounds()
         let want = settings.slots.map { id in id.flatMap { e.input(withID: $0) != nil ? $0 : nil } }
         lock.lock()
         let st = store
@@ -983,6 +1035,7 @@ final class ReplayEngine: ObservableObject {
             feeds = (0..<Self.cams).map { ReplayFeed(cam: $0, width: fmt.width, height: fmt.height) }
         }
         recCameras = slots
+        soundWas = Array(repeating: nil, count: Self.cams)
         if !sameSetup {      // a camera without a source any more: back to the first one, as before
             for c in 0..<2 where !ch[c].delay && (!slots.indices.contains(ch[c].camera) || slots[ch[c].camera] == nil) { ch[c].camera = 0 }
         }
@@ -1179,6 +1232,7 @@ final class ReplayEngine: ObservableObject {
             self.queue.sync { self.closeDecoders() }
             self.aiQueue.sync {}      // a running clip render sees the new epoch within one frame and stops
             self.exportQueue.sync {}  // a running clip export too (same epoch check)
+            self.pictureQueue.sync {} // … and a clip picture
             self.queue.sync { self.closeDecoders() }   // (one the player opened meanwhile from an AI clip)
             for clip in clips { mc_replay_store_close(clip.store, 1) }
             var leaked = false
@@ -1222,7 +1276,7 @@ final class ReplayEngine: ObservableObject {
     func renderHook(tick: Int64, air: (Int) -> Bool, audio: UnsafePointer<Float>, frames n: Int,
                     sourceAudio: (UUID) -> UnsafePointer<Float>?, render: (UUID) -> CVPixelBuffer?) {
         lock.lock()
-        let cams = recCameras, o = outs, st = store, scale = feeds
+        let cams = recCameras, o = outs, st = store, scale = feeds, sound = tickSounds, was = soundWas, watched = windowVisible
         // What a Simple Delay shows now was recorded its delay ago: its camera counts as on air as soon as the delay is on, not
         // only when it is cut to Program. An ordinary replay shows new pictures only within about two seconds of the newest.
         var important = [Bool](repeating: false, count: Self.cams), edge = important
@@ -1247,12 +1301,28 @@ final class ReplayEngine: ObservableObject {
                 recordingNow = true
             }
         }
-        // each CAM's own audio (silence for a source without audio), so a replay angle sounds like its camera
+        // each CAM's audio (silence for a source without audio): its own, so a replay angle sounds like its camera, or the chosen one
         var camAudio = [UnsafePointer<Float>?](repeating: nil, count: Self.cams)
+        var fades: [[Float]] = [], fadeOf = [Int?](repeating: nil, count: Self.cams)
         if recordingNow, n > 0, n <= 48_000 {
-            for k in 0..<Self.cams where o[k] != nil {
-                guard let id = cams[k] else { continue }
-                camAudio[k] = sourceAudio(id) ?? UnsafePointer(Self.silence)
+            for k in 0..<Self.cams where o[k] != nil && cams[k] != nil {
+                let new = sound[k].flatMap(sourceAudio) ?? UnsafePointer(Self.silence)
+                camAudio[k] = new
+                guard was[k] != sound[k] else { continue }      // changed: 5 ms from the old one to the new one
+                let old = was[k].flatMap(sourceAudio) ?? UnsafePointer(Self.silence)
+                var mixed = [Float](UnsafeBufferPointer(start: new, count: n * 2))
+                for i in 0..<min(240, n) {
+                    let g = Float(i) / 240
+                    for x in [i * 2, i * 2 + 1] { mixed[x] = new[x] * g + old[x] * (1 - g) }
+                }
+                fadeOf[k] = fades.count; fades.append(mixed)
+            }
+        }
+        var peaks = [(Float, Float)](repeating: (0, 0), count: Self.cams)       // the window's meters
+        if watched {
+            for k in 0..<Self.cams {
+                guard let p = camAudio[k] else { continue }
+                vDSP_maxmgv(p, 2, &peaks[k].0, vDSP_Length(n)); vDSP_maxmgv(p + 1, 2, &peaks[k].1, vDSP_Length(n))
             }
         }
         lock.lock()
@@ -1263,8 +1333,17 @@ final class ReplayEngine: ObservableObject {
             mc_replay_store_write(st, Self.audioStream, tick, UnsafeRawPointer(audio).assumingMemoryBound(to: UInt8.self), bytes)
             for k in 0..<Self.cams {
                 guard let p = camAudio[k] else { continue }
-                mc_replay_store_write(st, Self.camAudioStream(k), tick, UnsafeRawPointer(p).assumingMemoryBound(to: UInt8.self), bytes)
+                if let f = fadeOf[k] {
+                    fades[f].withUnsafeBytes { _ = mc_replay_store_write(st, Self.camAudioStream(k), tick, $0.bindMemory(to: UInt8.self).baseAddress!, bytes) }
+                } else {
+                    mc_replay_store_write(st, Self.camAudioStream(k), tick, UnsafeRawPointer(p).assumingMemoryBound(to: UInt8.self), bytes)
+                }
+                soundWas[k] = sound[k]
             }
+        }
+        if watched {
+            let fall = Float(pow(10, -1 / fps))
+            for k in 0..<Self.cams { camLevels[k] = (max(peaks[k].0, camLevels[k].0 * fall), max(peaks[k].1, camLevels[k].1 * fall)) }
         }
         liveFrames = live
         hooksFinished += 1
@@ -2701,7 +2780,7 @@ final class ReplayEngine: ObservableObject {
         // after the export's run-out after OUT has been recorded, so the clip ends like a manual export
         if settings.toVideoCue {
             DispatchQueue.main.asyncAfter(deadline: .now() + Double(ReplayExportOptions.saved.pad) + 0.5) { [weak self] in
-                guard let self, self.events.contains(where: { $0.id == e.id }) else { return }   // deleted meanwhile
+                guard let self, let e = self.events.first(where: { $0.id == e.id }) else { return }   // deleted meanwhile; IN / OUT as they are now
                 self.sendToVideoCue([e])
             }
         }
@@ -2726,6 +2805,85 @@ final class ReplayEngine: ObservableObject {
     func deleteEvent(_ id: UUID) {
         events.removeAll { $0.id == id }
         dropAI(id)
+    }
+
+    func renameEvent(_ id: UUID, _ name: String) {
+        guard let i = events.firstIndex(where: { $0.id == id }) else { return }
+        events[i].name = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
+    }
+
+    /// New IN / OUT of a saved clip. nil = done, else why not (nothing changed). A clip that is playing keeps its old end.
+    @discardableResult
+    func setEventPoints(_ id: UUID, in inFrame: Int64, out outFrame: Int64) -> String? {
+        guard let i = events.firstIndex(where: { $0.id == id }) else { return "No replay clip" }
+        guard events[i].inFrame != inFrame || events[i].outFrame != outFrame else { return nil }     // only the name changed
+        let (first, h) = recordedRange()
+        switch ReplayTrim.check(inFrame, outFrame, first: first, head: h) {
+        case .order?: return L("OUT이 IN보다 뒤에 있어야 합니다")
+        case .notRecorded?: return L("그 시각은 녹화되어 있지 않습니다")
+        case nil: break
+        }
+        events[i].inFrame = inFrame
+        events[i].outFrame = outFrame
+        dropAI(id)
+        scheduleAI(events[i])
+        return nil
+    }
+
+    /// First and newest recorded frame (-1 = nothing recorded).
+    func recordedRange() -> (Int64, Int64) {
+        lock.lock(); let st = store, h = head; lock.unlock()
+        return (st.map { firstFrame($0) } ?? -1, h)
+    }
+
+    /// What was typed for IN / OUT → the frame. `now` = the point's present frame (the day of a time of day; + and − count from it).
+    func trimFrame(_ text: String, now: Int64) -> Int64? {
+        let rate = max(1, Int(fps.rounded()))
+        switch ReplayTrim.parse(text, rate: rate) {
+        case nil: return nil
+        case .shift(let s)?: return now + Int64((s * fps).rounded())
+        case .clock(let h, let m, let s, let f)?:
+            let (first, last) = recordedRange()
+            guard first >= 0, let at = wallTime(now),
+                  let day = Calendar.current.date(bySettingHour: h, minute: m, second: s, of: at) else { return nil }
+            let days = [-1, 0, 1].compactMap { Calendar.current.date(byAdding: .day, value: $0, to: day) }
+            guard let near = days.min(by: { abs($0.timeIntervalSince(at)) < abs($1.timeIntervalSince(at)) }) else { return nil }
+            return ReplayTrim.frame(at: near.timeIntervalSince1970 + Double(f) / Double(rate), from: first, to: last) { self.wallTime($0)?.timeIntervalSince1970 }
+        }
+    }
+
+    // MARK: Clip pictures
+
+    /// A small picture of a recorded frame for the clip list. Never in a hurry: one at a time, and not while Program is busy.
+    func clipPicture(_ frame: Int64, camera: Int, done: @escaping (CGImage?) -> Void) {
+        lock.lock()
+        let st = store, epoch = aiEpoch, kind = ReplaySettings.codecKind(recCodec)
+        lock.unlock()
+        let w = 192, h = max(2, Int(192.0 * Double(format.height) / Double(max(1, format.width)))) & ~1
+        guard let st, w > 0, h <= 400 else { return done(nil) }
+        pictureQueue.async { [weak self] in
+            guard let self else { return }
+            func stale() -> Bool { self.lock.lock(); defer { self.lock.unlock() }; return self.aiEpoch != epoch }
+            var made: CGImage?
+            for _ in 0..<25 where !stale() && self.engine?.programStressed(within: 2) == true { usleep(200_000) }
+            if !stale() {
+                var data: UnsafeMutablePointer<UInt8>?
+                var got: Int64 = 0
+                let n = mc_replay_store_read(st, Int32(camera), frame, &data, &got)
+                if n > 0, let d = data, abs(got - frame) < 600, let dec = mc_replay_dec_open_codec(Int32(kind)) {
+                    let row = w * 4
+                    var px = [UInt8](repeating: 0, count: row * h)
+                    if mc_replay_dec_decode(dec, d, n, &px, Int32(row), Int32(w), Int32(h)) == 0, let p = CGDataProvider(data: Data(px) as CFData) {
+                        made = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: row, space: CGColorSpaceCreateDeviceRGB(),
+                                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
+                                       provider: p, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+                    }
+                    mc_replay_dec_close(dec)
+                }
+                if let d = data { free(d) }
+            }
+            DispatchQueue.main.async { done(made) }
+        }
     }
 
     func deleteLastEvent() {
@@ -2921,6 +3079,27 @@ final class ReplayEngine: ObservableObject {
         case "replayplayevent", "replayplayselectedeventtooutput":
             if let n = apiInt(value), let e = events.first(where: { $0.number == n }) { playEvent(e) } else { playLastEvent() }
         case "replaydeletelastevent": deleteLastEvent()
+        // after 3.0.2: Value2 = clip number (empty = the last clip)
+        case "replaytrimin", "replaytrimout", "replayseteventname":
+            let which = q["value2"] ?? q["selection"] ?? ""
+            guard let ev = which.isEmpty ? events.last : events.first(where: { $0.number == apiInt(which) }) else { return "No replay clip" }
+            if fn == "replayseteventname" { renameEvent(ev.id, value); break }
+            guard let s = v, s.isFinite, abs(s) < 1e6 else { return "Value=seconds" }
+            let d = Int64((s * fps).rounded())
+            if let why = setEventPoints(ev.id, in: ev.inFrame + (fn == "replaytrimin" ? d : 0), out: ev.outFrame + (fn == "replaytrimout" ? d : 0)) { return why }
+        case "replaycamerasound":         // Value=CAM 1–4, Value2=Own|None|Master|A–G, or an input (number, name, ID)
+            guard let k = apiInt(value), (1...Self.cams).contains(k) else { return "Value=1-\(Self.cams)" }
+            guard settings.slots[k - 1] != nil else { return "CAM \(k) has no source" }
+            let w = (q["value2"] ?? q["selection"] ?? "").trimmingCharacters(in: .whitespaces)
+            switch w.lowercased() {
+            case "", "own": setSound(k - 1, .own)
+            case "none": setSound(k - 1, .none)
+            case "master": setSound(k - 1, .bus(0))
+            default:
+                if let b = AudioBus.index(w), b > 0 { setSound(k - 1, .bus(b)) }
+                else if let e = engine, let i = APIProcessor.resolveInput(w, e), !(i is ReplayInput) { setSound(k - 1, .input(i.id)) }
+                else { return "Value2=Own|None|Master|A-G|input" }
+            }
         case "replayexportlastevent", "replayexportevent":
             // HongMix: Value=horizontal|vertical|square (default: last used); ReplayExportEvent uses Value2/Selection=event number
             var o = ReplayExportOptions.saved

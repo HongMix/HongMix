@@ -1064,6 +1064,7 @@ private struct CueRemoteLink: View {
                     engine.applyRemoteControl()
                     remoteOn = APIAccess.enabled
                 }.cueKey()
+                LinkButtonNote()
             } else {
                 Text(link).font(.system(.caption, design: .monospaced)).lineLimit(1).truncationMode(.middle)
                     .textSelection(.enabled)

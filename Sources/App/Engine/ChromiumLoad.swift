@@ -8,7 +8,9 @@ import Foundation
 /// engine threads run (the old "decoder freeing memory" crash), so it is loaded at launch or not at all.
 ///
 /// Rule: CEF loads at launch only if the saved session has a Chromium browser input (or the option "Chromium
-/// 항상 미리 준비" is on). Otherwise browser inputs show in Safari/WebKit until the next launch, and their editor says so.
+/// 항상 미리 준비" is on). After 3.0.2: a browser input added later in the session opens in the helper process (HongMix Web
+/// Host), so it is Chromium at once: no window on the desktop, no screen recording, its sound in the mixer. It used to open
+/// in Safari/WebKit until the next launch, and only its editor said so. WebKit stays for a build without the helper.
 enum ChromiumLoad {
     /// Option (Settings > Engine): load Chromium at every launch, as before 2.9.5. Default off.
     static let alwaysKey = "chromiumAlwaysPreload"
@@ -39,6 +41,16 @@ enum ChromiumLoad {
 
     /// This session has Chromium (loaded at launch, or out of process: always ready, even for inputs added later).
     static var loaded: Bool { mc_web_loaded() != 0 }
-    /// The build has Chromium but this session didn't load it: Chromium inputs use WebKit until the next launch.
-    static var afterRestart: Bool { mc_web_available() != 0 && !loaded }
+    /// Main thread, a Chromium input starts: true when Chromium can show it now, in the helper process if it wasn't loaded at launch.
+    static func ready() -> Bool {
+        if !loaded {
+            mc_web_set_out_of_process(1)
+            if loaded { AppLog.info("Chromium: not loaded at launch, running in the helper process this session") }
+        }
+        return loaded
+    }
+    private static let hasHelper = FileManager.default.isExecutableFile(atPath:
+        Bundle.main.bundlePath + "/Contents/Helpers/HongMix Web Host.app/Contents/MacOS/HongMix Web Host")
+    /// Chromium is there but can't start before the next launch: Chromium inputs use WebKit until then.
+    static var afterRestart: Bool { mc_web_available() != 0 && !loaded && !hasHelper }
 }

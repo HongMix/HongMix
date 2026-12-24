@@ -53,7 +53,9 @@ final class WebStreamHub {
             + "Cache-Control: no-store, no-cache\r\nPragma: no-cache\r\nConnection: close\r\n\r\n"
         queue.async {
             let total = self.feeds.values.reduce(0) { $0 + $1.viewers.count }
-            guard self.engine != nil, total < Self.maxViewers else {
+            let peer = APIAccess.host(of: conn) ?? "?"
+            let peers = self.feeds.values.flatMap { $0.viewers.values.map { APIAccess.host(of: $0.conn) ?? "?" } }
+            guard self.engine != nil, total < Self.maxViewers, APIRules.liveAllowed(peer: peer, open: peers) else {
                 let body = "too many viewers"
                 conn.send(content: Data("HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)".utf8),
                           completion: .contentProcessed { _ in conn.cancel() })

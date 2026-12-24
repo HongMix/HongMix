@@ -302,7 +302,8 @@ final class WebEvents {
     func attach(_ conn: NWConnection, page: String, engine e: SwitcherEngine) {
         let access = Self.accessSignature()   // as the HTTP server just checked it
         queue.async {
-            guard Self.enabled, self.clients.count < Self.maxClients else {
+            guard Self.enabled, self.clients.count < Self.maxClients,
+                  APIRules.liveAllowed(peer: APIAccess.host(of: conn) ?? "?", open: self.clients.values.map { APIAccess.host(of: $0.conn) ?? "?" }) else {
                 let body = "push updates unavailable"
                 conn.send(content: Data("HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)".utf8),
                           completion: .contentProcessed { _ in conn.cancel() })

@@ -338,8 +338,9 @@ struct PrompterDoc: Codable, Equatable {
     }
 }
 
-/// Control from a browser: a 6-digit PIN shown in HongMix pairs one browser; one controller at a time
-/// (a new pairing replaces it); the operator in HongMix takes over at once. Wrong PINs: 5 a minute per device.
+/// Control from a browser: an 8-digit PIN shown in HongMix pairs one browser; one controller at a time
+/// (a new pairing replaces it); the operator in HongMix takes over at once. Wrong PINs: 5 a minute per device,
+/// and `totalTries` a minute from all devices together (after 3.0.2).
 struct PrompterPairing {
     private(set) var pin: String
     private(set) var session: String?
@@ -348,14 +349,28 @@ struct PrompterPairing {
 
     init(pin: String = PrompterPairing.newPin()) { self.pin = pin }
 
-    static func newPin() -> String { String(format: "%06d", Int.random(in: 0...999_999)) }
+    static let digits = 8, totalTries = 60
+    static func newPin() -> String { String(format: "%08d", Int.random(in: 0...99_999_999)) }
+    /// "12345678" → "1234 5678", easier to read out and type.
+    static func shown(_ pin: String) -> String { pin.count == digits ? pin.prefix(4) + " " + pin.suffix(4) : pin }
+
+    private var paired: Set<String> = []        // devices that paired before (this launch)
+    /// Too many wrong PINs (as of the last try): this device has to wait for the rest of the minute.
+    func waits(_ client: String) -> Bool {
+        if fails[client, default: []].count >= 5 { return true }
+        return !paired.contains(client) && client != "127.0.0.1" && client != "::1"
+            && fails.values.reduce(0, { $0 + $1.count }) >= Self.totalTries
+    }
 
     /// The session key for the browser, or nil (wrong PIN, or too many wrong ones from `client` in the last minute).
     mutating func pair(pin tried: String, now: Double, client: String = "") -> String? {
         fails = fails.compactMapValues { t in let r = t.filter { now - $0 < 60 }; return r.isEmpty ? nil : r }
-        // five wrong in the last minute from this client: no PIN is tried for the rest of it (a 6-digit PIN can't be
-        // guessed at 5 a minute). The PIN is not changed on wrong tries: one device could keep changing it forever.
-        if fails[client, default: []].count >= 5 { return nil }
+        // five wrong in the last minute from this client: no PIN is tried for the rest of it. All clients together: 60,
+        // so many addresses don't help (8 digits at 60 a minute: 0.1 % in a whole day). The PIN is not changed on
+        // wrong tries: one device could keep changing it forever.
+        // This Mac and a device that paired before are not held up by what others try.
+        if waits(client) { return nil }
+        let tried = tried.filter { $0 != " " && $0 != "-" }         // typed as it is shown: "1234 5678"
         guard TalentAccess.keyMatches(tried, token: pin) else {
             fails[client, default: []].append(now)
             return nil
@@ -363,6 +378,8 @@ struct PrompterPairing {
         let s = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
         session = s
         fails[client] = nil
+        if paired.count >= 64 { paired.removeAll() }
+        paired.insert(client)
         rotate()        // used up: nobody takes the control over with the PIN that was on screen
         return s
     }

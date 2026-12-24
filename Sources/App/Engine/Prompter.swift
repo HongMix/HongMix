@@ -137,6 +137,7 @@ final class PrompterEngine: ObservableObject {
         if pin != pairing.pin { pin = pairing.pin }         // paired: the used PIN is replaced
         return s
     }
+    fileprivate func pairWaits(_ client: String) -> Bool { pairing.waits(client) }
     fileprivate func allows(_ s: String?) -> Bool { pairing.allows(s) }
 }
 
@@ -202,7 +203,7 @@ final class PrompterInput: InputSource {
 
 /// Browser views of the teleprompter on the HongMix web server, off unless switched on (Teleprompter window):
 ///   /prompter/view/<profile>?key=  read-only reading page (its own key; the text is laid out by the browser)
-///   /prompter/control              control page; pairs with the 6-digit PIN shown in HongMix
+///   /prompter/control              control page; pairs with the 8-digit PIN shown in HongMix
 ///   /prompter/state?key=|s=&v=     state (script only when the version differs), polled
 ///   /prompter/pair?pin=  /prompter/cmd?s=&a=   pairing and commands (the paired session only)
 /// Views follow a place in the text (block + character), never pixels.
@@ -251,7 +252,9 @@ enum PrompterRemote {
         case "/prompter/control", "/prompter/control/":
             return ("200 OK", htmlType, page(control: true, profile: nil))
         case "/prompter/pair":
-            guard let s = e.pair(q["pin"] ?? "", client: client) else { return ("403 Forbidden", text, "wrong PIN (5 tries a minute)") }
+            guard let s = e.pair(q["pin"] ?? "", client: client) else {
+                return e.pairWaits(client) ? ("429 Too Many Requests", text, "too many wrong PINs, wait a minute") : ("403 Forbidden", text, "wrong PIN")
+            }
             return ("200 OK", json, "{\"s\":\"\(s)\"}")
         case "/prompter/state":
             guard viewer || controller else { return ("403 Forbidden", text, q["s"] != nil ? "control taken over" : "invalid or expired link") }
@@ -365,7 +368,7 @@ enum PrompterRemote {
         let WL = WebRemote.WL
         return WebRemote.fill(html, [
             "lost": WL("연결 끊김"), "pin": WL("HongMix 텔레프롬프터 창에 있는 PIN을 입력하세요"), "pair": WL("제어 연결"),
-            "wrong": WL("PIN이 틀렸습니다"), "taken": WL("HongMix에서 제어를 가져갔습니다. 다시 연결하려면 새 PIN을 입력하세요."),
+            "wrong": WL("PIN이 틀렸습니다"), "waitpin": WL("잘못된 PIN이 너무 많습니다. 1분 뒤에 다시 하세요"), "taken": WL("HongMix에서 제어를 가져갔습니다. 다시 연결하려면 새 PIN을 입력하세요."),
             "play": WL("시작"), "pause": WL("일시정지"), "black": WL("블랙"), "line": WL("한 줄 뒤로"),
             "prev": WL("이전 블록"), "next": WL("다음 블록"), "slower": WL("느리게"), "faster": WL("빠르게"),
             "left": WL("왼쪽"), "right": WL("오른쪽"), "apply": WL("적용"), "cancel": WL("취소"),
@@ -414,7 +417,7 @@ body.control #side{display:block}
 #side button.on{background:#d12b2b}#side button.go{background:#2f6fe0}.row{display:flex;gap:6px}.row button{flex:1}
 .b{display:block;width:100%;text-align:left}.b.cur{outline:2px solid #2f6fe0}
 #pairbox{position:fixed;inset:0;background:#151517;display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px;z-index:10;padding:20px;text-align:center}
-#pairbox input{font:28px ui-monospace,monospace;width:200px;text-align:center;padding:10px;border-radius:8px;border:1px solid #444;background:#222;color:#fff;letter-spacing:.2em}
+#pairbox input{font:28px ui-monospace,monospace;width:270px;text-align:center;padding:10px;border-radius:8px;border:1px solid #444;background:#222;color:#fff;letter-spacing:.2em}
 #pairbox button{font:inherit;padding:10px 24px;border:0;border-radius:8px;background:#2f6fe0;color:#fff}
 #wpm{color:#aaa;text-align:center;margin:6px 0}
 </style></head><body>
@@ -430,7 +433,7 @@ body.control #side{display:block}
 </div></div>
 <div id="ed"><div id="edbox"><input id="edname"><textarea id="edtext"></textarea><div id="edhint" style="font-size:12px;color:#999"></div>
 <div class="row"><button id="edno"></button><button id="edok" class="go"></button></div></div></div>
-<div id="pairbox"><div id="pinmsg"></div><input id="pin" inputmode="numeric" maxlength="6" autocomplete="off"><button id="pairb"></button></div>
+<div id="pairbox"><div id="pinmsg"></div><input id="pin" inputmode="numeric" maxlength="9" autocomplete="off"><button id="pairb"></button></div>
 <script>
 const T=__T__,$=id=>document.getElementById(id),Q=new URLSearchParams(location.search),MODE='__MODE__',PR='__PROFILE__';
 const lang=document.documentElement.lang,t=k=>T[k][lang=='en'?1:0];
@@ -526,8 +529,8 @@ function cmd(a,extra){if(MODE!='control')return;fetch('/prompter/cmd?'+q(Object.
 let busy=false;function poll(){if(busy)return;busy=true;const c=new AbortController(),tm=setTimeout(()=>c.abort(),2000);
  fetch('/prompter/state?'+q({}),{cache:'no-store',signal:c.signal}).then(r=>{if(r.status==403&&MODE=='control'){needPin(S?t('taken'):'');throw 1}if(!r.ok)throw 0;return r.json()}).then(apply)
  .catch(e=>{if(e!==1){if(W&&W.p&&!lost){W.c+=W.cps*(performance.now()-recv)/1000}lost=true;$('lost').style.display='block'}}).finally(()=>{clearTimeout(tm);busy=false})}
-$('pairb').onclick=()=>fetch('/prompter/pair?pin='+encodeURIComponent($('pin').value),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
- if(!d){$('pinmsg').textContent=t('wrong');return}S=d.s;localStorage.setItem('hmPrompterSession',S);$('pairbox').style.display='none';$('pin').value='';ver=-1;poll()});
+$('pairb').onclick=()=>fetch('/prompter/pair?pin='+encodeURIComponent($('pin').value),{cache:'no-store'}).then(r=>r.ok?r.json():r.status).then(d=>{
+ if(typeof d=='number'){$('pinmsg').textContent=t(d==429?'waitpin':'wrong');return}S=d.s;localStorage.setItem('hmPrompterSession',S);$('pairbox').style.display='none';$('pin').value='';ver=-1;poll()});
 $('pin').onkeydown=e=>{if(e.key=='Enter')$('pairb').click()};
 $('play').onclick=()=>cmd(W&&W.p?'pause':'play');$('blk').onclick=()=>cmd('black',{on:W&&W.k?0:1});$('slower').onclick=()=>cmd('slower');$('faster').onclick=()=>cmd('faster');
 $('prev').onclick=()=>cmd('prev');$('next').onclick=()=>cmd('next');$('line1').onclick=()=>cmd('line');

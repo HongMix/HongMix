@@ -774,6 +774,7 @@ final class SwitcherEngine {
 
     /// Settings › Network › Remote control: opens or closes HTTP 8088 / TCP 8099 (off = no open port).
     func applyRemoteControl() {
+        APIAccess.keepEarlierTCP()
         guard APIAccess.enabled else {
             api.stop(); tcpAPI.stop()
             apiStatus = L("원격 제어 꺼짐")
@@ -1048,6 +1049,7 @@ final class SwitcherEngine {
         for i in 0..<stingers.count where stingers[i].inputID == input.id { stingers[i].inputID = nil }
         me2?.forget(input.id)
         master.forget(input.id)
+        ReplayEngine.shared.updateSounds()      // a CAM that recorded its sound goes back to its own
         switchEvents.send()
         DispatchQueue.global(qos: .userInitiated).async { input.stop() }
     }
@@ -2539,6 +2541,7 @@ final class SwitcherEngine {
         watch(input.id, input.objectWillChange)
         syncRenderLists()
         input.start()
+        ReplayEngine.shared.updateSounds()
         switchEvents.send()
     }
     @ObservationIgnored private var lastClosed: (InputConfig, Int)?
@@ -3454,7 +3457,7 @@ final class SwitcherEngine {
         audioAccumulator -= frames * fmt.fpsNum
         tickMarks.append(("tally", CACurrentMediaTime()))
         let delayedNow = delayedOutputs(liveOuts, ins: ins, buses: st.busSources)
-        let replayAudioIDs = Set(ReplayEngine.shared.sourceAudioIDs).union(delayedNow.values)
+        let replayAudioIDs = ReplayEngine.shared.tickAudioIDs().union(delayedNow.values)
         let n: Int
         if ownAudioClock {
             // 2.9.5 audioOwnClock: the audio clock thread mixes (audioBlock); here only the newest state goes to
@@ -3476,7 +3479,7 @@ final class SwitcherEngine {
             stateLock.lock()
             clockSnap = snap
             if clockTaps == nil || clockTaps!.ids != tapIDs || clockTaps!.hasPost != wantPost {
-                clockTaps = ClockTaps(ids: tapIDs, post: wantPost)    // only when the set changes
+                clockTaps = ClockTaps(ids: tapIDs, post: wantPost, from: clockTaps)    // only when the set changes
             }
             let taps = clockTaps!
             stateLock.unlock()

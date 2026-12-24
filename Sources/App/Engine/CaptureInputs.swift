@@ -724,7 +724,7 @@ final class BrowserInput: InputSource {
 
     private func startEngine() -> Bool {
         guard mc_web_available() != 0 else { return false }
-        guard ChromiumLoad.loaded else {     // 2.9.5: not loaded at launch → WebKit until the next launch
+        guard ChromiumLoad.ready() else {     // no helper in this build → WebKit until the next launch
             AppLog.info("Browser input \(config.name): Chromium not loaded this session, using WebKit until restart")
             return false
         }
@@ -743,8 +743,9 @@ final class BrowserInput: InputSource {
         }
         cb.on_cpu_frame = { user, data, w, h, stride in
             guard let user = user, let data = data else { return }
-            Unmanaged<BrowserInput>.fromOpaque(user).takeUnretainedValue()
-                .video.ingest(bgra: data, width: Int(w), height: Int(h), stride: Int(stride))
+            let me = Unmanaged<BrowserInput>.fromOpaque(user).takeUnretainedValue()
+            me.enginePaints &+= 1
+            me.video.ingest(bgra: data, width: Int(w), height: Int(h), stride: Int(stride))
         }
         cb.on_audio = { user, planes, channels, frames, rate in
             guard let user = user, let planes = planes, frames > 0 else { return }
@@ -754,6 +755,10 @@ final class BrowserInput: InputSource {
         cb.on_status = { user, state, msg in
             guard let user = user else { return }
             let me = Unmanaged<BrowserInput>.fromOpaque(user).takeUnretainedValue()
+            if state == 5, me.enginePaints == 0, mc_web_out_of_process() != 0 {      // main thread
+                DispatchQueue.main.async { me.leaveEngine() }
+                return
+            }
             let text = msg.map { String(cString: $0) } ?? ""
             switch state {
             case 0: me.postStatus(Int32(MC_STATE_CONNECTING), Lf("불러오는 중: %@", "\(text)"))
@@ -909,10 +914,22 @@ final class BrowserInput: InputSource {
         keyboardFocused = on && usesEngine
     }
 
+    /// 3.0.3: Chromium's helper program could not start and never gave a picture: this page goes on in WebKit until the
+    /// input is restarted, instead of staying black.
+    private var noEngine = false
+    private func leaveEngine() {
+        guard let e = engine else { return }
+        AppLog.warn("Browser input \(config.name): the Chromium helper did not start, using WebKit")
+        mc_web_close(e)
+        engine = nil
+        noEngine = true
+        startOnMain()
+    }
+
     private func startOnMain() {
         guard webView == nil, engine == nil else { return }
         video.followsProgramRate = true
-        if !config.browserUseWebKit && startEngine() { return }
+        if !config.browserUseWebKit && !noEngine && startEngine() { return }
         let w = max(320, config.browserWidth), h = max(180, config.browserHeight)
         let wcfg = WKWebViewConfiguration()
         wcfg.mediaTypesRequiringUserActionForPlayback = []
@@ -1217,6 +1234,8 @@ final class BrowserInput: InputSource {
                 mc_web_close(e)
                 self.engine = nil
             }
+            self.noEngine = false
+            self.enginePaints = 0
             self.timer?.invalidate()
             self.timer = nil
             self.stream?.stopCapture { _ in }

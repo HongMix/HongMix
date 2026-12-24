@@ -20,6 +20,8 @@ struct FeaturesView: View {
         VStack(spacing: 0) {
             header
             Divider()
+            BarToolsPreview()
+            Divider()
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14, pinnedViews: []) {
                     ForEach(Feature.Group.allCases) { g in
@@ -123,6 +125,7 @@ struct FeaturesView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let lock { Image(systemName: "lock.fill").foregroundColor(.orange).help(lock) }
+            if let w = f.window, f.kind.isTool || on { BarPinButton(windowID: w) }
             mainButton(f, on: on)
             moreMenu(f, on: on, lock: lock)
         }
