@@ -62,8 +62,9 @@ do {
         let ctx = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4,
                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         ctx.translateBy(x: 0, y: CGFloat(H)); ctx.scaleBy(x: 1, y: -1)
-        LottieRenderer.draw(comp, frame: frame, in: ctx, rect: CGRect(x: 0, y: 0, width: W, height: H),
-                            options: LottieDrawOptions(texts: texts))
+        var opts = LottieDrawOptions()      // memberwise init is private since 3.0.1 (fileprivate budget)
+        opts.texts = texts
+        LottieRenderer.draw(comp, frame: frame, in: ctx, rect: CGRect(x: 0, y: 0, width: W, height: H), options: opts)
         return ctx
     }
     func px(_ c: CGContext, _ x: Int, _ y: Int) -> (Int, Int, Int, Int) {
