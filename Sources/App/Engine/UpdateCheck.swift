@@ -3,8 +3,8 @@ import Combine
 import Network
 
 /// "New version available" notice (2.9.x). Asks GitHub for the latest release's version number only:
-/// no server, no account, no download, no install. At most once per 24 h, off the main thread, never
-/// while recording/streaming, and never when the operator turned off outside connections in the
+/// no server, no account; UpdateInstaller downloads and installs, only when asked. At every launch and whenever the pre-show check opens, off the
+/// main thread, never while recording/streaming, and never when the operator turned off outside connections in the
 /// pre-show check (SystemCheck.internetCheck). Errors never reach the UI as anything but `.failed`.
 /// Shown only inside the pre-show check window (and a small hint in Settings › About when not live).
 final class UpdateCheck: ObservableObject {
@@ -27,10 +27,14 @@ final class UpdateCheck: ObservableObject {
     static let latestKey = "updateCheckLatest"             // cached latest version ("2.9.1")
     static let urlKey = "updateCheckURL"
     static let notesKey = "updateCheckNotes"
+    static let autoSizeKey = "updateCheckAutoSize"         // bytes of the update file; 0 = this release has none
     /// Same key as SystemCheck.internetCheckKey ("인터넷 속도 측정"): off = no outside connections.
     static let outsideNetworkKey = "startupCheckInternet"
 
-    static let apiURL = "https://api.github.com/repos/HongMix/HongMix/releases/latest"
+    /// QC copies (own bundle id) can use a test server; what it serves must still carry our signature.
+    private static let testBase: String? = Bundle.main.bundleIdentifier?.hasSuffix(".qc") == true ? UserDefaults.standard.string(forKey: "updateTestBase") : nil
+    static let apiURL = testBase.map { $0 + "latest.json" } ?? "https://api.github.com/repos/HongMix/HongMix/releases/latest"
+    static let downloads = testBase ?? UpdatePackage.downloads
     static let fallbackPage = "https://github.com/HongMix/HongMix/releases/latest"
     static let interval: TimeInterval = 24 * 3600
     static let retryAfterFailure: TimeInterval = 3600
@@ -39,6 +43,8 @@ final class UpdateCheck: ObservableObject {
     @Published private(set) var state: State = .unknown
     /// Release notes (plain text from GitHub, cut short) for "변경 내용".
     @Published private(set) var notes = ""
+    /// Size of the file "Update Now" gets; 0 = this release can only be installed by hand.
+    @Published private(set) var autoSize: Int64 = 0
     /// Screenshot hook (UISnapshots "preflight-update"): shown instead of `state` for a moment.
     @Published var forced: State?
     @Published private(set) var dismissed: String
@@ -59,7 +65,10 @@ final class UpdateCheck: ObservableObject {
         UserDefaults.standard.object(forKey: outsideNetworkKey) as? Bool ?? true
     }
 
+    /// Main thread, after every answer from GitHub: the latest version (UpdateInstaller).
+    var answered: ((String) -> Void)?
     private var running = false
+    private var checkedOK = false             // main; 3.0.4: GitHub answered since this launch
     private var scheduled = false
     /// Asked on the main thread before a request: true while REC/STREAM is on (then wait and try later).
     private var isLive: () -> Bool = { false }
@@ -114,12 +123,14 @@ final class UpdateCheck: ObservableObject {
         guard !scheduled else { return }
         scheduled = true
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.launchDelay) { [weak self] in
-            self?.scheduled = false
-            self?.checkIfDue(force: true)   // every launch asks GitHub (one GET), not once per 24 h
+            guard let self else { return }
+            self.scheduled = false
+            if !self.checkedOK { self.checkIfDue(force: true) }   // every launch asks GitHub once (the pre-show check may have)
         }
     }
 
-    /// Runs a check only if allowed and due (or `force`: launch, Pre-show Check again); otherwise keeps the cached result.
+    /// Runs a check only if allowed and due (not yet answered since launch, or 24 h ago), or `force`: launch, the
+    /// pre-show check opened or run again.
     func checkIfDue(force: Bool = false) {
         dispatchPrecondition(condition: .onQueue(.main))
         guard Self.enabled, Self.outsideNetworkAllowed, !running else { return }
@@ -127,7 +138,7 @@ final class UpdateCheck: ObservableObject {
         let last = d.double(forKey: Self.lastAttemptKey)
         let wait = d.bool(forKey: Self.lastOKKey) ? Self.interval : Self.retryAfterFailure
         let now = Date().timeIntervalSince1970
-        guard force || last <= 0 || now - last >= wait || now < last else { return }
+        guard force || !checkedOK || last <= 0 || now - last >= wait || now < last else { return }
         if isLive() {     // on air: no network work at all, look again in 10 minutes
             guard !scheduled else { return }
             scheduled = true
@@ -146,19 +157,23 @@ final class UpdateCheck: ObservableObject {
         }
         running = true
         d.set(now, forKey: Self.lastAttemptKey)
-        state = .checking
+        if case .newer = previous {} else { state = .checking }      // a known newer version stays on screen meanwhile
         Self.fetch(current: Self.current) { [weak self] result, offline in
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 self.running = false
                 switch result {
                 case let .some(r):
+                    self.checkedOK = true
                     d.set(true, forKey: Self.lastOKKey)
                     d.set(r.version, forKey: Self.latestKey)
                     d.set(r.url, forKey: Self.urlKey)
                     d.set(r.notes, forKey: Self.notesKey)
                     self.notes = r.notes
+                    d.set(NSNumber(value: r.autoSize), forKey: Self.autoSizeKey)
+                    self.autoSize = r.autoSize
                     self.state = Self.state(latest: r.version, url: r.url, current: Self.current)
+                    self.answered?(r.version)
                 case .none:
                     d.set(false, forKey: Self.lastOKKey)
                     // keep a known result from earlier; otherwise "확인 못 함" / "인터넷에 연결되어 있지 않음"
@@ -195,11 +210,18 @@ final class UpdateCheck: ObservableObject {
     private func loadCache() {
         let d = UserDefaults.standard
         notes = d.string(forKey: Self.notesKey) ?? ""
+        autoSize = (d.object(forKey: Self.autoSizeKey) as? NSNumber)?.int64Value ?? 0
         if let v = d.string(forKey: Self.latestKey), !v.isEmpty {
-            state = Self.state(latest: v, url: d.string(forKey: Self.urlKey) ?? Self.fallbackPage, current: Self.current)
-        } else if d.double(forKey: Self.lastAttemptKey) > 0 {
-            state = .failed
+            state = Self.remembered(latest: v, url: d.string(forKey: Self.urlKey) ?? Self.fallbackPage, current: Self.current)
         }
+    }
+
+    /// 3.0.4: what an earlier launch found out. A newer version is still newer; "up to date" may be over by now,
+    /// so it is not said again before GitHub answered in this launch.
+    static func remembered(latest: String, url: String, current: String) -> State {
+        let s = state(latest: latest, url: url, current: current)
+        if case .newer = s { return s }
+        return .unknown
     }
 
     static func state(latest: String, url: String, current: String) -> State {
@@ -209,7 +231,7 @@ final class UpdateCheck: ObservableObject {
 
     // MARK: - Network (background)
 
-    struct Release { let version: String; let url: String; let notes: String }
+    struct Release { let version: String; let url: String; let notes: String; var autoSize: Int64 = 0 }
 
     /// One GET, 5 s timeout, ephemeral session (no cookies or cache on disk). Completion runs on a
     /// URLSession queue with nil for every kind of failure.
@@ -240,7 +262,11 @@ final class UpdateCheck: ObservableObject {
         if let h = obj["html_url"] as? String, h.hasPrefix("https://github.com/") { page = h }
         var body = (obj["body"] as? String) ?? ""
         if body.count > 4000 { body = String(body.prefix(4000)) + "\n…" }
-        return Release(version: v, url: page, notes: body)
+        // "Update Now" needs both the signed manifest and the file it is about
+        let assets = obj["assets"] as? [[String: Any]] ?? []
+        func size(_ n: String) -> Int64 { (assets.first { $0["name"] as? String == n }?["size"] as? NSNumber)?.int64Value ?? 0 }
+        let auto = size(UpdatePackage.assetName) > 0 ? size(UpdatePackage.fileName(v)) : 0
+        return Release(version: v, url: page, notes: body, autoSize: max(0, auto))
     }
 
     // MARK: - Version numbers (pure; tests/updatecheck)

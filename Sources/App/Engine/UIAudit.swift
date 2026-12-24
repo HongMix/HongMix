@@ -15,7 +15,7 @@ enum UIAudit {
                                "on air", "record", "reset", "초기화", "기본값", "export", "내보내기", "connect", "연결",
                                "닫기", "close", "취소", "cancel", "새 프로젝트", "new project", "열기", "open…", "체험 시작",
                                "start demo", "돌아가기", "back to my project", "go live", "external", "external display", "multicorder",
-                               "upload", "업로드", "install", "설치", "download", "내려받", "update", "업데이트", "github",
+                               "upload", "업로드", "install", "설치", "download", "내려받", "update", "업데이트", "되돌리기", "go back", "github",
                                "website", "웹사이트", "report", "보고", "fullscreen", "전체 화면", "browse", "찾아보기",
                                "choose…", "선택…", "파일", "file", "folder", "폴더", "camera", "카메라 권한", "permission", "권한",
                                "restart", "다시 시작", "relaunch", "send", "보내기", "call", "통화", "fade to black", "ftb"]
@@ -43,6 +43,8 @@ enum UIAudit {
             if let s = attr(e, a) as? String, !s.isEmpty { return s }
         }
         if let p = e as? NSAccessibilityProtocol { for s in [p.accessibilityLabel(), p.accessibilityTitle()] { if let s, !s.isEmpty { return s } } }
+        // a plain text button in a hidden window has no name of its own: the text inside it
+        for c in kids(e) { if role(c) == .staticText { let s = label(c); if !s.isEmpty { return s } } }
         return ""
     }
     private static func enabled(_ e: Any) -> Bool { attr(e, .enabled) as? Bool ?? true }
@@ -106,7 +108,7 @@ enum UIAudit {
         guard let w = NSApp.windows.first(where: { ($0.isVisible || hidden) && ($0.title.localizedCaseInsensitiveContains(window)
                 || ($0.identifier?.rawValue ?? "").localizedCaseInsensitiveContains(window)) }) else { return "no window " + window }
         let all = controls(w)
-        let hits = all.filter { $0.label.localizedCaseInsensitiveContains(match) }
+        let hits = match == "*" ? all : all.filter { $0.label.localizedCaseInsensitiveContains(match) }     // * = the nth button of all
         guard nth >= 1, nth <= hits.count else { return "no match; buttons: " + all.map(\.label).joined(separator: " | ") }
         if frameOnly {
             // where it is, in the window's content points from the top-left (what ClickWindow takes): the element's

@@ -351,8 +351,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         RecoveryModel.shared.loadPending()   // restarted by Backstage: what was live (before anything overwrites it)
+        UpdateInstaller.shared.onLaunch()    // after an update: tell the updater this version is up
         CrashNotice.checkOnLaunch()          // a crash last time: offer the report for a bug report
-        BackstageLink.start()                // crash safety net, from the very start (not after the launch screen)
+        if !UpdateInstaller.shared.proving { BackstageLink.start() }     // crash safety net, from the very start (not after the launch screen)
         AppLanguage.syncSystemLanguage()      // system menus / file panels in the HongMix language (GitHub #7)
         // 3.0.1: tool windows whose title is translated keep the old language once open — retitle them live
         NotificationCenter.default.addObserver(forName: .hongMixLanguageChanged, object: nil, queue: .main) { _ in
@@ -456,10 +457,11 @@ enum AfterLaunch {
         ScrollBench.install()
         HyperDeckEngine.shared.start()
         RecoveryModel.shared.resume(engine)   // restarted after a crash or freeze: bring back what was live
-        UpdateCheck.shared.start { UpdateNotice.onAir }   // 10 s after launch, once per 24 h, never while live
+        UpdateCheck.shared.start { UpdateNotice.onAir }   // 10 s after launch unless the pre-show check asked already, never while live
         FocusGuard.shared.launch {
             if !FirstRunTest.shared.launched(engine), SystemCheck.showAtLaunch { StartupCheckWindow.show(engine: engine) }
         }
+        UpdateInstaller.shared.settled()
     }
 }
 
@@ -554,7 +556,8 @@ enum ProjectIO {
         alert.buttons[1].keyEquivalent = "\r"
         AppLog.info("Quit asked (outputs running: \(live), Replay would be deleted: \(replay)): waiting for the operator")
         NonModalAlert.show(alert, id: "quitWhileLive", replace: true, focus: NSApp.isActive) { r in
-            guard r == .alertFirstButtonReturn else { relaunchAfterQuit = false; AppLog.info("Quit cancelled"); return }
+            guard r == .alertFirstButtonReturn else { relaunchAfterQuit = false; UpdateInstaller.shared.quitCancelled(); AppLog.info("Quit cancelled"); return }
+            if UpdateInstaller.shared.stoppedByShow() { AppLog.info("Update: not now, recording or streaming started"); return }
             // on air, or Replay recorded something, since the question: ask about that
             if !live && engineRef?.anythingGoesOut == true || !replay && quitDeletesReplay { DispatchQueue.main.async { requestQuit() }; return }
             quitConfirmed = true
@@ -576,6 +579,7 @@ enum ProjectIO {
 
     /// Called once on the way out (applicationWillTerminate / the sheet exit path). Never blocks.
     static func spawnRelaunchIfRequested() {
+        if UpdateInstaller.shared.leaving(signal: terminatingFromSignal) { return }     // the updater starts HongMix again
         guard relaunchAfterQuit, !terminatingFromSignal else { return }
         relaunchAfterQuit = false
         let pid = ProcessInfo.processInfo.processIdentifier

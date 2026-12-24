@@ -218,6 +218,7 @@ struct GeneralSettings: View {
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(L("새 버전이 있으면 위쪽 막대에 표시"), isOn: $updateBadge).disabled(!updateCheck)
                 AboutUpdateHint()
+                PreviousVersionRow()
             }
         }
         .formStyle(.grouped)

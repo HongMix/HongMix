@@ -124,7 +124,7 @@ enum APIProcessor {
 
     /// Returns nil on success, or an error message.
     /// Test hooks and diagnostics: they click, read or write anywhere, so only from this Mac.
-    static let localOnly: Set<String> = ["testcaptionline", "testreplayclear", "testfirstrun", "testreplaydelaypending", "testreplaytrace", "testclipclock", "testencodeload", "testencodertest", "testrecordingstop", "testpressbutton", "testreplaycamframes", "testguestreturn", "testvptzdrive", "testvptzbox", "testwindowids", "testslowdisk", "testblockmain", "scrollwindowtoend", "testfeatureoff", "nonmodalpress", "testrestorebackup", "testguestcall", "titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
+    static let localOnly: Set<String> = ["testupdate", "testcaptionline", "testreplayclear", "testfirstrun", "testreplaydelaypending", "testreplaytrace", "testclipclock", "testencodeload", "testencodertest", "testrecordingstop", "testpressbutton", "testreplaycamframes", "testguestreturn", "testvptzdrive", "testvptzbox", "testwindowids", "testslowdisk", "testblockmain", "scrollwindowtoend", "testfeatureoff", "nonmodalpress", "testrestorebackup", "testguestcall", "titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
                                          "snapshotview", "clickwindow", "dragwindow", "snapshotwindow",
                                          "testscreenschanged", "showfocusapproval", "avsyncopen", "avsyncclose",
                                          "testreframeoutput", "keywindow", "typewindow", "doubleclickwindow",
@@ -1746,6 +1746,17 @@ enum APIProcessor {
             return FirstRunTest.shared.test(value.lowercased())
         case "testreplayclear":      // 3.0.2 QC hook: the button "Delete all recorded footage and events" of the Replay settings
             return MainActor.assumeIsolated { ReplayEngine.shared.clickClearAll() }
+        case "testupdate":           // 3.0.4, QC hook: Value=state|start|cancel|install|later|back — what the update bar's buttons call
+            let u = UpdateInstaller.shared
+            switch value {
+            case "start": u.start()
+            case "cancel": u.cancel()
+            case "install": u.install()
+            case "later": u.later = true
+            case "back": u.goBack()
+            default: break
+            }
+            return "\(u.phase) result=\(u.result.map { "\($0.from)>\($0.to)" } ?? "-") previous=\(u.previous ?? "-") offered=\(UpdateCheck.shared.newerNotDismissed?.version ?? "-") auto=\(UpdateCheck.shared.autoSize) later=\(u.later)"
         case "testpressbutton":      // 3.0.2 QC hook: Value=window|label part|n — that button pressed via accessibility
             let p = value.split(separator: "|").map { String($0).trimmingCharacters(in: .whitespaces) }
             guard p.count >= 2 else { return "Value=window|label part[|n]" }
@@ -1867,7 +1878,7 @@ enum APIProcessor {
             // from inside the app (points from the content's top-left). Never moves the real pointer.
             let p = value.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
             guard p.count >= 3, let x = dbl(p[1]), let y = dbl(p[2]),
-                  let w = NSApp.windows.first(where: { $0.isVisible && (p[0] == "sheet" ? $0.isSheet : $0.title.localizedCaseInsensitiveContains(p[0])) }),
+                  let w = NSApp.windows.first(where: { ($0.isVisible || NSApp.isHidden) && (p[0] == "sheet" ? $0.isSheet : $0.title.localizedCaseInsensitiveContains(p[0])) }),
                   let cv = w.contentView else { return "Value=title,x,y[,x2,y2]" }
             func at(_ x: Double, _ y: Double) -> NSPoint { cv.convert(NSPoint(x: x, y: cv.isFlipped ? y : cv.bounds.height - y), to: nil) }
             func ev(_ t: NSEvent.EventType, _ pt: NSPoint) -> NSEvent? {

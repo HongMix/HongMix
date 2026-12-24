@@ -8,7 +8,7 @@ enum StartupCheckWindow {
 
     static func show(engine: SwitcherEngine) {
         if let w = window {
-            if FirstRunTest.shared.phase == nil { SystemCheck.shared.run(recordFolder: recordFolder(engine)) }
+            if FirstRunTest.shared.phase == nil { check(engine) }
             if FirstRunTest.showsWindow { w.makeKeyAndOrderFront(nil) }
             return
         }
@@ -41,7 +41,8 @@ enum StartupCheckWindow {
     }
     private static func check(_ engine: SwitcherEngine) {
         SystemCheck.shared.run(recordFolder: recordFolder(engine))
-        UpdateCheck.shared.checkIfDue()     // at most once per 24 h, off the main thread
+        UpdateInstaller.shared.later = false
+        UpdateCheck.shared.checkIfDue(force: true)     // now, not 10 s after launch; off the main thread
     }
     /// 3.0.2: the welcome and the measuring are over.
     static func introDone(_ engine: SwitcherEngine) {
@@ -79,6 +80,7 @@ struct StartupCheckView: View {
         return VStack(spacing: 0) {
             header
             if !warnings.isEmpty { warningBar(warnings) }
+            UpdateBanner()      // 3.0.4: up here, where it is seen without scrolling
             // 3.0.1: recent projects beside the full check (right column), or above it when the window is narrow
             GeometryReader { g in
                 if g.size.width >= 1060 {

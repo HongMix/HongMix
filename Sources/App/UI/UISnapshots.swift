@@ -32,6 +32,30 @@ enum UISnapshots {
             upd.forced = forced
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { upd.forced = nil }
             return view(StartupCheckView(onClose: {}).environment(engine), size: NSSize(width: 820, height: 900), to: path)
+        // 3.0.4: "updatebar:offer|down|check|ready|live|done|back|<failure>[:width]" — every state of the update bar (made up)
+        case let n where n.hasPrefix("updatebar:"):
+            let a = n.split(separator: ":").map(String.init), k = a.count > 1 ? a[1] : "offer"
+            let s = UpdateState(phase: .started, from: k == "back" ? "3.0.4" : "3.0.3", to: k == "back" ? "3.0.3" : "3.0.4", toBuild: "1", revert: k == "back", reason: nil)
+            let p: UpdateInstaller.Phase
+            switch k {
+            case "down": p = .downloading(done: 125_000_000, total: 201_000_000)
+            case "check": p = .checking
+            case "ready": p = .ready("3.0.4")
+            case "network": p = .failed(.network)
+            case "file": p = .failed(.file)
+            case "space": p = .failed(.space)
+            case "place": p = .failed(.place)
+            case "copy": p = .failed(.copy)
+            case "onair": p = .failed(.onAir)
+            case "replace": p = .failed(.update(.replace))
+            case "crash": p = .failed(.update(.crash))
+            case "quit": p = .failed(.update(.quit))
+            default: p = .idle
+            }
+            UpdateInstaller.shared.forced = (p, k == "done" || k == "back" ? s : nil, k == "live" ? "REC" : nil)
+            UpdateCheck.shared.forced = .newer(version: "3.0.4", url: UpdateCheck.fallbackPage)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { UpdateInstaller.shared.forced = nil; UpdateCheck.shared.forced = nil }
+            return view(UpdateBanner().frame(width: CGFloat(a.count > 2 ? Double(a[2]) ?? 760 : 760)).background(Color(white: 0.12)), size: nil, to: path)
         // 2.9.1: FX settings popover per kind ("fxeditor:gate" …), first input with audio, read-only copy of its FX
         case let n where n.hasPrefix("fxeditor"):
             let k = PluginKind(rawValue: String(n.split(separator: ":").last ?? "")) ?? .gate
