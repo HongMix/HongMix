@@ -46,7 +46,7 @@ final class ClosedCaptionFeed {
     /// A finished (final) line from the recogniser.
     func finished(_ text: String) {
         guard let e = engine else { return }
-        let outs = e.outputs.filter { $0.ccActive }
+        let outs = e.outputs.filter { $0.ccActive && !e.showsDelay($0) }
         guard !outs.isEmpty else { return }
         let original = outs.filter { $0.config.ccSource != Source.translation.rawValue }
         if !original.isEmpty, CEA608.supports(language: e.captions.settings.language) { send(text, to: original) }
@@ -89,7 +89,8 @@ final class ClosedCaptionFeed {
         let pairs = CEA608.encodeLine(text, start: true)
         guard !pairs.isEmpty else { return }
         var any = false
-        for o in outs {
+        // whatever sends (live, translated, test): an output with a delayed picture gets none, the words would run ahead of it
+        for o in outs where engine?.showsDelay(o) != true {
             switch o.pushCC(pairs) {
             case .sent: lastSent[o.config.id] = Date(); any = true
             case .skipped: skipped += 1

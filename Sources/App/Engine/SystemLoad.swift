@@ -32,11 +32,19 @@ final class SystemLoad: ObservableObject {
         let r = Self.ramUsedBytes()
         let a = Self.appFootprint()
         DispatchQueue.main.async {
-            if let c { self.cpu = c }
-            self.gpu = g
-            self.ramUsed = r
-            self.appRAM = a
+            // #153: publish only what changes on screen (SystemLoadChips is the only reader: whole %, 0.1 GB, warnings)
+            if let c, Self.shown(c, warn: 80) != Self.shown(self.cpu, warn: 80) { self.cpu = c }
+            if g.map({ Self.shown($0, warn: 85) }) != self.gpu.map({ Self.shown($0, warn: 85) }) { self.gpu = g }
+            let gb = 1_073_741_824.0, ramWarn = self.ramTotal * 0.9
+            if String(format: "%.1f", r / gb) != String(format: "%.1f", self.ramUsed / gb)
+                || (r > ramWarn) != (self.ramUsed > ramWarn) { self.ramUsed = r }
+            if String(format: "%.1f", a / gb) != String(format: "%.1f", self.appRAM / gb) { self.appRAM = a }
         }
+    }
+
+    /// A percentage as the chip shows it: the whole number and whether it is orange.
+    private static func shown(_ v: Double, warn: Double) -> String {
+        String(format: "%.0f", v) + (v > warn ? "!" : "")
     }
 
     /// Busy share of all cores since the previous sample.

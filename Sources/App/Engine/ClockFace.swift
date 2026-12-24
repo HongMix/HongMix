@@ -62,7 +62,7 @@ struct ClockSettings: Codable, Equatable {
         background = (try? c.decode(String.self, forKey: .background)) ?? d.background
         showDate = (try? c.decode(Bool.self, forKey: .showDate)) ?? d.showDate
         dateFormat = (try? c.decode(String.self, forKey: .dateFormat)) ?? d.dateFormat
-        countdownSeconds = (try? c.decode(Double.self, forKey: .countdownSeconds)) ?? d.countdownSeconds
+        countdownSeconds = min(max((try? c.decode(Double.self, forKey: .countdownSeconds)) ?? d.countdownSeconds, 0), 360_000)
         countdownTo = (try? c.decode(String.self, forKey: .countdownTo)) ?? d.countdownTo
     }
     func encode(to encoder: Encoder) throws {

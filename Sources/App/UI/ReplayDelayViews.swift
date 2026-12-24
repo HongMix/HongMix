@@ -32,16 +32,18 @@ enum ReplayDelayUnits {
 struct ReplayModePicker: View {
     @ObservedObject var replay = ReplayEngine.shared
     let channel: Int
+    let locked: Bool
     var body: some View {
         Picker("", selection: Binding(get: { replay.settings.delayMode[channel] },
                                       set: { replay.setDelayMode(channel, $0) })) {
             Text(L("리플레이")).tag(false)
-            Text(L("단순 지연")).tag(true)
+            Text(L("딜레이")).tag(true)
         }
         .pickerStyle(.segmented)
         .labelsHidden()
         .fixedSize()
-        .help(L("리플레이: 지금과 같은 리플레이 덱 · 단순 지연: 같은 녹화를 '지금 − N'에 이어서 재생 (인코더·디스크 추가 없음)"))
+        .disabled(locked)     // Lock holds the mode too
+        .help(L("리플레이 · 장면 찾기, 느린 재생\n딜레이 · 정한 시간만큼 늦게 내보내기"))
     }
 }
 
@@ -101,7 +103,7 @@ struct ReplayDelayPair: View {
     private var output: InputSource? { engine.inputs.first { ($0 as? ReplayInput)?.channel == channel } }
 
     var body: some View {
-        let onAir = output.map { engine.isOnAir($0.id) } ?? false
+        let tag = replay.delayAirTag(channel), onAir = tag != nil
         let src = source, out = output
         let mixer = engine.audioMixer
         let behind = ReplayText.duration(Double(ui.distance) / max(1, replay.frameRate))
@@ -115,7 +117,7 @@ struct ReplayDelayPair: View {
                          onAir: false, fps: 15,
                          frame: { src?.currentFrame() },
                          level: { src.flatMap { mixer.meter(for: $0.id) } ?? (0, 0) }, width: w)
-            DelayPicture(title: Lf("나가는 영상 · %@ 전", behind) + (onAir ? " · PGM" : ""),
+            DelayPicture(title: Lf("나가는 영상 · %@ 전", behind) + (tag.map { " · " + $0 } ?? ""),
                          burn: "\(replay.timecode(ui.position)) · \(replay.recordedClockTimecode(ui.position))",
                          onAir: onAir, fps: 30,
                          frame: { replay.deckSlots[channel].latest() },
@@ -155,9 +157,9 @@ struct ReplayDelayDistance: View {
                 .lineLimit(1).fixedSize()
             Spacer(minLength: 4)
             if ui.held {
-                Text(L("멈춤 — 지연이 늘어나는 중")).font(.system(size: 10, weight: .semibold)).foregroundColor(.yellow).lineLimit(1)
+                Text(L("멈춤 — 딜레이가 늘어나는 중")).font(.system(size: 10, weight: .semibold)).foregroundColor(.yellow).lineLimit(1)
             } else if ui.building {
-                Text(Lf("지연 쌓는 중 → %@", ReplayText.duration(Double(ui.target) / max(1, replay.frameRate))))
+                Text(Lf("딜레이 쌓는 중 → %@", ReplayText.duration(Double(ui.target) / max(1, replay.frameRate))))
                     .font(.system(size: 10, weight: .semibold)).foregroundColor(.yellow).lineLimit(1)
             }
         }
@@ -186,16 +188,16 @@ struct ReplayDelayTransport: View {
     var body: some View {
         HStack(spacing: 6) {
             key(ui.held ? L("▶ 이어서") : L("⏸ 멈춤"), ui.held ? Color.yellow.opacity(0.45) : ReplayKey.neutral,
-                help: L("멈춤: 화면을 멈추고 지연을 늘립니다 · 이어서: 멈춘 곳부터 다시 재생")) { replay.delayHold(channel) }
-            key(koEn("−10초", "−10 s"), help: L("지연 10초 줄이기 (앞으로 건너뜀)")) { replay.delayNudge(channel, seconds: -10) }
-            key(koEn("+10초", "+10 s"), help: L("지연 10초 늘리기 (녹화가 남아 있는 만큼)")) { replay.delayNudge(channel, seconds: 10) }
-            key("LIVE", Theme.program.opacity(0.55), help: L("지연 없이 실시간으로 (PGM 에 나가는 중이면 먼저 묻습니다)")) {
+                help: L("멈춤: 화면을 멈추고 딜레이를 늘립니다 · 이어서: 멈춘 곳부터 다시 재생")) { replay.delayHold(channel) }
+            key(koEn("−10초", "−10 s"), help: L("딜레이 10초 줄이기 (앞으로 건너뜀)")) { replay.delayNudge(channel, seconds: -10) }
+            key(koEn("+10초", "+10 s"), help: L("딜레이 10초 늘리기 (녹화가 남아 있는 만큼)")) { replay.delayNudge(channel, seconds: 10) }
+            key("LIVE", Theme.program.opacity(0.55), help: L("딜레이 없이 실시간으로 (출력에 나가는 중이면 먼저 묻습니다)")) {
                 replay.delayLive(channel)
             }
             .disabled(ui.target == 0 && !ui.held)
             // the Monitor tab too: an icon alone read as a dead button
             key(ui.locked ? L("🔒 잠김") : L("🔒 잠금"), ui.locked ? Color.orange.opacity(0.55) : ReplayKey.neutral,
-                help: L("잠금: 지연 값·멈춤·LIVE 를 실수로 바꾸지 않게 막습니다")) { replay.setDelayLocked(channel, !ui.locked) }
+                help: L("잠금: 딜레이 값·멈춤·LIVE 를 실수로 바꾸지 않게 막습니다")) { replay.setDelayLocked(channel, !ui.locked) }
         }
         .disabled(!replay.recording)
     }
@@ -229,7 +231,7 @@ struct ReplayDelayValueRow: View {
                 Text(live.status.delayMax.map { Lf("최대 %@", ReplayText.duration($0)) } ?? " ")
                     .font(.system(size: 10).monospacedDigit()).foregroundColor(.secondary)
                     .lineLimit(1).fixedSize()
-                    .help(L("단순 지연 최대 = 리플레이 버퍼가 지금 보관할 수 있는 시간 (남은 공간 − 여유, 최대 용량) − 90초"))
+                    .help(L("딜레이 최대 = 리플레이 버퍼가 지금 보관할 수 있는 시간 (남은 공간 − 여유, 최대 용량) − 90초"))
             }
             Spacer(minLength: 0)
         }
@@ -260,7 +262,7 @@ struct ReplayDelayPendingBox: View {
                     Button("LIVE") { replay.delayLive(channel, confirmed: true) }
                     Button(L("취소")) { replay.delayPending[channel] = nil }
                 case .mode(let on):
-                    Button(on ? L("단순 지연으로") : L("리플레이로")) { replay.setDelayMode(channel, on, confirmed: true) }
+                    Button(on ? L("딜레이로") : L("리플레이로")) { replay.setDelayMode(channel, on, confirmed: true) }
                     Button(L("취소")) { replay.delayPending[channel] = nil }
                 case .tooBig(_, _, _, let mx):
                     if mx >= ReplayEngine.delayMinSeconds {
@@ -287,19 +289,55 @@ struct ReplayDelayPendingBox: View {
     private func text(_ p: ReplayDelayPending) -> String {
         switch p {
         case .change(let s):
-            return Lf("이 채널은 PGM 에 나가는 중입니다. 지연을 바꾸면 화면이 건너뜁니다 (새 지연 %@).", ReplayText.duration(s))
+            return Lf("이 채널은 지금 출력에 나가는 중입니다. 딜레이를 바꾸면 화면이 건너뜁니다 (새 딜레이 %@).", ReplayText.duration(s))
         case .live:
-            return L("이 채널은 PGM 에 나가는 중입니다. LIVE 로 바꾸면 지연된 부분을 건너뛰고 실시간 화면이 나갑니다.")
+            return L("이 채널은 지금 출력에 나가는 중입니다. LIVE 로 바꾸면 딜레이 구간을 건너뛰고 실시간 화면이 나갑니다.")
         case .mode(let on):
-            return on ? L("이 채널은 PGM 에 나가는 중입니다. 단순 지연으로 바꾸면 화면이 지연된 시점으로 건너뜁니다.")
-                      : L("이 채널은 PGM 에 나가는 중입니다. 리플레이로 바꾸면 지연 없이 실시간 화면이 나갑니다.")
+            return on ? L("이 채널은 지금 출력에 나가는 중입니다. 딜레이로 바꾸면 화면이 딜레이 시점으로 건너뜁니다.")
+                      : L("이 채널은 지금 출력에 나가는 중입니다. 리플레이로 바꾸면 딜레이 없이 실시간 화면이 나갑니다.")
         case .tooBig(_, _, let usable, let mx) where mx < ReplayEngine.delayMinSeconds:
-            return Lf("지금 리플레이 디스크에 지연을 담을 공간이 없습니다 (보관 가능 %@). 공간을 비우거나 리플레이 설정 › 저장 위치를 바꾸세요.",
+            return Lf("지금 리플레이 디스크에 딜레이를 담을 공간이 없습니다 (보관 가능 %@). 공간을 비우거나 리플레이 설정 › 저장 위치를 바꾸세요.",
                       OutputConfig.bytesText(usable))
         case .tooBig(let s, let need, let usable, let mx):
-            return Lf("리플레이 버퍼에 담을 수 없습니다 — %@ 지연에 %@ 필요, 지금 보관 가능 %@. 최대 지연은 %@입니다 (리플레이 설정 › 저장 위치).",
+            return Lf("리플레이 버퍼에 담을 수 없습니다 — %@ 딜레이에 %@ 필요, 지금 보관 가능 %@. 최대 딜레이는 %@입니다 (리플레이 설정 › 저장 위치).",
                       ReplayText.duration(s), OutputConfig.bytesText(need), OutputConfig.bytesText(usable), ReplayText.duration(mx))
         }
+    }
+}
+
+extension ReplayEngine {
+    /// The Stop recording / Delete all buttons. A locked Delay refuses (the text to show); one that goes out asks first,
+    /// because its picture would freeze. The API does not ask.
+    func clickStopRecording() -> String? {
+        askFreeze(L("딜레이가 출력에 나가는 중입니다. 리플레이 녹화를 멈출까요?"),
+                  L("딜레이 화면이 그 자리에서 멈춥니다. 아직 안 나간 장면은 나오지 않습니다."), L("녹화 멈추기")) { $0.stopRecording() }
+    }
+    func clickClearAll() -> String? {
+        askFreeze(L("딜레이가 출력에 나가는 중입니다. 녹화를 모두 삭제할까요?"),
+                  L("아직 안 나간 장면도 지워지고 딜레이가 처음부터 다시 쌓입니다. 그동안 화면이 멈춥니다."), L("모두 삭제")) { $0.clearAll() }
+    }
+
+    private func askFreeze(_ title: String, _ info: String, _ button: String, _ go: @escaping (ReplayEngine) -> Void) -> String? {
+        if let t = lockedText { return t }
+        guard (0..<2).contains(where: { isDelay($0) && delayOnAir($0) }) else { go(self); return nil }
+        let a = NSAlert()
+        a.alertStyle = .warning
+        a.messageText = title
+        a.informativeText = info
+        let yes = a.addButton(withTitle: button), cancel = a.addButton(withTitle: L("취소"))
+        yes.keyEquivalent = ""
+        cancel.keyEquivalent = "\r"          // Return = Cancel
+        yes.hasDestructiveAction = true
+        let gen = engine?.projectGeneration
+        NonModalAlert.show(a, id: "replayFreeze", replace: true, focus: true) { [weak self] r in
+            // answered late: locked meanwhile, or another project is open: nothing happens
+            guard r == .alertFirstButtonReturn, let self, self.engine?.projectGeneration == gen, self.lockedDelay == nil else { return }
+            go(self)
+        }
+        return nil
+    }
+    private var lockedText: String? {
+        lockedDelay.map { Lf("딜레이 %@ 잠김. 먼저 잠금을 푸세요.", $0 == 0 ? "A" : "B") }
     }
 }
 
@@ -310,10 +348,14 @@ struct ReplayDelayNeedsRecording: View {
     var body: some View {
         VStack(spacing: 8) {
             Image(systemName: "record.circle").font(.system(size: 26)).foregroundColor(.secondary)
-            Text(L("리플레이 녹화가 꺼져 있습니다. 단순 지연은 리플레이 녹화(CAM 1–4)를 '지금 − N'에서 읽어 내보냅니다."))
+            Text(L("리플레이 녹화가 꺼져 있습니다. 딜레이는 리플레이 녹화(CAM 1–4)를 '지금 − N'에서 읽어 내보냅니다."))
                 .font(.system(size: 12)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-            Button(L("리플레이 녹화 시작")) { message = replay.startRecording() }
-                .controlSize(.large)
+            Button(L("리플레이 녹화 시작")) {
+                guard let e = replay.engine else { return }
+                e.clickStartReplay(at: .replayDelay) { message = $0 }
+            }
+            .controlSize(.large)
+            .encodeWarning(at: .replayDelay, radius: 6)
             if replay.settings.assignedCount == 0 {
                 Text(L("먼저 아래 REPLAY SOURCES 에서 CAM 소스를 고르세요.")).font(.caption).foregroundColor(.orange)
             }
@@ -344,7 +386,7 @@ struct ReplayDelayDeck: View {
                 ReplayCamButtons(channel: channel, ui: ui)
                 ReplayDelayDistance(ui: ui)
             }
-            ReplayDelayValueRow(title: L("지연 시간"), text: $text, unit: $unit, disabled: ui.locked) { s in
+            ReplayDelayValueRow(title: L("딜레이 시간"), text: $text, unit: $unit, disabled: ui.locked) { s in
                 replay.settings.delayUnits[channel] = unit
                 replay.applyDelay(channel, seconds: s)
             }
@@ -355,7 +397,7 @@ struct ReplayDelayDeck: View {
             HStack(spacing: 6) {
                 Button("Mark In") { replay.markIn(channel: channel) }
                 Button("Mark Out") { message = replay.markOut(channel: channel) }
-                Text(L("지연된 화면 위치에 클립 표시 → 아래 이벤트로")).font(.system(size: 10)).foregroundColor(.secondary)
+                Text(L("딜레이 화면 위치에 클립 표시 → 아래 이벤트로")).font(.system(size: 10)).foregroundColor(.secondary)
                     .lineLimit(1).minimumScaleFactor(0.85)
                 Spacer(minLength: 0)
             }
@@ -391,6 +433,7 @@ struct ReplayDelayDeck: View {
 struct ReplayMonitorTab: View {
     @ObservedObject var replay = ReplayEngine.shared
     @ViewState private var text = "10"
+    @ViewState private var note: String?        // why Replay recording did not start
     @ViewState private var unit = 1
     @ViewState private var loaded = false
 
@@ -408,7 +451,7 @@ struct ReplayMonitorTab: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            ReplayDelayValueRow(title: L("두 채널에 같은 지연 적용"), text: $text, unit: $unit,
+            ReplayDelayValueRow(title: L("두 채널에 같은 딜레이 적용"), text: $text, unit: $unit,
                                 disabled: !replay.settings.delayMode.contains(true) || !replay.recording) { s in
                 for c in 0..<2 where replay.settings.delayMode[c] { replay.settings.delayUnits[c] = unit }
                 _ = replay.applyDelayBoth(seconds: s)
@@ -417,7 +460,7 @@ struct ReplayMonitorTab: View {
             .background(RoundedRectangle(cornerRadius: 6).fill(Color(white: 0.12)))
             ReplayLive { live in
                 if live.status.delayWarning == nil && !replay.delayPending.contains(where: { $0 != nil }) {
-                    Text(L("리플레이 모드인 채널은 여기서 \"리플레이 중\"으로 표시됩니다. 지연 값·멈춤·LIVE 는 채널마다 따로입니다."))
+                    Text(L("리플레이 모드인 채널은 여기서 \"리플레이 중\"으로 표시됩니다. 딜레이 값·멈춤·LIVE 는 채널마다 따로입니다."))
                         .font(.caption).foregroundColor(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -436,10 +479,10 @@ struct ReplayMonitorTab: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
                 Text(c == 0 ? L("채널 A") : L("채널 B")).font(.system(size: 13, weight: .heavy))
-                Text("· CAM \(ui.camera + 1) · " + (ui.delay ? L("단순 지연") : L("리플레이")))
+                Text("· CAM \(ui.camera + 1) · " + (ui.delay ? L("딜레이") : L("리플레이")))
                     .font(.system(size: 12, weight: .semibold)).foregroundColor(.secondary)
                 Spacer()
-                ReplayModePicker(channel: c)
+                ReplayModePicker(channel: c, locked: ui.delay && ui.locked)
             }
             .lineLimit(1)
             if !ui.delay {
@@ -449,7 +492,9 @@ struct ReplayMonitorTab: View {
                     .background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.5)))
                 ReplayCamButtons(channel: c, ui: ui)
             } else if !replay.recording {
-                ReplayDelayNeedsRecording(message: .constant(nil))
+                ReplayDelayPendingBox(channel: c)
+                ReplayDelayNeedsRecording(message: $note)
+                if let note { Label(note, systemImage: "exclamationmark.triangle.fill").font(.system(size: 11)).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true) }
             } else {
                 ReplayDelayPair(channel: c, ui: ui)
                 ReplayCamButtons(channel: c, ui: ui)

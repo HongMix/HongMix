@@ -7,7 +7,7 @@ import Foundation
 /// meters, fader 9 = Master, BANK / CHANNEL buttons page through more than 8 inputs. Main thread.
 final class MackieControl: ObservableObject {
     @Published var enabled = UserDefaults.standard.object(forKey: "mackieEnabled") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(enabled, forKey: "mackieEnabled"); sent.removeAll() }
+        didSet { UserDefaults.standard.set(enabled, forKey: "mackieEnabled"); sent.removeAll(); updateRate() }
     }
     /// MIDI port of the surface; "" = find an X-Touch / Mackie by name. Network MIDI (RTP-MIDI,
     /// macOS "MIDI Network Setup") shows up as a session port with its own name: pick it here.
@@ -41,7 +41,21 @@ final class MackieControl: ObservableObject {
         router = r
         engine = e
         r.onBatch = { [weak self] in self?.handle($0) ?? IndexSet() }
-        let t = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in self?.tick() }
+        schedule()
+    }
+
+    /// #153: no surface, or turned off and already blanked: only the once-a-second look for one is left.
+    private var slow = false
+    private func updateRate() {
+        let idle = dest == 0 || (!enabled && !shown)
+        guard timer != nil, idle != slow else { return }
+        slow = idle
+        schedule()
+    }
+
+    private func schedule() {
+        timer?.invalidate()
+        let t = Timer(timeInterval: slow ? 1 : 0.05, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(t, forMode: .common)   // keeps running while a menu is open or a dialog is up
         timer = t
     }
@@ -124,7 +138,8 @@ final class MackieControl: ObservableObject {
     private func tick() {
         // the device list once a second (plugging a surface in shows within a second); off or no surface: nothing else
         ticks += 1
-        if ticks % 20 == 1 { findSurface() }
+        if slow || ticks % 20 == 1 { findSurface() }
+        defer { updateRate() }
         if !enabled, shown, dest != 0, let t = router?.transport {
             shown = false
             t.send((0..<9).map { Mackie.fader(strip: $0, 0) } + (Mackie.Button.allLEDs + [.f1]).map { Mackie.led($0, .off) }

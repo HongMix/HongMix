@@ -114,6 +114,7 @@ struct EngineOptionsSettings: View {
     @AppStorage(OutputChannel.deckLinkScheduledKey) private var dlScheduled = false
     @AppStorage(DeckLinkHotplug.key) private var dlHotplug = false
     @AppStorage(InputFrameSync.key) private var frameSync = false
+    @AppStorage(InputFrameSync.captureKey) private var captureSync = InputFrameSync.captureDefault
     @AppStorage(AudioBlockClock.key) private var ownClock = false
     @AppStorage(SwitcherEngine.singleGPUWaitKey) private var singleGPUWait = false
     @AppStorage(AudioUnderflow.concealKey) private var concealUnderflow = true      // 248: on by default
@@ -154,6 +155,11 @@ struct EngineOptionsSettings: View {
                         .help(L("출력이 켜져 있으면 먼저 종료할지 묻습니다."))
                 }
             }
+            Section(L("캡처 카드 · 카메라")) {
+                Toggle(L("입력 프레임 싱크"), isOn: $captureSync)
+                Text(L("장면이 고르지 않게 들어와도 반복과 건너뜀을 줄입니다. 화면이 최대 1프레임 늦어집니다. 입력을 다시 열면 적용됩니다."))
+                    .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             Section(L("녹화 · 출력")) {
                 Toggle(L("녹화 실패 시 새 파일로 자동 재시작"), isOn: $recordAutoRetry)
                 Text(L("디스크 쓰기 오류로 녹화가 멈추면 2·5·10초 뒤 새 파일로 다시 시작합니다 (최대 5번). 직접 정지하면 다시 시작하지 않습니다."))
@@ -170,7 +176,7 @@ struct EngineOptionsSettings: View {
                 Text(L("NDI 입력을 BGRA 대신 UYVY(4:2:2)로 받아 입력마다 메모리와 복사량을 절반으로 줄입니다. 알파가 있는 소스는 그대로 BGRA로 받습니다. NDI 입력을 다시 시작하면 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(isOn: $frameSync.offGuard("framesync")) { untested(L("입력 프레임 싱크 (실험적)")) }
-                Text(L("입력 프레임이 틱 경계에 걸려 반복·건너뜀이 생길 때 고르는 시점을 반 프레임 옮깁니다. 입력마다 프레임 2장을 더 씁니다. 앱을 다시 시작하면 적용됩니다."))
+                Text(L("입력 프레임이 틱 경계에 걸려 반복·건너뜀이 생길 때 고르는 시점을 반 프레임 옮깁니다. 캡처 카드와 카메라는 위의 설정을 따릅니다. 입력마다 프레임 2장을 더 씁니다. 앱을 다시 시작하면 적용됩니다."))
                     .font(.caption).foregroundColor(.secondary)
                 Toggle(isOn: $singleGPUWait.offGuard("singlegpuwait")) { untested(L("GPU 대기 한 번 (실험적)")) }
                 Text(L("Program·Preview·버스·디스플레이가 패스마다가 아니라 프레임마다 한 번만 GPU를 기다립니다. 렌더는 조금 빨라지지만, 시험에서 NDI로 되돌려 받는 소리의 끊김이 늘었습니다. 앱을 다시 시작하면 적용됩니다."))

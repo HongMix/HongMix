@@ -240,7 +240,7 @@ struct DisplaySettingsPanel: View {
                 .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
-        .frame(width: 520)
+        .frame(width: 610)      // room for names such as "Built-in Retina Display"
     }
 
     // MARK: Monitors

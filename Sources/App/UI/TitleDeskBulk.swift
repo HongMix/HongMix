@@ -68,8 +68,9 @@ struct TitleDeskBulkSheet: View {
                     }
                     .labelsHidden().frame(width: 300)
                     if target == nil {
-                        TitleGallery(selection: $design)
+                        TitleGallery(selection: $design, compact: true)
                             .frame(width: 420, height: 230)
+                            .clipped()
                     }
                     if columns > 0 && !fieldIDs.isEmpty {
                         Text(L("칸 → 필드")).font(.caption.bold()).padding(.top, 4)

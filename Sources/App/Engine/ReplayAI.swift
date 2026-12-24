@@ -27,6 +27,7 @@ enum ReplayCaps {
     /// Hardware ProRes encoder (M1 Pro/Max/Ultra, M2 and later). Without it VideoToolbox encodes
     /// ProRes on the CPU, which is not suitable for 4 cameras.
     static let proResHardware: Bool = {
+        if getenv("HONGMIX_QC_NOPRORES") != nil { return false }        // QC: as on a base M1
         var list: CFArray?
         guard VTCopyVideoEncoderList(nil, &list) == noErr, let items = list as? [NSDictionary] else { return false }
         return items.contains { d in

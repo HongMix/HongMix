@@ -72,6 +72,7 @@ typedef struct {
     int low_latency;      // nobuffer / small probe for live
     int hwaccel;          // try VideoToolbox decode
     int timeout_ms;       // no-data timeout before reconnect (live), 0 = 5000
+    int catch_up;         // live: 1 = a late picture does not move the clock unless the stream stays late (livePictureClock)
 } mc_input_config;
 
 mc_input *mc_input_open(const mc_input_config *cfg, mc_callbacks cb);
@@ -81,6 +82,14 @@ void mc_input_restart(mc_input *in);       // seek to start (files)
 void mc_input_note_program_tick(int64_t due_ns, int64_t frame_ns);
 /* QC: mode 0 normal, 1 never align (start at phase_us after a tick), 2 start there, then align; drift_ppm = file clock error. */
 void mc_input_test_clip_clock(int mode, int phase_us, int drift_ppm);
+/* QC: the way of every live picture, from the socket to the render tick that used it. Only with HONGMIX_PIC_TRACE=<file.csv> in the
+   environment; without it one int is read per call and nothing is written. Kinds: 1 demuxed, 2 decoded, 3 due, 4 stored, 5 picked, 6 tick. */
+extern int mc_pic_trace_flag;
+void mc_pic_trace_write(int kind, int64_t pts_us, int64_t a, int64_t b);
+static inline int mc_pic_trace_on(void) { return mc_pic_trace_flag; }
+static inline void mc_pic_trace(int kind, int64_t pts_us, int64_t a, int64_t b) {
+    if (mc_pic_trace_flag) mc_pic_trace_write(kind, pts_us, a, b);
+}
 void mc_input_set_paused(mc_input *in, int paused);  // files: pause/resume playback
 void mc_input_set_loop(mc_input *in, int loop);
 void mc_input_seek(mc_input *in, int64_t position_us);              // files
@@ -180,8 +189,8 @@ typedef struct {
                                   // Falls back to capped VBR with a warning when the encoder can't do CBR.
     int cc608;                    // 3.0.2 (#143): CEA-608 closed captions in H.264 (A/53 SEI), fed by mc_output_push_cc.
                                   // 0 = off (default): the output is exactly as before.
-    int priority;                 // 3.0.2: who keeps every picture when the encoder cannot keep up: 2 = Replay and
-                                  // Program recordings, 1 = streams, 0 = everything else (gives way first),
+    int priority;                 // 3.0.2: who keeps every picture when the encoder cannot keep up: 3 = the Program
+                                  // recording, 2 = streams and Simple Delay's cameras, 1 = Replay, 0 = everything else (gives way first),
                                   // -1 = offline render (never gives way, never makes others)
 } mc_output_config;
 
@@ -208,6 +217,9 @@ typedef struct {
     int64_t frames_lost;      // pictures handed over that did not get out (>= frames_dropped)
     int64_t frames_unpushed;  // ticks no picture was handed over for (the render thread skipped them)
     int64_t frames_offline;   // streams: pictures made while the connection was down
+    int64_t lost_encode, lost_write;  // of frames_dropped: the encoder was busy / a file was being written (the rest: not known)
+    int64_t write_waiting_bytes;      // files: encoded and waiting for the disk
+    int write_behind_ms, write_behind_most_ms;        // how long the oldest of it has waited (now / most)
     int close_errors;         // finished files (also parts of a split recording, backups) whose end could not be written
     int64_t audio_lost;       // sound (frames of 48 kHz) thrown away because the encoder or the disk was behind
 } mc_output_stats;
@@ -217,6 +229,7 @@ void mc_output_push_video(mc_output *out, const uint8_t *bgra, int stride, int64
 /* macOS: BGRA IOSurface CVPixelBufferRef from the mixer. Retained until encoded — no CPU copy or
    colour conversion when the encoder is VideoToolbox (the hardware converts BGRA→YUV). */
 void mc_output_push_pixelbuffer(mc_output *out, void *pixel_buffer, int64_t tick);
+void mc_output_skipped(mc_output *out);      // a picture given up before it was handed over (reshaping too slow or failed): counts as lost
 void mc_output_push_audio(mc_output *out, const float *stereo, int frames);
 /* Multitrack: main stereo + cfg.extra_audio_tracks extra stereo buffers, pushed together (sample-aligned). */
 void mc_output_push_audio_tracks(mc_output *out, const float *stereo, const float *const *extra, int nextra, int frames);
@@ -258,7 +271,7 @@ mc_replay_store *mc_replay_store_open2(const char *dir, int streams, int seg_fra
 /* Producers must have stopped. delete_files = 0 writes everything still queued first. */
 void mc_replay_store_close(mc_replay_store *st, int delete_files);
 /* Thread-safe, real-time safe (memcpy into the queue; never waits for the disk unless block_when_full).
-   Frames must increase per stream. 0 = queued, -1 = dropped (queue full) or invalid. Readers see a
+   Frames must increase per stream (others are not stored: refused_packets). 0 = queued, -1 = dropped (queue full) or invalid. Readers see a
    packet immediately (served from the queue until it is on disk). */
 int mc_replay_store_write(mc_replay_store *st, int stream, int64_t frame, const uint8_t *data, int size);
 /* Waits until everything queued so far is on disk (or failed). */
@@ -275,6 +288,7 @@ typedef struct {
     int64_t written_bytes;                    // everything ever put on disk (also what the limit deleted since)
     int64_t delete_bytes, delete_bytes_most;  // their size: how far the buffer is over its set size (now / most)
     int delete_waiting, delete_most;          // dropped files not deleted yet (now / most): the disk deletes slowly
+    int64_t refused_packets;                  // frame number not above the stream's newest: not stored
 } mc_replay_store_stats;
 void mc_replay_store_get_stats(mc_replay_store *st, mc_replay_store_stats *stats);
 /* Oldest / newest frame held for a stream (-1 = none). */
@@ -293,8 +307,20 @@ int64_t mc_replay_store_ahead_bytes(mc_replay_store *st);
    inline_clean 1 = clean up on the output thread, as before 3.0.2 */
 /* As mc_output_close; `last` (may be NULL) gets the counters after the encoder is empty and the file is complete. */
 void mc_output_finish(mc_output *o, mc_output_stats *last);
+void mc_output_set_priority(mc_output *o, int priority);
+void mc_output_hold(mc_output *o, int on);   // 3.0.2, Replay: 1 = keep the encoder open when others open (else it makes way for them)
+/* 1 = the app shares the hardware encoders out over two engines itself; 0 = macOS does */
+int mc_output_places_encoders(void);
+/* by the chip's name; 0 = not known */
+int mc_output_video_engines(void);
+/* an iPad as a screen (Sidecar): its pixels, 0 = none */
+void mc_output_side_screen(int64_t px);
+void mc_output_side_free(void);      /* before the Encoder Test, not on the main thread */
+/* from the Encoder Test: 1 = the engines are shared out as the app expects, -1 = they are not, 0 = not tested. Only while nothing is encoded. */
+void mc_output_engines_checked(int found);
 void mc_output_debug_slow_disk(int write_ms, int clean_ms, int inline_clean);
 void mc_output_debug_index(int in_memory);   /* QC: 1 = recordings keep their index in memory (ffmpeg's way), 0 = mc_movie.c makes it */
+void mc_output_debug_block(int ms, int mask);      /* QC: nothing reads or writes for this long: 1 recordings, 2 stream delay, 4 Replay, 8 clips */
 void mc_output_debug_slow_every(int n);      /* only every n-th of these writes is slow */
 void mc_replay_debug_slow_deletes(int ms);               /* QC: every file takes this much longer to delete */
 void mc_replay_debug_slow_reads(int ms, int every);      /* QC: simulates a disk that answers late */

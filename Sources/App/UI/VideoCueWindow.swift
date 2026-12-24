@@ -1285,7 +1285,8 @@ private struct CueSwitchSettings: View {
 
     var body: some View {
         let cues = cue.list.cues
-        let allGo = !cues.isEmpty && cues.allSatisfy(\.goOnAir), someGo = cues.contains(where: \.goOnAir)
+        // an empty list: what cues added later will get
+        let allGo = cues.isEmpty ? (cue.list.goOnAirDefault ?? false) : cues.allSatisfy(\.goOnAir), someGo = cues.contains(where: \.goOnAir)
         let offs = Set(cues.map(\.offAction))
         HStack(spacing: 12) {
             Toggle(isOn: Binding(get: { allGo }, set: { cue.applySwitchSettings(goOnAir: $0) })) {

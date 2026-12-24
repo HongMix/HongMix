@@ -679,7 +679,15 @@ final class AudioMixer: ObservableObject {
             // the adaptive extra; not the operator's own audio delay). Only for a source that has sent sound.
             if live {
                 let on = LiveLipSync.applies(to: input.kind, network: lipNetwork, capture: lipCapture)
-                let want = on && (input.mixVideoDelayFrames > 0 || ring.writtenFrames > 0) ? fillTarget - delay : 0
+                if ring.writtenFrames > 0 { input.mixHeardSound = true }
+                var want = on && input.mixHeardSound ? fillTarget - delay : 0
+                // 3.0.2: a network stream or NDI source without any sound had no pictures in reserve: when they arrived right at the render
+                // tick, up to every third one was shown twice and the next one skipped. Two frames in reserve, after 3 s
+                // (a stream with sound has sent some by then).
+                if on, !input.mixHeardSound, input.kind == .stream || input.kind == .ndi, LivePictureClock.enabled {
+                    if input.mixSilentSince == 0 { if input.video.lastArrival > 0 { input.mixSilentSince = mixNow } }
+                    else if mixNow - input.mixSilentSince > 3 { want = 2 * n }
+                }
                 if want != input.mixVideoDelayFrames {
                     input.mixVideoDelayFrames = want
                     input.video.setAVDelay(Double(want) / 48000)

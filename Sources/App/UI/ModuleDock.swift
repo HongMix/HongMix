@@ -257,6 +257,7 @@ struct ModuleColumn: View {
         case .ptz: PTZModule(module: module)
         case .prompter: PrompterModule()
         case .audioPlayer: AudioPlayerModule()
+        case .macros: MacroPanelModule(module: module)
         default:
             Text(L("곧 제공됩니다")).font(.caption).foregroundColor(.secondary).padding()
         }
@@ -270,6 +271,7 @@ struct ModuleColumn: View {
         case .ptz: openWindow(id: "ptz")
         case .prompter: openWindow(id: "prompter")
         case .audioPlayer: openWindow(id: "audioplayer")
+        case .macros: openWindow(id: "macros")
         case .scoreboard, .audioMixer: break
         }
     }
@@ -717,8 +719,9 @@ struct ReplayModule: View {
             HStack(spacing: 6) {
                 ModuleKey(title: replay.recording ? L("녹화 중지") : L("녹화 시작"), fill: replay.recording ? Theme.live : ReplayKey.neutral,
                           height: 26, size: 11) {
-                    if replay.recording { replay.stopRecording() } else { message = replay.startRecording() }
+                    if replay.recording { message = replay.clickStopRecording() } else { engine.clickStartReplay(at: .replayModule) { message = $0 } }
                 }
+                .encodeWarning(at: .replayModule, radius: 4)
                 ReplayLive { live in
                     Text(replay.recording ? "● " + TalentTimer.format(live.status.bufferedSeconds) : "—")
                         .font(.system(size: 11, weight: .bold).monospacedDigit())

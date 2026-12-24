@@ -1,6 +1,7 @@
 import Foundation
 import Metal
 import CoreVideo
+import QuartzCore
 import IOSurface
 import CoreGraphics
 import CoreText
@@ -278,8 +279,30 @@ final class MetalMixer {
     /// Writable textures for the pool's IOSurfaces (the pool recycles a handful of surfaces,
     /// so we build each MTLTexture once instead of every frame).
     /// Output texture per pool buffer, with the flush round it was last used in (render thread only).
-    private var outTextures: [IOSurfaceID: (tex: MTLTexture, round: Int)] = [:]
-    private var flushRound = 0
+    private var outTextures: [IOSurfaceID: (tex: MTLTexture, used: CFTimeInterval, bytes: Int)] = [:]
+    /// A texture used lately belongs to a buffer that is alive anyway: dropping it saves nothing, and it would be made again for the
+    /// next frame. Only older ones can hold memory on their own: gone after 2 s, earlier when they hold over 1/32 of the Mac's memory.
+    private static let textureMemory = Int(ProcessInfo.processInfo.physicalMemory / 32)
+    private static let textureAge = 2.0, textureBusy = 0.25
+    /// Letting go of a texture costs a kernel call each: 65 at once held up Program for 12-20 ms while a blocked
+    /// disk kept many buffers in use. They are let go here instead, never on the render thread.
+    private static let textureRelease = DispatchQueue(label: "HongMix.textures", qos: .utility)
+    private func letGo(_ old: [MTLTexture]) {
+        guard !old.isEmpty else { return }
+        Self.textureRelease.asyncAfter(deadline: .now() + 0.1) { withExtendedLifetime(old) {} }      // later, so that the last reference is this one
+    }
+    private func trimTextures(_ now: CFTimeInterval) {
+        var old: [MTLTexture] = [], idle: [(id: IOSurfaceID, used: CFTimeInterval, bytes: Int)] = []
+        for (k, e) in outTextures where now - e.used > Self.textureBusy { idle.append((k, e.used, e.bytes)) }
+        var held = idle.reduce(0) { $0 + $1.bytes }
+        guard held > Self.textureMemory || idle.contains(where: { now - $0.used > Self.textureAge }) else { return }
+        for e in idle.sorted(by: { $0.used < $1.used }) {
+            guard now - e.used > Self.textureAge || held > Self.textureMemory else { break }
+            if let gone = outTextures.removeValue(forKey: e.id) { old.append(gone.tex) }
+            held -= e.bytes
+        }
+        letGo(old)
+    }
 
     init?(format: VideoFormat) {
         self.format = format
@@ -557,10 +580,11 @@ final class MetalMixer {
     private func outputTexture(_ pb: CVPixelBuffer) -> MTLTexture? {
         guard let surf = CVPixelBufferGetIOSurface(pb)?.takeUnretainedValue() else { return nil }
         let id = IOSurfaceGetID(surf)
-        if let e = outTextures[id], e.tex.iosurface === surf { outTextures[id]!.round = flushRound; return e.tex }
+        let now = CACurrentMediaTime()
+        if let e = outTextures[id], e.tex.iosurface === surf { outTextures[id]!.used = now; return e.tex }
         guard let t = ctx.writableTexture(for: pb) else { return nil }
-        if outTextures.count > 64 { outTextures.removeAll() }
-        outTextures[id] = (t, flushRound)
+        if let same = outTextures.updateValue((t, now, IOSurfaceGetAllocSize(surf)), forKey: id) { letGo([same.tex]) }
+        trimTextures(now)
         return t
     }
 
@@ -860,9 +884,7 @@ final class MetalMixer {
     func flushCache() {
         waitPending()          // nothing in flight may still use a texture the flush lets go
         CVMetalTextureCacheFlush(readCache, 0)
-        // a texture keeps its buffer's memory alive: drop the ones not used since the last flush (the pool
-        // freed those buffers, e.g. a MultiView switched off), instead of holding up to 64 until a mass purge
-        outTextures = outTextures.filter { $0.value.round == flushRound }
-        flushRound &+= 1
+        // a texture keeps its buffer's memory alive: drop the ones the pool no longer uses (e.g. a MultiView switched off)
+        trimTextures(CACurrentMediaTime())
     }
 }

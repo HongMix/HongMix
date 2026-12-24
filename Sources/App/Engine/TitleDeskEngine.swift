@@ -126,7 +126,7 @@ final class TitleDeskEngine: ObservableObject {
     /// A card by its page number ("12") or its name (case-insensitive; the first one when names repeat).
     func card(named n: String) -> UUID? {
         let s = n.trimmingCharacters(in: .whitespaces)
-        if let k = Int(s) { return TitleDeskPlan.card(number: k, in: doc) }
+        if let k = apiInt(s) { return TitleDeskPlan.card(number: k, in: doc) }
         return doc.groups.lazy.flatMap(\.cards).first { $0.name.caseInsensitiveCompare(s) == .orderedSame }?.id
     }
 

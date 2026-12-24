@@ -71,6 +71,7 @@ struct RundownView: View {
                 Spacer()
                 Button { rundown.previous(engine) } label: { Image(systemName: "backward.end.fill") }
                     .help(L("이전 항목 다시 실행"))
+                    .disabled(rundown.current <= 0)
                 Button { rundown.next(engine) } label: {
                     Text("NEXT").font(.system(size: 16, weight: .heavy)).frame(width: 90, height: 34)
                 }

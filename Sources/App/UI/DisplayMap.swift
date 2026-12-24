@@ -27,6 +27,28 @@ struct MonitorIdentity: Hashable {
     }
 }
 
+/// 3.0.2: an iPad used as a screen (Sidecar). macOS encodes its picture on one of the Mac's video engines, which
+/// upsets how the app shares recordings and Replay out over them (mc_output_side_screen).
+final class SideScreen {
+    static let shared = SideScreen()
+    private(set) var pixels = 0
+    /// Main thread.
+    func look() {
+        var n: UInt32 = 0, ids = [CGDirectDisplayID](repeating: 0, count: 16)       // not NSScreen: a mirrored iPad is not in there
+        CGGetOnlineDisplayList(16, &ids, &n)
+        let now = ids.prefix(Int(n)).filter(Self.isSidecar).compactMap { CGDisplayCopyDisplayMode($0).map { $0.pixelWidth * $0.pixelHeight } }.max() ?? 0
+        guard now != pixels else { return }
+        pixels = now
+        AppLog.info(now > 0 ? "iPad screen (Sidecar) connected: \(now) pixels" : "iPad screen (Sidecar) gone")
+        mc_output_side_screen(Int64(now))
+        if now > 0 { EncoderTestRun.shared.cancel() }
+        if now > 0, let e = SwitcherEngine.main, EncoderTestRun.shared.busy(e) { e.lastMessage = Self.says }
+    }
+    static var says: String { L("아이패드 화면(Sidecar)이 이 맥의 인코더를 함께 씁니다. 방송 중에는 연결하거나 끊지 마세요.") }
+    /// macOS gives such a screen the vendor 'aapl' and the model 'iPad'.
+    private static func isSidecar(_ id: CGDirectDisplayID) -> Bool { CGDisplayVendorNumber(id) == 0x6161_706C && CGDisplayModelNumber(id) == 0x6950_6164 }
+}
+
 /// How an output window lives on macOS desktops (Spaces).
 enum DesktopPin: String, Codable, CaseIterable {
     /// On every desktop of its monitor, above other windows — switching desktops never changes it.
@@ -90,11 +112,12 @@ final class DisplayMap: ObservableObject {
     /// After launch: open the outputs that were on, and follow monitors being plugged in or out.
     func start(engine: SwitcherEngine) {
         self.engine = engine
+        SideScreen.shared.look()
         if screenObserver == nil {
             screenObserver = NotificationCenter.default.addObserver(
                 forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
                 // macOS reports a replug in several steps; settle first
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self?.reconcile() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { SideScreen.shared.look(); self?.reconcile() }
             }
         }
         reconcile()

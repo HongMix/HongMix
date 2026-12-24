@@ -71,10 +71,13 @@ typedef struct { rp_ahead p[RP_AHEAD]; int64_t from, last; int stream, window; }
 #define RP_TRASH_THREADS 4                 // one as a rule; the others help when the disk deletes slowly
 /* Behind with deleting, the writer waits when the volume has less than this free, or this much waits to be deleted.
    4 recordings of ProRes 422 1080p59.94 write 147 MB/s: 6 GB last 27 s down to the 2 GB at which a recording goes to another disk. */
-#define RP_TRASH_ROOM 6000000000LL
+#define RP_TRASH_ROOM 6000000000LL        // at least; more where the volume fills faster than those 147 MB/s (trash_room)
 #define RP_TRASH_MOST 12000000000LL        // two minutes of 4 cameras in ProRes LT (6.1 GB a minute); also with what decks hold back
 #define RP_FREE_LAST 3000000000LL          // less free than this: the recordings come first, decks protect nothing any more
 typedef struct rp_trash { struct rp_trash *next; int fd[2]; int64_t size; char path[]; } rp_trash;
+
+__attribute__((weak)) _Atomic int64_t mc_replay_reserved;      // memory of all stores: what recordings may hold counts it (mc_output.c)
+#define RP_RESERVED(st) ((int64_t)(st)->ring_cap + RP_DECKS * RP_AHEAD_BYTES)
 
 struct mc_replay_store {
     char *dir;
@@ -87,6 +90,7 @@ struct mc_replay_store {
     int64_t protect_deck;       // 3.0.2 (lock): the same for a deck that plays or is on air, but only while there is room (deck_pressure)
     int64_t free_bytes;         // lock: free space of the volume, asked once a second while a deck is protected (-1 = not asked)
     int64_t free_ns;            // writer
+    int64_t last_free, last_gone, writes;       // writer: bytes/s written to this volume by everybody, over about 10 s
     int short_now, short_dropped;       // writer: the volume is short and a Simple Delay holds footage: nothing new is kept
     _Atomic int pressure;       // see mc_replay_store_pressure
     rp_stream *s;
@@ -106,6 +110,7 @@ struct mc_replay_store {
     int block_when_full;
     int stop, enforce;
     int64_t dropped, dropped_bytes, write_errors, written;
+    int64_t refused;            // not newer than the stream's newest frame: thrown away
     uint64_t max_queued;
 
     pthread_mutex_t w_lock;     // writer holds it around each packet's I/O; clear/close take it to exclude it
@@ -128,6 +133,7 @@ struct mc_replay_store {
     int t_count, t_busy, t_stop, t_threads, t_most;   // files waiting or in work, in work, threads running, most that waited
     pthread_t t_thread[RP_TRASH_THREADS];
     int64_t t_bytes, t_bytes_most;                     // size of the files waiting
+    int64_t t_gone;                                    // deleted so far
     int64_t roomy_ns;                                  // writer: the volume had room when last asked
 };
 
@@ -155,6 +161,7 @@ static void ahead_free(mc_replay_store *st) {
 static void store_free(mc_replay_store *st) {
     for (int i = 0; st->s && i < st->n; i++) free(st->s[i].e);
     free(st->s);
+    if (st->ring) atomic_fetch_sub(&mc_replay_reserved, RP_RESERVED(st));
     free(st->ring);
     free(st->pq);
     free(st->pend_n);
@@ -198,13 +205,14 @@ mc_replay_store *mc_replay_store_open2(const char *dir, int streams, int seg_fra
     st->dir = strdup(dir);
     st->n = streams;
     st->seg_frames = seg_frames > 0 ? seg_frames : 3600;
-    st->protect_from = st->protect_deck = st->free_bytes = -1;
+    st->protect_from = st->protect_deck = st->free_bytes = st->last_free = -1;
     st->frame0 = -1;
     st->block_when_full = block_when_full;
     st->s = (rp_stream *)calloc((size_t)streams, sizeof(rp_stream));
     // preallocated once: producers never allocate
     st->ring_cap = (uint64_t)queue_bytes;
     st->ring = (uint8_t *)malloc((size_t)st->ring_cap);
+    if (st->ring) atomic_fetch_add(&mc_replay_reserved, RP_RESERVED(st));
     st->pq_cap = RP_QUEUE_PACKETS;
     st->pq = (rp_pending *)calloc((size_t)st->pq_cap, sizeof(rp_pending));
     st->pend_n = (int *)calloc((size_t)streams, sizeof(int));
@@ -266,6 +274,7 @@ static void *trash_main(void *arg) {
         mc_replay_slow_note(6, q0);
         pthread_mutex_lock(&st->t_lock);
         st->t_bytes -= size;
+        st->t_gone += size;
         st->t_busy--;
         st->t_count--;
         pthread_cond_broadcast(&st->t_done);
@@ -370,9 +379,14 @@ static int64_t g_test_most;          // test: instead of RP_TRASH_MOST (0 = off)
 static _Atomic int64_t g_test_free = -1;       // test: free space of the volume (-1 = the real one)
 void mc_replay_debug_room(int64_t most, int64_t free_bytes) { g_test_most = most; atomic_store(&g_test_free, free_bytes); }
 
+/* The same 27 s (7 s for the last of it) down to 2 GB when everything on this volume together writes faster than
+   4 cameras of ProRes 422. Never less than the fixed sizes: with less than that written nothing changes. */
+static int64_t trash_room(const mc_replay_store *st) { int64_t v = 2000000000LL + st->writes * 27; return v > RP_TRASH_ROOM ? v : RP_TRASH_ROOM; }
+static int64_t free_last(const mc_replay_store *st) { int64_t v = 2000000000LL + st->writes * 7; return v > RP_FREE_LAST ? v : RP_FREE_LAST; }
+
 static int deck_pressure_locked(mc_replay_store *st) {
-    if (st->free_bytes >= 0 && st->free_bytes < RP_FREE_LAST) return 3;
-    if (st->free_bytes >= 0 && st->free_bytes < RP_TRASH_ROOM) return 2;
+    if (st->free_bytes >= 0 && st->free_bytes < free_last(st)) return 3;
+    if (st->free_bytes >= 0 && st->free_bytes < trash_room(st)) return 2;
     pthread_mutex_lock(&st->t_lock);
     int64_t waiting = st->t_bytes;
     pthread_mutex_unlock(&st->t_lock);
@@ -406,11 +420,21 @@ static void ask_free(mc_replay_store *st) {
     struct statvfs v;
     int64_t pretend = atomic_load(&g_test_free);
     int64_t f = want && pretend >= 0 ? pretend : want && statvfs(st->dir, &v) == 0 ? (int64_t)v.f_bavail * (int64_t)v.f_frsize : -1;
+    pthread_mutex_lock(&st->t_lock);
+    int64_t gone = st->t_gone;
+    pthread_mutex_unlock(&st->t_lock);
     pthread_mutex_lock(&st->lock);
+    if (f >= 0 && st->last_free >= 0) {             /* a second ago: what the free space lost, and what was deleted meanwhile */
+        int64_t w = st->last_free - f + gone - st->last_gone;
+        if (w < 2000000000LL) st->writes += (w - st->writes) / 10;      /* more is something else: a copy, a snapshot */
+        if (st->writes < 0) st->writes = 0;
+    } else if (f < 0) st->writes = 0;
+    st->last_gone = gone;
+    st->last_free = f;
     st->free_bytes = f;
     pthread_mutex_unlock(&st->lock);
     st->short_dropped = 0;
-    if (f < 0 || f >= RP_TRASH_ROOM) st->short_now = 0; else if (f < RP_FREE_LAST) st->short_now = 1;
+    if (f < 0 || f >= trash_room(st)) st->short_now = 0; else if (f < free_last(st)) st->short_now = 1;
 }
 
 /* Writer. A short volume (under 3 GB, until there are 6 GB again): the recordings come first. A Simple Delay keeps the footage it
@@ -484,6 +508,7 @@ static int writer_put(mc_replay_store *st, const rp_pending *d) {
     int seg = (int)((d->frame - st->frame0) / st->seg_frames);
     pthread_mutex_unlock(&st->lock);
     if (dup) return 0;                                  // out of order: ignore
+    mc_qc_disk(2);
     if (short_volume(st)) return -1;
     int64_t q0 = slow_now();
     if (mc_replay_debug_write_hook) mc_replay_debug_write_hook(d->stream, d->size);
@@ -535,7 +560,7 @@ static int writer_put(mc_replay_store *st, const rp_pending *d) {
     q0 = slow_now();
     int indexed = 1;
     if (s->count == s->cap) {
-        int64_t nc = s->cap ? s->cap * 2 : 8192;
+        int64_t nc = s->cap ? s->cap * 2 : 1048576;      // almost 5 h: growing copies it under the lock, on air (memory is used only as it fills)
         rp_entry *ne = (rp_entry *)malloc((size_t)nc * sizeof(rp_entry));
         if (ne) {
             for (int64_t i = 0; i < s->count; i++) ne[i] = s->e[(s->head + i) % s->cap];
@@ -620,7 +645,7 @@ int mc_replay_store_write(mc_replay_store *st, int stream, int64_t frame, const 
     int r = -1;
     pthread_mutex_lock(&st->q_lock);
     if (st->stop) goto out;
-    if (frame <= st->last_enq[stream]) { r = 0; goto out; }   // out of order: ignore
+    if (frame <= st->last_enq[stream]) { st->refused++; r = 0; goto out; }   // out of order: not stored, counted
     for (;;) {
         if (st->stop) goto out;              // sealed/closed while a blocking producer waited
         uint64_t pos = st->ring_w % st->ring_cap;
@@ -791,6 +816,7 @@ static int store_read_now(mc_replay_store *st, int stream, int64_t frame, uint8_
     uint8_t *buf = (uint8_t *)malloc((size_t)e.size + AV_INPUT_BUFFER_PADDING_SIZE);
     int got = 0;
     q0 = slow_now();
+    mc_qc_disk(2);
     int test_ms = atomic_load(&g_test_read_ms);
     if (test_ms > 0 && stream < 4 && atomic_fetch_add(&g_test_read_n, 1) % atomic_load(&g_test_read_every) == 0) usleep((useconds_t)test_ms * 1000);
     while (buf && got < e.size) {
@@ -980,6 +1006,7 @@ void mc_replay_store_seal(mc_replay_store *st) {
     // ring/pq while pend_n == 0 / pq_count == 0. thread_ok is cleared under q_lock: flush reads it there.
     pthread_mutex_lock(&st->q_lock);
     st->thread_ok = 0;
+    if (st->ring) atomic_fetch_sub(&mc_replay_reserved, RP_RESERVED(st));      // store_free sees no ring any more
     free(st->ring); st->ring = NULL;
     free(st->pq); st->pq = NULL;
     pthread_mutex_unlock(&st->q_lock);
@@ -1003,6 +1030,7 @@ void mc_replay_store_get_stats(mc_replay_store *st, mc_replay_store_stats *out) 
     out->dropped_packets = st->dropped;
     out->dropped_bytes = st->dropped_bytes;
     out->write_errors = st->write_errors;
+    out->refused_packets = st->refused;
     out->written_bytes = st->written;
     pthread_mutex_lock(&st->t_lock);
     out->delete_bytes = st->t_bytes; out->delete_bytes_most = st->t_bytes_most;

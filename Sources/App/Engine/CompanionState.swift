@@ -33,10 +33,12 @@ enum CompanionState {
             || e.outputs.contains { $0.config.kind == .stream && $0.running && $0.state == Int32(MC_STATE_RUNNING) }
         d["external"] = e.anyRunning(kind: .ndi) || e.anyRunning(kind: .decklink)
         d["multiCorder"] = e.multiCorderOn
+        d["changesDirectLive"] = e.changesDirectLive       // false: changes to what is on air wait for the take
+        d["heldChanges"] = e.heldChangeCount
         d["fullscreen"] = FullscreenOutput.shared.isShowing
         d["inputs"] = e.inputs.enumerated().map { k, i -> [String: Any] in
             ["number": k + 1, "name": i.name, "type": APIProcessor.typeName(i.kind), "tally": e.tally(of: i),
-             "muted": i.muted, "volume": Int((fin(Double(i.volume)) * 100).rounded()), "playing": i.playing,
+             "muted": i.muted, "volume": safeInt((fin(Double(i.volume)) * 100).rounded()), "playing": i.playing,
              "position": fin(i.position), "duration": fin(i.duration), "state": Int(i.state),
              "ptzTracking": PTZManager.shared.isTracking(i.id)]
         }

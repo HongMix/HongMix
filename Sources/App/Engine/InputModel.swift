@@ -1006,6 +1006,8 @@ class InputSource: ObservableObject, Identifiable {
     var keyCacheSettings = AlphaKeySettings()
     /// Render thread: what `composed` was drawn from — reused while every layer is unchanged (static graphics).
     var composeKey: [ComposeLayer]?
+    /// Render thread: the source frame of the last even tick (#153: an unseen input's effects run on every other tick).
+    var heldSource: CVPixelBuffer?
     /// Render thread: last LUT result, reused while the source frame doesn't change.
     var lutCacheSrc: CVPixelBuffer?
     var lutCacheOut: CVPixelBuffer?
@@ -1157,6 +1159,9 @@ class InputSource: ObservableObject, Identifiable {
     }
     /// 2.9.6 (248) live lip sync: the picture delay (48 kHz frames) last given to `video` (mixer thread).
     var mixVideoDelayFrames = 0
+    /// Mixer thread: the source has sent sound; since when a network stream shows pictures without any (0 = not yet).
+    var mixHeardSound = false
+    var mixSilentSince = 0.0
     var mixAudioDiagnostics: (primes: Int64, underflows: Int64) {
         mixDiagnosticsLock.lock(); defer { mixDiagnosticsLock.unlock() }
         return (_mixPrimeTransitions, _mixUnderflows)

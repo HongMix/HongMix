@@ -1393,7 +1393,7 @@ final class PTZManager {
     private func previewChanged(_ id: UUID?) {
         guard let e = engine, let id, e.previewID == id, let input = e.input(withID: id) else { return }
         guard let cfg = input.config.ptz, cfg.recallOnPreview, let preset = cfg.effectivePreviewPreset else { return }
-        guard e.programID != id else { return }   // never move a camera that is on air
+        guard e.programID != id, !e.isOnAir(id), !e.transitioning || e.stingerActive != nil else { return }   // never move a camera that is on air (overlay, layer, ME 2, coming in)
         controller(for: input).recallPreset(preset)
     }
 
@@ -1406,7 +1406,7 @@ final class PTZManager {
         guard let input else { return "Input not found" }
         let c = controller(for: input)
         let v = value.trimmingCharacters(in: .whitespaces)
-        let speed = Double(v).map { max(0, min(1, $0)) }
+        let speed = apiDouble(v).map { max(0, min(1, $0)) }
         let pt = speed ?? c.config.panTiltSpeed
         if fn == "ptzsetcamera" {
             // HongMix: Value = "transport,host[,port[,address]]" — transport viscaIP | viscaTCP | viscaUDP | ndi
@@ -1416,8 +1416,8 @@ final class PTZManager {
             var cfg = c.config
             cfg.transport = t
             cfg.host = p.count > 1 ? p[1] : ""
-            cfg.port = p.count > 2 ? (Int(p[2]) ?? t.defaultPort) : t.defaultPort
-            if p.count > 3, let a = Int(p[3]) { cfg.address = max(1, min(7, a)) }
+            cfg.port = p.count > 2 ? (apiInt(p[2]) ?? t.defaultPort) : t.defaultPort
+            if p.count > 3, let a = apiInt(p[3]) { cfg.address = max(1, min(7, a)) }
             c.config = cfg
             c.reconnect()
             return nil
@@ -1476,7 +1476,7 @@ final class PTZManager {
         case "ptzfocusfar": c.focusFar(speed: speed ?? 0.5)
         case "ptzfocusstop": c.focusStop()
         case "ptzpresetrecall", "ptzpresetstore":   // HongMix: Value = preset number
-            guard let n = Int(v), (0...255).contains(n) else { return "Value=preset number" }
+            guard let n = apiInt(v), (0...255).contains(n) else { return "Value=preset number" }
             if fn == "ptzpresetrecall" { c.recallPreset(n) } else { c.storePreset(n) }
         case "ptzmovetovirtualinputposition":
             // vMix moves to a PTZ virtual input's position. HongMix has no virtual inputs: Input = the camera
@@ -1485,7 +1485,7 @@ final class PTZManager {
             c.recallPreset(n)
         case "ptzmovetovirtualinputpositionbyindex":
             // vMix: Value = index (0-based) of the virtual inputs of this camera → HongMix: index in the preset list.
-            guard let i = Int(v), c.config.presets.indices.contains(i) else { return "Value=preset index 0…\(max(0, c.config.presets.count - 1))" }
+            guard let i = apiInt(v), c.config.presets.indices.contains(i) else { return "Value=preset index 0…\(max(0, c.config.presets.count - 1))" }
             c.recallPreset(c.config.presets[i].number)
         case "ptzcreatevirtualinput", "ptzupdatevirtualinput":
             return "Not supported in HongMix (no PTZ virtual inputs; use PTZPresetStore)"

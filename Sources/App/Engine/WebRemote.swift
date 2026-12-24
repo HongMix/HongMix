@@ -45,7 +45,7 @@ enum WebRemote {
             let m = e.audioMixer.meter(for: i.id)
             var d: [String: Any] = [
                 "n": k + 1, "title": i.name, "type": APIProcessor.typeName(i.kind), "tally": e.tally(of: i),
-                "muted": i.muted, "volume": Int((i.volume * 100).rounded()),
+                "muted": i.muted, "volume": safeInt(Double(i.volume * 100).rounded()),
                 "m1": num(Double(m.0)), "m2": num(Double(m.1)),
                 "audio": !(i.kind == .color || i.kind == .image || i.kind == .title),
             ]
@@ -99,7 +99,7 @@ enum WebRemote {
             "trans": e.transitionSlots.map { ["effect": $0.type.label, "duration": $0.durationMs] },
             "renderMs": num(e.renderMs, 10), "renderMax": num(e.renderMsPeak, 10),
             "dropped": e.droppedTicks, "srt": srt, "inputs": inputs,
-            "master": ["volume": Int((master.volume * 100).rounded()), "muted": master.muted,
+            "master": ["volume": safeInt(Double(master.volume * 100).rounded()), "muted": master.muted,
                        "m1": num(Double(mm.0)), "m2": num(Double(mm.1))],
         ]
         for (key, kinds) in [("stream", [OutputKind.stream]), ("record", [.record]), ("external", [.ndi, .decklink])] {

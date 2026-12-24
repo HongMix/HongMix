@@ -285,6 +285,13 @@ final class ScreenCaptureInput: InputSource {
             let filter: SCContentFilter
             var pixelW = 1920, pixelH = 1080
             var label = ""
+            // 3.0.2: the chosen window or display is not there: never another one instead (the operator's screen went on air)
+            if wantWindow != 0 ? !content.windows.contains(where: { $0.windowID == wantWindow })
+                               : wantDisplay != 0 && !content.displays.contains(where: { $0.displayID == wantDisplay }) {
+                self.postStatus(Int32(MC_STATE_ERROR), L("캡처할 화면/창을 찾을 수 없음"))
+                self.scheduleRetry()
+                return
+            }
             if wantWindow != 0, let w = content.windows.first(where: { $0.windowID == wantWindow }) {
                 filter = SCContentFilter(desktopIndependentWindow: w)
                 pixelW = Int(w.frame.width * 2)
@@ -635,6 +642,10 @@ final class BrowserInput: InputSource {
     @Published var keyboardEnabled = true
     /// True while keystrokes go to the page (after clicking it in a monitor). Esc or clicking elsewhere ends it.
     @Published private(set) var keyboardFocused = false
+    /// 3.0.2: the page has somewhere to go back / forward to (Back and Forward over Preview and Program). Main thread.
+    @Published private(set) var canGoBack = false
+    @Published private(set) var canGoForward = false
+    private var historyWatch: [NSKeyValueObservation] = []
     private(set) var webView: WKWebView?
     /// 3.0.2: the WebKit page's title → pageTitle (as Chromium reports it; the Remote Guests return status reads it)
     private var titleWatch: NSKeyValueObservation?
@@ -751,6 +762,7 @@ final class BrowserInput: InputSource {
             // 2.9.2: the page's renderer process died — reloading (text = attempt 1…3), or gave up
             case 4: me.postStatus(Int32(MC_STATE_CONNECTING), Lf("웹 페이지 프로세스가 멈춰 다시 불러옵니다 (%@/3)", text))
             case 5: me.postStatus(Int32(MC_STATE_ERROR), L("웹 페이지가 1분에 3번 넘게 멈춰 다시 불러오기를 멈췄습니다 — 입력을 다시 시작하세요"))
+            case 6: me.setHistory(back: text.hasPrefix("1"), forward: text.hasSuffix("1"))
             default:
                 if text.hasPrefix("__bm:") {
                     me.onJSResult?(String(text.dropFirst(5)))
@@ -945,6 +957,11 @@ final class BrowserInput: InputSource {
             let t = v.title ?? ""
             DispatchQueue.main.async { self?.pageTitle = t }
         }
+        let history: (WKWebView) -> Void = { [weak self] v in
+            let b = v.canGoBack, f = v.canGoForward
+            DispatchQueue.main.async { if let self, self.webView === v { self.setHistory(back: b, forward: f) } }      // not after a stop
+        }
+        historyWatch = [web.observe(\.canGoBack) { v, _ in history(v) }, web.observe(\.canGoForward) { v, _ in history(v) }]
         pool = PixelBufferFactory.makePool(width: w, height: h, minimumCount: 3)
         navigate(config.browserURL)
         startWindowCapture(width: w, height: h)
@@ -1141,6 +1158,11 @@ final class BrowserInput: InputSource {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in self?.capture() }
     }
 
+    private func setHistory(back: Bool, forward: Bool) {
+        if canGoBack != back { canGoBack = back }
+        if canGoForward != forward { canGoForward = forward }
+    }
+
     func reload() { DispatchQueue.main.async { if let e = self.engine { mc_web_reload(e) } else { self.webView?.reload() } } }
     func goBack() { DispatchQueue.main.async { if let e = self.engine { mc_web_back(e) } else { _ = self.webView?.goBack() } } }
     func goForward() { DispatchQueue.main.async { if let e = self.engine { mc_web_forward(e) } else { _ = self.webView?.goForward() } } }
@@ -1201,10 +1223,13 @@ final class BrowserInput: InputSource {
             self.stream = nil
             self.webView?.configuration.userContentController.removeScriptMessageHandler(forName: "bmAudio")
             self.webView?.stopLoading()
+            if let o = self.closeObserver { NotificationCenter.default.removeObserver(o); self.closeObserver = nil }   // #154
             self.window?.orderOut(nil)
             self.window?.contentView = nil
             self.webView = nil
             self.titleWatch = nil
+            self.historyWatch = []
+            self.setHistory(back: false, forward: false)
             self.window = nil
             self.drawGen.withLock { $0 += 1; self.video.clear() }
         }

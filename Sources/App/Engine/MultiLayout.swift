@@ -265,11 +265,11 @@ final class MultiLayoutInput: InputSource {
             ?? [e.programID, e.previewID].compactMap { $0.flatMap { e.input(withID: $0) } }.compactMap { $0 as? MultiLayoutInput }.first
             ?? (input == nil ? e.inputs.compactMap { $0 as? MultiLayoutInput }.first : nil)
         guard let m = target else { return input == nil ? "No MultiLayout input" : "Input is not a MultiLayout" }
-        func box(_ s: String) -> Int? { Int(s.trimmingCharacters(in: .whitespaces)).flatMap { (1...MLScene.boxCount).contains($0) ? $0 - 1 : nil } }
+        func box(_ s: String) -> Int? { apiInt(s.trimmingCharacters(in: .whitespaces)).flatMap { (1...MLScene.boxCount).contains($0) ? $0 - 1 : nil } }
         switch fn {
         case "multilayoutscene":          // Value = scene number (1-based) or name
             let v = value.trimmingCharacters(in: .whitespaces)
-            if let n = Int(v), m.multiLayout.scenes.indices.contains(n - 1) { m.take(scene: n - 1); return nil }
+            if let n = apiInt(v), m.multiLayout.scenes.indices.contains(n - 1) { m.take(scene: n - 1); return nil }
             guard let k = m.multiLayout.scenes.firstIndex(where: { $0.name.caseInsensitiveCompare(v) == .orderedSame }) else {
                 return "Scene not found: \(value)"
             }

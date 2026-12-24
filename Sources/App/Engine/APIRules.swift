@@ -1,10 +1,64 @@
 import Foundation
 
+/// The one parser for whole numbers that come from outside (API, link pages, web remote): nil when the text is not
+/// a whole number or is outside ±1,000,000,000, so sums and conversions made with the result can't overflow.
+func apiInt<S: StringProtocol>(_ s: S) -> Int? {
+    guard let n = Int(s), n >= -1_000_000_000, n <= 1_000_000_000 else { return nil }
+    return n
+}
+
+/// The same for decimal numbers: finite and within ±1,000,000,000 (no NaN, no infinity), else nil.
+func apiDouble<S: StringProtocol>(_ s: S) -> Double? {
+    guard let d = Double(s), d.isFinite, abs(d) <= 1_000_000_000 else { return nil }
+    return d
+}
+
+/// A stored or measured number as a whole number: NaN → 0, too large → the limit (±10^15). Int(_:) stops the app there.
+func safeInt(_ d: Double) -> Int { d.isNaN ? 0 : Int(max(-1e15, min(1e15, d))) }
+
 /// Who may do what over the control API. Free of app types so tests/apirules checks it on its own.
 ///  - mode "links": other devices reach only the key-protected links (Talent Cue, Video Cue, Audio Mixer) and
 ///    the view-only tally; the full API (functions, XML, web remote, TCP 8099) stays on this Mac.
 enum APIRules {
     static func isLoopback(_ h: String) -> Bool { h == "127.0.0.1" || h == "::1" || h.hasPrefix("127.") }
+
+    /// 3.0.2: HTTP from this Mac has this Mac's rights (test functions, files anywhere) only with the header
+    /// `X-HongMix-Local: 1`; without it the rules for another device apply. Never for a browser request (Origin, fetch metadata,
+    /// browser User-Agent), and the web-page option's preflight does not list this header.
+    static let localHeader = "x-hongmix-local"
+    static func localRights(peer: String, headers h: [String: String]) -> Bool {
+        isLoopback(peer) && h[localHeader] == "1" && h["origin"] == nil && h["referer"] == nil
+            && h["sec-fetch-site"] == nil && !isBrowser(h["user-agent"])
+    }
+
+    /// A web browser by its engine name. "Mozilla" alone is not enough: PowerShell and WinHTTP scripts say it too.
+    static func isBrowser(_ userAgent: String?) -> Bool {
+        guard let u = userAgent, u.contains("Mozilla/") else { return false }
+        return ["AppleWebKit", "Gecko/", "Trident/", "MSIE "].contains { u.contains($0) }
+    }
+
+    /// 3.0.2: a browser's API command (/api/?Function=…) has to show that it comes from HongMix's own page: fetch
+    /// metadata (already checked by the caller), the web remote's client header, or a Referer / Origin of this very
+    /// address. Browsers leave fetch metadata out on plain http addresses. Everything that is not a browser passes.
+    static func browserCommandAllowed(_ h: [String: String], hasClientToken: Bool) -> Bool {
+        guard isBrowser(h["user-agent"]), h["sec-fetch-site"] == nil else { return true }
+        if hasClientToken { return true }
+        guard let host = h["host"]?.lowercased(), !host.isEmpty else { return false }
+        if let o = h["origin"]?.lowercased(), o == "http://" + host { return true }
+        if let r = h["referer"]?.lowercased(), r == "http://" + host || r.hasPrefix("http://" + host + "/") { return true }
+        return false
+    }
+
+    /// An address text as typed: no line breaks or other control characters.
+    static func plainText(_ s: String) -> Bool {
+        !s.unicodeScalars.contains { $0.value < 0x20 || ($0.value >= 0x7F && $0.value < 0xA0) || $0.value == 0x2028 || $0.value == 0x2029 }
+    }
+
+    /// Host of a server address in lower case ("rtmp://a.example/live" → "a.example"); nil when it can't be read.
+    static func serverHost(_ s: String) -> String? {
+        guard let h = URLComponents(string: s.trimmingCharacters(in: .whitespacesAndNewlines))?.host?.lowercased(), !h.isEmpty else { return nil }
+        return h
+    }
 
     /// Full API (functions, state, web remote) for a peer.
     static func fullAccess(peer: String, mode: String) -> Bool { isLoopback(peer) || mode == "lan" }
@@ -39,14 +93,44 @@ enum APIRules {
     }
 
     /// 2.9.4: a line of an HTTP request (request line or header) arriving on the TCP API port.
+    /// 3.0.2: also RTSP, and a request line without its version (it can arrive split). No TCP command has these names.
     static func looksLikeHTTP(_ line: String) -> Bool {
-        let first = line.prefix { $0 != " " }
-        let methods: Set<String> = ["GET", "POST", "PUT", "HEAD", "OPTIONS", "DELETE", "PATCH", "CONNECT", "TRACE"]
-        if methods.contains(first.uppercased()), line.range(of: " HTTP/", options: .caseInsensitive) != nil { return true }
+        let first = line.prefix { $0 != " " && $0 != "\t" }
+        let methods: Set<String> = ["GET", "POST", "PUT", "HEAD", "OPTIONS", "DELETE", "PATCH", "CONNECT", "TRACE",
+                                    "DESCRIBE", "ANNOUNCE", "SETUP", "TEARDOWN", "GET_PARAMETER", "SET_PARAMETER"]
+        if methods.contains(first.uppercased()) { return true }
+        if line.range(of: " RTSP/", options: .caseInsensitive) != nil, !first.uppercased().hasPrefix("FUNCTION") { return true }
         // "Host: …", "Origin: …", "Content-Type: …": a header name followed by ": " (no TCP command looks like that)
         if first.count > 1, first.hasSuffix(":"), first.dropLast().allSatisfy({ $0.isLetter || $0 == "-" }) { return true }
         return false
     }
+
+    /// 3.0.2: a TCP line with control bytes (other than tab, CR and a stray NUL) is another protocol, not a command.
+    static func isBinaryLine(_ d: Data) -> Bool {
+        d.contains { $0 < 0x20 && $0 != 0x09 && $0 != 0x0D && $0 != 0x00 }
+    }
+
+    /// 3.0.2: how many requests may be open at once, in all and per device. A web remote opens up to 6, Companion 1–4,
+    /// a polling tally 1. This Mac gets more: several tools share its one address.
+    struct ConnectionSlots {
+        static let total = 128, perDevice = 32, thisMac = 64
+        private var owner: [ObjectIdentifier: String] = [:]
+        private var count: [String: Int] = [:]
+        mutating func take(_ id: ObjectIdentifier, peer: String) -> Bool {
+            let n = count[peer] ?? 0
+            guard owner.count < Self.total, n < (APIRules.isLoopback(peer) ? Self.thisMac : Self.perDevice) else { return false }
+            owner[id] = peer
+            count[peer] = n + 1
+            return true
+        }
+        mutating func release(_ id: ObjectIdentifier) {
+            guard let peer = owner.removeValue(forKey: id), let n = count[peer] else { return }
+            count[peer] = n > 1 ? n - 1 : nil
+        }
+    }
+
+    /// A refusal because of who asked, not because of the argument.
+    static func isDeviceRefusal(_ err: String) -> Bool { err == "Only from this Mac" || err.hasPrefix("From another device") }
 
     /// The password from an "Authorization: Basic …" header (any user name).
     static func basicPassword(_ header: String?) -> String? {

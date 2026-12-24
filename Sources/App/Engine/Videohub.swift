@@ -175,7 +175,7 @@ final class VideohubEngine: ObservableObject {
     /// `Device=` number or name; else hub 1.
     func pick(_ device: String?) -> VideohubDevice? {
         guard let v = device?.trimmingCharacters(in: .whitespaces), !v.isEmpty else { return devices.first }
-        if let n = Int(v) { return devices.indices.contains(n - 1) ? devices[n - 1] : nil }
+        if let n = apiInt(v) { return devices.indices.contains(n - 1) ? devices[n - 1] : nil }
         return devices.first { $0.displayName.caseInsensitiveCompare(v) == .orderedSame }
     }
 
@@ -201,7 +201,7 @@ extension VideohubDevice {
     func api(_ fn: String, _ value: String) -> String? {
         if fn == "videohubsetinputlabel" || fn == "videohubsetoutputlabel" {
             let p = value.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-            guard p.count == 2, let n = Int(p[0]), n >= 1 else { return "Value=number,name" }
+            guard p.count == 2, let n = apiInt(p[0]), n >= 1 else { return "Value=number,name" }
             return rename(input: fn == "videohubsetinputlabel", n - 1, p[1])
         }
         guard fn == "videohubroute" else { return "Unknown Videohub function" }

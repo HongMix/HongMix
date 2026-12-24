@@ -67,7 +67,7 @@ struct ARFollowView: View {
                     Text(L("왼쪽")).tag(ARAnchor.left)
                     Text(L("오른쪽")).tag(ARAnchor.right)
                 }
-                .pickerStyle(.segmented).frame(width: 240)
+                .pickerStyle(.segmented).fixedSize()      // a fixed width broke "Position" into one letter per line
             }
             HStack(spacing: 12) {
                 Text(L("간격"))

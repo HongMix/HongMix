@@ -29,6 +29,10 @@ enum APIAccess {
     /// Option (off): a web page in a browser on this Mac may use the API with the password (APIRules.webPageAllowed).
     static let webPagesKey = "apiWebPages"
     static var webPages: Bool { UserDefaults.standard.bool(forKey: webPagesKey) }
+    /// 3.0.2 option (off): commands typed into a browser's address bar, bookmarks and plain links run too
+    /// (as before 3.0.2). Off = a browser sends commands only from HongMix's own pages (APIRules.browserCommandAllowed).
+    static let typedCommandsKey = "apiBrowserTypedCommands"
+    static var typedCommands: Bool { UserDefaults.standard.bool(forKey: typedCommandsKey) }
     static var password: String { UserDefaults.standard.string(forKey: passwordKey) ?? "" }
     static var allowed: [String] {
         (UserDefaults.standard.string(forKey: allowKey) ?? "").split(whereSeparator: { $0 == "," || $0 == " " || $0 == "\n" })
@@ -139,6 +143,12 @@ final class HTTPAPIServer {
     /// 2.9.4: wrong web/HTTP passwords per device: 5 in a minute → that device waits a minute (queue)
     private var basicGuards: [String: APIRules.WebPageGuard] = [:]
 
+    /// 3.0.2: open requests per device (queue). A request takes milliseconds; the live picture, push updates and
+    /// WebSocket have limits of their own and leave this count when they take their connection over.
+    private var slots = APIRules.ConnectionSlots()
+    /// 3.0.2: a reply the other side has not taken after this many seconds is dropped.
+    static let replyTimeout: Double = 30
+
     var isRunning: Bool { listener != nil }
     /// Only the Talent Cue paths answer (the Backstage helper) — 2.8.5.
     var talentOnly = false
@@ -181,7 +191,17 @@ final class HTTPAPIServer {
         guard APIAccess.permits(conn) else { conn.cancel(); return }
         let full = APIAccess.fullAccess(conn)
         let peer = APIAccess.host(of: conn) ?? ""
-        let local = APIRules.isLoopback(peer)
+        let slot = ObjectIdentifier(conn)
+        guard slots.take(slot, peer: peer) else { conn.cancel(); return }
+        conn.stateUpdateHandler = { [weak self] st in      // on `queue`
+            switch st {
+            case .failed: conn.cancel()
+            case .cancelled:
+                self?.slots.release(slot)
+                conn.stateUpdateHandler = nil
+            default: break
+            }
+        }
         conn.start(queue: queue)
         var got = false
         queue.asyncAfter(deadline: .now() + 10) { if !got { conn.cancel() } }   // never sent a request: close
@@ -202,6 +222,7 @@ final class HTTPAPIServer {
                 guard let i = l.firstIndex(of: ":") else { continue }
                 headers[l[..<i].lowercased()] = l[l.index(after: i)...].trimmingCharacters(in: .whitespaces)
             }
+            let local = APIRules.localRights(peer: peer, headers: headers)      // 3.0.2: the header, not the address alone
             let path = target.split(separator: "?", maxSplits: 1).first.map(String.init)?.lowercased() ?? "/"
             // 2.8.10: push updates (/events?page=remote|tally) are let in exactly like the JSON that page would poll
             let ssePage = path == "/events" ? (APIProcessor.parseQuery(HTTPAPIServer.queryPart(target))["page"] ?? "").lowercased() : ""
@@ -253,6 +274,13 @@ final class HTTPAPIServer {
                         self.basicGuards[peer, default: APIRules.WebPageGuard()].failed(now: now)
                     }
                     self.reply(conn, deny.0, "text/plain; charset=utf-8", Data(deny.1.utf8), extra: deny.2)
+                    return
+                }
+                if path == "/api" || path == "/api/", !APIAccess.typedCommands,
+                   !(APIProcessor.parseQuery(HTTPAPIServer.queryPart(target))["function"] ?? "").isEmpty,
+                   !APIRules.browserCommandAllowed(headers, hasClientToken: RemoteClients.token(headers) != nil) {
+                    self.reply(conn, "403 Forbidden", "text/plain; charset=utf-8",
+                               Data("a browser can send commands only from the web remote (option: Settings › Web server)".utf8))
                     return
                 }
             }
@@ -313,6 +341,7 @@ final class HTTPAPIServer {
                 switch APIRules.webSocket(headers, fullAccess: full, password: APIAccess.password) {
                 case .accept:
                     guard let engine = self.engine, let key = headers["sec-websocket-key"] else { conn.cancel(); return }
+                    self.handOver(conn)
                     StateWebSocket(conn, queue: self.queue).start(key: key, engine: engine)
                 case .notUpgrade:
                     self.reply(conn, "426 Upgrade Required", "text/plain; charset=utf-8", Data("WebSocket only".utf8), extra: "Upgrade: websocket\r\n")
@@ -330,12 +359,14 @@ final class HTTPAPIServer {
                 guard let engine = self.engine, WebEvents.jsonPath(ssePage) != nil else {
                     self.reply(conn, "404 Not Found", "text/plain; charset=utf-8", Data("not found".utf8)); return
                 }
+                self.handOver(conn)
                 WebEvents.shared.attach(conn, page: ssePage, engine: engine)
                 return
             }
             if path == "/stream.mjpg" {
                 // live PREVIEW / PROGRAM for the web remote (WebStream.swift) — the connection stays open
                 let queryPart = HTTPAPIServer.queryPart(target)
+                self.handOver(conn)
                 WebStreamHub.shared.attach(conn, query: APIProcessor.parseQuery(queryPart))
                 return
             }
@@ -359,7 +390,7 @@ final class HTTPAPIServer {
                 DispatchQueue.main.async {
                     let pb = self.engine.flatMap { WebRemote.thumbBuffer(q, $0) }
                     self.thumbQueue.async {
-                        if let pb = pb, let jpg = self.thumbnail(pb, width: Int(q["width"] ?? "") ?? 320) {
+                        if let pb = pb, let jpg = self.thumbnail(pb, width: apiInt(q["width"] ?? "") ?? 320) {
                             self.reply(conn, "200 OK", "image/jpeg", jpg, extra: "Cache-Control: no-store\r\n" + cors)
                         } else {
                             self.reply(conn, "404 Not Found", "text/plain", Data("no picture".utf8))
@@ -373,6 +404,12 @@ final class HTTPAPIServer {
                 self.reply(conn, status, contentType, bodyData, extra: cors)
             }
         }
+    }
+
+    /// 3.0.2: a long-lived connection moves to its own server part, which has its own limit (HTTP queue).
+    private func handOver(_ conn: NWConnection) {
+        slots.release(ObjectIdentifier(conn))
+        conn.stateUpdateHandler = nil
     }
 
     /// Blocks other websites from driving the switcher through the operator's browser (cross-site
@@ -423,6 +460,7 @@ final class HTTPAPIServer {
                 var resp = Data(head.utf8)
                 resp.append(bodyData)
                 conn.send(content: resp, completion: .contentProcessed { _ in conn.cancel() })
+                queue.asyncAfter(deadline: .now() + HTTPAPIServer.replyTimeout) { [weak conn] in conn?.cancel() }   // not taken: drop it
     }
 
     private let ciContext = CIContext(options: [.cacheIntermediates: false])
@@ -484,9 +522,13 @@ final class HTTPAPIServer {
             if let fn = q["function"], !fn.isEmpty {
                 if let err = APIProcessor.performRemote(fn, q, engine, local: local) {
                     // 2.9.6: 400 bad argument / 403 not from here / 409 state doesn't allow it; 500 = real fault only
-                    return (APIRules.functionErrorStatus(err), "text/plain; charset=utf-8", err)
+                    // 3.0.2: a script on this Mac without the header is told about it
+                    let hint = !local && APIRules.isLoopback(peer) && APIRules.isDeviceRefusal(err)
+                        ? " (a script on this Mac: send the header X-HongMix-Local: 1)" : ""
+                    return (APIRules.functionErrorStatus(err), "text/plain; charset=utf-8", err + hint)
                 }
-                return ("200 OK", "text/plain; charset=utf-8", "Function completed successfully.")
+                let note = APIProcessor.takeNote().map { " " + $0 } ?? ""
+                return ("200 OK", "text/plain; charset=utf-8", "Function completed successfully." + note)
             }
             return ("200 OK", "text/xml; charset=utf-8", APIState.xml(engine))
         }
@@ -635,7 +677,8 @@ final class TCPAPIServer {
             let line = String(decoding: lineData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             // 2.9.4: an HTTP request (a web page's fetch to 127.0.0.1:8099) is never a TCP API client: its body
             // lines would otherwise run as commands from this Mac. Close at the first request or header line.
-            if APIRules.looksLikeHTTP(line) {
+            // 3.0.2: the same for lines of a binary protocol (TLS, RTMP).
+            if APIRules.looksLikeHTTP(line) || APIRules.isBinaryLine(lineData) {
                 client.buffer.removeAll()
                 client.conn.cancel()
                 return
@@ -699,7 +742,7 @@ final class TCPAPIServer {
             if let err = APIProcessor.performRemote(parts[1], q, e, local: client.local) {
                 send(client, "FUNCTION ER \(err)\r\n")
             } else {
-                send(client, "FUNCTION OK \(parts[1])\r\n")
+                send(client, "FUNCTION OK \(parts[1])\(APIProcessor.takeNote().map { " " + $0 } ?? "")\r\n")
             }
         case "XML":
             let body = Data(APIState.xml(e).utf8)
@@ -712,7 +755,7 @@ final class TCPAPIServer {
             send(client, "TALLY OK \(APIProcessor.tallyString(e))\r\n")
         case "ACTS":
             guard parts.count >= 2 else { send(client, "ACTS ER Missing activator\r\n"); return }
-            let n = parts.count > 2 ? Int(parts[2].trimmingCharacters(in: .whitespaces)) : nil
+            let n = parts.count > 2 ? apiInt(parts[2].trimmingCharacters(in: .whitespaces)) : nil
             send(client, acts(parts[1], n, e))
         case "SUBSCRIBE", "UNSUBSCRIBE":
             guard parts.count >= 2 else { send(client, "\(cmd) ER Missing\r\n"); return }

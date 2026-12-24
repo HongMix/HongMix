@@ -6,6 +6,9 @@ import UniformTypeIdentifiers
 struct TitleGallery: View {
     @Binding var selection: TitleDocument?
     var onPick: (TitleDocument) -> Void = { _ in }
+    /// 3.0.2: inside a small fixed box (H Title Desk › Bulk from Script) only the categories and the tiles; the import
+    /// buttons row is ~800 pt wide and the grid's 260 pt minimum spilled over the sheet's own title and buttons.
+    var compact = false
     @ObservedObject private var library = TitleLibrary.shared
     @ViewState private var pending: GTPending?
     @ViewState private var importError: String?
@@ -58,7 +61,7 @@ struct TitleGallery: View {
                 }
                 .padding(2)
             }
-            .frame(minHeight: 260)
+            .frame(minHeight: compact ? 0 : 260)
             .overlay {
                 if dropTarget {
                     RoundedRectangle(cornerRadius: 6).stroke(BC.amber, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
@@ -71,7 +74,7 @@ struct TitleGallery: View {
                 TitleImportFlow.urls(from: providers) { urls in if !urls.isEmpty { createFromFiles(urls) } }
                 return true
             }
-            HStack {
+            if !compact { HStack {
                 Button(L("템플릿 파일 가져오기…")) {
                     let p = NSOpenPanel()
                     p.allowsMultipleSelection = true
@@ -87,7 +90,7 @@ struct TitleGallery: View {
                     .font(.caption).foregroundColor(.secondary)
                     .multilineTextAlignment(.trailing)
                     .fixedSize(horizontal: false, vertical: true)
-            }
+            } }
         }
         .sheet(item: $filePending) { p in
             TitleImportReportSheet(pending: p, confirm: { picked in

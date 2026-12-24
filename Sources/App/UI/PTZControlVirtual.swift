@@ -117,7 +117,7 @@ struct VirtualPTZControlBody: View {
         let saved = input.vptz?.presets.first { $0.number == n }
         let active = input.lastPreset == n && saved != nil
         return Button {
-            if saved != nil { _ = VirtualPTZEngine.shared.recall(input, preset: n, e: engine) }
+            if saved != nil { drive.recallPreset(n) }
             else { VirtualPTZEngine.shared.save(input, preset: n) }
         } label: {
             VStack(spacing: 1) {

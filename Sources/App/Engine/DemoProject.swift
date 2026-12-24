@@ -225,8 +225,9 @@ final class DemoSession {
         }
         generation += 1
         // No outputs in the project: stream, record, NDI, DeckLink and displays all stay off.
-        let empty = ProjectFile(formatID: e.format.id, interlaced: e.scanInterlaced ? true : nil, inputs: [], outputs: [],
+        var empty = ProjectFile(formatID: e.format.id, interlaced: e.scanInterlaced ? true : nil, inputs: [], outputs: [],
                                 programIndex: nil, previewIndex: nil, transitions: nil, masterVolume: 1)
+        empty.multiCorder = e.multiCorderSettings       // as they are
         e.load(project: empty)
         active = scene
         UserDefaults.standard.set(scene.rawValue, forKey: Self.sceneKey)

@@ -569,6 +569,9 @@ extension OutputEditor {
 
     var streamLayout: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if output.config.audioBus == "M", engine.showsDelay(output) {
+                Text(L("소리: Master는 라이브라서, 이 딜레이 화면의 소리가 대신 나갑니다.")).font(.caption).foregroundStyle(.secondary)
+            }
             HStack(spacing: 12) {
                 TextField(L("이름"), text: $output.config.name).labelsHidden().frame(minWidth: 96, maxWidth: 130)
                 // 3.0.0: the source name gets the room first ("Output 1 (Program)" was cut at the minimum width in EN)

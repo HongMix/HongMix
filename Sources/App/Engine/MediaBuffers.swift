@@ -103,6 +103,11 @@ typealias FrameLock = OSAllocatedUnfairLock<Void>
 enum InputFrameSync {
     static let key = "inputFrameSync"
     static let enabled = UserDefaults.standard.bool(forKey: key)
+    /// 3.0.2: cameras and USB capture cards have a switch of their own: a card's pictures were handed over 10-33 ms apart instead of
+    /// every 16.7 ms, and about three a second were shown twice. Off by default until it is measured at every rate; the general one's own value counts.
+    static let captureKey = "inputFrameSyncCapture"
+    static var captureDefault: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? false }
+    static var captureEnabled: Bool { UserDefaults.standard.object(forKey: captureKey) as? Bool ?? captureDefault }
 
     struct Decision: Equatable {
         var minAge: Double      // 0 = newest frame (unchanged behaviour)
@@ -127,6 +132,79 @@ enum InputFrameSync {
         var g = guarding
         if d > 0.5 { g.toggle(); d = 0 }
         return Decision(minAge: g ? tick / 2 : 0, danger: d, guarding: g)
+    }
+}
+
+/// 3.0.2: live pictures by their own time stamps (option `livePictureClock`, on). A live input with sound already keeps
+/// 120 ms of pictures (LiveLipSync), but the one shown was counted back from the newest: a picture that came a few ms late, or right
+/// at the render tick, was repeated and the next one skipped although it lay there in time. With the option the slot learns how far the
+/// source's time stamps are from this Mac's clock and shows the picture whose time has come. No delay is added.
+enum LivePictureClock {
+    static let key = "livePictureClock"
+    /// On since it was measured (12-22, SRT over Wi-Fi: 302 and 73 repeated pictures in 3 minutes without it, 0 with it); an unset key reads as on.
+    static let enabled = UserDefaults.standard.object(forKey: key) as? Bool ?? true
+}
+
+/// Source time stamps against arrival. Pictures only ever come late, never early, so the earliest arrivals show the true distance.
+struct PictureClock {
+    private(set) var offset = 0.0          // arrival - time stamp of a picture that was on time
+    private(set) var interval = 0.0        // source picture length by its time stamps
+    private var good = 0
+    private var last = -1.0
+    private var lowNow = Double.infinity, lowBefore = Double.infinity, lowAt = 0.0
+    private var moving = false
+    private var odd = 0
+    private var followedAt = 0.0
+    private var line = 0.0                 // the last picture's place on the even time line
+    var ready: Bool { good >= 30 }
+
+    /// The time to show it by. NDI stamps a picture when it is sent, some ms early or late every time: such stamps are laid on an even
+    /// line. Exact ones (SRT, RTMP) are taken as they are, also after a lost picture.
+    mutating func arrived(pts: Double, at now: Double) -> Double {
+        var d = now - pts
+        let step = pts - last
+        guard pts >= 0 else { self = PictureClock(); return -1 }
+        if last < 0 || step <= 0 || step > 1 || abs(d - offset) > 0.5 {      // first picture, reconnect, another stream
+            self = PictureClock()
+            offset = d; last = pts; lowNow = d; lowAt = now; line = pts
+            return pts
+        }
+        last = pts
+        if good < 1_000_000 { good += 1 }
+        if interval == 0 { interval = step }
+        else if abs(step - interval) < interval * 0.9 { interval += (good < 60 ? 0.1 : 0.01) * (step - interval); odd = 0 }
+        else { odd += 1; if odd >= 8 { interval = step; odd = 0 } }          // a lost picture is not another rate, eight in a row are
+        let next = line + interval, off = pts - next, lost = (off / interval).rounded()
+        var t = pts
+        if abs(off) <= 4 * interval, abs(off - max(0, lost) * interval) >= 0.06 * interval { t = next + (good < 60 ? 0.2 : 0.03) * off }
+        // never further than 10 ms from the stamp: when the source changes its rate the old interval would run away from it
+        t = max(min(max(t, pts - 0.010), pts + 0.010), line + 0.05 * interval)
+        line = t; d = now - t
+        lowNow = min(lowNow, d)
+        if !ready { offset = min(offset, d) }
+        else if now - followedAt > 1 {          // not shown anywhere: nobody follows, so keep up with the source's clock here
+            let e = min(lowNow, lowBefore); if e.isFinite { offset = e }
+        }
+        if now - lowAt >= 2 { lowBefore = lowNow; lowNow = .infinity; lowAt = now }
+        return t
+    }
+
+    /// Once per render tick: follow the source slowly (0.1 ms a tick; 0.8 ms when more than 40 ms off).
+    mutating func follow(at now: Double) {
+        followedAt = now
+        let e = min(lowNow, lowBefore) - offset
+        guard e.isFinite else { return }
+        moving = abs(e) > (moving ? 0.0005 : 0.004)
+        guard moving else { return }
+        let most = abs(e) > 0.04 ? 0.0008 : 0.0001
+        offset += max(-most, min(most, e))
+    }
+
+    /// `next`: the picture after the one shown, `want`: the source time due now. At equal rates the pictures go on one by one until they
+    /// are 3/4 of a tick off, so a picture due right at the tick does not flip.
+    func goesOn(next: Double, want: Double, tick: Double) -> Bool {
+        guard tick > 0, abs(interval / tick - 1) < 0.02 else { return false }
+        return next - want > -1.25 * tick && next - want < 0.25 * tick
     }
 }
 
@@ -156,7 +234,7 @@ final class VideoSlot {
         lock.lock()
         defer { lock.unlock() }
         if let s = _substitute { renderedArrival = 0; return s }
-        if pinTick == VideoSlot.renderTickID, let p = pinned { renderedArrival = p.at; return p.pb }
+        if pinTick == VideoSlot.renderTickID { renderedArrival = pinned?.at ?? 0; return pinned?.pb }
         return pickForRenderLocked()
     }
 
@@ -167,16 +245,26 @@ final class VideoSlot {
     private var pinTick: UInt64 = .max
     func pinForTick() {
         lock.lock(); defer { lock.unlock() }
-        guard _substitute == nil, let pb = pickForRenderLocked() else { pinned = nil; return }
-        pinned = (pb, renderedArrival); pinTick = VideoSlot.renderTickID
+        guard _substitute == nil else { pinned = nil; pinTick = .max; return }
+        // nothing there yet: nothing for the whole tick, or an output drawn later in it took the first picture a tick early
+        // and showed it twice
+        pinned = pickForRenderLocked().map { ($0, renderedArrival) }; pinTick = VideoSlot.renderTickID
     }
 
+    /// QC picture trace (mc_pic_trace): network streams only, set by FFmpegInput when the trace is on.
+    var picTrace = false
     private func pickForRenderLocked() -> CVPixelBuffer? {
+        let pb = choosePictureLocked()
+        if picTrace { mc_pic_trace_write(5, Int64(VideoSlot.renderTickID), Int64(renderedArrival * 1e9), 0) }
+        return pb
+    }
+
+    private func choosePictureLocked() -> CVPixelBuffer? {
         if avDelay > 0, !followsProgramRate, let picked = pickDelayedLocked() {
             renderedArrival = picked.at
             return picked.pb
         }
-        if InputFrameSync.enabled, !followsProgramRate, let picked = pickSyncedLocked() {
+        if frameSync, !followsProgramRate, let picked = pickSyncedLocked() {
             renderedArrival = picked.at
             return picked.pb
         }
@@ -193,6 +281,11 @@ final class VideoSlot {
     private var avDelay: Double = 0
     private var delayFrames: [CVPixelBuffer?] = Array(repeating: nil, count: VideoSlot.delayCapacity)
     private var delayTimes: [CFTimeInterval] = Array(repeating: 0, count: VideoSlot.delayCapacity)
+    private var delayPTS: [Double] = Array(repeating: -1, count: VideoSlot.delayCapacity)      // seconds, -1 = none
+    private var clock = PictureClock()
+    private var shownPTS = -1.0
+    /// When the tick being rendered was due (CACurrentMediaTime's clock), set by the render loop. Render thread only.
+    nonisolated(unsafe) static var renderTickAt: Double = 0
     private var delayIndex = 0
     private var delayPickTick: UInt64 = .max
     private var delayPick: (pb: CVPixelBuffer, at: CFTimeInterval)?
@@ -205,8 +298,10 @@ final class VideoSlot {
         let d = max(0, min(seconds, 0.45))
         lock.lock()
         if d != avDelay {
+            // 3.0.2: only when it starts or ends. The adaptive buffer changes it every tick while it shrinks; the newest picture,
+            // 7 ahead, was then on air for one tick, and the picture went back after it.
+            if d == 0 || avDelay == 0 { delayPickTick = .max; delayPick = nil; delayK = -1 }
             avDelay = d
-            delayPickTick = .max; delayPick = nil; delayK = -1
             if d == 0 { clearDelayLocked() }
         }
         lock.unlock()
@@ -216,10 +311,12 @@ final class VideoSlot {
     /// lock held (store). The delay is kept as a whole number of source frames (`delayK` behind the newest), not
     /// as an age: an age threshold flips between two frames whenever arrivals sit near it (measured: a doubled
     /// then a skipped frame every few seconds on NDI). Counting frames keeps the newest-frame cadence exactly.
-    private func noteDelayFrameLocked(_ pb: CVPixelBuffer, at now: CFTimeInterval) {
+    private func noteDelayFrameLocked(_ pb: CVPixelBuffer, at now: CFTimeInterval, ptsUs: Int64) {
         delayIndex = (delayIndex + 1) % delayFrames.count
         delayFrames[delayIndex] = pb
         delayTimes[delayIndex] = now
+        delayPTS[delayIndex] = ptsUs >= 0 ? Double(ptsUs) / 1e6 : -1
+        if LivePictureClock.enabled { delayPTS[delayIndex] = clock.arrived(pts: delayPTS[delayIndex], at: now) }
         let interval = averageInterval()
         if interval > 0.002 {
             let exact = avDelay / interval
@@ -229,7 +326,7 @@ final class VideoSlot {
             }
         }
         // frames older than the one `delayK` back are never needed again: release them (pool buffers go back)
-        let keep = max(0, delayK) + 1
+        let keep = min(delayFrames.count - 2, max(0, delayK) + (LivePictureClock.enabled ? 4 : frameSync ? 2 : 1))
         for k in (keep + 1)..<delayFrames.count {
             let i = (delayIndex - k + delayFrames.count) % delayFrames.count
             guard delayFrames[i] != nil else { break }
@@ -242,9 +339,13 @@ final class VideoSlot {
         let t = VideoSlot.renderTickID
         if t == delayPickTick { return delayPick }
         delayPickTick = t
+        if let i = pickByClockLocked(), let pb = delayFrames[i] {
+            delayPick = (pb, delayTimes[i])
+            return delayPick
+        }
         guard delayK >= 0 else { delayPick = nil; return nil }     // rate not known yet: newest frame
         var pick: Int?
-        for k in 0...delayK {
+        for k in 0...(delayK + syncBackLocked()) {
             let i = (delayIndex - k + delayFrames.count) % delayFrames.count
             guard delayFrames[i] != nil else { break }
             pick = i                      // `delayK` back, or the oldest kept while the queue fills
@@ -254,9 +355,39 @@ final class VideoSlot {
         return delayPick
     }
 
+    /// lock held (render thread): the picture due at this tick by the source's own time stamps. nil = not usable (option off, no time
+    /// stamps, the first half second): count back from the newest as before.
+    private func pickByClockLocked() -> Int? {
+        guard LivePictureClock.enabled, clock.ready, VideoSlot.renderTickAt > 0 else { shownPTS = -1; return nil }
+        clock.follow(at: VideoSlot.renderTickAt)
+        let want = VideoSlot.renderTickAt - avDelay - clock.offset, n = delayFrames.count
+        var due: Int?, next: Int?, shown: Int?, oldest: Int?
+        for k in 0..<n {                                   // newest to oldest
+            let i = (delayIndex - k + n) % n
+            guard delayFrames[i] != nil else { break }
+            oldest = i
+            let p = delayPTS[i]
+            if due == nil, p <= want { due = i }
+            if p > shownPTS { next = i } else if p == shownPTS { shown = i }
+        }
+        guard var pick = due ?? oldest else { return nil }
+        if shownPTS >= 0 {
+            if let i = next, clock.goesOn(next: delayPTS[i], want: want, tick: 1 / max(1, VideoSlot.programFPS)) { pick = i }
+            else if let i = shown, delayPTS[pick] < shownPTS { pick = i }      // never back
+        }
+        shownPTS = delayPTS[pick]
+        for k in 1..<n {                                   // older ones are done with: their buffers go back to the pool
+            let i = (pick - k + n) % n
+            guard i != delayIndex, delayFrames[i] != nil else { break }
+            delayFrames[i] = nil; delayTimes[i] = 0; delayPTS[i] = -1
+        }
+        return pick
+    }
+
     /// lock held.
     private func clearDelayLocked() {
-        for i in 0..<delayFrames.count { delayFrames[i] = nil; delayTimes[i] = 0 }
+        clock = PictureClock(); shownPTS = -1
+        for i in 0..<delayFrames.count { delayFrames[i] = nil; delayTimes[i] = 0; delayPTS[i] = -1 }
         delayPick = nil; delayPickTick = .max; delayK = -1
     }
 
@@ -298,6 +429,17 @@ final class VideoSlot {
         syncPickTick = t
         syncPick = decidePickLocked()
         return syncPick
+    }
+
+    /// With lip sync the picture is a number of frames behind the newest one; frame sync counts from the newest one that is old enough
+    /// instead. Before, lip sync chose first and frame sync never had a say: the uneven arrivals went on air. Render thread, once a tick.
+    private func syncBackLocked() -> Int {
+        guard frameSync, syncFrames[syncIndex] != nil else { return 0 }
+        let now = CACurrentMediaTime()
+        let d = InputFrameSync.decide(age: now - syncTimes[syncIndex], tick: 1 / max(1, VideoSlot.programFPS), inputInterval: syncInterval,
+                                      danger: syncDanger, guarding: syncGuard)
+        syncDanger = d.danger; syncGuard = d.guarding
+        return d.minAge > 0 && now - syncTimes[syncIndex] < d.minAge ? 1 : 0
     }
 
     private func decidePickLocked() -> (pb: CVPixelBuffer, at: CFTimeInterval)? {
@@ -358,6 +500,7 @@ final class VideoSlot {
     private var lastPTSStepUs: Int64 = 0
     private var lastStoredSequence: UInt64 = 0
     private var lastProgramSequence: UInt64 = 0
+    private var lastProgramArrival: CFTimeInterval = 0
     private var repeatedProgramTicks: UInt64 = 0
     // Sample the age of the frame actually consumed by Program. Keep a rolling window so
     // a single old frame can be diagnosed without carrying a stale lifetime maximum forever.
@@ -369,6 +512,8 @@ final class VideoSlot {
     /// changes, and the mixer re-uses the last one every program frame — so, like vMix, their rate is the
     /// program rate rather than the (variable) update rate.
     var followsProgramRate = false
+    /// Frame sync for this source (InputFrameSync); set before its first frame.
+    var frameSync = InputFrameSync.enabled
     /// Declared rate of the source stream (0 = unknown → use the measured rate for the label).
     var nominalFPS: Double = 0
     /// Current program frame rate (set by the engine).
@@ -381,8 +526,8 @@ final class VideoSlot {
             let avg = averageInterval()
             if avg > 0, now - lastTime > avg * 1.5, now - lastTime < 1 { lateFrames += 1 }
         }
-        if InputFrameSync.enabled && !followsProgramRate { noteSyncFrameLocked(pb, at: now, previous: lastTime) }
-        if avDelay > 0 && !followsProgramRate { noteDelayFrameLocked(pb, at: now) }
+        if frameSync && !followsProgramRate { noteSyncFrameLocked(pb, at: now, previous: lastTime) }
+        if avDelay > 0 && !followsProgramRate { noteDelayFrameLocked(pb, at: now, ptsUs: ptsUs) }
         buffer = pb
         frames &+= 1
         lastStoredSequence &+= 1
@@ -395,6 +540,7 @@ final class VideoSlot {
         arrivalIndex += 1
         lastWidth = CVPixelBufferGetWidth(pb)
         lastHeight = CVPixelBufferGetHeight(pb)
+        if picTrace { mc_pic_trace_write(4, ptsUs, Int64(now * 1e9), 0) }
         lock.unlock()
         scheduleMonitorProxy(pb)
         for m in currentMirrors() { m.store(pb, ptsUs: ptsUs) }
@@ -411,6 +557,7 @@ final class VideoSlot {
         guard slot !== self else { return }
         mirrorLock.lock(); mirrors[ObjectIdentifier(slot)] = WeakSlot(slot: slot); mirrorLock.unlock()
         slot.followsProgramRate = followsProgramRate
+        slot.frameSync = frameSync
         slot.nominalFPS = nominalFPS
         if let pb = latest() { slot.store(pb) }
     }
@@ -432,8 +579,11 @@ final class VideoSlot {
         let now = CACurrentMediaTime()
         lock.lock()
         if lastStoredSequence > 0 {
-            if lastProgramSequence == lastStoredSequence { repeatedProgramTicks &+= 1 }
+            // 3.0.2: with the pictures held for lip sync the one shown counts, not whether a newer one came in
+            let held = avDelay > 0 && !followsProgramRate && renderedArrival > 0
+            if held ? renderedArrival == lastProgramArrival : lastProgramSequence == lastStoredSequence { repeatedProgramTicks &+= 1 }
             lastProgramSequence = lastStoredSequence
+            lastProgramArrival = held ? renderedArrival : 0
             // Static/event-driven inputs (titles, graphics, browser pages) intentionally reuse
             // frames and have no meaningful frame age. Their update rate is reported separately.
             if !followsProgramRate {

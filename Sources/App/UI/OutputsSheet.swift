@@ -89,6 +89,7 @@ struct OutputsSheet: View {
                             OutputRow(output: o).tag(o.id)
                         }
                     }
+                    if focusKind == .record { Divider(); EncodeLoadSection().padding(10) }
                     if focusKind == nil || focusKind == .stream {
                         Divider()
                         UploadTotal(outputs: scopedOutputs)
@@ -119,6 +120,7 @@ struct OutputsSheet: View {
             .padding()
         }
         .frame(minWidth: 1030, idealWidth: 1060, minHeight: 700, idealHeight: 760)   // 2.9.6: wider list (U11)
+        .encodeWarningHost()
         .onAppear {
             guard selection == nil else { return }
             if let k = focusKind {
@@ -267,7 +269,7 @@ struct OutputRow: View {
             }
             Spacer()
             Button {
-                if output.running { engine.stopOutput(output) } else { _ = engine.startOutput(output) }
+                if output.running { engine.stopOutput(output) } else { engine.clickStart(output) }
             } label: {
                 Text(output.running ? L("중지") : L("시작"))
                     .font(.system(size: 12, weight: .semibold))
@@ -288,10 +290,11 @@ struct OutputRow: View {
                     }
             }
             .buttonStyle(.plain)
+            .encodeWarning(at: .output(output.id), radius: 5)
         }
         .padding(.vertical, 3)
         .contextMenu {
-            Button(L("삭제"), role: .destructive) { engine.removeOutput(output) }
+            Button(L("삭제"), role: .destructive) { engine.removeOutput(output) }.disabled(output.running)      // stop it first
         }
     }
 }
@@ -371,6 +374,9 @@ struct OutputEditor: View {
                     ForEach(AudioBus.all, id: \.self) { b in
                         Text(b == "M" ? "Master" : "Bus \(b)").tag(b)
                     }
+                }
+                if output.config.audioBus == "M", engine.showsDelay(output) {
+                    Text(L("소리: Master는 라이브라서, 이 딜레이 화면의 소리가 대신 나갑니다.")).font(.caption).foregroundStyle(.secondary)
                 }
                 if output.config.kind == .stream {
                     // the return to a remote studio: everything on Master except what that studio sends
@@ -610,7 +616,7 @@ struct OutputEditor: View {
                 }
             }
             DiskTestRow(folder: output.config.recordFolder)
-            Picker(L("컨테이너"), selection: $output.config.recordContainer) {
+            Picker(L("컨테이너"), selection: output.config.videoCodec == "prores" ? .constant("mov") : $output.config.recordContainer) {   // ProRes is always MOV
                 Text("MOV").tag("mov")
                 Text("MP4").tag("mp4")
                 Text(L("MPEG-TS (중단에 강함)")).tag("ts")
@@ -729,7 +735,7 @@ struct OutputEditor: View {
             Text(output.config.delaySummary(format: engine.format))
                 .font(.caption).monospacedDigit()
                 .foregroundColor(output.config.delaySummary(format: engine.format).hasSuffix(L("공간 부족!")) ? .orange : .secondary)
-            Text(L("인코딩된 영상을 그만큼 늦게 내보냅니다 (화질 손실 없음). 디스크 방식은 1분 단위 조각 파일에 쌓고 내보낸 조각은 바로 지웁니다. 방송 중 디스크가 차면 이후 구간은 메모리로 이어 가고, 위쪽 DUMP 버튼으로 지연분을 버리고 즉시 실시간으로 넘어갈 수 있습니다."))
+            Text(L("인코딩된 영상을 그만큼 늦게 내보냅니다 (화질 손실 없음). 디스크 방식은 1분 단위 조각 파일에 쌓고 내보낸 조각은 바로 지웁니다. 방송 중 디스크가 차면 이후 구간은 메모리로 이어 가고, 위쪽 DUMP 버튼으로 딜레이 구간을 버리고 즉시 실시간으로 넘어갈 수 있습니다."))
                 .font(.caption).foregroundColor(.secondary)
         }
     }
@@ -834,6 +840,7 @@ struct RemoteControlSection: View {
     @AppStorage(APIAccess.passwordKey) private var apiPassword = ""
     @AppStorage(APIAccess.allowKey) private var apiAllowed = ""
     @AppStorage(APIAccess.webPagesKey) private var webPages = false
+    @AppStorage(APIAccess.typedCommandsKey) private var typedCommands = false
     @ViewState private var apiEnabled = APIAccess.enabled
 
     var body: some View {
@@ -894,6 +901,9 @@ struct RemoteControlSection: View {
                          : L("이 맥의 브라우저에서 연 웹페이지(예: 웨비나 플랫폼)가 이 비밀번호를 X-HongMix-Key 헤더로 보내면 HongMix를 조작할 수 있습니다. 다른 기기의 브라우저는 안 됩니다. 비밀번호가 5번 틀리면 1분 동안 막습니다."))
                         .font(.caption).foregroundColor(apiPassword.isEmpty ? .orange : .secondary)
                 }
+                Toggle(L("브라우저 주소창·즐겨찾기로 보낸 명령 허용"), isOn: $typedCommands)
+                Text(L("끄면 브라우저에서는 웹 리모트로만 명령을 보낼 수 있습니다. Companion·Stream Deck·스크립트는 그대로 됩니다. 명령 주소를 즐겨찾기로 쓸 때만 켜세요."))
+                    .font(.caption).foregroundColor(.secondary)
                 LabeledContent(L("상태"), value: engine.apiStatus)
             }
         }

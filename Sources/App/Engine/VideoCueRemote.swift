@@ -58,7 +58,7 @@ enum VideoCueRemote {
 
     /// `/videocue/thumb?key=&i=` (1-based): the cue's Quick Look thumbnail as JPEG (cached per file).
     static func thumb(_ q: [String: String]) -> Data? {
-        guard WebFeature.videoCue.isOn, TalentAccess.keyMatches(q["key"], token: token), let i = Int(q["i"] ?? "") else { return nil }
+        guard WebFeature.videoCue.isOn, TalentAccess.keyMatches(q["key"], token: token), let i = apiInt(q["i"] ?? "") else { return nil }
         let path: String? = DispatchQueue.main.sync {
             guard let cues = player(q)?.list.cues else { return nil }
             return cues.indices.contains(i - 1) ? cues[i - 1].path : nil
@@ -87,7 +87,7 @@ enum VideoCueRemote {
     /// with a player 2 link must never drive player 1 (and a link must not make new players).
     private static func player(_ q: [String: String]) -> VideoCueEngine? {
         guard let p = q["p"], !p.isEmpty else { return .shared }
-        return VideoCueEngine.players.first { $0.number == Int(p) }
+        return VideoCueEngine.players.first { $0.number == apiInt(p) }
     }
 
     private static func state(_ q: [String: String]) -> String {

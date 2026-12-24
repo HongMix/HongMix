@@ -952,6 +952,7 @@ final class MIDIRouter {
     var onBatch: (([(MIDIInMessage, MIDISourceInfo)]) -> IndexSet)?
 
     func handle(_ batch: [(MIDIInMessage, MIDISourceInfo)]) {
+        defer { APIProcessor.surfaceUsed() }
         var batch = batch
         // while learning a mapping the surface is left alone (moving a fader to learn it must not change the mix)
         if mapper.learnDraft == nil, let taken = onBatch?(batch), !taken.isEmpty {

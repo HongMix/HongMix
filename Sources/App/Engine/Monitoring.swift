@@ -425,7 +425,7 @@ final class Blackbox: ObservableObject {
         let path = (Blackbox.folder as NSString).appendingPathComponent("incidents.txt")
         Blackbox.rotateLog(path)
         if let fh = FileHandle(forWritingAtPath: path) {
-            fh.seekToEndOfFile(); fh.write(line.data(using: .utf8)!); try? fh.close()
+            _ = try? fh.seekToEnd(); try? fh.write(contentsOf: Data(line.utf8)); try? fh.close()      // a full disk must not end the app
         } else {
             try? line.write(toFile: path, atomically: true, encoding: .utf8)
         }

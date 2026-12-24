@@ -5,7 +5,7 @@ import Foundation
 /// new projects. Pure (no UI), so tests/modules runs it standalone.
 
 enum ModuleKind: String, Codable, CaseIterable, Identifiable {
-    case audioMixer, videoCue, talentCue, scoreboard, replay, ptz, prompter, audioPlayer
+    case audioMixer, videoCue, talentCue, scoreboard, replay, ptz, prompter, audioPlayer, macros
     var id: String { rawValue }
 
     var title: String {
@@ -18,6 +18,7 @@ enum ModuleKind: String, Codable, CaseIterable, Identifiable {
         case .ptz: return "PTZ"
         case .prompter: return "Teleprompter"
         case .audioPlayer: return "Audio Player"
+        case .macros: return "Macro Panel"
         }
     }
 
@@ -31,11 +32,12 @@ enum ModuleKind: String, Codable, CaseIterable, Identifiable {
         case .ptz: return "video.circle"
         case .prompter: return "text.alignleft"
         case .audioPlayer: return "music.note.list"
+        case .macros: return "square.grid.3x3.fill"
         }
     }
 
-    /// Scoreboard and PTZ can be added more than once (two matches, two cameras).
-    var allowsSeveral: Bool { self == .scoreboard || self == .ptz }
+    /// These can be added more than once (two matches, two cameras, two macro pages).
+    var allowsSeveral: Bool { self == .scoreboard || self == .ptz || self == .macros }
 
     /// Narrowest width the module still works at, and its width when added.
     var minWidth: Double {
@@ -48,6 +50,7 @@ enum ModuleKind: String, Codable, CaseIterable, Identifiable {
         case .ptz: return 220
         case .prompter: return 240
         case .audioPlayer: return 250
+        case .macros: return 180
         }
     }
 
@@ -61,6 +64,7 @@ enum ModuleKind: String, Codable, CaseIterable, Identifiable {
         case .ptz: return 260
         case .prompter: return 300
         case .audioPlayer: return 300
+        case .macros: return 340
         }
     }
 

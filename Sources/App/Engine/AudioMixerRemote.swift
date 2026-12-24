@@ -68,7 +68,7 @@ enum AudioMixerRemote {
             var d: [String: Any] = [:]
             d["id"] = i.id.uuidString
             d["name"] = i.name
-            d["vol"] = Int((i.volume * 100).rounded())
+            d["vol"] = safeInt(Double(i.volume * 100).rounded())
             d["muted"] = i.muted
             d["solo"] = i.solo
             let letters: [String] = AudioBus.letters(i.buses).map { String($0) }
@@ -84,7 +84,7 @@ enum AudioMixerRemote {
             var d: [String: Any] = [:]
             d["id"] = letter
             d["name"] = b == 0 ? "Master" : "Bus " + letter
-            d["vol"] = Int((s.volume * 100).rounded())
+            d["vol"] = safeInt(Double(s.volume * 100).rounded())
             d["muted"] = b == 0 ? e.masterMuted : s.muted
             d["meter"] = Double(max(m.0, m.1))
             buses.append(d)

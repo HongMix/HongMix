@@ -111,8 +111,8 @@ enum BusSource: Codable, Equatable, Hashable {
 
 struct MultiCorderSettings: Codable, Equatable {
     var folder: String = "~/Movies/HongMix/MultiCorder"
-    var videoCodec: String = "h264"     // h264 | hevc | prores
-    var container: String = "mov"
+    var videoCodec: String = "hevc"     // h264 | hevc | prores (3.0.2: new projects HEVC + MP4, was H.264 + MOV)
+    var container: String = "mp4"
     var videoKbps: Int = 20000
     var audioFromMaster = false         // false = the input's own (pre-fader) audio
     var splitMinutes: Int = 0           // "New file every" (0 = off)
@@ -121,13 +121,23 @@ struct MultiCorderSettings: Codable, Equatable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        let d = MultiCorderSettings()
+        let d = MultiCorderSettings.before302
         folder = c.value(.folder, d.folder)
         videoCodec = c.value(.videoCodec, d.videoCodec)
         container = c.value(.container, d.container)
         videoKbps = c.value(.videoKbps, d.videoKbps)
         audioFromMaster = c.value(.audioFromMaster, d.audioFromMaster)
         splitMinutes = c.value(.splitMinutes, d.splitMinutes)
+    }
+
+    /// What a project file that does not say meant.
+    static let before302: MultiCorderSettings = { var s = MultiCorderSettings(); s.videoCodec = "h264"; s.container = "mov"; return s }()
+
+    /// New Project keeps these settings; only the old default becomes the new one. Anything else was somebody's choice.
+    var forNewProject: MultiCorderSettings {
+        var s = self
+        if s.videoCodec == "h264" && s.container == "mov" { s.videoCodec = "hevc"; s.container = "mp4" }
+        return s
     }
 }
 
@@ -272,7 +282,7 @@ final class SwitcherEngine {
     /// Reads the backing storage so a tile's body never tracks programID / previewID / overlays.
     private func tallyCode(_ id: UUID) -> Int {
         if _programID == id { return 1 }
-        if _previewID == id { return 2 }
+        if _previewID == id { return TransitionUI.shared.transitioning && _stingerActive == nil ? 1 : 2 }
         for ch in 0..<SwitcherEngine.overlayCount where _overlayOn[ch] && _overlayIDs[ch] == id { return 10 + ch + 1 }
         return 0
     }
@@ -296,7 +306,12 @@ final class SwitcherEngine {
     /// or a T-bar drag used to rebuild every view that observes the engine (~0.3 s, monitors froze).
     private(set) var transitioning: Bool {
         get { TransitionUI.shared.transitioning }
-        set { if TransitionUI.shared.transitioning != newValue { TransitionUI.shared.transitioning = newValue } }
+        set {
+            guard TransitionUI.shared.transitioning != newValue else { return }
+            TransitionUI.shared.transitioning = newValue
+            refreshTileTallies()        // the incoming camera is on air from here on: its tally says so
+            switchEvents.send()
+        }
     }
     var transitionSlots: [TransitionSlot] = [
         TransitionSlot(type: .fade, durationMs: 500),
@@ -358,6 +373,7 @@ final class SwitcherEngine {
         }
     }
     var multiCorderSettings = MultiCorderSettings()
+    @ObservationIgnored var multiCorderCodecOnce: String?       // 3.0.2: "Use HEVC" in the warning; the setting stays
     var overlaySettings = [OverlaySettings](repeating: OverlaySettings(), count: overlayCount) {
         didSet {
             withState { $0.mes[0].overlaySettings = overlaySettings }
@@ -557,6 +573,9 @@ final class SwitcherEngine {
     @ObservationIgnored private var renderOutputs: [OutputChannel] = []   // stateLock
     @ObservationIgnored private var isoOutputs: [UUID: OpaquePointer] = [:] // stateLock (MultiCorder)
     @ObservationIgnored private var isoBoxes: [UUID: Unmanaged<IsoStatusBox>] = [:] // stateLock — status callback contexts
+    /// #151 (PR #156, otiumvisuals): the render thread pushes into ISO handles under this lock (step 6) and only into
+    /// handles still in isoOutputs; every close takes it once after removing its handles, so none is freed during a push.
+    private let isoPushLock = OSAllocatedUnfairLock()
     @ObservationIgnored private var mixer: MetalMixer?
     @ObservationIgnored private var renderThread: Thread?
     @ObservationIgnored private var running = false
@@ -656,6 +675,7 @@ final class SwitcherEngine {
 
     private func unwatch(_ id: UUID) {
         childSubscriptions[id] = nil
+        outputWatchIDs.remove(id)
     }
 
     // MARK: Lifecycle
@@ -778,6 +798,7 @@ final class SwitcherEngine {
     }
 
     private func startRenderThread() {
+        ReplayEngine.shared.frameNumbersRestart()   // 3.0.2: renderLoop counts from 0 again
         VideoSlot.programFPS = format.fps
         mc_hang_set_render_fps(format.fps)          // 3.0.1: for the hang watchdog's thread (no main-thread state there)
         SlideOutput.size = CGSize(width: format.width, height: format.height)   // [Slides/Virtual Set] render size
@@ -806,11 +827,19 @@ final class SwitcherEngine {
 
     func shutdown() {
         // 2.9.4: one shared deadline for all outputs (each still closes cleanly when it can)
-        let closeDeadline = DispatchTime.now() + 12
-        for o in outputs + remoteOutputs where o.running { o.stop(waitForClose: true, closeDeadline: closeDeadline) }
-        stopMultiCorder(wait: true)
-        EncoderLoss.waitForFiles(until: closeDeadline)      // 3.0.2: stopped just before the quit
-        EncoderLoss.waitForIndexes(until: closeDeadline)
+        // 3.0.2: they all start closing now. One after the other, a file on a stuck disk used up the time of the next ones,
+        // and MultiCorder came on top of it (up to 22 s). The steps inside each file are the same as before.
+        let closeDeadline = DispatchTime.now() + 12, closing = DispatchGroup()
+        let files = multiCorderOn || mc_movie_finish_pending(nil) > 0 || (outputs + remoteOutputs).contains { $0.running && $0.config.kind == .record }
+        for o in outputs + remoteOutputs where o.running { o.stop(closing: closing) }
+        stopMultiCorder(closing: closing)
+        QuitScreen.says = files
+        QuitScreen.wait("files", atMost: 12.5) {
+            if closing.wait(timeout: closeDeadline) == .timedOut { AppLog.error("Quit: an output was still closing after 12 s (stuck disk or network?), not waiting") }
+            DeckLinkCloser.drain(until: closeDeadline)
+            EncoderLoss.waitForFiles(until: closeDeadline)      // stopped just before the quit
+            EncoderLoss.waitForIndexes(until: closeDeadline)
+        }
         stopRenderLoop()
         for i in inputs { i.stop() }
         api.stop()
@@ -849,6 +878,37 @@ final class SwitcherEngine {
         var cuePumps: [(VideoCueEngine, [(output: UUID, ring: AudioRing)])]
         /// 2.9.6: the Audio Player input's ring (the first such input only; nil = none, the decks still drain)
         var playerRing: AudioRing?
+        /// 3.0.2: outputs that show a Delay channel → that input (its own sound goes out instead of the live Master)
+        var delayed: [ObjectIdentifier: UUID] = [:]
+    }
+
+    /// 3.0.2: outputs whose picture is a Replay channel in Delay. With the bus left at Master they get that channel's own delayed
+    /// sound: the live sound must not run ahead of a delayed picture. Another bus is the operator's choice.
+    private static let silence: UnsafePointer<Float> = {
+        let p = UnsafeMutablePointer<Float>.allocate(capacity: 96000)
+        p.initialize(repeating: 0, count: 96000)
+        return UnsafePointer(p)
+    }()
+    private func delayedOutputs(_ outs: [OutputChannel], ins: [InputSource], buses: [BusSource]) -> [ObjectIdentifier: UUID] {
+        let late = ins.compactMap { i in (i as? ReplayInput).flatMap { ReplayEngine.shared.isDelay($0.channel) ? $0.id : nil } }
+        guard !late.isEmpty else { return [:] }
+        var found: [ObjectIdentifier: UUID] = [:]
+        for o in outs {
+            let r = o.routing
+            var s = r.source ?? ((2...4).contains(r.bus) ? buses[r.bus - 2] : .program)
+            if case .output(let k) = s, (2...4).contains(k) { s = buses[k - 2] }
+            if case .input(let id) = s, late.contains(id) { found[ObjectIdentifier(o)] = id }
+        }
+        return found
+    }
+
+    /// Main thread: this output shows a Delay channel (live captions must not run ahead of it).
+    func showsDelay(_ o: OutputChannel) -> Bool { !delayedOutputs([o], ins: inputs, buses: busSources).isEmpty }
+
+    /// Main thread: a Delay channel that an output is set to. Closing it would put live Program on that output.
+    func delayInUse(_ i: InputSource) -> Bool {
+        guard let r = i as? ReplayInput, ReplayEngine.shared.isDelay(r.channel) else { return false }
+        return goesOut(i.id) || busSources.contains(.input(i.id)) || (outputs + remoteOutputs).contains { $0.config.source == .input(i.id) }
     }
 
     /// Audio clock thread, one 10 ms block: the whole audio path the render loop runs per tick without the clock
@@ -875,7 +935,9 @@ final class SwitcherEngine {
                 continue
             }
             let r = o.routing
-            if let id = r.minus, let p = audioMixer.minus(id) {
+            if let id = snap.delayed[ObjectIdentifier(o)], r.audioBus == 0 {
+                o.pushAudio(audioMixer.iso(id) ?? Self.silence, frames: got)
+            } else if let id = r.minus, let p = audioMixer.minus(id) {
                 o.pushAudio(UnsafePointer(p), frames: got)
             } else if r.extra.isEmpty {
                 o.pushAudio(UnsafePointer(audioMixer.bus(r.audioBus)), frames: got)
@@ -963,6 +1025,7 @@ final class SwitcherEngine {
         for (g, f) in ar.follows where g == input.id || f.camera == input.id { ar.stop(graphic: g) }
         inputs.removeAll { $0.id == input.id }
         tileTallies[input.id] = nil     // 3.0.0: its tile is gone; the entry was kept forever before
+        freezeFixes[input.id] = nil
         (input as? VirtualInput)?.link(nil)
         linkVirtualInputs()
         unwatch(input.id)
@@ -1044,9 +1107,15 @@ final class SwitcherEngine {
     /// 0 = off, 1 = program (incl. visible overlays and what they show through layers, MultiLayout
     /// boxes and virtual inputs: the same rule as the render thread's onAirVideo), 2 = preview.
     func tally(of input: InputSource) -> Int {
-        if liveOnME1(input.id) || (ME2Tally.mode != .off && liveOnME2(input.id)) { return 1 }
+        if liveOnME1(input.id) || mixingIn(input.id) || (ME2Tally.mode != .off && (liveOnME2(input.id) || (me2?.transitioning == true && input.id == me2?.previewID))) { return 1 }
         if input.id == previewID { return 2 }
         return 0
+    }
+
+    /// 3.0.2: this input is coming in right now (AUTO, or the T-bar between its ends): people see it already. A stinger covers it until its cut.
+    private func mixingIn(_ id: UUID) -> Bool {
+        guard transitioning, stingerActive == nil, let p = previewID else { return false }
+        return id == p || (TallyRule.unified && layerSources(of: p).contains { $0.id == id })
     }
 
     /// ME 2's own tally of an input (ME 2 window cells, API `me2Tally`, MIDI LEDs): 1 = on ME 2 Program or an ME 2 /
@@ -1055,12 +1124,12 @@ final class SwitcherEngine {
         guard let m = me2 else { return 0 }
         if id == m.programID || (0..<MEPanel.overlayCount).contains(where: { m.overlayOn[$0] && m.overlayIDs[$0] == id })
             || (0..<MasterState.overlayCount).contains(where: { master.overlayOn[$0] && master.overlayIDs[$0] == id }) { return 1 }
-        return id == m.previewID ? 2 : 0
+        return id == m.previewID ? (m.transitioning ? 1 : 2) : 0
     }
 
     /// Live only on ME 2 while its tally colour is yellow (X-Touch, monitors and MultiView show yellow; the rest red).
     func tallyIsME2(_ input: InputSource) -> Bool {
-        ME2Tally.mode == .yellow && !liveOnME1(input.id) && liveOnME2(input.id)
+        ME2Tally.mode == .yellow && !liveOnME1(input.id) && !mixingIn(input.id) && liveOnME2(input.id)
     }
 
     private func liveOnME1(_ id: UUID) -> Bool {
@@ -1154,6 +1223,32 @@ final class SwitcherEngine {
         return roots.contains { r in layerSources(of: r).contains { $0.id == id } }
     }
 
+    /// 3.0.2, main thread: on air, or in the picture a running output, the full screen output or a display takes directly
+    /// (Output 2–4, an input as its source, Preview). MultiViews do not count: they show every input anyway.
+    func goesOut(_ id: UUID) -> Bool {
+        if isOnAir(id) { return true }
+        var taken: [BusSource] = []
+        for o in outputs + remoteOutputs where o.running {
+            if let s = o.config.source { taken.append(s) }
+            else if (2...4).contains(o.config.bus) { taken.append(busSources[o.config.bus - 2]) }
+        }
+        var shown = RenderState()
+        withState { shown = $0 }
+        if let s = shown.fullscreenSource { taken.append(shown.resolved(s)) }
+        for case let s? in shown.displaySources { taken.append(shown.resolved(s)) }
+        for s in taken {
+            let root: UUID?
+            switch s {
+            case .input(let i): root = i
+            case .preview: root = previewID
+            default: root = nil
+            }
+            guard let root else { continue }
+            if root == id || layerSources(of: root).contains(where: { $0.id == id }) { return true }
+        }
+        return false
+    }
+
     /// Layer media currently shown on air, so a child already running (e.g. the same loop on every
     /// camera) is not restarted or re-animated when the parent changes.
     @ObservationIgnored private var onAirLayerIDs: Set<UUID> = []
@@ -1168,6 +1263,8 @@ final class SwitcherEngine {
     /// Main thread: tell titles whether anything shows them at full rate (outputs, preview, overlays,
     /// layers of those, Output 2–4, MultiCorder ISO, monitor windows). Unused titles redraw tickers at 6 fps.
     private func syncTitleUse() {
+        // #153: nothing here to slow down (20 times a second)
+        guard !unseenBGInputs.isEmpty || inputs.contains(where: { $0 is TitleInput || $0 is BrowserInput || $0.bgRemovalSnapshot.enabled }) else { return }
         var used: Set<UUID> = []
         var roots: [UUID?] = airRoots + [previewID, me2?.previewID]
         for r in roots {
@@ -1180,6 +1277,16 @@ final class SwitcherEngine {
             let bus = n + 2
             guard outputs.contains(where: { $0.running && $0.config.bus == bus }) else { continue }
             switch src {
+            case .input(let id): used.insert(id); for c in layerSources(of: id) { used.insert(c.id) }
+            case .multiview, .multiviewID: everything = true
+            default: break
+            }
+        }
+        // 3.0.2: fullscreen and the displays too: an input shown only there counted as unseen
+        var screens: [BusSource?] = []
+        withState { st in screens = ([st.fullscreenSource] + st.displaySources).map { $0.map(st.resolved) } }
+        for case let s? in screens {
+            switch s {
             case .input(let id): used.insert(id); for c in layerSources(of: id) { used.insert(c.id) }
             case .multiview, .multiviewID: everything = true
             default: break
@@ -1200,6 +1307,8 @@ final class SwitcherEngine {
         }
     }
     static let lightUnseenKey = "lightUnseenInputs"
+    /// #153: off only with `defaults write … halfRateUnseen -bool NO` (read at launch).
+    @ObservationIgnored private let halfUnseen = UserDefaults.standard.object(forKey: "halfRateUnseen") as? Bool ?? true
     /// Main thread copy of `rsUnseenBG` (to write the locked one only when it changes).
     @ObservationIgnored private var unseenBGInputs: Set<UUID> = []
     /// stateLock: inputs with AI background removal that are in no picture anyone sees (render thread reads).
@@ -1295,9 +1404,9 @@ final class SwitcherEngine {
 
     // MARK: Auto Play / Auto Pause / Auto Restart
 
-    private func goLive(_ id: UUID?, overlay: Bool = false) {
+    private func goLive(_ id: UUID?, overlay: Bool = false, triggers: Bool = true) {
         guard let i = input(withID: id) else { return }
-        fireTriggers(i, overlay ? .overlayIn : .transitionIn)
+        if triggers { fireTriggers(i, overlay ? .overlayIn : .transitionIn) }
         startTransportIfAuto(i)
         if let t = i as? TitleInput { t.setOffAir(false) }   // full rate before the first on-air frame
         if !overlay, HyperDeckEngine.enabled { HyperDeckEngine.shared.goingLive(i.id) }   // linked deck rolls during the mix
@@ -1344,7 +1453,7 @@ final class SwitcherEngine {
             return
         }
         input.setAudioMixHeld(true)
-        goLive(id)
+        goLive(id, triggers: false)            // the switch itself fires them (they ran twice: an overlay went on and off again)
         audioWaitToken = token                 // 2.9.6: a CUT / AUTO is waiting for its audio (takeDirect waits too)
         let deadline = CACurrentMediaTime() + 0.30
         let requiredFrames = 4_800 // 100 ms at the mixer's 48 kHz rate
@@ -1976,6 +2085,7 @@ final class SwitcherEngine {
     }
 
     func setFullscreenSource(_ src: BusSource?) {
+        if src != nil { FirstRunTest.shared.screenOpens() }
         withState { $0.fullscreenSource = src }
     }
 
@@ -2011,8 +2121,12 @@ final class SwitcherEngine {
         return displayRotators[key]?.apply(f)
     }
 
+    /// A picture on another monitor or in the output window.
+    var showsOnScreens: Bool { var on = false; withState { on = $0.fullscreenSource != nil || $0.displaySources.contains { $0 != nil } }; return on }
+
     func setDisplaySource(_ index: Int, _ src: BusSource?) {
         guard (0..<SwitcherEngine.displaySlotCount).contains(index) else { return }
+        if src != nil { FirstRunTest.shared.screenOpens() }
         withState { $0.displaySources[index] = src }
         if src == nil { displaySlots[index].clear() }
     }
@@ -2053,8 +2167,9 @@ final class SwitcherEngine {
     }
 
     @discardableResult
-    func startOutput(_ o: OutputChannel) -> String? {
+    func startOutput(_ o: OutputChannel, hevcOnce: Bool = false) -> String? {
         if let m = ndiNameClash(o) { return o.refuse(m) }
+        if !o.running { o.codecOnce = hevcOnce ? "hevc" : nil; o.newRun() }
         let r = o.start(format: format)
         switchEvents.send()
         return r
@@ -2065,13 +2180,16 @@ final class SwitcherEngine {
         switchEvents.send()
     }
 
-    func setOutputs(kind: OutputKind, running on: Bool, filter: ((OutputChannel) -> Bool)? = nil) {
+    func setOutputs(kind: OutputKind, running on: Bool, hevcOnce: Bool = false, filter: ((OutputChannel) -> Bool)? = nil) {
         // Like vMix: StartRecording with nothing configured records with the default settings.
         if on, kind == .record, filter == nil, !outputs.contains(where: { $0.config.kind == .record }) {
             addOutput(OutputConfig.defaultConfig(kind: .record))
         }
         for o in outputs where o.config.kind == kind && (filter?(o) ?? !o.config.returnFeed) {
-            if on && !o.running { if let m = ndiNameClash(o) { _ = o.refuse(m) } else { o.start(format: format) } }
+            if on && !o.running { if let m = ndiNameClash(o) { _ = o.refuse(m) } else {
+                o.codecOnce = hevcOnce && o.config.videoCodec == "h264" ? "hevc" : nil; o.newRun()
+                o.start(format: format)
+            } }
             if !on && o.running { o.stop() }
         }
         switchEvents.send()
@@ -2132,15 +2250,18 @@ final class SwitcherEngine {
 
     // MARK: MultiCorder (ISO recording of each flagged input)
 
-    func startMultiCorder() {
+    func startMultiCorder(codecOnce: String? = nil) {
         guard !multiCorderOn else { return }
+        multiCorderCodecOnce = codecOnce
         AVSyncTap.shared.abortMeasure(L("녹화·스트리밍·출력이 켜져 측정을 바로 멈췄습니다."))   // B1
+        EncoderTestRun.shared.stopForWork()
         let targets = inputs.filter { $0.multiCorder }
         guard !targets.isEmpty else {
             lastMessage = L("MultiCorder: 녹화할 입력이 없습니다 (입력 설정에서 'MultiCorder 녹화' 체크)")
             return
         }
-        let s = multiCorderSettings
+        var s = multiCorderSettings
+        if let codecOnce { s.videoCodec = codecOnce }
         let folder = (s.folder as NSString).expandingTildeInPath
         try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         let df = DateFormatter()
@@ -2150,8 +2271,63 @@ final class SwitcherEngine {
         var boxes: [UUID: Unmanaged<IsoStatusBox>] = [:]
         multiCorderGen += 1
         multiCorderError = nil
+        isoFaults = [:]
         var openErrors: [String] = []
         for i in targets {
+            if let (h, box) = openISO(i, s, folder: folder, stamp: stamp) { handles[i.id] = h; boxes[i.id] = box } else { openErrors.append(i.name) }
+        }
+        stateLock.lock()
+        isoOutputs = handles
+        isoBoxes = boxes
+        rs.isoMasterAudio = s.audioFromMaster
+        stateLock.unlock()
+        multiCorderStarted = CACurrentMediaTime()
+        multiCorderOn = !handles.isEmpty
+        lastMessage = Lf("MultiCorder: %@개 입력 녹화 중 → %@", "\(handles.count)", "\(folder)")
+        if !openErrors.isEmpty {
+            multiCorderError = Lf("MultiCorder 오류 — %@: %@", openErrors.joined(separator: ", "), L("출력을 시작할 수 없음"))
+            lastMessage = multiCorderError!
+        }
+        switchEvents.send()
+    }
+
+    /// 3.0.2, main thread: the inputs whose ISO recording stopped (RecordingStop).
+    struct ISOFault { let name: String, text: String, folder: String, hadFile: Bool, n: Int }
+    private(set) var isoFaults: [UUID: ISOFault] = [:]
+    @ObservationIgnored private var isoFaultCount = 0
+    @ObservationIgnored private var isoFolderOnce: [UUID: String] = [:]        // "another folder", until MultiCorder stops
+
+    /// Opens the stopped ISO recordings again, each in a new file. The others go on untouched.
+    private func reopenISO(_ ids: [UUID]) {
+        let df = DateFormatter()
+        df.dateFormat = "yyyyMMdd_HHmmss"
+        var s = multiCorderSettings
+        if let c = multiCorderCodecOnce { s.videoCodec = c }
+        for id in ids {
+            guard multiCorderOn, let i = input(withID: id) else { continue }
+            let folder = ((isoFolderOnce[id] ?? s.folder) as NSString).expandingTildeInPath
+            try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            guard let (h, box) = openISO(i, s, folder: folder, stamp: df.string(from: Date())) else { continue }
+            stateLock.lock()
+            let old = isoOutputs.updateValue(h, forKey: id), oldBox = isoBoxes.updateValue(box, forKey: id)
+            stateLock.unlock()
+            let gate = isoPushLock
+            EncoderLoss.closeLater {
+                gate.withLock {}   // #151: a tick that copied the old handle finishes its push first
+                if let old { EncoderLoss.close(.multiCorder, old, name: "MultiCorder " + (oldBox?.takeUnretainedValue().name ?? "")) }
+                oldBox?.release()
+            }
+        }
+    }
+
+    /// "Record to another folder", for this MultiCorder recording only: the stopped ones go on there.
+    func multiCorderElsewhere(_ folder: String, _ ids: [UUID]) {
+        for id in ids { isoFolderOnce[id] = folder }
+        if multiCorderOn { reopenISO(ids) }
+    }
+
+    /// One ISO recording (the input's number and name in the file name), not yet fed.
+    private func openISO(_ i: InputSource, _ s: MultiCorderSettings, folder: String, stamp: String) -> (OpaquePointer, Unmanaged<IsoStatusBox>)? {
             let (path, ext) = isoFile(for: i, folder: folder, stamp: stamp)
             var cfg = mc_output_config()
             cfg.width = Int32(format.width)
@@ -2167,36 +2343,20 @@ final class SwitcherEngine {
             cfg.url = UnsafePointer(uPtr)
             cfg.format = UnsafePointer(fPtr)
             cfg.video_codec = UnsafePointer(vPtr)
-            let box = Unmanaged.passRetained(IsoStatusBox(engine: self, name: i.name, gen: multiCorderGen))
-            if let h = mc_output_open(&cfg, { user, state, msg in
-                guard let user = user, state == Int32(MC_STATE_ERROR) else { return }
+            let box = Unmanaged.passRetained(IsoStatusBox(engine: self, id: i.id, name: i.name, folder: folder, gen: multiCorderGen))
+            let h = mc_output_open(&cfg, { user, state, msg in
+                guard let user = user, state == Int32(MC_STATE_ERROR) || state == Int32(MC_STATE_RUNNING) else { return }
                 let b = Unmanaged<IsoStatusBox>.fromOpaque(user).takeUnretainedValue()
-                let text = L(msg.map { String(cString: $0) } ?? "")
-                DispatchQueue.main.async { b.engine?.multiCorderFailed(b, text) }
-            }, box.toOpaque()) {
-                handles[i.id] = h
-                boxes[i.id] = box
-            } else {
-                box.release()
-                openErrors.append(i.name)
-            }
+                let text = msg.map { String(cString: $0) } ?? ""
+                DispatchQueue.main.async {
+                    if state == Int32(MC_STATE_ERROR) { b.engine?.multiCorderFailed(b, text) } else { b.engine?.multiCorderRuns(b) }
+                }
+            }, box.toOpaque())
             free(uPtr)
             free(fPtr)
             free(vPtr)
-        }
-        stateLock.lock()
-        isoOutputs = handles
-        isoBoxes = boxes
-        rs.isoMasterAudio = s.audioFromMaster
-        stateLock.unlock()
-        multiCorderStarted = CACurrentMediaTime()
-        multiCorderOn = !handles.isEmpty
-        lastMessage = Lf("MultiCorder: %@개 입력 녹화 중 → %@", "\(handles.count)", "\(folder)")
-        if !openErrors.isEmpty {
-            multiCorderError = Lf("MultiCorder 오류 — %@: %@", openErrors.joined(separator: ", "), L("출력을 시작할 수 없음"))
-            lastMessage = multiCorderError!
-        }
-        switchEvents.send()
+            guard let h else { box.release(); return nil }
+            return (h, box)
     }
 
     /// ISO file path ("<number>_<name>_<stamp>.<ext>") and its extension.
@@ -2220,23 +2380,25 @@ final class SwitcherEngine {
         let ids = Array(isoOutputs.keys)
         stateLock.unlock()
         var paths: [UUID: String] = [:]
-        for id in ids { if let i = input(withID: id) { paths[id] = isoFile(for: i, folder: folder, stamp: stamp).path } }
+        for id in ids { if let i = input(withID: id) { paths[id] = isoFile(for: i, folder: isoFolderOnce[id] ?? folder, stamp: stamp).path } }
         var ok = true
+        let stopped = Array(isoFaults.keys)     // 3.0.2: one that stopped gets its new file alone, the others are not cut for it
         stateLock.lock()   // held so stopISO can't close a handle while we use it
-        for (id, h) in isoOutputs {
+        for (id, h) in isoOutputs where isoFaults[id] == nil {
             if let p = paths[id], mc_output_split(h, p) == 0 { continue }
             ok = false
         }
         stateLock.unlock()
         if ok {
             multiCorderStarted = CACurrentMediaTime()
+            reopenISO(stopped)
         } else {
             stopMultiCorder()
-            startMultiCorder()
+            startMultiCorder(codecOnce: multiCorderCodecOnce)
         }
     }
 
-    func stopMultiCorder(wait: Bool = false) {
+    func stopMultiCorder(closing: DispatchGroup? = nil) {
         stateLock.lock()
         let handles = isoOutputs
         let boxes = isoBoxes
@@ -2245,30 +2407,42 @@ final class SwitcherEngine {
         stateLock.unlock()
         multiCorderOn = false
         multiCorderError = nil
+        isoFaults = [:]; isoFolderOnce = [:]
         multiCorderGen += 1
+        let gate = isoPushLock
         let close = {
-            for h in handles.values {
-                EncoderLoss.close(.multiCorder, h, name: "MultiCorder")
+            gate.withLock {}   // #151: a tick that copied these handles before the removal finishes its push first
+            for (id, h) in handles {
+                EncoderLoss.close(.multiCorder, h, name: "MultiCorder " + (boxes[id]?.takeUnretainedValue().name ?? ""))
             }   // joins the output threads → no more callbacks
             boxes.values.forEach { $0.release() }
         }
-        if wait {
-            // 2.9.4: at quit, don't hang for ever on an ISO file stuck on a stalled disk
-            let done = DispatchSemaphore(value: 0)
-            DispatchQueue.global(qos: .userInitiated).async { close(); done.signal() }
-            if done.wait(timeout: .now() + 10) == .timedOut { NSLog("[multicorder] close still running at quit — not waiting") }
+        if let closing {        // 3.0.2, quit: each on its own, one that hangs does not hold the others
+            for (id, h) in handles {
+                let box = boxes[id]
+                DispatchQueue.global(qos: .userInitiated).async(group: closing) { gate.withLock {}; EncoderLoss.close(.multiCorder, h, name: "MultiCorder " + (box?.takeUnretainedValue().name ?? "")); box?.release() }
+            }
         } else { EncoderLoss.closeLater(close) }
         switchEvents.send()
     }
 
     fileprivate func multiCorderFailed(_ box: IsoStatusBox, _ text: String) {
         guard multiCorderOn, box.gen == multiCorderGen else { return }   // late message after stop / split
-        multiCorderError = Lf("MultiCorder 오류 — %@: %@", box.name, text)
+        guard isoBoxes[box.id]?.takeUnretainedValue() === box else { return }      // opened again meanwhile
+        isoFaultCount += 1
+        isoFaults[box.id] = ISOFault(name: box.name, text: text, folder: box.folder, hadFile: box.ran, n: isoFaultCount)
+        multiCorderError = Lf("MultiCorder 오류 — %@: %@", box.name, L(text))
         lastMessage = multiCorderError!
+    }
+    fileprivate func multiCorderRuns(_ box: IsoStatusBox) {
+        box.ran = true
+        guard box.gen == multiCorderGen, isoBoxes[box.id]?.takeUnretainedValue() === box, isoFaults.removeValue(forKey: box.id) != nil else { return }
+        if isoFaults.isEmpty { multiCorderError = nil }
     }
 
     // [Recording safety hook] MultiCorder folder + bytes written by its ISO recorders (RecordingSafety).
-    var multiCorderFolderPath: String? { multiCorderOn ? (multiCorderSettings.folder as NSString).expandingTildeInPath : nil }
+    var multiCorderFolderPath: String? { multiCorderOn ? ((isoFolderOnce.values.first ?? multiCorderSettings.folder) as NSString).expandingTildeInPath : nil }
+    var multiCorderFileCount: Int { stateLock.lock(); defer { stateLock.unlock() }; return isoOutputs.count }
     func multiCorderBytesWritten() -> Int64 {
         stateLock.lock(); defer { stateLock.unlock() }
         return isoOutputs.values.reduce(Int64(0)) { t, h in var st = mc_output_stats(); mc_output_get_stats(h, &st); return t + st.bytes_written }
@@ -2279,7 +2453,9 @@ final class SwitcherEngine {
         let h = isoOutputs.removeValue(forKey: id)
         let box = isoBoxes.removeValue(forKey: id)
         stateLock.unlock()
-        if let h = h { EncoderLoss.closeLater { EncoderLoss.close(.multiCorder, h, name: "MultiCorder"); box?.release() } } else { box?.release() }
+        if isoFaults.removeValue(forKey: id) != nil, isoFaults.isEmpty { multiCorderError = nil }     // its input is gone, nothing left to repair
+        let gate = isoPushLock
+        if let h = h { EncoderLoss.closeLater { gate.withLock {}; EncoderLoss.close(.multiCorder, h, name: "MultiCorder " + (box?.takeUnretainedValue().name ?? "")); box?.release() } } else { box?.release() }
     }
 
     // MARK: Snapshot
@@ -2347,6 +2523,7 @@ final class SwitcherEngine {
     /// Close button: like vMix there is no confirmation — the last closed input can be brought back
     /// with Undo (top bar) instead.
     func requestRemove(_ i: InputSource) {
+        if delayInUse(i) { lastMessage = Lf("%@ 닫지 않음: 딜레이 화면이 출력으로 나가는 중입니다. 먼저 출력에서 다른 화면을 고르세요.", i.name); return }
         lastClosed = (i.currentConfig(), inputs.firstIndex { $0.id == i.id } ?? inputs.count)
         undoTitle = i.name
         removeInput(i)
@@ -2437,7 +2614,7 @@ final class SwitcherEngine {
                 let ended = elapsed > 0.5 && (atEnd || stoppedLong)
                 if st.cutDone && !programChangeHandled {
                     programChangeHandled = true
-                    let old = previewID
+                    let old = programID      // what the stinger took off air (it was previewID: the clip that left never paused)
                     syncSwitchState()
                     goLive(programID)
                     leftLive(old)
@@ -2449,6 +2626,7 @@ final class SwitcherEngine {
                 }
             } else {
                 finishStinger()
+                programChangeHandled = false
             }
             _ = slot
         }
@@ -2525,8 +2703,11 @@ final class SwitcherEngine {
             let t0 = CACurrentMediaTime()
             tickMarks.removeAll(keepingCapacity: true)
             mc_input_note_program_tick(Int64(Double(start) * Double(tb.numer) / Double(tb.denom) + Double(tick) * frameNs), Int64(frameNs))
+            VideoSlot.renderTickAt = (Double(start) * Double(tb.numer) / Double(tb.denom) + Double(tick) * frameNs) / 1e9
             mc_replay_slow_note(14, Int64(Double(start) * Double(tb.numer) / Double(tb.denom) + Double(tick) * frameNs))
+            mc_stall_begin()
             autoreleasepool { renderTick(tick) }
+            mc_stall_end()
             SwitcherEngine.renderFrames &+= 1           // heartbeat for Backstage's frozen check (Recovery.swift)
             while SwitcherEngine.testFreezeRender { usleep(100_000) }    // SnapshotView "freezetest" only
             let t1 = CACurrentMediaTime()
@@ -2602,6 +2783,7 @@ final class SwitcherEngine {
                 prevLateFrames = 0
             }
             mach_wait_until(target)
+            mc_stall_woke(target)
         }
     }
 
@@ -2651,8 +2833,11 @@ final class SwitcherEngine {
     /// Overlay channel layer: Picture-in-Picture placement and the in/out effect.
     /// vMix Layers: draws each input that has layers into one frame (base input + up to 10 layers).
     /// Layers use the source's own frame (or its previous composition — nesting works one frame late).
-    private func composeLayers(_ ins: [InputSource], fmt: VideoFormat) {
+    /// #153: `unseen` = inputs in no picture anyone gets this tick (empty on even ticks). Their effects and layers keep
+    /// the last tick's picture, so they run at half rate; the tick that shows one is never in `unseen` with it.
+    private func composeLayers(_ ins: [InputSource], fmt: VideoFormat, unseen: Set<UUID> = [], hold: Bool = false) {
         guard let mixer = mixer else { return }
+        if !hold { for i in ins where i.heldSource != nil { i.heldSource = nil } }   // set again below by the effects that are on
         let W = CGFloat(fmt.width), H = CGFloat(fmt.height)
         // 0. AI upscaling of low-resolution sources (only for inputs that are on air / in Preview)
         var upscaled: [UUID: CVPixelBuffer] = [:]
@@ -2671,7 +2856,15 @@ final class SwitcherEngine {
                 if let o = u.frame(for: s, outW: fmt.width, outH: fmt.height, process: live.contains(i.id)) { upscaled[i.id] = o }
             }
         }
-        func source(_ i: InputSource) -> CVPixelBuffer? { upscaled[i.id] ?? i.video.latestForRender() }
+        func source(_ i: InputSource) -> CVPixelBuffer? {
+            if hold, let h = i.heldSource, unseen.contains(i.id) {
+                _ = i.video.latestForRender()      // its clock goes on every tick, or a cut could start one picture late
+                return h
+            }
+            let f = upscaled[i.id] ?? i.video.latestForRender()
+            i.heldSource = hold ? nil : f
+            return f
+        }
         mixer.beginDeferredWaits()     // B-1: LUT + alpha-key pre-passes commit back to back, one wait below
         // 1. LUT pre-pass (only inputs with a loaded LUT; reused while the source frame is unchanged)
         var lutOut: [UUID: CVPixelBuffer] = [:]
@@ -2699,7 +2892,7 @@ final class SwitcherEngine {
             let keyID = ak.mode == "key" ? UUID(uuidString: ak.keyInputID) : nil   // parsed once, not a string per input
             let keySrc: InputSource? = keyID.flatMap { k in ins.first { $0.id == k && $0.id != i.id } }
             let keyBuf = keySrc?.video.latestForRender()
-            if let o = i.keyCacheOut, i.keyCacheFill === fill, i.keyCacheKey === keyBuf, i.keyCacheSettings == ak {
+            if let o = i.keyCacheOut, i.keyCacheFill === fill, i.keyCacheKey === keyBuf || unseen.contains(i.id), i.keyCacheSettings == ak {
                 lutOut[i.id] = o
                 continue
             }
@@ -2786,6 +2979,7 @@ final class SwitcherEngine {
             jobs.removeAll()
         }
         for i in ins {
+            if i.composed != nil, i.composeKey != nil, unseen.contains(i.id) { continue }   // #153: drawn again next tick
             if let vci = i as? VideoCueInput {   // [Video Cue] its player's two decks, each at its fade level
                 let parts = vci.player.layers(width: W, height: H, output: i.id)
                 if let k = i.composeKey, i.composed != nil, k.count == parts.count, zip(k, parts).allSatisfy({ $0.same(as: $1) }) { continue }
@@ -2843,6 +3037,34 @@ final class SwitcherEngine {
             jobs.append((i, parts))
         }
         flush()
+    }
+
+    /// #153: inputs in no picture anyone gets this tick: not in an ME, the Master overlays, an output, Output 2-4, fullscreen,
+    /// a display, MultiCorder or Replay, nor a layer, box or original of one that is. Taken from the same state the tick
+    /// draws from, so the first picture of a cut is never an old one. A MultiView going out shows them all: none.
+    private func unseenInputs(_ ins: [InputSource], st: RenderState, outs: [OutputChannel], recorded: [UUID]) -> Set<UUID> {
+        var stack = recorded
+        for m in st.mes { stack += m.visibleIDs() }
+        stack += st.master.visibleIDs()
+        var shown: [BusSource] = st.busSources.map { $0 }
+        for o in outs { if let s = o.routing.source { shown.append(s) } }
+        if let s = st.fullscreenSource { shown.append(s) }
+        for case let s? in st.displaySources { shown.append(s) }
+        for s in shown {
+            switch s {
+            case .input(let id): stack.append(id)
+            case .multiview, .multiviewID: return []
+            default: break
+            }
+        }
+        var left: [UUID: InputSource] = [:]
+        for i in ins { left[i.id] = i }
+        while let id = stack.popLast() {
+            guard let i = left.removeValue(forKey: id) else { continue }
+            for l in i.layersSnapshot { if let c = l.inputID { stack.append(c) } }
+            if let v = i as? VirtualInput, let o = v.originalID { stack.append(o) }
+        }
+        return Set(left.keys)
     }
 
     /// Inputs whose picture can be seen right now: Program, Preview, overlays, stinger and their layers.
@@ -3022,7 +3244,10 @@ final class SwitcherEngine {
         // …and the decks themselves: an output or monitor that shows a deck directly is drawn after the player was woken,
         // and would now and then catch the next picture a tick early
         if !ReplayEngine.qcTimerOnly { for i in ins where i.kind == .replay { (i as? ReplayInput)?.showUpcomingIfDue(); i.video.pinForTick() } }
-        composeLayers(ins, fmt: fmt)
+        // #153: at 50 / 60 fps, effects of unseen inputs run on every other tick (tiles and monitor windows draw at 30 or less)
+        let hold = halfUnseen && tick & 1 == 1 && fmt.fpsNum >= fmt.fpsDen * 47
+        let unseen = hold ? unseenInputs(ins, st: st, outs: outs, recorded: Array(isos.keys) + ReplayEngine.shared.renderCameraIDs) : []
+        composeLayers(ins, fmt: fmt, unseen: unseen, hold: hold)
         tickMarks.append(("state", CACurrentMediaTime()))
         // 2. Program (Output 1), and ME 2 in the same GPU pass when something shows it this frame
         var layers = meLayers(st.mes[0], master: st.master, t: t, find: find)
@@ -3228,7 +3453,8 @@ final class SwitcherEngine {
         let frames = audioAccumulator / fmt.fpsNum
         audioAccumulator -= frames * fmt.fpsNum
         tickMarks.append(("tally", CACurrentMediaTime()))
-        let replayAudioIDs = ReplayEngine.shared.sourceAudioIDs
+        let delayedNow = delayedOutputs(liveOuts, ins: ins, buses: st.busSources)
+        let replayAudioIDs = Set(ReplayEngine.shared.sourceAudioIDs).union(delayedNow.values)
         let n: Int
         if ownAudioClock {
             // 2.9.5 audioOwnClock: the audio clock thread mixes (audioBlock); here only the newest state goes to
@@ -3244,7 +3470,7 @@ final class SwitcherEngine {
                 ins: avs?.test.map { ins + [$0 as InputSource] } ?? ins, weights: weights, me2: me2Audio, isoIDs: isoIDs, minus: minusScratch,
                 outs: liveOuts, ftb: st.mes[0].ftb, me2Ftb: st.mes.count > 1 ? st.mes[1].ftb : 0, masterFtb: st.master.ftb, avs: avs,
                 cuePumps: VideoCueEngine.players.map { p in (p, cueIns.filter { $0.player === p }.map { (output: $0.id, ring: $0.audio) }) },
-                playerRing: ins.first { $0 is AudioPlayerInput }?.audio)
+                playerRing: ins.first { $0 is AudioPlayerInput }?.audio, delayed: delayedNow)
             let tapIDs = isoIDs
             let wantPost = !isos.isEmpty && st.isoMasterAudio
             stateLock.lock()
@@ -3259,14 +3485,13 @@ final class SwitcherEngine {
             tickMarks.append(("audio", CACurrentMediaTime()))
             if ReplayEngine.shared.wantsFrames {
                 let replayFrames = fullFrames(ReplayEngine.shared.renderCameraIDs)
-                ReplayEngine.shared.renderHook(tick: tick, audio: UnsafePointer(taps.masterPreOut), frames: n,
+                ReplayEngine.shared.renderHook(tick: tick, air: { c in ins.contains { ($0 as? ReplayInput)?.channel == c && st.isOnAir($0.id) } }, audio: UnsafePointer(taps.masterPreOut), frames: n,
                                                sourceAudio: { id in taps.isoOut(id) }) { id in
                     replayFrames[id]
                 }
             }
             tickTaps = taps
         } else {
-            let replayAudioIDs = ReplayEngine.shared.sourceAudioIDs
             let cueIns = ins.compactMap { $0 as? VideoCueInput }
             for p in VideoCueEngine.players {   // also with no output: the decks never back up
                 p.pumpAudio(into: cueIns.filter { $0.player === p }.map { (output: $0.id, ring: $0.audio) }, frames: frames)
@@ -3289,7 +3514,7 @@ final class SwitcherEngine {
                 // every replay camera in one GPU pass (one wait, not one per camera), reusing frames already drawn
                 if ReplayTrace.on, let s = ReplayEngine.shared.renderCameraIDs.first.flatMap({ find($0)?.video }) { ReplayTrace.note(.camHook, Int64(s.frameCount)) }
                 let replayFrames = fullFrames(ReplayEngine.shared.renderCameraIDs)
-                ReplayEngine.shared.renderHook(tick: tick, audio: UnsafePointer(audioMixer.bus(0)), frames: n,
+                ReplayEngine.shared.renderHook(tick: tick, air: { c in ins.contains { ($0 as? ReplayInput)?.channel == c && st.isOnAir($0.id) } }, audio: UnsafePointer(audioMixer.bus(0)), frames: n,
                                                sourceAudio: { [audioMixer] id in audioMixer.iso(id) }) { id in
                     replayFrames[id]
                 }
@@ -3299,6 +3524,7 @@ final class SwitcherEngine {
         }
 
         // 5. Outputs
+        let delayed = delayedNow
         for o in liveOuts {
             if let avs, let tsig = AVSyncTap.shared.override(avs, o) {   // A/V sync measure: flash + beep on this output only
                 if let f = tsig.video.latest() { push(frame: f, to: o, fmt: fmt, tick: tick) }
@@ -3307,11 +3533,16 @@ final class SwitcherEngine {
             }
             let r = o.routing
             // a directly chosen source: rendered once per frame (cached by source) and shared between outputs
-            if let f = r.source.flatMap({ frame(for: $0) }) ?? busFrames[r.bus] ?? program {
+            let late = delayed[ObjectIdentifier(o)]       // shows a Delay channel: nothing live instead, picture or sound
+            // (a Delay chosen as the source that could not be drawn sends no picture: the bus would be live Program)
+            if let f = late != nil ? (r.source != nil ? r.source.flatMap { frame(for: $0) } : busFrames[r.bus])
+                                   : (r.source.flatMap { frame(for: $0) } ?? busFrames[r.bus] ?? program) {
                 push(frame: f, to: o, fmt: fmt, tick: tick)
             }
             if ownAudioClock {
                 // the audio clock pushes this output's sound
+            } else if let id = late, r.audioBus == 0 {
+                o.pushAudio(audioMixer.iso(id) ?? Self.silence, frames: n)
             } else if let id = r.minus, let p = audioMixer.minus(id) {
                 o.pushAudio(UnsafePointer(p), frames: n)
             } else if r.extra.isEmpty {
@@ -3329,7 +3560,11 @@ final class SwitcherEngine {
         if !isos.isEmpty {
             let list = Array(isos)
             let isoFrames = fullFrames(list.map(\.key))
-            for (id, h) in list {
+            // #151 (PR #156): `isos` is this tick's copy; a stop / reopen may have removed (and be closing) a handle since.
+            // The GPU wait above stays outside any lock; stateLock is held only for the copy, not during the pushes.
+            isoPushLock.lock(); defer { isoPushLock.unlock() }
+            stateLock.lock(); let open = isoOutputs; stateLock.unlock()
+            for (id, h) in list where open[id] == h {
                 guard let f = isoFrames[id] else { continue }
                 mc_output_push_pixelbuffer(h, Unmanaged.passUnretained(f).toOpaque(), tick)
                 if let taps = ownAudioClock ? tickTaps : nil {
@@ -3337,8 +3572,8 @@ final class SwitcherEngine {
                     else if !st.isoMasterAudio, let a = taps.isoOut(id) { mc_output_push_audio(h, a, Int32(n)) }
                 } else if st.isoMasterAudio {
                     mc_output_push_audio(h, UnsafePointer(audioMixer.bus(0)), Int32(n))
-                } else if let a = audioMixer.iso(id) {
-                    mc_output_push_audio(h, a, Int32(n))
+                } else {     // no sound yet: silence, or its first sound lands at the start of the file, far ahead of its picture
+                    mc_output_push_audio(h, audioMixer.iso(id) ?? Self.silence, Int32(n))
                 }
             }
         }
@@ -3542,18 +3777,24 @@ final class SwitcherEngine {
         SystemHealth.shared.feed(stallMs: uiStallMs)
         MonitorRenderer.publishDrawStats()
         if dropped > droppedTicks {
+            if dropTimes.last.map({ Date().timeIntervalSince($0.t) > 5 }) ?? true {      // where the slowest picture of this second spent its time
+                AppLog.info("Program dropped \(dropped - droppedTicks) picture(s); slowest \(String(format: "%.1f", peak)) ms: \(slowTickReport)")
+            }
             dropTimes.append((Date(), dropped - droppedTicks))
             dropTimes.removeAll { $0.t < Date().addingTimeInterval(-600) }
         }
         droppedTicks = dropped
         for o in outputs + remoteOutputs { o.refreshStats() }   // Remote Studio's SEND bitrate too
         recordingSafety.update(self)   // [Recording safety hook]
-        stateLock.lock(); let isoNow = isoOutputs.map { (id, h) -> (UUID, OpaquePointer, mc_output_stats) in
+        stateLock.lock(); let isoOpen = isoOutputs; stateLock.unlock()       // closed only after this thread took them out: asked without the lock
+        let isoNow = isoOpen.map { (id, h) -> (UUID, OpaquePointer, mc_output_stats) in
             var st = mc_output_stats(); mc_output_get_stats(h, &st)
             return (id, h, st)
         }
-        stateLock.unlock()
         for (id, h, st) in isoNow { EncoderLoss.note(.multiCorder, output: h, name: "MultiCorder " + (input(withID: id)?.name ?? ""), stats: st) }
+        FrameLossNotice.shared.update(self)
+        RecordingStop.shared.update(self)
+        EncodeWarning.shared.refresh()
         // 2-minute health history for the Statistics graphs
         var rtt = 0.0, loss = 0.0
         for case let f as FFmpegInput in inputs {
@@ -3612,17 +3853,14 @@ final class SwitcherEngine {
         blackbox.conditionsTick(active)
         // recording time left
         let recs = outputs.filter { $0.running && $0.config.kind == .record }
-        if recs.isEmpty && !multiCorderOn {
+        if recs.isEmpty && !multiCorderOn || RecordingStop.shared.rec {      // 3.0.2: no time left to show while nothing records
             if !recordRemaining.isEmpty { recordRemaining = "" }
         } else {
-            let folder = ((recs.first?.config.recordFolder ?? multiCorderSettings.folder) as NSString).expandingTildeInPath
-            let kbps = recs.reduce(0) { $0 + $1.config.videoKbps + $1.config.audioKbps }
-                + (multiCorderOn ? inputs.filter { $0.multiCorder }.count * (multiCorderSettings.videoKbps + 192) : 0)
-            if let free = DiskSpace.cachedFreeBytes(at: folder), kbps > 0 {   // main thread, every second: never block on the disk
-                let secs = Double(free) * 8 / 1000 / Double(kbps)
+            // 3.0.2: the first disk to be full, the same figure as the Record window and the warning
+            if let secs = recordingSafety.lowestRemainingSeconds {
                 let t = secs >= 3600 ? String(format: L("녹화 %.1f시간 남음"), secs / 3600) : String(format: L("녹화 %.0f분 남음"), secs / 60)
                 if t != recordRemaining { recordRemaining = t }
-            }
+            } else if !recordRemaining.isEmpty { recordRemaining = "" }
         }
     }
     @ObservationIgnored private var tickMarks: [(String, CFTimeInterval)] = []
@@ -3682,6 +3920,7 @@ final class SwitcherEngine {
         p.videoCuePlayers = VideoCuePlayerFile.save(VideoCueEngine.players.dropFirst().map { ($0.allLists, $0.shown, !$0.outputs.isEmpty) })
         let ap = AudioPlayerEngine.shared.doc
         p.audioPlayer = ap == AudioPlayerDoc() ? nil : ap       // unused: not written (older builds ignore it anyway)
+        p.macroPanel = MacroPanel.shared.saved
         let pr = PrompterEngine.shared.doc
         p.prompter = pr          // always: profile settings (and the view links' ids) survive with an empty script
         p.busSources = busSources.map(\.forOlderBuilds)
@@ -3705,8 +3944,14 @@ final class SwitcherEngine {
     /// 3.0.1: counts project loads — a non-modal question answered later acts only if the project is still the same.
     private(set) var projectGeneration = 0
 
+    /// 3.0.2: what opening another project or quitting would stop. The MultiCorder counts too, also when it runs alone.
+    var anyOutputRuns: Bool { outputs.contains { $0.running } || multiCorderOn }
+    /// 3.0.2: also a picture on a monitor / LED wall or Remote Studio: quitting asks then too.
+    var anythingGoesOut: Bool { anyOutputRuns || remoteOutputs.contains { $0.running } || FullscreenOutput.shared.isShowing || DisplayMap.shared.showingCount > 0 }
+
     func load(project: ProjectFile) {
         projectGeneration &+= 1
+        EncodeWarning.shared.drop()
         AVSyncTap.shared.abortMeasure(L("프로젝트를 열어 측정을 멈췄습니다."))   // B1: never carry a test signal over
         snapshotForceBus2 = false          // SnapshotMultiView test hook never carries over
         // Load Chromium before ANYTHING of the project starts a decoder: dlopen runs CEF's static initialisers,
@@ -3721,10 +3966,22 @@ final class SwitcherEngine {
         stopMultiCorder()
         outputs.removeAll()
         let old = inputs
+        // #154: what removeInput does for one input. Their windows showed a stopped source, the tables kept the old ids.
+        for i in old { InputMonitorWindow.close(i.id); ARFollowWindow.close(i.id) }
         inputs.removeAll()
         childSubscriptions.removeAll()
+        outputWatchIDs.removeAll(); tileTallies.removeAll(); freezeFixes.removeAll()
         syncRenderLists()
-        withState { s in s = RenderState() }
+        // the monitors, Display outputs and windows stay open: they go on with the new project (they froze on the old picture)
+        withState { s in
+            var n = RenderState()
+            n.fullscreenSource = s.fullscreenSource; n.fullscreenOrientation = s.fullscreenOrientation
+            n.displaySources = s.displaySources; n.displayOrientations = s.displayOrientations
+            n.me2Monitors = s.me2Monitors
+            s = n
+        }
+        programChangeHandled = false
+        lastClosed = nil; undoTitle = nil       // Undo would bring an input of the old project back
         programID = nil
         previewID = nil
         overlayIDs = Array(repeating: nil, count: SwitcherEngine.overlayCount)
@@ -3748,8 +4005,9 @@ final class SwitcherEngine {
         if let t = project.transitions, t.count == 4 { transitionSlots = t }
         if let b = project.busSettings, b.count == AudioMixer.busCount { busSettings = b }
         ducking = project.ducking ?? DuckSettings()
-        if let r = project.replay { ReplayEngine.shared.settings = r }
+        ReplayEngine.shared.loadProject(project.replay)       // its cameras: projectInputsReady below
         VideoCueEngine.shared.load(project.videoCue ?? VideoCueList(), lists: project.videoCueLists, shown: project.videoCueShown ?? 0)
+        MacroPanel.shared.load(project.macroPanel, modules: project.bottomLayout?.modules ?? [], engine: self)
         AudioPlayerEngine.shared.load(project.audioPlayer)       // stopped: nothing plays on load
         let more = project.videoCuePlayers ?? []
         // players the file doesn't have (made in the last project) start empty
@@ -3768,10 +4026,10 @@ final class SwitcherEngine {
         if st.count > Self.stingerCount { st = Array(st.prefix(Self.stingerCount)) }
         while st.count < Self.stingerCount { st.append(StingerConfig()) }
         stingers = st
-        if var m = project.multiCorder {
-            m.folder = DefaultsMigration.modernize(m.folder)
-            multiCorderSettings = m
-        }
+        // 3.0.2: a file without them: the settings of that time, not those of the project open before
+        var mc = project.multiCorder ?? .before302
+        mc.folder = DefaultsMigration.modernize(mc.folder)
+        multiCorderSettings = mc
         if let o = project.overlaySettings {
             var migrated = [OverlaySettings](repeating: OverlaySettings(), count: SwitcherEngine.overlayCount)
             for (i, setting) in o.prefix(SwitcherEngine.overlayCount).enumerated() { migrated[i] = setting }
@@ -3799,6 +4057,7 @@ final class SwitcherEngine {
             watch(input.id, input.objectWillChange)
             input.start()
         }
+        ReplayEngine.shared.projectInputsReady()
         // NDI allows one sender per name: a saved project with the same NDI name on two outputs still opens;
         // the later ones are renamed "Name (2)", "Name (3)" … (logged), so each can start.
         var ndiNames = Set<String>()
@@ -4348,6 +4607,8 @@ struct ProjectFile: Codable {
     var videoCuePlayers: [VideoCuePlayerFile]? = nil
     /// Audio Player tracks and settings (AudioPlayerLogic.swift); nil = not used.
     var audioPlayer: AudioPlayerDoc? = nil
+    /// Macro Panel pages and keys (MacroPanelModel.swift); nil = not used.
+    var macroPanel: MacroPanelDoc? = nil
     /// Teleprompter script, speed and display profiles (PrompterLogic.swift); nil = not used.
     var prompter: PrompterDoc? = nil
     /// Module columns + mixer width (nil = none, automatic mixer).
@@ -4366,11 +4627,15 @@ struct ProjectFile: Codable {
 /// Status-callback context for one MultiCorder ISO recording (retained while its output is open).
 final class IsoStatusBox {
     weak var engine: SwitcherEngine?
-    let name: String
+    let id: UUID
+    let name: String, folder: String
     let gen: Int
-    init(engine: SwitcherEngine, name: String, gen: Int) {
+    var ran = false         // main thread: it has recorded
+    init(engine: SwitcherEngine, id: UUID, name: String, folder: String, gen: Int) {
         self.engine = engine
+        self.id = id
         self.name = name
+        self.folder = folder
         self.gen = gen
     }
 }

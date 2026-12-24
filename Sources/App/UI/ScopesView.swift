@@ -24,6 +24,7 @@ final class ScopeAnalyzer: ObservableObject {
     private let queue = DispatchQueue(label: "scopes", qos: .utility)
     private var busy = false
     weak var engine: SwitcherEngine?
+    weak var window: NSWindow?      // the Scopes window; nil in the CCU, which starts and stops by itself
 
     func start(_ e: SwitcherEngine) {
         engine = e
@@ -45,6 +46,8 @@ final class ScopeAnalyzer: ObservableObject {
     }
 
     private func update() {
+        // minimized: nobody sees the scopes, so nothing is computed. A covered window goes on: another app may capture it.
+        if let w = window, w.isMiniaturized, !w.occlusionState.contains(.visible) { return }
         guard !busy, let pb = frame() else { return }
         busy = true
         let g = gain, ov = overlayMode
@@ -315,6 +318,7 @@ struct ScopesView: View {
         .frame(minWidth: 900, minHeight: 460)
         .onAppear { scopes.start(engine) }
         .onDisappear { scopes.stop() }
+        .background(WindowGrabber { scopes.window = $0 })
     }
 
     private var toolbar: some View {

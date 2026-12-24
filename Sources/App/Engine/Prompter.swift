@@ -255,11 +255,11 @@ enum PrompterRemote {
             return ("200 OK", json, "{\"s\":\"\(s)\"}")
         case "/prompter/state":
             guard viewer || controller else { return ("403 Forbidden", text, q["s"] != nil ? "control taken over" : "invalid or expired link") }
-            return ("200 OK", json, state(e, since: Int(q["v"] ?? "") ?? -1, profile: q["pr"], controller: controller))
+            return ("200 OK", json, state(e, since: apiInt(q["v"] ?? "") ?? -1, profile: q["pr"], controller: controller))
         case "/prompter/cmd":
             guard controller else { return ("403 Forbidden", text, "control taken over") }      // a view key never controls
             if let err = perform(e, q) { return ("400 Bad Request", text, err) }
-            return ("200 OK", json, state(e, since: Int(q["v"] ?? "") ?? -1, profile: q["pr"], controller: true))
+            return ("200 OK", json, state(e, since: apiInt(q["v"] ?? "") ?? -1, profile: q["pr"], controller: true))
         default:
             if path.hasPrefix("/prompter/view/") {
                 guard viewer else { return ("403 Forbidden", text, "invalid or expired link") }
@@ -318,7 +318,7 @@ enum PrompterRemote {
     private static func perform(_ e: PrompterEngine, _ q: [String: String]) -> String? {
         switch q["a"] ?? "" {
         case "wpm":
-            guard let w = Double(q["w"] ?? ""), w.isFinite else { return "w = words per minute" }
+            guard let w = apiDouble(q["w"] ?? "") else { return "w = words per minute" }
             e.setWPM((w / 5).rounded() * 5)
         case "toggle": e.toggle()
         case "play": e.play()
@@ -331,7 +331,7 @@ enum PrompterRemote {
         case "prev": e.previousBlock()
         case "black": e.setBlack(q["on"] == "1")
         case "scroll":
-            guard let c = Double(q["c"] ?? ""), c.isFinite else { return "c = characters" }
+            guard let c = apiDouble(q["c"] ?? "") else { return "c = characters" }
             e.scroll(chars: max(-5000, min(5000, c)))
         case "jump":
             guard let id = UUID(uuidString: q["b"] ?? "") else { return "b = block id" }
@@ -560,7 +560,7 @@ extension PrompterEngine {
         case "prompterlineback": lineBack()
         case "prompterlineforward": lineForward()
         case "prompterspeed":     // Value = words per minute
-            guard let w = Double(value), w.isFinite, w > 0 else { return "Value=words per minute" }
+            guard let w = apiDouble(value), w > 0 else { return "Value=words per minute" }
             setWPM((min(w, 1000) / 5).rounded() * 5)
         case "prompterblack":     // Value = on | off (empty = toggle)
             switch value.lowercased() {

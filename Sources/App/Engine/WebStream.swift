@@ -47,8 +47,8 @@ final class WebStreamHub {
 
     func attach(_ conn: NWConnection, query q: [String: String]) {
         let source = (q["source"] ?? "program").lowercased() == "preview" ? "preview" : "program"
-        let fps = Self.snap(Int(q["fps"] ?? "") ?? 8, Self.fpsSteps)
-        let width = Self.snap(Int(q["w"] ?? q["width"] ?? "") ?? 640, Self.widthSteps)
+        let fps = Self.snap(apiInt(q["fps"] ?? "") ?? 8, Self.fpsSteps)
+        let width = Self.snap(apiInt(q["w"] ?? q["width"] ?? "") ?? 640, Self.widthSteps)
         let head = "HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=\(Self.boundary)\r\n"
             + "Cache-Control: no-store, no-cache\r\nPragma: no-cache\r\nConnection: close\r\n\r\n"
         queue.async {

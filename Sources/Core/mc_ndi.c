@@ -394,6 +394,7 @@ static void *ndi_recv_thread(void *arg) {
                 break;
             case NDIlib_frame_type_error:
                 ndi_rstatus(r, MC_STATE_ERROR, "NDI 연결 오류");
+                connected = 0;               // the next picture says "connected" again
                 break;
             default:
                 break;

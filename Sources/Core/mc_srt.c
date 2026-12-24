@@ -1,6 +1,8 @@
 #define MC_SRT_INTERNAL 1
 #include "mc_srt.h"
 #include "mc_util.h"
+#include "mc_core.h"
+#include <time.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,6 +32,7 @@ struct mc_srt {
     double win_loss_pct;
     uint8_t pend[1500];          // remainder of a message when the caller asked for less than 1316 bytes
     int pend_off, pend_len;
+    int64_t tr_rx_ns, tr_wait_us;   // QC picture trace (input thread only)
 };
 
 static pthread_once_t g_srt_once = PTHREAD_ONCE_INIT;
@@ -238,7 +241,12 @@ int mc_srt_read(mc_srt *s, uint8_t *buf, int size) {
     for (;;) {
         if (s->interrupt && s->interrupt(s->opaque)) return AVERROR_EXIT;
         int direct = size >= 1500;
+        int64_t q0 = mc_pic_trace_on() ? mc_now_us() : 0;
         int n = srt_recvmsg(s->sock, direct ? (char *)buf : (char *)s->pend, direct ? size : (int)sizeof(s->pend));
+        if (q0) {
+            s->tr_wait_us += mc_now_us() - q0;
+            if (n > 0) s->tr_rx_ns = (int64_t)clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+        }
         if (n > 0 && !direct) {
             int c = size < n ? size : n;
             memcpy(buf, s->pend, c);
@@ -327,6 +335,12 @@ int mc_srt_backlog_ms(mc_srt *s) {
     return b > 0 ? b : 0;
 }
 
+void mc_srt_trace_take(mc_srt *s, int64_t *rx_ns, int64_t *wait_us) {
+    *rx_ns = s ? s->tr_rx_ns : 0;
+    *wait_us = s ? s->tr_wait_us : 0;
+    if (s) s->tr_wait_us = 0;
+}
+
 void mc_srt_close(mc_srt *s) {
     if (!s) return;
     pthread_mutex_lock(&s->lock);
@@ -352,4 +366,5 @@ int mc_srt_write(mc_srt *s, const uint8_t *b, int n) { (void)s; (void)b; (void)n
 void mc_srt_get_stats(mc_srt *s, mc_srt_stats *o) { (void)s; memset(o, 0, sizeof(*o)); }
 void mc_srt_close(mc_srt *s) { (void)s; }
 int mc_srt_backlog_ms(mc_srt *s) { (void)s; return 0; }
+void mc_srt_trace_take(mc_srt *s, int64_t *rx_ns, int64_t *wait_us) { (void)s; *rx_ns = *wait_us = 0; }
 #endif

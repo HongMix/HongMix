@@ -245,7 +245,13 @@ final class TitleInput: InputSource {
     }
 
     private let renderQueue = DispatchQueue(label: "title.render", qos: .userInitiated)
-    private var timer: DispatchSourceTimer?
+    private let timerLock = NSLock()
+    private var timerNow: DispatchSourceTimer?
+    /// Set and cleared by start() and stop(), read on renderQueue.
+    private var timer: DispatchSourceTimer? {
+        get { timerLock.withLock { timerNow } }
+        set { timerLock.withLock { timerNow = newValue } }
+    }
     private var pool: CVPixelBufferPool?
     private let width = 1920, height = 1080
     private let stateLock = NSLock()
@@ -260,6 +266,7 @@ final class TitleInput: InputSource {
         offAir = v
         if wasOff && !v { dirty = true }   // back in use: redraw on the very next tick
         stateLock.unlock()
+        if wasOff && !v { wake() }
     }
     // countdown state (stateLock)
     private var cdRemaining: Double = 300
@@ -335,6 +342,7 @@ final class TitleInput: InputSource {
             capFromY = [:]; capExiting = []; capStart = 0
         }
         dirty = true
+        wake()
     }
 
     override init(config: InputConfig) {
@@ -376,6 +384,15 @@ final class TitleInput: InputSource {
         stateLock.lock()
         dirty = true
         stateLock.unlock()
+        wake()
+    }
+
+    /// #153: something changed while the timer is slow: tick now (it goes back to 30 Hz by itself).
+    private func wake() {
+        renderQueue.async { [weak self] in
+            guard let self, self.idleTimer, self.timer != nil else { return }
+            self.tick()
+        }
     }
 
     /// Re-render when something changed, or continuously while animating / ticking / counting.
@@ -392,6 +409,7 @@ final class TitleInput: InputSource {
         var needs = dirty || animating || capAnimating
         dirty = false
         let throttled = offAir
+        let quiet = throttled && !needs && animStart == 0 && capStart == 0 && changeAt.isEmpty
         stateLock.unlock()
         if renderPaused { return }
         // Tickers move every frame; clocks/countdowns only when the shown text changes (once a second) —
@@ -411,7 +429,7 @@ final class TitleInput: InputSource {
             if done { emit(.countdownCompleted) }
         }
         for f in doc.fields where f.visible && f.kind == .table && f.tablePageSeconds > 0 {
-            key += "p\(Int((now - tickerOrigin) / f.tablePageSeconds))"
+            key += "p\(Int(min((now - tickerOrigin) / f.tablePageSeconds, 1e12)))"
         }
         let changed = key != lastLiveKey
         lastLiveKey = key
@@ -422,9 +440,13 @@ final class TitleInput: InputSource {
                                              : step != lastTickerStep)
         // twice the program rate only while a ticker is on air (each frame then gets its step); else 30 Hz
         let fast = (ticker && !throttled) || mediaMoving
-        if fast != fastTimer {
+        // #153: in no picture at full rate and nothing in it can move by itself (no ticker, clock, countdown, table
+        // pages or timed fields; `key` is empty then): 5 Hz. Every change calls wake(), so the frame is never older.
+        let idle = quiet && !ticker && key.isEmpty && !TitleTimeline.isTimed(doc)
+        if fast != fastTimer || idle != idleTimer {
             fastTimer = fast
-            let ms = fast ? max(8, Int(500 / max(1, VideoSlot.programFPS))) : 33
+            idleTimer = idle
+            let ms = fast ? max(8, Int(500 / max(1, VideoSlot.programFPS))) : idle ? 200 : 33
             timer?.schedule(deadline: .now() + .milliseconds(ms), repeating: .milliseconds(ms))
         }
         if needs || tickerDue || changed {
@@ -436,6 +458,7 @@ final class TitleInput: InputSource {
     private var lastLiveKey = ""
     private var lastTickerStep = -1
     private var fastTimer = false
+    private var idleTimer = false                   // render queue (#153)
     /// Ticker time on the program frame grid (equal steps per frame).
     private func tickerClock(_ now: CFTimeInterval) -> Double {
         let fps = max(1, VideoSlot.programFPS)
@@ -446,7 +469,7 @@ final class TitleInput: InputSource {
 
     static func parseTime(_ s: String) -> Double? {
         let parts = s.split(separator: ":").map { Double($0.trimmingCharacters(in: .whitespaces)) }
-        if parts.contains(where: { $0 == nil }) || parts.isEmpty { return nil }
+        if parts.contains(where: { $0.map { !$0.isFinite || abs($0) > 1e9 } ?? true }) || parts.isEmpty { return nil }
         let v = parts.compactMap { $0 }
         switch v.count {
         case 1: return v[0]
@@ -576,6 +599,7 @@ final class TitleInput: InputSource {
             seenText = Dictionary(docSnapshot.fields.map { ($0.id, $0.text) }, uniquingKeysWith: { a, _ in a })
         }
         stateLock.unlock()
+        wake()
     }
 
     override func didGoLive() {
@@ -648,7 +672,7 @@ final class TitleInput: InputSource {
     }
 
     static func formatCountdown(_ s: Double) -> String {
-        let total = Int(ceil(s))
+        let total = s.isNaN ? 0 : Int(ceil(min(max(s, -1e12), 1e12)))       // Int(_:) of a larger number stops the app
         let h = total / 3600, m = (total % 3600) / 60, sec = total % 60
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, sec) : String(format: "%02d:%02d", m, sec)
     }

@@ -368,9 +368,9 @@ function renderMid(){document.querySelectorAll('.trow').forEach(r=>{const s=+r.d
  $('ftb').classList.toggle('on',S.ftb);$('ftb2').classList.toggle('on',S.ftb);$('go1').textContent=S.trans[0].effect+' '+S.trans[0].duration;
  if(touching!==$('tbar'))$('tbar').value=Math.round(S.tbar*255)}
 $('qp').onclick=()=>{if(S&&S.preview)run('QuickPlay',{Input:S.preview})};$('cut').onclick=$('cut2').onclick=()=>run('Cut');$('ftb').onclick=$('ftb2').onclick=e=>{if(HOLD){if(!e.detail)toast(t('holdHint'));return}run('FadeToBlack')};$('go1').onclick=()=>run('Transition1');
-let fLast=-1;const sendF=v=>{v=+v;if(v===fLast)return;fLast=v;run('SetFader',{Value:v},true)};const fader=throttle(sendF,60),tb=$('tbar');
-tb.onpointerdown=()=>{touching=tb;fLast=-1};tb.oninput=()=>fader(+tb.value>=250?255:tb.value);
-tb.onchange=()=>{touching=null;if(+tb.value>=250){sendF(255);tb.value=0}setTimeout(poll,150)};tb.onpointerup=tb.onpointercancel=()=>setTimeout(()=>{if(touching===tb)touching=null},60);
+let fLast=-1,fDone=false;const sendF=v=>{v=+v;if(fDone||v===fLast)return;fLast=v;if(v>=255)fDone=true;run('SetFader',{Value:v},true)};const fader=throttle(sendF,60),tb=$('tbar');
+tb.onpointerdown=()=>{touching=tb;fLast=-1;fDone=false};tb.oninput=()=>fader(+tb.value>=250?255:tb.value);
+tb.onchange=()=>{touching=null;if(fDone||+tb.value>=250){sendF(255);tb.value=0;setTimeout(()=>{if(touching!==tb){fDone=false;fLast=-1}},150)}setTimeout(poll,150)};tb.onpointerup=tb.onpointercancel=()=>setTimeout(()=>{if(touching===tb)touching=null},60);
 // ---- tiles
 function tile(i){const d=el('div','tile');d.dataset.n=i.n;const h=el('div','th');h.append(el('span','no',String(i.n)),el('span','nm',i.title));
  const sc=el('div','scr');const im=el('img');im.alt='';im.draggable=false;im.onerror=()=>im.style.visibility='hidden';im.onload=()=>im.style.visibility='visible';sc.appendChild(im);

@@ -23,6 +23,7 @@
 #include "include/cef_audio_handler.h"
 #include "include/cef_life_span_handler.h"
 #include "include/cef_load_handler.h"
+#include "include/cef_parser.h"
 #include "include/wrapper/cef_library_loader.h"
 #include "mc_web_ipc.h"
 #endif
@@ -312,11 +313,27 @@ public:
             pendingURL_.clear();
         }
     }
+    /// HongMix's HTTP / TCP / Talent Cue ports on an IP address, localhost or a Bonjour (.local) name.
+    static bool isControlAddress(const CefString &url) {
+        CefURLParts parts;
+        if (!CefParseURL(url, parts)) return false;
+        const std::string port = CefString(&parts.port).ToString();
+        if (port != "8088" && port != "8089" && port != "8099") return false;
+        std::string host = CefString(&parts.host).ToString();        // Chromium writes it in lower case, IPv4 as digits
+        while (!host.empty() && host.back() == '.') host.pop_back();
+        auto endsWith = [&host](const std::string &s) {
+            return host.size() >= s.size() && host.compare(host.size() - s.size(), s.size(), s) == 0;
+        };
+        return host.empty() || host[0] == '[' || host.find_first_not_of("0123456789.") == std::string::npos
+            || endsWith("localhost") || endsWith(".local");
+    }
     bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, int, const CefString &target_url,
                        const CefString &, WindowOpenDisposition, bool, const CefPopupFeatures &, CefWindowInfo &,
                        CefRefPtr<CefClient> &, CefBrowserSettings &, CefRefPtr<CefDictionaryValue> &, bool *) override {
         // MC_WEB_POPUPS_BLOCK: the page stays as it is (an ad or a login window can't take over the input)
         if (popups_ == MC_WEB_POPUPS_BLOCK) return true;
+        // 3.0.2: a page's popup never opens HongMix's own control ports (this Mac's or another one's)
+        if (isControlAddress(target_url)) return true;
         // default, like vMix: open popups / target=_blank in the same input
         browser->GetMainFrame()->LoadURL(target_url);
         return true;
@@ -327,8 +344,18 @@ public:
     }
 
     // ---- load / display
-    void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool isLoading, bool, bool) override {
+    // 3.0.2: the Back / Forward buttons over Preview and Program
+    void sendHistory(bool back, bool forward) {
+        const char s[3] = {back ? '1' : '0', forward ? '1' : '0', 0};
+        if (cb_.on_status && !closed_) cb_.on_status(cb_.user, 6, s);
+    }
+    /// A page that changes its address without loading (a one-page web app) reports no loading state.
+    void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, const CefString &) override {
+        if (frame->IsMain()) sendHistory(browser->CanGoBack(), browser->CanGoForward());
+    }
+    void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool isLoading, bool canGoBack, bool canGoForward) override {
         if (!cb_.on_status || closed_) return;
+        sendHistory(canGoBack, canGoForward);
         std::string url = browser->GetMainFrame()->GetURL().ToString();
         cb_.on_status(cb_.user, isLoading ? 0 : 1, url.c_str());
     }

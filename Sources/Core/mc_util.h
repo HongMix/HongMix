@@ -26,6 +26,12 @@ static inline void mc_sleep_us(int64_t us) {
     nanosleep(&ts, NULL);
 }
 
+/* QC: a disk that answers nothing until then, for recordings (0), a stream's delay (1), Replay (2), clips (3). */
+#ifndef __cplusplus
+__attribute__((weak)) int64_t mc_qc_block_until[4];
+static inline void mc_qc_disk(int k) { while (__atomic_load_n(&mc_qc_block_until[k], __ATOMIC_RELAXED) > mc_now_us()) mc_sleep_us(10000); }
+#endif
+
 /* Interleaved stereo float FIFO (single lock, grows up to max_frames). */
 typedef struct {
     float *data;

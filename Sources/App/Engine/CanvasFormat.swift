@@ -52,6 +52,7 @@ enum CanvasFormat {
         let wh = parts[0].split(separator: "x").compactMap { Int($0) }
         let fr = parts[1].split(separator: "/").compactMap { Int($0) }
         guard wh.count == 2, fr.count == 2, wh[0] > 0, wh[1] > 0, fr[0] > 0, fr[1] > 0,
+              max(wh[0], wh[1]) <= 100_000, max(fr[0], fr[1]) <= 1_000_000_000,
               fpsRange.contains(Double(fr[0]) / Double(fr[1])) else { return nil }
         let s = fit(wh[0], wh[1])
         return (s.w, s.h, fr[0], fr[1])

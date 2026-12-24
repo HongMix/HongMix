@@ -21,9 +21,9 @@ enum APIState {
     private static var cache: [String: (rev: Int, at: CFTimeInterval, value: String)] = [:]
     private static var revisionSub: AnyCancellable?
 
-    private static func watch(_ e: SwitcherEngine) {
+    fileprivate static func watch(_ e: SwitcherEngine) {
         guard revisionSub == nil else { return }
-        revisionSub = e.switchEvents.receive(on: DispatchQueue.main).sink { _ in revision &+= 1 }
+        revisionSub = e.switchEvents.receive(on: DispatchQueue.main).sink { _ in revision &+= 1; StatePush.shared.wake() }
     }
 
     private static func cached(_ key: String, _ e: SwitcherEngine, maxAge: CFTimeInterval = 0.1, _ build: () -> String) -> String {
@@ -81,11 +81,11 @@ enum APIState {
         d["outputs"] = e.outputs.map { o -> [String: Any] in
             let failed = o.health == .failing     // 2.9.6: also between reconnect tries
             return ["name": o.config.name, "kind": o.config.kind.rawValue, "running": o.running,
-                    "state": Int(o.state), "error": failed ? o.message : "", "output": o.config.bus,
+                    "state": Int(o.state), "error": failed ? APIProcessor.publicText(o) : "", "output": o.config.bus,
                     "warning": o.config.streamAddressWarnings().first ?? ""]   // 3.0.0 (#124)
         }
         d["buses"] = e.busSettings.enumerated().map { b, s -> [String: Any] in
-            ["bus": busName(b), "name": s.name, "volume": Int((CompanionState.fin(Double(s.volume)) * 100).rounded()),
+            ["bus": busName(b), "name": s.name, "volume": safeInt((CompanionState.fin(Double(s.volume)) * 100).rounded()),
              "muted": s.muted, "enabled": b == 0 || s.enabled]
         }
         let mm = e.audioMixer.busMeter(0)
@@ -101,6 +101,12 @@ enum APIState {
         d["features"] = MainActor.assumeIsolated { FeatureCenter.shared.stateList() }     // 3.0.1 Turn On Features
         let matched = MainActor.assumeIsolated { Set(ColorMatchModel.shared.undo.keys) }
         d["colorMatched"] = e.inputs.enumerated().compactMap { k, i in matched.contains(i.id) ? k + 1 : nil }
+        func since(_ k: OutputKind) -> Double {
+            e.outputs.filter { $0.config.kind == k }.compactMap(\.liveSince).min().map { max(0, Date().timeIntervalSince($0)).rounded(.down) } ?? 0
+        }
+        d["recordingSeconds"] = since(.record)
+        d["streamingSeconds"] = since(.stream)
+        d["scriptsRunning"] = ScriptManager.shared.items.filter { ScriptManager.shared.running[$0.id] != nil }.map(\.name)
         d["mainHangs"] = HangWatchdog.counts()          // 2.9.6: UI hangs seen (live lag: /api/ping-bg, answered off main)
         return d
     }
@@ -143,7 +149,9 @@ final class StatePush {
             RunLoop.main.add(t, forMode: .common)
             timer = t
             resetBase = true
+            APIState.watch(e)
         }
+        quiet = 0
         tick()
     }
 
@@ -154,12 +162,18 @@ final class StatePush {
 
     private let work = DispatchQueue(label: "HongMix.statepush", qos: .utility)
     private var busy = false                                       // main: a tick is still on `work`
+    private var quiet = 0, beat = 0                                // main: looks in a row without a change (#153)
+
+    /// Main: a cut, or a command came in: full rate at once.
+    func wake() { guard quiet > 0 else { return }; quiet = 0; tick() }
     private var resetBase = false                                  // main → work: the subscriber set emptied
 
     /// Main: the state is read here (engine objects are main-thread); flattening, the diff and JSON run on `work`
     /// (2.9.5: ~0.7 ms with 30 inputs, kept off the main thread). A tick still running skips this one.
     private func tick() {
         guard let e = engine, !subs.isEmpty, !busy else { return }
+        beat &+= 1
+        if quiet >= 30, beat % 3 != 0 { return }   // #153: nothing changed for 2 s: 5 looks a second until something does
         busy = true
         let doc = APIState.state(e)
         var full: [Sub] = [], patch: [Sub] = []
@@ -171,8 +185,8 @@ final class StatePush {
         let box = UncheckedBox(value: doc)
         work.async { [weak self] in
             guard let self else { return }
-            self.send(box.value, reset: reset, full: full, patch: patch)
-            DispatchQueue.main.async { self.busy = false }
+            let changed = self.send(box.value, reset: reset, full: full, patch: patch)
+            DispatchQueue.main.async { self.busy = false; self.quiet = changed ? 0 : self.quiet + 1 }
         }
     }
 
@@ -180,7 +194,8 @@ final class StatePush {
     private var last: [String: Any] = [:]
     private var lastMeters: CFTimeInterval = 0
 
-    private func send(_ doc: [String: Any], reset: Bool, full: [Sub], patch: [Sub]) {
+    /// Returns whether anything changed since the last look.
+    private func send(_ doc: [String: Any], reset: Bool, full: [Sub], patch: [Sub]) -> Bool {
         if reset { last = [:] }
         var flat = StateDiff.flatten(doc)
         let now = CACurrentMediaTime()
@@ -197,6 +212,7 @@ final class StatePush {
         } else if !p.isEmpty, !patch.isEmpty, let l = StateDiff.line(["patch": p]) {
             for s in patch { s.send(false, l) }
         }
+        return !hadBase || !p.isEmpty
     }
 }
 

@@ -73,15 +73,18 @@ enum VideoCueInbox {
                        reply: @escaping (String, String) -> Void) {
         guard enabled else { return reply("404 Not Found", "the Video Cue inbox is off") }
         guard TalentAccess.keyMatches(q["key"], token: token) else { return reply("403 Forbidden", "invalid or expired link") }
-        let n = Int(q["p"] ?? "") ?? 1
-        guard let player = VideoCueEngine.players.first(where: { $0.number == n }) else { return reply("404 Not Found", "no such Video Cue player") }
+        let n = apiInt(q["p"] ?? "") ?? 1
         guard let name = CueInbox.fileName(q["file"] ?? "") else { return reply("415 Unsupported Media Type", "only video, picture and audio files") }
-        guard let size = Int(headers["content-length"] ?? ""), size > 0 else { return reply("411 Length Required", "empty upload") }
+        guard let size = Int(headers["content-length"] ?? ""), size > 0, size < 1 << 44 else { return reply("411 Length Required", "empty upload") }
         let editor = CueInbox.editorName(q["name"] ?? "")
         let note = CueInbox.note(q["note"] ?? "")
         // its own serial queue: disk writes and the final move never hold up the HTTP queue (Companion / API GO)
         let wq = DispatchQueue(label: "hongmix.inbox.upload", qos: .utility)
         wq.async {
+            // 3.0.2: the player list belongs to the main thread
+            guard let player = DispatchQueue.main.sync(execute: { VideoCueEngine.players.first { $0.number == n } }) else {
+                return reply("404 Not Found", "no such Video Cue player")
+            }
             let dir = (folder as NSString).appendingPathComponent(editor.isEmpty ? "Inbox" : editor)
             try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
             guard claim(Int64(size), free: freeSpace(dir)) else { return reply("507 Insufficient Storage", "not enough free space on the HongMix Mac") }

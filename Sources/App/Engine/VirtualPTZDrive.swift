@@ -41,6 +41,7 @@ final class VirtualPTZDriver: PTZDrive, ObservableObject {
 
     func recallPreset(_ number: Int) {
         guard let v = input, let e = SwitcherEngine.main else { return }
+        stopAll()       // as home(): a ramp still easing out sends joystick speeds, which cancel the move
         _ = VirtualPTZEngine.shared.recall(v, preset: number, e: e)
     }
 

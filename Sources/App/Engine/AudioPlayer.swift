@@ -246,6 +246,10 @@ final class AudioPlayerEngine: ObservableObject {
 
     /// API: AudioPlayerAdd (Value = file or folder) / Play / Pause / PlayPause / Stop / Next / Previous. nil = done, else the error.
     func api(_ fn: String, _ value: String = "", listed: [String]? = nil) -> String? {
+        // 3.0.2: the same folder rule as Video Cue, before anything is listed (`listed` = checked already)
+        if fn == "audioplayeradd", listed == nil, !APIProcessor.remotePathOK(value) {
+            return "From another device only files in Movies, Pictures, Music, Desktop, Downloads or an external disk"
+        }
         // 2.9.6: APIProcessor.perform (HTTP/TCP, Companion, scripts) runs on main, so a folder was listed there.
         // List it on a background queue; wait up to 0.2 s so the usual answer (and "No audio file") stays the
         // same, else answer now and add the tracks when the listing is done (a slow NAS never stalls main).
@@ -276,7 +280,7 @@ final class AudioPlayerEngine: ObservableObject {
             guard !paths.isEmpty else { return "No audio file at \(value)" }
             add(paths: paths)
         case "audioplayerplay":         // Value = track number in the shown playlist (1 = first); empty = play / resume
-            if let n = Int(value.trimmingCharacters(in: .whitespaces)) {
+            if let n = apiInt(value.trimmingCharacters(in: .whitespaces)) {
                 guard doc.tracks.indices.contains(n - 1) else { return "No track \(n) in \(doc.lists[doc.shown].name)" }
                 play(doc.tracks[n - 1].id)
             } else if current == nil { play(shownSelection ?? order.first) } else if paused { resume() }

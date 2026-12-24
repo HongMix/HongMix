@@ -183,10 +183,17 @@ final class TalentCue: ObservableObject {
 
     private let pollQueue = DispatchQueue(label: "HongMix.talentcue.poll", qos: .utility)
     private var polling = false                                   // main
+    private var pollSkips = 0                                     // main
     private var lastStamp: (Date, Int)?                           // pollQueue
 
     private func pollLive() {
         guard !polling else { return }
+        // #153: Backstage is the only other writer; with it turned off a look every 2 s is enough
+        if !TalentCue.inBackstage && !Backstage.enabled {
+            pollSkips += 1
+            if pollSkips < 8 { return }
+        }
+        pollSkips = 0
         polling = true
         pollQueue.async { [weak self] in
             guard let self else { return }
@@ -276,8 +283,8 @@ final class TalentCue: ObservableObject {
         case "start": startTimer()
         case "pause": pauseTimer()
         case "reset": resetTimer()
-        case "set": guard let s = q["sec"].flatMap(Double.init) else { return "sec?" }; setTimer(seconds: s)
-        case "plus": guard let s = q["sec"].flatMap(Double.init) else { return "sec?" }; timer.add(seconds: max(-3600, min(3600, s)))
+        case "set": guard let s = q["sec"].flatMap({ apiDouble($0) }) else { return "sec?" }; setTimer(seconds: s)
+        case "plus": guard let s = q["sec"].flatMap({ apiDouble($0) }) else { return "sec?" }; timer.add(seconds: max(-3600, min(3600, s)))
         case "timer": timerOnDisplay = on
         case "blackout": blackout = on
         default: return "unknown action"

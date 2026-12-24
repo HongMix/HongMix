@@ -114,6 +114,7 @@ struct FeaturesView: View {
                     if !f.caption.isEmpty { Text("· " + f.caption).foregroundColor(.secondary.opacity(0.8)) }
                 }
                 .font(.system(size: 11)).lineLimit(1).truncationMode(.tail)
+                if f.id == "replay" { ReplayLoadLine() }
                 if f.module != nil, on || f.kind.isTool {
                     Toggle(L("메인 창 아래에 붙이기"), isOn: Binding(get: { center.moduleAttached(f) },
                                                                  set: { center.setModuleAttached(f, $0) }))

@@ -132,6 +132,8 @@ final class ShortcutManager: ObservableObject {
                ev.modifierFlags.intersection([.command, .option, .control]).isEmpty,
                ["F1", "F2", "F3"].contains(ShortcutManager.keyName(ev)) { return ev }
             guard let sc = self.match(ev), let engine = self.engine else { return ev }
+            // a key held down repeats: that flipped Program again and again
+            if ev.isARepeat, ["cut", "auto", "fade", "transition", "stinger", "quickplay", "overlayinput", "startstop", "wipe", "slide", "zoom", "fly", "ftb", "masterfade", "masteroverlay", "me2", "playpause", "fullscreen"].contains(where: { sc.function.lowercased().hasPrefix($0) }) { return nil }
             var q: [String: String] = [:]
             if !sc.input.isEmpty { q["input"] = sc.input }
             if !sc.value.isEmpty { q["value"] = sc.value }

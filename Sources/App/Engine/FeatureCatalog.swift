@@ -108,6 +108,8 @@ final class FeatureCenter: ObservableObject {
                     module: .videoCue, caption: L("영상 클립을 차례로 재생")),
             Feature(id: "scripts", title: "Scripts", icon: "chevron.left.forwardslash.chevron.right", group: .graphics, kind: .tool,
                     window: "scripts", caption: L("버튼 하나로 여러 동작")),
+            Feature(id: "macros", title: "Macro Panel", icon: "square.grid.3x3.fill", group: .graphics, kind: .tool, window: "macros",
+                    module: .macros, caption: L("Stream Deck처럼 직접 만드는 버튼판")),
             Feature(id: "stingers", title: L("Stinger 설정"), icon: "sparkles.tv", group: .graphics, kind: .tool, window: "stingers",
                     caption: L("트랜지션 영상(Stinger)")),
             Feature(id: "multilayouts", title: "MultiLayouts", icon: "rectangle.3.group", group: .graphics, kind: .tool, window: "multilayouts",

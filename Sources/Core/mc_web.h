@@ -16,7 +16,8 @@ typedef void (*mc_web_frame_cb)(void *user, void *iosurface, int width, int heig
 typedef void (*mc_web_cpu_frame_cb)(void *user, const uint8_t *bgra, int width, int height, int stride);
 /* Planar float audio. Audio thread. */
 typedef void (*mc_web_audio_cb)(void *user, const float *const *planes, int channels, int frames, int sample_rate);
-/* 0 loading, 1 loaded, 2 error, 3 title changed; message = URL / error text / title. Main thread. */
+/* 0 loading, 1 loaded, 2 error, 3 title changed; message = URL / error text / title.
+   6 (3.0.2): the page's history changed; message = two digits, can go back / can go forward ("10"). Main thread. */
 typedef void (*mc_web_status_cb)(void *user, int state, const char *message);
 /* Called exactly once per mc_web_open() call, after the last callback with `user` can run (the browser
    is fully closed, or opening failed) — release `user` here. Any thread. */

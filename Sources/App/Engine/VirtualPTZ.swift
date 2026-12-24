@@ -390,7 +390,7 @@ final class VirtualPTZEngine: ObservableObject {
         }
         func num(_ d: Double) -> Double? {
             if value.isEmpty { return d }
-            guard let x = Double(value.replacingOccurrences(of: ",", with: ".")), x.isFinite else { return nil }
+            guard let x = apiDouble(value.replacingOccurrences(of: ",", with: ".")) else { return nil }
             return x
         }
         switch fn {
@@ -407,17 +407,17 @@ final class VirtualPTZEngine: ObservableObject {
             step(v, zoom: max(-0.9, min(4, s)), e: e)
         case "virtualptzsetbox":
             let p = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-            let n = p.prefix(3).compactMap { Double($0) }.filter(\.isFinite)
+            let n = p.prefix(3).compactMap { apiDouble($0) }
             guard n.count == 3, n[2] > 0 else { return "Value=x,y,w (top-left and width, 0…1 of the source)[,smooth]" }
             let g = v.ptz!.peek.geo
             let h = g.height(n[2])
             setBox(v, VPTZBox(cx: n[0] + n[2] / 2, cy: n[1] + h / 2, w: n[2]), animated: p.dropFirst(3).first?.lowercased() == "smooth", e: e)
         case "virtualptzrecallpreset":
-            guard let n = Int(value) else { return "Value=preset number" }
+            guard let n = apiInt(value) else { return "Value=preset number" }
             if !recall(v, preset: n, e: e) { return "No preset \(n)" }
         case "virtualptzsavepreset":
             let p = value.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-            guard let n = p.first.flatMap({ Int($0) }), (1...99).contains(n) else { return "Value=preset number (1–99)[,name]" }
+            guard let n = p.first.flatMap({ apiInt($0) }), (1...99).contains(n) else { return "Value=preset number (1–99)[,name]" }
             save(v, preset: n, name: p.count > 1 ? p[1] : nil)
         case "virtualptzfollowon", "virtualptzfollowoff", "virtualptzfollowonoff":
             let cur = v.vptz?.following ?? false
@@ -567,7 +567,7 @@ final class VPTZDetector {
             return "[\(f.slot),\(r(m.box.cx)),\(r(m.box.cy)),\(r(m.box.w)),\(r(t.cx)),\(r(t.cy))]"
         }
         let line = "{\"t\":\(r(now)),\"p\":[\(people.joined(separator: ","))],\"f\":[\(fs.joined(separator: ","))]}\n"
-        h.write(Data(line.utf8))
+        try? h.write(contentsOf: Data(line.utf8))
     }
 
     private func steer(_ f: Follower, _ ppl: [VPTZPeopleTracker.Person], _ now: Double) {

@@ -8,8 +8,8 @@ enum StartupCheckWindow {
 
     static func show(engine: SwitcherEngine) {
         if let w = window {
-            SystemCheck.shared.run(recordFolder: recordFolder(engine))
-            w.makeKeyAndOrderFront(nil)
+            if FirstRunTest.shared.phase == nil { SystemCheck.shared.run(recordFolder: recordFolder(engine)) }
+            if FirstRunTest.showsWindow { w.makeKeyAndOrderFront(nil) }
             return
         }
         // 3.0.1: wider for the recent-projects column when the screen has room (else it becomes a strip on top)
@@ -27,17 +27,29 @@ enum StartupCheckWindow {
             w.setFrameOrigin(NSPoint(x: f.midX - width / 2, y: f.midY - 380))
         } else { w.center() }
         window = w
+        if FirstRunTest.shared.phase != nil { w.styleMask.remove(.closable) }      // the first launch: not before it was measured
         var token: NSObjectProtocol?
         token = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak w] _ in
             // 2.9.1: drop the SwiftUI tree with the window — a closed check window kept updating with the engine
             w?.contentView = nil
             window = nil
+            FirstRunTest.shared.closed()
             if let t = token { NotificationCenter.default.removeObserver(t) }
         }
+        if FirstRunTest.shared.phase == nil { check(engine) }      // else after the measuring, which wants the Mac for itself
+        if FirstRunTest.showsWindow { w.makeKeyAndOrderFront(nil) }
+    }
+    private static func check(_ engine: SwitcherEngine) {
         SystemCheck.shared.run(recordFolder: recordFolder(engine))
         UpdateCheck.shared.checkIfDue()     // at most once per 24 h, off the main thread
-        w.makeKeyAndOrderFront(nil)
     }
+    /// 3.0.2: the welcome and the measuring are over.
+    static func introDone(_ engine: SwitcherEngine) {
+        guard let w = window else { return }
+        w.styleMask.insert(.closable)
+        check(engine)
+    }
+    static var canClose: Bool? { window?.styleMask.contains(.closable) }
 
     static func close() { window?.close() }
 
@@ -52,12 +64,19 @@ struct StartupCheckView: View {
     @Environment(SwitcherEngine.self) var engine
     @ObservedObject var check = SystemCheck.shared
     @ObservedObject var focus = FocusGuard.shared
+    @ObservedObject private var first = FirstRunTest.shared
     @ViewState private var showAtLaunch = SystemCheck.showAtLaunch
     let onClose: () -> Void
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if let p = first.phase {
+            FirstRunView(phase: p).background(Color(white: 0.11)).frame(minWidth: 760, minHeight: 560)
+        } else { checks }
+    }
+
+    private var checks: some View {
         let warnings = check.cachedWarnings(engine: engine)
-        VStack(spacing: 0) {
+        return VStack(spacing: 0) {
             header
             if !warnings.isEmpty { warningBar(warnings) }
             // 3.0.1: recent projects beside the full check (right column), or above it when the window is narrow
@@ -100,11 +119,10 @@ struct StartupCheckView: View {
     // MARK: header / warnings / footer
 
     private var header: some View {
-        let m = check.mac
-        return HStack(spacing: 8) {
+        HStack(spacing: 8) {
             Image(systemName: "checklist").foregroundColor(.secondary)
             Text(L("시작 전 점검")).font(.system(size: 13, weight: .semibold))
-            Text("· \(m.model)\(m.chip.isEmpty ? "" : " (\(m.chip) · \(m.memoryGB)GB)") · \(m.macOS) · HongMix \(AppInfo.version)")
+            Text("· HongMix \(AppInfo.version)")
                 .font(.system(size: 11)).foregroundColor(.secondary).lineLimit(1).truncationMode(.middle)
             Spacer()
         }
@@ -133,7 +151,12 @@ struct StartupCheckView: View {
                 .help(L("속도 측정과 외부 IP 확인은 Cloudflare 속도 측정 서버에 접속합니다. 끄면 맥과 내부 네트워크 정보만 봅니다."))
             Spacer()
             Button(L("다시 검사")) { check.run(recordFolder: StartupCheckWindow.recordFolder(engine)); UpdateCheck.shared.checkIfDue(force: true) }
-            Button(L("닫기")) { onClose() }.keyboardShortcut(.cancelAction)
+            if first.justDone {
+                Button(L("시작하기")) { onClose() }.keyboardShortcut(.defaultAction)
+                    .background(Button("") { onClose() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true))     // Esc too
+            } else {
+                Button(L("닫기")) { onClose() }.keyboardShortcut(.cancelAction)
+            }
         }
         .toggleStyle(.checkbox)
         .font(.system(size: 12))
@@ -145,7 +168,10 @@ struct StartupCheckView: View {
     private var macPanel: some View {
         let u = check.usage, m = check.mac
         let memFree = max(0, u.memTotal - u.memUsed)
+        let disk = u.diskTotal > 1 ? Lf("디스크 %@ (%@ 남음)", SystemCheck.bytes(u.diskTotal), SystemCheck.bytes(u.diskFree)) : ""
         return Panel(title: L("이 맥")) {
+            Text([m.model, m.chip, m.memoryGB > 0 ? "\(m.memoryGB) GB" : "", disk, m.macOS].filter { !$0.isEmpty }.joined(separator: " · "))
+                .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .top, spacing: 0) {
                 Donut(value: u.cpu, label: L("CPU 사용"), detail: Lf("%@코어 (P %@ · E %@)", "\(m.perfCores + m.effCores)", "\(m.perfCores)", "\(m.effCores)"),
                       color: Self.loadColor(u.cpu))
@@ -169,6 +195,7 @@ struct StartupCheckView: View {
                 }
                 .frame(width: 210)
             }
+            EncodingTestButton()
         }
     }
 

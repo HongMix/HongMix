@@ -49,9 +49,10 @@ enum AppLog {
         }
     }
 
+    /// 3.0.2: also used for status texts in the API's state. A ' can be part of an address, so it doesn't end one.
     /// Addresses keep only scheme and host: stream keys (rtmp://…/app/KEY), SRT stream ids / passphrases,
     /// link keys and ?password= never reach the log file or the unified log (sysdiagnose).
-    private static let urlPattern = try! NSRegularExpression(pattern: #"([A-Za-z][A-Za-z0-9+.-]*)://(?:[^\s/?#@'"]*@)?([^\s/?#'"]*)[^\s'"]*"#)
+    private static let urlPattern = try! NSRegularExpression(pattern: #"([A-Za-z][A-Za-z0-9+.-]*)://(?:[^\s/?#"]*@)?([^\s/?#'"]*)[^\s"]*"#)
     static func redact(_ s: String) -> String {
         guard s.contains("://") else { return s }
         let r = NSRange(s.startIndex..., in: s)

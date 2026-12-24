@@ -80,7 +80,7 @@ struct mc_input {
     atomic_llong duration_us;     // 0 = unknown / live
     atomic_int nominal_fps_milli; // stream's declared frame rate * 1000 (0 = unknown)
     atomic_int video_decode_mode; // 0 = pending, 1 = VideoToolbox, 2 = software
-    int64_t io_deadline_us;   // 0 = none
+    atomic_llong io_deadline_us;   // 0 = none; written by the input thread only (#154: not by a List preload), read by both
     int is_file;
     pthread_mutex_t srt_lock;     // guards srt_live (stats are read from the UI)
     mc_srt *srt_live;
@@ -130,6 +130,56 @@ static int64_t raw_now_us(void) {
     return t;
 }
 
+/* QC picture trace (mc_core.h): events go to a ring; a background thread writes those older than a second. */
+typedef struct { int64_t t_ns, pts_us, a, b; int kind; } pic_event;
+#define PIC_RING 65536
+int mc_pic_trace_flag = 0;
+static pic_event *g_pic;
+static _Atomic uint64_t g_pic_n;
+static pthread_once_t g_pic_once = PTHREAD_ONCE_INIT;
+
+__attribute__((constructor)) static void pic_trace_init(void) {
+    const char *p = getenv("HONGMIX_PIC_TRACE");
+    mc_pic_trace_flag = p && *p;
+}
+
+static void *pic_trace_thread(void *arg) {
+    FILE *f = (FILE *)arg;
+    uint64_t done = 0, upto = 0;
+#ifdef __APPLE__
+    pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
+#endif
+    fprintf(f, "kind,t_ns,pts_us,a,b\n");
+    for (;;) {
+        mc_sleep_us(1000000);
+        uint64_t n = atomic_load(&g_pic_n);
+        for (; done < upto; done++) {
+            pic_event e = g_pic[done % PIC_RING];
+            fprintf(f, "%d,%lld,%lld,%lld,%lld\n", e.kind, (long long)e.t_ns, (long long)e.pts_us, (long long)e.a, (long long)e.b);
+        }
+        fflush(f);
+        upto = n;
+    }
+    return NULL;
+}
+
+static void pic_trace_open(void) {      /* first event: only the process that has pictures opens the file */
+    FILE *f = fopen(getenv("HONGMIX_PIC_TRACE"), "w");
+    pic_event *ring = f ? (pic_event *)calloc(PIC_RING, sizeof(pic_event)) : NULL;
+    pthread_t t;
+    if (ring) g_pic = ring;
+    if (!ring || pthread_create(&t, NULL, pic_trace_thread, f) != 0) { mc_pic_trace_flag = 0; return; }
+    pthread_detach(t);
+}
+
+void mc_pic_trace_write(int kind, int64_t pts_us, int64_t a, int64_t b) {
+    int64_t now = raw_now_us() * 1000;
+    pthread_once(&g_pic_once, pic_trace_open);
+    if (!mc_pic_trace_flag) return;
+    pic_event *e = &g_pic[atomic_fetch_add(&g_pic_n, 1) % PIC_RING];
+    e->t_ns = now; e->pts_us = pts_us; e->a = a; e->b = b; e->kind = kind;
+}
+
 static int64_t file_now_us(void) {
     int64_t t = raw_now_us();
     int ppm = atomic_load_explicit(&g_clip_drift_ppm, memory_order_relaxed);
@@ -142,6 +192,7 @@ void mc_input_note_program_tick(int64_t due_ns, int64_t frame_ns) {
     atomic_store(&g_tick_us, due_ns / 1000 + (now - raw_now_us()));     /* the two differ only in the QC drift test */
     atomic_store(&g_tick_base_us, now);
     atomic_store(&g_tick_ns, frame_ns);
+    mc_pic_trace(6, 0, due_ns, frame_ns);
 }
 
 void mc_input_test_clip_clock(int mode, int phase_us, int drift_ppm) {
@@ -303,7 +354,8 @@ static void *audio_release_thread(void *opaque) {
 static int interrupt_cb(void *opaque) {
     mc_input *in = (mc_input *)opaque;
     if (atomic_load(&in->stop)) return 1;
-    if (in->io_deadline_us && mc_now_us() > in->io_deadline_us) return 1;
+    long long deadline = atomic_load(&in->io_deadline_us);
+    if (deadline && mc_now_us() > deadline) return 1;
     return 0;
 }
 
@@ -386,9 +438,12 @@ struct session {
     int64_t slack_min_us;        // live pacing: smallest "early" margin seen in the current window
     int64_t slack_t0_us;
     int64_t drain_us;            // live pacing: latency still to remove, spread over many frames
+    int edge_ok, edge_n;         // SRT: caught up with the sender since it connected (srt_catching_up); pictures seen until then
+    int64_t edge_t0_us, edge_snd_us, edge_pts_us[32], edge_wall_us[32];
     int drain_backlog;           // the drain was asked for by the SRT receive backlog (not cancelled by a late frame)
     int64_t prev_live_pts_us;
     int64_t live_t0_us;          // when live pacing (re)started
+    int64_t late_since_us, late_min_us;   // catch_up: late by more than a picture since then, by at least this much
     int need_frame;          // show one frame after a seek even while paused
     int nominal_fps_milli;
     AVPacket **pre_pkts;
@@ -523,6 +578,10 @@ static AVCodecContext *open_decoder(mc_input *in, session *s, AVStream *st, int 
     ctx->pkt_timebase = st->time_base;
     if (video) {
         ctx->thread_count = 0;  // auto
+        /* 3.0.2: live pictures decoded by the Mac's video hardware need no frame threads: with them the decoder hands each picture out
+           only after one more per thread has come in (10 pictures here), so the picture ran behind its sound. Files read ahead. */
+        if (!in->is_file && in->cfg.hwaccel && (st->codecpar->codec_id == AV_CODEC_ID_H264 || st->codecpar->codec_id == AV_CODEC_ID_HEVC))
+            ctx->thread_type = FF_THREAD_SLICE;
         if (in->cfg.hwaccel) {
             if (av_hwdevice_ctx_create(&s->hw_device, AV_HWDEVICE_TYPE_VIDEOTOOLBOX, NULL, NULL, 0) == 0) {
                 ctx->hw_device_ctx = av_buffer_ref(s->hw_device);
@@ -550,7 +609,9 @@ static int session_open(mc_input *in, session *s, const char *url, int publish) 
     AVDictionary *opts = NULL;
     if (!in->is_file) {
         if (in->cfg.low_latency) {
-            av_dict_set(&opts, "probesize", "1000000", 0);
+            // 1 s of the stream at most (analyzeduration); the size only has to be larger than that. With 1 MB a 48 Mb/s
+            // SRT stream was looked at for 0.17 s: no sound in there yet, and it stayed without sound until the next connection.
+            av_dict_set(&opts, "probesize", "16000000", 0);
             av_dict_set(&opts, "analyzeduration", "1000000", 0);
         }
     }
@@ -580,14 +641,14 @@ static int session_open(mc_input *in, session *s, const char *url, int publish) 
             av_dict_set(&opts, "rw_timeout", "10000000", 0);
         }
     }
-    in->io_deadline_us = 0;  // allow listeners to wait indefinitely
+    if (publish) atomic_store(&in->io_deadline_us, 0);  // allow listeners to wait indefinitely
     // 2.9.4: a client-side pull (RTSP, HTTP/HLS, TCP pull) that accepts the connection but never answers
     // hung in avformat_open_input for ever, so the reconnect loop never ran. Give it 15 s like RTMP.
     if (!in->is_file && open_url &&
         (strncmp(open_url, "rtsp", 4) == 0 || strncmp(open_url, "http://", 7) == 0 ||
          strncmp(open_url, "https://", 8) == 0 ||
          (strncmp(open_url, "tcp://", 6) == 0 && !strstr(open_url, "listen=1"))))
-        in->io_deadline_us = mc_now_us() + 15000000;
+        if (publish) atomic_store(&in->io_deadline_us, mc_now_us() + 15000000);
     const AVInputFormat *forced = NULL;
     if (open_url && strncmp(open_url, "srt://", 6) == 0 && mc_srt_supported()) {
         // direct libsrt: same behaviour as FFmpeg's srt:// plus live link statistics
@@ -619,7 +680,7 @@ static int session_open(mc_input *in, session *s, const char *url, int publish) 
         s->fmt = NULL;  // freed by avformat_open_input on failure
         return ret;
     }
-    in->io_deadline_us = mc_now_us() + 10000000;
+    if (publish) atomic_store(&in->io_deadline_us, mc_now_us() + 10000000);
     ret = avformat_find_stream_info(s->fmt, NULL);
     if (ret < 0) return ret;
 
@@ -701,10 +762,10 @@ static void *preload_next(void *opaque) {
     int ok = s && session_open(job->in, s, job->url, 0) == 0;
     // Read ahead packets without decoding. Keeping their original interleaving preserves A/V sync,
     // while removing demux/index I/O from the on-air hand-off.
-    int64_t audio_us = 0;
+    int64_t audio_us = 0, bytes = 0;      // no sound in the file: 4096 packets of ProRes were gigabytes
     // Cache two seconds of interleaved packets. This does not touch the original file and makes
     // high-bitrate 4K -> 1080p and 44.1 -> 48 kHz list transitions independent of storage latency.
-    while (ok && audio_us < 2000000 && s->pre_count < 4096) {
+    while (ok && audio_us < 2000000 && s->pre_count < 4096 && bytes < 268435456) {
         AVPacket *p = av_packet_alloc();
         if (!p || av_read_frame(s->fmt, p) < 0) { av_packet_free(&p); break; }
         if (s->pre_count == s->pre_cap) {
@@ -714,6 +775,7 @@ static void *preload_next(void *opaque) {
             s->pre_pkts = np; s->pre_cap = nc;
         }
         s->pre_pkts[s->pre_count++] = p;
+        bytes += p->size;
         if (p->stream_index == s->aidx) {
             AVRational tb = s->fmt->streams[s->aidx]->time_base;
             audio_us += p->duration > 0 ? av_rescale_q(p->duration, tb, (AVRational){1, 1000000}) : 20000;
@@ -753,6 +815,36 @@ static int wake_requested(mc_input *in) {
    don't become uneven motion. Latency stays bounded: falling >300 ms behind or running >600 ms
    ahead re-anchors the clock. */
 #define LIVE_JITTER_US 80000
+/* catch_up (livePictureClock): the slot shows pictures by their time stamps and holds 120 ms of them, so one late picture is not seen.
+   The clock moves only when the stream stays late this long, or is so late that the held pictures run out. */
+#define LIVE_LATE_HOLD_US 500000
+#define LIVE_LATE_MAX_US 80000
+/* 3.0.2: a file with sound only. Its sound is decoded FILE_AUDIO_LEAD_US early, as it is next to a picture. Decoded only when it
+   was due, every block came late, and the mixer dropped 12 ms of it over and over (140 times a minute). Runs on the play clock,
+   which stands still while paused, so going on after a pause needs no new start. */
+static void pace_sound_file(mc_input *in, session *s, int64_t pts_us) {
+    int rate = atomic_load(&in->rate_milli), raw = rate;
+    if (rate < 50) rate = 50;
+    int jump = rate != s->cur_rate_milli || pts_us < s->last_pts_us - 1000000 || pts_us > s->last_pts_us + 5000000;
+    s->cur_rate_milli = rate;
+    s->last_pts_us = pts_us;
+    for (int first = 1;; first = 0) {
+        pthread_mutex_lock(&in->audio_lock);
+        int64_t now = play_clock_locked(in, file_now_us());
+        if (!in->clk_valid || (first && jump)) {
+            in->clk_play_us = now + 30000;      /* two Program ticks, so that the first block is in time too */
+            in->clk_pos_us = pts_us;
+            in->clk_rate = rate;
+            in->clk_valid = 1;
+        }
+        int64_t wait = in->clk_play_us + (pts_us - in->clk_pos_us) * 1000 / in->clk_rate - FILE_AUDIO_LEAD_US
+                     - (int64_t)atomic_load(&in->audio_extra_lead_us) - now;
+        pthread_mutex_unlock(&in->audio_lock);
+        if (wait <= 0 || wake_requested(in) || atomic_load(&in->paused) || atomic_load(&in->rate_milli) != raw) return;
+        mc_sleep_us(wait > 20000 ? 20000 : wait);
+    }
+}
+
 static void pace(mc_input *in, session *s, int64_t pts_us) {
     int live = !in->is_file && in->cfg.realtime < 0;
     int realtime = in->cfg.realtime < 0 ? 1 : in->cfg.realtime;
@@ -774,6 +866,7 @@ static void pace(mc_input *in, session *s, int64_t pts_us) {
         s->prev_live_pts_us = pts_us;
         s->last_pts_us = pts_us;
         int64_t target = s->base_wall_us + (pts_us - s->base_pts_us);
+        if (now - target <= fdt) s->late_since_us = 0;
         if (now - target > 300000 || target - now > 2000000) {      // long stall / big jump: start over
             s->base_pts_us = pts_us;
             s->base_wall_us = now + LIVE_JITTER_US;
@@ -789,8 +882,17 @@ static void pace(mc_input *in, session *s, int64_t pts_us) {
             // packets (2.2.0). The jitter margin absorbs it instead.
             int64_t late = now - target;
             target = now;
-            if (late > fdt) {
-                s->base_wall_us += late;
+            int64_t move = late > fdt ? late : 0;
+            if (move && in->cfg.catch_up && late <= LIVE_LATE_MAX_US) {
+                // One stall of 20 ms moved the clock by 20 ms for good; about 20 s later the next one did, and at 250 ms of backlog
+                // it all was taken back at once by playing fast: pictures repeated, then skipped, and a new phase every time.
+                if (!s->late_since_us) { s->late_since_us = now; s->late_min_us = late; }
+                if (late < s->late_min_us) s->late_min_us = late;
+                move = now - s->late_since_us >= LIVE_LATE_HOLD_US ? s->late_min_us : 0;
+            }
+            if (move) {
+                s->late_since_us = 0;
+                s->base_wall_us += move;
                 // short of buffer, not long: stop a slack drain — but never a drain the SRT backlog
                 // asked for (that backlog is real and only grows if we stop)
                 if (!s->drain_backlog) s->drain_us = 0;
@@ -833,6 +935,10 @@ static void pace(mc_input *in, session *s, int64_t pts_us) {
             s->slack_t0_us = now;
             s->slack_min_us = target - now;
         }
+        if (mc_pic_trace_on()) {        // QC: due by the pacing clock (raw uptime, ns) and how late the picture already is (us)
+            int64_t n2 = mc_now_us(), due = s->base_wall_us + (pts_us - s->base_pts_us);
+            mc_pic_trace(3, pts_us + s->start_us, (raw_now_us() + due - n2) * 1000, n2 - due);
+        }
         while (target > now && !wake_requested(in)) {
             int64_t d = target - now;
             mc_sleep_us(d > 20000 ? 20000 : d);
@@ -840,6 +946,7 @@ static void pace(mc_input *in, session *s, int64_t pts_us) {
         }
         return;
     }
+    if (s->vidx < 0) { pace_sound_file(in, s, pts_us); return; }
     int rate = atomic_load(&in->rate_milli);
     if (rate < 50) rate = 50;
     if (s->base_pts_us == AV_NOPTS_VALUE || pts_us < s->last_pts_us - 1000000 ||
@@ -1210,6 +1317,9 @@ static void release_realtime(int on) {
 }
 #endif
 
+// A clip that is late drops pictures until it is in time again. When it decodes hardly faster than it plays that takes
+// minutes, a frozen picture (#152): after this long without one it goes on from where it is instead.
+#define FILE_MAX_FROZEN_US 1000000
 static void *video_release_thread(void *opaque) {
     struct { mc_input *in; session *s; } *ctx = opaque;
     mc_input *in = ctx->in;
@@ -1221,6 +1331,7 @@ static void *video_release_thread(void *opaque) {
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
     int realtime = 0;
 #endif
+    int64_t dropping_since_us = 0;
     for (;;) {
         pthread_mutex_lock(&s->video_lock);
         while (!s->video_head && !s->video_stop)
@@ -1266,7 +1377,12 @@ static void *video_release_thread(void *opaque) {
                 c->pos_us >= s->base_pts_us && rate == s->cur_rate_milli) {
                 int64_t target_us = s->base_wall_us +
                     (c->pos_us - s->base_pts_us) * 1000 / rate;
-                if (file_now_us() - target_us > period_us * 3 / 2) {
+                int64_t now_us = file_now_us();
+                int late = now_us - target_us > period_us * 3 / 2;
+                if (late && !dropping_since_us) dropping_since_us = now_us;
+                if (late && now_us - dropping_since_us >= FILE_MAX_FROZEN_US) {
+                    s->base_pts_us = AV_NOPTS_VALUE;   // pace() starts the clock again at this picture, its sound with it
+                } else if (late) {
                     s->last_pts_us = c->pos_us;
                     if (in->cb.on_video_drop) in->cb.on_video_drop(in->cb.user);
                     av_frame_free(&c->frame);
@@ -1298,6 +1414,7 @@ static void *video_release_thread(void *opaque) {
                     mc_replay_slow_note(12, (raw_now_us() - late) * 1000);
                 }
                 s->need_frame = 0;
+                dropping_since_us = 0;
             }
 #ifdef __APPLE__
             if (ready) CVPixelBufferRelease(ready);
@@ -1401,6 +1518,26 @@ static void deliver_audio(mc_input *in, session *s, AVFrame *f, int64_t pos_us) 
     }
 }
 
+/* 3.0.2: SRT just connected. What came while the stream was looked at (and what the sender sends ahead) waits already, and shown from
+   its first picture on it stayed as delay: it was then played off 4 % fast, so pictures were skipped for about 10 s and the sound was late
+   for a minute or more. Leave it out until pictures come at their own pace: 100 ms of them (at least 3) that took 80 ms or longer.
+   After 1.5 s it starts anyway. */
+static int srt_catching_up(session *s, int64_t pts_us) {
+    int64_t now = mc_now_us();
+    if (!s->edge_t0_us) s->edge_t0_us = now;
+    int n = s->edge_n++;
+    s->edge_pts_us[n % 32] = pts_us;
+    s->edge_wall_us[n % 32] = now;
+    for (int k = 3; k <= n && k < 32; k++) {
+        int64_t media = pts_us - s->edge_pts_us[(n - k) % 32];
+        if (media < 100000) continue;
+        if (now - s->edge_wall_us[(n - k) % 32] >= media * 4 / 5) s->edge_ok = 1;
+        break;
+    }
+    if (now - s->edge_t0_us > 1500000) s->edge_ok = 1;
+    return !s->edge_ok;
+}
+
 static int decode_packet(mc_input *in, session *s, AVCodecContext *dec, AVPacket *pkt, int video, AVFrame *fr) {
     int ret = avcodec_send_packet(dec, pkt);
     if (ret < 0 && ret != AVERROR(EAGAIN) && ret != AVERROR_EOF) return 0;  // skip corrupt packet
@@ -1422,6 +1559,17 @@ static int decode_packet(mc_input *in, session *s, AVCodecContext *dec, AVPacket
         if (in->is_file && pos != AV_NOPTS_VALUE) {
             long long mo = atomic_load(&in->mark_out_us);
             if (mo > 0 && pos >= mo) { av_frame_unref(fr); continue; }   // past Mark Out
+        }
+        if (video && !in->is_file && pts != AV_NOPTS_VALUE) mc_pic_trace(2, pts, 0, 0);
+        if (!video && s->srt && s->vidx >= 0 && !s->edge_ok) {       // no picture comes (camera off, a long GOP, damaged): sound does not wait for it
+            int64_t now = mc_now_us();
+            if (!s->edge_snd_us) s->edge_snd_us = now;
+            if (now - s->edge_snd_us > 1500000) s->edge_ok = 1;
+        }
+        if (s->srt && s->vidx >= 0 && in->cfg.catch_up && !s->edge_ok && pos != AV_NOPTS_VALUE && (!video || srt_catching_up(s, pos))) {
+            av_frame_unref(fr);
+            if (atomic_load(&in->stop)) return -1;
+            continue;
         }
         int drives_clock = video || s->vidx < 0;
         int64_t tl = pos == AV_NOPTS_VALUE ? AV_NOPTS_VALUE : pos + s->loop_off_us;   // timeline position
@@ -1780,13 +1928,14 @@ static void *input_thread(void *arg) {
                     continue;
                 }
             }
-            in->io_deadline_us = in->is_file ? 0 : mc_now_us() + (int64_t)timeout_ms * 1000;
+            atomic_store(&in->io_deadline_us, in->is_file ? 0 : mc_now_us() + (int64_t)timeout_ms * 1000);
             if (s.pre_index < s.pre_count) {
                 av_packet_move_ref(s.pkt, s.pre_pkts[s.pre_index]);
                 av_packet_free(&s.pre_pkts[s.pre_index]);
                 s.pre_index++;
                 ret = 0;
             } else {
+                if (in->is_file) mc_qc_disk(3);
                 ret = av_read_frame(s.fmt, s.pkt);
             }
             if (ret >= 0 && in->is_file) {
@@ -1824,6 +1973,11 @@ static void *input_thread(void *arg) {
                 status(in, MC_STATE_ERROR, "신호 끊김: %s — 재연결", err);
                 reconnect = 1;
                 break;
+            }
+            if (mc_pic_trace_on() && !in->is_file && s.pkt->stream_index == s.vidx && s.pkt->pts != AV_NOPTS_VALUE) {
+                int64_t rx = 0, waited = 0;
+                mc_srt_trace_take(s.srt, &rx, &waited);
+                mc_pic_trace(1, av_rescale_q(s.pkt->pts, s.fmt->streams[s.vidx]->time_base, (AVRational){1, 1000000}), rx, waited);
             }
             if (s.pkt->stream_index == s.vidx) {
                 if (s.vdec_running) vpq_push(in, &s, s.pkt);   // never blocks on decoded frames

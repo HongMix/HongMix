@@ -25,7 +25,7 @@ enum APIProcessor {
 
     static func resolveInput(_ value: String?, _ e: SwitcherEngine) -> InputSource? {
         guard let v = value?.trimmingCharacters(in: .whitespaces), !v.isEmpty else { return nil }
-        if let n = Int(v), n >= 1, n <= e.inputs.count { return e.inputs[n - 1] }
+        if let n = apiInt(v), n >= 1, n <= e.inputs.count { return e.inputs[n - 1] }
         if let id = UUID(uuidString: v) { return e.input(withID: id) }
         if let i = e.inputs.first(where: { $0.name.caseInsensitiveCompare(v) == .orderedSame }) { return i }
         // 3.0.1: a default name follows the HongMix language; a saved shortcut may still use the other language's
@@ -97,26 +97,48 @@ enum APIProcessor {
     private static func busNumber(_ v: String) -> Int? {
         let s = v.lowercased().replacingOccurrences(of: " ", with: "")
         if s == "output" || s == "output1" { return 1 }
-        if s.hasPrefix("output"), let n = Int(s.dropFirst(6)), (1...4).contains(n) { return n }
-        if let n = Int(s), (1...4).contains(n) { return n }
+        if s.hasPrefix("output"), let n = apiInt(s.dropFirst(6)), (1...4).contains(n) { return n }
+        if let n = apiInt(s), (1...4).contains(n) { return n }
         return nil
     }
 
+    /// 3.0.2: a status text for the XML / JSON state: addresses in it keep scheme and host only (AppLog.redact), a
+    /// data: page keeps only its scheme. The app's own window still shows the whole text.
+    static func publicText(_ s: String) -> String {
+        let t = AppLog.redact(s)
+        guard let r = t.range(of: "data:[^\\s,]*,", options: [.caseInsensitive, .regularExpression]) else { return t }
+        return String(t[..<r.lowerBound]) + "data:…"
+    }
+    /// The same for an output's message: without its stream key and password.
+    static func publicText(_ o: OutputChannel) -> String {
+        var t = publicText(o.message)
+        for secret in [o.config.streamKey, o.config.rtmpPassword, o.config.srtPassphrase] where secret.count >= 4 {
+            t = t.replacingOccurrences(of: secret, with: "••••")
+        }
+        return t
+    }
+
+    /// 3.0.2: a remark for the reply of a call that worked (HTTP / TCP), taken once.
+    private static var note: String?
+    static func takeNote() -> String? { defer { note = nil }; return note }
+
     /// Returns nil on success, or an error message.
     /// Test hooks and diagnostics: they click, read or write anywhere, so only from this Mac.
-    static let localOnly: Set<String> = ["testcaptionline", "testreplaydelaypending", "testreplaytrace", "testclipclock", "testpressbutton", "testreplaycamframes", "testguestreturn", "testvptzdrive", "testvptzbox", "testwindowids", "testslowdisk", "testblockmain", "scrollwindowtoend", "testfeatureoff", "nonmodalpress", "testrestorebackup", "testguestcall", "titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
+    static let localOnly: Set<String> = ["testcaptionline", "testreplayclear", "testfirstrun", "testreplaydelaypending", "testreplaytrace", "testclipclock", "testencodeload", "testencodertest", "testrecordingstop", "testpressbutton", "testreplaycamframes", "testguestreturn", "testvptzdrive", "testvptzbox", "testwindowids", "testslowdisk", "testblockmain", "scrollwindowtoend", "testfeatureoff", "nonmodalpress", "testrestorebackup", "testguestcall", "titleholdplay", "testsaveproject", "testopenproject", "dismissmodal", "testclosebutton", "testreopen", "testmenu", "browserevaljs", "testreplacefile", "dismisssheet", "snapshotallwindows",
                                          "snapshotview", "clickwindow", "dragwindow", "snapshotwindow",
                                          "testscreenschanged", "showfocusapproval", "avsyncopen", "avsyncclose",
                                          "testreframeoutput", "keywindow", "typewindow", "doubleclickwindow",
                                          "colormatchtest", "stingersettingstab", "snapshotmultiview", "mainwindowsize", "demostart", "demoreturn", "setlanguage",
                                          "datasourceset", "datasourceremove", "datasourcedump", "datasourceresolve",
                                          "datasourcetabs", "uiaudit", "datasourcepathtree", "datasourcefindpath", "titledump", "testdump", "projectsaveto",
-                                         "projectopenfrom", "captioncorrect", "titleimporttest"]
+                                         "projectopenfrom", "captioncorrect", "titleimporttest", "testhittest"]
     /// Set while a call from another device runs (main thread): no local files, no test hooks.
     private static var remoteCaller = false
 
-    /// HTTP / TCP entry point. `local` = the request came from this Mac.
+    /// HTTP / TCP entry point. `local` = this Mac's rights: TCP from this Mac, HTTP from this Mac with the header
+    /// X-HongMix-Local (APIRules.localRights). HTTP from this Mac without it counts as another device.
     static func performRemote(_ function: String, _ q: [String: String], _ e: SwitcherEngine, local: Bool) -> String? {
+        note = nil
         if !local && localOnly.contains(function.lowercased()) { return "Only from this Mac" }
         remoteCaller = !local
         defer { remoteCaller = false }
@@ -142,7 +164,8 @@ enum APIProcessor {
         "addinput", "browsernavigate", "snapshot", "snapshotinput", "listadd", "setlut", "setimage",
         "setrecordbackup", "setrecordspill", "streamingseturl", "streamingsetkey", "datasourceadd",
         "videocuebackground", "videocueframe", "videocuelistsave", "videocuelistload", "videocueadd",
-        "scheduleadd", "midilearn"])
+        "scheduleadd", "midilearn", "audioplayeradd",
+        "macropress", "macrohold", "macropanelon", "macropage"])
     private static func storeRefused(_ function: String) -> String? {
         guard remoteCaller, remoteStoreRefused.contains(function.trimmingCharacters(in: .whitespaces).lowercased())
         else { return nil }
@@ -153,15 +176,17 @@ enum APIProcessor {
     private static func remoteURLOK(_ s: String) -> Bool {
         guard remoteCaller else { return true }
         let l = s.lowercased()
-        return l.hasPrefix("http://") || l.hasPrefix("https://")
+        return APIRules.plainText(s) && (l.hasPrefix("http://") || l.hasPrefix("https://"))
     }
 
     /// 2.9.3: from another device a file or folder must be in a media place — ~/Movies, ~/Pictures, ~/Music,
     /// ~/Desktop, ~/Downloads or an external disk (/Volumes/…), after ~ and symlinks are resolved. Never
     /// ~/Documents, ~/Library, hidden folders or system paths. On this Mac (or with
     /// `remoteAnyFilePath` set) anything goes, as before.
-    static func remotePathOK(_ raw: String) -> Bool {
-        guard remoteCaller, !UserDefaults.standard.bool(forKey: "remoteAnyFilePath") else { return true }
+    static func remotePathOK(_ raw: String) -> Bool { remotePathOK(raw, remote: remoteCaller) }
+    /// The same for work that ends after the call returned (`remote` = isRemoteCall when it came in).
+    static func remotePathOK(_ raw: String, remote: Bool) -> Bool {
+        guard remote, !UserDefaults.standard.bool(forKey: "remoteAnyFilePath") else { return true }
         return RemotePaths.allowed(raw, home: NSHomeDirectory())
     }
     private static let pathRefused = "From another device only files in Movies, Pictures, Music, Desktop, Downloads or an external disk"
@@ -170,7 +195,7 @@ enum APIProcessor {
     private static func remoteStreamOK(_ s: String) -> Bool {
         guard remoteCaller else { return true }
         let l = s.lowercased()
-        return ["rtmp://", "rtmps://", "srt://", "rtsp://", "rtsps://", "http://", "https://", "udp://", "rtp://"]
+        return APIRules.plainText(s) && ["rtmp://", "rtmps://", "srt://", "rtsp://", "rtsps://", "http://", "https://", "udp://", "rtp://"]
             .contains { l.hasPrefix($0) }
     }
 
@@ -185,17 +210,24 @@ enum APIProcessor {
         return .some((("~/Pictures/HongMix" as NSString).expandingTildeInPath as NSString).appendingPathComponent(name))
     }
 
+    /// Main: when the last command came in (#153, autosave).
+    static var lastCommand: CFTimeInterval = 0
+    /// Main: the operator did something outside the windows (X-Touch, MIDI): controllers and the autosave look at once.
+    static func surfaceUsed() { lastCommand = CACurrentMediaTime(); StatePush.shared.wake() }
+
     static func perform(_ function: String, _ q: [String: String], _ e: SwitcherEngine) -> String? {
+        lastCommand = CACurrentMediaTime()
+        defer { StatePush.shared.wake() }
         let fn = function.lowercased()
         let input = resolveInput(q["input"], e)
         let value = q["value"] ?? ""
-        let durationMs = Int(q["duration"] ?? "")
+        let durationMs = apiInt(q["duration"] ?? "")
         let title = input as? TitleInput
         func needInput() -> String { "Input not found" }
 
         // --- Instant Replay (vMix-style Replay… functions)
         if fn == "replaysetsource" {     // HongMix: Input=… (empty/0 = none), Value=CAM 1–4
-            guard let k = Int(value), (1...ReplaySettings.maxCameras).contains(k) else { return "Value=1…\(ReplaySettings.maxCameras)" }
+            guard let k = apiInt(value), (1...ReplaySettings.maxCameras).contains(k) else { return "Value=1…\(ReplaySettings.maxCameras)" }
             ReplayEngine.shared.setSource(k - 1, input?.id)
             return nil
         }
@@ -203,7 +235,7 @@ enum APIProcessor {
         if fn.hasPrefix("audioplayer") { return AudioPlayerEngine.shared.api(fn, value) }
         if fn.hasPrefix("videocue") {   // HongMix: Player = 1, 2, … or Input = a Video Cue input picks the player (else 1)
             if let p = q["player"], !p.isEmpty {
-                guard let vc = VideoCueEngine.players.first(where: { $0.number == Int(p) }) else { return "No Video Cue player \(p)" }
+                guard let vc = VideoCueEngine.players.first(where: { $0.number == apiInt(p) }) else { return "No Video Cue player \(p)" }
                 return vc.api(fn, value)
             }
             return ((input as? VideoCueInput)?.player ?? .shared).api(fn, value)
@@ -211,6 +243,7 @@ enum APIProcessor {
         if fn.hasPrefix("multilayout") { return MultiLayoutInput.api(fn, value, input, e) }
         if fn.hasPrefix("guestcall") { return GuestCallEngine.shared.api(fn, value) }   // refused with the option off
         if fn.hasPrefix("toolviewer") { return ToolViewerAPI.api(fn, value) }
+        if fn.hasPrefix("macro") { return MacroPanel.shared.api(fn, value, e, heldFor: q["duration"].flatMap { apiDouble($0) }.map { $0 / 1000 }) }
         if fn.hasPrefix("script") { return ScriptManager.shared.api(fn, value, e) }
         if fn.hasPrefix("videohub") { return VideohubEngine.shared.api(fn, value, device: q["device"]) }   // Device = number or name, else 1
         if fn.hasPrefix("hyperdeck") { return HyperDeckEngine.shared.api(fn, value, device: q["device"], input: input?.id) }
@@ -237,7 +270,7 @@ enum APIProcessor {
             guard (1...SwitcherEngine.stingerCount).contains(n) else { return "Stinger 1…\(SwitcherEngine.stingerCount)" }
             guard let i = input, i.kind == .media else { return "Input = a media (video) input" }
             e.stingers[n - 1].inputID = i.id
-            if let ms = Int(value) { e.stingers[n - 1].cutPointMs = max(0, ms) }
+            if let ms = apiInt(value) { e.stingers[n - 1].cutPointMs = max(0, ms) }
             return nil
         }
         if let n = numberSuffix(fn, "stinger") {
@@ -247,7 +280,7 @@ enum APIProcessor {
             return nil
         }
         if let n = numberSuffix(fn, "settransitionduration") {
-            guard let ms = Int(value) else { return "Value required" }
+            guard let ms = apiInt(value) else { return "Value required" }
             e.transitionSlots[n - 1].durationMs = max(0, ms)
             return nil
         }
@@ -362,9 +395,10 @@ enum APIProcessor {
             i.name = value
         case "removeinput":
             guard let i = input else { return needInput() }
+            if e.delayInUse(i) { return "Not removed: an output shows this Delay channel. Choose another picture for that output first." }
             e.removeInput(i)
         case "moveinput":
-            guard let i = input, let to = Int(value) else { return "Input/Value required" }
+            guard let i = input, let to = apiInt(value) else { return "Input/Value required" }
             e.moveInput(from: e.number(of: i) - 1, to: max(0, min(e.inputs.count - 1, to - 1)))
         case "createvirtualinput":     // vMix: Input = the original → a virtual copy (same picture, no 2nd decoder)
             guard let i = input else { return needInput() }
@@ -452,7 +486,7 @@ enum APIProcessor {
             c.ndiSource = value
             e.replaceInput(i, with: c)
         case "ndiselectsourcebyindex":
-            guard let i = input, i.kind == .ndi, let idx = Int(value) else { return "NDI input/Value required" }
+            guard let i = input, i.kind == .ndi, let idx = apiInt(value) else { return "NDI input/Value required" }
             var buf = [CChar](repeating: 0, count: 16384)
             _ = mc_ndi_list_sources(&buf, Int32(buf.count), 0)
             let list = String(cString: buf).split(separator: "\n").map(String.init)
@@ -521,7 +555,7 @@ enum APIProcessor {
             case "next", "": doc.fields[idx].tablePage += 1
             case "previous", "prev": doc.fields[idx].tablePage -= 1
             default:
-                guard let n = Int(value), n >= 1 else { return "Value=N|Next|Previous" }
+                guard let n = apiInt(value), n >= 1 else { return "Value=N|Next|Previous" }
                 doc.fields[idx].tablePage = n - 1
             }
             doc.fields[idx].tableFollow = false     // a chosen page wins over "follow the selected row"
@@ -545,7 +579,7 @@ enum APIProcessor {
         case "pauserender": title?.renderPaused = true
         case "resumerender": title?.renderPaused = false
         case "selecttitlepreset":
-            guard let t = title, let idx = Int(value) else { return "Title input/Value required" }
+            guard let t = title, let idx = apiInt(value) else { return "Title input/Value required" }
             t.applyPreset(idx)
         case "nexttitlepreset":
             guard let t = title, !t.document.presets.isEmpty else { return "No presets" }
@@ -607,7 +641,7 @@ enum APIProcessor {
         case "setaudiochannels":     // HongMix: Input=audio input, Value=13/14 (pair) · 5 (one channel, mono) · 1/2 (default)
             guard let i = input, i.kind == .audio else { return "Audio input required" }
             let v = value.trimmingCharacters(in: .whitespaces)
-            let parts = v.split(separator: "/").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+            let parts = v.split(separator: "/").compactMap { apiInt($0.trimmingCharacters(in: .whitespaces)) }
             var c = i.currentConfig()
             if parts.count == 2, parts[0] >= 1, parts[1] == parts[0] + 1 {
                 c.audioChannels = parts[0] == 1 ? nil : AudioChannelPick(first: parts[0] - 1, mono: false)
@@ -646,7 +680,7 @@ enum APIProcessor {
                 guard fx.au.count < 8 else { return "At most 8 Audio Units per strip" }
                 fx.au.append(AUPluginSlot(component: item.id, name: item.name, manufacturer: item.manufacturer))
             } else {
-                guard let n = parts.first.flatMap({ Int($0) }), fx.au.indices.contains(n - 1) else { return "Value=[bus,]slot number (1…\(fx.au.count))" }
+                guard let n = parts.first.flatMap({ apiInt($0) }), fx.au.indices.contains(n - 1) else { return "Value=[bus,]slot number (1…\(fx.au.count))" }
                 let k = n - 1
                 switch fn {
                 case "audiopluginremove": fx.au.remove(at: k)
@@ -657,7 +691,7 @@ enum APIProcessor {
                     let v = parts.count > 1 ? parts[1].lowercased() : ""
                     fx.au[k].bypass = v == "on" ? true : v == "off" ? false : !fx.au[k].bypass
                 default:
-                    guard parts.count == 3, let v = Float(parts[2]) else { return "Value=[bus,]slot,parameter,value" }
+                    guard parts.count == 3, let v = float(parts[2]) else { return "Value=[bus,]slot,parameter,value" }
                     return AUHost.shared.setParameter(fx.au[k].id, parts[1], v)
                 }
             }
@@ -732,7 +766,7 @@ enum APIProcessor {
             e.setOutputs(kind: .stream, running: !on, filter: streamFilter(value))
         case "startsrtoutput", "stopsrtoutput", "startstopsrtoutput":
             let filter: (OutputChannel) -> Bool = { o in
-                o.config.proto == .srt && (Int(value).map { o.config.bus == $0 } ?? true)
+                o.config.proto == .srt && (apiInt(value).map { o.config.bus == $0 } ?? true)
             }
             let on: Bool
             switch fn {
@@ -777,7 +811,7 @@ enum APIProcessor {
             TalentCue.shared.timer.add(seconds: Double(v))
         case "talentmessage":                // Value = message number (1-based), 0 = hide
             let t = TalentCue.shared
-            guard let n = Int(value) else { return "Value=message number (0 = hide)" }
+            guard let n = apiInt(value) else { return "Value=message number (0 = hide)" }
             if n == 0 { t.hideMessage() } else if t.messages.indices.contains(n - 1) { t.show(t.messages[n - 1].id) } else { return "No message \(n)" }
         case "talentblackout", "talentblackouton", "talentblackoutoff":
             TalentCue.shared.blackout = fn == "talentblackouton" ? true : fn == "talentblackoutoff" ? false : !TalentCue.shared.blackout
@@ -803,24 +837,24 @@ enum APIProcessor {
             let parts = value.split(separator: ",", omittingEmptySubsequences: false).map { String($0).trimmingCharacters(in: .whitespaces) }
             guard let ref = parts.first, !ref.isEmpty,
                   let o = e.outputs.first(where: { $0.config.name.caseInsensitiveCompare(ref) == .orderedSame })
-                    ?? Int(ref).flatMap({ e.outputs.indices.contains($0 - 1) ? e.outputs[$0 - 1] : nil }) else {
+                    ?? apiInt(ref).flatMap({ e.outputs.indices.contains($0 - 1) ? e.outputs[$0 - 1] : nil }) else {
                 return "Output not found"
             }
             if let s = o.config.source, !s.isProgram { return "Output does not show Program" }
             if o.config.source == nil && o.config.bus != 1 { return "Output does not show Program" }
             var m: UInt8 = 0
             for p in parts.dropFirst() where !p.isEmpty {
-                guard let n = Int(p), (1...8).contains(n) else { return "Overlays 1…8" }
+                guard let n = apiInt(p), (1...8).contains(n) else { return "Overlays 1…8" }
                 m |= UInt8(1 << (n - 1))
             }
             o.config.source = m == 0 ? nil : .programWithout(m)
         case "setoutputorientation":  // HongMix: Value=output (name or number),rotation[,h][,v] — e.g. Record,90 or NDI 1,0,h
             let parts = value.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
-            guard parts.count >= 2, let rot = Int(parts[1]), OutputOrientation.rotations.contains(rot) else {
+            guard parts.count >= 2, let rot = apiInt(parts[1]), OutputOrientation.rotations.contains(rot) else {
                 return "Value=output,0|90|180|270[,h][,v]"
             }
             guard let o = e.outputs.first(where: { $0.config.name.caseInsensitiveCompare(parts[0]) == .orderedSame })
-                    ?? Int(parts[0]).flatMap({ e.outputs.indices.contains($0 - 1) ? e.outputs[$0 - 1] : nil }) else {
+                    ?? apiInt(parts[0]).flatMap({ e.outputs.indices.contains($0 - 1) ? e.outputs[$0 - 1] : nil }) else {
                 return "Output not found: \(parts[0])"
             }
             let flags = Set(parts.dropFirst(2).map { $0.lowercased() })
@@ -842,7 +876,7 @@ enum APIProcessor {
                 if o.running { o.stop() }
                 o.config.proto = .custom; o.config.customURL = p[0]
                 o.config.aspect = a; o.config.fill = fl
-                o.config.reframeHeight = p.count > 3 ? Int(p[3]) ?? 0 : 0
+                o.config.reframeHeight = p.count > 3 ? apiInt(p[3]) ?? 0 : 0
                 o.config.metalFXUpscale = p.contains("fx")
                 if p.contains("start") { _ = o.start(format: e.format) }
             }
@@ -852,18 +886,18 @@ enum APIProcessor {
                 return "Value=output,left|center|right|0..1"
             }
             guard let o = e.outputs.first(where: { $0.config.name.caseInsensitiveCompare(parts[0]) == .orderedSame })
-                    ?? Int(parts[0]).flatMap({ e.outputs.indices.contains($0 - 1) ? e.outputs[$0 - 1] : nil }) else {
+                    ?? apiInt(parts[0]).flatMap({ e.outputs.indices.contains($0 - 1) ? e.outputs[$0 - 1] : nil }) else {
                 return "Output not found: \(parts[0])"
             }
             DispatchQueue.main.async { o.config.cropX = x }
         case "setcanvas":            // HongMix: Value=WxH[@num/den], e.g. 1080x1920 or 1920x1080@50/1 (outputs must be stopped)
             let v = value.lowercased().replacingOccurrences(of: " ", with: "")
             let parts = v.split(separator: "@")
-            let wh = parts.first.map { $0.split(separator: "x").compactMap { Int($0) } } ?? []
+            let wh = parts.first.map { $0.split(separator: "x").compactMap { apiInt($0) } } ?? []
             guard wh.count == 2 else { return "Value=WxH[@num/den]" }
             var num = e.format.fpsNum, den = e.format.fpsDen
             if parts.count == 2 {
-                let fr = parts[1].split(separator: "/").compactMap { Int($0) }
+                let fr = parts[1].split(separator: "/").compactMap { apiInt($0) }
                 guard fr.count == 2, fr[0] > 0, fr[1] > 0 else { return "Value=WxH[@num/den]" }
                 num = fr[0]; den = fr[1]
             }
@@ -877,7 +911,7 @@ enum APIProcessor {
             guard parts.count == 2 || (parts.count == 1 && input != nil) else { return "Value=output,source" }
             let ref = parts[0]
             guard let o = e.outputs.first(where: { $0.config.name.caseInsensitiveCompare(ref) == .orderedSame })
-                    ?? Int(ref).flatMap({ e.outputs.indices.contains($0 - 1) ? e.outputs[$0 - 1] : nil }) else {
+                    ?? apiInt(ref).flatMap({ e.outputs.indices.contains($0 - 1) ? e.outputs[$0 - 1] : nil }) else {
                 return "Output not found: \(ref)"
             }
             let src = parts.count > 1 ? parts[1] : ""
@@ -891,7 +925,7 @@ enum APIProcessor {
             case "me2": o.config.source = .me(2); return nil
             default: break
             }
-            if low.hasPrefix("multiview"), let n = Int(low.dropFirst(9)), e.multiViews.indices.contains(n - 1) {
+            if low.hasPrefix("multiview"), let n = apiInt(low.dropFirst(9)), e.multiViews.indices.contains(n - 1) {
                 o.config.source = n == 1 ? .multiview : .multiviewID(e.multiViews[n - 1].id); return nil
             }
             if let k = e.multiViews.firstIndex(where: { $0.name.caseInsensitiveCompare(src) == .orderedSame }) {
@@ -918,7 +952,7 @@ enum APIProcessor {
             guard let n = parts.first, let src = e.dataSources.source(named: n) else { return "Data source not found" }
             switch fn {
             case "datasourceselectrow":
-                guard let idx = parts.last.flatMap({ Int($0) }) else { return "Value=Name,Table,Index" }
+                guard let idx = parts.last.flatMap({ apiInt($0) }) else { return "Value=Name,Table,Index" }
                 e.dataSources.select(src, row: idx)
             case "datasourcenextrow": e.dataSources.step(src, by: 1)
             case "datasourcepreviousrow": e.dataSources.step(src, by: -1)
@@ -946,13 +980,13 @@ enum APIProcessor {
         case "setlayer", "setmultiviewoverlay":   // vMix: Input=target Value="LayerNumber,InputRef" (empty ref clears)
             guard let i = input else { return needInput() }
             let parts = value.split(separator: ",", maxSplits: 1).map { String($0).trimmingCharacters(in: .whitespaces) }
-            guard let n = Int(parts.first ?? ""), (1...10).contains(n) else { return "Value=LayerNumber,Input" }
+            guard let n = apiInt(parts.first ?? ""), (1...10).contains(n) else { return "Value=LayerNumber,Input" }
             let ref = parts.count > 1 ? resolveInput(parts[1], e)?.id : nil
             if let r = ref, e.input(withID: r)?.neverOnAir == true { return "Input is never on air (MultiView / monitor only)" }
             while i.layers.count < n { i.layers.append(InputLayer(x: 0.6, y: 0.6, w: 0.3, h: 0.3)) }
             i.layers[n - 1].inputID = ref
         case "multiviewoverlayon", "multiviewoverlayoff", "multiviewoverlay":   // Value=LayerNumber
-            guard let i = input, let n = Int(value), i.layers.indices.contains(n - 1) else { return "Input / Value=LayerNumber" }
+            guard let i = input, let n = apiInt(value), i.layers.indices.contains(n - 1) else { return "Input / Value=LayerNumber" }
             i.layers[n - 1].visible = fn == "multiviewoverlayon" ? true : (fn == "multiviewoverlayoff" ? false : !i.layers[n - 1].visible)
         case "layerlayout":       // HongMix extension: Input=target Value=quad|nine|split2|onePlus3|pipBR …
             if value.lowercased() == "none", let i = input { i.layers = []; return nil }
@@ -976,18 +1010,18 @@ enum APIProcessor {
             f.previousItem()
         case "selectindex":
             if let s = input as? SlideDeckInput {      // Photos / PDF Slides: Value=n (1-based)
-                guard let n = Int(value), n >= 1, n <= s.count else { return "Value=1…\(s.count)" }
+                guard let n = apiInt(value), n >= 1, n <= s.count else { return "Value=1…\(s.count)" }
                 s.select(n - 1)
                 return nil
             }
-            guard let f = input as? FFmpegInput, let n = Int(value) else { return "List input + Value=n" }
+            guard let f = input as? FFmpegInput, let n = apiInt(value) else { return "List input + Value=n" }
             f.selectItem(n - 1, play: f.playing)
         case "listadd":
             guard let f = input as? FFmpegInput, !value.isEmpty else { return "List input + Value=path" }
             guard remotePathOK(value) else { return pathRefused }
             f.addItems([(value as NSString).expandingTildeInPath])
         case "listremove":
-            guard let f = input as? FFmpegInput, let n = Int(value) else { return "List input + Value=n" }
+            guard let f = input as? FFmpegInput, let n = apiInt(value) else { return "List input + Value=n" }
             f.removeItem(n - 1)
         case "listremoveall":
             guard let f = input as? FFmpegInput else { return needInput() }
@@ -1015,7 +1049,7 @@ enum APIProcessor {
             var height = 0, div = 1
             if f != "project" && !f.isEmpty {
                 let hp = f.split(separator: "p", maxSplits: 1, omittingEmptySubsequences: false)
-                guard let h = Int(hp[0]), h > 0 else { return "Value=[name,]Project|1080p|720p50 …" }
+                guard let h = apiInt(hp[0]), h > 0 else { return "Value=[name,]Project|1080p|720p50 …" }
                 guard h <= e.format.height, [2160, 1440, 1080, 720, 540].contains(h) || h == e.format.height else {
                     return "Height \(h) not possible (project is \(e.format.height)p; 2160/1440/1080/720/540, only smaller)"
                 }
@@ -1075,19 +1109,19 @@ enum APIProcessor {
         case "rundownprevious":
             e.rundown.previous(e)
         case "rundowngo":
-            guard let n = Int(value) else { return "Value=item number" }
+            guard let n = apiInt(value) else { return "Value=item number" }
             e.rundown.go(n - 1, e)
         case "rundownreset":
             e.rundown.reset()
         case "setdelay":          // HongMix: Value=seconds — broadcast delay of stream + record outputs (applies on next start)
-            guard let v = Int(value), v >= 0 else { return "Value=seconds" }
+            guard let v = apiInt(value), v >= 0 else { return "Value=seconds" }
             let sec = min(v, OutputConfig.maxDelaySeconds)
             for o in e.outputs where o.config.kind == .stream || o.config.kind == .record { o.config.delaySeconds = sec }
         case "delaydump":         // HongMix: dump the broadcast delay of every running delayed output
             for o in e.outputs where o.running && o.config.delaySeconds > 0 { o.dumpDelay() }
         case "scheduleadd":       // HongMix extension: Value="HH:MM[:SS],Function[,Input[,Value]]" (daily)
             let parts = value.split(separator: ",", maxSplits: 3, omittingEmptySubsequences: false).map { String($0).trimmingCharacters(in: .whitespaces) }
-            let t = (parts.first ?? "").split(separator: ":").compactMap { Int($0) }
+            let t = (parts.first ?? "").split(separator: ":").compactMap { apiInt($0) }
             guard parts.count >= 2, t.count >= 2, (0...23).contains(t[0]), (0...59).contains(t[1]) else { return "Value=HH:MM[:SS],Function[,Input[,Value]]" }
             if let refused = storeRefused(parts[1]) { return refused }
             var a = ScheduledAction()
@@ -1099,7 +1133,7 @@ enum APIProcessor {
             e.scheduler.actions.append(a)
         case "scheduleremove":    // HongMix extension: Value=name or index (1-based); empty = all
             if value.isEmpty { e.scheduler.actions.removeAll() }
-            else if let n = Int(value), n >= 1, n <= e.scheduler.actions.count { e.scheduler.actions.remove(at: n - 1) }
+            else if let n = apiInt(value), n >= 1, n <= e.scheduler.actions.count { e.scheduler.actions.remove(at: n - 1) }
             else { e.scheduler.actions.removeAll { $0.name == value } }
         case "setbackupinput":    // HongMix extension: Input=live input, Value=backup input ("" = none)
             guard let i = input else { return needInput() }
@@ -1123,8 +1157,8 @@ enum APIProcessor {
             guard let t = input as? TitleInput else { return "Input=scoreboard title" }
             let parts = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
             func apply(_ field: String, _ v: String) -> String? {
-                if v.hasPrefix("+") || v.hasPrefix("-"), let d = Int(v) { ScoreboardClocks.add(t, field, d); return nil }
-                guard let n = Int(v), n >= 0 else { return "Value: +N, -N or N" }
+                if v.hasPrefix("+") || v.hasPrefix("-"), let d = apiInt(v) { ScoreboardClocks.add(t, field, d); return nil }
+                guard let n = apiInt(v), n >= 0 else { return "Value: +N, -N or N" }
                 ScoreboardClocks.setField(t, field, String(n)); return nil
             }
             switch fn {
@@ -1150,7 +1184,7 @@ enum APIProcessor {
             }
         case "setmixerwidth":     // HongMix: Value=width in points, empty / auto = automatic
             guard let m = e.bottomLayout.mixer else { return "Audio mixer hidden" }
-            e.bottomLayout.update(m.id) { if let v = Double(value) { $0.width = max($0.kind.minWidth, v); $0.auto = false } else { $0.auto = true } }
+            e.bottomLayout.update(m.id) { if let v = dbl(value) { $0.width = max($0.kind.minWidth, v); $0.auto = false } else { $0.auto = true } }
         case "datasourceadd":     // HongMix extension: Value="Name,URL-or-path"
             let parts = value.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
             guard parts.count == 2 else { return "Value=Name,URL" }
@@ -1168,7 +1202,7 @@ enum APIProcessor {
                 return "Input, SelectedName, Value=Name,Column[,text|image|color|visible|table[,+N|N]]"
             }
             var b: DataBinding
-            if let col = Int(parts[1]) {
+            if let col = apiInt(parts[1]) {
                 b = DataBinding(inputID: t.id, fieldID: f, sourceID: src.id, column: col)
             } else {          // by column name: followed when the columns move
                 b = DataBinding(inputID: t.id, fieldID: f, sourceID: src.id, column: 0)
@@ -1197,7 +1231,7 @@ enum APIProcessor {
             }
             var col = 0
             if parts.count == 2, !parts[1].isEmpty {
-                if let n = Int(parts[1]) { col = n } else if let i = src.headers.firstIndex(where: {
+                if let n = apiInt(parts[1]) { col = n } else if let i = src.headers.firstIndex(where: {
                     $0.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(parts[1]) == .orderedSame }) { col = i }
                 else { return "Column not found" }
             } else if q["format"] == nil && field.kind != .table { return "Value=Source,Column (or Format=template)" }
@@ -1220,7 +1254,7 @@ enum APIProcessor {
             guard !e.dataSources.sources(of: t.id).isEmpty else { return "Title has no data link" }
             switch fn {
             case "titlesetrow":
-                guard let r = Int(value), r >= 1 else { return "Value=row (1-based)" }
+                guard let r = apiInt(value), r >= 1 else { return "Value=row (1-based)" }
                 e.dataSources.selectTitleRow(t.id, row: r - 1)
             case "titlenextrow": e.dataSources.stepTitle(t.id, by: 1)
             default: e.dataSources.stepTitle(t.id, by: -1)
@@ -1252,7 +1286,7 @@ enum APIProcessor {
             guard let id = UInt32(value) else { return "Value=displayID (0 = automatic)" }
             FullscreenOutput.shared.setDisplay(id, engine: e)
         case "recorddiskwarning":      // HongMix: Value=10|30|60|0 — warn when recording time left drops below (0 = off)
-            guard let m = Int(value), RecordingSafety.warnOptions.contains(m) else { return "Value=10|30|60|0" }
+            guard let m = apiInt(value), RecordingSafety.warnOptions.contains(m) else { return "Value=10|30|60|0" }
             e.recordingSafety.warnMinutes = m
         case "setrecordbackup":        // HongMix: Value=folder ("" = off) — backup recording of every record output (next start)
             guard remotePathOK(value) else { return pathRefused }
@@ -1330,19 +1364,19 @@ enum APIProcessor {
         // ===== Monitor outputs (HongMix): Value = monitor number[,source]; source Output|Preview|Clean|MultiView|Off|input
         case "setmonitoroutput", "monitoroutput":
             let p = value.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-            guard let n = p.first.flatMap({ Int($0) }) else { return "Value=monitor[,Output|Preview|Clean|MultiView|Aux1–3|Off|input]" }
+            guard let n = p.first.flatMap({ apiInt($0) }) else { return "Value=monitor[,Output|Preview|Clean|MultiView|Aux1–3|Off|input]" }
             var src: BusSource?
             if p.count > 1 {
                 if p[1].lowercased() == "off" { src = nil }
                 // HongMix: Aux1–3 = follow Output 2–4 (OutputN copies its source once, as before)
-                else if p[1].lowercased().hasPrefix("aux"), let k = Int(p[1].dropFirst(3)), (1...3).contains(k) { src = .output(k + 1) }
+                else if p[1].lowercased().hasPrefix("aux"), let k = apiInt(p[1].dropFirst(3)), (1...3).contains(k) { src = .output(k + 1) }
                 else if let b = busNumber(p[1]), b >= 2 { src = e.busSources[b - 2] }
                 else if let s = busSource(p[1], input: resolveInput(p[1], e)) { src = s }
                 else { return "Unknown source \(p[1])" }
             } else if let i = input { src = .input(i.id) } else { src = .program }
             return DisplayMap.shared.set(source: src, monitor: n) ? nil : "Monitor \(n) not connected (or it is the switcher's screen)"
         case "monitoroutputoff":
-            guard let n = Int(value) else { return "Value=monitor" }
+            guard let n = apiInt(value) else { return "Value=monitor" }
             return DisplayMap.shared.set(source: nil, monitor: n) ? nil : "Monitor \(n) not connected"
         case "identifymonitors":
             DisplayMap.shared.identify()
@@ -1372,6 +1406,15 @@ enum APIProcessor {
         case "testreplaytrace":  // HongMix test hook (3.0.2 QC): Value=start | <path> (CSV: pick / hook / show, time, frame)
             if value.lowercased() == "holes" { return ReplayEngine.shared.qcHoles() }
             if value == "size" { return ReplayEngine.shared.qcSize }
+            if value.hasPrefix("freegb=") {        // freegb=<GB that look free now> (it goes on changing with the disk), freegb=real
+                ReplayEngine.qcFreeOffset = apiDouble(value.dropFirst(7)).map {
+                    Int64($0 * 1e9) - (OutputConfig.freeSpace(at: ReplayEngine.shared.settings.folderPath) ?? 0) } ?? 0
+                return "set"
+            }
+            if value.hasPrefix("keepgb="), let n = apiInt(value.dropFirst(7)) { ReplayEngine.shared.settings.keepGB = n; return "set" }
+            if value == "stallstart" { mc_stall_start(); return "watching" }
+            if value.hasPrefix("stallbusy=") { mc_stall_busy(Double(value.dropFirst(10)) ?? 0); return "set" }
+            if value.hasPrefix("stalldump=") { return mc_stall_dump(String(value.dropFirst(10))) == 0 ? "written" : "nothing written" }
             if value.lowercased() == "encoders" { return (ReplayEngine.shared.qcEncoders() + e.outputs.compactMap { $0.qcTiming() }).joined(separator: " ;; ") }
             if value == "start" { ReplayTrace.start(); return "tracing" }
             if value.hasPrefix("slowdisk=") {      // slowdisk=<ms per file and second>,<ms per clean-up>,<1 = clean up as before 3.0.2>
@@ -1379,6 +1422,7 @@ enum APIProcessor {
                 mc_output_debug_slow_disk(v.first ?? 0, v.count > 1 ? v[1] : 0, v.count > 2 ? v[2] : 0); mc_output_debug_slow_every(v.count > 3 ? v[3] : 1); return "set"
             }
             if value.hasPrefix("edge=") { ReplayEngine.qcEdge = Int64(value.dropFirst(5)); return "set" }
+            if value.hasPrefix("block=") { let v = value.dropFirst(6).split(separator: ",").compactMap { Int32($0) }; mc_output_debug_block(v.first ?? 0, v.count > 1 ? v[1] : 1); return "set" }   // block=<ms>,<mask>
             if value.hasPrefix("slowdelete=") { mc_replay_debug_slow_deletes(Int32(value.dropFirst(11)) ?? 0); return "set" }
             if value.hasPrefix("slowread=") {      // slowread=<ms>,<every n-th read>
                 let v = value.dropFirst(9).split(separator: ",").compactMap { Int32($0) }
@@ -1446,7 +1490,7 @@ enum APIProcessor {
             SlowDisk.testDelayMs = ms
         case "testblockmain":   // HongMix test hook (3.0.1 QC): Value=ms (≤ 20000) — main sleeps that long (a stand-in for
             // a stuck disk), to check the hang watchdog's record and that the outputs keep running while main is stuck
-            guard let ms = Int(value), ms > 0, ms <= 20000 else { return "Value=1…20000 (ms)" }
+            guard let ms = apiInt(value), ms > 0, ms <= 20000 else { return "Value=1…20000 (ms)" }
             DispatchQueue.main.async { usleep(useconds_t(ms) * 1000) }
         case "scrollwindowtoend":   // HongMix test hook (3.0.1 QC): Value=window title — scrolls its first scroll view to the end
             return MainActor.assumeIsolated { () -> String in
@@ -1478,16 +1522,17 @@ enum APIProcessor {
         case "nonmodalpress":    // HongMix test hook (3.0.1 QC): Value=alertID,return|1|2|3 — a key/button on a floating alert
             let p = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
             guard p.count == 2, let a = NonModalAlert.showing(p[0]) else { return "no alert" }
-            let b = p[1] == "return" ? a.buttons.first { $0.keyEquivalent == "\r" } : Int(p[1]).flatMap { $0 >= 1 && $0 <= a.buttons.count ? a.buttons[$0 - 1] : nil }
+            if p[1] == "text" { return a.messageText + " | " + a.informativeText }
+            let b = p[1] == "return" ? a.buttons.first { $0.keyEquivalent == "\r" } : apiInt(p[1]).flatMap { $0 >= 1 && $0 <= a.buttons.count ? a.buttons[$0 - 1] : nil }
             guard let b else { return "no such button" }
             b.performClick(nil)
             return "pressed " + b.title
         case "testrestorebackup": // HongMix test hook (3.0.1 QC): Value=1–3 — the start window's Restore button
             var did = false
-            guard ProjectIO.restoreBackup(ProjectIO.backupURL(Int(value) ?? 1), into: e, then: { did = true }) else { return "not restored" }
+            guard ProjectIO.restoreBackup(ProjectIO.backupURL(apiInt(value) ?? 1), into: e, then: { did = true }) else { return "not restored" }
             return did ? "restored" : "asking"
         case "testguestcall":    // HongMix test hook (3.0.1 QC): Value=n dummy guests in the call model, 0 = none
-            GuestCallEngine.shared.testSetDummyGuests(Int(value) ?? 0)
+            GuestCallEngine.shared.testSetDummyGuests(apiInt(value) ?? 0)
             return "guests \(GuestCallEngine.shared.call.guests.count)"
         case "dismissmodal":     // HongMix test hook: Value=1|2 — answers an app-modal alert (button 1 / 2)
             guard NSApp.modalWindow != nil else { return "no modal alert" }
@@ -1519,7 +1564,7 @@ enum APIProcessor {
             ContentView.apiOpenWindow?("colormatch")
             MainActor.assumeIsolated { ColorMatchModel.shared.test(reference: ref.id, targets: ts, area: mode, scope: scope, engine: e) }
         case "stingersettingstab":   // 2.9.4 test hook (this Mac): Value=1…4 — opens Stinger settings on that tab
-            guard let n = Int(value), (1...SwitcherEngine.stingerCount).contains(n) else { return "Value=1…4" }
+            guard let n = apiInt(value), (1...SwitcherEngine.stingerCount).contains(n) else { return "Value=1…4" }
             MainActor.assumeIsolated { StingerSettingsModel.shared.tab = n }
             ContentView.apiOpenWindow?("stingers")
         case "avsyncopen":   // HongMix extension (test hook): Input=… Value=face|flash — opens A/V Sync on that input
@@ -1564,8 +1609,8 @@ enum APIProcessor {
             case "path": src.config.path = v
             case "header": src.config.hasHeader = v.lowercased() == "on" || v == "1" || v.lowercased() == "true"
             case "transpose": src.config.transpose = v.lowercased() == "on" || v == "1" || v.lowercased() == "true"
-            case "poll": guard let d = Double(v), d >= 1 else { return "poll: seconds ≥ 1" }; src.config.pollSeconds = d
-            case "autonextseconds": guard let d = Double(v), d >= 1 else { return "seconds ≥ 1" }; src.config.autoNextSeconds = d
+            case "poll": guard let d = dbl(v), d >= 1 else { return "poll: seconds ≥ 1" }; src.config.pollSeconds = d
+            case "autonextseconds": guard let d = dbl(v), d >= 1 else { return "seconds ≥ 1" }; src.config.autoNextSeconds = d
             case "url": src.config.url = v
             default: return "key: format|path|header|transpose|poll|autonextseconds|url"
             }
@@ -1658,10 +1703,53 @@ enum APIProcessor {
                 ReplayCamButtons.frames.sorted { $0.key < $1.key }.map { k, f in let r = f.rect; return
                     "\(k)=\(Int(r.midX)),\(Int(r.midY)),\(Int(r.width)),\(Int(r.height))" }.joined(separator: ";")
             }
+        case "testrecordingstop":    // 3.0.2 QC hook: Value=close | folder:/path — the buttons of the "not recording" notice (a folder panel can't be used hidden)
+            if value == "close" { RecordingStop.shared.acknowledge(); return nil }
+            guard value.hasPrefix("folder:/") else { return "Value=close|folder:/path" }
+            RecordingStop.shared.recordElsewhere(String(value.dropFirst(7)), e)
+            return nil
+        case "testencodeload":       // 3.0.2 QC hook: Value=%|multicorder — counts as if everything needed that much (100 = as it is)
+            if value == "lossok" { FrameLossNotice.shared.acknowledge(); return nil }       // OK in its popover
+            if value == "multicorder" { e.clickStartMultiCorder(); return nil }      // the menu item (a menu cannot be pressed hidden)
+            let w = value.components(separatedBy: ":")        // minimize|restore|close:<window id or title>
+            if w.count == 2 {
+                guard let win = NSApp.windows.first(where: { ($0.isVisible || $0.isMiniaturized) && (($0.identifier?.rawValue ?? "").localizedCaseInsensitiveContains(w[1]) || $0.title.localizedCaseInsensitiveContains(w[1])) }) else { return "no window" }
+                switch w[0] { case "minimize": win.miniaturize(nil); case "restore": win.deminiaturize(nil); default: win.performClose(nil) }
+                return nil
+            }
+            EncodeWarning.shared.testScale = (Double(value) ?? 100) / 100
+            return nil
+        case "testencodertest":      // 3.0.2 QC hook: Value=start|cancel|clear|old|report
+            let r = EncoderTestRun.shared
+            if value.hasPrefix("says="), let l = Double(value.dropFirst(5)) {
+                return "\(EncodeLoadMeter.percent(l)) \(EncodeLoadMeter.says(l)) \(EncodeLoadMeter.color(l) == .orange ? "orange" : l > EncodeLoad.limit ? "red" : "blue")"
+            }
+            if value.hasPrefix("plan="), let p = UISnapshots.encodingPlan(String(value.dropFirst(5))) {     // streams,record,cameras,replay,their codecs,hd|4k,fps
+                UISnapshots.plan = p
+                return r.speeds.map { "\(EncodeLoadMeter.percent(p.load($0))) \(String(format: "%.4f", p.load($0))) | \(EncodeLoadMeter.says(p.load($0))) | \(p.advice($0))" } ?? "not tested"
+            }
+            if value == "engines" {
+                return "chip \(mc_output_video_engines()) found \(r.speeds?.engines ?? 0) byPixels \(r.speeds?.byPixels.map { "\($0)" } ?? "-") places \(mc_output_places_encoders()) proResOnCPU \(e.proResOnCPU) sizeIsGuess \(ReplayEngine.shared.sizeIsGuess)"
+            }
+            switch value {
+            case "start": r.start(e); return r.note
+            case "cancel": r.cancel(); return nil
+            case "clear": r.keep(nil); return nil
+            case "old": if var s = r.saved { s.system = "other"; r.keep(s) }; return nil        // as after a macOS update
+            case "othermac": if var s = r.saved { s.model = "Mac0,0"; r.keep(s) }; return nil
+            case "oldmethod": if var s = r.saved { s.method = 0; r.keep(s) }; return nil
+            case "battery": if var s = r.saved { s.speeds.battery = true; r.keep(s) }; return nil
+            case "report": return r.report(fps: e.format.fps)
+            default: return "running \(r.running) left \(r.secondsLeft) result \(r.speeds.map { EncoderTestRun.counts($0, fps: e.format.fps).map { "\($0.name) \($0.most)" }.joined(separator: ", ") } ?? "none") outdated \(r.outdated) note \(r.note ?? "")"
+            }
+        case "testfirstrun":        // 3.0.2 QC hook: Value=close|phase=welcome|measuring|- — the first launch
+            return FirstRunTest.shared.test(value.lowercased())
+        case "testreplayclear":      // 3.0.2 QC hook: the button "Delete all recorded footage and events" of the Replay settings
+            return MainActor.assumeIsolated { ReplayEngine.shared.clickClearAll() }
         case "testpressbutton":      // 3.0.2 QC hook: Value=window|label part|n — that button pressed via accessibility
             let p = value.split(separator: "|").map { String($0).trimmingCharacters(in: .whitespaces) }
             guard p.count >= 2 else { return "Value=window|label part[|n]" }
-            let n = p.count > 2 ? Int(p[2]) ?? 1 : 1
+            let n = p.count > 2 ? apiInt(p[2]) ?? 1 : 1
             let frame = p.count > 3 && p[3].lowercased() == "frame"     // …|n|frame: where it is, not pressed
             return MainActor.assumeIsolated { UIAudit.pressOne(window: p[0], match: p[1], nth: n, frameOnly: frame) }
         case "uiaudit":              // 3.0.1 QC hook: Value=file[,press][,window] — "no dummy buttons" check (async)
@@ -1762,7 +1850,7 @@ enum APIProcessor {
             return UISnapshots.render(p[0], to: (p[1] as NSString).expandingTildeInPath, engine: e)
         case "showinputproperties":   // HongMix extension: Input=… Value=tab (0 General … 3 Position … 6 Layers)
             guard let i = input else { return needInput() }
-            ContentView.apiShowProperties?(i, Int(value) ?? 0)
+            ContentView.apiShowProperties?(i, apiInt(value) ?? 0)
         case "testhittest":            // HongMix test hook: Value=title,x,y — the view under that point (class names, deepest first)
             let p = value.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
             guard p.count >= 3, let x = Double(p[1]), let y = Double(p[2]),
@@ -1886,7 +1974,7 @@ enum APIProcessor {
             case "nextitem": list.nextItem()
             case "previousitem": list.previousItem()
             case "selectindex":
-                guard let n = Int(value), list.playlist.indices.contains(n - 1) else { return "Value=1…\(list.playlist.count)" }
+                guard let n = apiInt(value), list.playlist.indices.contains(n - 1) else { return "Value=1…\(list.playlist.count)" }
                 list.selectItem(n - 1, play: list.playing)
             case "listadd":
                 guard remotePathOK(value) else { return pathRefused }
@@ -1898,7 +1986,7 @@ enum APIProcessor {
                 }
                 list.addItems([path])
             case "listremove":
-                guard let n = Int(value), list.playlist.indices.contains(n - 1) else { return "Value=1…\(list.playlist.count)" }
+                guard let n = apiInt(value), list.playlist.indices.contains(n - 1) else { return "Value=1…\(list.playlist.count)" }
                 list.removeItem(n - 1)
             case "listremoveall":
                 // keep the item on air so the input doesn't go black; vMix empties the list
@@ -1908,7 +1996,7 @@ enum APIProcessor {
         // ===== Layers (vMix: Layer… and the older MultiViewOverlay… names). Value = layer 1…10
         case "layeron", "layeroff", "layeronoff", "multiviewoverlay", "multiviewoverlayon", "multiviewoverlayoff":
             guard let i = input else { return needInput() }
-            guard let n = Int(value), i.layers.indices.contains(n - 1) else { return "Value=layer 1…\(i.layers.count)" }
+            guard let n = apiInt(value), i.layers.indices.contains(n - 1) else { return "Value=layer 1…\(i.layers.count)" }
             switch fn {
             case "layeron", "multiviewoverlayon": i.layers[n - 1].visible = true
             case "layeroff", "multiviewoverlayoff": i.layers[n - 1].visible = false
@@ -1918,7 +2006,7 @@ enum APIProcessor {
             // Value = "layer,input" (input by number, name or key); creates the layer if it's the next free one
             guard let i = input else { return needInput() }
             let p = value.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-            guard p.count == 2, let n = Int(p[0]), (1...10).contains(n) else { return "Value=layer,input" }
+            guard p.count == 2, let n = apiInt(p[0]), (1...10).contains(n) else { return "Value=layer,input" }
             let src: UUID?
             if p[1].isEmpty || p[1] == "0" { src = nil }
             else if let s = resolveInput(p[1], e) { src = s.id }
@@ -1937,7 +2025,7 @@ enum APIProcessor {
         case "movelayer", "movemultiviewoverlay":
             // Value = "from,to" (1-based): changes stacking order (higher = in front)
             guard let i = input else { return needInput() }
-            let p = value.split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+            let p = value.split(separator: ",").compactMap { apiInt($0.trimmingCharacters(in: .whitespaces)) }
             guard p.count == 2, i.layers.indices.contains(p[0] - 1), i.layers.indices.contains(p[1] - 1) else {
                 return "Value=from,to"
             }
@@ -1948,7 +2036,7 @@ enum APIProcessor {
             // HongMix extension: Value = "layer,value" — opacity 0…100 %, rotation degrees (clockwise)
             guard let i = input else { return needInput() }
             let p = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-            guard p.count == 2, let n = Int(p[0]), i.layers.indices.contains(n - 1), let v = Double(p[1]), v.isFinite else {
+            guard p.count == 2, let n = apiInt(p[0]), i.layers.indices.contains(n - 1), let v = dbl(p[1]) else {
                 return "Value=layer,value"
             }
             if fn == "setlayeropacity" { i.layers[n - 1].opacity = Float(max(0, min(100, v)) / 100) }
@@ -1970,7 +2058,7 @@ enum APIProcessor {
             // app-wide) to that layer; its input stays
             guard let i = input else { return needInput() }
             let p = value.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-            guard p.count == 2, let n = Int(p[0]), i.layers.indices.contains(n - 1) else { return "Value=layer,preset name" }
+            guard p.count == 2, let n = apiInt(p[0]), i.layers.indices.contains(n - 1) else { return "Value=layer,preset name" }
             guard let pr = LayerPresetStore.shared.preset(named: p[1]) else { return "Layer preset not found: \(p[1])" }
             pr.apply(to: &i.layers[n - 1])
         case "layerpresetsave":
@@ -1978,7 +2066,7 @@ enum APIProcessor {
             // (same name = replaced)
             guard let i = input else { return needInput() }
             let p = value.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-            guard p.count == 2, !p[1].isEmpty, let n = Int(p[0]), i.layers.indices.contains(n - 1) else { return "Value=layer,preset name" }
+            guard p.count == 2, !p[1].isEmpty, let n = apiInt(p[0]), i.layers.indices.contains(n - 1) else { return "Value=layer,preset name" }
             LayerPresetStore.shared.add(LayerPreset(name: String(p[1].prefix(60)), from: i.layers[n - 1]))
 
         case "arfollow", "arfollowauto":
@@ -2030,7 +2118,7 @@ enum APIProcessor {
             guard d.next != nil else { return "No card" }
             d.take(nil, e)
         case "titledeskout":       // HongMix extension: OUT the NEXT card's overlay (Value = 1…8: that overlay)
-            TitleDeskEngine.shared.out(Int(value).flatMap { (1...SwitcherEngine.overlayCount).contains($0) ? $0 : nil }, e)
+            TitleDeskEngine.shared.out(apiInt(value).flatMap { (1...SwitcherEngine.overlayCount).contains($0) ? $0 : nil }, e)
         case "titledeskallout":    // HongMix extension: every overlay the desk uses out
             TitleDeskEngine.shared.allOut(e)
         case "titledesknext":      // HongMix extension: the next card (on into the next title input)
@@ -2057,7 +2145,7 @@ enum APIProcessor {
             // HongMix extension: Value = layer — "Trim Transparent Background" (crop the layer to the visible
             // pixels of its source; titles / PNGs with alpha)
             guard let i = input else { return needInput() }
-            guard let n = Int(value), i.layers.indices.contains(n - 1), let sid = i.layers[n - 1].inputID,
+            guard let n = apiInt(value), i.layers.indices.contains(n - 1), let sid = i.layers[n - 1].inputID,
                   let src = e.inputs.first(where: { $0.id == sid }) else { return "Value=layer" }
             guard let c = AlphaTrim.crop(ifUseful: src) else { return "No transparent edges" }
             i.layers[n - 1].cropL = c.0; i.layers[n - 1].cropT = c.1; i.layers[n - 1].cropR = c.2; i.layers[n - 1].cropB = c.3
@@ -2105,7 +2193,7 @@ enum APIProcessor {
     private static func numberSuffix(_ fn: String, _ prefix: String) -> Int? {
         guard fn.hasPrefix(prefix) else { return nil }
         let rest = fn.dropFirst(prefix.count)
-        guard rest.count == 1, let n = Int(rest), (1...4).contains(n) else { return nil }
+        guard rest.count == 1, let n = apiInt(rest), (1...4).contains(n) else { return nil }
         return n
     }
 
@@ -2184,7 +2272,7 @@ enum APIProcessor {
 
     private static func titleField(_ fn: String, _ t: TitleInput, _ q: [String: String], _ value: String) -> String? {
         let name = q["selectedname"]
-        let index = q["selectedindex"].flatMap { Int($0) }
+        let index = q["selectedindex"].flatMap { apiInt($0) }
         let isImage = fn.hasPrefix("setimage")
         let idxOpt = isImage ? t.imageFieldIndex(name: name, index: index) :
             (fn == "setcolor" || fn == "setcolour") ? t.fieldIndex(name: name ?? "Background.Fill", index: nil) :
@@ -2229,7 +2317,7 @@ enum APIProcessor {
     }
 
     private static func streamFilter(_ value: String) -> ((OutputChannel) -> Bool)? {
-        guard let idx = Int(value) else { return nil }
+        guard let idx = apiInt(value) else { return nil }
         return { o in o.config.bus == idx + 1 || o.config.name.hasSuffix("\(idx)") }
     }
 
@@ -2241,7 +2329,7 @@ enum APIProcessor {
         let streams = e.outputs.filter { $0.config.kind == .stream }
         var idx = 0
         var text = value
-        if let comma = value.firstIndex(of: ","), let n = Int(value[..<comma]) {
+        if let comma = value.firstIndex(of: ","), let n = apiInt(value[..<comma]) {
             idx = n
             text = String(value[value.index(after: comma)...])
         }
@@ -2256,6 +2344,15 @@ enum APIProcessor {
                 o.config.proto = .custom
                 o.config.customURL = text
             } else {
+                // 3.0.2: the stored key and sign-in belong to the server they were typed for. Another device that names
+                // another server has to send them again (Key / Username / Password after the address).
+                let c = o.config
+                if remoteCaller, !(c.streamKey.isEmpty && c.rtmpUsername.isEmpty && c.rtmpPassword.isEmpty),
+                   APIRules.serverHost(text) == nil || APIRules.serverHost(text) != APIRules.serverHost(c.rtmpServer) {
+                    o.config.streamKey = ""; o.config.rtmpUsername = ""; o.config.rtmpPassword = ""
+                    note = "New server: the stored stream key and sign-in were cleared. Send StreamingSetKey next."
+                    AppLog.info("Output \(c.name): stream server changed from another device, stored key cleared")
+                }
                 o.config.proto = .rtmp
                 o.config.rtmpServer = text
             }
@@ -2301,7 +2398,7 @@ enum APIProcessor {
             c.multiLayout = MultiLayoutSettings.starter
         case "videocall", "guest":             // Value=VideoCall|slot (guests: Video Call window / GuestCall… functions)
             guard GuestCallEngine.enabled else { return "Remote Guests is off (Settings)" }
-            let slot = max(1, Int(arg) ?? 1)
+            let slot = max(1, apiInt(arg) ?? 1)
             c = InputConfig(kind: .videoCall, name: "Guest \(slot)")
             c.guestSlot = slot
             c.browserURL = GuestCallEngine.blankPage
@@ -2333,10 +2430,10 @@ enum APIProcessor {
             c = InputConfig(kind: .omt, name: arg)
             c.omtSource = arg
         case "stream", "srt", "rtmp":
-            c = InputConfig(kind: .stream, name: arg)
+            c = InputConfig(kind: .stream, name: publicText(arg))      // 3.0.2: the name is in the state, a key or sign-in is not
             c.url = arg
         case "browser", "web", "webbrowser":
-            c = InputConfig(kind: .browser, name: arg)
+            c = InputConfig(kind: .browser, name: publicText(arg))
             c.browserURL = arg
         case "desktopcapture", "screen":
             c = InputConfig(kind: .screen, name: "Desktop Capture")
@@ -2383,7 +2480,8 @@ enum APIProcessor {
         guard let w = NSApp.windows.first(where: { $0.isVisible && $0.styleMask.contains(.titled) }),
               let v = w.contentView,
               let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return false }
-        v.cacheDisplay(in: v.bounds, to: rep)
+        // in the window's own look, not the Mac's (words on glass still come out black: only the screen blends them)
+        w.effectiveAppearance.performAsCurrentDrawingAppearance { v.cacheDisplay(in: v.bounds, to: rep) }
         // Metal monitors aren't captured by cacheDisplay: paint their current frames in (aspect-fit, like on screen)
         if let ctx = NSGraphicsContext(bitmapImageRep: rep) {
             NSGraphicsContext.saveGraphicsState()
@@ -2466,22 +2564,22 @@ enum APIProcessor {
             let busList = AudioBus.letters(i.buses).map { String($0) }.joined(separator: ",")
             x += "<input key=\"\(i.id.uuidString.lowercased())\" number=\"\(idx + 1)\" type=\"\(typeName(i.kind))\" "
             x += "title=\"\(esc(i.name))\" shortTitle=\"\(esc(i.name))\" state=\"\(state)\" "
-            x += "position=\"\(Int(i.position * 1000))\" duration=\"\(Int(i.duration * 1000))\" "
+            x += "position=\"\(safeInt(i.position * 1000))\" duration=\"\(safeInt(i.duration * 1000))\" "
             if i.neverOnAir { x += "hmNeverOnAir=\"True\" " }
             if let c = i as? ClockInput { x += "hmClock=\"\(c.settings.mode.rawValue)\" hmClockRunning=\"\(tf(c.running))\" " }
-            if i.markIn >= 0 { x += "markIn=\"\(Int(i.markIn * 1000))\" " }
-            if i.markOut > 0 { x += "markOut=\"\(Int(i.markOut * 1000))\" " }
-            x += "loop=\"\(tf(i.looping))\" muted=\"\(tf(i.muted))\" volume=\"\(Int((i.volume * 100).rounded()))\" "
+            if i.markIn >= 0 { x += "markIn=\"\(safeInt(i.markIn * 1000))\" " }
+            if i.markOut > 0 { x += "markOut=\"\(safeInt(i.markOut * 1000))\" " }
+            x += "loop=\"\(tf(i.looping))\" muted=\"\(tf(i.muted))\" volume=\"\(safeInt(Double(i.volume * 100).rounded()))\" "
             x += "balance=\"\(i.balance)\" solo=\"\(tf(i.solo))\" soloPFL=\"\(tf(i.solo))\" audiobusses=\"\(busList)\" "
             if !i.busSends.isEmpty {   // HongMix: own bus levels, e.g. "A:50:own,B:80" (level 0…100, own = not following the fader)
-                x += "hmBusSends=\"\(i.busSends.sorted { $0.key < $1.key }.map { "\($0.key):\(Int(($0.value.level * 100).rounded()))\($0.value.followsFader ? "" : ":own")" }.joined(separator: ","))\" "
+                x += "hmBusSends=\"\(i.busSends.sorted { $0.key < $1.key }.map { "\($0.key):\(safeInt(Double($0.value.level * 100).rounded()))\($0.value.followsFader ? "" : ":own")" }.joined(separator: ","))\" "
             }
             if i.audioFX.anyPlugin { x += "hmPlugins=\"\(i.audioFX.pluginList)\" " }
             if i.destination != .normal { x += "hmDestination=\"\(i.destination.label)\" " }   // with ME 2: Both / ME1 / ME2
             x += "gainDb=\"\(i.gainDB)\" audioauto=\"\(tf(i.audioFollowsVideo))\" "
             if let f = i as? FFmpegInput, f.isList { x += "selectedIndex=\"\(f.playlistIndex + 1)\" " }
             if let s = i as? SlideDeckInput, s.count > 0 { x += "selectedIndex=\"\(s.currentIndex + 1)\" hmSlideCount=\"\(s.count)\" " }
-            x += "hmState=\"\(i.state)\" hmStatus=\"\(esc(i.status))\" "
+            x += "hmState=\"\(i.state)\" hmStatus=\"\(esc(publicText(i.status)))\" "
             if !i.lutPath.isEmpty {
                 let st = LUTCache.shared.error(i.lutPath) ?? (LUTCache.shared.isLoaded(i.lutPath) ? "loaded" : "loading")
                 x += "lut=\"\(esc(i.lutPath))\" lutState=\"\(esc(st))\" lutApplied=\"\(tf(i.composed != nil))\" "
@@ -2581,15 +2679,15 @@ enum APIProcessor {
             let s = e.busSettings[b]
             let m = e.audioMixer.busMeter(b)
             let tag = b == 0 ? "master" : "bus\(AudioBus.all[b])"
-            x += "<\(tag) volume=\"\(Int((s.volume * 100).rounded()))\" muted=\"\(tf(s.muted))\" "
+            x += "<\(tag) volume=\"\(safeInt(Double(s.volume * 100).rounded()))\" muted=\"\(tf(s.muted))\" "
             x += String(format: "meterF1=\"%.4f\" meterF2=\"%.4f\" ", m.0, m.1)
             if b == 0 {
-                x += "headphonesVolume=\"\(Int((e.headphonesVolume * 100).rounded()))\" />"
+                x += "headphonesVolume=\"\(safeInt(Double(e.headphonesVolume * 100).rounded()))\" />"
             } else {
                 x += "sendToMaster=\"\(tf(s.sendToMaster))\" solo=\"\(tf(s.solo))\" name=\"\(esc(s.title(b)))\" color=\"\(s.colorHex(b))\" plugins=\"\(s.fx.pluginList)\" />"
             }
         }
-        x += "</audio><message>\(esc(e.lastMessage))</message>"
+        x += "</audio><message>\(esc(publicText(e.lastMessage)))</message>"
         if GuestCallEngine.enabled || GuestCallEngine.shared.active {    // Guest Call (VDO.Ninja): the call and its guests (option off: XML as before)
             let gc = GuestCallEngine.shared
             x += "<guestCall active=\"\(tf(gc.active))\" connected=\"\(tf(gc.connected))\">"
@@ -2613,7 +2711,7 @@ enum APIProcessor {
             case .stale(let a): ageSec = a; stale = true
             case .failed(let a): ageSec = a; stale = true; failed = true
             }
-            x += "<dataSource name=\"\(esc(d.config.name))\" rows=\"\(d.rows.count)\" row=\"\(d.config.row + 1)\" status=\"\(esc(d.status))\" stale=\"\(tf(stale))\" failed=\"\(tf(failed))\" ageSeconds=\"\(ageSec)\" freezeOnAir=\"\(tf(d.config.freezeOnAir))\" keepLast=\"\(tf(d.config.keepLast))\" />"
+            x += "<dataSource name=\"\(esc(d.config.name))\" rows=\"\(d.rows.count)\" row=\"\(d.config.row + 1)\" status=\"\(esc(publicText(d.status)))\" stale=\"\(tf(stale))\" failed=\"\(tf(failed))\" ageSeconds=\"\(ageSec)\" freezeOnAir=\"\(tf(d.config.freezeOnAir))\" keepLast=\"\(tf(d.config.keepLast))\" />"
         }
         x += "</dataSources>"
         // HongMix diagnostics (ignored by vMix clients)
@@ -2623,7 +2721,7 @@ enum APIProcessor {
             let mixAudio = i.mixAudioDiagnostics
             let decodeMode = (i as? FFmpegInput)?.videoDecodeModeName() ?? "n/a"
             x += String(format: "<inputStats number=\"%d\" fps=\"%.2f\" measuredFps=\"%.2f\" jitterMs=\"%.2f\" maxGapMs=\"%.2f\" late=\"%d\" w=\"%d\" h=\"%d\" status=\"%@\" decodeMode=\"%@\" sourceDropped=\"%d\" signalLost=\"%@\" audioBufferMs=\"%.1f\" audioWritten=\"%lld\" audioRead=\"%lld\" audioShortReads=\"%lld\" mixPrimes=\"%lld\" mixUnderflows=\"%lld\" ptsUs=\"%lld\" ptsStepMs=\"%.2f\" programReuseTicks=\"%llu\" maxProgramFrameAgeMs=\"%.2f\" />",
-                        e.number(of: i), st.fps, st.updateFPS, st.jitterMs, st.maxGapMs, st.late, st.width, st.height, esc(i.status), esc(decodeMode), i.video.sourceDropped,
+                        e.number(of: i), st.fps, st.updateFPS, st.jitterMs, st.maxGapMs, st.late, st.width, st.height, esc(publicText(i.status)), esc(decodeMode), i.video.sourceDropped,
                         tf(i.signalLost), Double(ad.available) / 48.0, ad.written, ad.read, ad.shortReads,
                         mixAudio.primes, mixAudio.underflows, st.latestPTSUs, st.lastPTSStepMs,
                         st.repeatedProgramTicks, st.maxProgramFrameAgeMs)
@@ -2692,17 +2790,32 @@ enum APIProcessor {
         }
         x += "</hmOutputs>"
         for o in e.outputs where o.running {
-            x += "<outputStats name=\"\(esc(o.config.name))\" kind=\"\(o.config.kind.rawValue)\" state=\"\(o.state)\" message=\"\(esc(o.message))\" stats=\"\(esc(o.statsText))\" framesLost=\"\(o.framesLost)\" delayMs=\"\(o.delayBufferedMs)\" dumped=\"\(tf(o.delayDumped))\" file=\"\(esc(o.lastFile))\" backupFile=\"\(esc(o.backupFile))\" backupState=\"\(o.backupState)\" mainDiskFailed=\"\(tf(o.mainDiskFailed))\" spills=\"\(o.spillCount)\" remaining=\"\(o.remainingSeconds.map { String(Int($0)) } ?? "")\" backupRemaining=\"\(o.backupRemainingSeconds.map { String(Int($0)) } ?? "")\" diskWarning=\"\(tf(e.recordingSafety.diskWarning))\" uptime=\"\(Int(o.uptime ?? 0))\" reconnects=\"\(o.reconnectCount)\" kbpsHistory=\"\(o.kbpsHistoryText())\" />"
+            x += "<outputStats name=\"\(esc(o.config.name))\" kind=\"\(o.config.kind.rawValue)\" state=\"\(o.state)\" message=\"\(esc(publicText(o)))\" stats=\"\(esc(o.statsText))\" framesLost=\"\(o.framesLost)\" delayMs=\"\(o.delayBufferedMs)\" dumped=\"\(tf(o.delayDumped))\" file=\"\(esc(o.lastFile))\" backupFile=\"\(esc(o.backupFile))\" backupState=\"\(o.backupState)\" mainDiskFailed=\"\(tf(o.mainDiskFailed))\" spills=\"\(o.spillCount)\" remaining=\"\(o.remainingSeconds.map { String(safeInt($0)) } ?? "")\" backupRemaining=\"\(o.backupRemainingSeconds.map { String(safeInt($0)) } ?? "")\" diskWarning=\"\(tf(e.recordingSafety.diskWarning))\" uptime=\"\(Int(o.uptime ?? 0))\" reconnects=\"\(o.reconnectCount)\" kbpsHistory=\"\(o.kbpsHistoryText())\" />"
         }
         for b in e.inputs.compactMap({ $0 as? BrowserInput }) {
             let st = b.video.stats
-            x += String(format: "<browserCapture title=\"%@\" mode=\"%@\" updateFps=\"%.1f\" engine=\"%@\" />",
-                        esc(b.name), b.captureMode, st.updateFPS, String(cString: mc_web_version()))
+            x += String(format: "<browserCapture title=\"%@\" mode=\"%@\" updateFps=\"%.1f\" engine=\"%@\" back=\"%d\" forward=\"%d\" />",
+                        esc(b.name), b.captureMode, st.updateFPS, String(cString: mc_web_version()), b.canGoBack ? 1 : 0, b.canGoForward ? 1 : 0)
         }
         x += String(format: "<renderStats avgMs=\"%.2f\" maxMs=\"%.2f\" dropped=\"%d\" droppedRaw=\"%d\" uiStallMs=\"%.0f\" outputMonitorFps=\"%d\" uiUpdates=\"%@\" slowTick=\"%@\" />",
                     e.renderMs, e.renderMsPeak, e.droppedTicks, e.droppedRawTicks, e.uiStallMs, MonitorRenderer.drawsPerSecond, esc(e.uiUpdateReport), esc(e.slowTickReport))
         x += "<encoderLoss " + EncoderLoss.Kind.allCases.map { "\($0.rawValue)=\"\(EncoderLoss.total($0))\"" }.joined(separator: " ")
         x += " last=\"\(EncoderLoss.lastDate.map { ISO8601DateFormatter().string(from: $0) } ?? "")\" />"
+        let asked = Date(), lossDate = ISO8601DateFormatter()
+        for o in EncoderLoss.outputs {      // unit: pictures, except sound (ms), replayDisk (packets) and fileEnd (files)
+            x += "<outputLoss kind=\"\(o.kind.rawValue)\" output=\"\(esc(o.name))\" now=\"\(o.losing(asked))\" last10s=\"\(o.recentLost(asked))\" since=\"\(lossDate.string(from: o.since))\" sinceThen=\"\(o.inRun)\" last=\"\(lossDate.string(from: o.last))\" total=\"\(o.total)\" />"
+        }
+        for f in EncoderLoss.filesWaiting {
+            x += "<fileWriting output=\"\(esc(f.name))\" behindMs=\"\(f.w.nowMs)\" mostMs=\"\(f.w.mostMs)\" waitingBytes=\"\(f.w.bytes)\" />"
+        }
+        let load = { (l: Double?) in l.map { String(Int(($0 * 100).rounded())) } ?? "unknown" }, ask = EncodeWarning.shared.ask
+        x += "<encodeLoad now=\"\(load(e.encodeLoad(adding: nil)))\" settings=\"\(load(e.encodeLoadOfSettings()))\" asking=\"\(ask.map { "\($0.place)" } ?? "")\" asked=\"\(ask.map { load($0.load) } ?? "")\" hevc=\"\(ask?.hevc ?? false)\" asks=\"\(EncodeWarning.shared.asked)\" />"
+        let stop = RecordingStop.shared
+        x += "<hmRecordingStop rec=\"\(tf(stop.rec))\" text=\"\(esc(stop.fullText))\">" + stop.items.map {
+            "<item kind=\"\($0.kind)\" name=\"\(esc($0.title))\" why=\"\($0.why.rawValue)\" tries=\"\($0.tries)\" gaveUp=\"\(tf($0.gaveUp))\" fileThere=\"\(tf($0.fileThere))\" />"
+        }.joined() + "</hmRecordingStop>"
+        let notice = FrameLossNotice.shared
+        x += "<frameLossNotice look=\"\(notice.look.rawValue)\" total=\"\(notice.detail.total)\" />"
         let reads = ReplayEngine.shared.deckReads
         x += "<replayDecks early=\"\(reads.early)\" missing=\"\(reads.missing)\" />"
         x += "<schedule>"

@@ -47,11 +47,11 @@ struct DataSourceConfig: Codable, Identifiable, Equatable {
         url = v(.url, "")
         format = v(.format, .auto)
         path = v(.path, "")
-        pollSeconds = v(.pollSeconds, 5)
+        pollSeconds = min(max(v(.pollSeconds, 5), 0), 1e9)
         hasHeader = v(.hasHeader, true)
-        row = v(.row, 0)
+        row = min(max(v(.row, 0), 0), 1_000_000_000)
         autoNext = v(.autoNext, false)
-        autoNextSeconds = v(.autoNextSeconds, 10)
+        autoNextSeconds = min(max(v(.autoNextSeconds, 10), 0), 1e9)
         loop = v(.loop, true)
         transpose = v(.transpose, false)
         addedRemotely = v(.addedRemotely, false)
@@ -122,7 +122,7 @@ struct DataBinding: Codable, Equatable, Hashable, Identifiable {
         column = v(.column, 0)
         target = v(.target, .text)
         rowMode = v(.rowMode, .selected)
-        rowOffset = v(.rowOffset, 0)
+        rowOffset = min(max(v(.rowOffset, 0), -1_000_000_000), 1_000_000_000)
         fixedRow = v(.fixedRow, 0)
         columnName = v(.columnName, "")
         format = v(.format, "")
@@ -187,8 +187,8 @@ struct DataBinding: Codable, Equatable, Hashable, Identifiable {
     static func row(_ s: String) -> (DataRowMode, Int, Int)? {
         let t = s.trimmingCharacters(in: .whitespaces)
         if t.isEmpty { return (.selected, 0, 0) }
-        if t.hasPrefix("+") || t.hasPrefix("-"), let n = Int(t) { return (.selected, n, 0) }
-        if let n = Int(t), n >= 1 { return (.fixed, 0, n - 1) }
+        if t.hasPrefix("+") || t.hasPrefix("-"), let n = Int(t), n > -1_000_000_000, n < 1_000_000_000 { return (.selected, n, 0) }
+        if let n = Int(t), n >= 1, n < 1_000_000_000 { return (.fixed, 0, n - 1) }
         return nil
     }
 
@@ -411,7 +411,7 @@ enum DataFormats {
             let s = token.trimmingCharacters(in: .whitespaces)
             let range = s.split(separator: "-").map { Int($0.trimmingCharacters(in: .whitespaces)) }
             if range.count == 2, let a = range[0], let b = range[1], a >= 1, b >= a {
-                out += (a...b).map { $0 - 1 }
+                if a <= count { out += (a...min(b, count)).map { $0 - 1 } }     // never a list longer than the data
             } else if let n = Int(s), n >= 1 {
                 out.append(n - 1)
             } else if let i = headers?.firstIndex(where: { $0.caseInsensitiveCompare(s) == .orderedSame }) {
@@ -900,7 +900,8 @@ indirect enum JSONValue: Equatable {
                     if (0xD800..<0xDC00).contains(code), i + 1 < c.count, c[i] == "\\", c[i + 1] == "u" {
                         i += 2
                         guard let low = hex4() else { return nil }
-                        code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00)
+                        if (0xDC00..<0xE000).contains(low) { code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00) }
+                        else { out.append("\u{FFFD}"); code = low }      // half an emoji (a text cut off): it crashed here
                     }
                     out.append(Unicode.Scalar(code) ?? "\u{FFFD}")
                 default: out.append(e)

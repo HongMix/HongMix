@@ -43,7 +43,7 @@ final class CubeLUT {
                 let parts = line.split(separator: " ", omittingEmptySubsequences: true)
                 switch parts.first.map(String.init)?.uppercased() {
                 case "LUT_3D_SIZE":
-                    size = parts.count > 1 ? Int(parts[1]) ?? 0 : 0
+                    size = parts.count > 1 ? min(max(Int(parts[1]) ?? 0, 0), 257) : 0      // over 256 is refused below
                     values.reserveCapacity(size * size * size * 4)
                 case "LUT_1D_SIZE": throw LoadError.oneD
                 case "TITLE": title = line.dropFirst(5).trimmingCharacters(in: CharacterSet(charactersIn: " \""))

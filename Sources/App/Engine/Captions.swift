@@ -140,9 +140,6 @@ final class CaptionEngine: ObservableObject {
         busIndex = settings.bus
         CaptionEngine.latestFrame = CaptionFrame(rows: [], style: settings.style)
         loadCorrections()
-        let t = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in self?.paceTick() }
-        RunLoop.main.add(t, forMode: .common)
-        paceTimer = t
     }
 
     private func save() {
@@ -551,6 +548,7 @@ final class CaptionEngine: ObservableObject {
     private func commitPending() {
         let text = pendingText
         guard !text.isEmpty else { return }
+        finishedLine(text)            // closed captions: line by line at each pause (they came up to 50 s late)
         finals.append((currentBase, text))
         currentBase += 1
         committedChars = CaptionEngine.nonSpace(taskText)
@@ -558,7 +556,18 @@ final class CaptionEngine: ObservableObject {
         rebuildRows()
     }
 
-    private var paceBacklog = false
+    /// Lines are waiting for their turn. #153: the 5 Hz pace timer runs only then (main thread).
+    private var paceBacklog = false {
+        didSet {
+            if !paceBacklog {
+                paceTimer?.invalidate(); paceTimer = nil
+            } else if paceTimer == nil {
+                let t = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in self?.paceTick() }
+                RunLoop.main.add(t, forMode: .common)
+                paceTimer = t
+            }
+        }
+    }
     private func paceTick() {
         if paceBacklog { rebuildRows() }
     }
@@ -880,12 +889,11 @@ final class CaptionEngine: ObservableObject {
             let ms = Int((max(0, s) * 1000).rounded())
             return String(format: "%02d:%02d:%02d,%03d", ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
         }
-        fh.write("\(srtIndex)\n\(ts(start)) --> \(ts(end))\n\(text)\n\n".data(using: .utf8)!)
+        try? fh.write(contentsOf: Data("\(srtIndex)\n\(ts(start)) --> \(ts(end))\n\(text)\n\n".utf8))      // a full disk must not end the app
     }
 
     private func commit(_ text: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !t.isEmpty { finishedLine(t) }      // closed captions: whether or not an .srt is written
         guard !t.isEmpty, let fh = srtFile else { return }
         let end = Date().timeIntervalSince(sessionStart)
         srtIndex += 1
@@ -894,7 +902,7 @@ final class CaptionEngine: ObservableObject {
             return String(format: "%02d:%02d:%02d,%03d", ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
         }
         let block = "\(srtIndex)\n\(ts(segmentStart)) --> \(ts(max(end, segmentStart + 0.5)))\n\(t)\n\n"
-        fh.write(block.data(using: .utf8)!)
+        try? fh.write(contentsOf: Data(block.utf8))
         segmentStart = end
     }
 }

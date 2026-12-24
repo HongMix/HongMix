@@ -99,12 +99,13 @@ final class HyperDeckDevice: ObservableObject, Identifiable {
         guard let now = HyperDeckLogic.onAirChange(linked: l, from: old, to: new) else { return }
         if now, startedEarly { startedEarly = false; return }   // already rolling since the transition began
         startedEarly = false
+        if recording { return }                      // a deck that records goes on recording
         for c in HyperDeckLogic.commands(onAir: now, off: offAction) { client.send(c) }
     }
 
     /// A transition (or cut) to `id` begins. Play now, so the mix shows the deck moving, not a still.
     fileprivate func goingLive(_ id: UUID?) {
-        guard enabled, connected, let l = linkedInput, id == l else { return }
+        guard enabled, connected, !recording, let l = linkedInput, id == l else { return }
         startedEarly = true
         for c in HyperDeckLogic.commands(onAir: true, off: offAction) { client.send(c) }
     }
@@ -215,7 +216,7 @@ final class HyperDeckEngine: ObservableObject {
     /// `Device=` (number or name); else the deck linked to `Input=`; else deck 1.
     func pick(_ device: String?, input: UUID?) -> HyperDeckDevice? {
         if let v = device?.trimmingCharacters(in: .whitespaces), !v.isEmpty {
-            if let n = Int(v) { return devices.indices.contains(n - 1) ? devices[n - 1] : nil }
+            if let n = apiInt(v) { return devices.indices.contains(n - 1) ? devices[n - 1] : nil }
             return devices.first { $0.displayName.caseInsensitiveCompare(v) == .orderedSame }
         }
         if let i = input, let d = devices.first(where: { $0.linkedInput == i }) { return d }   // even switched off: never another deck
@@ -243,7 +244,7 @@ final class HyperDeckEngine: ObservableObject {
         case "hyperdecknext": d.step(1)
         case "hyperdeckprevious": d.step(-1)
         case "hyperdeckcue":
-            guard let n = Int(value.trimmingCharacters(in: .whitespaces)), n >= 1 else { return "Value=clip number" }
+            guard let n = apiInt(value.trimmingCharacters(in: .whitespaces)), n >= 1 else { return "Value=clip number" }
             d.cue(clip: n)
         default: return "Unknown HyperDeck function"
         }

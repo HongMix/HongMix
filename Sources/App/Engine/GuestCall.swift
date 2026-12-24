@@ -408,7 +408,7 @@ final class GuestCallEngine: ObservableObject {
             guard let g = guestArg() else { return "Guest not found: \(value)" }
             if g.confirmRejoin { confirmRejoin(g.streamID) } else { admit(g.streamID) }
         case "guestcallassign":                // Value = guest,slot (0 = off the inputs)
-            guard let g = guestArg(), let s = Int(rest) else { return "Value=guest,slot" }
+            guard let g = guestArg(), let s = apiInt(rest) else { return "Value=guest,slot" }
             assign(g.streamID, slot: s)
         case "guestcalllive", "guestcalloffair":       // Value = guest
             guard let g = guestArg() else { return "Guest not found: \(value)" }

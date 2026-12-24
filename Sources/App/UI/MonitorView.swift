@@ -69,6 +69,10 @@ final class MonitorRenderer {
         let now = CACurrentMediaTime()
         onScreen.withLock { if $0.visible != v { $0 = (v, now) } }
     }
+    /// #153: the window sits minimized in the Dock (main thread → display thread): draw twice a second, not 60×.
+    /// Never stopped and the sources keep running, so the full rate starts again with the picture of that moment.
+    private let inDock = OSAllocatedUnfairLock(initialState: false)
+    func setInDock(_ v: Bool) { inDock.withLock { $0 = v } }
     /// Colour space of the screen the tile is on (main thread sets it, as CGColorSpace's property list): the
     /// surfaces carry it, so the picture looks as on the CAMetalLayer path, which leaves colour unmatched there.
     private let thumbColorLock = NSLock()
@@ -130,6 +134,8 @@ final class MonitorRenderer {
         // 2.9.6: half a 60 Hz vsync of slack (was 2 ms): a frame that is due now is not pushed a whole vsync
         // later, which made 30 fps tiles step 33 / 50 / 66 ms
         if fps < 50 && now - lastDraw < 1.0 / Double(max(1, fps)) - 0.008 { return nil }
+        // #153: outputs (fullscreen, display map, output windows: 120 fps monitors) are never slowed
+        if fps < 100, lastFrame != nil, now - lastDraw < 0.5, inDock.withLock({ $0 }) { return nil }
         if pausesWhileScrolling, lastFrame != nil, size == lastSize, TileScroll.holding(now) { return nil }
         if contentsLayer != nil {
             // off screen for more than 0.2 s (hysteresis: a tile at the edge of a scroll keeps drawing): skip
@@ -443,6 +449,28 @@ final class MonitorLayerView: NSView {
         updateSize()
         updateMonitorVisibility()
         observeScrolling()
+        observeDock()
+    }
+
+    /// #153: slow drawing while the window is minimized. Covered windows keep drawing: another app may be
+    /// capturing them. The occlusion change is watched too, as it can come before "did deminiaturize".
+    private weak var observedWindow: NSWindow?
+    private func observeDock() {
+        if window !== observedWindow {
+            let nc = NotificationCenter.default
+            let names = [NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
+                         NSWindow.didChangeOcclusionStateNotification, NSWindow.didBecomeKeyNotification]
+            if let old = observedWindow { for n in names { nc.removeObserver(self, name: n, object: old) } }
+            observedWindow = window
+            if let w = window { for n in names { nc.addObserver(self, selector: #selector(dockStateChanged), name: n, object: w) } }
+        }
+        updateDockState()
+    }
+
+    @objc private func dockStateChanged(_ n: Notification) { updateDockState() }
+
+    private func updateDockState() {
+        renderer?.setInDock(window.map { $0.isMiniaturized && !$0.occlusionState.contains(.visible) } ?? false)
     }
 
     /// 2.9.5: visibility is checked again whenever the enclosing scroll view scrolls, so a tile scrolled out of

@@ -79,7 +79,7 @@ struct ClosedCaptionSection: View {
     @ViewBuilder private var statusRow: some View {
         switch ClosedCaptionFeed.blocker(for: output.config, captions: captions) {
         case .language(let id)?:
-            warning(Lf("%@ 자막은 CEA-608로 보낼 수 없습니다 (608은 영어·서유럽 글자만). 이 출력에는 자막이 나가지 않습니다. 실시간 자막에서 번역(예: English)을 켜고 '번역'을 고르세요. 한국어 등 다른 글자의 CC(CEA-708)는 다음 단계입니다.",
+            warning(Lf("%@ 자막은 CEA-608로 보낼 수 없습니다 (608은 영어·서유럽 글자만). 이 출력에는 자막이 나가지 않습니다. 실시간 자막에서 번역(예: English)을 켜고 '번역'을 고르세요. 한국어 등 다른 글자의 CC(CEA-708)는 아직 지원하지 않습니다.",
                        Self.languageName(id)))
         case .translationOff?:
             warning(L("번역이 꺼져 있어 보낼 문장이 없습니다. 도구 › 자막…에서 번역할 언어를 고르세요."))
@@ -88,7 +88,9 @@ struct ClosedCaptionSection: View {
         case .codec?:
             EmptyView()
         case nil:
-            if output.running {
+            if feed.engine?.showsDelay(output) == true {
+                note("circle", L("이 출력은 딜레이 화면을 내보내므로 자막을 넣지 않습니다 (자막이 화면보다 먼저 나가게 됩니다)."), .secondary)
+            } else if output.running {
                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
                     let text: String = {
                         guard let t = feed.lastSent[output.config.id] else { return L("자막 켜짐 — 아직 보낸 줄 없음") }

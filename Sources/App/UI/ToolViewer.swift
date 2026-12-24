@@ -6,7 +6,7 @@ import AppKit
 /// tool's title bar to show it large, with the other tools in a strip below and a 2×2 key to go back.
 /// The choice is kept on this Mac (it belongs to the workstation, not to a project).
 enum ToolKind: String, CaseIterable, Identifiable {
-    case videoCue, talentCue, audioMixer, videoCall, multiLayouts, replay, scopes, ptz, rundown, prompter
+    case videoCue, talentCue, audioMixer, videoCall, multiLayouts, replay, scopes, ptz, rundown, prompter, macros
     var id: String { rawValue }
     /// The tools to pick from: Remote Guests only with its option on (Settings › General).
     static var offered: [ToolKind] {
@@ -25,6 +25,7 @@ enum ToolKind: String, CaseIterable, Identifiable {
         case .ptz: return "PTZ"
         case .rundown: return "Rundown"
         case .prompter: return "Teleprompter"
+        case .macros: return "Macro Panel"
         }
     }
 
@@ -40,6 +41,7 @@ enum ToolKind: String, CaseIterable, Identifiable {
         case .ptz: return "camera.metering.center.weighted"
         case .rundown: return "list.bullet.rectangle"
         case .prompter: return "text.alignleft"
+        case .macros: return "square.grid.3x3.fill"
         }
     }
 
@@ -56,6 +58,7 @@ enum ToolKind: String, CaseIterable, Identifiable {
         case .ptz: return CGSize(width: 680, height: 560)
         case .rundown: return CGSize(width: 920, height: 520)
         case .prompter: return CGSize(width: 1200, height: 760)
+        case .macros: return CGSize(width: 900, height: 560)
         }
     }
 
@@ -71,6 +74,7 @@ enum ToolKind: String, CaseIterable, Identifiable {
         case .ptz: PTZControlWindow()
         case .rundown: RundownView(rundown: engine.rundown)
         case .prompter: PrompterWindow()
+        case .macros: MacroPanelWindow()
         }
     }
 }
@@ -105,7 +109,7 @@ enum ToolViewerAPI {
             if v.isEmpty { r(.large(nil)); return nil }
             let shown = (UserDefaults.standard.string(forKey: toolsKey) ?? "").split(separator: ",").compactMap { ToolKind(rawValue: String($0)) }
                 .filter(ToolKind.offered.contains)
-            guard let t = Int(v).flatMap({ shown.indices.contains($0 - 1) ? shown[$0 - 1] : nil }) ?? tool(v), shown.contains(t) else {
+            guard let t = apiInt(v).flatMap({ shown.indices.contains($0 - 1) ? shown[$0 - 1] : nil }) ?? tool(v), shown.contains(t) else {
                 return "Tool not in the ToolViewer: \(v)"
             }
             r(.large(t))

@@ -137,6 +137,7 @@ enum NonModalAlert {
         a.layout()                                     // keep the caller's choice (Return = Cancel on the risky questions)
         for (b, k) in zip(a.buttons, keys) { b.keyEquivalent = k }
         let w = a.window
+        if let id { w.identifier = NSUserInterfaceItemIdentifier(id) }
         w.level = .floating
         (w as? NSPanel)?.worksWhenModal = true
         w.center()

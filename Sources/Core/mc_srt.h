@@ -47,6 +47,8 @@ int mc_srt_write(mc_srt *s, const uint8_t *buf, int size);
 void mc_srt_get_stats(mc_srt *s, mc_srt_stats *out);
 void mc_srt_close(mc_srt *s);
 int mc_srt_backlog_ms(mc_srt *s);
+/* QC picture trace: when the last packet was read (raw uptime, ns) and how long reads waited since the last call (us). */
+void mc_srt_trace_take(mc_srt *s, int64_t *rx_ns, int64_t *wait_us);
 #endif
 #ifdef __cplusplus
 }

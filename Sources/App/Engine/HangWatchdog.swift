@@ -132,7 +132,7 @@ enum HangWatchdog {
         let path = (folder as NSString).appendingPathComponent("hangs.txt")
         guard let d = line.data(using: .utf8) else { return }
         if let fh = FileHandle(forWritingAtPath: path) {
-            fh.seekToEndOfFile(); fh.write(d); try? fh.close()
+            _ = try? fh.seekToEnd(); try? fh.write(contentsOf: d); try? fh.close()
         } else {
             try? d.write(to: URL(fileURLWithPath: path))
         }

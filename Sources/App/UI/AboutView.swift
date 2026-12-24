@@ -59,7 +59,7 @@ struct GeneralSettings: View {
                 }
                 Toggle(isOn: $barToolsOn) {      // 3.0.2 (#147, otiumvisuals): the same switch as in ⋯ Tools
                     Text(L("사용한 도구를 아래 바에 표시"))
-                    Text(L("⋯ Tools에서 연 도구(PTZ, CCU, Talent Cue, Video Cue, H 타이틀 데스크, MultiLayouts, Remote Guests)가 그 뒤로 아래 바에 버튼으로 남습니다. 버튼을 오른쪽 클릭 › 바에서 제거. 끄면(기본) 바는 그대로입니다."))
+                    Text(L("⋯ 도구에서 연 도구(PTZ, CCU, Talent Cue, Video Cue, H 타이틀 데스크, MultiLayouts, Remote Guests)가 그 뒤로 아래 바에 버튼으로 남습니다. 버튼을 오른쪽 클릭 › 바에서 제거. 끄면(기본) 바는 그대로입니다."))
                 }
                 Toggle(isOn: Binding(
                     get: { remoteGuests },

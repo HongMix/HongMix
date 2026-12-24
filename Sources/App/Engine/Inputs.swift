@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import VideoToolbox
 import CoreVideo
 import QuartzCore
 import CoreGraphics
@@ -64,6 +65,16 @@ final class FFmpegInput: CallbackInput {
     var isList: Bool { playlist.count > 1 }
     private let listQueue = DispatchQueue(label: "list.switch", qos: .userInitiated)
     private var queuedListIndex: Int?
+    private var queuedListPath = ""             // the list may change after the next file was handed over
+    private var queuedEndAt: CFTimeInterval?
+    /// The next file plays now.
+    private func listMovedOn(_ queued: Int) {
+        if playlist.indices.contains(queued), playlist[queued] == queuedListPath { playlistIndex = queued }
+        else if let i = playlist.firstIndex(of: queuedListPath) { playlistIndex = i }
+        else { playlistIndex = max(0, min(playlistIndex, playlist.count - 1)) }
+        config.url = queuedListPath
+        queuedListIndex = nil; queuedEndAt = nil
+    }
     /// PR #71: a seek / restart in the tail of a List item now replays the SAME file (C side). Its position
     /// dropping below 0.5 s then is not the hand-off to the queued item — don't advance for a moment.
     private var listAdvanceHoldUntil: CFTimeInterval = 0
@@ -77,6 +88,8 @@ final class FFmpegInput: CallbackInput {
                                                                  queue: .main) { [weak self] _ in self?.applyTransport() }
     }
     private var conformObserver: NSObjectProtocol?
+    // #154: one dead observer block was left per media/stream input (every add, settings edit, project load).
+    deinit { if let o = conformObserver { NotificationCenter.default.removeObserver(o) } }
 
     override func currentConfig() -> InputConfig {
         var c = super.currentConfig()
@@ -90,6 +103,7 @@ final class FFmpegInput: CallbackInput {
         guard playlist.indices.contains(index) else { return }
         playlistIndex = index
         config.url = playlist[index]
+        queuedListIndex = nil; queuedEndAt = nil      // what was handed over goes with the old player
         let old: OpaquePointer?
         handleLock.lock(); old = handle; handle = nil; pendingSeekUs = nil; handleLock.unlock()
         position = 0
@@ -259,6 +273,7 @@ final class FFmpegInput: CallbackInput {
     }
 
     private var endSeenAt: CFTimeInterval?
+    private var tailPos = -1.0, tailPosAt: CFTimeInterval = 0
     override func pollPosition() {
         guard supportsTransport else { return }
         var pos: Int64 = 0, dur: Int64 = 0
@@ -269,18 +284,21 @@ final class FFmpegInput: CallbackInput {
         // the same callbacks and audio ring, so opening the next demuxer does not pay a thread/UI restart.
         // Mixed 4K/1080p and 44.1/48 kHz lists need enough time to open the next demuxer, create
         // VideoToolbox/audio converters and warm the disk cache before the on-air hand-off.
-        if isList, playing, d > 0, d - p < 5.0, queuedListIndex == nil {
+        if isList, playing, finished == 0, d > 0, d - p < 5.0, queuedListIndex == nil {     // (ended already: nextItem below)
             let next = playlistIndex + 1 < playlist.count ? playlistIndex + 1 : (looping ? 0 : -1)
             if next >= 0 {
-                queuedListIndex = next
+                queuedListIndex = next; queuedListPath = playlist[next]
                 playlist[next].withCString { path in withHandle { mc_input_queue_next($0, path) } }
             }
         }
         if let queued = queuedListIndex, p < 0.5, position > 1.0, CACurrentMediaTime() > listAdvanceHoldUntil {
-            playlistIndex = queued
-            config.url = playlist[queued]
-            queuedListIndex = nil
+            listMovedOn(queued)
         }
+        // very short items: the change was not seen and everything has ended: the list goes on from there
+        if finished != 0, let queued = queuedListIndex {
+            let now = CACurrentMediaTime()
+            if queuedEndAt == nil { queuedEndAt = now } else if now - (queuedEndAt ?? now) > 1 { listMovedOn(queued) }
+        } else { queuedEndAt = nil }
         if abs(position - p) > 0.05 { position = p }
         if duration != d { duration = d }
         // The demuxer reaches the end while ~0.5 s of frames are still queued for display. Pausing at that
@@ -290,9 +308,13 @@ final class FFmpegInput: CallbackInput {
         if finished != 0 && playing && !isList {
             let now = CACurrentMediaTime()
             if endSeenAt == nil { endSeenAt = now }
-            tailShown = (d > 0 && p >= d - 0.1) || now - (endSeenAt ?? now) > 1.0
+            // 3.0.2: within 0.1 s of the end there are still up to five pictures to come. With a picture in the file, wait
+            // until the position has stood still from one look to the next (0.05 s apart): then the last one is out.
+            if p != tailPos { tailPos = p; tailPosAt = now }
+            let still = video.nominalFPS <= 1 || now - tailPosAt >= 0.04
+            tailShown = (d > 0 && p >= d - 0.1 && still) || now - (endSeenAt ?? now) > 1.0
         } else if finished == 0 {
-            endSeenAt = nil
+            endSeenAt = nil; tailPos = -1
         }
         if finished != 0 && playing && tailShown && queuedListIndex == nil && CACurrentMediaTime() > restartGraceUntil {
             if isList && (playlistIndex + 1 < playlist.count || looping) {
@@ -320,12 +342,14 @@ final class FFmpegInput: CallbackInput {
             postStatus(Int32(MC_STATE_ERROR), L("URL/파일이 비어 있음"))
             return
         }
+        if kind == .stream, mc_pic_trace_on() != 0 { video.picTrace = true }      // QC
         var cfg = mc_input_config()
         cfg.loop = looping ? 1 : 0
         cfg.realtime = -1
         cfg.low_latency = config.lowLatency ? 1 : 0
         cfg.hwaccel = config.hardwareDecode ? 1 : 0
         cfg.timeout_ms = 5000
+        cfg.catch_up = LivePictureClock.enabled ? 1 : 0
         let cb = makeCallbacks()
         let h = url.withCString { ptr -> OpaquePointer? in
             cfg.url = ptr
@@ -779,22 +803,32 @@ final class CameraInput: InputSource {
     override init(config: InputConfig) {
         super.init(config: config)
         video.useNativeMonitorFrame = true
+        video.frameSync = InputFrameSync.captureEnabled
     }
 
+    /// The same rate: 60.00 for 59.94, 30.00 for 29.97.
+    private static func near(_ r: AVFrameRateRange, _ want: Double) -> Bool { r.maxFrameRate * 1.002 >= want && r.minFrameRate * 0.998 <= want }
     /// Like vMix's capture format selection: pick a ≤1080p format that runs at the program rate
     /// (or the closest lower one, e.g. 30 for 59.94) and lock the frame duration, so the camera
     /// doesn't slow down in low light (that causes periodic repeated frames = judder).
     static func lockFrameRate(_ dev: AVCaptureDevice, programFPS: Double) {
-        let wanted = programFPS > 50 ? [programFPS, programFPS / 2] : [programFPS]
+        // Many HDMI capture cards offer 60.00 or 30.00 only, never 59.94: the same rate within 0.2 % counts as the program rate.
+        // Nothing near at all (24p on such a card): the slowest rate above the program's, so no picture is lost, else the fastest.
+        // Before, such a device kept its own default, 20 fps on one card.
+        let rates = dev.formats.filter { let d = CMVideoFormatDescriptionGetDimensions($0.formatDescription); return d.width <= 1920 && d.height <= 1080 && d.width > d.height }
+            .flatMap { $0.videoSupportedFrameRateRanges.map(\.maxFrameRate) }
+        let wanted = [programFPS, programFPS * 2] + (programFPS > 50 ? [programFPS / 2] : [])      // twice: 25p from a card at 50 takes every other picture, evenly
+            + [rates.filter { $0 >= programFPS }.min() ?? rates.max()].compactMap { $0 }
         var best: (AVCaptureDevice.Format, AVFrameRateRange, Double)?
         for want in wanted {
             for f in dev.formats {
                 let d = CMVideoFormatDescriptionGetDimensions(f.formatDescription)
                 guard d.width <= 1920, d.height <= 1080, d.width > d.height else { continue }
-                for r in f.videoSupportedFrameRateRanges where r.maxFrameRate + 0.01 >= want && r.minFrameRate - 0.01 <= want {
+                for r in f.videoSupportedFrameRateRanges where near(r, want) {
                     let area = Double(d.width) * Double(d.height)
-                    if best == nil || area > Double(CMVideoFormatDescriptionGetDimensions(best!.0.formatDescription).width) *
-                        Double(CMVideoFormatDescriptionGetDimensions(best!.0.formatDescription).height) {
+                    let had = best.map { let b = CMVideoFormatDescriptionGetDimensions($0.0.formatDescription); return Double(b.width) * Double(b.height) } ?? 0
+                    func off(_ r: AVFrameRateRange) -> Double { max(0, want - r.maxFrameRate, r.minFrameRate - want) }
+                    if area > had || area == had && best != nil && off(r) < off(best!.1) {
                         best = (f, r, want)
                     }
                 }
@@ -857,14 +891,17 @@ final class CameraInput: InputSource {
         guard parts.count == 2, let fps = Double(parts[1]) else { return false }
         let wh = parts[0].split(separator: "x")
         guard wh.count == 2, let w = Int32(wh[0]), let h = Int32(wh[1]) else { return false }
-        for f in dev.formats {
-            let d = CMVideoFormatDescriptionGetDimensions(f.formatDescription)
-            guard d.width == w, d.height == h else { continue }
-            for r in f.videoSupportedFrameRateRanges where r.maxFrameRate + 0.01 >= fps && r.minFrameRate - 0.01 <= fps {
+        func exact(_ r: AVFrameRateRange) -> Bool { r.maxFrameRate + 0.01 >= fps && r.minFrameRate - 0.01 <= fps }
+        let same = dev.formats.filter { let d = CMVideoFormatDescriptionGetDimensions($0.formatDescription); return d.width == w && d.height == h }
+        let found = same.contains { $0.videoSupportedFrameRateRanges.contains(where: exact) }
+        for f in same {
+            for r in f.videoSupportedFrameRateRanges where found ? exact(r) : near(r, fps) {
                 guard (try? dev.lockForConfiguration()) != nil else { return false }
                 dev.activeFormat = f
                 let ntsc = abs(fps - fps.rounded()) > 0.01
-                let dur = abs(r.maxFrameRate - fps) < 0.1 ? r.minFrameDuration
+                // not in the device's range (120 asked, 119.88 there): the nearest it has; a duration outside it throws
+                let dur = !found ? (r.maxFrameRate < fps ? r.minFrameDuration : r.maxFrameDuration)
+                    : abs(r.maxFrameRate - fps) < 0.1 ? r.minFrameDuration
                     : (ntsc ? CMTime(value: 1001, timescale: CMTimeScale((fps * 1001).rounded()))
                             : CMTime(value: 1, timescale: CMTimeScale(fps.rounded())))
                 dev.activeVideoMinFrameDuration = dur
@@ -893,6 +930,23 @@ final class CameraInput: InputSource {
     private var deviceLabel = ""
     private let audioQueue = DispatchQueue(label: "camera.audio", qos: .userInteractive)
     private var audioScratch = [Float]()
+    private var toNV12: VTPixelTransferSession?, nv12Pool: CVPixelBufferPool?, nv12Width = 0, nv12Height = 0    // capture queue
+
+    /// A picture from the device: packed 4:2:2 becomes NV12 (the mixer's format), anything else goes on as it is.
+    private func take(_ src: CVPixelBuffer) {
+        let kind = CVPixelBufferGetPixelFormatType(src)
+        guard kind == kCVPixelFormatType_422YpCbCr8_yuvs || kind == kCVPixelFormatType_422YpCbCr8 else { video.store(src); return }
+        let w = CVPixelBufferGetWidth(src), h = CVPixelBufferGetHeight(src)
+        if toNV12 == nil, VTPixelTransferSessionCreate(allocator: nil, pixelTransferSessionOut: &toNV12) == noErr, let t = toNV12 {
+            VTSessionSetProperty(t, key: kVTPixelTransferPropertyKey_RealTime, value: kCFBooleanTrue)
+        }
+        if nv12Pool == nil || nv12Width != w || nv12Height != h {
+            nv12Pool = PixelBufferFactory.makePool(width: w, height: h, minimumCount: 6, format: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
+            nv12Width = w; nv12Height = h
+        }
+        if let t = toNV12, let p = nv12Pool, let dst = PixelBufferFactory.makeBuffer(pool: p),
+           VTPixelTransferSessionTransferImage(t, from: src, to: dst) == noErr { video.store(dst) } else { video.ingest(pixelBuffer: src) }
+    }
 
     static func videoDevices() -> [AVCaptureDevice] {
         AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera, .external, .continuityCamera],
@@ -1013,8 +1067,12 @@ final class CameraInput: InputSource {
         applyCaptureFormat(dev)
         let out = AVCaptureVideoDataOutput()
         // The camera's native YUV (no conversion; the mixer reads NV12 directly). Fall back to BGRA if unsupported.
-        let native = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-        let fmt = out.availableVideoPixelFormatTypes.contains(native) ? native : kCVPixelFormatType_32BGRA
+        // 3.0.2 (284-32): packed 4:2:2 (most capture cards) is taken as it is and made NV12 here. When macOS does it, its
+        // own thread keeps three strings per picture (a color profile written out as text) and never lets them go: ~110 MB an hour.
+        let native = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, offered = out.availableVideoPixelFormatTypes
+        let own = CMFormatDescriptionGetMediaSubType(dev.activeFormat.formatDescription)
+        let packed = own == kCVPixelFormatType_422YpCbCr8_yuvs || own == kCVPixelFormatType_422YpCbCr8
+        let fmt = packed && offered.contains(own) ? own : offered.contains(native) ? native : kCVPixelFormatType_32BGRA
         out.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: fmt,
                              kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()]
         out.alwaysDiscardsLateVideoFrames = true
@@ -1072,7 +1130,7 @@ final class CameraInput: InputSource {
 
     fileprivate func handle(output: AVCaptureOutput, sampleBuffer: CMSampleBuffer) {
         if output is AVCaptureVideoDataOutput {
-            if let pb = CMSampleBufferGetImageBuffer(sampleBuffer) { video.store(pb) }
+            if let pb = CMSampleBufferGetImageBuffer(sampleBuffer) { autoreleasepool { take(pb) } }
             return
         }
         guard let block = CMSampleBufferGetDataBuffer(sampleBuffer) else { return }

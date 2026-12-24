@@ -112,15 +112,18 @@ final class VideoCueEngine: ObservableObject {
 
     // MARK: Actions (window, API)
 
-    func go() {
-        setPanicked(false); pausedBySwitch = false
+    /// Returns why nothing started (API, Companion), nil = done.
+    @discardableResult func go() -> String? {
         if list.cues.indices.contains(machine.selected), case .unusable(let why)? = MediaProbe.cached(list.cues[machine.selected].path),
            list.cues[machine.selected].kind != .still {
             AppLog.warn("Video Cue: GO on \(list.cues[machine.selected].displayName) refused: \(why)")
             if !TestSilence.on { NSSound.beep() }          // the row is struck through with the reason
-            return
+            return why          // after PANIC the background stays off too: nothing went on air
         }
-        run(machine.go())
+        setPanicked(false); pausedBySwitch = false
+        let cmds = machine.go()
+        run(cmds)
+        return cmds.contains { if case .play = $0 { true } else { false } } ? nil : "No cue to start"
     }
 
     /// The live cue (a copy: it may come from another playlist).
@@ -238,9 +241,9 @@ final class VideoCueEngine: ObservableObject {
     }
 
     /// GO on a group: its first cue (with play-through the rest follows).
-    func goGroup(_ id: UUID) {
-        guard let i = list.cues.firstIndex(where: { $0.group == id }) else { return }
-        select(i); go()
+    @discardableResult func goGroup(_ id: UUID) -> String? {
+        guard let i = list.cues.firstIndex(where: { $0.group == id }) else { return "No cue in this group" }
+        select(i); return go()
     }
 
     // MARK: Playlists
@@ -398,13 +401,13 @@ final class VideoCueEngine: ObservableObject {
         // the HTTP/TCP API calls in on its own queues; the machine and the decks belong to the main thread
         guard Thread.isMainThread else { return DispatchQueue.main.sync { api(fn, value) } }
         switch fn {
-        case "videocuego": go()
+        case "videocuego": return go()
         case "videocuestop": stop()
         case "videocuepanic": panic()
         case "videocuenext": next()
         case "videocueprevious": previous()
         case "videocueselect":
-            guard let n = Int(value), list.cues.indices.contains(n - 1) else { return "Value=1…\(list.cues.count)" }
+            guard let n = apiInt(value), list.cues.indices.contains(n - 1) else { return "Value=1…\(list.cues.count)" }
             select(n - 1)
         case "videocuebackground":     // Value = none | color,#RRGGBB | image,path | video,path
             let parts = value.split(separator: ",", maxSplits: 1).map(String.init)
@@ -421,7 +424,7 @@ final class VideoCueEngine: ObservableObject {
         case "videocueframe":          // Value = output number (1 = first Video Cue input),path | output,none
             let parts = value.split(separator: ",", maxSplits: 1).map { String($0).trimmingCharacters(in: .whitespaces) }
             let outs = outputs.map(\.id)
-            guard parts.count == 2, let n = Int(parts[0]), outs.indices.contains(n - 1) else { return "Value=output,path|none" }
+            guard parts.count == 2, let n = apiInt(parts[0]), outs.indices.contains(n - 1) else { return "Value=output,path|none" }
             if parts[1].lowercased() == "none" { list.setFrame(nil, for: outs[n - 1]); return nil }
             guard APIProcessor.remotePathOK(parts[1]) else { return "From another device only files in Movies, Pictures, Music, Desktop, Downloads or an external disk" }
             if let e = Self.fileCheck(parts[1]) { return e }
@@ -434,7 +437,7 @@ final class VideoCueEngine: ObservableObject {
             togglePause()
         case "videocuelist":        // Value = playlist number or name
             let v = value.trimmingCharacters(in: .whitespaces)
-            guard let k = Int(v).map({ $0 - 1 }).flatMap({ lists.indices.contains($0) ? $0 : nil })
+            guard let k = apiInt(v).map({ $0 - 1 }).flatMap({ lists.indices.contains($0) ? $0 : nil })
                     ?? lists.indices.first(where: { listName($0).caseInsensitiveCompare(v) == .orderedSame }) else {
                 return "Value=1…\(lists.count) or a playlist name"
             }
@@ -463,7 +466,7 @@ final class VideoCueEngine: ObservableObject {
                 // 2.9.4: from another device the media inside the list must pass the same check as VideoCueAdd
                 if remote {
                     let paths = l.cues.map(\.path) + [l.background?.path ?? ""] + (l.frames ?? [:]).values.map(\.path)
-                    guard paths.filter({ !$0.isEmpty }).allSatisfy(APIProcessor.remotePathOK) else { return "From another device only files in Movies, Pictures, Music, Desktop, Downloads or an external disk" }
+                    guard paths.filter({ !$0.isEmpty }).allSatisfy({ APIProcessor.remotePathOK($0, remote: true) }) else { return "From another device only files in Movies, Pictures, Music, Desktop, Downloads or an external disk" }
                 }
                 addLoadedList(l, from: url)
                 return missing > 0 ? "Loaded; \(missing) media file(s) not found on this Mac" : nil
@@ -485,7 +488,7 @@ final class VideoCueEngine: ObservableObject {
         case "videocuegroupadd":    // Value = name,first-last (cue numbers in the shown playlist, e.g. Ads,2-4) [,through=0]
             let parts = value.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
             guard parts.count >= 2 else { return "Value=name,first-last[,0 = no play-through]" }
-            let r = parts[1].split(separator: "-").compactMap { Int($0) }
+            let r = parts[1].split(separator: "-").compactMap { apiInt($0) }
             guard let a = r.first, let b = r.last, a >= 1, b >= a, b <= list.cues.count else { return "Cues 1…\(list.cues.count)" }
             let id = addGroup(name: parts[0], cues: list.cues[(a - 1)...(b - 1)].map(\.id))
             if parts.count > 2, parts[2] == "0" { updateGroup(id) { $0.playThrough = false } }
@@ -498,9 +501,9 @@ final class VideoCueEngine: ObservableObject {
         case "videocuegroupgo":     // Value = group name (or number) in the shown playlist
             let gs = list.groups ?? []
             let v = value.trimmingCharacters(in: .whitespaces)
-            guard let g = Int(v).flatMap({ gs.indices.contains($0 - 1) ? gs[$0 - 1] : nil })
+            guard let g = apiInt(v).flatMap({ gs.indices.contains($0 - 1) ? gs[$0 - 1] : nil })
                     ?? gs.first(where: { $0.name.caseInsensitiveCompare(v) == .orderedSame }) else { return "Group not found" }
-            goGroup(g.id)
+            return goGroup(g.id)
         case "videocueadd":
             // 2.9.4: the path check first, so another device can't learn which files exist elsewhere
             guard !value.isEmpty, APIProcessor.remotePathOK(value) else { return value.isEmpty ? "Value=file path" : "From another device only files in Movies, Pictures, Music, Desktop, Downloads or an external disk" }

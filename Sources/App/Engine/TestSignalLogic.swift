@@ -67,6 +67,10 @@ struct TestSignalSettings: Codable, Equatable {
         showFrame = v(.showFrame, d.showFrame); framePlace = v(.framePlace, d.framePlace)
         showLabel = v(.showLabel, d.showLabel); labelPlace = v(.labelPlace, d.labelPlace)
         text = v(.text, d.text); textPlace = v(.textPlace, d.textPlace)
+        // numbers from a project file or the API: far outside the form's ranges they would stop the drawing code
+        sweepSeconds = min(max(sweepSeconds, 0.1), 3600); seconds = min(max(seconds, 0), 360_000)
+        leftHz = min(max(leftHz, 0), 24_000); rightHz = min(max(rightHz, 0), 24_000)
+        leftDB = min(max(leftDB, -200), 0); rightDB = min(max(rightDB, -200), 0)
     }
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: K.self)

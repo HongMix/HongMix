@@ -34,7 +34,7 @@ enum MixEffectsAPI {
             let p = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
             guard let name = p.first, let t = TransitionType.named(name), t != .dip else { return done("Value=Fade|Merge|Wipe|Slide|Fly|CrossZoom|Zoom[,ms]") }
             guard let cur = e.me2 else { return done(me2Off) }
-            let ms = p.count > 1 ? Int(p[1]) : cur.transition.durationMs
+            let ms = p.count > 1 ? apiInt(p[1]) : cur.transition.durationMs
             guard let ms, ms >= 0 else { return done("Duration in ms") }
             e.setME2Transition(TransitionSlot(type: t, durationMs: ms)); return done()
         case "masterfadetoblack":
@@ -65,7 +65,7 @@ enum MixEffectsAPI {
             let parts = value.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
             if parts.first?.lowercased() == "none" || parts.isEmpty { e.setME2Stinger(StingerConfig()); return done() }
             guard let i = APIProcessor.resolveInput(parts[0], e) ?? input else { return done("Input not found") }
-            let cut = parts.count > 1 ? Int(parts[1]) : nil
+            let cut = parts.count > 1 ? apiInt(parts[1]) : nil
             e.setME2Stinger(StingerConfig(inputID: i.id, cutPointMs: cut ?? e.me2?.stinger.cutPointMs ?? 500))
             return done()
         case "setinputdestination":   // Input=…, Value=Normal|Both|ME1|ME2
@@ -80,7 +80,7 @@ enum MixEffectsAPI {
         }
 
         guard let raw = q["mix"]?.trimmingCharacters(in: .whitespaces), !raw.isEmpty else { return pass }
-        let parts = raw.split(separator: ",").map { Int($0.trimmingCharacters(in: .whitespaces)) }
+        let parts = raw.split(separator: ",").map { apiInt($0.trimmingCharacters(in: .whitespaces)) }
         guard !parts.contains(where: { $0 == nil }) else { return done("Mix=0 (ME 1) or 1 (ME 2)") }
         let mixes = Set(parts.compactMap { $0 })
         if let bad = mixes.first(where: { $0 < 0 || $0 > 1 }) { return done("Mix \(bad) not available (0 = ME 1, 1 = ME 2)") }

@@ -29,14 +29,20 @@ enum UIAudit {
 
     // NSObject's attribute API: SwiftUI's accessibility elements answer it, and it needs no casts per element class
     private static func attr(_ e: Any, _ a: NSAccessibility.Attribute) -> Any? { (e as? NSObject)?.accessibilityAttributeValue(a) }
-    private static func kids(_ e: Any) -> [Any] { attr(e, .children) as? [Any] ?? [] }
+    // 3.0.2: both ways in. On macOS 27 the old one leaves out most of SwiftUI's buttons (REC, CUT, AUTO)
+    private static func kids(_ e: Any) -> [Any] {
+        var out = attr(e, .children) as? [Any] ?? [], seen = Set(out.map { ObjectIdentifier($0 as AnyObject) })
+        for c in (e as? NSAccessibilityProtocol)?.accessibilityChildren() ?? [] where seen.insert(ObjectIdentifier(c as AnyObject)).inserted { out.append(c) }
+        return out
+    }
     private static func role(_ e: Any) -> NSAccessibility.Role? {
-        (attr(e, .role) as? String).map { NSAccessibility.Role(rawValue: $0) }
+        (attr(e, .role) as? String).map { NSAccessibility.Role(rawValue: $0) } ?? (e as? NSAccessibilityProtocol)?.accessibilityRole()
     }
     private static func label(_ e: Any) -> String {
         for a in [NSAccessibility.Attribute.description, .title, .help, .value] {
             if let s = attr(e, a) as? String, !s.isEmpty { return s }
         }
+        if let p = e as? NSAccessibilityProtocol { for s in [p.accessibilityLabel(), p.accessibilityTitle()] { if let s, !s.isEmpty { return s } } }
         return ""
     }
     private static func enabled(_ e: Any) -> Bool { attr(e, .enabled) as? Bool ?? true }
@@ -94,7 +100,10 @@ enum UIAudit {
     /// `match` = a part of its label, `nth` = which of the matches (1-based). Returns the pressed label, or the labels
     /// of that window's buttons when nothing matched.
     static func pressOne(window: String, match: String, nth: Int, frameOnly: Bool = false) -> String {
-        guard let w = NSApp.windows.first(where: { $0.isVisible && ($0.title.localizedCaseInsensitiveContains(window)
+        // SwiftUI makes its accessibility elements only once something asks for them this way; a first call may still find few
+        NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+        let hidden = NSApp.isHidden      // QC runs it hidden: its windows are there, but none is visible
+        guard let w = NSApp.windows.first(where: { ($0.isVisible || hidden) && ($0.title.localizedCaseInsensitiveContains(window)
                 || ($0.identifier?.rawValue ?? "").localizedCaseInsensitiveContains(window)) }) else { return "no window " + window }
         let all = controls(w)
         let hits = all.filter { $0.label.localizedCaseInsensitiveContains(match) }

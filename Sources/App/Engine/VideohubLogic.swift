@@ -69,7 +69,7 @@ struct VideohubState: Equatable {
         let p = value.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
         guard p.count == 2 else { return nil }
         func find(_ s: String, _ labels: [String]) -> Int? {
-            if let n = Int(s) { return labels.indices.contains(n - 1) ? n - 1 : nil }
+            if let n = Int(s) { return n >= 1 && labels.indices.contains(n - 1) ? n - 1 : nil }
             return labels.firstIndex { $0.caseInsensitiveCompare(s) == .orderedSame }
         }
         guard let o = find(p[0], outputLabels), let i = find(p[1], inputLabels) else { return nil }
