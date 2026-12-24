@@ -100,7 +100,7 @@ check(pair.pin != "123456" && pair.pair(pin: "123456", now: 2) == nil, "a used P
 let s2 = pair.pair(pin: pair.pin, now: 3)
 check(s2 != nil && pair.allows(s2) && !pair.allows(s1), "a second controller (with the new PIN) replaces the first (one at a time)")
 pair.takeOver()
-check(!pair.allows(s2) && pair.pin != "123456" && pair.pin.count == 6, "the operator takes over: session gone, new PIN")
+check(!pair.allows(s2) && pair.pin != "123456" && pair.pin.count == 8 && pair.pin.allSatisfy(\.isNumber), "the operator takes over: session gone, new PIN")
 var slow = PrompterPairing(pin: "111111")
 for k in 0..<5 { _ = slow.pair(pin: "999999", now: Double(k)) }
 check(slow.pair(pin: "111111", now: 10) == nil, "five wrong PINs: locked for the rest of the minute")
@@ -169,6 +169,15 @@ do {
     let new = PrompterScript.parse("# Note\nn\n# A\na\n# C\nc2").keepingIDs(of: old)
     check(new.blocks[1].id == old.blocks[0].id && new.blocks[2].id == old.blocks[1].id, "pasted blocks keep their ids by name")
 }
+// after 3.0.2: many addresses together get 60 tries a minute; the PIN may be typed as it is shown
+do {
+    var p = PrompterPairing(pin: "12345678")
+    for k in 0..<60 { _ = p.pair(pin: "00000000", now: 1, client: "fe80::\(k)") }
+    check(p.pair(pin: "12345678", now: 2, client: "fe80::9999") == nil, "60 wrong PINs from many addresses: nobody tries for the rest of the minute")
+    check(p.pair(pin: "1234 5678", now: 62, client: "10.0.0.5") != nil, "a minute later the right PIN works, typed with its space")
+    check(PrompterPairing.shown("12345678") == "1234 5678", "the PIN is shown in two groups")
+}
+
 // The PIN lockout is per device: another device on the LAN can't lock the operator out or keep changing the PIN
 do {
     var pair = PrompterPairing(pin: "222222")

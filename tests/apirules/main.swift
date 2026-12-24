@@ -16,6 +16,67 @@ check(APIRules.tcpAllowed(peer: "192.168.1.20", mode: "lan", password: "pw", all
 check(!APIRules.tcpAllowed(peer: "192.168.1.20", mode: "links", password: "", allowed: []), "links mode: no TCP from others")
 check(APIRules.tcpAllowed(peer: "127.0.0.1", mode: "links", password: "pw", allowed: []), "this Mac: TCP ok")
 
+// after 3.0.2: the "turn on" button next to a link
+check(APIRules.modeForLinkButton(stored: nil, usedBefore: false) == "links", "first time: only the links open")
+check(APIRules.modeForLinkButton(stored: nil, usedBefore: true) == nil, "remote control used before: stays as it was")
+check(APIRules.modeForLinkButton(stored: "lan", usedBefore: true) == nil, "a chosen mode stays")
+check(APIRules.modeForLinkButton(stored: "local", usedBefore: true) == nil, "this Mac only stays")
+check(APIRules.modeForLinkButton(stored: "off", usedBefore: false) == "links", "off in an old version: only the links")
+// after 3.0.2: TCP 8099 with a password
+check(APIRules.tcpNeedsList(option: nil, authRequired: false), "never touched: the list rule is on")
+check(!APIRules.tcpNeedsList(option: nil, authRequired: true), "TCP asks for the password itself: no list needed")
+check(!APIRules.tcpNeedsList(option: false, authRequired: false) && APIRules.tcpNeedsList(option: true, authRequired: true), "a chosen option wins")
+check(APIRules.keepTCPOpen(seen: false, password: "pw", option: nil), "a setup from an earlier version stays open (warning shown)")
+check(!APIRules.keepTCPOpen(seen: true, password: "pw", option: nil), "a password set later: protected")
+check(!APIRules.keepTCPOpen(seen: false, password: "", option: nil), "no password before: protected once there is one")
+check(!APIRules.keepTCPOpen(seen: false, password: "pw", option: true), "already protected: stays")
+// after 3.0.2: guessing from many addresses
+do {
+    var g = APIRules.GuessGuard()
+    g.succeeded(peer: "10.0.0.5")
+    for k in 0..<4 { g.failed(peer: "10.0.0.9", now: Double(k)) }
+    check(!g.blocked(peer: "10.0.0.9", now: 4), "4 wrong: still allowed")
+    g.failed(peer: "10.0.0.9", now: 4)
+    check(g.blocked(peer: "10.0.0.9", now: 5) && !g.blocked(peer: "10.0.0.8", now: 5), "5 wrong: that device waits, others don't")
+    for k in 0..<55 { g.failed(peer: "fe80::\(k)", now: 6) }
+    check(g.blocked(peer: "fe80::999", now: 7), "60 wrong in all: new devices wait")
+    check(!g.blocked(peer: "10.0.0.5", now: 7) && !g.blocked(peer: "127.0.0.1", now: 7), "a device that was right before, and this Mac, go on")
+    check(!g.blocked(peer: "fe80::999", now: 67), "a minute later: open again")
+    check(!g.blocked(peer: "fe80::998", now: 7, known: true), "a listed device goes on")
+}
+// after 3.0.2: the 32 places on TCP 8099
+do {
+    typealias P = APIRules.TCPPlace
+    let quiet = (0..<16).map { P(peer: "10.0.0.9", since: Double($0), heard: nil) }
+    check(APIRules.tcpSeat(quiet, peer: "10.0.0.5", now: 1) == .free, "another device: free place")
+    check(APIRules.tcpSeat(quiet, peer: "10.0.0.9", now: 9) == .refuse, "a 17th within 10 s: nobody is thrown out")
+    check(APIRules.tcpSeat(quiet, peer: "10.0.0.9", now: 20) == .replace(0), "a 17th from one device replaces its own oldest silent one")
+    var busy = quiet.map { P(peer: $0.peer, since: $0.since, heard: 40 - $0.since) }
+    check(APIRules.tcpSeat(busy, peer: "10.0.0.9", now: 60) == .replace(15), "all talked: the one quiet for the longest")
+    let deaf = busy.map { P(peer: $0.peer, since: $0.since, heard: $0.heard, listens: true) }
+    check(APIRules.tcpSeat(deaf, peer: "10.0.0.9", now: 60) == .refuse, "16 that listen: none is thrown out for a 17th")
+    check(APIRules.tcpSeat(deaf.dropLast() + [busy[15]], peer: "10.0.0.9", now: 60) == .replace(15), "only the one that does not listen gives way")
+    busy = (0..<28).map { P(peer: "10.0.1.\($0)", since: 0, heard: 1) }
+    check(APIRules.tcpSeat(busy, peer: "10.0.0.5", now: 60) == .refuse, "the last 4 places are not for others")
+    check(APIRules.tcpSeat(busy, peer: "127.0.0.1", now: 60) == .free, "the last 4 places are for this Mac")
+    var strangers = busy
+    strangers[5].signedIn = false
+    check(APIRules.tcpSeat(strangers, peer: "10.0.0.5", now: 1) == .replace(5), "not signed in: makes room at once")
+    var wait = busy
+    wait[20].heard = nil; wait[20].listens = true
+    check(APIRules.tcpSeat(wait, peer: "10.0.0.5", now: 60) == .refuse, "a silent one that listens keeps its place")
+    busy = (0..<32).map { P(peer: "10.0.1.\($0)", since: 0, heard: 1) }
+    check(APIRules.tcpSeat(busy, peer: "10.0.0.5", now: 60) == .refuse, "32 working connections: nobody is thrown out")
+    busy[20].heard = nil
+    check(APIRules.tcpSeat(busy, peer: "10.0.0.5", now: 9) == .refuse, "silent for less than 10 s: keeps its place")
+    check(APIRules.tcpSeat(busy, peer: "10.0.0.5", now: 10) == .replace(20), "silent for 10 s: makes room")
+    let mac = (0..<15).map { P(peer: "127.0.0.1", since: Double($0), heard: nil) }
+    check(APIRules.tcpSeat(mac, peer: "127.0.0.1", now: 99) == .free, "this Mac has 16")
+}
+check(!APIRules.liveAllowed(peer: "10.0.0.9", open: Array(repeating: "10.0.0.9", count: 8)), "8 live connections per device")
+check(APIRules.liveAllowed(peer: "10.0.0.5", open: Array(repeating: "10.0.0.9", count: 15)), "another device still gets one")
+check(APIRules.liveAllowed(peer: "127.0.0.1", open: Array(repeating: "127.0.0.1", count: 12)), "this Mac: only the total counts")
+
 // Host header (DNS rebinding)
 for h in ["192.168.1.10:8088", "127.0.0.1:8088", "localhost:8088", "studio-mac.local:8088", "[fe80::1]:8088", "10.0.0.5"] {
     check(APIRules.safeHostHeader(h), "safe host \(h)")

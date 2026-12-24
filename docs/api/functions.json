@@ -3606,7 +3606,7 @@
   "en": "Quits and relaunches the browser (tabs restored) so its hidden windows keep drawing for capture; needs Value=confirm.",
   "ko": "가려진 창도 계속 그리도록 브라우저를 종료 후 다시 엽니다 (탭은 복원). Value=confirm이 필요합니다.",
   "aliases": [],
-  "scope": "all",
+  "scope": "this Mac only",
   "hongmix_extension": true,
   "args": [
    {
@@ -8646,6 +8646,119 @@
     "type": "number",
     "optional": false,
     "unit": "s"
+   }
+  ]
+ },
+ {
+  "name": "ReplayTrimIn",
+  "section": "Replay",
+  "params": "Value=seconds, [Value2=clip number]",
+  "en": "Moves the IN point of a saved clip by seconds (+ = later). Value2 empty = the last clip.",
+  "ko": "저장한 클립의 IN 지점을 초 단위로 옮깁니다(+ = 뒤로). Value2를 비우면 마지막 클립.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "category": "Replay",
+  "state": [],
+  "since": "3.0.3",
+  "safe": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "number",
+    "optional": false,
+    "unit": "s"
+   },
+   {
+    "name": "Value2",
+    "type": "text",
+    "optional": true,
+    "format": "clip number"
+   }
+  ]
+ },
+ {
+  "name": "ReplayTrimOut",
+  "section": "Replay",
+  "params": "Value=seconds, [Value2=clip number]",
+  "en": "Moves the OUT point of a saved clip by seconds (+ = later). Value2 empty = the last clip.",
+  "ko": "저장한 클립의 OUT 지점을 초 단위로 옮깁니다(+ = 뒤로). Value2를 비우면 마지막 클립.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "category": "Replay",
+  "state": [],
+  "since": "3.0.3",
+  "safe": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "number",
+    "optional": false,
+    "unit": "s"
+   },
+   {
+    "name": "Value2",
+    "type": "text",
+    "optional": true,
+    "format": "clip number"
+   }
+  ]
+ },
+ {
+  "name": "ReplaySetEventName",
+  "section": "Replay",
+  "params": "[Value=name], [Value2=clip number]",
+  "en": "Names a saved clip (up to 80 characters; empty = no name). Value2 empty = the last clip.",
+  "ko": "저장한 클립의 이름을 정합니다(80자까지, 비우면 이름 없음). Value2를 비우면 마지막 클립.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "category": "Replay",
+  "state": [],
+  "since": "3.0.3",
+  "safe": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "text",
+    "optional": true,
+    "format": "name"
+   },
+   {
+    "name": "Value2",
+    "type": "text",
+    "optional": true,
+    "format": "clip number"
+   }
+  ]
+ },
+ {
+  "name": "ReplayCameraSound",
+  "section": "Replay",
+  "params": "Value=1-4, [Value2=Own|None|Master|A–G|input]",
+  "en": "Chooses the sound recorded with a CAM: its own (default), none, Master, bus A–G or another input. Applies from then on.",
+  "ko": "CAM과 함께 녹화할 소리를 고릅니다: 그 카메라 소리(기본), 없음, Master, 버스 A–G, 다른 입력. 바꾼 때부터 적용됩니다.",
+  "aliases": [],
+  "scope": "all",
+  "hongmix_extension": true,
+  "category": "Replay",
+  "state": [],
+  "since": "3.0.3",
+  "safe": true,
+  "args": [
+   {
+    "name": "Value",
+    "type": "number",
+    "optional": false,
+    "min": 1,
+    "max": 4
+   },
+   {
+    "name": "Value2",
+    "type": "text",
+    "optional": true,
+    "format": "Own|None|Master|A–G|input"
    }
   ]
  },

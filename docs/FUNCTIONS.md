@@ -55,14 +55,14 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | [NDI / SRT / OMT](#ndi--srt--omt) | 4 | 4 | 2 |
 | [멀티뷰 · 모니터 · MultiLayout (MultiView)](#멀티뷰--모니터--multilayout-multiview) | 15 | 17 | 12 |
 | [ME 2 · Master Overlay](#me-2--master-overlay) | 10 | 21 | 21 |
-| [리플레이 (Replay)](#리플레이-replay) | 40 | 53 | 9 |
+| [리플레이 (Replay)](#리플레이-replay) | 44 | 57 | 13 |
 | [Talent Cue · 프롬프터 (Talent/Prompter)](#talent-cue--프롬프터-talentprompter) | 20 | 20 | 20 |
 | [스코어보드 (Scoreboard)](#스코어보드-scoreboard) | 4 | 4 | 4 |
 | [런다운 · 예약 · 스크립트 (Rundown & Schedule)](#런다운--예약--스크립트-rundown--schedule) | 15 | 15 | 12 |
 | [창 · 화면 (Windows & UI)](#창--화면-windows--ui) | 22 | 23 | 23 |
 | [원격 게스트 · Remote Studio · 장비 (PTZ, HyperDeck, Videohub, MIDI)](#원격-게스트--remote-studio--장비-ptz-hyperdeck-videohub-midi) | 89 | 98 | 76 |
 | [시험용 함수 (Test hooks)](#부록-시험용-함수-test-hooks) | 69 | 69 | 69 |
-| **합계** | **615** | **809** | **404** |
+| **합계** | **619** | **813** | **408** |
 
 ## 전환 (Transition)
 
@@ -520,6 +520,10 @@ HongMix가 더하는 블록: `<hmVideoCue>`(큐 목록·선택·재생 중), `<h
 | `ReplayDelayNudge` <sup>HM</sup> | Channel=A\|B, Value=seconds (+/-) | 딜레이를 초 단위로 바꿉니다(+ = 딜레이 늘림, 녹화가 남아 있는 만큼). |
 | `ReplayDelayLock` <sup>HM</sup> | Channel=A\|B, Value=On\|Off\|Toggle | 딜레이 잠금(값·멈춤·LIVE 변경 막기). |
 | `ReplayDelayBoth` <sup>HM</sup> | Value=seconds | 딜레이 모드인 모든 채널에 같은 딜레이를 적용합니다. |
+| `ReplayTrimIn` <sup>HM</sup> | Value=seconds, [Value2=clip number] | 저장한 클립의 IN 지점을 초 단위로 옮깁니다(+ = 뒤로). Value2를 비우면 마지막 클립. |
+| `ReplayTrimOut` <sup>HM</sup> | Value=seconds, [Value2=clip number] | 저장한 클립의 OUT 지점을 초 단위로 옮깁니다(+ = 뒤로). Value2를 비우면 마지막 클립. |
+| `ReplaySetEventName` <sup>HM</sup> | [Value=name], [Value2=clip number] | 저장한 클립의 이름을 정합니다(80자까지, 비우면 이름 없음). Value2를 비우면 마지막 클립. |
+| `ReplayCameraSound` <sup>HM</sup> | Value=1-4, [Value2=Own\|None\|Master\|A–G\|input] | CAM과 함께 녹화할 소리를 고릅니다: 그 카메라 소리(기본), 없음, Master, 버스 A–G, 다른 입력. 바꾼 때부터 적용됩니다. |
 | `ReplaySetSpeed` | Value=speed (1 = normal; above 4 = percent) | 리플레이 속도를 정합니다. |
 | `ReplayChangeSpeed` | Value=change | 속도를 그만큼 바꿉니다. |
 | `ReplayJumpFrames` | Value=frames (+/-) | 프레임 단위로 이동합니다. |

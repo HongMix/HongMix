@@ -13,7 +13,7 @@ scripts/gen-functions.py: `--type` writes them, `--check` fails when one is miss
 import re
 
 PARAM_NAMES = ["Input", "Value", "Duration", "SelectedName", "SelectedIndex", "Player", "Device", "Mix", "Format",
-               "Separator", "NumberFormat"]
+               "Separator", "NumberFormat", "Value2"]
 _SPLIT = re.compile(r"[,;]\s*(?=\[?(?:%s)\b)" % "|".join(PARAM_NAMES))
 _RANGE = re.compile(r"^(-?\d+(?:\.\d+)?)\s*[–-]\s*(-?\d+(?:\.\d+)?)(?:\s*\((.+)\))?$")
 _ENUM = re.compile(r"^[A-Za-z0-9#]+(?:\|[A-Za-z0-9#]+)+$")

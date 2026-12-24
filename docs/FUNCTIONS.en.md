@@ -55,14 +55,14 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | [NDI / SRT / OMT](#ndi--srt--omt) | 4 | 4 | 2 |
 | [MultiView, Monitors & MultiLayout](#multiview-monitors--multilayout) | 15 | 17 | 12 |
 | [ME 2 & Master Overlays](#me-2--master-overlays) | 10 | 21 | 21 |
-| [Replay](#replay) | 40 | 53 | 9 |
+| [Replay](#replay) | 44 | 57 | 13 |
 | [Talent Cue & Prompter](#talent-cue--prompter) | 20 | 20 | 20 |
 | [Scoreboard](#scoreboard) | 4 | 4 | 4 |
 | [Rundown, Schedule & Scripts](#rundown-schedule--scripts) | 15 | 15 | 12 |
 | [Windows & UI](#windows--ui) | 22 | 23 | 23 |
 | [Remote Guests, Remote Studio & Devices (PTZ, HyperDeck, Videohub, MIDI)](#remote-guests-remote-studio--devices-ptz-hyperdeck-videohub-midi) | 89 | 98 | 76 |
 | [Test hooks](#appendix-test-hooks) | 69 | 69 | 69 |
-| **Total** | **615** | **809** | **404** |
+| **Total** | **619** | **813** | **408** |
 
 ## Transition
 
@@ -520,6 +520,10 @@ HongMix adds: `<hmVideoCue>` (cue list, selected and live cue), `<hmMultiLayout>
 | `ReplayDelayNudge` <sup>HM</sup> | Channel=A\|B, Value=seconds (+/-) | Changes the Delay by seconds (+ = more delay, as far back as the recording goes). |
 | `ReplayDelayLock` <sup>HM</sup> | Channel=A\|B, Value=On\|Off\|Toggle | Locks the Delay (value, Hold and LIVE can't be changed). |
 | `ReplayDelayBoth` <sup>HM</sup> | Value=seconds | Sets the same Delay on every channel in Delay mode. |
+| `ReplayTrimIn` <sup>HM</sup> | Value=seconds, [Value2=clip number] | Moves the IN point of a saved clip by seconds (+ = later). Value2 empty = the last clip. |
+| `ReplayTrimOut` <sup>HM</sup> | Value=seconds, [Value2=clip number] | Moves the OUT point of a saved clip by seconds (+ = later). Value2 empty = the last clip. |
+| `ReplaySetEventName` <sup>HM</sup> | [Value=name], [Value2=clip number] | Names a saved clip (up to 80 characters; empty = no name). Value2 empty = the last clip. |
+| `ReplayCameraSound` <sup>HM</sup> | Value=1-4, [Value2=Own\|None\|Master\|A–G\|input] | Chooses the sound recorded with a CAM: its own (default), none, Master, bus A–G or another input. Applies from then on. |
 | `ReplaySetSpeed` | Value=speed (1 = normal; above 4 = percent) | Sets the replay speed. |
 | `ReplayChangeSpeed` | Value=change | Changes the speed by that amount. |
 | `ReplayJumpFrames` | Value=frames (+/-) | Jumps by frames. |
