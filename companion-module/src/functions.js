@@ -41,9 +41,30 @@ export function actionId(name) {
 export function generatable(list = FUNCTIONS) {
 	return list.filter((f) => {
 		if (f.scope !== 'all' || HIDDEN.test(f.name)) return false
+		// "Channel=A|B" is documented as a Value: it would go out under the wrong name and HongMix would then act on the
+		// channel selected in its window. The hand-made Replay Delay actions send it right.
+		if (f.args.some((a) => /^Channel=/.test(a.format ?? ''))) return false
 		const names = f.args.map((a) => a.name)
 		return new Set(names).size === names.length // "Value, Value" (packed lists): use "Any API function"
 	})
+}
+
+/**
+ * Arguments whose list in functions.json holds a word that stands for something ("N", "Type", "path", "input"):
+ * offered as such, HongMix always refuses it. And PluginOff / PluginOnOff, documented without the Input they take.
+ * Here, not in functions-data.js, which is a copy of the docs.
+ */
+const PLUGIN_INPUT = { name: 'Input', type: 'input', optional: true, format: 'or a bus in Value' }
+const PLUGIN_VALUE = { name: 'Value', type: 'text', optional: false, format: '[bus,]denoise|gate|eq|comp' }
+const ARGS = {
+	SetTablePage: { Value: { type: 'enum', values: ['Next', 'Previous'], custom: true, format: 'or type a page number, 1 = first' } },
+	GuestCallReturnVideo: { Value: { type: 'enum', values: ['program', 'preview'], custom: true, inputs: true, format: 'or an input number / name' } },
+	AddInput: { Value: { type: 'text', values: undefined, format: 'Type|path or address, e.g. Browser|https://example.com' } },
+}
+/** The arguments of `f` as the module offers them. */
+export function offeredArgs(f) {
+	if (f.name === 'PluginOff' || f.name === 'PluginOnOff') return [PLUGIN_INPUT, PLUGIN_VALUE]
+	return f.args.map((a) => ({ ...a, ...ARGS[f.name]?.[a.name] }))
 }
 
 const argLabel = (a) => {
@@ -68,7 +89,10 @@ export function argOption(a, inputChoices = []) {
 			const values = a.values ?? ['On', 'Off']
 			const choices = values.map((v) => ({ id: String(v), label: String(v) }))
 			if (a.optional) choices.unshift({ id: '', label: '(not set)' })
-			return { type: 'dropdown', id, label, choices, default: a.default !== undefined ? String(a.default) : choices[0].id }
+			if (a.inputs) choices.push(...inputChoices)
+			const field = { type: 'dropdown', id, label, choices, default: a.default !== undefined ? String(a.default) : choices[0].id }
+			if (a.custom) field.allowCustom = true
+			return field
 		}
 		case 'number':
 			if (!a.optional && a.min !== undefined && a.max !== undefined) {
@@ -102,7 +126,8 @@ export function callParams(f, options) {
  */
 export function generatedActions(inputChoices, call, log = () => {}, list = FUNCTIONS) {
 	const defs = {}
-	for (const f of generatable(list)) {
+	for (const doc of generatable(list)) {
+		const f = { ...doc, args: offeredArgs(doc) }
 		const variants = expandName(f.name)
 		const options = []
 		if (variants.length > 1) {

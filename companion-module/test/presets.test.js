@@ -42,6 +42,26 @@ test('ME 2 actions send Mix=1 or their own function', async () => {
 	])
 })
 
+test('ME 2 Auto runs the effect set on ME 2, on the Preview HongMix has now', async () => {
+	const sent = []
+	let now = { ...state, me2: { on: true, preview: 2, effect: 'Wipe', duration: 700 } }
+	const a = actionDefinitions(state, async (fn, p) => sent.push([fn, p]), null, () => {}, () => now)
+	const press = async () => {
+		await a.me2_auto.callback({ options: {} })
+		return sent.pop()
+	}
+	// no Input: the module's idea of the Preview may be late; no Duration: ME 2's own
+	assert.deepEqual(await press(), ['Wipe', { Mix: 1 }])
+	now = { ...state, me2: { on: true, effect: 'CrossZoom' } }
+	assert.deepEqual(await press(), ['CrossZoom', { Mix: 1 }], 'changed after the button was made')
+	for (const me2 of [undefined, { on: false }, { on: true, effect: 'FadeToBlack' }, { on: true, effect: 'New' }]) {
+		now = { ...state, me2 }
+		assert.deepEqual(await press(), ['Fade', { Mix: 1 }], JSON.stringify(me2))
+	}
+	now = null
+	assert.deepEqual(await press(), ['Fade', { Mix: 1 }], 'not connected')
+})
+
 test('Data preset page: every action and feedback exists, row actions send the source name', async () => {
 	const { structure, presets } = presetDefinitions(state)
 	const page = structure.find((s) => s.id === 'data')
@@ -65,4 +85,41 @@ test('Data preset page: every action and feedback exists, row actions send the s
 		['DataSourceRefresh', {}],
 		['TitleNextRow', { Input: '3' }],
 	])
+})
+
+test('Macro Panel (3.0.2): a plain button per key, down and up', async () => {
+	const { structure, presets } = presetDefinitions(null)
+	const t = structure.find((s) => s.id === 'macros').definitions[0]
+	assert.deepEqual([t.templateValues.length, t.templateValues[15].value], [32, 16])
+	const sent = []
+	const actions = actionDefinitions(null, async (fn, p) => sent.push([fn, p]), null, () => {})
+	const { down, up } = presets.macro_key.steps[0]
+	for (const a of [down[0], up[0]]) await actions[a.actionId].callback({ options: { ...a.options, page: 2, key: 7 } })
+	assert.deepEqual(sent.map(([f, q]) => [f, q.value]), [['MacroPanelOn', '2/7'], ['MacroPanelOff', '2/7']])
+	assert.ok(Number(sent[1][1].duration) < 400, 'up says how long the button was down')
+})
+
+test('Macro Panel: a slow answer to down never lets up overtake it, and the held time stays the real one', async () => {
+	const sent = []
+	const actions = actionDefinitions(null, async (fn, q) => { if (fn === 'MacroPanelOn') await new Promise((r) => setTimeout(r, 700)); sent.push([fn, q]) }, null, () => {})
+	const press = (mode) => actions.macro_press.callback({ options: { page: 1, key: 4, mode } })
+	press('MacroPanelOn')
+	await press('MacroPanelOff')
+	assert.deepEqual(sent.map(([f]) => f), ['MacroPanelOn', 'MacroPanelOff'])
+	assert.ok(Number(sent[1][1].duration) < 400)
+})
+
+test('Macro Panel: a press that waited too long is dropped, letting go is always sent and tried twice', async () => {
+	const sent = []
+	let first = true
+	const actions = actionDefinitions(null, async (fn, q) => {
+		sent.push([fn, q.value])
+		if (first) { first = false; await new Promise((r) => setTimeout(r, 1200)) }
+		return fn !== 'MacroPanelOff'
+	}, null, () => {})
+	const press = (key, mode) => actions.macro_press.callback({ options: { page: 1, key, mode } })
+	const all = [press(5, 'MacroPress'), press(5, 'MacroPress'), press(5, 'MacroPanelOff'), press(6, 'MacroPress')]
+	await Promise.all(all)
+	assert.deepEqual(sent.filter(([, v]) => v === '1/5').map(([f]) => f), ['MacroPress', 'MacroPanelOff', 'MacroPanelOff'])
+	assert.equal(sent.findIndex(([, v]) => v === '1/6'), 1, 'another key does not wait')
 })

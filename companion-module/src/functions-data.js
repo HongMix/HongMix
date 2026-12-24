@@ -6684,6 +6684,89 @@ export default [
 		"args": []
 	},
 	{
+		"name": "MacroPress",
+		"category": "Rundown",
+		"en": "Presses a Macro Panel key and lets go: 1/5 = page 1 (counted from the left, or its name), key 5 (left to right, top to bottom).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "page/key or the key's text"
+			}
+		]
+	},
+	{
+		"name": "MacroHold",
+		"category": "Rundown",
+		"en": "Runs a Macro Panel key's hold steps and then its release steps, as if it was held for half a second and let go.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "page/key or the key's text"
+			}
+		]
+	},
+	{
+		"name": "MacroPanelOn",
+		"category": "Rundown",
+		"en": "A button elsewhere (Companion, a controller) goes down on a Macro Panel key: press steps, or hold steps after half a second. Send MacroPanelOff when it is let go.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "page/key or the key's text"
+			}
+		]
+	},
+	{
+		"name": "MacroPanelOff",
+		"category": "Rundown",
+		"en": "The button is let go: runs the key's release steps. Hold steps that stop a recording or a stream run only now, and only when Duration says it was down for at least 500 ms; without Duration use MacroHold.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "page/key or the key's text&Duration=ms the button was down (optional)"
+			}
+		]
+	},
+	{
+		"name": "MacroPage",
+		"category": "Rundown",
+		"en": "Shows a page of the Macro Panel (a key with this function turns only the panel it is on).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "page number, name, next or previous"
+			}
+		]
+	},
+	{
+		"name": "MacroStopAll",
+		"category": "Rundown",
+		"en": "Stops all Macro Panel steps that are still waiting.",
+		"scope": "all",
+		"safe": true,
+		"args": []
+	},
+	{
 		"name": "OpenWindow",
 		"category": "System",
 		"en": "Opens a tool window.",
@@ -6752,7 +6835,9 @@ export default [
 					"scoreboard",
 					"replay",
 					"ptz",
-					"prompter"
+					"prompter",
+					"audioPlayer",
+					"macros"
 				]
 			}
 		]
@@ -8808,7 +8893,7 @@ export default [
 				"name": "Value",
 				"type": "text",
 				"optional": false,
-				"format": "title,keycode[,shift|cmd]"
+				"format": "title,keycode[,shift|cmd|down|up]"
 			}
 		]
 	},
@@ -8862,7 +8947,7 @@ export default [
 		"name": "TestHitTest",
 		"category": "System",
 		"en": "Returns the view classes under that point.",
-		"scope": "all",
+		"scope": "this Mac only",
 		"safe": false,
 		"args": [
 			{
@@ -9470,6 +9555,48 @@ export default [
 		]
 	},
 	{
+		"name": "VirtualPTZJoystickSpeed",
+		"category": "PTZ",
+		"en": "PTZ Control Speed knob of a Virtual PTZ input: how fast the joystick, zoom fader and W A S D · Q E keys move it (0.05…1, default 0.6). VirtualPTZSpeed (follow speed) is separate.",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true,
+				"format": "Virtual PTZ"
+			},
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "0.05…1"
+			}
+		]
+	},
+	{
+		"name": "VirtualPTZSmooth",
+		"category": "PTZ",
+		"en": "PTZ Control Smooth knob of a Virtual PTZ input: seconds to ease in and out of a joystick / zoom / key move (0…2, default 0.3).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Input",
+				"type": "input",
+				"optional": true,
+				"format": "Virtual PTZ"
+			},
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "0…2"
+			}
+		]
+	},
+	{
 		"name": "FeaturesWindow",
 		"category": "System",
 		"en": "Opens the Turn On Features window (⌘N). Nothing is turned on or off.",
@@ -9767,6 +9894,171 @@ export default [
 				"format": "A|B,change|live|toobig|clear"
 			}
 		]
+	},
+	{
+		"name": "TestPressButton",
+		"category": "System",
+		"en": "Presses one button of a window through accessibility, the same as a click (QC); answers with the pressed label, or the window's button labels when nothing matched. With |frame it only answers where the button is (window content points from the top-left).",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "window|label part[|n[|frame]]"
+			}
+		]
+	},
+	{
+		"name": "TestReplayCamFrames",
+		"category": "System",
+		"en": "Where the Replay window's per-channel CAM buttons are now (window points, centre and size), for click tests (QC).",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": []
+	},
+	{
+		"name": "TestClipClock",
+		"category": "System",
+		"en": "Shifts or drifts the clip clock for timing tests (QC).",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "mode,phase,ppm"
+			}
+		]
+	},
+	{
+		"name": "TestEncodeLoad",
+		"category": "System",
+		"en": "Counts as if encoding needed that many percent (100 = as it is), for the encoder-load warnings (QC).",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "text"
+			}
+		]
+	},
+	{
+		"name": "TestEncoderTest",
+		"category": "System",
+		"en": "Runs, stops or clears the Encoder Test without its window, or returns its report (QC).",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": false,
+				"values": [
+					"start",
+					"cancel",
+					"clear",
+					"old",
+					"report"
+				]
+			}
+		]
+	},
+	{
+		"name": "TestFirstRun",
+		"category": "System",
+		"en": "Shows, moves on or closes the first-launch screen (QC).",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "text"
+			}
+		]
+	},
+	{
+		"name": "TestRecordingStop",
+		"category": "System",
+		"en": "Presses the buttons of the \"recording stopped\" notice (QC).",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "file",
+				"optional": false,
+				"format": "close|folder:/path"
+			}
+		]
+	},
+	{
+		"name": "TestReplayClear",
+		"category": "System",
+		"en": "Presses \"Delete all recorded footage and events\" in the Replay settings, with its question (QC).",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": []
+	},
+	{
+		"name": "TestReplayTrace",
+		"category": "System",
+		"en": "Records and returns Replay timing details, and sets up disk and stall tests (QC).",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "text"
+			}
+		]
+	},
+	{
+		"name": "TestGuestReturn",
+		"category": "System",
+		"en": "Remote Guests return feed: its state and which page sends it (webkit / cef); crash ends the WebKit page as if its process died (QC). viewurl returns the link a guest sees the return feed at.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "|crash|viewurl"
+			}
+		]
+	},
+	{
+		"name": "TestVPTZDrive",
+		"category": "System",
+		"en": "Drives the selected Virtual PTZ input the way the PTZ Control surface does (rates −1…1, with its Speed / Smooth; 0,0,0 = release), or raw: the engine joystick as 3.0.1 sent it (QC).",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "text",
+				"optional": false,
+				"format": "x,y,z|raw:x,y,z"
+			}
+		]
+	},
+	{
+		"name": "TestVPTZBox",
+		"category": "System",
+		"en": "The selected Virtual PTZ input's box now: cx,cy,w (QC).",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": []
 	},
 	{
 		"name": "TestWindowIDs",

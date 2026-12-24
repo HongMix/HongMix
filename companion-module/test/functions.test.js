@@ -101,3 +101,26 @@ test('state variables: top-level values and list fields, ids safe for Companion'
 	assert.equal(stateVariablesKey(defs), stateVariablesKey(stateVariables({ ...s, program: 1 }).defs), 'values alone do not redefine')
 	assert.deepEqual(stateVariables(null), { defs: {}, values: {} })
 })
+
+test('generated actions: no choice that HongMix always refuses; old buttons still send what they sent', async () => {
+	const sent = []
+	const defs = generatedActions([{ id: '1', label: '1. Cam' }], (fn, q) => sent.push([fn, q]))
+	const press = async (id, options) => {
+		await defs[id].callback({ options })
+		return sent.pop()
+	}
+	const field = (id, name) => defs[id].options.find((o) => o.id === name)
+	const page = field('api_SetTablePage', 'value')
+	assert.deepEqual([page.choices.map((c) => c.id), page.default, page.allowCustom], [['Next', 'Previous'], 'Next', true])
+	assert.deepEqual(await press('api_SetTablePage', { input: '2', selectedname: '', value: '3' }), ['SetTablePage', { Input: '2', Value: '3' }])
+	const video = field('api_GuestCallReturnVideo', 'value')
+	assert.deepEqual([video.choices.map((c) => c.id), video.default, video.allowCustom], [['program', 'preview', '1'], 'program', true])
+	const add = field('api_AddInput', 'value')
+	assert.deepEqual([add.type, add.default, add.choices], ['textinput', '', undefined])
+	assert.deepEqual(await press('api_AddInput', { value: 'NDI|Cam' }), ['AddInput', { Value: 'NDI|Cam' }])
+	for (const fn of ['PluginOff', 'PluginOnOff']) {
+		assert.deepEqual(defs[`api_${fn}`].options.map((o) => [o.id, o.default]), [['input', ''], ['value', '']])
+		assert.deepEqual(await press(`api_${fn}`, { input: '2', value: 'eq' }), [fn, { Input: '2', Value: 'eq' }])
+		assert.deepEqual(await press(`api_${fn}`, { value: 'A,comp' }), [fn, { Value: 'A,comp' }], 'made before the Input field')
+	}
+})

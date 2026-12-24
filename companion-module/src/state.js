@@ -31,6 +31,49 @@ export function replayDelay(state, channel) {
 	return (state?.replayDelay ?? []).find((d) => d.channel === c) ?? null
 }
 
+/** The channels an 'A' / 'B' / 'AB' option means: for AB those in Delay mode. */
+export function replayDelays(state, channel) {
+	if (String(channel ?? 'A').toUpperCase() !== 'AB') return [replayDelay(state, channel)].filter(Boolean)
+	return (state?.replayDelay ?? []).filter((d) => d.mode === 'delay')
+}
+
+/** Seconds from "600", "10:00" or "1:30:00"; null when it is none of these. */
+export function delaySeconds(text) {
+	const s = String(text ?? '').trim()
+	if (/^\d+(\.\d+)?$/.test(s)) return Number(s)
+	const m = s.match(/^(?:(\d+):)?(\d+):([0-5]\d)$/)
+	if (!m || (m[1] !== undefined && Number(m[2]) > 59)) return null
+	return Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3])
+}
+
+/** One word for a key: what the channel does now. */
+export function delayStatus(d) {
+	if (!d) return ''
+	if (d.mode !== 'delay') return 'REPLAY'
+	if (d.held) return 'HOLD'
+	if (d.building) return 'BUILDING'
+	return Number(d.delay) === 0 ? 'LIVE' : 'DELAY'
+}
+
+const WHY = { disk: 'disk gone', space: 'disk full', write: 'write error' }
+const STOP_KINDS = { recording: 'Recording', multiCorder: 'MultiCorder', replay: 'Replay' }
+
+/**
+ * Recordings that should run and don't write: [{ kind, name, why }]. From HongMix 3.0.2's notice (`alerts`, read every
+ * few seconds) and, at once and also with older HongMix, from a record output that reports an error.
+ */
+export function stoppedRecordings(state, kind = '') {
+	const list = (state?.alerts?.stops ?? []).map((s) => ({ kind: s.kind, name: s.name, why: WHY[s.why] ?? '' }))
+	for (const o of state?.outputs ?? []) {
+		if (o.kind === 'record' && o.error && !list.some((s) => s.kind === 'recording' && s.name === o.name)) {
+			list.push({ kind: 'recording', name: o.name ?? '', why: '' })
+		}
+	}
+	// the notice was closed in HongMix, but still no recording writes
+	if (state?.alerts?.recordingDead && !list.some((s) => s.kind === 'recording')) list.push({ kind: 'recording', name: '', why: '' })
+	return kind ? list.filter((s) => s.kind === kind) : list
+}
+
 /** Players 2, 3, … as HongMix lists them. */
 const morePlayers = (state) => (state?.videoCuePlayers ?? []).filter((x) => x.player > 1)
 
@@ -76,7 +119,23 @@ export function variableDefinitions(state) {
 		defs[`replay_${ch}_mode`] = { name: `Replay ${C}: mode (replay / delay)` }
 		defs[`replay_${ch}_delay`] = { name: `Replay ${C}: Delay applied (h:mm:ss)` }
 		defs[`replay_${ch}_distance`] = { name: `Replay ${C}: distance from live (h:mm:ss)` }
+		defs[`replay_${ch}_delay_seconds`] = { name: `Replay ${C}: Delay applied (seconds, for expressions)` }
+		defs[`replay_${ch}_distance_seconds`] = { name: `Replay ${C}: distance from live (seconds, for expressions)` }
+		defs[`replay_${ch}_status`] = { name: `Replay ${C}: REPLAY / LIVE / DELAY / BUILDING / HOLD` }
+		defs[`replay_${ch}_on_air`] = { name: `Replay ${C}: goes out, on Program or Output 2–4 (true/false)` }
+		defs[`replay_${ch}_locked`] = { name: `Replay ${C}: Delay locked (true/false)` }
+		defs[`replay_${ch}_camera`] = { name: `Replay ${C}: camera (1–4)` }
+		defs[`replay_${ch}_max`] = { name: `Replay ${C}: longest Delay the Replay buffer keeps now (h:mm:ss)` }
+		defs[`replay_${ch}_warning`] = { name: `Replay ${C}: Delay warning (HongMix's text)` }
 	}
+	defs.frame_loss_state = { name: 'Frame loss: none / losing / past (empty = HongMix before 3.0.2)' }
+	defs.frame_loss_total = { name: 'Frame loss: frames lost since OK in HongMix (empty = HongMix before 3.0.2)' }
+	defs.recording_stopped = { name: 'Recording stopped: which one and why (empty = none)' }
+	defs.encoder_load = { name: 'Encoder load in % (empty = not tested or HongMix before 3.0.2)' }
+	defs.captions = { name: 'Live Captions running (true/false)' }
+	defs.last_error = { name: 'Why HongMix refused the last button (empty = it was accepted)' }
+	// 1–16 always exist (empty = no such input): the ready-made ME 2 page has a key for each
+	for (let n = 1; n <= 16; n++) defs[`input_${n}_name`] = { name: `Input ${n}: name` }
 	for (const i of state?.inputs ?? []) defs[`input_${i.number}_name`] = { name: `Input ${i.number}: name` }
 	for (const d of state?.dataSources ?? []) defs[`data_${d.number}_name`] = { name: `Data source ${d.number}: name` }
 	;(state?.videoCue?.cues ?? []).forEach((_, k) => (defs[`vc_cue_${k + 1}_name`] = { name: `Video Cue: cue ${k + 1} name` }))
@@ -197,6 +256,13 @@ export function variableValues(state) {
 		me2_program_name: state.me2?.on ? inputName(state, state.me2.program) : '',
 		me2_preview: state.me2?.on ? (state.me2.preview ?? 0) : 0,
 		me2_preview_name: state.me2?.on ? inputName(state, state.me2.preview) : '',
+		captions: String(!!state.captions),
+		frame_loss_state: state.alerts?.frameLoss.look ?? '',
+		frame_loss_total: state.alerts?.frameLoss.total ?? '',
+		encoder_load: state.alerts?.encoderLoad ?? '',
+		recording_stopped: stoppedRecordings(state)
+			.map((s) => [s.kind === 'recording' && s.name ? s.name : (STOP_KINDS[s.kind] ?? s.kind), s.kind === 'multiCorder' ? s.name : '', s.why].filter(Boolean).join(' '))
+			.join(', '),
 		data_stale: String(staleSources(state).length > 0),
 		data_stale_count: staleSources(state).length,
 	}
@@ -206,8 +272,17 @@ export function variableValues(state) {
 		v[`replay_${ch}_mode`] = d.mode ?? ''
 		v[`replay_${ch}_delay`] = d.mode === 'delay' ? hms(d.delay) : ''
 		v[`replay_${ch}_distance`] = d.mode === 'delay' ? hms(d.distance) : ''
+		v[`replay_${ch}_delay_seconds`] = d.mode === 'delay' ? Math.floor(d.delay ?? 0) : 0
+		v[`replay_${ch}_distance_seconds`] = d.mode === 'delay' ? Math.floor(d.distance ?? 0) : 0
+		v[`replay_${ch}_status`] = delayStatus(d)
+		v[`replay_${ch}_on_air`] = String(!!d.onAir)
+		v[`replay_${ch}_locked`] = String(!!d.locked)
+		v[`replay_${ch}_camera`] = d.camera ?? ''
+		v[`replay_${ch}_max`] = hms(d.max)
+		v[`replay_${ch}_warning`] = d.warning ?? ''
 	}
 	for (const d of state.dataSources ?? []) v[`data_${d.number}_name`] = d.name
+	for (let n = 1; n <= 16; n++) v[`input_${n}_name`] = ''
 	for (const i of state.inputs ?? []) v[`input_${i.number}_name`] = i.name
 	;(vc.cues ?? []).forEach((n, k) => (v[`vc_cue_${k + 1}_name`] = n))
 	for (const p of morePlayers(state)) {
@@ -248,6 +323,11 @@ export function variableValues(state) {
 		v[`vptz_${x.input}_status`] = x.following ? `AUTO ${x.face}` : `${Number(x.zoom ?? 1).toFixed(1)}x`
 	}
 	return v
+}
+
+const allDelays = (state, channel, test) => {
+	const list = replayDelays(state, channel)
+	return list.length > 0 && list.every((d) => !!test(d))
 }
 
 /** Boolean feedback answers, by feedback id. `o` = the feedback's options. */
@@ -348,16 +428,37 @@ export function feedbackState(state, id, o = {}) {
 			return o.op === 'gt' ? n > want : o.op === 'lt' ? n < want : n === want
 		}
 		// Replay Delay (HongMix 3.0.2; older HongMix: no replayDelay, never on)
+		// 'AB': every channel in Delay mode must agree; on air and warning light for either one
 		case 'replay_delay_on':
+			if (String(o.channel).toUpperCase() === 'AB') return replayDelays(state, 'AB').length === 2
 			return replayDelay(state, o.channel)?.mode === 'delay'
 		case 'replay_delay_held':
-			return !!replayDelay(state, o.channel)?.held
-		case 'replay_delay_live': {
-			const d = replayDelay(state, o.channel)
-			return d?.mode === 'delay' && !d.held && Number(d.delay) === 0
-		}
+			return allDelays(state, o.channel, (d) => d.held)
+		case 'replay_delay_live':
+			return allDelays(state, o.channel, (d) => delayStatus(d) === 'LIVE')
 		case 'replay_delay_locked':
-			return !!replayDelay(state, o.channel)?.locked
+			return allDelays(state, o.channel, (d) => d.locked)
+		case 'replay_delay_building':
+			return allDelays(state, o.channel, (d) => d.mode === 'delay' && d.building && !d.held)
+		case 'replay_delay_running':
+			return allDelays(state, o.channel, (d) => delayStatus(d) === 'DELAY')
+		case 'replay_delay_on_air':
+			return replayDelays(state, o.channel).some((d) => d.mode === 'delay' && d.onAir)
+		case 'replay_delay_warning':
+			return replayDelays(state, o.channel).some((d) => !!d.warning)
+		case 'replay_recording':
+			return !!state.replayRecording
+		case 'captions':
+			return !!state.captions
+		// alerts (HongMix 3.0.2; older HongMix: no `alerts`, only an output's own error)
+		case 'frame_loss':
+			return o.when === 'any' ? ['losing', 'past'].includes(state.alerts?.frameLoss.look) : state.alerts?.frameLoss.look === 'losing'
+		case 'recording_stopped':
+			return stoppedRecordings(state, o.kind).length > 0
+		case 'encoder_load': {
+			const load = state.alerts?.encoderLoad
+			return typeof load === 'number' && load > Number(o.percent ?? 100)
+		}
 		// data sources (HongMix 3.0.0; older HongMix: no dataSources, never on)
 		case 'data_stale':
 			return staleSources(state, o.source).length > 0

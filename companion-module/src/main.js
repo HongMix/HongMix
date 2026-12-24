@@ -5,6 +5,7 @@ import { presetDefinitions } from './presets.js'
 import { shapeKey, variableDefinitions, variableValues } from './state.js'
 import { onlyMeters, stateVariables, stateVariablesKey } from './functions.js'
 import { applyPatch } from './patch.js'
+import { parseAlerts } from './alerts.js'
 import { WSClient } from './wsclient.js'
 import { UpgradeScripts } from './upgrades.js'
 
@@ -31,6 +32,10 @@ export default class HongMixInstance extends InstanceBase {
 	ws = null
 	pushing = false
 	info = null
+	alerts = null
+	alertTimer = null
+	alertMisses = 0
+	alertRun = 0
 
 	async init(config) {
 		this.config = config
@@ -53,6 +58,7 @@ export default class HongMixInstance extends InstanceBase {
 		this.failures = 0
 		this.retries = 0
 		this.info = null
+		this.alerts = null
 		this.start()
 	}
 
@@ -60,7 +66,7 @@ export default class HongMixInstance extends InstanceBase {
 		return [
 			{ type: 'static-text', id: 'info', width: 12, label: 'HongMix',
 				value: 'In HongMix: Settings › Network › Remote control on, allowed: "Devices on the network" ("Links only" blocks Companion). Use the IP of the HongMix Mac.' },
-			{ type: 'textinput', id: 'host', label: 'HongMix IP', width: 8, default: '127.0.0.1', regex: Regex.IP },
+			{ type: 'textinput', id: 'host', label: 'HongMix IP', width: 8, default: '127.0.0.1', regex: Regex.IPV4 },
 			{ type: 'number', id: 'port', label: 'HTTP port', width: 4, default: 8088, min: 1, max: 65535 },
 			{ type: 'secret-text', id: 'password', label: 'HTTP password (if set in HongMix)', width: 8, default: '' },
 			{ type: 'dropdown', id: 'transport', label: 'Feedback', width: 8, default: 'push',
@@ -69,6 +75,7 @@ export default class HongMixInstance extends InstanceBase {
 					{ id: 'poll', label: 'Polling only' },
 				] },
 			{ type: 'number', id: 'interval', label: 'Poll every (ms)', width: 4, default: 250, min: 100, max: 5000 },
+			{ type: 'number', id: 'alertsEvery', label: 'Read alerts every (s): frame loss, stopped recordings, encoder load (HongMix 3.0.2+; 0 = off)', width: 8, default: 2, min: 0, max: 60 },
 		]
 	}
 
@@ -78,29 +85,38 @@ export default class HongMixInstance extends InstanceBase {
 
 	headers() {
 		const pw = this.config.password
-		return pw ? { Authorization: 'Basic ' + Buffer.from(`companion:${pw}`).toString('base64') } : {}
+		// HongMix 3.0.2+: on the same Mac this says "not a web page"; from another device HongMix ignores it
+		const h = { 'X-HongMix-Local': '1' }
+		if (pw) h.Authorization = 'Basic ' + Buffer.from(`companion:${pw}`).toString('base64')
+		return h
 	}
 
 	async get(path) {
 		const r = await fetch(this.base() + path, { headers: this.headers(), signal: AbortSignal.timeout(2000) })
-		if (r.status === 401) throw new Error('Wrong password')
-		if (!r.ok) throw new Error((await r.text()).trim() || `HTTP ${r.status}`) // HongMix puts the reason in the body
+		if (r.status === 401) throw Object.assign(new Error('Wrong password'), { answered: true })
+		if (!r.ok) throw Object.assign(new Error((await r.text()).trim() || `HTTP ${r.status}`), { answered: true }) // HongMix puts the reason in the body
 		return r
 	}
 
-	/** One API call; when HongMix refuses, its reason goes to the Companion log. `extra`: more parameters (Player, Duration…). */
-	send = async (fn, { input, value, player, ...extra } = {}) => {
+	/** One API call; when HongMix refuses, its reason goes to the Companion log and to $(…:last_error)
+	 *  (`keepError`: a later call of the same button, so it doesn't clear the reason of an earlier one). `extra`: more parameters (Player, Duration…). */
+	send = async (fn, { input, value, player, ...extra } = {}, { keepError = false } = {}) => {
 		const q = new URLSearchParams({ Function: fn })
+		let ok = true
 		if (input !== undefined && input !== '') q.set('Input', String(input))
 		if (value !== undefined && value !== '') q.set('Value', String(value))
 		if (player !== undefined && player !== '' && Number(player) > 1) q.set('Player', String(player))
 		for (const [k, v] of Object.entries(extra)) if (v !== undefined && v !== '') q.set(k, String(v))
 		try {
 			await this.get('/api/?' + q)
+			if (!keepError) this.setVariableValues({ last_error: '' })
 		} catch (e) {
 			this.log('warn', `${fn}: ${e.message}`)
+			this.setVariableValues({ last_error: e.message })
+			ok = e.answered === true // false = HongMix never got it (or its answer got lost)
 		}
 		if (!this.pushing) this.poll(true) // show the result on the keys at once (push brings it by itself)
+		return ok
 	}
 
 	/** Generated actions: parameters by their API names (Input, Value, Duration, Player…). */
@@ -114,6 +130,8 @@ export default class HongMixInstance extends InstanceBase {
 	start() {
 		this.updateStatus(InstanceStatus.Connecting)
 		this.poll()
+		this.alertMisses = 0
+		this.pollAlerts(++this.alertRun)
 		if ((this.config.transport ?? 'push') === 'push') this.openPush()
 		else {
 			// polling only: still read /api/state when this HongMix has it (more variables)
@@ -127,7 +145,9 @@ export default class HongMixInstance extends InstanceBase {
 	stop() {
 		clearTimeout(this.timer)
 		clearTimeout(this.retryTimer)
-		this.timer = this.retryTimer = null
+		clearTimeout(this.alertTimer)
+		this.alertRun++ // an answer still on its way is ignored
+		this.timer = this.retryTimer = this.alertTimer = null
 		const ws = this.ws
 		this.ws = null
 		this.pushing = false
@@ -219,6 +239,7 @@ export default class HongMixInstance extends InstanceBase {
 				// three misses in a row before the keys go grey, so one slow answer doesn't flash the deck
 				this.updateStatus(InstanceStatus.ConnectionFailure, e.message)
 				this.state = null
+				this.alerts = null // HongMix may come back restarted: an old "recording stopped" must not
 				this.lastValues = {}
 				this.checkAllFeedbacks()
 			}
@@ -230,9 +251,36 @@ export default class HongMixInstance extends InstanceBase {
 		}
 	}
 
+	/** Alerts are only in HongMix's XML state (3.0.2+): read it now and then. HongMix without them is asked once a minute. */
+	async pollAlerts(run) {
+		if (!this.config || run !== this.alertRun) return
+		const every = Number(this.config.alertsEvery ?? 2)
+		if (!(every > 0)) return
+		let wait = Math.max(1, every) * 1000
+		if (this.state) {
+			let alerts
+			try {
+				alerts = parseAlerts(await (await this.get('/api')).text())
+				this.alertMisses = 0
+				if (!alerts) wait = 60000
+			} catch {
+				alerts = ++this.alertMisses >= 3 ? null : this.alerts // better no answer than an old one
+			}
+			if (run !== this.alertRun) return
+			if (!this.state) alerts = null // HongMix went away while this was asked
+			if (JSON.stringify(alerts) !== JSON.stringify(this.alerts)) {
+				this.alerts = alerts
+				if (this.state) this.apply(this.state, null)
+			}
+		}
+		this.alertTimer = setTimeout(() => this.pollAlerts(run), wait)
+	}
+
 	/** A new state (whole, or patched in place; `paths` = what the patch changed). */
 	apply(state, paths) {
 		const wasDown = !this.state
+		if (this.alerts) state.alerts = this.alerts
+		else delete state.alerts
 		this.state = state
 		if (wasDown) this.updateStatus(InstanceStatus.Ok)
 		const generated = stateVariables(state)
@@ -255,7 +303,7 @@ export default class HongMixInstance extends InstanceBase {
 	}
 
 	rebuild(generatedDefs = stateVariables(this.state).defs) {
-		this.setActionDefinitions(actionDefinitions(this.state, this.send, this.call, (l, m) => this.log(l, m)))
+		this.setActionDefinitions(actionDefinitions(this.state, this.send, this.call, (l, m) => this.log(l, m), () => this.state))
 		this.setFeedbackDefinitions(feedbackDefinitions(this))
 		this.setVariableDefinitions({ ...generatedDefs, ...variableDefinitions(this.state) })
 		const { structure, presets } = presetDefinitions(this.state)

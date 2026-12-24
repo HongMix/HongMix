@@ -21,6 +21,23 @@ const simple = (name, text, actionId, options = {}, feedbacks = [], size = '14',
 	feedbacks,
 	...(localVariables ? { localVariables } : {}),
 })
+/** Font size for a long label: no word breaks in the middle and all lines fit on a 72 px key. */
+export function fitSize(text) {
+	const units = (w) => [...w].reduce((n, c) => n + (/[MWmw]/.test(c) ? 1.35 : /[A-Z]/.test(c) ? 1.15 : /[iljtfr/ ]/.test(c) ? 0.6 : 1), 0)
+	const words = text.split(/\s+/)
+	for (const size of [14, 13, 12, 11, 10, 9, 8]) {
+		const wide = 110 / size // what fits on one line
+		if (words.some((w) => units(w) > wide)) continue
+		let lines = 1
+		let at = 0
+		for (const w of words) {
+			const u = units(w)
+			if (at && at + 0.6 + u > wide) { lines++; at = u } else at += (at ? 0.6 : 0) + u
+		}
+		if (lines * size * 1.2 <= 58) return String(size)
+	}
+	return '8'
+}
 const local = (variableName, startupValue) => ({ variableType: 'simple', variableName, startupValue })
 
 /**
@@ -60,23 +77,23 @@ export function presetDefinitions(state) {
 
 	// Turn On Features (HongMix 3.0.1+): the window, and one "turn on & open" button per feature
 	// (green = on, orange = in use: can't be turned off). The module never turns anything off.
-	p.features_window = simple('Turn On Features window', 'FEATURES', 'api_FeaturesWindow', {}, [], '14')
+	p.features_window = simple('Turn On Features window', 'FEATURES', 'api_FeaturesWindow', {}, [], fitSize('FEATURES'))
 	S.push({
 		id: 'features',
 		name: 'Turn On Features',
 		description: 'Turn on & open a tool (green = on, orange = in use, locked against turning off)',
 		definitions: ['features_window', ...FEATURES.filter((f) => !f.label.endsWith('(labs)')).map((f) => {
 			const id = `feature_${f.id}`
-			p[id] = simple(f.label, f.label.replace(/ \(labs\)$/, ''), 'api_FeatureOpen', { Value: f.id }, [
+			p[id] = simple(f.label, f.label.replace(/ \(labs\)$/, ''), 'api_FeatureOpen', { value: f.id }, [
 				{ feedbackId: 'feature_on', options: { feature: f.id }, style: { bgcolor: GREEN } },
 				{ feedbackId: 'feature_locked', options: { feature: f.id }, style: { bgcolor: ORANGE, color: BLACK } },
-			], '14')
+			], fitSize(f.label))
 			return id
 		})],
 	})
 
 	// PTZ: follow the person nearest the middle; yellow while tracking
-	p.ptz_track = simple('PTZ Track (toggle)', `TRACK\n${inputName}`, 'ptz_track', { input: byInput, mode: 'Toggle' }, [
+	p.ptz_track = simple('PTZ Track (toggle)', `TRACK\n${inputName}`, 'ptz_track', { input: byInput, mode: 'Toggle', shot: '', zoom: '' }, [
 		{ feedbackId: 'ptz_tracking', options: { input: byInput }, style: { bgcolor: YELLOW, color: BLACK } },
 	], 'auto', [local('input', 1)])
 	S.push({
@@ -148,7 +165,7 @@ export function presetDefinitions(state) {
 	// variable names (placed buttons stay linked); players 2, 3, … get their own group (vc2_go, $(hongmix:vc2_…)).
 	const videoCue = (n, cueNames) => {
 		const id = n === 1 ? 'vc' : `vc${n}`, v = (name) => `$(hongmix:${id}_${name})`
-		const o = n === 1 ? {} : { player: n }
+		const o = { player: n } // every option is written out: Companion 5 skips an action with one missing
 		p[`${id}_go`] = {
 			type: 'layered',
 			name: 'GO (next cue + progress bar)',
@@ -165,7 +182,7 @@ export function presetDefinitions(state) {
 			feedbacks: [{ feedbackId: 'vc_live', options: o, styleOverrides: [{ elementId: 'bg', elementProperty: 'color', override: RED }] }],
 			steps: [{ down: [{ actionId: 'vc_go', options: o }], up: [] }],
 		}
-		p[`${id}_live`] = simple('On air + time left (press = STOP)', `${v('live_name')}\n${v('remaining')}`, 'vc_stop', o,
+		p[`${id}_live`] = simple('On air + time left (press = STOP)', `LIVE\n${v('live_name')}\n${v('remaining')}`, 'vc_stop', o,
 			[{ feedbackId: 'vc_live', options: o, style: { bgcolor: RED } }], 'auto')
 		p[`${id}_prev`] = simple('Previous cue', '◀ CUE', 'vc_previous', o)
 		p[`${id}_next`] = simple('Next cue', 'CUE ▶', 'vc_next', o)
@@ -254,7 +271,7 @@ export function presetDefinitions(state) {
 	// row 4: CUT both, AUTO both, Master FTB, ME 2 on/off and input names of ME 2 Program / Preview.
 	const me2Pvw = (n) => {
 		const id = `me2_pvw${n}`
-		p[id] = simple(`ME 2 Preview: input ${n}`, `ME2\n$(hongmix:input_${n}_name)`, 'me2_preview_input', { input: String(n) }, [
+		p[id] = simple(`ME 2 Preview: input ${n}`, `ME2 ${n}\n$(hongmix:input_${n}_name)`, 'me2_preview_input', { input: String(n) }, [
 			{ feedbackId: 'me2_program', options: { input: String(n) }, style: { bgcolor: ORANGE, color: BLACK } },
 			{ feedbackId: 'me2_preview', options: { input: String(n) }, style: { bgcolor: GREEN } },
 		], 'auto')
@@ -295,7 +312,88 @@ export function presetDefinitions(state) {
 		],
 	})
 
+	// Macro Panel (HongMix 3.0.2+): key 1–32 of page 1 as plain buttons; down and up go through, so holding works too
+	const macro = (mode) => ({ actionId: 'macro_press', options: { page: expr('$(local:page)'), key: expr('$(local:key)'), mode } })
+	p.macro_key = { ...simple('Macro Panel key', 'MACRO\n$(local:page)/$(local:key)', 'macro_press', {}, [], 'auto', [local('page', 1), local('key', 1)]),
+		steps: [{ down: [macro('MacroPanelOn')], up: [macro('MacroPanelOff')] }] }
+	S.push({
+		id: 'macros',
+		name: 'Macro Panel',
+		description: 'Each button presses one key of the Macro Panel in HongMix (4 × 4 = key 1–16). For another page change "page" on the button.',
+		definitions: [{ id: 'macro_keys_t', type: 'template', name: 'Keys of page 1', presetId: 'macro_key', templateVariableName: 'key',
+			templateValues: Array.from({ length: 32 }, (_, i) => ({ name: `Key ${i + 1}`, value: i + 1 })) }],
+	})
+
 	addCcuPresets(state, p, S)
+
+	// Replay Delay (HongMix 3.0.2+): a row of 8 per channel, then both channels. LIVE shows the live picture at once,
+	// so its key must be held for a second.
+	const held = (preset, ms = 1000) => {
+		const [step] = preset.steps
+		return { ...preset, steps: [{ down: [], up: [], [ms]: { options: { runWhileHeld: true }, actions: step.down } }] }
+	}
+	const lit = (feedbackId, channel, bgcolor, color = WHITE) => ({ feedbackId, options: { channel }, style: { bgcolor, color } })
+	const delayKeys = (channel) => {
+		const id = `delay_${channel.toLowerCase()}`, both = channel === 'AB', n = both ? 'A+B' : channel, ch = channel.toLowerCase()
+		const v = (k) => `$(hongmix:replay_${ch}_${k})`
+		if (!both) {
+			p[`${id}_status`] = simple(`Delay ${n}: state and distance from live`, `${n} ${v('status')}\n${v('distance')}`, 'replay_delay_mode', {}, [
+				lit('replay_delay_running', channel, GREEN), lit('replay_delay_live', channel, RED),
+				lit('replay_delay_building', channel, YELLOW, BLACK), lit('replay_delay_held', channel, YELLOW, BLACK),
+			], 'auto')
+			p[`${id}_status`].steps = [{ down: [], up: [] }] // shows only
+		}
+		p[`${id}_on_air`] = simple(`Delay ${n}: goes out on Program or Output 2–4 (red)`, `${n}\nON AIR`, 'replay_delay_mode', {}, [lit('replay_delay_on_air', channel, RED)])
+		p[`${id}_on_air`].steps = [{ down: [], up: [] }]
+		for (const min of [10, 30, 60]) {
+			const t = min === 60 ? '1:00:00' : `${min}:00`
+			p[`${id}_set${min}`] = simple(`Delay ${n}: ${min} minutes`, `${n}\n${t}`, 'replay_delay_set', { channel, seconds: t })
+		}
+		p[`${id}_minus`] = simple(`Delay ${n}: 10 s less`, `${n}\n−10 s`, 'replay_delay_nudge', { channel, seconds: -10 })
+		p[`${id}_plus`] = simple(`Delay ${n}: 10 s more`, `${n}\n+10 s`, 'replay_delay_nudge', { channel, seconds: 10 })
+		p[`${id}_hold`] = simple(`Delay ${n}: hold / resume (yellow = held)`, `${n}\nHOLD`, 'replay_delay_hold', { channel, hold: '' }, [lit('replay_delay_held', channel, YELLOW, BLACK)])
+		p[`${id}_live`] = held(simple(`Delay ${n}: LIVE, hold the key for 1 s (red = at LIVE)`, `${n} LIVE\nhold 1 s`, 'replay_delay_live', { channel }, [lit('replay_delay_live', channel, RED)]))
+		p[`${id}_lock`] = simple(`Delay ${n}: lock / unlock (orange = locked)`, `${n}\nLOCK`, 'replay_delay_lock', { channel, lock: 'Toggle' }, [lit('replay_delay_locked', channel, ORANGE, BLACK)])
+		p[`${id}_on`] = simple(`Delay ${n}: Delay mode on (orange = on)`, `${n}\nDELAY ON`, 'replay_delay_mode', { channel, mode: 'On' }, [lit('replay_delay_on', channel, ORANGE, BLACK)])
+		return [...(both ? [] : ['status']), 'on_air', 'set10', 'minus', 'plus', 'hold', 'live', 'lock', 'on', 'set30', 'set60'].map((k) => `${id}_${k}`)
+	}
+	p.delay_rec = simple('Replay recording on (Delay plays it; red = recording)', 'REPLAY\nREC', 'api_ReplayStartRecording', {},
+		[{ feedbackId: 'replay_recording', options: {}, style: { bgcolor: RED } }])
+	S.push({
+		id: 'delay',
+		name: 'Replay Delay',
+		description: 'HongMix 3.0.2+. Green = at the set delay, yellow = building up or held, red = LIVE or on air, orange = locked. Buttons act at once, also on air.',
+		definitions: [
+			{ id: 'delay_a', type: 'simple', name: 'Channel A', presets: delayKeys('A') },
+			{ id: 'delay_b', type: 'simple', name: 'Channel B', presets: delayKeys('B') },
+			{ id: 'delay_ab', type: 'simple', name: 'Both channels', presets: [...delayKeys('AB'), 'delay_rec'] },
+		],
+	})
+
+	// Alerts and Live Captions. The alert keys only show: HongMix has no API to close its notices.
+	const alert = (name, text, feedbacks) => ({ ...simple(name, text, '', {}, feedbacks, 'auto'), steps: [{ down: [], up: [] }] })
+	p.alert_frames = alert('Frame loss (red = now, orange = lost before)', 'FRAMES LOST\n$(hongmix:frame_loss_total)', [
+		{ feedbackId: 'frame_loss', options: { when: 'any' }, style: { bgcolor: ORANGE, color: BLACK } },
+		{ feedbackId: 'frame_loss', options: { when: 'losing' }, style: { bgcolor: RED, color: WHITE } },
+	])
+	p.alert_recording = alert('Recording stopped (red)', 'REC STOPPED\n$(hongmix:recording_stopped)', [
+		{ feedbackId: 'recording_stopped', options: { kind: '' }, style: { bgcolor: RED } },
+	])
+	p.alert_encoder = alert('Encoder load (orange = above 85 %, red = above 100 %)', 'ENCODER\n$(hongmix:encoder_load) %', [
+		{ feedbackId: 'encoder_load', options: { percent: 85 }, style: { bgcolor: ORANGE, color: BLACK } },
+		{ feedbackId: 'encoder_load', options: { percent: 100 }, style: { bgcolor: RED, color: WHITE } },
+	])
+	p.alert_error = alert('Why the last button was refused', '$(hongmix:last_error)', [])
+	p.captions = simple('Live Captions on / off (green = running)', 'CAPTIONS', 'api_StartStopCaptions', {},
+		[{ feedbackId: 'captions', options: {}, style: { bgcolor: GREEN } }])
+	p.captions_clear = simple('Clear captions', 'CAPTIONS\nCLEAR', 'api_ClearCaptions', { confirm_on_air: true })
+	S.push({
+		id: 'alerts',
+		name: 'Alerts and Captions',
+		description: 'Frames lost, recordings that stopped, encoder load (HongMix 3.0.2+), the last refusal, Live Captions.',
+		definitions: ['alert_frames', 'alert_recording', 'alert_encoder', 'alert_error', 'captions', 'captions_clear'],
+	})
+
 	// Data sources (HongMix 3.0.0): rows, refresh, freeze; the source name is data source 1 (or edit the button)
 	const ds = '$(hongmix:data_1_name)'
 	p.data_prev = simple('Data: previous row', `DATA\n◀ ROW`, 'api_DataSourcePreviousRow', { value: ds }, [], '14')

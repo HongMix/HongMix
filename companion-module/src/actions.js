@@ -1,7 +1,7 @@
 // Actions: each one is a HongMix API call (GET /api/?Function=…&Input=…&Value=…).
 // The hand-made ones below come first; every other documented function is generated from functions.json.
 import { generatedActions } from './functions.js'
-import { CCU_CONTROLS, ccuCameras } from './state.js'
+import { CCU_CONTROLS, ccuCameras, delaySeconds, replayDelay, replayDelays } from './state.js'
 
 export function choices(state) {
 	const inputs = (state?.inputs ?? []).map((i) => ({ id: String(i.number), label: `${i.number}. ${i.name}` }))
@@ -19,6 +19,30 @@ export function choices(state) {
 	const vptz = [{ id: '', label: 'Selected Virtual PTZ' }].concat(
 		(state?.virtualPTZ ?? []).map((v) => ({ id: String(v.input), label: `${v.input}. ${v.name}` })))
 	return { ccuCams, inputs, cues, mls, messages, overlays, transitions, auxSources, auxes, vptz }
+}
+
+const macroDown = new Map() // 'page/key' → when it went down
+const macroQueue = new Map() // 'page/key' → its last call
+
+/** One Macro Panel key. Its down and up go out one after the other, and up says how long the button was down: a slow
+ *  network can't turn a short press into a hold (which stops a recording). A press that had to wait for more than a second
+ *  is dropped: it must not run long after the finger. Letting go is always sent, and once more when it did not arrive. */
+function macroPress(send, mode, value) {
+	const at = Date.now()
+	const extra = { value }
+	if (mode === 'MacroPanelOn') macroDown.set(value, at)
+	if (mode === 'MacroPanelOff' && macroDown.has(value)) {
+		extra.duration = String(at - macroDown.get(value))
+		macroDown.delete(value)
+	}
+	const run = (macroQueue.get(value) ?? Promise.resolve()).catch(() => {}).then(() => {
+		if (mode !== 'MacroPanelOff' && Date.now() - at > 1000) return undefined
+		return send(mode, extra)
+	}).then((ok) => (ok === false && mode === 'MacroPanelOff' ? send(mode, extra, { keepError: true }) : ok)) // a lost "let go" may leave a camera moving: once more
+	macroQueue.set(value, run)
+	const done = () => { if (macroQueue.get(value) === run) macroQueue.delete(value) }
+	run.then(done, done)
+	return run
 }
 
 const input = (c) => ({
@@ -47,6 +71,7 @@ const ccuMode = {
 	type: 'dropdown', id: 'mode', label: 'Do', default: 'toggle',
 	choices: [{ id: 'toggle', label: 'Toggle' }, { id: 'on', label: 'On' }, { id: 'off', label: 'Off' }],
 }
+export const REPLAY_CHANNELS = [{ id: 'A', label: 'A' }, { id: 'B', label: 'B' }, { id: 'AB', label: 'A + B' }]
 export const VPTZ_FACES = ['A', 'B', 'C', 'D'].map((f) => ({ id: f, label: `Person ${f}` }))
 export const VPTZ_MOVES = [
 	['left', 'Pan left'], ['right', 'Pan right'], ['up', 'Tilt up'], ['down', 'Tilt down'], ['in', 'Zoom in'], ['out', 'Zoom out'],
@@ -58,6 +83,14 @@ export function vptzMove(dir) {
 		in: ['VirtualPTZZoom', 1], out: ['VirtualPTZZoom', -1],
 	}[dir] ?? ['VirtualPTZPan', 1]
 }
+/**
+ * The function for ME 2's Auto: its own effect by name (`me2.effect` in the state). HongMix has no "ME 2 Auto", and
+ * QuickPlay needs an Input: ME 2's Preview as the module last heard it, which may be the one before. An effect
+ * without Input takes the Preview HongMix has now, with ME 2's own duration. Not known: Fade. Only names from this
+ * list ("FadeToBlack" would black ME 2 out).
+ */
+const ME2_EFFECTS = ['Fade', 'Merge', 'Wipe', 'Slide', 'Fly', 'CrossZoom', 'Zoom']
+export const me2AutoFunction = (state) => ME2_EFFECTS.find((e) => e === state?.me2?.effect) ?? 'Fade'
 /** No input = HongMix uses the selected Virtual PTZ. */
 const withInput = (input, p = {}) => (input ? { input, ...p } : p)
 const vptzInput = (c, allowSelected = true) => ({
@@ -69,18 +102,40 @@ const vptzInput = (c, allowSelected = true) => ({
 	allowCustom: true,
 })
 
-/** `send(fn, { input, value, player })` calls the API; `call(fn, params)` is the same for generated actions. */
-export function actionDefinitions(state, send, call, log) {
+/** `send(fn, { input, value, player })` calls the API; `call(fn, params)` is the same for generated actions.
+ *  `getState()`: the state when a button is pressed (`state` is the one the definitions were made with). */
+export function actionDefinitions(state, send, call, log, getState = () => state) {
 	const c = choices(state)
 	const simple = (name, fn, value) => ({ name, options: [], callback: () => send(fn, value ? { value } : {}) })
 	// Video Cue: which player (1 = the first; buttons made before players existed play player 1)
 	const cuePlayer = { type: 'number', id: 'player', label: 'Video Cue player', default: 1, min: 1, max: 8 }
 	const cue = (name, fn) => ({ name, options: [cuePlayer], callback: (a) => send(fn, { player: a.options.player || 1 }) })
-	const rch = { type: 'dropdown', id: 'channel', label: 'Channel', choices: [{ id: 'A', label: 'A' }, { id: 'B', label: 'B' }], default: 'A' }
+	const rch = { type: 'dropdown', id: 'channel', label: 'Channel', choices: REPLAY_CHANNELS, default: 'A' }
 	const vars = async (v, context) => {
 		let s = String(v ?? '')
 		if (s.includes('$(') && context?.parseVariablesInString) s = await context.parseVariablesInString(s)
 		return s.trim()
+	}
+	// Replay Delay: 'AB' = the channels in Delay mode (none known yet: both, and HongMix says why not)
+	const delayChannels = (ch) => {
+		if (ch !== 'AB') return [ch]
+		const on = replayDelays(getState(), 'AB').map((d) => d.channel)
+		return on.length ? on : ['A', 'B']
+	}
+	const eachDelay = async (channels, fn, value) => {
+		for (const [k, Channel] of channels.entries()) await send(fn, value ? { Channel, value } : { Channel }, { keepError: k > 0 })
+	}
+	/** One channel: HongMix toggles. Both: one direction for both, so they can't end up opposite. */
+	const toggled = (channels, value, isOn) => {
+		if (channels.length < 2 || (value && value !== 'Toggle')) return value
+		return channels.every((ch) => isOn(replayDelay(getState(), ch) ?? {})) ? 'Off' : 'On'
+	}
+	const delayTime = (label) => ({ type: 'textinput', id: 'seconds', label, default: '600', useVariables: true })
+	const readDelay = async (text, context) => {
+		const t = await vars(text, context)
+		const s = delaySeconds(t)
+		if (s === null) log?.('warn', `Delay not sent: "${t}" is not a time (600, 10:00 or 1:30:00)`)
+		return s
 	}
 	const ccuCam = ccuCameraOption(c)
 	const ccuPush = (name, fn) => ({ name, options: [ccuCam], callback: (a) => send(fn, { input: a.options.camera }) })
@@ -181,41 +236,59 @@ export function actionDefinitions(state, send, call, log) {
 			options: [{ type: 'textinput', id: 'clip', label: 'Clip number (empty = last clip)', default: '' }],
 			callback: (a) => send('ReplayToVideoCue', a.options.clip ? { value: a.options.clip } : {}),
 		},
-		// Replay Delay (HongMix 3.0.2): channel A / B
+		// Replay Delay (HongMix 3.0.2): channel A, B or both. Each channel gets its own call, so each refusal is in the log.
 		replay_delay_mode: {
 			name: 'Replay: mode (Replay / Delay)',
 			options: [rch, { type: 'dropdown', id: 'mode', label: 'Mode', choices: [{ id: 'On', label: 'Delay' }, { id: 'Off', label: 'Replay' }, { id: 'Toggle', label: 'Toggle' }], default: 'On' }],
-			callback: (a) => send('ReplayDelayMode', { Channel: a.options.channel, value: a.options.mode }),
+			callback: (a) => {
+				const chs = a.options.channel === 'AB' ? ['A', 'B'] : [a.options.channel]
+				return eachDelay(chs, 'ReplayDelayMode', toggled(chs, a.options.mode, (d) => d.mode === 'delay'))
+			},
 		},
 		replay_delay_set: {
-			name: 'Replay: Delay — set delay (seconds; never more than the buffer keeps)',
-			options: [rch, { type: 'textinput', id: 'seconds', label: 'Delay (seconds, 0 = LIVE)', default: '600', useVariables: true }],
-			callback: async (a, context) => send('ReplayDelaySet', { Channel: a.options.channel, value: await vars(a.options.seconds, context) }),
+			name: 'Replay: Delay — set delay (never more than the buffer keeps)',
+			options: [rch, delayTime('Delay (seconds, m:ss or h:mm:ss; 0 = LIVE)')],
+			callback: async (a, context) => {
+				const s = await readDelay(a.options.seconds, context)
+				if (s !== null) return eachDelay(delayChannels(a.options.channel), 'ReplayDelaySet', String(s))
+			},
 		},
 		replay_delay_live: {
-			name: 'Replay: Delay — LIVE (no delay)',
+			name: 'Replay: Delay — LIVE (no delay; at once, also on air)',
 			options: [rch],
-			callback: (a) => send('ReplayDelayLive', { Channel: a.options.channel }),
+			callback: (a) => eachDelay(delayChannels(a.options.channel), 'ReplayDelayLive'),
 		},
 		replay_delay_hold: {
 			name: 'Replay: Delay — Hold (the delay grows) / resume',
 			options: [rch, { type: 'dropdown', id: 'hold', label: 'Hold', choices: [{ id: '', label: 'Toggle' }, { id: 'On', label: 'Hold' }, { id: 'Off', label: 'Resume' }], default: '' }],
-			callback: (a) => send('ReplayDelayHold', a.options.hold ? { Channel: a.options.channel, value: a.options.hold } : { Channel: a.options.channel }),
+			callback: (a) => {
+				const chs = delayChannels(a.options.channel)
+				return eachDelay(chs, 'ReplayDelayHold', toggled(chs, a.options.hold, (d) => d.held))
+			},
 		},
 		replay_delay_nudge: {
 			name: 'Replay: Delay — nudge (−10 s / +10 s)',
 			options: [rch, { type: 'number', id: 'seconds', label: 'Seconds (+ = more delay)', default: 10, min: -3600, max: 3600 }],
-			callback: (a) => send('ReplayDelayNudge', { Channel: a.options.channel, value: String(a.options.seconds) }),
+			callback: (a) => eachDelay(delayChannels(a.options.channel), 'ReplayDelayNudge', String(a.options.seconds)),
 		},
 		replay_delay_lock: {
 			name: 'Replay: Delay — lock',
 			options: [rch, { type: 'dropdown', id: 'lock', label: 'Lock', choices: [{ id: 'Toggle', label: 'Toggle' }, { id: 'On', label: 'Lock' }, { id: 'Off', label: 'Unlock' }], default: 'Toggle' }],
-			callback: (a) => send('ReplayDelayLock', { Channel: a.options.channel, value: a.options.lock }),
+			callback: (a) => {
+				const chs = delayChannels(a.options.channel)
+				return eachDelay(chs, 'ReplayDelayLock', toggled(chs, a.options.lock, (d) => d.locked))
+			},
 		},
 		replay_delay_both: {
-			name: 'Replay: Delay — same delay on both channels (seconds)',
-			options: [{ type: 'textinput', id: 'seconds', label: 'Delay (seconds)', default: '600', useVariables: true }],
-			callback: async (a, context) => send('ReplayDelayBoth', { value: await vars(a.options.seconds, context) }),
+			name: 'Replay: Delay — same delay on both channels',
+			options: [delayTime('Delay (seconds, m:ss or h:mm:ss)')],
+			callback: async (a, context) => {
+				const s = await readDelay(a.options.seconds, context)
+				if (s === null) return
+				// HongMix answers OK when only one channel took it: say which one did not
+				for (const d of replayDelays(getState(), 'AB')) if (d.locked) log?.('warn', `ReplayDelayBoth: Channel ${d.channel} is locked`)
+				return send('ReplayDelayBoth', { value: String(s) })
+			},
 		},
 		vc_go: cue('Video Cue: GO (next cue)', 'VideoCueGo'),
 		vc_stop: cue('Video Cue: STOP (fade out)', 'VideoCueStop'),
@@ -270,7 +343,7 @@ export function actionDefinitions(state, send, call, log) {
 			callback: (a) => send('CutDirect', { input: a.options.input, Mix: 1 }),
 		},
 		me2_cut: { name: 'ME 2: Cut', options: [], callback: () => send('Cut', { Mix: 1 }) },
-		me2_auto: { name: 'ME 2: Auto (its own transition)', options: [], callback: () => send('Fade', { Mix: 1 }) },
+		me2_auto: { name: 'ME 2: Auto (its own transition)', options: [], callback: () => send(me2AutoFunction(getState()), { Mix: 1 }) },
 		me2_overlay: {
 			name: 'ME 2: overlay on / off (1–4)',
 			options: [{ type: 'dropdown', id: 'channel', label: 'Channel', choices: c.overlays.slice(0, 4), default: '1' }, {
@@ -291,6 +364,18 @@ export function actionDefinitions(state, send, call, log) {
 		},
 		master_ftb: simple('Master: fade to black (both MEs, toggle)', 'MasterFadeToBlack'),
 		// Virtual PTZ (HongMix 3.0.0+): Input empty = the Virtual PTZ selected in HongMix
+		// The Macro Panel stands on its own: a button here only presses key N there
+		macro_press: {
+			name: 'Macro Panel: press a key',
+			options: [
+				{ type: 'number', id: 'page', label: 'Page (1 = the first)', default: 1, min: 1, max: 50 },
+				{ type: 'number', id: 'key', label: 'Key (left to right, top to bottom)', default: 1, min: 1, max: 160 },
+				{ type: 'dropdown', id: 'mode', label: 'As', default: 'MacroPress', choices: [
+					{ id: 'MacroPress', label: 'Press and let go' }, { id: 'MacroPanelOn', label: 'Down (use Up on release)' },
+					{ id: 'MacroPanelOff', label: 'Up' }, { id: 'MacroHold', label: 'Hold steps' }] },
+			],
+			callback: (a) => macroPress(send, a.options.mode || 'MacroPress', `${a.options.page}/${a.options.key}`),
+		},
 		vptz_select: {
 			name: 'Virtual PTZ: select (joystick / buttons without an input work on it)',
 			options: [vptzInput(c, false)],

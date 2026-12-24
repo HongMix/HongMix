@@ -6,6 +6,7 @@ export function applyPatch(state, patch) {
 	if (!state || typeof state !== 'object') state = {}
 	const shrunk = new Set() // lists that lost something under them
 	const emptied = new Set() // containers this patch removed fields from
+	const given = new Set() // containers this patch sent as a value ([] or {}): there, also when empty
 	for (const [path, value] of Object.entries(patch ?? {})) {
 		const parts = path.split('.')
 		let node = state
@@ -31,11 +32,20 @@ export function applyPatch(state, patch) {
 				shrunk.add(node)
 			} else delete node[last]
 			emptied.add(node)
-		} else node[last] = value
+		} else {
+			node[last] = value
+			if (value && typeof value === 'object') given.add(value)
+		}
 	}
 	// A list that got shorter: all leaves of its last entries came as null. Drop the entries this patch
-	// emptied from the end (an entry that was sent empty, e.g. {}, stays: HongMix sends that as a value).
-	const gone = (v) => v === undefined || (emptied.has(v) && typeof v === 'object' && Object.keys(v).length === 0)
+	// emptied from the end, also when only emptied lists / objects are left inside (a MultiLayout's `scenes`).
+	// An entry that was sent empty, e.g. {}, stays: HongMix sends that as a value.
+	const gone = (v) => {
+		if (v === undefined) return true
+		if (v === null || typeof v !== 'object' || given.has(v)) return false
+		const inside = Object.values(v)
+		return inside.length ? inside.every(gone) : emptied.has(v)
+	}
 	for (const a of [...shrunk].reverse()) {
 		while (a.length && gone(a[a.length - 1])) {
 			emptied.add(a)

@@ -1,5 +1,5 @@
 import { combineRgb } from '@companion-module/base'
-import { choices, ccuCameraOption, ccuControlOption } from './actions.js'
+import { choices, ccuCameraOption, ccuControlOption, REPLAY_CHANNELS } from './actions.js'
 import { feedbackState } from './state.js'
 import { FEATURES } from './features.js'
 import { compare, inputStateFields, valueAt } from './functions.js'
@@ -21,7 +21,7 @@ export function feedbackDefinitions(self) {
 	const vcCue = { type: 'dropdown', id: 'cue', label: 'Cue (names: player 1; a number works for any player)', choices: c.cues, default: '1', allowCustom: true }
 	const feature = { type: 'dropdown', id: 'feature', label: 'Feature', choices: FEATURES, default: 'hyperdeck', allowCustom: true }
 	const dataSource = { type: 'textinput', id: 'source', label: 'Data source name (empty = any source)', default: '' }
-	const replayCh = { type: 'dropdown', id: 'channel', label: 'Channel', choices: [{ id: 'A', label: 'A' }, { id: 'B', label: 'B' }], default: 'A' }
+	const replayCh = { type: 'dropdown', id: 'channel', label: 'Channel', choices: REPLAY_CHANNELS, default: 'A' }
 	const defs = {
 		program: fb('Input is on Program', RED, [input]),
 		preview: fb('Input is on Preview', GREEN, [input]),
@@ -95,6 +95,24 @@ export function feedbackDefinitions(self) {
 		replay_delay_held: fb('Replay: Delay is held (delay growing)', YELLOW, [replayCh]),
 		replay_delay_live: fb('Replay: Delay is at LIVE (no delay)', RED, [replayCh]),
 		replay_delay_locked: fb('Replay: Delay is locked', ORANGE, [replayCh]),
+		replay_delay_on_air: fb('Replay: Delay goes out (Program or Output 2–4)', RED, [replayCh]),
+		replay_delay_building: fb('Replay: Delay is building up (the picture waits)', YELLOW, [replayCh]),
+		replay_delay_running: fb('Replay: Delay runs at its set time', GREEN, [replayCh]),
+		replay_delay_warning: fb('Replay: Delay has a warning', ORANGE, [replayCh]),
+		replay_recording: fb('Replay: recording', RED),
+		captions: fb('Live Captions are running', GREEN),
+		// alerts (HongMix 3.0.2+; read every few seconds, see the connection's "Read alerts every")
+		frame_loss: fb('Alert: frames are being lost', RED, [
+			{ type: 'dropdown', id: 'when', label: 'When', default: 'losing',
+				choices: [{ id: 'losing', label: 'Losing now' }, { id: 'any', label: 'Losing now or lost before (until OK in HongMix)' }] },
+		]),
+		recording_stopped: fb('Alert: a recording stopped (it should run and does not write)', RED, [
+			{ type: 'dropdown', id: 'kind', label: 'Which', default: '',
+				choices: [{ id: '', label: 'Any' }, { id: 'recording', label: 'Recording' }, { id: 'multiCorder', label: 'MultiCorder' }, { id: 'replay', label: 'Replay' }] },
+		]),
+		encoder_load: fb('Alert: encoder load is above', ORANGE, [
+			{ type: 'number', id: 'percent', label: '% of what this Mac can do', default: 100, min: 1, max: 1000 },
+		]),
 		data_freeze: fb('Data: freeze while on air is on', RED, [dataSource]),
 	}
 	for (const [id, d] of Object.entries(defs)) d.callback = (f) => feedbackState(self.state, id, f.options)
