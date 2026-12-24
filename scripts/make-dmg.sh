@@ -156,9 +156,38 @@ cp -R "$SA" "$ROOT/Applications/"
 COMP="$(mktemp -d)/comp.plist"
 pkgbuild --analyze --root "$ROOT" "$COMP" >/dev/null
 /usr/libexec/PlistBuddy -c "Set :0:BundleIsRelocatable false" "$COMP" 2>/dev/null || true
-pkgbuild --root "$ROOT" --component-plist "$COMP" --install-location / \
+# The app belongs to whoever installs it (like dragging it from the DMG), or "Update Now" could not replace it later
+PKGS="$(mktemp -d)"
+cat > "$PKGS/postinstall" <<'POST'
+#!/bin/sh
+A="${2%/}/Applications/HongMix.app"
+U="$(/usr/bin/stat -f %Su /dev/console)"
+case "$U" in ""|root|loginwindow|_*) exit 0 ;; esac
+# only for an administrator: anyone else must not end up owning an app that others on this Mac use
+/usr/sbin/dseditgroup -o checkmember -m "$U" admin >/dev/null 2>&1 || exit 0
+[ -d "$A" ] && [ ! -L "$A" ] && /usr/sbin/chown -R -h "$U:admin" "$A"
+exit 0
+POST
+chmod 755 "$PKGS/postinstall"
+pkgbuild --root "$ROOT" --scripts "$PKGS" --component-plist "$COMP" --install-location / \
   --identifier com.hongseunghoon.HongMix.pkg --version "$VERSION" "$DIST/${PRODUCT}-${VERSION}.pkg" >/dev/null
-rm -rf "$ROOT"
+rm -rf "$ROOT" "$PKGS"
+
+echo "==> 자동 업데이트 서명 (HongMix-update.json)"
+# "지금 업데이트"는 이 서명이 있는 DMG만 설치합니다. 키는 이 맥에만 있고 저장소에 넣지 않습니다.
+# DMG를 다시 만들거나 고치면 이 파일도 다시 만들어야 합니다. 릴리스에는 DMG와 함께 올립니다.
+UPDATE_KEY="${HONGMIX_UPDATE_KEY:-$(cd .. && pwd)/HongMIX-signing/update-ed25519.key}"
+if [ -f "$UPDATE_KEY" ]; then
+  US="$(mktemp -d)"
+  swiftc -O -module-cache-path "$US/mc" -o "$US/update-sign" scripts/update-sign/main.swift Sources/App/Engine/UpdatePackage.swift Sources/App/Engine/UpdateCheck.swift
+  PB() { /usr/libexec/PlistBuddy -c "Print $1" "$SA/Contents/Info.plist"; }
+  "$US/update-sign" sign "$UPDATE_KEY" "$DMG" "$VERSION" "$(PB CFBundleVersion)" "$(PB CFBundleIdentifier)" "$(PB LSMinimumSystemVersion)" "$DIST/HongMix-update.json"
+  "$US/update-sign" verify "$DMG" "$DIST/HongMix-update.json" "$VERSION" "$(PB CFBundleIdentifier)"
+  rm -rf "$US"
+else
+  rm -f "$DIST/HongMix-update.json"
+  echo "  경고: 서명 키 없음 ($UPDATE_KEY) — 이 버전은 자동으로 설치되지 않고 다운로드 페이지만 열립니다."
+fi
 
 # 설명서도 dist 폴더에 같이
 [ -f docs/HongMix-설명서.txt ] && cp docs/HongMix-설명서.txt "$DIST/"

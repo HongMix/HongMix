@@ -244,6 +244,27 @@ cat > "$BS/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 codesign --force --sign "$SIGN_ID" "$BS" >>"$LOG" 2>&1
+# Updater (Sources/Updater): copied out of the app to swap it for a new version, so it stands alone
+UPD="$APP/Contents/Helpers/HongMix Updater.app"
+rm -rf "$UPD"; mkdir -p "$UPD/Contents/MacOS"
+swiftc -swift-version 5 -O -sdk "$SDK" -target arm64-apple-macos14.0 -module-name HongMixUpdater -module-cache-path "$PWD/build/module-cache" -file-prefix-map "$PWD"=. \
+  -o "$UPD/Contents/MacOS/HongMix Updater" Sources/Updater/main.swift Sources/App/Engine/UpdatePlan.swift >>"$LOG" 2>&1 || fail
+strip -S -x "$UPD/Contents/MacOS/HongMix Updater"
+cat > "$UPD/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>HongMix Updater</string>
+<key>CFBundleIdentifier</key><string>com.hongseunghoon.HongMix.updater</string>
+<key>CFBundleName</key><string>HongMix Updater</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>LSUIElement</key><string>1</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+</dict></plist>
+PLIST
+codesign --force --sign "$SIGN_ID" "$UPD" >>"$LOG" 2>&1
 if [ -f ThirdParty/omt/libomt.dylib ] && [ -f ThirdParty/omt/libvmx.dylib ]; then
   # OMT (Open Media Transport, MIT): loaded at runtime by mc_omt.c; libomt finds libvmx next to it
   mkdir -p "$APP/Contents/Frameworks"
