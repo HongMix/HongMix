@@ -330,16 +330,30 @@ const allDelays = (state, channel, test) => {
 	return list.length > 0 && list.every((d) => !!test(d))
 }
 
+/** The input number an "Input" option means, as HongMix reads it: a number, a key, or the name (any case).
+ *  '' = 0, unknown = NaN (never matches). */
+export function inputNumber(state, ref) {
+	const s = String(ref ?? '').trim()
+	if (!s) return 0
+	const list = state?.inputs ?? []
+	const low = s.toLowerCase()
+	const named = list.find((i) => String(i.name ?? '').toLowerCase() === low)
+	if (/^\d+$/.test(s) && (Number(s) <= list.length || !named)) return Number(s)
+	const found = list.find((i) => String(i.key ?? '').toLowerCase() === low) ?? named
+	return found ? found.number : NaN
+}
+
 /** Boolean feedback answers, by feedback id. `o` = the feedback's options. */
 export function feedbackState(state, id, o = {}) {
 	if (!state) return false
+	const input = () => inputNumber(state, o.input)
 	switch (id) {
 		case 'program':
-			return state.program === Number(o.input)
+			return state.program === input()
 		case 'preview':
-			return state.preview === Number(o.input)
+			return state.preview === input()
 		case 'tally': // on air in any way (Program, overlay, layer, MultiLayout box)
-			return state.inputs?.find((i) => i.number === Number(o.input))?.tally === 1
+			return state.inputs?.find((i) => i.number === input())?.tally === 1
 		case 'overlay':
 			return !!state.overlays?.find((x) => x.channel === Number(o.channel))?.on
 		case 'recording':
@@ -351,9 +365,9 @@ export function feedbackState(state, id, o = {}) {
 		case 'ftb':
 			return !!state.ftb
 		case 'muted':
-			return !!state.inputs?.find((i) => i.number === Number(o.input))?.muted
+			return !!state.inputs?.find((i) => i.number === input())?.muted
 		case 'ptz_tracking':
-			return !!state.inputs?.find((i) => i.number === Number(o.input))?.ptzTracking
+			return !!state.inputs?.find((i) => i.number === input())?.ptzTracking
 		case 'vc_live':
 			return (cuePlayer(state, o.player)?.live ?? 0) > 0
 		case 'vc_cue_live':
@@ -365,10 +379,11 @@ export function feedbackState(state, id, o = {}) {
 			const a = state.aux?.find((x) => x.aux === Number(o.aux))
 			if (!a) return false
 			const s = String(o.source ?? '')
-			return /^\d+$/.test(s) ? a.input === Number(s) : a.source.toLowerCase() === s.toLowerCase()
+			if (/^\d+$/.test(s)) return a.input === inputNumber(state, s)
+			return a.source.toLowerCase() === s.toLowerCase() || (a.input > 0 && a.input === inputNumber(state, s))
 		}
 		case 'ml_scene':
-			return state.multiLayouts?.find((m) => m.input === Number(o.input))?.scene === Number(o.scene)
+			return state.multiLayouts?.find((m) => m.input === input())?.scene === Number(o.scene)
 		case 'talent_running':
 			return !!state.talent?.running
 		case 'talent_phase':
@@ -383,9 +398,9 @@ export function feedbackState(state, id, o = {}) {
 		case 'me2_on':
 			return !!state.me2?.on
 		case 'me2_program':
-			return !!state.me2?.on && state.me2.program === Number(o.input)
+			return !!state.me2?.on && state.me2.program === input()
 		case 'me2_preview':
-			return !!state.me2?.on && state.me2.preview === Number(o.input)
+			return !!state.me2?.on && state.me2.preview === input()
 		case 'me2_ftb':
 			return !!state.me2?.on && !!state.me2.ftb
 		case 'master_ftb':
@@ -490,7 +505,8 @@ export function feedbackState(state, id, o = {}) {
 /** A Virtual PTZ entry by input number; '' / 0 = the one selected in HongMix. */
 export function vptzOf(state, input) {
 	const list = state?.virtualPTZ ?? []
-	const n = Number(input)
+	const n = inputNumber(state, input)
+	if (Number.isNaN(n)) return undefined
 	return n ? list.find((x) => x.input === n) : list.find((x) => x.selected)
 }
 

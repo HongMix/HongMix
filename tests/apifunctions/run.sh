@@ -1,10 +1,12 @@
 #!/bin/bash
 # 2.9.5: docs/api/functions.json against the code (every function covered, typed fields in step) and its
-# `state` paths against the keys /api/state really has (CompanionState, APIState, MixEffectsAPI, CCUAPI).
+# `state` paths against the keys /api/state really has (CompanionState, APIState, MixEffectsAPI, CCUAPI), and no
+# `case` label twice in one switch of APIFunctions.swift (the second would be dead code).
 #   bash tests/apifunctions/run.sh
 set -e
 cd "$(dirname "$0")/../.."
 python3 -I scripts/gen-functions.py --check
+python3 -I tests/apifunctions/duplicate_cases.py
 python3 -I - <<'PY'
 import json, re, sys
 keys = set()

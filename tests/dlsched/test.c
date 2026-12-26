@@ -116,17 +116,22 @@ int main(void) {
     mc_dl_sched_completed(&q, 77, MC_DL_DONE_COMPLETED);
     CHECK(q.refs[0] == 0 && q.refs[1] == 0 && q.late == 1 && q.dropped == 1 && q.flushed == 1, "completion counting");
 
-    // hotplug device matching
-    const char *list = "1: DeckLink Mini Monitor 4K\n2: DeckLink Duo (1)\n3: DeckLink Duo (2)\n4: DeckLink Duo (1)\n";
-    CHECK(mc_dl_match_device(list, "DeckLink Mini Monitor 4K", 0) == 0, "match first");
-    CHECK(mc_dl_match_device(list, "DeckLink Duo (2)", 7) == 2, "match by name, index moved");
-    CHECK(mc_dl_match_device(list, "DeckLink Duo (1)", 3) == 3, "duplicate name: previous index wins");
-    CHECK(mc_dl_match_device(list, "DeckLink Duo (1)", 0) == 1, "duplicate name: else the first");
-    CHECK(mc_dl_match_device(list, "DeckLink Duo", 1) == -1, "prefix is not a match");
-    CHECK(mc_dl_match_device(list, "UltraStudio", 0) == -1, "absent");
-    CHECK(mc_dl_match_device("", "X", 0) == -1 && mc_dl_match_device(NULL, "X", 0) == -1, "empty list");
-    CHECK(mc_dl_match_device("1: A\n2: B", "B", 0) == 1, "no trailing newline");
-    CHECK(mc_dl_match_device(list, "", 0) == -1, "empty name");
+    // where a saved device is now
+    const char *duo[] = {"Mini Monitor 4K", "Duo (1)", "Duo (2)", "Duo (1)"};
+    const int64_t none[4] = {0}, ids[] = {11, 21, 22, 31}, shared[] = {11, 21, 21, 31};
+    CHECK(mc_dl_pick(duo, none, 4, "Mini Monitor 4K", 0, 0) == 0, "same place");
+    CHECK(mc_dl_pick(duo, none, 4, "Duo (2)", 0, 7) == 2, "by name, place moved");
+    CHECK(mc_dl_pick(duo, none, 4, "Duo (1)", 0, 3) == 3, "two of one name, no ids: the one at its place");
+    CHECK(mc_dl_pick(duo, none, 4, "Duo (1)", 0, 0) == -1, "two of one name, neither at its place: not certain, none");
+    CHECK(mc_dl_pick(duo, none, 4, "Duo", 0, 1) == -1, "the start of a name is not a match");
+    CHECK(mc_dl_pick(duo, none, 4, "UltraStudio", 0, 0) == -1, "absent: never the one at its place");
+    CHECK(mc_dl_pick(duo, none, 0, "X", 0, 0) == -1 && mc_dl_pick(duo, none, 4, "", 0, 0) == -1, "no devices, no name");
+    CHECK(mc_dl_pick(duo, ids, 4, "Duo (1)", 31, 1) == 3, "two of one name: the id decides, not the place");
+    CHECK(mc_dl_pick(duo, ids, 3, "Duo (1)", 31, 1) == -1, "its card is missing: not the other card of that model");
+    CHECK(mc_dl_pick(duo, ids, 4, "Renamed", 22, 0) == 2, "renamed in Desktop Video: the id finds it");
+    CHECK(mc_dl_pick(duo, ids, 4, "Duo (2)", 0, 0) == 2, "saved without an id: by name");
+    CHECK(mc_dl_pick(duo, none, 4, "Duo (2)", 22, 0) == 2, "saved with an id, the driver gives none now: by name");
+    CHECK(mc_dl_pick(duo, shared, 4, "Duo (2)", 21, 1) == 2, "one id for both parts of a card: the name decides");
 
     if (failed) { printf("%d check(s) failed\n", failed); return 1; }
     printf("dlsched: all checks passed\n");

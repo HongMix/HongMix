@@ -1,4 +1,4 @@
-// Renders clock looks to PNG files for a visual check: swiftc ClockFace.swift ClockPainter.swift render.swift; ./render <folder>
+// Renders clock looks to PNG files for a visual check: swiftc ClockFace.swift ClockPainter.swift TitleInk.swift render.swift; ./render <folder>
 import AppKit
 
 let out = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "."

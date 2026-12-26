@@ -9,6 +9,7 @@ func d(_ s: String) -> Data { s.data(using: .utf8)! }
 check(DataFormats.parseCSV("a,b\n1,2\n") == [["a", "b"], ["1", "2"]], "comma CSV")
 check(DataFormats.parseCSV("naam;punten\nAnna;7,5\n") == [["naam", "punten"], ["Anna", "7,5"]], "semicolon CSV keeps decimal commas")
 check(DataFormats.parseCSV("a\tb\n1\t2") == [["a", "b"], ["1", "2"]], "TSV")
+check(DataFormats.parseCSV("name,note\r\nBo,a; b; c; d; e\r\n") == [["name", "note"], ["Bo", "a; b; c; d; e"]], "Windows line ends: separator from the first line only")
 check(DataFormats.parseCSV("\"x, y\";z\n") == [["x, y", "z"]], "quoted separator does not count")
 let tricky = [["Naam", "Quote"], ["Anna", "zei \"hoi\", toen"], ["Bram", "regel 1\nregel 2"], ["C;D", ""]]
 check(DataFormats.parseCSV(DataFormats.csv(tricky)) == tricky, "csv() round trip")
@@ -74,11 +75,33 @@ if CommandLine.arguments.count > 1, let xlsx = FileManager.default.contents(atPa
     check(e2.rows == [["14:00", "Dressuur", "27-11-2026"]], "xlsx time and date formats: \(e2.rows)")
     check((try? DataFormats.parse(xlsx, format: .excel, path: "2"))?.headers == ["Tijd", "Onderdeel", "Datum"], "xlsx sheet by number")
     check((try? DataFormats.parse(xlsx, format: .excel, path: "Bestaat niet")) == nil, "xlsx: unknown sheet is an error")
+    // the cell's own time format: seconds, elapsed hours, fractions; plain h:mm as before
+    let e3 = try! DataFormats.parse(xlsx, format: .excel, path: "Tijden", hasHeader: false)
+    check(e3.rows == [["14:00:02", "01:23", "25:00:05", "01:23.50", "01:23", "14:00:02"]], "xlsx time formats: \(e3.rows)")
 } else {
     check(false, "xlsx fixture missing (run through run.sh)")
 }
 check(DataFormats.columnIndex("A1") == 0 && DataFormats.columnIndex("AB12") == 27, "cell column letters")
 check(DataFormats.dateKind(code: "[$-413]d-mmm-yy") == .date && DataFormats.dateKind(code: "0.00\"h\"") == nil, "date format codes")
+
+// --- time format codes
+check(["h:mm", "hh:mm", "h:mm AM/PM", "h:mm:ss", "mm:ss", "[h]:mm:ss", "[h]:mm", "[mm]:ss", "mm:ss.0", "h\"h\"mm"].map(DataFormats.timeFormat)
+      == ["HH:mm", "HH:mm", "HH:mm", "HH:mm:ss", "mm:ss", "[h]:mm:ss", "[h]:mm", "[mm]:ss", "mm:ss.S", "HH:mm"], "time formats")
+check(DataFormats.dateKind(code: "[h]:mm") == .time && DataFormats.dateKind(code: "[$-409]0.00") == nil, "elapsed format is a time")
+
+// --- CSV encodings: BOM, UTF-8, Korean Excel (CP949), Western CP1252
+let cp949 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.dosKorean.rawValue)))
+for s in ["이름,점수\r\n김,10", "홍길동", "이,박,최", "선수,팀\n똠방,서울 FC\n김민수,부산", "온도,25°C\n날씨,맑음"] {
+    let got = s.data(using: cp949).map(DataFormats.text)
+    check(got == s, "CP949 \(s) → \(got ?? "nil")")
+}
+for s in ["Naam;Prijs\nRené;€ 5\nZoë;naïve", "Café,Crème brûlée", "Ärger,25°C", "¿Ángel?,España", "ÉTÉ;à la carte;Øre"] {
+    let got = s.data(using: .windowsCP1252).map(DataFormats.text)
+    check(got == s, "CP1252 \(s) → \(got ?? "nil")")
+}
+check(DataFormats.text(Data([0xEF, 0xBB, 0xBF]) + d("김,1")) == "김,1", "UTF-8 BOM")
+check(DataFormats.text(Data([0xFF, 0xFE]) + "김\t1".data(using: .utf16LittleEndian)!) == "김\t1", "UTF-16 LE BOM")
+check(DataFormats.text(Data([0xFE, 0xFF]) + "김\t1".data(using: .utf16BigEndian)!) == "김\t1", "UTF-16 BE BOM")
 
 // --- values
 check(DataFormats.truthy("1") && DataFormats.truthy("Ja") && !DataFormats.truthy("") && !DataFormats.truthy(" nee ")
@@ -196,5 +219,32 @@ check(DataFreshness.of(age: 9, poll: 1, failed: false) == .fresh && DataFreshnes
 check(DataFreshness.of(age: 3, poll: 5, failed: true) == .failed(age: 3), "failed refresh")
 check(DataFreshness.of(age: nil, poll: 5, failed: false) == .stale(age: -1) && DataFreshness.of(age: nil, poll: 5, failed: true) == .failed(age: -1), "never read")
 check(DataFreshness.ageText(12) == "12s" && DataFreshness.ageText(180) == "3m" && DataFreshness.ageText(7200) == "2h" && DataFreshness.ageText(-1) == "–", "age text")
+
+// --- a file that is no text must not reach a title: refused, so the last values stay
+func refused(_ data: Data, _ f: DataFormat = .csv) -> Bool {
+    do { _ = try DataFormats.parse(data, format: f, name: "score.csv"); return false } catch { return error as? DataFormatError == .notText }
+}
+var rubbish = Data(), seed: UInt64 = 5
+for _ in 0..<4000 { seed = seed &* 6364136223846793005 &+ 1442695040888963407; rubbish.append(UInt8(truncatingIfNeeded: seed >> 40)) }
+let pngHead = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 7, 0x80, 0, 0, 4, 0x38, 8, 6, 0, 0, 0])
+let zipHead = Data([0x50, 0x4B, 3, 4, 20, 0, 6, 0, 8, 0, 0, 0, 33, 0, 0x7A, 0x11])
+for f in [DataFormat.auto, .csv, .text] {
+    check(refused(rubbish, f) && refused(pngHead, f) && refused(zipHead, f), "random bytes, PNG and zip as \(f): not a text file")
+}
+check(refused(Data(rubbish.filter { $0 != 0 })), "random bytes without a zero")
+check(refused(Data(repeating: 0, count: 512)), "only zeros")
+check(refused(d("name,pts") + Data([0]) + d("Anna,3")), "a zero inside")
+for (what, data) in [("UTF-16 LE without BOM", "naam,punten\nAnna,김3\n".data(using: .utf16LittleEndian)!), ("UTF-16 BE without BOM", "naam,punten\nAnna,김3\n".data(using: .utf16BigEndian)!),
+                     ("UTF-16 LE with BOM", Data([0xFF, 0xFE]) + "naam,punten\nAnna,김3\n".data(using: .utf16LittleEndian)!), ("zeros after the text", d("naam,punten\nAnna,김3\n") + Data(repeating: 0, count: 9))] {
+    let t = try? DataFormats.parse(data, format: .csv, name: "a.csv")
+    check(t?.headers == ["naam", "punten"] && t?.rows.first == ["Anna", "김3"], "\(what) is read: \(String(describing: t))")
+}
+check((try? DataFormats.parse(d("1,2") + Data([0]), format: .csv, hasHeader: false))?.rows == [["1", "2"]], "a short text with one zero after it")
+check(!refused(Data([0x02]) + d("12:34 1 0") + Data([0x03, 0x0D, 0x0A])), "a scoreboard line between STX and ETX is text")
+check(!refused(d("a,b\r\n1,2\r\n") + Data([0x1A])) && !refused(d("")) && !refused(Data([0x43, 0x61, 0x66, 0xE9, 0x2C, 0x31])), "Ctrl-Z at the end, an empty file, Latin-1")
+for e in [cp949, String.Encoding.shiftJIS, .windowsCP1250, .isoLatin1, .macOSRoman] {
+    let s = e == cp949 ? "이름,점수\n홍길동,3" : e == .shiftJIS ? "名前,点\n山田,3" : "Café,1\nZoë,3"
+    if let b = s.data(using: e) { check(!refused(b), "\(e) is not refused") }
+}
 
 if failures == 0 { print("datasources test: PASS") } else { print("datasources test: \(failures) FAILED"); exit(1) }

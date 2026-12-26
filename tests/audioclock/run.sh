@@ -16,6 +16,6 @@ cat > "$OUT/bridge.h" <<'H'
 H
 swiftc -O -swift-version 5 -module-cache-path "$OUT/mcache" -ISources/Core -import-objc-header "$OUT/bridge.h" \
   -o "$OUT/audioclock_test" \
-  Sources/App/Engine/MediaBuffers.swift Sources/App/Engine/CanvasFormat.swift tests/audioclock/main.swift "$OUT/mc_audio_ring.o" \
+  Sources/App/Engine/MediaBuffers.swift Sources/App/Engine/TitleInk.swift Sources/App/Engine/CanvasFormat.swift tests/audioclock/main.swift "$OUT/mc_audio_ring.o" \
   "$OUT/mc_pixel.o" "$OUT/trace_stub.o" $(pkg-config --libs libswscale libavutil)
 "$OUT/audioclock_test"

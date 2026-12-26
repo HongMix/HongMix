@@ -445,7 +445,7 @@ export default [
 	{
 		"name": "SetMultiCorder",
 		"category": "Recording",
-		"en": "Ticks or unticks the input for MultiCorder (anything but Off = on).",
+		"en": "Ticks or unticks the input for MultiCorder (anything but Off = on). Takes effect at the next start.",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -530,7 +530,7 @@ export default [
 	{
 		"name": "SetOutputOrientation",
 		"category": "Recording",
-		"en": "Rotates an output and optionally flips it horizontally (h) or vertically (v).",
+		"en": "Rotates an output and optionally flips it horizontally (h) or vertically (v). Takes effect at the next start.",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -590,7 +590,7 @@ export default [
 	{
 		"name": "SetRecordingFormat",
 		"category": "Recording",
-		"en": "Sets a recording's size (smaller than the project) and frame rate (same or half), from the next start.",
+		"en": "Sets a recording's size (smaller than the project) and frame rate (same or half). Takes effect at the next start.",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -605,7 +605,7 @@ export default [
 	{
 		"name": "SetRecordAudioTracks",
 		"category": "Recording",
-		"en": "Records the listed buses as extra audio tracks in every recording.",
+		"en": "Records the listed buses as extra audio tracks in every recording. Refused while any recording is running.",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -620,7 +620,7 @@ export default [
 	{
 		"name": "SetRecordBackup",
 		"category": "Recording",
-		"en": "Sets a backup recording folder for every recording output (next start).",
+		"en": "Sets a backup recording folder for every recording output. Takes effect at the next start.",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -635,7 +635,7 @@ export default [
 	{
 		"name": "SetRecordSpill",
 		"category": "Recording",
-		"en": "Continues recording on another disk when the main disk is full (next start).",
+		"en": "Continues recording on another disk when the main disk is full. Takes effect at the next start.",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -670,7 +670,7 @@ export default [
 	{
 		"name": "SetDelay",
 		"category": "Recording",
-		"en": "Sets the broadcast delay of all stream and recording outputs (up to 6 hours, from the next start).",
+		"en": "Sets the broadcast delay of all stream and recording outputs (up to 6 hours). Takes effect at the next start.",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -748,7 +748,7 @@ export default [
 	{
 		"name": "StopStreaming",
 		"category": "Streaming",
-		"en": "Stops the stream outputs (Value as StartStreaming).",
+		"en": "Stops the stream outputs (Value as StartStreaming). Note: Value=0 stops every stream that sends Output 1, not only the first one (also a stream whose name ends in 0).",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -848,7 +848,7 @@ export default [
 	{
 		"name": "StreamingSetURL",
 		"category": "Streaming",
-		"en": "Sets the server of stream output index (0-based, default 0); srt:// sets an SRT address, anything else an RTMP server. Adds a stream output if there is none.",
+		"en": "Sets the server of stream output index (0-based, default 0); srt:// sets an SRT address, anything else an RTMP server. Adds a stream output if there is none. Takes effect at the next start.",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -863,7 +863,7 @@ export default [
 	{
 		"name": "StreamingSetKey",
 		"category": "Streaming",
-		"en": "Sets the stream key.",
+		"en": "Sets the stream key. Takes effect at the next start.",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -878,7 +878,7 @@ export default [
 	{
 		"name": "StreamingSetUsername",
 		"category": "Streaming",
-		"en": "Sets the RTMP user name.",
+		"en": "Sets the RTMP user name. Takes effect at the next start.",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -893,7 +893,7 @@ export default [
 	{
 		"name": "StreamingSetPassword",
 		"category": "Streaming",
-		"en": "Sets the RTMP password.",
+		"en": "Sets the RTMP password. Takes effect at the next start.",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -908,7 +908,7 @@ export default [
 	{
 		"name": "StreamingSetVerifyTLS",
 		"category": "Streaming",
-		"en": "Turns TLS certificate checking for RTMPS/HTTPS on or off (default On). Off only for a server with a self-signed certificate.",
+		"en": "Turns TLS certificate checking for RTMPS/HTTPS on or off (default On). Off only for a server with a self-signed certificate. Takes effect at the next start.",
 		"scope": "all",
 		"safe": true,
 		"args": [
@@ -6128,6 +6128,25 @@ export default [
 		]
 	},
 	{
+		"name": "ReplayDelaySoundOnly",
+		"category": "Replay",
+		"en": "While Program, ME 2 or Preview shows a Delay, outputs of that picture with Master sound send only the Delay's sound (off by default; saved with the project).",
+		"scope": "all",
+		"safe": true,
+		"args": [
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": false,
+				"values": [
+					"On",
+					"Off",
+					"Toggle"
+				]
+			}
+		]
+	},
+	{
 		"name": "ReplayTrimIn",
 		"category": "Replay",
 		"en": "Moves the IN point of a saved clip by seconds (+ = later). Value2 empty = the last clip.",
@@ -10211,6 +10230,28 @@ export default [
 				"type": "text",
 				"optional": false,
 				"format": "ms (0 = off, ≤ 60000)"
+			}
+		]
+	},
+	{
+		"name": "TestUpdate",
+		"category": "System",
+		"en": "Does what the update bar's buttons do; state reports the updater's state.",
+		"scope": "this Mac only",
+		"safe": false,
+		"args": [
+			{
+				"name": "Value",
+				"type": "enum",
+				"optional": false,
+				"values": [
+					"state",
+					"start",
+					"cancel",
+					"install",
+					"later",
+					"back"
+				]
 			}
 		]
 	}

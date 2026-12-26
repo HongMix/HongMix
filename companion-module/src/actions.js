@@ -290,6 +290,11 @@ export function actionDefinitions(state, send, call, log, getState = () => state
 				return send('ReplayDelayBoth', { value: String(s) })
 			},
 		},
+		replay_delay_sound_only: {
+			name: "Replay: Delay — Program sends only the Delay's sound while it shows one",
+			options: [{ type: 'dropdown', id: 'on', label: "Delay's sound only", choices: [{ id: 'Toggle', label: 'Toggle' }, { id: 'On', label: 'On' }, { id: 'Off', label: 'Off' }], default: 'Toggle' }],
+			callback: (a) => send('ReplayDelaySoundOnly', { value: a.options.on }),
+		},
 		vc_go: cue('Video Cue: GO (next cue)', 'VideoCueGo'),
 		vc_stop: cue('Video Cue: STOP (fade out)', 'VideoCueStop'),
 		vc_next: cue('Video Cue: select next cue', 'VideoCueNext'),

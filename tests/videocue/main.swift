@@ -253,6 +253,9 @@ do {
     check(l.cues[2].path == "/Old/Ads/gone.mp4", "not found: the old path stays")
     var here = VideoCueList(cues: [cue("A")]); here.cues[0].path = "/Here/spot.mp4"
     check(here.relink(using: found, exists: { _ in true }) == 0 && here.cues[0].path == "/Here/spot.mp4", "a file that exists is never relinked")
+    // the app looks for the missing files first, off the main thread, and passes them on
+    var some = l; let gone = Set(some.cues.map(\.path).prefix(1))
+    check(some.relink(using: [], exists: { !gone.contains($0) }) == 0, "nothing to relink with: nothing changes")
 }
 
 // A package: every media file once in Media/, two different files with the same name both kept

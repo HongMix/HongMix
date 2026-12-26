@@ -170,6 +170,64 @@ do {
     check(mp.overlayIDs[0] == nil && !mp.overlayOn[0], "removed input: gone from the Master Overlays")
 }
 
+// An overlay whose title plays its own Out stays until that is over
+do {
+    for fps in [60000.0 / 1001, 50, 25] {
+        let f = 1 / fps
+        func frames(_ out: (seconds: Double, clears: Bool), _ e: OverlayEffect, then: (Int, inout OverlayState) -> Void = { _, _ in }) -> (stay: Int, gone: Int) {
+            var o = [OverlayState(id: logo, target: 1, alpha: 1)]
+            var os = OverlaySettings(); os.effect = e; os.durationMs = 400
+            o[0].leave(out: out, frameDuration: f)
+            var stay = 0, n = 0
+            while o[0].alpha > 0, n < 2000 { n += 1; then(n, &o[0]); OverlayState.fade(&o, [os], frameDuration: f); if o[0].alpha == 1 { stay = n } }
+            return (stay, n)
+        }
+        let out = frames((0.5, true), .fade)
+        check(Double(out.stay) * f >= 0.5 && Double(out.gone) * f <= 0.5 + 5 * f, "Out 0.5 s: full until it is over, then gone at once (\(out))")
+        let none = frames((0, false), .cut)
+        check(none.gone == 1, "no Out, Cut: gone in one frame, as before")
+        let rest = frames((0.5, false), .fade)
+        check(Double(rest.gone) * f >= 0.9 - f && Double(rest.gone) * f <= 0.9 + 5 * f, "something is left: the channel's fade follows")
+        let broken = frames((60, true), .cut)
+        check(Double(broken.gone) * f <= OverlayState.longestHold + 5 * f, "an Out of 60 s: 10 s at most")
+        var m = bank(); m.overlayIn(0, logo); m.overlays[0].alpha = 1
+        m.overlays[0].leave(out: (0.5, true), frameDuration: f)
+        for _ in 0..<3 { _ = m.advance(now: 0, frameDuration: f) }
+        m.overlayIn(0, logo)
+        for _ in 0..<Int(2 * fps) { _ = m.advance(now: 0, frameDuration: f) }
+        check(m.overlays[0].alpha == 1 && m.overlays[0].hold == 0, "IN again during the Out: it stays on")
+    }
+}
+
+// Who stays in the picture: a title that is seen but does not stay is leaving, and its new text waits
+do {
+    var m = bank()
+    func stays(_ id: UUID) -> Bool { m.staying.contains(id) }
+    check(stays(camA) && !stays(camB), "at rest: Program stays")
+    _ = m.startAuto(.fade, seconds: 1, now: 0)
+    check(!stays(camA) && stays(camB), "AUTO: Program is leaving from the first moment")
+    _ = m.advance(now: 0.5, frameDuration: frame)
+    check(!stays(camA), "… halfway too")
+    _ = m.advance(now: 1.1, frameDuration: frame)
+    check(m.programID == camB && stays(camB) && !stays(camA), "… and after it the new Program stays")
+    m = bank(); m.manualT = 0.4; m.transitionActive = true
+    check(!stays(camA), "T-bar halfway: leaving")
+    m.manualT = nil; m.transitionActive = false
+    check(stays(camA), "T-bar back at 0: it stays, the text goes live")
+    m = bank(); m.stinger = StingerState(slot: 1, id: sting, start: 0, cutMs: 500)
+    check(!stays(camA) && stays(camB), "stinger before its cut: leaving")
+    _ = m.advance(now: 0.6, frameDuration: frame)
+    check(stays(camB) && !stays(camA), "stinger after its cut: the new Program stays")
+    m = bank(); _ = m.startAuto(.fade, seconds: 1, now: 0); m.overlayIn(0, camA)
+    check(stays(camA), "leaving on Program but on as an overlay: it stays live")
+    m.overlayOut(0)
+    check(!stays(camA), "… until that goes out too")
+    m = bank(); m.previewID = camA; _ = m.startAuto(.fade, seconds: 1, now: 0)
+    check(stays(camA), "in both pictures: it stays live")
+    m = bank(); m.stinger = StingerState(slot: 1, id: sting, start: 0, cutMs: 500); m.previewID = nil
+    check(stays(camA), "nothing comes in: Program stays")
+}
+
 // Routing: where a switch lands (the table in the 2 M/E plan)
 do {
     func r(_ d: InputDestination, _ from: MESide, follow: Bool) -> SwitchRoute { SwitchRoute.decide(d, from: from, me2Follows: follow) }
@@ -224,6 +282,79 @@ do {
     check(r.fadeOut == nil && r.fadeIn?.from == 0.5 && r.fadeIn?.to == 0.8, "same bus: plain ramp")
     r = ME2BusRamp.plan(lastBus: -1, lastGain: 0, bus: 2, target: 0)
     check(r.fadeOut == nil && r.fadeIn == nil, "silent: nothing to mix")
+}
+
+// The incoming input is removed: Program stays (it ended black), for AUTO, T-bar and stinger
+do {
+    var m = bank()
+    _ = m.startAuto(.fade, seconds: 1, now: 10)
+    _ = m.advance(now: 10.5, frameDuration: frame)
+    m.forget(camB)
+    let r = m.advance(now: 12, frameDuration: frame)
+    check(m.programID == camA && m.previewID == nil && !m.transitionActive && r.t == 0, "input removed during AUTO: Program stays")
+    m = bank(); m.transitionActive = true; m.manualT = 0.6
+    m.forget(camB)
+    check(m.manualT == nil && !m.transitionActive && m.programID == camA, "input removed during the T-bar: the mix ends, Program stays")
+    m = bank(); m.stinger = StingerState(slot: 1, id: sting, start: 10, cutMs: 500)
+    m.forget(camB)
+    var cut = false
+    _ = m.advance(now: 11, frameDuration: frame, stingerCut: &cut)
+    check(cut && m.stinger?.cutDone == true && m.programID == camA, "input removed before the stinger's cut: Program stays, the stinger plays on")
+    m = bank(); _ = m.startAuto(.fade, seconds: 1, now: 10); m.previewID = nil          // Preview emptied by "never on air"
+    let e = m.advance(now: 12, frameDuration: frame)
+    check(m.programID == camA && e.completed, "Preview emptied during AUTO: Program stays, the transition is over")
+}
+
+// A T-bar that jitters at an end never touches a running AUTO or stinger; a real move takes over
+do {
+    var m = bank()
+    check(!m.ignoresTBar(0.005) && !m.ignoresTBar(0.5), "nothing runs: the T-bar works from its first step")
+    _ = m.startAuto(.fade, seconds: 1, now: 10)
+    check(m.ignoresTBar(0) && m.ignoresTBar(0.008) && m.ignoresTBar(0.996) && m.ignoresTBar(1), "AUTO runs: jitter at both ends is ignored")
+    check(!m.ignoresTBar(0.1) && !m.ignoresTBar(0.5), "AUTO runs: a T-bar that is moved takes over")
+    m = bank(); m.transitionActive = true; m.manualT = 0.9
+    check(!m.ignoresTBar(1) && !m.ignoresTBar(0), "a mix by hand can always be finished or taken back")
+    m = bank(); m.stinger = StingerState(slot: 1, id: sting, start: 10, cutMs: 500)
+    check(m.ignoresTBar(0.01) && m.mixing, "stinger runs: jitter is ignored, Preview is coming in")
+    m.stinger?.cutDone = true
+    check(!m.mixing, "after the stinger's cut Preview is free")
+}
+
+// Backup inputs: back to the original by itself, only while nobody switched in between
+do {
+    let b = UUID(), c = UUID()
+    var f = FailoverTrail()
+    func lose(_ id: UUID, _ to: UUID) { f.signal(id, good: false); f.failed(id, to: to); f.programChanged(to: to) }
+    func back() -> UUID? { guard let t = f.target else { return nil }; f.returned(to: t); f.programChanged(to: t); return t }
+    lose(camA, b)
+    check(f.target == nil && f.now == b, "backup on air, no signal yet: stays")
+    f.signal(camA, good: true)
+    check(back() == camA && f.target == nil, "signal back: returns to the original")
+    f = FailoverTrail(); lose(camA, b)
+    f.programChanged(to: c); f.programChanged(to: b); f.signal(camA, good: true)
+    check(f.target == nil, "the operator left the backup and came back to it: it stays")
+    f = FailoverTrail(); lose(camA, b); lose(b, c)
+    f.signal(b, good: true)
+    check(back() == b, "both failed, the backup returns first: back to the backup")
+    f.signal(camA, good: true)
+    check(back() == camA, "… then to the original")
+    f = FailoverTrail(); lose(camA, b); lose(b, c)
+    f.signal(camA, good: true)
+    check(back() == camA, "both failed, the original returns first: straight to it")
+    f.signal(b, good: true)
+    check(f.target == nil, "… and the backup's return changes nothing")
+    f = FailoverTrail(); lose(camA, b); f.signal(camA, good: true); f.signal(camA, good: false)
+    check(f.target == nil, "signal back and lost again before the return: stays on the backup")
+    f = FailoverTrail(); lose(camA, b); f.forget(camA); f.signal(camA, good: true)
+    check(f.target == nil, "original removed: stays")
+    f = FailoverTrail(); lose(camA, b); f.staysAway(camA); f.signal(camA, good: true)
+    check(f.target == nil, "original without automatic return: stays")
+    f = FailoverTrail(); lose(camA, b); f.signal(b, good: false); f.staysAway(b); f.signal(camA, good: true)
+    check(back() == camA, "the backup (no automatic return) blips: the original still returns")
+    f = FailoverTrail(); lose(camA, b); f.forget(b); f.signal(camA, good: true)
+    check(f.target == nil, "the backup on Program is removed: nothing goes back")
+    f = FailoverTrail(); lose(camA, b); lose(b, camA)
+    check(f.left.isEmpty, "each is the other's backup: no going back and forth")
 }
 
 if failures > 0 { print("mixeffects: \(failures) failed"); exit(1) }

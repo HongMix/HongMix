@@ -61,5 +61,28 @@ do {
     check(ran == ["add", "b"], "add during tick: existing actions fire once (ran \(ran))")
 }
 
+// 4) the Mac clock is set back after a daily schedule ran: it does not run again; the next day it does
+do {
+    let s = Scheduler()
+    s.load([action("daily", "Cut")])
+    var ran = 0
+    func tick(_ t: Date) { s.tick(now: t, perform: { _ in ran += 1; return nil }, report: { _ in }) }
+    let now = Date()
+    // load() starts at the real clock; one tick that goes back or jumps only sets the last check
+    tick(now); tick(base); tick(base)
+    tick(fireAt.addingTimeInterval(0.5))
+    check(ran == 1, "daily schedule ran once (\(ran))")
+    tick(fireAt.addingTimeInterval(-180)); tick(base)
+    tick(fireAt.addingTimeInterval(0.7))
+    check(ran == 1, "clock set back 3 minutes: not again (\(ran))")
+    let next = fireAt.addingTimeInterval(86_400)
+    tick(next.addingTimeInterval(-1)); tick(next.addingTimeInterval(0.5))
+    check(ran == 2, "the next day it runs (\(ran))")
+    // it ran while the clock was a year ahead: the right time is not silenced for a year
+    s.actions[0].lastFired = fireAt.addingTimeInterval(365 * 86_400)
+    tick(base); tick(base); tick(fireAt.addingTimeInterval(0.5))
+    check(ran == 3, "a clock that was a year ahead does not silence it (\(ran))")
+}
+
 if failed { print("FAILED"); exit(1) }
 print("scheduler: all ok")

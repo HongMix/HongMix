@@ -64,5 +64,8 @@ check(HyperDeckLogic.onAirChange(linked: L, from: [L, L], to: [X, L]) == nil, "s
 check(HyperDeckLogic.onAirChange(linked: L, from: [X, L], to: [X, nil]) == false, "ME 2 off while it played there: off air")
 check(HyperDeckLogic.onAirChange(linked: L, from: [X, nil], to: [X, nil]) == nil, "not involved: nothing")
 
+check(HyperDeckLogic.notApplied(typed: "127.0.0.2", connected: "127.0.0.1"), "typed address without Return: not applied")
+check(!HyperDeckLogic.notApplied(typed: " 127.0.0.1 ", connected: "127.0.0.1") && !HyperDeckLogic.notApplied(typed: "127.0.0.2", connected: nil),
+      "same address, or nothing connected yet: nothing to say")
 print(failures == 0 ? "hyperdeck: all checks passed" : "hyperdeck: \(failures) failure(s)")
 exit(failures == 0 ? 0 : 1)

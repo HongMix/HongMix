@@ -11,7 +11,7 @@ build() {   # rev label
   local rev=$1 dir="$OUT/$2"
   rm -rf "$dir"; mkdir -p "$dir/src"
   for f in Sources/App/Engine/Titles.swift Sources/App/Engine/TitleTemplates.swift Sources/App/Engine/DataSourceFormats.swift \
-           Sources/App/Engine/TitleTimeline.swift Sources/App/Engine/TitleMedia.swift Sources/App/Engine/LottieModel.swift \
+           Sources/App/Engine/TitleTimeline.swift Sources/App/Engine/TitleInk.swift Sources/App/Engine/TitleTicker.swift Sources/App/Engine/TitleMedia.swift Sources/App/Engine/LottieModel.swift \
            Sources/App/Engine/LottieRenderer.swift tests/gtimport/stubs.swift; do
     if [ "$rev" = "WORK" ]; then [ -f "$f" ] && cp "$f" "$dir/src/"; else git show "$rev:$f" > "$dir/src/$(basename $f)" 2>/dev/null || rm -f "$dir/src/$(basename $f)"; fi
   done
@@ -52,7 +52,8 @@ SWIFT
 }
 build "$BASE" base
 build WORK work
-if diff -q "$OUT/base/hashes.txt" "$OUT/work/hashes.txt" >/dev/null; then
+# every frame the base draws must still be there (the work tree may have more effects)
+if [ -z "$(grep -vxFf "$OUT/work/hashes.txt" "$OUT/base/hashes.txt")" ]; then
   echo "IDENTICAL: every built-in template renders byte for byte the same as $BASE"
 else
   echo "DIFFERENT:"; diff "$OUT/base/hashes.txt" "$OUT/work/hashes.txt" | head -20; exit 1

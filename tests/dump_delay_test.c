@@ -20,11 +20,14 @@ int main(int argc, char **argv) {
     int dump_s = argc > 3 ? atoi(argv[3]) : 6;
     mc_output_config oc = {.url = path, .format = "mpegts", .width = 640, .height = 360, .fps_num = 30, .fps_den = 1,
                            .video_kbps = 1500, .audio_kbps = 128, .video_codec = "h264", .hardware = 1,
-                           .delay_ms = 3000};
+                           .delay_ms = 3000, .keyint_frames = argc > 4 ? 30 : 0};
     mc_output *o = mc_output_open(&oc, on_status, NULL);
     if (!o) return 1;
     uint8_t *frame = malloc(640 * 360 * 4);
     float audio[1600 * 2];
+    // pictures given before the recording is open are not part of it (about 0.1 s): begin when it says so
+    mc_output_stats up;
+    for (int i = 0; i < 500; i++) { mc_output_get_stats(o, &up); if (up.state == MC_STATE_RUNNING) break; mc_sleep_us(10000); }
     int64_t t0 = mc_now_us();
     for (int64_t tick = 0; tick < (int64_t)secs * 30; tick++) {
         if (tick == (int64_t)dump_s * 30) { fprintf(stderr, "dump at %lld\n", (long long)tick); mc_output_dump_delay(o); }
@@ -36,7 +39,10 @@ int main(int argc, char **argv) {
         int64_t now = mc_now_us();
         if (due > now) usleep((useconds_t)(due - now));
     }
-    mc_output_close(o);
+    if (argc > 4) mc_output_debug_slow_disk(atoi(argv[4]), 0, 0);      // after the stop every second of recording takes the disk this much longer
+    int64_t t1 = mc_now_us();
+    mc_output_stats st; mc_output_finish(o, &st);
+    fprintf(stderr, "stop_s=%.1f end_lost=%lld pushed=%d\n", (mc_now_us() - t1) / 1e6, (long long)st.end_lost, secs * 30);
     free(frame);
     return 0;
 }

@@ -192,3 +192,17 @@ test('Replay Delay (3.0.2): variables and feedbacks per channel; older HongMix n
 	assert.equal(feedbackState(S, 'replay_delay_on', { channel: 'A' }), false)
 	assert.equal(variableValues(S).replay_a_mode, undefined)
 })
+
+test('feedbacks: an input typed as a name lights like its number', () => {
+	for (const input of ['PowerPoint', ' powerpoint ', '3', 3]) assert.equal(feedbackState(S, 'program', { input }), true, `${input}`)
+	assert.equal(feedbackState(S, 'preview', { input: 'Colour' }), true)
+	assert.equal(feedbackState(S, 'tally', { input: 'presenter' }), true)
+	assert.equal(feedbackState(S, 'muted', { input: 'Presenter' }), true)
+	assert.equal(feedbackState(S, 'program', { input: 'Nobody' }), false)
+	assert.equal(feedbackState({ ...S, aux: [{ aux: 1, input: 2, source: 'Input' }] }, 'aux_source', { aux: 1, source: 'Presenter' }), true)
+	// a name that names nothing is not "the selected Virtual PTZ"
+	const vs = { ...S, virtualPTZ: [{ input: 2, selected: true, following: true }] }
+	assert.equal(feedbackState(vs, 'vptz_following', { input: '' }), true)
+	assert.equal(feedbackState(vs, 'vptz_following', { input: 'Presenter' }), true)
+	assert.equal(feedbackState(vs, 'vptz_following', { input: 'Nobody' }), false)
+})

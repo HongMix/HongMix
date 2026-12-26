@@ -70,5 +70,14 @@ let found = O.audioFiles(in: [tmp, tmp.appendingPathComponent("notes.txt"), tmp.
 check(found.map { ($0 as NSString).lastPathComponent } == ["2 a.WAV", "10 b.mp3", "10 b.mp3"], "folder: audio files by name; other files skipped: \(found)")
 try? FileManager.default.removeItem(at: tmp)
 
+// removing a playlist left of the one on screen keeps that one on screen (▶ played the next list)
+var three = AudioPlayerDoc(); three.lists = ["A", "B", "C"].map { AudioPlaylist(name: $0) }; three.shown = 1
+three.removeList(0)
+check(three.lists[three.shown].name == "B", "left of the shown list: the shown one stays, got \(three.lists[three.shown].name)")
+three.removeList(0)                        // the shown one itself
+check(three.lists.map(\.name) == ["C"] && three.shown == 0, "the shown list removed: its neighbor")
+three.removeList(0)
+check(three.lists.count == 1, "the last playlist stays")
+
 print("\(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

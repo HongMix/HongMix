@@ -85,6 +85,30 @@ do {
     d = InputFrameSync.decide(age: 5 * tick, tick: tick, inputInterval: tick, danger: 0.9, guarding: true)
     check(d.minAge == 0 && !d.guarding, "stalled source: off")
     check(!InputFrameSync.enabled, "inputFrameSync off by default")
+    // a camera's pictures in order: two between two ticks are both shown, one waits at most
+    func skipped(_ arrivals: [Double], interval: Double, tick: Double, inOrder: Bool) -> (lost: Int, wait: Int) {
+        var came = 0, shown = 0, lost = 0, wait = 0, t = 0.0
+        while came < arrivals.count {
+            t += tick
+            while came < arrivals.count, arrivals[came] <= t { came += 1 }
+            let back = inOrder ? InputFrameSync.back(unseen: UInt64(came - shown), inputInterval: interval, tick: tick) : 0
+            let now = came - back
+            if now > shown { lost += now - shown - 1; shown = now }
+            wait = max(wait, back)
+        }
+        return (lost, wait)
+    }
+    let p = 1001.0 / 60000
+    let late30 = (1...900).map { (i: Int) -> Double in Double(i) * 2 * p + (i % 20 == 0 ? 0.036 : 0.005) }       // every 20th comes 31 ms late
+    check(skipped(late30, interval: 2 * p, tick: p, inOrder: false).lost > 30, "30 fps, late pictures: the newest only loses some")
+    let kept = skipped(late30, interval: 2 * p, tick: p, inOrder: true)
+    check(kept.lost == 0 && kept.wait == 1, "30 fps, late pictures: none lost, one waits")
+    let edge60 = (1...900).map { (i: Int) -> Double in Double(i) * p + (i % 2 == 0 ? 0.002 : -0.002) }           // around the tick
+    check(skipped(edge60, interval: p, tick: p, inOrder: false).lost > 300 && skipped(edge60, interval: p, tick: p, inOrder: true).lost <= 1, "60 fps right at the tick: none lost")
+    let even30 = (1...900).map { (i: Int) -> Double in Double(i) * 2 * p + 0.005 }
+    let calm = skipped(even30, interval: 2 * p, tick: p, inOrder: true)
+    check(calm.lost == 0 && calm.wait == 0, "an even camera: nothing waits")
+    check(InputFrameSync.back(unseen: 2, inputInterval: p, tick: 2 * p) == 0, "60 fps into 29.97: the newest, as before")
     check(!AudioBlockClock.enabled, "audioOwnClock off by default")
 }
 
@@ -114,6 +138,25 @@ do {
     let even = [Double](repeating: a, count: 3000)
     check(furthest(even, jitter: 0).1 < 1e-6, "picture clock: exact stamps are taken as they are")
     check(furthest(even, jitter: 0.008).1 < 0.002, "picture clock: stamps 0-8 ms late are laid even: \(furthest(even, jitter: 0.008))")
+}
+
+// Virtual inputs are held back for lip sync as long as their original, and only once
+do {
+    let cam = VideoSlot(), virt = VideoSlot(), virt2 = VideoSlot()
+    cam.setAVDelay(0.12)
+    cam.addMirror(virt)
+    check(abs(virt.currentAVDelay - 0.12) < 1e-9, "a new virtual input takes over the delay at once")
+    virt.addMirror(virt2)
+    cam.setAVDelay(0.15)
+    check(abs(virt.currentAVDelay - 0.15) < 1e-9 && abs(virt2.currentAVDelay - 0.15) < 1e-9, "a change reaches it, and one behind it")
+    check(abs(cam.currentAVDelay - 0.15) < 1e-9, "the original keeps its own delay")
+    cam.setAVDelay(0)
+    check(virt.currentAVDelay == 0 && virt2.currentAVDelay == 0, "switched off on the original: off everywhere")
+    cam.setAVDelay(0.12)
+    cam.removeMirror(virt)
+    check(virt.currentAVDelay == 0 && virt2.currentAVDelay == 0 && cam.currentAVDelay > 0, "unlinked: no delay left")
+    cam.setAVDelay(0.2)
+    check(virt.currentAVDelay == 0, "… and later changes do not reach it")
 }
 
 if failures > 0 { print("\(failures) FAILED"); exit(1) }

@@ -15,6 +15,18 @@ let finalCard = TitleDeskCard(name: "Final", title: score, values: ["Headline.Te
 let names = TitleDeskGroup(title: lowerThird, titleName: "LT", overlay: 2, cards: [emma, tom])
 let standings = TitleDeskGroup(title: score, titleName: "Score", overlay: 2, cards: [finalCard])
 
+// MARK: the row of a card on air is gone
+do {
+    let d = TitleDeskData(source: "S", columns: [TitleDeskColumn(field: "Headline.Text", column: "Name"), TitleDeskColumn(field: "Description.Text", column: "City")])
+    var c = TitleDeskCard(name: "c", title: lowerThird, values: ["Headline.Text": "OLD", "Description.Text": "OLD", "Note.Text": "note"]); c.row = 2
+    let air = ["Headline.Text": "Park", "Description.Text": "Daegu", "Note.Text": "x"], kept = ["Headline.Text": "Park", "Description.Text": "Daegu", "Note.Text": "note"]
+    check(TitleDeskPlan.resolved(c, data: d, headers: ["Name", "City"], rows: [["Kim", "Seoul"]], current: air) == kept, "UPDATE, row gone: what is on air stays")
+    check(TitleDeskPlan.resolved(c, data: d, headers: [], rows: nil, current: air) == kept, "UPDATE, data source removed: what is on air stays")
+    check(TitleDeskPlan.resolved(c, data: d, headers: ["Name", "City"], rows: [[], [], ["Lee", ""]], current: air) == ["Headline.Text": "Lee", "Description.Text": "", "Note.Text": "note"], "the row is there: its text, an emptied cell too")
+    c.typed = ["Description.Text"]; check(TitleDeskPlan.resolved(c, data: d, headers: [], rows: nil, current: air)["Description.Text"] == "OLD", "typed by hand: that text")
+    check(TitleDeskPlan.resolved(c, data: d, headers: [], rows: nil, current: nil) == c.values, "not on air: the card's own text")
+}
+
 // MARK: what TAKE does
 do {
     let off = TitleDeskChannel(input: nil, on: false)
@@ -221,6 +233,24 @@ do {
     check(TitleDeskPlan.uniqueName("Lower Third", taken: ["Clock"]) == "Lower Third", "a free name stays")
     check(TitleDeskPlan.uniqueName("Lower Third", taken: ["Lower Third", "Lower Third 2"]) == "Lower Third 3", "taken: the next number")
     check(TitleDeskPlan.uniqueName("  ", taken: []) == "Title", "an empty name becomes Title")
+}
+
+// MARK: ALL OUT, option "only titles the desk put up"
+do {
+    let desk = UUID(), logo = UUID()
+    let ch: [Int: TitleDeskChannel] = [0: .init(input: desk, on: true), 1: .init(input: logo, on: true), 2: .init(input: logo, on: false)]
+    func all(_ mine: Bool, _ put: [Int: UUID]) -> (out: [Int], stays: [Int]) {
+        TitleDeskPlan.allOut(overlays: [0, 1, 2], mineOnly: mine, put: put, channel: { ch[$0]! })
+    }
+    let off = all(false, [0: desk])
+    check(off.out == [0, 1, 2] && off.stays.isEmpty, "option off: every overlay of the desk, as before")
+    let on = all(true, [0: desk])
+    check(on.out == [0, 2] && on.stays == [1], "option on: a logo the desk did not put up stays")
+    let swapped = all(true, [0: desk, 1: desk])
+    let page = TitleDeskCard(name: "A", title: desk, values: [:])
+    let groups = [TitleDeskGroup(title: desk, overlay: 1, cards: [page]), TitleDeskGroup(title: logo, overlay: 3)]
+    check(TitleDeskPlan.recovered([1: desk, 2: logo, 4: UUID()], groups: groups) == [1: desk], "after a crash: the section's own title on its overlay is the desk's, a logo elsewhere is not")
+    check(swapped.stays == [1], "someone else put another title on the desk's overlay: it stays")
 }
 
 print("\n\(passes) passed, \(failures) failed")

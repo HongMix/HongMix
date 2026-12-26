@@ -3,7 +3,8 @@
  *   cut <file> <bytes> | full <file> <bytes>   the writes stop after <bytes> (a kill) / fail with "disk full"; the 16 bytes at the front go whole or not at all
  *   many <file>...                       all at once in the background, as at a stop of every recording: time, highest memory
  *   quit <ms> <read us> <file>...        the same, then wait <ms> as at a quit, with a disk that takes <read us> for every header
- *   fuzz <file> <rounds> <seed> <tmp>    damage it at random: never a crash, and what is not finished stays exactly as it was */
+ *   fuzz <file> <rounds> <seed> <tmp>    damage it at random: never a crash, and what is not finished stays exactly as it was
+ *   TC=<frame>/<num>/<den> in the environment: with a timecode track (also for cut, full and fuzz) */
 #include "mc_movie.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -33,11 +34,16 @@ static void show(const char *f, int r, const mc_movie_info *i) {
 }
 static uint8_t *load(const char *f, int64_t *n) { FILE *h = fopen(f, "rb"); if (!h) exit(2); fseeko(h, 0, SEEK_END); *n = ftello(h); rewind(h); uint8_t *b = malloc((size_t)*n + 1); if (fread(b, 1, (size_t)*n, h) != (size_t)*n) exit(2); fclose(h); return b; }
 static uint64_t seed; static uint64_t rnd(void) { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; return seed; }
+static int finish(const char *f, mc_movie_info *i) {
+    mc_movie_timecode t = { -1, 0, 0 }; const char *e = getenv("TC"); long long fr;
+    if (e && sscanf(e, "%lld/%d/%d", &fr, &t.num, &t.den) == 3) t.frame = fr;
+    return mc_movie_finish_tc(f, &t, i);
+}
 int main(int c, char **v) {
     if (c < 3) return 2;
     mc_movie_info i; const char *m = v[1];
-    if (!strcmp(m, "one")) { mc_movie_debug(count, 0); int r = mc_movie_finish(v[2], &i); printf("wrote=%lld ", (long long)done); show(v[2], r, &i); return r < 0; }
-    if (!strcmp(m, "cut") || !strcmp(m, "full")) { full = m[0] == 'f'; room = atoll(v[3]); mc_movie_debug(lim, 0); int r = mc_movie_finish(v[2], &i); show(v[2], r, &i); return 0; }
+    if (!strcmp(m, "one")) { mc_movie_debug(count, 0); int r = finish(v[2], &i); printf("wrote=%lld ", (long long)done); show(v[2], r, &i); return r < 0; }
+    if (!strcmp(m, "cut") || !strcmp(m, "full")) { full = m[0] == 'f'; room = atoll(v[3]); mc_movie_debug(lim, 0); int r = finish(v[2], &i); show(v[2], r, &i); return 0; }
     if (!strcmp(m, "many") || !strcmp(m, "quit")) {
         int q = m[0] == 'q', ms = q ? atoi(v[2]) : 3600000; if (q) mc_movie_debug(NULL, atoi(v[3]));
         mc_movie_finish_log(show); double t = now(), m0 = mb(0); for (int k = q ? 4 : 2; k < c; k++) mc_movie_finish_later(v[k]);
@@ -56,7 +62,7 @@ int main(int c, char **v) {
                 switch (rnd() % 4) { case 0: b[at] = (uint8_t)rnd(); break; case 1: memset(b + at, 255, 4); break; case 2: memset(b + at, 0, 4); break; default: b[at] ^= (uint8_t)(1 << rnd() % 8); }
             }
             FILE *h = fopen(v[5], "wb"); fwrite(b, 1, (size_t)len, h); fclose(h);
-            if (mc_movie_finish(v[5], &i) == 0) { ok++; if (mc_movie_finish(v[5], NULL) != 1) { printf("FAIL round %d: finished file is not seen as finished\n", r); return 1; } }
+            if (finish(v[5], &i) == 0) { ok++; if (mc_movie_finish(v[5], NULL) != 1) { printf("FAIL round %d: finished file is not seen as finished\n", r); return 1; } }
             else { uint8_t *g = load(v[5], &n2); if (n2 != len || memcmp(g, b, (size_t)len)) { printf("FAIL round %d: a file that was not finished has changed (%s)\n", r, i.why); return 1; } free(g); left++; }
             free(b);
         }

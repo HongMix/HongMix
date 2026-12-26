@@ -215,6 +215,7 @@ export default class HongMixInstance extends InstanceBase {
 		}
 		if (msg.state) {
 			this.pushing = true
+			this.failures = 0 // HongMix is back: the next loss must grey the keys again
 			clearTimeout(this.timer) // the push carries everything now
 			this.timer = null
 			this.apply(msg.state, null)
@@ -234,6 +235,7 @@ export default class HongMixInstance extends InstanceBase {
 			this.failures = 0
 			this.apply(state, null)
 		} catch (e) {
+			if (this.pushing) return // a late miss while the push is up doesn't count
 			this.failures++
 			if (this.failures === 3) {
 				// three misses in a row before the keys go grey, so one slow answer doesn't flash the deck

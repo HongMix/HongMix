@@ -81,7 +81,7 @@ check(APIRules.liveAllowed(peer: "127.0.0.1", open: Array(repeating: "127.0.0.1"
 for h in ["192.168.1.10:8088", "127.0.0.1:8088", "localhost:8088", "studio-mac.local:8088", "[fe80::1]:8088", "10.0.0.5"] {
     check(APIRules.safeHostHeader(h), "safe host \(h)")
 }
-for h in ["evil.com:8088", "evil.com", "192.168.1.10.evil.com", "256.1.1.1:8088", "1.2.3:8088", "local:8088"] {
+for h in ["evil.com:8088", "evil.com", "192.168.1.10.evil.com", "256.1.1.1:8088", "1.2.3:8088", "local:8088", "0.0.0.0:8088", "0.0.0.0"] {
     check(!APIRules.safeHostHeader(h), "unsafe host \(h)")
 }
 

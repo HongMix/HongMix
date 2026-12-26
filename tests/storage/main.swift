@@ -50,6 +50,14 @@ do {
     check(DiskUsage.size(of: dir + "/missing") == 0, "missing path → 0")
     try? FileManager.default.removeItem(atPath: dir)
 }
+// buffer folders a crash leaves behind (D5): exactly our own names, older than now
+let cut = Date(timeIntervalSince1970: 1_790_000_000)
+check(StorageRules.isOldReplayFolder(StorageRules.replayFolderName(at: cut.addingTimeInterval(-60), serial: 3), before: cut), "the name HongMix makes")
+check(!StorageRules.isOldReplayFolder(StorageRules.replayFolderName(at: cut, serial: 1), before: cut), "made just now: not old")
+for n in ["session", "session-ai", "session-", "session-1789999000", "session-1789999000-", "session-1789999000-0", "session-1789999000--1", "session-1789999000-01",
+          "session-1789999000-1-2", "session-1789999000-1 copy", "Session-1789999000-1", "session-20261225-1", "session-+789999000-1", "my session-1789999000-1"] {
+    check(!StorageRules.isOldReplayFolder(n, before: cut), "not ours: \(n)")
+}
 check(StorageRules.bytesText(0) == "0" && StorageRules.bytesText(1_500_000_000) == "1.5 GB" && StorageRules.bytesText(250_000_000) == "250 MB", "size text")
 print(failures == 0 ? "storage: all passed" : "storage: \(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

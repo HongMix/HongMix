@@ -487,5 +487,146 @@ do {
     }
 }
 
+print("Files saved again under the same name")
+do {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("hm-again-\(ProcessInfo.processInfo.processIdentifier)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true); defer { try? FileManager.default.removeItem(at: dir) }
+    let mov = dir.appendingPathComponent("m.mov"), other = dir.appendingPathComponent("n.mov"), seq = dir.appendingPathComponent("seq"), lot = dir.appendingPathComponent("l.json")
+    func date(_ u: URL, _ s: Double) { try? FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_700_000_000 + s)], ofItemAtPath: u.path) }
+    func lottie(_ frames: Int) -> Data { Data("{\"v\":\"5.7\",\"fr\":30,\"ip\":0,\"op\":\(frames),\"w\":100,\"h\":100,\"layers\":[]}".utf8) }
+    try MediaDummies.writeAlphaMovie(mov, w: 320, h: 180, seconds: 1); try MediaDummies.writeAlphaMovie(other, w: 320, h: 180, seconds: 2)
+    try lottie(30).write(to: lot); date(mov, 0); date(lot, 0)
+    var doc = TitleDocument(template: .blank)
+    doc.fields = [TitleField(id: "V", kind: .video, x: 0, y: 0, w: 1, h: 1), TitleField(id: "L", kind: .lottie, x: 0, y: 0, w: 1, h: 1)]
+    doc.fields[0].imagePath = mov.path; doc.fields[1].imagePath = lot.path
+    let c = TitleMediaCache(background: true); var redraws = 0; let lock = NSLock(); c.onLoad = { lock.lock(); redraws += 1; lock.unlock() }
+    func settle(_ until: () -> Bool = { false }) { for _ in 0..<40 where !until() { usleep(50_000) } }
+    func lengths() -> [Double] { doc.fields.map { (c.duration($0) * 10).rounded() / 10 } }
+    c.warm(doc); settle { lengths() == [1, 1] }
+    check(lengths() == [1, 1], "opened: \(lengths())")
+    lock.lock(); let n0 = redraws; lock.unlock()
+    c.refresh(doc); settle()
+    lock.lock(); let n1 = redraws; lock.unlock()
+    check(n1 == n0, "nothing saved: nothing drawn again")
+    // half copied: the old one stays, never blank
+    try Data(contentsOf: other).prefix(4000).write(to: mov); date(mov, 10); try Data("{\"v\":".utf8).write(to: lot); date(lot, 10)
+    c.refresh(doc); settle()
+    check(lengths() == [1, 1], "half written: the old one stays \(lengths())")
+    try Data(contentsOf: other).write(to: mov); date(mov, 20); try lottie(90).write(to: lot); date(lot, 20)
+    c.refresh(doc); settle { lengths() == [2, 3] }
+    check(lengths() == [2, 3] && c.frame(doc.fields[0], at: 1) != nil, "saved again: the new movie and Lottie file \(lengths())")
+    try FileManager.default.createDirectory(at: seq, withIntermediateDirectories: true)
+    let png = try Data(contentsOf: URL(fileURLWithPath: { () -> String in
+        let u = dir.appendingPathComponent("p.png"), cg = CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let d = CGImageDestinationCreateWithURL(u as CFURL, "public.png" as CFString, 1, nil)!; CGImageDestinationAddImage(d, cg.makeImage()!, nil); CGImageDestinationFinalize(d); return u.path }()))
+    for i in 0..<3 { try png.write(to: seq.appendingPathComponent("f\(i).png")) }
+    date(seq, 0); doc.fields = [doc.fields[0]]; doc.fields[0].imagePath = seq.path; doc.fields[0].mediaRate = 1
+    settle { lengths() == [3] }          // (opened in the background, as a movie)
+    check(lengths() == [3], "PNG folder: \(lengths())")
+    for i in 3..<5 { try png.write(to: seq.appendingPathComponent("f\(i).png")) }
+    date(seq, 10); c.refresh(doc); settle()
+    check(lengths() == [3], "PNG folder still changing: the old one stays \(lengths())")
+    try png.write(to: seq.appendingPathComponent("f5.png")); date(seq, 12); c.refresh(doc); settle()
+    check(lengths() == [3], "… and again \(lengths())")
+    c.refresh(doc); settle { lengths() == [6] }
+    check(lengths() == [6], "PNG folder the same at two looks: read again \(lengths())")
+    // written over in place: the folder's date does not change
+    lock.lock(); let r0 = redraws; lock.unlock()
+    func redrawn() -> Int { lock.lock(); defer { lock.unlock() }; return redraws - r0 }
+    c.refresh(doc); settle(); c.refresh(doc); settle(); check(redrawn() == 0, "PNG folder not touched: nothing read again")
+    date(seq.appendingPathComponent("f5.png"), 30); c.refresh(doc); settle(); c.refresh(doc); settle { redrawn() == 1 }
+    check(redrawn() == 1, "only the last picture written over: read again")
+    // on air: nothing under a running title changes, whoever asks
+    let a = TitleMediaCache(background: true); var onAir = true; a.airs = { $0 == lot.path && onAir }
+    var ld = TitleDocument(template: .blank); ld.fields = [TitleField(id: "L", kind: .lottie, x: 0, y: 0, w: 1, h: 1)]; ld.fields[0].imagePath = lot.path
+    func len(_ m: TitleMediaCache) -> Double { m.duration(ld.fields[0]) }
+    check(len(a) == 3, "a title on air with the Lottie file")
+    try lottie(120).write(to: lot); date(lot, 30); c.refresh(ld); settle()
+    check(len(a) == 3 && len(TitleMediaCache()) == 3, "Lottie file saved again: another title and the editor leave it while it is on air")
+    onAir = false; c.refresh(ld); settle { len(a) == 4 }
+    check(len(a) == 4, "… and it comes when that title is off")
+    // a disk that hangs while it is looked at
+    let gate = DispatchSemaphore(value: 0); var asked = 0
+    MediaLook.ask("/hangs", ends: []) { _ in gate.wait() }; usleep(50_000)
+    for _ in 0..<5 { MediaLook.ask(mov.path, ends: []) { _ in lock.lock(); asked += 1; lock.unlock() } }
+    let h = TitleMediaCache(background: true); var hd = doc; hd.fields[0].imagePath = other.path
+    h.warm(hd); settle { h.duration(hd.fields[0]) == 2 }
+    check(h.duration(hd.fields[0]) == 2, "a look that hangs: a movie still opens")
+    gate.signal(); settle { lock.lock(); defer { lock.unlock() }; return asked == 5 }
+    check(asked == 5, "one look answers everyone who asked")
+    // the editor's cache: opened again off the caller's thread
+    let ed = TitleMediaCache(); var ev = doc; ev.fields[0].imagePath = mov.path
+    check(ed.duration(ev.fields[0]) == 2, "editor: movie open")
+    try MediaDummies.writeAlphaMovie(dir.appendingPathComponent("o.mov"), w: 320, h: 180, seconds: 3)
+    try Data(contentsOf: dir.appendingPathComponent("o.mov")).write(to: mov); date(mov, 40); usleep(5_100_000)
+    let t0 = Date(); _ = ed.duration(ev.fields[0]); let took = Date().timeIntervalSince(t0); settle { ed.duration(ev.fields[0]) == 3 }
+    check(ed.duration(ev.fields[0]) == 3 && took < 0.005, "editor: the movie saved again, without waiting for it (\(Int(took * 1e6)) µs)")
+} catch { failures += 1; print("  FAIL again \(error)") }
+
+print("One queue per disk")
+do {
+    let dir = URL(fileURLWithPath: realpath(FileManager.default.temporaryDirectory.path, nil).map { String(cString: $0) }!)      // the kernel's list has no links in it
+        .appendingPathComponent("hm-vol-\(ProcessInfo.processInfo.processIdentifier)")
+    let net = dir.appendingPathComponent("nas"), net2 = dir.appendingPathComponent("nas2"), here = dir.appendingPathComponent("here")
+    for d in [net, net2, here] { try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true) }
+    defer { try? FileManager.default.removeItem(at: dir) }
+    // a folder is only listed: it does not wait for a movie that takes long to open; and nine of them stay open together
+    do {
+        let png = try Data(contentsOf: { let u = dir.appendingPathComponent("p.png"), cg = CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            let d = CGImageDestinationCreateWithURL(u as CFURL, "public.png" as CFString, 1, nil)!; CGImageDestinationAddImage(d, cg.makeImage()!, nil); CGImageDestinationFinalize(d); return u }())
+        var many = TitleDocument(template: .blank)
+        for i in 0..<9 {
+            let u = dir.appendingPathComponent("seq\(i)"); try FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+            for k in 0...i { try png.write(to: u.appendingPathComponent("f\(k).png")) }
+            var f = TitleField(id: "S\(i)", kind: .video, x: 0, y: 0, w: 1, h: 1); f.imagePath = u.path; f.mediaRate = 1; many.fields.append(f)
+        }
+        let slow = DispatchSemaphore(value: 0); VolumeQueues.loads.async(dir.path + "/slow.mov") { slow.wait() }
+        let c = TitleMediaCache(background: true), t0 = Date(); c.warm(many)
+        var all = false; while !all, Date().timeIntervalSince(t0) < 2 { all = many.fields.enumerated().allSatisfy { c.duration($1) == Double($0 + 1) }; usleep(2000) }
+        let ms = Int(Date().timeIntervalSince(t0) * 1000); check(all, "PNG folders open while a movie is still opening (\(ms) ms for 9)"); slow.signal()
+        var lost = 0; for _ in 0..<200 { for (i, f) in many.fields.enumerated() where c.duration(f) != Double(i + 1) { lost += 1 } }
+        check(lost == 0, "nine folders in one title: none is thrown out for another (\(lost) of 1800 looks)")
+    }
+    let real = VolumeQueues.mounts
+    check(real().contains { $0.path == "/" && $0.local }, "the kernel's list of disks is read (\(real().count))")
+    VolumeQueues.mounts = { real() + [(net.path, false), (net2.path, false)] }; defer { VolumeQueues.mounts = real }
+    func vol(_ p: String) -> String { VolumeQueues.volume(p.split(separator: "/").map(String.init), [("/", true), ("/Volumes/USB", true), ("/Volumes/NAS", false), ("/Volumes/NAS/inner", true)]) }
+    check(vol("/Users/a/x.mov") == "" && vol("/Volumes/USB/x.mov") == "" && vol("/Volumes/NASTY/x.mov") == "", "local disks together")
+    check(vol("/Volumes/NAS/x.mov") == "/volumes/nas" && vol("/volumes/nas/a/b.mov") == "/volumes/nas" && vol("/Volumes/NAS/inner/x") == "", "a network disk apart, upper and lower case alike")
+    check(vol("/Users/a/Library/CloudStorage/Drive/x.mov") == "/users/a/library/cloudstorage/drive", "a cloud folder apart")
+    func json(_ n: Int) -> Data { Data("{\"v\":\"5.7\",\"fr\":30,\"ip\":0,\"op\":\(n),\"w\":100,\"h\":100,\"layers\":[]}".utf8) }
+    let hangs = net.appendingPathComponent("l.json"); try json(30).write(to: hangs)
+    try json(60).write(to: net.appendingPathComponent("after.json")); try json(90).write(to: net2.appendingPathComponent("l.json"))
+    let mov = here.appendingPathComponent("m.mov"); try MediaDummies.writeAlphaMovie(mov, w: 320, h: 180, seconds: 1)
+    try json(120).write(to: here.appendingPathComponent("l.json"))
+    try FileManager.default.createSymbolicLink(at: here.appendingPathComponent("link"), withDestinationURL: net)
+    try json(30).write(to: net.appendingPathComponent("l2.json"))
+    let gate = DispatchSemaphore(value: 0); VolumeQueues.loads.async(net.path + "/any") { gate.wait() }       // the disk does not answer
+    func field(_ u: URL) -> TitleField { var f = TitleField(id: u.path, kind: u.pathExtension == "json" ? .lottie : .video, x: 0, y: 0, w: 1, h: 1); f.imagePath = u.path; return f }
+    func title(_ u: [URL]) -> TitleDocument { var d = TitleDocument(template: .blank); d.fields = u.map(field); return d }
+    func wait(_ s: Double = 3, _ until: () -> Bool) { let end = Date() + s; while !until(), Date() < end { usleep(5000) } }
+    let a = TitleMediaCache(background: true), b = TitleMediaCache(background: true); var redraws = 0; let lock = NSLock()
+    a.onLoad = { lock.withLock { redraws += 1 } }
+    let t0 = Date(); a.warm(title([hangs, net.appendingPathComponent("after.json")])); for _ in 0..<50 { a.warm(title([hangs])) }
+    check(Date().timeIntervalSince(t0) < 0.05, "asking for a file on it does not wait (\(Int(Date().timeIntervalSince(t0) * 1e6)) µs for 52)")
+    b.warm(title([mov, here.appendingPathComponent("l.json"), net2.appendingPathComponent("l.json")]))
+    func len(_ c: TitleMediaCache, _ u: URL) -> Double { c.duration(field(u)) }
+    wait { len(b, mov) == 1 && len(b, here.appendingPathComponent("l.json")) == 4 && len(b, net2.appendingPathComponent("l.json")) == 3 }
+    check(len(b, mov) == 1 && len(b, here.appendingPathComponent("l.json")) == 4, "one disk hangs: files on a local disk open")
+    check(len(b, net2.appendingPathComponent("l.json")) == 3, "… and on another network disk")
+    check(len(a, hangs) == 0 && len(a, net.appendingPathComponent("after.json")) == 0, "… its own files wait")
+    // the same disk through a link on the local one
+    let viaLink = here.appendingPathComponent("link/l2.json"), c = TitleMediaCache(background: true); c.warm(title([viaLink])); usleep(100_000)
+    let second = here.appendingPathComponent("n.json"); try json(150).write(to: second); b.warm(title([second])); wait { len(b, second) == 5 }
+    check(len(b, second) == 5 && len(c, viaLink) == 0, "a link that leads to the disk that hangs waits with it, local files still open")
+    gate.signal(); wait { len(a, hangs) == 1 && len(a, net.appendingPathComponent("after.json")) == 2 }
+    check(len(a, hangs) == 1 && len(a, net.appendingPathComponent("after.json")) == 2, "it answers: both files are there")
+    check(lock.withLock { redraws } == 2, "51 requests while it hung: opened once (\(lock.withLock { redraws }) loads of 2 files)")
+    wait { len(c, viaLink) == 1 }; check(len(c, viaLink) == 1, "… through the link too")
+    var order: [String: [Int]] = [:]; let g = DispatchGroup()
+    for i in 0..<300 { for p in [mov.path, viaLink.path, net2.path + "/x"] { g.enter(); VolumeQueues.loads.async(p) { lock.withLock { order[p, default: []].append(i) }; g.leave() } } }
+    g.wait(); check(order.count == 3 && order.values.allSatisfy { $0 == Array(0..<300) }, "work for one file runs in the order it came")
+} catch { failures += 1; print("  FAIL volumes \(error)") }
+
 print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

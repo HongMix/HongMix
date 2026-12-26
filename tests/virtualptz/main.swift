@@ -262,5 +262,35 @@ do {
     check(VPTZFollow.far(b, VPTZBox(cx: 0.5, cy: 0.5, w: 0.4), s), "other size: acquire move")
 }
 
+// MARK: go wide when lost — the chosen width survives save / load
+do {
+    var c = VirtualPTZConfig()
+    c.following = true; c.follow.wideWhenLost = true
+    c.followWidth = 0.35; c.box = hd.full                       // saved while wide
+    let back = try! JSONDecoder().decode(VirtualPTZConfig.self, from: try! JSONEncoder().encode(c))
+    check(back.startFollowWidth == 0.35, "saved while wide: comes back with the zoomed width", "\(String(describing: back.startFollowWidth))")
+    let old = try! JSONDecoder().decode(VirtualPTZConfig.self, from: Data(#"{"following":true,"box":{"cx":0.5,"cy":0.5,"w":0.4}}"#.utf8))
+    check(old.followWidth == nil && old.startFollowWidth == 0.4, "older project: the saved box's width")
+    check(VirtualPTZConfig().startFollowWidth == nil, "not following: no kept width")
+}
+
+// MARK: manual take-over beats a detection that was already under way
+do {
+    var m = VPTZMotion()
+    m.setGeometry(hd)
+    m.jump(VPTZBox(cx: 0.3, cy: 0.5, w: 0.4))
+    m.setFollow(m.resting)
+    let token = m.followToken                                   // the detector "finds" with this
+    m.release()                                                 // operator takes over before it steers
+    m.move(to: VPTZBox(cx: 0.3, cy: 0.5, w: 0.5), duration: 0, now: 1)
+    let person = CGRect(x: 0.7, y: 0.3, width: 0.1, height: 0.4)
+    let found = m.steerFound(person: person, width: 0.4, settings: fs, acquire: true, back: false, token: token, now: 1.1)
+    check(!found && m.follow == nil && m.ease == nil && near(m.box.cx, 0.3), "late 'found' is ignored", "\(m.box)")
+    let wideOut = m.steerWide(token: token, now: 1.2)
+    check(!wideOut && m.follow == nil && m.ease == nil && near(m.box.w, 0.5), "late 'lost' is ignored", "\(m.box)")
+    let again = m.steerFound(person: person, width: 0.4, settings: fs, acquire: true, back: false, token: m.followToken, now: 2)
+    check(again && m.follow != nil, "follow turned on again: steers")
+}
+
 print("\n\(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

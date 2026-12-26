@@ -44,6 +44,12 @@ test('one channel: Channel goes out under its own name; toggles stay HongMix\'s'
 	])
 })
 
+test('only the Delay\'s sound: On, Off and Toggle go out as they are, without a channel', async () => {
+	const { sent, press } = actionsFor(S())
+	for (const on of ['On', 'Off', 'Toggle']) await press('replay_delay_sound_only', { on })
+	assert.deepEqual(sent, ['On', 'Off', 'Toggle'].map((value) => ['ReplayDelaySoundOnly', { value }]))
+})
+
 test('an empty or broken variable never goes out as a delay', async () => {
 	const { sent, logs, press } = actionsFor(S())
 	await press('replay_delay_set', { channel: 'A', seconds: '' })

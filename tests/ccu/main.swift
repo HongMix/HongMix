@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 var passes = 0, failures = 0
 func check(_ ok: Bool, _ what: String) {
@@ -218,6 +219,105 @@ do {
     // API numbers
     check(CCUNet.number("F2.8") == 2.8 && CCUNet.number("+6 dB") == 6 && CCUNet.number("1/50") == 50 && CCUNet.number("CLEAR") == nil, "label numbers")
     check(CCUNet.nearest(2.7, in: CCUNet.irisValues, label: CCUNet.irisLabel) == 28, "API iris 2.7 → F2.8")
+}
+
+// MARK: ATEM link: a switcher that restarts is noticed and connected again (fake switcher on 127.0.0.1)
+final class FakeATEM {
+    private let fd = socket(AF_INET, SOCK_DGRAM, 0)
+    private(set) var port = 0
+    private let lock = NSLock()
+    private var _on = true, _hellos = 0, _commands = 0
+    var on: Bool { get { lock.lock(); defer { lock.unlock() }; return _on } set { lock.lock(); _on = newValue; lock.unlock() } }
+    var hellos: Int { lock.lock(); defer { lock.unlock() }; return _hellos }
+    var commands: Int { lock.lock(); defer { lock.unlock() }; return _commands }
+
+    init() {
+        var a = sockaddr_in()
+        a.sin_family = sa_family_t(AF_INET)
+        a.sin_addr.s_addr = inet_addr("127.0.0.1")
+        var len = socklen_t(MemoryLayout<sockaddr_in>.size)
+        _ = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, len) } }
+        _ = withUnsafeMutablePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &len) } }
+        port = Int(UInt16(bigEndian: a.sin_port))
+        var tv = timeval(tv_sec: 0, tv_usec: 100_000)
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+        Thread.detachNewThread { [self] in serve() }
+    }
+
+    private func serve() {
+        var peer = sockaddr_in()
+        var talking = false
+        var buf = [UInt8](repeating: 0, count: 1500)
+        while true {
+            var from = sockaddr_in()
+            var len = socklen_t(MemoryLayout<sockaddr_in>.size)
+            let n = withUnsafeMutablePointer(to: &from) { p in
+                p.withMemoryRebound(to: sockaddr.self, capacity: 1) { recvfrom(fd, &buf, buf.count, 0, $0, &len) }
+            }
+            if !on { talking = false; continue }      // switched off: says nothing, forgets the session
+            if n >= 12 {
+                let flags = buf[0] >> 3
+                if flags & CCUATEM.flagHello != 0 {
+                    lock.lock(); _hellos += 1; lock.unlock()
+                    peer = from; talking = true
+                    reply(CCUATEM.packet(flags: CCUATEM.flagHello, session: 0x53AB, payload: [UInt8](repeating: 0, count: 8)), to: peer)
+                } else if talking, n > 12, flags & CCUATEM.flagAckRequest != 0 {
+                    lock.lock(); _commands += 1; lock.unlock()
+                }
+            }
+            if talking { reply(CCUATEM.packet(flags: CCUATEM.flagAckRequest, session: 0x8001, id: 1), to: peer) }   // ≈10 / s
+        }
+    }
+
+    private func reply(_ b: [UInt8], to a: sockaddr_in) {
+        var a = a
+        _ = withUnsafePointer(to: &a) { p in
+            p.withMemoryRebound(to: sockaddr.self, capacity: 1) { sendto(fd, b, b.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        }
+    }
+}
+
+do {
+    func wait(_ t: Double, _ cond: () -> Bool) -> Bool {
+        let end = Date().addingTimeInterval(t)
+        while Date() < end { if cond() { return true }; usleep(10_000) }
+        return cond()
+    }
+    let fake = FakeATEM()
+    let a = ATEMClient(host: "127.0.0.1", port: fake.port, silence: 0.6)
+    let cmd = CCUATEM.ccmd(source: 1, category: 8, parameter: 0, type: 0x80, values: [0])
+    check(a.send(cmd) && a.isReady && wait(1) { fake.commands == 1 }, "ATEM: connected, command arrives")
+    usleep(1_200_000)
+    check(a.isReady && fake.hellos == 1, "ATEM: a talking switcher stays connected")
+    fake.on = false
+    check(wait(2) { !a.isReady }, "ATEM: silence = link lost")
+    let t0 = Date()
+    check(!a.send(cmd) && Date().timeIntervalSince(t0) < 0.2, "ATEM: while off a command is refused at once")
+    fake.on = true
+    check(wait(12) { a.isReady }, "ATEM: connects again by itself")
+    check(a.send(cmd) && wait(1) { fake.commands == 2 }, "ATEM: commands arrive after the restart")
+    a.close()
+}
+
+// MARK: one read at a time per camera (a camera that is off takes seconds to fail)
+do {
+    let link = CCUNetLink.shared, cam = UUID()
+    let silent = socket(AF_INET, SOCK_STREAM, 0)       // accepts the connection, never answers
+    var a = sockaddr_in()
+    a.sin_family = sa_family_t(AF_INET)
+    a.sin_addr.s_addr = inet_addr("127.0.0.1")
+    var len = socklen_t(MemoryLayout<sockaddr_in>.size)
+    _ = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(silent, $0, len) } }
+    _ = withUnsafeMutablePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(silent, $0, &len) } }
+    listen(silent, 4)
+    check(!link.isReading(cam), "nothing asked: not reading")
+    link.read("/video/iso", from: CCUNetLink.Target(brand: .blackmagic, host: "127.0.0.1", port: Int(UInt16(bigEndian: a.sin_port)), cameraID: 1),
+              camera: cam) { _ in }
+    check(link.isReading(cam), "read waiting for its answer: no second one")
+    let end = Date().addingTimeInterval(6)
+    while link.isReading(cam), Date() < end { usleep(50_000) }
+    check(!link.isReading(cam), "timed out: the next read may go")
+    close(silent)
 }
 
 print("ccu: \(passes) passed, \(failures) failed")

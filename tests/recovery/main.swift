@@ -99,6 +99,12 @@ do {
     let d = try! JSONEncoder().encode(a)
     let back = try! JSONDecoder().decode(LiveState.self, from: d)
     check(back == a, "live state survives JSON")
+    var p = a; p.program = i; p.me2Program = o
+    check(!a.sameLive(as: p), "another Program is written at once, not with the next autosave")
+    check((try? JSONDecoder().decode(LiveState.self, from: JSONEncoder().encode(p))) == p, "Program of both MEs survives JSON")
+    check(dec?.program == nil && dec?.me2Program == nil, "a file without Program: none (the project's own stays)")
+    var only = LiveState(); only.program = i
+    check(!only.hasLive, "Program alone is nothing to restore")
     var c = a; c.clean = true
     check(!a.sameLive(as: c), "clean flag counts as a change")
 }

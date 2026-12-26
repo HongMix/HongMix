@@ -86,5 +86,8 @@ print(String(format: "apistate: StatePush tick with 30 inputs %.3f ms (avg patch
 // runs off main since 2.9.5 (StatePush.work); the bound only catches a blow-up, a loaded machine stays well under it
 check(perTick < 5.0, "StatePush tick under 5 ms with 30 inputs (was \(perTick) ms)")
 
+// a poll right after a command must not be answered from before what the command started
+check(APIRules.stateMaxAge(sinceCommand: 0.05) <= 0.03 && APIRules.stateMaxAge(sinceCommand: 5) == 0.1, "state kept shorter after a command")
+
 print(fails == 0 ? "apistate: all passed" : "apistate: \(fails) failed")
 exit(fails == 0 ? 0 : 1)

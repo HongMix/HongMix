@@ -31,4 +31,11 @@ print(f"audio: {len(a)} pkts {a[0]:.2f}..{a[-1]:.2f} max gap {ga:.3f} s")
 ok = gv < 0.25 and ga < 0.25 and abs(v[-1] - a[-1]) < 0.3
 sys.exit(0 if ok else 1)
 PY
-r=$?; [ $r -eq 0 ] && echo PASS || echo FAIL; exit $r
+r=$?
+# stopped while the delay holds 3 s and the disk needs over 12 s for them: every picture is in the file
+"$BIN" "$W/slow.ts" 10 1000 5000 2> "$W/slow.log"
+n=$("$FFPROBE" -v error -select_streams v -count_packets -show_entries stream=nb_read_packets -of csv=p=0 "$W/slow.ts" | head -1 | tr -d ,)
+line=$(grep '^stop_s' "$W/slow.log"); t=${line#stop_s=}; t=${t%%.*}
+echo "slow disk at the stop: $n of 300 pictures, $line"
+[ "$n" = 300 ] && [ "${t:-0}" -ge 12 ] || r=1
+[ $r -eq 0 ] && echo PASS || echo FAIL; exit $r

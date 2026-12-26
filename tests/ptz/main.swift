@@ -247,6 +247,19 @@ expectNext("SONY", [sonyMsg(s0, p3), sonyMsg(s0 + 1, p4), sonyMsg(s0 + 2, stopP)
            "VISCA: the same whole step is sent once; stops always; home clears it")
 sony.stop()
 
+// MARK: key gate (a held key let go must stop the camera wherever the focus is)
+do {
+    typealias G = PTZKeyGate
+    func g(up: Bool = false, held: Bool = false, flags: Bool = false, mod: Bool = false, typing: Bool = false) -> G {
+        G.of(keyUp: up, held: held, flagsChanged: flags, modified: mod, typing: typing)
+    }
+    check(g(up: true, held: true, typing: true) == .release, "held key let go in a text field: released")
+    check(g(up: true, held: true, mod: true) == .release, "held key let go with Command down: released")
+    check(g(flags: true, mod: true) == .stop && g(flags: true, mod: true, typing: true) == .stop, "Command / Control / Option down: stop")
+    check(g(mod: true) == .pass && g(typing: true) == .pass && g(up: true, typing: true) == .pass, "shortcuts and typing stay theirs")
+    check(g() == .handle && g(flags: true) == .handle && g(up: true) == .handle, "plain keys: handled")
+}
+
 // MARK: 4. Raw VISCA over TCP (5678) incl. reconnect
 
 states.v.removeAll()
@@ -268,6 +281,30 @@ print("      TCP states: \(states.v.map { $0.text })")
 logMark = logLines().count
 tcpC.send(.home)
 expectNext("TCP", ["81 01 06 04 ff"], "TCP: command after reconnect")
+// the link breaks while the camera moves: one pan/tilt stop and one zoom stop after the reconnect
+let panStop = "81 01 06 01 01 01 03 03 ff", zoomStop = hex(VISCA.zoom(address: 1, speed: 0))
+let drop = VISCA.presetRecall(address: 1, preset: 0x7D)
+func drops() -> Int { logLines().filter { $0.0 == "TCPDROP" }.count }
+func connects() -> Int { logLines().filter { $0.0 == "TCPCONNECT" }.count }
+var seenDrops = drops(), seenConnects = connects()
+tcpC.send(.panTilt(pan: -24, tilt: 20))
+tcpC.send(.zoom(3))
+tcpC.sendRaw(drop)
+check(wait(3) { drops() > seenDrops }, "TCP: dropped while moving")
+expectNext("TCP", [hex(VISCA.panTilt(address: 1, pan: -24, tilt: 20)), hex(VISCA.zoom(address: 1, speed: 3)), hex(drop), panStop, zoomStop],
+           "TCP: moving when the link broke → stopped after the reconnect", timeout: 8)
+check(wait(6) { connects() > seenConnects && lastState() == .connected }, "TCP: reconnected", "\(states.v)")
+// stopped (and answered) before the break: nothing is sent after the reconnect
+seenDrops = drops(); seenConnects = connects()
+tcpC.send(.panTilt(pan: -24, tilt: 20))
+tcpC.send(.stop)
+usleep(200_000)
+tcpC.sendRaw(drop)
+check(wait(3) { drops() > seenDrops }, "TCP: dropped while still")
+expectNext("TCP", [hex(VISCA.panTilt(address: 1, pan: -24, tilt: 20)), panStop, hex(drop)], "TCP: move / stop / drop")
+check(wait(6) { connects() > seenConnects }, "TCP: reconnected again")
+usleep(500_000)
+check(logLines().dropFirst(logMark).filter { $0.0 == "TCP" }.isEmpty, "TCP: no extra stop when the camera was still")
 tcpC.stop()
 
 // MARK: 5. Raw VISCA over UDP (1259), camera address 2

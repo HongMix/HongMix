@@ -440,4 +440,15 @@ for _ in 0..<20000 {
 }
 check(GuestRoom.random(24).count == 24, "token length")
 
+// a still return picture: encoded once, and again after the server is stopped and started
+do {
+    final class Picture {}
+    let still = Picture()
+    var last = GuestReturnLastPicture()
+    check(last.isNew(still), "still: first time encoded")
+    check(!last.isNew(still), "still: not encoded twice")
+    last.forget()                                     // server stopped
+    check(last.isNew(still), "still: encoded again after a restart (was black)")
+}
+
 if failures == 0 { print("guestcall: all checks passed") } else { print("guestcall: \(failures) failed"); exit(1) }

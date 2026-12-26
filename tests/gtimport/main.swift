@@ -93,14 +93,14 @@ struct Pixels {
     }
 }
 
-func render(_ doc: TitleDocument, anim: Double = 1) -> Pixels {
+func render(_ doc: TitleDocument, anim: Double = 1, time: TitleClock? = nil) -> Pixels {
     let W = 1920, H = 1080
     let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
     let cg = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4,
                        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info)!
     let images = TitleImageCache()
     images.waitForWeb = true
-    TitleRenderer.draw(doc, in: cg, width: CGFloat(W), height: CGFloat(H), anim: anim, countdown: "05:00", tickerTime: 0, images: images)
+    TitleRenderer.draw(doc, in: cg, width: CGFloat(W), height: CGFloat(H), anim: anim, countdown: "05:00", tickerTime: 0, images: images, time: time)
     let p = cg.data!.assumingMemoryBound(to: UInt8.self)
     return Pixels(w: W, h: H, data: Array(UnsafeBufferPointer(start: p, count: W * H * 4)))
 }
@@ -192,6 +192,7 @@ do {
     check(GTColor("Transparent")?.a == 0, "named transparent")
     check(GTColor("nonsense") == nil, "bad colour")
     check(GTParser.numbers("135.5002,843,0") == [135.5002, 843, 0], "numbers with a decimal point")
+    check(GTParser.numbers("NaN,100") == [0, 100] && GTParser.numbers("10,,50") == [10, 0, 50], "a bad part keeps its place")
 }
 
 check(GTImporter.fontInstalled("Helvetica Neue") && GTImporter.fontInstalled("Helvetica") && !GTImporter.fontInstalled("Nonexistent Font Zq"), "fontInstalled")
@@ -348,7 +349,7 @@ do {
     check(has(.missing, "Mask"), "missing: Mask")
     check(has(.missing, "Wobble"), "missing: unknown element")
     check(has(.missing, "Zoom") && !has(.missing, "Blink"), "missing: page animation only (Continuous is mapped now)")
-    check(has(.approx, "Continuous") && has(.exact, "DataChang"), "report: Continuous → loop, DataChanged → change animation")
+    check(has(.approx, "Continuous") && has(.approx, "DataChang") && !has(.exact, "DataChang"), "report: Continuous → loop, DataChanged → change animation (not claimed exact)")
     check(rep.fidelity > 40 && rep.fidelity < 100, "fidelity is a plausible number: \(rep.fidelity)")
     // the title round-trips through JSON (.bmtitle) with the new fields
     let enc = JSONEncoder(); enc.outputFormatting = [.sortedKeys]
@@ -494,6 +495,151 @@ do {
     check(fs[2].animOut == TitleAnimation.slideUp.rawValue && fs[3].animOut == TitleAnimation.slideUp.rawValue, "group Out reaches both children")
     check(fs[0].animOut == TitleAnimation.fade.rawValue && fs[1].animOut == TitleAnimation.fade.rawValue, "LT1 / LT2 Out kept")
     check(loops == 1 && fs[3].animLoop == "blink" && fs[2].animLoop != "blink", "Continuous on an inner group → only its fields loop")
+}
+
+// GT Expand / Reveal Direction: the edge the bar grows from, in both render paths, In and Out
+do {
+    func fx(_ kind: String, _ dir: String) -> String {
+        GTImporter.effect(for: GTAnimation(storyboard: "TransitionIn", kind: kind, object: "Bar", direction: dir))
+    }
+    check(["", "Left", "Right", "Bottom", "Top", "Odd"].map { fx("Expand", $0) }
+          == ["wipe", "wipe", "wipeFromRight", "wipeFromBottom", "wipeFromTop", "wipe"], "Expand directions")
+    check(fx("Reveal", "right") == "wipeFromRight", "Reveal direction, any case")
+
+    // the original wipe's rectangle is frozen: old projects must look the same
+    let box = CGRect(x: 400, y: 300, width: 800, height: 200)
+    for e in [0.0, 0.25, 0.5, 1.0] as [CGFloat] {
+        check(TitleAnimation.wipe.wipeClip(box, shown: e, H: 1080) == CGRect(x: 400, y: 300 - 1080, width: 800 * e, height: 200 + 2160), "old wipe clip at \(e)")
+    }
+    // box 400…1200 × 300…500; points near the left, right, top and bottom edges
+    func sides(_ p: Pixels) -> [Bool] { [p.at(440, 400), p.at(1160, 400), p.at(800, 320), p.at(800, 480)].map { $0.a > 128 } }
+    let expected: [(TitleAnimation, [Bool])] = [      // quarter in (eased 0.156): only the starting edge shows
+        (.wipe, [true, false, false, false]), (.wipeFromRight, [false, true, false, false]),
+        (.wipeFromTop, [false, false, true, false]), (.wipeFromBottom, [false, false, false, true])]
+    for (a, want) in expected {
+        var d = TitleDocument(template: .titleCard)
+        d.fields = [TitleField(id: "Bar.Fill", kind: .shape, color: "#FFFFFF", x: 400.0 / 1920, y: 300.0 / 1080, w: 800.0 / 1920, h: 200.0 / 1080)]
+        d.inOutEffect = a
+        check(sides(render(d, anim: 0.25)) == want, "document \(a.rawValue) at 25 %")
+        check(sides(render(d, anim: 1)) == [true, true, true, true], "document \(a.rawValue) fully in")
+        d.fields[0].animIn = a.rawValue; d.fields[0].animOut = a.rawValue
+        d.fields[0].inDuration = 1; d.fields[0].outDuration = 1
+        check(sides(render(d, time: TitleClock(t: 0.25, rest: false))) == want, "field \(a.rawValue) In at 25 %")
+        check(sides(render(d, time: TitleClock(t: 5, outT: 0.75, rest: false))) == want, "field \(a.rawValue) Out leaves towards its edge")
+        let back = try? JSONDecoder().decode(TitleDocument.self, from: JSONEncoder().encode(d))
+        check(back == d, "\(a.rawValue) survives JSON")
+    }
+
+    // a whole file, right-hand lower third: directions, Out, report
+    let xml = """
+    <Composition Width="1920" Height="1080">
+      <Rectangle Name="Bar" Dimensions="600,70,0" Location="1100,840,0"><Rectangle.Fill><Brush Color="#FFFFFFFF"/></Rectangle.Fill></Rectangle>
+      <Rectangle Name="Gate" Dimensions="16,140,0" Location="1700,840,0"><Rectangle.Fill><Brush Color="#FFCC3333"/></Rectangle.Fill></Rectangle>
+      <Storyboard><Storyboard.Animations>
+        <Expand Object="Gate" Direction="Bottom" Interpolation="CubicEasingIn"/>
+        <Expand Object="Bar" Delay="1" Duration="2" Direction="Right"/>
+      </Storyboard.Animations></Storyboard>
+      <Storyboard Type="TransitionOut"><Storyboard.Animations>
+        <Expand Object="Bar" Duration="2" Direction="Right"/><Fly Object="Gate" Delay="2" Direction="TopLeft"/>
+      </Storyboard.Animations></Storyboard>
+    </Composition>
+    """
+    if let r = try? GTImporter.convert(GTArchive.readXML(Data(xml.utf8), title: "RL"),
+                                       imageFolder: URL(fileURLWithPath: outDir).appendingPathComponent("rl-images")),
+       let bar = r.document.fields.first(where: { $0.id == "Bar.Fill" }), let gate = r.document.fields.first(where: { $0.id == "Gate.Fill" }) {
+        check(bar.animIn == "wipeFromRight" && bar.animOut == "wipeFromRight" && gate.animIn == "wipeFromBottom", "file directions kept")
+        let approx = r.report.items(.approx).map(\.text)
+        check(approx.contains { $0.contains("방향") && $0.contains("Gate") && !$0.contains("Bar") }, "only the diagonal Fly is reported as turned")
+        check(approx.contains { $0.contains("Interpolation") }, "easing reported")
+    } else { check(false, "right-hand lower third imports") }
+
+    // Out unlike In: no longer folded into one document-wide effect
+    var fs = [TitleField(id: "Bar.Fill", kind: .shape, x: 0.1, y: 0.1, w: 0.3, h: 0.1)]
+    let n = GTImporter.applyElementAnimations([GTAnimation(storyboard: "TransitionIn", kind: "Expand", object: "Bar", direction: "Left"),
+                                               GTAnimation(storyboard: "TransitionOut", kind: "Expand", object: "Bar", direction: "Right")],
+                                              to: &fs, targets: GTImporter.AnimTargets(element: ["bar": 0]))
+    check(n == 2 && fs[0].animIn == "wipe" && fs[0].animOut == "wipeFromRight", "In left, Out right")
+
+    // `Hidden` after another TransitionIn of the same object: the In stays; Outs of different lengths stay different
+    var hs = [TitleField(id: "A.Fill", kind: .shape, x: 0.1, y: 0.1, w: 0.3, h: 0.1), TitleField(id: "B.Fill", kind: .shape, x: 0.1, y: 0.3, w: 0.3, h: 0.1)]
+    _ = GTImporter.applyElementAnimations([GTAnimation(storyboard: "TransitionIn", kind: "Fade", object: "A", delay: 0.5),
+                                           GTAnimation(storyboard: "TransitionIn", kind: "Hidden", object: "A"),
+                                           GTAnimation(storyboard: "TransitionOut", kind: "Fade", object: "A", duration: 0.4),
+                                           GTAnimation(storyboard: "TransitionOut", kind: "Fade", object: "B", duration: 2)],
+                                          to: &hs, targets: GTImporter.AnimTargets(element: ["a": 0, "b": 1]))
+    check(hs[0].animIn == "fade" && near(hs[0].inDelay, 0.5), "Hidden beside a Fade: the Fade stays, whatever the order")
+    check(near(hs[0].outDuration, 0.4) && near(hs[1].outDuration, 2), "Out lengths kept per element")
+}
+
+// Fly comes in from the side the file names, in the document-wide and the per-field path
+do {
+    func fx(_ dir: String) -> String {
+        GTImporter.effect(for: GTAnimation(storyboard: "TransitionIn", kind: "Fly", object: "Bar", direction: dir))
+    }
+    check(["", "Left", "Right", "Bottom", "Top"].map(fx) == ["slideLeft", "slideLeft", "slideRight", "slideUp", "slideDown"], "Fly directions")
+    check(GTImporter.transition([GTAnimation(storyboard: "TransitionIn", kind: "Fly", object: "x", direction: "Right")]).0 == .slideRight
+          && GTImporter.transition([GTAnimation(storyboard: "TransitionIn", kind: "Fly", object: "x", direction: "Top")]).0 == .slideDown,
+          "Fly directions, document-wide")
+    // box 800…1200 × 400…600: a quarter in it is still far out on the side it comes from
+    for (a, x, y) in [(TitleAnimation.slideRight, 1850, 500), (.slideDown, 1000, 40)] {
+        var d = TitleDocument(template: .titleCard)
+        d.fields = [TitleField(id: "Bar.Fill", kind: .shape, color: "#FFFFFF", x: 800.0 / 1920, y: 400.0 / 1080, w: 400.0 / 1920, h: 200.0 / 1080)]
+        d.inOutEffect = a
+        check(render(d, anim: 0.25).at(x, y).a > 0 && render(d, anim: 0.25).at(1000, 500).a == 0, "document \(a.rawValue) on its way")
+        check(render(d, anim: 1).at(1000, 500).a > 200 && render(d, anim: 1).at(x, y).a == 0, "document \(a.rawValue) in place")
+        d.fields[0].animIn = a.rawValue; d.fields[0].inDuration = 1
+        let p = render(d, time: TitleClock(t: 0.25, rest: false))
+        check(p.at(x, y).a > 0 && p.at(1000, 500).a == 0, "field \(a.rawValue) on its way")
+    }
+}
+
+// TransitionIn `Hidden`: the groups GT does not show at first come in hidden, and the report names them
+do {
+    let xml = """
+    <Composition Width="1920" Height="1080">
+      <Layer Name="Hint-Group" Dimensions="1920,1080,0"><Layer.Composition><Composition Width="1920" Height="1080">
+        <Rectangle Name="Hint-BG" Dimensions="100,100,0"><Rectangle.Fill><Brush Color="#FFFF0000"/></Rectangle.Fill></Rectangle>
+      </Composition></Layer.Composition></Layer>
+      <Rectangle Name="Always" Dimensions="100,100,0"><Rectangle.Fill><Brush Color="#FF00FF00"/></Rectangle.Fill></Rectangle>
+      <Rectangle Name="Later" Dimensions="100,100,0"><Rectangle.Fill><Brush Color="#FF0000FF"/></Rectangle.Fill></Rectangle>
+      <Storyboard><Storyboard.Animations><Hidden Object="Hint-Group"/><Hidden Object="Later"/><Fade Object="Later" Delay="1"/></Storyboard.Animations></Storyboard>
+      <Storyboard Type="Page1"><Storyboard.Animations><Zoom Object="Hint-Group"/></Storyboard.Animations></Storyboard>
+    </Composition>
+    """
+    if let r = try? convert(xml) {
+        check(field(r.document, "Hint-BG.Fill")?.visible == false, "group hidden at first → hidden")
+        check(field(r.document, "Always.Fill")?.visible == true && field(r.document, "Later.Fill")?.visible == true,
+              "untouched and later-faded elements stay visible")
+        check(r.report.items(.approx).contains { $0.text.contains("Hint-Group") && !$0.text.contains("Later") }, "hidden group named")
+    } else { check(false, "hidden groups import") }
+}
+
+// what cannot be kept is said, one line per kind
+do {
+    let xml = """
+    <Composition Width="1920" Height="1080">
+      <Layer Name="Turned" Dimensions="600,200,0" Rotation="0.3"><Layer.Effects><Blur/></Layer.Effects><Layer.Composition><Composition Width="600" Height="200">
+        <TextBlock Name="Slant" Dimensions="300,60,0" Text="a" FontStyle="Italic" FontWeight="Wavy" StrokeThickness="2">
+          <TextBlock.Stroke><Brush Type="LinearGradient"><Brush.Stops><GradientStop Color="#FFFF0000"/><GradientStop Position="1" Color="#FF0000FF"/></Brush.Stops></Brush></TextBlock.Stroke>
+        </TextBlock>
+      </Composition></Layer.Composition></Layer>
+      <Rectangle Name="Casts" Dimensions="100,100,0"><Rectangle.Fill><Brush Color="#FF00FF00"/></Rectangle.Fill><Rectangle.Effects><Shadow/></Rectangle.Effects></Rectangle>
+      <Storyboard><Storyboard.Animations><Fade Object="Casts"/><Expand Object="Casts"/><Fade Object="Ghost"/></Storyboard.Animations></Storyboard>
+      <Storyboard Type="DataChanged"><Storyboard.Animations><Fade Object="Casts"/></Storyboard.Animations></Storyboard>
+    </Composition>
+    """
+    if let r = try? convert(xml) {
+        func says(_ key: String, _ name: String) -> Bool { r.report.items.contains { $0.level != .exact && $0.text.contains(key) && $0.text.contains(name) } }
+        check(says("Italic", "Slant"), "italic reported")
+        check(says("도형·이미지 그림자", "Casts"), "shape shadow reported")
+        check(says("그룹 회전", "1"), "layer rotation reported")
+        check(says("그룹 효과", "Blur"), "layer effect reported")
+        check(says("글꼴 굵기", "Wavy"), "unknown weight reported")
+        check(says("외곽선 그라디언트", "Slant"), "gradient stroke reported")
+        check(says("대상 요소", "Ghost"), "unmatched animation reported")
+        check(says("여러 개", "Casts"), "stacked animations reported")
+        check(says("글자에만", "Casts"), "data animation on a shape reported")
+    } else { check(false, "leftovers import") }
 }
 
 NSApp.setActivationPolicy(.prohibited)

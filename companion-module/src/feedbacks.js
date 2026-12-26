@@ -1,6 +1,6 @@
 import { combineRgb } from '@companion-module/base'
 import { choices, ccuCameraOption, ccuControlOption, REPLAY_CHANNELS } from './actions.js'
-import { feedbackState } from './state.js'
+import { feedbackState, inputNumber } from './state.js'
 import { FEATURES } from './features.js'
 import { compare, inputStateFields, valueAt } from './functions.js'
 
@@ -125,7 +125,7 @@ export function feedbackDefinitions(self) {
 			{ type: 'dropdown', id: 'field', label: 'Field', choices: fields.map((f) => ({ id: f, label: f })), default: 'tally', allowCustom: true },
 		]),
 		callback: (f) => {
-			const i = self.state?.inputs?.find((x) => x.number === Number(f.options.input))
+			const i = self.state?.inputs?.find((x) => x.number === inputNumber(self.state, f.options.input))
 			return compare(i?.[f.options.field], 'truthy')
 		},
 	}

@@ -106,5 +106,8 @@ check((try? JSONDecoder().decode(VideohubLayout.self, from: saved)) == lay, "sav
 check((try? JSONDecoder().decode(VideohubLayout.self, from: Data("{}".utf8))) == VideohubLayout(), "empty save reads as nothing set")
 
 check(VideohubLogic.address("10.0.0.9") == ("10.0.0.9", 9990) && VideohubLogic.address("10.0.0.9:9991") == ("10.0.0.9", 9991), "hub address with / without port")
+check(VideohubLogic.notApplied(typed: "127.0.0.2", connected: "127.0.0.1"), "typed address without Return: not applied")
+check(!VideohubLogic.notApplied(typed: " 127.0.0.1 ", connected: "127.0.0.1") && !VideohubLogic.notApplied(typed: "127.0.0.2", connected: nil),
+      "same address, or nothing connected yet: nothing to say")
 print(failures == 0 ? "videohub: all checks passed" : "videohub: \(failures) failure(s)")
 exit(failures == 0 ? 0 : 1)
